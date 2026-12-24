@@ -33,7 +33,6 @@ public:
         auto song = editor.song();
         song.patterns = {Pattern{.id = first}, Pattern{.id = second}};
         song.order = {first, second};
-        song.nextPatternId = PatternId{3};
         for (int step = 0; step < stepCount; ++step) {
             song.patterns[0].at({0, step}) = Note{.pitch = Pitch{Pitch::lowest + step}};
             song.patterns[1].at({0, step}) = Note{.pitch = Pitch{Pitch::lowest + stepCount + step}};

@@ -4,7 +4,8 @@ namespace iconsequence {
 
 namespace {
 constexpr float lineThickness = 2.0f;
-constexpr float darkEdge = 1.0f; // On both sides, so that the line shows on any colour of note.
+constexpr float darkEdge = 1.0f;                    // On both sides, so that the line shows on any colour of note.
+constexpr double shortestTimeBetweenMoves = 0.0092; // Between the refresh times of 120 and of 100 a second.
 
 juce::Rectangle<float> lineAt(float x, juce::Rectangle<float> slots)
 {
@@ -12,12 +13,24 @@ juce::Rectangle<float> lineAt(float x, juce::Rectangle<float> slots)
 }
 } // namespace
 
+bool MovePace::isTimeToMove(double refreshTime)
+{
+    // Another screen may count from another moment, even an earlier one.
+    if (std::abs(refreshTime - lastMove) < shortestTimeBetweenMoves)
+        return false;
+    lastMove = refreshTime;
+    return true;
+}
+
 PlayheadLine::PlayheadLine(AppContext& context)
     : engine(context.engine),
       heard(context.heard),
       workspace(context.workspace),
       toggles(context.toggles),
-      everyRefresh(this, [this] { follow(LineMotion::Clock::now()); })
+      everyRefresh(this, [this](double refreshTime) {
+          if (pace.isTimeToMove(refreshTime))
+              follow(LineMotion::Clock::now());
+      })
 {
     setInterceptsMouseClicks(false, false);
     setAccessible(false);

@@ -127,6 +127,30 @@ TEST_CASE("the line glides from step to step")
     }
 }
 
+TEST_CASE("on a fast screen the line moves at every second or third refresh, always at the same rhythm")
+{
+    using Screen = std::pair<int, int>; // Refreshes per second, and per movement of the line.
+    for (const auto& [perSecond, perMove] :
+         {Screen{60, 1}, {75, 1}, {100, 1}, {120, 2}, {144, 2}, {165, 2}, {240, 3}}) {
+        CAPTURE(perSecond);
+        juce::Random dice{1};
+        MovePace pace;
+        for (int refresh = 0; refresh < 500; ++refresh) {
+            const auto inexact = (dice.nextDouble() - 0.5) * 0.0006;
+            CHECK(pace.isTimeToMove(1 + refresh / static_cast<double>(perSecond) + inexact) ==
+                  (refresh % perMove == 0));
+        }
+    }
+}
+
+TEST_CASE("the line goes on when the window moves to a screen that counts its time from later")
+{
+    MovePace pace;
+    CHECK(pace.isTimeToMove(500));
+    CHECK(pace.isTimeToMove(3));
+    CHECK_FALSE(pace.isTimeToMove(3.005));
+}
+
 TEST_CASE("while nothing plays, the line waits at the start of the step where the playhead is")
 {
     Playing t;
