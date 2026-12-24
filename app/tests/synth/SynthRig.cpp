@@ -143,6 +143,26 @@ void wait(int milliseconds)
     }
 }
 
+bool fieldOpens(const ControlTile& tile)
+{
+    constexpr int mostTries = 400;
+    int tries = 0;
+    do
+        wait(5); // Once at least, because a message that still waits can close an open field.
+    while (!tile.isTyping() && ++tries < mostTries);
+    return tile.isTyping();
+}
+
+int undoStepsIn(Editor& editor)
+{
+    int steps = 0;
+    while (editor.undo())
+        ++steps;
+    for (int step = 0; step < steps; ++step)
+        editor.redo();
+    return steps;
+}
+
 juce::MouseEvent Pointer::event(juce::ModifierKeys mods) const
 {
     using Source = juce::MouseInputSource;

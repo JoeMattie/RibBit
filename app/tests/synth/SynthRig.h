@@ -15,6 +15,9 @@ const std::vector<Preset>& smallPresets();
 
 // Lets real time pass and delivers what comes up in it, such as the end of a short note.
 void wait(int milliseconds);
+// For a control that somebody has tapped. It opens its field after 280 ms, and this waits only until then. A busy
+// computer gets more time.
+bool fieldOpens(const ControlTile&);
 
 // The mouse or one finger on a component. It never moves the real mouse.
 class Pointer {
@@ -43,6 +46,8 @@ private:
 juce::String nameOf(const juce::Component&);
 juce::Button& buttonNamed(juce::Component& parent, const juce::String& name);
 void press(juce::Component& parent, const juce::String& name);
+
+int undoStepsIn(Editor&);
 
 // Sends a key the way a window would: to this component, and to its parents until one of them uses it.
 bool typeKey(juce::Component& focused, const juce::KeyPress&);

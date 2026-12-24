@@ -8,4 +8,7 @@ iconsequence_app_test(synth SOURCES
     SoundListTest.cpp
     SynthPageTest.cpp
     SynthRig.cpp
-    ValueTextTest.cpp)
+    ValueTextTest.cpp
+    SLOW
+    DoubleClickBesideTest.cpp
+    DoubleClickTest.cpp)
