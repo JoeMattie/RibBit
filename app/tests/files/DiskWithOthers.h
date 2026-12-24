@@ -18,6 +18,7 @@ public:
     std::function<std::optional<DiskResult>(const Path& from, const Path& to)> beforeRename;
     std::function<std::optional<DiskResult>(const Path&)> beforeRead;
     std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
+    bool isSafe = true; // Or else it is a drive that cannot rename safely.
 
     Path resolved(const Path& path) override { return real.resolved(path); }
     Found look(const Path& path) override { return real.look(path); }
@@ -34,7 +35,7 @@ public:
     {
         return real.listFolders(folder, names);
     }
-    bool canRenameSafely(const Path& folder) override { return real.canRenameSafely(folder); }
+    bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override { return real.freeSpace(folder); }
     bool isSameFile(const Path& one, const Path& other) override { return real.isSameFile(one, other); }
     DiskResult makeFile(const Path& path, std::unique_ptr<NewFile>& file) override { return real.makeFile(path, file); }

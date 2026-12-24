@@ -1,6 +1,7 @@
 #include "PageRig.h"
 #include "files/Paths.h"
 #include "shell/Picture.h"
+#include "songfile/storage/SafeSave.h"
 
 using namespace iconsequence;
 using test::PageRig;
@@ -113,6 +114,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"sounds-not-opened", questions::soundsNotOpened({"Bass.iconsound: The file is damaged."})},
             {"sound-not-saved", questions::soundNotSaved("Deep bass", becauseFull)},
             {"sound-not-renamed", questions::soundNotRenamed("Deep bass", becauseFull)},
+            {"sound-not-allowed", questions::soundNotSaved("Deep bass", cannotSave(DiskResult::notAllowed))},
             {"sound-not-deleted",
              questions::soundNotDeleted(
                  "Deep bass",

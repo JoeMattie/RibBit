@@ -3,6 +3,7 @@
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
 #include "files/SynthRules.h"
+#include "songfile/storage/SafeSave.h"
 
 using namespace iconsequence;
 using test::DeskRig;
@@ -280,4 +281,55 @@ TEST_CASE("giving up on an own sound that was saved meanwhile asks nothing again
     rig.answer(1); // Give up.
     rig.answer(0);
     CHECK(rig.asked.empty());
+}
+
+TEST_CASE("a message about an own sound never offers a folder or a place, because nobody can choose one for it")
+{
+    SoundsWithOthers rig;
+    juce::String whatHelps;
+    SUBCASE("saving there is not allowed")
+    {
+        rig.theDisk.beforeRename = [](const auto&, const auto&) { return std::optional{DiskResult::notAllowed}; };
+        whatHelps = "Make the folder writable again";
+    }
+    SUBCASE("the drive is not safe")
+    {
+        rig.theDisk.isSafe = false;
+        whatHelps = "saved with the song";
+    }
+    REQUIRE(rig.own->save({{.name = "Bass"}}));
+    rig.settle();
+    REQUIRE(rig.own->rename({"Air"}, "Water"));
+    rig.settle();
+    rig.own->finish([](bool) {}); // Asks about Bass, which would be lost.
+    rig.settle();
+    REQUIRE(rig.asked.size() == 3);
+    CHECK(rig.asked[0].first.title.contains("was not saved"));
+    CHECK(rig.asked[1].first.title.contains("was not renamed"));
+    CHECK(rig.asked[2].first.title.contains("is not saved as a file"));
+    for (const auto& [question, answers] : rig.asked) {
+        CAPTURE(question.text);
+        CHECK(question.text.contains("your Sounds folder"));
+        CHECK(question.text.contains(whatHelps));
+        CHECK_FALSE(question.text.containsIgnoreCase("another folder"));
+        CHECK_FALSE(question.text.containsIgnoreCase("somewhere else"));
+    }
+}
+
+TEST_CASE("only messages about own sounds leave out that another folder can help")
+{
+    SaveEnd end;
+    end.error = cannotSave(DiskResult::notAllowed);
+    end.error.message = "It is not known yet. " + end.error.message;
+    end.leftThere = {pathOf("/Somewhere/Bass backup")};
+    for (const auto* file : {"/Songs/Bass.iconseq", "/Sounds/Bass.iconsound"}) {
+        CAPTURE(file);
+        end.file = pathOf(file);
+        const auto notFinished =
+            questions::trouble({.kind = KeeperTrouble::Kind::saveNotFinished, .error = end.error, .save = end});
+        for (const auto& question : {notFinished, questions::filesLeft(end), questions::saveEndedLater(end)}) {
+            CHECK(question.text.startsWith("It is not known yet. "));
+            CHECK(question.text.contains("another folder") == juce::String{file}.startsWith("/Songs"));
+        }
+    }
 }

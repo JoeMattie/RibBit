@@ -1,5 +1,6 @@
 #include "Question.h"
 #include "Paths.h"
+#include "songfile/storage/SafeSave.h"
 
 namespace iconsequence::questions {
 
@@ -28,6 +29,23 @@ juce::StringArray namesOf(const std::vector<std::filesystem::path>& paths)
     for (const auto& path : paths)
         names.add(fileOf(path).getFullPathName());
     return names;
+}
+
+// For a song, the storage offers another folder. Nobody can choose one for an own sound, so this says what helps there.
+juce::String reasonForSound(const Error& error)
+{
+    const auto reason = toText(error.message);
+    if (reason.startsWith("Files cannot be saved safely on this drive."))
+        return "Files cannot be saved safely on the drive with your Sounds folder. A sound that a song uses is saved "
+               "with the song.";
+    return reason.replace(toText(cannotSave(DiskResult::notAllowed).message), // It can come after other words.
+                          "The app may not write in your Sounds folder. Make the folder writable again first.");
+}
+
+juce::String reasonFor(const std::filesystem::path& file, const Error& error)
+{
+    const auto isSound = fileOf(file).hasFileExtension(toText(soundFile.ending));
+    return isSound ? reasonForSound(error) : toText(error.message);
 }
 
 juce::String dayAndTime(juce::Time time)
@@ -206,7 +224,7 @@ Question copyNotDeleted()
 Question trouble(const KeeperTrouble& trouble)
 {
     const auto fileName = quoted(nameOf(trouble.save.file));
-    const auto reason = toText(trouble.error.message);
+    const auto reason = reasonFor(trouble.save.file, trouble.error);
     const auto files = namesOf(trouble.save.leftThere);
     switch (trouble.kind) {
     case KeeperTrouble::Kind::noCopies:
@@ -229,7 +247,7 @@ Question trouble(const KeeperTrouble& trouble)
 
 Question filesLeft(const SaveEnd& end)
 {
-    juce::StringArray text{toText(end.error.message), // Empty when the save itself worked.
+    juce::StringArray text{reasonFor(end.file, end.error), // Empty when the save itself worked.
                            "The app did not delete them, because it cannot tell that nobody needs them."};
     text.removeEmptyStrings();
     return message("Files from saving " + quoted(nameOf(end.file)) + " are still there.", text.joinIntoString("\n"),
@@ -240,7 +258,7 @@ Question saveEndedLater(const SaveEnd& end)
 {
     const auto fileName = quoted(nameOf(end.file));
     return end.saved ? message(fileName + " is saved now.", "Saving it was not finished before. It worked in the end.")
-                     : message(fileName + " was not saved in the end.", toText(end.error.message));
+                     : message(fileName + " was not saved in the end.", reasonFor(end.file, end.error));
 }
 
 Question soundsNotRead(const Error& error)
@@ -257,13 +275,13 @@ Question soundsNotOpened(const juce::StringArray& filesAndReasons)
 Question soundNotSaved(const juce::String& name, const Error& error)
 {
     return message("The sound " + quoted(name) + " was not saved as a file.",
-                   toText(error.message) +
-                       "\nIt stays in the list until the app closes. Save it once more to try again.");
+                   reasonForSound(error) +
+                       "\nThe sound stays in the list until the app closes. Save it once more to try again.");
 }
 
 Question soundNotRenamed(const juce::String& name, const Error& error)
 {
-    return message("The sound " + quoted(name) + " was not renamed.", toText(error.message));
+    return message("The sound " + quoted(name) + " was not renamed.", reasonForSound(error));
 }
 
 Question soundNotDeleted(const juce::String& name, const Error& error)
@@ -285,7 +303,7 @@ Question soundsWouldBeLost(const juce::StringArray& names, const Error& why)
     const auto isOne = names.size() == 1;
     return {.title = isOne ? "The sound " + quoted(names[0]) + " is not saved as a file."
                            : juce::String{"Some of your own sounds are not saved as files."},
-            .text = toText(why.message) + "\nIf you close the app now, " + (isOne ? "it is" : "they are") +
+            .text = reasonForSound(why) + "\nIf you close the app now, " + (isOne ? "it is" : "they are") +
                     " lost. Songs keep the sounds they use.",
             .lines = isOne ? juce::StringArray{} : names,
             .answers = {{"Try again"}, {"Cancel"}, {"Close anyway", true}},
