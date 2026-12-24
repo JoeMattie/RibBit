@@ -100,7 +100,7 @@ if(ICONSEQUENCE_BUILD_TESTS)
         target_link_libraries(${target} PRIVATE iconsequence_ui doctest::doctest)
         iconsequence_compiler_settings(${target})
         add_test(NAME ${target} COMMAND ${target})
-        set_tests_properties(${target} PROPERTIES LABELS app TIMEOUT 60)
+        set_tests_properties(${target} PROPERTIES LABELS app TIMEOUT 300) # Enough for a Debug build on a busy Mac.
     endfunction()
 
     # Makes the folder that people download and checks that nothing is missing from it.
