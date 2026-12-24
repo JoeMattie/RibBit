@@ -42,6 +42,11 @@ public:
     /// Does nothing when the song has no such pattern. The cursor keeps its place.
     void showPattern(PatternId, std::optional<int> orderIndex);
 
+    /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
+    /// On an Error the open song stays as it was, and so does playback. That also happens when the engine
+    /// refuses to stop.
+    Status openSong(Song);
+
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
@@ -171,7 +176,7 @@ private:
     void showWhatChanged(const std::optional<HistoryStep>&, const PlayPosition& before);
     void movePlayheadTo(int step);
     void startPlaying();
-    void stopPlaying();
+    bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
     Press holdNotes(const SlotRect&);
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
