@@ -470,7 +470,8 @@ TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat"
     rig.put(5, 1, noteWith(67));
     workspace.stepForward();
     CHECK(rig.run(1000) > silent);
-    rig.runSteps(6);
+    rig.waitForTimers(600); // A beat lasts 500 ms.
+    rig.runSteps(1);
     CHECK(rig.run(1000) < silent);
 }
 
