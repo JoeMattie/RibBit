@@ -345,6 +345,69 @@ TEST_CASE("undo that takes the open instrument away opens the last one that is l
     CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
 }
 
+TEST_CASE("save as right after an undo that takes the copy away works on the instrument left")
+{
+    SynthRig rig;
+    REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    rig.openPage(SynthPage::Shows::sounds);
+    test::press(*rig.page, "Mine");
+    rig.settle();
+    test::press(rig.page->titleRow(), "Copy");
+    rig.app.workspace.undo();
+    test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
+    auto& name = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
+    CHECK(name.getParentComponent()->isVisible());
+    CHECK(name.getText() == "Mine");
+    name.setText("Saved again");
+    rig.settle();
+    test::press(rig.page->titleRow(), "Save");
+    rig.settle();
+    CHECK(rig.app.editor.song().instruments.size() == 1);
+    CHECK(rig.sound().name == "Saved again");
+    REQUIRE(rig.instrument.preset());
+    CHECK(rig.instrument.preset()->isOwn);
+}
+
+TEST_CASE("rename right after an undo that takes the copy away works on the instrument left")
+{
+    SynthRig rig;
+    REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
+    rig.openPage(SynthPage::Shows::sounds);
+    test::press(*rig.page, "Mine");
+    rig.settle();
+    test::press(rig.page->titleRow(), "Copy");
+    auto& field = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
+    const auto isNaming = [&] { return field.getParentComponent()->isVisible(); };
+
+    SUBCASE("when it has a sound of the person's own")
+    {
+        rig.app.workspace.undo();
+        test::press(*rig.page, "Rename");
+        CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
+        REQUIRE(isNaming());
+        CHECK(field.getText() == "Mine");
+        field.setText("Renamed");
+        rig.settle();
+        test::press(rig.page->titleRow(), "Rename");
+        rig.settle();
+        CHECK(rig.app.editor.song().instruments.size() == 1);
+        CHECK(rig.sound().name == "Renamed");
+        CHECK(rig.own.all().size() == 1);
+        CHECK(rig.own.all()[0].sound.name == "Renamed");
+    }
+    SUBCASE("when it has none")
+    {
+        rig.app.workspace.undo();
+        rig.app.workspace.undo();
+        test::press(*rig.page, "Rename");
+        CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
+        CHECK_FALSE(isNaming());
+        CHECK(rig.own.all().size() == 1);
+        CHECK(rig.own.all()[0].sound.name == "Mine");
+    }
+}
+
 TEST_CASE("another instrument ends the drag that was going on")
 {
     SynthRig rig;
@@ -357,6 +420,131 @@ TEST_CASE("another instrument ends the drag that was going on")
     pointer.moveBy(0, -60);
     pointer.release();
     CHECK(rig.sound() == test::smallPresets()[0].sound);
+}
+
+TEST_CASE("a sound that replaces the open one ends the input that began on the old one")
+{
+    SynthRig rig;
+    rig.openPage();
+    auto* tile = rig.tile("tune");
+    const auto& low = test::smallPresets()[1].sound;
+    const auto& plain = test::smallPresets()[0].sound;
+
+    SUBCASE("a drag after the page caught up")
+    {
+        Pointer pointer{*tile};
+        pointer.press();
+        rig.instrument.load(low);
+        rig.settle();
+        pointer.releaseAfter(0, -10);
+        CHECK(rig.sound() == low);
+        CHECK(rig.valueOf("tune") == -12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == plain);
+        CHECK(rig.valueOf("tune") == 0);
+    }
+    SUBCASE("a drag released before the page caught up")
+    {
+        Pointer pointer{*tile};
+        pointer.press();
+        rig.instrument.load(low);
+        pointer.releaseAfter(0, -10);
+        rig.settle();
+        CHECK(rig.sound() == low);
+        CHECK(rig.valueOf("tune") == -12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == plain);
+        CHECK(rig.valueOf("tune") == 0);
+    }
+    SUBCASE("a tap waiting for its timer")
+    {
+        Pointer{*tile}.tap();
+        rig.instrument.load(low);
+        test::wait(400);
+        rig.settle();
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.sound() == low);
+        CHECK(rig.valueOf("tune") == -12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == plain);
+    }
+    SUBCASE("a number being typed")
+    {
+        CHECK(tile->keyPressed(juce::KeyPress{'5', {}, '5'}));
+        REQUIRE(tile->isTyping());
+        auto& editor = test::find<juce::TextEditor>(*tile, tile->getTitle());
+        rig.instrument.load(low);
+        editor.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.sound() == low);
+        CHECK(rig.valueOf("tune") == -12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == plain);
+    }
+}
+
+TEST_CASE("ordinary drags, taps and typed numbers still work")
+{
+    SynthRig rig;
+    rig.openPage();
+    auto* tile = rig.tile("tune");
+
+    SUBCASE("a drag is one undo step")
+    {
+        Pointer pointer{*tile};
+        pointer.press();
+        for (int movement = 0; movement < 4; ++movement) {
+            pointer.moveBy(0, -15);
+            rig.settle();
+        }
+        pointer.release();
+        CHECK(rig.valueOf("tune") == 12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.valueOf("tune") == 0);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+    SUBCASE("a tap types")
+    {
+        Pointer{*tile}.tap();
+        test::wait(400);
+        CHECK(tile->isTyping());
+    }
+    SUBCASE("a typed number changes the value")
+    {
+        tile->startTyping("5");
+        auto& editor = test::find<juce::TextEditor>(*tile, tile->getTitle());
+        editor.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+        CHECK(rig.valueOf("tune") == 5);
+    }
+    SUBCASE("a typed number counts without Return when the list of sounds opens")
+    {
+        tile->startTyping("5");
+        rig.page->show(SynthPage::Shows::sounds);
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.valueOf("tune") == 5);
+    }
+    SUBCASE("a typed number counts without Return when the control is pressed again")
+    {
+        tile->startTyping("5");
+        Pointer{*tile}.press();
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.valueOf("tune") == 5);
+    }
+    SUBCASE("Escape throws a typed number away")
+    {
+        tile->startTyping("5");
+        test::find<juce::TextEditor>(*tile, tile->getTitle()).keyPressed(juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.settle();
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.valueOf("tune") == 0);
+    }
 }
 
 TEST_CASE("the drum mark changes nothing else")

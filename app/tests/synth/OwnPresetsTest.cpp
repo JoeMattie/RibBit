@@ -69,6 +69,19 @@ TEST_CASE("a suggested name is always free and short enough")
     CHECK(presets.suggestName(std::string(PresetList::longestName, 'x')).length() == PresetList::longestName);
 }
 
+TEST_CASE("a suggested name counts on from any number at the end")
+{
+    OwnPresetsInMemory own;
+    const PresetList presets{test::smallPresets(), own};
+    CHECK(presets.suggestName("Kick 9") == "Kick 10");
+    CHECK(presets.suggestName("Kick 999999999") == "Kick 1000000000");
+    CHECK(presets.suggestName("808") == "809");
+    // Too long to count on from, so it is part of the name.
+    CHECK(presets.suggestName("Kick 2147483647") == "Kick 2147483647 2");
+    CHECK(presets.suggestName("Kick 20261224093000") == "Kick 20261224093000 2");
+    CHECK(presets.suggestName(std::string(PresetList::longestName, '9')).length() == PresetList::longestName);
+}
+
 TEST_CASE("loading a preset copies it, and saving as leaves the original alone")
 {
     SynthRig rig;

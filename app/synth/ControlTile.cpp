@@ -60,8 +60,22 @@ void ControlTile::letGo()
 {
     stopTimer();
     drag.reset();
+    tapSound.reset();
     turn.end();
-    stopTyping(false);
+    stopTyping(true);
+}
+
+std::optional<ControlTile::SoundOnTile> ControlTile::soundHere() const
+{
+    const auto* sound = instrument.sound();
+    if (sound == nullptr)
+        return std::nullopt;
+    return SoundOnTile{instrument.number(), sound->sound};
+}
+
+bool ControlTile::isStillOn(const std::optional<SoundOnTile>& sound) const
+{
+    return sound && soundHere() == sound;
 }
 
 // Input
@@ -72,13 +86,18 @@ void ControlTile::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || !event.mods.isLeftButtonDown())
         return;
     letGo(); // In case the last release never arrived.
-    drag = Drag{event.source, event.position};
+    if (const auto sound = soundHere())
+        drag = Drag{event.source, event.position, false, sound};
 }
 
 void ControlTile::mouseDrag(const juce::MouseEvent& event)
 {
     if (!drag || drag->finger != event.source)
         return;
+    if (!isStillOn(drag->sound)) {
+        letGo();
+        return;
+    }
     const auto movement = event.position - drag->last;
     if (!drag->hasMoved && movement.getDistanceFromOrigin() < smallestDrag)
         return;
@@ -93,7 +112,10 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
     if (!drag || drag->finger != event.source)
         return;
     mouseDrag(event); // The last movement can arrive with the release only.
+    if (!drag)
+        return; // Another sound is open by now.
     const auto wasTap = !drag->hasMoved;
+    const auto sound = drag->sound;
     drag.reset();
     turn.end();
     if (!wasTap)
@@ -101,10 +123,12 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
 
     if (event.getNumberOfClicks() >= 2) {
         stopTimer();
+        tapSound.reset();
         backToPreset();
     } else if (info.choices.size() == 2) {
         tap(); // Switching needs no waiting: a second tap still ends at the preset's value.
     } else {
+        tapSound = sound;
         startTimer(millisecondsUntilTapCounts);
     }
 }
@@ -112,6 +136,9 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
 void ControlTile::timerCallback()
 {
     stopTimer();
+    const auto sound = std::exchange(tapSound, std::nullopt);
+    if (!isStillOn(sound))
+        return;
     tap();
 }
 
@@ -177,9 +204,13 @@ double ControlTile::unitsForWholeRange() const
 
 void ControlTile::startTyping(const juce::String& firstLetters)
 {
-    if (!info.choices.empty() || instrument.isEmptySlot())
+    if (!info.choices.empty())
+        return;
+    const auto sound = soundHere();
+    if (!sound)
         return;
     letGo();
+    typingSound = sound;
     editor = std::make_unique<TextField>(getTitle());
     editor->setJustification(juce::Justification::centred);
     editor->setKeyboardType(info.lowest < 0 ? juce::TextInputTarget::textKeyboard // Has a minus.
@@ -199,15 +230,17 @@ void ControlTile::startTyping(const juce::String& firstLetters)
 void ControlTile::stopTyping(bool keepValue)
 {
     // Moved out first, because removing the editor takes the focus from it and leads back here.
+    const auto sound = std::exchange(typingSound, std::nullopt);
     const auto closing = std::exchange(editor, nullptr);
     if (closing == nullptr)
         return;
     const auto hadFocus = closing->hasKeyboardFocus(true);
     // What is shown is rounded, so text that nobody changed must not change the value.
     const auto text = closing->getText();
-    if (const auto typed = valueFromText(info, text, instrument.value(info));
-        keepValue && typed && text != shownValue())
-        instrument.set(info, *typed);
+    if (keepValue && isStillOn(sound)) {
+        if (const auto typed = valueFromText(info, text, instrument.value(info)); typed && text != shownValue())
+            instrument.set(info, *typed);
+    }
     closing->removeListener(this);
     removeChildComponent(closing.get());
     if (hadFocus && isShowing())
@@ -226,8 +259,8 @@ void ControlTile::openChoices()
     }
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(this).withStandardItemHeight(look::size::touchTarget);
-    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}](int item) {
-        if (tile != nullptr && item > 0) {
+    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}, sound = soundHere()](int item) {
+        if (tile != nullptr && item > 0 && tile->isStillOn(sound)) {
             tile->instrument.set(tile->info, item - 1);
             tile->refresh();
         }
