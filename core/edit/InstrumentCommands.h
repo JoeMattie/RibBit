@@ -19,7 +19,10 @@ Command renameInstrument(InstrumentNumber number, std::string name);
 /// Marks a drum sound, which transpose can leave alone.
 Command setInstrumentDrum(InstrumentNumber number, bool isDrum);
 
-/// The control names are listed in synth/instruments/ControlTable.h.
+/// Sets a knob to a number, or a choice to the id of one, such as "square". The controls and their
+/// choices are listed in synth/instruments/ControlTable.h.
+Command setInstrumentControl(InstrumentNumber number, std::string control, ControlValue value);
+/// The same for any plain number, because a ControlValue cannot be made from a whole one such as 12.
 Command setInstrumentControl(InstrumentNumber number, std::string control, double value);
 
 } // namespace iconsequence

@@ -6,7 +6,7 @@
 #include <vector>
 
 using namespace iconsequence;
-using test::TestGrid;
+using test::SevenInstrumentGrid;
 using Mods = juce::ModifierKeys;
 
 namespace {
@@ -14,17 +14,6 @@ const Note low{.pitch = Pitch{48}, .instrument = InstrumentNumber{7}, .velocity 
 const Note high{.pitch = Pitch{72}};
 const Slot empty{Empty{}};
 constexpr int left = Mods::leftButtonModifier;
-
-// The song has every instrument that the notes here use. A song may refuse a note with any other.
-struct SevenInstrumentGrid : TestGrid {
-    SevenInstrumentGrid()
-    {
-        auto song = context.editor.song();
-        song.instruments.resize(7);
-        REQUIRE(context.editor.open(song).ok());
-        settle();
-    }
-};
 
 struct CopyingGrid : SevenInstrumentGrid {
     CopyingGrid() { context.workspace.setDragAction(DragAction::copy); }
@@ -164,17 +153,6 @@ TEST_CASE("the Move/Copy button also counts when the pointer first reaches anoth
     t.finger.release();
     CHECK(t.pattern().at({2, 2}) == Slot{low});
     CHECK(t.pattern().at({5, 9}) == Slot{low});
-}
-
-TEST_CASE("a tap with the right button is a tap, and an empty slot begins a selection box")
-{
-    SevenInstrumentGrid t;
-    t.put({2, 2}, low);
-    t.finger.held = Mods{Mods::rightButtonModifier};
-    t.tap({2, 2});
-    CHECK(t.context.workspace.selection() == SlotRect::single({2, 2}));
-    t.drag({4, 4}, {5, 5});
-    CHECK(t.context.workspace.selection() == SlotRect::spanning({4, 4}, {5, 5}));
 }
 
 TEST_CASE("copying a selection onto part of itself, as in the first example of the spec")

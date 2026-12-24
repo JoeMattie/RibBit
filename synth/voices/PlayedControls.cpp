@@ -1,5 +1,7 @@
 #include "synth/voices/PlayedControls.h"
 
+#include "synth/voices/Smooth.h"
+
 #include <cmath>
 
 namespace iconsequence {
@@ -8,24 +10,51 @@ namespace {
 
 bool wouldClick(Control control)
 {
-    return control == Control::sustain || control == Control::volume || control == Control::pan;
+    switch (control) {
+    case Control::subLevel:
+    case Control::cutoff:
+    case Control::resonance:
+    case Control::sweepToPitch:
+    case Control::sweepToCutoff:
+    case Control::sustain:
+    case Control::volume:
+    case Control::pan:
+        return true;
+    default:
+        return false;
+    }
 }
 
 } // namespace
 
 void PlayedControls::jumpTo(const InstrumentSound& sound)
 {
-    for (std::size_t index = 0; index < values.size(); ++index)
-        values[index] = sound[static_cast<Control>(index)];
+    aimAt(sound);
+    values = wanted;
 }
 
-void PlayedControls::follow(const InstrumentSound& sound, int frames)
+void PlayedControls::aimAt(const InstrumentSound& sound)
 {
-    constexpr double followSeconds = 0.005;
-    const double share = 1 - std::exp(-frames / (followSeconds * sampleRate));
     for (std::size_t index = 0; index < values.size(); ++index) {
         const auto control = static_cast<Control>(index);
-        values[index] += (wouldClick(control) ? share : 1) * (sound[control] - values[index]);
+        wanted[index] = sound[control];
+        if (!wouldClick(control))
+            values[index] = wanted[index];
+    }
+}
+
+void PlayedControls::moveOn(int frames)
+{
+    constexpr double followSeconds = 0.005;
+    const double share = shareOfWay(frames, followSeconds, sampleRate);
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        double& value = values[index];
+        if (value == wanted[index])
+            continue;
+        if (controlInfo(static_cast<Control>(index)).scale == ControlScale::logarithmic)
+            value = std::exp(moved(std::log(value), std::log(wanted[index]), share));
+        else
+            value = moved(value, wanted[index], share);
     }
 }
 
