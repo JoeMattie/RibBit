@@ -12,6 +12,7 @@ set(sources
     TrackVoices.cpp
     Voice.cpp)
 set(tests
+    tests/DrumTest.cpp
     tests/GlideTest.cpp
     tests/Measure.cpp
     tests/OscillatorTest.cpp
