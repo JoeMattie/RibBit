@@ -197,6 +197,25 @@ TEST_CASE("real files: no call replaces or removes a file that it should not")
     CHECK(disk.removeEmptyFolder(folder.path / "a" / "b") == DiskResult::done);
 }
 
+TEST_CASE("real files: a link in the place of a backup stays, and so does what it leads to")
+{
+    const TemporaryFolder folder;
+    const fs::path outside = folder.path / "Outside.txt";
+    const fs::path link = folder.path / "Backup.txt";
+    const std::string text = "the content";
+    put(outside, text);
+    std::error_code error;
+    fs::create_symlink(outside, link, error);
+    if (error)
+        return; // Windows allows that only to some people.
+    Disk& disk = realDisk();
+    CHECK(disk.removeOurs(link, checksumOf(text)) == DiskResult::notOurs);
+    CHECK(fs::is_symlink(link));
+    CHECK(textIn(outside) == text);
+    CHECK(disk.removeOurs(outside, checksumOf(text)) == DiskResult::done);
+    CHECK(!fs::exists(outside));
+}
+
 TEST_CASE("real files: what a name stands for")
 {
     const TemporaryFolder folder;
