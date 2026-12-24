@@ -69,16 +69,17 @@ TEST_CASE("unknown settings are measured to the byte")
 
 TEST_CASE("a list takes 13 bytes for each number at its place in a song, also when it comes from a sound")
 {
-    // 7,874 zeros under the name later_steps take 102,397 bytes and one more takes 102,410.
-    for (const int count : {7'874, 7'875, 9'000}) {
+    // 20,162 zeros under the name later_steps take 262,141 bytes and one more takes 262,154. In a sound file, where
+    // each takes 11 bytes, 23,000 of them take less than the limit, too.
+    for (const int count : {20'162, 20'163, 23'000}) {
         CAPTURE(count);
         const auto song = songFromText(songTextWith(zeros(count)), rules);
         const auto sound = soundFromText(soundTextWith(zeros(count)), rules);
-        CHECK(song.ok() == (count == 7'874));
-        CHECK(sound.ok() == (count == 7'874));
+        CHECK(song.ok() == (count == 20'162));
+        CHECK(sound.ok() == (count == 20'162));
     }
-    checkTooBig(songFromText(songTextWith(zeros(9'000)), rules), "song");
-    checkTooBig(soundFromText(soundTextWith(zeros(9'000)), rules), "sound");
+    checkTooBig(songFromText(songTextWith(zeros(23'000)), rules), "song");
+    checkTooBig(soundFromText(soundTextWith(zeros(23'000)), rules), "sound");
 }
 
 TEST_CASE("a setting that is not JSON is refused before it gets into a file")
@@ -174,7 +175,7 @@ TEST_CASE("empty patterns that never play are left out")
     CHECK(song.value().song.patterns.size() == 3);
 }
 
-TEST_CASE("a file of more than 64 MB is refused, whatever it holds")
+TEST_CASE("a file of more than 128 MB is refused, whatever it holds")
 {
     for (const std::string& mark : {std::string(), std::string("\xef\xbb\xbf")}) {
         CAPTURE(mark.size());
@@ -201,4 +202,26 @@ TEST_CASE("the largest song opens, saves and opens again")
     REQUIRE(back.ok());
     CHECK(back.value().song == finishedSong(song, rules));
     CHECK(back.value().report.repairs.empty());
+}
+
+TEST_CASE("the song with the most values opens again, too")
+{
+    // Nothing takes less room for each value and name than empty lists under empty names.
+    const auto emptyLists = [](int count) {
+        std::string lists = R"({"":[])";
+        for (int added = 1; added < count; ++added)
+            lists += R"(,"":[])";
+        return UnknownValue{lists + "}"};
+    };
+    CHECK_FALSE(checkSongFits(songWith(emptyLists(14'563)), rules).ok());
+
+    Song song = test::largestSong(false);
+    for (auto* sounds : {&song.instruments, &song.savedSounds})
+        for (Instrument& sound : *sounds)
+            sound.controls["x"] = emptyLists(14'562);
+    const auto text = songToText(song, rules);
+    REQUIRE(text.ok());
+    const auto back = songFromText(text.value(), rules);
+    REQUIRE(back.ok());
+    CHECK(back.value().song == finishedSong(song, rules));
 }

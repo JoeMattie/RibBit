@@ -79,7 +79,7 @@ Kick, snare, hat, clap and cymbal come as presets, made with the same knobs as e
 - **A glide** slides the whole chord, and it stays in tune.
 - **MIDI export** writes only the note you typed: "any chords are being done by the synth and has nothing to do with midi".
 
-**Roll** is our own small extra, and you have not said yes or no to it. It plays the chord's notes one after another, very fast, like old game music. It is off unless you turn it on, and [easy to take out](#chords-in-detail). Slower arpeggios are for writing in the grid.
+**Roll** is our own small extra, and you have not said yes or no to it. It plays the chord's notes one after another, very fast, like old game music. It is off unless you turn it on, and [easy to take off the panel](#chords-in-detail). Slower arpeggios are for writing in the grid.
 
 ## Later, or somewhere else
 
@@ -462,7 +462,7 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 - **High notes.** Added notes may go above C-7.
 - **MIDI export. Decided:** a chord or a roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note). The export spec also says how glides are written.
 
-**Taking Roll out,** if Louie wants that: remove its cell from the panel, its row from the control table and the few lines that pick one chord note at a time. The two Arcade presets then play plain chords. Nothing else depends on it, so keep it that way.
+**Taking Roll off the panel,** if Louie wants that: remove its cell, and nothing more. Then the two Arcade presets sound as before. Saved sounds may have `roll`, as they may have `chord`, so [both names stay known to the reader](saving-and-export.md#room-for-later-features) of files for good and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves. Nothing else depends on Roll, so keep it that way.
 
 ## How many voices
 

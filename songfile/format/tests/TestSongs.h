@@ -17,6 +17,9 @@ const SoundRules& synthRules();
 /// A file in songfile/format/tests/version1, written by hand.
 std::string versionOneFile(std::string_view name);
 
+/// A file in songfile/format/tests/later, made up: a later version could write it.
+std::string laterFile(std::string_view name);
+
 /// Sample.rib with a list of one saved sound: the one in Sample.bit, as it stands there.
 std::string songWithSavedSound();
 

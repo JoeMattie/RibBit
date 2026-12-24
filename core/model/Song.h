@@ -15,7 +15,7 @@ namespace iconsequence {
 // The same for editing and for song files.
 inline constexpr int mostPatterns = 100; ///< Their numbers go from 0 to one less.
 inline constexpr int mostOrderEntries = 500;
-/// Even when all of them are full of settings from a newer app, the largest song stays far below the 64 MB that a
+/// Even when all of them are full of settings from a newer app, the largest song takes less than two thirds of what a
 /// file may have. A higher number would need a higher oldestReader, because the apps of today leave out the rest.
 inline constexpr int mostSavedSounds = 200;
 
