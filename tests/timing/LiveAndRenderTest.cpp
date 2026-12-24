@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <memory>
 #include <span>
 #include <vector>
@@ -34,12 +35,15 @@ Sound renderWhole(const Song& song, int sampleRate)
     return sound;
 }
 
+/// Leaves out the silence at the start that comes from the delay of the limiter.
 Sound playLive(const Song& song, int sampleRate, std::size_t frames, std::span<const int> blockSizes)
 {
     LiveEngine engine;
     engine.prepare(sampleRate, 512);
     engine.setSong(std::make_shared<const Song>(song));
     engine.play(placeInSong(song, 0));
+    const auto delay = static_cast<std::size_t>(engine.delayFrames());
+    frames += delay;
     Sound sound{std::vector<float>(frames), std::vector<float>(frames)};
     std::size_t done = 0;
     for (std::size_t turn = 0; done < frames; ++turn) {
@@ -47,6 +51,8 @@ Sound playLive(const Song& song, int sampleRate, std::size_t frames, std::span<c
         engine.process(&sound.left[done], &sound.right[done], static_cast<int>(count));
         done += count;
     }
+    for (std::vector<float>* side : {&sound.left, &sound.right})
+        side->erase(side->begin(), side->begin() + static_cast<std::ptrdiff_t>(delay));
     return sound;
 }
 

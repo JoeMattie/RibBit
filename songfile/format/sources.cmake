@@ -18,6 +18,7 @@ set(tests
     tests/Progress.cpp
     tests/ReadingRulesTest.cpp
     tests/RoundTripTest.cpp
+    tests/SavedSoundsTest.cpp
     tests/TestSongs.cpp
     tests/VersionOneTest.cpp)
 set(libraries yyjson)

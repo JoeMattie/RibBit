@@ -140,13 +140,26 @@ void TestGrid::playUntilHeard(PatternId pattern)
     REQUIRE(context.heard.heard().position.pattern == pattern);
 }
 
-float TestGrid::listen(int frames)
+float loudest(const std::vector<float>& sound)
+{
+    const auto loudness = [](float sample) { return std::abs(sample); };
+    return std::abs(*std::ranges::max_element(sound, {}, loudness));
+}
+
+int upwardSwings(const std::vector<float>& sound)
+{
+    int swings = 0;
+    for (size_t i = 1; i < sound.size(); ++i)
+        swings += sound[i - 1] < 0 && sound[i] >= 0 ? 1 : 0;
+    return swings;
+}
+
+std::vector<float> TestGrid::hear(int frames)
 {
     std::vector<float> left(static_cast<size_t>(frames)), right(left.size());
     context.engine.process(left.data(), right.data(), frames);
     model.refreshHeardPlayhead();
-    const auto loudness = [](float sample) { return std::abs(sample); };
-    return std::abs(*std::ranges::max_element(left, {}, loudness));
+    return left;
 }
 
 bool TestGrid::isSounding()

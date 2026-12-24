@@ -64,10 +64,18 @@ Status renderSong(
 
     std::vector<float> left(blockFrames);
     std::vector<float> right(blockFrames);
+
+    // The limiter looks ahead, so everything comes out late. That silence at the start is left out here, and
+    // what is still on its way at the end is waited for.
+    const int delay = player.delayFrames();
+    player.render(playable, StereoBlock{left, right}.part(0, delay));
+    int framesOnTheWay = player.isSilent() ? 0 : delay;
+
     for (std::int64_t done = 0; done < mostFrames;) {
         if (job.cancelled())
             return Error{ErrorKind::cancelled, "The export was cancelled."};
-        if (done >= lastStepEnd && player.isSilent())
+        const bool everyNoteHasEnded = player.isSilent();
+        if (done >= lastStepEnd && everyNoteHasEnded && framesOnTheWay == 0)
             break;
         const std::int64_t untilEdge = (done < lastStepEnd ? lastStepEnd : mostFrames) - done;
         const StereoBlock whole{left, right};
@@ -76,6 +84,7 @@ Status renderSong(
         if (Status status = receive(block); !status)
             return status;
         done += block.frames();
+        framesOnTheWay = everyNoteHasEnded ? std::max(0, framesOnTheWay - block.frames()) : delay;
         job.report(std::min(1.0, static_cast<double>(done) / static_cast<double>(lastStepEnd)));
     }
     return Done{};

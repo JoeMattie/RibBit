@@ -32,14 +32,13 @@ TEST_CASE("each square turns its own toggle on and off")
     }
 }
 
-TEST_CASE("the playhead square steps through the four styles")
+TEST_CASE("the playhead square steps through the three styles")
 {
     OptionsRig rig;
     const std::pair<const char*, PlayheadStyle> steps[] = {
-        {"Playhead: box", PlayheadStyle::lineBehindNotes},
-        {"Playhead: line behind the notes", PlayheadStyle::lineInFrontOfNotes},
-        {"Playhead: line in front of the notes", PlayheadStyle::dash},
-        {"Playhead: dash above", PlayheadStyle::box},
+        {"Playhead: line", PlayheadStyle::box},
+        {"Playhead: box", PlayheadStyle::dash},
+        {"Playhead: dash above", PlayheadStyle::line},
     };
     for (const auto& [shownNow, next] : steps) {
         click(rig.area, shownNow);

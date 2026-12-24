@@ -121,6 +121,12 @@ TEST_CASE("a song with a wrong value gives a reason or a song that can be saved"
     damageForAWhile(test::versionOneFile("Sample.rib"), withWrongValue);
 }
 
+TEST_CASE("a song with saved sounds and any damage gives a reason or a song that can be saved")
+{
+    damageForAWhile(test::songWithSavedSound(), damaged);
+    damageForAWhile(test::songWithSavedSound(), withWrongValue);
+}
+
 TEST_CASE("a sound with random damage gives a reason or a sound that can be saved")
 {
     std::mt19937 random(3);

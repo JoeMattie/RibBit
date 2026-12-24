@@ -3,7 +3,12 @@
 #include "app.h"
 #include "grid/GridArea.h"
 
+#include <vector>
+
 namespace iconsequence::test {
+
+float loudest(const std::vector<float>& sound);
+int upwardSwings(const std::vector<float>& sound); // In step with the pitch.
 
 // Presses, drags and lets go, as the mouse or one finger would.
 // JUCE may report the last movement with the release alone, so that can be tested too.
@@ -49,8 +54,9 @@ public:
     }
     void type(const juce::KeyPress&);
 
-    // Lets this much sound go by, without a sound device, and returns the loudest sample.
-    float listen(int frames);
+    // Lets this much sound go by, without a sound device, and returns the left side of it.
+    std::vector<float> hear(int frames);
+    float listen(int frames) { return loudest(hear(frames)); }
     // Half a second, which is longer than any fade-out, and then whether anything can still be heard.
     bool isSounding();
 

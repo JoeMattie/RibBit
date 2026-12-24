@@ -21,6 +21,9 @@ public:
 
     const Playhead& heard() const { return current; }
 
+    // How long the sound takes to the ears, as the last update() was told.
+    double delaySeconds() const { return delay; }
+
 private:
     struct Change {
         Clock::time_point heardAt;
@@ -29,6 +32,7 @@ private:
 
     std::deque<Change> waiting;
     Playhead current;
+    double delay = 0;
 };
 
 } // namespace iconsequence

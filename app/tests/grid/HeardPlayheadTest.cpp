@@ -79,6 +79,8 @@ TEST_CASE("a delay that makes no sense does not freeze the playhead")
 {
     HeardPlayhead playhead;
     CHECK(playhead.update(playingStep(1), start, -5.0));
+    CHECK(playhead.delaySeconds() == 0.0);
     playhead.update(playingStep(2), start + 10ms, 1.0e9);
+    CHECK(playhead.delaySeconds() == 2.0);
     CHECK(playhead.update(playingStep(2), start + 2010ms, 1.0e9));
 }

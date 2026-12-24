@@ -44,10 +44,12 @@ GridArea::GridArea(AppContext& context)
     : workspace(context.workspace),
       toggles(context.toggles),
       songChanges(context.songChanges),
-      shown(pictureNow())
+      shown(pictureNow()),
+      line(context)
 {
     setTitle("Grid");
     setWantsKeyboardFocus(true);
+    addAndMakeVisible(line);
     workspace.addListener(this);
     toggles.addListener(this);
     songChanges.addChangeListener(this);
@@ -74,6 +76,7 @@ void GridArea::paint(juce::Graphics& g)
 void GridArea::resized()
 {
     places = grid::GridLayout{getLocalBounds()};
+    line.setBounds(getLocalBounds());
     repaint();
 }
 
@@ -95,6 +98,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     // Only the sound starts now. All else waits until the release shows whether this is a tap or a drag.
     press = GridPress{.finger = event.source,
                       .pattern = workspace.shownPatternId(),
+                      .patternIdentity = workspace.shownPattern().identity,
                       .selectionBefore = workspace.selection(),
                       .from = *slot,
                       .contents = workspace.shownPattern().at(*slot),
@@ -225,11 +229,8 @@ void GridArea::decideWhatToDrag(juce::Point<float> point)
 
 void GridArea::dragPitchTo(juce::Point<float> point, bool byOctaves)
 {
-    if (!press->pitchDrag->moveTo(point.y, byOctaves))
-        return;
-    const auto pattern = afterChange(workspace.shownPattern(), changeOfPitch(*press));
-    if (const auto* note = std::get_if<Note>(&pattern.at(press->from)))
-        workspace.hearNote(press->from.track, *note);
+    if (press->pitchDrag->moveTo(point.y, byOctaves))
+        workspace.tryPitch(press->from, press->pitchDrag->pitch());
 }
 
 // Starts from what the song holds now, because another finger can change the note during the drag, such as with +12.
@@ -314,7 +315,7 @@ grid::GridPicture GridArea::pictureNow() const
                               .playheadStep = std::nullopt,
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt};
-    if (workspace.isPlayheadShown())
+    if (picture.playheadStyle != PlayheadStyle::line && workspace.isPlayheadShown())
         picture.playheadStep = workspace.playhead().step;
 
     if (press && press->isDrag())
@@ -357,10 +358,11 @@ void GridArea::refresh()
     shown = std::move(next);
 }
 
-// Playback waits for the release, so this comes from something else, such as undo.
+// Playback waits for the release, so this comes from something else, such as undo. In another song, another pattern
+// can have the same number.
 void GridArea::shownPatternChanged()
 {
-    if (press && press->pattern != workspace.shownPatternId())
+    if (press && press->patternIdentity != workspace.shownPattern().identity)
         cancelPress();
     refresh();
 }

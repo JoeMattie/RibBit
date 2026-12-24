@@ -10,7 +10,7 @@ using namespace iconsequence::test;
 namespace {
 class Silence final : public SoundSource {
     void prepare(double, int) override {}
-    void process(float* left, float* right, int frameCount) noexcept override
+    void process(float* left, float* right, int frameCount, Clock::time_point) noexcept override
     {
         juce::FloatVectorOperations::clear(left, frameCount);
         juce::FloatVectorOperations::clear(right, frameCount);

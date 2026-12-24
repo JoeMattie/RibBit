@@ -17,14 +17,20 @@ const SoundRules& synthRules();
 /// A file in songfile/format/tests/version1, written by hand.
 std::string versionOneFile(std::string_view name);
 
+/// Sample.iconseq with a list of one saved sound: the one in Sample.bit, as it stands there.
+std::string songWithSavedSound();
+
+/// The writer puts its own version number into the file. The samples stay as they are when that goes up.
+std::string withoutAppVersion(const std::string& text);
+
 /// The text with one part replaced, which must be there exactly once.
 std::string with(std::string text, std::string_view old, std::string_view replacement);
 
 /// Any song that passes findProblem(), with names, notes and settings of every kind.
 Song randomSong(std::mt19937& random);
 
-/// As many patterns and places as a song can have, a note in every slot, 99 instruments and the longest texts. Each
-/// instrument also gets as many unknown settings as the limit allows, when asked.
+/// As many patterns, places and sounds as a song can have, a note in every slot and the longest texts. Each sound
+/// also gets as many unknown settings as the limit allows, when asked.
 Song largestSong(bool withUnknownSettings);
 
 /// A setting called "x" that counts this many bytes towards the limit for unknown settings.

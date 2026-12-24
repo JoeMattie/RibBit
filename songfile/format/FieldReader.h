@@ -17,10 +17,13 @@ namespace iconsequence {
 /// The names it returns point into the file or into the program, so the JsonTree must still be there.
 class FieldReader {
 public:
-    static constexpr std::size_t mostFields = 10;
+    static constexpr std::size_t mostFields = 11;
 
     /// Any value may be given. One that is not an object has no fields, and counts as one repair.
     FieldReader(JsonValue object, std::initializer_list<std::string_view> known);
+
+    /// For a field that may be missing without being damaged.
+    bool has(std::string_view name) { return find(name)->value.exists(); }
 
     /// Whatever the field holds. When a name appears twice, the first one counts.
     JsonValue any(std::string_view name);

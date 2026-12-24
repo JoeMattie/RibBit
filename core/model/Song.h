@@ -15,6 +15,9 @@ namespace iconsequence {
 // The same for editing and for song files.
 inline constexpr int mostPatterns = 100; ///< Their numbers go from 0 to one less.
 inline constexpr int mostOrderEntries = 500;
+/// Even when all of them are full of settings from a newer app, the largest song stays far below the 64 MB that a
+/// file may have. A higher number would need a higher oldestReader, because the apps of today leave out the rest.
+inline constexpr int mostSavedSounds = 200;
 
 // The longest texts, in characters. See characterCount().
 inline constexpr int longestSongName = 100;
@@ -57,6 +60,11 @@ struct Song {
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.
     std::vector<Instrument> instruments;
+
+    /// What a person puts into this song with Save as on the synth page. The sounds of the instruments are not
+    /// repeated here. This is room for a later feature: the app carries the list along, but does not show or
+    /// change it yet. Nothing plays from here, so the names have to differ, but not the identities.
+    std::vector<Instrument> savedSounds;
 
     std::vector<Pattern> patterns;
 

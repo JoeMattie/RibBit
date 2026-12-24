@@ -4,7 +4,12 @@ namespace iconsequence {
 
 namespace {
 constexpr int closeButtonWidth = 96;
+
+int widthOfTitle(const juce::String& title)
+{
+    return juce::GlyphArrangement::getStringWidthInt(look::font::heading(), title);
 }
+} // namespace
 
 LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Component> panelContent)
     : content(std::move(panelContent))
@@ -14,6 +19,10 @@ LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Componen
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
     addAndMakeVisible(closeButton);
     addAndMakeVisible(*content);
+    if (auto* withTitleRow = dynamic_cast<PanelTitleRow*>(content.get())) {
+        contentTitleRow = &withTitleRow->titleRow();
+        addAndMakeVisible(*contentTitleRow);
+    }
 
     // Closing deletes the button, so it has to wait until the button has finished with this click.
     closeButton.onClick = [this] { triggerAsyncUpdate(); };
@@ -36,7 +45,11 @@ void LargePanel::paint(juce::Graphics& g)
 void LargePanel::resized()
 {
     auto area = getLocalBounds().reduced(look::size::gap);
-    closeButton.setBounds(area.removeFromTop(look::size::touchTarget).removeFromRight(closeButtonWidth));
+    auto titleRow = area.removeFromTop(look::size::touchTarget);
+    closeButton.setBounds(titleRow.removeFromRight(closeButtonWidth));
+    if (contentTitleRow != nullptr)
+        contentTitleRow->setBounds(
+            titleRow.withTrimmedLeft(widthOfTitle(getTitle()) + 3 * look::size::gap).withTrimmedRight(look::size::gap));
     area.removeFromTop(look::size::gap);
     content->setBounds(area);
 }

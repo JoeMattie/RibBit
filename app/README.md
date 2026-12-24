@@ -7,7 +7,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `grid` | 8 tracks by 32 steps, cursor, selection, playhead | 1264 x 328 |
 | `controls` | Transport, tempo, shuffle, note tools, undo | 1264 x 104 |
 | `keyboard` | Piano keys | 912 x 140 |
-| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels). Still a placeholder | 912 x 56 |
+| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) | 912 x 56 |
 | `options` | Seven toggles and the playhead style, in four columns of two | 344 x 240 |
 | `songs` | Patterns, order, track volume. Still a placeholder | 976 x 88 |
 | `files` | New, open, save, export. Still a placeholder | 280 x 88 |
@@ -59,6 +59,8 @@ context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(contex
 ```
 
 It covers the keyboard, synth strip, options and sound bar. The grid and all the controls stay visible and usable. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
+
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns is made 44 units high and as wide as the title leaves free. It belongs to your content. The synth page has its presets and buttons there.
 
 ## Tests
 

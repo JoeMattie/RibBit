@@ -1,3 +1,4 @@
+#include "songfile/format/CleanText.h"
 #include "songfile/format/FieldReader.h"
 #include "songfile/format/FileNotes.h"
 #include "songfile/format/FileWriter.h"
@@ -46,6 +47,7 @@ private:
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
+    bool readSavedSounds();
     void readPatterns(JsonValue list);
     Pattern readPattern(int number, FieldReader& fields);
     std::optional<Slot> readSlot(FieldReader& fields);
@@ -71,7 +73,7 @@ std::optional<Error> SongReader::read()
     readSongFields(songFields);
     readTracks();
     readMaster();
-    if (!readInstruments())
+    if (!readInstruments() || !readSavedSounds())
         return tooBigToOpen(songFile);
     readPatterns(patterns);
     notes.add("The file", file);
@@ -188,6 +190,39 @@ void SongReader::fillInstruments(std::map<int, Instrument> found, bool listMissi
     }
 }
 
+/// The same for the saved sounds. A name is to them what a number is to an instrument.
+bool SongReader::readSavedSounds()
+{
+    if (!file.has("savedSounds"))
+        return true;
+    std::set<std::string> names;
+    int leftOut = 0;
+    int tooMany = 0;
+    for (const JsonMember& member : file.list("savedSounds").members()) {
+        if (song.savedSounds.size() >= mostSavedSounds) {
+            ++tooMany;
+            continue;
+        }
+        FieldReader fields(member.value, {"name", "drum", "synthVersion", "settings"});
+        const auto text = fields.any("name").text();
+        const std::string name(firstCharacters(text.value_or(""), longestInstrumentName));
+        if (!text || !names.insert(name).second) {
+            ++leftOut;
+            continue;
+        }
+        const std::string part = "Saved sound \"" + name + '"';
+        auto sound = readSound(fields, part, name, rules, notes);
+        if (!sound)
+            return false;
+        song.savedSounds.push_back(std::move(*sound));
+        notes.add(part, fields);
+    }
+    notes.addLeftOut(leftOut, "saved sound without a name of its own", "saved sounds without a name of their own");
+    const std::string limit = " after the first " + std::to_string(mostSavedSounds);
+    notes.addLeftOut(tooMany, "saved sound" + limit, "saved sounds" + limit);
+    return true;
+}
+
 void SongReader::readPatterns(JsonValue list)
 {
     const std::set<PatternId> played(song.order.begin(), song.order.end());
@@ -264,7 +299,7 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     if (!tree)
         return *error;
     FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "tracks", "master",
-                                    "instruments", "patterns", "order"});
+                                    "instruments", "savedSounds", "patterns", "order"});
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;
@@ -292,9 +327,13 @@ Result<std::string> songToText(const Song& song, const SoundRules& rules)
     if (auto problem = findProblem(song))
         return Error{ErrorKind::refused, std::move(*problem)};
     const Song finished = finishedSong(song, rules);
-    for (const Instrument& instrument : finished.instruments)
-        if (const Status whole = findBrokenSetting(instrument); !whole)
-            return whole.error();
+    for (const auto* sounds : {&finished.instruments, &finished.savedSounds})
+        for (const Instrument& sound : *sounds)
+            if (const Status whole = findBrokenSetting(sound); !whole)
+                return whole.error();
+    // Two names that differ only in bytes that are not UTF-8 are the same by now.
+    if (auto problem = findProblem(finished))
+        return Error{ErrorKind::refused, std::move(*problem)};
     auto text = writeFinishedSong(finished, rules);
     if (!text)
         return tooBigToSave(songFile);
