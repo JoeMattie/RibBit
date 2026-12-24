@@ -88,7 +88,7 @@ iConsequence --open-and-close                    # Opens the real window, then q
 iConsequence --build-info=build.txt              # Writes the version and commit to a file and exits
 ```
 
-Each exits with 0 when it works and 1 when it does not. `python3 app/standalone/check_app.py <folder with the app> --commit <commit>` runs all three on a packed app and checks that it is made from that commit.
+Each exits with 0 when it works and 1 when it does not. `python3 app/standalone/check_app.py <folder with the app> --commit <commit> --picture page.png` runs all three on a packed app and checks that it is made from that commit.
 
 A build for testers can carry a version of its own: `cmake --preset app -D ICONSEQUENCE_BUILD_VERSION=0.1.0-test.2`. The hosted Windows build is described once, in `.github/actions/windows-app`.
 
