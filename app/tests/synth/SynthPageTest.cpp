@@ -512,6 +512,28 @@ TEST_CASE("ordinary drags, taps and typed numbers still work")
         rig.settle();
         CHECK(rig.valueOf("tune") == 5);
     }
+    SUBCASE("a typed number counts without Return when the list of sounds opens")
+    {
+        tile->startTyping("5");
+        rig.page->show(SynthPage::Shows::sounds);
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.valueOf("tune") == 5);
+    }
+    SUBCASE("a typed number counts without Return when the control is pressed again")
+    {
+        tile->startTyping("5");
+        Pointer{*tile}.press();
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.valueOf("tune") == 5);
+    }
+    SUBCASE("Escape throws a typed number away")
+    {
+        tile->startTyping("5");
+        test::find<juce::TextEditor>(*tile, tile->getTitle()).keyPressed(juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.settle();
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.valueOf("tune") == 0);
+    }
 }
 
 TEST_CASE("the drum mark changes nothing else")

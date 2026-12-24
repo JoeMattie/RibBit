@@ -21,7 +21,7 @@ public:
 
     // Call when the song or the presets changed.
     void refresh();
-    // Ends a drag and typing, because the page now shows another instrument.
+    // Ends a drag, a tap that waits and typing. A typed number still counts, unless another sound is open by now.
     void letGo();
 
     void startTyping(const juce::String& firstLetters = {});

@@ -62,7 +62,7 @@ void ControlTile::letGo()
     drag.reset();
     tapSound.reset();
     turn.end();
-    stopTyping(false);
+    stopTyping(true);
 }
 
 std::optional<ControlTile::SoundOnTile> ControlTile::soundHere() const
@@ -111,15 +111,9 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
 {
     if (!drag || drag->finger != event.source)
         return;
-    if (!isStillOn(drag->sound)) {
-        letGo();
-        return;
-    }
     mouseDrag(event); // The last movement can arrive with the release only.
-    if (!drag || !isStillOn(drag->sound)) {
-        letGo();
-        return;
-    }
+    if (!drag)
+        return; // Another sound is open by now.
     const auto wasTap = !drag->hasMoved;
     const auto sound = drag->sound;
     drag.reset();
@@ -244,8 +238,7 @@ void ControlTile::stopTyping(bool keepValue)
     // What is shown is rounded, so text that nobody changed must not change the value.
     const auto text = closing->getText();
     if (keepValue && isStillOn(sound)) {
-        if (const auto typed = valueFromText(info, text, instrument.value(info));
-            typed && text != shownValue())
+        if (const auto typed = valueFromText(info, text, instrument.value(info)); typed && text != shownValue())
             instrument.set(info, *typed);
     }
     closing->removeListener(this);
@@ -266,8 +259,8 @@ void ControlTile::openChoices()
     }
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(this).withStandardItemHeight(look::size::touchTarget);
-    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}](int item) {
-        if (tile != nullptr && item > 0) {
+    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}, sound = soundHere()](int item) {
+        if (tile != nullptr && item > 0 && tile->isStillOn(sound)) {
             tile->instrument.set(tile->info, item - 1);
             tile->refresh();
         }
