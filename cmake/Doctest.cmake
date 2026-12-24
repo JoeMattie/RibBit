@@ -6,3 +6,5 @@ FetchContent_Declare(doctest
     GIT_TAG 2d0a9359a60c51affe2a9bebb1be1dca47868151
     SYSTEM)
 FetchContent_MakeAvailable(doctest)
+# Without <ostream>, the Microsoft compiler cannot print a std::string_view in a failed check.
+target_compile_definitions(doctest INTERFACE DOCTEST_CONFIG_USE_STD_HEADERS)
