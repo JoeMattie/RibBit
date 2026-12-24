@@ -266,6 +266,10 @@ void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
         afterAllAnswers = [this, leaving, close] { closeAtLast(leaving, close); };
         return;
     }
+    if (filesToLookInto > 0) {
+        afterLookInto = [this, leaving, close] { closeAtLast(leaving, close); };
+        return;
+    }
     if (exportsRunning > 0) {
         afterExports = [this, leaving, close] { closeAtLast(leaving, close); };
         return;
@@ -282,6 +286,10 @@ void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
 void SongDesk::leaveSong(std::function<void(const Leaving&)> then)
 {
     keeper->whenNoSaveRuns([this, then = std::move(then)] {
+        if (failedSavesBeingAnswered > 0) {
+            afterFailedSaves = [this, then] { leaveSong(then); };
+            return;
+        }
         if (!keeper->hasUnsavedChanges())
             return then({.song = editor.snapshot(), .isSaved = true});
 
@@ -350,20 +358,21 @@ void SongDesk::saveAsThen(const ThenIfSaved& then)
         [this, then, cancel] {
             const NameToSuggest name{"Save the song as", songFolderSetting, folders.songs, title(), file()};
             chooseName(name, [this, then, cancel](const std::optional<Place>& chosen) {
-                chosen ? saveTo(*chosen, then) : cancel();
+                chosen ? saveTo(*chosen, then, true) : cancel();
             });
         },
         cancel);
 }
 
-void SongDesk::saveTo(const Place& place, const ThenIfSaved& then)
+void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)
 {
     if (isDeleting) // It could be the same file.
-        return afterDeleting.push_back([this, place, then] { saveTo(place, then); });
-    // If the person has moved on to New or Open by the time a save fails, that asks about unsaved changes anyway.
+        return afterDeleting.push_back([this, place, then, isSaveAs] { saveTo(place, then, isSaveAs); });
+    // If the person has moved on to New or Open by the time an ordinary Save fails, that asks about unsaved changes
+    // anyway.
     const auto isPartOfMore = isBusy;
     keeper->save(pathTo(place.file), place.agreed,
-                 [this, place, then, isPartOfMore, song = editor.snapshot()](const SaveEnd& end) {
+                 [this, place, then, isPartOfMore, isSaveAs, song = editor.snapshot()](const SaveEnd& end) {
                      if (end.saved) {
                          savingLosesParts = false;
                          rememberFolder(songFolderSetting, place.file);
@@ -372,14 +381,24 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then)
                          return showFilesLeft(end, [then, song] { then(song); });
                      }
                      showFilesLeft(end);
-                     const auto cancel = [then] { then(nullptr); };
-                     if (isBusy && !isPartOfMore)
-                         return cancel();
-                     askAfterFailedSave({.end = end,
-                                         .place = place,
-                                         .again = [this, then](const Place& now) { saveTo(now, then); },
-                                         .elsewhere = [this, then] { saveAsThen(then); },
-                                         .cancel = cancel});
+                     const auto isLeaving = isBusy && !isPartOfMore;
+                     if (isLeaving && !isSaveAs && keeper->hasUnsavedChanges())
+                         return then(nullptr);
+                     auto finish = then;
+                     if (isLeaving) {
+                         ++failedSavesBeingAnswered;
+                         finish = [this, then](const SongState& saved) {
+                             if (--failedSavesBeingAnswered == 0 && afterFailedSaves)
+                                 std::exchange(afterFailedSaves, nullptr)();
+                             then(saved);
+                         };
+                     }
+                     askAfterFailedSave(
+                         {.end = end,
+                          .place = place,
+                          .again = [this, then = finish, isSaveAs](const Place& now) { saveTo(now, then, isSaveAs); },
+                          .elsewhere = [this, then = finish] { saveAsThen(then); },
+                          .cancel = [finish] { finish(nullptr); }});
                  });
 }
 
@@ -506,6 +525,8 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
                    [this, file, then = std::move(then)](const Agreed& found) {
                        --filesToLookInto;
                        then({file, found});
+                       if (filesToLookInto == 0 && afterLookInto)
+                           std::exchange(afterLookInto, nullptr)();
                        openWaiting();
                    });
 }

@@ -391,6 +391,34 @@ TEST_CASE("a recovered song replaces no file while nobody knows which one it cam
     CHECK(file.loadFileAsString() == before);
 }
 
+TEST_CASE("closing waits on the real disk until a Save as that needs an answer has ended")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto busFile = folders.songs.getChildFile("Bus.iconseq");
+    const auto wanted = folders.songs.getChildFile("B.iconseq");
+    RealRig rig{folders};
+    rig.saveIn(busFile);
+    const auto busBefore = busFile.loadFileAsString();
+    REQUIRE(wanted.replaceWithText("An older song"));
+
+    rig.desk.saveAs();
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(wanted, false);
+    bool hasClosed = false;
+    rig.desk.close([&] { hasClosed = true; });
+    rig.waitForQuestion();
+    CHECK_FALSE(hasClosed);
+    CHECK(rig.desk.question()->title.contains("There already is a file called"));
+    CHECK(busFile.loadFileAsString() == busBefore);
+    CHECK(wanted.loadFileAsString() == "An older song");
+
+    rig.answer("Cancel");
+    REQUIRE(rig.waitUntil([&] { return hasClosed; }));
+    CHECK(busFile.loadFileAsString() == busBefore);
+    CHECK(wanted.loadFileAsString() == "An older song");
+}
+
 // The next test starts this one in a process of its own, and kills it.
 TEST_CASE("the app that gets killed" * doctest::skip())
 {
