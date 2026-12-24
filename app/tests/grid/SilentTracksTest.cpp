@@ -127,13 +127,15 @@ TEST_CASE("the grid marks every track that mute or solo silences, and says why")
 
     t.solo(4);
     CHECK(t.marked() == allBut({4}));
-    CHECK(t.spoken() == "Track 3 is muted. Tracks 1, 2, 4, 6, 7 and 8 are silent because another track is on solo.");
+    CHECK(t.spoken() == "Track 3 is muted, and another track is on solo. Tracks 1, 2, 4, 6, 7 and 8 are "
+                         "silent because another track is on solo.");
     CHECK(t.tooltip(0) == "Track 1 is silent because another track is on solo.");
     CHECK(t.tooltip(2) == "Track 3 is muted, and another track is on solo.");
     CHECK(t.tooltip(4).isEmpty());
 
     t.solo(2); // Mute wins.
     CHECK(t.marked() == allBut({4}));
+    CHECK(t.spoken() == "Track 3 is muted. Tracks 1, 2, 4, 6, 7 and 8 are silent because another track is on solo.");
     CHECK(t.tooltip(2) == "Track 3 is muted.");
 
     t.solo(4, false);
@@ -146,6 +148,13 @@ TEST_CASE("the grid marks every track that mute or solo silences, and says why")
     CHECK(t.marked() == Silent{});
     CHECK(t.spoken().isEmpty());
     CHECK(t.tooltip(0).isEmpty());
+
+    t.mute(2);
+    t.mute(3);
+    t.solo(4);
+    CHECK(t.marked() == allBut({4}));
+    CHECK(t.spoken() == "Tracks 3 and 4 are muted, and another track is on solo. Tracks 1, 2, 6, 7 and 8 "
+                         "are silent because another track is on solo.");
 }
 
 TEST_CASE("the signs follow Undo, Redo and another song")
