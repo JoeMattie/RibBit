@@ -114,9 +114,9 @@ Command anyEdit(Dice& dice)
     }
 }
 
-/// What a slot of a pattern should hold after an edit, worked out from the pattern before it.
+/// The pattern that an edit should give, when slotAfter says what each of its slots should then hold.
 template <typename SlotAfter>
-Pattern worldWhere(const Pattern& before, SlotAfter slotAfter)
+Pattern patternWhere(const Pattern& before, SlotAfter slotAfter)
 {
     Pattern after = before;
     for (int track = 0; track < trackCount; ++track)
@@ -148,7 +148,7 @@ TEST_CASE("random moves put every slot where it belongs")
         const Gaps gaps = anyGaps(dice);
         REQUIRE(editor.apply(moveSlots(before.id, rect, wanted, {.gaps = gaps})).ok());
 
-        const Pattern expected = worldWhere(before, [&](SlotPosition here) -> Slot {
+        const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
             const SlotPosition source{here.track - moved.tracks, here.step - moved.steps};
             if (rect.contains(source) && (gaps == Gaps::erase || !isEmpty(before.at(source))))
                 return before.at(source);
@@ -171,7 +171,7 @@ TEST_CASE("random pastes put every slot where it belongs")
         const Gaps gaps = anyGaps(dice);
         REQUIRE(editor.apply(pasteSlots(before.id, topLeft, copySlots(source, copied), {.gaps = gaps})).ok());
 
-        const Pattern expected = worldWhere(before, [&](SlotPosition here) -> Slot {
+        const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
             const SlotPosition from{copied.track + here.track - topLeft.track, copied.step + here.step - topLeft.step};
             if (copied.contains(from) && (gaps == Gaps::erase || !isEmpty(source.at(from))))
                 return source.at(from);
@@ -192,7 +192,7 @@ TEST_CASE("random rotations put every slot where it belongs")
         const int steps = dice.between(-70, 70);
         REQUIRE(editor.apply(rotateSlots(before.id, rect, steps)).ok());
 
-        const Pattern expected = worldWhere(before, [&](SlotPosition here) -> Slot {
+        const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
             if (!rect.contains(here))
                 return before.at(here);
             const int column = here.step - rect.step - steps;

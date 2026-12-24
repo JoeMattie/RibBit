@@ -402,9 +402,13 @@ TEST_CASE("velocity, glide and instrument change selected notes and nothing else
 
 TEST_CASE("velocity can change a single note")
 {
-    Editor editor = editorWith({"aaa"});
-    REQUIRE(editor.apply(setVelocity(shown, SlotRect::single({0, 1}), Velocity{1})).ok());
-    CHECK(corner(editor, 1, 3) == Rows{"a?a"});
+    for (const int velocity : {1, 64, 126}) {
+        Editor editor = editorWith({"aaa"});
+        REQUIRE(editor.apply(setVelocity(shown, SlotRect::single({0, 1}), Velocity{velocity})).ok());
+        Pattern expected = drawn(shown, {"aaa"});
+        std::get<Note>(expected.at({0, 1})).velocity = Velocity{velocity};
+        CHECK(patternIn(editor) == expected);
+    }
 }
 
 TEST_CASE("notes cannot be given an instrument that the song does not have")
