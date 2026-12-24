@@ -375,7 +375,8 @@ void Workspace::paste()
 
 void Workspace::copySelectionTo(SlotPosition topLeft)
 {
-    pasteAt(topLeft, copySlots(shownPattern(), selectedSlots));
+    if (pasteAt(topLeft, copySlots(shownPattern(), selectedSlots)))
+        showVelocityOfNoteAtCursor();
 }
 
 bool Workspace::pasteAt(SlotPosition topLeft, const SlotBlock& block)
