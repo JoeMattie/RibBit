@@ -69,8 +69,11 @@ void VolumeControl::editNumber()
 void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
-    if (typed.isNotEmpty() && typed.containsOnly(digits))
+    if (typed.isNotEmpty() && typed.containsOnly(digits)) {
+        onGrab();
         fader.setValue(typed.getIntValue(), juce::sendNotificationSync);
+        onLetGo();
+    }
     showNumber();
 }
 

@@ -83,7 +83,7 @@ void VolumeFader::mouseUp(const juce::MouseEvent& event)
 
 void VolumeFader::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    if (event.mods.isAnyMouseButtonDown())
+    if (event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
     const auto turned = static_cast<double>(wheel.isReversed ? -wheel.deltaY : wheel.deltaY);
     notYetScrolled += turned / wheelNotch * percentPerNotch;
