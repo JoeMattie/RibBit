@@ -2,13 +2,13 @@
 
 This is part of the [iConsequence feature spec](feature-spec.md). It covers saving and opening songs, our own project file, and exporting a song as MP3, WAV or MIDI. All of it is for the **first version**, unless a line says Later.
 
-**Status:** ready to build from. Everything about our own app is a **Proposal**, except two things Louie has **Decided**: there are no samples, so a song never contains sound recordings, and MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
+**Status:** ready to build from. Everything about our own app is a **Proposal**, except what is marked **Decided**. Louie has decided that there are no samples, that Save does not ask again, that MUTE and SOLO are saved and count in exports, that the master volume counts too, that the last sounds fade out, and that MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
 
 ## In short
 
 - **Saving:** one song is one ordinary file. Save writes over it safely, and a crash loses at most about 10 seconds of work.
 - **Project file:** the saved song *is* the project file. It holds the whole song, including every synth setting, so somebody else hears the same thing.
-- **MP3 and WAV:** the whole song, sounding as it does in the app. The last sounds fade out, and a setting cuts them off instead.
+- **MP3 and WAV:** the whole song, sounding as it does in the app, without the muted tracks. The last sounds fade out, and a setting cuts them off instead.
 - **MIDI:** a separate track for each row and instrument, with the notes typed in the grid placed exactly where the song plays them. The synth sound, and any chords it makes from one note, are not included.
 
 ## How to read this
@@ -50,7 +50,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 |---|---|
 | New (Ctrl+N) | Starts a song with one empty pattern, one instrument with the synth's starting sound, 120 BPM and no shuffle. |
 | Open (Ctrl+O) | Opens a song from the list, from the system's file window, or by dropping the file on the app. |
-| Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. After that it saves over the same file without asking. |
+| Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. You keep working in your own file. The copy is an ordinary song file. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
@@ -127,7 +127,7 @@ For the builder:
 | When | In the background, within 10 seconds, whenever the dot shows and the newest copy is not the song on the screen. |
 | Newer ones | Only the newest copy counts. When it has its name, the older ones are deleted. |
 | Dropping the copies up to a number | One operation. From this moment none of them can get its name any more, even if it is still being written. Then those on the disk are deleted, the oldest first. Then the app looks whether they are gone. |
-| When all are dropped | After Don't save, after **Delete** at the next start, and before the [dot goes](#saving-while-you-keep-editing). |
+| When all are dropped | When the user chooses Don't save, or **Delete** at the next start, and before the [dot goes](#saving-while-you-keep-editing). |
 | Dropping fails | The dot stays, and the app tries again. After Don't save, the song stays open: "The recovery copy could not be deleted." with **Try again**, **Cancel** and **Close anyway**. After Close anyway, the next start offers it again. |
 | Next start | In each folder that is not in use, the notes are settled first. If a copy is left, the app shows its title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. Nothing is asked if the newest copy is exactly the song in its file. Then the copies are deleted, like unfinished ones. |
 | After Recover | The song opens with the dot. The app goes on in that folder. The first Save asks before replacing the original file. |
@@ -139,7 +139,7 @@ For the builder:
 
 ## Ours: the project file
 
-Everything in this section is **Proposal**, for the first version, apart from one **Decided** point. Louie wants "to avoid samples completely", so a song holds only notes and settings and the format has no rules for recordings. Also not included: opening iSequence HSQ files, or importing MIDI or audio.
+Everything in this section is **Proposal**, for the first version, apart from two **Decided** points. Louie wants "to avoid samples completely", so a song holds only notes and settings and the format has no rules for recordings. And MUTE and SOLO are saved with the song. Also not included: opening iSequence HSQ files, or importing MIDI or audio.
 
 It follows rules R1 to R8 of [later features](later-features.md#4-what-the-first-version-must-leave-room-for). [Room for later features](#room-for-later-features) shows how.
 
@@ -197,12 +197,14 @@ The app itself may stop at fewer patterns and positions. The feature spec propos
 | `song.tempo` | whole number | 40 to 280 BPM | 120 |
 | `song.shuffle` | whole number | 0 to 100 percent | 0 |
 | `tracks[].volume` | whole number | 0 to 100 percent | 80 |
+| `tracks[].mute` | true or false | – | false |
+| `tracks[].solo` | true or false | – | false |
 | `master.volume` | whole number | 0 to 100 percent | 100 |
 
 - **Shuffle** 100 makes even steps half a step late, as measured in [How shuffle moves notes](feature-spec.md#how-shuffle-moves-notes). `S` in that formula is `shuffle` ÷ 100.
 - **Volume** is how much of the signal gets through: 100 is all of it and 50 is half. It is not a fader position, so a fader can be drawn differently later without changing any song.
 
-The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter that is always on, so nothing is saved for it. Mute and solo come [later](#room-for-later-features).
+The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter that is always on, so nothing is saved for it. It also says which tracks are heard: mute wins over solo.
 
 ### `instruments[]`
 
@@ -300,8 +302,14 @@ A complete small song. To keep it short, only some synth settings are listed and
     "shuffle": 50
   },
   "tracks": [
-    { "volume": 80 }, { "volume": 80 }, { "volume": 50 }, { "volume": 80 },
-    { "volume": 80 }, { "volume": 80 }, { "volume": 80 }, { "volume": 80 }
+    { "volume": 80, "mute": false, "solo": false },
+    { "volume": 80, "mute": false, "solo": false },
+    { "volume": 50, "mute": false, "solo": false },
+    { "volume": 80, "mute": false, "solo": false },
+    { "volume": 80, "mute": false, "solo": false },
+    { "volume": 80, "mute": false, "solo": false },
+    { "volume": 80, "mute": false, "solo": false },
+    { "volume": 80, "mute": false, "solo": false }
   ],
   "master": { "volume": 100 },
   "instruments": [
@@ -418,7 +426,6 @@ Planned next are a small step sequencer inside a sound, then drawn waveforms. Ef
 
 | Later feature | How a song would hold it | What an older app does |
 |---|---|---|
-| Mute and solo | `tracks[].mute` and `tracks[].solo`, each `true` or left out. **They belong to version 1 already,** so they need no new `formatVersion`, and leaving them out is not a repair. | Plays the track, and says so as for an unknown setting. **Keeps** both when saving. |
 | Step sequencer inside a sound | A new setting that is a list of steps | Plays the plain note. **Keeps** the steps when saving. |
 | Drawn waveform | `waveform` set to the new choice `drawn`, and a new setting with a list of points | Plays the notes with the default waveform. **Keeps** both when saving. |
 | Any other new control inside a sound, such as a bitcrusher | A new setting | Plays the sound without it. **Keeps** it when saving. |
@@ -432,7 +439,7 @@ The original file is safe in every case, because the first Save asks for a new n
 | Full name | Where it is |
 |---|---|
 | `song.tempo`, `song.shuffle`, `master.volume` | The same names in the file |
-| `track.3.volume` | `volume` in the third entry of `tracks` |
+| `track.3.volume`, `track.3.mute` | `volume` and `mute` in the third entry of `tracks` |
 | `instrument.2.cutoff` | `cutoff` in the `settings` of the instrument with number 2 |
 | `channel.A.delay.feedback` | Later, for effects |
 
@@ -467,7 +474,7 @@ The original file is safe in every case, because the first Save asks for a new n
 
 ## Ours: MP3 and WAV
 
-Everything in this section is **Proposal**, for the first version on Windows. WAV and MIDI work the same on every system. MP3 on other systems comes later, as set out in the [decision document](../decisions/stack-and-licence.md#exporting-songs-wav-and-mp3).
+Everything in this section is **Proposal**, unless it says **Decided**, for the first version on Windows. WAV and MIDI work the same on every system. MP3 on other systems comes later, as set out in the [decision document](../decisions/stack-and-licence.md#exporting-songs-wav-and-mp3).
 
 ### Choices in the export window
 
@@ -477,7 +484,7 @@ The app remembers these choices. They are not part of a song.
 |---|---|---|
 | MP3 quality | High (320 kbps), Medium (192 kbps), Small file (128 kbps) | High |
 | WAV quality | 16-bit, or 24-bit "for editing in another program" | 16-bit, as in iSequence |
-| When the song ends | **Let the last sounds fade out**, or **Stop exactly at the last step** | Let them fade out |
+| When the song ends | **Let the last sounds fade out**, or **Stop exactly at the last step** (both **Decided**) | Let them fade out |
 
 - Both formats are stereo at 44,100 samples a second. There is no choice for that.
 - A minute takes about 2.4 MB as High MP3, 1.4 MB as Medium, 1.0 MB as Small, 10.6 MB as 16-bit WAV and 15.9 MB as 24-bit WAV.
@@ -489,8 +496,8 @@ The app remembers these choices. They are not part of a song.
 |---|---|
 | Which part | The whole song once, from position 1 to the last. LOOP and the playhead make no difference. |
 | Only selected positions | Later. Build the export so that it takes a first and a last position. |
-| Sound | The same path as playback, with everything the mixer does, including the master volume and the limiter. **What you hear is what you get.** |
-| Muted tracks | **Later,** with MUTE and SOLO: left out. The window says which: "Tracks 3 and 5 are muted and will be left out." |
+| Sound | The same path as playback, with everything the mixer does, including the master volume (**Decided**) and the limiter. **What you hear is what you get.** |
+| Muted tracks | **Decided:** left out, and so are tracks that are silent because another one is on solo. In Louie's words: "so you can make various exports", for example one file for each part. The window says which: "Left out: tracks 3 and 5 (muted), track 6 (another track is on solo)." It names only tracks that have notes. A break on such a track still ends the pattern, as in playback. |
 | Timing | The sequencer's own. Export has no timing rules of its own. |
 | Start | The first step starts at the first sample. Nothing is sounding before it. The limiter's 2 ms delay is [taken out](feature-spec.md#2-ours-tracks-instruments-and-mixing), so the length is exact too. |
 | Title and author | Written as tags into the MP3 and the WAV. Microsoft's MP3 file writer [adds its own ID3 header](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), so make sure the file ends up with only one. |
@@ -554,7 +561,7 @@ Every message says what happened and what to do. No finished file is ever lost.
 | Problem | What the app says or does |
 |---|---|
 | Nothing to export: no notes, or every position is skipped | "There are no notes to export." |
-| **Later:** all tracks with notes are muted | "All tracks with notes are muted." |
+| Every track with notes is left out | "All tracks with notes are muted, or silent because of SOLO." |
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on this drive. This export needs about 120 MB." |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program | "This file is in use by another program. Close it there, or choose another name." |
@@ -613,7 +620,7 @@ Two things follow. Live separates by track and FL Studio by channel, so our file
 
 ## Ours: MIDI
 
-Everything in this section is **Proposal**, for the first version, apart from [one **Decided** point](#only-the-typed-note).
+Everything in this section is **Proposal**, for the first version, apart from two **Decided** points: [only the typed note](#only-the-typed-note) is written, and muted tracks are left out.
 
 ### The same code as playback
 
@@ -640,7 +647,7 @@ Times are counted from the start of the song and rounded only once. iSequence ro
 | Shuffle | In the position of each note, as played. For straight notes, set shuffle to 0 before exporting. |
 | Velocity | The stored number, 1 to 127. Instrument and track volume do not change it. |
 | Notes held across patterns | One long note. |
-| Muted tracks | **Later,** as for audio. |
+| Muted tracks | **Decided:** left out [as for audio](#what-is-in-the-file), with the same message. The other tracks do not move. |
 | Sound and mix | Not written. That includes volume and pan. |
 
 ### Which notes are written
@@ -763,8 +770,9 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Largest song | 999 full patterns and 99 instruments, each with unknown settings at the limit. It opens, saves and opens again. |
 | At the limit | Unknown settings of exactly 102,400 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
 | Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 999 patterns with notes plus a new number in `order`, 1,000 positions, and 100,000 levels. |
-| Later features | A file with an unknown control holding a list, an unknown waveform, a newer `synthVersion` and a muted track opens and plays, that track included. All four are reported, and all are still there after saving. |
+| Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. |
 | Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
+| Mute and solo | For every track, both come back as they were saved. Changing one shows the dot. |
 | Versions | One sample song and preset of every version ever released stay in the tests. They must open and give the same notes, timing and levels as before. |
 | Newer files | A made-up newer file is opened or refused according to `oldestReader`, with the right message. The file is unchanged afterwards. |
 | Preset changed later | Save a song, change the preset it came from, and open the song. It sounds as it did. |
@@ -792,6 +800,8 @@ No test here needs ears or a person, except the short list at the end. All run w
 |---|---|
 | WAV matches playback | The sequencer plays into memory. The WAV has the same samples, apart from rounding and the fade at the very end. |
 | Length, stop exactly | The file has the length worked out separately from tempo, shuffle and steps, within 1 sample, also for the longest song. |
+| Master volume | In a song that stays below the limiter, every sample at 50% is half of what it is at 100%, apart from rounding. |
+| Muted tracks | With track 3 muted, and then with track 5 on solo, the WAV has the same samples as playback. The window names the tracks left out. A break on a muted track still shortens its pattern. |
 | Length, fade out | A song ends on a held note. With a Release of 2 seconds, the file goes on for 3.33 seconds, within 0.1, until the voice has ended. With 10 seconds, it stops at the longest tail. |
 | Silent, then back | The song is one held note of 625 ms, with a square LFO on Volume at 1 Hz and 100%, and a Release of 2 seconds. It is silent when the song ends, and heard again from 1 second on. The file goes on for the same 3.33 seconds. |
 | Note positions | A short click on every step appears where expected, to the sample. The first one is at the very first sample. |
@@ -813,6 +823,7 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 | Matches playback | For 1,000 random songs, the test takes the sequencer's own events and applies the [lines above](#which-notes-are-written) with a second program, written separately. It compares the finished notes: track, pitch, velocity, start and end. So notes that are left out or joined are checked too, not only counted as differences. The songs must include same-pitch glides, missing instruments, stops, breaks, and sounds with Chord and Roll. |
 | Chords | Turning Chord or Roll on or off in a song leaves its MIDI file exactly the same, byte for byte. In the WAV file, the chord is there. |
 | Tempo value | For each of the 241 tempos, the stored number is the one in the [layout](#exact-file-layout). |
+| Muted tracks | The same two cases as for audio. The tracks left out have no notes in the file, and every other note is at the same tick as without mute and solo. |
 | Matches audio | For **every** click in a WAV of the same song, its tick gives the exact time: tick × 60 ÷ (800 × BPM) seconds. The click is within 1 sample of that. A test that uses the tempo stored in the file instead must allow, at each click, for the rounding up to there: beats so far × the difference between the stored and the exact tempo value. One fixed allowance is not enough. Try 140 BPM beyond 3,000 beats, and 277 BPM, the worst case, for the longest song. |
 | Valid file | A reader that we did not write, such as JUCE's, opens it. Every track has one end marker. Every note start has one end, and no track starts a pitch that it is already sounding. |
 | Rules | One small song for each row of the rules table, such as a break on step 1, a row with mixed instruments, a note held across patterns, and 17 tracks. |
@@ -844,23 +855,20 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 
 **Saving**
 
-1. After the first time, should Save write over the same song without asking? *Suggested: yes. Save as makes a new one.*
-2. If you close iSequence without saving, is your song still there next time? Should ours do the same? *Suggested: ours asks whether to save, and brings your work back after a crash.*
-3. Our song files end in `.iconseq`. Is that all right? *Suggested: yes.*
+1. If you close iSequence without saving, is your song still there next time? Should ours do the same? *Suggested: ours asks whether to save, and brings your work back after a crash.*
+2. Our song files end in `.iconseq`. Is that all right? *Suggested: yes.*
 
 **MP3 and WAV**
 
-4. iSequence cuts off sounds that are still ringing at the end. Do you want that, for example for loops? *Suggested: let them fade out, with a setting for the hard cut.*
-5. Should the file sound exactly as loud as in the app, or be made louder automatically? *Suggested: exactly as in the app.*
-6. Do you often export only part of a song? *Suggested: whole songs first, parts later.*
-7. Which Windows do you have? In Settings > System > About, does the edition end in "N"? *Suggested: nothing to do unless it does. Then MP3 needs a free extra from Microsoft.*
+3. Do you often export only part of a song? *Suggested: whole songs first, parts later.*
+4. Which Windows do you have? In Settings > System > About, does the edition end in "N"? *Suggested: nothing to do unless it does. Then MP3 needs a free extra from Microsoft.*
 
 **MIDI**
 
-8. If one row uses two instruments, should it become two tracks in Live or FL Studio? *Suggested: yes, so each can have its own sound.*
-9. Should shuffle be built into the notes, or should they sit straight on the grid so that you can add swing yourself? *Suggested: built in, so it matches what you hear.*
-10. For glides, we make the two notes overlap a little, so that a mono synth slides between them. Does that suit the synths you use? *Suggested: yes. Tell us if you see something odd.*
-11. Do iSequence's own MIDI files open in Live and FL Studio for you? What goes wrong? *We found that they are missing a required part, and would like to know if that is the problem you see.*
+5. If one row uses two instruments, should it become two tracks in Live or FL Studio? *Suggested: yes, so each can have its own sound.*
+6. Should shuffle be built into the notes, or should they sit straight on the grid so that you can add swing yourself? *Suggested: built in, so it matches what you hear.*
+7. For glides, we make the two notes overlap a little, so that a mono synth slides between them. Does that suit the synths you use? *Suggested: yes. Tell us if you see something odd.*
+8. Do iSequence's own MIDI files open in Live and FL Studio for you? What goes wrong? *We found that they are missing a required part, and would like to know if that is the problem you see.*
 
 [m13]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=13
 [m41]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=41
