@@ -8,9 +8,9 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
     for (const auto& info : controls) {
         SettingRule rule{.id = std::string{info.id},
                          .lowest = info.lowest,
-                         .highest = info.highest,
+                         .highest = info.offAbove.value_or(info.highest),
                          .whole = info.scale == ControlScale::whole,
-                         .canBeOff = info.offAtTop,
+                         .canBeOff = info.offAbove.has_value(),
                          .choices = {},
                          .startingValue = toStore(info, info.defaultValue),
                          // Every control so far has been there from the start. One that comes later may need a value

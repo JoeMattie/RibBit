@@ -1,5 +1,7 @@
 #include "synth/mix/Mixer.h"
 
+#include "core/playback/SilentTracks.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -12,9 +14,9 @@ constexpr double gainSeconds = 0.02;
 /// Makes eight square waves at full velocity, with the faders where they start, just fit below full scale.
 constexpr float headroom = 0.3125f;
 
-float gainOf(Volume volume)
+float shareOf(Volume volume)
 {
-    return headroom * static_cast<float>(volume.value()) / static_cast<float>(Volume::highest);
+    return static_cast<float>(volume.value()) / static_cast<float>(Volume::highest);
 }
 
 float loudestIn(std::span<const float> samples)
@@ -32,31 +34,49 @@ Mixer::Mixer(double sampleRate) : gainFrames(static_cast<int>(gainSeconds * samp
 std::array<float, trackCount> Mixer::faders() const
 {
     std::array<float, trackCount> now{};
-    std::ranges::transform(gains, now.begin(), &SmoothGain::now);
+    std::ranges::transform(
+        gains, now.begin(), [this](const SmoothGain& gain) { return gain.now() * masterGain.now(); });
     return now;
 }
 
 Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings,
+    Volume master,
     const TrackBlocks& tracks,
     const TrackBlocks& earlier,
     StereoBlock out)
 {
-    out.clear();
-    Levels levels;
-    for (std::size_t track = 0; track < tracks.size(); ++track) {
-        SmoothGain& gain = gains[track];
-        const float wanted = gainOf(settings[track].volume);
+    const auto follow = [this](SmoothGain& gain, float wanted) {
         if (isFirstMix)
             gain.jumpTo(wanted);
         else
             gain.moveTo(wanted, gainFrames);
+    };
+
+    const std::array<bool, trackCount> isSilent = silentTracks(settings);
+    out.clear();
+    Levels levels;
+    for (std::size_t track = 0; track < tracks.size(); ++track) {
+        SmoothGain& gain = gains[track];
+        follow(gain, isSilent[track] ? 0.0f : headroom * shareOf(settings[track].volume));
         for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
             const float now = gain.next();
-            const float left = now * tracks[track].left[frame] + earlier[track].left[frame];
-            const float right = now * tracks[track].right[frame] + earlier[track].right[frame];
+            const float left = now * tracks[track].left[frame];
+            const float right = now * tracks[track].right[frame];
             out.left[frame] += left;
             out.right[frame] += right;
-            levels.tracks[track] = std::max({levels.tracks[track], std::abs(left), std::abs(right)});
+            levels.tracks[track] = std::max({levels.tracks[track],
+                std::abs(left + earlier[track].left[frame]),
+                std::abs(right + earlier[track].right[frame])});
+        }
+    }
+    follow(masterGain, shareOf(master));
+    for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
+        const float now = masterGain.next();
+        out.left[frame] *= now;
+        out.right[frame] *= now;
+        for (const StereoBlock& track : earlier) {
+            out.left[frame] += track.left[frame];
+            out.right[frame] += track.right[frame];
         }
     }
     isFirstMix = false;

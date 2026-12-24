@@ -54,12 +54,28 @@ TEST_CASE("the song files know every control of the synth")
         CAPTURE(rule.id);
         CHECK(rule.id == info.id);
         CHECK(rule.lowest == info.lowest);
-        CHECK(rule.highest == info.highest);
+        CHECK(rule.highest == info.offAbove.value_or(info.highest));
         CHECK(rule.choices.size() == info.choices.size());
         CHECK(rule.startingValue == toStore(info, info.defaultValue));
-        CHECK(rule.canBeOff == info.offAtTop);
+        CHECK(rule.canBeOff == info.offAbove.has_value());
     }
     CHECK(findProblem(rules).value_or("") == "");
+}
+
+TEST_CASE("a length above the highest is repaired to the highest and does not become Off")
+{
+    const auto rules = soundRulesOf(controlTable());
+    const auto* length = rules.find("length_ms");
+    REQUIRE(length != nullptr);
+    const std::string off{settingIsOff};
+    for (const auto& [stored, repaired, fit] :
+         {std::tuple{ControlValue{10300.0}, ControlValue{10000.0}, SettingFit::changed},
+          std::tuple{ControlValue{10000.0}, ControlValue{10000.0}, SettingFit::fits},
+          std::tuple{ControlValue{off}, ControlValue{off}, SettingFit::fits}}) {
+        auto value = stored;
+        CHECK(makeFit(*length, value) == fit);
+        CHECK(value == repaired);
+    }
 }
 
 TEST_CASE("without files the app works, and never has anything to save or ask")

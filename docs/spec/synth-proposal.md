@@ -31,8 +31,8 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 +------------------+------------+-------------------+----------------+----------+
 | WAVE             | SOUND      | FILTER            | ENVELOPE       | LFO      |
 | 18 buttons,      | Tune       | Type              | Attack   Decay | Shape    | 132
-| 6 across         | Sub        | Cutoff            | Sustain        | Speed    |
-| and 3 down       |            | Resonance         | Release        | Sync     |
+| 6 across         | Sub        | Cutoff            | Sustain Release| Speed    |
+| and 3 down       |            | Resonance         | Length    Sync | Sync     |
 +------------------+------------+-------------------+----------------+          |
 | CHORD            | Sub octave | SWEEP             | Volume   Pan   | Target   |
 | 10 buttons,      | Glide      | To pitch          | Roll           | Amount   | 132
@@ -121,7 +121,7 @@ Everything else is our own design. The project owner has approved it, but Louie 
 
 ## The controls
 
-There are 21 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
+There are 23 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
 
 The panel is 1264 units wide and 300 high. The five blocks and the four gaps of 6 between them add up to 1264. Each knob or switch gets a cell 76 wide and 132 high, in two rows, with one cell to spare next to Roll and one under the LFO.
 
@@ -156,6 +156,9 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **Decay** `decay` | Time to fall from full loudness to Sustain. | 10 ms to 10 s | 300 ms | Log | |
 | **Sustain** `sustain` | Loudness while the note is held. At 0% the note ends by itself, as drums do. | 0 to 100% | 100% | Linear | |
 | **Release** `release` | Fade-out time after a note is let go. | 10 ms to 10 s | 50 ms | Log | |
+| **Length**, sync off `length_ms` | **Decided by Louie on 2026-12-23 and 2026-12-24.** Lets a note go by itself after this time, [exactly as a stop there would](#what-happens-when). | 10 ms to 10 s. Off comes after that, at the end of the knob. | Off | Log | |
+| **Length**, sync on `length_steps` | The same in steps. The same knob, with its own remembered value. | 0.1 to 2 steps in tenths, then 3, 4, 6, 8, 12, 16 or 32 steps, then Off. The menu also shows the note value: 1 step is 1/16, 2 steps are 1/8 and 4 steps are 1/4. | Off | List | |
+| **Length sync** `length_sync` | Makes Length follow the tempo of the song. | Off, On | Off | List | |
 | **LFO shape** `lfo_shape` | How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in random steps. | Sine, Ramp, Square, Random | Sine | List | |
 | **LFO speed**, sync off `lfo_hz` | How fast it moves. | 0.05 to 20 Hz | 5 Hz | Log | |
 | **LFO speed**, sync on `lfo_steps` | Length of one cycle. The same knob, with its own remembered value. | 32, 16, 12, 8, 6, 4, 3, 2⅔, 2, 1⅓, 1 or ½ steps | 4 steps (one beat) | List | |
@@ -306,17 +309,20 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 |---|---|---|
 | **Note** | On the exact sample of its step, the track's held voice is let go and a new voice starts. In the new voice everything restarts from its beginning: envelope, sweep, LFO, roll, filter and waves. | |
 | **Stop** | The held voice is let go and fades by its own Release. With nothing held, nothing happens. A stop never cuts another voice. | |
+| **The time of the Length control is over** | **Decided by Louie on 2026-12-23 and 2026-12-24.** The held voice is let go on that sample and fades by its own Release, exactly as at a stop. Nothing is held then. The time counts from the start of the note, for the song, a tap, a held key, HOLD TO HEAR and the export alike. A stop, the next note or letting go before that still ends it first. A Length in steps ends on the sample on which the player starts what is due at that place, whatever the tempo has done since the note began. In milliseconds, if the end falls between two samples, the later one counts. | |
 | **Note whose instrument does not exist** | The held voice is let go, and nothing starts. Nothing is held then, so a glide note after it is a normal note. | |
 | **New note over a fading one** | The old voice keeps fading by its own instrument's settings. Neither affects the other. | |
-| **Glide note, voice held** | No new voice starts. The held voice slides from its current pitch in a straight line in Hz, taking the Glide time of the instrument that is sounding. Loudness moves to the new velocity over the same time. Envelope, sweep, LFO and roll carry on. | |
+| **Glide note, voice held** | No new voice starts. The held voice slides from its current pitch in a straight line in Hz, taking the Glide time of the instrument that is sounding. Loudness moves to the new velocity over the same time. Envelope, sweep, LFO and roll carry on, and the time of the Length control starts again. | |
+| **Glide note right at the end of the Length** | The voice still counts as held, so it slides. With a Length of 1 step, a row of glide notes is one long sound, and with 0.9 steps each of them starts as a new note. | |
 | **Glide note with another instrument** | The same. The sound keeps its instrument, and the glide note's own is ignored, even if it does not exist. | |
 | **Glide note during a glide** | A new slide starts from wherever the pitch and loudness are now. | |
-| **Glide note, nothing held** | A normal note with its own instrument. This includes a glide after a stop, or after a sound that has ended by itself. | |
+| **Glide note, nothing held** | A normal note with its own instrument. This includes a glide after a stop, after the time of the Length control, or after a sound that has ended by itself. | |
 | **Pattern change, loop, rewind or jump while playing** | A held voice carries on until the next note or stop on its track. So none of these may use the start command below, because that cuts. | |
+| **The slot of a sounding note is cut or cleared, or its note is undone** | The held voice carries on until the next note or stop on its track. **Decided** by Louie, 2026-12-23. Moving the note does the same, as a [proposal](feature-spec.md#how-long-notes-ring). | |
 | **Start command** | A command inside the engine, not a button. Every voice on every track is cut at once, and the first notes start on that same sample. So every start sounds the same. If the engine gets the command while it is already playing, it starts again in the same way. | |
 | **Play button** | While stopped, it gives the start command. While playing, it [stops the song and any take](feature-spec.md#live-recording) and lets go of every held voice, as in the next row. It never makes a playing song start again. | |
 | **Playback stops** | Every held voice is let go and fades by its own Release, also one from a piano key that is still down. None is cut, and nothing new starts. | |
-| **Tapping a note or using STEP** | Only while stopped. Each note plays on its own track, so it sounds as it does in the song, but a glide note plays as a normal one. It is held [for as long as you hold the slot or button](feature-spec.md#details-that-follow-from-those-decisions), even for many beats. [Starting to drag](feature-spec.md#dragging-notes-move-or-copy) lets it go too. | |
+| **Tapping a note or using STEP** | STEP only while stopped, but a tapped note [also while the song plays](feature-spec.md#details-that-follow-from-those-decisions), where it behaves like a piano key. Each note plays on its own track, so it sounds as it does in the song, but a glide note plays as a normal one. It is held [for as long as you hold the slot or button](feature-spec.md#details-that-follow-from-those-decisions), even for many beats. [Starting to drag](feature-spec.md#dragging-notes-move-or-copy) lets it go too. | |
 | **Letting go of a slot, button or key** | Lets go of the voice that this same press started, and of no other. If a newer note, a stop or the start command has already ended that voice, nothing happens. So every press needs its own number, and letting go must give that number, not just the track. A STEP can start several voices, and each is checked by itself. | |
 | **Very short presses** | A voice from a tap, STEP or key is held for at least 10 ms, so that one which begins and ends within the same audio block is still heard. A newer note on its track replaces it at once all the same. | |
 | **Piano keys and HOLD TO HEAR** | Play on the cursor's track for as long as you hold them, and behave there like a note in the song: they let go what is held, and the next note or stop of the song ends them. HOLD TO HEAR plays the note under the cursor, or C-2 if there is none. During a take, [Live recording](feature-spec.md#live-recording) says when a key is let go. | |
@@ -324,15 +330,16 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Changing a control while a note sounds** | All voices that play this sound follow, including fading ones. Undoing the change is heard in the same way. Nothing jumps, and [No sudden jumps](#no-sudden-jumps) gives the time for each control. | |
 | **Putting another sound in the slot** | With SET, or by picking a preset or New Sound in the panel. As in the [feature spec](feature-spec.md#2-ours-tracks-instruments-and-mixing), only notes that start later use the new sound. A voice that already sounds, held or fading, finishes with the old one and all its settings, Release and Glide time included. A glide note starts no voice, so the voice it moves keeps the old sound. Undo of SET works the same way: only later notes get the old sound back. | |
 | **Changing a time while a note sounds** | The new time applies from that moment. The level never jumps. A glide on its way goes on from where it is, at the new speed. | |
+| **Changing Length while a note sounds** | A held voice that is already older than the new time is let go at once. Otherwise it ends when the new time is over, counted from its start. One that has been let go already keeps fading. The other of the two lengths keeps its value when the switch changes. | |
 | **Changing Wave or Sub octave while a note sounds** | The old one fades out over 5 ms, they swap, and the new one fades in over 5 ms, both in a straight line. The new one is where it would have been if the note had started with it. | |
 | **Changing Type while a note sounds** | The two filter outputs crossfade over 10 ms, in a straight line. | |
 | **Changing the LFO target while a note sounds** | Each of the four targets has its own amount. The old target's goes to 0 while the new one's rises, as smoothly as a knob. | |
 | **Changing the LFO's shape, speed or sync** | The LFO carries on from where it is in its cycle. The jump to another shape is smoothed like its [other jumps](#no-sudden-jumps). | |
 | **Changing Tune, Chord or Roll while a note sounds** | Tune moves to its new value as smoothly as any knob, without restarting anything. If it takes an oscillator too high for the sample rate, or back, that oscillator [fades](#crossing-the-top-frequency). Chord and Roll apply from the next note. | |
-| **Tempo change** | Glides, synced LFOs and rolls continue from where they are, at the new speed, also in a held note. Times in ms and speeds in Hz do not change. | |
-| **SLOW** | Doubles the step, so glides, synced LFOs and rolls take twice as long. Times in ms and speeds in Hz do not change. | |
-| **Shuffle** | Moves the notes only. Glides, synced LFOs and rolls use the plain step. | |
-| **Trying a sound while stopped** | Glides, synced LFOs and rolls use the tempo the song has now, and SLOW if it is on. They count from the start of the note. | |
+| **Tempo change** | Glides, synced LFOs, rolls and a Length in steps continue from where they are, at the new speed, also in a held note. Times in ms and speeds in Hz do not change. | |
+| **SLOW** | Doubles the step, so glides, synced LFOs, rolls and a Length in steps take twice as long. Times in ms and speeds in Hz do not change. | |
+| **Shuffle** | Moves the notes only. Glides, synced LFOs, rolls and a Length in steps use the plain step. | |
+| **Trying a sound while stopped** | Glides, synced LFOs, rolls and a Length in steps use the tempo the song has now, and SLOW if it is on. They count from the start of the note. | |
 | **End of an export** | Every held voice is let go. How long the file then rings out is set in [Length](saving-and-export.md#length). It goes on until [no track has anything left to play](#how-many-voices). | |
 
 ## How one voice is built
@@ -390,10 +397,11 @@ A sound that changes at once clicks, and most of all on a high note. When Tune g
 
 ### Keeping time
 
-Glide, Roll and the synced LFO count in plain steps.
+Glide, Roll, the synced LFO and a Length in steps count in plain steps.
 
 - **Use the step length the sequencer gives,** in samples and with its fraction, as described in [its timing rules](../architecture.md#timing). At 120 BPM and 44,100 samples per second it is 5,512.5. Rounding that down would put the LFO 64 samples early after only 128 steps.
 - **Each sample moves the LFO on** by 1 ÷ (cycle in steps × step length), from the exact sample on which the note starts.
+- **A Length in steps counts from the exact place of its note.** The player starts each note on a whole sample, so up to half a sample beside that place, and says by how much. Without it, a new tempo during the note could end the Length a sample before a glide note. The sound would then start again instead of sliding.
 - **The synth needs the step length all the time,** not only when a note starts, because the tempo and SLOW can change while a note is held.
 
 ### Sample rates
@@ -479,7 +487,7 @@ Eight loud tracks together can go above full scale, so the mixer needs a final s
 
 A song must sound the same on another copy of the app, so it never points to a preset on one device.
 
-- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all 25 values named above. There are 24 controls, but LFO speed remembers two values.
+- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all 28 values named above. There are 26 controls, but LFO speed and Length each remember two values.
 - **Real values, not knob positions,** with enough digits to read back exactly the same number. Choices are saved by [their ids](#ids-of-the-choices), such as `square`, never by place in the list.
 - **Units:** times in ms, but `glide_time` in steps. Frequencies in Hz. `sweep_to_pitch` in semitones and `sweep_to_cutoff` in octaves. Percentages as 0 to 100, or −100 to 100. `pan` from −100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **Missing values** get the default. Any control added later must have a default that leaves old sounds unchanged.
@@ -494,14 +502,15 @@ A song must sound the same on another copy of the app, so it never points to a p
 - **A number newer than the app knows** plays by the newest rules the app has, and is kept when saving.
 - **A new control or choice** does not need a new number, because its default leaves old sounds unchanged.
 
-The file itself, and what the app says when something does not fit, are described in [Sound settings](saving-and-export.md#sound-settings). This is a complete sound in that form. None of its 25 values is the default, so it is a good test for saving:
+The file itself, and what the app says when something does not fit, are described in [Sound settings](saving-and-export.md#sound-settings). This is a complete sound in that form. None of its 28 values is the default, so it is a good test for saving:
 
 ```json
 {
   "name": "Nothing at its default", "drum": true, "synthVersion": 1,
   "settings": {
     "attack": 12.5, "chord": "minor_7", "cutoff": 4321.5, "decay": 456.25,
-    "filter_type": "band", "glide_time": 2.75, "lfo_amount": -37.5, "lfo_hz": 3.3,
+    "filter_type": "band", "glide_time": 2.75, "length_ms": 1234.5,
+    "length_steps": "0.7_steps", "length_sync": "on", "lfo_amount": -37.5, "lfo_hz": 3.3,
     "lfo_shape": "random", "lfo_steps": "2.67_steps", "lfo_sync": "on",
     "lfo_target": "cutoff", "pan": -30.5, "release": 789.5, "resonance": 41.5,
     "roll": "3_per_step", "sub_level": 35.5, "sub_octave": 2, "sustain": 62.5,
@@ -539,6 +548,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Filter | Hiss, cutoff at 1 kHz, no resonance | −3 dB at the cutoff, within 1 dB. Low falls by 12 dB in the second octave above it, within 1.5 dB. | −3.2 dB, then 12.2 dB |
 | Loudness | Each wave and chord at C-2 | −18 dBFS RMS in each channel, less the reductions under [Levels](#the-waveforms), within 1.5 dB | Within 1.3 dB |
 | Velocity | 25, 50, 75 and 100% | The same share of full level, within 1% | Exact |
+| Length | In ms, and in steps at several tempos and with shuffle. Then with a glide note, a held key, and the knob turned down or up while the note sounds. Compare with the same sound without a Length, let go on that sample. | Identical, byte for byte, with every buffer size | Not in the trial. The project's own tests check it. |
 | Glide | C-2 to G-2 over 4 steps | Within 0.5% of the straight line at ¼, ½ and ¾. Level steady within 0.1 dB. | 0.03%, and 0.002 dB |
 | Chords | A major chord, held and gliding | Within 1 cent when held and 3 cents when gliding | 0.1 and 0.8 cents |
 | Chord oscillators | Minor 7 with the sub, Sine. List the tones, leaving out the sub's own harmonics. | Four chord notes and the sub, at 0, 3, 7, 10 and −12 semitones | All five there |

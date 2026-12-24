@@ -5,6 +5,7 @@
 #include "synth/mix/StereoBlock.h"
 #include "synth/voices/Envelope.h"
 #include "synth/voices/Filter.h"
+#include "synth/voices/HeldTime.h"
 #include "synth/voices/Motion.h"
 #include "synth/voices/Ramp.h"
 #include "synth/voices/Tone.h"
@@ -13,16 +14,17 @@
 
 namespace iconsequence {
 
-/// The sound of one note with its chord, from its start until it has died away. Glide notes carry it on.
+/// The sound of one note with its chord, from its start until it has died away. Glide notes carry it on. It is let
+/// go by release(), or by itself when the time of its Length control is over.
 class Voice {
 public:
     void prepare(double newSampleRate);
 
-    /// The same seed gives the same noise.
-    void start(const Note& note, const InstrumentSound& sound, std::uint64_t seed);
+    /// The same seed gives the same noise. For stepsLate, see NoteStart.
+    void start(const Note& note, const InstrumentSound& sound, std::uint64_t seed, double stepsLate = 0);
 
-    /// Slides to a new note without starting again. The voice keeps its own instrument.
-    void glideTo(const Note& note);
+    /// Slides to a new note without starting again. The voice keeps its own instrument, and its time starts again.
+    void glideTo(const Note& note, double stepsLate = 0);
 
     /// Begins the fade-out. A voice that has not been heard yet ends at once.
     void release();
@@ -67,6 +69,7 @@ private:
     float fader = 1;       ///< Stays 1 until the voice has left its song.
     double stepLength = 0; ///< In samples.
     float output = 0;
+    HeldTime held;
 
     int framesInTick = 0;
     int framesLeftInTick = 0;

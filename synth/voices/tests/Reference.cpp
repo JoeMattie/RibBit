@@ -78,10 +78,12 @@ void Reference::glideTo(const Note& note)
     hertzTo = hertzOf(note.pitch);
     velocityTo = velocityOf(note);
     slid = 0;
+    heldFrames = heldSteps = 0;
 }
 
 Reference::Sample Reference::next(double framesPerStep)
 {
+    letGoWhenTimeIsOver(framesPerStep);
     moveControls();
     slid = std::min(1.0, slid + 1 / (played[Control::glideTime] * framesPerStep));
     swept += 1 / (played[Control::sweepTime] * framesPerMs);
@@ -285,6 +287,21 @@ double Reference::filtered(double in)
     second = 2 * low - second;
     const double high = driven - band / q - low;
     return low * typeShares[0] + band * typeShares[1] + high * typeShares[2];
+}
+
+void Reference::letGoWhenTimeIsOver(double framesPerStep)
+{
+    constexpr double roundingError = 1e-6; ///< In samples.
+    constexpr double nearest = 0.5 - roundingError;
+    const ControlInfo& inMs = controlInfo(Control::lengthMs);
+    const double steps =
+        controlInfo(Control::lengthSteps).choices[static_cast<std::size_t>(wanted[Control::lengthSteps])].amount;
+    const bool isOver = wanted[Control::lengthSync] > 0
+        ? steps > 0 && (steps - heldSteps) * framesPerStep < nearest
+        : !isOff(inMs, wanted[inMs.control]) && wanted[inMs.control] * framesPerMs - heldFrames < roundingError;
+    isReleased = isReleased || isOver;
+    heldFrames += 1;
+    heldSteps += 1 / framesPerStep;
 }
 
 double Reference::nextLevel()

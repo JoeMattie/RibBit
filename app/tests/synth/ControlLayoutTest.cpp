@@ -10,8 +10,7 @@ std::vector<const ControlInfo*> pointersTo(std::span<const ControlInfo> table)
 {
     std::vector<const ControlInfo*> controls;
     for (const auto& info : table)
-        if (info.hasKnob)
-            controls.push_back(&info);
+        controls.push_back(&info);
     return controls;
 }
 

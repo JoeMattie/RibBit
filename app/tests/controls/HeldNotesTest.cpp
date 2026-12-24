@@ -144,20 +144,20 @@ TEST_CASE("a pressed slot and a key on the same track each end only their own no
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
-TEST_CASE("a note that is being changed sounds in place of the pressed slot, and only while stopped")
+TEST_CASE("a pitch that is tried out sounds in place of the pressed slot, whether the song plays or not")
 {
-    HeldRig rig;
-    rig.put(0, 5, noteWith(60));
-    rig.workspace.hearSlot({0, 5});
-    rig.workspace.hearNote(0, noteWith(72));
-    CHECK(rig.soundsAfter(8));
-    CHECK(*rig.noteAt(0, 5) == noteWith(60));
-    rig.workspace.letGoOfNotes(); // One is enough for both.
-    CHECK_FALSE(rig.soundsAfter(1));
-
-    rig.workspace.togglePlay();
-    rig.workspace.hearNote(1, noteWith(72));
-    CHECK_FALSE(rig.sounds()); // The song is still on step 1.
+    for (const bool isPlaying : {false, true}) {
+        HeldRig rig;
+        rig.put(0, 25, noteWith(60));
+        if (isPlaying)
+            rig.workspace.togglePlay();
+        rig.workspace.hearSlot({0, 25});
+        rig.workspace.tryPitch({0, 25}, Pitch(72));
+        CHECK(rig.soundsAfter(8));
+        CHECK(*rig.noteAt(0, 25) == noteWith(60));
+        rig.workspace.letGoOfNotes(); // One is enough for both.
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
 }
 
 TEST_CASE("a step that is heard starts at its own pitch, also when its note has glide on")

@@ -18,4 +18,9 @@ void EngineSource::process(float* left, float* right, int frameCount, Clock::tim
     engine.process(left, right, frameCount, askedFor);
 }
 
+int EngineSource::delayFrames() const
+{
+    return engine.delayFrames();
+}
+
 } // namespace iconsequence

@@ -64,6 +64,7 @@ struct ControlChoice {
     std::string_view id;   ///< Stored in song files, so that choices may be added anywhere in a list.
     std::string_view name; ///< Shown to the person, in UTF-8.
     double amount = 0;     ///< What the choice stands for, when that is a number, such as 4 steps.
+    std::string_view alsoCalled = {}; ///< The same in other words, such as 1/4. Shown where there is room.
 };
 
 /// A control that only matters while another one has this value.
@@ -86,8 +87,9 @@ struct ControlInfo {
     std::span<const ControlChoice> choices = {};
     bool choicesInView = false; ///< Give every choice a button of its own.
     std::optional<ShownWhen> shownWhen = std::nullopt;
-    bool offAtTop = false; ///< For a number: the highest value means Off, and is stored as "off".
-    bool hasKnob = true;   ///< False for a control that is saved but does nothing yet. The screen leaves it out.
+    /// For a number that can be off: the highest one. The end of the knob comes after it and means Off. That is
+    /// the value `highest`, and it is stored as "off".
+    std::optional<double> offAbove = std::nullopt;
 };
 
 /// All controls, in the order of the Control list.
@@ -98,12 +100,15 @@ const ControlInfo& controlInfo(Control control);
 /// Empty when no control has this id.
 std::optional<Control> findControl(std::string_view id);
 
+/// Whether this value of a number switches the control off.
+bool isOff(const ControlInfo& info, double value);
+
 /// The value of a knob turned this far, from 0 to 1, and the way back. Choices come out whole.
 double valueAt(const ControlInfo& info, double position);
 double positionOf(const ControlInfo& info, double value);
 
 /// A stored setting as the table counts it: a number moved into range, the number of a choice, or the highest value
-/// for a number that is "off".
+/// for a number that is "off". A number never comes out as Off.
 /// Empty when this version cannot use it.
 std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& stored);
 

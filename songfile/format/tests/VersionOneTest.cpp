@@ -8,6 +8,7 @@
 #include <string>
 
 using namespace iconsequence;
+using test::withoutAppVersion;
 
 namespace {
 
@@ -20,14 +21,6 @@ const std::map<std::string, ControlValue> settingsOfSample{
     {"sub_level", 35.5},       {"sub_octave", 2.0},       {"sustain", 62.5},       {"sweep_time", 345.5},
     {"sweep_to_cutoff", 1.75}, {"sweep_to_pitch", -7.25}, {"tune", -5.0},          {"volume", 1.3},
     {"waveform", "chime"}};
-
-/// The writer puts its own version number into the file. The samples stay as they are when that goes up.
-std::string withoutAppVersion(const std::string& text)
-{
-    const std::size_t start = text.find("  \"savedBy\"");
-    REQUIRE(start != std::string::npos);
-    return text.substr(0, start) + text.substr(text.find('\n', start) + 1);
-}
 
 } // namespace
 
