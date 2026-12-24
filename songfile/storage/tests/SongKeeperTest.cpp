@@ -351,6 +351,47 @@ TEST_CASE("one listing fails while the app starts: the song from before is offer
     }
 }
 
+TEST_CASE("the newest copy cannot be read once at a start: it is offered then or next time, and never deleted")
+{
+    for (int failing = 1; failing <= 6; ++failing) {
+        CAPTURE(failing);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.app->wait(8);
+        std::optional<std::string> copyOfB;
+        for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+            if (path.extension() == ".iconseq")
+                copyOfB = rig.disk.at(path);
+        REQUIRE(copyOfB);
+        rig.disk.failEvery("remove", "copy-", DiskResult::inUse);
+        rig.app->change("C");
+        rig.app->wait(8);
+        rig.disk.put(song, *copyOfB);
+        rig.killAndStart();
+        rig.disk.repair();
+
+        int reads = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            const std::string name = textOf(path.filename());
+            if (kind != "read" || !name.starts_with("copy-") || !name.ends_with(".iconseq"))
+                return;
+            rig.disk.repair();
+            if (++reads == failing)
+                rig.disk.failEvery("read", name, DiskResult::inUse);
+        };
+        auto copies = rig.app->leftCopies();
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        if (copies.empty()) {
+            rig.killAndStart();
+            copies = rig.app->leftCopies();
+        }
+        REQUIRE(copies.size() == 1);
+        CHECK(copies[0].title == "C");
+        CHECK(rig.offered() == Names{"C"});
+    }
+}
+
 TEST_CASE("a save is given up before anybody knows how it ended: no song counts as saved")
 {
     SavedRig rig;
