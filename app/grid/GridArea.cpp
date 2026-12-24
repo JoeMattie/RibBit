@@ -213,6 +213,7 @@ void GridArea::beginDrag(const juce::ModifierKeys& held)
     const auto& selection = workspace.selection();
     const auto grabs = canBeGrabbed(press->from) && !held.isShiftDown();
     press->kind = grabs ? PressKind::block : PressKind::selectionBox;
+    press->startsOnFilledSlot = !std::holds_alternative<Empty>(workspace.shownPattern().at(press->from));
     press->grabbed = selection.contains(press->from) ? selection : SlotRect::single(press->from);
     press->action = asksForCopy(held) ? DragAction::copy : workspace.dragAction();
     workspace.letGoOfNotes();
@@ -253,10 +254,22 @@ void GridArea::eraseOrCopyInto(SlotPosition slot)
         engine.soundSlot(pattern, slot);
 }
 
+// A box that starts on a filled slot holds that whole slot, so the slot is always selected.
+GridArea::BoxCorners GridArea::boxCorners(const GridPress& drag) const
+{
+    if (!drag.startsOnFilledSlot)
+        return {drag.start, drag.now};
+    const auto slot = places.slot(drag.from);
+    return {{std::min(slot.getX(), drag.now.x), std::min(slot.getY(), drag.now.y)},
+            {std::max(slot.getRight(), drag.now.x), std::max(slot.getBottom(), drag.now.y)}};
+}
+
 void GridArea::drawSelection(const GridPress& done)
 {
-    if (done.to != done.from)
-        workspace.select(places.slotsInBox(done.start, done.now));
+    if (done.to == done.from)
+        return;
+    const auto [start, now] = boxCorners(done);
+    workspace.select(places.slotsInBox(start, now));
 }
 
 void GridArea::drop(const GridPress& done)
@@ -322,9 +335,10 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
     if (press->to == press->from)
         return; // A press that has not moved shows nothing in advance, and a drag that came back changes nothing.
     if (press->kind == PressKind::selectionBox) {
-        picture.selection = places.slotsInBox(press->start, press->now);
+        const auto [start, now] = boxCorners(*press);
+        picture.selection = places.slotsInBox(start, now);
         picture.cursor = topLeft(picture.selection);
-        picture.selectionBox = places.box(press->start, press->now);
+        picture.selectionBox = places.box(start, now);
         return;
     }
     const auto distance = press->distance();

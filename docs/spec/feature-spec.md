@@ -534,6 +534,14 @@ The key or mouse button held when the drag starts decides. If Shift is held toge
 - The same holds for rows and for steps, in all four directions, and at both ends of the drag.
 - The slots light up while you drag, so you see what will be selected before you let go.
 
+**Decided** by Louie, after trying test release 0.1.0-test.2:
+
+> **A drag with Shift that starts on a filled slot always selects that slot.**
+
+- It makes no difference where in the slot you press, or which way you drag. The box that is drawn holds the whole slot, so its row and its step are always selected.
+- Everything that can fill a slot counts like a note here, also a hold mark and the END mark.
+- All other rows and steps keep the rule about the middle. A box that starts on an empty slot does not change, with or without Shift.
+
 **Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something. The box itself is also drawn while you drag, as a thin dashed line.
 
 **What a drop does to the grid**
@@ -626,7 +634,7 @@ All of these are **Proposal**, for the first version.
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
-| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends, and the stops. The row number of the cursor is aqua, like the cursor. |
+| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends, and the stops. The row number of the cursor is dark on aqua, the colour of the cursor. |
 | Playhead when stopped | Stays visible where it stopped. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |

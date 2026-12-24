@@ -138,6 +138,40 @@ TEST_CASE("marks, the cursor and the selection are clearly darker than the white
     CHECK(brightest(test::drawGrid(picture)) > 0.99f);
 }
 
+TEST_CASE("the cursor, the edge of the selection and the box of a drag are aqua")
+{
+    const auto isAquaIn = [](const juce::Image& image, juce::Rectangle<float> area) {
+        const auto pixels = area.toNearestInt();
+        for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
+            for (int x = pixels.getX(); x < pixels.getRight(); ++x)
+                if (image.getPixelAt(x, y) == look::colour::active)
+                    return true;
+        return false;
+    };
+    auto picture = GridPicture{.pattern = {}, .cursor = {2, 3}, .selection = {2, 3, 3, 5}};
+    const auto lastSlot = places.slot({4, 7}), emptySlot = places.slot({6, 20});
+    auto image = test::drawGrid(picture);
+    CHECK(isAquaIn(image, places.slot({2, 3})));
+    CHECK(isAquaIn(image, places.trackLabel(2)));
+    CHECK(isAquaIn(image, lastSlot.withTrimmedLeft(30.0f)));
+    CHECK(isAquaIn(image, lastSlot.withTrimmedTop(30.0f)));
+    CHECK_FALSE(isAquaIn(image, emptySlot));
+
+    picture.selectionBox = emptySlot.reduced(10.0f);
+    image = test::drawGrid(picture);
+    CHECK(isAquaIn(image, emptySlot));
+}
+
+TEST_CASE("the middle of the grid looks like the change between any other two beats")
+{
+    const auto image = test::drawGrid({.pattern = {}, .cursor = {}, .selection = {}});
+    const auto anywhere = places.slot({3, 8}).toNearestInt(), middle = places.slot({3, 16}).toNearestInt();
+    for (int y = 0; y < middle.getHeight(); ++y)
+        for (int x = -5; x < 5; ++x)
+            CHECK(image.getPixelAt(middle.getX() + x, middle.getY() + y) ==
+                  image.getPixelAt(anywhere.getX() + x, anywhere.getY() + y));
+}
+
 TEST_CASE("a playhead in another pattern is not drawn")
 {
     for (const auto style : everyStyle) {

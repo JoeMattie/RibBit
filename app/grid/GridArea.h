@@ -57,6 +57,7 @@ private:
         PressKind kind;
 
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
+        bool startsOnFilledSlot = false;
         SlotRect grabbed{};
         DragAction action = DragAction::move;
 
@@ -74,6 +75,11 @@ private:
         juce::Time pressed;
     };
 
+    // Two opposite corners of a selection box.
+    struct BoxCorners {
+        juce::Point<float> start, now;
+    };
+
     bool isFollowing(const juce::MouseEvent&) const;
     PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
     bool canBeGrabbed(SlotPosition) const;
@@ -82,6 +88,7 @@ private:
     void decideWhatToChange(juce::Point<float>);
     void dragPitchTo(juce::Point<float>, bool byOctaves);
     void eraseOrCopyInto(SlotPosition);
+    BoxCorners boxCorners(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
     void changeNote(const GridPress&);
