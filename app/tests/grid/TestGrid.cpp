@@ -146,6 +146,14 @@ float loudest(const std::vector<float>& sound)
     return std::abs(*std::ranges::max_element(sound, {}, loudness));
 }
 
+int upwardSwings(const std::vector<float>& sound)
+{
+    int swings = 0;
+    for (size_t i = 1; i < sound.size(); ++i)
+        swings += sound[i - 1] < 0 && sound[i] >= 0 ? 1 : 0;
+    return swings;
+}
+
 std::vector<float> TestGrid::hear(int frames)
 {
     std::vector<float> left(static_cast<size_t>(frames)), right(left.size());

@@ -177,13 +177,38 @@ void Workspace::hearSlot(SlotPosition position)
     held.letGo(std::exchange(slotPress, isHeard ? holdNotes(SlotRect::single(position)) : Press::none));
 }
 
-void Workspace::hearNote(int track, const Note& note)
+void Workspace::tryPitch(SlotPosition position, Pitch pitch)
 {
     letGoOfNotes();
-    if (playing)
+    triedPitch = TriedPitch{shownPattern().identity, position, pitch};
+    playTriedPitch();
+    if (const Note* note = noteAt(position)) {
+        Note tried = *note;
+        tried.pitch = pitch;
+        slotPress = held.newPress();
+        held.sound(slotPress, position.track, tried);
+    }
+}
+
+/// Gives the engine a copy of the song with that pitch. Only the engine gets it, so undo and files never see it.
+void Workspace::playTriedPitch()
+{
+    if (!triedPitch)
         return;
-    slotPress = held.newPress();
-    held.sound(slotPress, track, note);
+    auto song = std::make_shared<Song>(editor.song());
+    const auto pattern = std::ranges::find(song->patterns, triedPitch->pattern, &Pattern::identity);
+    if (pattern == song->patterns.end())
+        return;
+    if (Note* note = std::get_if<Note>(&pattern->at(triedPitch->slot))) {
+        note->pitch = triedPitch->pitch;
+        engine.setSong(std::move(song));
+    }
+}
+
+void Workspace::forgetTriedPitch()
+{
+    if (std::exchange(triedPitch, std::nullopt))
+        engine.setSong(editor.snapshot());
 }
 
 void Workspace::letGoOfNotes()
@@ -242,8 +267,10 @@ void Workspace::setDragAction(DragAction action)
 void Workspace::setDragging(bool isDragging)
 {
     dragging = isDragging;
-    if (!dragging)
+    if (!dragging) {
         letGoOfNotes();
+        forgetTriedPitch();
+    }
     followPlayback();
 }
 
@@ -497,6 +524,7 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
 /// stays at its number.
 void Workspace::followSong()
 {
+    playTriedPitch(); // Because the engine has just got the song without it.
     const auto& order = editor.song().order;
     const PlayPosition before = shown;
     if (watchesPlayback())
