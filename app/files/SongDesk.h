@@ -124,7 +124,7 @@ private:
 
     void saveThen(const ThenIfSaved&);
     void saveAsThen(const ThenIfSaved&);
-    void saveTo(const Place&, const ThenIfSaved&);
+    void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
     void choosePlaceFor(const Export&, bool isNew);
     void exportTo(const Place&, const Export&);
     void exportEnded();
@@ -155,12 +155,15 @@ private:
     std::deque<Asked> questions;
     Then afterAllAnswers;
     Then afterExports;
+    Then afterFailedSaves;
+    Then afterLookInto;
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
     bool isDeleting = false;     // Until the keeper knows that the file is gone.
     bool isChoosingFile = false; // In one of the system's windows.
     int filesToLookInto = 0;
     int exportsRunning = 0;
+    int failedSavesBeingAnswered = 0;
     std::vector<Then> afterDeleting;
     std::optional<juce::File> waitingToOpen;
     std::vector<LeftCopy> leftCopies;
