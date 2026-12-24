@@ -12,6 +12,12 @@ namespace {
 constexpr std::array noteNames{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 constexpr int pitchOfC0 = 36;
 
+bool isIn(const SlotRect& rect, int track, int step)
+{
+    return track >= rect.track && track < rect.track + rect.tracks && step >= rect.step
+        && step < rect.step + rect.steps;
+}
+
 } // namespace
 
 PaperGrid::Cell PaperGrid::cellOf(const Slot& slot)
@@ -19,7 +25,7 @@ PaperGrid::Cell PaperGrid::cellOf(const Slot& slot)
     if (const auto* note = std::get_if<Note>(&slot))
         return {'n', note->pitch.value(), note->instrument.value(), note->velocity.value(), note->glide};
     if (std::holds_alternative<Hold>(slot))
-        return {.kind = 's'};
+        return {.kind = 'h'};
     if (std::holds_alternative<PatternBreak>(slot))
         return {.kind = 'b'};
     return {};
@@ -38,20 +44,60 @@ template <typename Change>
 void PaperGrid::eachNote(const SlotRect& rect, Change change)
 {
     for (int track = 0; track < 8; ++track)
-        for (int step = 0; step < 32; ++step) {
-            const bool inside = track >= rect.track && track < rect.track + rect.tracks && step >= rect.step
-                && step < rect.step + rect.steps;
-            if (inside && cells[track][step].kind == 'n')
+        for (int step = 0; step < 32; ++step)
+            if (isIn(rect, track, step) && cells[track][step].kind == 'n')
                 change(cells[track][step]);
+}
+
+PaperGrid::Followed PaperGrid::followedBy(int track, int step, const Slots& written) const
+{
+    int start = step;
+    while (start >= 0 && cells[track][start].kind == 'h')
+        --start;
+    if (start < 0)
+        return {Followed::Kind::patternBefore};
+    if (cells[track][start].kind == 'n')
+        return {Followed::Kind::note, start, written[track][start]};
+    return {Followed::Kind::nothing};
+}
+
+void PaperGrid::settleTails(const PaperGrid& before, const Slots& written, const SlotRect* moved)
+{
+    // All marks are judged by the grid as the edit left it. One by one, a note put before two leftover marks
+    // would only take the first away, and the second would follow nothing, as before.
+    const PaperGrid after = *this;
+    for (int track = 0; track < 8; ++track)
+        for (int step = 0; step < 32; ++step) {
+            if (after.cells[track][step].kind != 'h' || written[track][step])
+                continue;
+            const Followed was = before.followedBy(track, step, {});
+            const Followed is = after.followedBy(track, step, written);
+            const bool itsNoteMovedAway = moved && was.kind == Followed::Kind::note && isIn(*moved, track, was.step);
+            const bool staysBehind = itsNoteMovedAway && is.kind == Followed::Kind::nothing;
+            if (is != was && !staysBehind)
+                cells[track][step] = {};
         }
 }
 
 void PaperGrid::write(SlotPosition position, const Slot& slot)
 {
-    cells[position.track][position.step] = cellOf(slot);
+    const PaperGrid before = *this;
+    Cell& cell = cells[position.track][position.step];
+    const bool changesNote = cell.kind == 'n' && std::holds_alternative<Note>(slot);
+    cell = cellOf(slot);
+    Slots written{};
+    written[position.track][position.step] = !changesNote; // A note that is only changed is still the same one.
+    settleTails(before, written);
 }
 
 void PaperGrid::clear(const SlotRect& rect)
+{
+    const PaperGrid before = *this;
+    empty(rect);
+    settleTails(before, {});
+}
+
+void PaperGrid::empty(const SlotRect& rect)
 {
     for (int track = 0; track < rect.tracks; ++track)
         for (int step = 0; step < rect.steps; ++step)
@@ -71,13 +117,18 @@ bool PaperGrid::isCopiedBy(const SlotBlock& block, const SlotRect& rect) const
 
 void PaperGrid::paste(SlotPosition topLeft, const SlotBlock& block, bool gapsErase)
 {
+    const PaperGrid before = *this;
+    Slots written{};
     for (int track = 0; track < block.tracks; ++track)
         for (int step = 0; step < block.steps; ++step) {
             const Cell cell = cellOf(block.slots.at(track * block.steps + step));
             const bool fallsOff = topLeft.track + track > 7 || topLeft.step + step > 31;
-            if (!fallsOff && (gapsErase || cell.kind != ' '))
-                cells[topLeft.track + track][topLeft.step + step] = cell;
+            if (fallsOff || (!gapsErase && cell.kind == ' '))
+                continue;
+            cells[topLeft.track + track][topLeft.step + step] = cell;
+            written[topLeft.track + track][topLeft.step + step] = true;
         }
+    settleTails(before, written);
 }
 
 void PaperGrid::drag(const SlotRect& rect, int tracksDown, int stepsRight, bool copies)
@@ -91,16 +142,22 @@ void PaperGrid::drag(const SlotRect& rect, int tracksDown, int stepsRight, bool 
         ++now.step;
     for (; stepsRight < 0 && now.step > 0; ++stepsRight)
         --now.step;
+    if (now == rect)
+        return; // Letting go where the drag started changes nothing.
 
     const PaperGrid before = *this;
+    Slots written{};
     if (!copies)
-        clear(rect);
+        empty(rect);
     for (int track = 0; track < rect.tracks; ++track)
         for (int step = 0; step < rect.steps; ++step) {
             const Cell& cell = before.cells[rect.track + track][rect.step + step];
-            if (cell.kind != ' ')
-                cells[now.track + track][now.step + step] = cell;
+            if (cell.kind == ' ')
+                continue;
+            cells[now.track + track][now.step + step] = cell;
+            written[now.track + track][now.step + step] = true;
         }
+    settleTails(before, written, copies ? nullptr : &rect);
 }
 
 bool PaperGrid::transpose(const SlotRect& rect, int semitones, int instrumentToLeaveAlone)
@@ -161,7 +218,7 @@ void writeTrack(Pattern& pattern, int track, const std::string& text)
         Slot& slot = pattern.at({track, step});
         if (word == ".")
             slot = Empty{};
-        else if (word == "stop")
+        else if (word == "stop" || word == "=")
             slot = Hold{};
         else if (word == "break")
             slot = PatternBreak{};

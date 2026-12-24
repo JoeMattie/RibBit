@@ -45,6 +45,15 @@ Note noteOf(int instrument, bool glide)
     return {.instrument = InstrumentNumber{instrument}, .glide = glide};
 }
 
+float loudnessOf(const std::vector<float>& sound)
+{
+    // The first half may still hold the fade-out of the old note.
+    float loudest = 0;
+    for (std::size_t i = sound.size() / 2; i < sound.size(); ++i)
+        loudest = std::max(loudest, std::abs(sound[i]));
+    return loudest;
+}
+
 /// What is heard after Undo, when the glide lands on the first sample of the block.
 std::vector<float> afterUndo(bool isPlayedByKeys, bool glide)
 {
@@ -58,21 +67,12 @@ std::vector<float> afterUndo(bool isPlayedByKeys, bool glide)
         REQUIRE(app.engine.keyDown(0, noteOf(2, false)));
     else
         REQUIRE(app.engine.play({pattern, 0, 0}));
-    app.play(stepFrames);
+    REQUIRE(loudnessOf(app.play(stepFrames)) > 0.01f); // Instrument 2.
 
     REQUIRE(app.editor.undo()->label == "Add instrument");
     if (isPlayedByKeys)
         REQUIRE(app.engine.keyDown(0, noteOf(1, glide)));
     return app.play(stepFrames);
-}
-
-float loudnessOf(const std::vector<float>& sound)
-{
-    // The first half may still hold the fade-out of the old note.
-    float loudest = 0;
-    for (std::size_t i = sound.size() / 2; i < sound.size(); ++i)
-        loudest = std::max(loudest, std::abs(sound[i]));
-    return loudest;
 }
 
 } // namespace
