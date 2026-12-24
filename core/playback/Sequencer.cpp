@@ -266,10 +266,13 @@ std::optional<PlayPosition> Sequencer::afterPatternEnd(const Song& song) const
 void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
     ++startedSteps;
+    const std::int64_t tick = patternStartTick + stepStartTick(current.step, song.shuffle);
+    const double stepsLate = clock.ticksMovedByRounding(tick, frame, song.tempo) / ticksPerStep;
+    const double stepLength = framesPerStep(song.tempo, sampleRate);
     for (int track = 0; track < trackCount; ++track) {
         const Slot& slot = playingPattern.at({track, current.step});
         if (const auto* note = std::get_if<Note>(&slot))
-            events.push_back({frame, track, NoteStart{*note, framesPerStep(song.tempo, sampleRate), current.step}});
+            events.push_back({frame, track, NoteStart{*note, stepLength, current.step, stepsLate}});
         else if (std::holds_alternative<Stop>(slot))
             events.push_back({frame, track, NoteRelease{}});
     }

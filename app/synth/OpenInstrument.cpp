@@ -111,8 +111,8 @@ void OpenInstrument::endTurn()
 
 bool OpenInstrument::isShown(const ControlInfo& info) const
 {
-    if (!info.hasKnob || !info.shownWhen)
-        return info.hasKnob;
+    if (!info.shownWhen)
+        return true;
     const auto other = std::ranges::find(allControls, info.shownWhen->control, &ControlInfo::control);
     return other == allControls.end() || value(*other) == info.shownWhen->value;
 }
