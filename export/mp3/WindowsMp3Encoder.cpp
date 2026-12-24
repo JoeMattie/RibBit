@@ -26,7 +26,11 @@ constexpr UINT32 sampleRate = 44100;
 constexpr UINT32 channels = 2;
 constexpr UINT32 bitsPerSample = 16;
 constexpr UINT32 bytesPerFrame = channels * bitsPerSample / 8;
-constexpr std::int64_t framesPerMp3Frame = 1152;
+constexpr std::size_t samplesPerMp3Frame = 1152 * channels;
+
+/// The encoder never passes on the end of the song, unless the last input was longer than one MP3 frame. This was
+/// measured on Windows Server 2022. Microsoft's pages do not say so.
+constexpr std::size_t samplesInLastInput = 2 * samplesPerMp3Frame;
 
 Error noEncoder()
 {
@@ -119,29 +123,20 @@ public:
 
     Status encode(std::span<const std::int16_t> samples, const ByteReceiver& receive) override
     {
-        if (samples.empty())
+        held.insert(held.end(), samples.begin(), samples.end());
+        if (held.size() <= samplesInLastInput)
             return Done{};
-        const ComPtr<IMFSample> input = makeInput(samples);
-        if (!input)
-            return encoderFailed();
-
-        HRESULT taken = encoder->ProcessInput(0, input.Get(), 0);
-        if (taken == MF_E_NOTACCEPTING) { // It wants to get rid of something first.
-            if (Status status = passOnOutput(receive); !status)
-                return status;
-            taken = encoder->ProcessInput(0, input.Get(), 0);
-        }
-        if (FAILED(taken))
-            return encoderFailed();
-        return passOnOutput(receive);
+        const std::size_t ready = held.size() - samplesInLastInput;
+        if (Status status = passOnInput(std::span(held).first(ready), receive); !status)
+            return status;
+        held.erase(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(ready));
+        return Done{};
     }
 
     Status finish(const ByteReceiver& receive) override
     {
-        // The encoder is a little late, and drops a frame that is not full. Silence pushes the end of the song through.
-        const std::int64_t missing = (framesPerMp3Frame - framesTaken % framesPerMp3Frame) % framesPerMp3Frame;
-        const std::vector<std::int16_t> silence(static_cast<std::size_t>((missing + 2 * framesPerMp3Frame) * channels));
-        if (Status status = encode(silence, receive); !status)
+        held.resize(samplesInLastInput); // Adds silence to a song that is shorter than this.
+        if (Status status = passOnInput(held, receive); !status)
             return status;
         if (FAILED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0))
             || FAILED(encoder->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0)))
@@ -241,6 +236,23 @@ private:
         return frames * stepsPerSecond / sampleRate;
     }
 
+    Status passOnInput(std::span<const std::int16_t> samples, const ByteReceiver& receive)
+    {
+        const ComPtr<IMFSample> input = makeInput(samples);
+        if (!input)
+            return encoderFailed();
+
+        HRESULT taken = encoder->ProcessInput(0, input.Get(), 0);
+        if (taken == MF_E_NOTACCEPTING) { // It wants to get rid of something first.
+            if (Status status = passOnOutput(receive); !status)
+                return status;
+            taken = encoder->ProcessInput(0, input.Get(), 0);
+        }
+        if (FAILED(taken))
+            return encoderFailed();
+        return passOnOutput(receive);
+    }
+
     /// Takes everything out of the encoder that is ready.
     Status passOnOutput(const ByteReceiver& receive)
     {
@@ -293,6 +305,7 @@ private:
     MediaFoundation media;
     ComPtr<IMFTransform> encoder;
     std::int64_t framesTaken = 0;
+    std::vector<std::int16_t> held; ///< The end of what came in so far, kept back for the last input.
 };
 
 } // namespace
