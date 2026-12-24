@@ -33,6 +33,7 @@ TEST_CASE("without an output there is no count")
 {
     MacDropouts dropouts;
     CHECK(dropouts.count() == -1);
+    CHECK(dropouts.countOnOutput() == -1);
     dropouts.follow();
     CHECK(dropouts.count() == -1);
 }
@@ -61,9 +62,11 @@ TEST_CASE("there is a count only while the output plays")
 
     device->start(&silence);
     CHECK(soonCounts(dropouts, true));
+    CHECK(dropouts.countOnOutput() >= 0);
 
     device->close(); // The device itself stays.
     CHECK(soonCounts(dropouts, false));
+    CHECK(dropouts.countOnOutput() >= 0);
     dropouts.follow();
     CHECK(dropouts.count() == -1);
 }

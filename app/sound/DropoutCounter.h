@@ -47,17 +47,17 @@ private:
     bool systemHasCounted = false;
 };
 
-inline void DropoutCounter::update(int bySystemNow, int, int byDevice, int lateBlocks)
+inline void DropoutCounter::update(int bySystemNow, int bySystemOnOutput, int byDevice, int lateBlocks)
 {
-    const auto systemCountsNow = bySystemNow >= 0;
-    if (systemCountsNow || !systemHasCounted)
-        total.update(combinedDropouts(bySystemNow, byDevice, lateBlocks));
-    systemHasCounted = systemHasCounted || systemCountsNow;
+    const auto bySystem = bySystemNow >= 0 || !systemHasCounted ? bySystemNow : bySystemOnOutput;
+    if (bySystem >= 0 || !systemHasCounted)
+        total.update(combinedDropouts(bySystem, byDevice, lateBlocks));
+    systemHasCounted = systemHasCounted || bySystem >= 0;
 }
 
 inline void DropoutCounter::startAgain(int bySystemNow, int byDevice, int lateBlocks)
 {
-    systemHasCounted = false;
+    systemHasCounted = bySystemNow >= 0;
     total.startAgainFrom(combinedDropouts(bySystemNow, byDevice, lateBlocks));
 }
 
