@@ -1,4 +1,4 @@
-#include "NoteTiming.h"
+#include "SoundCheckResult.h"
 
 #include <doctest/doctest.h>
 
@@ -66,4 +66,31 @@ TEST_CASE("a note too many or out of place is noticed")
     moved[6] += 2;
     CHECK(timed(moved).worstError == doctest::Approx(2));
     CHECK_FALSE(timed(moved).isGood());
+}
+
+TEST_CASE("a phase is good only when its device took the sound")
+{
+    Phase phase{.seconds = 3, .secondsPlayed = 2.99, .notes = timed(steadyNotes())};
+    CHECK(phase.isGood());
+
+    phase.secondsPlayed = 0; // The notes of the phase before are still there.
+    CHECK_FALSE(phase.isGood());
+}
+
+TEST_CASE("every count must show exactly the dropouts that were made")
+{
+    Phase phase{.seconds = 3, .secondsPlayed = 3, .notes = timed(steadyNotes())};
+    for (int* count : {&phase.lateBlocks, &phase.dropoutsByMacOS, &phase.dropoutsByApp}) {
+        *count = 1;
+        CHECK_FALSE(phase.isGood());
+        *count = 0;
+    }
+
+    phase.dropoutsMade = phase.lateBlocks = phase.dropoutsByMacOS = phase.dropoutsByApp = 1;
+    CHECK(phase.isGood());
+    for (int* count : {&phase.lateBlocks, &phase.dropoutsByMacOS, &phase.dropoutsByApp}) {
+        *count = 0;
+        CHECK_FALSE(phase.isGood());
+        *count = 1;
+    }
 }

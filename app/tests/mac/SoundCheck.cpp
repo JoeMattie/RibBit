@@ -1,7 +1,6 @@
 // Plays a full song through this Mac's sound device, in silence, and reports what the device was given.
 //
-//   mac_sound_check [--seconds=<number>] [--buffer=<frames>] [--device=<name> | --unplug]
-//                   [--overload=<seconds>,<seconds>...]
+//   mac_sound_check [--seconds=<number>] [--buffer=<frames>] [--device=<name> | --unplug] [--overload]
 //
 // It uses the app's own engine and SoundOutput. What the engine makes is measured and then replaced by
 // silence, so nothing is heard. It ends with 1 when a sound was late, missing or in the wrong place.
@@ -9,10 +8,10 @@
 //   --unplug   After a third of the time, takes away the device it plays on, as when headphones are
 //              pulled out. Gives it back after another third. The device is a pretend one that only this
 //              program can see.
-//   --overload Makes one block take twice the time it lasts, at each of these times from the start. The
-//              check then ends with 0 only when every count shows exactly these dropouts.
+//   --overload Makes one block take twice the time it lasts, just before the end and before each change of
+//              device. The check then ends with 0 only when every count shows exactly one dropout there.
 
-#include "NoteTiming.h"
+#include "SoundCheckResult.h"
 #include "app.h"
 #include "core/playback/Timing.h"
 #include "mac/MacDropouts.h"
@@ -44,7 +43,7 @@ struct Options {
     int bufferFrames = 0;
     double seconds = 60;
     bool unplug = false;
-    std::vector<double> overloads; // Seconds from the start, in order.
+    bool overload = false;
 };
 
 // Track 1 plays short notes with silence between them, which are easy to find in the output. The other
@@ -119,7 +118,9 @@ public:
         findStarts(left, frameCount);
         juce::FloatVectorOperations::clear(left, frameCount);
         juce::FloatVectorOperations::clear(right, frameCount);
-        overloadWhenAsked(began, blockSeconds);
+        if (overloadNext.exchange(false))
+            while (secondsNow() - began < 2 * blockSeconds) {
+            }
 
         const auto load = (secondsNow() - began) / blockSeconds;
         busiest = std::max(busiest.load(), load);
@@ -137,14 +138,13 @@ public:
         return copy;
     }
 
-    std::vector<double> overloads; // Seconds from the first block. Set it before sound starts.
+    std::atomic<bool> overloadNext{false};
     std::atomic<double> rate{0};
     std::atomic<double> busiest{0};
     std::atomic<double> totalLoad{0};
     std::atomic<double> longestWait{0};
     std::atomic<int> blocks{0};
     std::atomic<int> lateBlocks{0};
-    std::atomic<int> overloadsMade{0};
 
 private:
     // At a new rate the engine plays its step again from the beginning, out of silence. At the same rate
@@ -170,18 +170,6 @@ private:
         framesHeard += frameCount;
     }
 
-    void overloadWhenAsked(double blockStart, double blockSeconds) noexcept
-    {
-        if (firstBlock == 0)
-            firstBlock = blockStart;
-        const auto next = static_cast<std::size_t>(overloadsMade.load());
-        if (next >= overloads.size() || blockStart - firstBlock < overloads[next])
-            return;
-        while (secondsNow() - blockStart < 2 * blockSeconds) {
-        }
-        ++overloadsMade;
-    }
-
     static constexpr std::size_t mostStarts = 100000;
 
     SoundSource& source;
@@ -190,7 +178,6 @@ private:
     std::atomic<std::int64_t> framesHeard{0};
     std::int64_t quietFrames = 0;
     double blockBegan = 0;
-    double firstBlock = 0;
 };
 
 // Headphones that come and go: a copy of a real device that no other program can see.
@@ -310,22 +297,11 @@ class Devices final : public juce::AudioDeviceManager {
     }
 };
 
-// Dropouts, as each of those who can tell counts them.
-struct Dropouts {
-    int made = 0; // On purpose.
-    int late = 0; // Blocks that took longer than they last.
-    int macOS = 0;
-    int app = 0;
-
-    bool areOnlyThoseMade() const { return late == made && macOS == made && app == made; }
-};
-
 // The app's sound without its screens: a song, the engine and the device.
 class Check {
 public:
     explicit Check(const Options& chosen) : options(chosen)
     {
-        listener.overloads = chosen.overloads;
         const Song song = busySong();
         engine.setSong(std::make_shared<const Song>(song));
         engine.play(startOfSong(song));
@@ -387,44 +363,50 @@ private:
     bool runFor(double seconds)
     {
         macDropouts.follow();
-        const auto before = countDropouts();
+        const Phase before = measure();
         wait(seconds);
-        constexpr double untilAllHaveCounted = 0.1; // A block that is late at the very end is reported after it.
-        wait(untilAllHaveCounted);
-        return report(before, countDropouts());
+        listener.overloadNext = options.overload;
+        const auto blockSeconds = output.status().bufferMilliseconds / 1000;
+        wait(0.1 + 4 * blockSeconds); // Until the last slow block has ended and all have counted it.
+
+        const Phase now = measure();
+        const Phase phase{.seconds = now.seconds - before.seconds,
+                          .secondsPlayed = now.secondsPlayed - before.secondsPlayed,
+                          .notes = now.notes,
+                          .dropoutsMade = options.overload ? 1 : 0,
+                          .lateBlocks = now.lateBlocks - before.lateBlocks,
+                          .dropoutsByMacOS = now.dropoutsByMacOS, // Counts from follow().
+                          .dropoutsByApp = now.dropoutsByApp - before.dropoutsByApp};
+        report(phase);
+        return output.status().isRunning() && phase.isGood();
     }
 
-    // All of them at this moment. The app itself looks only twice a second.
-    Dropouts countDropouts()
+    // Everything since the start, at this moment.
+    Phase measure()
     {
-        output.checkDevices();
-        return {.made = listener.overloadsMade,
-                .late = listener.lateBlocks,
-                .macOS = macDropouts.count(),
-                .app = output.status().dropouts};
+        output.checkDevices(); // The app itself counts only twice a second.
+        const auto recording = listener.recording();
+        const auto apart = framesPerStep(Tempo{tempo}, listener.rate) * stepsBetweenClicks;
+        return {.seconds = secondsNow(),
+                .secondsPlayed = static_cast<double>(recording.frameCount) / listener.rate,
+                .notes = timeNotes(recording.noteStarts, recording.frameCount, apart),
+                .lateBlocks = listener.lateBlocks,
+                .dropoutsByMacOS = macDropouts.count(),
+                .dropoutsByApp = output.status().dropouts};
     }
 
-    bool report(const Dropouts& before, const Dropouts& after)
+    void report(const Phase& phase) const
     {
         const auto status = output.status();
-        const Dropouts dropouts{.made = after.made - before.made,
-                                .late = after.late - before.late,
-                                .macOS = after.macOS - before.macOS,
-                                .app = after.app - before.app};
-        const auto recording = listener.recording();
-        const auto notes = timeNotes(recording.noteStarts, recording.frameCount,
-                                     framesPerStep(Tempo{tempo}, listener.rate) * stepsBetweenClicks);
         std::cout << status.device << ": buffer " << status.bufferFrames << " ("
                   << juce::String(status.bufferMilliseconds, 1) << " ms), delay "
                   << juce::String(status.delayMilliseconds, 1) << " ms, " << status.sampleRate << " Hz\n"
-                  << "Notes so far: " << notes.found << " of " << notes.expected << ", worst start " << notes.worstError
-                  << " frames from its place\n"
-                  << "Dropouts: " << dropouts.macOS << " counted by macOS, " << dropouts.app
-                  << " by the app's estimate, " << dropouts.late << " blocks took too long, " << dropouts.made
-                  << " of them on purpose\n";
-        if (before.macOS < 0 || after.macOS < 0)
-            return complain("macOS could not count the dropouts");
-        return status.isRunning() && notes.isGood() && dropouts.areOnlyThoseMade();
+                  << "Played " << juce::String(phase.secondsPlayed, 1) << " of " << juce::String(phase.seconds, 1)
+                  << " s. Notes so far: " << phase.notes.found << " of " << phase.notes.expected << ", worst start "
+                  << phase.notes.worstError << " frames from its place\n"
+                  << "Dropouts: " << phase.dropoutsMade << " on purpose, " << phase.dropoutsByMacOS
+                  << " counted by macOS, " << phase.dropoutsByApp << " by the app's estimate, " << phase.lateBlocks
+                  << " blocks took too long\n";
     }
 
     static void wait(double seconds)
@@ -449,14 +431,6 @@ private:
     SoundOutput output{listener, std::make_unique<Devices>()};
 };
 
-std::vector<double> readTimes(const juce::String& list)
-{
-    std::vector<double> times;
-    for (const auto& time : juce::StringArray::fromTokens(list, ",", ""))
-        times.push_back(time.getDoubleValue());
-    return times;
-}
-
 // Nothing when they make no sense.
 std::optional<Options> readOptions(const juce::StringArray& arguments)
 {
@@ -469,10 +443,10 @@ std::optional<Options> readOptions(const juce::StringArray& arguments)
             options.bufferFrames = value.getIntValue();
         else if (argument.startsWith("--seconds="))
             options.seconds = value.getDoubleValue();
-        else if (argument.startsWith("--overload="))
-            options.overloads = readTimes(value);
         else if (argument == "--unplug")
             options.unplug = true;
+        else if (argument == "--overload")
+            options.overload = true;
         else
             return std::nullopt;
     }

@@ -35,4 +35,22 @@ inline NoteTiming timeNotes(std::span<const std::int64_t> starts, std::int64_t f
     return timing;
 }
 
+// What was measured while sound played on one device.
+struct Phase {
+    double seconds = 0;
+    double secondsPlayed = 0; // How much sound the device asked for in that time.
+    NoteTiming notes;         // Of everything played so far, because the beat must not stop between phases.
+    int dropoutsMade = 0;     // On purpose. Everyone who counts them must count exactly these.
+    int lateBlocks = 0;
+    int dropoutsByMacOS = 0;
+    int dropoutsByApp = 0;
+
+    bool isGood() const
+    {
+        constexpr double leastPlayed = 0.9; // The last block may be a long one that has not been asked for.
+        return secondsPlayed >= leastPlayed * seconds && notes.isGood() && lateBlocks == dropoutsMade &&
+               dropoutsByMacOS == dropoutsMade && dropoutsByApp == dropoutsMade;
+    }
+};
+
 } // namespace iconsequence
