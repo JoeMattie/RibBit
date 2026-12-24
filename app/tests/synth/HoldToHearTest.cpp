@@ -31,6 +31,19 @@ TEST_CASE("hold to hear sounds for as long as it is held")
     CHECK_FALSE(rig.isStillSounding());
 }
 
+TEST_CASE("hold to hear ends by itself when the time of the sound's length is over")
+{
+    HoldRig rig;
+    rig.instrument.set(controlInfo(Control::lengthMs), 200);
+    Pointer pointer{rig.button()};
+    pointer.press();
+    CHECK(rig.isHeard());
+    rig.run(48000 / 2);
+    CHECK_FALSE(rig.isHeard());
+    pointer.release();
+    CHECK_FALSE(rig.isStillSounding());
+}
+
 TEST_CASE("no note is left sounding, whatever ends the hold")
 {
     HoldRig rig;

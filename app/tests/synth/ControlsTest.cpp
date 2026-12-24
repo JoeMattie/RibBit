@@ -56,8 +56,6 @@ TEST_CASE("every control in the real table is on the page and changes its own se
     SynthRig rig{controlTable(), builtInPresets()};
     rig.openPage();
     for (const auto& info : controlTable()) {
-        if (!info.hasKnob)
-            continue;
         CAPTURE(info.id);
         if (info.shownWhen) {
             rig.instrument.set(controlInfo(info.shownWhen->control), info.shownWhen->value);
@@ -72,22 +70,30 @@ TEST_CASE("every control in the real table is on the page and changes its own se
     }
 }
 
-TEST_CASE("a control that does nothing yet has no knob on the page")
+TEST_CASE("the length has one knob, in milliseconds or in steps, and each keeps its own value")
 {
     SynthRig rig{controlTable(), builtInPresets()};
     rig.openPage();
-    for (const auto sync : {0, 1}) { // Each of the two lengths depends on it.
-        rig.instrument.set(controlInfo(Control::lengthSync), sync);
-        rig.settle();
-        for (const std::string id : {"length_sync", "length_ms", "length_steps"}) {
-            CAPTURE(id);
-            CHECK(rig.tile(id) == nullptr);
-            CHECK(rig.choices(id) == nullptr);
-        }
-    }
+    REQUIRE(rig.tile("length_ms") != nullptr);
+    CHECK(rig.tile("length_steps") == nullptr);
+    CHECK(isOff(controlInfo(Control::lengthMs), rig.valueOf("length_ms")));
+
+    rig.instrument.set(controlInfo(Control::lengthMs), 250);
+    rig.instrument.set(controlInfo(Control::lengthSync), 1);
+    rig.settle();
+    CHECK(rig.tile("length_ms") == nullptr);
+    REQUIRE(rig.tile("length_steps") != nullptr);
+    CHECK(rig.sound().controls.at("length_ms") == ControlValue(250.0));
+
+    rig.instrument.set(controlInfo(Control::lengthSteps), 9);
+    rig.instrument.set(controlInfo(Control::lengthSync), 0);
+    rig.settle();
+    CHECK(rig.tile("length_ms") != nullptr);
+    CHECK(rig.valueOf("length_ms") == 250);
+    CHECK(rig.sound().controls.at("length_steps") == ControlValue("1_steps"));
 }
 
-TEST_CASE("a setting without a knob stays in a sound that is chosen, changed and saved")
+TEST_CASE("a length stays in a sound that is chosen, changed and saved")
 {
     const std::map<std::string, ControlValue> length{
         {"length_sync", "on"}, {"length_ms", 250.0}, {"length_steps", "4_steps"}};
@@ -120,6 +126,53 @@ TEST_CASE("a setting without a knob stays in a sound that is chosen, changed and
     choose("Shorter");
     checkLength(rig.sound());
     CHECK(rig.valueOf("release") == doctest::Approx(200));
+}
+
+TEST_CASE("a screen reader steps the length down from Off to 10 seconds, and back up to Off")
+{
+    SynthRig rig{controlTable(), builtInPresets()};
+    rig.openPage();
+    auto* tile = rig.tile("length_ms");
+    REQUIRE(tile != nullptr);
+    const auto handler = tile->createAccessibilityHandler();
+    REQUIRE(handler != nullptr);
+    auto* value = handler->getValueInterface();
+    REQUIRE(value != nullptr);
+    const auto step = value->getRange().getInterval();
+    REQUIRE(step > 0);
+    CHECK(value->getCurrentValueAsString() == "Off");
+
+    value->setValue(value->getCurrentValue() - step);
+    rig.settle();
+    CHECK(value->getCurrentValueAsString() == "10 s");
+
+    value->setValue(value->getCurrentValue() - step);
+    rig.settle();
+    CHECK(value->getCurrentValueAsString() == "9.9 s");
+
+    value->setValueAsString("10 s");
+    rig.settle();
+    CHECK(value->getCurrentValueAsString() == "10 s");
+    value->setValue(value->getCurrentValue() + step);
+    rig.settle();
+    CHECK(value->getCurrentValueAsString() == "Off");
+}
+
+TEST_CASE("one key press leaves Off, also with Shift for small steps")
+{
+    SynthRig rig{controlTable(), builtInPresets()};
+    rig.openPage();
+    auto* tile = rig.tile("length_ms");
+    REQUIRE(tile != nullptr);
+    for (const auto shift : {false, true}) {
+        CAPTURE(shift);
+        rig.instrument.set(controlInfo(Control::lengthMs), controlInfo(Control::lengthMs).highest);
+        const auto modifiers = shift ? juce::ModifierKeys::shiftModifier : juce::ModifierKeys::noModifiers;
+        CHECK(tile->keyPressed(juce::KeyPress{juce::KeyPress::downKey, modifiers, 0}));
+        CHECK(rig.valueOf("length_ms") > 9000);
+        CHECK(rig.valueOf("length_ms") < 10000);
+        test::wait(400); // The next press is a new turn.
+    }
 }
 
 TEST_CASE("a control that is added to the table appears without new code")

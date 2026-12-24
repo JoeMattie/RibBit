@@ -246,7 +246,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 
 - **Choices that look like numbers** are still ids: `"4_steps"` for `lfo_steps` and `"3_per_step"` for `roll`. So is on and off: `"on"` for `lfo_sync`.
 - **`tune` and `sub_octave`** are whole numbers, and saved as numbers.
-- **The length of a note** has its place in the file from the start, but no knob and no effect yet. `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
+- **The length of a note** is the [Length control](synth-proposal.md#features-decided-by-louie). `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
 - **Units:** times in milliseconds, but `glide_time` in steps. Frequencies in Hz. Percentages as 0 to 100, or -100 to 100 where they can be negative. `pan` from -100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **`drum` is not in `settings`.** It changes no sound, so it has its own field next to `name`.
 
