@@ -394,9 +394,8 @@ void SongDesk::choosePlaceFor(const Export& copy, bool isNew)
     if (isNew)
         ++exportsRunning;
     const NameToSuggest name{"Export a project file", exportFolderSetting, folders.exports, copy.title, {}};
-    chooseName(name, [this, copy](const std::optional<Place>& chosen) {
-        chosen ? exportTo(*chosen, copy) : exportEnded();
-    });
+    chooseName(name,
+               [this, copy](const std::optional<Place>& chosen) { chosen ? exportTo(*chosen, copy) : exportEnded(); });
 }
 
 void SongDesk::exportTo(const Place& place, const Export& copy)

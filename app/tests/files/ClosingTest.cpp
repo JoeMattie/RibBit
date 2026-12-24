@@ -244,12 +244,11 @@ TEST_CASE("after giving up an own sound that cannot be finished yet, Quit closes
 
     disk.beforeRemoveOurs = [](const auto& path) -> std::optional<DiskResult> {
         return path.filename().string().find(" backup") != std::string::npos ? std::optional{DiskResult::inUse}
-                                                                                : std::nullopt;
+                                                                             : std::nullopt;
     };
     const auto& control = controlTable().front();
-    const OwnPreset changed{Instrument{.name = "Air",
-                                       .isDrum = false,
-                                       .controls = {{std::string{control.id}, toStore(control, control.highest)}}}};
+    const OwnPreset changed{Instrument{
+        .name = "Air", .isDrum = false, .controls = {{std::string{control.id}, toStore(control, control.highest)}}}};
     REQUIRE(own->save(changed));
     settleOwn();
     REQUIRE(rig.desk.question() != nullptr);
