@@ -59,7 +59,7 @@ SlotDistance limitToGrid(const SlotRect& block, SlotDistance wanted)
 
 SlotPosition stepCursor(SlotPosition cursor, int steps)
 {
-    const int moved = (cursor.step + steps) % stepCount;
+    const int moved = (cursor.step + steps % stepCount) % stepCount;
     return {cursor.track, moved < 0 ? moved + stepCount : moved};
 }
 
