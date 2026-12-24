@@ -73,14 +73,14 @@ struct Rig {
         return !isStub;
     }
 
-    /// Opens a song that plays pattern 1 and then pattern 2.
+    /// Starts with a song that plays pattern 1 and then pattern 2.
     void openTwoPatterns()
     {
         Song song = makeNewSong();
         song.patterns.push_back({.id = PatternId{2}});
         song.order.push_back(PatternId{2});
         song.nextPatternId = PatternId{3};
-        REQUIRE(app.workspace.openSong(song).ok());
+        REQUIRE(app.editor.open(song).ok());
         deliverChanges();
     }
 
