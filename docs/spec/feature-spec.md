@@ -437,7 +437,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | How long a note lasts | Until the next note or stop | **One step.** An empty slot after it is silence. Hold marks after it make it longer: three marks make four steps. There is no stop note. See [How long notes last](#how-long-notes-last). | First version |
 | STOP NOTE button | Writes a stop | **A Hold button** in its place, which adds a mark, one step at a time. | First version |
-| Setting the length with the mouse or a finger | Not possible | **Click a note, press it again right away, hold, and drag right.** | First version |
+| Setting the length or the pitch with the mouse or a finger | Not possible | **Click a note, press it again right away, hold, and drag:** sideways for the length, up or down for the pitch. See [How long notes last](#how-long-notes-last). | First version |
 | Glide | Slides from whatever is still sounding | Needs **two notes that touch**, and glide switched on for the second one. | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
@@ -515,13 +515,14 @@ Words used here: a **mark** is a hold mark, which fills one slot. The **tail** o
 
 - **A note lasts one step.** An empty slot after it is silence. Three marks after it make a note of four steps.
 - **The Hold button** takes the place of STOP NOTE. It adds to the tail one step at a time.
-- **Setting the length by dragging:** click a note, press it again right away, hold, and drag right. The second press clears the old tail, so letting go without dragging leaves a note of one step.
+- **Setting the length or the pitch by dragging:** click a note, press it again right away, hold, and drag. The first movement decides. Sideways sets the length. Up or down changes the pitch, and the note keeps its tail. The press itself clears nothing. Letting go without moving leaves a note of one step.
+- **Dragging the pitch:** one semitone for each small step of the way, and an octave with Shift. Up is higher. It stops at the lowest and the highest note. While playback is stopped, the note is heard as it changes.
 - **A tail stops at the next note** and can never be dragged into it. A new note on a tail ends the old note there, and the rest of the old tail goes away.
 - **A tail can carry on into the next pattern.**
-- **Moving or copying a note does not take its tail along.** A selection moves or copies exactly the slots in it. To move a note with its tail, select both.
+- **Moving or copying a note by dragging does not take its tail along.** Only a [right click](#right-click-erase-or-place-a-copy) does. A selection moves or copies exactly the slots in it. To move a note with its tail, select both.
 - **A glide needs two notes that touch,** and glide switched on for the second one.
 - **Live recording** sets the length from how long the key is held, in whole steps, and at least one.
-- **The look:** one normal note block, then a separate, lighter mark in each extra slot, like `[ ] = = =`. It is not one stretched block, and never a copy of the note.
+- **The look:** one normal note block, then a separate mark in each extra slot, like `[ ] = = =`, in a lighter shade of the colour of the note. It is not one stretched block, and never a copy of the note.
 - **How it is stored:** as marks in slots, not as a length on the note.
 
 Everything else in this section is **Proposal**, for the first version.
@@ -580,16 +581,19 @@ An edit never changes marks in another pattern. So a run from step 1 of the next
 
 With "Move the cursor on after each note" on, the cursor then goes to the step after the new mark, and from step 32 to step 1. With it off, the cursor stays, and pressing Hold again adds the next mark.
 
-**Setting the length by dragging**
+**Setting the length or the pitch by dragging**
 
 | Topic | Rule |
 |---|---|
-| Which presses count | The second press on the same note, within the double-click time of the system. Only a plain left press or a finger. With Shift, Ctrl, Option or the right button, it works like any other press. |
+| Which presses count | The second press on the same note, within the double-click time of the system. Only a plain left press or a finger. With Shift, Ctrl, Option or the right button, it works like any other press. Shift can be pressed after it, for octaves. |
+| Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. If it goes more to the side than up or down, it sets the length. After that, only this counts until you let go. |
 | Without the click before it | A press and drag moves or copies the note at once, as in [Dragging notes](#dragging-notes-move-or-copy). |
 | Length | From the note to the step under the pointer. Only steps count, not rows. It is always at least one step, and stops before a note, a break or the edge. |
-| While you drag | The song stays as it is, and only the screen shows the new length. While the song plays, the old length is heard until you let go. |
+| Pitch | One semitone for each fifth of a slot, so that the pointer stays near the note. Pressing or letting go of Shift changes only what comes after it. Octaves stay whole: they stop at the last one that still fits. |
+| While you drag | The song stays as it is, and only the screen shows the new length or pitch. While the song plays, the old one is heard until you let go. |
+| Hearing it | The second press sounds the note, like any press on a note. A movement to the side ends the sound. Each new pitch sounds until the next one or until you let go, whatever the toggle for tapped notes says, but only while playback is stopped. |
 | Letting go | One command makes the change, and it is one undo step. The command gets the pattern, the slot of the note and the number of steps, and itself stops before a note, a break or the edge. The preview on screen uses the same function. |
-| Cancelling | Escape brings the old tail back. So does the pattern going off the screen, as with any other drag. |
+| Cancelling | Escape brings the old tail or pitch back. So does the pattern going off the screen, as with any other drag. |
 
 **Marks in the other tools**
 
@@ -617,7 +621,7 @@ Everything else in this section is **Proposal**, for the first version, unless i
 
 | You drag | Result |
 |---|---|
-| A note or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. A note [leaves its tail behind](#how-long-notes-last). If you clicked the note just before, the drag [sets its length](#how-long-notes-last) instead. |
+| A note or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. A note [leaves its tail behind](#how-long-notes-last). If you clicked the note just before, the drag [sets its length or its pitch](#how-long-notes-last) instead. |
 | A filled slot inside a selection | The whole selection is moved or copied. |
 | An empty slot, also inside a selection, or a mark outside one | Draws a selection box, in any direction. What it selects is described below. Louie is being asked whether dragging from a mark should change the length instead. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
@@ -662,7 +666,7 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 | The song moves on to another pattern before you let go | While a finger or the mouse button is down on the grid, **the grid keeps showing the pattern where you started**. The tap, drop or selection box goes into that pattern, the one on screen, even if another one is sounding. Then the grid catches up with the song. A tap that moves the playhead still [jumps to the slot you tapped](#jumping-by-tapping-the-grid). |
 | The pattern goes off the screen for another reason, such as undo or a key | Only then is the tap, drag or selection box cancelled, and nothing changes: not the notes, the cursor or the selection. A sounding note is let go. The rest of that press does nothing, so press again to start over. |
 | Hearing the note | Pressing a note sounds it, if that toggle is on and playback is stopped. It is let go when the drag begins, or when you let go. |
-| Letting go where the drag started | Nothing changes. Only after the second press that sets a length does the note become one step long. |
+| Letting go where the drag started | Nothing changes. Only after the second press on a note, unless its pitch was dragged, does the note become one step long. |
 | Notes | Keep their instrument, velocity and glide. |
 | Gaps | Do nothing, whatever the toggle for pasted gaps says. |
 | Breaks | A copied, moved or replaced break changes the pattern's length, by the usual rule that the [earliest break counts](#pattern-breaks-and-the-playhead). |
