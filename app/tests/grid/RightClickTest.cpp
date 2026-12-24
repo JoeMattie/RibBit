@@ -99,9 +99,52 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note, 
     CHECK(t.pattern().at({2, 3}) == Slot{low});
 }
 
-TEST_CASE("a right click on an empty slot does nothing unless the selected slot shows a note")
+TEST_CASE("a right click on an empty slot copies a selected note or stop in one undo step, stopped and while playing")
 {
-    for (const auto& selected : {empty, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto isPlaying : {false, true})
+        for (const auto& selected : {Slot{low}, Slot{Stop{}}, empty}) {
+            RightClickGrid t;
+            t.put(original, selected);
+            t.context.workspace.select(SlotRect::single(original));
+            if (isPlaying)
+                t.context.workspace.togglePlay();
+            const auto before = t.pattern();
+            const auto song = t.context.editor.snapshot();
+
+            t.rightClick({5, 5});
+            CHECK(t.pattern().at({5, 5}) == selected);
+            CHECK(t.grid.shownPicture().pattern.at({5, 5}) == selected);
+            CHECK(t.pattern().at(original) == selected);
+            CHECK(t.context.workspace.selection() == SlotRect::single(original));
+            CHECK(t.context.workspace.cursor() == original);
+            CHECK(t.context.workspace.isPlaying() == isPlaying);
+
+            if (selected == empty) {
+                CHECK(t.context.editor.snapshot() == song);
+                continue;
+            }
+            t.context.workspace.undo();
+            CHECK(t.pattern() == before);
+        }
+}
+
+TEST_CASE("with a stop selected, a right click on a filled slot erases it, also the stop itself")
+{
+    RightClickGrid t;
+    t.put(original, Stop{});
+    t.put({4, 4}, high);
+    t.context.workspace.select(SlotRect::single(original));
+    t.rightClick({4, 4});
+    CHECK(t.pattern().at({4, 4}) == empty);
+    t.rightClick(original);
+    CHECK(t.pattern().at(original) == empty);
+    t.rightClick({4, 4}); // Nothing is left to copy.
+    CHECK(t.pattern().at({4, 4}) == empty);
+}
+
+TEST_CASE("a right click on an empty slot does nothing unless the selected slot shows a note or a stop")
+{
+    for (const auto& selected : {empty, Slot{PatternBreak{}}}) {
         RightClickGrid t;
         t.put({5, 5}, high); // Was selected before, which makes no difference.
         t.context.workspace.select(SlotRect::single({5, 5}));
@@ -231,6 +274,30 @@ TEST_CASE("placing a copy sounds like typing it, and erasing is silent from the 
         CHECK_FALSE(t.isSounding());
         t.finger.release();
         CHECK_FALSE(t.isSounding());
+    }
+}
+
+TEST_CASE("placing a copy of a stop makes no sound")
+{
+    RightClickGrid t;
+    t.put(original, Stop{});
+    t.context.workspace.select(SlotRect::single(original));
+    t.rightClick({5, 5});
+    CHECK(t.listen(2000) < 0.001f);
+}
+
+TEST_CASE("a copy of a stop that is placed while the song plays ends the note before it")
+{
+    for (const auto placesStop : {false, true}) {
+        RightClickGrid t;
+        t.put({5, 0}, high);
+        t.put(original, Stop{});
+        t.context.workspace.select(SlotRect::single(original));
+        t.context.workspace.togglePlay();
+        REQUIRE(t.listen(2000) > 0.001f);
+        if (placesStop)
+            t.rightClick({5, 4});
+        CHECK(t.soundsAfter(8 * 5513) != placesStop); // At step 9, long after the stop and the fade.
     }
 }
 
