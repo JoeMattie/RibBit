@@ -124,6 +124,11 @@ void FakeDisk::unreadableEverywhere(const std::string& partOfName, Unreadable wh
     unreadable.push_back({partOfName, which, false});
 }
 
+void FakeDisk::refuseLock(const fs::path& file, DiskResult result)
+{
+    lockRefusals[file] = result;
+}
+
 bool FakeDisk::isUnreadable(const std::string& name, Unreadable which) const
 {
     return std::ranges::any_of(unreadable, [&](const UnreadableName& each) {
@@ -136,6 +141,7 @@ void FakeDisk::repair()
     failCall = 0;
     failing.clear();
     gone.clear();
+    lockRefusals.clear();
 }
 
 void FakeDisk::restart()
@@ -398,6 +404,8 @@ std::unique_ptr<FolderLock> FakeDisk::lock(const fs::path& file)
 {
     std::unique_ptr<FolderLock> mine;
     static_cast<void>(call("lock", file, [&] {
+        if (const auto refused = lockRefusals.find(file); refused != lockRefusals.end())
+            return refused->second;
         if (!isReachable(file.parent_path()) || locks.contains(file))
             return DiskResult::inUse;
         if (!files.contains(file))

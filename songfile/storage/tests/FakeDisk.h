@@ -38,6 +38,8 @@ public:
     /// Makes the kind or the time of names with this part unreadable in the next list call, or in every one.
     void unreadableOnce(const std::string& partOfName, Unreadable which);
     void unreadableEverywhere(const std::string& partOfName, Unreadable which);
+    /// Makes lock() at this file fail with this result until repair().
+    void refuseLock(const std::filesystem::path& file, DiskResult result);
     void repair();
     void restart(); ///< The calls are counted from 0 again.
     void killApp() { locks.clear(); } ///< Nobody holds a folder any more.
@@ -129,6 +131,7 @@ private:
     DiskResult failResult = DiskResult::failed;
     std::vector<Failing> failing;
     std::vector<UnreadableName> unreadable;
+    std::map<std::filesystem::path, DiskResult> lockRefusals;
     std::set<std::filesystem::path> gone; ///< Drives that failFrom() has taken away.
     std::set<std::filesystem::path> locks;
     int newestIdentity = 0;

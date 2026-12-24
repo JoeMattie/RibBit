@@ -599,6 +599,64 @@ TEST_CASE("a folder whose kind cannot be read in the list of folders is still lo
     }
 }
 
+TEST_CASE("a folder whose lock is refused is told at each start, and its song is still there")
+{
+    for (const DiskResult refused : {DiskResult::notAllowed, DiskResult::inUse}) {
+        CAPTURE(refused);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.app->wait(8);
+        const auto onDisk = rig.copies();
+        REQUIRE(onDisk.size() == 1);
+        const fs::path runFolder = onDisk[0].parent_path();
+        for (int start = 1; start <= 2; ++start) {
+            CAPTURE(start);
+            rig.killAndStart();
+            rig.disk.refuseLock(runFolder / "in-use", refused);
+            const auto copies = rig.app->leftCopies();
+            CHECK(copies.empty());
+            if (refused == DiskResult::inUse)
+                CHECK(rig.toldNotReadable().empty());
+            else
+                CHECK(rig.toldNotReadable() == std::vector{runFolder});
+            CHECK(rig.disk.has(onDisk[0]));
+            CHECK(songIn(rig.disk, onDisk[0]) == "B");
+        }
+        rig.disk.repair();
+        rig.killAndStart();
+        const auto copies = rig.app->leftCopies();
+        REQUIRE(copies.size() == 1);
+        CHECK(copies[0].title == "B");
+    }
+}
+
+TEST_CASE("a save stopped between its renames with a refused lock is told, and the song gets its name back when the lock works")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && textOf(path.filename()).ends_with("Song.iconseq"))
+            throw test::Stopped{};
+    };
+    CHECK_THROWS_AS(rig.app->save(song), test::Stopped);
+    rig.disk.beforeCall = {};
+    REQUIRE(!rig.disk.has(song));
+    fs::path runFolder;
+    for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+        if (path.extension() == ".note")
+            runFolder = path.parent_path().parent_path();
+    REQUIRE(!runFolder.empty());
+    rig.killAndStart();
+    rig.disk.refuseLock(runFolder / "in-use", DiskResult::notAllowed);
+    const auto copies = rig.app->leftCopies();
+    CHECK(copies.empty());
+    CHECK(rig.toldNotReadable() == std::vector{runFolder});
+    CHECK(!rig.disk.has(song));
+    rig.disk.repair();
+    static_cast<void>(rig.app->leftCopies());
+    CHECK(songIn(rig.disk, song) == "A");
+}
+
 TEST_CASE("a save is given up before anybody knows how it ended: no song counts as saved")
 {
     SavedRig rig;
