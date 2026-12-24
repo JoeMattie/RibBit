@@ -433,7 +433,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
-| Editing toggles | A list under OPTS, with checkmarks | **A small grid of square buttons** that show their current state, not a list with checkmarks. The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
+| Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
 | Copying notes by dragging | None found. Dragging selects, or moves in move mode. | **Wanted.** With a mouse, a modifier key or the right button makes a drag copy. On touch, a square button switches dragging between move and copy. The details are proposed in [Dragging: select, move or copy](#dragging-select-move-or-copy). | First version (Proposal) |
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
@@ -495,33 +495,6 @@ after    E-2  C-2  .    D-2
 
 **What was under MORE in iSequence is still unknown.** The manual lists four commands (see [MORE menu](#more-menu)), while Louie remembers toggles: "im pretty sure it was exactly these type of toggle buttons that were under the more". Louie will check on an iPad. This does not hold up our app, because ours has no MORE menu.
 
-### Details that follow from those decisions
-
-All of these are **Proposal**, for the first version.
-
-| Topic | Proposal |
-|---|---|
-| Toggle panel | One button by the edit tools opens it. Each square has an icon and a short word. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
-| Remembering the toggles | The app remembers them. They are not part of a song. |
-| Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
-| Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
-| Gaps toggle off | Only slots holding a note, stop or break are pasted. |
-| Moving notes: gaps | Gaps never erase, whatever the toggle says, as in iSequence. |
-| Moving notes: the other edges | The block stops at the left, top and bottom edges too, just as Louie decided for the right edge. It is the whole selected rectangle that stops, including its empty slots. It can still slide along the edge it is touching. |
-| Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
-| Slider after tapping a note | New notes use the slider's value, so a note typed next gets the tapped note's loudness. Tapping an empty slot, a stop or a break leaves the slider alone. With several slots selected, the slider shows the note under the cursor. |
-| Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
-| Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
-| Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. Only while playback is stopped, so that taps do not disturb a song that is playing. |
-| Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
-| Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
-| Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
-| Playhead when stopped | Stays visible where it stopped. |
-| Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
-| Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
-| Play from the start is off: after rewind | Play starts at the beginning of the song. |
-| Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
-
 ### Dragging: select, move or copy
 
 That notes can be copied by dragging, with a modifier key or the right button on a mouse and a square button on touch, is **Decided**. Everything below is **Proposal**, for the first version, because Louie has not agreed to it yet.
@@ -561,6 +534,33 @@ after    C-2  .    C-2  E-2  D-2
 ```
 
 The copied C-2 lands on step 3, on its own source, and wins over the D-2 there. The gap lands on step 4 and erases nothing, so E-2 stays. The copied D-2 replaces F-2 on step 5.
+
+### Details that follow from those decisions
+
+All of these are **Proposal**, for the first version.
+
+| Topic | Proposal |
+|---|---|
+| Toggle panel | One button by the edit tools opens it. Each square has an icon and a short word. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
+| Remembering the toggles | The app remembers them. They are not part of a song. |
+| Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
+| Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
+| Gaps toggle off | Only slots holding a note, stop or break are pasted. |
+| Moving notes: gaps | Gaps never erase, whatever the toggle says, as in iSequence. |
+| Moving notes: the other edges | The block stops at the left, top and bottom edges too, just as Louie decided for the right edge. It is the whole selected rectangle that stops, including its empty slots. It can still slide along the edge it is touching. |
+| Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
+| Slider after tapping a note | New notes use the slider's value, so a note typed next gets the tapped note's loudness. Tapping an empty slot, a stop or a break leaves the slider alone. With several slots selected, the slider shows the note under the cursor. |
+| Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
+| Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
+| Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. Only while playback is stopped, so that taps do not disturb a song that is playing. |
+| Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
+| Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
+| Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
+| Playhead when stopped | Stays visible where it stopped. |
+| Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
+| Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
+| Play from the start is off: after rewind | Play starts at the beginning of the song. |
+| Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
 
 ### Pattern breaks and the playhead
 
