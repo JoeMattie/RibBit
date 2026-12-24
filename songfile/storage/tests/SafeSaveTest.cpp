@@ -195,6 +195,36 @@ int callsOfSave(bool replaces)
     return rig.disk.calls();
 }
 
+/// Moves the older of the two open notes into another folder, where its number says it is the newest.
+fs::path separateNotesWithMisleadingNumbers(Rig& rig)
+{
+    const fs::path second = fs::path("/") / "private" / "saves-two";
+    REQUIRE(rig.disk.makeFolder(second) == DiskResult::done);
+    REQUIRE(rig.disk.rename(notes / "save-1.note", second / "save-1000002.note") == DiskResult::done);
+    return second;
+}
+
+/// Settles the notes in one folder, with the notes in the other folder in view.
+std::optional<std::vector<SaveEnd>> settleBeside(FakeDisk& disk, const fs::path& folder, const fs::path& otherFolder)
+{
+    SafeSave saver(disk, folder);
+    saver.otherNotes = [otherFolder] { return std::vector<fs::path>{otherFolder}; };
+    return saver.settle();
+}
+
+/// Settles both folders in the chosen order, twice.
+void settleBothTwice(FakeDisk& disk, const fs::path& second, bool otherFirst)
+{
+    for (int round = 0; round < 2; ++round)
+        if (otherFirst) {
+            REQUIRE(settleBeside(disk, second, notes));
+            REQUIRE(settleBeside(disk, notes, second));
+        } else {
+            REQUIRE(settleBeside(disk, notes, second));
+            REQUIRE(settleBeside(disk, second, notes));
+        }
+}
+
 } // namespace
 
 TEST_CASE("a first save and saving over a file leave the new file and nothing else")
@@ -536,6 +566,79 @@ TEST_CASE("two open notes for one file, and only the newer one cannot be read: t
     CHECK(rig.disk.at(target) == newSong);
     CHECK(rig.disk.filesIn(notes).empty());
     CHECK(rig.disk.filesIn(songs).size() == 2);
+}
+
+TEST_CASE("two open notes in two folders with misleading numbers: the content from right before comes back")
+{
+    for (const bool otherFirst : {false, true}) {
+        CAPTURE(otherFirst);
+        Rig rig(true);
+        rig.leaveTwoOpenNotes();
+        const fs::path second = separateNotesWithMisleadingNumbers(rig);
+        settleBothTwice(rig.disk, second, otherFirst);
+        CHECK(rig.disk.at(target) == newSong);
+        CHECK(rig.backup().empty());
+        CHECK(rig.temporary().empty());
+        CHECK(rig.disk.filesIn(notes).empty());
+        CHECK(rig.disk.filesIn(second).empty());
+    }
+}
+
+TEST_CASE("two open notes in two folders with misleading numbers and no temporary file: the checksums decide")
+{
+    for (const bool otherFirst : {false, true}) {
+        CAPTURE(otherFirst);
+        Rig rig(true);
+        rig.leaveTwoOpenNotes();
+        const fs::path second = separateNotesWithMisleadingNumbers(rig);
+        const fs::path temporary = rig.temporary();
+        REQUIRE(!temporary.empty());
+        rig.disk.takeAway(temporary);
+        settleBothTwice(rig.disk, second, otherFirst);
+        CHECK(rig.disk.at(target) == newSong);
+        CHECK(rig.backup().empty());
+        CHECK(rig.temporary().empty());
+        CHECK(rig.disk.filesIn(notes).empty());
+        CHECK(rig.disk.filesIn(second).empty());
+    }
+}
+
+TEST_CASE("two open notes in two folders with misleading numbers and contents that come back: the newer content comes back")
+{
+    for (const bool otherFirst : {false, true}) {
+        CAPTURE(otherFirst);
+        Rig rig(true);
+        bool isSwapped = false;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (!isSwapped && kind == "look" && path == target && rig.disk.at(target) == newSong) {
+                isSwapped = true;
+                rig.disk.failEvery("read", "Song.rib", DiskResult::inUse);
+            }
+        };
+        CHECK(!rig.save()->finished);
+        REQUIRE(isSwapped);
+        REQUIRE(rig.disk.at(rig.backup()) == oldSong);
+        rig.disk.repair();
+
+        FileToSave back = rig.file();
+        back.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(oldSong))); };
+        rig.disk.beforeCall = [](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == target)
+                throw Stopped{};
+        };
+        CHECK(!rig.save(back));
+        CHECK(!rig.disk.has(target));
+        rig.disk.beforeCall = {};
+        rig.disk.killApp();
+
+        const fs::path second = separateNotesWithMisleadingNumbers(rig);
+        settleBothTwice(rig.disk, second, otherFirst);
+        CHECK(rig.disk.at(target) == newSong);
+        CHECK(rig.backup().empty());
+        CHECK(rig.temporary().empty());
+        CHECK(rig.disk.filesIn(notes).empty());
+        CHECK(rig.disk.filesIn(second).empty());
+    }
 }
 
 TEST_CASE("the backup cannot be read right after its rename: that is a problem of the disk, and nobody took the name")

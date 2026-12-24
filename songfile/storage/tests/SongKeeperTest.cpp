@@ -393,6 +393,36 @@ TEST_CASE("a crash between two renames, after an earlier crash: the song from be
     }
 }
 
+TEST_CASE("a crash between two renames, after an earlier crash, when the notes cannot be listed: the song from before comes back")
+{
+    for (int run = 1; run <= 10; ++run) {
+        CAPTURE(run);
+        SavedRig rig;
+        rig.disk.failEvery("list", "saves", DiskResult::inUse);
+        rig.app->change("B");
+        rig.blockOnceItHolds("B");
+        CHECK(!rig.app->save(song).finished);
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        rig.disk.repair();
+        rig.disk.failEvery("list", "saves", DiskResult::inUse);
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == song)
+                throw test::Stopped{};
+        };
+        rig.app->change("C");
+        CHECK_THROWS_AS(rig.app->save(song, rig.app->agree(song)), test::Stopped);
+        rig.disk.beforeCall = {};
+        REQUIRE(!rig.disk.has(song));
+
+        rig.disk.repair();
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        rig.app->wait(21);
+        CHECK(songIn(rig.disk, song) == "B");
+    }
+}
+
 TEST_CASE("a crash between two renames, and another before the next save puts anything aside: the song comes back at once")
 {
     for (int run = 1; run <= 10; ++run) {

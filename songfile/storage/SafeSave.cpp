@@ -338,6 +338,7 @@ std::optional<std::vector<SaveEnd>> SafeSave::settle()
     std::set<fs::path> unfinished;
     bool allMustWait = false; // Nobody knows for which file a note is that cannot be read.
     for (const std::uint64_t number : *numbers) {
+        newestNumber = std::max(newestNumber, number);
         if (givenUp.contains(number))
             continue;
         std::string text;
@@ -424,6 +425,28 @@ SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
     return withoutNote(open, std::move(end));
 }
 
+/// Whether another save, with this note and number in this folder, is later than ours. Nothing when the disk cannot say.
+std::optional<bool> SafeSave::isLater(const fs::path& otherFolder, std::uint64_t otherNumber, const SaveNote& other,
+                                      const OpenNote& mine)
+{
+    // A save that had to put the old file aside and never put the new one in its place keeps its temporary file.
+    const Found otherTemporary = disk.look(other.temporaryFile());
+    const Found mineTemporary = disk.look(mine.note.temporaryFile());
+    if (otherTemporary == Found::unreachable || mineTemporary == Found::unreachable)
+        return std::nullopt;
+    const bool otherLeftNameFree = otherTemporary == Found::file;
+    const bool mineLeftNameFree = mineTemporary == Found::file;
+    if (otherLeftNameFree != mineLeftNameFree)
+        return otherLeftNameFree;
+    // A save's replaced content is what the save after it wrote before.
+    const bool otherFollowsMine = other.replaced && mine.note.checksum && *other.replaced == *mine.note.checksum;
+    const bool mineFollowsOther = mine.note.replaced && other.checksum && *mine.note.replaced == *other.checksum;
+    if (otherFollowsMine != mineFollowsOther)
+        return otherFollowsMine;
+    // Two that start at the same moment can get the same number.
+    return otherNumber > mine.number || (otherNumber == mine.number && otherFolder > notes);
+}
+
 /// Whether another copy of the app has a later save that has put the same file aside. Then the backup of that one holds
 /// the newer content, and only that one may give the file its name back.
 bool SafeSave::mayHaveNewerOne(const OpenNote& open)
@@ -436,17 +459,22 @@ bool SafeSave::mayHaveNewerOne(const OpenNote& open)
         if (!numbers)
             return true;
         for (const std::uint64_t number : *numbers) {
-            // Two that start at the same moment can get the same number.
-            const bool isNewer = number > open.number || (number == open.number && folder > notes);
             std::string text;
-            const DiskResult read =
-                isNewer ? disk.read(folder / pathOf(noteName.with(number)), longestNote, text) : DiskResult::missing;
+            const DiskResult read = disk.read(folder / pathOf(noteName.with(number)), longestNote, text);
             if (read == DiskResult::missing)
                 continue;
-            const auto note = read == DiskResult::done ? noteFromText(text) : std::nullopt;
             if (read != DiskResult::done)
                 return true;
-            if (note && note->file() == open.note.file() && disk.look(note->backupFile()) != Found::nothing)
+            const auto note = noteFromText(text);
+            if (!note || note->file() != open.note.file())
+                continue;
+            const Found backup = disk.look(note->backupFile());
+            if (backup == Found::nothing)
+                continue;
+            if (backup == Found::unreachable)
+                return true;
+            const auto later = isLater(folder, number, *note, open);
+            if (!later || *later)
                 return true;
         }
     }

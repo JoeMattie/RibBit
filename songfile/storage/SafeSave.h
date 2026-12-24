@@ -98,6 +98,10 @@ private:
     SaveEnd finishSaved(OpenNote& open);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
     bool mayHaveNewerOne(const OpenNote& open);
+    /// Whether another save, with this note and number in this folder, is later than ours. Nothing when the disk cannot
+    /// say.
+    std::optional<bool> isLater(const std::filesystem::path& otherFolder, std::uint64_t otherNumber,
+                                const SaveNote& other, const OpenNote& mine);
     SaveEnd withoutNote(const OpenNote& open, SaveEnd end);
     SaveEnd endOf(const OpenNote& open) const;
     SaveEnd notFinished(const OpenNote& open, DiskResult reason);
