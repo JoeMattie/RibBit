@@ -116,9 +116,10 @@ Question couldNotSave(const juce::String& fileName, const Error& error)
 Question replaceWithRecovered(const juce::String& fileName)
 {
     return {.title = "Replace " + quoted(fileName) + " with the recovered song?",
-            .text = "The file still holds the song as it was saved before the app stopped. Save as keeps both.",
+            .text = "The file can hold newer work than the recovered song, for example from another computer. Save as "
+                    "keeps both. Replace throws away what is in the file now.",
             .lines = {},
-            .answers = {{"Replace"}, {"Save as"}, {"Cancel"}},
+            .answers = {{"Save as"}, {"Replace", true}, {"Cancel"}},
             .escape = 2};
 }
 

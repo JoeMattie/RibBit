@@ -331,7 +331,7 @@ void SongDesk::saveThen(const ThenIfSaved& then)
     case NextSave::asksToReplace:
         return lookInto(file(), [this, then](const Place& place) {
             ask(questions::replaceWithRecovered(place.file.getFileName()),
-                {[this, place, then] { saveTo(place, then); }, [this, then] { saveAsThen(then); },
+                {[this, then] { saveAsThen(then); }, [this, place, then] { saveTo(place, then); },
                  [then] { then(nullptr); }});
         });
     case NextSave::asksForName:

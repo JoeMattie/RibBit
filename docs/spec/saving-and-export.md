@@ -141,7 +141,7 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 | When all are dropped | When the user chooses Don't save, or **Delete** at the next start, and before the [dot goes](#saving-while-you-keep-editing). |
 | Dropping fails | The dot stays, and the app tries again. After Don't save, the song stays open: "The recovery copy could not be deleted." with **Try again**, **Cancel** and **Close anyway**. After Close anyway, the app keeps trying, without a dot on the next song. If it never works, the next start offers the copy again. |
 | Next start | In each folder that is not in use, the notes are settled first. If a copy is left, the app shows its title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. Nothing is asked if the newest copy is exactly the song in its file. Then the copies are deleted, like unfinished ones. |
-| After Recover | The song opens with the dot. The app goes on in that folder. The first Save asks before replacing the original file. |
+| After Recover | The song opens with the dot. The app goes on in that folder. The first Save asks, with Save as first, before replacing the original file. |
 | A copy cannot be written | One clear message, once: a crash would now lose unsaved work. Work continues, and the app keeps trying. |
 
 ---
