@@ -40,6 +40,8 @@ public:
     void unreadableEverywhere(const std::string& partOfName, Unreadable which);
     /// Makes lock() at this file fail with this result until repair().
     void refuseLock(const std::filesystem::path& file, DiskResult result);
+    /// Makes isSameFile() say the two are different until repair().
+    void failComparisons();
     void repair();
     void restart(); ///< The calls are counted from 0 again.
     void killApp() { locks.clear(); } ///< Nobody holds a folder any more.
@@ -82,7 +84,7 @@ public:
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
     bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override
     {
-        return resolved(one) == resolved(other);
+        return !comparisonsFail && resolved(one) == resolved(other);
     }
     bool isLink(const std::filesystem::path& path) override { return links.contains(path); }
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
@@ -132,6 +134,7 @@ private:
     std::vector<Failing> failing;
     std::vector<UnreadableName> unreadable;
     std::map<std::filesystem::path, DiskResult> lockRefusals;
+    bool comparisonsFail = false;
     std::set<std::filesystem::path> gone; ///< Drives that failFrom() has taken away.
     std::set<std::filesystem::path> locks;
     int newestIdentity = 0;

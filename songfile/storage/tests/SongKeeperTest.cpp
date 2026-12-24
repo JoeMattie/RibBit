@@ -1270,6 +1270,35 @@ TEST_CASE("a repaired song saved under a new name stays protected against its or
     CHECK(rig.disk.at(song) == damaged);
 }
 
+TEST_CASE("Save as to a link that leads to the protected file is refused when the comparison fails")
+{
+    Rig rig;
+    const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
+                                           "\"tempo\": 120", "\"tempo\": 9999");
+    rig.disk.put(song, damaged);
+    const fs::path link = desktop / "Link.iconseq";
+    rig.disk.links[link] = song;
+    rig.app->openFile(song);
+    rig.disk.failComparisons();
+    const SaveEnd end = rig.app->save(link, rig.app->agree(link));
+    CHECK(end.error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(song) == damaged);
+}
+
+TEST_CASE("a free name can be saved while the comparison fails")
+{
+    Rig rig;
+    const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
+                                           "\"tempo\": 120", "\"tempo\": 9999");
+    rig.disk.put(song, damaged);
+    rig.app->openFile(song);
+    rig.disk.failComparisons();
+    const fs::path free = desktop / "Free.iconseq";
+    CHECK(rig.app->save(free).saved);
+    CHECK(songIn(rig.disk, free) == "Damaged");
+    CHECK(rig.disk.at(song) == damaged);
+}
+
 TEST_CASE("a recovery copy with a field that this version does not know, its note without the flag: after recovering, a save to the original is refused in the same way as for a newer song that was opened normally")
 {
     Rig rig;

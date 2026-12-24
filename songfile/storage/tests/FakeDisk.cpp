@@ -129,6 +129,11 @@ void FakeDisk::refuseLock(const fs::path& file, DiskResult result)
     lockRefusals[file] = result;
 }
 
+void FakeDisk::failComparisons()
+{
+    comparisonsFail = true;
+}
+
 bool FakeDisk::isUnreadable(const std::string& name, Unreadable which) const
 {
     return std::ranges::any_of(unreadable, [&](const UnreadableName& each) {
@@ -142,6 +147,7 @@ void FakeDisk::repair()
     failing.clear();
     gone.clear();
     lockRefusals.clear();
+    comparisonsFail = false;
 }
 
 void FakeDisk::restart()
