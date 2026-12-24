@@ -574,7 +574,7 @@ An edit never changes marks in another pattern. So a run from step 1 of the next
 
 | The cursor is on | What Hold does |
 |---|---|
-| A note or a mark | Puts a mark in the first free slot after that run of marks. If a note, a break or the edge of the pattern is there, nothing changes, and a message says why. |
+| A note or a mark | Puts a mark in the first free slot after that run of marks. If a note, a break or the edge of the pattern is there, nothing changes, and a message says why. A break on any track is the edge for all tracks, so Hold is refused there too. |
 | An empty slot | Puts a mark there. This is how a tail goes on at step 1 of the next pattern. |
 | A break | Nothing changes, and a message says why. |
 
