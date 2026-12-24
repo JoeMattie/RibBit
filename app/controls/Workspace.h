@@ -155,6 +155,7 @@ private:
     void followSong();
     void followPlayback();
     bool playFrom(const PlayPosition&);
+    bool goOnFrom(const PlayPosition&);
     bool isPlayHeard() const;
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);

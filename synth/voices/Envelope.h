@@ -34,6 +34,7 @@ private:
     bool released = false;
     bool cut = false;
     bool finished = false;
+    bool hasPlayed = false;
 
     double rise = 0;
     double fall = 1;

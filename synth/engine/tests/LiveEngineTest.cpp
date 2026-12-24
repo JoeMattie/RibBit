@@ -42,6 +42,11 @@ struct Rig {
 
 constexpr PatternId firstPattern{1};
 
+bool haveSameSamples(const std::vector<float>& one, const std::vector<float>& other)
+{
+    return one == other;
+}
+
 } // namespace
 
 TEST_CASE("the playhead follows play and stop")
@@ -270,6 +275,49 @@ TEST_CASE("a held slot sounds on when the song starts, until the song needs its 
     touch.engine.takeLevels();
     touch.rig.loudestOf(480);
     CHECK(touch.engine.takeLevels().tracks[2] > 0.01f);
+}
+
+TEST_CASE("a tapped glide note plays as a normal one, while a glide note of the song still glides")
+{
+    const auto withTwoNotes = [](bool glide, const auto& sound) {
+        Editor editor;
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{.pitch = Pitch{60}})).ok());
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, 1}, Note{.pitch = Pitch{72}, .glide = glide})).ok());
+        Rig rig(editor);
+        sound(rig.engine, 0);
+        rig.loudestOf(1000);
+        sound(rig.engine, 1);
+        rig.loudestOf(3000);
+        return std::vector<float>(rig.left.begin(), rig.left.begin() + 3000);
+    };
+    const auto soundOfSong = [](bool glide) {
+        Editor editor;
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{.pitch = Pitch{60}})).ok());
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, 1}, Note{.pitch = Pitch{72}, .glide = glide})).ok());
+        Rig rig(editor);
+        rig.engine.play({firstPattern, 0, 0});
+        rig.loudestOf(6000 + 3000);
+        return std::vector<float>(rig.left.begin(), rig.left.begin() + 9000);
+    };
+    SUBCASE("a slot that is held")
+    {
+        const auto slot = [](LiveEngine& engine, int step) { return engine.slotDown(firstPattern, {0, step}); };
+        CHECK(haveSameSamples(withTwoNotes(true, slot), withTwoNotes(false, slot)));
+    }
+    SUBCASE("a slot that sounds for a beat")
+    {
+        const auto slot = [](LiveEngine& engine, int step) { return engine.soundSlot(firstPattern, {0, step}); };
+        CHECK(haveSameSamples(withTwoNotes(true, slot), withTwoNotes(false, slot)));
+    }
+    SUBCASE("the button of a step")
+    {
+        const auto stepButton = [](LiveEngine& engine, int step) { return engine.stepDown(firstPattern, step); };
+        CHECK(haveSameSamples(withTwoNotes(true, stepButton), withTwoNotes(false, stepButton)));
+    }
+    SUBCASE("a glide note of the song still glides")
+    {
+        CHECK_FALSE(haveSameSamples(soundOfSong(true), soundOfSong(false)));
+    }
 }
 
 TEST_CASE("a slot outside the grid and a pattern that is gone are silent")

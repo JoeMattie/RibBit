@@ -1,13 +1,19 @@
 set(sources
     Editor.cpp
     InstrumentCommands.cpp
+    NoteLengths.cpp
+    PatternEdit.cpp
     RecordCommands.cpp
     Selection.cpp
     SlotCommands.cpp
     SongCommands.cpp)
 set(tests
     tests/EditorTest.cpp
+    tests/EditWhilePlayingTest.cpp
     tests/HistoryTest.cpp
+    tests/InstrumentCommandsTest.cpp
+    tests/NoteLengthsTest.cpp
     tests/RandomEditsTest.cpp
     tests/SelectionTest.cpp
-    tests/SlotCommandsTest.cpp)
+    tests/SlotCommandsTest.cpp
+    tests/SongCommandsTest.cpp)

@@ -88,6 +88,15 @@ bool LiveEngine::play(const PlayPosition& from)
     return inbox.send(command);
 }
 
+bool LiveEngine::goOnFrom(const PlayPosition& from)
+{
+    PlayFromStep command{from};
+    command.cuts = false;
+    if (songOnScreen)
+        command.name = nameStep(*songOnScreen, from);
+    return inbox.send(command);
+}
+
 bool LiveEngine::jumpTo(const PlayPosition& to)
 {
     JumpToStep command{to};
@@ -159,7 +168,11 @@ bool LiveEngine::sound(PatternId id, SlotPosition position, Touch by, std::optio
     if (!pattern || !isInGrid(position))
         return true;
     const auto* note = std::get_if<Note>(&pattern->at(position));
-    return !note || inbox.send(SoundNote{position.track, *note, steps, by});
+    if (!note)
+        return true;
+    Note tapped = *note;
+    tapped.glide = false; // A tapped note plays as a normal one.
+    return inbox.send(SoundNote{position.track, tapped, steps, by});
 }
 
 bool LiveEngine::keyDown(int track, const Note& note, Clock::time_point)

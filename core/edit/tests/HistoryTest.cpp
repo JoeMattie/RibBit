@@ -163,3 +163,26 @@ TEST_CASE("undo, redo and the changed mark keep their promises at every moment")
         }
     }
 }
+
+TEST_CASE("dragging a position past an equal one is an undo step, also in a group")
+{
+    Song song = makeNewSong();
+    song.order = {PatternId{1}, PatternId{1}};
+    Editor editor{song};
+    const Identity first = editor.song().order.at(0).identity;
+    editor.beginGroup();
+    REQUIRE(editor.apply(moveInOrder(0, 1)).ok());
+    CHECK(editor.canUndo());
+    editor.endGroup();
+    CHECK(editor.song().order.at(1).identity == first);
+    CHECK_FALSE(editor.hasUnsavedChanges());
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song().order.at(0).identity == first);
+    CHECK_FALSE(editor.canUndo());
+
+    editor.beginGroup();
+    REQUIRE(editor.apply(moveInOrder(0, 1)).ok());
+    REQUIRE(editor.apply(moveInOrder(1, 0)).ok());
+    editor.endGroup();
+    CHECK_FALSE(editor.canUndo()); // It ended where it began.
+}

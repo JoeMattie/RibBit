@@ -1,5 +1,7 @@
 #include "core/edit/SlotCommands.h"
 
+#include "core/edit/ChangePattern.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <utility>
@@ -8,64 +10,51 @@ namespace iconsequence {
 
 namespace {
 
-using PatternChange = std::function<Status(const Song&, Pattern&)>;
-
-Error refused(std::string message)
+/// Notes that are already in a song may name an instrument it does not have. New ones may not.
+Status checkCanPlay(const Song& song, InstrumentNumber instrument)
 {
-    return {ErrorKind::refused, std::move(message)};
+    if (!song.findInstrument(instrument))
+        return refused("Choose a sound first.");
+    return Done{};
 }
 
-Error outsideGrid()
+/// Refuses a rectangle that is not in the grid, before anything else.
+Command editRect(std::string label, PatternId id, const SlotRect& rect,
+    std::function<Status(const Song&, PatternEdit&)> change)
 {
-    return refused("That is outside the grid.");
-}
-
-Command changePattern(std::string label, PatternId id, PatternChange change)
-{
-    return {std::move(label), id, [id, change = std::move(change)](Song& song) -> Status {
-                Pattern* pattern = song.findPattern(id);
-                if (!pattern)
-                    return refused("That pattern is no longer in the song.");
-                return change(song, *pattern);
-            }};
-}
-
-Command changeRect(std::string label, PatternId id, const SlotRect& rect, PatternChange change)
-{
-    return changePattern(std::move(label), id,
-        [rect, change = std::move(change)](const Song& song, Pattern& pattern) -> Status {
+    return editPattern(std::move(label), id,
+        [rect, change = std::move(change)](const Song& song, PatternEdit& edit) -> Status {
             if (!isInGrid(rect))
                 return outsideGrid();
-            return change(song, pattern);
+            return change(song, edit);
         });
 }
 
-template <typename ChangeSlot>
-void forEachSlot(Pattern& pattern, const SlotRect& rect, ChangeSlot changeSlot)
+template <typename Visit>
+void forEachPosition(const SlotRect& rect, Visit visit)
 {
     for (int track = rect.track; track < rect.track + rect.tracks; ++track)
         for (int step = rect.step; step < rect.step + rect.steps; ++step)
-            changeSlot(pattern.at({track, step}));
+            visit(SlotPosition{track, step});
 }
 
+/// The notes stay the same ones, so they keep their length.
 template <typename ChangeNote>
-void forEachNote(Pattern& pattern, const SlotRect& rect, ChangeNote changeNote)
+void changeNotes(PatternEdit& edit, const SlotRect& rect, ChangeNote changeNote)
 {
-    forEachSlot(pattern, rect, [&](Slot& slot) {
-        if (auto* note = std::get_if<Note>(&slot))
-            changeNote(*note);
+    forEachPosition(rect, [&](SlotPosition position) {
+        if (const auto* note = std::get_if<Note>(&edit.now().at(position))) {
+            Note changed = *note;
+            changeNote(changed);
+            edit.changeNote(position, changed);
+        }
     });
-}
-
-void empty(Pattern& pattern, const SlotRect& rect)
-{
-    forEachSlot(pattern, rect, [](Slot& slot) { slot = Empty{}; });
 }
 
 Command emptyRect(std::string label, PatternId id, const SlotRect& rect)
 {
-    return changeRect(std::move(label), id, rect, [rect](const Song&, Pattern& pattern) -> Status {
-        empty(pattern, rect);
+    return editRect(std::move(label), id, rect, [rect](const Song&, PatternEdit& edit) -> Status {
+        forEachPosition(rect, [&](SlotPosition position) { edit.write(position, Empty{}); });
         return Done{};
     });
 }
@@ -77,7 +66,7 @@ bool isWhole(const SlotBlock& block)
 }
 
 /// Slots that would land outside the grid are left out.
-void place(Pattern& pattern, SlotPosition topLeft, const SlotBlock& block, Gaps gaps)
+void place(PatternEdit& edit, SlotPosition topLeft, const SlotBlock& block, Gaps gaps)
 {
     auto next = block.slots.begin();
     for (int track = 0; track < block.tracks; ++track) {
@@ -86,7 +75,7 @@ void place(Pattern& pattern, SlotPosition topLeft, const SlotBlock& block, Gaps 
             const SlotPosition target{topLeft.track + track, topLeft.step + step};
             const bool leaveAlone = gaps == Gaps::keep && std::holds_alternative<Empty>(slot);
             if (isInGrid(target) && !leaveAlone)
-                pattern.at(target) = slot;
+                edit.write(target, slot);
         }
     }
 }
@@ -95,12 +84,14 @@ enum class Originals { remove, keep };
 
 Command dragSlots(std::string label, PatternId id, const SlotRect& rect, SlotDistance distance, Originals originals)
 {
-    return changeRect(std::move(label), id, rect, [=](const Song&, Pattern& pattern) -> Status {
+    return editRect(std::move(label), id, rect, [=](const Song&, PatternEdit& edit) -> Status {
         const SlotDistance allowed = limitToGrid(rect, distance);
-        const SlotBlock block = copySlots(pattern, rect);
+        if (allowed == SlotDistance{})
+            return Done{}; // Written again in the same place, a note would lose the tail that is not selected.
+        const SlotBlock block = copySlots(edit.now(), rect);
         if (originals == Originals::remove)
-            empty(pattern, rect);
-        place(pattern, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, Gaps::keep);
+            forEachPosition(rect, [&](SlotPosition position) { edit.moveAway(position); });
+        place(edit, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, Gaps::keep);
         return Done{};
     });
 }
@@ -135,11 +126,15 @@ SlotBlock copySlots(const Pattern& pattern, const SlotRect& rect)
 
 Command setSlot(PatternId id, SlotPosition position, Slot newSlot)
 {
-    return changePattern(labelForWriting(newSlot), id, [=](const Song&, Pattern& pattern) -> Status {
+    return editPattern(labelForWriting(newSlot), id, [=](const Song& song, PatternEdit& edit) -> Status {
         if (!isInGrid(position))
             return outsideGrid();
-        pattern.at(position) = newSlot;
-        return Done{};
+        const auto* note = std::get_if<Note>(&newSlot);
+        if (note && std::holds_alternative<Note>(edit.now().at(position)))
+            edit.changeNote(position, *note);
+        else
+            edit.write(position, newSlot);
+        return note ? checkCanPlay(song, note->instrument) : Done{};
     });
 }
 
@@ -155,13 +150,13 @@ Command cutSlots(PatternId pattern, const SlotRect& rect)
 
 Command pasteSlots(PatternId id, SlotPosition topLeft, SlotBlock block, PasteOptions options)
 {
-    return changePattern("Paste", id,
-        [topLeft, block = std::move(block), options](const Song&, Pattern& pattern) -> Status {
+    return editPattern("Paste", id,
+        [topLeft, block = std::move(block), options](const Song&, PatternEdit& edit) -> Status {
             if (!isInGrid(topLeft))
                 return outsideGrid();
             if (!isWhole(block))
                 return refused("There is nothing to paste. Copy some slots first.");
-            place(pattern, topLeft, block, options.gaps);
+            place(edit, topLeft, block, options.gaps);
             return Done{};
         });
 }
@@ -182,9 +177,9 @@ Command transposeSlots(PatternId id, const SlotRect& rect, int semitones, Transp
     constexpr int tooFar = Pitch::highest - Pitch::lowest + 1;
     const int shift = std::clamp(semitones, -tooFar, tooFar);
 
-    return changeRect("Transpose", id, rect, [=](const Song& song, Pattern& pattern) -> Status {
+    return editRect("Transpose", id, rect, [=](const Song& song, PatternEdit& edit) -> Status {
         bool allFit = true;
-        forEachNote(pattern, rect, [&](Note& note) {
+        changeNotes(edit, rect, [&](Note& note) {
             if (isDrum(song, note) && !options.includeDrums)
                 return;
             const auto pitch = Pitch::from(note.pitch.value() + shift);
@@ -200,7 +195,10 @@ Command transposeSlots(PatternId id, const SlotRect& rect, int semitones, Transp
 
 Command rotateSlots(PatternId id, const SlotRect& rect, int steps)
 {
-    return changeRect("Rotate", id, rect, [=](const Song&, Pattern& pattern) -> Status {
+    // Not editPattern(): marks move like any slot and none is taken away, so enough presses bring everything back.
+    return changePattern("Rotate", id, [=](const Song&, Pattern& pattern) -> Status {
+        if (!isInGrid(rect))
+            return outsideGrid();
         const int toTheRight = steps % rect.steps;
         const int newFirst = toTheRight > 0 ? rect.steps - toTheRight : -toTheRight;
         for (int track = rect.track; track < rect.track + rect.tracks; ++track) {
@@ -213,27 +211,25 @@ Command rotateSlots(PatternId id, const SlotRect& rect, int steps)
 
 Command setVelocity(PatternId id, const SlotRect& rect, Velocity velocity)
 {
-    return changeRect("Velocity", id, rect, [=](const Song&, Pattern& pattern) -> Status {
-        forEachNote(pattern, rect, [=](Note& note) { note.velocity = velocity; });
+    return editRect("Velocity", id, rect, [=](const Song&, PatternEdit& edit) -> Status {
+        changeNotes(edit, rect, [=](Note& note) { note.velocity = velocity; });
         return Done{};
     });
 }
 
 Command setGlide(PatternId id, const SlotRect& rect, bool glide)
 {
-    return changeRect("Glide", id, rect, [=](const Song&, Pattern& pattern) -> Status {
-        forEachNote(pattern, rect, [=](Note& note) { note.glide = glide; });
+    return editRect("Glide", id, rect, [=](const Song&, PatternEdit& edit) -> Status {
+        changeNotes(edit, rect, [=](Note& note) { note.glide = glide; });
         return Done{};
     });
 }
 
 Command setInstrumentOfNotes(PatternId id, const SlotRect& rect, InstrumentNumber instrument)
 {
-    return changeRect("Set instrument", id, rect, [=](const Song& song, Pattern& pattern) -> Status {
-        if (!song.findInstrument(instrument))
-            return refused("There is no such instrument.");
-        forEachNote(pattern, rect, [=](Note& note) { note.instrument = instrument; });
-        return Done{};
+    return editRect("Set instrument", id, rect, [=](const Song& song, PatternEdit& edit) -> Status {
+        changeNotes(edit, rect, [=](Note& note) { note.instrument = instrument; });
+        return checkCanPlay(song, instrument);
     });
 }
 
