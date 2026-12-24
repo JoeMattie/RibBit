@@ -56,6 +56,29 @@ TEST_CASE("pictures of a drag: before it, just before letting go, and after")
     keepDrag(DragAction::copy, elsewhere, {2, 4}, {0, 31}, "drag-copy-to-corner");
 }
 
+TEST_CASE("pictures of a selection box: just before letting go, and after")
+{
+    const auto keepBox = [](juce::Point<float> from, juce::Point<float> to, const juce::String& name) {
+        test::TestGrid t;
+        t.openBusyPattern();
+        t.finger.press(from);
+        t.finger.dragTo(to);
+        std::vector<juce::Image> images{drawGrid(t.grid.shownPicture(), 2.0f)};
+        t.finger.release();
+        images.push_back(drawGrid(t.grid.shownPicture(), 2.0f));
+        keepToLookAt(test::stacked(images), name);
+    };
+
+    const test::TestGrid t;
+    const auto at = [&](SlotPosition slot, float across, float down) {
+        return t.grid.slotPlaces().slot(slot).getRelativePoint(across, down);
+    };
+    keepBox(at({7, 18}, 0.3f, 0.25f), at({4, 7}, 0.7f, 0.2f), "box-near-half");
+    keepBox(at({7, 18}, 0.7f, 0.75f), at({4, 7}, 0.3f, 0.2f), "box-far-half");
+    keepBox(at({6, 7}, 0.3f, 0.2f), at({6, 19}, 0.7f, 0.35f), "box-flat");
+    keepBox(at({1, 9}, 0.2f, 0.3f), at({6, 9}, 0.35f, 0.7f), "box-flat-down");
+}
+
 TEST_CASE("a picture of the whole page with notes")
 {
     test::TestGrid t;

@@ -1,0 +1,77 @@
+# Builds for testers
+
+A build for testers is a pre-release on [Releases](../../../releases), with one zip for Windows and one for Mac. Both are made from the same commit and carry the same version. You can cut one without touching any code.
+
+## Cut a release
+
+1. **Choose the commit.** It is on a branch on GitHub, and all its tests pass on our Mac too, because GitHub runs them on Windows only. Check the commit out and run:
+
+   ```sh
+   cmake --preset app && cmake --build --preset app && ctest --preset app
+   ```
+
+2. **Choose the version:** the next free one, such as `0.1.0-test.2`. A version is used only once, even if its release turns out to be bad.
+
+3. **Write the notes** in a file, here `notes.md`: what is new, what is missing and what is known to be wrong. Testers read them on the release page. The version and the commit are added for you. Say in them that the Mac zip is [not for testers yet](#why-the-mac-zip-is-not-for-testers-yet).
+
+4. **Make the Windows half** and the release itself:
+
+   ```sh
+   gh workflow run release.yml -f version=0.1.0-test.2 -f commit=<all 40 characters> -F notes=@notes.md
+   ```
+
+   `git rev-parse <commit>` prints all 40 characters.
+
+   Hosted machines build that commit, run every test, zip the app, and start it from the unpacked zip on a second Windows machine. Only then does the release appear. This takes 10 to 17 minutes. Follow it with `gh run list --workflow release.yml`.
+
+   If the run turns red, look at its page and at [Releases](../../../releases) before you try again. An answer from GitHub can get lost, so the release or its tag may be there all the same. Usually nothing was published, and the page of the run names the reason:
+
+   - The version does not look like `0.1.0-test.2`, or already has a tag.
+   - The commit is not on a branch here, or you gave fewer than 40 characters of it.
+   - No branch has the commit's workflow files any more, so GitHub would refuse the tag. The page gives the command that solves this.
+   - The notes are empty.
+   - The commit is from before this way of making releases, so it has no `.github/actions/windows-app`.
+   - It does not build, or a test fails.
+   - The zip is not right: the app does not start from it, or shows another version or commit.
+
+5. **Add the Mac half** when the release is there, on our own Mac with Apple silicon. There is no hosted Mac build, because those minutes cost much more.
+
+   ```sh
+   app/mac/make_app.sh --release 0.1.0-test.2
+   ```
+
+   This takes a few minutes. It reads the commit from the release, and stops if the tag and the text of the release name different ones. It builds that commit with that version, unpacks its own zip and checks the app in it, and adds the zip to the release. It also keeps a copy in `~/Applications/iConsequence Test Builds`. It does not run the tests again.
+
+   It changes nothing else in the release. If a Mac zip is already there, it stops. Add `--replace` only if you want that one gone: it is deleted before the new one is uploaded. If that upload fails, the release has no Mac zip until you run the command again.
+
+6. **Try both apps.** **About** must show the version and the first 7 characters of the commit, and each app must play a few notes. Nobody hears the Windows app on the hosted machines, so the first tester on Windows checks that.
+
+7. **Send testers the link** to the release.
+
+Never move a release's tag, and never delete it to use the version again. Testers could then have two different apps with the same name.
+
+## How a tester gets the app
+
+- **Windows:** follow [Test it on Windows](../README.md#test-it-on-windows).
+- **The Mac that made it:** open the copy in `~/Applications/iConsequence Test Builds`, in the folder with the version in its name. Do not download the zip there.
+- **Any other Mac:** not yet, for the reason below.
+
+### Why the Mac zip is not for testers yet
+
+A browser marks what it downloads. By default, macOS does not simply open a marked app that is not signed with a Developer ID and notarized by Apple. It warns that it cannot check the app, in words that depend on the version of macOS. Our app has neither, so expect this on every Mac, also on the one that made the app.
+
+The app is not damaged, and downloading it again does not help. Before we can hand it out for Macs, it needs [a Developer ID signature and notarization](https://support.apple.com/en-us/102445), and for those we need an Apple developer account. Please don't ask testers to get around the warning: it protects them, and they cannot know that this file is harmless. Until then, the Mac zip only keeps both halves of a build together.
+
+## Without a release
+
+If the release run is not available, hand out a single run instead:
+
+1. Choose and test the commit as above, and push it to a branch of its own. Its message must not contain `[skip ci]`, because GitHub then builds nothing.
+
+   ```sh
+   git push origin <commit>:refs/heads/windows-build/<name>
+   ```
+
+2. Make the Mac half from the same commit with `git fetch origin` and `app/mac/make_app.sh --keep <commit>`.
+
+3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **iConsequence-Windows**, which is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. From there they follow [Test it on Windows](../README.md#test-it-on-windows) from step 3 on, but **About** shows the commit you sent and only the plain version, such as `0.1.0`.
