@@ -591,6 +591,57 @@ TEST_CASE("recover, then the drive is back")
     CHECK(rig.dot());
 }
 
+TEST_CASE("a note cannot be read once at a start: work after Recover is not dropped when the drive is back")
+{
+    for (int failing = 1; failing <= 6; ++failing) {
+        CAPTURE(failing);
+        Rig rig;
+        rig.app->change("A");
+        rig.app->wait(8);
+        bool gone = false;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (!gone && kind == "look" && path == onStick && rig.disk.has(onStick)) {
+                gone = true;
+                rig.disk.removedDrives.insert(stick);
+            }
+        };
+        CHECK(!rig.app->save(onStick).finished);
+        rig.killAndStart();
+        rig.disk.beforeCall = {};
+
+        int notes = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            const std::string name = textOf(path.filename());
+            if (kind != "read" || name.find(".note") == std::string::npos)
+                return;
+            rig.disk.repair();
+            if (++notes == failing)
+                rig.disk.failEvery("read", name, DiskResult::inUse);
+        };
+        auto copies = rig.app->leftCopies();
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        if (copies.empty()) {
+            rig.killAndStart();
+            copies = rig.app->leftCopies();
+        }
+        REQUIRE(copies.size() == 1);
+        rig.app->recover(copies[0]);
+        rig.app->change("B");
+        rig.app->wait(8);
+        std::vector<fs::path> copyOfB;
+        for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+            if (path.extension() == ".iconseq")
+                copyOfB.push_back(path);
+        REQUIRE(copyOfB.size() == 1);
+        rig.disk.removedDrives.clear();
+        rig.app->wait(11);
+        CHECK(rig.disk.has(copyOfB[0]));
+        CHECK(rig.offered() == Names{"B"});
+        CHECK(songIn(rig.disk, onStick) == "A");
+    }
+}
+
 TEST_CASE("an export changes nothing else")
 {
     const fs::path copy = desktop / "For a friend.iconseq";
