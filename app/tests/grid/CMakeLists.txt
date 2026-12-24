@@ -18,6 +18,7 @@ iconsequence_app_test(grid SOURCES
     RightClickBlockTest.cpp
     RightClickTest.cpp
     SelectingTest.cpp
+    SilentTracksTest.cpp
     TestGrid.cpp
     SLOW
     LineMotionTest.cpp
