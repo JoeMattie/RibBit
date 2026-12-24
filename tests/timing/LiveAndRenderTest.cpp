@@ -1,0 +1,136 @@
+// The same song played live, in blocks of any size, and rendered faster than real time must give the
+// same samples. The start of a note is also checked in the sound itself, not only in the note events.
+
+#include "export/render/SongRender.h"
+#include "synth/engine/LiveEngine.h"
+#include "tests/timing/SequencerRun.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <span>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+struct Sound {
+    std::vector<float> left;
+    std::vector<float> right;
+};
+
+Sound renderWhole(const Song& song, int sampleRate)
+{
+    Sound sound;
+    const Status status = renderSong(song, {.sampleRate = double(sampleRate), .longestTailSeconds = 0}, [&](StereoBlock block) -> Status {
+        sound.left.insert(sound.left.end(), block.left.begin(), block.left.end());
+        sound.right.insert(sound.right.end(), block.right.begin(), block.right.end());
+        return Done{};
+    });
+    REQUIRE(status.ok());
+    return sound;
+}
+
+Sound playLive(const Song& song, int sampleRate, std::size_t frames, std::span<const int> blockSizes)
+{
+    LiveEngine engine;
+    engine.prepare(sampleRate, 512);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.play(placeInSong(song, 0));
+    Sound sound{std::vector<float>(frames), std::vector<float>(frames)};
+    std::size_t done = 0;
+    for (std::size_t turn = 0; done < frames; ++turn) {
+        const auto count = std::min(static_cast<std::size_t>(blockSizes[turn % blockSizes.size()]), frames - done);
+        engine.process(&sound.left[done], &sound.right[done], static_cast<int>(count));
+        done += count;
+    }
+    return sound;
+}
+
+/// Three patterns with notes, stops, glides, breaks and several instruments.
+Song busySong(int tempo, int shuffle)
+{
+    Song song = makeNewSong();
+    song.tempo = Tempo{tempo};
+    song.shuffle = Shuffle{shuffle};
+    song.instruments.push_back({.name = "Second", .controls = {}});
+    addTo(song);
+    addTo(song);
+    int number = 0;
+    for (Pattern& pattern : song.patterns)
+        for (int track = 0; track < trackCount; ++track)
+            for (int step = track % 3; step < stepCount; step += 1 + (track + step) % 4) {
+                ++number;
+                pattern.at({track, step}) = number % 7 == 0 ? Slot{Stop{}}
+                                                            : Slot{Note{
+                                                                  .pitch = Pitch{36 + number * 5 % 60},
+                                                                  .instrument = InstrumentNumber{1 + number % 2},
+                                                                  .velocity = Velocity{40 + number % 80},
+                                                                  .glide = number % 5 == 0}};
+            }
+    song.patterns[1].at({6, 11}) = PatternBreak{};
+    song.tracks[2].volume = Volume{35};
+    song.order.push_back(song.patterns[1].id);
+    return song;
+}
+
+std::size_t firstDifference(const std::vector<float>& a, const std::vector<float>& b)
+{
+    return static_cast<std::size_t>(std::ranges::mismatch(a, b).in1 - a.begin());
+}
+
+} // namespace
+
+TEST_CASE("live playing and rendering give exactly the same samples")
+{
+    const std::vector<std::vector<int>> blockSizes{{64}, {441}, {2048}, {1, 2047, 480, 3, 1024, 777}};
+    for (const int sampleRate : {44100, 48000, 96000}) {
+        const Song song = busySong(231, 41);
+        const Sound rendered = renderWhole(song, sampleRate);
+        REQUIRE(std::ranges::max(rendered.left) > 0.05f); // Two silent sounds would also be the same.
+        for (const auto& sizes : blockSizes) {
+            CAPTURE(sampleRate);
+            CAPTURE(sizes[0]);
+            const Sound live = playLive(song, sampleRate, rendered.left.size(), sizes);
+            CHECK(firstDifference(live.left, rendered.left) == rendered.left.size());
+            CHECK(firstDifference(live.right, rendered.right) == rendered.right.size());
+        }
+    }
+}
+
+TEST_CASE("a rendered song is exactly as long as its steps")
+{
+    // 32 steps, 11 steps and 32 steps, then the 11 again. An odd number of steps ends on the late even one.
+    for (const int shuffle : {0, 41, 100}) {
+        const Song song = busySong(97, shuffle);
+        CHECK(renderWhole(song, 44100).left.size() == static_cast<std::size_t>(reference::frameAt(86, 2 * shuffle, 97, 44100)));
+    }
+}
+
+TEST_CASE("the sound itself changes on the exact sample where a note is due")
+{
+    constexpr std::array sizes{333, 2048, 1, 64};
+    for (const int tempo : {40, 133, 280})
+        for (const int shuffle : {0, 67, 100})
+            for (const int sampleRate : {44100, 48000, 96000})
+                for (const int step : {1, 2}) {
+                    CAPTURE(tempo);
+                    CAPTURE(shuffle);
+                    CAPTURE(sampleRate);
+                    CAPTURE(step);
+                    Song song = makeNewSong();
+                    song.tempo = Tempo{tempo};
+                    song.shuffle = Shuffle{shuffle};
+                    song.patterns[0].at({4, step}) = Note{};
+                    const auto due = static_cast<std::size_t>(reference::frameAt(step, step % 2 == 1 ? shuffle : 0, tempo, sampleRate));
+                    const Sound live = playLive(song, sampleRate, due + 200, sizes);
+                    const auto heard = static_cast<std::size_t>(
+                        std::ranges::find_if(live.left, [](float sample) { return sample != 0.0f; }) - live.left.begin());
+                    // A wave may begin with one sample of silence, at the point where it crosses zero.
+                    CHECK(heard >= due);
+                    CHECK(heard <= due + 1);
+                }
+}
