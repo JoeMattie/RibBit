@@ -118,6 +118,42 @@ TEST_CASE("holding an arrow down is one step to undo")
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
+TEST_CASE("a held arrow stops when playback shows another position")
+{
+    for (const auto& [title, change] : {std::pair{"Higher pattern number", 1}, std::pair{"Lower pattern number", -1}}) {
+        CAPTURE(title);
+        SongRig rig({5, 5});
+        rig.app.workspace.togglePlay();
+        rig.run(SongRig::framesPerStep / 2);
+        rig.runSteps(stepCount - 1);
+        REQUIRE(rig.shown() == 0);
+        auto& arrow = test::find(rig.area, title);
+        const std::string first = songs::patternName(5 + change).toStdString();
+
+        arrow.setState(juce::Button::buttonDown);
+        arrow.onClick();
+        CHECK(rig.order() == first + " 05");
+
+        while (rig.app.heard.heard().position.orderIndex != 1)
+            rig.runSteps(1);
+        REQUIRE(rig.shown() == 1);
+        arrow.onClick(); // Still held, but another position is shown now.
+        CHECK(rig.order() == first + " 05");
+
+        arrow.setState(juce::Button::buttonNormal);
+        arrow.setState(juce::Button::buttonDown);
+        arrow.onClick(); // A new press changes the position that is shown now.
+        arrow.setState(juce::Button::buttonNormal);
+        rig.deliverChanges();
+        CHECK(rig.order() == first + " " + first);
+        rig.undo();
+        CHECK(rig.order() == first + " 05");
+        rig.undo();
+        CHECK(rig.order() == "05 05");
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
 TEST_CASE("pressing an arrow twice is two steps to undo")
 {
     SongRig rig;
