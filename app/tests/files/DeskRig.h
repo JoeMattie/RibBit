@@ -53,6 +53,8 @@ struct DeskRig {
     void answer(const juce::String& label);
 
     juce::File song(const juce::String& name) const { return folders.songs.getChildFile(name + ".iconseq"); }
+    // Puts a file on the real disk, where the desk looks before anything is replaced. Says what is in it.
+    static Checksum putOnDisk(const juce::File&, const juce::String& text);
     // Puts a song file on the keeper's disk.
     juce::File addSong(const juce::String& name, ReadReport = {});
     // The open song gets this file and has no unsaved changes.

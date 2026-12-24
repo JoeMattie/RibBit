@@ -85,7 +85,7 @@ TEST_CASE("after that, Save writes over the same file without asking")
     CHECK(rig.desk.question() == nullptr);
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     REQUIRE(rig.keeper->allSaves.size() == 1);
-    CHECK(rig.keeper->allSaves[0].replace == Replace::onlyWhatWeKnow);
+    CHECK_FALSE(rig.keeper->allSaves[0].agreed);
     CHECK(savedSong(rig, rig.song("Bus")).tempo == Tempo{133});
 }
 
@@ -249,16 +249,23 @@ TEST_CASE("a file that changed on disk is replaced only when the person says so"
     DeskRig rig;
     rig.saveOpenSongAs("Bus");
     rig.edit(133);
+    const auto somebodyElses = DeskRig::putOnDisk(rig.song("Bus"), "Somebody else's work");
     rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
     rig.desk.save();
     rig.settle();
+    CHECK_FALSE(rig.keeper->allSaves.back().agreed); // Not before they were asked.
     CHECK(rig.asked().contains("was changed somewhere else"));
     CHECK(rig.desk.hasUnsavedChanges());
 
     SUBCASE("Replace")
     {
+        SUBCASE("at once") {}
+        SUBCASE("after the file has changed once more, which nobody agreed to replace")
+        {
+            DeskRig::putOnDisk(rig.song("Bus"), "Even newer work");
+        }
         rig.answer("Replace");
-        CHECK(rig.keeper->allSaves.back().replace == Replace::whateverIsThere);
+        CHECK(rig.keeper->allSaves.back().agreed == somebodyElses);
         CHECK(savedSong(rig, rig.song("Bus")).tempo == Tempo{133});
         CHECK_FALSE(rig.desk.hasUnsavedChanges());
     }
@@ -283,6 +290,7 @@ TEST_CASE("a name that exists is replaced after the system has asked, or else "
           "after we have")
 {
     DeskRig rig;
+    const auto old = DeskRig::putOnDisk(rig.song("Bus"), "An older song");
     rig.desk.saveAs();
     rig.settle();
 
@@ -290,7 +298,7 @@ TEST_CASE("a name that exists is replaced after the system has asked, or else "
     {
         rig.windows->choose(rig.song("Bus"), true);
         rig.settle();
-        CHECK(rig.keeper->allSaves.back().replace == Replace::whateverIsThere);
+        CHECK(rig.keeper->allSaves.back().agreed == old);
         CHECK(rig.desk.question() == nullptr);
     }
     SUBCASE("it asked about the name without the ending")
@@ -298,12 +306,12 @@ TEST_CASE("a name that exists is replaced after the system has asked, or else "
         rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
         rig.windows->choose(rig.song("Bus"), false);
         rig.settle();
-        CHECK(rig.keeper->allSaves.back().replace == Replace::onlyWhatWeKnow);
+        CHECK_FALSE(rig.keeper->allSaves.back().agreed);
         CHECK(rig.asked().contains("There already is a file"));
         SUBCASE("Replace")
         {
             rig.answer("Replace");
-            CHECK(rig.keeper->allSaves.back().replace == Replace::whateverIsThere);
+            CHECK(rig.keeper->allSaves.back().agreed == old);
             CHECK(rig.desk.file() == rig.song("Bus"));
         }
         SUBCASE("Other name")
@@ -386,7 +394,7 @@ TEST_CASE("a save that fails says why, and the song keeps its dot")
     {
         rig.answer("Try again");
         CHECK_FALSE(rig.desk.hasUnsavedChanges());
-        CHECK(rig.keeper->allSaves.back().replace == Replace::onlyWhatWeKnow); // Trying again agrees to nothing.
+        CHECK_FALSE(rig.keeper->allSaves.back().agreed); // Trying again agrees to nothing.
     }
     SUBCASE("Other place")
     {

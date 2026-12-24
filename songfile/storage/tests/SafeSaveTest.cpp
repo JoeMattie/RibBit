@@ -43,8 +43,9 @@ struct Rig {
 
     FileToSave file() const
     {
+        const auto there = hadOldSong ? disk.at(target) : std::nullopt;
         return {.target = target,
-                .mayReplace = {.whateverIsThere = hadOldSong},
+                .mayReplace = {.agreed = there ? std::optional(checksumOf(*there)) : std::nullopt},
                 .write = [](const WriteBytes& write) -> Status {
                     const auto bytes = std::as_bytes(std::span(newSong));
                     const Status first = write(bytes.first(10));
@@ -189,13 +190,13 @@ TEST_CASE("only the file that the person agreed to replace is replaced")
     FileToSave file = rig.file();
     file.mayReplace = {};
     CHECK(rig.save(file)->trouble == SaveTrouble::nameIsTaken);
-    file.mayReplace = {.only = checksumOf("another song")};
+    file.mayReplace = {.known = checksumOf("another song")};
     CHECK(rig.save(file)->trouble == SaveTrouble::nameIsTaken);
     CHECK(rig.disk.at(target) == oldSong);
     CHECK(rig.disk.filesIn(songs).size() == 2);
     CHECK(rig.copyIsThere);
 
-    file.mayReplace = {.only = checksumOf(oldSong)};
+    file.mayReplace = {.known = checksumOf(oldSong), .agreed = checksumOf("another song")};
     CHECK(rig.save(file)->saved);
     rig.checkSettled();
 }
@@ -204,7 +205,7 @@ TEST_CASE("the song's own file is written again when it is gone")
 {
     Rig rig(false);
     FileToSave file = rig.file();
-    file.mayReplace = {.only = checksumOf(oldSong)};
+    file.mayReplace = {.known = checksumOf(oldSong)};
     CHECK(rig.save(file)->saved);
     rig.checkSettled();
 }

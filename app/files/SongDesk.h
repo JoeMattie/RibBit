@@ -75,11 +75,15 @@ private:
         std::function<void(const GiveSong&)> read;
         std::function<Question(const Error&)> couldNotRead;
     };
+    // Where a file goes, and what the person agreed to replace there.
+    struct Place {
+        juce::File file;
+        Agreed agreed;
+    };
     struct FailedSave {
         SaveEnd end;
-        juce::File target;
-        Replace replace;
-        std::function<void(Replace)> again;
+        Place place;
+        std::function<void(const Place&)> again;
         Then elsewhere;
         Then cancel;
     };
@@ -102,11 +106,13 @@ private:
 
     void saveThen(const ThenIfSaved&);
     void saveAsThen(const ThenIfSaved&);
-    void saveTo(const juce::File&, Replace, const ThenIfSaved&);
-    void exportTo(const juce::File&, Replace);
+    void saveTo(const Place&, const ThenIfSaved&);
+    void exportTo(const Place&);
     void askAfterFailedSave(const FailedSave&);
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
-    void chooseName(const NameToSuggest&, std::function<void(const std::optional<FileToWrite>&)> then);
+    void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
+    // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
+    void lookInto(const juce::File&, std::function<void(const Place&)> then);
 
     void askAboutNextCopy();
     void deleteCopy(const LeftCopy&);
@@ -126,6 +132,7 @@ private:
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
     bool isChoosingFile = false; // In one of the system's windows.
+    int filesToLookInto = 0;
     std::optional<juce::File> waitingToOpen;
     std::vector<LeftCopy> leftCopies;
     std::vector<SongInFolder> songsInFolder;

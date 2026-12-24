@@ -26,8 +26,10 @@ public:
     void songChanged(SongState) override {}
     void songOpened(SongState, SongOrigin) override {}
     void read(const std::filesystem::path&, std::function<void(Result<ReadSong>)> then) override { refuse(then); }
-    void save(const std::filesystem::path&, Replace, std::function<void(const SaveEnd&)> then) override { fail(then); }
-    void saveCopy(const std::filesystem::path&, Replace, std::function<void(const SaveEnd&)> then) override
+    void save(const std::filesystem::path&, Agreed, std::function<void(const SaveEnd&)> then) override { fail(then); }
+    SongToExport songToExport() const override { return {}; }
+    void saveCopy(const SongToExport&, const std::filesystem::path&, Agreed,
+                  std::function<void(const SaveEnd&)> then) override
     {
         fail(then);
     }
@@ -37,6 +39,7 @@ public:
         onScreen([then] { then(true); });
     }
     void giveUp(std::uint64_t) override {}
+    void filesWereShown(const SaveEnd&) override {}
     void fileWasDeleted(const std::filesystem::path&) override {}
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override
     {

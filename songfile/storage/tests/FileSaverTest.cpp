@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 using namespace iconsequence;
 using test::FakeDisk;
@@ -23,10 +25,11 @@ const fs::path target = exports / "Song.wav";
 struct Rig {
     Rig() { disk.folders = {fs::path("/"), exports, fs::path("/") / "private"}; }
 
-    static FileToSave file(const std::string& text)
+    FileToSave file(const std::string& text) const
     {
+        const auto there = disk.at(target);
         return {.target = target,
-                .mayReplace = {.whateverIsThere = true},
+                .mayReplace = {.agreed = there ? std::optional(checksumOf(*there)) : std::nullopt},
                 .write = [text](const WriteBytes& write) { return write(std::as_bytes(std::span(text))); }};
     }
 
@@ -42,7 +45,7 @@ TEST_CASE("an export is saved, and the app's folder is empty again afterwards")
         FileSaver saver(rig.disk, all);
         CHECK(saver.settle().empty());
         CHECK(!saver.whyNot(target, 1));
-        const SaveEnd end = saver.save(Rig::file("sound"));
+        const SaveEnd end = saver.save(rig.file("sound"));
         CHECK(end.saved);
         CHECK(!end.newestCopy);
         CHECK(saver.settle().empty());
@@ -60,7 +63,7 @@ TEST_CASE("what a crash leaves of an export is settled at the next start, and to
     {
         FakeDisk trial = rig.disk;
         FileSaver saver(trial, all);
-        CHECK(saver.save(Rig::file("sound")).saved);
+        CHECK(saver.save(rig.file("sound")).saved);
         calls = trial.calls();
     }
     for (int call = 1; call <= calls; ++call) {
@@ -68,7 +71,7 @@ TEST_CASE("what a crash leaves of an export is settled at the next start, and to
         disk.stopAt(call, FakeDisk::Moment::after);
         {
             FileSaver saver(disk, all);
-            CHECK_THROWS_AS(static_cast<void>(saver.save(Rig::file("sound"))), Stopped);
+            CHECK_THROWS_AS(static_cast<void>(saver.save(rig.file("sound"))), Stopped);
         }
         disk.restart();
         {
@@ -77,8 +80,10 @@ TEST_CASE("what a crash leaves of an export is settled at the next start, and to
             const auto files = disk.filesIn(exports);
             CHECK((disk.at(target) == "older" || disk.at(target) == "sound"));
             CHECK(files.size() == 1 + news.size());
-            for (const SaveEnd& end : news)
+            for (const SaveEnd& end : news) {
                 CHECK(end.leftThere.size() == 1);
+                next.filesWereShown(end);
+            }
             CHECK(next.settle().empty());
         }
         CHECK(disk.filesIn(all).empty());
@@ -91,9 +96,10 @@ TEST_CASE("a save that cannot finish is told once, and again when it has ended")
     rig.disk.put(target, "older");
     FileSaver saver(rig.disk, all);
     rig.disk.failEvery("remove", " backup", DiskResult::inUse);
-    const SaveEnd end = saver.save(Rig::file("sound"));
+    const SaveEnd end = saver.save(rig.file("sound"));
     CHECK(end.saved);
     CHECK(!end.finished);
+    saver.filesWereShown(end); // The app still tries to remove them.
     CHECK(saver.settle().empty());
     rig.disk.repair();
     const auto news = saver.settle();
@@ -110,12 +116,46 @@ TEST_CASE("giving up an export leaves its files where they are")
     rig.disk.put(target, "older");
     FileSaver saver(rig.disk, all);
     rig.disk.failEvery("remove", " backup", DiskResult::inUse);
-    const SaveEnd end = saver.save(Rig::file("sound"));
+    const SaveEnd end = saver.save(rig.file("sound"));
     REQUIRE(!end.finished);
-    CHECK(saver.giveUp(end));
+    const auto left = saver.giveUp(end);
+    REQUIRE(left);
+    CHECK(left->leftThere == end.leftThere);
     rig.disk.repair();
     CHECK(saver.settle().empty());
     CHECK(rig.disk.filesIn(exports).size() == 2);
+    saver.filesWereShown(*left);
+    CHECK(FileSaver(rig.disk, all).settle().empty());
+    CHECK(rig.disk.filesIn(exports).size() == 2);
+}
+
+TEST_CASE("files left behind by an export are told at every start until the person has seen where they are")
+{
+    Rig rig;
+    rig.disk.put(target, "older");
+    std::vector<fs::path> left;
+    {
+        FileSaver saver(rig.disk, all);
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == target)
+                rig.disk.put(target, "from another program");
+        };
+        left = saver.save(rig.file("sound")).leftThere;
+        rig.disk.beforeCall = {};
+        REQUIRE(left.size() == 1);
+        CHECK(saver.settle().empty()); // The caller has just heard it.
+    }
+    for (int start = 1; start <= 2; ++start) {
+        FileSaver next(rig.disk, all);
+        const auto news = next.settle();
+        REQUIRE(news.size() == 1);
+        CHECK(news[0].leftThere == left);
+        CHECK(next.settle().empty());
+        if (start == 2)
+            next.filesWereShown(news[0]);
+    }
+    CHECK(FileSaver(rig.disk, all).settle().empty());
+    CHECK(rig.disk.at(left[0]) == "older");
 }
 
 TEST_CASE("scratch files go at the next start, but not while their app is running")
@@ -143,10 +183,10 @@ TEST_CASE("without a folder of its own nothing is saved, and it says so")
     Rig rig;
     rig.disk.failEvery("make folder", "", DiskResult::notAllowed);
     FileSaver saver(rig.disk, all);
-    const SaveEnd end = saver.save(Rig::file("sound"));
+    const SaveEnd end = saver.save(rig.file("sound"));
     CHECK(!end.saved);
     CHECK(!end.error.message.empty());
     CHECK(saver.scratchFolder().empty());
     rig.disk.repair();
-    CHECK(saver.save(Rig::file("sound")).saved);
+    CHECK(saver.save(rig.file("sound")).saved);
 }

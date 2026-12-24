@@ -134,7 +134,7 @@ TEST_CASE("late save: the file holds what was on the screen when Save was chosen
     SavedRig rig;
     rig.app->change("B");
     bool answered = false;
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [&](const SaveEnd& end) { answered = end.saved; });
+    rig.keeper().save(song, {}, [&](const SaveEnd& end) { answered = end.saved; });
     CHECK(rig.keeper().isSaving());
     rig.app->change("C");
     rig.workWithoutSaves(10);
@@ -158,7 +158,7 @@ TEST_CASE("undo to an older copy during a slow save")
     rig.app->change("B");
     rig.app->wait(8);
     rig.app->change("C");
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [](const SaveEnd&) {});
+    rig.keeper().save(song, {}, [](const SaveEnd&) {});
     rig.app->change("B");
     rig.workWithoutSaves(10);
     rig.app->finishAll();
@@ -171,7 +171,7 @@ TEST_CASE("undo during a save")
 {
     SavedRig rig;
     rig.app->change("B");
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [](const SaveEnd&) {});
+    rig.keeper().save(song, {}, [](const SaveEnd&) {});
     rig.app->change("A");
     CHECK(rig.dot());
     rig.app->finishAll();
@@ -186,9 +186,9 @@ TEST_CASE("two saves in a row, the second before the first one has ended")
     SavedRig rig;
     std::vector<bool> saved;
     rig.app->change("B");
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [&](const SaveEnd& end) { saved.push_back(end.saved); });
+    rig.keeper().save(song, {}, [&](const SaveEnd& end) { saved.push_back(end.saved); });
     rig.app->change("C");
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [&](const SaveEnd& end) { saved.push_back(end.saved); });
+    rig.keeper().save(song, {}, [&](const SaveEnd& end) { saved.push_back(end.saved); });
     rig.app->finishAll();
     CHECK(saved == std::vector{true, true});
     CHECK(songIn(rig.disk, song) == "C");
@@ -392,13 +392,13 @@ TEST_CASE("an export changes nothing else")
 
     // One that cannot finish does not touch the dot either.
     rig.disk.failEvery("remove", " backup", DiskResult::inUse);
-    CHECK(!rig.app->saveCopy(copy, Replace::whateverIsThere).finished);
+    CHECK(!rig.app->saveCopy(copy, rig.app->agree(copy)).finished);
     CHECK(rig.offered() == Names{"B"}); // It is in the exported file, but not in the song's own.
     rig.app->change("A");
     rig.app->finishAll();
     CHECK(!rig.dot());
 
-    CHECK(rig.app->saveCopy(song, Replace::whateverIsThere).error.message.find("own file") != std::string::npos);
+    CHECK(rig.app->saveCopy(song, rig.app->agree(song)).error.message.find("own file") != std::string::npos);
     CHECK(songIn(rig.disk, song) == "A");
     CHECK(rig.app->saveCopy(copy).trouble == SaveTrouble::nameIsTaken);
     CHECK(!rig.dot());
@@ -413,9 +413,33 @@ TEST_CASE("the song's own file has been changed by something else")
     CHECK(rig.app->save(song).trouble == SaveTrouble::nameIsTaken);
     CHECK(rig.disk.at(song) == theirs);
     CHECK(rig.dot());
-    CHECK(rig.app->save(song, Replace::whateverIsThere).saved);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
     CHECK(songIn(rig.disk, song) == "B");
     CHECK(!rig.dot());
+}
+
+TEST_CASE("another program takes the name while a save waits: its file stays")
+{
+    const fs::path other = desktop / "Other.iconseq";
+    const std::string theirs = "from another program";
+    for (const bool wasFree : {true, false})
+        for (const bool isExport : {true, false}) {
+            CAPTURE(wasFree);
+            CAPTURE(isExport);
+            SavedRig rig;
+            if (!wasFree)
+                rig.disk.put(other, "the file that the person agreed to replace");
+            SaveEnd end;
+            const auto then = [&](const SaveEnd& answer) { end = answer; };
+            if (isExport)
+                rig.keeper().saveCopy(rig.keeper().songToExport(), other, rig.app->agree(other), then);
+            else
+                rig.keeper().save(other, rig.app->agree(other), then);
+            rig.disk.put(other, theirs);
+            rig.app->finishAll();
+            CHECK(end.trouble == SaveTrouble::nameIsTaken);
+            CHECK(rig.disk.at(other) == theirs);
+        }
 }
 
 TEST_CASE("Save after opening a file replaces it, and Save as leaves it alone")
@@ -446,7 +470,7 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     rig.app->openFile(song);
     CHECK(!rig.dot());
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
-    CHECK(rig.app->save(song).trouble == SaveTrouble::nameIsTaken);
+    CHECK(rig.app->save(song).error.kind == ErrorKind::refused);
     CHECK(rig.disk.at(song) == damaged);
 
     // After a crash, too.
@@ -457,10 +481,53 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     REQUIRE(copies.size() == 1);
     rig.app->recover(copies[0]);
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
 
     CHECK(rig.app->save(desktop / "New name.iconseq").saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
     CHECK(rig.disk.at(song) == damaged);
+}
+
+TEST_CASE("a newer or repaired file stays, even when the person picks it and agrees to replace it")
+{
+    const fs::path otherName = stick / "Link to song.iconseq";
+    Rig rig;
+    const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
+                                           "\"tempo\": 120", "\"tempo\": 9999");
+    rig.disk.put(song, damaged);
+    rig.disk.links[otherName] = song;
+    rig.app->openFile(song);
+    const auto checkItStays = [&] {
+        for (const fs::path& name : {song, otherName}) {
+            CAPTURE(name);
+            CHECK(rig.app->save(name, rig.app->agree(name)).error.kind == ErrorKind::refused);
+            CHECK(rig.app->saveCopy(name, rig.app->agree(name)).error.kind == ErrorKind::refused);
+            CHECK(rig.disk.at(song) == damaged);
+        }
+    };
+    checkItStays();
+    CHECK(rig.app->save(desktop / "New name.iconseq").saved);
+    checkItStays();
+
+    // It is the original of that song only, also when that is exported once more.
+    const SongToExport exported = rig.keeper().songToExport();
+    rig.app->open("Another song");
+    CHECK(rig.app->saveCopy(exported, otherName, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(song) == damaged);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
+}
+
+TEST_CASE("an export that is tried again writes the song that it was started with")
+{
+    const fs::path copy = desktop / "For a friend.iconseq";
+    SavedRig rig;
+    const SongToExport exported = rig.keeper().songToExport();
+    rig.disk.failEvery("make file", ".saving", DiskResult::full);
+    CHECK(!rig.app->saveCopy(exported, copy).saved);
+    rig.app->open("Another song");
+    rig.disk.repair();
+    CHECK(rig.app->saveCopy(exported, copy).saved);
+    CHECK(songIn(rig.disk, copy) == "A");
 }
 
 TEST_CASE("after a crash the song is offered with what a person needs to choose")
@@ -483,7 +550,7 @@ TEST_CASE("after a crash the song is offered with what a person needs to choose"
     CHECK(rig.keeper().nextSave() == NextSave::asksToReplace);
     CHECK(rig.app->save(song).trouble == SaveTrouble::nameIsTaken);
     CHECK(songIn(rig.disk, song) == "A");
-    CHECK(rig.app->save(song, Replace::whateverIsThere).saved);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
     CHECK(songIn(rig.disk, song) == "B");
     CHECK(!rig.dot());
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
@@ -582,7 +649,7 @@ TEST_CASE("before another song is opened, saves end and the dot is right")
     SavedRig rig;
     rig.app->change("B");
     rig.app->wait(8);
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [](const SaveEnd&) {});
+    rig.keeper().save(song, {}, [](const SaveEnd&) {});
     bool asked = false;
     rig.keeper().whenNoSaveRuns([&] {
         asked = true;
@@ -594,7 +661,40 @@ TEST_CASE("before another song is opened, saves end and the dot is right")
     CHECK(asked);
 }
 
-TEST_CASE("giving up a save lets go of the dot, and leaves its files")
+TEST_CASE("files left behind by a save are told at every start until the person has seen where they are")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    // Another program takes the name between the two renames, so the old file cannot get it back.
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == song)
+            rig.disk.put(song, "from another program");
+    };
+    const SaveEnd end = rig.app->save(song);
+    rig.disk.beforeCall = {};
+    CHECK(end.finished);
+    REQUIRE(end.leftThere.size() == 1);
+    CHECK(songIn(rig.disk, end.leftThere[0]) == "A");
+
+    // The app is gone before the page could show it.
+    for (int start = 1; start <= 2; ++start) {
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        REQUIRE(rig.app->troubles.size() == 1);
+        CHECK(rig.app->troubles[0].kind == Kind::filesLeft);
+        CHECK(rig.app->troubles[0].save.leftThere == end.leftThere);
+        rig.app->wait(30);
+        CHECK(rig.app->troubles.size() == 1);
+    }
+    rig.keeper().filesWereShown(rig.app->troubles[0].save);
+    rig.app->finishAll();
+    rig.killAndStart();
+    static_cast<void>(rig.app->leftCopies());
+    CHECK(rig.app->troubles.empty());
+    CHECK(songIn(rig.disk, end.leftThere[0]) == "A");
+}
+
+TEST_CASE("after giving up a save the person hears where its files are")
 {
     SavedRig rig;
     rig.app->change("B");
@@ -603,8 +703,41 @@ TEST_CASE("giving up a save lets go of the dot, and leaves its files")
     REQUIRE(rig.app->troubles.size() == 1);
     rig.keeper().giveUp(rig.app->troubles[0].number);
     rig.app->finishAll();
+    REQUIRE(rig.app->troubles.size() == 2);
+    CHECK(rig.app->troubles[1].kind == Kind::filesLeft);
+    REQUIRE(rig.app->troubles[1].save.leftThere.size() == 1);
+    CHECK(songIn(rig.disk, rig.app->troubles[1].save.leftThere[0]) == "A");
     CHECK(!rig.dot());
+
+    // From now on the files stay as they are.
+    rig.disk.repair();
+    rig.app->wait(11);
+    CHECK(rig.app->save(song).saved);
     CHECK(rig.disk.filesIn(desktop).size() == 2);
+    rig.keeper().filesWereShown(rig.app->troubles[1].save);
+    rig.app->finishAll();
+    rig.app.reset();
+    CHECK(rig.disk.filesIn(TestApp::privateFolder).empty());
+    CHECK(rig.disk.filesIn(desktop).size() == 2);
+}
+
+TEST_CASE("giving up while the app cannot read its own notes: it goes on, and says so again")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.disk.failEvery("remove", " backup", DiskResult::inUse);
+    CHECK(!rig.app->save(song).finished);
+    rig.disk.failEvery("read", ".note", DiskResult::notAllowed);
+    rig.keeper().giveUp(rig.app->troubles[0].number);
+    rig.app->finishAll();
+    REQUIRE(rig.app->troubles.size() == 2);
+    CHECK(rig.app->troubles[1].kind == Kind::saveNotFinished);
+    CHECK(rig.app->troubles[1].number == rig.app->troubles[0].number);
+
+    rig.disk.repair();
+    rig.app->wait(11);
+    CHECK(!rig.dot());
+    CHECK(rig.disk.filesIn(desktop).size() == 1);
 }
 
 TEST_CASE("nothing is left in the app's folder when it closes after everything is saved")

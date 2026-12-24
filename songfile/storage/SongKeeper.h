@@ -52,22 +52,29 @@ struct LeftCopy {
 /// What Save has to do for the open song.
 enum class NextSave {
     goesAhead,     ///< Straight over the song's own file.
-    asksToReplace, ///< Into its own file, once the person has said yes, because the song was recovered.
+    asksToReplace, ///< Into its own file, once the person has agreed to that, because the song was recovered.
     asksForName    ///< It has no file yet, or its file must stay as it is.
 };
 
-enum class Replace {
-    onlyWhatWeKnow, ///< The song's own file, as long as nothing else has changed it. Any other name must be free.
-    whateverIsThere ///< The person has just agreed to replace the file with this name.
+/// The file that the person agreed to replace, as contentNow() found it when they did. Empty when they agreed to none:
+/// then the name must be free. If something else has the name when it is the save's turn, that stays, and the save ends
+/// with nameIsTaken. The song's own file needs no agreement, as long as nothing else has changed it.
+using Agreed = std::optional<Checksum>;
+
+/// The song as it was when somebody chose to export it.
+struct SongToExport {
+    SongState song;
+    std::filesystem::path original; ///< The newer or damaged file that it came from, if it did. That one stays as it is.
 };
 
-/// Something the person should hear about although they did not ask. Each is told once.
+/// Something the person should hear about although they did not ask. Each is told once while the app runs.
 struct KeeperTrouble {
     enum class Kind {
         noCopies,        ///< Recovery copies cannot be written. A crash would now lose unsaved work.
         saveNotFinished, ///< The end of a save is not known, or it could not tidy up. It is tried again and again. This
                          ///< also comes after a save that has just been answered with finished == false.
-        filesLeft        ///< An earlier save has ended now, and files of it stay next to its own file.
+        filesLeft        ///< An earlier save has ended now or was given up, and files of it stay next to its own file.
+                         ///< Say where they are, and then call filesWereShown().
     };
 
     Kind kind;
@@ -111,17 +118,24 @@ public:
     virtual void songOpened(SongState song, SongOrigin origin) = 0;
 
     virtual void read(const std::filesystem::path& file, std::function<void(Result<ReadSong>)> then) = 0;
-    /// Saves the song as it is now. Once it is saved, this is its file.
-    virtual void save(const std::filesystem::path& file, Replace replace, std::function<void(const SaveEnd&)> then) = 0;
-    /// For Export project file. It changes neither file() nor the dot, and refuses the song's own file.
-    virtual void saveCopy(const std::filesystem::path& file, Replace replace,
+    /// Saves the song as it is now. Once it is saved, this is its file. A newer or damaged file that the song came from
+    /// is refused under every name, whatever the person agreed to, with ErrorKind::refused.
+    virtual void save(const std::filesystem::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) = 0;
+    /// The open song as it is now. Take it when an export starts, and keep it for Try again: by then, another song may be
+    /// open.
+    virtual SongToExport songToExport() const = 0;
+    /// For Export project file. It changes neither file() nor the dot, and refuses the open song's own file, too.
+    virtual void saveCopy(const SongToExport& song, const std::filesystem::path& file, Agreed agreed,
                           std::function<void(const SaveEnd&)> then) = 0;
     /// Only when no save runs, the dot says whether to ask before the song is closed.
     virtual void whenNoSaveRuns(std::function<void()> then) = 0;
     /// After Don't save. When the copies are not gone, the song stays open and its copies go on, until songOpened().
     virtual void dropCopies(std::function<void(bool gone)> then) = 0;
-    /// Stops trying to finish a save. Its files stay where they are.
+    /// Stops trying to finish a save. Its files stay where they are, and filesLeft comes to say where that is.
     virtual void giveUp(std::uint64_t save) = 0;
+    /// The person has seen where the files of this save are, from its answer or from filesLeft. Until you say so, the
+    /// next start tells it again. For a save that left no files or is not finished, this does nothing.
+    virtual void filesWereShown(const SaveEnd& save) = 0;
     /// The person has deleted this file in the list. If it is the open song's, the dot comes back.
     virtual void fileWasDeleted(const std::filesystem::path& file) = 0;
 

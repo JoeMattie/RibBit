@@ -9,6 +9,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -81,11 +82,15 @@ private:
 
     void note(const std::string& what) { story += what + "; "; }
 
-    void hear(const SaveEnd& end) { toldAbout.insert(end.leftThere.begin(), end.leftThere.end()); }
+    void hear(const SaveEnd& end)
+    {
+        toldAbout.insert(end.leftThere.begin(), end.leftThere.end());
+        app->keeper->filesWereShown(end);
+    }
 
     void hearTroubles()
     {
-        for (const KeeperTrouble& trouble : app->troubles)
+        for (const KeeperTrouble& trouble : std::exchange(app->troubles, {}))
             hear(trouble.save);
     }
 
@@ -129,7 +134,8 @@ private:
         if (!asCopy)
             lastSave[current] = time;
         const fs::path file = asCopy ? exported : places[random() % 2];
-        const Replace replace = chance(80) ? Replace::whateverIsThere : Replace::onlyWhatWeKnow;
+        const Agreed agreed = chance(80) ? app->agree(file) : Agreed();
+        std::erase_if(theirExports, [&](const std::string& text) { return checksumOf(text) == agreed; });
         note(std::string(asCopy ? "export " : "save ") + current + " in " + textOf(file.parent_path()));
         const auto then = [this, asCopy, state = current](const SaveEnd& end) {
             note(end.saved ? "saved" : "not saved");
@@ -143,9 +149,9 @@ private:
                 timeAllWasSafe = time;
         };
         if (asCopy)
-            app->keeper->saveCopy(file, replace, then);
+            app->keeper->saveCopy(app->keeper->songToExport(), file, agreed, then);
         else
-            app->keeper->save(file, replace, then);
+            app->keeper->save(file, agreed, then);
     }
 
     /// Don't save, and then a new song.
@@ -192,6 +198,15 @@ private:
         disk.failFrom(disk.calls() + upTo(30), ways[random() % ways.size()]);
     }
 
+    /// Another program saves a file of its own under the name of our export.
+    void otherProgramSaves()
+    {
+        note("another program saves");
+        theirExports.erase(disk.at(exported).value_or("")); // It replaces only what it knows.
+        disk.put(exported, *theirExports.insert(theirs + std::to_string(++states)).first);
+        othersAreAtWork = true;
+    }
+
     /// What goes on at the same time as a call to the disk. Only at calls that hold up nobody else.
     void inBetween(const std::string& kind)
     {
@@ -228,8 +243,10 @@ private:
             step(Lane::copies);
         else if (what <= 95)
             step(Lane::screen);
-        else if (what <= 98)
+        else if (what <= 97)
             disturb();
+        else if (what <= 98)
+            otherProgramSaves();
         else
             closeSong();
     }
@@ -309,6 +326,7 @@ private:
         left = app->leftCopies();
         app->wait(11);
         hearTroubles();
+        app->finishAll();
 
         std::vector<std::string> offered;
         for (const LeftCopy& each : left)
@@ -338,11 +356,15 @@ private:
     void checkFiles()
     {
         require(disk.at(desktop / "Letter.txt") == theirs, "somebody else's file has changed");
+        const auto isThere = [this](const std::string& text) {
+            return std::ranges::any_of(disk.files, [&](const auto& each) { return each.second.contents == text; });
+        };
+        require(std::ranges::all_of(theirExports, isThere), "another program's file is gone, and nobody agreed to that");
         for (const fs::path& path : disk.filesIn(fs::path("/"))) {
             const std::string name = textOf(path.filename());
             require(!name.ends_with(".note"), name + " is left");
             const bool isBackup = name.find(" backup") != std::string::npos;
-            require(!isBackup || failing, name + " is left, although the disk always worked");
+            require(!isBackup || failing || othersAreAtWork, name + " is left, although the disk always worked");
             if (isBackup || name.ends_with(".saving"))
                 require(toldAbout.contains(path), name + " is left, and nobody says so");
         }
@@ -371,6 +393,7 @@ private:
     FakeDisk disk;
     std::optional<TestApp> app;
     bool failing = false;
+    bool othersAreAtWork = false;
     bool isWorking = false;
     bool copiesAreWanted = true; ///< Not after Don't save.
     int states = 0;
@@ -381,6 +404,7 @@ private:
     std::map<std::string, int> lastSave;   ///< When somebody chose Save for this state.
     std::map<long long, int> timeOfSecond; ///< The app writes down the second when it makes a copy.
     std::set<fs::path> toldAbout;          ///< Files that the app left, and said so.
+    std::set<std::string> theirExports;    ///< Another program's files that nobody has agreed to replace.
     std::optional<std::string> newestCopy;
     int timeOfCopy = 0;
     std::set<std::string> inFile; ///< What the song's own file holds, as far as somebody can know.

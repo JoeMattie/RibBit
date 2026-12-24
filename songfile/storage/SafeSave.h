@@ -10,15 +10,17 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <set>
 #include <span>
 #include <vector>
 
 namespace iconsequence {
 
-/// Which file the person agreed to replace. Anything else that has the name stays, and they are asked again.
+/// Which file may be replaced. Anything else that has the name stays, and the person is asked again. A free name needs
+/// neither of these.
 struct MayReplace {
-    bool whateverIsThere = false;      ///< They have just said yes to replacing the file with this name.
-    std::optional<Checksum> only = {}; ///< The song that they opened from there or saved there.
+    std::optional<Checksum> known = {};  ///< The song or sound that they opened from there or saved there.
+    std::optional<Checksum> agreed = {}; ///< What contentNow() found there when they said yes to replacing it.
 };
 
 /// Takes the next part of a new file. Pass its Error on.
@@ -51,6 +53,10 @@ public:
 
     /// Earlier saves that still cannot finish do not stop this one.
     SaveEnd save(const FileToSave& file);
+
+    /// Leaves an unfinished save alone from now on, and says which files of it are there. The note stays until
+    /// forgetSave(). Nothing comes back when the note cannot be read: then it goes on trying.
+    std::optional<SaveEnd> giveUp(const SaveEnd& save);
 
     /// The number of the newest note so far.
     std::uint64_t newestNote();
@@ -95,13 +101,18 @@ private:
     Disk& disk;
     std::filesystem::path notes;
     std::uint64_t newestNumber = 0;
+    std::set<std::uint64_t> givenUp;
 };
+
+/// The file with this name as it is now, for MayReplace. Look before you ask the person, or right after the system's own
+/// window has asked. Empty when there is no such file, and also when it cannot be read: then saving says why.
+std::optional<Checksum> contentNow(Disk& disk, const std::filesystem::path& file);
 
 /// Why a file of this size could not be written here, as far as that shows without writing anything. Ask it before
 /// long work.
 std::optional<SaveProblem> whyNotSave(Disk& disk, const std::filesystem::path& target, std::uint64_t bytes);
 
-/// Deletes only the note of a save: when the person knows where its files are, or gives up one that cannot finish.
+/// Deletes only the note of a save, once the person knows where its files are.
 Status forgetSave(Disk& disk, const SaveEnd& save);
 
 /// The highest number of a recovery copy in these notes, or 0.

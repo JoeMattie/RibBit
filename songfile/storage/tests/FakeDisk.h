@@ -56,9 +56,15 @@ public:
     std::set<std::filesystem::path> readOnly;
     std::set<std::filesystem::path> removedDrives;
     std::set<std::filesystem::path> drivesThatCannotRename;
+    /// Other names that lead to a file, such as a link, or other upper and lower case.
+    std::map<std::filesystem::path, std::filesystem::path> links;
     std::optional<std::uint64_t> space;
 
-    std::filesystem::path resolved(const std::filesystem::path& path) override { return path; }
+    std::filesystem::path resolved(const std::filesystem::path& path) override
+    {
+        const auto link = links.find(path);
+        return link == links.end() ? path : link->second;
+    }
     Found look(const std::filesystem::path& path) override;
     bool canChange(const std::filesystem::path& path) override { return !readOnly.contains(path); }
     DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) override;
@@ -67,7 +73,10 @@ public:
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
-    bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override { return one == other; }
+    bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override
+    {
+        return resolved(one) == resolved(other);
+    }
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
     DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
     DiskResult flush(const std::filesystem::path& path) override;

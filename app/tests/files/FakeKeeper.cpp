@@ -70,16 +70,17 @@ void FakeKeeper::add(PendingSave save)
     changed();
 }
 
-void FakeKeeper::save(const std::filesystem::path& path, Replace replace, std::function<void(const SaveEnd&)> then)
+void FakeKeeper::save(const std::filesystem::path& path, Agreed agreed, std::function<void(const SaveEnd&)> then)
 {
     REQUIRE(current != nullptr);
-    add({path, replace, false, current, std::move(then)});
+    add({path, agreed, false, current, std::move(then)});
 }
 
-void FakeKeeper::saveCopy(const std::filesystem::path& path, Replace replace, std::function<void(const SaveEnd&)> then)
+void FakeKeeper::saveCopy(const SongToExport& copy, const std::filesystem::path& path, Agreed agreed,
+                          std::function<void(const SaveEnd&)> then)
 {
     if (path != origin.file)
-        return add({path, replace, true, current, std::move(then)});
+        return add({path, agreed, true, copy.song, std::move(then)});
     later([then = std::move(then)] {
         SaveEnd end;
         end.trouble = SaveTrouble::other;

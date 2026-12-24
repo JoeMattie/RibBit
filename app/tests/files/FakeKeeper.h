@@ -16,7 +16,7 @@ class FakeKeeper final : public SongKeeper {
 public:
     struct PendingSave {
         std::filesystem::path file;
-        Replace replace;
+        Agreed agreed;
         bool isCopy;
         SongState song;
         std::function<void(const SaveEnd&)> then;
@@ -33,11 +33,14 @@ public:
     void songOpened(SongState song, SongOrigin from) override;
 
     void read(const std::filesystem::path&, std::function<void(Result<ReadSong>)>) override;
-    void save(const std::filesystem::path&, Replace, std::function<void(const SaveEnd&)>) override;
-    void saveCopy(const std::filesystem::path&, Replace, std::function<void(const SaveEnd&)>) override;
+    void save(const std::filesystem::path&, Agreed, std::function<void(const SaveEnd&)>) override;
+    SongToExport songToExport() const override { return {current, origin.keepOriginal ? origin.file : ""}; }
+    void saveCopy(const SongToExport&, const std::filesystem::path&, Agreed,
+                  std::function<void(const SaveEnd&)>) override;
     void whenNoSaveRuns(std::function<void()>) override;
     void dropCopies(std::function<void(bool)>) override;
     void giveUp(std::uint64_t save) override { givenUp.push_back(save); }
+    void filesWereShown(const SaveEnd& save) override { shown.push_back(save.file); }
     void fileWasDeleted(const std::filesystem::path&) override;
 
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)>) override;
@@ -66,7 +69,8 @@ public:
     int ticks = 0;
     std::vector<PendingSave> allSaves;
     std::vector<std::uint64_t> givenUp;
-    std::vector<std::string> events; // Such as "drop" and "opened", in order.
+    std::vector<std::filesystem::path> shown; // The saves whose files the person has seen.
+    std::vector<std::string> events;          // Such as "drop" and "opened", in order.
     SongState current;
 
 private:

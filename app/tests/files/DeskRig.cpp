@@ -106,6 +106,13 @@ void DeskRig::answer(const juce::String& label)
     settle();
 }
 
+Checksum DeskRig::putOnDisk(const juce::File& file, const juce::String& text)
+{
+    REQUIRE(file.getParentDirectory().createDirectory().wasOk());
+    REQUIRE(file.replaceWithText(text));
+    return checksumOf(text.toStdString());
+}
+
 juce::File DeskRig::addSong(const juce::String& name, ReadReport report)
 {
     const auto file = song(name);

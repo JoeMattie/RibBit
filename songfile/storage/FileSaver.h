@@ -34,8 +34,13 @@ public:
     /// of these that has ended after all, and one that left files somewhere.
     std::vector<SaveEnd> settle();
 
-    /// Stops trying to finish a save. Its files stay where they are.
-    Status giveUp(const SaveEnd& save);
+    /// Stops trying to finish a save. Its files stay where they are, and the answer's leftThere says where that is, as
+    /// after any other save. Nothing comes back when the app cannot look at its own folder: then it goes on trying.
+    std::optional<SaveEnd> giveUp(const SaveEnd& save);
+
+    /// The person has seen where the files of this save are. Until you say so, the next start tells it again. For a save
+    /// that left no files or is not finished, this does nothing.
+    void filesWereShown(const SaveEnd& save);
 
     /// For large files that nobody needs after a crash. Name them "export-<anything>.tmp", and remove them when they
     /// are not needed any more. If that does not happen, the next start does it. Empty when there is no such folder.
@@ -54,7 +59,7 @@ private:
     void settleAll();
     void addNews(const std::vector<SaveEnd>& ends);
     void wasTold(const SaveEnd& end);
-    void forgetThoseTold();
+    Run* runOf(const SaveEnd& save);
     void removeWithScratchFiles(Run& run);
 
     Disk& disk;
@@ -62,7 +67,8 @@ private:
     std::unique_ptr<Run> own; ///< Empty until it is needed, and while it cannot be made.
     std::optional<std::vector<std::unique_ptr<Run>>> earlier; ///< Empty until the first look.
     std::vector<SaveEnd> news;
-    std::map<std::filesystem::path, SaveEnd> told; ///< By their notes, as long as these are there.
+    /// The notes of saves that the person has heard of, and whether these had ended then.
+    std::map<std::filesystem::path, bool> told;
 };
 
 } // namespace iconsequence

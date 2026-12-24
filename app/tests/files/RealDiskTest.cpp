@@ -148,9 +148,50 @@ TEST_CASE("a file that something else changed is kept until the person decides")
     CHECK(file.loadFileAsString() == "Somebody else's work");
     CHECK(rig.desk.hasUnsavedChanges());
 
+    REQUIRE(file.replaceWithText("What they wrote after that")); // Nobody has agreed to replace this.
+    rig.answer("Replace");
+    rig.waitForQuestion();
+    CHECK(file.loadFileAsString() == "What they wrote after that");
     rig.answer("Replace");
     REQUIRE(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
     CHECK(file.loadFileAsString().contains("133"));
+}
+
+TEST_CASE("the original of a song that could not be read as a whole is never replaced")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    RealRig rig{folders};
+    rig.edit(133);
+    rig.saveIn(file);
+    REQUIRE(file.replaceWithText(file.loadFileAsString().replace("133", "\"fast\"")));
+    const auto damaged = file.loadFileAsString();
+    rig.desk.newSong();
+    REQUIRE(rig.waitUntil([&] { return rig.desk.file() == juce::File{}; }));
+    rig.open(file);
+    rig.answer("OK"); // Not everything is as it was.
+
+    rig.edit(150);
+    SUBCASE("Save")
+    {
+        rig.desk.save();
+    }
+    SUBCASE("Export")
+    {
+        rig.desk.exportProjectFile();
+    }
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(file); // And yes to replacing it, in the system's window.
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title == "Nothing was saved.");
+    CHECK(file.loadFileAsString() == damaged);
+    CHECK(rig.desk.hasUnsavedChanges());
+    rig.answer("Other place");
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(folders.songs.getChildFile("Bus 2.iconseq"));
+    REQUIRE(rig.waitUntil([&] { return folders.songs.getChildFile("Bus 2.iconseq").existsAsFile(); }));
+    CHECK(file.loadFileAsString() == damaged);
 }
 
 TEST_CASE("a read-only file is not written")

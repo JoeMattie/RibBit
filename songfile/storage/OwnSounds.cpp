@@ -113,7 +113,7 @@ SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, co
     SavedSound saved;
     const bool sameFile = inPlaceOf && !inPlaceOf->report.keepOriginal();
     if (sameFile)
-        saved.end = writeSound(saver, text.value(), inPlaceOf->file, {.only = inPlaceOf->content});
+        saved.end = writeSound(saver, text.value(), inPlaceOf->file, {.known = inPlaceOf->content});
     const bool mustStay =
         saved.end.trouble == SaveTrouble::nameIsTaken || saved.end.trouble == SaveTrouble::mayNotBeChanged;
     if (!sameFile || mustStay)

@@ -99,20 +99,25 @@ void TestApp::openFile(const fs::path& file)
     finishAll();
 }
 
-SaveEnd TestApp::save(const fs::path& file, Replace replace)
+SaveEnd TestApp::save(const fs::path& file, Agreed agreed)
 {
     std::optional<SaveEnd> answer;
-    keeper->save(file, replace, [&](const SaveEnd& end) { answer = end; });
+    keeper->save(file, agreed, [&](const SaveEnd& end) { answer = end; });
     CHECK(!answer);
     finishAll();
     REQUIRE(answer);
     return *answer;
 }
 
-SaveEnd TestApp::saveCopy(const fs::path& file, Replace replace)
+SaveEnd TestApp::saveCopy(const fs::path& file, Agreed agreed)
+{
+    return saveCopy(keeper->songToExport(), file, agreed);
+}
+
+SaveEnd TestApp::saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed)
 {
     std::optional<SaveEnd> answer;
-    keeper->saveCopy(file, replace, [&](const SaveEnd& end) { answer = end; });
+    keeper->saveCopy(song, file, agreed, [&](const SaveEnd& end) { answer = end; });
     finishAll();
     REQUIRE(answer);
     return *answer;
