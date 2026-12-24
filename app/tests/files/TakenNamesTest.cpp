@@ -569,3 +569,104 @@ TEST_CASE("an instrument belongs to the sound that it was saved as, whatever tha
     }
     rig.checkNowAndAfterARestart(expected);
 }
+
+namespace {
+// The instrument of a song has the sound A. The person renames or deletes that one, turns a control, and saves the
+// instrument as A again. When the drive refuses the first of these, the older A is still there.
+struct UsesNameAgain : TakenRig {
+    UsesNameAgain()
+    {
+        instrument.load(own->all().front().sound);
+        REQUIRE(instrument.sound()->name == "A");
+    }
+
+    void renameAndSaveAgain()
+    {
+        REQUIRE(instrument.renamePreset("B"));
+        turnAndSaveAgain();
+    }
+    void deleteAndSaveAgain()
+    {
+        REQUIRE(own->remove({"A"}));
+        turnAndSaveAgain();
+    }
+
+    // What a person would do: try once more when the drive has answered, or else take another name.
+    void turnAndSaveAgain()
+    {
+        const auto& control = controlTable().front();
+        instrument.set(control, control.lowest + 0.5 * (control.highest - control.lowest));
+        for (const auto* name : {"A", "A", "C"}) {
+            if (instrument.saveAs(name))
+                return;
+            settle();
+        }
+        FAIL("the sound could not be saved");
+    }
+
+    // A file says nothing about where a sound came from.
+    void openAgain(Song song)
+    {
+        for (auto& each : song.instruments)
+            each.sound = Identity();
+        REQUIRE(app.app.workspace.openSong(std::move(song)));
+    }
+
+    // Replace, Rename and Delete go to the sound that the page takes the instrument for.
+    bool isTakenForAnotherSound() const
+    {
+        const auto from = instrument.preset();
+        return from && valueOf(*from->sound) != valueOf(*instrument.sound());
+    }
+
+    test::Rig app;
+    PresetList presets{builtInPresets(), *own};
+    OpenInstrument instrument{app.app, controlTable(), presets};
+};
+} // namespace
+
+TEST_CASE("after a song is opened again, its instrument is not taken for the older sound with the name it was to get")
+{
+    for (const auto isDeleted : {false, true})
+        for (const auto closesFirst : {false, true}) {
+            CAPTURE(isDeleted);
+            CAPTURE(closesFirst); // Before the drive has answered.
+            UsesNameAgain rig;
+            if (isDeleted) {
+                rig.refuseToDeleteAOnce();
+                rig.deleteAndSaveAgain();
+            } else {
+                rig.refuseTheName("B");
+                rig.renameAndSaveAgain();
+            }
+            if (!closesFirst)
+                rig.settle();
+            const auto song = rig.app.app.editor.song();
+            rig.settle();
+            CHECK_FALSE(rig.isTakenForAnotherSound());
+            rig.openAgain(song);
+            CHECK(valueOf(*rig.instrument.sound()) == valueOf(soundCalled("", 0.5)));
+            CHECK_FALSE(rig.isTakenForAnotherSound());
+        }
+}
+
+TEST_CASE("Undo goes back to the sound that an instrument had, also after its name was used again")
+{
+    for (const auto isRefused : {false, true}) {
+        CAPTURE(isRefused);
+        UsesNameAgain rig;
+        if (isRefused)
+            rig.refuseTheName("B");
+        rig.renameAndSaveAgain();
+        rig.settle();
+        const auto isAsBefore = [&] {
+            const auto& now = *rig.instrument.sound();
+            return now.name == "A" && valueOf(now) == valueOf(soundCalled("", 0.25));
+        };
+        while (!isAsBefore() && rig.app.app.editor.canUndo())
+            rig.app.app.workspace.undo();
+        REQUIRE(isAsBefore());
+        REQUIRE(rig.instrument.preset());
+        CHECK_FALSE(rig.isTakenForAnotherSound());
+    }
+}
