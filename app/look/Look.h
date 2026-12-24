@@ -18,6 +18,9 @@ inline const juce::Colour text{0xfff6f8fb};
 inline const juce::Colour textQuiet{0xffc3ccd8}; // Labels and units
 inline const juce::Colour active{0xff5fe3b5};    // On, chosen or playing
 inline const juce::Colour textOnActive{0xff06150f};
+inline const juce::Colour muteOn{0xffff655c}; // Only for MUTE. Messages have the orange below, never this red.
+inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
+inline const juce::Colour textOnMuteAndSolo{0xff0a0303};
 inline const juce::Colour warning{0xffffc069}; // Always with words beside it
 inline const juce::Colour focus{0xffffffff};   // Ring around the focused control
 } // namespace colour

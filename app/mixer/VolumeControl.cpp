@@ -105,4 +105,9 @@ void VolumeControl::resized()
     number.setBounds(area.withTrimmedTop(labelHeight).withHeight(look::size::touchTarget));
 }
 
+juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
+{
+    return number.getBounds().withTop(number.getBottom()).withBottom(fader.getBottom());
+}
+
 } // namespace iconsequence::mixer
