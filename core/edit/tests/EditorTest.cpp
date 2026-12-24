@@ -147,11 +147,51 @@ TEST_CASE("the undo and redo buttons are right in the middle of a drag")
     REQUIRE(editor.apply(setTempo(Tempo{150})).ok());
     CHECK(couldUndo);
 
-    // Undo takes back the drag so far and ends it.
     REQUIRE(editor.undo().has_value());
     CHECK(editor.song().tempo == Tempo{120});
     CHECK_FALSE(editor.canUndo());
     CHECK(editor.canRedo());
+}
+
+TEST_CASE("a drag that goes on after undo is one step of its own")
+{
+    Editor editor;
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    editor.undo();
+    for (const int bpm : {141, 142, 143})
+        REQUIRE(editor.apply(setTempo(Tempo{bpm})).ok());
+    editor.endGroup();
+    editor.undo();
+    CHECK(editor.song().tempo == Tempo{120});
+    CHECK_FALSE(editor.canUndo());
+}
+
+TEST_CASE("a drag that comes back to where it began leaves a saved song saved")
+{
+    Editor editor;
+    const SlotPosition position{.track = 0, .step = 0};
+    editor.beginGroup();
+    REQUIRE(editor.apply(setSlot(firstPattern, position, Stop{})).ok());
+    CHECK(editor.hasUnsavedChanges());
+    REQUIRE(editor.apply(setSlot(firstPattern, position, Empty{})).ok());
+    SUBCASE("saved before the drag") {}
+    SUBCASE("saved in the middle of the drag") { editor.markSaved(); }
+    CHECK_FALSE(editor.hasUnsavedChanges());
+    editor.endGroup();
+    CHECK_FALSE(editor.hasUnsavedChanges());
+}
+
+TEST_CASE("with no undo steps allowed, undo is never offered")
+{
+    Editor editor{makeNewSong(), {.mostUndoSteps = 0}};
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    CHECK_FALSE(editor.canUndo());
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{150})).ok());
+    CHECK_FALSE(editor.canUndo());
+    CHECK_FALSE(editor.undo().has_value());
+    CHECK(editor.song().tempo == Tempo{150});
 }
 
 TEST_CASE("only the last 100 changes can be undone")

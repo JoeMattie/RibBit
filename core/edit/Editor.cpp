@@ -34,27 +34,29 @@ Status Editor::apply(const Command& command)
 
 void Editor::beginGroup()
 {
-    endGroup();
+    finishStep();
     groupOpen = true;
 }
 
 void Editor::endGroup()
 {
-    if (groupChangedSong())
-        addUndoStep(std::move(*groupStart));
-    else if (groupStart)
-        current = groupStart->song;
-    groupStart.reset();
+    finishStep();
     groupOpen = false;
 }
 
 std::optional<HistoryStep> Editor::undo()
 {
+    if (!canUndo())
+        return std::nullopt;
+    finishStep();
     return swapWithHistory(undoSteps, redoSteps);
 }
 
 std::optional<HistoryStep> Editor::redo()
 {
+    if (!canRedo())
+        return std::nullopt;
+    finishStep();
     return swapWithHistory(redoSteps, undoSteps);
 }
 
@@ -79,11 +81,16 @@ void Editor::addUndoStep(Entry entry)
     redoSteps.clear();
 }
 
-std::optional<HistoryStep> Editor::swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to)
+/// Turns what the open group did so far into an undo step, if it did anything.
+void Editor::finishStep()
 {
-    endGroup();
-    if (from.empty())
-        return std::nullopt;
+    if (groupChangedSong())
+        addUndoStep(std::move(*groupStart));
+    groupStart.reset();
+}
+
+HistoryStep Editor::swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to)
+{
     Entry entry = std::move(from.back());
     from.pop_back();
     to.push_back({current, entry.step});
