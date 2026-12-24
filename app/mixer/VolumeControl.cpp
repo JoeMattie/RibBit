@@ -84,8 +84,8 @@ void VolumeControl::paint(juce::Graphics& g)
     g.drawText(getName(), number.getBounds().withY(0).withHeight(labelHeight), juce::Justification::centred, false);
 }
 
-// The row under the fader stays free for the MUTE and SOLO buttons. The master has none, but its fader is as long
-// as the others, so that the same height means the same volume.
+// The master has nothing under its fader, but it is as long as the others, so that the same height means the same
+// volume.
 void VolumeControl::resized()
 {
     auto area = getLocalBounds().withTrimmedBottom(look::size::touchTarget + look::size::gap);
