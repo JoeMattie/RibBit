@@ -1,0 +1,11 @@
+iconsequence_app_test(synth SOURCES
+    ChoosingSoundsTest.cpp
+    ControlLayoutTest.cpp
+    ControlsTest.cpp
+    HoldToHearTest.cpp
+    OwnPresetsTest.cpp
+    SameNameTest.cpp
+    SoundListTest.cpp
+    SynthPageTest.cpp
+    SynthRig.cpp
+    ValueTextTest.cpp)

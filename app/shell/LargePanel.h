@@ -2,7 +2,8 @@
 
 namespace iconsequence {
 
-// The frame around whatever PanelHost shows: a title, a Close button and the content.
+// The frame around whatever PanelHost shows: a title, the content's own title row if it has one, a Close
+// button and the content.
 class LargePanel final : public juce::Component, private juce::AsyncUpdater {
 public:
     LargePanel(const juce::String& title, std::unique_ptr<juce::Component> panelContent);
@@ -19,6 +20,7 @@ private:
 
     juce::TextButton closeButton{"Close"};
     std::unique_ptr<juce::Component> content;
+    juce::Component* contentTitleRow = nullptr; // Belongs to the content. Most content has none.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LargePanel)
 };
