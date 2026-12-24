@@ -1,0 +1,2 @@
+set(tests
+    PlainToneTest.cpp)

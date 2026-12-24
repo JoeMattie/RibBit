@@ -1,0 +1,81 @@
+#pragma once
+
+#include "core/edit/Command.h"
+
+#include <cstddef>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace iconsequence {
+
+struct EditorOptions {
+    std::size_t mostUndoSteps = 100;
+};
+
+/// What an undo or redo changed back.
+struct HistoryStep {
+    std::string label;
+    std::optional<PatternId> pattern;
+};
+
+/// Holds the open song and is the only way to change it. Use it from one thread, the screen's.
+class Editor {
+public:
+    explicit Editor(Song song = makeNewSong(), EditorOptions options = {});
+
+    const Song& song() const { return *current; }
+
+    /// The song as it is now. It never changes, so it is safe to hand to another thread.
+    std::shared_ptr<const Song> snapshot() const { return current; }
+
+    /// Makes one change. On an Error the song is untouched. A change that alters nothing adds no undo step.
+    Status apply(const Command& command);
+
+    /// Everything applied between these two is undone in one go: a whole drag, or one turn of a knob.
+    /// When the song ends up as it began, undo and redo stay as they were.
+    /// Undo in the middle takes back the changes so far. What follows is then one step of its own.
+    void beginGroup();
+    void endGroup();
+
+    /// These always say what undo() and redo() would do now, also inside a group.
+    bool canUndo() const { return options.mostUndoSteps > 0 && (!undoSteps.empty() || groupChangedSong()); }
+    bool canRedo() const { return !redoSteps.empty() && !groupChangedSong(); }
+    std::optional<HistoryStep> undo();
+    std::optional<HistoryStep> redo();
+
+    /// Starts or opens another song and forgets the undo history.
+    /// Fails, and keeps the open song, when findProblem() finds something wrong.
+    Status open(Song song);
+
+    void markSaved() { saved = current; }
+    /// Whether the song differs from the saved one, however it got there.
+    bool hasUnsavedChanges() const { return current != saved && *current != *saved; }
+
+    /// Called after every change, undo, redo and open. The place to send the song to the sound engine.
+    std::function<void()> onChange;
+
+private:
+    struct Entry {
+        std::shared_ptr<const Song> song;
+        HistoryStep step;
+    };
+
+    bool groupChangedSong() const { return groupStart && *groupStart->song != *current; }
+    void addUndoStep(Entry entry);
+    void finishStep();
+    HistoryStep swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to);
+    void replaceSong(std::shared_ptr<const Song> next);
+
+    EditorOptions options;
+    std::shared_ptr<const Song> current;
+    std::shared_ptr<const Song> saved;
+    std::deque<Entry> undoSteps;
+    std::deque<Entry> redoSteps;
+    bool groupOpen = false;
+    std::optional<Entry> groupStart; ///< From before the first change in the group. Not an undo step yet.
+};
+
+} // namespace iconsequence
