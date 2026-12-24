@@ -204,3 +204,51 @@ TEST_CASE("the song plays a block that a right click placed while it plays")
     t.rightClick({2, 6});
     CHECK_FALSE(t.soundsAfter(3 * 5513)); // The copied stop has ended the note.
 }
+
+TEST_CASE("after a right click puts another note under the cursor, the velocity slider follows it")
+{
+    GridWithBlock t{{.track = 2, .step = 2, .tracks = 1, .steps = 2}};
+    const Note soft{.pitch = Pitch{60}, .velocity = Velocity{20}};
+    const Note louder{soft.pitch, soft.instrument, Velocity{90}, soft.glide};
+    t.put({2, 2}, low);
+    t.put({2, 3}, soft);
+    t.context.workspace.select({.track = 2, .step = 2, .tracks = 1, .steps = 2});
+    const auto before = t.pattern();
+    REQUIRE(t.context.workspace.cursor() == SlotPosition{2, 2});
+    REQUIRE(t.context.workspace.velocity() == Velocity{90});
+
+    t.rightClick({2, 1});
+    CHECK(t.pattern().at({2, 1}) == Slot{low});
+    CHECK(t.pattern().at({2, 2}) == Slot{soft});
+    CHECK(t.context.workspace.velocity() == Velocity{20});
+
+    t.context.workspace.setVelocity(Velocity{90});
+    CHECK(t.pattern().at({2, 2}) == Slot{louder});
+    CHECK(t.context.workspace.velocity() == Velocity{90});
+
+    t.context.workspace.undo();
+    CHECK(t.pattern().at({2, 2}) == Slot{soft});
+    CHECK(t.context.workspace.velocity() == Velocity{20});
+    t.context.workspace.undo();
+    CHECK(t.pattern() == before);
+    CHECK(t.context.workspace.velocity() == Velocity{90});
+}
+
+TEST_CASE("a block that puts a stop or an erased gap under the cursor leaves the velocity slider alone")
+{
+    for (const bool putsStop : {true, false}) {
+        CAPTURE(putsStop);
+        GridWithBlock t{{.track = 2, .step = 3, .tracks = 1, .steps = 2}};
+        t.put({2, 3}, low);
+        if (putsStop)
+            t.put({2, 4}, stop);
+        t.context.workspace.select({.track = 2, .step = 3, .tracks = 1, .steps = 2});
+        REQUIRE(t.context.workspace.velocity() == Velocity{90});
+        const Slot ended = putsStop ? Slot{stop} : Slot{empty};
+
+        t.rightClick({2, 2});
+        CHECK(t.pattern().at({2, 2}) == Slot{low});
+        CHECK(t.pattern().at({2, 3}) == ended);
+        CHECK(t.context.workspace.velocity() == Velocity{90});
+    }
+}
