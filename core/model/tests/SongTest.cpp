@@ -74,6 +74,22 @@ TEST_CASE("texts have a longest length, counted in characters")
     CHECK_FALSE(isAllowed([&](Song& song) { song.instruments[0].name = accents(41); }));
 }
 
+TEST_CASE("every new sound has its own identity, which a copy keeps and a comparison ignores")
+{
+    const Instrument one{.name = "Bass"};
+    const Instrument other{.name = "Bass"};
+    CHECK(one.sound != other.sound);
+    CHECK(one == other);
+    CHECK_FALSE(one == Instrument{.name = "Lead"});
+    CHECK_FALSE(one == Instrument{.name = "Bass", .isDrum = true});
+    CHECK_FALSE(one == Instrument{.name = "Bass", .synthVersion = SynthVersion{2}});
+    CHECK_FALSE(one == Instrument{.name = "Bass", .controls = {{"volume", 1.0}}});
+
+    Instrument copy = one;
+    copy.controls["volume"] = 1.0;
+    CHECK(copy.sound == one.sound);
+}
+
 TEST_CASE("every new pattern and place has its own identity, and a copy keeps it")
 {
     const Song song = makeNewSong();
