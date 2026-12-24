@@ -616,7 +616,7 @@ TEST_CASE("play cuts off what still rings from before")
     rig.engine.play({firstPattern, 0, 0});
     CHECK(rig.loudestOf(4800) > 0.01f);
     rig.engine.play({firstPattern, 0, 1});
-    rig.loudestOf(240); // 5 ms.
+    rig.loudestOf(240 + rig.engine.delayFrames()); // 5 ms after the command.
     CHECK(rig.loudestOf(4800) == 0.0f);
 }
 

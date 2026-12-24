@@ -29,7 +29,7 @@ TEST_CASE("a note placed in the grid is heard from its exact sample")
 
         // At 120 beats a minute a step is 5512.5 samples, so step 4 of the grid is due at 16537.5.
         const auto firstSound = std::ranges::find_if(left, [](float sample) { return sample != 0.0f; });
-        CHECK(firstSound - left.begin() == 16538);
+        CHECK(firstSound - left.begin() == 16538 + player.delayFrames());
         CHECK(left == right);
     }
 }
