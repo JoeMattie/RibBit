@@ -6,6 +6,7 @@ set(sources
     LeftCopies.cpp
     NumberedName.cpp
     OwnSounds.cpp
+    Patience.cpp
     RecoveryFolder.cpp
     RunFolder.cpp
     SafeSave.cpp
@@ -23,6 +24,7 @@ set(tests
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
     tests/KilledAtRandomTest.cpp
+    tests/PatienceTest.cpp
     tests/RealFilesTest.cpp
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp

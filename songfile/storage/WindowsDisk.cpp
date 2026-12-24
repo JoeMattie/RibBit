@@ -1,14 +1,13 @@
 #include "songfile/storage/Disk.h"
 #include "songfile/storage/FolderWork.h"
+#include "songfile/storage/Patience.h"
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #include <algorithm>
-#include <chrono>
 #include <optional>
-#include <thread>
 #include <utility>
 
 namespace iconsequence {
@@ -65,19 +64,6 @@ fs::path longPath(const fs::path& path)
     fs::path straight = path;
     const std::wstring name = straight.make_preferred().native();
     return name.starts_with(LR"(\\)") ? fs::path(LR"(\\?\UNC\)" + name.substr(2)) : fs::path(LR"(\\?\)" + name);
-}
-
-/// A virus scanner or OneDrive may hold a new file for a moment. Two seconds are enough for that.
-template <typename Action>
-DiskResult withPatience(Action action)
-{
-    constexpr int mostTries = 40;
-    for (int tries = 1;; ++tries) {
-        const DiskResult result = action();
-        if (tries == mostTries || (result != DiskResult::inUse && result != DiskResult::notAllowed))
-            return result;
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
 }
 
 /// Closes a file when it goes out of scope.
@@ -179,13 +165,6 @@ private:
     OpenFile file;
 };
 
-DiskResult renameWithoutReplacing(const fs::path& from, const fs::path& to)
-{
-    return withPatience([&] {
-        return resultFrom(::MoveFileExW(longPath(from).c_str(), longPath(to).c_str(), MOVEFILE_WRITE_THROUGH));
-    });
-}
-
 class WindowsLock final : public FolderLock {
 public:
     explicit WindowsLock(const fs::path& path) : file(path, GENERIC_READ | GENERIC_WRITE, 0, OPEN_ALWAYS) {}
@@ -282,16 +261,21 @@ public:
         return file ? flushToDisk(file) : lastResult();
     }
 
-    DiskResult rename(const fs::path& from, const fs::path& to) override { return renameWithoutReplacing(from, to); }
+    DiskResult rename(const fs::path& from, const fs::path& to) override
+    {
+        return patience.tryUntilFree(from, [&] {
+            return resultFrom(::MoveFileExW(longPath(from).c_str(), longPath(to).c_str(), MOVEFILE_WRITE_THROUGH));
+        });
+    }
 
     DiskResult remove(const fs::path& path) override
     {
-        return withPatience([&] { return resultFrom(::DeleteFileW(longPath(path).c_str())); });
+        return patience.tryUntilFree(path, [&] { return resultFrom(::DeleteFileW(longPath(path).c_str())); });
     }
 
     DiskResult removeOurs(const fs::path& path, const Checksum& content) override
     {
-        return withPatience([&] {
+        return patience.tryUntilFree(path, [&] {
             // Until this is closed, no other program can write to the file or put another one in its place.
             const OpenFile file(path, GENERIC_READ | DELETE, FILE_SHARE_READ, OPEN_EXISTING);
             if (!file)
@@ -311,7 +295,7 @@ public:
 
     DiskResult removeEmptyFolder(const fs::path& folder) override
     {
-        return withPatience([&] { return resultFrom(::RemoveDirectoryW(longPath(folder).c_str())); });
+        return patience.tryUntilFree(folder, [&] { return resultFrom(::RemoveDirectoryW(longPath(folder).c_str())); });
     }
 
     std::unique_ptr<FolderLock> lock(const fs::path& file) override
@@ -319,6 +303,9 @@ public:
         auto lock = std::make_unique<WindowsLock>(file);
         return lock->isMine() ? std::move(lock) : nullptr;
     }
+
+private:
+    Patience patience;
 };
 
 } // namespace
