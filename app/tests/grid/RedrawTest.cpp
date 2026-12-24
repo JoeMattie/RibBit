@@ -47,13 +47,15 @@ int largestDifference(const juce::Image& a, const juce::Image& b)
     return largest;
 }
 
+const auto playheadColour = juce::Colours::white;
+
 // The smallest rectangle around every pixel in the playhead's own colour.
 juce::Rectangle<int> whereThePlayheadIs(const juce::Image& image)
 {
     juce::Rectangle<int> area;
     for (int y = 0; y < image.getHeight(); ++y)
         for (int x = 0; x < image.getWidth(); ++x)
-            if (image.getPixelAt(x, y) == look::colour::active)
+            if (image.getPixelAt(x, y) == playheadColour)
                 area = area.getUnion({x, y, 1, 1});
     return area;
 }
@@ -80,7 +82,7 @@ TEST_CASE("each playhead style marks the right column in its own way")
         const auto box = whereThePlayheadIs(image);
         CHECK(column.expanded(2).contains(box));
         CHECK(box.contains(column.reduced(2)));
-        CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) != look::colour::active);
+        CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) != playheadColour);
     }
     SUBCASE("line in front of the notes")
     {
@@ -89,15 +91,15 @@ TEST_CASE("each playhead style marks the right column in its own way")
         CHECK(line.getWidth() <= 4);
         CHECK(line.getHeight() >= column.getHeight() - 2);
         CHECK(std::abs(line.getCentreX() - column.getCentreX()) <= 1);
-        CHECK(image.getPixelAt(centreOfNote.x, centreOfNote.y) == look::colour::active);
-        CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) == look::colour::active);
+        CHECK(image.getPixelAt(centreOfNote.x, centreOfNote.y) == playheadColour);
+        CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) == playheadColour);
     }
     SUBCASE("line behind the notes")
     {
         const auto image = draw(PlayheadStyle::lineBehindNotes);
         CHECK(whereThePlayheadIs(image).getWidth() <= 4);
-        CHECK(image.getPixelAt(centreOfNote.x, centreOfNote.y) != look::colour::active);
-        CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) == look::colour::active);
+        CHECK(image.getPixelAt(centreOfNote.x, centreOfNote.y) != playheadColour);
+        CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) == playheadColour);
     }
     SUBCASE("dash")
     {
@@ -105,6 +107,34 @@ TEST_CASE("each playhead style marks the right column in its own way")
         CHECK(header.contains(dash));
         CHECK(dash.getWidth() >= header.getWidth() - 6);
     }
+}
+
+TEST_CASE("a note has the colour that its instrument has everywhere")
+{
+    for (const auto number : {1, 2, 8, 9}) {
+        GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+        picture.pattern.at({3, 10}) = Note{.instrument = InstrumentNumber{number}};
+        const auto besideTheName = places.slot({3, 10}).getRelativePoint(0.5f, 0.1f).toInt();
+        CHECK(test::drawGrid(picture).getPixelAt(besideTheName.x, besideTheName.y) == look::instrumentColour(number));
+    }
+}
+
+TEST_CASE("marks, the cursor and the selection are clearly darker than the white playhead")
+{
+    auto picture =
+        GridPicture{.pattern = {}, .cursor = {2, 3}, .selection = {2, 3, 3, 5}, .playheadStep = std::nullopt};
+    picture.pattern.at({4, 12}) = Stop{};
+    picture.pattern.at({7, 28}) = PatternBreak{};
+    const auto brightest = [](const juce::Image& image) {
+        float most = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                most = std::max(most, image.getPixelAt(x, y).getPerceivedBrightness());
+        return most;
+    };
+    CHECK(brightest(test::drawGrid(picture)) < 0.85f);
+    picture.playheadStep = 16;
+    CHECK(brightest(test::drawGrid(picture)) > 0.99f);
 }
 
 TEST_CASE("a playhead in another pattern is not drawn")
