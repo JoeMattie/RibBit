@@ -43,7 +43,7 @@ void Envelope::beginTick(const PlayedControls& controls, int frames)
 
 float Envelope::next()
 {
-    const bool rising = !released && rise < 1;
+    const bool rising = !released && !cut && rise < 1; // A cut freezes the attack, so the level only falls.
     if (released)
         fade *= fadeFactor;
     else if (rising)
