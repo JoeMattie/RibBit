@@ -20,8 +20,9 @@ test_builds="$HOME/Applications/iConsequence Test Builds"
 checkout=
 unfinished=
 delete_own_folders() {
-    [[ -z $checkout ]] || rm -rf "$checkout"
-    [[ -z $unfinished ]] || rm -rf "$unfinished"
+    # One that cannot be deleted must not keep the other from being deleted.
+    [[ -z $checkout ]] || rm -rf "$checkout" || true
+    [[ -z $unfinished ]] || rm -rf "$unfinished" || true
 }
 trap delete_own_folders EXIT
 
