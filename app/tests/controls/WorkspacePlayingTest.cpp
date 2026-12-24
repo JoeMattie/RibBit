@@ -188,7 +188,26 @@ TEST_CASE("the screen follows a pattern that comes twice in a row, also when it 
     }
 }
 
-TEST_CASE("undoing a change of the order keeps the pattern on screen")
+TEST_CASE("after undoing a change of the order, the pattern that plays is still watched")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    rig.setOrder({second, first});
+    workspace.showPattern(first, 1);
+    workspace.togglePlay();
+    rig.playStepByStep(2);
+    workspace.undo();
+    CHECK(workspace.shownPatternId() == first);
+    CHECK(workspace.shownOrderIndex() == 0);
+    rig.playStepByStep(2);
+    CHECK(workspace.isPlayheadShown());
+    workspace.redo();
+    CHECK(workspace.shownPatternId() == first);
+    CHECK(workspace.shownOrderIndex() == 1);
+}
+
+TEST_CASE("after undoing a change of the order while stopped, the same place is shown")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
@@ -196,11 +215,10 @@ TEST_CASE("undoing a change of the order keeps the pattern on screen")
     rig.setOrder({second, first});
     workspace.showPattern(first, 1);
     workspace.undo();
-    CHECK(workspace.shownPatternId() == first);
-    CHECK(workspace.shownOrderIndex() == 0);
+    CHECK(workspace.shownPatternId() == second);
+    CHECK(workspace.shownOrderIndex() == 1);
     workspace.redo();
     CHECK(workspace.shownPatternId() == first);
-    CHECK(workspace.shownOrderIndex() == 1);
 }
 
 TEST_CASE("anyone can show the person a message")

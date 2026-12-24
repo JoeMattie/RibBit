@@ -482,10 +482,12 @@ void Workspace::showWhatChanged(const std::optional<HistoryStep>& change, const 
 {
     if (!change)
         return;
-    // After a change of the order alone, the pattern stays on screen, wherever it is now.
+    // After a change of the order alone, the same place stays on screen. But someone who watches the pattern
+    // that plays goes on watching it, wherever it is now.
+    const bool watchesPlayback = playing && followed && isSamePlace(*followed, before);
     const PatternId pattern = change->pattern.value_or(before.pattern);
     const auto place = placeOf(editor.song(), pattern, before.orderIndex.value_or(0));
-    if (pattern != shownPatternId() && (change->pattern || place))
+    if (pattern != shownPatternId() && (change->pattern || (watchesPlayback && place)))
         showPattern(pattern, place);
     showVelocityOfNoteAtCursor();
 }
