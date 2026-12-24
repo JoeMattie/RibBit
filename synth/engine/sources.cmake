@@ -6,4 +6,5 @@ set(sources
 set(tests
     tests/CommandOrderTest.cpp
     tests/InboxTest.cpp
-    tests/LiveEngineTest.cpp)
+    tests/LiveEngineTest.cpp
+    tests/NamedCommandsTest.cpp)

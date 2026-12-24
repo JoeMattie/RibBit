@@ -68,7 +68,7 @@ void LiveEngine::process(float* left, float* right, int frameCount) noexcept
         player->add(*command);
     publishLevels(player->render(*song, out));
     publishPlayhead();
-    if (player->takeRefusedJump())
+    if (player->takeRefusal())
         jumpWasRefused.store(true, std::memory_order_release);
     // Last, so that whoever sees the count also sees the playhead that belongs to it.
     commandsCarriedOut.store(inbox.commandsTaken(), std::memory_order_release);
@@ -82,17 +82,26 @@ void LiveEngine::setSong(std::shared_ptr<const Song> song)
 
 bool LiveEngine::play(const PlayPosition& from)
 {
-    return inbox.send(PlayFromStep{from, placeOnScreen(from.orderIndex)});
+    PlayFromStep command{from};
+    if (songOnScreen)
+        command.name = nameStep(*songOnScreen, from);
+    return inbox.send(command);
 }
 
 bool LiveEngine::jumpTo(const PlayPosition& to)
 {
-    return inbox.send(JumpToStep{to, placeOnScreen(to.orderIndex)});
+    JumpToStep command{to};
+    if (songOnScreen)
+        command.name = nameStep(*songOnScreen, to);
+    return inbox.send(command);
 }
 
 bool LiveEngine::jumpToPlace(int orderIndex)
 {
-    return inbox.send(JumpToPlace{orderIndex, placeOnScreen(orderIndex)});
+    JumpToPlace command{orderIndex};
+    if (songOnScreen)
+        command.name = namePlace(*songOnScreen, orderIndex);
+    return inbox.send(command);
 }
 
 bool LiveEngine::takeRefusedJump()
@@ -107,7 +116,10 @@ bool LiveEngine::stop()
 
 bool LiveEngine::setOptions(const PlayOptions& options)
 {
-    return inbox.send(SetPlayOptions{options});
+    SetPlayOptions command{options};
+    if (songOnScreen && options.group)
+        command.group = nameGroup(*songOnScreen, *options.group);
+    return inbox.send(command);
 }
 
 bool LiveEngine::soundSlot(PatternId id, SlotPosition position)
@@ -165,15 +177,6 @@ Levels LiveEngine::takeLevels()
     levels.left = leftLevel.exchange(0, std::memory_order_relaxed);
     levels.right = rightLevel.exchange(0, std::memory_order_relaxed);
     return levels;
-}
-
-/// Empty for a place that is not in the song.
-std::optional<Identity> LiveEngine::placeOnScreen(std::optional<int> orderIndex) const
-{
-    if (!songOnScreen || !orderIndex || *orderIndex < 0
-        || *orderIndex >= static_cast<int>(songOnScreen->order.size()))
-        return std::nullopt;
-    return songOnScreen->order[*orderIndex].identity;
 }
 
 void LiveEngine::publishPlayhead() noexcept
