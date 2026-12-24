@@ -1,6 +1,12 @@
 #include "HeldNotes.h"
 
+#include <algorithm>
+
 namespace iconsequence {
+
+namespace {
+constexpr int millisecondsBetweenChecks = 10;
+}
 
 HeldNotes::HeldNotes(LiveEngine& engineToUse) : engine(engineToUse) {}
 
@@ -9,16 +15,17 @@ Press HeldNotes::newPress()
     return Press{++pressCount};
 }
 
-void HeldNotes::sound(Press press, int track, const Note& note)
+void HeldNotes::sound(Press press, int track, const Note& note, std::optional<std::chrono::milliseconds> atMost)
 {
-    if (engine.keyDown(track, note))
-        at(track) = {.owner = press};
-}
-
-void HeldNotes::soundForABeat(Press press, PatternId pattern, SlotPosition position)
-{
-    if (engine.soundSlot(pattern, position))
-        at(position.track) = {.owner = press};
+    Note alone = note;
+    alone.glide = false; // Only the song glides. A note that is tried out starts at its own pitch.
+    if (!engine.keyDown(track, alone))
+        return;
+    at(track) = {.owner = press};
+    if (atMost) {
+        at(track).endsAt = LiveEngine::Clock::now() + *atMost;
+        startTimer(millisecondsBetweenChecks);
+    }
 }
 
 void HeldNotes::letGo(Press press)
@@ -30,20 +37,32 @@ void HeldNotes::letGo(Press press)
             sendKeyUp(track);
 }
 
+int HeldNotes::commandsToLetGo(Press press) const
+{
+    if (press == Press::none)
+        return 0;
+    return static_cast<int>(std::ranges::count(tracks, press, &Track::owner));
+}
+
 void HeldNotes::sendKeyUp(int track)
 {
-    constexpr int millisecondsUntilNextTry = 20;
     at(track) = {.owesKeyUp = !engine.keyUp(track)};
     if (at(track).owesKeyUp)
-        startTimer(millisecondsUntilNextTry);
+        startTimer(millisecondsBetweenChecks);
 }
 
 void HeldNotes::timerCallback()
 {
-    stopTimer(); // Until sendKeyUp() is refused again.
-    for (int track = 0; track < trackCount; ++track)
-        if (at(track).owesKeyUp)
+    const auto now = LiveEngine::Clock::now();
+    bool mustCheckAgain = false;
+    for (int track = 0; track < trackCount; ++track) {
+        const Track& waiting = at(track);
+        if (waiting.owesKeyUp || (waiting.endsAt && *waiting.endsAt <= now))
             sendKeyUp(track);
+        mustCheckAgain = mustCheckAgain || waiting.owesKeyUp || waiting.endsAt;
+    }
+    if (!mustCheckAgain)
+        stopTimer();
 }
 
 } // namespace iconsequence
