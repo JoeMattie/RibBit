@@ -17,10 +17,10 @@ public:
     MacDropouts() = default;
     ~MacDropouts();
 
-    // Starts again from 0 on the output that JUCE has open now. Call it after every change of output.
+    // Starts again from 0 on the output that JUCE uses now. Call it after every change of output.
     void follow();
 
-    // -1 when macOS cannot tell, because JUCE had no output open.
+    // -1 while that output is not playing, because macOS then has nothing to count.
     int count() const;
 
 private:

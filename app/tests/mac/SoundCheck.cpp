@@ -1,14 +1,18 @@
 // Plays a full song through this Mac's sound device, in silence, and reports what the device was given.
 //
-//   mac_sound_check [--device=<name>] [--buffer=<frames>] [--seconds=<number>] [--unplug] [--overload]
+//   mac_sound_check [--seconds=<number>] [--buffer=<frames>] [--device=<name> | --unplug]
+//                   [--overload=<seconds>,<seconds>...]
 //
 // It uses the app's own engine and SoundOutput. What the engine makes is measured and then replaced by
 // silence, so nothing is heard. It ends with 1 when a sound was late, missing or in the wrong place.
 //
-//   --unplug   Halfway, takes away the device it plays on, as when headphones are pulled out, and gives
-//              it back later. The device is a pretend one that only this program can see.
-//   --overload Makes one block in a hundred take twice the time it lasts, to see which count notices.
+//   --unplug   After a third of the time, takes away the device it plays on, as when headphones are
+//              pulled out. Gives it back after another third. The device is a pretend one that only this
+//              program can see.
+//   --overload Makes one block take twice the time it lasts, at each of these times from the start. The
+//              check then ends with 0 only when every count shows exactly these dropouts.
 
+#include "NoteTiming.h"
 #include "app.h"
 #include "core/playback/Timing.h"
 #include "mac/MacDropouts.h"
@@ -17,12 +21,14 @@
 #include <mach/mach_time.h>
 #include <sys/resource.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
-#include <functional>
 #include <iostream>
-#include <span>
+#include <limits>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace iconsequence {
@@ -38,7 +44,7 @@ struct Options {
     int bufferFrames = 0;
     double seconds = 60;
     bool unplug = false;
-    bool overload = false;
+    std::vector<double> overloads; // Seconds from the start, in order.
 };
 
 // Track 1 plays short notes with silence between them, which are easy to find in the output. The other
@@ -80,6 +86,12 @@ double processorSeconds()
     return seconds(used.ru_utime) + seconds(used.ru_stime);
 }
 
+// What the engine played since it last started afresh.
+struct Recording {
+    std::vector<std::int64_t> noteStarts;
+    std::int64_t frameCount = 0;
+};
+
 // Sits between the engine and the device. The sound thread writes its notes, and the main thread may read
 // them at any time. All memory is ready beforehand.
 class Listener final : public SoundSource {
@@ -88,12 +100,11 @@ public:
 
     void prepare(double newRate, int mostFrames) override
     {
-        rate = newRate;
         source.prepare(newRate, mostFrames);
         blockBegan = 0; // The pause while the device changes is not a late block.
-        startCount = 0;
-        framesHeard = 0;
-        quietFrames = 0;
+        if (!juce::exactlyEqual(rate.load(), newRate))
+            startAfresh();
+        rate = newRate;
     }
 
     void process(float* left, float* right, int frameCount) noexcept override
@@ -108,9 +119,7 @@ public:
         findStarts(left, frameCount);
         juce::FloatVectorOperations::clear(left, frameCount);
         juce::FloatVectorOperations::clear(right, frameCount);
-        if (makeOverloads && blocks % 100 == 99)
-            while (secondsNow() - began < 2 * blockSeconds) {
-            }
+        overloadWhenAsked(began, blockSeconds);
 
         const auto load = (secondsNow() - began) / blockSeconds;
         busiest = std::max(busiest.load(), load);
@@ -119,18 +128,34 @@ public:
         lateBlocks += load > 1 ? 1 : 0;
     }
 
-    /// Where notes began, in frames, since the device last started.
-    std::span<const std::int64_t> noteStarts() const { return std::span(starts).first(startCount); }
+    Recording recording() const
+    {
+        // Read before the notes, so that none of them is missing. Later ones do not count.
+        Recording copy{.frameCount = framesHeard};
+        for (std::size_t note = 0; note < startCount && starts[note] < copy.frameCount; ++note)
+            copy.noteStarts.push_back(starts[note]);
+        return copy;
+    }
 
-    bool makeOverloads = false; // Set it before sound starts.
+    std::vector<double> overloads; // Seconds from the first block. Set it before sound starts.
     std::atomic<double> rate{0};
     std::atomic<double> busiest{0};
     std::atomic<double> totalLoad{0};
     std::atomic<double> longestWait{0};
-    std::atomic<std::int64_t> blocks{0};
-    std::atomic<std::int64_t> lateBlocks{0};
+    std::atomic<int> blocks{0};
+    std::atomic<int> lateBlocks{0};
+    std::atomic<int> overloadsMade{0};
 
 private:
+    // At a new rate the engine plays its step again from the beginning, out of silence. At the same rate
+    // it goes on in the middle of a note, and the beat must not show that the device changed.
+    void startAfresh()
+    {
+        startCount = 0;
+        framesHeard = 0;
+        quietFrames = std::numeric_limits<std::int32_t>::max();
+    }
+
     void findStarts(const float* samples, int frameCount) noexcept
     {
         const auto quietFramesBefore = static_cast<std::int64_t>(quietBefore * rate);
@@ -145,28 +170,28 @@ private:
         framesHeard += frameCount;
     }
 
+    void overloadWhenAsked(double blockStart, double blockSeconds) noexcept
+    {
+        if (firstBlock == 0)
+            firstBlock = blockStart;
+        const auto next = static_cast<std::size_t>(overloadsMade.load());
+        if (next >= overloads.size() || blockStart - firstBlock < overloads[next])
+            return;
+        while (secondsNow() - blockStart < 2 * blockSeconds) {
+        }
+        ++overloadsMade;
+    }
+
     static constexpr std::size_t mostStarts = 100000;
 
     SoundSource& source;
     std::vector<std::int64_t> starts;
     std::atomic<std::size_t> startCount{0};
-    std::int64_t framesHeard = 0;
+    std::atomic<std::int64_t> framesHeard{0};
     std::int64_t quietFrames = 0;
     double blockBegan = 0;
+    double firstBlock = 0;
 };
-
-// How far, in frames, the worst note start is from where the tempo puts it.
-double worstTimingError(const Listener& listener)
-{
-    double worst = 0;
-    const auto starts = listener.noteStarts();
-    const auto apart = framesPerStep(Tempo{tempo}, listener.rate) * stepsBetweenClicks;
-    for (std::size_t note = 1; note < starts.size(); ++note) {
-        const auto expected = static_cast<double>(starts.front()) + apart * static_cast<double>(note);
-        worst = std::max(worst, std::abs(static_cast<double>(starts[note]) - expected));
-    }
-    return worst;
-}
 
 // Headphones that come and go: a copy of a real device that no other program can see.
 class PretendHeadphones {
@@ -285,12 +310,22 @@ class Devices final : public juce::AudioDeviceManager {
     }
 };
 
+// Dropouts, as each of those who can tell counts them.
+struct Dropouts {
+    int made = 0; // On purpose.
+    int late = 0; // Blocks that took longer than they last.
+    int macOS = 0;
+    int app = 0;
+
+    bool areOnlyThoseMade() const { return late == made && macOS == made && app == made; }
+};
+
 // The app's sound without its screens: a song, the engine and the device.
 class Check {
 public:
     explicit Check(const Options& chosen) : options(chosen)
     {
-        listener.makeOverloads = chosen.overload;
+        listener.overloads = chosen.overloads;
         const Song song = busySong();
         engine.setSong(std::make_shared<const Song>(song));
         engine.play(startOfSong(song));
@@ -303,6 +338,9 @@ public:
         output.open({.device = options.device, .bufferFrames = options.bufferFrames});
         if (!output.status().isRunning())
             return complain("no sound: " + output.status().problem);
+        const auto wanted = options.unplug ? juce::String(PretendHeadphones::name) : options.device;
+        if (wanted.isNotEmpty() && output.status().device != wanted)
+            return complain("the sound is on " + output.status().device + " and not on " + wanted);
 
         const auto processorBefore = processorSeconds();
         const auto began = secondsNow();
@@ -310,7 +348,8 @@ public:
         const auto share = 100 * (processorSeconds() - processorBefore) / (secondsNow() - began);
         std::cout << "Processor: " << juce::String(share, 2) << "% of one core, busiest block "
                   << juce::String(100 * listener.busiest, 1) << "% of its time, average "
-                  << juce::String(100 * listener.totalLoad / static_cast<double>(listener.blocks.load()), 1) << "%\n";
+                  << juce::String(100 * listener.totalLoad / listener.blocks, 1) << "%, longest wait "
+                  << juce::String(listener.longestWait, 2) << " blocks\n";
         return isGood;
     }
 
@@ -321,24 +360,23 @@ private:
         bool isGood = runFor(part);
 
         std::cout << "-- pulling the headphones out\n";
-        const auto headphonesName = output.status().device;
         headphones.pullOut();
-        isGood = waitForSoundOn([&](const auto& device) { return device != headphonesName; }) && runFor(part) && isGood;
+        isGood = waitForSound(false) && runFor(part) && isGood;
 
         std::cout << "-- plugging them back in\n";
         isGood = headphones.plugIn() && isGood;
-        return waitForSoundOn([&](const auto& device) { return device == headphonesName; }) && runFor(part) && isGood;
+        return waitForSound(true) && runFor(part) && isGood;
     }
 
     // Gives the app time to notice a change of device, as it would while a person listens.
-    bool waitForSoundOn(const std::function<bool(const juce::String&)>& isWanted)
+    bool waitForSound(bool onHeadphones)
     {
         constexpr double longestGap = 3;
         const auto began = secondsNow();
         while (secondsNow() - began < longestGap) {
-            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
+            wait(0.01);
             const auto status = output.status();
-            if (status.isRunning() && isWanted(status.device)) {
+            if (status.isRunning() && (status.device == PretendHeadphones::name) == onHeadphones) {
                 std::cout << "Sound went on after " << juce::String(secondsNow() - began, 2) << " s\n";
                 return true;
             }
@@ -349,32 +387,51 @@ private:
     bool runFor(double seconds)
     {
         macDropouts.follow();
-        if (macDropouts.count() < 0)
-            return complain("cannot ask macOS about dropouts on this device");
-        const auto dropoutsBefore = output.status().dropouts;
-        const auto until = secondsNow() + seconds;
-        while (secondsNow() < until)
-            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, false);
-
-        const auto status = output.status();
-        return report(status, status.dropouts - dropoutsBefore, macDropouts.count(), seconds);
+        const auto before = countDropouts();
+        wait(seconds);
+        constexpr double untilAllHaveCounted = 0.1; // A block that is late at the very end is reported after it.
+        wait(untilAllHaveCounted);
+        return report(before, countDropouts());
     }
 
-    bool report(const SoundStatus& status, int dropouts, int systemDropouts, double seconds)
+    // All of them at this moment. The app itself looks only twice a second.
+    Dropouts countDropouts()
     {
-        const auto error = worstTimingError(listener);
-        const auto notes = static_cast<int>(listener.noteStarts().size());
-        const auto expected = juce::roundToInt(seconds * tempo * stepsPerBeat / (60.0 * stepsBetweenClicks));
+        output.checkDevices();
+        return {.made = listener.overloadsMade,
+                .late = listener.lateBlocks,
+                .macOS = macDropouts.count(),
+                .app = output.status().dropouts};
+    }
+
+    bool report(const Dropouts& before, const Dropouts& after)
+    {
+        const auto status = output.status();
+        const Dropouts dropouts{.made = after.made - before.made,
+                                .late = after.late - before.late,
+                                .macOS = after.macOS - before.macOS,
+                                .app = after.app - before.app};
+        const auto recording = listener.recording();
+        const auto notes = timeNotes(recording.noteStarts, recording.frameCount,
+                                     framesPerStep(Tempo{tempo}, listener.rate) * stepsBetweenClicks);
         std::cout << status.device << ": buffer " << status.bufferFrames << " ("
                   << juce::String(status.bufferMilliseconds, 1) << " ms), delay "
                   << juce::String(status.delayMilliseconds, 1) << " ms, " << status.sampleRate << " Hz\n"
-                  << "Notes: " << notes << " of about " << expected << ", worst start " << error
+                  << "Notes so far: " << notes.found << " of " << notes.expected << ", worst start " << notes.worstError
                   << " frames from its place\n"
-                  << "Dropouts: " << systemDropouts << " counted by macOS, " << dropouts << " shown in the app, "
-                  << listener.lateBlocks << " of " << listener.blocks << " blocks took too long, longest wait "
-                  << juce::String(listener.longestWait, 2) << " blocks\n";
-        return status.isRunning() && systemDropouts == 0 && dropouts == 0 && listener.lateBlocks == 0 && error <= 1 &&
-               std::abs(notes - expected) <= 8;
+                  << "Dropouts: " << dropouts.macOS << " counted by macOS, " << dropouts.app
+                  << " by the app's estimate, " << dropouts.late << " blocks took too long, " << dropouts.made
+                  << " of them on purpose\n";
+        if (before.macOS < 0 || after.macOS < 0)
+            return complain("macOS could not count the dropouts");
+        return status.isRunning() && notes.isGood() && dropouts.areOnlyThoseMade();
+    }
+
+    static void wait(double seconds)
+    {
+        const auto until = secondsNow() + seconds;
+        while (secondsNow() < until)
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, std::min(0.1, until - secondsNow()), false);
     }
 
     static bool complain(const juce::String& problem)
@@ -392,7 +449,16 @@ private:
     SoundOutput output{listener, std::make_unique<Devices>()};
 };
 
-Options readOptions(const juce::StringArray& arguments)
+std::vector<double> readTimes(const juce::String& list)
+{
+    std::vector<double> times;
+    for (const auto& time : juce::StringArray::fromTokens(list, ",", ""))
+        times.push_back(time.getDoubleValue());
+    return times;
+}
+
+// Nothing when they make no sense.
+std::optional<Options> readOptions(const juce::StringArray& arguments)
 {
     Options options;
     for (const auto& argument : arguments) {
@@ -403,13 +469,15 @@ Options readOptions(const juce::StringArray& arguments)
             options.bufferFrames = value.getIntValue();
         else if (argument.startsWith("--seconds="))
             options.seconds = value.getDoubleValue();
+        else if (argument.startsWith("--overload="))
+            options.overloads = readTimes(value);
         else if (argument == "--unplug")
             options.unplug = true;
-        else if (argument == "--overload")
-            options.overload = true;
         else
-            std::cerr << "Unknown option " << argument << "\n";
+            return std::nullopt;
     }
+    if (options.unplug && options.device.isNotEmpty()) // It would play on past the pretend headphones.
+        return std::nullopt;
     return options;
 }
 
@@ -422,7 +490,12 @@ int main(int argumentCount, char** arguments)
     juce::StringArray list;
     for (int index = 1; index < argumentCount; ++index)
         list.add(juce::CharPointer_UTF8(arguments[index]));
-    const bool isGood = iconsequence::Check(iconsequence::readOptions(list)).run();
+    const auto options = iconsequence::readOptions(list);
+    if (!options) {
+        std::cerr << "Cannot use these options. The top of SoundCheck.cpp explains them." << std::endl;
+        return 2;
+    }
+    const bool isGood = iconsequence::Check(*options).run();
     std::cout << (isGood ? "Good" : "NOT GOOD") << std::endl;
     return isGood ? 0 : 1;
 }
