@@ -213,6 +213,21 @@ TEST_CASE("a step sounds for a beat, and an older key does not cut it short")
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
+TEST_CASE("a slot without a note, sounded for a beat, does not take its track from a key that is held")
+{
+    HeldRig rig;
+    rig.put(0, 2, Stop{});
+    rig.workspace.setWriting(false);
+    for (const int step : {1, 2}) {
+        CAPTURE(step);
+        const Press key = rig.workspace.pressKey(Pitch(60));
+        rig.workspace.soundSlotForABeat({0, step});
+        CHECK(rig.soundsAfter(1));
+        rig.workspace.letGo(key);
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
+}
+
 TEST_CASE("the end of a step's beat does not end a key held since on its track")
 {
     HeldRig rig;
