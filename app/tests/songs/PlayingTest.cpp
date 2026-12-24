@@ -284,3 +284,131 @@ TEST_CASE("the strip keeps the playing position in view until the person scrolls
     playUntil(25);
     CHECK(rig.strip.isInView(25));
 }
+
+namespace {
+// What the app says to the person.
+struct Messages final : Workspace::Listener {
+    explicit Messages(Workspace& workspaceToHear) : workspace(workspaceToHear) { workspace.addListener(this); }
+    ~Messages() override { workspace.removeListener(this); }
+    void messageToShow(const juce::String& text) override { all.add(text); }
+
+    Workspace& workspace;
+    juce::StringArray all;
+};
+
+// The places that are heard one after another, from now on.
+std::vector<int> placesHeard(PlayingRig& rig, int patterns)
+{
+    std::vector<int> places;
+    for (int pattern = 0; pattern < patterns; ++pattern) {
+        places.push_back(rig.heard().orderIndex.value_or(-1));
+        rig.runSteps(patternSteps);
+    }
+    return places;
+}
+} // namespace
+
+TEST_CASE("Loop repeats the selected group, and the strip marks all of it")
+{
+    PlayingRig rig({0, 1, 2, 3});
+    rig.tap(1);
+    rig.runSteps(1);
+    rig.selectGroup(1, 2);
+    rig.app.workspace.setLooping(true);
+    rig.deliverChanges();
+    for (int place = 0; place < 4; ++place) {
+        CAPTURE(place);
+        const bool isLooped = rig.boxInView(place)->face().span == songs::BoxFace::Span::loop;
+        CHECK(isLooped == (place == 1 || place == 2));
+    }
+    CHECK(placesHeard(rig, 5) == std::vector{1, 2, 1, 2, 1});
+}
+
+TEST_CASE("Loop repeats the position on screen when no group is selected")
+{
+    PlayingRig rig({0, 1, 2});
+    rig.app.workspace.setLooping(true);
+    CHECK(placesHeard(rig, 3) == std::vector{0, 0, 0});
+    rig.tap(2);
+    rig.runSteps(1);
+    CHECK(placesHeard(rig, 3) == std::vector{2, 2, 2});
+}
+
+TEST_CASE("Loop goes on with a pattern that was added while another one looped")
+{
+    PlayingRig rig({0, 1});
+    rig.app.workspace.setLooping(true);
+    rig.press("New pattern");
+    REQUIRE(rig.order() == "00 02 01");
+    CHECK(placesHeard(rig, 3) == std::vector{0, 1, 1});
+}
+
+TEST_CASE("Loop skips a pattern in the group that has a break on step 1")
+{
+    PlayingRig rig({9});
+    rig.app.workspace.togglePlay();
+    rig.open(withBreak(songPlaying({0, 1, 2, 3}), 2, 0));
+    rig.selectGroup(1, 3);
+    rig.tap(1);
+    rig.app.workspace.setLooping(true);
+    rig.start();
+    CHECK(placesHeard(rig, 4) == std::vector{1, 3, 1, 3});
+}
+
+TEST_CASE("Loop goes on with what is left of a group")
+{
+    PlayingRig rig({0, 1, 2, 3});
+    rig.selectGroup(0, 2);
+    rig.app.workspace.setLooping(true);
+    REQUIRE(rig.app.workspace.change(removeFromOrder(0)));
+    rig.deliverChanges();
+    rig.runSteps(patternSteps);
+    CHECK(placesHeard(rig, 3) == std::vector{0, 1, 0}); // Patterns 01 and 02, which moved up.
+}
+
+TEST_CASE("Loop stops and says why when nothing in it can play")
+{
+    PlayingRig rig({9});
+    rig.app.workspace.togglePlay();
+    Messages said(rig.app.workspace);
+
+    SUBCASE("a tapped pattern that begins with a break, while another one loops")
+    {
+        rig.open(withBreak(songPlaying({0, 1, 2}), 1, 0));
+        rig.app.workspace.setLooping(true);
+        rig.start();
+        rig.tap(1);
+    }
+    SUBCASE("a group of such patterns")
+    {
+        rig.open(withBreak(withBreak(songPlaying({0, 1, 2}), 1, 0), 2, 0));
+        rig.start();
+        rig.selectGroup(1, 2);
+        rig.app.workspace.setLooping(true);
+    }
+    rig.runSteps(patternSteps);
+    CHECK_FALSE(rig.app.workspace.isPlaying());
+    CHECK(said.all.joinIntoString(" ").contains("pattern break"));
+}
+
+TEST_CASE("a tap on a position that is deleted before the step ends says that playback went on")
+{
+    PlayingRig rig({0, 1, 2});
+    Messages said(rig.app.workspace);
+    rig.tap(2);
+    rig.press("Delete");
+    REQUIRE(rig.order() == "00 01");
+    rig.runSteps(1);
+    CHECK(rig.heard() == PlayPosition{numbered(0), 0, 1});
+    CHECK(said.all.size() == 1);
+}
+
+TEST_CASE("a tapped position is followed when an edit moves it before the step ends")
+{
+    PlayingRig rig({0, 0, 0, 1, 2});
+    rig.tap(3);
+    REQUIRE(rig.app.workspace.change(removeFromOrder(1)));
+    rig.deliverChanges();
+    rig.runSteps(1);
+    CHECK(rig.heard() == PlayPosition{numbered(1), 2, 1});
+}
