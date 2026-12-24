@@ -135,6 +135,24 @@ TEST_CASE("pictures of a selection box: just before letting go, and after")
     keepBox(at({1, 9}, 0.2f, 0.3f), at({6, 9}, 0.35f, 0.7f), "box-flat-down");
 }
 
+TEST_CASE("pictures of the first look of the app, in the usual and in the smallest window")
+{
+    look::AppLookAndFeel appLook;
+    juce::LookAndFeel::setDefaultLookAndFeel(&appLook);
+    {
+        AppModel model{std::make_unique<juce::PropertySet>()};
+        PageView page{model};
+        for (const auto& [size, name] :
+             {std::pair{juce::Point{1280, 800}, "first-look-usual"}, {juce::Point{768, 480}, "first-look-smallest"}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()), name);
+            keepToLookAt(page.createComponentSnapshot(page.getLocalBounds(), true, 2.0f),
+                         name + juce::String{"-sharp"});
+        }
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
 TEST_CASE("a picture of the whole page with notes")
 {
     test::TestGrid t;

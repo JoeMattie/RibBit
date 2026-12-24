@@ -78,6 +78,11 @@ void GridArea::paint(juce::Graphics& g)
     grid::paintGrid(g, places, shown);
 }
 
+void GridArea::paintOverChildren(juce::Graphics& g)
+{
+    grid::paintFramesOverLine(g, places, shown, line.coveredArea());
+}
+
 void GridArea::resized()
 {
     places = grid::GridLayout{getLocalBounds()};
