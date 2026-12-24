@@ -39,10 +39,8 @@ Editor playing(const std::vector<int>& numbers)
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
-    for (int number = 0; number <= std::ranges::max(numbers); ++number) {
+    for (int number = 0; number <= std::ranges::max(numbers); ++number)
         song.patterns.push_back(drawn(numbered(number), {std::string(1, static_cast<char>('a' + number % 26))}));
-        song.nextPatternId = numbered(number + 1);
-    }
     for (const int number : numbers)
         song.order.push_back(numbered(number));
     return Editor{song};
@@ -228,17 +226,12 @@ TEST_CASE("choosing a number that is not used yet gives an empty pattern")
     CHECK(strip(editor) == "00 01");
 }
 
-TEST_CASE("numbers above 99 cannot be chosen, unless the song already has them")
+TEST_CASE("only the numbers from 00 to 99 can be chosen")
 {
     Editor editor = playing({0});
     checkRefused(editor, setInOrder(0, numbered(100)));
     checkRefused(editor, setInOrder(0, PatternId{0}));
-
-    Song song = makeNewSong();
-    song.patterns.push_back(drawn(numbered(500), {"a"}));
-    song.nextPatternId = numbered(501);
-    Editor opened{song};
-    CHECK(opened.apply(setInOrder(0, numbered(500))).ok());
+    CHECK(editor.apply(setInOrder(0, numbered(99))).ok());
 }
 
 TEST_CASE("a group can be pasted as the same patterns")
@@ -336,11 +329,11 @@ TEST_CASE("an empty group cannot be pasted")
 
 TEST_CASE("the song stops growing at 500 positions, and a group fits completely or not at all")
 {
-    Editor editor = playing(std::vector<int>(mostPositions - 1, 0));
+    Editor editor = playing(std::vector<int>(mostOrderEntries - 1, 0));
     checkRefused(editor, insertGroupInOrder(0, {numbered(0), numbered(0)}));
     checkRefused(editor, pasteAsCopies(copyPositions(editor.song(), 0, 2), 0));
     REQUIRE(editor.apply(insertInOrder(0, numbered(0))).ok());
-    editor = playing(std::vector<int>(mostPositions, 0));
+    editor = playing(std::vector<int>(mostOrderEntries, 0));
     checkRefused(editor, insertInOrder(0, numbered(0)));
     checkRefused(editor, addPattern(0));
     checkRefused(editor, copyPattern(numbered(0), 0));
@@ -361,32 +354,18 @@ TEST_CASE("when all 100 numbers are in use, only repeating still works")
     CHECK(editor.apply(insertInOrder(0, numbered(99))).ok());
 }
 
-TEST_CASE("an opened song with 100 patterns gets no more, whatever their numbers")
+TEST_CASE("in a full song, an empty pattern that does not play makes room")
 {
-    std::vector<int> numbers(99);
+    std::vector<int> numbers(100);
     std::iota(numbers.begin(), numbers.end(), 0);
-    Song song = playing(numbers).song();
-    song.patterns.push_back(drawn(numbered(500), {"a"}));
-    song.nextPatternId = numbered(501);
-    Editor editor{song};
-    checkRefused(editor, addPattern(0));
-    checkRefused(editor, copyPattern(numbered(0), 0));
-    checkRefused(editor, pasteAsCopies(copyPositions(editor.song(), 0, 1), 0));
-    checkRefused(editor, setInOrder(0, numbered(99)));
-
-    // All that it has can still be played.
-    CHECK(editor.apply(setInOrder(0, numbered(500))).ok());
-    CHECK(editor.apply(insertInOrder(0, numbered(98))).ok());
-    CHECK(editor.apply(insertGroupInOrder(0, {numbered(500), numbered(0)})).ok());
-
-    // An empty pattern that does not play makes room, although a lower number was never used.
-    std::erase_if(song.patterns, [](const Pattern& other) { return other.id == numbered(50); });
-    std::erase(song.order, numbered(50));
-    song.patterns.push_back(drawn(numbered(99), {}));
-    editor = Editor{song};
-    REQUIRE(editor.apply(addPattern(0)).ok());
-    CHECK(editor.song().order.at(0) == numbered(99));
+    Editor editor = playing(numbers);
+    REQUIRE(editor.apply(clearSlots(numbered(50), SlotRect::wholePattern())).ok());
+    REQUIRE(editor.apply(removeFromOrder(50)).ok());
+    REQUIRE(editor.apply(copyPattern(numbered(7), 0)).ok());
+    CHECK(editor.song().order.at(0) == numbered(50));
+    CHECK(isCopy(editor, 50, 7));
     CHECK(editor.song().patterns.size() == 100);
+    CHECK_FALSE(editor.check(addPattern(0)).ok());
 }
 
 TEST_CASE("the patterns of an opened song can be in any order")
@@ -394,7 +373,6 @@ TEST_CASE("the patterns of an opened song can be in any order")
     Song song = makeNewSong();
     song.patterns = {drawn(PatternId{3}, {"c"}), drawn(PatternId{1}, {"a"})};
     song.order = {PatternId{3}, PatternId{1}};
-    song.nextPatternId = PatternId{4};
     Editor editor{song};
     REQUIRE(editor.apply(addPattern(2)).ok());
     REQUIRE(editor.apply(copyPattern(PatternId{3}, 3)).ok());

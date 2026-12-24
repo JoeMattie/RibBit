@@ -46,7 +46,7 @@ bool arePositions(const Song& song, int orderIndex, int count)
     return isPosition(song, orderIndex) && count >= 1 && count <= positionCount(song) - orderIndex;
 }
 
-bool isNewId(PatternId id)
+bool isAllowed(PatternId id)
 {
     return id >= lowestPatternId && id <= highestPatternId;
 }
@@ -56,22 +56,12 @@ PatternId after(PatternId id)
     return PatternId{static_cast<std::uint32_t>(id) + 1};
 }
 
-bool hasRoomForPattern(const Song& song)
-{
-    return song.patterns.size() < patternLimit;
-}
-
-Error noRoomForPattern()
-{
-    return refused("A song can have " + std::to_string(patternLimit) + " patterns at most.");
-}
-
-/// Nothing would be lost by using this id for a new pattern, and the song would not grow too large.
+/// Nothing would be lost by using this id for a new pattern.
 bool isFree(const Song& song, PatternId id)
 {
     const Pattern* pattern = song.findPattern(id);
     if (!pattern)
-        return hasRoomForPattern(song);
+        return true;
     Pattern blank;
     blank.id = id;
     return *pattern == blank && std::ranges::find(song.order, id, &SongPlace::pattern) == song.order.end();
@@ -79,7 +69,7 @@ bool isFree(const Song& song, PatternId id)
 
 std::optional<PatternId> lowestFreeId(const Song& song)
 {
-    for (PatternId id = lowestPatternId; isNewId(id); id = after(id))
+    for (PatternId id = lowestPatternId; isAllowed(id); id = after(id))
         if (isFree(song, id))
             return id;
     return std::nullopt;
@@ -89,7 +79,6 @@ std::optional<PatternId> lowestFreeId(const Song& song)
 /// but those of an opened song can be in any order.
 void store(Song& song, Pattern pattern)
 {
-    song.nextPatternId = std::max(song.nextPatternId, after(pattern.id));
     if (Pattern* existing = song.findPattern(pattern.id)) {
         *existing = std::move(pattern);
         return;
@@ -103,8 +92,6 @@ Status insertPosition(Song& song, int orderIndex, PatternId id)
 {
     if (orderIndex < 0 || orderIndex > positionCount(song))
         return noSuchPosition();
-    if (positionCount(song) >= mostPositions)
-        return refused("A song can have " + std::to_string(mostPositions) + " positions at most.");
     song.order.insert(song.order.begin() + orderIndex, id);
     return Done{};
 }
@@ -114,7 +101,7 @@ Status addAndPlay(Song& song, int orderIndex, Pattern pattern)
 {
     const auto id = lowestFreeId(song);
     if (!id)
-        return noRoomForPattern();
+        return refused("A song can have " + std::to_string(mostPatterns) + " patterns at most.");
     pattern.id = *id;
     pattern.identity = Identity();
     store(song, std::move(pattern));
@@ -251,10 +238,8 @@ Command setInOrder(int orderIndex, PatternId pattern)
                 if (!isPosition(song, orderIndex))
                     return noSuchPosition();
                 if (!song.findPattern(pattern)) {
-                    if (!isNewId(pattern))
+                    if (!isAllowed(pattern))
                         return refused("Pattern numbers go from 00 to 99.");
-                    if (!hasRoomForPattern(song))
-                        return noRoomForPattern();
                     Pattern blank;
                     blank.id = pattern;
                     store(song, std::move(blank));
