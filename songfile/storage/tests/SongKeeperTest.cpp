@@ -657,6 +657,40 @@ TEST_CASE("a save stopped between its renames with a refused lock is told, and t
     CHECK(songIn(rig.disk, song) == "A");
 }
 
+TEST_CASE("the last list fails after the first one worked: the person is told, everything is still there, and the next start offers the song")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    const auto onDisk = rig.copies();
+    REQUIRE(onDisk.size() == 1);
+    const fs::path copy = onDisk[0];
+    const fs::path runFolder = copy.parent_path();
+    fs::path facts = copy;
+    facts.replace_extension(".json");
+    rig.killAndStart();
+    int lists = 0;
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& folder) {
+        if (kind != "list" || folder != runFolder)
+            return;
+        rig.disk.repair();
+        if (++lists == 5)
+            rig.disk.failEvery("list", textOf(folder.filename()), DiskResult::notAllowed);
+    };
+    const auto copies = rig.app->leftCopies();
+    rig.disk.beforeCall = {};
+    rig.disk.repair();
+    CHECK(copies.empty());
+    CHECK(rig.toldNotReadable() == std::vector{runFolder});
+    CHECK(rig.disk.has(copy));
+    CHECK(rig.disk.has(facts));
+    rig.killAndStart();
+    const auto next = rig.app->leftCopies();
+    REQUIRE(next.size() == 1);
+    CHECK(next[0].title == "B");
+    CHECK(next[0].original == song);
+}
+
 TEST_CASE("a save is given up before anybody knows how it ended: no song counts as saved")
 {
     SavedRig rig;
