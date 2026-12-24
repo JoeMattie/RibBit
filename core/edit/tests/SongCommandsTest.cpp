@@ -424,18 +424,42 @@ TEST_CASE("asking whether a change is allowed changes nothing")
     CHECK(changes == 0);
 }
 
-TEST_CASE("name, tempo, shuffle and track volume")
+TEST_CASE("one drag of the master fader is one undo step")
+{
+    Editor editor;
+    editor.beginGroup();
+    for (int percent = 99; percent >= 40; --percent)
+        REQUIRE(editor.apply(setMasterVolume(Volume{percent})).ok());
+    editor.endGroup();
+    CHECK(editor.song().masterVolume == Volume{40});
+    CHECK(editor.undo()->label == "Master volume");
+    CHECK(editor.song().masterVolume == Volume{100});
+    CHECK_FALSE(editor.canUndo());
+    editor.redo();
+    CHECK(editor.song().masterVolume == Volume{40});
+}
+
+TEST_CASE("texts, tempo, shuffle and volumes")
 {
     Editor editor;
     REQUIRE(editor.apply(renameSong("Night bus")).ok());
+    REQUIRE(editor.apply(setAuthor("Ada")).ok());
+    REQUIRE(editor.apply(setComment("First take.\nNeeds a bass.")).ok());
     REQUIRE(editor.apply(setTempo(Tempo{Tempo::highest})).ok());
     REQUIRE(editor.apply(setShuffle(Shuffle{67})).ok());
     REQUIRE(editor.apply(setTrackVolume(7, Volume{0})).ok());
     CHECK(editor.song().name == "Night bus");
+    CHECK(editor.song().author == "Ada");
+    CHECK(editor.song().comment == "First take.\nNeeds a bass.");
+    CHECK_FALSE(editor.check(setAuthor(std::string(longestAuthor + 1, 'a'))).ok());
     CHECK(editor.song().tempo == Tempo{280});
     CHECK(editor.song().shuffle == Shuffle{67});
     CHECK(editor.song().tracks.at(7).volume == Volume{0});
     CHECK(editor.song().tracks.at(6).volume == Volume{80});
+    CHECK(editor.song().masterVolume == Volume{100});
+    REQUIRE(editor.apply(setMasterVolume(Volume{35})).ok());
+    CHECK(editor.song().masterVolume == Volume{35});
+    CHECK(editor.song().tracks.at(7).volume == Volume{0});
     CHECK_FALSE(editor.check(setTrackVolume(-1, Volume{50})).ok());
     CHECK_FALSE(editor.check(setTrackVolume(8, Volume{50})).ok());
 }

@@ -12,9 +12,12 @@ namespace iconsequence {
 inline constexpr PatternId highestPatternId = patternWithNumber(mostPatterns - 1);
 
 Command renameSong(std::string name);
+Command setAuthor(std::string author);
+Command setComment(std::string comment);
 Command setTempo(Tempo tempo);
 Command setShuffle(Shuffle shuffle);
 Command setTrackVolume(int track, Volume volume);
+Command setMasterVolume(Volume volume);
 
 /// Adds an empty pattern and plays it at this position in the order. It gets the lowest id that is not
 /// played and holds nothing. Afterwards song().order[orderIndex] is that id.
