@@ -416,6 +416,8 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 | **B6** | WAV export stops exactly at the end of the last step, so sounds still ringing are cut off. | The last sounds should fade out. | Unlikely. The file is complete up to that point. It may simply be the design, so that loops join up. |
 | **B7** | MIDI export ignores pattern breaks: a pattern cut to 11 steps exported as 32 steps, with the notes after the break included. Glide notes come out as ordinary notes. | The file should match what the song plays. | No. This is in the file itself. |
 | **B8** | After an export, the SONG window kept reopening on the old Share page. The Back button closed the window instead of going back. | Back should return to the song manager. | Quite likely. The Share page looks different on a Mac. |
+| **B9** | The app crashed when we pressed Import in the SONG window. macOS logged the crash. This was tried once. | A way to choose a file to import. | Cannot tell. Running an iPad app on a Mac may be the cause, or our background press. We cannot say that it also fails on an iPad. |
+| **B10** | The SONG window offers only MIDI and WAV export. There is no button for the app's own HSQ project file. | An HSQ choice next to WAV and MIDI. The [manual, p. 53][m53] and the [App Store page][as] both list it. | Unlikely. The other two buttons are there and work. |
 
 # Could not confirm
 
@@ -427,7 +429,8 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 - What "Low latency" changes.
 - The colours for instruments 3 and up, and the highest instrument number.
 - The keyboard REC button was found switched off once, for no reason we could find. It may have been a stray click of ours.
-- Exports of HSQ song files, a selected part of a song, or audio copy to other apps. Only full-song WAV and MIDI were tried.
+- What an HSQ project file holds, and whether one can be imported. We could not make one.
+- Exporting only part of a song, or copying audio to other apps. Only full-song WAV and MIDI were tried.
 - Whether anything differs on a real iPad.
 
 # Questions for Louie
@@ -439,9 +442,9 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 3. What does the GLISS button next to POLY do for you? There is another GLISS by the velocity slider, and that one works.
 4. Can you select notes by dragging left or up? For us it only works dragging right and down.
 5. If you stop and then press rewind, does the clock go back to zero? For us it keeps the old time until you press play.
-6. Which kinds of export are broken for you, and which ones matter to you? Full-song WAV files came out right for us, except that the last sound is cut off at the end. Is that cut-off normal?
+6. Which kinds of export are broken for you, and which ones matter to you? We see only MIDI and WAV, with no MP3 and no project file. Where were those two? Full-song WAV files came out right for us, except that the last sound is cut off at the end. Is that cut-off normal?
 7. When you export MIDI, are shortened patterns and gliding notes wrong for you too?
-8. After you export, does the SONG window get stuck on the Share page?
+8. After you export, does the SONG window get stuck on the Share page? Does the Import button work for you? For us the app crashed when we pressed it, but we were running it on a Mac.
 9. Which other features on the main screen used to work and no longer do?
 
 **How does it behave with real fingers?**
@@ -480,4 +483,5 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 [m30]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=30
 [m43]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=43
 [m46]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=46
+[m53]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=53
 [as]: https://apps.apple.com/us/app/isequence-hd/id369873168
