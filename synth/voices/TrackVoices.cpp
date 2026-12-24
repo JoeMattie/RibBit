@@ -1,6 +1,7 @@
 #include "synth/voices/TrackVoices.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 
 namespace iconsequence {
@@ -15,10 +16,12 @@ const InstrumentSound* findSound(std::span<const InstrumentSound> instruments, I
 
 } // namespace
 
-void TrackVoices::prepare(double sampleRate, int)
+void TrackVoices::prepare(double newSampleRate, int trackNumber)
 {
+    track = trackNumber;
     for (Voice& voice : voices)
-        voice.prepare(sampleRate);
+        voice.prepare(newSampleRate);
+    leftovers.prepare(Envelope::longestCut(newSampleRate));
 }
 
 void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound> instruments)
@@ -31,9 +34,13 @@ void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound>
         return held->glideTo(start.note);
 
     release();
+    const InstrumentSound* sound = findSound(instruments, start.note.instrument);
+    if (!sound)
+        return;
     limitFading();
-    if (const InstrumentSound* sound = findSound(instruments, start.note.instrument))
-        freeVoice().start(start.note, *sound);
+    // Each slot of the grid has its own noise, which is the same every time.
+    const auto seed = static_cast<std::uint64_t>(track * stepCount + start.step);
+    freeVoice(start.framesPerStep).start(start.note, *sound, seed);
 }
 
 void TrackVoices::release()
@@ -65,27 +72,40 @@ void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instru
             voice.cutOff();
         voice.addTo(out, sound, framesPerStep);
     }
+    leftovers.addTo(out);
 }
 
 bool TrackVoices::isSilent() const
 {
-    return std::ranges::none_of(voices, &Voice::isActive);
+    return activeVoices() == 0 && leftovers.isEmpty();
+}
+
+int TrackVoices::activeVoices() const
+{
+    return static_cast<int>(std::ranges::count_if(voices, &Voice::isActive));
 }
 
 void TrackVoices::limitFading()
 {
-    while (std::ranges::count_if(voices, &Voice::isFading) > mostFading) {
-        constexpr double loudest = std::numeric_limits<double>::max();
-        const auto loudness = [](const Voice& voice) { return voice.isFading() ? voice.loudness() : loudest; };
-        std::ranges::min_element(voices, {}, loudness)->cutOff();
-    }
+    if (std::ranges::count_if(voices, &Voice::isFading) < mostWholeVoices)
+        return;
+    constexpr double loudest = std::numeric_limits<double>::max();
+    const auto loudness = [](const Voice& voice) { return voice.isFading() ? voice.loudness() : loudest; };
+    std::ranges::min_element(voices, {}, loudness)->cutOff();
 }
 
-Voice& TrackVoices::freeVoice()
+Voice& TrackVoices::freeVoice(double framesPerStep)
 {
-    // The voices being cut off end within 5 ms, so there is a free one unless notes come faster than that.
-    const auto loudness = [](const Voice& voice) { return voice.isActive() ? voice.loudness() : -1.0; };
-    return *std::ranges::min_element(voices, {}, loudness);
+    const auto unused = std::ranges::find_if_not(voices, &Voice::isActive);
+    if (unused != voices.end())
+        return *unused;
+
+    const auto heard = [](const Voice& voice) {
+        return voice.isCut() ? voice.lastOutput() : std::numeric_limits<float>::max();
+    };
+    Voice& voice = *std::ranges::min_element(voices, {}, heard);
+    voice.addTo(leftovers.roomForAnother(), nullptr, framesPerStep);
+    return voice;
 }
 
 } // namespace iconsequence

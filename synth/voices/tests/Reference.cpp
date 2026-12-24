@@ -1,0 +1,302 @@
+#include "synth/voices/tests/Reference.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <string>
+
+namespace iconsequence::measure {
+
+namespace {
+
+constexpr double topPitch = 0.45; ///< In cycles per sample.
+
+double velocityOf(const Note& note)
+{
+    return note.velocity.value() / 127.0;
+}
+
+} // namespace
+
+Values::Values()
+{
+    for (const ControlInfo& info : controlTable())
+        (*this)[info.control] = info.defaultValue;
+}
+
+Settings Values::settings() const
+{
+    Settings settings;
+    for (const ControlInfo& info : controlTable())
+        settings[std::string(info.id)].value = toStore(info, (*this)[info.control]);
+    return settings;
+}
+
+/// The share of the way that something with this time constant goes in one sample.
+double Reference::shareIn(double ms) const
+{
+    return 1 - std::exp(-1 / (ms * framesPerMs));
+}
+
+void Reference::moveStraight(double& value, double target, double ms) const
+{
+    const double step = 1 / (ms * framesPerMs);
+    value = std::clamp(target, value - step, value + step);
+    if (std::abs(target - value) < 1e-9)
+        value = target;
+}
+
+Reference::Reference(const Values& settings, const Note& note, std::uint64_t seed, double rateToUse)
+    : rate(rateToUse)
+    , framesPerMs(rate / 1000)
+    , wanted(settings)
+    , played(settings)
+    , hertzFrom(hertzOf(note.pitch))
+    , hertzTo(hertzFrom)
+    , velocityFrom(velocityOf(note))
+    , velocityTo(velocityFrom)
+    , lfoNoise(2 * seed + 1)
+    , wave(static_cast<int>(settings[Control::waveform]))
+    , subOctave(static_cast<int>(settings[Control::subOctave]))
+    , chord(chordNotes(static_cast<Chord>(static_cast<int>(settings[Control::chord]))))
+    , rollPerStep(controlInfo(Control::roll).choices[static_cast<std::size_t>(settings[Control::roll])].amount)
+    , noise(2 * seed)
+{
+    lfoForPitch = lfoForOthers = shape(0, 0);
+    amounts[static_cast<std::size_t>(wanted[Control::lfoTarget])] = wanted[Control::lfoAmount] / 100;
+    typeShares[static_cast<std::size_t>(wanted[Control::filterType])] = 1;
+    waveComesIn = subComesIn = true;
+    for (std::size_t index = 0; index < oscillators.size(); ++index)
+        oscillators[index].cycles = static_cast<double>(index) / 4;
+}
+
+void Reference::glideTo(const Note& note)
+{
+    hertzFrom = std::lerp(hertzFrom, hertzTo, slid);
+    velocityFrom = std::lerp(velocityFrom, velocityTo, slid);
+    hertzTo = hertzOf(note.pitch);
+    velocityTo = velocityOf(note);
+    slid = 0;
+}
+
+Reference::Sample Reference::next(double framesPerStep)
+{
+    moveControls();
+    slid = std::min(1.0, slid + 1 / (played[Control::glideTime] * framesPerStep));
+    swept += 1 / (played[Control::sweepTime] * framesPerMs);
+    moveLfo(framesPerStep);
+
+    const double tone = filtered(nextTone(framesPerStep));
+    const double volumeAmount = amounts[static_cast<std::size_t>(LfoTarget::volume)];
+    const double sign = volumeAmount < 0 ? -1 : 1;
+    const double tremolo = 1 - std::abs(volumeAmount) * (1 - sign * lfoForOthers) / 2;
+    const double gain =
+        tone * nextLevel() * std::lerp(velocityFrom, velocityTo, slid) * played[Control::volume] * tremolo;
+    const double panAmount = amounts[static_cast<std::size_t>(LfoTarget::pan)];
+    const double side = std::clamp(played[Control::pan] / 100 + panAmount * lfoForOthers, -1.0, 1.0);
+    const double angle = (side + 1) * std::numbers::pi / 4;
+    return {std::numbers::sqrt2 * gain * std::cos(angle), std::numbers::sqrt2 * gain * std::sin(angle)};
+}
+
+void Reference::moveControls()
+{
+    const double share = shareIn(5);
+    for (const ControlInfo& info : controlTable()) {
+        double& value = played[info.control];
+        const double target = wanted[info.control];
+        switch (info.control) {
+        case Control::subLevel:
+        case Control::resonance:
+        case Control::sustain:
+        case Control::sweepToPitch:
+        case Control::sweepToCutoff:
+        case Control::volume:
+        case Control::pan:
+            value += share * (target - value);
+            break;
+        case Control::cutoff: // In octaves.
+            value *= std::pow(target / value, share);
+            break;
+        default: // Speeds and choices. Tune, the wave, the sub, the type and the amount are smoothed where they act.
+            value = target;
+        }
+    }
+    for (std::size_t type = 0; type < typeShares.size(); ++type)
+        moveStraight(typeShares[type], type == static_cast<std::size_t>(wanted[Control::filterType]) ? 1 : 0, 10);
+}
+
+void Reference::moveLfo(double framesPerStep)
+{
+    const std::size_t length = static_cast<std::size_t>(played[Control::lfoSteps]);
+    const double speed = played[Control::lfoSync] > 0
+        ? 1 / (controlInfo(Control::lfoSteps).choices[length].amount * framesPerStep)
+        : played[Control::lfoHz] / rate;
+    const double value = shape(lfoCycles, lfoCycles + speed / 2);
+    lfoCycles += speed;
+
+    const double quick = shareIn(1);
+    const double slow = shareIn(5);
+    lfoForPitch += quick * (value - lfoForPitch);
+    lfoForOthers += slow * (value - lfoForOthers);
+    for (std::size_t target = 0; target < amounts.size(); ++target) {
+        const bool isChosen = target == static_cast<std::size_t>(wanted[Control::lfoTarget]);
+        amounts[target] += slow * ((isChosen ? wanted[Control::lfoAmount] / 100 : 0) - amounts[target]);
+    }
+}
+
+/// Jumps are on the first sample that begins at or after them.
+double Reference::shape(double cycle, double middle) const
+{
+    constexpr double roundingError = 1e-6;
+    const double whole = std::floor(cycle + roundingError);
+    switch (static_cast<LfoShape>(static_cast<int>(wanted[Control::lfoShape]))) {
+    case LfoShape::sine:
+        return std::sin(2 * std::numbers::pi * middle);
+    case LfoShape::ramp:
+        return 1 - 2 * (middle - whole);
+    case LfoShape::square:
+        return cycle + roundingError - whole < 0.5 ? 1 : -1;
+    case LfoShape::random:
+        return lfoNoise.at(static_cast<std::uint64_t>(whole));
+    case LfoShape::count:
+        break;
+    }
+    return 0;
+}
+
+void Reference::moveWave()
+{
+    const auto follow = [this](int& playing, double& share, bool& comesIn, double wish) {
+        const int next = static_cast<int>(wish);
+        if (share == 0 && playing != next) {
+            playing = next;
+            comesIn = true;
+        }
+        moveStraight(share, playing == next ? 1 : 0, 5);
+    };
+    follow(wave, waveShare, waveComesIn, wanted[Control::waveform]);
+    follow(subOctave, subShare, subComesIn, wanted[Control::subOctave]);
+}
+
+/// A pitch is in cycles of the note per sample, with Tune and the roll where they are going.
+void Reference::moveOscillator(
+    Oscillator& oscillator, double pitch, double rollNote, double highest, bool comesIn)
+{
+    const double tuneShare = shareIn(5);
+    const double rollShare = shareIn(1);
+    const double tune = wanted[Control::tune];
+    const bool isTooHigh = pitch > highest;
+    if (comesIn) {
+        oscillator.loudness = isTooHigh ? 0 : 1;
+        oscillator.isAway = isTooHigh;
+        oscillator.pitch = pitch;
+        oscillator.tune = tune;
+        oscillator.rollNote = rollNote;
+    }
+    const bool isSilent = oscillator.loudness == 0;
+    if (isTooHigh) {
+        if (isSilent)
+            oscillator.pitch = pitch;
+        moveStraight(oscillator.loudness, 0, 5);
+        oscillator.isAway = true;
+    } else {
+        if (isSilent || oscillator.isAway) {
+            oscillator.tune = tune + (isSilent ? 0 : 12 * std::log2(oscillator.pitch / pitch));
+            oscillator.rollNote = rollNote;
+        }
+        oscillator.isAway = false;
+        oscillator.tune += tuneShare * (tune - oscillator.tune);
+        oscillator.rollNote += rollShare * (rollNote - oscillator.rollNote);
+        const double behind = oscillator.tune - tune + oscillator.rollNote - rollNote;
+        oscillator.pitch = std::min(highest, pitch * std::exp2(behind / 12));
+        moveStraight(oscillator.loudness, 1, 5);
+    }
+    oscillator.cycles += oscillator.pitch;
+}
+
+double Reference::nextTone(double framesPerStep)
+{
+    moveWave();
+    const double pitchAmount = amounts[static_cast<std::size_t>(LfoTarget::pitch)];
+    const double semitones = wanted[Control::tune] + played[Control::sweepToPitch] * std::pow(0.001, swept)
+        + 12 * std::pow(pitchAmount, 3) * lfoForPitch;
+    const double typed = std::lerp(hertzFrom, hertzTo, slid) * std::exp2(semitones / 12) / rate;
+
+    const auto play = [](const Oscillator& oscillator, const Wave& source, double loops) {
+        const double place = oscillator.cycles * loops;
+        const WaveLayer& layer = source.table->layerFor(oscillator.pitch * loops);
+        return oscillator.loudness * static_cast<double>(layer.at(place - std::floor(place)));
+    };
+
+    const Wave& source = waveOf(static_cast<Waveform>(wave));
+    const double highest =
+        source.table ? topPitch / source.loopsPerCycle : std::numeric_limits<double>::infinity();
+    const std::size_t count = rollPerStep > 0 ? 1 : chord.size();
+    double waves = 0;
+    for (std::size_t index = 0; index < count; ++index) {
+        constexpr double roundingError = 1e-6;
+        const auto place = rollPerStep > 0 ? static_cast<std::size_t>(rolled + roundingError) % chord.size() : index;
+        const double rollNote = rollPerStep > 0 ? chord[place] : 0;
+        moveOscillator(oscillators[index], typed * std::exp2(chord[place] / 12.0), rollNote, highest, waveComesIn);
+        if (source.table)
+            waves += play(oscillators[index], source, source.loopsPerCycle) / std::sqrt(static_cast<double>(count));
+    }
+    rolled += rollPerStep / framesPerStep;
+    if (!source.table)
+        waves = nextNoise(source);
+    ++samples;
+    moveOscillator(typedNote, typed, 0, std::numeric_limits<double>::infinity(), waveComesIn);
+
+    const double subLoops = std::exp2(-subOctave);
+    moveOscillator(sub, typed, 0, topPitch / subLoops, subComesIn);
+    waveComesIn = subComesIn = false;
+    const double level = played[Control::subLevel] / 100;
+    const double low = play(sub, waveOf(Waveform::square), subLoops);
+    return (waves * waveShare + level * low * subShare) / std::sqrt(1 + level * level);
+}
+
+double Reference::nextNoise(const Wave& source)
+{
+    const double hiss = 0.5 * std::sqrt(3.0) * noise.at(samples);
+    if (source.kind == Wave::Kind::hiss)
+        return hiss;
+    if (source.kind == Wave::Kind::crunch)
+        return noise.at(static_cast<std::uint64_t>(typedNote.cycles * 16)) < 0 ? -0.5 : 0.5;
+    const double ms = static_cast<double>(samples) / framesPerMs;
+    const double ramp = ms / 11 - std::floor(ms / 11);
+    return hiss * (1 - std::max(0.0, 1 - ms / 55) * ramp);
+}
+
+double Reference::filtered(double in)
+{
+    const double octaves = played[Control::sweepToCutoff] * std::pow(0.001, swept)
+        + 4 * amounts[static_cast<std::size_t>(LfoTarget::cutoff)] * lfoForOthers;
+    const double cutoff =
+        std::clamp(played[Control::cutoff] * std::exp2(octaves), 20.0, std::min(18000.0, topPitch * rate));
+    const double q = 0.7071 * std::pow(28.28, played[Control::resonance] / 100);
+    const double driven = in * std::sqrt(0.7071 / q);
+
+    // The trapezoidal state variable filter.
+    const double g = std::tan(std::numbers::pi * cutoff / rate);
+    const double band = (first + g * (driven - second)) / (1 + g * (g + 1 / q));
+    const double low = second + g * band;
+    first = 2 * band - first;
+    second = 2 * low - second;
+    const double high = driven - band / q - low;
+    return low * typeShares[0] + band * typeShares[1] + high * typeShares[2];
+}
+
+double Reference::nextLevel()
+{
+    const auto factor = [&](Control time) { return std::pow(0.001, 1 / (played[time] * framesPerMs)); };
+    if (isReleased)
+        fade *= factor(Control::release);
+    else if (rise < 1)
+        rise = std::min(1.0, rise + 1 / (played[Control::attack] * framesPerMs));
+    else
+        fall *= factor(Control::decay);
+    return rise * std::lerp(fall, 1.0, played[Control::sustain] / 100) * fade;
+}
+
+} // namespace iconsequence::measure

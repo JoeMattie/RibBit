@@ -19,12 +19,16 @@ public:
     /// Fades out within 5 ms, whatever the settings.
     void cutOff() { cut = true; }
 
+    /// In whole samples.
+    static int longestCut(double sampleRate);
+
     void beginTick(const PlayedControls& controls, int frames);
 
     /// The level for the next sample, from 0 to 1.
     float next();
 
     float level() const { return current; }
+    bool hasBegun() const { return rise > 0; }
     bool isReleased() const { return released || cut; }
     bool isFinished() const { return finished; }
     bool isCut() const { return cut; }
@@ -34,7 +38,6 @@ private:
     bool released = false;
     bool cut = false;
     bool finished = false;
-    bool hasPlayed = false;
 
     double rise = 0;
     double fall = 1;
