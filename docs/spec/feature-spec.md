@@ -348,7 +348,7 @@ There is no pattern-length setting. A pattern break does the job.
 | Feature | Exact behaviour | Evidence | Keep / change / skip |
 |---|---|---|---|
 | Break on step N | The pattern is N − 1 steps long, for **all 8 tracks**, whichever track holds the break. The next pattern starts where step N would have been. | Observed: a break on step 12 gave 11 steps, and one on step 6 gave 5 | |
-| Notes on or after the break step | Never play, on any track. | Observed | |
+| Notes on or after the break step | Do not play, on any track, unless you jump past the break during playback (see the transport table above). | Observed | |
 | Break on step 1 | The pattern is skipped completely. | Observed in an export, with another pattern after it | |
 | Longer than 32 steps | Not possible in one pattern. Put patterns one after another. | Observed | |
 
@@ -460,7 +460,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 | Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
 | Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. | The current instrument stays. | No. Add it when there is more than one instrument. |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
-| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step, unless a [pattern break](#pattern-breaks-and-the-playhead) comes before it. | Tapping does not affect playback. | Yes |
+| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step. If there is a pattern break on that step or an earlier one, on any track, only the cursor moves and playback carries on in order. See [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | Tapping does not affect playback. | Yes |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drums. |
 
 | Button | What it does | In the first grid build? |
