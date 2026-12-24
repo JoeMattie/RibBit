@@ -84,12 +84,12 @@ constexpr std::array<ControlChoice, 12> lfoLengths{{
 /// How long a note is held, in steps.
 constexpr std::array<ControlChoice, 28> noteLengths{{
     {"0.1_steps", "0.1", 0.1}, {"0.2_steps", "0.2", 0.2}, {"0.3_steps", "0.3", 0.3}, {"0.4_steps", "0.4", 0.4},
-    {"0.5_steps", "0.5", 0.5}, {"0.6_steps", "0.6", 0.6}, {"0.7_steps", "0.7", 0.7}, {"0.8_steps", "0.8", 0.8},
-    {"0.9_steps", "0.9", 0.9}, {"1_steps", "1", 1}, {"1.1_steps", "1.1", 1.1}, {"1.2_steps", "1.2", 1.2},
+    {"0.5_steps", "0.5", 0.5, "1/32"}, {"0.6_steps", "0.6", 0.6}, {"0.7_steps", "0.7", 0.7}, {"0.8_steps", "0.8", 0.8},
+    {"0.9_steps", "0.9", 0.9}, {"1_steps", "1", 1, "1/16"}, {"1.1_steps", "1.1", 1.1}, {"1.2_steps", "1.2", 1.2},
     {"1.3_steps", "1.3", 1.3}, {"1.4_steps", "1.4", 1.4}, {"1.5_steps", "1.5", 1.5}, {"1.6_steps", "1.6", 1.6},
-    {"1.7_steps", "1.7", 1.7}, {"1.8_steps", "1.8", 1.8}, {"1.9_steps", "1.9", 1.9}, {"2_steps", "2", 2},
-    {"3_steps", "3", 3}, {"4_steps", "4", 4}, {"6_steps", "6", 6}, {"8_steps", "8", 8}, {"12_steps", "12", 12},
-    {"16_steps", "16", 16}, {"32_steps", "32", 32},
+    {"1.7_steps", "1.7", 1.7}, {"1.8_steps", "1.8", 1.8}, {"1.9_steps", "1.9", 1.9}, {"2_steps", "2", 2, "1/8"},
+    {"3_steps", "3", 3, "3/16"}, {"4_steps", "4", 4, "1/4"}, {"6_steps", "6", 6, "3/8"}, {"8_steps", "8", 8, "1/2"},
+    {"12_steps", "12", 12, "3/4"}, {"16_steps", "16", 16, "1 bar"}, {"32_steps", "32", 32, "2 bars"},
     {"off", "Off", 0},
 }};
 
@@ -176,17 +176,15 @@ constexpr std::array<ControlInfo, controlCount> table{{
      .unit = "ms", .lowest = 10, .highest = 10000, .defaultValue = 50, .scale = ControlScale::logarithmic},
     {.control = Control::lengthSync, .id = "length_sync", .name = "Length sync", .group = "Envelope",
      .explanation = "Makes Length follow the tempo of the song.",
-     .highest = lastOf(offOrOn), .defaultValue = 0, .scale = ControlScale::choice, .choices = offOrOn,
-     .hasKnob = false},
+     .highest = lastOf(offOrOn), .defaultValue = 0, .scale = ControlScale::choice, .choices = offOrOn},
     {.control = Control::lengthMs, .id = "length_ms", .name = "Length", .group = "Envelope",
-     .explanation = "Lets a note go by itself after this time.",
-     .unit = "ms", .lowest = 10, .highest = 10000, .defaultValue = 10000, .scale = ControlScale::logarithmic,
-     .shownWhen = ShownWhen{Control::lengthSync, 0}, .offAtTop = true, .hasKnob = false},
+     .explanation = "Lets a note go by itself after this time, as a stop would.",
+     .unit = "ms", .lowest = 10, .highest = 10500, .defaultValue = 10500, .scale = ControlScale::logarithmic,
+     .shownWhen = ShownWhen{Control::lengthSync, 0}, .offAbove = 10000},
     {.control = Control::lengthSteps, .id = "length_steps", .name = "Length", .group = "Envelope",
-     .explanation = "Lets a note go by itself after this many steps.",
+     .explanation = "Lets a note go by itself after this many steps, as a stop would.",
      .unit = "steps", .highest = lastOf(noteLengths), .defaultValue = lastOf(noteLengths),
-     .scale = ControlScale::choice, .choices = noteLengths, .shownWhen = ShownWhen{Control::lengthSync, 1},
-     .hasKnob = false},
+     .scale = ControlScale::choice, .choices = noteLengths, .shownWhen = ShownWhen{Control::lengthSync, 1}},
 
     {.control = Control::chord, .id = "chord", .name = "Chord", .group = "Chord",
      .explanation = "Adds notes above the one played.",
@@ -242,7 +240,7 @@ double inRange(const ControlInfo& info, double value)
 {
     if (!std::isfinite(value))
         return info.defaultValue;
-    const double nearest = std::clamp(value, info.lowest, info.highest);
+    const double nearest = isOff(info, value) ? info.highest : std::clamp(value, info.lowest, info.highest);
     const bool isWhole = info.scale == ControlScale::choice || info.scale == ControlScale::whole;
     return isWhole ? std::round(nearest) : nearest;
 }
@@ -263,6 +261,11 @@ std::optional<Control> findControl(std::string_view id)
 {
     const auto found = std::ranges::find(table, id, &ControlInfo::id);
     return found == table.end() ? std::nullopt : std::optional(found->control);
+}
+
+bool isOff(const ControlInfo& info, double value)
+{
+    return info.offAbove && value > *info.offAbove;
 }
 
 double valueAt(const ControlInfo& info, double position)
@@ -311,16 +314,18 @@ std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& sto
         const auto found = std::ranges::find(info.choices, *id, &ControlChoice::id);
         return found == info.choices.end() ? std::nullopt : std::optional(static_cast<double>(found - info.choices.begin()));
     }
-    if (info.offAtTop && stored == ControlValue(std::string(off)))
+    if (info.offAbove && stored == ControlValue(std::string(off)))
         return info.highest;
     const auto* number = std::get_if<double>(&stored);
-    return number && std::isfinite(*number) ? std::optional(inRange(info, *number)) : std::nullopt;
+    if (!number || !std::isfinite(*number))
+        return std::nullopt;
+    return inRange(info, std::min(*number, info.offAbove.value_or(info.highest)));
 }
 
 ControlValue toStore(const ControlInfo& info, double value)
 {
     const double usable = inRange(info, value);
-    if (info.offAtTop && usable == info.highest)
+    if (isOff(info, usable))
         return std::string(off);
     if (info.scale != ControlScale::choice)
         return usable;

@@ -56,8 +56,6 @@ TEST_CASE("every control in the real table is on the page and changes its own se
     SynthRig rig{controlTable(), builtInPresets()};
     rig.openPage();
     for (const auto& info : controlTable()) {
-        if (!info.hasKnob)
-            continue;
         CAPTURE(info.id);
         if (info.shownWhen) {
             rig.instrument.set(controlInfo(info.shownWhen->control), info.shownWhen->value);
@@ -72,22 +70,30 @@ TEST_CASE("every control in the real table is on the page and changes its own se
     }
 }
 
-TEST_CASE("a control that does nothing yet has no knob on the page")
+TEST_CASE("the length has one knob, in milliseconds or in steps, and each keeps its own value")
 {
     SynthRig rig{controlTable(), builtInPresets()};
     rig.openPage();
-    for (const auto sync : {0, 1}) { // Each of the two lengths depends on it.
-        rig.instrument.set(controlInfo(Control::lengthSync), sync);
-        rig.settle();
-        for (const std::string id : {"length_sync", "length_ms", "length_steps"}) {
-            CAPTURE(id);
-            CHECK(rig.tile(id) == nullptr);
-            CHECK(rig.choices(id) == nullptr);
-        }
-    }
+    REQUIRE(rig.tile("length_ms") != nullptr);
+    CHECK(rig.tile("length_steps") == nullptr);
+    CHECK(isOff(controlInfo(Control::lengthMs), rig.valueOf("length_ms")));
+
+    rig.instrument.set(controlInfo(Control::lengthMs), 250);
+    rig.instrument.set(controlInfo(Control::lengthSync), 1);
+    rig.settle();
+    CHECK(rig.tile("length_ms") == nullptr);
+    REQUIRE(rig.tile("length_steps") != nullptr);
+    CHECK(rig.sound().controls.at("length_ms") == ControlValue(250.0));
+
+    rig.instrument.set(controlInfo(Control::lengthSteps), 9);
+    rig.instrument.set(controlInfo(Control::lengthSync), 0);
+    rig.settle();
+    CHECK(rig.tile("length_ms") != nullptr);
+    CHECK(rig.valueOf("length_ms") == 250);
+    CHECK(rig.sound().controls.at("length_steps") == ControlValue("1_steps"));
 }
 
-TEST_CASE("a setting without a knob stays in a sound that is chosen, changed and saved")
+TEST_CASE("a length stays in a sound that is chosen, changed and saved")
 {
     const std::map<std::string, ControlValue> length{
         {"length_sync", "on"}, {"length_ms", 250.0}, {"length_steps", "4_steps"}};
