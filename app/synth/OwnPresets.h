@@ -49,6 +49,9 @@ public:
     virtual Status replace(OwnPresetNumber, OwnPreset) = 0;
     virtual Status rename(const OwnPresetId&, const std::string& newName) = 0;
     virtual Status remove(const OwnPresetId&) = 0;
+    // Whether a sound may get this name, or a new one with 0. Refused while the files can still have another sound
+    // with it that the list does not show. The name could then go back to that one, and this one get another.
+    virtual Status mayTake(const OwnPresetId&, OwnPresetNumber) const { return Done{}; }
 
     // Whether they are still there the next time the app starts. The page warns when they are not.
     virtual bool areKeptForNextTime() const = 0;

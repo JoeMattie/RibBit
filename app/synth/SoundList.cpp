@@ -217,7 +217,7 @@ void SoundList::deleteOwn()
     askBeforeDeleting(std::nullopt);
     const auto inUse = ownSoundInUse();
     if (agreedTo && inUse && isSamePreset(*agreedTo, *inUse))
-        juce::ignoreUnused(instrument.presets().own().remove(*agreedTo));
+        juce::ignoreUnused(instrument.deletePreset());
     refresh();
 }
 
