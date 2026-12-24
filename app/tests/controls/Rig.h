@@ -50,6 +50,13 @@ struct Rig {
 
     void runSteps(int steps) { run(steps * framesPerStep); }
 
+    /// The same, with a screen refresh in every step.
+    void playStepByStep(int steps)
+    {
+        for (int step = 0; step < steps; ++step)
+            runSteps(1);
+    }
+
     /// Delivers the messages about changes to the song, which otherwise arrive a moment later.
     void deliverChanges() { app.songChanges.dispatchPendingMessages(); }
 

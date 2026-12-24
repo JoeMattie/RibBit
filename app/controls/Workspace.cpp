@@ -1,12 +1,18 @@
 #include "Workspace.h"
 
+#include "core/playback/Timing.h"
+
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <utility>
 
 namespace iconsequence {
 
 namespace {
+
+constexpr double millisecondsPerSecond = 1000;
 
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
@@ -143,9 +149,10 @@ void Workspace::step(int steps)
     moveCursorBy(steps);
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
+    const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
     for (int track = 0; track < trackCount; ++track)
-        if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
-            held.soundForABeat(beatPreviews, shownPatternId(), slot);
+        if (const Note* note = noteAt({track, cursorPosition.step}))
+            held.sound(beatPreviews, track, *note, std::chrono::milliseconds(std::lround(beat)));
 }
 
 Press Workspace::pressStep(int steps)
@@ -317,11 +324,14 @@ void Workspace::togglePlay()
 
 void Workspace::backToStart()
 {
-    const PlayPosition start = startOfSong(editor.song());
-    // A jump and not a new start, so that nothing that sounds is cut off.
-    const auto firstStep = firstPlayable(editor.song(), start, {});
-    if (playing && (!firstStep || !engine.jumpTo(*firstStep)))
-        return;
+    PlayPosition start = startOfSong(editor.song());
+    if (playing) {
+        // A jump and not a new start, so that nothing that sounds is cut off.
+        const auto firstStep = firstPlayable(editor.song(), start, {});
+        if (!firstStep || !engine.jumpTo(*firstStep))
+            return;
+        start = *firstStep;
+    }
     waitingPlayhead = start;
     showPattern(start.pattern, start.orderIndex);
     followPlayback();

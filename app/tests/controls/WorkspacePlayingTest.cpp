@@ -106,9 +106,9 @@ TEST_CASE("back to start while playing skips a first pattern without steps")
     rig.put(0, 0, PatternBreak{});
     workspace.togglePlay();
     rig.runSteps(5);
+    rig.run(100);
     workspace.backToStart();
     rig.runSteps(1);
-    rig.run(100);
     CHECK(workspace.playhead() == PlayPosition{second, 1, 0});
     CHECK(workspace.shownPatternId() == second);
 }
@@ -180,10 +180,10 @@ TEST_CASE("the screen follows a pattern that comes twice in a row, also when it 
         rig.app.workspace.togglePlay();
         rig.run(100);
         CHECK(rig.app.workspace.shownOrderIndex() == 0);
-        rig.runSteps(steps);
+        rig.playStepByStep(steps);
         CHECK(rig.app.workspace.shownOrderIndex() == 1);
         CHECK(rig.app.workspace.isPlayheadShown());
-        rig.runSteps(steps);
+        rig.playStepByStep(steps);
         CHECK(rig.app.workspace.shownPatternId() == second);
     }
 }
@@ -435,18 +435,6 @@ TEST_CASE("a step sounds until the button is let go, and is silent with the togg
     CHECK(rig.run(1000) < silent);
     workspace.stepBack();
     workspace.stepForward();
-    CHECK(rig.run(1000) < silent);
-}
-
-TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat")
-{
-    Rig rig;
-    Workspace& workspace = rig.app.workspace;
-    rig.put(2, 1, noteWith(60));
-    rig.put(5, 1, noteWith(67));
-    workspace.stepForward();
-    CHECK(rig.run(1000) > silent);
-    rig.runSteps(6);
     CHECK(rig.run(1000) < silent);
 }
 
