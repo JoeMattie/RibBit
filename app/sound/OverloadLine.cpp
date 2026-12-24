@@ -4,6 +4,7 @@ namespace iconsequence {
 
 namespace {
 constexpr int quietSecondsBeforeRepeating = 60;
+constexpr double lowestCloseLoad = 0.5;
 } // namespace
 
 juce::String describeOverload(const SoundStatus& status)
@@ -29,7 +30,15 @@ OverloadLine::OverloadLine(const SoundOutput& output) : sound(output)
 
 void OverloadLine::show(const SoundStatus& now)
 {
-    const auto text = describeOverload(now);
+    auto status = now;
+    if (status.overload == Overload::closeToLimit) {
+        if (status.averageLoad >= lowestCloseLoad)
+            lastCloseLoad = status.averageLoad;
+        status.averageLoad = lastCloseLoad >= lowestCloseLoad ? lastCloseLoad : lowestCloseLoad;
+    } else {
+        lastCloseLoad = 0;
+    }
+    const auto text = describeOverload(status);
     if (text != getTitle()) {
         setTitle(text);
         colour = now.overload == Overload::droppingOut ? look::colour::warning : look::colour::text;

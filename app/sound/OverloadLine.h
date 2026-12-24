@@ -30,6 +30,7 @@ private:
     bool announcedClose = false;
     bool announcedDroppingOut = false;
     int secondsWithoutOverload = 0;
+    double lastCloseLoad = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OverloadLine)
 };

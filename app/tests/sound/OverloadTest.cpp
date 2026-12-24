@@ -54,7 +54,7 @@ struct Line {
 };
 } // namespace
 
-TEST_CASE("close to the limit comes after two seconds at 60% and goes after two seconds below 50%")
+TEST_CASE("close to the limit comes after two seconds at 60% and goes after the number is below 50% for two seconds")
 {
     Computer computer;
     CHECK(computer.run(60, 0.59) == Overload::none);
@@ -64,7 +64,7 @@ TEST_CASE("close to the limit comes after two seconds at 60% and goes after two 
     CHECK(computer.watch.averageLoad() == doctest::Approx(0.61));
 
     CHECK(computer.run(60, 0.51) == Overload::closeToLimit);
-    CHECK(computer.run(1.5, 0.49) == Overload::closeToLimit);
+    CHECK(computer.run(2.5, 0.49) == Overload::closeToLimit);
     CHECK(computer.run(0.5, 0.49) == Overload::none);
     CHECK(computer.run(60, 0.59) == Overload::none);
 }
@@ -104,6 +104,24 @@ TEST_CASE("a beat with two busy half seconds does not make the text flicker")
         }
     }
     CHECK(changes <= 1);
+}
+
+TEST_CASE("a minute of a second for each part of 47, 75, 75 and 47 percent does not make the text flicker")
+{
+    const double parts[] = {0.47, 0.75, 0.75, 0.47};
+    for (int offset = 0; offset < OverloadWatch::checksPerSecond * 4; ++offset) {
+        CAPTURE(offset);
+        Computer computer;
+        int changes = 0;
+        auto before = Overload::none;
+        for (int check = 0; check < 60 * OverloadWatch::checksPerSecond; ++check) {
+            const auto now = computer.run(0.5, parts[((check + offset) / OverloadWatch::checksPerSecond) % 4]);
+            changes += now != before ? 1 : 0;
+            before = now;
+        }
+        CHECK(changes <= 1);
+        CHECK(before == Overload::closeToLimit);
+    }
 }
 
 TEST_CASE("a beat that needs much only now and then does not make the text flicker")
@@ -259,6 +277,30 @@ TEST_CASE("the line has the real number, says what helps, and is gone when all i
 
     rig.show(Overload::none, 0.1);
     CHECK_FALSE(rig.line.isVisible());
+}
+
+TEST_CASE("the line never shows a number below 50 while close to the limit is up")
+{
+    Computer computer;
+    Line rig;
+    REQUIRE(computer.run(2, 0.75) == Overload::closeToLimit);
+    rig.line.show({.overload = computer.watch.state(), .averageLoad = computer.watch.averageLoad()});
+    CHECK(rig.line.getTitle() == "Sound is at 75% of what this computer can do.");
+
+    bool went = false;
+    for (int check = 0; check < 10; ++check) {
+        const auto state = computer.run(0.5, 0); // Nothing plays any more.
+        rig.line.show({.overload = state, .averageLoad = computer.watch.averageLoad()});
+        if (state == Overload::none) {
+            went = true;
+            break;
+        }
+        const auto percentage =
+            rig.line.getTitle().fromFirstOccurrenceOf("Sound is at ", false, false).getIntValue();
+        CHECK(percentage >= 50);
+        CHECK(rig.line.isVisible());
+    }
+    CHECK(went);
 }
 
 TEST_CASE("a screen reader hears each text once, and again only after a minute without trouble")
