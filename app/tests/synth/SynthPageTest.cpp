@@ -161,6 +161,86 @@ TEST_CASE("a click on Save writes nothing when the name has been taken a moment 
     CHECK_FALSE(rig.own.all()[0].sound.controls.contains("tune"));
 }
 
+TEST_CASE("a press on Save that turns into Replace while it is held writes nothing")
+{
+    SynthRig rig;
+    rig.openPage();
+    auto& title = rig.page->titleRow();
+    test::press(title, "Save as");
+    auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
+    REQUIRE(name.getText() == "Plain 2");
+    auto& button = test::buttonNamed(title, "Save");
+    test::HiddenWindow window{title};
+    window.press(button, 1000);
+
+    REQUIRE(rig.own.save({{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    rig.own.changes.sendChangeMessage(); // As when the files have been read.
+    rig.settle();
+    CHECK(button.getButtonText() == "Replace");
+    window.release(button, 1050);
+    rig.settle();
+
+    CHECK(name.getParentComponent()->isVisible());
+    CHECK(button.getButtonText() == "Replace");
+    CHECK(test::pointsUnlikeUsual(dynamic_cast<juce::TextButton&>(button)) > 100);
+    CHECK(rig.own.all().size() == 1);
+    REQUIRE(rig.own.all()[0].sound.controls.contains("tune"));
+    CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5.0);
+}
+
+TEST_CASE("a double click on Save when the page has not heard of the change yet writes nothing")
+{
+    SynthRig rig;
+    rig.openPage();
+    auto& title = rig.page->titleRow();
+    test::press(title, "Save as");
+    auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
+    REQUIRE(name.getText() == "Plain 2");
+    REQUIRE(rig.own.save({{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    rig.own.changes.sendChangeMessage(); // Not delivered to the page yet.
+    auto& button = test::buttonNamed(title, "Save");
+    test::HiddenWindow window{title};
+    window.click(button, 1000);
+    window.click(button, 1100);
+    rig.settle();
+
+    CHECK(name.getParentComponent()->isVisible());
+    CHECK(button.getButtonText() == "Replace");
+    CHECK(test::pointsUnlikeUsual(dynamic_cast<juce::TextButton&>(button)) > 100);
+    CHECK(rig.own.all().size() == 1);
+    REQUIRE(rig.own.all()[0].sound.controls.contains("tune"));
+    CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5.0);
+}
+
+TEST_CASE("a click on Replace right after the warning shows writes nothing, and a later one replaces")
+{
+    SynthRig rig;
+    rig.openPage();
+    auto& title = rig.page->titleRow();
+    test::press(title, "Save as");
+    auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
+    REQUIRE(name.getText() == "Plain 2");
+    REQUIRE(rig.own.save({{.name = "Plain 2", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    rig.own.changes.sendChangeMessage(); // As when the files have been read.
+    rig.settle();
+    auto& replace = dynamic_cast<juce::TextButton&>(test::buttonNamed(title, "Replace"));
+    test::HiddenWindow window{title};
+    window.click(replace, 1000);
+    rig.settle();
+
+    CHECK(name.getParentComponent()->isVisible());
+    CHECK(test::pointsUnlikeUsual(replace) > 100);
+    CHECK(rig.own.all().size() == 1);
+    REQUIRE(rig.own.all()[0].sound.controls.contains("tune"));
+    CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5.0);
+
+    test::wait(600);
+    window.click(replace, 2000);
+    rig.settle();
+    CHECK(rig.own.all().size() == 1);
+    CHECK_FALSE(rig.own.all()[0].sound.controls.contains("tune"));
+}
+
 TEST_CASE("choosing the sound that is there already is no step for Undo, and Redo stays")
 {
     SynthRig rig;

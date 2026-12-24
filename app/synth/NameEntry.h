@@ -27,12 +27,15 @@ public:
 private:
     void open(const juce::String& suggestion, Accept);
     void showWhatNameMeans();
+    bool warningHasWaitedLongEnough() const;
     void accept();
     void say(const juce::String&);
 
     const PresetList& presets;
     std::optional<juce::String> renamedFrom;
     bool replacesOther = false; // Then Return does nothing, and it takes a click on Replace.
+    std::optional<double> warningShownSince;
+    std::optional<bool> pressMayReplace; // Whether the warning had waited long enough when a press began.
     Accept acceptName;
     TextField name{"Name of the sound"};
     juce::TextButton acceptButton;
