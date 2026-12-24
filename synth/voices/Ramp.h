@@ -12,6 +12,7 @@ namespace iconsequence {
 /// can differ for a moment. At 44,100 samples a second, that is at most this much of full scale:
 ///
 /// - 0.0022 while one control moves, at the default volume. Pan does the most.
+/// - 0.01 while one control moves the pitch. The wave ends up a few thousandths of a cycle off, and stays so.
 /// - 0.0134, or -37 dB, while volume, pan and the wave all change at once, each by as much as it can.
 inline constexpr int longestTick = 16;
 

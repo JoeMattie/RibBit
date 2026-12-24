@@ -12,15 +12,12 @@ namespace iconsequence {
 
 namespace {
 
-constexpr std::array<std::size_t, 30> harmonicsInLayer{0,  1,  2,  3,   4,   5,   6,   7,   8,   10,  13,  16,  20,  25,  32,
+constexpr std::array<std::size_t, 29> harmonicsInLayer{1,  2,  3,   4,   5,   6,   7,   8,   10,  13,  16,  20,  25,  32,
                                                        40, 51, 64, 81, 102, 128, 161, 203, 256, 323, 406, 512, 645, 813, WaveTable::mostHarmonics};
 
 // More samples than strictly needed, so that reading between them adds no sound of its own.
 constexpr std::size_t samplesPerHarmonic = 16;
 constexpr std::size_t fewestSamples = 1024;
-
-/// The highest sound allowed, as a share of the sample rate. Half is what the sample rate can carry.
-constexpr double highestPitch = 0.45;
 
 constexpr double roomToRise = 1.03;
 
@@ -69,7 +66,7 @@ WaveLayer::WaveLayer(std::span<const Harmonic> harmonics)
     addUpHarmonics(values);
 
     size = static_cast<double>(count);
-    highestSpeed = highestPitch / static_cast<double>(harmonics.size());
+    highestSpeed = WaveTable::highestPitch / static_cast<double>(harmonics.size());
     samples.resize(count + 3);
     for (std::size_t index = 0; index < samples.size(); ++index)
         samples[index] = static_cast<float>(values[(index + count - 1) % count].real());
