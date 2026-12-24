@@ -53,6 +53,17 @@ TEST_CASE("a pressed slot that is let go while the queue is full stops without a
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
+TEST_CASE("a note that is only tried out sounds until it is let go, and is not written")
+{
+    HeldRig rig;
+    REQUIRE(rig.workspace.isWriting());
+    const Press press = rig.workspace.pressNote(noteWith(60));
+    CHECK(rig.soundsAfter(8));
+    rig.workspace.letGo(press);
+    CHECK_FALSE(rig.soundsAfter(1));
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
 TEST_CASE("letting go late does not end a newer note on that track")
 {
     HeldRig rig;

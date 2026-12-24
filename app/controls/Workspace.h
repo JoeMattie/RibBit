@@ -71,6 +71,8 @@ public:
     /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(), and writes it while writing
     /// is on.
     Press pressKey(Pitch);
+    /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
+    Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now.
     void letGo(Press press) { held.letGo(press); }
 

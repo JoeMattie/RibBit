@@ -143,10 +143,16 @@ Press Workspace::pressStep(int steps)
     return stepPress;
 }
 
-Press Workspace::pressKey(Pitch pitch)
+Press Workspace::pressNote(const Note& note)
 {
     const Press press = held.newPress();
-    held.sound(press, cursorPosition.track, nextNote(pitch));
+    held.sound(press, cursorPosition.track, note);
+    return press;
+}
+
+Press Workspace::pressKey(Pitch pitch)
+{
+    const Press press = pressNote(nextNote(pitch));
     if (writing)
         enterNote(pitch);
     return press;
