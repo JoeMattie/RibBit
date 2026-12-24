@@ -1,4 +1,5 @@
 #include "synth/engine/SongPlayer.h"
+#include "synth/mix/Limiter.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
@@ -65,11 +66,11 @@ TEST_CASE("one note at full velocity plays 18 dB below full scale")
     CHECK(std::abs(decibels(powerOf(std::span(sound.left).subspan(4410))) + 18) < 0.2);
 }
 
-TEST_CASE("eight loud tracks stay below full scale")
+TEST_CASE("eight loud tracks stay at or below -1 dBFS")
 {
     const Sound sound = playSong(busySong(), 5, 512);
-    CHECK(peakOf(sound.left) <= 0.9701);
-    CHECK(peakOf(sound.right) <= 0.9701);
+    CHECK(peakOf(sound.left) <= static_cast<double>(Limiter::ceiling));
+    CHECK(peakOf(sound.right) <= static_cast<double>(Limiter::ceiling));
     CHECK(powerOf(sound.left) > 0.1);
 }
 
@@ -191,6 +192,36 @@ TEST_CASE("a note that fades out keeps the fader of its own song when another on
             changed.change(next);
             CHECK(changed.record(8000) == undisturbed.record(8000));
         }
+    }
+}
+
+TEST_CASE("a note that fades out keeps the master volume of its own song when another one is opened")
+{
+    for (const auto& [first, second] : {std::pair(40, 100), std::pair(100, 20), std::pair(0, 100)}) {
+        CAPTURE(first);
+        CAPTURE(second);
+        Song firstSong = longNoteAt(Volume{80});
+        firstSong.masterVolume = Volume{first};
+        Song secondSong = longNoteAt(Volume{50});
+        secondSong.masterVolume = Volume{second};
+        Playing undisturbed(firstSong);
+        Playing changed(firstSong);
+        startNote(undisturbed, Moment::fading);
+        startNote(changed, Moment::fading);
+        changed.change(secondSong);
+        const std::vector<float> wanted = undisturbed.record(8000);
+        const std::vector<float> heard = changed.record(8000);
+        CHECK((peakOf(wanted) > 0.01) == (first > 0));
+        CHECK(std::ranges::equal(heard, wanted, [](float a, float b) { return std::abs(a - b) < 1e-6f; }));
+
+        // A note of the new song has the new master volume at once.
+        Playing alone(secondSong);
+        startNote(alone, Moment::held);
+        Playing afterSilence(firstSong);
+        afterSilence.record(1000);
+        afterSilence.change(secondSong);
+        startNote(afterSilence, Moment::held);
+        CHECK(afterSilence.record(1000) == alone.record(1000));
     }
 }
 
@@ -321,11 +352,12 @@ TEST_CASE("play cuts off what still fades on a track where a key is held, and le
         playing.record(4000);
         playing.player.sound(0, Note{.instrument = InstrumentNumber{2}});
         playing.player.play(startOfSong(song));
-        playing.record(longestCut);
+        const int untilCut = longestCut + playing.player.delayFrames();
+        playing.record(untilCut);
 
         Playing keyOnly(song);
         keyOnly.player.sound(0, Note{.instrument = InstrumentNumber{2}});
-        keyOnly.record(longestCut);
+        keyOnly.record(untilCut);
         CHECK(playing.record(8000) == keyOnly.record(8000));
     }
 }

@@ -29,8 +29,8 @@ struct RenderOptions {
 /// Receives the sound piece by piece. An Error stops the render and is passed on.
 using SoundReceiver = std::function<Status(StereoBlock)>;
 
-/// Plays the song once, in order, faster than real time. This is exactly the sound of playback. For a
-/// file, use RenderedSong, which also takes care of the ending and of the loudness.
+/// Plays the song once, in order, faster than real time. This is exactly the sound of playback, but
+/// without its delay. For a file, use RenderedSong, which also takes care of the ending and of the loudness.
 Status renderSong(
     const Song& song, const RenderOptions& options, const SoundReceiver& receive, const JobControl& job = {});
 

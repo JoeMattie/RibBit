@@ -102,8 +102,7 @@ void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>&
         return;
 
     while (playState == PlayState::playing) {
-        const std::int64_t dueTick = patternStartTick + stepStartTick(current.step + 1, song.shuffle);
-        const std::int64_t due = clock.framesUntil(dueTick, song.tempo);
+        const std::int64_t due = framesLeftInStep(song);
         if (due >= frameCount)
             break;
         moveOn(song, static_cast<int>(due), events);
@@ -111,12 +110,21 @@ void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>&
     clock.moveOn(frameCount, song.tempo);
 }
 
+std::int64_t Sequencer::framesLeftInStep(const Song& song) const
+{
+    return clock.framesUntil(patternStartTick + stepStartTick(current.step + 1, song.shuffle), song.tempo);
+}
+
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
 {
-    const double shortestStep = framesPerStep(Tempo{Tempo::highest}, sampleRate) / 2;
-    const auto steps = static_cast<std::size_t>(frameCount / shortestStep) + 2;
+    const auto steps = static_cast<std::size_t>(frameCount / shortestStep(sampleRate)) + 2;
     constexpr std::size_t releases = 2;
     return (steps + releases) * trackCount;
+}
+
+double Sequencer::shortestStep(double sampleRate)
+{
+    return framesPerStep(Tempo{Tempo::highest}, sampleRate) / 2;
 }
 
 void Sequencer::followEdits(const Song& song)
@@ -255,8 +263,9 @@ std::optional<PlayPosition> Sequencer::afterPatternEnd(const Song& song) const
     return nextPlayableAfter(song, playingPlace->index, options);
 }
 
-void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events) const
+void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
+    ++startedSteps;
     for (int track = 0; track < trackCount; ++track) {
         const Slot& slot = playingPattern.at({track, current.step});
         if (const auto* note = std::get_if<Note>(&slot))

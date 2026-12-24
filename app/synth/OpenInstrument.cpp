@@ -1,0 +1,258 @@
+#include "OpenInstrument.h"
+#include "ToText.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+// Empty when the song holds something that only a newer version of the app can use.
+std::optional<double> readableValue(const Instrument* sound, const ControlInfo& info)
+{
+    if (sound == nullptr)
+        return info.defaultValue;
+    const auto stored = sound->controls.find(std::string{info.id});
+    return stored == sound->controls.end() ? info.defaultValue : valueFrom(info, stored->second);
+}
+
+} // namespace
+
+OpenInstrument::OpenInstrument(AppContext& context, std::span<const ControlInfo> controls, PresetList& presets)
+    : editor(context.editor),
+      workspace(context.workspace),
+      allControls(controls),
+      allPresets(presets),
+      emptySlotIsOpen(isEmptySlot())
+{
+}
+
+InstrumentNumber OpenInstrument::number() const
+{
+    return workspace.instrument();
+}
+
+const Instrument* OpenInstrument::sound() const
+{
+    return editor.song().findInstrument(number());
+}
+
+int OpenInstrument::slotCount() const
+{
+    return std::min(instrumentCount() + 1, InstrumentNumber::highest);
+}
+
+juce::String OpenInstrument::nameOf(int slotNumber) const
+{
+    const auto* found = editor.song().findInstrument(InstrumentNumber::clamped(slotNumber));
+    return found != nullptr ? toText(found->name) : juce::String{};
+}
+
+void OpenInstrument::open(int slotNumber)
+{
+    const auto wanted = std::clamp(slotNumber, InstrumentNumber::lowest, slotCount());
+    emptySlotIsOpen = wanted > instrumentCount();
+    workspace.setInstrument(InstrumentNumber{wanted});
+}
+
+void OpenInstrument::addCopy()
+{
+    const auto from = preset();
+    if (const auto* original = sound(); original != nullptr && workspace.change(addInstrument(*original))) {
+        open(instrumentCount());
+        if (from)
+            rememberFolder(from->folder);
+    }
+}
+
+void OpenInstrument::followSong()
+{
+    if (isEmptySlot())
+        open(emptySlotIsOpen ? slotCount() : instrumentCount());
+    emptySlotIsOpen = isEmptySlot();
+}
+
+double OpenInstrument::value(const ControlInfo& info) const
+{
+    return readableValue(sound(), info).value_or(info.defaultValue);
+}
+
+bool OpenInstrument::isReadable(const ControlInfo& info) const
+{
+    return readableValue(sound(), info).has_value();
+}
+
+double OpenInstrument::presetValue(const ControlInfo& info) const
+{
+    const auto from = preset();
+    return readableValue(from ? from->sound : nullptr, info).value_or(info.defaultValue);
+}
+
+void OpenInstrument::set(const ControlInfo& info, double newValue)
+{
+    if (isEmptySlot() || newValue == readableValue(sound(), info))
+        return;
+    rememberPreset();
+    workspace.change(setInstrumentControl(number(), std::string{info.id}, toStore(info, newValue)),
+                     turns > 0 ? &turnedControls : nullptr);
+}
+
+void OpenInstrument::beginTurn()
+{
+    ++turns;
+}
+
+void OpenInstrument::endTurn()
+{
+    if (--turns == 0)
+        workspace.letGoOfSlider(&turnedControls);
+}
+
+bool OpenInstrument::isShown(const ControlInfo& info) const
+{
+    if (!info.hasKnob || !info.shownWhen)
+        return info.hasKnob;
+    const auto other = std::ranges::find(allControls, info.shownWhen->control, &ControlInfo::control);
+    return other == allControls.end() || value(*other) == info.shownWhen->value;
+}
+
+bool OpenInstrument::isDrum() const
+{
+    return sound() != nullptr && sound()->isDrum;
+}
+
+void OpenInstrument::setDrum(bool shouldBeDrum)
+{
+    if (isEmptySlot())
+        return;
+    rememberPreset();
+    workspace.change(setInstrumentDrum(number(), shouldBeDrum));
+}
+
+std::optional<PresetList::Entry> OpenInstrument::preset() const
+{
+    if (isEmptySlot())
+        return std::nullopt;
+    const auto sameName = allPresets.allNamed(sound()->name);
+    const auto known = folders.find({sound()->sound, sound()->name});
+    if (known == folders.end() && sameName.size() == 1)
+        return sameName.front();
+    for (const auto& entry : sameName)
+        if (known != folders.end() && entry.folder == known->second)
+            return entry;
+    for (const auto& entry : sameName) {
+        auto same = *entry.sound;
+        same.name = sound()->name; // Its letters may be in another case.
+        if (same == *sound())
+            return entry;
+    }
+    return std::nullopt;
+}
+
+bool OpenInstrument::differsFromPreset() const
+{
+    const auto from = preset();
+    if (!from)
+        return !isEmptySlot() && !allPresets.allNamed(sound()->name).empty();
+    return from->sound->isDrum != isDrum() || std::ranges::any_of(allControls, [&](const ControlInfo& info) {
+               return readableValue(sound(), info) != readableValue(from->sound, info);
+           });
+}
+
+// Unchanged, and from this folder.
+bool OpenInstrument::hasAlready(const Instrument& chosen, const std::string& folder) const
+{
+    const auto from = preset();
+    return from && *from->sound == chosen && from->folder == folder && sound()->name == chosen.name &&
+           !differsFromPreset();
+}
+
+void OpenInstrument::load(const Instrument& preset, const std::string& folder)
+{
+    if (hasAlready(preset, folder)) // Or else there would be an Undo step in which nothing changes.
+        return;
+    if (workspace.change(isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset)))
+        rememberFolder(folder);
+    emptySlotIsOpen = isEmptySlot();
+}
+
+void OpenInstrument::loadNext(int direction)
+{
+    const auto entries = allPresets.all();
+    if (entries.empty())
+        return;
+    const auto current = preset();
+    const auto found = std::ranges::find_if(
+        entries, [&](const PresetList::Entry& entry) { return current && entry.sound == current->sound; });
+    const auto count = static_cast<int>(entries.size());
+    // Without a preset to go on from, forwards starts at the first one and backwards at the last.
+    const auto from = found != entries.end() ? static_cast<int>(found - entries.begin()) : (direction > 0 ? -1 : 0);
+    const auto& next = entries[static_cast<size_t>(juce::negativeAwareModulo(from + direction, count))];
+    load(*next.sound, next.folder);
+}
+
+void OpenInstrument::rememberFolder(const std::string& folder)
+{
+    if (!isEmptySlot())
+        folders[{sound()->sound, sound()->name}] = folder;
+}
+
+// Before a setting changes, because afterwards the settings do not tell any more.
+void OpenInstrument::rememberPreset()
+{
+    if (const auto from = preset())
+        rememberFolder(from->folder);
+}
+
+// Nothing when it is not clear which of several sounds with this name to replace.
+std::optional<std::string> OpenInstrument::folderToSaveIn(const std::string& name) const
+{
+    const auto sameName = allPresets.allNamed(name);
+    if (sameName.empty())
+        return std::string{};
+    if (sameName.size() == 1)
+        return sameName.front().folder;
+    const auto from = preset();
+    return from && isSameName(from->sound->name, name) ? std::optional{from->folder} : std::nullopt;
+}
+
+Status OpenInstrument::saveAs(const juce::String& name)
+{
+    if (const auto problem = allPresets.problemWithName(name))
+        return Error{ErrorKind::refused, problem->toStdString()};
+    if (isEmptySlot())
+        return Error{ErrorKind::refused, "Choose a sound first."};
+
+    auto own = *sound();
+    own.name = name.trim().toStdString();
+    const auto newName = own.name;
+    const auto folder = folderToSaveIn(newName);
+    if (!folder)
+        return Error{ErrorKind::refused, "You have more than one sound with this name. Choose another name."};
+    if (const auto saved = allPresets.own().save({std::move(own), *folder}); !saved)
+        return saved;
+    workspace.change(renameInstrument(number(), newName));
+    rememberFolder(*folder);
+    return Done{};
+}
+
+Status OpenInstrument::renamePreset(const juce::String& name)
+{
+    const auto from = preset();
+    if (!from || !from->isOwn)
+        return Error{ErrorKind::refused, "Only your own sounds can be renamed."};
+    const auto old = from->id();
+    const auto newName = name.trim().toStdString();
+    if (const auto problem = allPresets.problemWithName(name))
+        return Error{ErrorKind::refused, problem->toStdString()};
+    if (!isSameName(old.name, newName) && !allPresets.allNamed(newName).empty())
+        return Error{ErrorKind::refused, "You already have a sound with this name."};
+    if (const auto renamed = allPresets.own().rename(old, newName); !renamed)
+        return renamed;
+    workspace.change(renameInstrument(number(), newName));
+    rememberFolder(old.folder);
+    return Done{};
+}
+
+} // namespace iconsequence

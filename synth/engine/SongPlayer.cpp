@@ -46,6 +46,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
     , earlierBuffers(longestSlice)
+    , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
@@ -68,26 +69,33 @@ bool SongPlayer::takeRefusal()
     return std::exchange(playWasRefused, false) || jumpWasRefused;
 }
 
-Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
+Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     Levels loudest;
-    for (int start = 0; start < out.frames(); start += longestSlice)
-        keepLoudest(loudest, renderSlice(song, out.part(start, std::min(longestSlice, out.frames() - start))));
+    for (int start = 0; start < out.frames(); start += sliceFrames) {
+        const StereoBlock slice = out.part(start, std::min(sliceFrames, out.frames() - start));
+        keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
+    }
     return loudest;
 }
 
-Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
+Levels SongPlayer::renderSlice(
+    const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     events.clear();
     noticeOtherSong(song.song());
     carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
+    if (times)
+        times->beforePart(sequencer, song.song(), lastCommand);
     sequencer.render(song.song(), out.frames(), events);
+    if (times)
+        times->afterPart(sequencer, song.song(), out.frames());
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
-    return mixer.mix(song.song().tracks, tracks, earlier, out);
+    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out);
 }
 
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.

@@ -32,7 +32,7 @@ TEST_CASE("the toggles start as Louie decided")
     CHECK(toggles.isOn(Toggle::hearStep));
     CHECK_FALSE(toggles.isOn(Toggle::velocityChangesSelection));
     CHECK_FALSE(toggles.isOn(Toggle::tapMovesPlayhead));
-    CHECK(toggles.playheadStyle() == PlayheadStyle::box);
+    CHECK(toggles.playheadStyle() == PlayheadStyle::line);
     CHECK_FALSE(toggles.computerKeysPlayNotes());
 }
 
@@ -44,7 +44,7 @@ TEST_CASE("every toggle and the playhead style survive a restart")
         Toggles toggles(*settings);
         for (const ToggleInfo& info : toggleTable())
             toggles.set(info.toggle, !info.onAtFirst);
-        toggles.setPlayheadStyle(PlayheadStyle::lineInFrontOfNotes);
+        toggles.setPlayheadStyle(PlayheadStyle::dash);
         toggles.setComputerKeysPlayNotes(true);
     }
     const auto settings = file.open();
@@ -53,15 +53,18 @@ TEST_CASE("every toggle and the playhead style survive a restart")
         INFO(info.key);
         CHECK(toggles.isOn(info.toggle) != info.onAtFirst);
     }
-    CHECK(toggles.playheadStyle() == PlayheadStyle::lineInFrontOfNotes);
+    CHECK(toggles.playheadStyle() == PlayheadStyle::dash);
     CHECK(toggles.computerKeysPlayNotes());
 }
 
-TEST_CASE("a playhead style that this version does not know becomes the box")
+TEST_CASE("a playhead style that this version does not know becomes the line")
 {
     juce::PropertySet settings;
-    settings.setValue("options.playheadStyle", "sparkles");
-    CHECK(Toggles(settings).playheadStyle() == PlayheadStyle::box);
+    for (const auto* name :
+         {"sparkles", "lineBehindNotes", "lineInFrontOfNotes"}) { // The first test release had two lines.
+        settings.setValue("options.playheadStyle", name);
+        CHECK(Toggles(settings).playheadStyle() == PlayheadStyle::line);
+    }
 }
 
 TEST_CASE("toggles are not part of the song")

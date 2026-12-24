@@ -1,9 +1,15 @@
 #include "export/render/SongRender.h"
 
+#include "synth/engine/SongPlayer.h"
+
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <span>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -43,6 +49,29 @@ TEST_CASE("the last sound fades out instead of being cut off")
     CHECK(frames > 18000);
     CHECK(frames < 18000 + 48000);
     CHECK(last == 0.0f);
+}
+
+TEST_CASE("a render has every sample of playback, without the delay of the limiter")
+{
+    const Song song = songOfThreeSteps();
+    std::vector<float> rendered;
+    const Status status = renderSong(song, {.sampleRate = 48000}, [&](StereoBlock block) -> Status {
+        rendered.insert(rendered.end(), block.left.begin(), block.left.end());
+        return Done{};
+    });
+    REQUIRE(status.ok());
+
+    SongPlayer player(48000, {.loopPattern = false, .repeatSong = false});
+    player.play(startOfSong(song));
+    std::vector<float> played(96000);
+    std::vector<float> right(played.size());
+    player.render(PlayableSong(std::make_shared<const Song>(song)), {played, right});
+    played.erase(played.begin(), played.begin() + player.delayFrames());
+
+    REQUIRE(rendered.size() < played.size());
+    CHECK(rendered[1] != 0.0f); // A wave may begin with one sample of silence.
+    CHECK(std::ranges::equal(rendered, std::span(played).first(rendered.size())));
+    CHECK(std::ranges::all_of(std::span(played).subspan(rendered.size()), [](float sample) { return sample == 0.0f; }));
 }
 
 TEST_CASE("a render can be cancelled")
