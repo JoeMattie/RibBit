@@ -280,9 +280,9 @@ Our own values, not yet tuned by ear. Anything not listed is at its default. Pla
 | **Arcade Minor** | The same in minor | As Arcade Major, with Chord Minor | |
 | **Laser** | An effect | Pulse 25, To pitch +36, Time 500 ms, Decay 600 ms, Sustain 0%, Release 200 ms | |
 | **Kick** | Drum | Triangle, Tune −29, To pitch +30, Time 60 ms, Decay 450 ms, Sustain 0%, Release 450 ms, Volume +5 dB, Drum on | |
-| **Snare** | Drum | Hiss, Tune +6, Sub 60%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4 dB, Drum on | |
+| **Snare** | Drum | Hiss, Tune +6, Sub 45%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4.7 dB, Drum on. **Asked for by Louie:** a bit more white noise than before. | |
 | **Hat** | Drum | Hiss, Type High, Cutoff 8 kHz, Resonance 15%, Decay 80 ms, Sustain 0%, Release 80 ms, Drum on | |
-| **Clap** | Drum | Clap, Type Band, Cutoff 2 kHz, Decay 400 ms, Sustain 0%, Release 400 ms, Volume +6 dB, Drum on | |
+| **Clap** | Drum | Clap, Cutoff 5 kHz, Resonance 20%, To cutoff +2 octaves, Time 200 ms, Decay 600 ms, Sustain 0%, Release 600 ms, Volume +6 dB, Drum on. **Asked for by Louie:** as loud as the snare. | |
 | **Cymbal** | Drum | Hiss, Type High, Cutoff 5 kHz, Resonance 10%, To cutoff +1 octave, Time 400 ms, Decay 2.5 s, Sustain 0%, Release 1.5 s, Drum on | |
 
 **Using a preset** copies all its settings into the instrument. After that, the two are not connected. Notes that already sound [finish with the old sound](#what-happens-when).

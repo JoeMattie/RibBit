@@ -13,6 +13,7 @@ set(sources
     Voice.cpp)
 set(tests
     tests/DesignTest.cpp
+    tests/DrumTest.cpp
     tests/GlideTest.cpp
     tests/Measure.cpp
     tests/OscillatorTest.cpp
