@@ -1,5 +1,3 @@
-// STUB: a first few controls, so that the table can be used. The real set is not decided.
-
 #include "synth/instruments/ControlTable.h"
 
 #include <algorithm>
@@ -9,16 +7,26 @@ namespace iconsequence {
 
 namespace {
 
-constexpr std::array<std::string_view, 2> waveforms{"Sine", "Square"};
-constexpr auto lastWaveform = static_cast<double>(waveforms.size() - 1);
+constexpr std::array<ControlChoice, static_cast<std::size_t>(Waveform::count)> waveforms{{
+    {"sine", "Sine"},
+    {"square", "Square"},
+}};
+
+constexpr double lastOf(std::span<const ControlChoice> choices)
+{
+    return static_cast<double>(choices.size() - 1);
+}
 
 constexpr std::array<ControlInfo, controlCount> table{{
-    {Control::waveform, "waveform", "Waveform", "", 0, lastWaveform, 0, ControlScale::choice, waveforms},
-    {Control::volume, "volume", "Volume", "%", 0, 100, 80},
+    {Control::waveform, "waveform", "Wave", "", 0, lastOf(waveforms), static_cast<double>(Waveform::square),
+     ControlScale::choice, waveforms},
+    {Control::attack, "attack", "Attack", "ms", 1, 5000, 1, ControlScale::logarithmic},
+    {Control::decay, "decay", "Decay", "ms", 10, 10000, 300, ControlScale::logarithmic},
+    {Control::sustain, "sustain", "Sustain", "%", 0, 100, 100},
+    {Control::release, "release", "Release", "ms", 10, 10000, 50, ControlScale::logarithmic},
+    {Control::volume, "volume", "Volume", "", 0, 2, 1, ControlScale::squared},
     {Control::pan, "pan", "Pan", "%", -100, 100, 0},
     {Control::glideTime, "glide_time", "Glide", "steps", 0.25, 16, 1, ControlScale::logarithmic},
-    {Control::attack, "attack", "Attack", "ms", 1, 5000, 2, ControlScale::logarithmic},
-    {Control::release, "release", "Release", "ms", 1, 5000, 50, ControlScale::logarithmic},
 }};
 
 constexpr bool tableMatchesList()
@@ -30,6 +38,14 @@ constexpr bool tableMatchesList()
 }
 
 static_assert(tableMatchesList(), "Keep the table in the same order as the Control list.");
+
+double inRange(const ControlInfo& info, double value)
+{
+    if (!std::isfinite(value))
+        return info.defaultValue;
+    const double nearest = std::clamp(value, info.lowest, info.highest);
+    return info.scale == ControlScale::choice ? std::round(nearest) : nearest;
+}
 
 } // namespace
 
@@ -49,16 +65,45 @@ std::optional<Control> findControl(std::string_view id)
     return found == table.end() ? std::nullopt : std::optional(found->control);
 }
 
+double valueAt(const ControlInfo& info, double position)
+{
+    const double range = info.highest - info.lowest;
+    switch (info.scale) {
+    case ControlScale::linear:
+    case ControlScale::choice:
+        return inRange(info, info.lowest + range * position);
+    case ControlScale::logarithmic:
+        return inRange(info, info.lowest * std::pow(info.highest / info.lowest, position));
+    case ControlScale::squared:
+        return inRange(info, info.lowest + range * position * position);
+    }
+    return info.defaultValue;
+}
+
+double positionOf(const ControlInfo& info, double value)
+{
+    const double inside = inRange(info, value);
+    const double share = (inside - info.lowest) / (info.highest - info.lowest);
+    switch (info.scale) {
+    case ControlScale::linear:
+    case ControlScale::choice:
+        return share;
+    case ControlScale::logarithmic:
+        return std::log(inside / info.lowest) / std::log(info.highest / info.lowest);
+    case ControlScale::squared:
+        return std::sqrt(share);
+    }
+    return share;
+}
+
 InstrumentSound::InstrumentSound(const Instrument& instrument)
 {
     for (std::size_t index = 0; index < table.size(); ++index)
         values[index] = static_cast<float>(table[index].defaultValue);
     for (const auto& [id, value] : instrument.controls)
-        if (const auto control = findControl(id); control && std::isfinite(value)) {
-            const ControlInfo& info = controlInfo(*control);
-            values[static_cast<std::size_t>(*control)] =
-                static_cast<float>(std::clamp(value, info.lowest, info.highest));
-        }
+        if (const auto control = findControl(id))
+            values[static_cast<std::size_t>(*control)] = static_cast<float>(inRange(controlInfo(*control), value));
+    waveToPlay = &waveTable(static_cast<Waveform>((*this)[Control::waveform]));
 }
 
 } // namespace iconsequence
