@@ -173,7 +173,11 @@ Status writeWav(
         job);
     if (!played || about.size() == 0)
         return played;
-    return receive(about.all());
+    if (Status stopped = stopIfCancelled(job); !stopped)
+        return stopped;
+    if (Status status = receive(about.all()); !status)
+        return status;
+    return stopIfCancelled(job);
 }
 
 } // namespace iconsequence

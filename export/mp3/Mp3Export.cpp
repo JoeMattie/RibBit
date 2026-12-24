@@ -54,9 +54,12 @@ Status writeMp3(
     if (sound.sampleRate() != mp3SampleRate)
         return Error{ErrorKind::refused, "An MP3 file needs 44,100 samples a second."};
 
-    if (const std::vector<std::byte> tag = makeId3Tag(tags); !tag.empty())
+    if (const std::vector<std::byte> tag = makeId3Tag(tags); !tag.empty()) {
         if (Status status = receive(tag); !status)
             return status;
+        if (Status stopped = stopIfCancelled(job); !stopped)
+            return stopped;
+    }
 
     DitherTo16Bits dither;
     std::vector<std::int16_t> samples;
@@ -69,7 +72,13 @@ Status writeMp3(
             return encoder.encode(samples, receive);
         },
         job);
-    return played ? encoder.finish(receive) : played;
+    if (!played)
+        return played;
+    if (Status stopped = stopIfCancelled(job); !stopped)
+        return stopped;
+    if (Status status = encoder.finish(receive); !status)
+        return status;
+    return stopIfCancelled(job);
 }
 
 } // namespace iconsequence

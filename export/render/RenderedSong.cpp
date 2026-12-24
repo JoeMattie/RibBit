@@ -76,6 +76,13 @@ private:
     std::fstream stream;
 };
 
+Status stopIfCancelled(const JobControl& job)
+{
+    if (!job.cancelled())
+        return Done{};
+    return Error{ErrorKind::cancelled, "The export was cancelled."};
+}
+
 RenderedSong::RenderedSong(std::unique_ptr<ScratchFile> newFile, double sampleRate)
     : file(std::move(newFile)), rate(sampleRate)
 {
@@ -128,8 +135,8 @@ Status RenderedSong::play(const SoundReceiver& receive, const JobControl& job)
     std::vector<float> left(blockFrames);
     std::vector<float> right(blockFrames);
     for (std::int64_t done = 0; done < frameCount;) {
-        if (job.cancelled())
-            return Error{ErrorKind::cancelled, "The export was cancelled."};
+        if (Status stopped = stopIfCancelled(job); !stopped)
+            return stopped;
         const auto count = static_cast<std::size_t>(std::min<std::int64_t>(blockFrames, frameCount - done));
         if (!file->read(std::span(samples).first(2 * count)))
             return Error{ErrorKind::cannotRead, "The export could not read back its own sound."};
@@ -142,7 +149,7 @@ Status RenderedSong::play(const SoundReceiver& receive, const JobControl& job)
         done += static_cast<std::int64_t>(count);
         job.report(static_cast<double>(done) / static_cast<double>(frameCount));
     }
-    return Done{};
+    return stopIfCancelled(job);
 }
 
 } // namespace iconsequence

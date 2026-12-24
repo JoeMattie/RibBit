@@ -11,6 +11,9 @@
 
 namespace iconsequence {
 
+/// An Error of the kind cancelled if the person asked to stop, so that no more output is made.
+Status stopIfCancelled(const JobControl& job);
+
 /// A song as sound, ready to go into a file of any format.
 ///
 /// It is kept in full precision in a scratch file, because the loudest sample has to be known before
