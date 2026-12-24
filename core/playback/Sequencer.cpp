@@ -12,7 +12,7 @@ namespace {
 void releaseAllTracks(int frame, std::vector<NoteEvent>& events)
 {
     for (int track = 0; track < trackCount; ++track)
-        events.push_back({frame, track, NoteRelease{}});
+        events.push_back({frame, track, NoteRelease{.endsPlaying = true}});
 }
 
 /// A place that is not in the song counts as gone.

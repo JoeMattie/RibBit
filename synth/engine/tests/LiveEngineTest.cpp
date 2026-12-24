@@ -737,6 +737,29 @@ TEST_CASE("back to start with nothing to play lets go of every held note")
     CHECK(rig.engine.playhead().state == PlayState::playing);
 }
 
+TEST_CASE("a key that is held ends with the song's notes when playing ends by itself")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(firstPattern, {7, 1}, PatternBreak{})).ok()); // One step.
+    Rig rig(editor);
+    PlayState reason = PlayState::songEnded;
+    SUBCASE("at the end of the song") { rig.engine.setOptions({.repeatSong = false}); }
+    SUBCASE("when an edit leaves nothing to play") { reason = PlayState::nothingToPlay; }
+    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.keyDown(1, Note{.pitch = Pitch{72}});
+    rig.loudestOf(480);
+    if (reason == PlayState::nothingToPlay) {
+        REQUIRE(editor.apply(setSlot(firstPattern, {7, 0}, PatternBreak{})).ok());
+        rig.engine.setSong(editor.snapshot());
+    }
+    rig.loudestOf(6000 - 960);
+    CHECK(rig.loudestOf(480) > 0.01f); // Until the step ends.
+    rig.loudestOf(6000);
+    CHECK(rig.engine.playhead().state == reason);
+    CHECK(rig.loudestOf(480) == 0.0f); // The key is still down.
+}
+
 TEST_CASE("play leaves a key alone that is held down, until the song needs its track")
 {
     Editor editor;

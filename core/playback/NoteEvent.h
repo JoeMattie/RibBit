@@ -21,7 +21,9 @@ struct NoteStart {
 };
 
 /// Lets go of whatever this track is playing. Its fade-out begins.
-struct NoteRelease {};
+struct NoteRelease {
+    bool endsPlaying = false; ///< Not an empty slot: playing ends here, and a key that is held ends with it.
+};
 
 /// Silences this track at once, with only as much fade as it takes to avoid a click.
 struct NoteCut {
