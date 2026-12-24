@@ -118,6 +118,46 @@ TEST_CASE("holding an arrow down is one step to undo")
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
+TEST_CASE("pressing an arrow twice is two steps to undo")
+{
+    SongRig rig;
+    auto& higher = test::find(rig.area, "Higher pattern number");
+    for (int presses = 0; presses < 2; ++presses) {
+        higher.setState(juce::Button::buttonDown);
+        higher.onClick();
+        higher.setState(juce::Button::buttonNormal);
+    }
+    CHECK(rig.order() == "02");
+    rig.undo();
+    CHECK(rig.order() == "01");
+}
+
+TEST_CASE("arranging the song while a slider is held is a step of its own to undo")
+{
+    SongRig rig({0, 1});
+    const juce::Component slider;
+    rig.app.workspace.setVelocity(Velocity(90), &slider);
+
+    SUBCASE("with a button")
+    {
+        rig.press("Repeat pattern");
+    }
+    SUBCASE("with an arrow")
+    {
+        rig.press("Higher pattern number");
+    }
+    SUBCASE("by dragging")
+    {
+        rig.drag(0, 1);
+    }
+
+    CHECK(rig.order() != "00 01");
+    rig.undo();
+    CHECK(rig.order() == "00 01");
+    CHECK(rig.app.editor.song().findPattern(numbered(0))->at({0, 0}) ==
+          Slot{Note{.pitch = Pitch{36}, .velocity = Velocity(90)}});
+}
+
 TEST_CASE("at 500 positions nothing more can be added, and the buttons say why")
 {
     SongRig rig(std::vector<int>(mostPositions - 1, 0));
@@ -137,7 +177,7 @@ TEST_CASE("when all 100 numbers are used, only REPEAT can still add a position")
     SongRig rig(allNumbers(100));
     CHECK(rig.isGreyedOut("New pattern"));
     CHECK(rig.isGreyedOut("Clone pattern"));
-    CHECK(rig.tooltip("New pattern").contains("00 to 99"));
+    CHECK(rig.tooltip("New pattern").contains("100 patterns at most"));
     CHECK_FALSE(rig.isGreyedOut("Repeat pattern"));
 }
 

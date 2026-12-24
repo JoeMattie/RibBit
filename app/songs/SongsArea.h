@@ -26,7 +26,6 @@ private:
     using SongButton = songs::SongButton;
 
     void connect(SongButton&, Action);
-    void makeHoldOneUndoStep(SongButton&);
     void pressGroup();
     void tapPlace(int place);
     std::optional<songs::PlaceRange> firstOfNewGroup() const;
@@ -42,7 +41,7 @@ private:
 
     void shownPatternChanged() override { refresh(); }
     void playheadMoved() override { refreshStrip(); }
-    void modeChanged() override { refreshStrip(); }
+    void modeChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void timerCallback() override;
 

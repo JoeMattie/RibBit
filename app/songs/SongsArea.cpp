@@ -25,8 +25,10 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     connect(copy, Action::copyGroup);
     connect(pasteClones, Action::pasteClones);
     connect(pasteRepeats, Action::pasteRepeats);
-    makeHoldOneUndoStep(numberDown);
-    makeHoldOneUndoStep(numberUp);
+    for (auto* button : {&numberDown, &numberUp}) { // Held down, they go through the numbers.
+        button->setTriggeredOnMouseDown(true);
+        button->setRepeatSpeed(400, 120);
+    }
 
     group.onClick = [this] { pressGroup(); };
     group.setToggleable(true);
@@ -52,28 +54,17 @@ SongsArea::~SongsArea()
 
 void SongsArea::connect(SongButton& button, Action action)
 {
-    button.onClick = [this, action] {
-        arranger.perform(action);
+    button.onClick = [this, action, &button] {
+        arranger.perform(action, button.isDown() ? &button : nullptr);
         refresh();
+    };
+    button.onStateChange = [this, &button] {
+        if (!button.isDown())
+            workspace.letGoOfSlider(&button);
     };
     button.onRefusedTap = [this](const juce::String& reason) { say(reason); };
     actionButtons.emplace_back(action, &button);
     addAndMakeVisible(button);
-}
-
-// Held down, a number button goes through the numbers. Undo takes them back in one step.
-void SongsArea::makeHoldOneUndoStep(SongButton& button)
-{
-    button.setTriggeredOnMouseDown(true);
-    button.setRepeatSpeed(400, 120);
-    button.onStateChange = [this, &button, isHeld = false]() mutable {
-        if (std::exchange(isHeld, button.isDown()) == button.isDown())
-            return;
-        if (button.isDown())
-            context.editor.beginGroup();
-        else
-            context.editor.endGroup();
-    };
 }
 
 void SongsArea::pressGroup()

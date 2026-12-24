@@ -2,8 +2,11 @@
 
 #include "core/edit/SongCommands.h"
 
+#include <numeric>
+
 using namespace iconsequence;
 using test::numbered;
+using test::songPlaying;
 using test::SongRig;
 
 namespace {
@@ -172,6 +175,58 @@ TEST_CASE("deleting the position that plays shows the next one at once, and the 
     CHECK(rig.playingBoxes().empty()); // What plays is no longer in the song.
     rig.runSteps(8);
     CHECK(rig.heard().pattern == numbered(0));
+}
+
+TEST_CASE("new notes never take the number of an empty pattern that still plays")
+{
+    auto song = songPlaying({0, 1});
+    song.findPattern(numbered(0))->at({0, 0}) = Slot{};
+    PlayingRig rig({1});
+    rig.app.workspace.togglePlay();
+    rig.open(song);
+    rig.selectGroup(1, 1);
+    rig.press("Copy group");
+    rig.press("Group");
+    rig.tap(0);
+    rig.start();
+    rig.press("Delete");
+    REQUIRE(rig.order() == "01");
+    REQUIRE(rig.heard().pattern == numbered(0));
+
+    SUBCASE("NEW")
+    {
+        rig.press("New pattern");
+    }
+    SUBCASE("CLONE")
+    {
+        rig.press("Clone pattern");
+    }
+    SUBCASE("Paste (clone)")
+    {
+        rig.press("Paste group as clones");
+    }
+    CHECK(rig.order() == "01 02");
+
+    rig.undo();
+    rig.app.workspace.togglePlay();
+    rig.press("Clone pattern");
+    CHECK(rig.order() == "01 00"); // Nothing plays now, so the number is free.
+}
+
+TEST_CASE("NEW can be used again when the last free number stops playing")
+{
+    std::vector<int> numbers(100);
+    std::iota(numbers.begin(), numbers.end(), 0);
+    auto song = songPlaying(numbers);
+    song.findPattern(numbered(0))->at({0, 0}) = Slot{};
+    PlayingRig rig({1});
+    rig.app.workspace.togglePlay();
+    rig.open(song);
+    rig.start();
+    rig.press("Delete");
+    CHECK(rig.isGreyedOut("New pattern"));
+    rig.app.workspace.togglePlay();
+    CHECK_FALSE(rig.isGreyedOut("New pattern"));
 }
 
 // The next three show faults outside this folder. They may fail until those are fixed.

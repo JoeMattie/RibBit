@@ -26,8 +26,8 @@ public:
     // Why this cannot be done now, in words for the person. Empty when it can.
     std::optional<juce::String> whyNot(Action) const;
 
-    // Does it, or says why not.
-    void perform(Action);
+    // Does it, or says why not. What a button does while it is held down is one step to undo.
+    void perform(Action, HeldSlider heldButton = nullptr);
 
     // A box was dragged to another place.
     void move(int from, int to);
@@ -46,10 +46,10 @@ private:
     Result<Plan> plan(Action) const;
     Plan planToAdd(Command, int place, int count) const;
     Plan planToRemove(const PlaceRange&) const;
-    void carryOut(const Plan&);
+    void carryOut(const Plan&, HeldSlider heldButton = nullptr);
     void rememberGroup();
 
-    Editor& editor;
+    const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
     SongPlaces& places;
     std::vector<PatternId> copied;

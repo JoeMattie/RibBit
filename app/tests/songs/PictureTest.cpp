@@ -120,6 +120,10 @@ TEST_CASE("the strip stays quick with 500 positions while playing")
     g.addTransform(juce::AffineTransform::scale(scale));
     rig.app.workspace.togglePlay();
 
+    const auto firstStart = Clock::now();
+    rig.area.paintEntireComponent(g, true); // Loads the fonts too, once for each start of the app.
+    const auto first = Clock::now() - firstStart;
+
     // Draws the whole area each time. The app draws less: only the boxes that changed.
     Clock::duration updating{}, drawing{}, slowest{};
     for (int step = 0; step < steps; ++step) {
@@ -139,7 +143,7 @@ TEST_CASE("the strip stays quick with 500 positions while playing")
 
     MESSAGE("500 positions, average of ", steps, " steps: ", milliseconds(updating) / steps,
             " ms to make one step of sound and update, ", milliseconds(drawing) / steps,
-            " ms to draw the whole area, slowest ", milliseconds(slowest),
+            " ms to draw the whole area, slowest ", milliseconds(slowest), " ms. The first time: ", milliseconds(first),
             " ms. Delete and undo together: ", milliseconds(edited), " ms");
     CHECK(milliseconds(drawing) / steps < oneScreenRefresh);
 }

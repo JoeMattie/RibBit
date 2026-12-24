@@ -37,12 +37,12 @@ std::optional<juce::String> Arranger::whyNot(Action action) const
     return allowed ? std::nullopt : std::optional(wordsOf(allowed.error()));
 }
 
-void Arranger::perform(Action action)
+void Arranger::perform(Action action, HeldSlider heldButton)
 {
     if (action == Action::copyGroup)
         return rememberGroup();
     if (const auto planned = plan(action))
-        carryOut(planned.value());
+        carryOut(planned.value(), heldButton);
     else
         places.say(wordsOf(planned.error()));
 }
@@ -87,13 +87,15 @@ Result<Arranger::Plan> Arranger::plan(Action action) const
         return cannot("The pattern on screen is not in the song. Tap a position first.");
     const auto pattern = workspace.shownPatternId();
     const int next = *shown + 1;
+    // New notes must not take the number of the pattern that sounds now. It may have left the song already.
+    const auto nowPlaying = workspace.isPlaying() ? std::optional(workspace.playhead().pattern) : std::nullopt;
     const auto playHere = [&](PatternId other) { return Plan{setInOrder(*shown, other), group, *shown}; };
 
     switch (action) {
     case Action::addNew:
-        return planToAdd(addPattern(next), next, 1);
+        return planToAdd(addPattern(next, nowPlaying), next, 1);
     case Action::clone:
-        return planToAdd(copyPattern(pattern, next), next, 1);
+        return planToAdd(copyPattern(pattern, next, nowPlaying), next, 1);
     case Action::repeat:
         return planToAdd(insertInOrder(next, pattern), next, 1);
     case Action::remove:
@@ -103,7 +105,7 @@ Result<Arranger::Plan> Arranger::plan(Action action) const
     case Action::numberUp:
         return playHere(neighbour(pattern, 1));
     case Action::pasteClones:
-        return planToAdd(copyGroup(copied, next), next, static_cast<int>(copied.size()));
+        return planToAdd(copyGroup(copied, next, nowPlaying), next, static_cast<int>(copied.size()));
     case Action::pasteRepeats:
         return planToAdd(insertGroupInOrder(next, copied), next, static_cast<int>(copied.size()));
     case Action::copyGroup:
@@ -134,10 +136,10 @@ Arranger::Plan Arranger::planToRemove(const PlaceRange& range) const
             .shownPlace = std::min(shifted, lastPlace)};
 }
 
-void Arranger::carryOut(const Plan& planned)
+void Arranger::carryOut(const Plan& planned, HeldSlider heldButton)
 {
-    if (const auto done = editor.apply(planned.command); !done)
-        return places.say(wordsOf(done.error()));
+    if (!workspace.change(planned.command, heldButton))
+        return; // The Workspace has said why.
     places.setGroup(planned.group);
     workspace.showPattern(editor.song().order.at(static_cast<size_t>(planned.shownPlace)), planned.shownPlace);
 }
