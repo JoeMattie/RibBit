@@ -58,9 +58,7 @@ TEST_CASE("a slow double click does not count when another control was pressed i
         test::wait(150);
         rig.window->press(*rig.sub, rig.start + 290, onSub, source);
         rig.window->release(*rig.sub, rig.start + 340, onSub, source);
-        for (int attempt = 0; attempt < 50 && !rig.tune->isTyping(); ++attempt)
-            test::wait(5);
-        REQUIRE(rig.tune->isTyping());
+        REQUIRE(test::fieldOpens(*rig.tune));
 
         rig.window->press(*rig.tune, rig.start + 515, onTune, source);
         rig.window->release(*rig.tune, rig.start + 580, onTune, source);
@@ -102,22 +100,20 @@ TEST_CASE("a press just beside a control and the next one on it are no double cl
                 auto time = rig.start;
                 if (fieldIsOpen) {
                     rig.window->click(*rig.tune, time, {}, source);
-                    test::wait(400);
-                    REQUIRE(rig.tune->isTyping());
+                    REQUIRE(test::fieldOpens(*rig.tune));
                     time += 2000;
                 }
                 rig.window->click(*rig.tune, time, notOnTune, source);
                 rig.settle(); // The field may have lost the focus.
                 rig.window->click(*rig.tune, time + 225, onTune, source);
                 CHECK(rig.valueOf("tune") == 7);
-                test::wait(400);
+                CHECK(test::fieldOpens(*rig.tune));
                 CHECK(rig.valueOf("tune") == 7);
-                CHECK(rig.tune->isTyping());
 
                 // Two presses on the control itself count again.
                 rig.tune->letGo();
                 rig.window->click(*rig.tune, time + 4000, {}, source);
-                test::wait(400);
+                REQUIRE(test::fieldOpens(*rig.tune));
                 rig.window->click(*rig.tune, time + 4350, {}, source);
                 CHECK(rig.valueOf("tune") == 0);
             }
@@ -141,20 +137,19 @@ TEST_CASE("quick taps on two controls across the edge they share open both and r
                 REQUIRE(subBefore != rig.instrument.presetValue(rig.sub->control()));
                 const auto onTune = nearSharedEdge(*rig.tune, *rig.sub);
                 const auto onSub = nearSharedEdge(*rig.sub, *rig.tune);
-                const auto fieldOpens = between > 280;
+                const auto isSlow = between > 280; // Then each field is open before the next tap.
 
                 rig.window->click(*rig.tune, rig.start, onTune, source);
-                if (fieldOpens)
-                    test::wait(400);
-                CHECK(rig.tune->isTyping() == fieldOpens);
+                if (isSlow)
+                    CHECK(test::fieldOpens(*rig.tune));
+                CHECK(rig.tune->isTyping() == isSlow);
                 rig.window->click(*rig.sub, rig.start + between, onSub, source);
-                if (fieldOpens || !comesBack)
-                    test::wait(400);
-                CHECK(rig.sub->isTyping() == (fieldOpens || !comesBack));
+                if (isSlow || !comesBack)
+                    CHECK(test::fieldOpens(*rig.sub));
+                CHECK(rig.sub->isTyping() == (isSlow || !comesBack));
                 if (comesBack) {
                     rig.window->click(*rig.tune, rig.start + 2 * between, onTune, source);
-                    test::wait(400);
-                    CHECK(rig.tune->isTyping());
+                    CHECK(test::fieldOpens(*rig.tune));
                 }
                 CHECK(rig.valueOf("tune") == 7);
                 CHECK(rig.valueOf("sub_level") == subBefore);

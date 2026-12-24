@@ -43,8 +43,7 @@ struct ClickedPage : SynthRig {
     void clickTuneUntilFieldOpens()
     {
         window->click(*tune, start);
-        test::wait(400);
-        REQUIRE(tune->isTyping());
+        REQUIRE(test::fieldOpens(*tune));
     }
     juce::TextEditor& field() { return test::find<juce::TextEditor>(*tune, tune->getTitle()); }
 
@@ -89,8 +88,7 @@ TEST_CASE("a slow second click beside the open field goes back to the preset too
     ClickedPage rig;
     const juce::Point<int> name{0, -rig.tune->getHeight() / 2 + 8};
     rig.window->click(*rig.tune, rig.start, name);
-    test::wait(400);
-    REQUIRE(rig.tune->isTyping());
+    REQUIRE(test::fieldOpens(*rig.tune));
     rig.window->click(*rig.tune, rig.start + 350, name);
     test::wait(400);
     CHECK(rig.valueOf("tune") == -12);
@@ -128,8 +126,7 @@ TEST_CASE("a click on another control in between ends a double click")
     for (const auto* id : {"tune", "fade", "tune"})
         rig.window->click(*rig.tile(id), rig.start + 100 * time++);
     CHECK(rig.valueOf("tune") == 7);
-    test::wait(400);
-    CHECK(rig.tune->isTyping());
+    CHECK(test::fieldOpens(*rig.tune));
 }
 
 TEST_CASE("a second press that becomes a drag does not go back to the preset")
@@ -149,8 +146,7 @@ TEST_CASE("a second press that becomes a drag does not go back to the preset")
         const juce::Point<int> right{20, 0};
         const juce::Point<int> left{-20, 0};
         rig.window->click(*rig.tune, rig.start, right);
-        test::wait(400);
-        REQUIRE(rig.tune->isTyping());
+        REQUIRE(test::fieldOpens(*rig.tune));
         rig.window->press(*rig.tune, rig.start + 350, right);
         CHECK(rig.valueOf("tune") == 7);
         rig.window->press(*rig.tune, rig.start + 400, left);
@@ -188,8 +184,7 @@ TEST_CASE("typing while the second press is held keeps the field and the value")
         ClickedPage rig;
         rig.window->press(*rig.tune, rig.start);
         rig.window->release(*rig.tune, rig.start + 80);
-        test::wait(400);
-        REQUIRE(rig.tune->isTyping());
+        REQUIRE(test::fieldOpens(*rig.tune));
 
         rig.window->press(*rig.tune, rig.start + 455);
         REQUIRE(test::typeKey(rig.field(), key));

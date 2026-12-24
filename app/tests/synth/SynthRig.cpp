@@ -145,11 +145,11 @@ void wait(int milliseconds)
 
 bool fieldOpens(const ControlTile& tile)
 {
-    constexpr int mostTries = 400;
-    int tries = 0;
+    constexpr juce::uint32 longest = 1000;
+    const auto start = juce::Time::getMillisecondCounter();
     do
         wait(5); // Once at least, because a message that still waits can close an open field.
-    while (!tile.isTyping() && ++tries < mostTries);
+    while (!tile.isTyping() && juce::Time::getMillisecondCounter() - start < longest);
     return tile.isTyping();
 }
 
