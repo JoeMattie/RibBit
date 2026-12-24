@@ -47,6 +47,17 @@ void SoundChoice::save(juce::PropertySet& settings) const
     settings.setValue(lowLatencyKey, lowLatency);
 }
 
+void RunningTotal::update(int countNow)
+{
+    total += juce::jmax(0, countNow - lastCount);
+    lastCount = juce::jmax(lastCount, countNow);
+}
+
+int combinedDropouts(int bySystem, int byDevice, int lateBlocks)
+{
+    return bySystem >= 0 ? bySystem : juce::jmax(0, byDevice) + lateBlocks;
+}
+
 SoundOutput::SoundOutput(SoundSource& soundSource) : SoundOutput(soundSource, std::make_unique<SystemDevices>()) {}
 
 SoundOutput::SoundOutput(SoundSource& soundSource, std::unique_ptr<juce::AudioDeviceManager> deviceManager)
@@ -124,20 +135,14 @@ int SoundOutput::systemDropouts() const
 #endif
 }
 
-int SoundOutput::systemDropoutsOnOutput() const
+int SoundOutput::dropoutsReportedBy(const juce::AudioIODevice* device) const
 {
-#if JUCE_MAC
-    return macDropouts.countOnOutput();
-#else
-    return -1;
-#endif
+    return combinedDropouts(systemDropouts(), device != nullptr ? device->getXRunCount() : -1, load.getXRunCount());
 }
 
 void SoundOutput::countDropouts()
 {
-    const auto* device = devices->getCurrentAudioDevice();
-    dropouts.update(systemDropouts(), systemDropoutsOnOutput(), device != nullptr ? device->getXRunCount() : -1,
-                    load.getXRunCount());
+    dropouts.update(dropoutsReportedBy(devices->getCurrentAudioDevice()));
 }
 
 juce::StringArray SoundOutput::deviceNames() const
@@ -241,7 +246,7 @@ void SoundOutput::audioDeviceAboutToStart(juce::AudioIODevice* device)
 #if JUCE_MAC
     macDropouts.follow();
 #endif
-    dropouts.startAgain(systemDropouts(), device->getXRunCount(), load.getXRunCount());
+    dropouts.startAgainFrom(dropoutsReportedBy(device));
     source.prepare(sampleRate, device->getCurrentBufferSizeSamples());
 }
 

@@ -20,11 +20,8 @@ public:
     // Starts again from 0 on the output that JUCE uses now. Call it after every change of output.
     void follow();
 
-    // -1 while that output is not playing, because macOS then has nothing to count.
+    // Stays when the sound ends, until follow(). -1 when JUCE has no output.
     int count() const;
-
-    // The count of the output it follows, playing or not. It stays until follow().
-    int countOnOutput() const;
 
 private:
     void stopFollowing();
