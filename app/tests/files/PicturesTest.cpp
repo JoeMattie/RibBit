@@ -47,6 +47,16 @@ struct PictureRig : PageRig {
         save(name, {768, 480});
         save(name);
     }
+
+    // The page as it is right now, with an export that still runs.
+    void saveWithoutWaiting(const juce::String& name)
+    {
+        for (const juce::Point size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
+            page().setSize(size.x, size.y);
+            const auto picture = pictureFolder().getChildFile(name + "-" + juce::String(size.x) + ".png");
+            CHECK(savePicture(page(), picture).wasOk());
+        }
+    }
 };
 
 const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
@@ -87,6 +97,9 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"could-not-save", questions::couldNotSave(file, becauseFull)},
             {"replace-with-recovered", questions::replaceWithRecovered(file)},
             {"saving-loses-parts", questions::savingLosesParts()},
+            {"nothing-to-export", questions::nothingToExport({ErrorKind::refused, "There are no notes to export."})},
+            {"exported", questions::exported(juce::File{"/Exports/Night bus.wav"})},
+            {"export-still-runs", questions::exportStillRuns("Night bus.wav")},
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
             {"opened-newer", questions::openedWithReport(file, newer)},
@@ -187,6 +200,31 @@ TEST_CASE("pictures of the files area")
     REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
     test::partOf<juce::ListBox>(rig.openSongWindow())->selectRow(2);
     rig.saveBothSizes("window-songs");
+
+    auto longSong = rig.app.editor.song();
+    longSong.patterns[0].at({2, 0}) = Note{};
+    while (longSong.order.size() < 100)
+        longSong.order.push_back(longSong.patterns[0].id);
+    REQUIRE(rig.app.workspace.openSong(longSong));
+    const auto wav = rig.folders.exports.getChildFile("Night bus.wav");
+    const auto startExport = [&] {
+        rig.desk.exportWav();
+        rig.settle();
+        rig.windows->choose(wav, false);
+        REQUIRE(rig.desk.runningExport() != nullptr);
+    };
+    startExport();
+    while (rig.desk.runningExport()->fractionDone() < 0.45)
+        juce::Thread::sleep(1);
+    test::deliverMessages(); // Only now the page hears of it.
+    rig.saveWithoutWaiting("export-runs");
+    rig.desk.runningExport()->cancel();
+    rig.settle();
+    longSong.order.erase(longSong.order.begin() + 1, longSong.order.end());
+    REQUIRE(rig.app.workspace.openSong(longSong));
+    startExport();
+    rig.saveBothSizes("export-finished");
+    rig.answer("OK");
 
     for (const auto& [name, question] : everyQuestion()) {
         rig.desk.ask(question, {});

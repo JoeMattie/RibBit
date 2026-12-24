@@ -52,21 +52,26 @@ public:
     void save();
     void saveAs();
     void exportProjectFile();
+    // Stops the song and makes a sound file of it. Save and the rest go on meanwhile.
+    void exportWav();
+    // Null while no export as sound runs. `changes` tells when it starts and when it ends.
+    SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     void deleteSong(const juce::File&);
 
-    // Stops the song, finishes the other files, asks about unsaved changes and then calls this, unless the person
-    // cancels. It waits until everything that the app had to say was read.
+    // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
+    // calls this, unless the person cancels. It waits until everything that the app had to say was read.
     void close(std::function<void()> then);
     // They have to be there for as long as close() can be called.
     void finishBeforeClosing(OtherFiles& files) { otherFiles = &files; }
 
     // For tests, which have to wait for it.
-    bool isLookingAtDisk() const { return background.isRunning(); }
+    bool isLookingAtDisk() const { return background.isRunning() || sound->isWorking(); }
 
 private:
     using Then = std::function<void()>;
     using ThenIfSaved = std::function<void(const SongState& saved)>; // Null when it was not.
     using GiveSong = std::function<void(Result<ReadSong>)>;
+    using ThenEnd = std::function<void(const SaveEnd&)>;
 
     struct Asked {
         Question question;
@@ -96,17 +101,19 @@ private:
         juce::String folderSetting;
         juce::File usualFolder;
         juce::String title;
-        juce::File besides; // A new name for a copy of this one. Empty to use the title.
+        juce::String ending;
+        juce::File besides = {}; // A new name for a copy of this one. Empty to use the title.
     };
     // What the person has agreed to: this song goes, as it was then.
     struct Leaving {
         SongState song;
         bool isSaved;
     };
-    // The song as it was when they asked for the export. By the time it is written, another one can be open.
+    // It writes the song as it was when they asked for the export. By then, another one can be open.
     struct Export {
-        SongToExport song;
-        juce::String title;
+        NameToSuggest name;
+        std::function<void(const Place&, ThenEnd)> write; // Tells the person which files it leaves behind.
+        std::function<void(const juce::File&)> tellThatItIsThere;
     };
 
     bool isFree() const;
@@ -118,6 +125,7 @@ private:
     void leaveSong(std::function<void(const Leaving&)> then);
     void dropCopies(const Leaving&, const Then& then);
     bool isStillAgreed(const Leaving&);
+    void leaveExport(const Then& close);
     void finishOtherFiles(const Then& close);
     void closeSong(const Then& close);
     void closeAtLast(const Leaving&, const Then& close);
@@ -125,7 +133,8 @@ private:
     void saveThen(const ThenIfSaved&);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
-    void choosePlaceFor(const Export&, bool isNew);
+    void startExport(const Export&);
+    void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);
     void exportEnded();
     void askAfterFailedSave(const FailedSave&);
@@ -140,6 +149,8 @@ private:
     void deleteCopy(const LeftCopy&);
     void finishDeleting();
 
+    void stopPlaying();
+    juce::String nameForSound() const;
     juce::File lastFolder(const juce::String& setting) const; // Empty when there is none.
     void rememberFolder(const juce::String& setting, const juce::File& used);
     void changed() { changes.sendChangeMessage(); }
@@ -150,6 +161,7 @@ private:
     juce::PropertySet& settings;
     const AppFolders folders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
+    const std::function<void(const juce::File&)> showInFolder;
     OtherFiles* otherFiles = nullptr;
 
     std::deque<Asked> questions;
@@ -174,6 +186,7 @@ private:
     // Last, so that they go first. No answer arrives after that.
     BackgroundWork background;
     std::unique_ptr<FileWindows> windows;
+    std::unique_ptr<SoundExport> sound;
     std::unique_ptr<SongKeeper> keeper;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongDesk)

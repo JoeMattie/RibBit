@@ -24,7 +24,7 @@ public:
 private:
     void focusSafeAnswer();
     void give(int answer);
-    juce::Rectangle<int> card() const;
+    juce::Rectangle<int> box() const;
     int textHeight() const;
     int linesHeight() const;
 

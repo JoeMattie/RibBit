@@ -33,11 +33,14 @@ Sound exported(const Song& song, SongEnd end, double sampleRate = 48000)
 
 std::string refusal(const Song& song, std::optional<PositionRange> positions = {})
 {
+    const auto known = whyNothingToExport(song, positions); // The same as after the person has chosen a name.
     const TemporaryFolder folder;
     const auto rendered = renderForExport(song, {.scratchFolder = folder.path, .positions = positions});
+    REQUIRE(known.has_value() == !rendered.ok());
     if (rendered)
         return "";
     CHECK(folder.fileCount() == 0);
+    CHECK(known->message == rendered.error().message);
     return rendered.error().message;
 }
 

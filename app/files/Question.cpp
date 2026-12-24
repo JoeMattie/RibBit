@@ -157,6 +157,36 @@ Question savingLosesParts()
             .escape = 1};
 }
 
+Question nothingToExport(const Error& why)
+{
+    return message("There is nothing to export yet.", toText(why.message));
+}
+
+juce::String exporting(const juce::String& fileName)
+{
+    return "Exporting " + quoted(fileName);
+}
+
+Question exported(const juce::File& file)
+{
+    const auto folder = file.getParentDirectory();
+    return {.title = "Exported " + quoted(file.getFileName()) + ".",
+            .text = "It is in the folder " + quoted(folder.isRoot() ? folder.getFullPathName() : folder.getFileName()) +
+                    ".",
+            .lines = {},
+            .answers = {{"OK"}, {"Show in folder"}},
+            .escape = 0};
+}
+
+Question exportStillRuns(const juce::String& fileName)
+{
+    return {.title = quoted(fileName) + " is still being exported.",
+            .text = "If you close the app now, the export is cancelled and there is no new file.",
+            .lines = {},
+            .answers = {{"Keep exporting"}, {"Cancel export", true}},
+            .escape = 0};
+}
+
 Question couldNotOpen(const juce::String& fileName, const Error& error)
 {
     return message(quoted(fileName) + " was not opened.",

@@ -1,15 +1,12 @@
 #include "QuestionBox.h"
+#include "Card.h"
 
 namespace iconsequence {
 
 namespace {
-constexpr int cardWidth = 640;
-constexpr int cardPadding = 24;
-constexpr int cardTitleHeight = 28;
 constexpr int lineHeight = 20;
 constexpr int mostLinesInView = 10;
 constexpr int answerWidth = 136;
-constexpr float dimmed = 0.7f;
 } // namespace
 
 QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
@@ -74,7 +71,7 @@ bool QuestionBox::keyPressed(const juce::KeyPress& key)
 int QuestionBox::textHeight() const
 {
     juce::TextLayout layout;
-    layout.createLayout(text, static_cast<float>(cardWidth - 2 * cardPadding));
+    layout.createLayout(text, static_cast<float>(card::width - 2 * card::padding));
     return juce::roundToInt(std::ceil(layout.getHeight()));
 }
 
@@ -84,41 +81,29 @@ int QuestionBox::linesHeight() const
     return juce::jlimit(fewest, mostLinesInView, question.lines.size() + 1) * lineHeight;
 }
 
-juce::Rectangle<int> QuestionBox::card() const
+juce::Rectangle<int> QuestionBox::box() const
 {
     const auto details = lines.isVisible() ? linesHeight() + 2 * look::size::gap : 0;
-    const auto height = 2 * cardPadding + cardTitleHeight + look::size::gap + textHeight() + details + cardPadding +
-                        look::size::touchTarget;
-    return getLocalBounds().withSizeKeepingCentre(cardWidth, height);
+    const auto height = 2 * card::padding + card::titleHeight + look::size::gap + textHeight() + details +
+                        card::padding + look::size::touchTarget;
+    return getLocalBounds().withSizeKeepingCentre(card::width, height);
 }
 
 void QuestionBox::paint(juce::Graphics& g)
 {
-    g.fillAll(look::colour::page.withAlpha(dimmed));
-    const auto box = card();
-    g.setColour(look::colour::panel);
-    g.fillRoundedRectangle(box.toFloat(), look::size::corner);
-    g.setColour(look::colour::outline);
-    g.drawRoundedRectangle(box.toFloat().reduced(look::size::outline / 2), look::size::corner, look::size::outline);
-
-    auto area = box.reduced(cardPadding);
-    g.setColour(look::colour::text);
-    g.setFont(look::font::heading());
-    g.drawFittedText(question.title, area.removeFromTop(cardTitleHeight), juce::Justification::centredLeft, 1);
-    area.removeFromTop(look::size::gap);
-    text.draw(g, area.removeFromTop(textHeight()).toFloat());
+    text.draw(g, card::draw(g, box(), question.title).removeFromTop(textHeight()).toFloat());
 }
 
 void QuestionBox::resized()
 {
-    auto area = card().reduced(cardPadding);
+    auto area = box().reduced(card::padding);
     auto row = area.removeFromBottom(look::size::touchTarget);
     row.removeFromLeft(row.getWidth() - answers.size() * (answerWidth + look::size::gap) + look::size::gap);
     for (auto* answer : answers) {
         answer->setBounds(row.removeFromLeft(answerWidth));
         row.removeFromLeft(look::size::gap);
     }
-    area.removeFromBottom(cardPadding);
+    area.removeFromBottom(card::padding);
     lines.setBounds(area.removeFromBottom(linesHeight()));
 }
 

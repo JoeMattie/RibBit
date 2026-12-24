@@ -247,7 +247,11 @@ TEST_CASE("the title and the author are in the file")
     const WavFile onlyTitle(fileOf(sound, WavQuality::bits16, {.title = "Even", .author = ""}));
     CHECK(onlyTitle.chunks.at("LIST").size() == 4 + 8 + 5 + 1);
     CHECK_FALSE(WavFile(fileOf(sound, WavQuality::bits16)).chunks.contains("LIST"));
-    CHECK(tagsOf(shortSong()).title == "Short");
+
+    Song song = shortSong();
+    song.author = "Me";
+    CHECK(tagsOf(song).title == "Short");
+    CHECK(tagsOf(song).author == "Me");
 }
 
 TEST_CASE("exporting twice gives the same file, byte for byte")

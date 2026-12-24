@@ -45,6 +45,7 @@ private:
     juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
     juce::TextButton exportFile{"Export project file"};
+    juce::TextButton exportWav{"Export WAV"};
 
     SongList songs;
     juce::Rectangle<int> listHeading;

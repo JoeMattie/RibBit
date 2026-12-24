@@ -19,9 +19,6 @@ namespace iconsequence {
 // hears about every file that could not be written or deleted, and the list then shows what is really kept.
 class OwnPresetsOnDisk final : public OwnPresets, public OtherFiles, private juce::Timer {
 public:
-    // Asks the person something. There is one thing to do for each answer, or none.
-    using Ask = std::function<void(Question, std::vector<std::function<void()>>)>;
-
     OwnPresetsOnDisk(const AppFolders&, SoundRules, juce::PropertySet&, Ask, Disk& = realDisk());
     ~OwnPresetsOnDisk() override;
 
