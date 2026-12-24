@@ -53,16 +53,23 @@ private:
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
         bool isDrag = false;
         bool draws = false; // A selection box, instead of taking something along.
+        bool startsOnFilledSlot = false;
         SlotRect grabbed{};
         DragAction action = DragAction::move;
 
         SlotDistance distance() const;
     };
 
+    // Two opposite corners of a selection box.
+    struct BoxCorners {
+        juce::Point<float> start, now;
+    };
+
     bool isFollowing(const juce::MouseEvent&) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
     void eraseOrCopyInto(SlotPosition);
+    BoxCorners boxCorners(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
     void cancelPress();
