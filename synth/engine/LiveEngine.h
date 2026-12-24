@@ -26,7 +26,7 @@ struct Playhead {
 /// The link between the app and the sound card.
 ///
 /// Three groups of functions, each for one thread:
-///   - prepare(): while no sound is running, such as in JUCE's prepareToPlay.
+///   - prepare(): any thread, while process() is not running, such as in JUCE's prepareToPlay.
 ///   - process(): the sound thread.
 ///   - everything else: the screen's thread. None of these ever wait for the sound thread.
 ///
@@ -38,7 +38,8 @@ public:
 
     LiveEngine();
 
-    /// Allocates all memory for playing. `mostFrames` is only a hint: process() takes blocks of any size.
+    /// Allocates all memory for playing, and stops playback. Commands that wait are kept for process().
+    /// `mostFrames` is only a hint: process() takes blocks of any size.
     void prepare(double sampleRate, int mostFrames);
 
     /// Fills a block with sound. Never allocates, locks or waits. Silent before the first setSong().
@@ -111,10 +112,12 @@ private:
     void publishLevels(const Levels& levels) noexcept;
 
     std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
-    PlayOptions optionsOnScreen;
     std::uint64_t commandsSent = 0;
 
+    // prepare() and process() only.
     std::unique_ptr<SongPlayer> player;
+    PlayOptions optionsInUse;
+
     Handover<PlayableSong> songs;
     CommandQueue<Command, 1024> commands;
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <utility>
 
 namespace iconsequence {
@@ -34,7 +35,8 @@ SongPlayer::SongPlayer(double sampleRateToUse)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
 {
-    events.reserve(Sequencer::mostEvents(longestSlice, sampleRate) + trackCount);
+    constexpr std::size_t soundedEvents = 2 * trackCount; // Each track may start a note and let it go.
+    events.reserve(Sequencer::mostEvents(longestSlice, sampleRate) + soundedEvents);
 }
 
 void SongPlayer::sound(int track, const Note& note, std::optional<int> steps)
@@ -59,17 +61,16 @@ Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
 Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
 {
     events.clear();
-    addSoundedNotes(song.song(), out.frames());
-    const std::size_t soundedEvents = events.size();
+    startAndLetGoOfSounded(song.song());
+    const std::size_t firstSongEvent = events.size();
     sequencer.render(song.song(), out.frames(), events);
-    for (std::size_t index = soundedEvents; index < events.size(); ++index)
-        sounded[events[index].track] = {}; // The song has taken the track over.
+    followSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     synth.render(events, song.instruments(), tracks);
     return mixer.mix(song.song().tracks, tracks, out);
 }
 
-void SongPlayer::addSoundedNotes(const Song& song, int frameCount)
+void SongPlayer::startAndLetGoOfSounded(const Song& song)
 {
     const double stepFrames = framesPerStep(song.tempo, sampleRate);
     for (int track = 0; track < trackCount; ++track) {
@@ -79,14 +80,31 @@ void SongPlayer::addSoundedNotes(const Song& song, int frameCount)
             if (note.steps)
                 note.framesLeft = static_cast<int>(std::lround(*note.steps * stepFrames));
             note.toStart.reset();
-            note.isHeld = true;
-            continue; // Even the shortest tap sounds for one slice.
-        }
-        if (note.framesLeft)
-            *note.framesLeft -= frameCount;
-        if (note.toLetGo || (note.framesLeft && *note.framesLeft <= 0)) {
+            note.isHeld = true; // When it is to be let go already, that waits a slice, so that a quick tap is heard.
+        } else if (note.toLetGo) {
             events.push_back({0, track, NoteRelease{}});
             note = {};
+        }
+    }
+}
+
+void SongPlayer::followSounded(std::size_t firstSongEvent, int frameCount)
+{
+    for (int track = 0; track < trackCount; ++track) {
+        SoundedNote& note = sounded[track];
+        const std::ranges::subrange songEvents(
+            events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
+        const auto takeover = std::ranges::find(songEvents, track, &NoteEvent::track);
+        const int heldUntil = takeover == songEvents.end() ? frameCount : takeover->frame;
+
+        if (note.framesLeft && *note.framesLeft < heldUntil) {
+            const auto place = std::ranges::lower_bound(songEvents, *note.framesLeft, {}, &NoteEvent::frame);
+            events.insert(place, {*note.framesLeft, track, NoteRelease{}});
+            note = {};
+        } else if (takeover != songEvents.end()) {
+            note = {}; // The song has taken the track over.
+        } else if (note.framesLeft) {
+            *note.framesLeft -= frameCount;
         }
     }
 }

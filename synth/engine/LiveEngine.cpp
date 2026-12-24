@@ -49,7 +49,7 @@ LiveEngine::LiveEngine() : packedPlayhead(pack(PlayState::stopped, {})) {}
 void LiveEngine::prepare(double sampleRate, int)
 {
     player = std::make_unique<SongPlayer>(sampleRate);
-    player->setOptions(optionsOnScreen);
+    player->setOptions(optionsInUse);
     publishPlayhead();
 }
 
@@ -57,21 +57,20 @@ void LiveEngine::process(float* left, float* right, int frameCount) noexcept
 {
     const auto length = static_cast<std::size_t>(std::max(frameCount, 0));
     const StereoBlock out{{left, length}, {right, length}};
+    if (!player)
+        return out.clear();
 
     // Commands come first. A song that was sent before a command is then always in place for it.
     std::uint64_t carriedOut = commandsCarriedOut.load(std::memory_order_relaxed);
     for (; const auto command = commands.pop(); ++carriedOut)
-        if (player)
-            carryOut(*command);
+        carryOut(*command);
 
-    const PlayableSong* song = songs.newest();
-    if (player && song)
+    if (const PlayableSong* song = songs.newest())
         publishLevels(player->render(*song, out));
     else
         out.clear();
 
-    if (player)
-        publishPlayhead();
+    publishPlayhead();
     // Last, so that whoever sees the count also sees the playhead that belongs to it.
     commandsCarriedOut.store(carriedOut, std::memory_order_release);
 }
@@ -99,7 +98,6 @@ bool LiveEngine::stop()
 
 bool LiveEngine::setOptions(PlayOptions options)
 {
-    optionsOnScreen = options;
     return send(SetOptions{options});
 }
 
@@ -177,7 +175,7 @@ void LiveEngine::carryOut(const Command& command) noexcept
     else if (std::holds_alternative<StopPlaying>(command))
         player->stop();
     else if (const auto* change = std::get_if<SetOptions>(&command))
-        player->setOptions(change->options);
+        player->setOptions(optionsInUse = change->options);
     else if (const auto* sound = std::get_if<SoundNote>(&command))
         player->sound(sound->track, sound->note, sound->steps);
     else if (const auto* letGo = std::get_if<LetGo>(&command))
