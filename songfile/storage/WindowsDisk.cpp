@@ -1,0 +1,362 @@
+#include "songfile/storage/Disk.h"
+#include "songfile/storage/FolderWork.h"
+#include "songfile/storage/Patience.h"
+
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <algorithm>
+#include <optional>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+DiskResult resultOf(int error)
+{
+    switch (static_cast<DWORD>(error)) {
+    case ERROR_SUCCESS: return DiskResult::done;
+    case ERROR_FILE_NOT_FOUND: return DiskResult::missing;
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_INVALID_DRIVE:
+    case ERROR_NOT_READY:
+    case ERROR_BAD_NETPATH:
+    case ERROR_BAD_NET_NAME:
+    case ERROR_DEV_NOT_EXIST:
+    case ERROR_NETWORK_UNREACHABLE:
+    case ERROR_DEVICE_NOT_CONNECTED: return DiskResult::unreachable;
+    case ERROR_FILE_EXISTS:
+    case ERROR_ALREADY_EXISTS:
+    case ERROR_DIR_NOT_EMPTY: return DiskResult::taken;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_WRITE_PROTECT: return DiskResult::notAllowed;
+    case ERROR_SHARING_VIOLATION:
+    case ERROR_LOCK_VIOLATION:
+    case ERROR_USER_MAPPED_FILE: return DiskResult::inUse;
+    case ERROR_DISK_FULL:
+    case ERROR_HANDLE_DISK_FULL:
+    case ERROR_DISK_QUOTA_EXCEEDED: return DiskResult::full;
+    case ERROR_FILE_TOO_LARGE: return DiskResult::tooBig;
+    default: return DiskResult::failed;
+    }
+}
+
+DiskResult lastResult()
+{
+    return resultOf(static_cast<int>(::GetLastError()));
+}
+
+DiskResult resultFrom(BOOL worked)
+{
+    return worked ? DiskResult::done : lastResult();
+}
+
+/// Paths of more than about 250 letters work only in this form.
+fs::path longPath(const fs::path& path)
+{
+    const std::wstring& text = path.native();
+    if (text.size() < 240 || !path.is_absolute() || text.starts_with(LR"(\\?\)"))
+        return path;
+    fs::path straight = path;
+    const std::wstring name = straight.make_preferred().native();
+    return name.starts_with(LR"(\\)") ? fs::path(LR"(\\?\UNC\)" + name.substr(2)) : fs::path(LR"(\\?\)" + name);
+}
+
+/// Closes a file when it goes out of scope.
+class OpenFile {
+public:
+    OpenFile(const fs::path& path, DWORD access, DWORD sharing, DWORD disposition, DWORD flags = FILE_ATTRIBUTE_NORMAL)
+        : handle(::CreateFileW(longPath(path).c_str(), access, sharing, nullptr, disposition, flags, nullptr))
+    {
+    }
+    OpenFile(const OpenFile&) = delete;
+    OpenFile& operator=(const OpenFile&) = delete;
+    ~OpenFile()
+    {
+        if (*this)
+            ::CloseHandle(handle);
+    }
+
+    explicit operator bool() const { return handle != INVALID_HANDLE_VALUE; }
+    HANDLE get() const { return handle; }
+
+private:
+    HANDLE handle;
+};
+
+constexpr DWORD everyoneMayRead = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+constexpr DWORD mostAtOnce = 1 << 20;
+
+/// Links have this mark, but files that a cloud service keeps can have it as well. Nothing when it cannot be read.
+std::optional<bool> isMarkedAsLink(const fs::path& path)
+{
+    const DWORD facts = ::GetFileAttributesW(longPath(path).c_str()); // Of the link itself, not of what it leads to.
+    if (facts == INVALID_FILE_ATTRIBUTES)
+        return std::nullopt;
+    return (facts & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
+
+/// Whether two open handles are the same file, and not one a link to the other. Some network drives cannot say.
+std::optional<bool> areSameFile(const OpenFile& one, const OpenFile& other)
+{
+    BY_HANDLE_FILE_INFORMATION first{};
+    BY_HANDLE_FILE_INFORMATION second{};
+    if (!::GetFileInformationByHandle(one.get(), &first) || !::GetFileInformationByHandle(other.get(), &second))
+        return std::nullopt;
+    return first.dwVolumeSerialNumber == second.dwVolumeSerialNumber && first.nFileIndexHigh == second.nFileIndexHigh &&
+           first.nFileIndexLow == second.nFileIndexLow;
+}
+
+/// Whether the name stands for this open file itself, and not for a link to it. While the file is open without
+/// FILE_SHARE_DELETE, nobody can rename or delete it. So the answer holds until it is closed.
+DiskResult isItself(const OpenFile& file, const fs::path& path)
+{
+    const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
+    if (!named)
+        return lastResult();
+    return nameIsAnotherFile(areSameFile(file, named), isMarkedAsLink(path)) ? DiskResult::notOurs : DiskResult::done;
+}
+
+DiskResult writeAll(const OpenFile& file, std::string_view contents)
+{
+    while (!contents.empty()) {
+        DWORD written = 0;
+        const auto size = static_cast<DWORD>(std::min<std::size_t>(contents.size(), mostAtOnce));
+        if (!::WriteFile(file.get(), contents.data(), size, &written, nullptr))
+            return lastResult();
+        contents.remove_prefix(written);
+    }
+    return DiskResult::done;
+}
+
+DiskResult flushToDisk(const OpenFile& file)
+{
+    return resultFrom(::FlushFileBuffers(file.get()));
+}
+
+template <typename Take>
+DiskResult readAll(const OpenFile& file, Take take)
+{
+    std::string buffer(mostAtOnce, '\0');
+    while (true) {
+        DWORD count = 0;
+        if (!::ReadFile(file.get(), buffer.data(), mostAtOnce, &count, nullptr))
+            return lastResult();
+        if (count == 0 || !take(std::string_view(buffer.data(), count)))
+            return DiskResult::done;
+    }
+}
+
+template <typename Take>
+DiskResult readFile(const fs::path& path, Take take)
+{
+    const OpenFile file(path, GENERIC_READ, everyoneMayRead, OPEN_EXISTING);
+    return file ? readAll(file, take) : lastResult();
+}
+
+DiskResult removeOpen(const OpenFile& file)
+{
+    FILE_DISPOSITION_INFO removal{TRUE}; // DeleteFile, which windows.h also has as a macro.
+    return resultFrom(::SetFileInformationByHandle(file.get(), FileDispositionInfo, &removal, sizeof removal));
+}
+
+/// While this is open, no other program can write to the file or put another one in its place.
+class WindowsNewFile final : public NewFile {
+public:
+    explicit WindowsNewFile(const fs::path& path)
+        : file(path, GENERIC_READ | GENERIC_WRITE | DELETE, FILE_SHARE_READ, CREATE_NEW)
+    {
+    }
+    bool isOpen() const { return static_cast<bool>(file); }
+
+    DiskResult write(std::string_view bytes) override { return writeAll(file, bytes); }
+
+    DiskResult flush() override { return flushToDisk(file); }
+
+    DiskResult readBack(Checksum& result, const GoOn& goOn) override
+    {
+        result = {};
+        if (!::SetFilePointerEx(file.get(), LARGE_INTEGER{}, nullptr, FILE_BEGIN))
+            return lastResult();
+        return readAll(file, [&](std::string_view part) {
+            result.add(part);
+            return !goOn || goOn();
+        });
+    }
+
+    DiskResult discard() override { return removeOpen(file); }
+
+private:
+    OpenFile file;
+};
+
+class WindowsLock final : public FolderLock {
+public:
+    explicit WindowsLock(const fs::path& path)
+        : file(path, GENERIC_READ | GENERIC_WRITE, 0, OPEN_ALWAYS), opened(file ? DiskResult::done : lastResult())
+    {
+    }
+    DiskResult state() const { return opened; }
+
+private:
+    OpenFile file;
+    DiskResult opened;
+};
+
+class WindowsDisk final : public Disk {
+public:
+    fs::path resolved(const fs::path& path) override { return withLinksFollowed(path); }
+
+    Found look(const fs::path& path) override
+    {
+        const DWORD facts = ::GetFileAttributesW(longPath(path).c_str());
+        if (facts != INVALID_FILE_ATTRIBUTES)
+            return facts & FILE_ATTRIBUTE_DIRECTORY ? Found::folder : Found::file;
+        const DiskResult result = lastResult();
+        if (result == DiskResult::missing)
+            return Found::nothing;
+        return result == DiskResult::inUse ? Found::file : Found::unreachable;
+    }
+
+    bool canChange(const fs::path& path) override
+    {
+        const DWORD facts = ::GetFileAttributesW(longPath(path).c_str());
+        if (facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_READONLY))
+            return false;
+        const OpenFile file(path, GENERIC_WRITE, everyoneMayRead, OPEN_EXISTING);
+        return file || lastResult() != DiskResult::notAllowed;
+    }
+
+    DiskResult read(const fs::path& path, std::size_t mostBytes, std::string& contents) override
+    {
+        contents.clear();
+        const DiskResult result = readFile(path, [&](std::string_view part) {
+            contents += part;
+            return contents.size() <= mostBytes;
+        });
+        return result == DiskResult::done && contents.size() > mostBytes ? DiskResult::tooBig : result;
+    }
+
+    DiskResult checksum(const fs::path& path, Checksum& result) override
+    {
+        result = {};
+        return readFile(path, [&](std::string_view part) {
+            result.add(part);
+            return true;
+        });
+    }
+
+    DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
+    {
+        return listFiles(folder, files, resultOf);
+    }
+
+    DiskResult listFolders(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return listFolderNames(folder, names, resultOf);
+    }
+
+    bool canRenameSafely(const fs::path&) override { return true; }
+    std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return freeSpaceIn(folder); }
+    std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }
+
+    bool isLink(const fs::path& path) override
+    {
+        const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
+        if (!named)
+            return look(path) != Found::nothing; // Not there is no link. There and unable to be judged is a link.
+        const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING);
+        if (!followed)
+            return true; // A link that leads nowhere is still a link.
+        return nameIsAnotherFile(areSameFile(named, followed), isMarkedAsLink(path));
+    }
+
+    DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
+    {
+        auto made = std::make_unique<WindowsNewFile>(path);
+        if (!made->isOpen())
+            return lastResult();
+        file = std::move(made);
+        return DiskResult::done;
+    }
+
+    DiskResult append(const fs::path& path, std::string_view contents) override
+    {
+        const OpenFile file(path, GENERIC_WRITE, FILE_SHARE_READ, OPEN_EXISTING);
+        if (!file || !::SetFilePointerEx(file.get(), LARGE_INTEGER{}, nullptr, FILE_END))
+            return lastResult();
+        const DiskResult written = writeAll(file, contents);
+        return written == DiskResult::done ? flushToDisk(file) : written;
+    }
+
+    DiskResult flush(const fs::path& path) override
+    {
+        const OpenFile file(path, GENERIC_WRITE, everyoneMayRead, OPEN_EXISTING);
+        return file ? flushToDisk(file) : lastResult();
+    }
+
+    DiskResult rename(const fs::path& from, const fs::path& to) override
+    {
+        return patience.tryUntilFree(from, [&] {
+            return resultFrom(::MoveFileExW(longPath(from).c_str(), longPath(to).c_str(), MOVEFILE_WRITE_THROUGH));
+        });
+    }
+
+    DiskResult remove(const fs::path& path) override
+    {
+        return patience.tryUntilFree(path, [&] { return resultFrom(::DeleteFileW(longPath(path).c_str())); });
+    }
+
+    DiskResult removeOurs(const fs::path& path, const Checksum& content) override
+    {
+        return patience.tryUntilFree(path, [&] {
+            // Until this is closed, no other program can write to the file or put another one in its place.
+            const OpenFile file(path, GENERIC_READ | DELETE, FILE_SHARE_READ, OPEN_EXISTING);
+            if (!file)
+                return lastResult();
+            if (const DiskResult itself = isItself(file, path); itself != DiskResult::done)
+                return itself;
+            Checksum there;
+            const DiskResult read = readAll(file, [&](std::string_view part) {
+                there.add(part);
+                return there.size <= content.size;
+            });
+            if (read != DiskResult::done)
+                return read;
+            return there == content ? removeOpen(file) : DiskResult::notOurs;
+        });
+    }
+
+    DiskResult makeFolder(const fs::path& folder) override { return makeFolders(folder, resultOf); }
+
+    DiskResult removeEmptyFolder(const fs::path& folder) override
+    {
+        return patience.tryUntilFree(folder, [&] { return resultFrom(::RemoveDirectoryW(longPath(folder).c_str())); });
+    }
+
+    DiskResult lock(const fs::path& file, std::unique_ptr<FolderLock>& lock) override
+    {
+        auto mine = std::make_unique<WindowsLock>(file);
+        if (mine->state() != DiskResult::done)
+            return mine->state();
+        lock = std::move(mine);
+        return DiskResult::done;
+    }
+
+private:
+    Patience patience;
+};
+
+} // namespace
+
+Disk& realDisk()
+{
+    static WindowsDisk disk;
+    return disk;
+}
+
+} // namespace iconsequence

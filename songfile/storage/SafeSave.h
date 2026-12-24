@@ -1,0 +1,139 @@
+#pragma once
+
+#include "core/support/Result.h"
+#include "songfile/storage/Disk.h"
+#include "songfile/storage/SaveEnd.h"
+#include "songfile/storage/SaveNote.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <set>
+#include <span>
+#include <vector>
+
+namespace iconsequence {
+
+/// Which file may be replaced. Anything else that has the name stays, and the person is asked again. A free name needs
+/// neither of these.
+struct MayReplace {
+    std::optional<Checksum> known = {};  ///< The song or sound that they opened from there or saved there.
+    std::optional<Checksum> agreed = {}; ///< What contentNow() found there when they said yes to replacing it.
+};
+
+/// Takes the next part of a new file. Pass its Error on.
+using WriteBytes = std::function<Status(std::span<const std::byte> bytes)>;
+
+/// One file to write: a song, a sound or an export.
+struct FileToSave {
+    std::filesystem::path target;
+    MayReplace mayReplace;
+    /// Writes the whole file from beginning to end. It is called once. After an Error from it nothing is saved.
+    std::function<Status(const WriteBytes& write)> write;
+    std::uint64_t expectedBytes = 0;    ///< When it is known, for the message about a full drive.
+    std::function<bool()> shouldCancel; ///< It can be left out. Once the file gets its name, this is not asked again.
+    /// For Save and Save as only: the newest recovery copy when the song was copied for this save. Without it, no
+    /// recovery copies are dropped.
+    std::optional<std::uint64_t> newestCopy = {};
+};
+
+/// Saves files so that the last complete one is never lost, whenever the app stops or the disk fails. This is
+/// "Saving a file" in docs/spec/saving-and-export.md. File work can be slow: use another thread than the
+/// screen's and the sound's. Use one of these from one thread at a time.
+class SafeSave {
+public:
+    /// No other SafeSave may use the same folder for notes. It is made when it is needed.
+    SafeSave(Disk& usedDisk, std::filesystem::path folderForNotes);
+
+    /// Looks how every save ended that is not finished, and tidies up. Call it at the start, before the recovery
+    /// copies are looked at, before each save, and every 10 seconds while something is not finished. Nothing comes back
+    /// when the app cannot look which saves there are: then nobody knows more than before.
+    std::optional<std::vector<SaveEnd>> settle();
+
+    /// Earlier saves that still cannot finish do not stop this one.
+    SaveEnd save(const FileToSave& file);
+
+    /// Leaves an unfinished save alone from now on, and says which files of it are there. The note stays until
+    /// forgetSave(). Nothing comes back when the note cannot be read: then it goes on trying.
+    std::optional<SaveEnd> giveUp(const SaveEnd& save);
+
+    /// The number of the newest note so far, in the folders of others too. When the app cannot look into one of them, a
+    /// number that is higher than any in there.
+    std::uint64_t newestNote();
+
+    /// Drops the recovery copies up to this number, because their song is in this file. Says whether they are gone.
+    std::function<bool(std::uint64_t newestCopy, const std::filesystem::path& file)> dropCopies;
+
+    /// The folders for notes of other copies of the app, running or killed. A save gets a higher number than all in
+    /// them, and an older one waits for a newer one that has put the same file aside. Nothing comes back when the app
+    /// cannot look.
+    std::function<std::optional<std::vector<std::filesystem::path>>()> otherNotes;
+
+private:
+    struct OpenNote {
+        std::uint64_t number;
+        SaveNote note;
+    };
+    /// What a name stands for now.
+    struct Content {
+        enum class Kind { nothing, file, somethingElse, notReadable };
+
+        Kind kind = Kind::nothing;
+        Checksum checksum = {};
+        DiskResult trouble = DiskResult::done;
+
+        bool is(const std::optional<Checksum>& other) const { return kind == Kind::file && other == checksum; }
+    };
+
+    using MaybeProblem = std::optional<SaveProblem>;
+
+    DiskResult start(OpenNote& open);
+    MaybeProblem write(const FileToSave& file, OpenNote& open);
+    MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
+    MaybeProblem swap(const SaveNote& note, const MayReplace& mayReplace);
+
+    SaveEnd settle(OpenNote& open);
+    SaveEnd finishSaved(OpenNote& open);
+    SaveEnd takeBack(const OpenNote& open, const Content& own);
+    /// Which of two saves that have put the same file aside is the later one.
+    enum class Later { other, ours, nobodyKnows, cannotLook };
+    Later laterOf(const SaveNote& other, const SaveNote& ours);
+    std::optional<std::vector<std::filesystem::path>> backupsToKeep(const OpenNote& open);
+    DiskResult keep(const std::filesystem::path& backup, const SaveNote& note);
+    std::optional<std::vector<std::filesystem::path>> keptBy(const SaveNote& note);
+    SaveEnd withoutNote(const OpenNote& open, SaveEnd end);
+    SaveEnd endOf(const OpenNote& open) const;
+    SaveEnd notFinished(const OpenNote& open, DiskResult reason);
+
+    std::filesystem::path pathOfNote(std::uint64_t number) const;
+    Content contentOf(const std::filesystem::path& path);
+    DiskResult removeOurs(const std::filesystem::path& path, const std::optional<Checksum>& content, SaveEnd& end);
+
+    Disk& disk;
+    std::filesystem::path notes;
+    std::uint64_t newestNumber = 0;
+    std::set<std::uint64_t> givenUp;
+};
+
+/// The file with this name as it is now, for MayReplace. Look before you ask the person, or right after the system's own
+/// window has asked. Empty when there is no such file, and also when it cannot be read: then saving says why.
+std::optional<Checksum> contentNow(Disk& disk, const std::filesystem::path& file);
+
+/// Why a file of this size could not be written here, as far as that shows without writing anything. Ask it before
+/// long work.
+std::optional<SaveProblem> whyNotSave(Disk& disk, const std::filesystem::path& target, std::uint64_t bytes);
+
+/// Deletes only the note of a save, once the person knows where its files are.
+Status forgetSave(Disk& disk, const SaveEnd& save);
+
+/// The highest number of a recovery copy in these notes, or 0. Nothing when the app cannot look.
+std::optional<std::uint64_t> newestCopyInNotes(Disk& disk, const std::filesystem::path& folderForNotes);
+
+/// Why a file could not be written, for the person.
+Error cannotSave(DiskResult reason);
+/// The same for the app's own folder, without which nothing can be saved safely.
+Error cannotStart(DiskResult reason);
+
+} // namespace iconsequence

@@ -1,0 +1,141 @@
+#pragma once
+
+#include "songfile/storage/Disk.h"
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace iconsequence::test {
+
+/// Thrown in place of the app being killed.
+struct Stopped {};
+
+struct FakeFile {
+    std::string contents;
+    int identity = 0; ///< Stays when the file is renamed. Another file under the same name has another one.
+    int changed = 0;
+};
+
+/// A disk in memory that can stop the app at any call, or fail from there on. Other programs work on it through
+/// put(), takeAway() and beforeCall.
+class FakeDisk final : public Disk {
+public:
+    enum class Moment { before, during, after };
+
+    /// Stops the app at the call with this number, counted from 1. After that nothing changes until restart().
+    void stopAt(int call, Moment moment);
+    /// From this call on, the same thing goes on failing until repair(): for a full disk whatever needs space, for a
+    /// drive that is gone everything on it, and otherwise this kind of call for this file.
+    void failFrom(int call, DiskResult result);
+    /// Lets every call of one kind fail, such as "rename", for files whose name has this in it.
+    void failEvery(const std::string& kind, const std::string& partOfName, DiskResult result);
+    enum class Unreadable { kind, time };
+    /// Makes the kind or the time of names with this part unreadable in the next list call, or in every one.
+    void unreadableOnce(const std::string& partOfName, Unreadable which);
+    void unreadableEverywhere(const std::string& partOfName, Unreadable which);
+    /// Makes lock() at this file fail with this result until repair().
+    void refuseLock(const std::filesystem::path& file, DiskResult result);
+    /// Until repair(), isSameFile() cannot tell for two different names that are both there.
+    void failComparisons();
+    void repair();
+    void restart(); ///< The calls are counted from 0 again.
+    void killApp() { locks.clear(); } ///< Nobody holds a folder any more.
+
+    int calls() const { return callCount; }
+    /// The kind and the name of the call with this number.
+    const std::string& call(int number) const { return history.at(static_cast<std::size_t>(number) - 1); }
+
+    /// Called before each call takes a look or changes anything. Take it away before anything goes that it uses: an app
+    /// still uses the disk while it closes.
+    std::function<void(const std::string& kind, const std::filesystem::path& path)> beforeCall;
+
+    void put(const std::filesystem::path& path, std::string contents);
+    void takeAway(const std::filesystem::path& path) { files.erase(path); }
+    bool has(const std::filesystem::path& path) const { return files.contains(path); }
+    std::optional<std::string> at(const std::filesystem::path& path) const;
+    std::vector<std::filesystem::path> filesIn(const std::filesystem::path& folder) const; ///< Also further inside.
+
+    std::map<std::filesystem::path, FakeFile> files;
+    std::set<std::filesystem::path> folders;
+    std::set<std::filesystem::path> readOnly;
+    std::set<std::filesystem::path> removedDrives;
+    std::set<std::filesystem::path> drivesThatCannotRename;
+    /// Other names that lead to a file, such as a link, or other upper and lower case.
+    std::map<std::filesystem::path, std::filesystem::path> links;
+    std::optional<std::uint64_t> space;
+
+    std::filesystem::path resolved(const std::filesystem::path& path) override
+    {
+        const auto link = links.find(path);
+        return link == links.end() ? path : link->second;
+    }
+    Found look(const std::filesystem::path& path) override;
+    bool canChange(const std::filesystem::path& path) override { return !readOnly.contains(path); }
+    DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) override;
+    DiskResult checksum(const std::filesystem::path& path, Checksum& result) override;
+    DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& found) override;
+    DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
+    bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
+    std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
+    std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override;
+    bool isLink(const std::filesystem::path& path) override { return links.contains(path); }
+    DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
+    DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
+    DiskResult flush(const std::filesystem::path& path) override;
+    DiskResult rename(const std::filesystem::path& from, const std::filesystem::path& to) override;
+    DiskResult remove(const std::filesystem::path& path) override;
+    DiskResult removeOurs(const std::filesystem::path& path, const Checksum& content) override;
+    DiskResult makeFolder(const std::filesystem::path& folder) override;
+    DiskResult removeEmptyFolder(const std::filesystem::path& folder) override;
+    DiskResult lock(const std::filesystem::path& file, std::unique_ptr<FolderLock>& lock) override;
+
+private:
+    friend class FakeNewFile;
+    friend class FakeLock;
+    using Work = std::function<void()>;
+
+    struct Failing {
+        std::string kind;       ///< Empty for every kind.
+        std::string partOfName; ///< Empty for every file.
+        DiskResult result;
+    };
+
+    struct UnreadableName {
+        std::string partOfName;
+        Unreadable which;
+        bool once = false;
+    };
+
+    bool isUnreadable(const std::string& name, Unreadable which) const;
+
+    /// Counts a call. work says what it does, once nothing fails or stops it. firstHalf is what it leaves when the
+    /// app is stopped while it runs.
+    DiskResult call(const std::string& kind, const std::filesystem::path& path, const std::function<DiskResult()>& work,
+                    const Work& firstHalf = {});
+    std::optional<DiskResult> failureOf(const std::string& kind, const std::filesystem::path& path) const;
+    bool isReachable(const std::filesystem::path& folder) const;
+    std::filesystem::path nameOf(int identity) const;
+
+    int callCount = 0;
+    std::vector<std::string> history;
+    int stopCall = 0;
+    Moment stopMoment = Moment::before;
+    bool isStopped = false;
+    int failCall = 0;
+    DiskResult failResult = DiskResult::failed;
+    std::vector<Failing> failing;
+    std::vector<UnreadableName> unreadable;
+    std::map<std::filesystem::path, DiskResult> lockRefusals;
+    bool comparisonsFail = false;
+    std::set<std::filesystem::path> gone; ///< Drives that failFrom() has taken away.
+    std::set<std::filesystem::path> locks;
+    int newestIdentity = 0;
+    int time = 0;
+};
+
+} // namespace iconsequence::test
