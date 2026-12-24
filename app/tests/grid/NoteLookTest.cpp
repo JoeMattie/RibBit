@@ -179,6 +179,36 @@ TEST_CASE("a frame that leaves the edge of the grid leaves nothing behind")
     CHECK(largestDifference(before, t.draw()) <= 8); // Clipping can round a soft edge slightly differently.
 }
 
+TEST_CASE("on a silent track, only empty slots are hollow, so a stop looks as always in its whole slot")
+{
+    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    picture.pattern.at({2, 1}) = Stop{};
+    picture.pattern.at({2, 5}) = Stop{};
+    const auto plain = test::drawGrid(picture);
+    picture.isSilent[2] = true;
+    const auto silent = test::drawGrid(picture);
+    const auto looksTheSame = [&](int step) {
+        const auto slot = places.slot({2, step}).toNearestInt();
+        return largestDifference(plain.getClippedImage(slot), silent.getClippedImage(slot)) == 0;
+    };
+    for (const auto step : {1, 5})
+        CHECK(looksTheSame(step));
+    for (const auto step : {0, 2, 4, 6})
+        CHECK_FALSE(looksTheSame(step));
+}
+
+TEST_CASE("the sign of a silent track leaves room for the playhead on the first step")
+{
+    constexpr float reachOfTheLine = 2.0f;
+    GridPicture picture{.pattern = {}, .cursor = {7, 9}, .selection = SlotRect::single({7, 9})};
+    const auto plain = test::drawGrid(picture, 2.0f);
+    picture.isSilent[2] = true;
+    const auto silent = test::drawGrid(picture, 2.0f);
+    const auto edge = places.trackLabel(2).removeFromRight(reachOfTheLine) * 2.0f;
+    const auto area = edge.toNearestInt();
+    CHECK(largestDifference(plain.getClippedImage(area), silent.getClippedImage(area)) == 0);
+}
+
 TEST_CASE("pictures of the note colours: a full pattern, a selected note close up, a drag and silent tracks")
 {
     GridOnPage t;

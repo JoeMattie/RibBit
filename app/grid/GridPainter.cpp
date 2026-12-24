@@ -52,23 +52,26 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPi
         }
         const auto colour = isCurrent ? look::colour::page : look::colour::textQuiet;
         if (picture.isSilent[static_cast<size_t>(track)]) {
+            constexpr float playheadReach = 2.0f; // Of the line and the box, when they are on the first step.
             const auto lowerHalf = label.removeFromBottom(label.getHeight() / 2);
-            look::drawSilentSign(g, lowerHalf.withTrimmedBottom(3.0f).reduced(1.0f, 2.0f), colour);
+            const auto free = lowerHalf.withTrimmedRight(playheadReach).withTrimmedLeft(1.0f);
+            look::drawSilentSign(g, free.withTrimmedBottom(5.0f).withTrimmedTop(2.0f), colour);
         }
         g.setColour(colour);
         g.drawText(juce::String{track + 1}, label, juce::Justification::centred, false);
     }
 }
 
-// They are hollow on a silent track, so that the whole row shows it. Notes and stops look as always.
-void paintEmptySlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+// The empty ones are hollow on a silent track, so that the whole row shows it. Notes and stops look as always.
+void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     constexpr float edge = 1.5f;
     const auto bright = look::colour::divider;
     const auto dark = look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         const auto isOdd = isOddBeat(position.step);
-        if (picture.isSilent[static_cast<size_t>(position.track)]) {
+        const auto isEmpty = std::holds_alternative<Empty>(picture.pattern.at(position));
+        if (isEmpty && picture.isSilent[static_cast<size_t>(position.track)]) {
             g.setColour(isOdd ? look::colour::divider : look::colour::outline.withAlpha(0.7f));
             g.drawRoundedRectangle(bounds.reduced(1.0f + edge / 2), 4.0f, edge);
         } else {
@@ -223,7 +226,7 @@ void paintPlayhead(juce::Graphics& g, const GridLayout& layout, const GridPictur
 void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     paintBeatNumbers(g, layout, picture);
-    paintEmptySlots(g, layout, picture);
+    paintSlots(g, layout, picture);
     paintSelectionTint(g, layout, picture);
 
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
