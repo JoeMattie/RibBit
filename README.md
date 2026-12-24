@@ -7,17 +7,17 @@
 
 A free pattern sequencer with a built-in synthesizer. Windows and Mac first, side by side, then iPad and Android.
 
-It is at an early stage. RibBit is not public yet. The newest test release is [RibBit 0.1.0-test.21](https://github.com/JoeMattie/iConsequence/releases/tag/0.1.0-test.21), which saves songs and your own sounds (see [Test it on Windows](#test-it-on-windows)).
+It is at an early stage. RibBit is not public yet. The newest test release is the first build called RibBit, and it saves songs and your own sounds (see [Test it on Windows](#test-it-on-windows)).
 
 ![The RibBit main window: the Songs area with boxes for a short song of repeated patterns, an eight-track, 32-step grid with notes filled by pitch and bordered by instrument, stop marks joined to the notes they end by lines in the same colours, and a crossed-out loudspeaker beside track 2 for its silent row, transport and note tools, a Synth strip showing instrument 8 and the Clap sound, a piano keyboard, and Mixer, Sound settings and About at the bottom. The Files area at the top left shows the song title Pond at midnight, a dot and Not saved for unsaved changes, Song and Save.](docs/images/main-window.png)
 
 ## What works now
 
-The newest release has:
+The [RibBit 0.1.0-test.21](https://github.com/JoeMattie/iConsequence/releases/tag/0.1.0-test.21) release has:
 
 - Patterns of 8 tracks and 32 steps, arranged into a song.
 - **Songs** area: one box for each position. **NEW** adds an empty pattern, **CLONE** adds a copy you can change on its own, **REPEAT** plays the same pattern once more so an edit changes both, and **DELETE** takes a position out of the song; undo brings it back. Drag a box to move it, or use the up and down arrows to choose another pattern number for this position; the left and right arrows scroll the song. On touchscreens, hold a box for 0.3 seconds before dragging. **GROUP** selects several positions so you can loop, copy, paste or delete them together. Tap a box while the song plays and playback goes there when the step ends. With **Loop** on, the group repeats, or the position on screen.
-- 21 built-in sounds, including drums and chord sounds; each track can play a different one. The Synth page lets you choose a sound, change its controls, and save your own presets. Your own presets are kept as `.bit` files in `Documents/RibBit/Sounds`; you can rename or delete your own sounds from the list. Deleting a sound of your own in the sound panel is permanent: the app asks you to confirm, then removes the file directly, so it is gone for good and not in the Recycle Bin or Trash. Your own sounds are never replaced without a click on **Replace**; a sound made with a newer version that this version can read says so when it is loaded, while one it cannot read never appears in the list and the app reports it once, until the list of unreadable files changes. A note that is still sounding keeps its old sound when you choose another.
+- 21 built-in sounds, including drums and chord sounds; each track can play a different one. The Synth panel lets you choose a sound, change its controls, and save your own presets. Your own presets are kept as `.bit` files in `Documents/RibBit/Sounds`; you can rename or delete your own sounds from the list. Deleting a sound of your own in the Synth panel is permanent: **Delete** changes to **Really delete?** in the same place, and tapping it again removes the file directly, so it is gone for good and not in the Recycle Bin or Trash. In this release, a double click on **Delete**, or Return just after the click, deletes it at once. Your own sounds are never replaced without a click on **Replace**; in rare cases, though, **Replace** or **Delete** can act on a different own sound than the one shown, for example after the drive refused to rename or delete a sound or after several Undos. Until that is repaired, keep a copy of the Sounds folder. A sound made with a newer version that this version can read says so when it is loaded, while one it cannot read never appears in the list and the app reports it once, until the list of unreadable files changes. A note that is still sounding keeps its old sound when you choose another.
 - Each sound has **Tune** and **Fine**: Fine moves it by up to a semitone in hundredths of a semitone, shown like `+8 ct`, and adds to Tune; a sound saved before Fine gets 0. Each sound also has a **Length** control under **Envelope**: when it is on, each note of that sound ends by itself after the set time, as a stop there would, in milliseconds or in steps when **Length sync** is on. An earlier stop still releases the note first, and so does the next note unless it has glide on and the note before it is still held: then the sound slides to the new pitch and its Length time starts again. A Release fade can continue afterward. **Length** is Off by default.
 - A piano keyboard you can click, and computer keys that play it when **Computer** is on. **Write** puts played notes into the grid.
 - Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. Hold Shift to draw a selection box that starts on a filled slot. **Track** and **All** select a whole track or the pattern. Undo and redo cover the last 100 song changes, but not preset management: they cannot bring back a preset file that was replaced or deleted.
@@ -60,13 +60,13 @@ The [feature spec](docs/spec/feature-spec.md) describes what the first version m
 
 ## Test it on Windows
 
-Test builds are on the [Releases](https://github.com/JoeMattie/iConsequence/releases) page. The newest release is the one to try. Right now the newest release is [RibBit 0.1.0-test.21](https://github.com/JoeMattie/iConsequence/releases/tag/0.1.0-test.21), which saves songs and your own sounds. The repository is private for now, so you need a GitHub account that can see it. Test builds are for 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
+Test builds are on the [Releases](https://github.com/JoeMattie/iConsequence/releases) page. The newest release is the one to try. Right now the newest release is the RibBit release named under [What works now](#what-works-now), which saves songs and your own sounds. The repository is private for now, so you need a GitHub account that can see it. Test builds are for 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
 
 1. Open the newest release. Its text says what is new, what is missing and what is known to be wrong.
 2. Under **Assets**, download the zip whose name ends in **Windows.zip**.
-3. Right-click the zip and choose **Extract All**. Don't start the app from inside the zip.
-4. Open the new folder and start the app: **RibBit**.
-5. Choose **About** at the bottom right, and check that it shows the same version and commit as the release.
+3. Right-click the zip and choose **Extract All**. Don't start the app from inside the zip. Windows normally makes a folder around the one in the zip, so you may need to open two folders to reach the app.
+4. Open the folder with the app and start **RibBit**.
+5. Choose **About** at the bottom right, and check that it shows the same version as the release and the first 7 characters of the commit shown in the release text.
 
 The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and ask the maintainer.
 
@@ -80,7 +80,7 @@ If the sound crackles, open **Sound settings** at the bottom of the page and cho
 
 You need CMake 3.25 or later, a C++20 compiler and Python 3.
 
-`main` is RibBit and can save songs. It may differ from the newest test release, [RibBit 0.1.0-test.21](https://github.com/JoeMattie/iConsequence/releases/tag/0.1.0-test.21). To build from the same source as the test release, check out the tag of the newest release before the submodule step; replace `<release-tag>` with the tag shown on the [Releases](https://github.com/JoeMattie/iConsequence/releases) page:
+`main` is RibBit and can save songs. It may differ from the newest test release. To build from the same source as the test release, check out the tag of the newest release before the submodule step; replace `<release-tag>` with the tag shown on the [Releases](https://github.com/JoeMattie/iConsequence/releases) page:
 
 ```sh
 git fetch --tags
