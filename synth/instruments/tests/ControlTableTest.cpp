@@ -1,5 +1,6 @@
 #include "synth/instruments/Chords.h"
 #include "synth/instruments/ControlTable.h"
+#include "synth/instruments/Presets.h"
 
 #include <doctest/doctest.h>
 
@@ -107,4 +108,24 @@ TEST_CASE("the table says what the screen needs to know")
         if (info.shownWhen)
             CHECK(controlInfo(info.shownWhen->control).highest >= info.shownWhen->value);
     }
+}
+
+TEST_CASE("every preset uses only settings that the table knows, in range")
+{
+    std::set<std::string> names;
+    for (const Preset& preset : builtInPresets()) {
+        CAPTURE(preset.sound.name);
+        CHECK(names.insert(preset.sound.name).second);
+        CHECK_FALSE(preset.purpose.empty());
+        for (const auto& [id, stored] : preset.sound.controls) {
+            CAPTURE(id);
+            const auto control = findControl(id);
+            REQUIRE(control.has_value());
+            const auto value = valueFrom(controlInfo(*control), stored);
+            REQUIRE(value.has_value());
+            CHECK(toStore(controlInfo(*control), *value) == stored);
+        }
+    }
+    CHECK(builtInPresets().size() == 21);
+    CHECK(builtInPresets().front().sound.controls.empty());
 }

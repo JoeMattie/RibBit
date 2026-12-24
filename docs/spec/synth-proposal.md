@@ -5,7 +5,7 @@
 - **[Part 1](#part-1-for-louie)** is for Louie and takes a few minutes.
 - **[Part 2](#part-2-for-builders)** has the exact details: controls, waveforms, presets, behaviour and tests.
 
-Nobody has listened to this design yet.
+Louie has listened to all 21 presets and asked for two changes, a louder clap and a bit more white noise in the snare. Nobody has checked anything else in this design by ear.
 
 ---
 
@@ -259,7 +259,7 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 
 ## The presets
 
-Our own values, not yet tuned by ear. Anything not listed is at its default. Play them at C-2.
+Our own values. Louie has listened to them, and the two that changed since are marked. Anything not listed is at its default. Play them at C-2.
 
 | Name | Purpose | Settings | Keep / change / skip |
 |---|---|---|---|
@@ -280,9 +280,9 @@ Our own values, not yet tuned by ear. Anything not listed is at its default. Pla
 | **Arcade Minor** | The same in minor | As Arcade Major, with Chord Minor | |
 | **Laser** | An effect | Pulse 25, To pitch +36, Time 500 ms, Decay 600 ms, Sustain 0%, Release 200 ms | |
 | **Kick** | Drum | Triangle, Tune −29, To pitch +30, Time 60 ms, Decay 450 ms, Sustain 0%, Release 450 ms, Volume +5 dB, Drum on | |
-| **Snare** | Drum | Hiss, Tune +6, Sub 60%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4 dB, Drum on | |
+| **Snare** | Drum | Hiss, Tune +6, Sub 45%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4.7 dB, Drum on. **Asked for by Louie:** a bit more white noise. | |
 | **Hat** | Drum | Hiss, Type High, Cutoff 8 kHz, Resonance 15%, Decay 80 ms, Sustain 0%, Release 80 ms, Drum on | |
-| **Clap** | Drum | Clap, Type Band, Cutoff 2 kHz, Decay 400 ms, Sustain 0%, Release 400 ms, Volume +6 dB, Drum on | |
+| **Clap** | Drum | Clap, Cutoff 5 kHz, Resonance 20%, To cutoff +2 octaves, Time 200 ms, Decay 600 ms, Sustain 0%, Release 600 ms, Volume +6 dB, Drum on. **Asked for by Louie:** louder. We chose to make it as loud as the snare. | |
 | **Cymbal** | Drum | Hiss, Type High, Cutoff 5 kHz, Resonance 10%, To cutoff +1 octave, Time 400 ms, Decay 2.5 s, Sustain 0%, Release 1.5 s, Drum on | |
 
 **Using a preset** copies all its settings into the instrument. After that, the two are not connected. Notes that already sound [finish with the old sound](#what-happens-when).
@@ -526,7 +526,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it is on this page.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it was that day. Clap and Snare have changed since, and the project's own tests check them.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|
