@@ -13,8 +13,6 @@ public:
         setColour(textColourId, look::colour::text);
         setColour(outlineColourId, look::colour::outline);
         setColour(focusedOutlineColourId, look::colour::focus);
-        setColour(highlightColourId, look::colour::active);
-        setColour(highlightedTextColourId, look::colour::textOnActive);
     }
 
 private:
