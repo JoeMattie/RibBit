@@ -35,11 +35,12 @@ std::unique_ptr<RunFolder> RunFolder::make(Disk& disk, const fs::path& allFolder
     return nullptr;
 }
 
-std::vector<std::unique_ptr<RunFolder>> RunFolder::leftBehind(Disk& disk, const fs::path& allFolders)
+std::optional<std::vector<std::unique_ptr<RunFolder>>> RunFolder::leftBehind(Disk& disk, const fs::path& allFolders)
 {
     std::vector<std::string> names;
     std::vector<std::unique_ptr<RunFolder>> folders;
-    static_cast<void>(disk.listFolders(allFolders, names));
+    if (disk.listFolders(allFolders, names) != DiskResult::done && disk.look(allFolders) != Found::nothing)
+        return std::nullopt;
     std::ranges::sort(names);
     for (const std::string& name : names)
         if (auto taken = take(disk, allFolders / pathOf(name)))

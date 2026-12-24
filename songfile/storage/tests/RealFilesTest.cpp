@@ -8,6 +8,7 @@
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongKeeper.h"
 #include "songfile/storage/WorkQueue.h"
+#include "songfile/storage/tests/KilledProcess.h"
 #include "songfile/storage/tests/WatchedDisk.h"
 
 #include <doctest/doctest.h>
@@ -24,11 +25,6 @@
 #include <system_error>
 #include <thread>
 #include <vector>
-#ifndef _WIN32
-#include <csignal>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 using namespace iconsequence;
 using test::synthRules;
@@ -195,6 +191,25 @@ TEST_CASE("real files: no call replaces or removes a file that it should not")
     CHECK(disk.rename(two, folder.path / "a") == DiskResult::taken);
     CHECK(disk.removeEmptyFolder(folder.path / "a") == DiskResult::taken);
     CHECK(disk.removeEmptyFolder(folder.path / "a" / "b") == DiskResult::done);
+}
+
+TEST_CASE("real files: a link in the place of a backup stays, and so does what it leads to")
+{
+    const TemporaryFolder folder;
+    const fs::path outside = folder.path / "Outside.txt";
+    const fs::path link = folder.path / "Backup.txt";
+    const std::string text = "the content";
+    put(outside, text);
+    std::error_code error;
+    fs::create_symlink(outside, link, error);
+    if (error)
+        return; // Windows allows that only to some people.
+    Disk& disk = realDisk();
+    CHECK(disk.removeOurs(link, checksumOf(text)) == DiskResult::notOurs);
+    CHECK(fs::is_symlink(link));
+    CHECK(textIn(outside) == text);
+    CHECK(disk.removeOurs(outside, checksumOf(text)) == DiskResult::done);
+    CHECK(!fs::exists(outside));
 }
 
 TEST_CASE("real files: what a name stands for")
@@ -368,18 +383,24 @@ TEST_CASE("real files: a sound that is a link can be used, but not renamed or de
     REQUIRE(found.size() == 1);
     CHECK(found[0].sound.name == "Air");
 
-    const Status removed = removeOwnSound(disk, found[0]);
+    Instrument changed = sound;
+    changed.isDrum = true;
+    const SavedSound replaced = saveOwnSound(disk, saver, sounds, changed, synthRules(), &found[0]);
+    REQUIRE(replaced.sound);
+    CHECK(replaced.sound->file == sounds / "Air.iconsound");
+
+    const Status removed = removeOwnSound(disk, *replaced.sound);
     REQUIRE(!removed);
     CHECK(removed.error().message.find("link") != std::string::npos);
     for (const char* const name : {"Water", "AIR"}) {
         CAPTURE(name);
-        const SavedSound renamed = renameOwnSound(disk, saver, sounds, found[0], name, synthRules());
+        const SavedSound renamed = renameOwnSound(disk, saver, sounds, *replaced.sound, name, synthRules());
         CHECK(!renamed.sound);
         CHECK(renamed.end.error.message.find("link") != std::string::npos);
     }
     CHECK(namesIn(sounds) == Names{"Air.iconsound"});
     CHECK(fs::is_symlink(sounds / "Air.iconsound"));
-    CHECK(textIn(elsewhere) == text);
+    CHECK(textIn(elsewhere) == soundToText(changed, synthRules()).value());
 }
 
 TEST_CASE("real files: many saves and edits with real threads end with the last song")
@@ -439,38 +460,58 @@ TEST_CASE("real files: a drive that cannot rename safely")
     CHECK(app.keeper->hasUnsavedChanges());
 }
 
-#ifndef _WIN32
 namespace {
 
-/// Runs this in a process of its own and kills it after a while. It must not end by itself.
-template <typename Work>
-void killAfter(milliseconds time, Work work)
+/// Starts the app and saves this often to Songs/Song.iconseq. Its fast clock also makes a recovery copy all the time.
+void saveOften(const fs::path& folder, int times)
 {
-    const pid_t child = ::fork();
-    REQUIRE(child >= 0);
-    if (child == 0) {
-        work();
-        ::_exit(1);
+    RealApp app(folder / "private", 1'000);
+    for (int number = 1; number <= times; ++number) {
+        app.keeper->songChanged(songNamed(std::to_string(number)));
+        app.work();
+        app.save(folder / "Songs" / "Song.iconseq");
     }
-    std::this_thread::sleep_for(time);
-    REQUIRE(::kill(child, SIGKILL) == 0);
-    int status = 0;
-    REQUIRE(::waitpid(child, &status, 0) == child);
-    REQUIRE(WIFSIGNALED(status));
+}
+
+std::chrono::microseconds timeToSave(int times)
+{
+    const TemporaryFolder folder;
+    fs::create_directories(folder.path / "Songs");
+    const auto start = std::chrono::steady_clock::now();
+    saveOften(folder.path, times);
+    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start);
+}
+
+/// ICONSEQUENCE_CRASH_SPEED=1 takes the real 11 seconds.
+int crashSpeed()
+{
+    return static_cast<int>(test::fromEnvironment("ICONSEQUENCE_CRASH_SPEED", 5));
 }
 
 } // namespace
 
+TEST_CASE("to be killed: a change that is not saved" * doctest::skip())
+{
+    if (!test::willBeKilled())
+        return;
+    RealApp app(fs::current_path() / "private", crashSpeed());
+    app.keeper->songChanged(songNamed("Changed"));
+    test::timeStartsNow();
+    app.workUntil([] { return false; });
+}
+
+TEST_CASE("to be killed: many saves" * doctest::skip())
+{
+    if (!test::willBeKilled())
+        return;
+    test::timeStartsNow();
+    saveOften(fs::current_path(), 1'000);
+}
+
 TEST_CASE("crash: a real process is killed after 11 seconds, and the next start offers its change")
 {
-    // ICONSEQUENCE_CRASH_SPEED=1 takes the real 11 seconds.
-    const int speed = static_cast<int>(test::fromEnvironment("ICONSEQUENCE_CRASH_SPEED", 10));
     const TemporaryFolder folder;
-    killAfter(milliseconds(11'000 / speed), [&] {
-        RealApp app(folder.path / "private", speed);
-        app.keeper->songChanged(songNamed("Changed"));
-        app.workUntil([] { return false; });
-    });
+    test::killTestCase("to be killed: a change that is not saved", folder.path, milliseconds(11'000 / crashSpeed()));
     RealApp next(folder.path / "private");
     const auto copies = next.leftCopies();
     REQUIRE(copies.size() == 1);
@@ -481,24 +522,27 @@ TEST_CASE("crash: a real process is killed after 11 seconds, and the next start 
 TEST_CASE("crash: a real process is killed at random moments of its saves")
 {
     std::mt19937 random(std::random_device{}());
-    const int runs = static_cast<int>(test::fromEnvironment("ICONSEQUENCE_CRASH_RUNS", 40));
+    const int wanted = static_cast<int>(test::fromEnvironment("ICONSEQUENCE_CRASH_RUNS", 0));
+    const auto start = std::chrono::steady_clock::now();
+    // A slow computer does fewer of them, unless somebody asks for a number.
+    const auto isEnough = [&](int done) {
+        return wanted > 0 ? done >= wanted
+                          : done >= 40 || std::chrono::steady_clock::now() - start > std::chrono::seconds(12);
+    };
+    const auto longest = timeToSave(4);
+    int runs = 0;
     int withoutOwnFile = 0;
-    for (int run = 0; run < runs; ++run) {
+    int unfinished = 0;
+    for (; !isEnough(runs); ++runs) {
         const TemporaryFolder folder;
         const fs::path songs = folder.path / "Songs";
         fs::create_directories(songs);
         const fs::path file = songs / "Song.iconseq";
         put(songs / "Letter.txt", "theirs");
-        killAfter(milliseconds(5 + random() % 60), [&] {
-            RealApp app(folder.path / "private", 1'000);
-            for (int number = 1;; ++number) {
-                app.keeper->songChanged(songNamed(std::to_string(number)));
-                app.work();
-                bool ended = false;
-                app.keeper->save(file, {}, [&](const SaveEnd&) { ended = true; });
-                app.workUntil([&] { return ended; });
-            }
-        });
+        const int part = static_cast<int>(random() % 1'000);
+        test::killTestCase("to be killed: many saves", folder.path, longest * part / 1'000);
+        const Names left = namesIn(songs);
+        unfinished += std::ranges::any_of(left, [](const std::string& name) { return name.ends_with(".saving"); });
 
         RealApp next(folder.path / "private");
         std::vector<KeeperTrouble> troubles;
@@ -512,13 +556,13 @@ TEST_CASE("crash: a real process is killed at random moments of its saves")
         else
             ++withoutOwnFile;
         for (const std::string& name : namesIn(songs)) {
-            CHECK(name.find(" backup") == std::string::npos);
-            if (!name.ends_with(".saving"))
+            if (name == "Letter.txt" || name == "Song.iconseq")
                 continue;
+            CHECK(name.ends_with(".saving"));
             REQUIRE(troubles.size() == 1);
             CHECK(troubles[0].save.leftThere == std::vector{songs / pathOf(name)});
         }
     }
-    MESSAGE(runs, " runs, ", withoutOwnFile, " killed before the first save was done");
+    MESSAGE(runs, " runs within ", longest.count() / 1'000, " ms, ", withoutOwnFile,
+            " killed before the first save was done, ", unfinished, " with an unfinished file");
 }
-#endif

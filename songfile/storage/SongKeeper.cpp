@@ -350,7 +350,9 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
             }
             const SongFromFile& song = opened.value();
             const SongOrigin itself{song.file, song.content, song.report.keepOriginal(), nullptr};
-            then(ReadSong{song.song, song.report, origin.value_or(itself)});
+            SongOrigin chosen = origin.value_or(itself);
+            chosen.keepOriginal = chosen.keepOriginal || song.report.keepOriginal();
+            then(ReadSong{song.song, song.report, std::move(chosen)});
         });
     });
 }
@@ -716,6 +718,13 @@ void FileSongKeeper::findLeftCopies(std::function<void(std::vector<LeftCopy>)> t
                 else
                     addUnfinished(save.folder, {}, save.end);
             }
+            if (!left.notReadable.empty())
+                tell({KeeperTrouble::Kind::workNotReadable,
+                      {ErrorKind::cannotRead,
+                       "There may be unsaved work from before, but the app cannot read it just now. "
+                       "Nothing was deleted, and the app looks again at its next start."},
+                      SaveEnd{.leftThere = left.notReadable},
+                      0});
             then(left.copies);
         });
     });
@@ -723,7 +732,18 @@ void FileSongKeeper::findLeftCopies(std::function<void(std::vector<LeftCopy>)> t
 
 void FileSongKeeper::recover(const LeftCopy& copy, std::function<void(Result<ReadSong>)> then)
 {
-    readThen(copy.copy, SongOrigin{copy.original, std::nullopt, copy.keepOriginal, copy.folder}, std::move(then));
+    if (!copy.otherWorkStays) {
+        readThen(copy.copy, SongOrigin{copy.original, std::nullopt, copy.keepOriginal, copy.folder}, std::move(then));
+        return;
+    }
+    parts.saves([this, copy, then = std::move(then)] {
+        post([this, then, moved = moveToOwnFolder(parts.disk, parts.folder, copy)] {
+            if (moved)
+                recover(moved.value(), then);
+            else
+                then(moved.error());
+        });
+    });
 }
 
 void FileSongKeeper::deleteCopy(const LeftCopy& copy, std::function<void(bool)> then)

@@ -293,6 +293,27 @@ TEST_CASE("the open song is marked in the list, also when the Songs folder is re
 }
 #endif
 
+#if !JUCE_WINDOWS
+TEST_CASE("the app says where unsaved work may be that it cannot read, and says it again at the next start")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    REQUIRE(folders.recovery.createDirectory());
+    const auto allow = [&](std::filesystem::perms who) { std::filesystem::permissions(pathTo(folders.recovery), who); };
+    allow(std::filesystem::perms::none);
+    for (int start = 0; start < 2; ++start) {
+        RealRig rig{folders};
+        rig.waitForQuestion();
+        CHECK(rig.desk.question()->lines == juce::StringArray{folders.recovery.getFullPathName()});
+        rig.answer("OK");
+    }
+    allow(std::filesystem::perms::owner_all);
+    RealRig rig{folders};
+    rig.waitUntil([] { return false; }, 300);
+    CHECK(rig.desk.question() == nullptr);
+}
+#endif
+
 // The next test starts this one in a process of its own, and kills it.
 TEST_CASE("the app that gets killed" * doctest::skip())
 {

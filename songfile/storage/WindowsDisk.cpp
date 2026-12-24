@@ -69,9 +69,8 @@ fs::path longPath(const fs::path& path)
 /// Closes a file when it goes out of scope.
 class OpenFile {
 public:
-    OpenFile(const fs::path& path, DWORD access, DWORD sharing, DWORD disposition)
-        : handle(::CreateFileW(longPath(path).c_str(), access, sharing, nullptr, disposition, FILE_ATTRIBUTE_NORMAL,
-                               nullptr))
+    OpenFile(const fs::path& path, DWORD access, DWORD sharing, DWORD disposition, DWORD flags = FILE_ATTRIBUTE_NORMAL)
+        : handle(::CreateFileW(longPath(path).c_str(), access, sharing, nullptr, disposition, flags, nullptr))
     {
     }
     OpenFile(const OpenFile&) = delete;
@@ -91,6 +90,34 @@ private:
 
 constexpr DWORD everyoneMayRead = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 constexpr DWORD mostAtOnce = 1 << 20;
+
+/// Links have this mark, but files that a cloud service keeps can have it as well.
+bool isMarkedAsLink(const fs::path& path)
+{
+    const DWORD facts = ::GetFileAttributesW(longPath(path).c_str()); // Of the link itself, not of what it leads to.
+    return facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_REPARSE_POINT);
+}
+
+/// Whether two open handles are the same file, and not one a link to the other. Some network drives cannot say.
+std::optional<bool> areSameFile(const OpenFile& one, const OpenFile& other)
+{
+    BY_HANDLE_FILE_INFORMATION first{};
+    BY_HANDLE_FILE_INFORMATION second{};
+    if (!::GetFileInformationByHandle(one.get(), &first) || !::GetFileInformationByHandle(other.get(), &second))
+        return std::nullopt;
+    return first.dwVolumeSerialNumber == second.dwVolumeSerialNumber && first.nFileIndexHigh == second.nFileIndexHigh &&
+           first.nFileIndexLow == second.nFileIndexLow;
+}
+
+/// Whether the name stands for this open file itself, and not for a link to it. While the file is open without
+/// FILE_SHARE_DELETE, nobody can rename or delete it. So the answer holds until it is closed.
+DiskResult isItself(const OpenFile& file, const fs::path& path)
+{
+    const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
+    if (!named)
+        return lastResult();
+    return areSameFile(file, named).value_or(!isMarkedAsLink(path)) ? DiskResult::done : DiskResult::notOurs;
+}
 
 DiskResult writeAll(const OpenFile& file, std::string_view contents)
 {
@@ -233,8 +260,13 @@ public:
 
     bool isLink(const fs::path& path) override
     {
-        const DWORD facts = ::GetFileAttributesW(longPath(path).c_str()); // Of the link itself, not of what it leads to.
-        return facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_REPARSE_POINT);
+        const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
+        if (!named)
+            return false;
+        const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING);
+        if (!followed)
+            return true; // A link that leads nowhere is still a link.
+        return !areSameFile(named, followed).value_or(!isMarkedAsLink(path));
     }
 
     DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
@@ -280,6 +312,8 @@ public:
             const OpenFile file(path, GENERIC_READ | DELETE, FILE_SHARE_READ, OPEN_EXISTING);
             if (!file)
                 return lastResult();
+            if (const DiskResult itself = isItself(file, path); itself != DiskResult::done)
+                return itself;
             Checksum there;
             const DiskResult read = readAll(file, [&](std::string_view part) {
                 there.add(part);

@@ -220,6 +220,8 @@ Question trouble(const KeeperTrouble& trouble)
                 .escape = 0};
     case KeeperTrouble::Kind::filesLeft:
         return filesLeft(trouble.save);
+    case KeeperTrouble::Kind::workNotReadable:
+        return message("Something from last time could not be read.", reason, files);
     }
     return message("Something went wrong with a file.", reason);
 }

@@ -6,14 +6,8 @@
 
 namespace {
 
-#ifdef _WIN32
-constexpr bool onThisSystem = true;
-#else
-constexpr bool onThisSystem = false;
-#endif
-
 /// Writes the name of each test case when it starts and its time when it ends. When the program is stopped because it
-/// does not end, the last line says where it was. Always on Windows, and elsewhere with ICONSEQUENCE_PROGRESS=1.
+/// does not end, the last line says where it was.
 class Progress final : public doctest::IReporter {
 public:
     explicit Progress(const doctest::ContextOptions&) {}
@@ -43,7 +37,7 @@ public:
     void test_case_skipped(const doctest::TestCaseData&) override {}
 
 private:
-    const bool isWanted = onThisSystem || iconsequence::test::fromEnvironment("ICONSEQUENCE_PROGRESS", 0) > 0;
+    const bool isWanted = iconsequence::test::showsProgress();
 };
 
 } // namespace

@@ -545,6 +545,19 @@ TEST_CASE("trouble that the keeper has is told, and the person can give up on "
         CHECK(rig.desk.question()->lines.size() == 1);
         rig.answer("OK");
     }
+    SUBCASE("unsaved work that cannot be read")
+    {
+        trouble.kind = KeeperTrouble::Kind::workNotReadable;
+        trouble.error = {ErrorKind::cannotRead, "There may be unsaved work."};
+        trouble.save.leftThere = {pathTo(rig.song("Copy 3")), pathTo(rig.song("Copy 4"))};
+        rig.keeper->onTrouble(trouble);
+        CHECK(rig.askedText() == "There may be unsaved work.");
+        CHECK(rig.desk.question()->lines ==
+              juce::StringArray{rig.song("Copy 3").getFullPathName(), rig.song("Copy 4").getFullPathName()});
+        CHECK(rig.desk.question()->answers.size() == 1);
+        rig.answer("OK");
+        CHECK(rig.keeper->givenUp.empty());
+    }
     CHECK(rig.desk.question() == nullptr);
 }
 

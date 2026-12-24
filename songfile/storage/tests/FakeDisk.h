@@ -42,7 +42,8 @@ public:
     /// The kind and the name of the call with this number.
     const std::string& call(int number) const { return history.at(static_cast<std::size_t>(number) - 1); }
 
-    /// Called before each call takes a look or changes anything.
+    /// Called before each call takes a look or changes anything. Take it away before anything goes that it uses: an app
+    /// still uses the disk while it closes.
     std::function<void(const std::string& kind, const std::filesystem::path& path)> beforeCall;
 
     void put(const std::filesystem::path& path, std::string contents);

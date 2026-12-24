@@ -39,10 +39,10 @@ bool isOver(const SaveEnd& end)
 }
 
 /// A save in one folder can wait for a newer one in another. So what is not over is settled once more.
-std::vector<EarlierRun> settleAll(Disk& disk, const fs::path& allFolders)
+std::vector<EarlierRun> settleAll(Disk& disk, std::vector<std::unique_ptr<RunFolder>> folders)
 {
     std::vector<EarlierRun> runs;
-    for (auto& itsFolder : RunFolder::leftBehind(disk, allFolders)) {
+    for (auto& itsFolder : folders) {
         const auto folder = std::make_shared<SongFolder>(disk, std::move(itsFolder));
         runs.push_back({folder, folder->saves.settle()});
     }
@@ -58,6 +58,51 @@ std::vector<EarlierRun> settleAll(Disk& disk, const fs::path& allFolders)
     return runs;
 }
 
+LeftCopy leftCopyOf(Disk& disk, const RecoveryCopy& copy, const std::shared_ptr<SongFolder>& folder)
+{
+    return {.title = copy.facts.title,
+            .secondsSince1970 = copy.facts.secondsSince1970,
+            .original = copy.facts.original,
+            .originalSaved = lastChange(disk, copy.facts.original),
+            .copy = copy.file,
+            .keepOriginal = copy.facts.keepOriginal,
+            .number = copy.number,
+            .folder = folder};
+}
+
+void lookInto(Disk& disk, const EarlierRun& run, LeftBehind& left)
+{
+    const auto& [folder, ends] = run;
+    const bool allIsKnown = ends && (folder->copies.isReadable() || folder->copies.look());
+    std::vector<NotedSave> notedSaves;
+    for (const SaveEnd& end : ends.value_or(std::vector<SaveEnd>{})) {
+        notedSaves.push_back(
+            {.copyNumber = end.newestCopy, .file = end.file, .saved = end.saved, .finished = end.finished});
+        if (!isOver(end) && (allIsKnown || !end.file.empty()))
+            left.saves.push_back({folder, end});
+    }
+    if (!allIsKnown) {
+        notedSaves.push_back({.finished = false});
+        left.notReadable.push_back(folder->copies.path());
+    }
+
+    const auto copy = folder->copies.newestCopy(notedSaves);
+    if (copy && allIsKnown) {
+        left.notReadable.insert(left.notReadable.end(), copy->newerNotReadable.begin(), copy->newerNotReadable.end());
+        if (!copy->canBeRead)
+            left.notReadable.push_back(copy->file);
+    }
+    if (copy && !isSaved(disk, *copy)) {
+        left.copies.push_back(leftCopyOf(disk, *copy, folder));
+        left.copies.back().otherWorkStays = !allIsKnown || !copy->newerNotReadable.empty();
+        return;
+    }
+    if (copy)
+        static_cast<void>(folder->copies.drop(copy->number));
+    if (allIsKnown)
+        folder->copies.removeIfEmpty();
+}
+
 } // namespace
 
 SongFolder::SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder)
@@ -70,30 +115,36 @@ SongFolder::SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder)
 LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
 {
     LeftBehind left;
-    for (const auto& [folder, ends] : settleAll(disk, allFolders)) {
-        if (!ends || !folder->copies.isReadable())
-            continue; // Nothing in it changes, and the next start looks again.
-        for (const SaveEnd& end : *ends)
-            if (!isOver(end))
-                left.saves.push_back({folder, end});
-
-        const auto copy = folder->copies.newestCopy();
-        if (copy && !isSaved(disk, *copy)) {
-            left.copies.push_back({.title = copy->facts.title,
-                                   .secondsSince1970 = copy->facts.secondsSince1970,
-                                   .original = copy->facts.original,
-                                   .originalSaved = lastChange(disk, copy->facts.original),
-                                   .copy = copy->file,
-                                   .keepOriginal = copy->facts.keepOriginal,
-                                   .number = copy->number,
-                                   .folder = folder});
-            continue;
-        }
-        if (copy)
-            static_cast<void>(folder->copies.drop(copy->number));
-        folder->copies.removeIfEmpty();
+    auto folders = RunFolder::leftBehind(disk, allFolders);
+    if (!folders) {
+        left.notReadable.push_back(allFolders);
+        return left;
     }
+    for (const EarlierRun& run : settleAll(disk, std::move(*folders)))
+        lookInto(disk, run, left);
     return left;
+}
+
+Result<LeftCopy> moveToOwnFolder(Disk& disk, const fs::path& allFolders, LeftCopy copy)
+{
+    auto made = RunFolder::make(disk, allFolders);
+    if (!made)
+        return cannotStart(DiskResult::failed);
+    const auto own = std::make_shared<SongFolder>(disk, std::move(made));
+    const CopyFacts facts{.title = copy.title,
+                          .original = copy.original,
+                          .keepOriginal = copy.keepOriginal,
+                          .secondsSince1970 = copy.secondsSince1970};
+    const auto moved = own->copies.take({.file = copy.copy, .number = copy.number, .facts = facts});
+    if (!moved) {
+        own->copies.removeIfEmpty();
+        return moved.error();
+    }
+    static_cast<void>(copy.folder->copies.drop(copy.number)); // The older ones that are still there.
+    copy.copy = moved.value();
+    copy.folder = own;
+    copy.otherWorkStays = false;
+    return copy;
 }
 
 } // namespace iconsequence

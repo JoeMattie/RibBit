@@ -100,6 +100,13 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"sound-would-be-lost", questions::soundsWouldBeLost({"Night air"}, becauseFull)},
             {"sounds-would-be-lost", questions::soundsWouldBeLost({"Night air", "Night bass"}, becauseFull)},
             {"files-left", trouble(KeeperTrouble::Kind::filesLeft)},
+            {"work-not-readable",
+             questions::trouble(
+                 {.kind = KeeperTrouble::Kind::workNotReadable,
+                  .error = {ErrorKind::cannotRead,
+                            "There may be unsaved work from before, but the app cannot read it just now. Nothing was "
+                            "deleted, and the app looks again at its next start."},
+                  .save = end})},
             {"save-ended-later", questions::saveEndedLater(endedWell)},
             {"sounds-not-read",
              questions::soundsNotRead({ErrorKind::cannotRead, "The folder with your own sounds could not be read."})},
