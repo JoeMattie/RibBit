@@ -285,7 +285,7 @@ struct ModelScreen {
 
     void pressSlot()
     {
-        if (playing || !slot.hold(engine))
+        if (!slot.hold(engine))
             slot.letGo(engine);
     }
 

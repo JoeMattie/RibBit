@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <vector>
 
 using namespace iconsequence;
@@ -28,13 +29,14 @@ struct Desk {
         for (const StereoBlock& track : tracks)
             for (int frame = 0; frame < frames; ++frame)
                 track.left[frame] = track.right[frame] = static_cast<float>(sound(frame));
-        return mixer.mix(settings, tracks, silence.blocks(frames), {left, right});
+        return mixer.mix(settings, master, tracks, silence.blocks(frames), {left, right});
     }
 
     Mixer mixer{sampleRate};
     TrackBuffers buffers;
     TrackBuffers silence;
     std::array<TrackSettings, trackCount> settings{};
+    Volume master{100};
     std::vector<float> left;
     std::vector<float> right;
     int frames;
@@ -55,17 +57,41 @@ float steepest(const std::vector<float>& sound)
 
 } // namespace
 
+TEST_CASE("everything comes out 2 ms late, and unchanged when it is not too loud")
+{
+    CHECK(Limiter::delayFrames(44100) == 88);
+    CHECK(Limiter::delayFrames(48000) == 96);
+
+    Limiter limiter(sampleRate);
+    const auto soundAt = [](int frame) { return static_cast<float>(0.89 * toneOf(7 * frame)); };
+    for (int start = 0; start < 5000; start += 50) {
+        std::vector<float> left(50);
+        std::vector<float> right(50);
+        for (int frame = 0; frame < 50; ++frame) {
+            left[frame] = soundAt(start + frame);
+            right[frame] = -left[frame];
+        }
+        limiter.process({left, right});
+        for (int frame = 0; frame < 50; ++frame) {
+            const float wanted = start + frame < 88 ? 0.0f : soundAt(start + frame - 88);
+            REQUIRE(left[frame] == wanted);
+            REQUIRE(right[frame] == -wanted);
+        }
+    }
+}
+
 TEST_CASE("the first sound has its full level at once")
 {
-    Desk desk(10);
+    Desk desk(100);
     desk.mix([](int) { return 0.1; });
-    CHECK(desk.left[0] == desk.left[9]);
-    CHECK(desk.left[0] > 0.1f);
+    CHECK(desk.left[87] == 0.0f);
+    CHECK(desk.left[88] == desk.left[99]);
+    CHECK(desk.left[88] > 0.1f);
 }
 
 TEST_CASE("a track at volume 0 is not heard at all")
 {
-    Desk desk(10);
+    Desk desk(100);
     desk.settings.fill({.volume = Volume{0}});
     desk.settings[3].volume = Volume{100};
     const Levels levels = desk.mix([](int) { return 0.5; });
@@ -81,40 +107,88 @@ TEST_CASE("a moved fader is followed smoothly and exactly")
     const float before = desk.left.back();
     desk.settings.fill({.volume = Volume{0}});
     desk.mix(steady);
-    CHECK(desk.left[0] < before);
-    CHECK(desk.left[441] == doctest::Approx(before / 2).epsilon(0.01)); // Halfway through 20 ms.
+    CHECK(desk.left[88] < before);
+    CHECK(desk.left[88 + 441] == doctest::Approx(before / 2).epsilon(0.01)); // Halfway through 20 ms.
     CHECK(steepest(desk.left) < before / 800);
     CHECK(desk.left.back() == 0.0f);
 }
 
-TEST_CASE("the mix never goes over full scale, however loud the tracks")
+TEST_CASE("the master volume turns the whole mix down, but not the level of a track")
+{
+    Desk full(1000);
+    Desk half(1000);
+    half.master = Volume{50};
+    const auto quiet = [](int frame) { return 0.1 * toneOf(frame); };
+    const Levels levels = full.mix(quiet);
+    CHECK(half.mix(quiet).tracks == levels.tracks);
+    for (int frame = 0; frame < 1000; ++frame)
+        REQUIRE(half.left[frame] == full.left[frame] / 2);
+
+    Desk silent(1000);
+    silent.master = Volume{0};
+    CHECK(silent.mix(quiet).left == 0.0f);
+}
+
+TEST_CASE("a moved master volume is followed smoothly and exactly")
+{
+    Desk desk(2000);
+    const auto steady = [](int) { return 0.2; };
+    desk.mix(steady);
+    const float before = desk.left.back();
+    desk.master = Volume{0};
+    desk.mix(steady);
+    CHECK(desk.left[88 + 441] == doctest::Approx(before / 2).epsilon(0.01)); // Halfway through 20 ms.
+    CHECK(steepest(desk.left) < before / 800);
+    CHECK(desk.left.back() == 0.0f);
+}
+
+TEST_CASE("the limiter leaves a loud mix alone that the master volume turns down enough")
+{
+    Desk desk(2000);
+    desk.master = Volume{10};
+    const Levels levels = desk.mix([](int) { return 2.0; }); // Eight of them reach 4, and a tenth of that is left.
+    CHECK(levels.left == doctest::Approx(0.4));
+    CHECK(desk.left[88] == desk.left.back());
+}
+
+TEST_CASE("no sample ever goes above -1 dBFS, however loud the tracks")
 {
     Desk desk(44100);
     desk.settings.fill({.volume = Volume{100}});
     for (const double loudness : {1.0, 10.0, 1000.0}) {
         const Levels levels = desk.mix([&](int frame) { return loudness * toneOf(frame); });
-        CHECK(levels.left <= Limiter::ceiling * 1.0001f);
-        CHECK(levels.left > 0.9f);
+        CHECK(levels.left <= Limiter::ceiling);
+        CHECK(levels.left > 0.85f);
     }
+    // Single peaks, which only a limiter that looks ahead can meet without a jump.
+    const Levels levels = desk.mix([](int frame) { return frame % 3001 == 0 ? 50.0 : 0.01; });
+    CHECK(levels.left <= Limiter::ceiling);
+    CHECK(20 * std::log10(Limiter::ceiling) <= -1.0f);
 }
 
-TEST_CASE("the limiter leaves a mix that fits alone, and lets go after a loud one")
+TEST_CASE("the limiter turns down before a peak and is back to normal 100 ms after it")
 {
     Desk desk(44100);
     const auto quiet = [](int frame) { return 0.1 * toneOf(frame); };
     desk.mix(quiet);
-    const std::vector<float> untouched = desk.left;
-    desk.mix([](int frame) { return 10 * toneOf(frame); });
     desk.mix(quiet);
-    CHECK(desk.left[100] != untouched[100]);
-    CHECK(desk.left.back() == untouched.back());
+    const std::vector<float> untouched = desk.left;
+    desk.mix([&](int frame) { return frame == 22050 ? 100.0 : 0.1 * toneOf(frame); });
+    CHECK(desk.left[22049] == untouched[22049]);
+    CHECK(std::abs(desk.left[22050 + 80]) < 0.2f * std::abs(untouched[22050 + 80]));
+    CHECK(std::abs(desk.left[22050 + 88]) == doctest::Approx(Limiter::ceiling).epsilon(0.001));
+    const auto shareAt = [&](int frame) { return desk.left[frame] / untouched[frame]; };
+    CHECK(shareAt(22138 + 2315) == doctest::Approx(0.525).epsilon(0.01)); // It goes back in a straight line.
+    CHECK(shareAt(22138 + 4300) < 0.99f);
+    const auto backToNormal = [](const std::vector<float>& sound) { return std::span(sound).subspan(22138 + 4410); };
+    CHECK(std::ranges::equal(backToNormal(desk.left), backToNormal(untouched)));
 }
 
 TEST_CASE("the limiter does not bend a steady loud tone")
 {
     Desk desk(44100);
     desk.mix([](int frame) { return 2 * toneOf(frame); });
-    const float factor = desk.left[22050 + 110] / static_cast<float>(toneOf(22050 + 110));
+    const float factor = desk.left[22050 + 110] / static_cast<float>(toneOf(22050 + 22));
     for (int frame = 22050; frame < 44100; ++frame)
-        REQUIRE(std::abs(desk.left[frame] - factor * static_cast<float>(toneOf(frame))) < 0.01f);
+        REQUIRE(std::abs(desk.left[frame] - factor * static_cast<float>(toneOf(frame - 88))) < 0.05f);
 }

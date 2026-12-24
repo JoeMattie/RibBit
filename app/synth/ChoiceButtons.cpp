@@ -1,0 +1,136 @@
+#include "ChoiceButtons.h"
+#include "ToText.h"
+#include "ValueText.h"
+
+namespace iconsequence {
+
+namespace {
+constexpr int choiceGap = 4;
+constexpr int choiceMargin = 3;
+constexpr float presetDotSize = 6.0f;
+constexpr int anyRadioGroup = 1; // Only tells screen readers that one of the buttons is on at a time.
+} // namespace
+
+class ChoiceButtons::ChoiceButton final : public juce::Button {
+public:
+    ChoiceButton(ChoiceButtons& ownerToUse, int choiceToShow, const juce::String& name)
+        : Button(name), owner(ownerToUse), choice(choiceToShow)
+    {
+        setTitle(toText(owner.info.group) + " " + name);
+        setWantsKeyboardFocus(false); // The arrow keys walk through all of them, as one control.
+        setRadioGroupId(anyRadioGroup, juce::dontSendNotification);
+        onClick = [this] {
+            owner.instrument.set(owner.info, choice);
+            owner.refresh();
+        };
+    }
+
+    void showAsPreset(bool shouldShow)
+    {
+        if (std::exchange(isPreset, shouldShow) != shouldShow)
+            repaint();
+    }
+
+    void paintButton(juce::Graphics& g, bool isHovered, bool isPressed) override
+    {
+        const auto isOn = getToggleState();
+        getLookAndFeel().drawButtonBackground(g, *this, isOn ? look::colour::active : look::colour::control, isHovered,
+                                              isPressed);
+        const auto ink = isOn ? look::colour::textOnActive : look::colour::text;
+        g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : 0.6f));
+
+        auto area = getLocalBounds().reduced(choiceMargin);
+        g.setFont(look::font::label());
+        if (owner.drawPicture) {
+            const auto text = area.removeFromBottom(juce::roundToInt(look::font::label().getHeight()));
+            owner.drawPicture(g, choice, area.reduced(choiceMargin).toFloat());
+            g.drawFittedText(getButtonText(), text, juce::Justification::centred, 1);
+        } else {
+            g.drawFittedText(getButtonText(), area, juce::Justification::centred, 2);
+        }
+        if (isPreset)
+            g.fillEllipse(getLocalBounds()
+                              .toFloat()
+                              .reduced(choiceMargin + 1.0f)
+                              .removeFromTop(presetDotSize)
+                              .removeFromRight(presetDotSize));
+    }
+
+private:
+    ChoiceButtons& owner;
+    int choice;
+    bool isPreset = false;
+};
+
+ChoiceButtons::ChoiceButtons(OpenInstrument& openInstrument, const ControlInfo& control, DrawPicture picture)
+    : instrument(openInstrument), info(control), turn(openInstrument, control), drawPicture(std::move(picture))
+{
+    setTitle(toText(info.group));
+    setDescription(toText(info.explanation));
+    setWantsKeyboardFocus(true);
+    for (size_t choice = 0; choice < info.choices.size(); ++choice) {
+        const auto name = valueText(info, static_cast<double>(choice));
+        auto* button = buttons.add(std::make_unique<ChoiceButton>(*this, static_cast<int>(choice), name));
+        button->setTooltip(name + ". " + getDescription());
+        addAndMakeVisible(button);
+    }
+    refresh();
+}
+
+void ChoiceButtons::setButtonsInRow(int count)
+{
+    inRow = count;
+    resized();
+}
+
+void ChoiceButtons::refresh()
+{
+    setEnabled(!instrument.isEmptySlot());
+    const auto fromPreset = juce::roundToInt(instrument.presetValue(info));
+    for (int choice = 0; choice < buttons.size(); ++choice) {
+        buttons[choice]->setToggleState(choice == chosen(), juce::dontSendNotification);
+        buttons[choice]->showAsPreset(choice == fromPreset);
+    }
+    if (hasKeyboardFocus(true))
+        repaint(); // The ring around the chosen one.
+}
+
+void ChoiceButtons::resized()
+{
+    const auto rows = (buttons.size() + inRow - 1) / inRow;
+    const auto width = (getWidth() + choiceGap) / inRow;
+    const auto height = (getHeight() + choiceGap) / rows;
+    for (int choice = 0; choice < buttons.size(); ++choice)
+        buttons[choice]->setBounds(choice % inRow * width, choice / inRow * height, width - choiceGap,
+                                   height - choiceGap);
+}
+
+void ChoiceButtons::paintOverChildren(juce::Graphics& g)
+{
+    if (!hasKeyboardFocus(true) || !juce::isPositiveAndBelow(chosen(), buttons.size()))
+        return;
+    g.setColour(look::colour::focus);
+    g.drawRoundedRectangle(buttons[chosen()]->getBounds().toFloat().reduced(look::size::focusRing / 2),
+                           look::size::corner, look::size::focusRing);
+}
+
+void ChoiceButtons::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+{
+    turn.turnWheel(wheel);
+    refresh();
+}
+
+bool ChoiceButtons::keyPressed(const juce::KeyPress& key)
+{
+    if (!turn.pressKey(key, inRow))
+        return false;
+    refresh();
+    return true;
+}
+
+std::unique_ptr<juce::AccessibilityHandler> ChoiceButtons::createAccessibilityHandler()
+{
+    return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
+}
+
+} // namespace iconsequence

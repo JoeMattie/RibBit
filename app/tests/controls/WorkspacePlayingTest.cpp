@@ -210,7 +210,7 @@ TEST_CASE("back to start while playing lets a voice carry on")
         workspace.hearSlot({0, 5});
         CHECK(loudestOf(render(rig, 1000)) > 0.01f);
         workspace.togglePlay();
-        render(rig, 240);
+        render(rig, 240 + rig.app.engine.delayFrames()); // 5 ms after the command.
         CHECK(loudestOf(render(rig, 480)) == 0.0f);
     }
 }
@@ -744,13 +744,18 @@ TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat"
     CHECK(rig.run(1000) < silent);
 }
 
-TEST_CASE("pressed notes are silent while the song plays")
+TEST_CASE("while the song plays, a pressed slot is heard, but a step with its button or an arrow key is not")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 30, noteWith(60));
+    rig.put(2, 31, noteWith(60));
     workspace.togglePlay();
     rig.runSteps(1);
-    workspace.hearSlot({2, 30});
+    workspace.select(SlotRect::single({2, 29}));
+    workspace.letGo(workspace.pressStep(1));
+    workspace.stepForward();
     CHECK(rig.run(1000) < silent);
+    workspace.hearSlot({2, 30});
+    CHECK(rig.run(1000) > silent);
 }

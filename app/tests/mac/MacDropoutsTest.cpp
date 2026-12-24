@@ -18,15 +18,6 @@ class Silence final : public juce::AudioIODeviceCallback {
     void audioDeviceStopped() override {}
 };
 
-// macOS takes a few milliseconds to notice that sound began or ended.
-bool soonCounts(const MacDropouts& dropouts, bool shouldCount)
-{
-    constexpr int longestWait = 1000; // Milliseconds.
-    for (int waited = 0; (dropouts.count() >= 0) != shouldCount && waited < longestWait; ++waited)
-        juce::Thread::sleep(1);
-    return (dropouts.count() >= 0) == shouldCount;
-}
-
 } // namespace
 
 TEST_CASE("without an output there is no count")
@@ -39,7 +30,7 @@ TEST_CASE("without an output there is no count")
 
 // Fails when a new version of JUCE names its device differently. Without this the count would only
 // go missing. SoundCheck.cpp shows that a dropout really counts.
-TEST_CASE("there is a count only while the output plays")
+TEST_CASE("there is a count as soon as there is an output, and it stays when the output goes")
 {
     const std::unique_ptr<juce::AudioIODeviceType> type(juce::AudioIODeviceType::createAudioIODeviceType_CoreAudio());
     type->scanForDevices();
@@ -51,19 +42,17 @@ TEST_CASE("there is a count only while the output plays")
 
     Silence silence;
     MacDropouts dropouts;
-    const std::unique_ptr<juce::AudioIODevice> device(type->createDevice(name, {}));
+    std::unique_ptr<juce::AudioIODevice> device(type->createDevice(name, {}));
     REQUIRE(device != nullptr);
     dropouts.follow();
-    CHECK(dropouts.count() == -1);
+    CHECK(dropouts.count() == 0);
 
     REQUIRE(device->open({}, 3, 0, 0).isEmpty()); // 3 means the first two outputs.
-    CHECK(dropouts.count() == -1);
-
     device->start(&silence);
-    CHECK(soonCounts(dropouts, true));
+    CHECK(dropouts.count() >= 0);
 
-    device->close(); // The device itself stays.
-    CHECK(soonCounts(dropouts, false));
-    dropouts.follow();
-    CHECK(dropouts.count() == -1);
+    device->close();
+    CHECK(dropouts.count() >= 0);
+    device.reset();
+    CHECK(dropouts.count() >= 0);
 }

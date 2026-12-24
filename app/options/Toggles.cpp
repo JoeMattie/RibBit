@@ -36,9 +36,8 @@ constexpr auto computerKeysKey = "keyboard.computerKeysPlayNotes";
 
 // The settings file holds words, so a new style can go anywhere in the list.
 constexpr std::array playheadStyleNames{
+    std::pair{PlayheadStyle::line, "line"},
     std::pair{PlayheadStyle::box, "box"},
-    std::pair{PlayheadStyle::lineBehindNotes, "lineBehindNotes"},
-    std::pair{PlayheadStyle::lineInFrontOfNotes, "lineInFrontOfNotes"},
     std::pair{PlayheadStyle::dash, "dash"},
 };
 
@@ -74,7 +73,7 @@ PlayheadStyle Toggles::playheadStyle() const
     for (const auto& [style, styleName] : playheadStyleNames)
         if (name == styleName)
             return style;
-    return PlayheadStyle::box;
+    return PlayheadStyle::line;
 }
 
 void Toggles::setPlayheadStyle(PlayheadStyle wanted)
