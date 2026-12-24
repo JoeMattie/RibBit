@@ -58,8 +58,6 @@ Song busySong()
         auto& pattern = song.patterns.front();
         if (step % stepsBetweenClicks == 0)
             pattern.at({0, step}) = Note{.pitch = Pitch{84}};
-        else
-            pattern.at({0, step}) = Stop{};
         for (int track = 1; track < trackCount; ++track)
             pattern.at({track, step}) = Note{
                 .pitch = Pitch{40 + 5 * track + step % 7}, .instrument = InstrumentNumber{2}, .glide = step % 4 == 3};
