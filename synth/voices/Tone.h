@@ -1,0 +1,48 @@
+#pragma once
+
+#include "synth/instruments/Chords.h"
+#include "synth/instruments/Random.h"
+#include "synth/voices/Motion.h"
+#include "synth/voices/Oscillator.h"
+#include "synth/voices/Ramp.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace iconsequence {
+
+/// What a voice sounds like before its filter: the wave, once for each note of the chord, and the sub.
+class Tone {
+public:
+    /// Has to happen away from the sound thread.
+    void prepare(double newSampleRate);
+
+    void start(const Motion& motion, RandomStream noiseToUse);
+
+    /// Arrives where the motion is after a tick of this many samples.
+    void beginTick(const Motion& motion, int frames);
+
+    float next();
+
+private:
+    Oscillator::Source subSource(const Motion& motion) const { return {subTable, motion.loopsOfSub()}; }
+    float nextNoise();
+
+    double sampleRate = 44100;
+    const WaveTable* subTable = nullptr;
+
+    std::size_t oscillatorCount = 1;
+    std::array<Oscillator, mostChordNotes> oscillators;
+    Oscillator sub;
+    Ramp waveGain;
+    Ramp subGain;
+
+    Wave::Kind kind = Wave::Kind::table;
+    RandomStream noise;
+    Ramp notePitch;
+    double cyclesSoFar = 0;
+    std::uint64_t samplesSoFar = 0;
+};
+
+} // namespace iconsequence

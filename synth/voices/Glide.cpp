@@ -25,7 +25,7 @@ void Glide::jumpTo(const Note& note)
 {
     hertzFrom = hertzTo = hertzOf(note.pitch);
     loudnessFrom = loudnessTo = loudnessOf(note.velocity);
-    progress = 1;
+    isSliding = false;
 }
 
 void Glide::slideTo(const Note& note)
@@ -34,17 +34,28 @@ void Glide::slideTo(const Note& note)
     loudnessFrom = loudness();
     hertzTo = hertzOf(note.pitch);
     loudnessTo = loudnessOf(note.velocity);
-    progress = 0;
+    isSliding = true;
+    slide.start();
+}
+
+int Glide::framesUntilEnd() const
+{
+    return isSliding && slide.now() < 1 ? slide.wholeFramesUntil(1) : longestTick;
+}
+
+double Glide::progress() const
+{
+    return isSliding ? std::min(1.0, slide.now()) : 1;
 }
 
 double Glide::hertz() const
 {
-    return std::lerp(hertzFrom, hertzTo, std::min(1.0, progress));
+    return std::lerp(hertzFrom, hertzTo, progress());
 }
 
 double Glide::loudness() const
 {
-    return std::lerp(loudnessFrom, loudnessTo, std::min(1.0, progress));
+    return std::lerp(loudnessFrom, loudnessTo, progress());
 }
 
 } // namespace iconsequence
