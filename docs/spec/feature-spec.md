@@ -143,7 +143,7 @@ A link works once that file has been added to the project.
 | Press a key, REC on, stopped | Writes the note at the cursor with the current instrument and the VEL value. It replaces whatever was there, including velocity and glide. | Stays. With auto advance, moves 1 step right and wraps from 32 to 1 on the same track. | Observed | |
 | Press a key, REC off | Writes nothing. | Stays | Observed | |
 | Slide a finger along the keys | Each key touched counts as a new press. A slide from C-2 to A-2 wrote six notes, with auto advance on. | As above | Observed | |
-| < STEP and STEP > | Move the cursor 1 step on the same track. They wrap at both ends: 1 back goes to 32. | Moves 1 step | Observed (the wrap was seen backwards only) | |
+| < STEP and STEP > | Move the cursor 1 step on the same track. They wrap at both ends: 1 back goes to 32. | Moves 1 step | Observed, in both directions | |
 | Hear the row on STEP | STEP also plays the notes in that step, if the option is on. | – | Read, [manual, p. 18][m18] | |
 | STOP NOTE | Writes a stop at the cursor, replacing what was there. Only the cursor slot changes, even with a larger selection. | Stays, even with auto advance on | Observed | |
 | PATTERN BREAK | Writes a pattern break at the cursor. See section 5. | Stays, even with auto advance on | Observed | |
@@ -214,8 +214,10 @@ A link works once that file has been added to the project.
 
 A note starts exactly on its step. It is let go at the first of these on the **same track**:
 
-1. The next note, whatever its instrument.
+1. The next note, whatever its instrument, unless it is a glide note.
 2. The next stop.
+
+A **glide note** does not let the sounding note go. It bends it to a new pitch instead. See [Glide](#glide).
 
 "Let go" means the instrument's own fade-out begins. The sound is not chopped off.
 
@@ -223,7 +225,7 @@ A note starts exactly on its step. It is let go at the first of these on the **s
 |---|---|---|---|
 | Note, then a stop 4 steps later | Full sound until the stop, then the fade-out. | Observed | |
 | Note, then another note | The first note fades exactly as it would after a stop, while the second starts. The two fades matched closely at every point measured. | Observed | |
-| Next note uses a different instrument | The first note is still let go. | Observed | |
+| Next note uses a different instrument, without glide | The first note is still let go. | Observed | |
 | Notes on other tracks | No effect. Tracks are independent. | Observed | |
 | Nothing follows | The note keeps sounding, unless the sound ends on its own, as drums do. | Observed | |
 | End of the pattern | The note carries on into the next pattern until a note or stop there. | Observed | |
@@ -242,6 +244,8 @@ A note starts exactly on its step. It is let go at the first of these on the **s
 | Slide time, knob at minimum | About ¼ step (about 30 ms at 120 BPM) | Observed | |
 | Slide time, knob at maximum | About 16 steps (about 2 s at 120 BPM and 4 s at 60 BPM), estimated from the first part of the slide | Observed | |
 | Follows tempo | Yes. The time is a number of steps, not of seconds. | Observed at 60 and 120 BPM | |
+| Glide note with a different instrument | The sound already playing slides, and **keeps its own instrument**. The glide note's instrument is not heard. | Observed: a glide note of instrument 2 after a sounding note of instrument 1 gave almost the same audio as one of instrument 1 | |
+| Whose glide time is used then | Not known. Both instruments had the same setting in our test. | – | |
 | Glide note with nothing sounding before it | Plays as a normal note at its own pitch. | Observed | |
 
 ## 4. Selection and editing
@@ -286,7 +290,7 @@ MORE did nothing here (**Possible bug B1**), so everything in this table comes f
 | Command | What it should do | Evidence | Keep / change / skip |
 |---|---|---|---|
 | Set instrument | Gives every selected note the current instrument number. | Read, [manual, p. 16][m16] | |
-| Rotate right | Moves everything in the selection 1 step right. What falls off the end comes back at the start of the selection. | Read, [manual, p. 17][m17] | |
+| Rotate right | Moves everything in the selection 1 step right. The last note event comes back at the start of the selection. The manual speaks only of note events, and shows one track. What happens to empty slots, stops and breaks is not said. | Read, [manual, p. 17][m17] | |
 | Rotate left | The same, to the left. | Read, [manual, p. 17][m17] | |
 | Bounce selection | Asks for a name, then records the selection as one audio sample for use in an instrument. | Read, [manual, p. 17][m17] | |
 
@@ -308,7 +312,7 @@ This covers only what touches the grid. Effect settings come in a later section.
 | Feature | Exact behaviour | Evidence | Keep / change / skip |
 |---|---|---|---|
 | Display | One bar for each of the 32 steps, lined up under the grid. | Observed | |
-| What can be drawn | The current track's volume, plus settings of effects A to E. | Observed (volume); Read, [manual, p. 43][m43] (effects) | |
+| What can be drawn | The current track's volume, plus settings of effects A to E. | Observed (volume); Read, [manual, p. 42][m42] (effects) | |
 | Current track | Tapping a slot on another track switches the display to that track. | Observed | |
 | Drawing | Drag across the bars to set values. | Observed | |
 | Steps with no value | Shown dimmer. They hold the last value set before them. | Observed | |
@@ -331,8 +335,10 @@ This covers only what touches the grid. Effect settings come in a later section.
 | METRO | A click every 4 steps. | Read, [manual, p. 19][m19] | |
 | Record (round button) | Turns on live recording. It does not start playback, and it stays on after you stop. The keyboard REC must also be on. | Observed; the need for REC is Read, [manual, p. 20][m20] | |
 | Recording knob moves | Live recording also records effect knob moves. | Read, [manual, p. 43][m43] | |
-| Editing during playback | Entering notes and selecting both work without stopping. The manual says the other edits do too. | Observed (entering, selecting); Read, [manual, p. 16][m16] (the rest) | |
-| Edits heard during playback | Changes are heard while it plays. | Read, [manual, p. 16][m16] | |
+| Editing during playback | These work without stopping: entering notes and stops, pattern breaks, selecting, copy, cut, paste, clear and move. Transpose does too. | Observed; Read, [manual, p. 16][m16] (transpose) | |
+| Tapping past a pattern break, with "Change playback position on touch" on | Playback jumps there and plays the steps after the break. | Observed: with a break on step 12, a tap on step 20 played steps 20 to 28 and on | |
+| Adding a break behind the playhead | Nothing changes this time round. The pattern is shorter from the next round on. | Observed: a break put on step 4 while step 8 or 9 played | |
+| Edits heard during playback | Changes are heard while it plays. | Read, [manual, p. 16][m16] (shown for transpose only) | |
 | When an edit is first heard | Probably the next time the playhead reaches that step. | Guess: each slot is simply an event on a step | |
 
 ### Patterns shorter than 32 steps
@@ -419,7 +425,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
-| Playhead look | A short dash above track 1 | **A box around the whole column**, all 8 slots high and one step wide. A setting switches between three styles so that Louie can compare them: the box, a single line down the column, and the dash above. The box is the default. | First version |
+| Playhead look | A short dash above track 1 | **A box around the whole column**, all 8 slots high and one step wide. A setting switches between three styles so that Louie can compare them: the box, a single line down the column, and the dash above. The line can sit behind or in front of the notes, so the list has four choices. The box is the default. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
@@ -454,7 +460,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 | Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
 | Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. | The current instrument stays. | No. Add it when there is more than one instrument. |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
-| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step. | Tapping does not affect playback. | Yes |
+| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step, unless a [pattern break](#pattern-breaks-and-the-playhead) comes before it. | Tapping does not affect playback. | Yes |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drums. |
 
 | Button | What it does | In the first grid build? |
@@ -495,13 +501,55 @@ All of these are **Proposal**, for the first version.
 | Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. Only while playback is stopped, so that taps do not disturb a song that is playing. |
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
-| Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so offer both. That makes four choices in the list: box, line behind, line in front, dash. |
+| Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
 | Playhead when stopped | Stays visible where it stopped. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
 | Play from the start is off: after rewind | Play starts at the beginning of the song. |
-| Pattern break | As in [Patterns shorter than 32 steps](#patterns-shorter-than-32-steps): a break on step N gives N − 1 steps on all 8 tracks. With more than one break, the earliest counts. |
 | Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
+
+### Pattern breaks and the playhead
+
+All of this is **Proposal**, for the first version. iSequence obeys a break only when the playhead reaches it, so it can play steps that lie after a break. Ours follows one simple rule instead:
+
+> **A step on or after the pattern's break never starts playing.** The break that counts is the earliest one on any of the 8 tracks. A break on step N leaves N − 1 steps.
+
+The app checks this each time a step ends, using the pattern as it is at that moment.
+
+| Situation | What ours does |
+|---|---|
+| The next step is on or after the break | The pattern ends. The next pattern starts at step 1 with no gap. With LOOP on, the same pattern starts again. |
+| You put a break on or before the step now playing | That step plays to its end, and then the pattern ends as above. |
+| You remove a break that is still ahead | Playback goes on past it, to the next break or to step 32. |
+| You tap a step on or after the break, with "Tapping the grid moves the playhead" on | The cursor moves, but playback does not jump. It carries on as before. |
+| You tap a step before the break, with that toggle on | The step now playing ends, and the tapped step comes next. |
+| "Play from the start" is off, and the saved step is now on or after the break | Play starts at step 1 of that pattern. |
+
+**When there is nothing to play.** A pattern with a break on step 1 has no steps.
+
+| Situation | What ours does |
+|---|---|
+| Such a pattern in a song, LOOP off | It is skipped, and the next pattern that has steps plays. |
+| Pressing play with such a pattern on screen, LOOP off | Play starts at the next position that has steps, going back to position 1 after the last. |
+| Pressing play with LOOP on, and the looped pattern has no steps | Play does not start. A message says: "Nothing to play. This pattern starts with a pattern break." |
+| Pressing play when no pattern in the song has steps | Play does not start. A message says: "Nothing to play. Every pattern starts with a pattern break." |
+| Either case comes about while playing, because of an edit | The step now playing ends. Then playback stops, notes still sounding are let go and fade out, and the same message appears. |
+
+To find the next pattern, the app looks at each position in the song **once at most**. If none has steps, it stops. So it can never search for ever.
+
+### Glide and instruments
+
+All of this is **Proposal**, for the first version. It follows what we heard in iSequence, and settles what we could not test.
+
+| Situation | What ours does |
+|---|---|
+| Glide note while a note is sounding on the track | The sounding note is **not** let go, and no new note starts. It slides to the glide note's pitch. |
+| The glide note has a different instrument | The same. The sound keeps the instrument it started with, and the glide note's instrument is ignored. |
+| Glide time | Taken from the instrument that is sounding. |
+| Velocity | The loudness moves to the glide note's velocity during the slide. |
+| Several glide notes in a row | All of them bend the same sound, which keeps its first instrument. |
+| Nothing is sounding, or the last note has already been let go by a stop | The glide note plays as a normal note, with its own instrument and pitch. |
+| The next note without glide | Lets the sound go and starts a new note with its own instrument, as usual. |
 
 ### Undo
 
@@ -567,6 +615,7 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 - Chords: which tracks they use, and what happens when there are not enough tracks.
 - Holding one key while pressing another, including recorded glides.
 - Whether live recording erases old notes that the playhead passes while a key is held.
+- What iSequence does when LOOP repeats a pattern that has a break on step 1, or when every pattern has one. We did not try it, because it might freeze the app.
 - The METRO click, and the sound made by tapping a slot or using STEP. We did not listen to live sound.
 - What "Low latency" changes.
 - The colours for instruments 3 and up, and the highest instrument number.
@@ -616,6 +665,7 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 [m24]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=24
 [m27]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=27
 [m30]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=30
+[m42]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=42
 [m43]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=43
 [m46]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=46
 [m53]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=53
