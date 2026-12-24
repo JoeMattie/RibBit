@@ -173,6 +173,19 @@ TEST_CASE("the selection and clipboard buttons do their jobs")
     CHECK(rig.noteAt(0, 0));
 }
 
+TEST_CASE("one square button switches dragging between move and copy")
+{
+    ControlsRig rig;
+    auto& button = find(rig.area, "Dragging moves notes");
+    CHECK(button.getWidth() == button.getHeight());
+    CHECK(button.getButtonText() == "Move");
+    rig.press("Dragging moves notes");
+    CHECK(rig.app.workspace.dragAction() == DragAction::copy);
+    CHECK(button.getButtonText() == "Copy");
+    rig.press("Dragging copies notes");
+    CHECK(rig.app.workspace.dragAction() == DragAction::move);
+}
+
 TEST_CASE("the space bar plays and stops, once for each press")
 {
     ControlsRig rig;

@@ -66,6 +66,10 @@ Drawing drawingOf(Icon icon)
     case Icon::computerKeys:
         return {.lines = "M2 5 H22 V19 H2 Z M8 15 H16",
                 .solid = "M5 9 H7 V11 H5 Z M9 9 H11 V11 H9 Z M13 9 H15 V11 H13 Z M17 9 H19 V11 H17 Z"};
+    case Icon::dragMoves:
+        return {.lines = "M13 13 L20 20 M20 14 V20 H14", .solid = "M3 3 H12 V12 H3 Z"};
+    case Icon::dragCopies:
+        return {.lines = "M12 12 H21 V21 H12 Z M18 3 V9 M15 6 H21", .solid = "M3 3 H10 V10 H3 Z"};
     case Icon::cursorMovesOn:
         return {.lines = "M3 8 H11 V16 H3 Z M14 12 H21 M18 9 L21 12 L18 15"};
     case Icon::gapsErase:

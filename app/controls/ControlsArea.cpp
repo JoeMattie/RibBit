@@ -207,6 +207,9 @@ void ControlsArea::connectNoteTools()
     add(rotateRight, [this] { workspace.rotate(1); });
     add(selectTrack, [this] { workspace.selectTrack(); });
     add(selectAll, [this] { workspace.selectAll(); });
+    add(dragAction, [this] {
+        workspace.setDragAction(workspace.dragAction() == DragAction::move ? DragAction::copy : DragAction::move);
+    });
 }
 
 // The step sounds for as long as the button is held.
@@ -236,6 +239,7 @@ void ControlsArea::refresh()
         play.change(Icon::play, "Play", "Play", spaceDoesTheSame);
     play.setOn(workspace.isPlaying());
     loop.setOn(workspace.isLooping());
+    refreshDragAction();
 
     const auto note = workspace.noteAtCursor();
     glide.setEnabled(note.has_value());
@@ -252,6 +256,14 @@ void ControlsArea::refresh()
     clear.setEnabled(std::ranges::any_of(selected, isFilled));
     for (auto* transpose : transposes)
         transpose->setEnabled(std::ranges::any_of(selected, isNote));
+}
+
+void ControlsArea::refreshDragAction()
+{
+    if (workspace.dragAction() == DragAction::move)
+        dragAction.change(Icon::dragMoves, "Move", "Dragging moves notes", "Press to make dragging copy them");
+    else
+        dragAction.change(Icon::dragCopies, "Copy", "Dragging copies notes", "Press to make dragging move them");
 }
 
 void ControlsArea::messageToShow(const juce::String& text)
@@ -286,7 +298,7 @@ void ControlsArea::resized()
                       {{&cut, 56}, {&copy, 56}, {&paste, 56}},
                       transposeGroup,
                       {{&rotateLeft, button}, {&rotateRight, button}},
-                      {{&selectTrack, 56}, {&selectAll, 56}}});
+                      {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, look::size::touchTarget}}});
 
     message->setBounds(top.withLeft(shuffle.getX()).withRight(glide.getRight()));
 }

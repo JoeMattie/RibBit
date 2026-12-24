@@ -32,6 +32,7 @@ private:
     void makeOneUndoStep(NumberControl&);
     void changeSong(const Command&);
     void refresh();
+    void refreshDragAction();
 
     void modeChanged() override { refresh(); }
     void selectionChanged() override { refresh(); }
@@ -73,6 +74,7 @@ private:
                            "Moves the selected steps one right. The last comes back at the start"};
     ToolButton selectTrack{Icon::selectTrack, "Track", "Select track"};
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
+    ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
 
     std::unique_ptr<Message> message;
     WindowKeys keys{*this};

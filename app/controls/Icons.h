@@ -25,6 +25,8 @@ enum class Icon {
     rotateRight,
     selectTrack,
     selectAll,
+    dragMoves,
+    dragCopies,
     // Keyboard
     write,
     computerKeys,
