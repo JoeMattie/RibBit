@@ -92,6 +92,7 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
 {
     if (!drag || drag->finger != event.source)
         return;
+    mouseDrag(event); // The last movement can arrive with the release only.
     const auto wasTap = !drag->hasMoved;
     drag.reset();
     turn.end();

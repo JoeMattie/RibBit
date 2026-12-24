@@ -103,7 +103,7 @@ void HoldToHearButton::release()
         return;
     finger.reset();
     isHeldByKey = false;
-    preview.stop();
+    preview.letGo();
     setToggleState(false, juce::dontSendNotification);
 }
 

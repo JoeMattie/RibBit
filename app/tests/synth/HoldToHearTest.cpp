@@ -90,6 +90,33 @@ TEST_CASE("choosing a preset plays a short note that ends by itself, also when t
     CHECK_FALSE(rig.isStillSounding());
 }
 
+TEST_CASE("a held note and a short one never end each other")
+{
+    HoldRig rig;
+    Pointer pointer{rig.button()};
+    pointer.press();
+    REQUIRE(rig.isHeard());
+
+    SUBCASE("the short one sounds on when the held one is let go")
+    {
+        test::press(rig.page->titleRow(), "Next sound");
+        pointer.release();
+        rig.run(4800); // Longer than a note that was let go needs to fade.
+        CHECK(rig.isHeard());
+        test::wait(700);
+    }
+    SUBCASE("the held one sounds on when the time of an earlier short one is over")
+    {
+        pointer.release();
+        test::press(rig.page->titleRow(), "Next sound");
+        pointer.press();
+        test::wait(700);
+        CHECK(rig.isHeard());
+        pointer.release();
+    }
+    CHECK_FALSE(rig.isStillSounding());
+}
+
 TEST_CASE("a note that cannot be let go at once is let go later, also when the page is gone")
 {
     HoldRig rig;

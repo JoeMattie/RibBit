@@ -30,7 +30,7 @@ public:
         };
     }
 
-    const std::string& soundName() const { return sound.name; }
+    const Instrument& loads() const { return sound; }
 
 private:
     Instrument sound;
@@ -55,7 +55,7 @@ public:
         }
         const auto current = list.instrument.preset();
         for (auto* button : buttons)
-            button->setToggleState(current && isSameName(current->sound->name, button->soundName()),
+            button->setToggleState(current && isSameName(current->sound->name, button->loads().name),
                                    juce::dontSendNotification);
     }
 
@@ -96,7 +96,7 @@ private:
         if (static_cast<int>(entries.size()) != buttons.size())
             return false;
         for (int index = 0; index < buttons.size(); ++index)
-            if (entries[static_cast<size_t>(index)].sound->name != buttons[index]->soundName())
+            if (*entries[static_cast<size_t>(index)].sound != buttons[index]->loads())
                 return false;
         return true;
     }
@@ -121,7 +121,7 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     heading.setMinimumHorizontalScale(1.0f);
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] { onRename(); };
-    remove.onClick = [this] { isAskingToDelete ? deleteOwn() : askBeforeDeleting(true); };
+    remove.onClick = [this] { soundToDelete ? deleteOwn() : askBeforeDeleting(ownSoundInUse()); };
     done.setTooltip("Goes back to the controls of this sound");
     rename.setTooltip("Gives your own sound another name");
     viewport.setViewedComponent(shelf.get(), false);
@@ -133,18 +133,17 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     addChildComponent(rename);
     addChildComponent(remove);
     addAndMakeVisible(viewport);
-    askBeforeDeleting(false);
+    askBeforeDeleting(std::nullopt);
 }
 
 void SoundList::refresh()
 {
     shelf->refresh();
-    const auto preset = instrument.preset();
-    const auto isOwn = preset && preset->isOwn;
-    rename.setVisible(isOwn);
-    remove.setVisible(isOwn);
-    if (!isOwn)
-        askBeforeDeleting(false);
+    const auto own = ownSoundInUse();
+    rename.setVisible(own.has_value());
+    remove.setVisible(own.has_value());
+    if (soundToDelete != own)
+        askBeforeDeleting(std::nullopt);
     done.setEnabled(!instrument.isEmptySlot());
     heading.setText((instrument.isEmptySlot() ? "Choose a sound for the new instrument " : "Sound for instrument ") +
                         juce::String(instrument.number().value()),
@@ -169,10 +168,17 @@ void SoundList::resized()
     shelf->showCurrent();
 }
 
-// Deleting a preset is not part of the song, so undo cannot bring it back.
-void SoundList::askBeforeDeleting(bool isAsking)
+std::optional<std::string> SoundList::ownSoundInUse() const
 {
-    isAskingToDelete = isAsking;
+    const auto preset = instrument.preset();
+    return preset && preset->isOwn ? std::optional{preset->sound->name} : std::nullopt;
+}
+
+// Deleting a preset is not part of the song, so undo cannot bring it back.
+void SoundList::askBeforeDeleting(std::optional<std::string> name)
+{
+    soundToDelete = std::move(name);
+    const auto isAsking = soundToDelete.has_value();
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
     remove.setTooltip(isAsking ? "Tap again to delete your sound for good"
                                : "Deletes your own sound from this list. Songs that use it keep it.");
@@ -184,9 +190,10 @@ void SoundList::askBeforeDeleting(bool isAsking)
 
 void SoundList::deleteOwn()
 {
-    askBeforeDeleting(false);
-    if (const auto preset = instrument.preset(); preset && preset->isOwn)
-        juce::ignoreUnused(instrument.presets().own().remove(std::string{preset->sound->name}));
+    const auto agreedTo = std::exchange(soundToDelete, std::nullopt);
+    askBeforeDeleting(std::nullopt);
+    if (agreedTo && agreedTo == ownSoundInUse())
+        juce::ignoreUnused(instrument.presets().own().remove(*agreedTo));
     refresh();
 }
 

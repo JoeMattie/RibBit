@@ -183,6 +183,13 @@ void Pointer::release()
     touched.mouseUp(event(juce::ModifierKeys::leftButtonModifier));
 }
 
+void Pointer::releaseAfter(float right, float down)
+{
+    now += {right, down};
+    hasMoved = true;
+    release();
+}
+
 void Pointer::tap()
 {
     press();

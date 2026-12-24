@@ -44,6 +44,7 @@ private:
     SoundList sounds;
     std::unique_ptr<TitleRow> title;
     Shows wanted;
+    bool isChoosingForNew = false; // The list is open because the instrument was, or is, an empty slot.
     std::optional<InstrumentNumber> numberOnPage;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthPage)

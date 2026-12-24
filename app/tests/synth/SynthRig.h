@@ -25,6 +25,7 @@ public:
     void press() { press(touched.getLocalBounds().toFloat().getCentre()); }
     void moveBy(float right, float down);
     void release();
+    void releaseAfter(float right, float down); // The system did not report this movement on its own.
     void tap();
     void doubleTap();
     void turnWheel(float notches);

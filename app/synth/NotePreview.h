@@ -7,22 +7,26 @@ struct AppContext;
 // Sounds a note with the open instrument, so that a sound can be heard without the piano keys. It writes
 // nothing into the pattern.
 //
-// It never leaves a note sounding: it lets go when it is told to, when a short note is over and when it is
-// deleted. The note is the one under the cursor, or C-2 where there is none.
+// It never leaves a note sounding: a held note ends with letGo(), a short one by itself, and both when this is
+// deleted. Neither ends the other, so whichever began last sounds on. The note is the one under the cursor, or
+// C-2 where there is none.
 class NotePreview final : private juce::Timer {
 public:
     explicit NotePreview(AppContext&);
     ~NotePreview() override;
 
-    void hold();          // Until stop().
+    void hold(); // Until letGo().
+    void letGo();
     void playShortNote(); // About a beat.
-    void stop();
 
 private:
-    void timerCallback() override { stop(); }
+    void begin(Press&);
+    void end(Press&);
+    void timerCallback() override;
 
     Workspace& workspace;
-    Press press = Press::none;
+    Press held = Press::none;
+    Press shortNote = Press::none;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NotePreview)
 };
