@@ -14,7 +14,7 @@ ctest --preset dev
 
 | To | Run |
 |---|---|
-| Build and test one library | `cmake --build --preset dev --target core_tests`, then `ctest --preset dev -L core`. The same works for `synth` and `export`, and for each folder in `tests/`, such as `endtoend`. |
+| Build and test one library | `cmake --build --preset dev --target core_tests`, then `ctest --preset dev -L core`. The same works for `synth` and `export`, and for each folder in `tests/` except `support`, such as `endtoend`. |
 | Find memory errors and undefined behaviour (Mac) | Use the preset `memory-check` in all three commands. |
 | Find threads that share data unsafely (Mac) | Use the preset `thread-check` in all three commands. |
 | Build with the app | `git submodule update --init --depth 1`, then use the preset `app` in all three commands. |
