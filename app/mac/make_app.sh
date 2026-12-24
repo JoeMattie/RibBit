@@ -67,11 +67,11 @@ keep_copy() {
 
 # Changes nothing in the release except its Mac zip.
 release_app() {
-    local version=$1 replace=${2:-} name=iConsequence-$1-Mac.zip there commit began zip
-    there=$(checksum_on_github "$version" "$name") || fail "could not find release $version on GitHub"
+    local version=$1 replace=${2:-} name=iConsequence-$1-Mac.zip release commit there began zip
+    release=$(read_release "$version")
+    commit=${release#* }
+    there=$(checksum_on_github "$version" "$name")
     [[ -z $there || -n $replace ]] || fail "release $version already has $name. To replace it, add --replace"
-    commit=$(gh api "repos/{owner}/{repo}/commits/tags/$version" --jq .sha) ||
-        fail "release $version has no commit yet. Is it still a draft?"
     git fetch --quiet origin "$commit"
     began=$(date '+%Y-%m-%d %H:%M')
     build_commit "$commit" "$version"
@@ -79,12 +79,29 @@ release_app() {
     zip=$checkout/build/$name
     ditto -c -k --norsrc --noextattr --noacl --keepParent "$checkout/build/mac/iConsequence.app" "$zip"
     check_zip "$zip" "$version" "$commit"
+    [[ $(read_release "$version") == "$release" ]] ||
+        fail "release $version changed during the build, so nothing was added to it"
     gh release upload "$version" "$zip" ${replace:+--clobber}
     there=$(checksum_on_github "$version" "$name")
     [[ $there == "sha256:$(shasum -a 256 "$zip" | cut -d ' ' -f 1)" ]] ||
         fail "the $name on GitHub is not the file that was checked. Run this again with --replace"
     echo "Added $name to release $version"
     save_copy "$test_builds/${began/:/.} $version" "$commit" "iConsequence $version, commit $commit, built $began"
+}
+
+# Prints the id and the commit of a published test release. A tag can be moved, so it must agree with the
+# last line of the text, where release.yml writes the commit that the Windows app is made from.
+read_release() {
+    local version=$1 about last_line commit
+    about=$(gh release view "$version" --json databaseId,isDraft,isPrerelease,body --jq \
+        '"\(.databaseId) \(.isDraft) \(.isPrerelease)", (.body | sub("\\s+$"; "") | split("\n") | last)') ||
+        fail "could not find release $version on GitHub"
+    last_line=${about#*$'\n'}
+    [[ ${about%%$'\n'*} == *" false true" ]] || fail "release $version is a draft, or is not a pre-release"
+    commit=$(gh api "repos/{owner}/{repo}/commits/tags/$version" --jq .sha) || fail "could not read the tag $version"
+    [[ $last_line == "Version $version, commit $commit" ]] ||
+        fail "release $version has its tag at commit $commit, but its text ends with: $last_line"
+    echo "${about%% *} $commit"
 }
 
 # Prints nothing when the release does not have the file.

@@ -24,7 +24,7 @@ A build for testers is a pre-release on [Releases](../../../releases), with one 
 
    Hosted machines build that commit, run every test, zip the app, and start it from the unpacked zip on a second Windows machine. Only then does the release appear. This should take 8 to 15 minutes. Follow it with `gh run list --workflow release.yml`.
 
-   If the run turns red, no release came out of it. Its page names the reason, and anything it could not clean up:
+   If the run turns red, look at its page and at [Releases](../../../releases) before you try again. An answer from GitHub can get lost, so the release or its tag may be there all the same. Usually nothing was published, and the page of the run names the reason:
 
    - The version does not look like `0.1.0-test.2`, or already has a tag.
    - The commit is not on a branch here, or you gave fewer than 40 characters of it.
@@ -40,7 +40,7 @@ A build for testers is a pre-release on [Releases](../../../releases), with one 
    app/mac/make_app.sh --release 0.1.0-test.2
    ```
 
-   This takes a few minutes. It reads the commit from the release, builds that commit with that version, unpacks its own zip and checks the app in it, and adds the zip to the release. It also keeps a copy in `~/Applications/iConsequence Test Builds`. It does not run the tests again.
+   This takes a few minutes. It reads the commit from the release, and stops if the tag and the text of the release name different ones. It builds that commit with that version, unpacks its own zip and checks the app in it, and adds the zip to the release. It also keeps a copy in `~/Applications/iConsequence Test Builds`. It does not run the tests again.
 
    It changes nothing else in the release. If a Mac zip is already there, it stops. Add `--replace` only if you want that one gone.
 
@@ -48,19 +48,19 @@ A build for testers is a pre-release on [Releases](../../../releases), with one 
 
 7. **Send testers the link** to the release.
 
-Never delete a release's tag to use the version again. Testers could then have two different apps with the same name.
+Never move a release's tag, and never delete it to use the version again. Testers could then have two different apps with the same name.
 
 ## How a tester gets the app
 
 - **Windows:** follow [Test it on Windows](../README.md#test-it-on-windows).
 - **The Mac that made it:** open the copy in `~/Applications/iConsequence Test Builds`, in the folder with the version in its name. Do not download the zip there.
-- **Any other Mac:** not possible yet, for the reason below.
+- **Any other Mac:** not yet, for the reason below.
 
-### Why the Mac zip does not open after a download
+### Why the Mac zip is not for testers yet
 
-The app is not signed with an Apple account. A browser marks everything it downloads, and macOS checks marked apps before it opens them. It refuses this one and says that Apple cannot check it for malicious software. This happens on every Mac, also on the one that made the app.
+A browser marks what it downloads. By default, macOS does not simply open a marked app that is not signed with a Developer ID and notarized by Apple. It warns that it cannot check the app, in words that depend on the version of macOS. Our app has neither, so expect this on every Mac, also on the one that made the app.
 
-The app is not damaged, and downloading it again does not help. Please don't ask testers to get around the check: it protects them, and they cannot know that this file is harmless. The remedy is to sign the app with an Apple developer account, which we do not have yet. Until then the Mac zip is there so that both halves of a build stay together.
+The app is not damaged, and downloading it again does not help. Before we can hand it out for Macs, it needs [a Developer ID signature and notarization](https://support.apple.com/en-us/102445), and for those we need an Apple developer account. Please don't ask testers to get around the warning: it protects them, and they cannot know that this file is harmless. Until then, the Mac zip only keeps both halves of a build together.
 
 ## Without a release
 

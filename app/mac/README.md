@@ -8,7 +8,7 @@ app/mac/make_app.sh --keep [commit]          # Saves a copy of this commit, or o
 app/mac/make_app.sh --release 0.1.0-test.2   # Adds the Mac app to this release on GitHub
 ```
 
-- **Opening it:** double-click it on the Mac that built it. The signature is local and needs no Apple account, so macOS [refuses a copy that was downloaded](../../docs/test-builds.md#why-the-mac-zip-does-not-open-after-a-download).
+- **Opening it:** double-click it on the Mac that built it. The signature is local and needs no Apple account, so by default macOS [does not simply open a copy that was downloaded](../../docs/test-builds.md#why-the-mac-zip-is-not-for-testers-yet).
 - **Kept copies** each go into a new folder in `~/Applications/iConsequence Test Builds`, named with the date and commit, with a picture and a list of what is in it. They are built from a separate checkout, so changes that are not in the commit never get in. This takes a few minutes. An earlier copy is never replaced.
 - **For a release,** the script does the same with the commit of that release, and names the copy with the version. [Builds for testers](../../docs/test-builds.md) has all the steps.
 - **The icon** is made from `icon.svg` during the build.

@@ -16,7 +16,7 @@ Builds for testers are on the [Releases](../../releases) page. You need a GitHub
 
 The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from the release you were sent, delete it and ask the maintainer.
 
-The zip for Mac does not open on a Mac that downloaded it, because macOS refuses apps that aren't signed. [Builds for testers](docs/test-builds.md) explains this, and how a release is made.
+The zip for Mac is not for testers yet. By default, macOS does not simply open a downloaded app that isn't signed and notarized. [Builds for testers](docs/test-builds.md) explains this, and how a release is made.
 
 **Windows 10 is not tested automatically.** GitHub has no Windows 10 machines, so every build is tested on Windows Server 2022, the closest one it has. We also check that the app asks for nothing that Windows 10 lacks, as far as Microsoft documents it. Only a real Windows 10 PC can prove that it runs there, so please [report](../../issues) what you see, with the version and commit from **About**.
 
