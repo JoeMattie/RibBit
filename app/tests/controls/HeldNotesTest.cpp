@@ -1,6 +1,7 @@
 #include "Rig.h"
 
 #include "controls/ControlsArea.h"
+#include "core/edit/SongCommands.h"
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
 
@@ -16,6 +17,10 @@ struct HeldRig : Rig {
         runSteps(steps);
         return sounds();
     }
+
+    /// Makes a beat 300 ms long, and waits for longer than that.
+    void playAt200() { REQUIRE(app.editor.apply(setTempo(Tempo(200))).ok()); }
+    static void waitForABeat() { waitForTimers(400); }
 
     Workspace& workspace = app.workspace;
 };
@@ -128,6 +133,36 @@ TEST_CASE("a pressed slot and a key on the same track each end only their own no
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
+TEST_CASE("a step that is heard starts at its own pitch, also when its note has glide on")
+{
+    const auto heard = [](bool glides) {
+        Rig rig;
+        rig.app.toggles.set(Toggle::hearStep, true);
+        rig.put(0, 1, noteWith(48));
+        rig.put(0, 2, Note{.pitch = Pitch(72), .glide = glides});
+        rig.app.workspace.stepForward();
+        rig.run(1000);
+        rig.app.workspace.stepForward();
+        std::vector<float> left(3000);
+        std::vector<float> right(left.size());
+        rig.app.engine.process(left.data(), right.data(), 3000);
+        return left;
+    };
+    CHECK(heard(true) == heard(false));
+}
+
+TEST_CASE("a step that play ends before it was ever heard makes no sound at all")
+{
+    Rig rig;
+    rig.app.toggles.set(Toggle::hearStep, true);
+    rig.put(0, 1, noteWith(60));
+    rig.app.workspace.stepForward();
+    rig.app.workspace.togglePlay();
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK(rig.run(240) == 0.0f); // From the very first sample, and not only once a fade-out is over.
+    CHECK(rig.run(4800) == 0.0f);
+}
+
 TEST_CASE("play ends a step that still sounds for its beat")
 {
     HeldRig rig;
@@ -152,14 +187,46 @@ TEST_CASE("play does not end a key held since on the track of that step")
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
-TEST_CASE("a step that sounds for a beat is not cut short by an older key")
+TEST_CASE("a step sounds for a beat, and an older key does not cut it short")
 {
     HeldRig rig;
+    rig.playAt200();
     rig.put(0, 1, noteWith(60));
     rig.workspace.setWriting(false);
     const Press key = rig.workspace.pressKey(Pitch(72));
     rig.workspace.stepForward();
     rig.workspace.letGo(key);
-    CHECK(rig.soundsAfter(2));
-    CHECK_FALSE(rig.soundsAfter(4));
+    rig.waitForTimers();
+    CHECK(rig.soundsAfter(1));
+    rig.waitForABeat();
+    CHECK_FALSE(rig.soundsAfter(1));
+}
+
+TEST_CASE("a slot without a note, sounded for a beat, does not take its track from a key that is held")
+{
+    HeldRig rig;
+    rig.put(0, 2, Stop{});
+    rig.workspace.setWriting(false);
+    for (const int step : {1, 2}) {
+        CAPTURE(step);
+        const Press key = rig.workspace.pressKey(Pitch(60));
+        rig.workspace.soundSlotForABeat({0, step});
+        CHECK(rig.soundsAfter(1));
+        rig.workspace.letGo(key);
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
+}
+
+TEST_CASE("the end of a step's beat does not end a key held since on its track")
+{
+    HeldRig rig;
+    rig.playAt200();
+    rig.put(0, 1, noteWith(60));
+    rig.workspace.setWriting(false);
+    rig.workspace.stepForward();
+    const Press key = rig.workspace.pressKey(Pitch(72));
+    rig.waitForABeat();
+    CHECK(rig.soundsAfter(8));
+    rig.workspace.letGo(key);
+    CHECK_FALSE(rig.soundsAfter(1));
 }
