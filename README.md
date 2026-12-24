@@ -13,7 +13,7 @@ The Windows test build has:
 - Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. **Track** and **All** select a whole track or the pattern. Undo and redo cover every edit.
 - Transport controls: **To start**, **Play**, **Stop**, **Loop**, step forward and back, tempo, shuffle and velocity.
 - Switches for **Auto step**, **Gaps erase**, **From start**, **Hear tap**, **Hear step**, **Vel. to all** and **Tap jumps**, plus a **Playhead** style button.
-- One synth sound, played through your computer's sound device. The line at the bottom shows the device, the buffer, the delay and how many times the sound dropped out; **Sound settings** chooses the buffer.
+- One basic synth sound, played through your computer's sound device. The line at the bottom shows the device, the buffer, the delay and how many times the sound dropped out; **Sound settings** chooses the buffer.
 - **About**, which shows the version, the commit and the licences.
 
 There is **one sound and one pattern, and no saving**: what you make is gone when you close the app.
@@ -23,10 +23,10 @@ There is **one sound and one pattern, and no saving**: what you make is gone whe
 The screens marked **Coming later** in the window are placeholders:
 
 - **Files**: open and save songs, and export WAV, MP3 or MIDI.
-- **Songs**: more patterns and arranging them into a song, with a volume for each track and the master.
+- **Songs**: more patterns and arranging them into a song.
 - **Synth**: choose and edit sounds and save presets, more instruments, and chords.
 
-Also not built yet: note lengths with hold marks, live recording, mute and solo, and right-click to erase or place notes. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
+Also not built yet: a mixer with a volume for each track and the master, mute and solo; note lengths with hold marks; live recording; and right-click to erase or place notes. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 
 ## Test it on Windows
 
