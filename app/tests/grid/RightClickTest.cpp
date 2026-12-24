@@ -25,6 +25,13 @@ struct RightClickGrid : test::SevenInstrumentGrid {
     {
         dragHolding(Mods::leftButtonModifier | Mods::shiftModifier, from, to);
     }
+    // A timer ends a beat, so it takes real time, however much sound is made meanwhile.
+    static void waitForABeat()
+    {
+        juce::Timer::callPendingTimersSynchronously();
+        juce::Thread::sleep(600); // It lasts 500 ms at 120 beats per minute.
+        juce::Timer::callPendingTimersSynchronously();
+    }
     bool soundsAfter(int frames)
     {
         listen(frames);
@@ -45,7 +52,7 @@ struct GridWithSelectedNote : RightClickGrid {
 TEST_CASE("a right click erases what is in its slot, and moves neither the cursor, the selection nor the playhead")
 {
     constexpr SlotRect several{.track = 2, .step = 2, .tracks = 3, .steps = 4};
-    for (const auto& erased : {Slot{high}, Slot{Stop{}}, Slot{PatternBreak{}}})
+    for (const auto& erased : {Slot{high}, Slot{Hold{}}, Slot{PatternBreak{}}})
         for (const auto slot : {SlotPosition{3, 4}, SlotPosition{6, 20}}) { // Inside the selection, and outside.
             GridWithSelectedNote t;
             t.context.toggles.set(Toggle::tapMovesPlayhead, true);
@@ -94,7 +101,7 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note, 
 
 TEST_CASE("a right click on an empty slot does nothing unless the selected slot shows a note")
 {
-    for (const auto& selected : {empty, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto& selected : {empty, Slot{Hold{}}, Slot{PatternBreak{}}}) {
         RightClickGrid t;
         t.put({5, 5}, high); // Was selected before, which makes no difference.
         t.context.workspace.select(SlotRect::single({5, 5}));
@@ -217,7 +224,7 @@ TEST_CASE("placing a copy sounds like typing it, and erasing is silent from the 
         CHECK_FALSE(t.isSounding());
         t.finger.release();
         CHECK(t.listen(2000) > 0.001f);
-        t.listen(5 * 44100);
+        t.waitForABeat();
         REQUIRE_FALSE(t.isSounding());
 
         t.finger.press(t.centreOf({5, 5}));
@@ -251,8 +258,9 @@ TEST_CASE("letting go of a key does not end a copy that sounds for its beat on t
     isHeld = false;
     keys.keyStateChanged(false, nullptr);
 
-    CHECK(t.soundsAfter(2 * 5513)); // Still within its beat after 2 steps.
-    CHECK_FALSE(t.soundsAfter(4 * 5513)); // The beat and the fade are over.
+    CHECK(t.soundsAfter(2 * 5513));
+    t.waitForABeat();
+    CHECK_FALSE(t.soundsAfter(5513)); // The fade is over too.
 }
 
 TEST_CASE("a copy that is placed while the song plays is heard at once")

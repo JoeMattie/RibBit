@@ -683,6 +683,21 @@ TEST_CASE("a note lasts one step, and each hold after it makes it one step longe
     CHECK(sounds[2] == std::vector{false, false, false, false, false});
 }
 
+TEST_CASE("a held key goes on over empty slots until a glide note of the song takes it over, which the song ends")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {0, 2}, Note{.pitch = Pitch{72}, .glide = true})).ok());
+    Rig rig(editor);
+    rig.engine.keyDown(0, Note{});
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(6000 * 2 - 480);
+    CHECK(rig.loudestOf(480) > 0.01f); // The end of two empty steps.
+    rig.loudestOf(6000 - 480);
+    CHECK(rig.loudestOf(480) > 0.01f); // The end of the glide note's step.
+    rig.loudestOf(6000 - 480);
+    CHECK(rig.loudestOf(480) == 0.0f); // The key is still down.
+}
+
 TEST_CASE("play cuts off what still rings from before")
 {
     Editor editor;
