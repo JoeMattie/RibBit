@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -259,16 +260,19 @@ TEST_CASE("a step of playback draws no more than the old and the new step again"
 TEST_CASE("how long a full pattern takes to draw")
 {
     constexpr int rounds = 20;
-    const GridPicture picture{.pattern = test::fullPattern(), .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
-    test::drawGrid(picture, 2.0f); // The first one also loads the font.
-    std::vector<double> times;
-    for (int round = 0; round < rounds; ++round) {
-        const auto start = juce::Time::getMillisecondCounterHiRes();
-        test::drawGrid(picture, 2.0f);
-        times.push_back(juce::Time::getMillisecondCounterHiRes() - start);
+    for (const auto& [name, pattern] : {std::pair{std::string{"All 256 notes: "}, test::fullPattern()},
+                                        {"Many stops: ", test::patternWithManyStops()}}) {
+        const GridPicture picture{.pattern = pattern, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
+        test::drawGrid(picture, 2.0f); // The first one also loads the font.
+        std::vector<double> times;
+        for (int round = 0; round < rounds; ++round) {
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            test::drawGrid(picture, 2.0f);
+            times.push_back(juce::Time::getMillisecondCounterHiRes() - start);
+        }
+        std::ranges::sort(times);
+        MESSAGE(name, times.front(), " ms at best, ", times[rounds / 2], " ms usually");
     }
-    std::ranges::sort(times);
-    MESSAGE("All 256 notes: ", times.front(), " ms at best, ", times[rounds / 2], " ms usually");
 }
 
 // Draws at twice the page's size, like a sharp screen or a 4K window. The best round counts, because other

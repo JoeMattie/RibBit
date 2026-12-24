@@ -1,5 +1,6 @@
 #include "GridPicture.h"
 #include "SlotMarks.h"
+#include "StopLines.h"
 
 namespace iconsequence::grid {
 
@@ -78,6 +79,21 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
             g.setColour(isOdd ? dark : bright);
             g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
         }
+    });
+}
+
+void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const Pattern& pattern)
+{
+    const auto lines = stopLines(pattern);
+    for (const auto& line : lines)
+        if (g.clipRegionIntersects(layout.slots(SlotRect::spanning(line.from, line.to)).getSmallestIntegerContainer()))
+            drawStopLine(g, layout.slot(line.from), layout.slot(line.to), noteColours(line.pitch, line.instrument));
+
+    forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
+        if (const auto line = std::ranges::find(lines, position, &StopLine::to); line != lines.end())
+            drawStop(g, bounds, noteColours(line->pitch, line->instrument));
+        else
+            drawSlotMark(g, bounds, pattern.at(position));
     });
 }
 
@@ -229,9 +245,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintSlots(g, layout, picture);
     paintSelectionTint(g, layout, picture);
 
-    forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        drawSlotMark(g, bounds, picture.pattern.at(position));
-    });
+    paintNotesAndStops(g, layout, picture.pattern);
 
     const auto playedSteps = playedStepCount(picture.pattern);
     paintStepsThatNeverPlay(g, layout, playedSteps);
