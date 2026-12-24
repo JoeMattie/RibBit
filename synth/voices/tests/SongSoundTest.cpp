@@ -181,11 +181,12 @@ TEST_CASE("play cuts off what still fades on a track where a key is held, and le
         playing.record(4000);
         playing.player.sound(0, Note{.instrument = InstrumentNumber{2}});
         playing.player.play(startOfSong(song));
-        playing.record(longestCut);
+        const int untilCut = longestCut + playing.player.delayFrames();
+        playing.record(untilCut);
 
         Playing keyOnly(song);
         keyOnly.player.sound(0, Note{.instrument = InstrumentNumber{2}});
-        keyOnly.record(longestCut);
+        keyOnly.record(untilCut);
         CHECK(playing.record(8000) == keyOnly.record(8000));
     }
 }
