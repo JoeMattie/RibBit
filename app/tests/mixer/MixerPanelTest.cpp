@@ -1,7 +1,6 @@
 #include "../Messages.h"
-#include "../controls/Rig.h"
 #include "FaderMouse.h"
-#include "mixer/MixerPanel.h"
+#include "MixerRig.h"
 
 #include <chrono>
 #include <thread>
@@ -9,6 +8,7 @@
 using namespace iconsequence;
 using mixer::VolumeFader;
 using test::FaderMouse;
+using test::MixerRig;
 
 namespace {
 // Lets the app's timers run for a while.
@@ -20,42 +20,6 @@ void wait(std::chrono::milliseconds time)
         test::deliverMessages();
     }
 }
-
-struct MixerRig : test::Rig {
-    MixerRig()
-    {
-        panel->setSize(1248, 172); // What a large panel gives its content.
-    }
-
-    VolumeFader& fader(const juce::String& name) { return test::find<VolumeFader>(*panel, name + " volume"); }
-    juce::Label& number(const juce::String& name) { return test::find<juce::Label>(*panel, name + " volume number"); }
-
-    int track(int index) const { return app.editor.song().tracks[static_cast<std::size_t>(index)].volume.value(); }
-    int master() const { return app.editor.song().masterVolume.value(); }
-
-    std::vector<float> record(int frames)
-    {
-        std::vector<float> left(static_cast<std::size_t>(frames)), right(left.size());
-        app.engine.process(left.data(), right.data(), frames);
-        return left;
-    }
-
-    // Each control shows what the song says, in both places.
-    void checkThatThePanelShowsTheSong()
-    {
-        deliverChanges();
-        for (int index = 0; index < trackCount; ++index) {
-            const auto name = "Track " + juce::String(index + 1);
-            CAPTURE(name);
-            CHECK(fader(name).volume().value() == track(index));
-            CHECK(number(name).getText() == juce::String(track(index)) + "%");
-        }
-        CHECK(fader("Master").volume().value() == master());
-        CHECK(number("Master").getText() == juce::String(master()) + "%");
-    }
-
-    std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app);
-};
 } // namespace
 
 TEST_CASE("a new song starts with the tracks at 80% and the master at 100%")
@@ -541,19 +505,10 @@ TEST_CASE("every control has a name of its own, a tooltip, and room for a finger
         check(rig.fader(strip), rig.fader(strip).getTooltip());
         check(rig.number(strip), rig.number(strip).getTooltip());
     }
+    for (int track = 1; track <= trackCount; ++track)
+        for (const char* name : {"mute", "solo"})
+            check(rig.button(track, name), rig.button(track, name).getTooltip());
     CHECK(rig.fader("Master").getTextFromValue(100) == "100%");
-}
-
-TEST_CASE("under each track fader is room for the MUTE and SOLO buttons that will come")
-{
-    MixerRig rig;
-    for (int track = 1; track <= trackCount; ++track) {
-        CAPTURE(track);
-        const auto& fader = rig.fader("Track " + juce::String(track));
-        const auto* strip = fader.getParentComponent();
-        CHECK(strip->getHeight() - fader.getBottom() >= look::size::touchTarget);
-        CHECK(strip->getWidth() >= 2 * look::size::touchTarget + look::size::gap);
-    }
 }
 
 TEST_CASE("the same height means the same volume on every fader")

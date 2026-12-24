@@ -1,10 +1,10 @@
 #pragma once
 
-#include "VolumeControl.h"
+#include "TrackStrip.h"
 
 namespace iconsequence {
 
-// The volume of every track and of the whole song. Open it with PanelHost::openPanel.
+// The volume of every track, with MUTE and SOLO, and of the whole song. Open it with PanelHost::openPanel.
 class MixerPanel final : public juce::Component, private juce::ChangeListener, private juce::Timer {
 public:
     explicit MixerPanel(AppContext&);
@@ -16,6 +16,7 @@ public:
 private:
     void add(mixer::VolumeControl&, std::function<Command(Volume)> commandFor);
     void change(mixer::VolumeControl&, const Command&);
+    void press(const Command&);
     void grab();
     void letGo();
     void endUndoStep();
@@ -32,7 +33,7 @@ private:
     mixer::VolumeControl* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
 
     // Last, because a fader that is held when the panel closes still says that it was let go.
-    juce::OwnedArray<mixer::VolumeControl> tracks;
+    juce::OwnedArray<mixer::TrackStrip> tracks;
     mixer::VolumeControl master;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

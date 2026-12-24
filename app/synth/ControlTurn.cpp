@@ -90,7 +90,8 @@ bool ControlTurn::pressKey(const juce::KeyPress& key, int choicesInRow)
         // In rows, the next choice is to the right and below, so down goes forwards there.
         moveBy(step * (choicesInRow > 1 && isVertical ? -direction * choicesInRow : direction));
     } else {
-        moveBy(direction * (modifiers.isShiftDown() ? fineKeyDistance : keyDistance));
+        const auto leavesOff = direction < 0 && isOff(info, instrument.value(info)); // Off is wider than a fine step.
+        moveBy(direction * (modifiers.isShiftDown() && !leavesOff ? fineKeyDistance : keyDistance));
     }
     heldKey = key.getKeyCode();
     startTimer(millisecondsAfterLastMovement);

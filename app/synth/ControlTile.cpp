@@ -255,7 +255,7 @@ void ControlTile::openChoices()
     const auto chosen = instrument.value(info);
     for (size_t choice = 0; choice < info.choices.size(); ++choice) {
         const auto value = static_cast<double>(choice);
-        menu.addItem(static_cast<int>(choice) + 1, valueText(info, value), true, isKnown && value == chosen);
+        menu.addItem(static_cast<int>(choice) + 1, longValueText(info, value), true, isKnown && value == chosen);
     }
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(this).withStandardItemHeight(look::size::touchTarget);
@@ -353,7 +353,9 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
         juce::String getCurrentValueAsString() const override { return tile.shownValue(); }
         void setValue(double value) override
         {
-            tile.instrument.set(tile.info, std::clamp(value, tile.info.lowest, tile.info.highest));
+            const auto leavingOff = value < getCurrentValue() && isOff(tile.info, value);
+            const auto wanted = leavingOff ? *tile.info.offAbove : value;
+            tile.instrument.set(tile.info, std::clamp(wanted, tile.info.lowest, tile.info.highest));
             tile.refresh();
         }
         void setValueAsString(const juce::String& text) override

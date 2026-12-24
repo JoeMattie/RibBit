@@ -113,6 +113,33 @@ TEST_CASE("a moved fader is followed smoothly and exactly")
     CHECK(desk.left.back() == 0.0f);
 }
 
+TEST_CASE("mute and solo are faded like a fader, down to exact zeros")
+{
+    const auto steady = [](int) { return 0.2; };
+    for (const bool bySolo : {false, true}) {
+        CAPTURE(bySolo);
+        Desk desk(2000);
+        desk.settings.fill({.volume = Volume{100}});
+        desk.settings[7].volume = Volume{0};
+        const float before = desk.mix(steady).left;
+        const auto untouched = desk.settings;
+        if (bySolo)
+            desk.settings[7].solo = true;
+        else
+            desk.settings.fill({.mute = true});
+        desk.mix(steady);
+        CHECK(desk.left[88 + 441] == doctest::Approx(before / 2).epsilon(0.01)); // Halfway through 20 ms.
+        CHECK(steepest(desk.left) < before / 800);
+        CHECK(desk.left[88 + 881] == 0.0f);
+        CHECK(desk.mix(steady).tracks == Levels{}.tracks);
+
+        desk.settings = untouched;
+        desk.mix(steady);
+        CHECK(steepest(desk.left) < before / 800);
+        CHECK(desk.left.back() == before);
+    }
+}
+
 TEST_CASE("the master volume turns the whole mix down, but not the level of a track")
 {
     Desk full(1000);

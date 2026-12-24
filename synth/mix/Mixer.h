@@ -11,13 +11,13 @@ namespace iconsequence {
 
 /// The loudest sample in a stretch of sound. 1 is full scale.
 struct Levels {
-    std::array<float, trackCount> tracks{}; ///< After the track's volume.
+    std::array<float, trackCount> tracks{}; ///< After the track's volume. 0 for a silent track.
     float left = 0;
     float right = 0;
 };
 
-/// Applies the track volumes, adds the tracks together, applies the master volume and keeps the result at or
-/// below -1 dBFS. Safe on the sound thread.
+/// Applies MUTE, SOLO and the track volumes, adds the tracks together, applies the master volume and keeps the
+/// result at or below -1 dBFS. Safe on the sound thread.
 class Mixer {
 public:
     explicit Mixer(double sampleRate);

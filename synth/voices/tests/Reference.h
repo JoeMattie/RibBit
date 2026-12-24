@@ -69,6 +69,7 @@ private:
     double nextNoise(const Wave& source);
     double filtered(double in);
     double nextLevel();
+    void letGoWhenTimeIsOver(double framesPerStep);
 
     double rate;
     double framesPerMs;
@@ -107,6 +108,8 @@ private:
     double first = 0;
     double second = 0;
 
+    double heldFrames = 0;
+    double heldSteps = 0;
     bool isReleased = false;
     double rise = 0;
     double fall = 1;

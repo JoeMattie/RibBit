@@ -4,8 +4,9 @@
 
 namespace iconsequence::mixer {
 
-// One strip of the mixer: a label, a fader, and the amount in digits, which can also be typed.
-class VolumeControl final : public juce::Component {
+// One strip of the mixer: a label, a fader, and the amount in digits, which can also be typed. The row at the
+// bottom stays free. TrackStrip fills it.
+class VolumeControl : public juce::Component {
 public:
     // The label is short, for the eye. The name is for screen readers and tooltips.
     VolumeControl(const juce::String& label, const juce::String& name, Volume usual);

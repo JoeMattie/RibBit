@@ -1,0 +1,126 @@
+#include "tests/live/Performer.h"
+
+#include "synth/instruments/ControlTable.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+int pick(std::mt19937& dice, int low, int high)
+{
+    return low + static_cast<int>(dice() % static_cast<unsigned>(high - low + 1));
+}
+
+Note randomNote(std::mt19937& dice)
+{
+    // Instrument 5 never exists.
+    return {Pitch{pick(dice, Pitch::lowest, Pitch::highest)}, InstrumentNumber{pick(dice, 1, 5)},
+        Velocity{pick(dice, 1, 127)}, pick(dice, 0, 3) == 0};
+}
+
+Slot randomSlot(std::mt19937& dice)
+{
+    const int kind = pick(dice, 0, 39);
+    if (kind == 0)
+        return PatternBreak{};
+    if (kind < 4)
+        return Stop{};
+    if (kind < 24)
+        return randomNote(dice);
+    return Empty{};
+}
+
+Instrument randomInstrument(std::mt19937& dice)
+{
+    Instrument instrument{.name = "Random", .controls = {}};
+    for (const ControlInfo& info : controlTable())
+        instrument.controls[std::string(info.id)] = toStore(info, valueAt(info, pick(dice, 0, 100) / 100.0));
+    // So that the end is silent soon.
+    instrument.controls["release"] = std::min(std::get<double>(instrument.controls["release"]), 300.0);
+    return instrument;
+}
+
+} // namespace
+
+Song randomSong(std::mt19937& dice)
+{
+    Song song = makeNewSong();
+    song.tempo = Tempo{pick(dice, Tempo::lowest, Tempo::highest)};
+    song.shuffle = Shuffle{pick(dice, Shuffle::lowest, Shuffle::highest)};
+    song.instruments.clear();
+    for (int number = 0; number < 4; ++number)
+        song.instruments.push_back(randomInstrument(dice));
+    Pattern second;
+    second.id = patternWithNumber(1);
+    song.patterns.push_back(second);
+    song.order = {song.patterns[0].id, second.id, second.id};
+    for (Pattern& pattern : song.patterns)
+        for (int track = 0; track < trackCount; ++track)
+            for (int step = 0; step < stepCount; ++step)
+                pattern.at({track, step}) = randomSlot(dice);
+    // A break on step 1 would leave nothing to play.
+    for (int track = 0; track < trackCount; ++track)
+        song.patterns[0].at({track, 0}) = randomNote(dice);
+    return song;
+}
+
+Performer::Performer(LiveEngine& engineToUse, unsigned seed, Wrap wrapToUse)
+    : engine(engineToUse), dice(seed), wrap(wrapToUse), current(randomSong(dice))
+{
+    engine.setSong(wrap(current));
+}
+
+int Performer::between(int low, int high)
+{
+    return pick(dice, low, high);
+}
+
+void Performer::editSong()
+{
+    Pattern& pattern = current.patterns[static_cast<std::size_t>(between(0, 1))];
+    switch (between(0, 6)) {
+    case 0: current.tempo = Tempo{between(Tempo::lowest, Tempo::highest)}; break;
+    case 1: current.shuffle = Shuffle{between(Shuffle::lowest, Shuffle::highest)}; break;
+    case 2: current.tracks[static_cast<std::size_t>(between(0, 7))].volume = Volume{between(0, 100)}; break;
+    case 3: current.instruments[static_cast<std::size_t>(between(0, 3))] = randomInstrument(dice); break;
+    case 4: std::reverse(current.order.begin(), current.order.end()); break;
+    default: pattern.at({between(0, 7), between(0, 31)}) = randomSlot(dice);
+    }
+    engine.setSong(wrap(current));
+}
+
+bool Performer::act()
+{
+    const int track = between(0, 7);
+    const PatternId pattern = current.patterns[static_cast<std::size_t>(between(0, 1))].id;
+    const PlayPosition place{.pattern = pattern, .orderIndex = {}, .step = between(0, 31)};
+    switch (between(0, 19)) {
+    case 0: return engine.play(startOfSong(current));
+    case 1: return engine.play(place);
+    case 2: return between(0, 1) == 0 ? engine.jumpTo(place) : engine.jumpToPlace(between(0, 2));
+    case 3: return between(0, 2) > 0 || engine.stop();
+    case 4: return engine.setOptions({.loopPattern = between(0, 1) == 0, .repeatSong = between(0, 4) > 0});
+    case 5:
+    case 6:
+    case 7: return engine.keyDown(track, randomNote(dice));
+    case 8:
+    case 9:
+    case 10: return engine.keyUp(track);
+    default: editSong(); return true;
+    }
+}
+
+bool Performer::finish()
+{
+    bool allFit = engine.stop() && engine.setOptions({});
+    for (int track = 0; track < trackCount; ++track)
+        allFit = engine.keyUp(track) && allFit;
+    return allFit;
+}
+
+} // namespace iconsequence
