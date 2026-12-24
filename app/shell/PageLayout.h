@@ -12,6 +12,9 @@ struct AreaBounds {
 
     // Where a large panel opens: over everything below the controls.
     juce::Rectangle<int> largePanel;
+
+    // Where a window opens: over everything below the top row.
+    juce::Rectangle<int> window;
 };
 
 AreaBounds areaBounds();

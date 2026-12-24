@@ -1,0 +1,182 @@
+#pragma once
+
+#include "BackgroundWork.h"
+#include "OtherFiles.h"
+#include "Question.h"
+#include "SongFiles.h"
+#include "songfile/storage/SongFile.h"
+
+#include <deque>
+
+namespace iconsequence {
+
+// Everything a person can do with whole songs: New, Open, Save and the rest, and every question on the way.
+//
+// It draws nothing, and it works while the SONG window is closed. The keeper does the saving and decides about
+// the dot. This decides what happens next, and asks.
+//
+// New, Open, Recover and closing the app take a few steps. While they run, or a question is open, another one of
+// them does nothing. Editing and Save go on as usual while files are written.
+class SongDesk final : private juce::Timer {
+public:
+    SongDesk(Editor&, Workspace&, juce::PropertySet&, SongFiles);
+    ~SongDesk() override;
+
+    // Looks for songs that a crash left behind, and asks about them. Call it once the page can be seen.
+    void start();
+    // Call after every change of the song, undo and redo.
+    void songChanged();
+
+    // What the screen shows. `changes` tells its listeners about all of it, a moment later.
+    juce::ChangeBroadcaster changes;
+    juce::String title() const;
+    bool hasUnsavedChanges() const { return keeper->hasUnsavedChanges(); }
+    bool isSaving() const { return keeper->isSaving(); }
+    juce::File file() const; // Of the open song. Empty when it has none.
+    // Null while there is nothing to ask. It must be answered before anything else on the page can be used.
+    const Question* question() const { return questions.empty() ? nullptr : &questions.front().question; }
+    int questionNumber() const { return questions.empty() ? 0 : questions.front().number; } // A new one for each.
+    void answer(int index);
+    // Asks once the questions before it are answered. There is one thing to do for each answer, in the same order.
+    // Those that are left out do nothing.
+    void ask(Question, std::vector<std::function<void()>> then);
+
+    // The songs in the Songs folder, newest first. Call the second one to look again.
+    const std::vector<SongInFolder>& songs() const { return songsInFolder; }
+    void lookForSongs();
+    juce::File songsFolder() const { return folders.songs; }
+
+    void newSong();
+    void chooseAndOpen();
+    void open(const juce::File&); // Waits until a question that is open has been answered.
+    void save();
+    void saveAs();
+    void exportProjectFile();
+    void deleteSong(const juce::File&);
+
+    // Stops the song, finishes the other files, asks about unsaved changes and then calls this, unless the person
+    // cancels. It waits until everything that the app had to say was read.
+    void close(std::function<void()> then);
+    // They have to be there for as long as close() can be called.
+    void finishBeforeClosing(OtherFiles& files) { otherFiles = &files; }
+
+    // For tests, which have to wait for it.
+    bool isLookingAtDisk() const { return background.isRunning(); }
+
+private:
+    using Then = std::function<void()>;
+    using ThenIfSaved = std::function<void(const SongState& saved)>; // Null when it was not.
+    using GiveSong = std::function<void(Result<ReadSong>)>;
+
+    struct Asked {
+        Question question;
+        std::vector<Then> then;
+        int number;
+    };
+    // Where another song comes from: nowhere, a file or a recovery copy.
+    struct Source {
+        juce::String name;
+        std::function<void(const GiveSong&)> read;
+        std::function<Question(const Error&)> couldNotRead;
+    };
+    // Where a file goes, and what the person agreed to replace there.
+    struct Place {
+        juce::File file;
+        Agreed agreed;
+    };
+    struct FailedSave {
+        SaveEnd end;
+        Place place;
+        std::function<void(const Place&)> again;
+        Then elsewhere;
+        Then cancel;
+    };
+    struct NameToSuggest {
+        juce::String heading;
+        juce::String folderSetting;
+        juce::File usualFolder;
+        juce::String title;
+        juce::File besides; // A new name for a copy of this one. Empty to use the title.
+    };
+    // What the person has agreed to: this song goes, as it was then.
+    struct Leaving {
+        SongState song;
+        bool isSaved;
+    };
+    // The song as it was when they asked for the export. By the time it is written, another one can be open.
+    struct Export {
+        SongToExport song;
+        juce::String title;
+    };
+
+    bool isFree() const;
+    void finish();
+    void openWaiting();
+
+    void replaceSong(const Source&);
+    void putOnDesk(const Source&, const ReadSong&);
+    void leaveSong(std::function<void(const Leaving&)> then);
+    void dropCopies(const Leaving&, const Then& then);
+    bool isStillAgreed(const Leaving&);
+    void finishOtherFiles(const Then& close);
+    void closeSong(const Then& close);
+    void closeAtLast(const Leaving&, const Then& close);
+
+    void saveThen(const ThenIfSaved&);
+    void saveAsThen(const ThenIfSaved&);
+    void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
+    void choosePlaceFor(const Export&, bool isNew);
+    void exportTo(const Place&, const Export&);
+    void exportEnded();
+    void askAfterFailedSave(const FailedSave&);
+    // Tells the person which files a save has left, and only then lets the keeper forget them.
+    void showFilesLeft(const SaveEnd&, const Then& then = {});
+    void warnAboutLostParts(const Then& goOn, const Then& cancel);
+    void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
+    // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
+    void lookInto(const juce::File&, std::function<void(const Place&)> then);
+
+    void askAboutNextCopy();
+    void deleteCopy(const LeftCopy&);
+    void finishDeleting();
+
+    juce::File lastFolder(const juce::String& setting) const; // Empty when there is none.
+    void rememberFolder(const juce::String& setting, const juce::File& used);
+    void changed() { changes.sendChangeMessage(); }
+    void timerCallback() override { keeper->tick(); }
+
+    Editor& editor;
+    Workspace& workspace;
+    juce::PropertySet& settings;
+    const AppFolders folders;
+    const std::function<bool(const juce::File&)> moveToRecycleBin;
+    OtherFiles* otherFiles = nullptr;
+
+    std::deque<Asked> questions;
+    Then afterAllAnswers;
+    Then afterExports;
+    Then afterFailedSaves;
+    Then afterLookInto;
+    int questionsAsked = 0;
+    bool isBusy = false;         // Between two songs, or closing the app.
+    bool isDeleting = false;     // Until the keeper knows that the file is gone.
+    bool isChoosingFile = false; // In one of the system's windows.
+    int filesToLookInto = 0;
+    int exportsRunning = 0;
+    int failedSavesBeingAnswered = 0;
+    std::vector<Then> afterDeleting;
+    std::optional<juce::File> waitingToOpen;
+    std::vector<LeftCopy> leftCopies;
+    std::vector<SongInFolder> songsInFolder;
+    bool isPuttingSong = false;
+    bool savingLosesParts = false;
+
+    // Last, so that they go first. No answer arrives after that.
+    BackgroundWork background;
+    std::unique_ptr<FileWindows> windows;
+    std::unique_ptr<SongKeeper> keeper;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongDesk)
+};
+
+} // namespace iconsequence

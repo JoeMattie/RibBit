@@ -1,0 +1,196 @@
+#include "PageRig.h"
+#include "files/Paths.h"
+#include "shell/Picture.h"
+#include "songfile/storage/SafeSave.h"
+
+using namespace iconsequence;
+using test::PageRig;
+
+namespace {
+juce::File pictureFolder()
+{
+    const auto path = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    return path.isEmpty() ? juce::File{} : juce::File{path};
+}
+
+struct AppStyle {
+    AppStyle() { juce::LookAndFeel::setDefaultLookAndFeel(&style); }
+    ~AppStyle() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+
+    look::AppLookAndFeel style;
+};
+
+// Looks like a person's own folder, and holds nothing.
+AppFolders exampleFolders()
+{
+    const juce::File documents{
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("no such folder/Documents")};
+    return {.songs = documents.getChildFile(ICONSEQUENCE_PRODUCT_NAME "/Songs"),
+            .exports = documents.getChildFile(ICONSEQUENCE_PRODUCT_NAME "/Exports"),
+            .sounds = {},
+            .recovery = {},
+            .saves = {}};
+}
+
+struct PictureRig : PageRig {
+    using PageRig::PageRig;
+
+    void save(const juce::String& name, juce::Point<int> size = {1280, 800})
+    {
+        page().setSize(size.x, size.y);
+        settle();
+        CHECK(savePicture(page(), pictureFolder().getChildFile(name + "-" + juce::String(size.x) + ".png")).wasOk());
+    }
+
+    void saveBothSizes(const juce::String& name)
+    {
+        save(name, {768, 480});
+        save(name);
+    }
+};
+
+const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
+
+std::vector<std::pair<std::string, Question>> everyQuestion()
+{
+    ReadReport repaired;
+    repaired.repairs.add("Track 3, volume: 140 is too high. It is 100 now.");
+    repaired.repairs.add("Pattern 2, step 7: a note was unreadable and was left out.");
+    ReadReport newer;
+    newer.newer = true;
+    newer.newerParts.add("Instrument 2: \"sparkle\"");
+    LeftCopy copy;
+    copy.title = "Night bus";
+    copy.secondsSince1970 = juce::Time::currentTimeMillis() / 1000 - 600;
+    copy.original = pathOf("/Songs/Night bus.rib");
+    copy.originalSaved = std::filesystem::file_time_type::clock::now() - std::chrono::hours{30};
+    LeftCopy unknownCopy;
+    unknownCopy.originalUnknown = true;
+    SaveEnd end;
+    end.file = pathOf("/Songs/Night bus.rib");
+    end.leftThere = {pathOf("/Songs/Night bus backup 4f2a.rib")};
+    auto endedWell = end;
+    endedWell.saved = true;
+    const auto trouble = [&](KeeperTrouble::Kind kind) {
+        return questions::trouble({.kind = kind, .error = becauseFull, .save = end});
+    };
+    const juce::String file = "Night bus.rib";
+    return {{"save-changes", questions::saveChanges("Night bus")},
+            {"copy-stays-behind", questions::copyStaysBehind()},
+            {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
+            {"name-is-taken", questions::nameIsTaken(file)},
+            {"file-is-read-only", questions::fileIsReadOnly(file)},
+            {"cannot-save-there",
+             questions::cannotSaveThere(
+                 {ErrorKind::refused, "Files cannot be saved safely on this drive. Save somewhere else, then copy the "
+                                      "finished file here in Finder."})},
+            {"could-not-save", questions::couldNotSave(file, becauseFull)},
+            {"replace-with-recovered", questions::replaceWithRecovered(file)},
+            {"saving-loses-parts", questions::savingLosesParts()},
+            {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
+            {"opened-repaired", questions::openedWithReport(file, repaired)},
+            {"opened-newer", questions::openedWithReport(file, newer)},
+            {"delete-song", questions::deleteSong(file, false)},
+            {"delete-open-song", questions::deleteSong(file, true)},
+            {"could-not-delete", questions::couldNotDelete(file)},
+            {"recover", questions::recoverSong(copy)},
+            {"recover-unknown", questions::recoverSong(unknownCopy)},
+            {"could-not-recover",
+             questions::couldNotRecover("Night bus", {ErrorKind::damagedFile, "The file is damaged."})},
+            {"copy-not-deleted", questions::copyNotDeleted()},
+            {"no-recovery-copies", trouble(KeeperTrouble::Kind::noCopies)},
+            {"save-not-finished", trouble(KeeperTrouble::Kind::saveNotFinished)},
+            {"files-left-after-saving", questions::filesLeft(endedWell)},
+            {"sound-would-be-lost", questions::soundsWouldBeLost({"Night air"}, becauseFull)},
+            {"sounds-would-be-lost", questions::soundsWouldBeLost({"Night air", "Night bass"}, becauseFull)},
+            {"files-left", trouble(KeeperTrouble::Kind::filesLeft)},
+            {"work-not-readable",
+             questions::trouble(
+                 {.kind = KeeperTrouble::Kind::workNotReadable,
+                  .error = {ErrorKind::cannotRead,
+                            "There may be unsaved work from before, but the app cannot read it just now. Nothing was "
+                            "deleted, and the app looks again at its next start."},
+                  .save = end})},
+            {"save-ended-later", questions::saveEndedLater(endedWell)},
+            {"sounds-not-read",
+             questions::soundsNotRead({ErrorKind::cannotRead, "The folder with your own sounds could not be read."})},
+            {"sounds-not-opened", questions::soundsNotOpened({"Bass.bit: The file is damaged."})},
+            {"sound-not-saved", questions::soundNotSaved("Deep bass", becauseFull)},
+            {"sound-not-renamed", questions::soundNotRenamed("Deep bass", becauseFull)},
+            {"sound-not-allowed", questions::soundNotSaved("Deep bass", cannotSave(DiskResult::notAllowed))},
+            {"sound-not-deleted",
+             questions::soundNotDeleted(
+                 "Deep bass",
+                 {ErrorKind::cannotWrite, "This sound is in use by another program. Close it there and try again."})},
+            {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")}};
+}
+} // namespace
+
+TEST_CASE("no question makes it easy to lose something")
+{
+    for (const auto& [name, question] : everyQuestion()) {
+        CAPTURE(name);
+        CHECK(question.title.isNotEmpty());
+        CHECK(question.text.isNotEmpty());
+        REQUIRE_FALSE(question.answers.empty());
+        CHECK(question.answers.size() <= 3);
+        REQUIRE(juce::isPositiveAndBelow(question.escape, static_cast<int>(question.answers.size())));
+        CHECK_FALSE(question.answers[static_cast<size_t>(question.escape)].losesSomething);
+    }
+}
+
+TEST_CASE("every question fits in its box")
+{
+    const AppStyle style;
+    for (const auto& [name, question] : everyQuestion()) {
+        CAPTURE(name);
+        QuestionBox box{question};
+        box.setSize(layout::pageWidth, layout::pageHeight);
+        for (const auto& answer : question.answers) {
+            auto& button = PageRig::button(box, answer.label);
+            CHECK(button.getHeight() >= look::size::touchTarget);
+            const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
+            CHECK(juce::GlyphArrangement::getStringWidthInt(font, answer.label) < button.getWidth());
+        }
+    }
+}
+
+// Draws the files area, the SONG window and every question when this names a folder:
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures*"
+TEST_CASE("pictures of the files area")
+{
+    if (pictureFolder() == juce::File{})
+        return;
+    const AppStyle style;
+
+    PictureRig empty{exampleFolders()};
+    empty.saveBothSizes("page");
+    empty.openSongWindow();
+    empty.saveBothSizes("window-empty");
+
+    PictureRig rig;
+    REQUIRE(rig.folders.songs.createDirectory().wasOk());
+    const auto now = juce::Time::getCurrentTime();
+    int age = 0;
+    for (const auto* name : {"Night bus", "Rain on the tram", "Kitchen radio", "First try", "Untitled song",
+                             "A long name that a person gave to a song because it was late", "Slow one", "Old idea",
+                             "Test", "Loops", "Morning", "Drums only"}) {
+        rig.addSong(name);
+        REQUIRE(rig.song(name).create().wasOk());
+        REQUIRE(rig.song(name).setLastModificationTime(now - juce::RelativeTime::hours(31 * age++)));
+    }
+    rig.desk.open(rig.song("Night bus"));
+    rig.settle();
+    REQUIRE(rig.app.workspace.change(setAuthor("Somebody")));
+    REQUIRE(rig.app.workspace.change(setComment("The bass comes in too early.\nTry it without the second pattern.")));
+    test::partOf<juce::ListBox>(rig.openSongWindow())->selectRow(2);
+    rig.saveBothSizes("window-songs");
+
+    for (const auto& [name, question] : everyQuestion()) {
+        rig.desk.ask(question, {});
+        rig.settle();
+        rig.save(juce::String{"question-"} + name);
+        rig.desk.answer(question.escape);
+        rig.settle();
+    }
+}

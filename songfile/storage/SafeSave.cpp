@@ -536,6 +536,10 @@ SaveEnd SafeSave::withoutNote(const OpenNote& open, SaveEnd end)
     if (!kept)
         return notFinished(open, DiskResult::unreachable);
     end.leftThere.insert(end.leftThere.end(), kept->begin(), kept->end());
+    if (!kept->empty())
+        end.error.message = "The app was stopped while it saved this file, and another version of it is still there "
+                            "under another name. The app cannot tell which one is newer. Compare both before you "
+                            "delete one.";
     const DiskResult gone = end.leftThere.empty() ? disk.remove(pathOfNote(open.number)) : DiskResult::done;
     return isGone(gone) ? end : notFinished(open, gone);
 }

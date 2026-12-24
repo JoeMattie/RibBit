@@ -32,7 +32,7 @@ class OwnPresets {
 public:
     virtual ~OwnPresets() = default;
 
-    // In the order to show them. The list stays as it is until one of the changes below.
+    // In the order to show them. Do not keep the reference: the list can change with each message.
     virtual const std::vector<OwnPreset>& all() const = 0;
 
     // Keeps this sound under its own name, in place of an older one with that name in that folder.
@@ -42,10 +42,12 @@ public:
 
     // Whether they are still there the next time the app starts. The page warns when they are not.
     virtual bool areKeptForNextTime() const = 0;
+
+    // Tells its listeners, a moment later, when the list has changed without one of the calls above.
+    juce::ChangeBroadcaster changes;
 };
 
-// STUB: stands in until sounds are saved as files, as docs/spec/saving-and-export.md describes. It forgets
-// everything when the app closes. What takes its place is one more OwnPresets, made where SynthArea makes this.
+// Forgets everything when the app closes. For tests and checks, which leave the person's files alone.
 class OwnPresetsInMemory final : public OwnPresets {
 public:
     const std::vector<OwnPreset>& all() const override { return presets; }

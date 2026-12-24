@@ -33,9 +33,14 @@ void redrawChanges(juce::Image& image, const grid::GridPicture& before, const gr
     juce::RectangleList<int> changedPixels;
     for (const auto& area : changedAreas(grid::GridLayout{gridArea()}, before, after))
         changedPixels.add((area.toFloat() * scale).getSmallestIntegerContainer());
+    redraw(image, after, changedPixels, scale);
+}
+
+void redraw(juce::Image& image, const grid::GridPicture& picture, const juce::RectangleList<int>& pixels, float scale)
+{
     juce::Graphics g{image};
-    if (g.reduceClipRegion(changedPixels))
-        drawInto(g, after, scale);
+    if (g.reduceClipRegion(pixels))
+        drawInto(g, picture, scale);
 }
 
 juce::Image stacked(const std::vector<juce::Image>& images)

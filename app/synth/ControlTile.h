@@ -48,7 +48,10 @@ private:
         juce::Point<float> last;
         bool hasMoved = false;
         std::optional<OpenInstrument::SoundAt> sound;
+        int press = 0; // Its number among all presses in the app.
     };
+
+    class NumberField;
 
     // What the tile was drawn with. A drag elsewhere on the page must not draw every tile again.
     struct Shown {
@@ -60,8 +63,10 @@ private:
     };
 
     void tap();
+    bool followsTap(int press) const;
     void openChoices();
     void stopTyping(bool keepValue);
+    void endDoubleTapInField();
     juce::String shownValue() const; // Empty when this version of the app cannot read it.
     double unitsForWholeRange() const;
     juce::Rectangle<int> valueBounds() const;
@@ -77,9 +82,10 @@ private:
     ControlTurn turn;
     std::optional<Drag> drag;
     std::optional<Shown> shown;
-    std::unique_ptr<TextField> editor;
+    std::unique_ptr<NumberField> editor;
     std::optional<OpenInstrument::SoundAt> typingSound;
     std::optional<OpenInstrument::SoundAt> tapSound;
+    std::optional<int> lastTap; // The number of its press. A key ends it, because then the next tap is a new one.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTile)
 };

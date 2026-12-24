@@ -1,0 +1,85 @@
+#pragma once
+
+#include "../Messages.h"
+#include "../controls/Rig.h"
+#include "FakeKeeper.h"
+
+namespace iconsequence::test {
+
+// Stands in for the system's file windows. The test chooses.
+class FakeWindows final : public FileWindows {
+public:
+    void chooseSongToOpen(const juce::File& folder, std::function<void(std::optional<juce::File>)> then) override;
+    void chooseWhereToSave(const juce::String& heading, const juce::File& suggestion,
+                           std::function<void(std::optional<FileToWrite>)> then) override;
+
+    bool isOpen() const { return toOpen != nullptr || toSave != nullptr; }
+    void choose(const juce::File&, bool mayReplace = true);
+    void cancel();
+
+    juce::String heading; // Of the last one that opened.
+    juce::File startedAt; // The folder or the suggested file.
+
+private:
+    std::function<void(std::optional<juce::File>)> toOpen;
+    std::function<void(std::optional<FileToWrite>)> toSave;
+};
+
+// A folder that is there for one test.
+struct TemporaryFolder {
+    TemporaryFolder();
+    ~TemporaryFolder() { folder.deleteRecursively(); }
+    TemporaryFolder(const TemporaryFolder&) = delete;
+    TemporaryFolder& operator=(const TemporaryFolder&) = delete;
+
+    AppFolders appFolders() const;
+
+    juce::File folder;
+};
+
+Song songCalled(const std::string& title);
+
+// The app with a song desk whose keeper, file windows and Recycle Bin do what the test says.
+struct DeskRig {
+    explicit DeskRig(std::unique_ptr<juce::PropertySet> = std::make_unique<juce::PropertySet>(),
+                     std::optional<AppFolders> = std::nullopt); // Its own temporary ones if not given.
+
+    // Does all that waits, on every thread.
+    void settle();
+
+    void edit(int tempo = 97) { REQUIRE(model.contextWith(panels).workspace.change(setTempo(Tempo(tempo)))); }
+    juce::String asked() const { return desk.question() != nullptr ? desk.question()->title : juce::String{}; }
+    juce::String askedText() const { return desk.question() != nullptr ? desk.question()->text : juce::String{}; }
+    void answer(const juce::String& label);
+
+    // Lets this much sound go by. Returns the highest sample.
+    float hear(double seconds);
+
+    juce::File song(const juce::String& name) const { return folders.songs.getChildFile(name + ".rib"); }
+    // Puts a file on the real disk, where the desk looks before anything is replaced. Says what is in it.
+    static Checksum putOnDisk(const juce::File&, const juce::String& text);
+    // Puts a song file on the keeper's disk.
+    juce::File addSong(const juce::String& name, ReadReport = {});
+    // The open song gets this file and has no unsaved changes.
+    void saveOpenSongAs(const juce::String& name);
+
+    TemporaryFolder disk;
+    AppFolders folders;
+    FakeKeeper* keeper = nullptr;
+    FakeWindows* windows = nullptr;
+    std::vector<juce::File> recycled;
+    bool recycleBinWorks = true;
+
+    Rig::NoPanels panels;
+    AppModel model;
+    AppContext app = model.contextWith(panels);
+    SongDesk& desk = model.songDesk();
+    Ear ear{app.workspace};
+
+private:
+    SongFiles files();
+
+    bool isSoundReady = false;
+};
+
+} // namespace iconsequence::test

@@ -8,10 +8,10 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `controls` | Transport, tempo, shuffle, note tools, undo | 1264 x 104 |
 | `keyboard` | Piano keys | 912 x 140 |
 | `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) | 912 x 56 |
-| `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks and one for the whole song | 1248 x 172 |
+| `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO, and one for the whole song | 1248 x 172 |
 | `options` | Seven toggles and the playhead style, in four columns of two | 344 x 240 |
 | `songs` | Pattern positions in a row, and buttons that add, clone, repeat, delete and group them | 976 x 88 |
-| `files` | New, open, save, export. Still a placeholder | 280 x 88 |
+| `files` | Title, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
 | `about` | Which version and commit this is, the licences, and the scripts that collect both | |
@@ -47,7 +47,9 @@ Your area's constructor gets an `AppContext`, described in `shell/AppContext.h`.
 | `toggles` | The switches in the options area |
 | `sound` | The sound device, its delay and its dropouts |
 | `settings` | Values to remember between runs that are not part of a song |
-| `panels` | Large panels, below |
+| `panels` | [Large panels, windows and questions](#large-panels) |
+| `desk` | New, Open, Save and the rest, and every question about them |
+| `ownPresets` | The sounds that the person has saved |
 
 The shell already sends the song to the engine after every change. In a test, `AppModel` gives you a working context without a window or a sound device.
 
@@ -62,6 +64,25 @@ context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(contex
 It covers the keyboard, synth strip, options and sound bar. The grid and all the controls stay visible and usable. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
 
 To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns is made 44 units high and as wide as the title leaves free. It belongs to your content. The synth page has its presets and buttons there.
+
+When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 620 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
+
+## Song files
+
+| Part of `files` | What it does |
+|---|---|
+| `SongDesk` | Decides what happens next, such as asking about unsaved changes before another song opens. It draws nothing |
+| `Question.cpp` | The words of every question and message |
+| `FilesArea`, `SongWindow`, `SongList`, `QuestionBox` | Show what the desk says, and pass on what the person chooses |
+| `SongFiles` | What the desk uses outside the app: folders, disk, the system's file windows and the Recycle Bin |
+| `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
+| `OtherFiles` | What else has to be on the disk before the app closes. `SongDesk` finishes it first and asks about what would be lost |
+
+When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
+
+To ask the person something about files, call `desk.ask(...)`. Questions come one at a time, over the whole page, and Escape always gives the answer that changes nothing.
+
+File work never runs on the screen's thread. Use `BackgroundWork` for it. An `AppModel` that is not given any `SongFiles` never touches the disk, which is what tests and `--picture` use.
 
 ## Tests
 

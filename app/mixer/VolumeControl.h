@@ -25,6 +25,10 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
+protected:
+    // Free for what a strip wants to show beside its fader.
+    juce::Rectangle<int> spaceUnderNumber() const;
+
 private:
     void editNumber();
     void useTypedNumber();
