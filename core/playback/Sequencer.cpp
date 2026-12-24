@@ -29,11 +29,12 @@ void Sequencer::carryOnFrom(const Sequencer& old)
         startRequest = old.startRequest.value_or(old.current);
 }
 
-void Sequencer::play(const PlayPosition& from)
+void Sequencer::play(const PlayPosition& from, RingingNotes ringing)
 {
-    if (playState == PlayState::playing)
+    if (playState == PlayState::playing && ringing == RingingNotes::letGo)
         releaseRequested = true;
     startRequest = from;
+    ringingAtStart = ringing;
     jumpRequest.reset();
     playState = PlayState::playing;
 }
@@ -93,8 +94,12 @@ void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
 {
     const auto first = firstPlayable(song, *startRequest, options);
     startRequest.reset();
-    if (!first)
-        return end(PlayState::nothingToPlay, 0, events);
+    if (!first) {
+        playState = PlayState::nothingToPlay;
+        if (ringingAtStart == RingingNotes::letGo)
+            releaseAllTracks(0, events);
+        return;
+    }
 
     current = *first;
     framesPlayed = 0;

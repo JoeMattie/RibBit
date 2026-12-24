@@ -377,13 +377,59 @@ TEST_CASE("a note does not come back when its instrument is undone and redone")
 
 TEST_CASE("play cuts off what still rings from before")
 {
-    const Editor editor;
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {3, 0}, Note{})).ok());
     Rig rig(editor);
-    rig.engine.keyDown(3, Note{});
-    CHECK(rig.loudestOf(4800) > 0.01f);
     rig.engine.play({firstPattern, 0, 0});
+    CHECK(rig.loudestOf(4800) > 0.01f);
+    rig.engine.play({firstPattern, 0, 1});
     rig.loudestOf(240); // 5 ms.
     CHECK(rig.loudestOf(4800) == 0.0f);
+}
+
+TEST_CASE("play leaves a key alone that is held down, until the song needs its track")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {3, 4}, Note{.pitch = Pitch{48}})).ok());
+    REQUIRE(editor.apply(setSlot(firstPattern, {5, 0}, Note{})).ok());
+    Rig rig(editor);
+    const auto levelOf = [&](int track, int frames) {
+        rig.engine.takeLevels();
+        rig.loudestOf(frames);
+        return rig.engine.takeLevels().tracks[static_cast<std::size_t>(track)];
+    };
+    for (const int framesHeld : {0, 1, 4800}) { // Also when both come in one callback.
+        for (const bool isPlaying : {false, true}) {
+            CAPTURE(framesHeld);
+            CAPTURE(isPlaying);
+            if (isPlaying)
+                rig.engine.play({firstPattern, 0, 0});
+            rig.loudestOf(480);
+            rig.engine.keyDown(3, Note{.pitch = Pitch{72}});
+            if (framesHeld > 0)
+                rig.loudestOf(framesHeld);
+            rig.engine.play({firstPattern, 0, 1});
+            CHECK(levelOf(3, 240) > 0.0f);
+            CHECK(levelOf(3, 6000 * 2) > 0.01f);
+            CHECK(rig.engine.takeLevels().tracks[5] == 0.0f);
+
+            SUBCASE("a keyUp before that lets go of it")
+            {
+                rig.engine.keyUp(3);
+                rig.loudestOf(4800);
+                CHECK(levelOf(3, 480) == 0.0f);
+            }
+            SUBCASE("a keyUp after that does nothing to the song's note")
+            {
+                rig.loudestOf(6000); // Step 5 starts in here.
+                rig.engine.keyUp(3);
+                rig.loudestOf(4800);
+                CHECK(levelOf(3, 480) > 0.01f);
+            }
+            rig.engine.stop();
+            rig.loudestOf(8192);
+        }
+    }
 }
 
 TEST_CASE("the sound thread never allocates")

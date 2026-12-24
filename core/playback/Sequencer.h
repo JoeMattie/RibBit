@@ -17,6 +17,12 @@ enum class PlayState {
     nothingToPlay ///< Every pattern that could play has a break on step 1.
 };
 
+/// What play() does with notes from before that still sound.
+enum class RingingNotes {
+    letGo,
+    leaveAlone ///< The caller ends them.
+};
+
 /// Turns a song into note events. It knows nothing of sound cards or clocks: each render() call moves
 /// it on by one block, so it runs live or as fast as the computer can.
 ///
@@ -30,7 +36,7 @@ public:
     void carryOnFrom(const Sequencer& old);
 
     /// Starts at this step at the beginning of the next block. While playing, it starts again from there.
-    void play(const PlayPosition& from);
+    void play(const PlayPosition& from, RingingNotes ringing = RingingNotes::letGo);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. It is
     /// ignored if the step is on or after a pattern break by then. While stopped, it does nothing.
@@ -71,6 +77,7 @@ private:
     PlayState playState = PlayState::stopped;
     PlayPosition current;
     std::optional<PlayPosition> startRequest;
+    RingingNotes ringingAtStart = RingingNotes::letGo;
     std::optional<PlayPosition> jumpRequest;
     bool releaseRequested = false;
 

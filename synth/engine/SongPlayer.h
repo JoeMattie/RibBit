@@ -68,7 +68,8 @@ public:
 
     void add(const PlayerCommand& command) { waiting.push_back(command); }
 
-    /// Starts at this step. Notes that still ring from before are cut off.
+    /// Starts at this step. Notes that still ring from before are cut off, except the one that sound()
+    /// started without a number of steps, until letGo() comes: a key that is held goes on.
     void play(const PlayPosition& from) { add(PlayFromStep{from}); }
     void stop() { add(StopPlaying{}); }
 
@@ -106,6 +107,8 @@ private:
     struct SoundedNote {
         Sounding state = Sounding::nothing;
         std::optional<int> framesLeft = {}; ///< Until it is released by itself, from the start of the slice.
+
+        bool isHeldKey() const { return state != Sounding::nothing && !framesLeft; }
     };
 
     void carryOutWaiting(const Song& song);
