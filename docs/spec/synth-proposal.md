@@ -88,9 +88,10 @@ The step sequencer can add your own patterns of notes later. It plays notes one 
 |---|---|
 | Step sequencer inside a sound | **Decided:** first thing to add later |
 | Drawing your own waveforms | **Decided:** after the step sequencer |
-| Echo and reverb, with sync to the tempo | You want both. We plan them for the **effects rack**, where any sound can use them. You are being asked separately. |
+| Echo and reverb, with sync to the tempo | **Decided:** they come in a later version, with the rest of the **effects rack**. Any sound can use them there. |
 | A bigger synth in the direction of Eden | A later direction |
-| Other ideas for later | Bitcrusher, a second LFO, a "surprise me" button |
+| Bitcrusher, for a rougher sound | **Decided:** not in the first version. It comes later. |
+| Other ideas for later | A second LFO, a "surprise me" button |
 
 ## The choices left
 
@@ -188,6 +189,26 @@ At 100%, the LFO moves its target this far:
 The defaults together are the sound of a new instrument: a plain square wave.
 
 Louder and softer notes need no control. Loudness follows velocity in a straight line, as the grid spec measured in iSequence.
+
+### Ids of the choices
+
+A song or preset saves each choice as one of these fixed ids, as text. They are in the same order as the choices in the tables above.
+
+| Control | Ids |
+|---|---|
+| `waveform` | Beside each name in [the waveforms](#the-waveforms) |
+| `filter_type` | `low`, `band`, `high` |
+| `lfo_shape` | `sine`, `ramp`, `square`, `random` |
+| `lfo_steps` | `32_steps`, `16_steps`, `12_steps`, `8_steps`, `6_steps`, `4_steps`, `3_steps`, `2.67_steps`, `2_steps`, `1.33_steps`, `1_steps`, `0.5_steps` |
+| `lfo_sync` | `off`, `on` |
+| `lfo_target` | `pitch`, `cutoff`, `volume`, `pan` |
+| `chord` | `off`, `fifth`, `major`, `minor`, `sus_2`, `sus_4`, `diminished`, `seventh`, `major_7`, `minor_7` |
+| `roll` | `off`, `1_per_step`, `2_per_step`, `3_per_step`, `4_per_step`, `6_per_step`, `8_per_step` |
+
+- **An id never changes** and is never used again for something else. The name on screen can change.
+- **An id is only a label.** Do not work out a number from it: `2.67_steps` is exactly 8 ÷ 3 steps, and `1.33_steps` is exactly 4 ÷ 3.
+- **Tune and Sub octave** are whole numbers, so they are saved as numbers.
+- **Drum** is saved as true or false, next to the instrument's name.
 
 ## The waveforms
 
@@ -377,10 +398,10 @@ Eight loud tracks together can go above full scale, so the mixer needs a final s
 A song must sound the same on another copy of the app, so it never points to a preset on one device.
 
 - **For every instrument used:** its number, name, Drum mark and all 25 values named above. There are 24 controls, but LFO speed remembers two values.
-- **Real values, not knob positions,** with enough digits to read back exactly the same number. Lists are saved by name, such as `square`, never by place in the list. Use the names in the waveform table, and the screen names in lower case with underscores for the others, such as `minor_7`. LFO steps are saved as numbers.
+- **Real values, not knob positions,** with enough digits to read back exactly the same number. Choices are saved by [their ids](#ids-of-the-choices), such as `square`, never by place in the list.
 - **A synth version number,** starting at 1. If a later version would change how a saved sound plays, old songs keep the old behaviour.
 - **Missing values** get the default. Any control added later must have a default that leaves old sounds unchanged.
-- **Values out of range** move to the nearest allowed value. Unknown names fall back to the default, with a message.
+- **Values out of range** move to the nearest allowed value. Unknown ids play as the default, with a message.
 - **From the grid:** each note's pitch, instrument, velocity and glide, plus the tempo and shuffle.
 
 Exports always run at 44,100 samples per second, so they match between devices. Live sound uses the device's own rate. There, noise differs in detail but sounds the same.
