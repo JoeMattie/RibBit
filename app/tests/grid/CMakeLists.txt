@@ -1,5 +1,6 @@
 iconsequence_app_test(grid SOURCES
     BoxSelectionTest.cpp
+    CarriedStopTest.cpp
     CopyingTest.cpp
     Drawing.cpp
     ExamplePatterns.cpp

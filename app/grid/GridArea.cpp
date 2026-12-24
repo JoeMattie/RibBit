@@ -144,6 +144,9 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     case PressKind::pitch:
         savePitch(done);
         break;
+    case PressKind::carriedStop:
+        dropStop(done);
+        break;
     }
     workspace.setDragging(false); // Comes last, because it may bring up another pattern.
     refresh();
@@ -159,6 +162,8 @@ juce::MouseCursor GridArea::getMouseCursor()
 {
     if (press && press->kind == PressKind::pitch)
         return juce::MouseCursor::UpDownResizeCursor;
+    if (press && press->kind == PressKind::carriedStop)
+        return juce::MouseCursor::DraggingHandCursor;
     if (!press || press->kind != PressKind::block)
         return juce::MouseCursor::NormalCursor;
     return press->action == DragAction::copy ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor;
@@ -218,13 +223,15 @@ void GridArea::decideWhatToDrag(juce::Point<float> point)
     const auto way = point - press->start;
     if (std::max(std::abs(way.x), std::abs(way.y)) < shaking)
         return;
-    const auto isSameNote = press->contents == workspace.shownPattern().at(press->from);
-    if (!isSameNote || std::abs(way.x) >= std::abs(way.y)) {
-        press->kind = PressKind::tap; // As without the click before it.
-        return;
+    if (press->contents != workspace.shownPattern().at(press->from)) {
+        press->kind = PressKind::tap; // Another note or none is there now, so this is as without the click before it.
+    } else if (std::abs(way.x) >= std::abs(way.y)) {
+        press->kind = PressKind::carriedStop;
+        workspace.letGoOfNotes();
+    } else {
+        press->kind = PressKind::pitch;
+        press->pitchDrag.emplace(std::get<Note>(press->contents).pitch, press->start.y);
     }
-    press->kind = PressKind::pitch;
-    press->pitchDrag.emplace(std::get<Note>(press->contents).pitch, press->start.y);
 }
 
 void GridArea::dragPitchTo(juce::Point<float> point, bool byOctaves)
@@ -240,6 +247,13 @@ Command GridArea::changeOfPitch(const GridPress& drag) const
     const auto* note = std::get_if<Note>(&workspace.shownPattern().at(drag.from));
     const auto semitones = note ? drag.pitchDrag->pitch().value() - note->pitch.value() : 0;
     return transposeSlots(drag.pattern, SlotRect::single(drag.from), semitones, {.includeDrums = true});
+}
+
+// None outside the grid and on the slot where the drag began, and then the release changes nothing.
+std::optional<SlotPosition> GridArea::landingOfStop(const GridPress& drag) const
+{
+    const auto slot = places.slotAt(drag.now);
+    return slot == drag.from ? std::nullopt : slot;
 }
 
 // The cursor and the selection stay where they are, so that copies of one note or stop can be placed in a row.
@@ -287,9 +301,19 @@ void GridArea::savePitch(const GridPress& done)
     workspace.change(changeOfPitch(done));
 }
 
+// Like anything else that is dropped, the stop is then selected.
+void GridArea::dropStop(const GridPress& done)
+{
+    const auto slot = landingOfStop(done);
+    if (!slot)
+        return;
+    workspace.select(SlotRect::single(*slot));
+    workspace.change(setSlot(done.pattern, *slot, Stop{}));
+}
+
 bool GridArea::GridPress::isDrag() const
 {
-    return kind == PressKind::selectionBox || kind == PressKind::block || kind == PressKind::pitch;
+    return kind != PressKind::tap && kind != PressKind::rightClick && kind != PressKind::secondPress;
 }
 
 // How far the block has come. It stops at the edges of the grid.
@@ -327,6 +351,14 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
 {
     if (press->kind == PressKind::pitch) {
         picture.pattern = afterChange(picture.pattern, changeOfPitch(*press));
+        return;
+    }
+    if (press->kind == PressKind::carriedStop) {
+        if (const auto slot = landingOfStop(*press)) {
+            picture.pattern.at(*slot) = Stop{};
+            picture.selection = SlotRect::single(*slot);
+            picture.cursor = *slot;
+        }
         return;
     }
     if (press->to == press->from)

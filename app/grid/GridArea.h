@@ -41,9 +41,9 @@ public:
 private:
     // How a press begins, until it moves.
     //   tap, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
-    //   secondPress: on a note that was just clicked. The first movement decides between pitch and tap.
+    //   secondPress: on a note that was just clicked. The first movement decides between pitch and carriedStop.
     // A drag then stays what it is, also when it comes back.
-    enum class PressKind { tap, rightClick, secondPress, selectionBox, block, pitch };
+    enum class PressKind { tap, rightClick, secondPress, selectionBox, block, pitch, carriedStop };
 
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     struct GridPress {
@@ -89,11 +89,13 @@ private:
     void decideWhatToDrag(juce::Point<float>);
     void dragPitchTo(juce::Point<float>, bool byOctaves);
     Command changeOfPitch(const GridPress&) const;
+    std::optional<SlotPosition> landingOfStop(const GridPress&) const;
     void eraseOrCopyInto(SlotPosition);
     BoxCorners boxCorners(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
     void savePitch(const GridPress&);
+    void dropStop(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     grid::GridPicture pictureNow() const;
