@@ -1,6 +1,5 @@
 #pragma once
 
-#include "core/edit/RecordCommands.h"
 #include "core/playback/PlayOrder.h"
 #include "synth/engine/CommandQueue.h"
 #include "synth/engine/Handover.h"
@@ -69,12 +68,6 @@ public:
     /// `when` is the moment of the touch. Live recording uses it to find the nearest step.
     bool keyDown(int track, const Note& note, Clock::time_point when = Clock::now());
     bool keyUp(int track, Clock::time_point when = Clock::now());
-
-    /// STUB: live recording is not built yet. takeRecorded() is always empty.
-    /// While on, keys pressed during playback are collected with the slots that the playhead passes.
-    /// Call takeRecorded() on a timer and hand the result to recordSlots() in core/edit.
-    bool setRecording(bool on);
-    std::vector<RecordedSlot> takeRecorded();
 
     /// The state, pattern and step always belong together. See settled().
     Playhead playhead() const;
