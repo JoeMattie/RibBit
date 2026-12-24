@@ -617,9 +617,10 @@ void OwnPresetsOnDisk::showLateRename(const SaveEnd& end)
     if (late == lateRenames.end() || (!end.saved && !end.finished))
         return;
     const auto& [renamed, from] = late->second;
+    const auto* sameName = list.find(renamed.id());
     if (end.saved && renamed.number == from)
         showName(from, renamed.sound.name);
-    else if (end.saved && list.find(renamed.id()) == nullptr) {
+    else if (end.saved && (sameName == nullptr || sameName->number != from)) { // Or else it is being renamed again.
         list.put(renamed);
         changes.sendChangeMessage();
     }

@@ -116,6 +116,25 @@ TEST_CASE("a new sound never replaces one whose rename ends late")
     }
 }
 
+TEST_CASE("the list has the sound of a late rename as well when a new one was given its name")
+{
+    for (const auto changes : {0, 1}) {
+        CAPTURE(changes);
+        TakenRig rig;
+        rig.stopAnsweringAbout("B", 0);
+        REQUIRE(rig.own->rename({"A"}, "B"));
+        rig.settle();
+        CHECK(rig.sounds() == "A 0.25");
+        rig.worksAgain();
+        rig.saveNew("B", changes == 0 ? 0.75 : 0.5);
+        if (changes > 0)
+            rig.replace("B", 0.75); // Its save has not been answered yet.
+        rig.settle();
+        CHECK(rig.closes());
+        rig.checkNowAndAfterARestart("A 0.25, B 0.25, B 2 0.75");
+    }
+}
+
 TEST_CASE("a new sound never replaces one that was not deleted after all")
 {
     for (const auto isDeleted : {false, true}) {
