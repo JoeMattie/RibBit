@@ -822,11 +822,15 @@ TEST_CASE("the open song's file is deleted in the list: the dot comes back, and 
 {
     SavedRig rig;
     rig.disk.takeAway(song);
-    rig.keeper().fileWasDeleted(desktop / "Something else.iconseq");
+    std::optional<bool> dotInAnswer;
+    const auto then = [&] { dotInAnswer = rig.dot(); };
+    rig.keeper().fileWasDeleted(desktop / "Something else.iconseq", then);
+    CHECK(!dotInAnswer);
     rig.app->finishAll();
-    CHECK(!rig.dot());
-    rig.keeper().fileWasDeleted(song);
+    CHECK(dotInAnswer == false);
+    rig.keeper().fileWasDeleted(song, then);
     rig.app->finishAll();
+    CHECK(dotInAnswer == true);
     CHECK(rig.dot());
     CHECK(rig.app->save(rig.keeper().file()).saved);
     CHECK(!rig.dot());
@@ -836,7 +840,7 @@ TEST_CASE("the open song's file is deleted, and the app closes at once: closing 
 {
     SavedRig rig;
     rig.disk.takeAway(song);
-    rig.keeper().fileWasDeleted(song);
+    rig.keeper().fileWasDeleted(song, [] {});
     std::optional<bool> dotWhenAsked;
     rig.keeper().whenNoSaveRuns([&] { dotWhenAsked = rig.dot(); });
     while (rig.app->step(Lane::screen)) {

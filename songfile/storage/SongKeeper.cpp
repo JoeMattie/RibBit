@@ -127,7 +127,7 @@ public:
     void dropCopies(std::function<void(bool)> then) override;
     void giveUp(std::uint64_t save) override;
     void filesWereShown(const SaveEnd& save) override;
-    void fileWasDeleted(const fs::path& file) override;
+    void fileWasDeleted(const fs::path& file, std::function<void()> then) override;
 
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override;
     void recover(const LeftCopy& copy, std::function<void(Result<ReadSong>)> then) override;
@@ -553,17 +553,18 @@ void FileSongKeeper::tellThoseWaiting()
         then();
 }
 
-void FileSongKeeper::fileWasDeleted(const fs::path& file)
+void FileSongKeeper::fileWasDeleted(const fs::path& file, std::function<void()> then)
 {
     ++looksRunning;
-    parts.saves([this, file] {
-        post([this, real = parts.disk.resolved(file)] {
+    parts.saves([this, file, then = std::move(then)] {
+        post([this, then, real = parts.disk.resolved(file)] {
             --looksRunning;
             if (!ownFile.empty() && real == ownFile) {
                 saved = nullptr;
                 updateBehind();
                 updateDot();
             }
+            then();
             tellThoseWaiting();
         });
     });

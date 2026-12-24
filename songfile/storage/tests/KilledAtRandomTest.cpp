@@ -212,7 +212,7 @@ private:
         lastHeld.erase(file);
         inFile.clear();
         isDeleting = true;
-        app->keeper->fileWasDeleted(file);
+        app->keeper->fileWasDeleted(file, [this] { checkDot(); });
         app->keeper->whenNoSaveRuns([this] { checkDot(); });
         for (int count = upTo(6); count > 0; --count)
             step(static_cast<Lane>(upTo(3) - 1)); // Each thread goes at its own speed.

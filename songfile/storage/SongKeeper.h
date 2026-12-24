@@ -137,8 +137,9 @@ public:
     /// The person has seen where the files of this save are, from its answer or from filesLeft. Until you say so, the
     /// next start tells it again. For a save that left no files or is not finished, this does nothing.
     virtual void filesWereShown(const SaveEnd& save) = 0;
-    /// The person has deleted this file in the list. If it is the open song's, the dot comes back.
-    virtual void fileWasDeleted(const std::filesystem::path& file) = 0;
+    /// The person has deleted this file in the list. If it is the open song's, the dot comes back. `then` is called once
+    /// the dot is right, whichever file it was.
+    virtual void fileWasDeleted(const std::filesystem::path& file, std::function<void()> then) = 0;
 
     // After a crash
 
