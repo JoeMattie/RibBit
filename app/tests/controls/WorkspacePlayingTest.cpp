@@ -1,5 +1,9 @@
 #include "Rig.h"
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -7,6 +11,39 @@ namespace {
 constexpr PatternId first{1};
 constexpr PatternId second{2};
 constexpr float silent = 0.0001f;
+
+/// Lets sound out and returns it, with the screen refresh that a sound card callback is followed by.
+std::vector<float> render(Rig& rig, int frames)
+{
+    std::vector<float> left(static_cast<std::size_t>(frames));
+    std::vector<float> right(left.size());
+    rig.app.engine.process(left.data(), right.data(), frames);
+    rig.model.refreshHeardPlayhead();
+    return left;
+}
+
+bool haveSameSamples(const std::vector<float>& one, const std::vector<float>& other)
+{
+    return one == other;
+}
+
+float loudestOf(const std::vector<float>& sound, int from = 0)
+{
+    float loudest = 0;
+    for (int frame = from; frame < static_cast<int>(sound.size()); ++frame)
+        loudest = std::max(loudest, std::abs(sound[static_cast<std::size_t>(frame)]));
+    return loudest;
+}
+
+/// A square wave crosses zero twice a cycle, so this tells a gliding voice from a new one at its target.
+double hertzOf(const std::vector<float>& sound, int from, int to)
+{
+    int crossings = 0;
+    for (int frame = from + 1; frame < to; ++frame)
+        if ((sound[static_cast<std::size_t>(frame - 1)] < 0.0f) != (sound[static_cast<std::size_t>(frame)] < 0.0f))
+            ++crossings;
+    return crossings * Rig::sampleRate / (2.0 * (to - from));
+}
 } // namespace
 
 TEST_CASE("play starts at the beginning of the pattern on screen, and stop keeps the place")
@@ -73,6 +110,61 @@ TEST_CASE("back to start goes to the first pattern, also while playing")
     CHECK(workspace.isPlaying());
     CHECK(workspace.shownPatternId() == first);
     CHECK(workspace.playhead() == PlayPosition{first, 0, 0});
+}
+
+TEST_CASE("back to start while playing lets a voice carry on")
+{
+    SUBCASE("onto a glide note the playing voice slides to it")
+    {
+        Rig rig;
+        rig.put(0, 0, Note{.pitch = Pitch{72}, .glide = true});
+        rig.put(0, 5, Note{.pitch = Pitch{48}});
+        Workspace& workspace = rig.app.workspace;
+        workspace.togglePlay();
+        rig.runSteps(5);
+        rig.run(500);
+        REQUIRE(workspace.playhead().step == 5);
+
+        workspace.backToStart();
+        const std::vector<float> sound = render(rig, Rig::framesPerStep);
+        CHECK(workspace.playhead().step == 0);
+        const double hertz = hertzOf(sound, 1000, 2000);
+        CHECK(hertz > 150);
+        CHECK(hertz < 350);
+        render(rig, 1);
+        CHECK(workspace.playhead().step == 1);
+    }
+    SUBCASE("onto an empty step the playing note goes on until its track is stopped")
+    {
+        Rig rig;
+        rig.put(0, 3, Stop{});
+        rig.put(0, 5, Note{.pitch = Pitch{48}});
+        Workspace& workspace = rig.app.workspace;
+        workspace.togglePlay();
+        rig.runSteps(5);
+        rig.run(500);
+        REQUIRE(workspace.playhead().step == 5);
+
+        workspace.backToStart();
+        for (int step = 0; step < 3; ++step) {
+            CAPTURE(step);
+            CHECK(loudestOf(render(rig, Rig::framesPerStep), 300) > 0.01f);
+            CHECK(workspace.playhead().step == step);
+        }
+        CHECK(loudestOf(render(rig, Rig::framesPerStep), 5000) == 0.0f);
+        CHECK(loudestOf(render(rig, Rig::framesPerStep)) == 0.0f);
+    }
+    SUBCASE("Play from stopped still cuts what fades")
+    {
+        Rig rig;
+        rig.put(0, 5, Note{.pitch = Pitch{72}});
+        Workspace& workspace = rig.app.workspace;
+        workspace.hearSlot({0, 5});
+        CHECK(loudestOf(render(rig, 1000)) > 0.01f);
+        workspace.togglePlay();
+        render(rig, 240);
+        CHECK(loudestOf(render(rig, 480)) == 0.0f);
+    }
 }
 
 TEST_CASE("the screen follows the song into the next pattern, and loop stays in one")
@@ -293,6 +385,23 @@ TEST_CASE("while stopped, a tap places the playhead only with the toggle on")
     workspace.togglePlay();
     rig.run(100);
     CHECK(workspace.playhead().step == 12);
+}
+
+TEST_CASE("a tapped glide note plays as a normal one, also while a key is held")
+{
+    const auto heard = [](bool glide) {
+        Rig rig;
+        rig.put(0, 6, Note{.pitch = Pitch{72}, .glide = glide});
+        rig.app.workspace.setWriting(false);
+        const Press key = rig.app.workspace.pressKey(Pitch{48});
+        rig.run(1000);
+        rig.app.workspace.hearSlot({0, 6});
+        const std::vector<float> sound = render(rig, 3000);
+        rig.app.workspace.letGo(key);
+        rig.app.workspace.letGoOfNotes();
+        return sound;
+    };
+    CHECK(haveSameSamples(heard(true), heard(false)));
 }
 
 TEST_CASE("a pressed note sounds until the finger lets go or begins to drag, and changes nothing")

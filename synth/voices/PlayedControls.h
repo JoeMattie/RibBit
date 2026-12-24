@@ -14,14 +14,18 @@ public:
 
     void jumpTo(const InstrumentSound& sound);
 
-    /// Moves on by one tick. A changed value is 99% there after 25 ms.
-    void follow(const InstrumentSound& sound, int frames);
+    /// Takes in new settings. Times and choices apply at once, and the others begin to move there.
+    void aimAt(const InstrumentSound& sound);
+
+    /// Moves on by this many samples. A changed value is 99% there after 25 ms.
+    void moveOn(int frames);
 
     double operator[](Control control) const { return values[static_cast<std::size_t>(control)]; }
 
 private:
     double sampleRate = 44100;
     std::array<double, controlCount> values{};
+    std::array<double, controlCount> wanted{};
 };
 
 } // namespace iconsequence

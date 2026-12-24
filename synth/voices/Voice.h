@@ -54,6 +54,7 @@ private:
 
         // A change of waveform is hidden by a short dip in the loudness.
         const WaveTable* wave = nullptr;
+        const WaveTable* nextWave = nullptr;
         double dip = 1;
     };
 
@@ -65,7 +66,7 @@ private:
     void moveOn(int frames);
     void moveDip(int frames);
     double dipPerFrame() const;
-    bool isLeavingWave() const { return now.wave != &settings.wave() && now.dip > 0; }
+    bool isLeavingWave() const { return now.wave != now.nextWave && now.dip > 0; }
     double gain() const;
     Gains sideGains() const;
     double loopsPerSample() const { return now.glide.hertz() / sampleRate; }

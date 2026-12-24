@@ -1,6 +1,6 @@
 # Helping with iConsequence
 
-**Bug reports and ideas are always welcome.** Open an issue. For a bug, say what you did, what happened, what you expected, which version of Windows you have, and the version and commit that the app shows under **About**. For a sound problem, add the line at the bottom of the app.
+**Bug reports and ideas are always welcome.** Open an issue. For a bug, say what you did, what happened, what you expected, which version of Windows or macOS you have, and the version and commit that the app shows under **About**. For a sound problem, add the line at the bottom of the app.
 
 ## Changing code
 
