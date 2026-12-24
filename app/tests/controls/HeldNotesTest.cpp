@@ -9,25 +9,12 @@ using namespace iconsequence::test;
 
 namespace {
 
-constexpr int unusedTrack = 7;
-
 struct HeldRig : Rig {
     bool sounds() { return run(1000) > 0.0001f; }
     bool soundsAfter(int steps)
     {
         runSteps(steps);
         return sounds();
-    }
-
-    /// Fills the engine's queue except for one command, as when the sound device has stopped for a while.
-    void leaveRoomForOneCommand()
-    {
-        int room = 0;
-        while (app.engine.keyUp(unusedTrack))
-            ++room;
-        run(1);
-        for (int command = 1; command < room; ++command)
-            REQUIRE(app.engine.keyUp(unusedTrack));
     }
 
     /// Lets timers go off, as the running app does.
@@ -45,7 +32,7 @@ struct HeldRig : Rig {
 TEST_CASE("a key that is let go while the engine has no room falls silent a moment later")
 {
     HeldRig rig;
-    rig.leaveRoomForOneCommand();
+    rig.fillQueue(1);
     const Press press = rig.workspace.pressKey(Pitch(60)); // Takes the last place.
     rig.workspace.letGo(press);
     CHECK(rig.soundsAfter(8)); // Sound is back, and nobody has told the note to end.
@@ -53,10 +40,23 @@ TEST_CASE("a key that is let go while the engine has no room falls silent a mome
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
+TEST_CASE("a pressed slot that is let go while the queue is full stops without any more input")
+{
+    HeldRig rig;
+    rig.put(0, 5, noteWith(60));
+    rig.workspace.hearSlot({0, 5});
+    CHECK(rig.sounds());
+    rig.fillQueue();
+    rig.workspace.letGoOfNotes();
+    CHECK(rig.soundsAfter(8)); // The queue is empty now, and the note still sounds.
+    rig.waitForTimers();
+    CHECK_FALSE(rig.soundsAfter(1));
+}
+
 TEST_CASE("letting go late does not end a newer note on that track")
 {
     HeldRig rig;
-    rig.leaveRoomForOneCommand();
+    rig.fillQueue(1);
     rig.workspace.letGo(rig.workspace.pressKey(Pitch(60)));
     rig.run(100);
     const Press newer = rig.workspace.pressKey(Pitch(64));
@@ -69,7 +69,7 @@ TEST_CASE("letting go late does not end a newer note on that track")
 TEST_CASE("a key that the engine has no room for leaves the note before it alone")
 {
     HeldRig rig;
-    rig.leaveRoomForOneCommand();
+    rig.fillQueue(1);
     const Press first = rig.workspace.pressKey(Pitch(60));
     const Press refused = rig.workspace.pressKey(Pitch(64));
     rig.run(100);
@@ -132,6 +132,30 @@ TEST_CASE("a pressed slot and a key on the same track each end only their own no
     rig.workspace.letGo(key);
     CHECK(rig.soundsAfter(8));
     rig.workspace.letGoOfNotes();
+    CHECK_FALSE(rig.soundsAfter(1));
+}
+
+TEST_CASE("play ends a step that still sounds for its beat")
+{
+    HeldRig rig;
+    rig.put(0, stepCount - 1, noteWith(60));
+    rig.workspace.stepBack(); // From step 1 round to the last one.
+    CHECK(rig.soundsAfter(1));
+    rig.workspace.togglePlay();
+    CHECK_FALSE(rig.soundsAfter(1));
+}
+
+TEST_CASE("play does not end a key held since on the track of that step")
+{
+    HeldRig rig;
+    rig.put(0, stepCount - 1, noteWith(60));
+    rig.workspace.setWriting(false);
+    rig.workspace.stepBack();
+    const Press key = rig.workspace.pressKey(Pitch(72));
+    rig.runSteps(1);
+    rig.workspace.togglePlay();
+    CHECK(rig.soundsAfter(8));
+    rig.workspace.letGo(key);
     CHECK_FALSE(rig.soundsAfter(1));
 }
 

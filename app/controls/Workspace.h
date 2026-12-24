@@ -42,10 +42,6 @@ public:
     /// Does nothing when the song has no such pattern. The cursor keeps its place.
     void showPattern(PatternId, std::optional<int> orderIndex);
 
-    /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
-    /// On an Error the open song stays as it was.
-    Status openSong(Song);
-
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
@@ -199,7 +195,8 @@ private:
     HeldNotes held;
     Press slotPress = Press::none;
     Press stepPress = Press::none;
-    HeldSlider groupedSlider = nullptr; // Whose undo group is open.
+    const Press beatPreviews = held.newPress(); // Shared by all steps that sound for a beat.
+    HeldSlider groupedSlider = nullptr;         // Whose undo group is open.
 
     // What the listeners were told last.
     bool toldPlaying = false;

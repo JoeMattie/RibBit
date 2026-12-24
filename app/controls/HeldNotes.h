@@ -21,9 +21,9 @@ public:
     Press newPress();
     /// Sounds a note until letGo(). One press can sound on several tracks.
     void sound(Press, int track, const Note&);
-    /// Sounds the note in a slot for a beat. It takes the track over from the press that held it.
-    void soundForABeat(PatternId, SlotPosition);
-    /// Does nothing for a press that is over, or whose tracks were all taken over.
+    /// Sounds the note in a slot until letGo(), but for a beat at most.
+    void soundForABeat(Press, PatternId, SlotPosition);
+    /// Does nothing on tracks that a newer press has taken over, and where the note has ended by itself.
     void letGo(Press);
 
 private:
