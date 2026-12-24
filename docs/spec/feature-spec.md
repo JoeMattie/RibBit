@@ -10,7 +10,7 @@ iConsequence is a free, open-source pattern sequencer with a built-in synthesize
 - No samples of any kind. All sounds come from the synth, and drums are ordinary synth presets that you can open and edit. See [synth-proposal.md](synth-proposal.md).
 - Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness and live recording. The answers are in [Ours: the grid](#7-ours-the-grid).
 
-**Status:** the grid section is finished and can be built from. The other sections are being written.
+**Status:** the grid, and patterns and song arrangement, are finished and can be built from. The mixing section is still to come.
 
 ## How to read this
 
@@ -39,7 +39,7 @@ Labels for our own app:
 | Topic | File |
 |---|---|
 | The grid | This file |
-| Patterns and song arrangement | This file, still to come |
+| Patterns and song arrangement | This file |
 | Tracks, instruments and mixing | This file, still to come |
 | Saving, the project file, and MP3, WAV and MIDI export | [saving-and-export.md](saving-and-export.md), written separately |
 | Effects, automation, and iSequence's sampler | [later-features.md](later-features.md), written separately |
@@ -659,6 +659,130 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 
 ---
 
+# Patterns and song arrangement
+
+## In short
+
+- A song is a row of numbered **positions**. Each position plays one **pattern**.
+- Patterns have their own numbers, starting at 00. The same pattern can sit in several positions. Editing it changes it everywhere.
+- The song plays its positions from left to right. Every pattern lasts 32 steps, or fewer if it has a pattern break.
+
+```
+position      1    2    3    4    5
+pattern       00   00   01   02   01      <- 00 plays twice, 01 comes back at the end
+```
+
+## 1. What iSequence does
+
+### Song strip and its buttons
+
+"Current position" means the highlighted box. The grid shows its pattern.
+
+| Feature | Exact behaviour | Evidence | Keep / change / skip |
+|---|---|---|---|
+| Song strip | One box for each position. The small number is the position, counted from 1. The large two-digit number is the pattern, counted from 00. The song name and clock are on the right. | Observed | |
+| Tap a box | Makes it the current position and shows its pattern. | Observed | |
+| New song | One position, holding pattern 00, which is empty. | Observed | |
+| NEW | Adds a new empty pattern after the current position and moves to it. It gets a number not used before, even if a lower one is no longer in the song. | Observed: from 00 01 01, NEW gave 00 01 01 02. With 02 and 03 taken out of the song, NEW gave 04 | |
+| CLONE | Copies the current pattern to a new number, chosen the same way, adds it after the current position and moves to it. | Observed: 00 became 00 01 | |
+| REPEAT | Adds the **same** pattern again after the current position and moves to it. No copy is made. | Observed: 00 01 became 00 01 01 | |
+| Editing a repeated pattern | Changes every position that uses it. | Read, [manual, p. 25][m25] | |
+| ▲ | Shows the next higher pattern number in the current position. Numbers that are not used yet appear as empty patterns. | Observed, up to 269 | |
+| ▼ | Shows the next lower number. It stops at 00. | Observed | |
+| DELETE | Removes the current position, with no confirmation. The next position moves into its place and becomes the current one. If there is none, the one before it does. | Observed | |
+| DELETE and the notes | The pattern keeps its notes. ▲ and ▼ can bring it back. | Observed | |
+| DELETE on the only position | Nothing happens. | Observed | |
+| Moving a position | No way to drag or move a position was found. You change the numbers with ▲ and ▼ instead. | Observed | |
+
+### GROUP
+
+GROUP did nothing here (**Possible bug B1**), so this table comes from the manual.
+
+| Command | What it should do | Evidence | Keep / change / skip |
+|---|---|---|---|
+| Select | Tap the first position, then the last. Everything between them is selected. | Read, [manual, p. 27][m27] | |
+| Copy | Remembers the selected positions. | Read, [manual, p. 27][m27] | |
+| Paste (clone) | Adds them after the current position as **new** patterns with new numbers. | Read, [manual, p. 27][m27] | |
+| Paste (repeat) | Adds them after the current position with the **same** numbers. | Read, [manual, p. 28][m28] | |
+| LOOP with a selection | Repeats the selected positions instead of one pattern. | Read, [manual, p. 27][m27] | |
+
+### SONG window
+
+It opens over the grid. This lists what is in it. Saving, loading and export are described in [saving-and-export.md](saving-and-export.md).
+
+| Part | What it does | Evidence | Keep / change / skip |
+|---|---|---|---|
+| TITLE, AUTHOR, COMMENT | Text about the song. | Observed | |
+| Save, New song, Import | Import crashed the app (**Possible bug B9**). | Observed | |
+| Export | All or Selection, then MIDI or WAV. | Observed | |
+| List of saved songs | Tap one to load it. Each has a delete action. | Observed (the list); Read, [manual, p. 53][m53] (loading) | |
+
+### How a song plays through
+
+| Event | Exact behaviour | Evidence | Keep / change / skip |
+|---|---|---|---|
+| From one position to the next | No gap. The highlight and the grid follow the music. | Observed | |
+| Notes still sounding | Carry on into the next pattern until a note or stop on the same track. | Observed | |
+| Pattern with a break | Plays its shorter length each time. | Observed | |
+| Tapping a box while playing | Playback moves to that pattern **at once and keeps its place**. If step 9 was playing, step 10 of the tapped pattern comes next. | Observed on screen | |
+| DELETE on the position that is playing | The next position takes its place and playback carries on at the same step. | Observed on screen | |
+| Break on step 1 | The position is skipped. | Observed in an export | |
+| End of the song | Goes back to position 1 and keeps playing. | Observed | |
+| Tempo and shuffle | One setting for the whole song. | Observed | |
+
+### Limits
+
+| Limit | What we know | Evidence |
+|---|---|---|
+| Number of patterns | No limit reached. We went up to pattern 269. | Observed |
+| Number of positions | No limit reached. We went up to 133. The strip scrolls sideways. | Observed |
+
+## 2. Ours: patterns and songs
+
+Everything here is **Proposal**. The first version includes multiple patterns and song arrangement.
+
+### Rules
+
+- A song is a list of positions. Each position holds only a pattern number. The notes belong to the pattern.
+- A song always has at least one position.
+- Limits: **100 patterns** (00 to 99) and **500 positions**. At 120 BPM, 500 full patterns last about 33 minutes. At a limit, the button is greyed out and says why.
+- Every change here can be undone.
+
+### Actions
+
+| Action | What ours does | When |
+|---|---|---|
+| Strip, NEW, CLONE, REPEAT, ▲ and ▼ | As in iSequence, except that ▲ stops at 99. | First version |
+| New number for NEW and CLONE | The lowest number that is empty **and** not used anywhere in the song. A pattern with notes in it is never overwritten. iSequence does not reuse numbers. Ours does, because it has a limit. | First version |
+| No free number left | NEW and CLONE are greyed out. REPEAT still works. | First version |
+| Repeated patterns | When the current pattern is used more than once, the strip marks its other positions. This warns you that an edit changes them all. | First version |
+| Move a position | Drag its box to a new place. The others shift to make room. | First version |
+| DELETE | Removes the position, not the pattern. No confirmation, because undo brings it back. | First version |
+| DELETE on the only position | Greyed out. iSequence does nothing. | First version |
+| A pattern no longer in the song | Keeps its notes, as in iSequence, and is saved with the song. ▲ and ▼ can bring it back. | First version |
+| Selecting a group | GROUP, then tap the first and last positions. Tapping any box afterwards ends the selection. | First version |
+| Copy, Paste (clone), Paste (repeat), Delete on a group | As in iSequence, plus delete. Paste goes after the current position. | First version |
+| Paste (clone) when a pattern appears twice in the group | It is copied once, and both places use the copy. So 01 01 02 becomes 03 03 04. | First version |
+| Paste (clone) without enough free numbers | Nothing is pasted, and a message says why. | First version |
+| Naming patterns or sections | Not included. | Later, if Louie wants it |
+
+### Playing
+
+| Topic | What ours does | When |
+|---|---|---|
+| Order, no gaps, notes carrying over, skipped patterns | As in iSequence. | First version |
+| End of the song | Goes back to position 1, as in iSequence. | First version |
+| Notes still sounding when the song goes back to the start | Treated like any other change of pattern: they carry on until a note or stop on the same track. | First version |
+| LOOP | Repeats the current position, or the selected group. | First version |
+| Tapping a box while playing | As in iSequence: the step now playing ends, and playback goes on from the next step number in the tapped pattern. With LOOP on, the tapped position is then the one that repeats. | First version |
+| Tapping a box whose pattern is too short for that step | Playback starts at step 1 of the tapped pattern. If that pattern has no steps at all, it is shown, and playback carries on where it was. | First version |
+| Tapping a box while a group is looping | Inside the group, playback moves there and the group keeps looping. Outside it, the selection and the group loop end, and LOOP repeats the tapped position. | First version |
+| Deleting the position that is playing | As in iSequence: the position that takes its place carries on from the next step. The rule for short patterns above applies here too. | First version |
+| Patterns with a break on step 1, or nothing to play at all | See [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
+| Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
+
+---
+
 # Possible bugs
 
 Louie reports that iOS updates broke some features and that they were never fixed. These items looked broken, missing or inconsistent. None should be copied into our app before Louie has answered. That includes how export behaves now.
@@ -689,6 +813,7 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 - What iSequence does when LOOP repeats a pattern that has a break on step 1, or when every pattern has one. We did not try it, because it might freeze the app.
 - The METRO click, and the sound made by tapping a slot or using STEP. We did not listen to live sound.
 - What "Low latency" changes.
+- Whether iSequence has a limit on patterns or positions beyond the numbers we reached.
 - The colours for instruments 3 and up, and the highest instrument number.
 - The keyboard REC button was found switched off once, for no reason we could find. It may have been a stray click of ours.
 - What an HSQ project file holds, and whether one can be imported. We could not make one.
@@ -731,7 +856,9 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 [m21]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=21
 [m22]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=22
 [m24]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=24
+[m25]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=25
 [m27]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=27
+[m28]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=28
 [m30]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=30
 [m42]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=42
 [m43]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=43
