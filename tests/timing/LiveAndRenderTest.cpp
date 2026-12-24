@@ -91,13 +91,12 @@ TEST_CASE("live playing and rendering give exactly the same samples")
         std::vector<int> blockSizes;
     };
     const Song song = busySong(277, 41);
-    for (const auto& [sampleRate, blockSizes] :
+    for (const Device& device :
         {Device{44100, {64}}, Device{48000, {441}}, Device{96000, {1, 2047, 480, 3, 1024, 777}}}) {
-        CAPTURE(sampleRate);
-        CAPTURE(blockSizes[0]);
-        const Sound rendered = renderWhole(song, sampleRate);
+        CAPTURE(device.sampleRate);
+        const Sound rendered = renderWhole(song, device.sampleRate);
         REQUIRE(std::ranges::max(rendered.left) > 0.05f); // Two silent sounds would also be the same.
-        const Sound live = playLive(song, sampleRate, rendered.left.size(), blockSizes);
+        const Sound live = playLive(song, device.sampleRate, rendered.left.size(), device.blockSizes);
         CHECK(firstDifference(live.left, rendered.left) == rendered.left.size());
         CHECK(firstDifference(live.right, rendered.right) == rendered.right.size());
     }
