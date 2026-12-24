@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -105,23 +106,27 @@ TEST_CASE("the rule holds for a box between any two points, also outside the gri
     const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
     const auto reach = places.allSlots().expanded(60.0f);
     juce::Random dice{1};
-    const auto anywhere = [&] { return reach.getRelativePoint(dice.nextFloat(), dice.nextFloat()); };
+    const auto anywhere = [&] {
+        if (dice.nextInt(4) == 0) // Exactly on the middle of a slot, which counts as covering it.
+            return places.slot({dice.nextInt(trackCount), dice.nextInt(stepCount)}).getCentre();
+        return reach.getRelativePoint(dice.nextFloat(), dice.nextFloat());
+    };
+    const auto isBetween = [](float middle, float oneEnd, float otherEnd) {
+        return std::min(oneEnd, otherEnd) <= middle && middle <= std::max(oneEnd, otherEnd);
+    };
 
     for (int round = 0; round < 5000; ++round) {
         const auto start = anywhere(), now = anywhere();
-        const auto box = places.box(start, now);
         const auto selected = places.slotsInBox(start, now);
         const auto last = places.nearestSlot(now);
         REQUIRE(isInGrid(selected));
-        REQUIRE(places.allSlots().expanded(0.01f).contains(box));
+        REQUIRE(places.allSlots().expanded(0.01f).contains(places.box(start, now)));
 
         const auto coversRow = [&](int track) {
-            const auto middle = places.slot({track, 0}).getCentreY();
-            return box.getY() < middle && middle < box.getBottom();
+            return isBetween(places.slot({track, 0}).getCentreY(), start.y, now.y);
         };
         const auto coversStep = [&](int step) {
-            const auto middle = places.slot({0, step}).getCentreX();
-            return box.getX() < middle && middle < box.getRight();
+            return isBetween(places.slot({0, step}).getCentreX(), start.x, now.x);
         };
         int rows = 0, steps = 0;
         for (int track = 0; track < trackCount; ++track)
