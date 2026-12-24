@@ -45,15 +45,8 @@ TEST_CASE("only a plain press on the same note, right after a click on it, is a 
             t.finger.press(t.centreOf(clicked), 200);
         };
     };
-    const auto doubleClickTime = juce::MouseEvent::getDoubleClickTimeout();
     const std::vector<Case> cases{
         {"right away", [](auto& t) { t.pressTwice(clicked); }, true},
-        {"just in time",
-         [=](auto& t) {
-             t.tap(clicked);
-             t.finger.press(t.centreOf(clicked), doubleClickTime);
-         },
-         true},
         {"for the third time",
          [](auto& t) {
              t.pressTwice(clicked);
@@ -62,12 +55,6 @@ TEST_CASE("only a plain press on the same note, right after a click on it, is a 
          },
          true},
         {"without a click", [](auto& t) { t.finger.press(t.centreOf(clicked)); }, false},
-        {"too late",
-         [=](auto& t) {
-             t.tap(clicked);
-             t.finger.press(t.centreOf(clicked), doubleClickTime + 1);
-         },
-         false},
         {"after a click on another slot",
          [](auto& t) {
              t.tap({2, 7});
@@ -112,6 +99,26 @@ TEST_CASE("only a plain press on the same note, right after a click on it, is a 
     }
 }
 
+TEST_CASE("a second press may come as late as the double-click time that is set")
+{
+    const juce::ScopeGuard putBack{
+        [before = juce::MouseEvent::getDoubleClickTimeout()] { juce::MouseEvent::setDoubleClickTimeout(before); }};
+    struct Case {
+        int doubleClickTime, waited; // In milliseconds.
+        bool isSecondPress;
+    };
+    for (const auto& [doubleClickTime, waited, isSecondPress] :
+         {Case{300, 250, true}, Case{300, 350, false}, Case{600, 500, true}, Case{600, 650, false}}) {
+        CAPTURE(doubleClickTime);
+        CAPTURE(waited);
+        juce::MouseEvent::setDoubleClickTimeout(doubleClickTime);
+        GridWithNote t;
+        t.tap(clicked);
+        t.finger.press(t.centreOf(clicked), waited);
+        CHECK(t.dragsPitch() == isSecondPress);
+    }
+}
+
 TEST_CASE("the second press counts only in the pattern of the first")
 {
     GridWithNote t;
@@ -126,6 +133,47 @@ TEST_CASE("the second press counts only in the pattern of the first")
     REQUIRE(t.context.workspace.shownPatternId() == second);
     t.finger.press(t.centreOf(clicked), 200);
     CHECK_FALSE(t.dragsPitch());
+}
+
+TEST_CASE("a note that was pasted or typed since the click has not been clicked yet, so a drag moves it")
+{
+    using PutNote = void (*)(Workspace&);
+    for (const PutNote putNote :
+         {PutNote{[](Workspace& w) { w.paste(); }}, PutNote{[](Workspace& w) { w.enterNote(Pitch{60}); }}})
+        for (const auto isDragged : {false, true}) {
+            GridWithNote t;
+            constexpr SlotPosition target{6, 20}, above{4, 20};
+            t.context.workspace.select(SlotRect::single(clicked));
+            t.context.workspace.copy();
+            t.tap(target); // An empty slot, to say where the note goes.
+            putNote(t.context.workspace);
+            auto expected = t.pattern();
+            REQUIRE(std::holds_alternative<Note>(expected.at(target)));
+
+            t.finger.press(t.centreOf(target), 200);
+            if (isDragged) {
+                t.finger.dragTo(t.centreOf(above));
+                std::swap(expected.at(target), expected.at(above));
+            }
+            t.finger.release();
+            CHECK(t.pattern() == expected);
+        }
+}
+
+TEST_CASE("when Undo brings back another note under the second press, a drag up or down moves that note")
+{
+    constexpr SlotPosition above{0, clicked.step};
+    GridWithNote t;
+    t.put(clicked, Note{.pitch = Pitch{72}});
+    t.pressTwice(clicked);
+    t.type(KeyPress{'z', Mods::commandModifier, 0});
+    auto expected = t.pattern();
+    REQUIRE(expected.at(clicked) == Slot{note});
+    CHECK_FALSE(t.dragsPitch());
+    t.finger.dragTo(t.centreOf(above));
+    t.finger.release();
+    std::swap(expected.at(clicked), expected.at(above));
+    CHECK(t.pattern() == expected);
 }
 
 TEST_CASE("a second press that only shakes is a tap")
