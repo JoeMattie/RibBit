@@ -200,6 +200,76 @@ TEST_CASE("a drag ends when the order changes under it")
     CHECK(rig.order() == "00 01 02 03");
 }
 
+// The strip hears about a change a moment after it was made.
+TEST_CASE("a gesture that ends on a song that has just changed does nothing")
+{
+    SongRig rig({0, 1, 2});
+    rig.tap(2);
+    rig.press("New pattern");
+    REQUIRE(rig.order() == "00 01 02 03");
+
+    SUBCASE("a tap")
+    {
+        rig.mouse.press(rig.middleOf(3));
+        rig.app.workspace.undo();
+        rig.mouse.release();
+    }
+    SUBCASE("a tap that also began too late")
+    {
+        const auto last = rig.middleOf(3);
+        rig.app.workspace.undo();
+        rig.mouse.press(last);
+        rig.mouse.release();
+    }
+    SUBCASE("a drag")
+    {
+        const auto first = rig.middleOf(0);
+        rig.mouse.press(rig.middleOf(1));
+        rig.mouse.dragTo(first);
+        rig.app.workspace.undo();
+        rig.mouse.release();
+    }
+    SUBCASE("a press by a screen reader")
+    {
+        auto* last = rig.boxInView(3);
+        rig.app.workspace.undo();
+        last->onAccessiblePress(3);
+    }
+    rig.deliverChanges();
+    CHECK(rig.order() == "00 01 02");
+    CHECK(rig.boxesInView() == "00 01 02");
+    CHECK(rig.shown() == 2);
+}
+
+TEST_CASE("a tap for a group that ends on a song that has just changed does not count")
+{
+    SongRig rig({0, 1, 2});
+    auto& group = test::find(rig.area, "Group");
+    rig.tap(2);
+    rig.press("New pattern");
+    rig.press("Group");
+
+    SUBCASE("the first one")
+    {
+        rig.mouse.press(rig.middleOf(3));
+        rig.app.workspace.undo();
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(group.getButtonText().contains("first"));
+    }
+    SUBCASE("the last one")
+    {
+        rig.tap(1);
+        rig.mouse.press(rig.middleOf(3));
+        rig.app.workspace.undo();
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(group.getButtonText().contains("last"));
+        rig.tap(2);
+        CHECK(group.getButtonText() == "GROUP 2 to 3");
+    }
+}
+
 TEST_CASE("a finger holds a box for a moment to pick it up")
 {
     SongRig rig({0, 1, 2, 3});
