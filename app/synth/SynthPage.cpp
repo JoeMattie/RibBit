@@ -37,6 +37,8 @@ public:
     void refresh(bool listIsOpen)
     {
         const auto* sound = instrument.sound();
+        if (naming.isVisible() && !isNamingOpenSound())
+            showNaming(false);
         picker.refresh();
         const auto isChanged = instrument.differsFromPreset();
         name.showName(sound == nullptr ? "Choose a sound" : toText(sound->name) + (isChanged ? " (changed)" : ""));
@@ -50,10 +52,14 @@ public:
 
     void showNaming(bool isNaming)
     {
+        soundToName = isNaming ? openSoundName() : std::nullopt;
         naming.setVisible(isNaming);
         for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum, &hold})
             component->setVisible(!isNaming);
     }
+
+    // False once another sound was chosen. The name that is being typed was not meant for that one.
+    bool isNamingOpenSound() const { return soundToName && soundToName == openSoundName(); }
 
     void resized() override
     {
@@ -84,7 +90,14 @@ public:
     NameEntry naming;
 
 private:
+    std::optional<std::string> openSoundName() const
+    {
+        const auto* sound = instrument.sound();
+        return sound != nullptr ? std::optional{sound->name} : std::nullopt;
+    }
+
     OpenInstrument& instrument;
+    std::optional<std::string> soundToName;
     InstrumentPicker picker;
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     ArrowButton next{"Next sound", ArrowButton::Points::right};
@@ -129,6 +142,7 @@ juce::Component& SynthPage::titleRow()
 void SynthPage::show(Shows view)
 {
     wanted = view;
+    isChoosingForNew = false;
     refresh();
 }
 
@@ -138,9 +152,12 @@ void SynthPage::refresh()
     if (std::exchange(numberOnPage, instrument.number()) != instrument.number()) {
         controls.letGo();
         title->showNaming(false);
+        isChoosingForNew = false;
     }
-    // An empty slot has nothing to change yet, so there is only a sound to choose.
-    const auto showsSounds = wanted == Shows::sounds || instrument.isEmptySlot();
+    // An empty slot has nothing to change yet, so there is only a sound to choose. The list then stays open to
+    // try others.
+    isChoosingForNew = isChoosingForNew || instrument.isEmptySlot();
+    const auto showsSounds = wanted == Shows::sounds || isChoosingForNew;
     controls.setVisible(!showsSounds);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
@@ -157,7 +174,9 @@ void SynthPage::startSavingAs()
     const auto preset = instrument.preset();
     const auto suggestion =
         preset && preset->isOwn ? toText(instrument.sound()->name) : instrument.presets().suggestName(name);
-    title->naming.openForSaving(suggestion, [this](const juce::String& chosen) {
+    title->naming.openForSaving(suggestion, [this](const juce::String& chosen) -> Status {
+        if (!title->isNamingOpenSound())
+            return Done{};
         const auto saved = instrument.saveAs(chosen);
         refresh();
         return saved;
@@ -168,7 +187,9 @@ void SynthPage::startRenaming()
 {
     title->showNaming(true);
     const auto name = toText(instrument.sound()->name);
-    title->naming.openForRenaming(name, [this](const juce::String& chosen) {
+    title->naming.openForRenaming(name, [this](const juce::String& chosen) -> Status {
+        if (!title->isNamingOpenSound())
+            return Done{};
         const auto renamed = instrument.renamePreset(chosen);
         refresh();
         return renamed;

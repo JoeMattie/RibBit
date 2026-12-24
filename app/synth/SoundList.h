@@ -24,9 +24,11 @@ private:
     class SoundButton;
     class Shelf;
 
+    std::optional<std::string> ownSoundInUse() const;
     void deleteOwn();
-    void askBeforeDeleting(bool isAsking);
-    void timerCallback() override { askBeforeDeleting(false); }
+    // Asks about this one sound only. Choosing another one, or waiting, takes the question back.
+    void askBeforeDeleting(std::optional<std::string> name);
+    void timerCallback() override { askBeforeDeleting(std::nullopt); }
 
     OpenInstrument& instrument;
     NotePreview& preview;
@@ -34,7 +36,7 @@ private:
     juce::TextButton done{"Show controls"};
     juce::TextButton rename{"Rename"};
     juce::TextButton remove;
-    bool isAskingToDelete = false;
+    std::optional<std::string> soundToDelete; // While the question is open.
     juce::Viewport viewport;
     std::unique_ptr<Shelf> shelf;
 

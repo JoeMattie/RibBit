@@ -113,6 +113,115 @@ TEST_CASE("deleting an own preset needs two taps and leaves the song alone")
     CHECK(rig.sound().name == "Mine");
 }
 
+namespace {
+// The list of sounds with two of the person's own, A and B, and A in use.
+struct TwoOwnSounds : SynthRig {
+    TwoOwnSounds()
+    {
+        for (const auto* name : {"A", "B"})
+            REQUIRE(own.save({.name = name, .isDrum = false, .controls = {}}).ok());
+        openPage(SynthPage::Shows::sounds);
+        test::press(*page, "A");
+        settle();
+    }
+
+    juce::String ownNames() const
+    {
+        juce::StringArray names;
+        for (const auto& sound : own.all())
+            names.add(sound.name);
+        return names.joinIntoString(" ");
+    }
+
+    juce::TextEditor& nameField() { return test::find<juce::TextEditor>(page->titleRow(), "Name of the sound"); }
+    bool isNaming() { return nameField().getParentComponent()->isVisible(); }
+};
+} // namespace
+
+TEST_CASE("agreeing to delete one own sound never deletes another")
+{
+    TwoOwnSounds rig;
+    test::press(*rig.page, "Delete");
+    test::press(*rig.page, "B");
+
+    SUBCASE("chosen a while before")
+    {
+        rig.settle();
+        CHECK(test::buttonNamed(*rig.page, "Delete").isVisible()); // It has to be asked again.
+    }
+    SUBCASE("chosen so recently that the page has not heard of it")
+    {
+        test::press(*rig.page, "Really delete?");
+    }
+    CHECK(rig.ownNames() == "A B");
+
+    rig.settle();
+    test::press(*rig.page, "Delete");
+    test::press(*rig.page, "Really delete?");
+    CHECK(rig.ownNames() == "A");
+}
+
+TEST_CASE("a name that is typed for one sound is never given to another")
+{
+    TwoOwnSounds rig;
+    const auto typeNameAndChooseAnotherSound = [&](const juce::String& accept) {
+        rig.nameField().setText("C");
+        rig.settle();
+        REQUIRE(rig.isNaming());
+        test::press(*rig.page, "B");
+        SUBCASE("a while before")
+        {
+            rig.settle();
+        }
+        SUBCASE("so recently that the page has not heard of it")
+        {
+            test::press(rig.page->titleRow(), accept);
+        }
+        CHECK_FALSE(rig.isNaming());
+        CHECK(rig.ownNames() == "A B");
+        CHECK(rig.sound().name == "B");
+    };
+    SUBCASE("renaming")
+    {
+        test::press(*rig.page, "Rename");
+        typeNameAndChooseAnotherSound("Rename");
+    }
+    SUBCASE("saving as")
+    {
+        test::press(rig.page->titleRow(), "Save as");
+        typeNameAndChooseAnotherSound("Save");
+    }
+}
+
+TEST_CASE("turning a control while a name is typed keeps the name")
+{
+    TwoOwnSounds rig;
+    test::press(rig.page->titleRow(), "Save as");
+    rig.nameField().setText("C");
+    rig.instrument.set(test::smallTableControl("tune"), 3);
+    rig.settle();
+    REQUIRE(rig.isNaming());
+    test::press(rig.page->titleRow(), "Save");
+    CHECK(rig.ownNames() == "A B C");
+    CHECK(rig.valueOf("tune") == 3);
+}
+
+TEST_CASE("the list loads an own sound as it was saved last")
+{
+    TwoOwnSounds rig;
+    rig.instrument.set(test::smallTableControl("tune"), 3);
+    rig.settle();
+    test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.nameField().getText() == "A");
+    test::press(rig.page->titleRow(), "Replace");
+    rig.settle();
+    test::press(*rig.page, "B");
+    rig.settle();
+    CHECK(rig.valueOf("tune") == 0);
+    test::press(*rig.page, "A");
+    CHECK(rig.valueOf("tune") == 3);
+}
+
 TEST_CASE("instruments are chosen, copied and added")
 {
     SynthRig rig;
@@ -135,6 +244,42 @@ TEST_CASE("instruments are chosen, copied and added")
     CHECK(rig.app.editor.song().instruments.size() == 3);
     CHECK(rig.app.editor.song().instruments[2] == test::smallPresets()[2].sound);
     CHECK_FALSE(rig.instrument.isEmptySlot());
+}
+
+TEST_CASE("the list stays open for a new instrument until the person is done with it")
+{
+    SynthRig rig;
+    rig.openPage(SynthPage::Shows::controls);
+    auto& title = rig.page->titleRow();
+    const auto isListShown = [&] {
+        rig.settle();
+        return test::find<SoundList>(*rig.page, "Sounds").isVisible();
+    };
+    CHECK_FALSE(isListShown());
+    test::press(title, "Next instrument"); // The empty slot.
+    CHECK(isListShown());
+
+    SUBCASE("which Show controls says")
+    {
+        test::press(*rig.page, "Thud");
+        CHECK(isListShown());
+        test::press(*rig.page, "Low");
+        CHECK(isListShown());
+        CHECK(rig.app.editor.song().instruments.size() == 2);
+        CHECK(rig.app.editor.song().instruments[1] == test::smallPresets()[1].sound);
+        test::press(*rig.page, "Show controls");
+    }
+    SUBCASE("or going to another instrument")
+    {
+        test::press(*rig.page, "Thud");
+        CHECK(isListShown());
+        test::press(title, "Previous instrument");
+    }
+    SUBCASE("or going back without a choice")
+    {
+        test::press(title, "Previous instrument");
+    }
+    CHECK_FALSE(isListShown());
 }
 
 TEST_CASE("undo that takes the open instrument away opens the last one that is left")

@@ -275,6 +275,41 @@ TEST_CASE("a tap types, but the first half of a double tap does not")
     CHECK(tile->isTyping());
 }
 
+TEST_CASE("movement that only arrives with the release still counts")
+{
+    SynthRig rig;
+    rig.openPage();
+    auto* tile = rig.tile("tune");
+
+    SUBCASE("after a drag")
+    {
+        Pointer pointer{*tile};
+        pointer.press();
+        pointer.moveBy(0, -60);
+        const auto before = rig.valueOf("tune");
+        pointer.releaseAfter(0, -60);
+        CHECK(rig.valueOf("tune") > before);
+        rig.app.workspace.undo();
+        CHECK(rig.valueOf("tune") == 0); // Still one step.
+    }
+    SUBCASE("without any movement before it")
+    {
+        Pointer pointer{*tile};
+        pointer.press();
+        pointer.releaseAfter(0, -60);
+        CHECK(rig.valueOf("tune") > 0);
+        test::wait(400);
+        CHECK_FALSE(tile->isTyping()); // It was no tap.
+    }
+    SUBCASE("on a control that a tap would switch")
+    {
+        Pointer pointer{*rig.tile("sync")};
+        pointer.press();
+        pointer.releaseAfter(0, 60); // It is off, and down is further off.
+        CHECK(rig.valueOf("sync") == 0);
+    }
+}
+
 TEST_CASE("a tap switches a control with two choices, and the controls that hang on it change places")
 {
     SynthRig rig;

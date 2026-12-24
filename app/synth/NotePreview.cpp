@@ -11,27 +11,43 @@ NotePreview::NotePreview(AppContext& context) : workspace(context.workspace) {}
 
 NotePreview::~NotePreview()
 {
-    stop();
+    end(held);
+    end(shortNote);
 }
 
 void NotePreview::hold()
 {
-    stop();
+    begin(held);
+}
+
+void NotePreview::letGo()
+{
+    end(held);
+}
+
+void NotePreview::playShortNote()
+{
+    begin(shortNote);
+    startTimer(shortNoteMilliseconds);
+}
+
+void NotePreview::timerCallback()
+{
+    stopTimer();
+    end(shortNote);
+}
+
+void NotePreview::begin(Press& press)
+{
+    end(press);
     auto note = workspace.noteAtCursor().value_or(Note{.pitch = middleC});
     note.instrument = workspace.instrument();
     note.glide = false;
     press = workspace.pressNote(note);
 }
 
-void NotePreview::playShortNote()
+void NotePreview::end(Press& press)
 {
-    hold();
-    startTimer(shortNoteMilliseconds);
-}
-
-void NotePreview::stop()
-{
-    stopTimer();
     workspace.letGo(std::exchange(press, Press::none));
 }
 
