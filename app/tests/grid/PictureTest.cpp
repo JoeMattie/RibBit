@@ -99,6 +99,19 @@ TEST_CASE("pictures of a pitch that is dragged: before it, just before letting g
     keepToLookAt(test::stacked(images), "drag-pitch");
 }
 
+TEST_CASE("pictures of a stop that is carried out of a note: before it, just before letting go, and after")
+{
+    test::TestGrid t;
+    t.openBusyPattern();
+    t.pressTwice({4, 16});
+    std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
+    t.finger.dragTo(t.centreOf({4, 20}));
+    images.push_back(drawGrid(t.grid.shownPicture()));
+    t.finger.release();
+    images.push_back(drawGrid(t.grid.shownPicture()));
+    keepToLookAt(test::stacked(images), "carried-stop");
+}
+
 TEST_CASE("pictures of a selection box: just before letting go, and after")
 {
     const auto keepBox = [](juce::Point<float> from, juce::Point<float> to, const juce::String& name) {

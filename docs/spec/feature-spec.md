@@ -438,7 +438,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none. See [How long notes ring](#how-long-notes-ring). | First version |
 | STOP NOTE button | Writes a stop | **The same,** in the same place (decided by Louie, 2026-12-24). | First version |
 | Cutting, clearing or undoing a note while it sounds | Not known | **It rings on** until the next note or stop (decided by Louie, 2026-12-23). | First version |
-| Clicking a note, pressing it again right away and dragging | Not possible | **Up or down changes the pitch** (decided by Louie, 2026-12-23). Carrying a stop sideways comes with its own change. See [How long notes ring](#how-long-notes-ring). | First version |
+| Clicking a note, pressing it again right away and dragging | Not possible | **Up or down changes the pitch, and sideways carries a stop** to the slot where you let go (decided by Louie, 2026-12-23 and 2026-12-24). See [How long notes ring](#how-long-notes-ring). | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
 | Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
@@ -514,8 +514,10 @@ after    E-2  C-2  .    D-2
 - **The STOP NOTE button** puts a stop at the cursor. A slot holds a note, a stop or a pattern break, or it is empty.
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
 - **A note's pitch can be dragged.** Click a note, press it again right away, and drag up or down. The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step, and Escape brings the old pitch back.
+- **A stop can be carried out of a note** (2026-12-24). Click a note, press it again right away, and drag sideways. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note in that slot, the stop replaces it. The note you started from does not change. It is one undo step. Escape, or letting go outside the grid or on the slot where you started, changes nothing.
+- **The first movement decides** between the pitch and a stop.
 
-A sound can also end its notes by itself. Its Length knob lets each note go after a set time, in milliseconds or in steps, as a stop there would. It is Off until somebody turns it. The rules are in the [synth design](synth-proposal.md#what-happens-when). Carrying a stop out of a note by dragging sideways comes with its own change.
+A sound can also end its notes by itself. Its Length knob lets each note go after a set time, in milliseconds or in steps, as a stop there would. It is Off until somebody turns it. The rules are in the [synth design](synth-proposal.md#what-happens-when).
 
 These details are **Proposal**, for the first version:
 
@@ -524,11 +526,14 @@ These details are **Proposal**, for the first version:
 | Other edits to a slot whose note sounds | Moving the note, or replacing it with a break, lets it ring too. This is only about slots. Undoing a new instrument takes its sound away, so its notes end at once. What a changed sound does to notes is in the [synth design](synth-proposal.md#what-happens-when). |
 | Which presses count | The second press on the same note, within the double-click time of the system. Only a plain left press or a finger. Shift can be pressed after it, for octaves. Held before it, Shift draws a [selection box](#dragging-notes-move-or-copy) as usual. |
 | Without the click before it, or on a stop or a break | A press and drag moves or copies the slot at once, as in [Dragging notes](#dragging-notes-move-or-copy). |
-| Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. Up or down changes the pitch, also when the pointer never leaves the slot, so it is no tap and never moves the playhead. Sideways moves or copies the note, as without the click before it. |
+| Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. Up or down changes the pitch, also when the pointer never leaves the slot, so it is no tap and never moves the playhead. Sideways takes a stop, which can then go in any direction. |
 | How far to drag for a semitone | A fifth of a slot, so that the pointer stays near the note. Up is higher. The pitch stops at the lowest and the highest note. |
 | Where a pitch drag ends | The place does not matter, also outside the grid. Only the pitch counts, because a small change ends on the slot where it started. |
 | While you drag | The song stays as it is until you let go. The screen shows the new pitch, and while the song plays, it plays the note at the pitch it has at that moment. (**Decided** by Louie, 2026-12-24) |
 | Hearing the pitch | Each new pitch sounds at once, also while the song plays, on the note's own track like a tapped note. (**Decided** by Louie, 2026-12-24) |
+| While you carry a stop | The slot under the pointer shows where it will land. The song changes only when you let go. The note is let go when the stop is taken, and dropping the stop makes no sound. |
+| After dropping a stop | It is selected, like anything else that is dropped. |
+| A stop dropped on a break or on another stop | It replaces the break. On another stop nothing changes. |
 | The song moves on, or the pattern goes off the screen | As for [any other drag](#dragging-notes-move-or-copy). |
 
 ### Dragging notes: move or copy
@@ -544,7 +549,7 @@ Everything else in this section is **Proposal**, for the first version, unless i
 
 | You drag | Result |
 |---|---|
-| A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. If you clicked the note just before, a drag up or down [changes its pitch](#how-long-notes-ring) instead. |
+| A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. If you clicked the note just before, the drag [changes its pitch or carries a stop](#how-long-notes-ring) instead. |
 | A filled slot inside a selection | The whole selection is moved or copied. |
 | An empty slot, also inside a selection | Draws a selection box, in any direction. What it selects is described below. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
@@ -921,7 +926,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
-| Dragging a note's pitch | First version (Decided) |
+| Dragging a note's pitch, and carrying a stop out of a note | First version (Decided) |
 | Dragging notes, with the Move/Copy button | First version (Decided) |
 | Rotate left and right | First version (Decided) |
 | Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
