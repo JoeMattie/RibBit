@@ -534,6 +534,14 @@ The key or mouse button held when the drag starts decides. If Shift is held toge
 - The same holds for rows and for steps, in all four directions, and at both ends of the drag.
 - The slots light up while you drag, so you see what will be selected before you let go.
 
+**Decided** by Louie, after trying test release 0.1.0-test.2:
+
+> **A drag with Shift that starts on a filled slot always selects that slot.**
+
+- It makes no difference where in the slot you press, or which way you drag. The box that is drawn holds the whole slot, so its row and its step are always selected.
+- Everything that can fill a slot counts like a note here, also a hold mark and the END mark.
+- All other rows and steps keep the rule about the middle. A box that starts on an empty slot does not change, with or without Shift.
+
 **Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something. The box itself is also drawn while you drag, as a thin dashed line.
 
 **What a drop does to the grid**
