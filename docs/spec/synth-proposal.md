@@ -259,7 +259,7 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 
 ## The presets
 
-Our own values. Louie has listened to them, and the two that changed at Louie's request are marked. Pluck, Toy Bell, Laser and Cymbal have had a longer Release since then, so that a note of one step rings on like a long one. Anything not listed is at its default. Play them at C-2.
+Our own values. Louie has listened to them, and the two that changed at Louie's request are marked. Pluck, Toy Bell and Laser have had a longer Release since then, so that a note of one step rings on like a long one. Anything not listed is at its default. Play them at C-2.
 
 | Name | Purpose | Settings | Keep / change / skip |
 |---|---|---|---|
@@ -283,7 +283,7 @@ Our own values. Louie has listened to them, and the two that changed at Louie's 
 | **Snare** | Drum | Hiss, Tune +6, Sub 45%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4.7 dB, Drum on. **Asked for by Louie:** a bit more white noise. | |
 | **Hat** | Drum | Hiss, Type High, Cutoff 8 kHz, Resonance 15%, Decay 80 ms, Sustain 0%, Release 80 ms, Drum on | |
 | **Clap** | Drum | Clap, Cutoff 5 kHz, Resonance 20%, To cutoff +2 octaves, Time 200 ms, Decay 600 ms, Sustain 0%, Release 600 ms, Volume +6 dB, Drum on. **Asked for by Louie:** louder. We chose to make it as loud as the snare. | |
-| **Cymbal** | Drum | Hiss, Type High, Cutoff 5 kHz, Resonance 10%, To cutoff +1 octave, Time 400 ms, Decay 2.5 s, Sustain 0%, Release 2.5 s, Drum on | |
+| **Cymbal** | Drum | Hiss, Type High, Cutoff 5 kHz, Resonance 10%, To cutoff +1 octave, Time 400 ms, Decay 2.5 s, Sustain 0%, Release 1.5 s, Drum on | |
 
 **Using a preset** copies all its settings into the instrument. After that, the two are not connected. Notes that already sound [finish with the old sound](#what-happens-when).
 
@@ -526,7 +526,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it was that day. Since then, Clap and Snare have changed, and so has the Release of Pluck, Toy Bell, Laser and Cymbal. The project's own tests check them.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it was that day. Since then, Clap and Snare have changed, and so has the Release of Pluck, Toy Bell and Laser. The project's own tests check them.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|

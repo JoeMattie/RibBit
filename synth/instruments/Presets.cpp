@@ -88,7 +88,7 @@ std::vector<Preset> makePresets()
         drum("Cymbal",
             {{"waveform", "hiss"}, {"filter_type", "high"}, {"cutoff", 5000.0},
                 {"resonance", 10.0}, {"sweep_to_cutoff", 1.0}, {"sweep_time", 400.0}, {"decay", 2500.0}, {"sustain", 0.0},
-                {"release", 2500.0}}),
+                {"release", 1500.0}}),
     };
 }
 
