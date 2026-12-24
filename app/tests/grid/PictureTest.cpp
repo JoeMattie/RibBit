@@ -95,6 +95,30 @@ TEST_CASE("pictures of a selection box: just before letting go, and after")
     keepBox(at({1, 9}, 0.2f, 0.3f), at({6, 9}, 0.35f, 0.7f), "box-flat-down");
 }
 
+TEST_CASE("pictures of a note that gets a tail, then another pitch, and then leaves its tail behind")
+{
+    constexpr SlotPosition note{4, 16};
+    test::TestGrid t;
+    t.openBusyPattern();
+    std::vector<juce::Image> images;
+    const auto keep = [&] { images.push_back(drawGrid(t.grid.shownPicture(), 1.5f)); };
+
+    t.pressTwice(note);
+    keep();
+    t.finger.dragTo(t.centreOf({4, 21}));
+    keep();
+    t.finger.release();
+
+    t.pressTwice(note);
+    t.finger.dragTo(t.centreOf(note) - juce::Point{0.0f, 60.0f});
+    keep();
+    t.finger.release();
+
+    t.drag(note, {7, 18});
+    keep();
+    keepToLookAt(test::stacked(images), "note-length-and-pitch");
+}
+
 TEST_CASE("a picture of the whole page with notes")
 {
     test::TestGrid t;
