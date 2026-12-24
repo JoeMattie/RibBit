@@ -18,11 +18,17 @@ public:
     void allowUnless(const std::optional<juce::String>& reason);
 
     std::function<void(const juce::String& reason)> onRefusedTap;
-    std::function<void()> onRelease;
 
+    // Around everything that one press does, also when the button is switched off and on in between. The mouse or a
+    // finger presses until it is let go. Return and screen readers press and let go at once.
+    std::function<void()> onPress = [] {};
+    std::function<void()> onRelease = [] {};
+
+    void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
 
 private:
+    void handleCommandMessage(int command) override;
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     void updateTooltip();
 

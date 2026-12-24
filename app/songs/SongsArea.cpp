@@ -26,15 +26,11 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     connect(clone, Action::clone);
     connect(repeat, Action::repeat);
     connect(remove, Action::remove);
-    connect(numberDown, Action::numberDown);
-    connect(numberUp, Action::numberUp);
+    connectArrow(numberDown, Action::numberDown, placeForNumberDown);
+    connectArrow(numberUp, Action::numberUp, placeForNumberUp);
     connect(copy, Action::copyGroup);
     connect(pasteClones, Action::pasteClones);
     connect(pasteRepeats, Action::pasteRepeats);
-    for (auto* button : {&numberDown, &numberUp}) { // Held down, they go through the numbers.
-        button->setTriggeredOnMouseDown(true);
-        button->setRepeatSpeed(400, 120);
-    }
 
     group.onClick = [this] { pressGroup(); };
     group.setToggleable(true);
@@ -53,45 +49,38 @@ SongsArea::~SongsArea()
 
 void SongsArea::connect(SongButton& button, Action action)
 {
-    button.onClick = [this, action, &button] {
-        if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
-        {
-            if (!button.isDown()) {
-                arranger.perform(action, nullptr);
-            } else {
-                if (arrowInUse != &button) {
-                    if (arrowInUse)
-                        stopHoldingArrow();
-                    arrowInUse = &button;
-                    arrowPlace = shownPlaceIdentity();
-                }
-                if (arrowPlace && arrowPlace == shownPlaceIdentity())
-                    arranger.perform(action, &button);
-                else
-                    stopHoldingArrow();
-            }
-        }
-        refresh();
-    };
-    button.onStateChange = [this, &button] {
-        if (!button.isDown()) {
-            if (arrowInUse == &button) {
-                stopHoldingArrow();
-                if (button.isEnabled())
-                    arrowInUse = nullptr;
-            }
-            workspace.letGoOfSlider(&button);
-        }
-    };
-    button.onRelease = [this, &button] {
-        if (arrowInUse != &button)
-            return;
-        stopHoldingArrow();
-        arrowInUse = nullptr;
-    };
+    button.onClick = [this, action] { perform(action); };
     button.onRefusedTap = [this](const juce::String& reason) { workspace.say(reason); };
     actionButtons.emplace_back(action, &button);
     addAndMakeVisible(button);
+}
+
+// Held down, an arrow goes through the numbers. One press changes only the position that was shown when it began, and
+// is one step to undo.
+void SongsArea::connectArrow(SongButton& arrow, Action action, std::optional<Identity>& placeToChange)
+{
+    connect(arrow, action);
+    arrow.setTriggeredOnMouseDown(true);
+    arrow.setRepeatSpeed(400, 120);
+    arrow.onPress = [this, &arrow, &placeToChange] {
+        workspace.letGoOfSlider(&arrow); // Return can come while the mouse still holds the arrow.
+        placeToChange = shownPlaceIdentity();
+    };
+    arrow.onClick = [this, action, &arrow, &placeToChange] {
+        if (placeToChange == shownPlaceIdentity())
+            perform(action, &arrow);
+    };
+    arrow.onRelease = [this, &arrow, &placeToChange] {
+        workspace.letGoOfSlider(&arrow);
+        placeToChange.reset();
+    };
+}
+
+void SongsArea::perform(Action action, HeldSlider heldButton)
+{
+    if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
+        arranger.perform(action, heldButton);
+    refresh();
 }
 
 void SongsArea::pressGroup()
@@ -137,18 +126,7 @@ std::optional<int> SongsArea::firstOfNewGroup() const
 std::optional<Identity> SongsArea::shownPlaceIdentity() const
 {
     const auto place = workspace.shownOrderIndex();
-    const auto& order = context.editor.song().order;
-    if (!place || *place < 0 || *place >= std::ssize(order))
-        return std::nullopt;
-    return order[static_cast<size_t>(*place)].identity;
-}
-
-void SongsArea::stopHoldingArrow()
-{
-    if (!arrowInUse)
-        return;
-    workspace.letGoOfSlider(arrowInUse);
-    arrowPlace.reset();
+    return place ? std::optional(namePlace(context.editor.song(), *place)) : std::nullopt;
 }
 
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
@@ -159,8 +137,6 @@ void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 
 void SongsArea::refresh()
 {
-    if (arrowPlace && arrowPlace != shownPlaceIdentity())
-        stopHoldingArrow();
     refreshButtons();
     refreshGroupButton();
     refreshStrip();

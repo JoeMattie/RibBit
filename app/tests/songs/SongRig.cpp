@@ -26,6 +26,27 @@ songs::SongStrip& findStrip(juce::Component& area)
     REQUIRE(strip != nullptr);
     return *strip;
 }
+
+juce::MouseEvent mouseOn(juce::Component& button)
+{
+    using Source = juce::MouseInputSource;
+    const auto middle = button.getLocalBounds().getCentre().toFloat();
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            middle,
+            juce::ModifierKeys::leftButtonModifier,
+            Source::defaultPressure,
+            Source::defaultOrientation,
+            Source::defaultRotation,
+            Source::defaultTiltX,
+            Source::defaultTiltY,
+            &button,
+            &button,
+            juce::Time{},
+            middle,
+            juce::Time{},
+            1,
+            false};
+}
 } // namespace
 
 juce::MouseEvent Mouse::event(bool isDrag) const
@@ -129,7 +150,22 @@ std::string SongRig::boxesInView()
 
 void SongRig::press(const juce::String& title)
 {
-    click(area, title);
+    holdDown(title);
+    letGo(title);
+}
+
+void SongRig::holdDown(const juce::String& title)
+{
+    juce::Component& button = find(area, title);
+    REQUIRE_MESSAGE(button.isEnabled(), "Disabled: ", title);
+    button.mouseDown(mouseOn(button));
+    deliverChanges();
+}
+
+void SongRig::letGo(const juce::String& title)
+{
+    juce::Component& button = find(area, title);
+    button.mouseUp(mouseOn(button));
     deliverChanges();
 }
 
