@@ -103,7 +103,7 @@ public:
     virtual bool canRenameSafely(const std::filesystem::path& folder) = 0;
     /// For new files in this folder, as far as the system says.
     virtual std::optional<std::uint64_t> freeSpace(const std::filesystem::path& folder) = 0;
-    /// Empty when the app cannot tell whether the two names lead to the same file.
+    /// Whether the two names lead to the same file. Empty when the app cannot tell, and also when one is not there.
     virtual std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) = 0;
     /// Whether the name itself only leads to a file in another place. On Windows every reparse point counts as that.
     virtual bool isLink(const std::filesystem::path& path) = 0;

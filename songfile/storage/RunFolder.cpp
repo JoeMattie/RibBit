@@ -1,7 +1,5 @@
 #include "songfile/storage/RunFolder.h"
 
-#include "songfile/storage/FileNames.h"
-
 #include <algorithm>
 #include <random>
 #include <string>
@@ -22,25 +20,17 @@ std::string randomName()
     return "app-" + std::to_string(random()) + "-" + std::to_string(random());
 }
 
-/// Whether the folder may hold unsaved work: a song file, or a note of a save. When a list cannot be read it
-/// counts as there.
-bool mayHoldWork(Disk& disk, const fs::path& folder)
+/// Whether anything but its lock is in the folder of a run, or may be.
+bool mayHoldWork(Disk& disk, const fs::path& folder, const fs::path& notes)
 {
-    std::vector<FileInFolder> files;
-    const DiskResult listed = disk.list(folder, files);
-    if (listed == DiskResult::missing)
-        return false;
-    if (listed != DiskResult::done)
-        return true;
-    if (std::ranges::any_of(files, [](const FileInFolder& file) { return isNamedLike(songFile, file.name); }))
-        return true;
-    std::vector<FileInFolder> notes;
-    const DiskResult noted = disk.list(folder / "saves", notes);
-    if (noted == DiskResult::missing)
-        return false;
-    if (noted != DiskResult::done)
-        return true;
-    return !notes.empty();
+    const auto hasFiles = [&](const fs::path& place) {
+        std::vector<FileInFolder> files;
+        const DiskResult listed = disk.list(place, files);
+        if (listed != DiskResult::done)
+            return listed != DiskResult::missing;
+        return std::ranges::any_of(files, [](const FileInFolder& file) { return file.name != lockName; });
+    };
+    return hasFiles(folder) || hasFiles(notes);
 }
 
 } // namespace
@@ -72,7 +62,7 @@ std::optional<std::vector<std::unique_ptr<RunFolder>>> RunFolder::leftBehind(
         if (auto taken = take(disk, folder, &result))
             folders.push_back(std::move(taken));
         else if (notReadable && result != DiskResult::inUse && result != DiskResult::missing &&
-                 disk.look(folder) != Found::nothing && mayHoldWork(disk, folder))
+                 disk.look(folder) != Found::nothing && mayHoldWork(disk, folder, notesIn(folder)))
             notReadable->push_back(folder);
     }
     return folders;

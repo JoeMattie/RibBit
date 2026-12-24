@@ -86,21 +86,42 @@ Error cannotTellOriginal()
                                  "Choose a name that is not taken."};
 }
 
+Error cannotCompare(Found there)
+{
+    if (there == Found::unreachable)
+        return cannotSave(DiskResult::unreachable);
+    return {ErrorKind::refused, "The app cannot tell whether this is a file of this song that must stay as it is. "
+                                "Choose a name that is not taken."};
+}
+
+/// Whether a save under this name would write to the other file. Nothing when both may be there and nobody can say.
+std::optional<bool> leadsTo(Disk& disk, const fs::path& name, const fs::path& other)
+{
+    if (other.empty())
+        return false;
+    if (disk.resolved(name) == disk.resolved(other))
+        return true;
+    const auto same = disk.isSameFile(name, other);
+    if (same || (disk.look(name) != Found::nothing && disk.look(other) != Found::nothing))
+        return same;
+    return false;
+}
+
 SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
 {
-    const std::optional<bool> sameProtected =
-        request.original.empty() ? std::optional<bool>{false} : disk.isSameFile(request.file, request.original);
-    const bool targetIsProtected =
-        !request.original.empty() && disk.resolved(request.file) == disk.resolved(request.original);
-    if (sameProtected.value_or(false) || targetIsProtected)
+    const auto isOriginal = leadsTo(disk, request.file, request.original);
+    if (isOriginal.value_or(false))
         return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not all of it could be "
                                                            "read. So the file must stay as it is. Choose another name."});
-    if (!request.original.empty() && !sameProtected && disk.look(disk.resolved(request.file)) != Found::nothing)
-        return notSaved(request.file, cannotTellOriginal());
-    const bool isOwnFile = !own.file.empty() && disk.isSameFile(request.file, own.file).value_or(false);
+    const auto isOwn = leadsTo(disk, request.file, own.file);
+    const bool isOwnFile = isOwn.value_or(false);
     if (!request.newestCopy && isOwnFile)
         return notSaved(request.file,
                         {ErrorKind::refused, "This is the song's own file. Choose another name, or use Save."});
+    // A save has made the song's own file, unless it is the one that the song was opened from.
+    const bool mayBeOriginal = !isOriginal && !(isOwnFile && own.file != request.original);
+    if (mayBeOriginal || (!request.newestCopy && !isOwn))
+        return notSaved(request.file, cannotCompare(disk.look(request.file)));
     if (!request.folder)
         return notSaved(request.file, cannotStart(DiskResult::failed));
     const auto text = songToText(*request.song, rules);
