@@ -1,5 +1,9 @@
 #include "Rig.h"
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 using namespace iconsequence;
 using namespace iconsequence::test;
 
@@ -7,6 +11,21 @@ namespace {
 constexpr PatternId first{1};
 constexpr PatternId second{2};
 constexpr float silent = 0.0001f;
+
+/// Lets sound out and returns it, with the screen refresh that a sound card callback is followed by.
+std::vector<float> render(Rig& rig, int frames)
+{
+    std::vector<float> left(static_cast<std::size_t>(frames));
+    std::vector<float> right(left.size());
+    rig.app.engine.process(left.data(), right.data(), frames);
+    rig.model.refreshHeardPlayhead();
+    return left;
+}
+
+bool haveSameSamples(const std::vector<float>& one, const std::vector<float>& other)
+{
+    return one == other;
+}
 } // namespace
 
 TEST_CASE("play starts at the beginning of the pattern on screen, and stop keeps the place")
@@ -293,6 +312,23 @@ TEST_CASE("while stopped, a tap places the playhead only with the toggle on")
     workspace.togglePlay();
     rig.run(100);
     CHECK(workspace.playhead().step == 12);
+}
+
+TEST_CASE("a tapped glide note plays as a normal one, also while a key is held")
+{
+    const auto heard = [](bool glide) {
+        Rig rig;
+        rig.put(0, 6, Note{.pitch = Pitch{72}, .glide = glide});
+        rig.app.workspace.setWriting(false);
+        const Press key = rig.app.workspace.pressKey(Pitch{48});
+        rig.run(1000);
+        rig.app.workspace.hearSlot({0, 6});
+        const std::vector<float> sound = render(rig, 3000);
+        rig.app.workspace.letGo(key);
+        rig.app.workspace.letGoOfNotes();
+        return sound;
+    };
+    CHECK(haveSameSamples(heard(true), heard(false)));
 }
 
 TEST_CASE("a pressed note sounds until the finger lets go or begins to drag, and changes nothing")
