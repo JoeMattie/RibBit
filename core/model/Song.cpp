@@ -40,6 +40,11 @@ std::optional<std::string> findProblem(const Instrument& instrument)
 
 } // namespace
 
+std::vector<PatternId> patternsInOrder(const Song& song)
+{
+    return {song.order.begin(), song.order.end()};
+}
+
 Song makeNewSong()
 {
     Song song;
@@ -80,14 +85,21 @@ std::optional<std::string> findProblem(const Song& song)
             return problem;
 
     std::set<PatternId> ids;
+    std::set<Identity> identities;
     for (const Pattern& pattern : song.patterns) {
+        if (!identities.insert(pattern.identity).second)
+            return "A copied pattern has not got an identity of its own.";
         if (!ids.insert(pattern.id).second)
             return "Two patterns have the same number.";
         if (pattern.id >= song.nextPatternId)
             return "A pattern has a number that has not been given out yet.";
     }
-    if (!std::ranges::all_of(song.order, [&](PatternId id) { return ids.contains(id); }))
-        return "The playing order names a pattern that does not exist.";
+    for (const SongPlace& place : song.order) {
+        if (!ids.contains(place.pattern))
+            return "The playing order names a pattern that does not exist.";
+        if (!identities.insert(place.identity).second)
+            return "A copied place in the playing order has not got an identity of its own.";
+    }
     return std::nullopt;
 }
 

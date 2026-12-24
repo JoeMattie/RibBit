@@ -28,11 +28,18 @@ private:
 };
 
 /// Something to do at the beginning of the next block. SongPlayer has a function for each.
+/// `place` says which place the index meant, in case an edit moves it. See Sequencer.
 struct PlayFromStep {
     PlayPosition from;
+    std::optional<Identity> place = {};
 };
 struct JumpToStep {
     PlayPosition to;
+    std::optional<Identity> place = {};
+};
+struct JumpToPlace {
+    int orderIndex;
+    std::optional<Identity> place = {};
 };
 struct StopPlaying {};
 struct SetPlayOptions {
@@ -46,7 +53,8 @@ struct SoundNote {
 struct LetGoOfNote {
     int track;
 };
-using PlayerCommand = std::variant<PlayFromStep, JumpToStep, StopPlaying, SetPlayOptions, SoundNote, LetGoOfNote>;
+using PlayerCommand =
+    std::variant<PlayFromStep, JumpToStep, JumpToPlace, StopPlaying, SetPlayOptions, SoundNote, LetGoOfNote>;
 
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
 /// both use it, so an exported song sounds like the one in the app.
@@ -55,7 +63,8 @@ using PlayerCommand = std::variant<PlayFromStep, JumpToStep, StopPlaying, SetPla
 /// long as no more than mostWaiting commands are given between two blocks.
 ///
 /// Commands wait for the next block that has any samples. There, each one adds its note events to the
-/// block's list, in the order the commands came, and the notes of the song follow.
+/// block's list, in the order the commands came, and the notes of the song follow. When it is told to
+/// start and then to stop or start again at the same moment, only the last one of these is heard.
 class SongPlayer {
 public:
     static constexpr std::size_t mostWaiting = 1024;
@@ -68,17 +77,20 @@ public:
 
     void add(const PlayerCommand& command) { waiting.push_back(command); }
 
-    /// Starts at this step. Notes that still ring from before are cut off.
+    /// Starts at this step. Notes that still ring from before are cut off, except where sound() started
+    /// one without a number of steps and letGo() has not come yet: a key that is held goes on.
     void play(const PlayPosition& from) { add(PlayFromStep{from}); }
     void stop() { add(StopPlaying{}); }
 
-    /// See Sequencer::jumpTo().
+    /// See Sequencer.
     void jumpTo(const PlayPosition& to) { add(JumpToStep{to}); }
+    void jumpToPlace(int orderIndex) { add(JumpToPlace{orderIndex}); }
+    bool takeRefusedJump() { return sequencer.takeRefusedJump(); }
 
-    void setOptions(PlayOptions options) { add(SetPlayOptions{options}); }
+    void setOptions(const PlayOptions& options) { add(SetPlayOptions{options}); }
 
     /// Sounds a note outside the pattern, on this track. It sounds until letGo(), until the song starts
-    /// or stops a note on the track, or for this many steps if a number is given.
+    /// a note on the track or is stopped, or for this many steps if a number is given.
     void sound(int track, const Note& note, std::optional<int> steps = std::nullopt)
     {
         add(SoundNote{track, note, steps});
@@ -106,12 +118,15 @@ private:
     struct SoundedNote {
         Sounding state = Sounding::nothing;
         std::optional<int> framesLeft = {}; ///< Until it is released by itself, from the start of the slice.
+
+        bool isHeldKey() const { return state != Sounding::nothing && !framesLeft; }
     };
 
     void carryOutWaiting(const Song& song);
     void carryOut(const PlayFromStep& command, const Song& song);
     void carryOut(const StopPlaying& command, const Song& song);
     void carryOut(const JumpToStep& command, const Song& song);
+    void carryOut(const JumpToPlace& command, const Song& song);
     void carryOut(const SetPlayOptions& command, const Song& song);
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
@@ -125,6 +140,7 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     std::vector<PlayerCommand> waiting;
+    bool startOrStopFollows = false; ///< Later in the same list.
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
 };

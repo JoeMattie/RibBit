@@ -35,7 +35,7 @@ Slot anySlot(Dice& dice)
     switch (dice.between(0, 6)) {
     case 0:
     case 1: return Empty{};
-    case 2: return Stop{};
+    case 2: return Hold{};
     case 3: return PatternBreak{};
     default:
         return Note{.pitch = Pitch{dice.between(Pitch::lowest, Pitch::highest)},

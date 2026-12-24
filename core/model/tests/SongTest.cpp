@@ -4,6 +4,7 @@
 
 #include <limits>
 #include <string>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -70,4 +71,43 @@ TEST_CASE("texts have a longest length, counted in characters")
     CHECK_FALSE(isAllowed([&](Song& song) { song.author = accents(101); }));
     CHECK_FALSE(isAllowed([&](Song& song) { song.comment = accents(1001); }));
     CHECK_FALSE(isAllowed([&](Song& song) { song.instruments[0].name = accents(41); }));
+}
+
+TEST_CASE("every new pattern and place has its own identity, and a copy keeps it")
+{
+    const Song song = makeNewSong();
+    const Song copy = song;
+    CHECK(copy.order[0].identity == song.order[0].identity);
+    CHECK(copy.patterns[0].identity == song.patterns[0].identity);
+
+    const Song other = makeNewSong();
+    CHECK(other.order[0].identity != song.order[0].identity);
+    CHECK(other.patterns[0].identity != song.patterns[0].identity);
+    CHECK(other == song); // Only what is saved counts.
+}
+
+TEST_CASE("the playing order can be read as pattern ids")
+{
+    Song song = makeNewSong();
+    song.order = {PatternId{3}, PatternId{1}, PatternId{3}};
+    CHECK(patternsInOrder(song) == std::vector{PatternId{3}, PatternId{1}, PatternId{3}});
+}
+
+TEST_CASE("a copy that did not get its own identity is a problem")
+{
+    Song song = makeNewSong();
+    song.order.push_back(PatternId{1});
+    CHECK(findProblem(song) == std::nullopt);
+    song.order.push_back(song.order[0]);
+    CHECK(findProblem(song) != std::nullopt);
+    song.order.back().identity = Identity();
+    CHECK(findProblem(song) == std::nullopt);
+
+    Pattern clone = song.patterns[0];
+    clone.id = PatternId{2};
+    song.nextPatternId = PatternId{3};
+    song.patterns.push_back(clone);
+    CHECK(findProblem(song) != std::nullopt);
+    song.patterns.back().identity = Identity();
+    CHECK(findProblem(song) == std::nullopt);
 }

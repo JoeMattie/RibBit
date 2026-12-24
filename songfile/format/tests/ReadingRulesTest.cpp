@@ -235,14 +235,14 @@ TEST_CASE("a slot that cannot be placed is left out, and a note keeps the neares
 
 TEST_CASE("the first of two cells in one slot stays")
 {
-    const OpenedSong song = opened(with(plain, "\"cells\":[", R"("cells":[{"track":2,"step":3,"type":"stop"},)"));
-    CHECK(song.song.patterns[0].at({1, 2}) == Slot{Stop{}});
+    const OpenedSong song = opened(with(plain, "\"cells\":[", R"("cells":[{"track":2,"step":3,"type":"hold"},)"));
+    CHECK(song.song.patterns[0].at({1, 2}) == Slot{Hold{}});
     CHECK(song.report.repairs.count() == 1);
 }
 
 TEST_CASE("patterns and instruments without a number of their own are left out")
 {
-    const std::string cells = R"("cells":[{"track":1,"step":1,"type":"stop"}]})";
+    const std::string cells = R"("cells":[{"track":1,"step":1,"type":"hold"}]})";
     for (const char* number : {R"("number":0,)", R"("number":-1,)", R"("number":1000000,)", R"("number":"4",)", ""}) {
         CAPTURE(number);
         const OpenedSong song = opened(with(plain, "}]}],\"order\"", "}]},{" + (number + cells) + "],\"order\""));
@@ -281,7 +281,7 @@ TEST_CASE("a pattern that only the order names is empty, and that is no damage")
 TEST_CASE("places in the order that name no pattern are left out")
 {
     const OpenedSong song = opened(with(plain, "\"order\":[0,0]", "\"order\":[-1,1000000,null,\"0\",0,1e999]"));
-    CHECK(song.song.order == std::vector{patternWithNumber(0)});
+    CHECK(patternsInOrder(song.song) == std::vector{patternWithNumber(0)});
     CHECK(song.report.repairs.count() == 1);
 }
 
@@ -400,7 +400,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
 
 TEST_CASE("something new in every note is one line for the pattern")
 {
-    std::string text = with(plain, "\"glide\":true}", R"("glide":true,"chance":5},{"track":1,"step":1,"type":"stop","chance":5})");
+    std::string text = with(plain, "\"glide\":true}", R"("glide":true,"chance":5},{"track":1,"step":1,"type":"hold","chance":5})");
     text = with(text, "\"formatVersion\":1", "\"formatVersion\":2");
     const OpenedSong song = opened(text);
     CHECK(song.report.newerParts.kept() == std::vector<std::string>{"Pattern 00: chance"});

@@ -8,7 +8,7 @@ iConsequence is a free, open-source pattern sequencer with a built-in synthesize
 - Rows are tracks, not pitches. Each slot holds a note value. All 8 tracks are visible at once.
 - Patterns and pages, not a full music workstation. Simplicity and constraints are the point.
 - No samples of any kind. All sounds come from the synth, and drums are ordinary synth presets that you can open and edit. See [synth-proposal.md](synth-proposal.md).
-- Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness and live recording. The answers are in [Ours: the grid](#7-ours-the-grid).
+- Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness and live recording. The answers are in [Ours: the grid](#7-ours-the-grid). Those about MUTE and SOLO, instruments and the master volume are in [Ours: tracks, instruments and mixing](#2-ours-tracks-instruments-and-mixing).
 
 **Status:** all three parts of this file can be built from: the grid, patterns and song arrangement, and tracks, instruments and mixing.
 
@@ -27,7 +27,7 @@ Labels for our own app:
 |---|---|
 | **Decided** | Louie has answered. It needs no further approval. |
 | **Proposal** | Our suggestion for our app. Louie can still change it. |
-| **First version** / **Later** | When we build it. The first version is: the fixed 8 by 32 grid, a synth, multiple patterns, song arrangement, save and load, volume per track, the project file, and MP3, WAV and MIDI export. |
+| **First version** / **Later** | When we build it. The first version is: the fixed 8 by 32 grid, a synth, multiple patterns, song arrangement, save and load, volume, MUTE and SOLO for each track, the project file, and MP3, WAV and MIDI export. |
 
 - **Keep / change / skip** is empty for Louie to fill in.
 - Steps are counted 1 to 32 and tracks 1 to 8, from the top left.
@@ -444,7 +444,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
-| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. See [Live recording](#live-recording). | First version, after the first build Louie plays |
+| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. A new note recorded exactly on an old one replaces it. See [Live recording](#live-recording). | First version, after the first build Louie plays |
 
 Louie's words:
 
@@ -595,7 +595,9 @@ All of these are **Proposal**, for the first version.
 
 ### Live recording
 
-It is part of the first version, but comes after the first build Louie plays. That old notes stay by default, and that a toggle wipes them, is **Decided**. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**.
+> **This section is being changed.** How long a note lasts, and how it ends, is being settled with Louie. Do not build from the rules below until then. What is marked Decided stands.
+
+It is part of the first version, but comes after the first build Louie plays. That old notes stay by default, that a toggle wipes them, and that a new note exactly on an old one replaces it, are **Decided**. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**.
 
 Words used here:
 
@@ -625,7 +627,7 @@ Words used here:
 |---|---|
 | Hearing it | The note sounds at once. It ends whatever was sounding on the row, as any new note does. |
 | Where it is stored | At the visit now playing or the next one, whichever **starts nearest in time**. Exactly halfway goes to the next one. The note is written in that visit's slot. Shuffled steps count at their shuffled times. Compare with what is coming out of the speakers, so allow for the whole sound delay, from the app and the sound device together. |
-| If something is already there | The new note replaces it, because a slot holds only one thing. With the toggle off, this is the only way an old note is lost. |
+| If something is already there | **Decided:** the new note replaces it, because a slot holds only one thing. With the toggle off, this is the only way an old note is lost. |
 | Stored at the next visit | You are already hearing it, so that one visit does not start it again. Later visits play it as normal. If playback jumps elsewhere first, nothing is held back. |
 | Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots and glides. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. If another note needs the stop, or a glide that starts a sound of its own, it stays. |
 | Pressing a second key on the **same** row while holding the first | The new note takes over. The first key is finished: no stop is written for it, now or when you let go of it. |
@@ -757,17 +759,30 @@ This applies while playing, with "Tapping the grid moves the playhead" on. The p
 
 | Question | Answer |
 |---|---|
-| What does the app remember? | The song position, pattern and step you tapped, as they were when you let go. What the screen shows after that makes no difference. |
+| What does the app remember? | The song position, pattern and step you tapped, as they were when you let go. What the screen shows after that does not change where the jump goes. The app remembers this for the jump and for the pattern it starts, but not for what comes after that pattern. |
 | When does it jump? | When the step that is playing as you let go ends. The tapped step comes next, before anything else that was due. |
 | When is the break checked? | At that same moment, using the earliest break in the **remembered** pattern as it is then. If the tapped step is on or after that break, there is no jump, and playback goes on as if you had not tapped. |
 | What does a break block? | **Only the jump.** The rest of the tap still happens when you let go: the cursor moves, the slot is selected, the velocity slider follows, and the instrument switches if that toggle is on. |
 | What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
 | What happens to notes still sounding? | They carry on, as at any change of pattern. The one exception is a note you are recording live and have already let go. It [ends at the jump](#live-recording). |
-| Where does the song go afterwards? | The pattern plays from the tapped step to its end. The song then goes on from the remembered position by the rule in [What plays next](#what-plays-next): to the position after it, or with LOOP on, to the same one again or on through the looping group. If the position is not in the playing order, because a group elsewhere is looping, the first position of that group comes next. |
+| Where does the song go afterwards? | The pattern plays from the tapped step to its end. What follows comes from [What plays next](#what-plays-next), as after any other pattern. With LOOP off, that is the position after the tapped one. With LOOP on and no group, it is the position **on screen at that moment**. With a looping group, it is the next position in the group, or the first one if the tapped position is not in it. |
 
-**Example 1: another pattern on screen.** Pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
+**Example 1: another pattern on screen.** LOOP is off. Pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
 
-**Example 2: the song moves on while you hold.** The song is A, B, C. A has no break, and B has a break on step 6. A plays, and you press step 8 of A. While you hold it, the song moves on to B, but the grid still shows A. You let go while step 2 of B is playing, and the grid catches up and shows B. When step 2 of B ends, step 8 of A plays, then steps 9 to 32, and then B from step 1. The break in B does not block the jump, because the tap was in A.
+**Example 2: the song moves on while you hold.** LOOP is off, and the song is A, B, C. A has no break, and B has a break on step 6. A plays, and you press step 8 of A. While you hold it, the song moves on to B, but the grid still shows A. You let go while step 2 of B is playing, and the grid catches up and shows B. When step 2 of B ends, step 8 of A plays, then steps 9 to 32, and then B from step 1. The break in B does not block the jump, because the tap was in A.
+
+**Example 3: LOOP on.** LOOP is on, no group is selected, and A has no break. You tap step 8 of A. When the current step ends, A plays from step 8. You press NEW while A plays on to its end, so the empty pattern B is on screen. When A ends, B plays from step 1 and loops. If you had not pressed NEW, A would still be on screen, and would loop from step 1.
+
+### SLOW and METRO
+
+All of this is **Proposal**, for the first version, together with live recording.
+
+| Button | What ours does |
+|---|---|
+| SLOW | Every step takes twice as long. |
+| METRO | A click every 4 steps, counted from step 1 of each pattern: steps 1, 5, 9 and so on. |
+
+**Both work in live playback only.** An export always has the normal speed and no click, even if the buttons are on.
 
 ### Glide and instruments
 
@@ -877,7 +892,7 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 |---|---|---|---|
 | TITLE, AUTHOR, COMMENT | Text about the song. | Observed | |
 | Save, New song, Import | Import crashed the app (**Possible bug B9**). | Observed | |
-| Export | All or Selection, then MIDI or WAV. | Observed | |
+| Export | All or Selection, then MIDI or WAV. No setting for how the file ends was seen here or under OPTS. | Observed, with All chosen | |
 | List of saved songs | Tap one to load it. Each has a delete action. | Observed (the list); Read, [manual, p. 53][m53] (loading) | |
 
 ### How a song plays through
@@ -939,16 +954,18 @@ Playing, looping and skipping all follow the same two steps.
 | LOOP | Group selected? | Playing order |
 |---|---|---|
 | Off | Either | Every position in the song |
-| On | No | The current position only |
+| On | No | The position on screen only |
 | On | Yes | The positions in the group |
 
 **2. The search.** Given a position to start from, look at it first, then at the ones after it in the playing order. After the last, go on from the first. Stop after one full round. The first position whose pattern has at least one step is the **next playable position**. If there is none, nothing can play: playback stops, or does not start, and a message says why. Because each position is looked at once at most, the search always ends.
+
+**With LOOP on and no group selected, the position on screen loops.** (**Proposal**) NEW, CLONE and REPEAT bring a new position to the screen. So the pattern that is playing goes on to its end, and then the new position plays and loops. It makes no difference how the playing pattern was started, for example by a [tap on the grid](#jumping-by-tapping-the-grid).
 
 This is the only rule for what plays next. Only the starting point differs:
 
 | When | The search starts from |
 |---|---|
-| A pattern ends | The position after the one that just played. With a single position looping, that is the same one again. |
+| A pattern ends | With LOOP on and no group selected: the position on screen at that moment. Otherwise: the position after the one that just played. |
 | You press play | The position on screen |
 | You tap a box while playing | The tapped position |
 | The position that was playing has been deleted | The position that took its place, or position 1 if it was the last |
@@ -1047,25 +1064,27 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
 | Colours | Set by instrument number, as in iSequence, but with 8 colours before they repeat. The number is always shown too, so nobody has to rely on colour. | First version |
-| Removing an instrument | Not possible. One that no note uses does no harm. | Later, if Louie wants it |
+| Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
 ### Mixer
 
 | Topic | What ours does | When |
 |---|---|---|
-| Where | A mixer button opens a panel over the lower part of the window. The grid stays visible above it. It holds the 8 track faders and the master. | First version |
+| Where | A mixer button opens a panel over the lower part of the window. The grid stays visible above it. It holds the 8 track faders, with MUTE and SOLO under each, and the master. | First version |
 | Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **80%**, as in iSequence. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
 | Setting it exactly | Double-click or double-tap puts it back to 80%. Tapping the number lets you type one. | First version |
 | Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
 | Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
 | Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |
-| Master volume and export | It **does** count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
+| Master volume and export | **Decided:** it does count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
 | Limiter | Always on, with no button. Eight tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
 | Limiter delay | Looking ahead makes everything come out 2 ms later, rounded to whole samples: 88 at 44,100 a second and 96 at 48,000. That is the same for every sound, so notes stay in time with each other. | First version |
 | Limiter delay in playback | Counted as part of the total sound delay, together with the sound device's. The playhead on screen, and the timing of live recording, both allow for the total. | First version |
 | Limiter delay in export | Removed. Throw away the first 88 samples that come out, and at the end feed in 88 samples of silence to push the last ones through. So step 1 starts at the first sample of the file, nothing at the end is lost, and a loop has exactly the right length. | First version |
-| Mute and solo | A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Saved with the song. | Later. See the question for Louie. |
+| MUTE and SOLO | **Decided:** every track has both, under its fader in the mixer. A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Both are saved with the song. | First version |
+| Seeing which tracks are silent | **Decided:** the grid marks every silent track with a sign, not by colour alone. That includes tracks that are silent because another one is on solo. | First version |
+| Muted tracks and export | **Decided:** they are left out of the file, and the app says which. The details are in [saving-and-export.md](saving-and-export.md). | First version |
 | Level meters | Not in the first version. | Later |
 | Pan for each track | Not included. Pan belongs to the instrument. | Later, if Louie wants it |
 | Effects | Described in [later-features.md](later-features.md). | Later |
@@ -1114,9 +1133,11 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 - What "Low latency" changes.
 - Whether iSequence has a limit on patterns or positions beyond the numbers we reached.
 - The highest instrument number.
-- Whether MUTE or SOLO wins when both are on for one track.
+- Whether MUTE or SOLO wins in iSequence when both are on for one track. In ours, MUTE wins.
 - The keyboard REC button was found switched off once, for no reason we could find. It may have been a stray click of ours.
 - What an HSQ project file holds, and whether one can be imported. We could not make one.
+- Whether there is a setting for a hard cut or a tail at the end of an export. Louie remembers one. We saw none in the installed version 3.1, and every WAV we made was cut hard. The manual does not mention one. We did not look with Selection chosen.
+- What SLOW does to an export.
 - Exporting only part of a song, or copying audio to other apps. Only full-song WAV and MIDI were tried.
 - Whether anything differs on a real iPad.
 
@@ -1129,7 +1150,7 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 3. What does the GLISS button next to POLY do for you? There is another GLISS by the velocity slider, and that one works.
 4. Can you select notes by dragging left or up? For us it only works dragging right and down.
 5. If you stop and then press rewind, does the clock go back to zero? For us it keeps the old time until you press play.
-6. Which kinds of export are broken for you, and which ones matter to you? We see only MIDI and WAV, with no MP3 and no project file. Where were those two? Full-song WAV files came out right for us, except that the last sound is cut off at the end. Is that cut-off normal?
+6. Which kinds of export are broken for you, and which ones matter to you? We see only MIDI and WAV, with no MP3 and no project file. Where were those two? Full-song WAV files came out right for us, except that the last sound is cut off at the end. You remember a setting for a hard cut or a tail. Where was it? We did not find it.
 7. When you export MIDI, are shortened patterns and gliding notes wrong for you too?
 8. After you export, does the SONG window get stuck on the Share page? Does the Import button work for you? For us the app crashed when we pressed it, but we were running it on a Mac.
 9. Which other features on the main screen used to work and no longer do?
@@ -1137,12 +1158,6 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 **How does it behave with real fingers?**
 
 10. When you record a chord, which rows do the notes land on? What happens if you start on the bottom row?
-
-**What would you like in ours?**
-
-11. When you record live in ours, old notes stay. But one slot holds only one note. If you play a new note exactly where an old one is, should the new one replace it? We suggest yes.
-12. Do you want MUTE and SOLO buttons for each track in the first version? They are small to build. We have put them down for later, because they were not on your list.
-13. In iSequence, the master volume does not change how loud an exported WAV is. In ours it would, so that the file sounds like the song you hear. Is that what you want?
 
 [m]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf
 [m6]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=6

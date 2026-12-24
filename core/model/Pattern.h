@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Identity.h"
 #include "core/model/Values.h"
 
 #include <array>
@@ -21,13 +22,14 @@ struct Note {
     friend bool operator==(const Note&, const Note&) = default;
 };
 
+/// Silence. It lets go of the note before it.
 struct Empty {
     friend bool operator==(const Empty&, const Empty&) = default;
 };
 
-/// Lets go of the note playing on this track.
-struct Stop {
-    friend bool operator==(const Stop&, const Stop&) = default;
+/// Whatever sounds on this track goes on for this step. Silent when nothing does.
+struct Hold {
+    friend bool operator==(const Hold&, const Hold&) = default;
 };
 
 /// Ends the pattern before this step, on every track.
@@ -35,7 +37,7 @@ struct PatternBreak {
     friend bool operator==(const PatternBreak&, const PatternBreak&) = default;
 };
 
-using Slot = std::variant<Empty, Note, Stop, PatternBreak>;
+using Slot = std::variant<Empty, Note, Hold, PatternBreak>;
 
 /// One slot of the grid. Both count from 0, so the slot at the top left is {0, 0}.
 struct SlotPosition {
@@ -52,6 +54,8 @@ constexpr bool isInGrid(SlotPosition position)
 
 struct Pattern {
     PatternId id{};
+    /// Tells the pattern from another one that gets the same id later. A pattern that is edited keeps it.
+    Identity identity{};
     std::array<std::array<Slot, stepCount>, trackCount> slots{};
 
     /// Throws std::out_of_range when the position is outside the grid.
@@ -64,7 +68,11 @@ struct Pattern {
         return slots.at(static_cast<std::size_t>(position.track)).at(static_cast<std::size_t>(position.step));
     }
 
-    friend bool operator==(const Pattern&, const Pattern&) = default;
+    /// Compares what is saved, so not the identity.
+    friend bool operator==(const Pattern& one, const Pattern& other)
+    {
+        return one.id == other.id && one.slots == other.slots;
+    }
 };
 
 /// How many steps play before the first pattern break, from 0 to 32.

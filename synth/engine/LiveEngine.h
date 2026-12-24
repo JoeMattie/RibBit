@@ -2,8 +2,7 @@
 
 #include "core/edit/RecordCommands.h"
 #include "core/playback/PlayOrder.h"
-#include "synth/engine/CommandQueue.h"
-#include "synth/engine/Handover.h"
+#include "synth/engine/Inbox.h"
 #include "synth/engine/SongPlayer.h"
 
 #include <array>
@@ -19,7 +18,10 @@ namespace iconsequence {
 /// What the screen shows of playback.
 struct Playhead {
     PlayState state = PlayState::stopped;
-    PlayPosition position; ///< The step that plays now, or that played last. Pattern 0 before the first play().
+    /// The step that plays now, or that played last. The pattern is 0 before the first play(), and while
+    /// a pattern plays on that was taken out of the song. orderIndex is empty while its place is not in
+    /// the playing order.
+    PlayPosition position;
 };
 
 /// The link between the app and the sound card.
@@ -32,6 +34,9 @@ struct Playhead {
 /// Commands take effect at the beginning of the next block, in the order they were sent. They return
 /// false in the rare case that the sound thread is so far behind that no more fit, and the command is
 /// then lost. They wait until there is a song, and a block with no samples leaves them waiting.
+///
+/// Places in the playing order count in the song that was sent last. The engine finds them again when
+/// an edit has moved them by the time the command is carried out.
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
@@ -48,17 +53,32 @@ public:
     void process(float* left, float* right, int frameCount) noexcept;
 
     /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().
+    /// To open another song, call stop() first. The new one is then not heard before the stop.
     void setSong(std::shared_ptr<const Song> song);
 
-    /// Starts at this step at once and cuts off notes that still ring from before. See choosePlayStart().
+    /// Starts at this step at once and cuts off notes that still ring from before. A key that is held
+    /// down goes on until the song has a note on its track. See choosePlayStart().
     bool play(const PlayPosition& from);
 
-    /// While playing, lets the step that plays now end and goes on from this one, in time. It changes
-    /// nothing if the step is on or after a pattern break by then, or if playback is stopped.
+    /// While playing, lets the step that plays now end and goes on from this one, in time. If the step is
+    /// on or after a pattern break by then, playback goes on in order. See takeRefusedJump().
+    /// Does nothing while stopped.
     bool jumpTo(const PlayPosition& to);
 
+    /// While playing, lets the step that plays now end and goes on in the pattern at this place of the
+    /// playing order, with the step that comes next: after step 9 comes step 10. If it has no such step
+    /// to play, step 1 of the next pattern that can play comes instead, looking from this place on.
+    /// Does nothing while stopped.
+    bool jumpToPlace(int orderIndex);
+
+    /// True once after a jump could not happen when its time came. Call it on a timer, from one place only.
+    bool takeRefusedJump();
+
     bool stop();
-    bool setOptions(PlayOptions options);
+
+    /// The group in the options counts in the song that was sent last. So after an edit, send the song
+    /// first and then the options with the group's new places.
+    bool setOptions(const PlayOptions& options);
 
     /// Sounds the note in one slot, or every note in one step, without playing the pattern.
     /// The notes are let go after a beat. Slots without a note stay silent.
@@ -88,22 +108,18 @@ public:
     Levels takeLevels();
 
 private:
-    bool send(const PlayerCommand& command);
+    std::optional<Identity> placeOnScreen(std::optional<int> orderIndex) const;
     void publishPlayhead() noexcept;
     void publishLevels(const Levels& levels) noexcept;
 
     std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
-    std::uint64_t commandsSent = 0;
 
-    // prepare() and process() only.
-    std::unique_ptr<SongPlayer> player;
-    PlayOptions optionsInUse;
-
-    Handover<PlayableSong> songs;
-    CommandQueue<PlayerCommand, SongPlayer::mostWaiting> commands;
+    std::unique_ptr<SongPlayer> player; // prepare() and process() only.
+    Inbox inbox;
 
     std::atomic<std::uint64_t> packedPlayhead;
     std::atomic<std::uint64_t> commandsCarriedOut{0};
+    std::atomic<bool> jumpWasRefused{false};
     std::array<std::atomic<float>, trackCount> trackLevels{};
     std::atomic<float> leftLevel{0};
     std::atomic<float> rightLevel{0};

@@ -45,7 +45,7 @@ TEST_CASE("a glide note bends the sound that is held, which keeps its own instru
     CHECK(track.loudness() > 0.1f);
 }
 
-TEST_CASE("after a stop, a glide note starts as a normal note with its own instrument")
+TEST_CASE("after an empty slot, a glide note starts as a normal note with its own instrument")
 {
     Track track;
     track.start(1, false);

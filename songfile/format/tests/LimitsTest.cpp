@@ -142,7 +142,7 @@ TEST_CASE("999 patterns and 999 places fit, and one more of either does not")
     song.order.clear();
     for (int number = 0; number < 999; ++number) {
         song.patterns.push_back({.id = patternWithNumber(number)});
-        song.patterns.back().at({0, 0}) = Stop{};
+        song.patterns.back().at({0, 0}) = Hold{};
         song.order.push_back(patternWithNumber(number));
     }
     song.nextPatternId = patternWithNumber(999);

@@ -13,7 +13,7 @@ namespace iconsequence {
 /// Lets a test draw a pattern as text, one string for each track and one character for each step:
 ///   .     empty
 ///   a-z   a note. Each letter has its own pitch, instrument, velocity and glide.
-///   -     a stop
+///   -     a hold
 ///   |     a pattern break
 /// Steps and tracks that are not drawn are empty.
 inline Note noteFor(char letter)
@@ -29,7 +29,7 @@ inline Slot slotFor(char character)
 {
     switch (character) {
     case '.': return Empty{};
-    case '-': return Stop{};
+    case '-': return Hold{};
     case '|': return PatternBreak{};
     default: return noteFor(character);
     }

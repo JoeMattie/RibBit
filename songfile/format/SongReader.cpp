@@ -240,8 +240,8 @@ Pattern SongReader::readPattern(int number, FieldReader& fields)
 std::optional<Slot> SongReader::readSlot(FieldReader& fields)
 {
     const auto type = fields.any("type").text();
-    if (type == "stop")
-        return Stop{};
+    if (type == "hold")
+        return Hold{};
     if (type == "break")
         return PatternBreak{};
     if (type != "note")

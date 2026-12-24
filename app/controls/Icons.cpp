@@ -1,0 +1,115 @@
+#include "Icons.h"
+
+namespace iconsequence {
+
+namespace {
+
+constexpr float boxSize = 24.0f; // The pictures below are drawn in a square of this size.
+constexpr float lineWidth = 2.0f;
+constexpr float largestSize = 34.0f;
+
+struct Drawing {
+    const char* lines = "";
+    const char* solid = "";
+};
+
+Drawing drawingOf(Icon icon)
+{
+    switch (icon) {
+    case Icon::play:
+        return {.solid = "M7 4 L20 12 L7 20 Z"};
+    case Icon::stop:
+        return {.solid = "M6 6 H18 V18 H6 Z"};
+    case Icon::toStart:
+        return {.lines = "M5 5 V19", .solid = "M20 5 L9 12 L20 19 Z"};
+    case Icon::loop:
+        return {.lines = "M4 12 V10 A4 4 0 0 1 8 6 H19 M16 3 L19 6 L16 9 "
+                         "M20 12 V14 A4 4 0 0 1 16 18 H5 M8 21 L5 18 L8 15"};
+    case Icon::glide:
+        return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
+    case Icon::undo:
+        return {.lines = "M9 4 L4 9 L9 14 M4 9 H15 A5 5 0 0 1 15 19 H9"};
+    case Icon::redo:
+        return {.lines = "M15 4 L20 9 L15 14 M20 9 H9 A5 5 0 0 0 9 19 H15"};
+    case Icon::stepBack:
+        return {.lines = "M15 5 L8 12 L15 19"};
+    case Icon::stepForward:
+        return {.lines = "M9 5 L16 12 L9 19"};
+    case Icon::hold:
+        return {.lines = "M19 5 V19", .solid = "M3 9 H15 V15 H3 Z"};
+    case Icon::patternBreak:
+        return {.lines = "M9 4 V20", .solid = "M14 3 H19 V21 H14 Z"};
+    case Icon::clear:
+        return {.lines = "M6 6 L18 18 M18 6 L6 18"};
+    case Icon::cut:
+        return {.lines = "M8 8 L20 20 M8 16 L20 4 M3 6 A3 3 0 1 0 9 6 A3 3 0 1 0 3 6 "
+                         "M3 18 A3 3 0 1 0 9 18 A3 3 0 1 0 3 18"};
+    case Icon::copy:
+        return {.lines = "M9 9 H20 V20 H9 Z M15 9 V4 H4 V15 H9"};
+    case Icon::paste:
+        return {.lines = "M9 5 H5 V21 H19 V5 H15", .solid = "M9 3 H15 V8 H9 Z"};
+    case Icon::rotateLeft:
+        return {.lines = "M20 8 H5 M9 4 L5 8 L9 12",
+                .solid = "M3 15 H8 V20 H3 Z M10 15 H15 V20 H10 Z M17 15 H22 V20 H17 Z"};
+    case Icon::rotateRight:
+        return {.lines = "M4 8 H19 M15 4 L19 8 L15 12",
+                .solid = "M2 15 H7 V20 H2 Z M9 15 H14 V20 H9 Z M16 15 H21 V20 H16 Z"};
+    case Icon::selectTrack:
+        return {.lines = "M2 8 H22 V16 H2 Z",
+                .solid = "M4 3 H7 V5 H4 Z M10 3 H14 V5 H10 Z M17 3 H20 V5 H17 Z "
+                         "M4 19 H7 V21 H4 Z M10 19 H14 V21 H10 Z M17 19 H20 V21 H17 Z"};
+    case Icon::selectAll:
+        return {.lines = "M3 3 H21 V21 H3 Z",
+                .solid = "M7 7 H10 V10 H7 Z M14 7 H17 V10 H14 Z M7 14 H10 V17 H7 Z M14 14 H17 V17 H14 Z"};
+    case Icon::write:
+        return {.lines = "M4 20 L5 15 L16 4 L20 8 L9 19 Z M13 7 L17 11"};
+    case Icon::computerKeys:
+        return {.lines = "M2 5 H22 V19 H2 Z M8 15 H16",
+                .solid = "M5 9 H7 V11 H5 Z M9 9 H11 V11 H9 Z M13 9 H15 V11 H13 Z M17 9 H19 V11 H17 Z"};
+    case Icon::dragMoves:
+        return {.lines = "M13 13 L20 20 M20 14 V20 H14", .solid = "M3 3 H12 V12 H3 Z"};
+    case Icon::dragCopies:
+        return {.lines = "M12 12 H21 V21 H12 Z M18 3 V9 M15 6 H21", .solid = "M3 3 H10 V10 H3 Z"};
+    case Icon::cursorMovesOn:
+        return {.lines = "M3 8 H11 V16 H3 Z M14 12 H21 M18 9 L21 12 L18 15"};
+    case Icon::gapsErase:
+        return {.lines = "M10 9.5 L14 14.5 M14 9.5 L10 14.5 M2 4 H22 V20 H2 Z",
+                .solid = "M4.5 7.5 H8 V16.5 H4.5 Z M16 7.5 H19.5 V16.5 H16 Z"};
+    case Icon::fromPatternStart:
+        return {.lines = "M4 4 V20", .solid = "M9 5 L21 12 L9 19 Z"};
+    case Icon::hearTap:
+        return {.lines = "M14 9 A5 5 0 0 1 14 15 M17.5 6 A9.5 9.5 0 0 1 17.5 18", .solid = "M3 8 H11 V16 H3 Z"};
+    case Icon::hearStep:
+        return {.lines = "M13 9 A5 5 0 0 1 13 15 M16.5 6 A9.5 9.5 0 0 1 16.5 18",
+                .solid = "M4 2 H10 V7.5 H4 Z M4 9.5 H10 V14.5 H4 Z M4 16.5 H10 V22 H4 Z"};
+    case Icon::velocityToAll:
+        return {.lines = "M2 5 H22", .solid = "M3 9 H7 V21 H3 Z M10 9 H14 V21 H10 Z M17 9 H21 V21 H17 Z"};
+    case Icon::tapJumps:
+        return {.lines = "M4 21 V14 M20 21 V14 M4 9 A8.5 7 0 0 1 19 8 M20 3 V9 H14"};
+    case Icon::playheadBox:
+        return {.lines = "M6 2 H18 V22 H6 Z", .solid = "M9 5 H15 V11 H9 Z M9 13 H15 V19 H9 Z"};
+    case Icon::playheadLineBehind:
+        return {.lines = "M12 1 V4 M12 11.5 V12.5 M12 20 V23", .solid = "M6 4 H18 V11 H6 Z M6 13 H18 V20 H6 Z"};
+    case Icon::playheadLineInFront:
+        return {.lines = "M12 1 V23",
+                .solid = "M5 4 H9.5 V11 H5 Z M14.5 4 H19 V11 H14.5 Z M5 13 H9.5 V20 H5 Z M14.5 13 H19 V20 H14.5 Z"};
+    case Icon::playheadDash:
+        return {.lines = "M6 3 H18", .solid = "M7 7 H17 V13 H7 Z M7 15 H17 V21 H7 Z"};
+    }
+    return {};
+}
+
+} // namespace
+
+void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> area)
+{
+    const Drawing drawing = drawingOf(icon);
+    const float size = juce::jmin(largestSize, area.getWidth(), area.getHeight());
+    const auto fit = juce::AffineTransform::scale(size / boxSize)
+                         .translated(area.getCentreX() - size / 2, area.getCentreY() - size / 2);
+    g.fillPath(juce::Drawable::parseSVGPath(drawing.solid), fit);
+    g.strokePath(juce::Drawable::parseSVGPath(drawing.lines),
+                 juce::PathStrokeType{lineWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded}, fit);
+}
+
+} // namespace iconsequence
