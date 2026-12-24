@@ -137,7 +137,7 @@ The first block has buttons only. From the top: a heading of 14, three rows of w
 | Cubed, two-way | `max × (2k − 1)³`, zero in the middle, for fine control near zero |
 | List | A choice, or whole numbers |
 
-Knobs show real values, such as Hz, ms or semitones. Double-tap or double-click returns a control to its default. The names in `code` are the names to use when saving.
+Knobs show real values, such as Hz, ms or semitones. Double-tap or double-click returns a control to its default. Notes that are sounding follow [without a jump](#no-sudden-jumps), as they do when you turn the knob. The names in `code` are the names to use when saving.
 
 ### Features decided by Louie
 
@@ -321,13 +321,13 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Very short presses** | A voice from a tap, STEP or key is held for at least 10 ms, so that one which begins and ends within the same audio block is still heard. A newer note on its track replaces it at once all the same. | |
 | **Piano keys and HOLD TO HEAR** | Play on the cursor's track for as long as you hold them, and behave there like a note in the song: they let go what is held, and the next note or stop of the song ends them. HOLD TO HEAR plays the note under the cursor, or C-2 if there is none. During a take, [Live recording](feature-spec.md#live-recording) says when a key is let go. | |
 | **Several events close together** | Live events take effect at the start of the next audio block, in the order they came. Two events on the same sample are handled one after the other, so the last one wins. A voice that is stopped or replaced on the sample it started makes no sound. [How many voices](#how-many-voices) says what happens to the others. | |
-| **Turning a knob while a note sounds** | All voices of that instrument follow, including fading ones. The value moves smoothly (time constant 5 ms) and arrives within about 25 ms. | |
-| **Changing a time while a note sounds** | The new time applies from that moment. The level never jumps. | |
+| **Changing a control while a note sounds** | All voices of that instrument follow, including fading ones. Nothing jumps, however the control was changed. [No sudden jumps](#no-sudden-jumps) gives the time for each control. | |
+| **Changing a time while a note sounds** | The new time applies from that moment. The level never jumps. A glide on its way goes on from where it is, at the new speed. | |
 | **Changing Wave or Sub octave while a note sounds** | The old one fades out over 5 ms, they swap, and the new one fades in over 5 ms, both in a straight line. The new one is where it would have been if the note had started with it. | |
 | **Changing Type while a note sounds** | The two filter outputs crossfade over 10 ms, in a straight line. | |
 | **Changing the LFO target while a note sounds** | Each of the four targets has its own amount. The old target's goes to 0 while the new one's rises, as smoothly as a knob. | |
-| **Changing the LFO's shape, speed or sync** | The LFO carries on from where it is in its cycle. The jump to another shape is smoothed like its [other jumps](#how-one-voice-is-built). | |
-| **Changing Tune, Chord or Roll while a note sounds** | Tune applies at once, without restarting anything. If it takes an oscillator too high for the sample rate, or back, that oscillator [fades](#crossing-the-top-frequency). Chord and Roll apply from the next note. | |
+| **Changing the LFO's shape, speed or sync** | The LFO carries on from where it is in its cycle. The jump to another shape is smoothed like its [other jumps](#no-sudden-jumps). | |
+| **Changing Tune, Chord or Roll while a note sounds** | Tune moves to its new value as smoothly as any knob, without restarting anything. If it takes an oscillator too high for the sample rate, or back, that oscillator [fades](#crossing-the-top-frequency). Chord and Roll apply from the next note. | |
 | **Tempo change** | Glides, synced LFOs and rolls continue from where they are, at the new speed, also in a held note. Times in ms and speeds in Hz do not change. | |
 | **SLOW** | Doubles the step, so glides, synced LFOs and rolls take twice as long. Times in ms and speeds in Hz do not change. | |
 | **Shuffle** | Moves the notes only. Glides, synced LFOs and rolls use the plain step. | |
@@ -338,7 +338,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 
 **Order:** wave and sub, filter, volume, pan. The output is stereo in 32-bit floating point, separate for each track, and is never clipped inside the synth.
 
-1. **Pitch.** `f = 440 × 2^((note − 69) ÷ 12)` Hz, where C-2 is note 60. During a glide, `f` moves in a straight line. Then multiply by `2^(x ÷ 12)`, where `x` is Tune + sweep + LFO, in semitones.
+1. **Pitch.** `f = 440 × 2^((note − 69) ÷ 12)` Hz, where C-2 is note 60. During a glide, `f` moves in a straight line. Then multiply by `2^(x ÷ 12)`, where `x` is Tune + sweep + LFO, in semitones. Tune here is [the smoothed value](#no-sudden-jumps).
 2. **Wave.** Each chord note is its own copy of the wave. Divide their sum by the square root of how many there are. None has harmonics above [the top frequency](#sample-rates). An oscillator that is itself above it is silent, and [fades on the way there and back](#crossing-the-top-frequency). It still counts in the division, so the others do not get louder.
 3. **Sub.** A square wave 1 or 2 octaves below the typed note, following the same pitch, with the same limit and fade. With `s` as the Sub level, the result is `(wave + s × sub) ÷ √(1 + s²)`, so Sub does not change the loudness much.
 4. **Filter.** One two-pole state variable filter that stays stable while the cutoff moves, such as the one in [Cytomic's paper][svf] (checked 2026-12-23).
@@ -357,7 +357,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 **LFO.** It restarts with every new note, so a song sounds the same wherever you press play.
 
 - **Shapes:** Sine starts at zero and rises. Ramp falls from +1 to −1. Square starts at +1. Random picks a new value from −1 to +1 each cycle.
-- **Jumps** are smoothed with a time constant of 1 ms, so they do not click. Every shape goes through this, so that changing the shape does not click either.
+- **Jumps** are smoothed, so they do not click. Every shape goes through this, so that changing the shape does not click either. It takes two smoothed copies of the LFO: one with a time constant of 1 ms for Pitch, and one with 5 ms for Cutoff, Volume and Pan. A new note starts both at the first value of the shape. The slower copy takes a little off fast movements: a Sine keeps 99% of its depth at 5 Hz, and 85% at 20 Hz.
 - **Pitch:** `12 × amount³ × LFO` semitones. **Cutoff:** `4 × amount × LFO` octaves. **Pan:** add `amount × LFO`, then keep within −1 to +1.
 - **Volume:** multiply by `1 − |amount| × (1 − s × LFO) ÷ 2`, where `s` is the sign of the amount.
 - **Amounts:** each target has its own, and all but one are on their way to 0 or there already.
@@ -365,6 +365,26 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 **Random numbers** must repeat exactly. Write the generator in whole-number maths, not the system's own, and never change it. Start it from the track and step number, so that a slot always sounds the same but two hats differ slightly. Give the LFO its own stream. Notes played by hand count as step 1 of their track.
 
 **Timing inside the synth.** Results must not depend on the audio buffer size. Slow-moving values may be worked out every 16 samples, counted from the start of the voice, sliding in between.
+
+### No sudden jumps
+
+A sound that changes at once clicks, and most of all on a high note. When Tune goes from −3 to 0 at once, the click is −75 dBFS at C-2, but −48 dBFS at C-6. So while a voice sounds, everything moves like this:
+
+| What changes | How it moves |
+|---|---|
+| **Tune,** Sub, Cutoff, Resonance, Sustain, To pitch, To cutoff, LFO amount, Volume and Pan | Smoothly, with a time constant of 5 ms. It arrives within about 25 ms. Tune moves in semitones and Cutoff in octaves. |
+| The LFO's own jumps, on Cutoff, Volume and Pan | The same, 5 ms |
+| Pitch jumps that belong to the sound: the next note of a Roll, and the LFO on Pitch | Smoothly, with a time constant of 1 ms. This is quick enough to keep them crisp. |
+| Wave and Sub octave | 5 ms out, swap, 5 ms in |
+| Type | A crossfade of 10 ms |
+| An oscillator that crosses the top frequency | [A fade of 5 ms](#crossing-the-top-frequency) |
+| A voice that is cut | A fade of 5 ms, along half a cosine wave, also when [another voice takes its place](#how-many-voices) |
+| Attack, Decay, Release, Time, Glide, LFO speed, LFO sync, tempo and SLOW | At once, because they are speeds. The level, pitch or place in the cycle goes on from where it is. |
+| Chord and Roll, as settings | From the next note |
+
+- **It does not matter how a control was changed:** by turning it, typing a number, a double-tap back to the default, undo, loading a sound, or automation later on. Each of these only sets the value to move to. None may set the value that is heard.
+- **A new voice starts at the values it is set to.** It is silent at that moment, so there is nothing to smooth.
+- **A new control** needs a row in this table before it is built.
 
 ### Keeping time
 
@@ -389,18 +409,20 @@ Without this, the filter becomes unstable when the cutoff passes half the sample
 
 ### Crossing the top frequency
 
-Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the top frequency while it sounds. At 44,100, a held Sine at C-6 goes from 4,186 to 33,488 Hz when Tune jumps from 0 to +36, and the limit is 19,845 Hz. Going silent in the middle of the wave would click. So every chord note, and the sub, does this for itself:
+Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the top frequency while it sounds. At 44,100, a held Sine at C-6 goes from 4,186 to 33,488 Hz when Tune changes from 0 to +36, and the limit is 19,845 Hz. Going silent in the middle of the wave would click. So every chord note, and the sub, does this for itself:
 
 | The pitch it should have | What the oscillator does |
 |---|---|
 | Goes above the limit | It stays at the last pitch it had below the limit, fades out over 5 ms in a straight line, and is then silent. |
 | Is above the limit | It adds exactly nothing to the sound. |
-| Comes back to the limit or below | It takes the new pitch at once, and fades in over 5 ms in a straight line. If it was still fading out, it turns round from the level it has. |
+| Comes back to the limit or below | It takes the new pitch at once, and fades in over 5 ms in a straight line. If it was still fading out, it turns round from the level it has, and its pitch moves on smoothly from where it stayed. |
 | Is above the limit when the note starts, or when a new Wave or Sub octave comes in | It is silent from the start, without a fade. |
 
+- **Look at where Tune and Roll are going,** not only at how far their smoothing has got. If the pitch at the end of the move is above the limit, the oscillator stays where it is and fades out at once. So Tune from 0 to +36 never sweeps up through the high tones in between.
+- **Smooth Tune and Roll for each oscillator by itself.** One that is silent takes every new value at once, so it comes back at the right pitch, while the others are still on their way.
 - **Never fade out at the new pitch.** 33,488 Hz is more than half the sample rate, so it would come out as a wrong tone of 10,612 Hz.
 - **Its place in the cycle** moves on with the pitch it is playing, or while silent, with the pitch it should have. Coming back does not restart the wave.
-- **Harmonics that cross** need no fade of their own, because the rest of the wave goes on. When the pitch moves, use the table that is safe for the higher of the old and the new pitch, from that moment on.
+- **Harmonics that cross** need no fade of their own, because the rest of the wave goes on. Whenever a new pitch is worked out, use the table that is safe for the higher of the old and the new one, from that moment on.
 - **For Metal,** the pitch that counts is half the note's, because its loop lasts two cycles.
 - **Crunch, Hiss and Clap** are noise and have no such limit.
 
@@ -423,7 +445,7 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 - **One voice per chord.** The chord notes share one filter, envelope, sweep and LFO. Nothing is lost, because they start, stop and move together.
 - **Starting points.** Chord notes 1 to 4 start their wave at 0, ¼, ½ and ¾ of a cycle. This avoids a loud spike.
 - **Glide.** Each chord note keeps its ratio to the typed note, so the chord stays in tune all the way.
-- **Roll.** One chord note at a time, lowest first, then round again. The pitch jumps without a new attack. The sub stays on the typed note.
+- **Roll.** One chord note at a time, lowest first, then round again. The pitch moves to the next one [within a few ms](#no-sudden-jumps), without a new attack. The sub stays on the typed note.
 - **Crunch, Hiss and Clap** ignore Chord and Roll.
 - **High notes.** Added notes may go above C-7.
 - **MIDI export. Decided:** a chord or a roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note). The export spec also says how glides are written.
@@ -442,9 +464,10 @@ These limits always hold, however fast the events come:
 1. **A stop never cuts anything.** It can leave all 4 voices of a track fading.
 2. **A new note first lets the held voice go.** If 4 voices are then fading, the quietest is cut. That is the one with the lowest envelope × velocity.
 3. **The new voice always starts on its exact sample.** It is never late and never left out.
-4. **If all 5 voices are still in use,** the new one takes over the voice being cut whose output is lowest at that moment. The last left and right output of the old voice are added to a small remainder that belongs to the track. The remainder dies away with a time constant of 1 ms, and becomes exactly 0 below 0.00001. This hides the jump.
-5. **A track has nothing left to play** when all its voices have ended and its remainder is 0. The synth as a whole is finished when that is true for all 8 tracks. Do not go by loudness, because an LFO on the volume can silence a note for a moment.
+4. **If all 5 voices are still in use,** the new one takes over the voice being cut whose output is lowest at that moment. The rest of that voice's fade is still heard. Work it out at once, with the controls as they are then, and add it to a short buffer that belongs to the track. The rest never lasts longer than 5 ms, so the buffer needs no more than that, however many voices are taken over.
+5. **A track has nothing left to play** when all its voices have ended and that buffer has been played to its end. The synth as a whole is finished when that is true for all 8 tracks. Do not go by loudness, because an LFO on the volume can silence a note for a moment.
 
+- **Do not shorten rule 4** by letting only the last output of the old voice die away. We tried that with a time constant of 1 ms. It was fine at C-2, but clicked at −31 dBFS at C-6.
 - **In a song, rule 4 is almost never needed.** The shortest possible step is about 27 ms (280 BPM at full shuffle), and a cut takes 5 ms. Only keys, taps, STEP and the start command can come faster than that.
 - **Worst case:** 40 voices × (4 chord notes + 1 sub) = 200 oscillators. Set memory aside for all of them at the start.
 
@@ -508,9 +531,9 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Pitch | All 85 notes, Sine | Within 0.5 cent | 0.01 cent |
 | Note start | Every preset at several start times | Identical once shifted by the exact number of samples | Identical |
 | Envelope times | Sine at C-6, times from 1 ms to 2 s | Within 2% or 0.5 ms, whichever is larger | Within 0.11 ms |
-| No clicks | See [Measuring clicks](#measuring-clicks) | Below −50 dBFS | −51.5 dBFS at worst, for ten presses 1 ms apart. Everything else was below −54. |
+| No clicks | Every control and every event, on low and on high notes. [Measuring clicks](#measuring-clicks) lists what was covered and how. | Below −50 dBFS | −53.1 dBFS at worst, for a chord that starts over a fading one at C-5. Tune by 3 semitones at C-6: −90.7 dBFS. |
 | No aliasing | Each wave from Sine to Metal, all 85 notes. Find the loudest tone below 18 kHz that is not a harmonic. | At least 80 dB below the loudest harmonic, or 60 dB for Metal | 96 dB, and 68 dB for Metal |
-| Sample rates | At 8,000, 16,000, 32,000, 44,100, 48,000, 96,000 and 192,000: the default sound on all 85 notes. Then three waves and all filter types, with the cutoff pushed past its limit by the sweep and the LFO, and full Resonance. Then 300 random sounds. | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −3.8 dBFS. |
+| Sample rates | At 8,000, 16,000, 32,000, 44,100, 48,000, 96,000 and 192,000: the default sound on all 85 notes. Then three waves and all filter types, with the cutoff pushed past its limit by the sweep and the LFO, and full Resonance. Then 300 random sounds. | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −2.9 dBFS. |
 | Filter | Hiss, cutoff at 1 kHz, no resonance | −3 dB at the cutoff, within 1 dB. Low falls by 12 dB in the second octave above it, within 1.5 dB. | −3.2 dB, then 12.2 dB |
 | Loudness | Each wave and chord at C-2 | −18 dBFS RMS in each channel, less the reductions under [Levels](#the-waveforms), within 1.5 dB | Within 1.3 dB |
 | Velocity | 25, 50, 75 and 100% | The same share of full level, within 1% | Exact |
@@ -521,9 +544,9 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Tempo | Glide, synced LFO and roll at 40, 120 and 280 BPM | Right number of steps, within 1 ms | Within 0.02 ms |
 | Tempo change | Change the tempo halfway through a glide. Hold one note with a synced LFO, change the tempo, then turn SLOW on. | The glide ends where the steps say, within 1 ms. Every LFO cycle starts within 1 sample of its place. | Within 0.02 ms, and within 1 sample |
 | Staying in time | Hold one note for 10,240 steps, which is 320 full patterns, at 40, 97, 120, 133 and 280 BPM, with LFO cycles of 2, 2⅔ and 32 steps | Every cycle starts within 1 sample of 60 ÷ BPM ÷ 4 seconds × steps. The same against the sequencer's own steps. | Within 1 sample. With rounded steps it would be 5,120 samples off at 120 BPM. |
-| Same every time | Render a song twice, and with buffers of 1, 37, 441, 512 and 4,096 samples | Every byte identical | Identical |
+| Same every time | Render a song twice, and with buffers of 1, 37, 441, 512 and 4,096 samples | Every byte identical | Identical, also while 300 voices were being taken over |
 | Same after saving | Save, reopen and render the [sound with no default values](#what-to-save-with-a-song) and 300 random ones | Every setting is the same, and every byte of the sound | Identical, with the trial's own reading and writing. The app's is not built yet. |
-| Same on other computers | Compare Windows, Mac, iPad and Android at 44,100 | No sample differs by more than −90 dBFS | Two processor types on one Mac: 5 of 705,600 samples differed, by −175 dBFS at most. Windows not tried. |
+| Same on other computers | Compare Windows, Mac, iPad and Android at 44,100 | No sample differs by more than −90 dBFS | Two processor types on one Mac: 9 of 705,600 samples differed, by −175 dBFS at most. Windows not tried. |
 | Any sound is safe | 300 random sounds, one track | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −3.3 dBFS. |
 | Voice limit, in a song | A new 4-note chord with sub on every step at 280 BPM, all 8 tracks, longest Release | Never above 40 voices or 200 oscillators, and no note lost | 40 and 200, none lost |
 | Voice limit, by hand | One minute of random notes, glides, stops and start commands on all tracks, 0 to 10 ms apart and often on the same sample. Also stop a track that has 3 voices fading, then play a note. | Never more than 5 voices on a track. Every new note starts on its sample. No invalid numbers, and exact silence at the end. | 34,569 events with 20,790 new notes. All passed. |
@@ -531,7 +554,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Play button | Press it while a song plays and a piano key is down. Then press it again. | The first press stops playback and the take. No voice is cut, none starts, and each held voice fades by its own Release. The second press gives the start command. | Passed. All 8 held voices fell by 6 dB in 100 ms with a Release of 1 s. The trial cannot record, so the take is not tested. |
 | Taps and STEP | Let go after 0, 1, 30 and 100 ms, and after 3 beats. Also STEP with three notes. | Held for 10 ms or until you let go, whichever is later. After 3 beats, the note is still at its full level when you let go. | Passed |
 | Letting go of an old press | Press a note, then replace it on the same track by a key, a tap, a STEP or the start command. Then let go of the first press, also within its first 10 ms. After that, one minute of random presses, let go in any order. | The newer note sounds as if the first press had never been let go, byte for byte. | 27 of 27 cases passed. When letting go gave only the track, 14 of them failed. In the random minute, 1,480 of 2,429 let-goes came after the note had been replaced, and none ended another note. |
-| Over the top frequency | See [Measuring clicks](#measuring-clicks) | Below −50 dBFS in both directions, and below −90 dBFS while above the limit | −73.5 dBFS when Tune jumps, and −65.4 dBFS at worst for everything else. Without the fade, a click of −25 dBFS. |
+| Over the top frequency | See [Measuring clicks](#measuring-clicks) | Below −50 dBFS in both directions, and below −90 dBFS while above the limit | −73.5 dBFS for Tune, and −66.1 dBFS at worst for everything else. Without the fade, a click of −25 dBFS. |
 | Speed | The song from the first voice limit check | At least 4 times faster than real time on the hosted Windows machine | About 15 times, going by processor time |
 | Silence at the end | All 8 tracks sound, with different Releases, one of them the longest. Let go of everything and look at the finished mix, after the mixer. Then the same with one note that an LFO silences for a moment. | The synth says it is finished only once every track is. After that, and the limiter's 2 ms delay, every sample of the mix is exactly zero. A quiet moment does not count as the end. | All tracks added up: finished after 16.67 s, and exactly zero from then on. The note was silent for a moment, came back, and ended after 3.33 s with a Release of 2 s. |
 | Drums | The five drum presets | Each ends by itself without a stop. The kick falls below 60 Hz within 30 ms. The clap has at least three bursts, averaged over many notes. | All passed. The kick took under 20 ms, and the clap had four bursts. |
@@ -540,36 +563,52 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 
 A click is a short burst of high sound that nobody asked for. So first use sounds that have nothing above 8 kHz of their own. **Anything up there is then a click.**
 
-1. Take Sine at C-2 with full velocity, Release 100 ms and the rest at default. Its peak is −15 dBFS.
-2. Start the note, wait 250 ms, then make one change. Do this 8 times, with the change at 8 evenly spaced points of the wave's cycle, and keep the worst result.
+1. Take Sine with full velocity, Release 100 ms and the rest at default. Its peak is −15 dBFS. **Test it at C-2, C-5 and C-6,** because a low note hides clicks that a high one shows. For chords, Roll and the LFO on Pitch, use notes an octave lower, so that nothing goes above C-6.
+2. Start the note, wait 250 ms, then make one change. Do this 24 times, starting 17 samples later every time, so that the changes fall all over the wave's cycle. Keep the worst result. Then do the same with the change back.
 3. Filter the result with an 8th-order Butterworth high-pass at 8 kHz, once forwards and once backwards. Take the largest sample, from 5 ms before the change on.
 4. **Check the measurement itself:** set the sine to zero right after one of its peaks. That must give −25 dBFS, within 1 dB.
 
-**The [top frequency](#crossing-the-top-frequency) needs two tests of its own,** because a note at C-2 never gets there. Both have the same limit of −50 dBFS:
+With Resonance up, also keep the cutoff no higher than the pitch of the note. Far above it, the filter itself rings above 8 kHz, and that belongs to the sound.
 
-- **Tune:** use Sine at C-6. Let Tune jump from 0 to +36, and in other runs from +36 to 0. Do each 50 times, starting 16 samples later every time, so that the jumps fall all over the wave's cycle. Measure as in step 3. Nothing above 8 kHz belongs there, because the tone stays at 4,186 Hz for as long as it sounds. From 10 ms after a jump up, the sound must be below −90 dBFS.
+**Tune by three semitones has a test of its own,** because a double-tap on Tune does just this. Use Sine at C-6, which is 3,520 Hz with Tune at −3 and 4,186 Hz at 0. Make the change after 250 ms, and in 49 more runs 16 samples later every time. These results are calculated, in dBFS, without the trial program. Its own worst results were within 0.5 dB of them:
+
+| Sine at C-6 | Sample rate | At once, after 250 ms | At once, worst of 50 | With 5 ms, after 250 ms | With 5 ms, worst of 50 |
+|---|---|---|---|---|---|
+| Tune from −3 to 0 | 44,100 | −48.2, fails | −47.7, fails | −95.5 | −95.4 |
+| | 48,000 | −49.1, fails | −48.5, fails | −95.7 | −95.3 |
+| Tune from 0 to −3 | 44,100 | −48.1, fails | −47.7, fails | −91.2 | −90.9 |
+| | 48,000 | −49.0, fails | −48.5, fails | −91.5 | −90.7 |
+
+**The [top frequency](#crossing-the-top-frequency) needs two more tests.** Both have the same limit of −50 dBFS:
+
+- **Tune:** use Sine at C-6. Change Tune from 0 to +36, and in other runs from +36 to 0. Do each 50 times, starting 16 samples later every time. Measure as in step 3. Nothing above 8 kHz belongs there, because the tone stays at 4,186 Hz for as long as it sounds. From 10 ms after a change up, the sound must be below −90 dBFS.
 - **Everything else that moves the pitch:** use Sine at C-6 with Tune at +24, or +25 at 48,000 samples per second. That is about 17 kHz. Cross the limit in both directions with the LFO, the sweep, glides, Roll and a held chord, but keep the pitch above 10 kHz, for example with an LFO amount of 69%. Nothing below 8 kHz belongs there then, so use a low-pass at 8 kHz in step 3 instead.
 
-**Some changes bring in high sound on purpose,** such as Sine to Hiss. Even a perfect change would fail the test above. For these, make three recordings that start on the same track and step, so that the noise is the same: the old setting all the way, the new setting all the way, and the change after 250 ms. Then the third must be:
+**Other waves have high sound of their own,** so they need a comparison:
 
-- **before the change:** the same as the first, byte for byte
-- **for 50 ms after it:** no more than 0.003 (−50 dBFS) above the louder of the other two, comparing the largest samples above 8 kHz
-- **from 100 ms after it:** the same as the second, within −90 dBFS. After a change of Tune, the wave is at another point of its cycle, so compare the loudness instead, within 0.1 dB.
+- **Changing the wave, Type or the sub:** make three recordings that start on the same track and step, so that the noise is the same: the old setting all the way, the new setting all the way, and the change after 250 ms. Before the change, the third must be the same as the first, byte for byte. For 50 ms after it, it may be no more than 0.003 (−50 dBFS) above the louder of the other two, comparing the largest samples above 8 kHz. From 100 ms after it, it must be the same as the second, within −90 dBFS.
+- **The same on high notes:** look only at a gap between the harmonics, where any sound is a click. For Wave at C-6 that is 6,279 Hz, give or take 700. With Metal, use C-7 and the same gap. For the sub it is 7,325 Hz, give or take 350, at C-7.
+- **Tune on other waves:** on its way, the pitch passes notes that can be brighter than both ends. So compare with the loudest of all the held pitches from the old one to the new one, in steps of ⅛ semitone. The change may be no more than 0.003 above that. From 100 ms after it, the loudness must be that of the new setting, within 0.1 dB.
 
-| Method | Changes that the trial covered | Worst result |
-|---|---|---|
-| Sounds with nothing above 8 kHz | Stop, also with the shortest Release. New note, glide note, cutting the quietest voice, ten presses 1 ms apart with 4 voices sounding, the start command, and the start command twice within 2 ms. | −51.5 dBFS |
-| | Volume, Pan, Cutoff, Resonance, Type, Attack, Decay, Sustain, Release, Tune, To pitch, To cutoff, Time, Chord and Roll. Wave between Sine, Organ, Chime and Voice. | −64 dBFS |
-| | LFO target, shape, speed, sync and amount, for all four shapes on all four targets. Also the LFO and Roll just running. | −54.6 dBFS |
-| Crossing the top frequency | Sine at C-6, with Tune from 0 to +36 and back | −73.5 dBFS |
-| | From about 17 kHz: the LFO at 20 Hz in all four shapes, To pitch, glides of ¼ and 4 steps, Roll, a held chord, and Tune over and back within 2 ms | −65.4 dBFS |
-| Three recordings | All 306 changes from one wave to another, all changes of Type with Saw and with Hiss, Sub octave, and Sub from 0 to 100% and back | 0.0002 (−74 dBFS) above the louder one |
-| | Tune from 0 to +36 and back at C-6 and C-7, for all 15 waves from Sine to Metal | 0.0002 above the louder one |
-| | Tune by one semitone up and down at C-3, C-4 and C-5, for the same waves | 0.0023 (−53 dBFS) above the louder one |
+This is what the trial covered. Every row was run at 44,100 and 48,000.
 
-**One case goes over the limit, and we accept it:** Tune jumps by many semitones at once on a high note, and only harmonics cross the top frequency. For 7 and 12 semitones, the change was at most 0.008, or 1.5 dB, above the louder sound. For 36 semitones it was 0.065, and a Sine, which has no harmonics to lose, gave just as much. So that comes from the jump in pitch itself.
+| Method | Changes | Notes | Worst result |
+|---|---|---|---|
+| Sine, nothing above 8 kHz | Stop, also with the shortest Release. New note, also with chords and with the LFO. Glide note, cutting the quietest voice, ten presses 1 to 4 ms apart with 4 voices sounding, the start command, and the start command twice, 0.5 to 4 ms apart. | C-2, C-5, C-6 | −53.1 dBFS |
+| | Volume, Pan, Cutoff, Resonance, Type, Attack, Decay, Sustain, Release, To pitch, To cutoff, Time, Chord and Roll. Glide and the tempo during a glide. Cutoff also with full Resonance. | C-2, C-5, C-6 | −54.0 dBFS |
+| | Tune by 1, 3, 7, 12, 24 and 36 semitones, down and back. Also turned back halfway, and moved every 3 ms. | C-2, C-5, C-6 | −70.2 dBFS |
+| | LFO target, shape, speed, sync and amount, for all four shapes on all four targets. The LFO and Roll just running, the LFO on Cutoff also with full Resonance. | C-2, C-5, C-6 | −53.5 dBFS |
+| | 150 times all these controls at once, as when loading a sound, but without an LFO on Pitch or Cutoff. Also 60 times a random one every 4 ms, for 240 ms. | C-2, C-5, C-6 | −62.0 dBFS |
+| Crossing the top frequency | Sine, with Tune from 0 to +36 and back | C-6 | −73.5 dBFS |
+| | From about 17 kHz: the LFO at 20 Hz in all four shapes, To pitch, glides of ¼ and 4 steps, Roll, a held chord, and Tune over and back within 2 ms | C-6 | −66.1 dBFS |
+| Three recordings | All 306 changes from one wave to another, all changes of Type with Saw and with Hiss, Sub octave, and Sub from 0 to 100% and back | C-2 | 0.0002 (−74 dBFS) above the louder one |
+| Gap between the harmonics | All 210 changes between the waves from Sine to Metal | C-6, C-7 | −61.8 dBFS. A hard cut gives −32. |
+| | Sub octave, and Sub from 0 to 100% and back, with three waves | C-7 | −70.6 dBFS. A hard cut gives −35. |
+| Tune on other waves | By 1, 3, 7, 12, 24 and 36 semitones up and down, for all 15 waves from Sine to Metal, also over the top frequency | C-2 to C-6, every octave | 0.0025 (−52 dBFS) above the loudest held pitch. At once, 496 of the 10,800 changes failed. The loudness afterwards was right within 0.02 dB, tried for 1 semitone at C-3 to C-5 and for 36 at C-6 and C-7. |
 
-Not covered: changing Glide during a glide.
+- **Other sample rates:** the Sine rows at C-6 also passed at 32,000, 96,000 and 192,000, with −50.5 dBFS at worst, for the LFO on Cutoff with full Resonance at 192,000.
+- **Presses only 0.1 ms apart** gave −50.2 dBFS, and −48.3 at 32,000. The app cannot get them that close, because live events wait for the next audio block.
+- **Not covered:** changes of Wave between a tone and noise, or between two noises, on notes other than C-2. Noise has no gap to look at. The fade is the same one.
 
 These checks cannot say whether a sound is good. Louie should hear the presets as soon as the synth makes sound, the snare, clap and cymbal first.
 
