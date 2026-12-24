@@ -7,6 +7,7 @@ namespace {
 constexpr int nameWidth = 260;
 constexpr int acceptWidth = 104; // Room for Replace with its warning sign
 constexpr int cancelWidth = 88;
+constexpr double replaceWarningMilliseconds = 500.0; // How long Replace must show before a press can replace.
 } // namespace
 
 NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
@@ -20,10 +21,15 @@ NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
             accept();
     };
     name.onEscapeKey = [this] { onClose(); };
+    acceptButton.onStateChange = [this] {
+        if (acceptButton.isDown())
+            pressMayReplace = warningHasWaitedLongEnough();
+    };
     acceptButton.onClick = [this] {
+        const auto mayReplace = pressMayReplace.value_or(!toReplace.empty());
         const auto warnedAbout = toReplace;
         showWhatNameMeans();
-        if (toReplace.empty() || toReplace == warnedAbout)
+        if (toReplace.empty() || (mayReplace && toReplace == warnedAbout))
             accept();
     };
     cancelButton.onClick = [this] { onClose(); };
@@ -66,7 +72,13 @@ void NameEntry::showWhatNameMeans()
     const auto problem = presets.problemWithName(typed);
     const auto isItsOwn = renamedFrom && typed.equalsIgnoreCase(*renamedFrom);
     const auto isTaken = !problem && !isItsOwn && !presets.allNamed(typed.toStdString()).empty();
-    toReplace = isTaken && !renamedFrom ? presets.ownNamed(typed.toStdString()) : std::vector<OwnPresetNumber>{};
+    const auto others =
+        isTaken && !renamedFrom ? presets.ownNamed(typed.toStdString()) : std::vector<OwnPresetNumber>{};
+    if (others != toReplace) { // A warning about another sound is a new one.
+        toReplace = others;
+        warningShownSince =
+            toReplace.empty() ? std::nullopt : std::optional<double>{juce::Time::getMillisecondCounterHiRes()};
+    }
     look::setWarning(acceptButton, !toReplace.empty());
     acceptButton.setEnabled(!problem && !(isTaken && renamedFrom));
     acceptButton.setButtonText(renamedFrom ? "Rename" : (isTaken ? "Replace" : "Save"));
@@ -81,6 +93,12 @@ void NameEntry::showWhatNameMeans()
         say("For now, your own sounds are gone when the app closes. The song keeps the ones it uses.");
     else
         say({});
+}
+
+bool NameEntry::warningHasWaitedLongEnough() const
+{
+    return !toReplace.empty() && warningShownSince &&
+           juce::Time::getMillisecondCounterHiRes() - *warningShownSince >= replaceWarningMilliseconds;
 }
 
 void NameEntry::accept()
