@@ -60,6 +60,21 @@ TEST_CASE("timing does not drift")
     CHECK(starts[9700] == 66150000);
 }
 
+TEST_CASE("a tempo change is heard from where the music has got to")
+{
+    Song song = songWithNoteOnEveryStep();
+    Sequencer sequencer(48000.0);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    sequencer.render(song, 9000, events); // One and a half steps of 6000 samples.
+    song.tempo = Tempo{60};
+    events.clear();
+    sequencer.render(song, 6001, events); // Half a step of 12000 samples is left.
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].frame == 6000);
+    CHECK(std::get<NoteStart>(events[0].action).framesPerStep == 12000.0);
+}
+
 TEST_CASE("full shuffle makes every second step late by half a step")
 {
     Song song = songWithNoteOnEveryStep();
