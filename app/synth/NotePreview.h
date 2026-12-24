@@ -9,7 +9,7 @@ struct AppContext;
 //
 // It never leaves a note sounding: a held note ends with letGo(), a short one by itself, and both when this is
 // deleted. Neither ends the other, so whichever began last sounds on. The note is the one under the cursor, or
-// C-2 where there is none.
+// C-2 where there is none. The workspace decides whether a sound that was just chosen is heard, and ends it.
 class NotePreview final : private juce::Timer {
 public:
     explicit NotePreview(AppContext&);
@@ -18,8 +18,10 @@ public:
     void hold(); // Until letGo().
     void letGo();
     void playShortNote(); // About a beat.
+    void hearChosenSound();
 
 private:
+    Note note() const;
     void begin(Press&);
     void end(Press&);
     void timerCallback() override;

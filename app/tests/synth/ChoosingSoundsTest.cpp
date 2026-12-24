@@ -177,6 +177,13 @@ TEST_CASE("hold to hear and the piano keys sound while the song plays, also afte
         CHECK(loudest(rig.record(4800)) > 0.01f);
         pointer.release();
     }
+    SUBCASE("hold to hear with a screen reader")
+    {
+        auto& button = dynamic_cast<HoldToHearButton&>(rig.inTitle("Hold to hear"));
+        REQUIRE(button.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::press));
+        CHECK(loudest(rig.record(4800)) > 0.01f);
+        test::wait(700);
+    }
     SUBCASE("a piano key")
     {
         rig.app.workspace.setWriting(false);

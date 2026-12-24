@@ -19,7 +19,7 @@ public:
         setTitle("Sound");
         const auto step = [this, &notePreview](int direction) {
             instrument.loadNext(direction);
-            notePreview.playShortNote();
+            notePreview.hearChosenSound();
         };
         previous.onClick = [step] { step(-1); };
         next.onClick = [step] { step(1); };
