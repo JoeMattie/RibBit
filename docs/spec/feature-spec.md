@@ -506,7 +506,7 @@ after    E-2  C-2  .    D-2
 - **Dragging a note grabs that note at once.** There is no selecting first, and no separate move mode.
 - **One Move/Copy button** decides what a drag does. On **Move**, the note goes to the new slot. On **Copy**, the original stays and a copy is dropped. The button stays as set until it is pressed again.
 
-Everything else in this section is **Proposal**, for the first version. These are our defaults, and Louie may still change them.
+Everything else in this section is **Proposal**, for the first version, unless it says **Decided**. These are our defaults, and Louie may still change them.
 
 **What a drag does**
 
@@ -514,11 +514,24 @@ Everything else in this section is **Proposal**, for the first version. These ar
 |---|---|
 | A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. |
 | A filled slot inside a selection | The whole selection is moved or copied. |
-| An empty slot, also inside a selection | Draws a selection box, in any direction. |
+| An empty slot, also inside a selection | Draws a selection box, in any direction. What it selects is described below. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
 | A filled slot with Ctrl, with Option on a Mac, or with the right button | Always copies, whatever the Move/Copy button says. |
 
 The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, Shift wins.
+
+**What a selection box selects**
+
+**Decided** by Louie, for the first version:
+
+> **A row or a step is selected only if the box covers the middle of it.**
+
+- The box is the exact rectangle between the point where you pressed and the point where the pointer is now. It ends at the edge of the grid if the pointer goes further.
+- So it matters in which half of a slot you start. A drag from a note moves that note, so a box around notes often starts on an empty slot beside them. Start in the half nearest the notes, and that empty row or step is left out. Start in the far half, and it is included.
+- The same holds for rows and for steps, in all four directions, and at both ends of the drag.
+- The slots light up while you drag, so you see what will be selected before you let go.
+
+**Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something. The box itself is also drawn while you drag, as a thin dashed line.
 
 **What a drop does to the grid**
 
