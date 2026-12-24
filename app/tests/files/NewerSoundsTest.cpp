@@ -153,6 +153,16 @@ TEST_CASE("going through the list never stops, and the message is always about t
     CHECK(rig.message().isEmpty());
 }
 
+TEST_CASE("the next sound takes only the message about the newer one away, and no other")
+{
+    NewerSoundsRig rig;
+    rig.choose(fourWaves);
+    REQUIRE(rig.message() == newerWords);
+    rig.app->app.workspace.say("Saved Night bus.rib.");
+    rig.choose(ours);
+    CHECK(rig.message() == "Saved Night bus.rib.");
+}
+
 TEST_CASE("a sound of a later version says so once for each time it is loaded")
 {
     NewerSoundsRig rig;
