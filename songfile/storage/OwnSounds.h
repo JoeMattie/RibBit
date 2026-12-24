@@ -51,11 +51,12 @@ Result<SoundsInFolder> readOwnSounds(Disk& disk, const std::filesystem::path& fo
 SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const std::filesystem::path& folder, const Instrument& sound,
                         const SoundRules& rules, const OwnSound* inPlaceOf = nullptr);
 
-/// The new name is written first, and then the old file goes. It stays in the same cases as above.
+/// The new name is written first, and then the old file goes. It stays in the same cases as above. A sound whose file is
+/// a link keeps its name, and nothing is written.
 SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const std::filesystem::path& folder, const OwnSound& sound,
                           const std::string& newName, const SoundRules& rules);
 
-/// Deletes it for good. Not when something else has changed the file.
+/// Deletes it for good. Not when something else has changed the file, or when it is a link.
 Status removeOwnSound(Disk& disk, const OwnSound& sound);
 
 } // namespace iconsequence

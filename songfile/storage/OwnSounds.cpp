@@ -129,11 +129,18 @@ SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, co
 SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, const OwnSound& sound,
                           const std::string& newName, const SoundRules& rules)
 {
+    // Otherwise the sound would move to the new name, and the link would go or still lead to the old one.
+    if (disk.isLink(sound.file))
+        return {.end = {.file = sound.file,
+                        .trouble = SaveTrouble::other,
+                        .error = {ErrorKind::refused,
+                                  "This sound is a link to a file in another place. It can be used, but not renamed."}}};
     Instrument renamed = sound.sound;
     renamed.name = newName;
     // On most drives "Bass" and "bass" are the same file.
-    const bool sameFile = withSmallLetters(fileNameFor(newName) + std::string(soundFile.ending)) ==
+    const bool sameName = withSmallLetters(fileNameFor(newName) + std::string(soundFile.ending)) ==
                           withSmallLetters(textOf(sound.file.filename()));
+    const bool sameFile = sameName && disk.isSameFile(folder, sound.file.parent_path());
     SavedSound saved = saveOwnSound(disk, saver, folder, renamed, rules, sameFile ? &sound : nullptr);
     if (saved.sound && !disk.isSameFile(saved.sound->file, sound.file))
         saved.oldOneStays = sound.report.keepOriginal() || !isGone(disk.removeOurs(sound.file, sound.content));
@@ -142,6 +149,8 @@ SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, 
 
 Status removeOwnSound(Disk& disk, const OwnSound& sound)
 {
+    if (disk.isLink(sound.file))
+        return Error{ErrorKind::refused, "This sound is a link to a file in another place. It can be used, but not deleted."};
     const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
     switch (disk.removeOurs(sound.file, sound.content)) {
     case DiskResult::done:
