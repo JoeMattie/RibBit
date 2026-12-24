@@ -19,16 +19,23 @@ public:
     void openForRenaming(const juce::String& oldName, Accept);
     std::function<void()> onClose;
 
+    // The list has changed without a choice on this line, such as own sounds arriving.
+    void ownPresetsChanged() { showWhatNameMeans(); }
+
     void resized() override;
 
 private:
     void open(const juce::String& suggestion, Accept);
     void showWhatNameMeans();
+    bool warningHasWaitedLongEnough() const;
     void accept();
     void say(const juce::String&);
 
     const PresetList& presets;
     std::optional<juce::String> renamedFrom;
+    bool replacesOther = false; // Then Return does nothing, and it takes a click on Replace.
+    std::optional<double> warningShownSince;
+    std::optional<bool> pressMayReplace; // Whether the warning had waited long enough when a press began.
     Accept acceptName;
     TextField name{"Name of the sound"};
     juce::TextButton acceptButton;

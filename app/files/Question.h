@@ -9,6 +9,7 @@ struct Question {
     struct Answer {
         juce::String label;
         bool losesSomething = false; // Never the one that a quick press of Return picks.
+        bool replacesFile = false;   // Then it loses something too, and has a warning on it.
     };
 
     juce::String title;

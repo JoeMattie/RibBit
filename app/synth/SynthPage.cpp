@@ -89,6 +89,12 @@ public:
             component->setVisible(!isNaming);
     }
 
+    void ownPresetsChanged()
+    {
+        if (naming.isVisible())
+            naming.ownPresetsChanged();
+    }
+
     // False once another sound was chosen. The name that is being typed was not meant for that one.
     bool isNamingOpenSound() const { return soundToName && soundToName == openSound(); }
 
@@ -182,6 +188,13 @@ void SynthPage::show(Shows view)
 {
     wanted = view;
     isChoosingForNew = false;
+    refresh();
+}
+
+void SynthPage::changeListenerCallback(juce::ChangeBroadcaster* source)
+{
+    if (source == &instrument.presets().own().changes)
+        title->ownPresetsChanged();
     refresh();
 }
 
