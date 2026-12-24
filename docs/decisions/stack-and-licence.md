@@ -19,7 +19,7 @@ JUCE can now be downloaded for the grid build, from its [public GitHub page](htt
 ## What the owner still has to do
 
 1. **Send JUCE the [drafted question](#question-to-send-to-juce)** about volunteers. Until they answer, don't merge outside changes to code that uses JUCE.
-2. **Track income from using JUCE**, including donations, as set out in [the money limit](#the-money-limit-what-to-track). Decide what to do before it passes $20,000 in any 12 months.
+2. **Track all revenue and funding from using JUCE**, including donations, as set out in [the money limit](#the-money-limit-what-to-track). Decide what to do before it passes $20,000 in any 12 months.
 
 Don't take out a paid JUCE plan for another project without checking first: one holder [can't mix Starter with a paid plan](https://juce.com/legal/juce-9-licence/) (section 1.13).
 
@@ -43,7 +43,7 @@ Facts here come from the [JUCE 9 licence](https://juce.com/legal/juce-9-licence/
 | Topic | What it says |
 |---|---|
 | **Limit** | Up to $20,000, checked every day over the previous 12 months (1.2.1). See [what to track](#the-money-limit-what-to-track). |
-| **What counts for us (personal holder)** | All money from your use of JUCE: sales, donations, sponsorship, advertising and other indirect income. Other income, such as a salary, does not count. |
+| **What counts for us (personal holder)** | All revenue and funding from your use of JUCE: sales, donations, sponsorship, advertising and other indirect income. Other income, such as a salary, does not count. |
 | **What would count for a company** | Everything the company and its affiliates receive, whether or not JUCE is involved. |
 | **Going over** | Buy the right plan or stop developing and distributing at once (1.14). See [what it would cost](#what-passing-the-limit-would-cost). |
 | **Going over and carrying on** | You owe the missed fees plus costs of at least £1,000 (3.6). |
@@ -52,11 +52,11 @@ Facts here come from the [JUCE 9 licence](https://juce.com/legal/juce-9-licence/
 
 ### The money limit: what to track
 
-The [rules](https://juce.com/legal/juce-9-licence/) are in section 1.2.1. Keep one list with the date, amount and currency of all income from the owner's use of JUCE, which today means only this app. Count the full amount as revenue under normal accounting rules, not the profit left after costs.
+The [rules](https://juce.com/legal/juce-9-licence/) are in section 1.2.1. Keep one list with the date, amount and currency of all revenue and funding from the owner's use of JUCE, which today means only this app. Funding counts even if it isn't booked as revenue. Don't subtract costs.
 
 - **Every day, the total covers the last 12 months**, not a calendar year.
-- **Other currencies are converted again every day.** Use that day's rate for the whole 12 months, not the rate on the day the money arrived. If no rate is published that day, use the latest one before it.
-- **Always use the same source for rates**, such as one central bank.
+- **Other currencies are converted again every day.** Use that day's US dollar spot rate for the whole 12 months, not the rate on the day the money arrived. If none is published that day, use the latest one before it.
+- **Take every rate from the same recognised source**, such as one central bank.
 
 So the total can pass $20,000 on a day when no money comes in, just because the dollar fell. **Judgement:** while income is zero or tiny, the list is enough. Once it is more than trivial, use a spreadsheet that updates the rates daily, and decide what to do at $15,000 to leave room for currency swings.
 
@@ -72,7 +72,7 @@ So the total can pass $20,000 on a day when no money comes in, just because the 
 **Paying for one month to make a release is not enough.** The subscription must stay active for as long as we develop the app or offer it for download. If it is cancelled, both must stop at once unless we buy the same number of pay-once licences (1.10). Copies people already have keep working (8.5.3).
 
 - **Real cost for one person on Indie:** $480 for every year the app stays available, or $800 once. Paying once is cheaper after 20 months and covers all of JUCE 9, but not JUCE 10. **Judgement:** pay once.
-- **Pro:** stopping early still means paying for all 12 months (8.3).
+- **Pro:** stopping early still means paying for all 12 months (8.3), unless we buy the same number of pay-once licences (1.2.2).
 - **More people:** Indie seats can later be cut to the number still needed, but never below one. Pro seats can be cut only when moving to the next major JUCE version (1.10).
 - **If income falls again:** section 1.14 lets a subscriber convert to a plan with a lower limit. We read that as including Starter, but it doesn't say so by name. Ask JUCE before relying on it.
 
@@ -156,7 +156,7 @@ People who only download the app never see our repository, so the licence texts 
 | **Ours** | The [Apache-2.0 text and our NOTICE](https://www.apache.org/licenses/LICENSE-2.0.txt) (section 4). Say that they cover our code, not JUCE or the whole app. |
 | **Other people's code inside JUCE** | The licence text and copyright notice of each part we build in, plus its NOTICE if it has one. JUCE's [list](https://github.com/juce-framework/JUCE/blob/master/JUCE.spdx.json) names the parts and licences but doesn't contain the texts. Copy those from each part's folder or source files in our pinned JUCE version. |
 | **JPEG code inside JUCE**, if built in | This [exact sentence](https://github.com/juce-framework/JUCE/blob/master/modules/juce_graphics/image_formats/jpglib/README): "this software is based in part on the work of the Independent JPEG Group". |
-| **rusty_mp3**, if we ship it | Its [Apache-2.0 licence](https://docs.rs/crate/rusty_mp3/1.7.1/source/LICENSE) and the whole [LICENSE-libm.txt](https://docs.rs/crate/rusty_mp3/1.7.1/source/LICENSE-libm.txt), which covers maths code inside it. Version 1.7.1 has no NOTICE file. Also the notices for Rust's own library, which Rust supplies as [COPYRIGHT-library.html](https://github.com/rust-lang/rust/blob/master/COPYRIGHT). |
+| **Any encoder we add later** | Whoever adds it must collect every licence and notice from the exact version shipped, including those inside its source files. The build must put them in the app. |
 | **Encoders built into Windows, iPad or Android** | Nothing, because we don't ship them. |
 
 **Where they go:**
