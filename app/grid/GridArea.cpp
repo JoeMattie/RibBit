@@ -36,7 +36,10 @@ SlotRect shifted(SlotRect rect, SlotDistance distance)
 } // namespace
 
 GridArea::GridArea(AppContext& context)
-    : workspace(context.workspace), toggles(context.toggles), songChanges(context.songChanges), shown(pictureNow())
+    : workspace(context.workspace),
+      toggles(context.toggles),
+      songChanges(context.songChanges),
+      shown(pictureNow())
 {
     setTitle("Grid");
     setWantsKeyboardFocus(true);
@@ -87,12 +90,14 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     press = GridPress{.finger = event.source,
                       .pattern = workspace.shownPatternId(),
                       .selectionBefore = workspace.selection(),
+                      .isRightClick = event.mods.isPopupMenu(), // On a Mac also a click with Ctrl.
                       .from = *slot,
                       .to = *slot,
                       .start = event.position,
                       .now = event.position};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
-    workspace.hearSlot(*slot);
+    if (!press->isRightClick)
+        workspace.hearSlot(*slot);
 }
 
 void GridArea::mouseDrag(const juce::MouseEvent& event)
@@ -108,12 +113,14 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     dragTo(event.position, event.mods); // The last bit of the way can come with the release alone.
 
     const auto done = *std::exchange(press, std::nullopt);
-    if (!done.isDrag)
-        workspace.tapSlot(done.from);
-    else if (done.draws)
+    if (done.isDrag && done.draws)
         drawSelection(done);
-    else
+    else if (done.isDrag)
         drop(done);
+    else if (!done.isRightClick)
+        workspace.tapSlot(done.from);
+    else if (places.slotAt(event.position) == done.from) // And not outside the grid.
+        eraseOrCopyInto(done.from);
     workspace.setDragging(false); // Comes last, because it may bring up another pattern.
     refresh();
 }
@@ -157,6 +164,17 @@ void GridArea::beginDrag(const juce::ModifierKeys& held)
     press->grabbed = selection.contains(press->from) ? selection : SlotRect::single(press->from);
     press->action = asksForCopy(held) ? DragAction::copy : workspace.dragAction();
     workspace.letGoOfNotes();
+}
+
+// The cursor and the selection stay where they are, so that copies of one note can be placed in a row.
+void GridArea::eraseOrCopyInto(SlotPosition slot)
+{
+    const auto pattern = workspace.shownPatternId();
+    if (!std::holds_alternative<Empty>(workspace.shownPattern().at(slot)))
+        workspace.change(clearSlots(pattern, SlotRect::single(slot)));
+    else if (const auto selected = workspace.noteAtCursor();
+             selected && workspace.change(setSlot(pattern, slot, *selected)))
+        workspace.soundSlotForABeat(slot);
 }
 
 void GridArea::drawSelection(const GridPress& done)

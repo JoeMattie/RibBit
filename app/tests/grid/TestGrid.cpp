@@ -62,6 +62,14 @@ TestGrid::TestGrid()
     grid.setSize(layout::areaBounds().grid.getWidth(), layout::areaBounds().grid.getHeight());
 }
 
+SevenInstrumentGrid::SevenInstrumentGrid()
+{
+    auto song = context.editor.song();
+    song.instruments.resize(7);
+    REQUIRE(context.editor.open(song).ok());
+    settle();
+}
+
 void TestGrid::put(SlotPosition position, const Slot& slot)
 {
     REQUIRE(context.editor.apply(setSlot(context.workspace.shownPatternId(), position, slot)).ok());
