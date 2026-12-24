@@ -155,7 +155,7 @@ TEST_CASE("two sliders held at once, and undo during a drag, keep their steps ap
 
     rig.drag("Shuffle %", {70, 80});
     rig.letGoOf("Shuffle %");
-    rig.press("Stop note");
+    rig.press("Hold");
     rig.app.workspace.undo();
     CHECK(rig.song().shuffle == Shuffle(80));
     rig.app.workspace.undo();
@@ -181,13 +181,13 @@ TEST_CASE("undo and redo can be pressed only when there is something to bring ba
     ControlsRig rig;
     CHECK_FALSE(rig.canPress("Undo"));
     CHECK_FALSE(rig.canPress("Redo"));
-    rig.press("Stop note");
-    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
+    rig.press("Hold");
+    CHECK(std::holds_alternative<Hold>(rig.at(0, 0)));
     rig.press("Undo");
     CHECK(std::holds_alternative<Empty>(rig.at(0, 0)));
     CHECK_FALSE(rig.canPress("Undo"));
     rig.press("Redo");
-    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
+    CHECK(std::holds_alternative<Hold>(rig.at(0, 0)));
 }
 
 TEST_CASE("the slot buttons fill and empty slots")
@@ -254,7 +254,7 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     const SlotRect selected = workspace.selection();
 
     workspace.setDragging(true);
-    for (const auto* title : {"Undo", "Redo", "Glide", "Step back", "Step forward", "Stop note", "Pattern break",
+    for (const auto* title : {"Undo", "Redo", "Glide", "Step back", "Step forward", "Hold", "Pattern break",
                               "Clear", "Cut", "Copy", "Paste", "Transpose up a semitone", "Transpose down an octave",
                               "Rotate left", "Rotate right", "Select track", "Select all"}) {
         INFO(title);
@@ -293,6 +293,38 @@ TEST_CASE("the space bar plays and stops, once for each press")
     CHECK(keys.keyPressed(space, nullptr));
     CHECK_FALSE(rig.app.workspace.isPlaying());
     CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
+}
+
+TEST_CASE("the = key does what the Hold button does, once for each press")
+{
+    ControlsRig rig;
+    WindowKeys& keys = rig.area.windowKeys();
+    bool isHeld = true;
+    keys.isKeyDown = [&](int) { return isHeld; };
+    const auto letGo = [&] {
+        isHeld = false;
+        keys.keyStateChanged(false, nullptr);
+        isHeld = true;
+    };
+    const auto isMark = [&](int step) { return std::holds_alternative<Hold>(rig.at(0, step)); };
+    rig.put(0, 0, noteWith(60));
+
+    const juce::KeyPress equals('=', {}, '=');
+    CHECK(keys.keyPressed(equals, nullptr));
+    CHECK(keys.keyPressed(equals, nullptr)); // The computer repeats a held key.
+    CHECK(isMark(1));
+    CHECK_FALSE(isMark(2));
+    letGo();
+
+    const juce::KeyPress shiftedEquals('0', juce::ModifierKeys::shiftModifier, '='); // As on German keyboards.
+    CHECK(keys.keyPressed(shiftedEquals, nullptr));
+    CHECK(isMark(2));
+    letGo();
+
+    for (const auto modifier :
+         {juce::ModifierKeys::commandModifier, juce::ModifierKeys::ctrlModifier, juce::ModifierKeys::altModifier})
+        CHECK_FALSE(keys.keyPressed(juce::KeyPress('=', modifier, '='), nullptr));
+    CHECK_FALSE(isMark(3));
 }
 
 TEST_CASE("transpose, rotate and glide change the notes")

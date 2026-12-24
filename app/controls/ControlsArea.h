@@ -62,7 +62,7 @@ private:
     ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     Press stepBackPress = Press::none;
     Press stepForwardPress = Press::none;
-    ToolButton stopNote{Icon::stopNote, "Stop note", "Stop note", "Ends the note playing on this track"};
+    ToolButton hold{Icon::hold, "Hold", "Hold", "Makes the note one step longer. The = key does the same"};
     ToolButton patternBreak{Icon::patternBreak, "Pattern break", "Pattern break",
                             "Ends the whole pattern before this step"};
     ToolButton clear{Icon::clear, "Clear", "Clear", "Empties the selected slots"};

@@ -5,11 +5,14 @@ iconsequence_app_test(grid SOURCES
     ExamplePatterns.cpp
     GridLayoutTest.cpp
     HeardPlayheadTest.cpp
+    HoldMarksTest.cpp
     HoldingTest.cpp
     KeysTest.cpp
     LineMotionTest.cpp
     MovingTest.cpp
+    NoteLengthTest.cpp
     PictureTest.cpp
+    PitchDragTest.cpp
     PlayheadLineTest.cpp
     RedrawTest.cpp
     RightClickTest.cpp

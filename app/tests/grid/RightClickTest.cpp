@@ -52,12 +52,12 @@ struct GridWithSelectedNote : RightClickGrid {
 TEST_CASE("a right click erases what is in its slot, and moves neither the cursor, the selection nor the playhead")
 {
     constexpr SlotRect several{.track = 2, .step = 2, .tracks = 3, .steps = 4};
-    for (const auto& erased : {Slot{high}, Slot{Stop{}}, Slot{PatternBreak{}}})
+    for (const auto& erased : {Slot{high}, Slot{Hold{}}, Slot{PatternBreak{}}})
         for (const auto slot : {SlotPosition{3, 4}, SlotPosition{6, 20}}) { // Inside the selection, and outside.
             GridWithSelectedNote t;
             t.context.toggles.set(Toggle::tapMovesPlayhead, true);
-            t.put(slot, erased);
             t.put({3, 3}, high);
+            t.put(slot, erased); // Later, because a new note would take the mark after it away.
             t.context.workspace.select(several);
             const auto before = t.pattern();
 
@@ -73,6 +73,25 @@ TEST_CASE("a right click erases what is in its slot, and moves neither the curso
             t.context.workspace.undo();
             CHECK(t.pattern() == before);
         }
+}
+
+TEST_CASE("erasing a mark ends the note there, and erasing the note takes its whole tail away")
+{
+    GridWithSelectedNote t;
+    for (int step = 1; step < 5; ++step)
+        t.put({original.track, original.step + step}, Hold{});
+    const auto before = t.pattern();
+
+    t.rightClick({original.track, original.step + 2});
+    auto shorter = before;
+    for (int step = 2; step < 5; ++step)
+        shorter.at({original.track, original.step + step}) = empty;
+    CHECK(t.pattern() == shorter);
+
+    t.context.workspace.undo();
+    REQUIRE(t.pattern() == before);
+    t.rightClick(original);
+    CHECK(t.pattern() == Pattern{.id = before.id});
 }
 
 TEST_CASE("right clicks on empty slots place exact copies of the selected note, one after the other")
@@ -99,9 +118,44 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note, 
     CHECK(t.pattern().at({2, 3}) == Slot{low});
 }
 
+TEST_CASE("a copy brings its tail, up to the next note, a break on any track or the edge")
+{
+    struct Case {
+        SlotPosition copy;
+        int length;
+    };
+    for (const auto& [copy, length] : {Case{{5, 4}, 4}, Case{{6, 7}, 3}, Case{{5, 18}, 2}, Case{{2, 6}, 4}}) {
+        CAPTURE(copy.step);
+        GridWithSelectedNote t;
+        for (int step = 1; step < 4; ++step)
+            t.put({original.track, original.step + step}, Hold{});
+        t.put({6, 10}, high);
+        t.put({0, 20}, PatternBreak{});
+        t.context.workspace.select(SlotRect::single(original));
+        const auto before = t.pattern();
+
+        t.rightClick(copy);
+        auto expected = before;
+        expected.at(copy) = low;
+        for (int step = 1; step < length; ++step)
+            expected.at({copy.track, copy.step + step}) = Hold{};
+        CHECK(t.pattern() == expected);
+        t.context.workspace.undo();
+        CHECK(t.pattern() == before);
+    }
+
+    GridWithSelectedNote t;
+    t.put({original.track, original.step + 1}, Hold{});
+    t.put({original.track, original.step + 2}, Hold{});
+    t.rightClick({4, 30});
+    CHECK(t.pattern().at({4, 30}) == Slot{low});
+    CHECK(t.pattern().at({4, 31}) == Slot{Hold{}});
+    CHECK(t.pattern().at({5, 0}) == empty);
+}
+
 TEST_CASE("a right click on an empty slot does nothing unless the selected slot shows a note")
 {
-    for (const auto& selected : {empty, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto& selected : {empty, Slot{Hold{}}, Slot{PatternBreak{}}}) {
         RightClickGrid t;
         t.put({5, 5}, high); // Was selected before, which makes no difference.
         t.context.workspace.select(SlotRect::single({5, 5}));

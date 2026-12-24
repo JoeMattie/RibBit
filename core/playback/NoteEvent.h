@@ -13,7 +13,7 @@ namespace iconsequence {
 ///
 /// When note.glide is true and a note is still held on the track, that sound slides to the new pitch
 /// and velocity instead. It keeps its own instrument and glide time, and the glide note's instrument
-/// is ignored. After a stop, or on a silent track, a glide note starts like any other note.
+/// is ignored. After an empty slot, or on a silent track, a glide note starts like any other note.
 struct NoteStart {
     Note note;
     double framesPerStep; ///< The length of a step now, for settings that are counted in steps.
@@ -21,7 +21,9 @@ struct NoteStart {
 };
 
 /// Lets go of whatever this track is playing. Its fade-out begins.
-struct NoteRelease {};
+struct NoteRelease {
+    bool endsPlaying = false; ///< Not an empty slot: playing ends here, and a key that is held ends with it.
+};
 
 /// Silences this track at once, with only as much fade as it takes to avoid a click.
 struct NoteCut {

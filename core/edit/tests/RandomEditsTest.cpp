@@ -1,11 +1,13 @@
 #include "core/edit/Editor.h"
 #include "core/edit/InstrumentCommands.h"
+#include "core/edit/NoteLengths.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
@@ -42,7 +44,7 @@ Slot anySlot(Dice& dice)
     switch (dice.between(0, 6)) {
     case 0:
     case 1: return Empty{};
-    case 2: return Stop{};
+    case 2: return Hold{};
     case 3: return PatternBreak{};
     default:
         return Note{.pitch = Pitch{dice.between(Pitch::lowest, Pitch::highest)},
@@ -112,7 +114,7 @@ Command anySlotEdit(Dice& dice, const Song& song)
     if (dice.oneIn(30))
         rect.steps = stepCount + 1;
 
-    switch (dice.between(0, 11)) {
+    switch (dice.between(0, 14)) {
     case 0: return clearSlots(pattern, rect);
     case 1: return cutSlots(pattern, rect);
     case 2: return pasteSlots(pattern, anyPosition(dice), anyBlock(dice), {.gaps = anyGaps(dice)});
@@ -123,6 +125,9 @@ Command anySlotEdit(Dice& dice, const Song& song)
     case 7: return setGlide(pattern, rect, dice.oneIn(2));
     case 8: return setInstrumentOfNotes(pattern, rect, InstrumentNumber{dice.between(1, 4)});
     case 9: return copySlots(pattern, rect, anyDistance(dice));
+    case 10: return setNoteLength(pattern, anyPosition(dice), dice.between(-2, 40));
+    case 11: return addHold(pattern, anyPosition(dice));
+    case 12: return copyNoteWithTail(pattern, anyPosition(dice), anyPosition(dice));
     default: return setSlot(pattern, anyPosition(dice), anySlot(dice));
     }
 }
@@ -215,6 +220,75 @@ bool isEmpty(const Slot& slot)
     return std::holds_alternative<Empty>(slot);
 }
 
+bool isNote(const Slot& slot)
+{
+    return std::holds_alternative<Note>(slot);
+}
+
+bool isHold(const Slot& slot)
+{
+    return std::holds_alternative<Hold>(slot);
+}
+
+/// A pattern in which many notes have tails. Those of busySong() are mostly too short to find mistakes.
+Pattern patternWithTails(Dice& dice)
+{
+    Pattern pattern;
+    pattern.id = PatternId{1};
+    for (auto& track : pattern.slots)
+        for (Slot& slot : track)
+            slot = dice.oneIn(2) ? Slot{Hold{}} : anySlot(dice);
+    return pattern;
+}
+
+/// The step of the note that sounds in each slot of a track, or one of these two.
+constexpr int nothingSounds = -1;
+constexpr int patternBefore = -2;
+
+std::array<int, stepCount> soundingOn(const Pattern& pattern, int track)
+{
+    std::array<int, stepCount> sounding{};
+    int now = patternBefore;
+    for (int step = 0; step < stepCount; ++step) {
+        const Slot& slot = pattern.at({track, step});
+        now = isNote(slot) ? step : isHold(slot) ? now : nothingSounds;
+        sounding[static_cast<std::size_t>(step)] = now;
+    }
+    return sounding;
+}
+
+/// Takes away the marks that would now go on with something else than before the edit.
+template <typename WasWritten, typename WasMovedAway>
+Pattern withTailsSettled(const Pattern& before, const Pattern& after, WasWritten wasWritten, WasMovedAway wasMovedAway)
+{
+    Pattern settled = after;
+    for (int track = 0; track < trackCount; ++track) {
+        const auto old = soundingOn(before, track);
+        const auto now = soundingOn(after, track);
+        for (int step = 0; step < stepCount; ++step) {
+            if (!isHold(after.at({track, step})) || wasWritten(SlotPosition{track, step}))
+                continue;
+            const int oldSound = old[static_cast<std::size_t>(step)];
+            const int newSound = now[static_cast<std::size_t>(step)];
+            const bool goesOnAsBefore
+                = newSound == oldSound && (newSound < 0 || !wasWritten(SlotPosition{track, newSound}));
+            const bool isLeftBehind
+                = newSound == nothingSounds && oldSound >= 0 && wasMovedAway(SlotPosition{track, oldSound});
+            if (!goesOnAsBefore && !isLeftBehind)
+                settled.at({track, step}) = Empty{};
+        }
+    }
+    return settled;
+}
+
+int lengthOf(const Pattern& pattern, SlotPosition note)
+{
+    int length = 1;
+    while (note.step + length < stepCount && isHold(pattern.at({note.track, note.step + length})))
+        ++length;
+    return length;
+}
+
 /// A song as another program might have saved it: nearly full or full, with the patterns in any order.
 /// Some hold nothing, and some never play.
 Song oddlyNumberedSong(Dice& dice)
@@ -262,12 +336,16 @@ TEST_CASE("random moves and copies put every slot where it belongs")
     Dice dice{1};
     for (int round = 0; round < 1000; ++round) {
         CAPTURE(round);
-        Editor editor{busySong(dice)};
+        Song song = busySong(dice);
+        if (dice.oneIn(2))
+            song.patterns.at(0) = patternWithTails(dice);
+        Editor editor{song};
         const Pattern before = editor.song().patterns.at(0);
         const SlotRect rect = anyRect(dice);
         const SlotDistance wanted = anyDistance(dice);
         const SlotDistance moved = limitToGrid(rect, wanted);
         const bool copies = dice.oneIn(2);
+        const bool goesNowhere = moved == SlotDistance{};
         const Command command = copies ? copySlots(before.id, rect, wanted) : moveSlots(before.id, rect, wanted);
         REQUIRE(editor.apply(command).ok());
 
@@ -277,7 +355,13 @@ TEST_CASE("random moves and copies put every slot where it belongs")
                 return before.at(source);
             return rect.contains(here) && !copies ? Slot{Empty{}} : before.at(here);
         });
-        CHECK(editor.song().patterns.at(0) == expected);
+        const auto wasMovedAway = [&](SlotPosition here) { return rect.contains(here) && !copies; };
+        const auto wasWritten = [&](SlotPosition here) {
+            const SlotPosition source{here.track - moved.tracks, here.step - moved.steps};
+            return wasMovedAway(here) || (rect.contains(source) && !isEmpty(before.at(source)));
+        };
+        CHECK(editor.song().patterns.at(0)
+            == (goesNowhere ? before : withTailsSettled(before, expected, wasWritten, wasMovedAway)));
     }
 }
 
@@ -339,7 +423,10 @@ TEST_CASE("random pastes put every slot where it belongs")
     Dice dice{2};
     for (int round = 0; round < 500; ++round) {
         CAPTURE(round);
-        Editor editor{busySong(dice)};
+        Song song = busySong(dice);
+        if (dice.oneIn(2))
+            song.patterns.at(0) = patternWithTails(dice);
+        Editor editor{song};
         const Pattern before = editor.song().patterns.at(0);
         const Pattern source = editor.song().patterns.at(1);
         const SlotRect copied = anyRect(dice);
@@ -353,8 +440,131 @@ TEST_CASE("random pastes put every slot where it belongs")
                 return source.at(from);
             return before.at(here);
         });
-        CHECK(editor.song().patterns.at(0) == expected);
+        const auto wasWritten = [&](SlotPosition here) {
+            const SlotPosition from{copied.track + here.track - topLeft.track, copied.step + here.step - topLeft.step};
+            return copied.contains(from) && (gaps == Gaps::erase || !isEmpty(source.at(from)));
+        };
+        const auto wasMovedAway = [](SlotPosition) { return false; };
+        CHECK(editor.song().patterns.at(0) == withTailsSettled(before, expected, wasWritten, wasMovedAway));
     }
+}
+
+TEST_CASE("a pasted or moved note is exactly as long as in its block, and the others never get longer")
+{
+    Dice dice{4};
+    int landedNotes = 0;
+    int otherNotes = 0;
+    for (int round = 0; round < 1000; ++round) {
+        CAPTURE(round);
+        Song song = busySong(dice);
+        song.patterns.at(0) = patternWithTails(dice);
+        Editor editor{song};
+        const Pattern before = editor.song().patterns.at(0);
+        const SlotRect rect = anyRect(dice);
+        const SlotDistance moved = limitToGrid(rect, anyDistance(dice));
+        if (moved == SlotDistance{})
+            continue;
+        const SlotBlock block = copySlots(before, rect);
+        const SlotRect landing{rect.track + moved.tracks, rect.step + moved.steps, rect.tracks, rect.steps};
+        const bool removes = dice.oneIn(2);
+        const Command commands[] = {moveSlots(before.id, rect, moved), copySlots(before.id, rect, moved),
+            pasteSlots(before.id, {landing.track, landing.step}, block, {.gaps = anyGaps(dice)})};
+        REQUIRE(editor.apply(removes ? commands[0] : commands[dice.between(1, 2)]).ok());
+        const Pattern& after = editor.song().patterns.at(0);
+
+        Pattern onlyBlock;
+        for (int track = 0; track < rect.tracks; ++track)
+            for (int step = 0; step < rect.steps; ++step)
+                onlyBlock.at({track, step}) = before.at({rect.track + track, rect.step + step});
+        for (int track = 0; track < trackCount; ++track)
+            for (int step = 0; step < stepCount; ++step) {
+                const SlotPosition here{track, step};
+                if (!isNote(after.at(here)))
+                    continue;
+                const SlotPosition inBlock{track - landing.track, step - landing.step};
+                if (landing.contains(here) && isNote(onlyBlock.at(inBlock))) {
+                    ++landedNotes;
+                    CHECK(lengthOf(after, here) == lengthOf(onlyBlock, inBlock));
+                    continue;
+                }
+                // Only marks of the block that land right behind a note can make it longer.
+                ++otherNotes;
+                const int end = step + lengthOf(after, here);
+                int lastOwnStep = end - 1;
+                while (lastOwnStep > step && landing.contains({track, lastOwnStep})
+                    && isHold(onlyBlock.at({track - landing.track, lastOwnStep - landing.step})))
+                    --lastOwnStep;
+                CHECK(lastOwnStep - step + 1 <= lengthOf(before, here));
+            }
+    }
+    CHECK(landedNotes > 1000);
+    CHECK(otherNotes > 1000);
+}
+
+TEST_CASE("a note never gets longer when something is cleared, typed or changed")
+{
+    Dice dice{5};
+    for (int round = 0; round < 2000; ++round) {
+        CAPTURE(round);
+        Song song = busySong(dice);
+        song.patterns.at(0) = patternWithTails(dice);
+        Editor editor{song};
+        const Pattern before = editor.song().patterns.at(0);
+        const SlotRect rect = anyRect(dice);
+        const SlotPosition place = anyPosition(dice);
+        const Slot typed = dice.oneIn(3) ? Slot{PatternBreak{}} : Slot{Note{.instrument = InstrumentNumber{1}}};
+        const Command commands[] = {clearSlots(before.id, rect), cutSlots(before.id, rect),
+            setSlot(before.id, place, typed), setVelocity(before.id, rect, Velocity{1}), setInstrumentOfNotes(before.id, rect, InstrumentNumber{1})};
+        const int kind = dice.between(0, 4);
+        REQUIRE(editor.apply(commands[kind]).ok());
+
+        const Pattern& after = editor.song().patterns.at(0);
+        for (int track = 0; track < trackCount; ++track)
+            for (int step = 0; step < stepCount; ++step) {
+                const SlotPosition here{track, step};
+                if (!isNote(after.at(here)))
+                    continue;
+                const int oldLength = isNote(before.at(here)) ? lengthOf(before, here) : 1;
+                CHECK(lengthOf(after, here) <= oldLength);
+                if (kind > 2)
+                    CHECK(lengthOf(after, here) == oldLength);
+            }
+    }
+}
+
+TEST_CASE("a note gets the length that was asked for, as far as there is room")
+{
+    Dice dice{6};
+    int changedNotes = 0;
+    for (int round = 0; round < 2000; ++round) {
+        CAPTURE(round);
+        Song song = busySong(dice);
+        if (dice.oneIn(2))
+            song.patterns.at(0) = patternWithTails(dice);
+        Editor editor{song};
+        const Pattern before = editor.song().patterns.at(0);
+        const SlotPosition note = anyPosition(dice);
+        const int wanted = dice.between(-3, 40);
+        const bool isDone = editor.apply(setNoteLength(before.id, note, wanted)).ok();
+        REQUIRE(isDone == isNote(before.at(note)));
+        if (!isDone)
+            continue;
+
+        ++changedNotes;
+        const Pattern& after = editor.song().patterns.at(0);
+        const int length = lengthOf(after, note);
+        CHECK(length == std::clamp(wanted, 1, longestNoteLength(before, note)));
+        // The marks right behind the new end go: the rest of the old tail, or marks that followed nothing.
+        const int end = note.step + length;
+        const int endOfMarks = end - 1 + lengthOf(before, {note.track, end - 1});
+        const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
+            if (here.track != note.track || here.step <= note.step || here.step >= std::max(end, endOfMarks))
+                return before.at(here);
+            return here.step < end ? Slot{Hold{}} : Slot{Empty{}};
+        });
+        CHECK(after == expected);
+    }
+    CHECK(changedNotes > 300);
 }
 
 TEST_CASE("random rotations put every slot where it belongs")

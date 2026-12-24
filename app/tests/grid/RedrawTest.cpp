@@ -105,7 +105,8 @@ TEST_CASE("marks, the cursor and the selection are clearly darker than the white
 {
     auto picture =
         GridPicture{.pattern = {}, .cursor = {2, 3}, .selection = {2, 3, 3, 5}, .playheadStep = std::nullopt};
-    picture.pattern.at({4, 12}) = Stop{};
+    picture.pattern.at({4, 12}) = Hold{};
+    picture.pattern.at({5, 0}) = Hold{}; // Can go on from the pattern before, so it is not dimmed.
     picture.pattern.at({7, 28}) = PatternBreak{};
     const auto brightest = [](const juce::Image& image) {
         float most = 0;
@@ -117,6 +118,41 @@ TEST_CASE("marks, the cursor and the selection are clearly darker than the white
     CHECK(brightest(test::drawGrid(picture)) < 0.85f);
     picture.playheadStep = 16;
     CHECK(brightest(test::drawGrid(picture)) > 0.99f);
+}
+
+TEST_CASE("the cursor, the edge of the selection and the box of a drag are aqua")
+{
+    constexpr float scale = 2.0f; // Or the thin dashes of the box fill no pixel completely.
+    const auto isAquaIn = [](const juce::Image& image, juce::Rectangle<float> area) {
+        const auto pixels = (area * scale).toNearestInt();
+        for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
+            for (int x = pixels.getX(); x < pixels.getRight(); ++x)
+                if (image.getPixelAt(x, y) == look::colour::active)
+                    return true;
+        return false;
+    };
+    auto picture = GridPicture{.pattern = {}, .cursor = {2, 3}, .selection = {2, 3, 3, 5}};
+    const auto lastSlot = places.slot({4, 7}), emptySlot = places.slot({6, 20});
+    auto image = test::drawGrid(picture, scale);
+    CHECK(isAquaIn(image, places.slot({2, 3})));
+    CHECK(isAquaIn(image, places.trackLabel(2)));
+    CHECK(isAquaIn(image, lastSlot.withTrimmedLeft(30.0f)));
+    CHECK(isAquaIn(image, lastSlot.withTrimmedTop(30.0f)));
+    CHECK_FALSE(isAquaIn(image, emptySlot));
+
+    picture.selectionBox = emptySlot.reduced(10.0f);
+    image = test::drawGrid(picture, scale);
+    CHECK(isAquaIn(image, emptySlot));
+}
+
+TEST_CASE("the middle of the grid looks like the change between any other two beats")
+{
+    const auto image = test::drawGrid({.pattern = {}, .cursor = {}, .selection = {}});
+    const auto anywhere = places.slot({3, 8}).toNearestInt(), middle = places.slot({3, 16}).toNearestInt();
+    for (int y = 0; y < middle.getHeight(); ++y)
+        for (int x = -5; x < 5; ++x)
+            CHECK(image.getPixelAt(middle.getX() + x, middle.getY() + y) ==
+                  image.getPixelAt(anywhere.getX() + x, anywhere.getY() + y));
 }
 
 TEST_CASE("a playhead in another pattern is not drawn")
@@ -161,6 +197,8 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
                                       with(start, [](auto& p) { p.pattern.at({0, 3}) = PatternBreak{}; }),
                                       with(start, [](auto& p) { p.pattern.at({0, 0}) = PatternBreak{}; }),
                                       with(start, [](auto& p) { p.pattern = Pattern{}; }),
+                                      with(start, [](auto& p) { p.pattern.at({4, 0}) = Empty{}; }), // Dims a tail.
+                                      with(start, [](auto& p) { p.pattern.at({7, 0}) = Note{}; }),  // Colours one.
                                       with(start,
                                            [](auto& p) {
                                                p.liftedFrom = p.selection;

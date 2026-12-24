@@ -9,7 +9,7 @@
 
 namespace iconsequence {
 
-/// One change to a song. Make one with the functions in SlotCommands.h, SongCommands.h,
+/// One change to a song. Make one with the functions in SlotCommands.h, NoteLengths.h, SongCommands.h,
 /// InstrumentCommands.h or RecordCommands.h, and hand it to Editor::apply.
 ///
 /// To add a new kind of change, write a function that returns a Command. Undo then works by itself,

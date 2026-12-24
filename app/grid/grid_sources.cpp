@@ -6,5 +6,6 @@
 #include "GridPicture.cpp"
 #include "HeardPlayhead.cpp"
 #include "LineMotion.cpp"
+#include "PitchDrag.cpp"
 #include "PlayheadLine.cpp"
 #include "SlotMarks.cpp"

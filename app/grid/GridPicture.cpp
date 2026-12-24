@@ -1,4 +1,5 @@
 #include "GridPicture.h"
+#include "SlotMarks.h"
 
 namespace iconsequence::grid {
 
@@ -11,12 +12,19 @@ void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
     areas.add(area.expanded(outlineReach).getSmallestIntegerContainer());
 }
 
+bool looksTheSame(const Pattern& before, const Pattern& after, SlotPosition slot)
+{
+    if (before.at(slot) != after.at(slot))
+        return false;
+    return !std::holds_alternative<Hold>(after.at(slot)) || holdLook(before, slot) == holdLook(after, slot);
+}
+
 void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, const Pattern& before,
                      const Pattern& after)
 {
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
-            if (before.at({track, step}) != after.at({track, step}))
+            if (!looksTheSame(before, after, {track, step}))
                 addArea(areas, layout.slot({track, step}));
 }
 

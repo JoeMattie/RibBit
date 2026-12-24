@@ -144,6 +144,22 @@ TEST_CASE("a pressed slot and a key on the same track each end only their own no
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
+TEST_CASE("a note that is being changed sounds in place of the pressed slot, and only while stopped")
+{
+    HeldRig rig;
+    rig.put(0, 5, noteWith(60));
+    rig.workspace.hearSlot({0, 5});
+    rig.workspace.hearNote(0, noteWith(72));
+    CHECK(rig.soundsAfter(8));
+    CHECK(*rig.noteAt(0, 5) == noteWith(60));
+    rig.workspace.letGoOfNotes(); // One is enough for both.
+    CHECK_FALSE(rig.soundsAfter(1));
+
+    rig.workspace.togglePlay();
+    rig.workspace.hearNote(1, noteWith(72));
+    CHECK_FALSE(rig.sounds()); // The song is still on step 1.
+}
+
 TEST_CASE("a step that is heard starts at its own pitch, also when its note has glide on")
 {
     const auto heard = [](bool glides) {
@@ -216,7 +232,7 @@ TEST_CASE("a step sounds for a beat, and an older key does not cut it short")
 TEST_CASE("a slot without a note, sounded for a beat, does not take its track from a key that is held")
 {
     HeldRig rig;
-    rig.put(0, 2, Stop{});
+    rig.put(0, 2, Hold{});
     rig.workspace.setWriting(false);
     for (const int step : {1, 2}) {
         CAPTURE(step);

@@ -29,9 +29,9 @@ struct CopyingGrid : SevenInstrumentGrid {
 };
 } // namespace
 
-TEST_CASE("with the button on Copy, one drag copies a note, a stop or a break that was not selected")
+TEST_CASE("with the button on Copy, one drag copies a note or a break that was not selected")
 {
-    for (const auto& dragged : {Slot{low}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto& dragged : {Slot{low}, Slot{PatternBreak{}}}) {
         CopyingGrid t;
         t.put({6, 20}, dragged);
         t.finger.press(t.centreOf({6, 20}));
@@ -173,16 +173,23 @@ TEST_CASE("copying a selection onto part of itself, as in the first example of t
     CHECK(t.steps(0, 5) == std::vector<Slot>{c, empty, d, e, f});
 }
 
-TEST_CASE("copying a stop and a break, as in the second example of the spec")
+TEST_CASE("dragging a hold mark and a break, as in the second example of the spec")
 {
     CopyingGrid t;
-    const Slot c{Note{.pitch = Pitch{60}}}, stop{Stop{}}, end{PatternBreak{}};
+    const Slot c{Note{.pitch = Pitch{60}}}, mark{Hold{}}, end{PatternBreak{}};
     t.put({0, 0}, c);
-    t.put({0, 2}, stop);
+    t.put({0, 1}, mark);
+    t.put({0, 2}, mark);
     t.put({0, 3}, end);
     t.selectBox({0, 2}, {0, 3});
     t.drag({0, 2}, {0, 3});
-    CHECK(t.steps(0, 5) == std::vector<Slot>{c, empty, stop, stop, end});
+    CHECK(t.steps(0, 5) == std::vector<Slot>{c, mark, mark, mark, end});
+    t.context.workspace.undo();
+
+    t.context.workspace.setDragAction(DragAction::move);
+    t.selectBox({0, 2}, {0, 3});
+    t.drag({0, 2}, {0, 3});
+    CHECK(t.steps(0, 5) == std::vector<Slot>{c, mark, empty, mark, end});
 }
 
 TEST_CASE("a copied block stops at the edges, and coming back to the start copies nothing")

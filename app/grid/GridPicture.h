@@ -19,7 +19,8 @@ struct GridPicture {
     std::optional<SlotRect> liftedFrom;
     bool landsAsCopy = false; // Whether the block also stays where it was. A plus sign says so.
 
-    // The box that is being drawn, exactly from where the press began to where it is now.
+    // The box that is being drawn, from where the press began to where it is now. It holds the whole first slot if
+    // that is filled.
     std::optional<juce::Rectangle<float>> selectionBox{};
 };
 

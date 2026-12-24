@@ -67,6 +67,14 @@ bool isFilled(const Slot& slot)
     return !std::holds_alternative<Empty>(slot);
 }
 
+/// Goes by the character, because some keyboards need Shift for it.
+bool isHoldKey(const juce::KeyPress& key)
+{
+    const auto modifiers = key.getModifiers();
+    const bool isShortcut = modifiers.isCommandDown() || modifiers.isCtrlDown() || modifiers.isAltDown();
+    return key.getTextCharacter() == '=' && !isShortcut;
+}
+
 } // namespace
 
 class ControlsArea::Message final : public juce::Component, private juce::Timer {
@@ -124,10 +132,13 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     addChildComponent(*message);
 
     keys.onDown = [this](const juce::KeyPress& key) {
-        const bool isPlayKey = key == juce::KeyPress{juce::KeyPress::spaceKey};
-        if (isPlayKey)
+        if (key == juce::KeyPress{juce::KeyPress::spaceKey})
             workspace.togglePlay();
-        return isPlayKey;
+        else if (isHoldKey(key))
+            workspace.enterHold();
+        else
+            return false;
+        return true;
     };
 
     workspace.addListener(this);
@@ -196,7 +207,7 @@ void ControlsArea::connectNoteTools()
     });
     connectStepButton(stepBack, -1, stepBackPress);
     connectStepButton(stepForward, 1, stepForwardPress);
-    connectEdit(stopNote, [this] { workspace.enterStop(); });
+    connectEdit(hold, [this] { workspace.enterHold(); });
     connectEdit(patternBreak, [this] { workspace.enterBreak(); });
     connectEdit(clear, [this] { workspace.clear(); });
     connectEdit(cut, [this] { workspace.cut(); });
@@ -296,7 +307,7 @@ void ControlsArea::resized()
     for (auto* transpose : transposes)
         transposeGroup.push_back({transpose, 52});
     placeRow(bottom, {{{&stepBack, 56}, {&stepForward, 56}},
-                      {{&stopNote, 72}, {&patternBreak, 88}, {&clear, button}},
+                      {{&hold, 72}, {&patternBreak, 88}, {&clear, button}},
                       {{&cut, 56}, {&copy, 56}, {&paste, 56}},
                       transposeGroup,
                       {{&rotateLeft, button}, {&rotateRight, button}},

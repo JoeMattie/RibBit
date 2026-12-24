@@ -15,7 +15,7 @@ enum class Icon {
     stepBack,
     stepForward,
     glide,
-    stopNote,
+    hold,
     patternBreak,
     clear,
     cut,

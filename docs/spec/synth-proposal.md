@@ -5,7 +5,7 @@
 - **[Part 1](#part-1-for-louie)** is for Louie and takes a few minutes.
 - **[Part 2](#part-2-for-builders)** has the exact details: controls, waveforms, presets, behaviour and tests.
 
-Nobody has listened to this design yet.
+Louie has listened to all 21 presets and asked for two changes, a louder clap and a bit more white noise in the snare. Nobody has checked anything else in this design by ear.
 
 ---
 
@@ -259,7 +259,7 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 
 ## The presets
 
-Our own values, not yet tuned by ear. Anything not listed is at its default. Play them at C-2.
+Our own values. Louie has listened to them, and the two that changed at Louie's request are marked. Pluck, Toy Bell and Laser have had a longer Release since then, so that a note of one step rings on like a long one. Anything not listed is at its default. Play them at C-2.
 
 | Name | Purpose | Settings | Keep / change / skip |
 |---|---|---|---|
@@ -270,19 +270,19 @@ Our own values, not yet tuned by ear. Anything not listed is at its default. Pla
 | **Round Bass** | Soft, steady low notes | Stair Triangle, Tune −12, Sub 40%, Cutoff 4 kHz, Decay 400 ms, Sustain 70%, Release 60 ms | |
 | **Buzz Bass** | Low notes with bite | Saw, Tune −12, Sub 50%, Cutoff 300 Hz, Resonance 45%, To cutoff +3 octaves, Time 300 ms, Decay 500 ms, Sustain 60%, Release 60 ms | |
 | **Wobble Bass** | Shows the LFO in time with the song | Stair Saw, Tune −12, Sub 50%, Cutoff 500 Hz, Resonance 40%, Release 60 ms, LFO target Cutoff, sync on, 2 steps, amount 50% | |
-| **Pluck** | Fast patterns | Pulse 25, Cutoff 900 Hz, Resonance 20%, To cutoff +3.5 octaves, Time 250 ms, Decay 600 ms, Sustain 0%, Release 300 ms | |
-| **Toy Bell** | High sparkle | Chime, Tune +12, Decay 1.5 s, Sustain 0%, Release 1.2 s | |
+| **Pluck** | Fast patterns | Pulse 25, Cutoff 900 Hz, Resonance 20%, To cutoff +3.5 octaves, Time 250 ms, Decay 600 ms, Sustain 0%, Release 600 ms | |
+| **Toy Bell** | High sparkle | Chime, Tune +12, Decay 1.5 s, Sustain 0%, Release 1.5 s | |
 | **Small Organ** | Held notes | Organ, Sub 20%, Attack 5 ms, Release 60 ms | |
 | **Slow Choir** | Slow background | Voice, Cutoff 5 kHz, Attack 400 ms, Decay 800 ms, Sustain 80%, Release 900 ms, LFO speed 4 Hz, amount 22% | |
 | **Major Pad** | A full major chord that slowly opens | Saw, Chord Major, Cutoff 2.5 kHz, To cutoff −2 octaves, Time 3 s, Attack 300 ms, Decay 1 s, Sustain 80%, Release 1.5 s | |
 | **Minor Pad** | The same in minor | As Major Pad, with Chord Minor | |
 | **Arcade Major** | A rolled chord, like old games | Chord Major, Roll 4, Cutoff 9 kHz, Decay 800 ms, Sustain 40% | |
 | **Arcade Minor** | The same in minor | As Arcade Major, with Chord Minor | |
-| **Laser** | An effect | Pulse 25, To pitch +36, Time 500 ms, Decay 600 ms, Sustain 0%, Release 200 ms | |
+| **Laser** | An effect | Pulse 25, To pitch +36, Time 500 ms, Decay 600 ms, Sustain 0%, Release 600 ms | |
 | **Kick** | Drum | Triangle, Tune −29, To pitch +30, Time 60 ms, Decay 450 ms, Sustain 0%, Release 450 ms, Volume +5 dB, Drum on | |
-| **Snare** | Drum | Hiss, Tune +6, Sub 45%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4.7 dB, Drum on. **Asked for by Louie:** a bit more white noise than before. | |
+| **Snare** | Drum | Hiss, Tune +6, Sub 45%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4.7 dB, Drum on. **Asked for by Louie:** a bit more white noise. | |
 | **Hat** | Drum | Hiss, Type High, Cutoff 8 kHz, Resonance 15%, Decay 80 ms, Sustain 0%, Release 80 ms, Drum on | |
-| **Clap** | Drum | Clap, Cutoff 5 kHz, Resonance 20%, To cutoff +2 octaves, Time 200 ms, Decay 600 ms, Sustain 0%, Release 600 ms, Volume +6 dB, Drum on. **Asked for by Louie:** as loud as the snare. | |
+| **Clap** | Drum | Clap, Cutoff 5 kHz, Resonance 20%, To cutoff +2 octaves, Time 200 ms, Decay 600 ms, Sustain 0%, Release 600 ms, Volume +6 dB, Drum on. **Asked for by Louie:** louder. We chose to make it as loud as the snare. | |
 | **Cymbal** | Drum | Hiss, Type High, Cutoff 5 kHz, Resonance 10%, To cutoff +1 octave, Time 400 ms, Decay 2.5 s, Sustain 0%, Release 1.5 s, Drum on | |
 
 **Using a preset** copies all its settings into the instrument. After that, the two are not connected. Notes that already sound [finish with the old sound](#what-happens-when).
@@ -526,7 +526,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it is on this page.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it was that day. Since then, Clap and Snare have changed, and so has the Release of Pluck, Toy Bell and Laser. The project's own tests check them.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|

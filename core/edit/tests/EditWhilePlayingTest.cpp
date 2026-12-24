@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <optional>
 #include <variant>
 #include <vector>
 
@@ -73,7 +74,12 @@ TEST_CASE("a clone that plays ends its pass after Undo, and playback goes on in 
         play(0, undoAt);
         REQUIRE(editor.undo());
         REQUIRE(patternsInOrder(editor.song()) == std::vector{patternWithNumber(1)});
-        play(undoAt, 72000);
+        // The notes alone would not tell the clone from 01. It is no longer in the song, but it plays its last step.
+        play(undoAt, 32000);
+        CHECK(sequencer.position() == PlayPosition{.pattern = {}, .orderIndex = std::nullopt, .step = 31});
+        play(32000, 32001);
+        CHECK(sequencer.position() == PlayPosition{patternWithNumber(1), 0, 0});
+        play(32001, 72000);
         CHECK(starts == std::vector{7000, 39000, 71000});
         CHECK(sequencer.position() == PlayPosition{patternWithNumber(1), 0, 7});
     }

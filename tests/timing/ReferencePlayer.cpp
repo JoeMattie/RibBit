@@ -143,7 +143,7 @@ void Player::goToNextPattern(const Song& song)
 void Player::letGoOfEveryTrack(std::vector<Expected>& events) const
 {
     for (int track = 0; track < trackCount; ++track)
-        events.push_back({frame, track, Stop{}});
+        events.push_back({frame, track, Empty{}});
 }
 
 void Player::startStep(const Song& song, std::vector<Expected>& events) const
@@ -151,7 +151,7 @@ void Player::startStep(const Song& song, std::vector<Expected>& events) const
     const Pattern& pattern = patternAt(song, current.orderIndex);
     for (int track = 0; track < trackCount; ++track) {
         const Slot& slot = pattern.slots[track][current.step];
-        if (std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot))
+        if (std::holds_alternative<Note>(slot) || std::holds_alternative<Empty>(slot))
             events.push_back({frame, track, slot});
     }
 }

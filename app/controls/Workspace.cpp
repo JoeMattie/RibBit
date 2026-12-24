@@ -1,5 +1,6 @@
 #include "Workspace.h"
 
+#include "core/edit/NoteLengths.h"
 #include "core/playback/Timing.h"
 
 #include <algorithm>
@@ -167,6 +168,15 @@ void Workspace::hearSlot(SlotPosition position)
     held.letGo(std::exchange(slotPress, isHeard ? holdNotes(SlotRect::single(position)) : Press::none));
 }
 
+void Workspace::hearNote(int track, const Note& note)
+{
+    letGoOfNotes();
+    if (playing)
+        return;
+    slotPress = held.newPress();
+    held.sound(slotPress, track, note);
+}
+
 void Workspace::letGoOfNotes()
 {
     held.letGo(std::exchange(slotPress, Press::none));
@@ -253,13 +263,14 @@ Note Workspace::nextNote(Pitch pitch) const
 void Workspace::enterNote(Pitch pitch)
 {
     if (change(setSlot(shownPatternId(), cursorPosition, nextNote(pitch))))
-        moveCursorAfterEntry();
+        moveCursorOnFrom(cursorPosition);
 }
 
-void Workspace::enterStop()
+void Workspace::enterHold()
 {
-    if (change(setSlot(shownPatternId(), cursorPosition, Stop{})))
-        moveCursorAfterEntry();
+    const auto place = placeForHold(shownPattern(), cursorPosition);
+    if (change(addHold(shownPatternId(), cursorPosition))) // Refused, with a message, when there is no place.
+        moveCursorOnFrom(place.value());
 }
 
 void Workspace::enterBreak()
@@ -550,11 +561,11 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
 }
 
-void Workspace::moveCursorAfterEntry()
+void Workspace::moveCursorOnFrom(SlotPosition written)
 {
     if (!toggles.isOn(Toggle::moveCursorAfterNote))
         return;
-    const SlotPosition next = stepCursor(cursorPosition, 1);
+    const SlotPosition next = stepCursor(written, 1);
     placeCursor(next, SlotRect::single(next));
 }
 

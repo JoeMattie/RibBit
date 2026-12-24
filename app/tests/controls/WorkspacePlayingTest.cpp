@@ -181,10 +181,11 @@ TEST_CASE("back to start while playing lets a voice carry on")
         render(rig, 1);
         CHECK(workspace.playhead().step == 1);
     }
-    SUBCASE("onto an empty step the playing note goes on until its track is stopped")
+    SUBCASE("onto a hold mark the playing note goes on for as long as there are marks")
     {
         Rig rig;
-        rig.put(0, 3, Stop{});
+        for (const int step : {0, 1, 2})
+            rig.put(0, step, Hold{});
         rig.put(0, 5, Note{.pitch = Pitch{48}});
         Workspace& workspace = rig.app.workspace;
         workspace.togglePlay();
@@ -728,6 +729,19 @@ TEST_CASE("a step sounds until the button is let go, and is silent with the togg
     CHECK(rig.run(1000) < silent);
     workspace.stepBack();
     workspace.stepForward();
+    CHECK(rig.run(1000) < silent);
+}
+
+TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 1, noteWith(60));
+    rig.put(5, 1, noteWith(67));
+    workspace.stepForward();
+    CHECK(rig.run(1000) > silent);
+    rig.waitForTimers(600); // A beat lasts 500 ms.
+    rig.runSteps(1);
     CHECK(rig.run(1000) < silent);
 }
 

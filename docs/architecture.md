@@ -43,7 +43,9 @@ tap -> Editor::apply(command) -> new Song -> onChange -> LiveEngine::setSong(sna
 
 **Playing it.** `Sequencer` takes a song and a number of samples, and lists the note events due in that stretch. It has no clock, so the same code runs live and in an export. `SongPlayer` joins it to the synth and the mixer. `LiveEngine` wraps that for the app.
 
-**Editing while it plays.** Changed notes and breaks count at once. Everything else waits until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. Code that copies a pattern or a place to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten.
+**How long notes last.** On each step and track, an empty slot lets the note go and a hold lets it go on. So a note lasts one step, and each hold after it makes it one step longer, also from one pattern into the next. A key that is held is not part of the song: empty slots leave it alone.
+
+**Editing while it plays.** Changed notes and breaks count at once. Everything else waits until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. Code that copies a pattern or a place to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten. The sound of an instrument has one too, `Instrument::sound`, which stays when a setting changes. It is there to tell a turned knob from another sound in the same place. The synth does not use it yet: a note that still sounds follows whatever its instrument number holds.
 
 ## Timing
 
@@ -67,7 +69,7 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 
 ## Decisions that others rely on
 
-- **A slot holds one thing:** nothing, one note, a stop or a pattern break. `Slot` cannot hold anything else.
+- **A slot holds one thing:** nothing, one note, a hold or a pattern break. `Slot` cannot hold anything else.
 - **Values cannot be out of range.** `Pitch`, `Tempo` and the others check once, when they are made. Use `from()` for data read from a file and `clamped()` for a knob.
 - **Tracks and steps count from 0** in code, and from 1 on screen. Instrument numbers count from 1 in both.
 - **One note event may start several voices.** Nothing outside the synth counts voices.

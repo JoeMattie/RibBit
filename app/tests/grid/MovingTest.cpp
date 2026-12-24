@@ -13,14 +13,14 @@ const Note low{.pitch = Pitch{48}, .velocity = Velocity{90}, .glide = true};
 const Note high{.pitch = Pitch{72}};
 const Slot empty{Empty{}};
 
-// A selected block of 2 tracks by 3 steps in the middle, with two notes, a stop and three gaps.
+// A selected block of 2 tracks by 3 steps in the middle, with two notes, a hold mark and three gaps.
 struct GridWithBlock : TestGrid {
     static constexpr SlotRect block{.track = 3, .step = 12, .tracks = 2, .steps = 3};
 
     GridWithBlock()
     {
         put({3, 12}, low);
-        put({4, 13}, Stop{});
+        put({4, 13}, Hold{});
         put({4, 14}, high);
         selectBox({3, 12}, {4, 14});
     }
@@ -43,7 +43,7 @@ int filledSlots(const Pattern& pattern)
 void checkBlockIsAt(const Pattern& pattern, int track, int step)
 {
     CHECK(pattern.at({track, step}) == Slot{low});
-    CHECK(pattern.at({track + 1, step + 1}) == Slot{Stop{}});
+    CHECK(pattern.at({track + 1, step + 1}) == Slot{Hold{}});
     CHECK(pattern.at({track + 1, step + 2}) == Slot{high});
 }
 
@@ -54,9 +54,9 @@ void checkOnlyBlockIsAt(const Pattern& pattern, int track, int step)
 }
 } // namespace
 
-TEST_CASE("one drag moves a note, a stop or a break that was not selected")
+TEST_CASE("one drag moves a note or a break that was not selected")
 {
-    for (const auto& dragged : {Slot{low}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto& dragged : {Slot{low}, Slot{PatternBreak{}}}) {
         GridWithBlock t;
         t.put({6, 20}, dragged);
         t.finger.press(t.centreOf({6, 20}));
