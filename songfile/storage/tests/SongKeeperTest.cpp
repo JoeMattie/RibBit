@@ -832,6 +832,20 @@ TEST_CASE("the open song's file is deleted in the list: the dot comes back, and 
     CHECK(!rig.dot());
 }
 
+TEST_CASE("the open song's file is deleted, and the app closes at once: closing waits until the dot is right")
+{
+    SavedRig rig;
+    rig.disk.takeAway(song);
+    rig.keeper().fileWasDeleted(song);
+    std::optional<bool> dotWhenAsked;
+    rig.keeper().whenNoSaveRuns([&] { dotWhenAsked = rig.dot(); });
+    while (rig.app->step(Lane::screen)) {
+    }
+    CHECK(!dotWhenAsked);
+    rig.app->finishAll();
+    CHECK(dotWhenAsked == true);
+}
+
 TEST_CASE("before another song is opened, saves end and the dot is right")
 {
     SavedRig rig;
