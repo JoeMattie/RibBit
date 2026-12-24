@@ -77,10 +77,17 @@ void SongsArea::connect(SongButton& button, Action action)
         if (!button.isDown()) {
             if (arrowInUse == &button) {
                 stopHoldingArrow();
-                arrowInUse = nullptr;
+                if (button.isEnabled())
+                    arrowInUse = nullptr;
             }
             workspace.letGoOfSlider(&button);
         }
+    };
+    button.onRelease = [this, &button] {
+        if (arrowInUse != &button)
+            return;
+        stopHoldingArrow();
+        arrowInUse = nullptr;
     };
     button.onRefusedTap = [this](const juce::String& reason) { workspace.say(reason); };
     actionButtons.emplace_back(action, &button);
