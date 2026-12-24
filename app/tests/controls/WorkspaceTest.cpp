@@ -1,0 +1,327 @@
+#include "Rig.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+constexpr int lastStep = stepCount - 1;
+}
+
+TEST_CASE("a note goes in at the cursor, which stays put")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.tapSlot({2, 5});
+    workspace.setVelocity(Velocity(90));
+    workspace.enterNote(Pitch(64));
+    REQUIRE(rig.noteAt(2, 5));
+    CHECK(*rig.noteAt(2, 5) == noteWith(64, 90));
+    CHECK(workspace.cursor() == SlotPosition{2, 5});
+}
+
+TEST_CASE("a new note replaces all that was in the slot")
+{
+    Rig rig;
+    rig.put(0, 0, Note{.pitch = Pitch(50), .velocity = Velocity(20), .glide = true});
+    rig.app.workspace.enterNote(Pitch(60));
+    CHECK(*rig.noteAt(0, 0) == noteWith(60));
+}
+
+TEST_CASE("with the toggle on, the cursor moves on after a note and wraps on the same track")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+    workspace.tapSlot({3, lastStep - 1});
+    workspace.enterNote(Pitch(60));
+    CHECK(workspace.cursor() == SlotPosition{3, lastStep});
+    workspace.enterNote(Pitch(62));
+    CHECK(workspace.cursor() == SlotPosition{3, 0});
+    CHECK(workspace.selection() == SlotRect::single({3, 0}));
+}
+
+TEST_CASE("a stop fills only the cursor's slot, and moves the cursor only with the toggle on")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.select(SlotRect::spanning({1, 4}, {2, 8}));
+    workspace.enterStop();
+    CHECK(std::holds_alternative<Stop>(rig.at(1, 4)));
+    CHECK(std::holds_alternative<Empty>(rig.at(1, 5)));
+    CHECK(workspace.cursor() == SlotPosition{1, 4});
+
+    rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+    workspace.enterStop();
+    CHECK(workspace.cursor() == SlotPosition{1, 5});
+}
+
+TEST_CASE("a pattern break never moves the cursor")
+{
+    for (const bool toggleOn : {false, true}) {
+        Rig rig;
+        rig.app.toggles.set(Toggle::moveCursorAfterNote, toggleOn);
+        rig.app.workspace.tapSlot({0, 8});
+        rig.app.workspace.enterBreak();
+        CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 8)));
+        CHECK(rig.app.workspace.cursor() == SlotPosition{0, 8});
+    }
+}
+
+TEST_CASE("the step buttons wrap at both ends of the track")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.tapSlot({4, 0});
+    workspace.stepBack();
+    CHECK(workspace.cursor() == SlotPosition{4, lastStep});
+    workspace.stepForward();
+    CHECK(workspace.cursor() == SlotPosition{4, 0});
+}
+
+TEST_CASE("selecting keeps the cursor inside the selection")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.select(SlotRect::spanning({5, 9}, {2, 3})); // Dragged up and to the left.
+    CHECK(workspace.cursor() == SlotPosition{2, 3});
+    workspace.selectTrack();
+    CHECK(workspace.selection() == SlotRect::wholeTrack(2));
+    CHECK(workspace.cursor() == SlotPosition{2, 3});
+    workspace.selectAll();
+    CHECK(workspace.selection() == SlotRect::wholePattern());
+    workspace.tapSlot({1, 1});
+    CHECK(workspace.selection() == SlotRect::single({1, 1}));
+}
+
+TEST_CASE("tapping a note moves the slider to its loudness, and the next note gets it")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 3, noteWith(60, 40));
+    rig.put(0, 4, Stop{});
+    workspace.tapSlot({0, 3});
+    CHECK(workspace.velocity() == Velocity(40));
+    for (const int step : {4, 5}) { // A stop and an empty slot leave it alone.
+        workspace.tapSlot({0, step});
+        CHECK(workspace.velocity() == Velocity(40));
+    }
+    workspace.enterNote(Pitch(61));
+    CHECK(rig.noteAt(0, 5)->velocity == Velocity(40));
+}
+
+TEST_CASE("the slider changes the cursor's note, or every selected note with the toggle on")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    rig.put(0, 1, noteWith(62));
+    workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
+
+    workspace.setVelocity(Velocity(70));
+    CHECK(rig.noteAt(0, 0)->velocity == Velocity(70));
+    CHECK(rig.noteAt(0, 1)->velocity == Velocity(127));
+
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    workspace.setVelocity(Velocity(30));
+    CHECK(rig.noteAt(0, 0)->velocity == Velocity(30));
+    CHECK(rig.noteAt(0, 1)->velocity == Velocity(30));
+    CHECK(std::holds_alternative<Empty>(rig.at(0, 2)));
+}
+
+TEST_CASE("moving the slider with no note at the cursor changes nothing in the song")
+{
+    Rig rig;
+    rig.app.workspace.setVelocity(Velocity(10));
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("copy, cut and clear work on the whole selection")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    rig.put(1, 1, Stop{});
+    CHECK_FALSE(workspace.canPaste());
+    workspace.select(SlotRect::spanning({0, 0}, {1, 1}));
+    workspace.copy();
+    CHECK(workspace.canPaste());
+    CHECK(rig.noteAt(0, 0));
+    workspace.cut();
+    CHECK(rig.app.editor.song().patterns[0] == Pattern{.id = PatternId{1}});
+    workspace.undo();
+    CHECK(rig.noteAt(0, 0));
+    workspace.clear();
+    CHECK(rig.app.editor.song().patterns[0] == Pattern{.id = PatternId{1}});
+    CHECK(workspace.selection() == SlotRect::spanning({0, 0}, {1, 1}));
+}
+
+TEST_CASE("paste goes in at the cursor, which moves on by the width of the block and wraps")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    rig.put(0, 2, noteWith(64));
+    workspace.select(SlotRect::spanning({0, 0}, {0, 2}));
+    workspace.copy();
+    if (!rig.coreCan(pasteSlots(workspace.shownPatternId(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+        return;
+
+    workspace.tapSlot({0, 8});
+    workspace.paste();
+    CHECK(rig.noteAt(0, 10)->pitch == Pitch(64));
+    CHECK(workspace.cursor() == SlotPosition{0, 11});
+
+    workspace.tapSlot({0, 30});
+    workspace.paste();
+    CHECK(rig.noteAt(0, 30));
+    CHECK(rig.noteAt(0, 0)->pitch == Pitch(60)); // What does not fit is left out. It does not come round.
+    CHECK(workspace.cursor() == SlotPosition{0, 1});
+}
+
+TEST_CASE("gaps in a pasted block erase, unless the toggle is off")
+{
+    for (const bool erase : {true, false}) {
+        Rig rig;
+        Workspace& workspace = rig.app.workspace;
+        rig.app.toggles.set(Toggle::pastedGapsErase, erase);
+        rig.put(0, 0, noteWith(60));
+        rig.put(5, 1, noteWith(72));
+        workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
+        workspace.copy();
+        workspace.tapSlot({5, 0});
+        if (!rig.coreCan(pasteSlots(workspace.shownPatternId(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+            return;
+        workspace.paste();
+        CHECK(rig.noteAt(5, 0));
+        CHECK((rig.noteAt(5, 1) == nullptr) == erase);
+    }
+}
+
+TEST_CASE("dragging moves until it is set to copy, and then stays that way")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    Ear ear(workspace);
+    CHECK(workspace.dragAction() == DragAction::move);
+    workspace.setDragAction(DragAction::copy);
+    CHECK(ear.modeChanges == 1);
+    workspace.tapSlot({3, 3});
+    rig.openTwoPatterns();
+    CHECK(workspace.dragAction() == DragAction::copy);
+}
+
+TEST_CASE("letting go where the drag began changes nothing")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    const Song before = rig.app.editor.song();
+    for (const DragAction action : {DragAction::move, DragAction::copy}) {
+        workspace.dropSelection({}, action);
+        workspace.dropSelection({.tracks = -1, .steps = -1}, action); // The grid ends there.
+    }
+    CHECK(rig.app.editor.song() == before);
+    workspace.undo();
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a moved block stops at the edge, and the cursor and selection go with it")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(6, 28, noteWith(60));
+    const SlotRect block = SlotRect::spanning({6, 28}, {6, 29});
+    workspace.select(block);
+    if (!rig.coreCan(moveSlots(workspace.shownPatternId(), block, {.tracks = 1, .steps = 1})))
+        return;
+    workspace.dropSelection({.tracks = 9, .steps = 9}, DragAction::move);
+    CHECK(rig.noteAt(7, 30));
+    CHECK_FALSE(rig.noteAt(6, 28));
+    CHECK(workspace.selection() == SlotRect::spanning({7, 30}, {7, 31}));
+    CHECK(workspace.cursor() == SlotPosition{7, 30});
+}
+
+TEST_CASE("a copied block leaves the first one where it was, and the selection goes with the copy")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    rig.put(2, 9, noteWith(72));
+    const SlotRect block = SlotRect::spanning({0, 0}, {0, 1});
+    workspace.select(block);
+    if (!rig.coreCan(pasteSlots(workspace.shownPatternId(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+        return;
+    workspace.dropSelection({.tracks = 2, .steps = 8}, DragAction::copy);
+    CHECK(rig.noteAt(0, 0));
+    CHECK(rig.noteAt(2, 8)->pitch == Pitch(60));
+    CHECK(rig.noteAt(2, 9)->pitch == Pitch(72)); // A gap in the block erases nothing.
+    CHECK(workspace.selection() == SlotRect::spanning({2, 8}, {2, 9}));
+    CHECK_FALSE(workspace.canPaste()); // The clipboard is left alone.
+    workspace.undo();
+    CHECK_FALSE(rig.noteAt(2, 8));
+}
+
+TEST_CASE("after a drop the cursor is at the top left of the selection")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 5, noteWith(60));
+    if (!rig.coreCan(moveSlots(workspace.shownPatternId(), SlotRect::single({2, 5}), {.tracks = 1})))
+        return;
+    workspace.tapSlot({2, 5});
+    workspace.selectTrack(); // The cursor stays on step 6.
+    workspace.dropSelection({.tracks = 1}, DragAction::move);
+    CHECK(rig.noteAt(3, 5));
+    CHECK(workspace.selection() == SlotRect::wholeTrack(3));
+    CHECK(workspace.cursor() == SlotPosition{3, 0});
+}
+
+TEST_CASE("a transpose that does not fit changes nothing and says why")
+{
+    Rig rig;
+    Ear ear(rig.app.workspace);
+    rig.put(0, 0, noteWith(Pitch::highest));
+    if (!rig.coreCan(transposeSlots(rig.app.workspace.shownPatternId(), SlotRect::single({0, 0}), -1)))
+        return;
+    rig.app.workspace.transpose(1);
+    CHECK(rig.noteAt(0, 0)->pitch == Pitch(Pitch::highest));
+    CHECK(ear.message.isNotEmpty());
+    rig.app.workspace.transpose(-12);
+    CHECK(rig.noteAt(0, 0)->pitch == Pitch(Pitch::highest - 12));
+}
+
+TEST_CASE("undo and redo show the pattern that changed")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    workspace.enterNote(Pitch(60)); // In the first pattern.
+    workspace.showPattern(PatternId{2}, 1);
+    CHECK(workspace.shownOrderIndex() == 1);
+    workspace.undo();
+    CHECK(workspace.shownPatternId() == PatternId{1});
+    CHECK_FALSE(rig.noteAt(0, 0));
+    workspace.showPattern(PatternId{2}, 1);
+    workspace.redo();
+    CHECK(workspace.shownPatternId() == PatternId{1});
+    CHECK(rig.noteAt(0, 0));
+}
+
+TEST_CASE("when the pattern on screen is removed, the one that takes its place is shown at once")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    Ear ear(workspace);
+    rig.openTwoPatterns();
+    workspace.showPattern(PatternId{2}, 1);
+    const Command removeSecond{"Remove", std::nullopt, [](Song& song) -> Status {
+                                   song.patterns.pop_back();
+                                   song.order.pop_back();
+                                   return Done{};
+                               }};
+    REQUIRE(rig.app.editor.apply(removeSecond).ok());
+    CHECK(workspace.shownPattern().id == PatternId{1}); // Before any message arrives.
+    ear.patternChanges = 0;
+    rig.deliverChanges();
+    CHECK(ear.patternChanges == 1);
+}

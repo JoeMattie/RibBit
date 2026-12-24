@@ -1,0 +1,45 @@
+name: Windows build folder
+description: Finds Microsoft's compiler and brings back JUCE as built last time, because building it takes most of the time.
+
+outputs:
+  cache-key:
+    description: Names this exact JUCE, compiler and set of build files.
+    value: ${{ steps.key.outputs.key }}
+  cache-hit:
+    description: "'true' when JUCE does not need building."
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find the compiler
+      shell: pwsh
+      run: |
+        $studio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+        cmd /c "`"$studio\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" |
+          Where-Object { $_ -match '^(Path|INCLUDE|LIB|LIBPATH|VCToolsVersion|WindowsSDKVersion)=' } |
+          Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+    - name: Name the cache
+      id: key
+      shell: bash
+      run: |
+        juce=$(git rev-parse HEAD:external/JUCE)
+        files=$(cat CMakeLists.txt CMakePresets.json cmake/CompilerSettings.cmake app/CMakeLists.txt | sha256sum | cut -c1-16)
+        echo "key=windows-juce-$juce-$VCToolsVersion-$files" >> "$GITHUB_OUTPUT"
+
+    # A fresh checkout looks newer than the cached build, which would build JUCE again. Its files
+    # only change with the commit named in the key, so a fixed date is safe. Our own files keep
+    # their new dates and are always rebuilt.
+    - name: Give JUCE's files a fixed date
+      shell: bash
+      run: |
+        if [ -e external/JUCE/CMakeLists.txt ]; then
+          find external/JUCE -type f -print0 | xargs -0 touch -d 2020-01-01
+        fi
+
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/app-release
+        key: ${{ steps.key.outputs.key }}

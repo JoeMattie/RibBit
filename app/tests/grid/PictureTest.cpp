@@ -1,0 +1,91 @@
+#include "Drawing.h"
+#include "ExamplePatterns.h"
+#include "TestGrid.h"
+
+#include <doctest/doctest.h>
+
+#include <vector>
+
+using namespace iconsequence;
+using grid::GridPicture;
+using test::drawGrid;
+using test::keepToLookAt;
+
+TEST_CASE("pictures to check by eye")
+{
+    GridPicture picture{.pattern = test::busyPattern(),
+                        .cursor = {2, 5},
+                        .selection = {.track = 2, .step = 5, .tracks = 3, .steps = 6},
+                        .playheadStep = 12,
+                        .playheadStyle = PlayheadStyle::box,
+                        .liftedFrom = std::nullopt};
+    keepToLookAt(drawGrid(picture, 2.0f), "busy-box");
+    keepToLookAt(drawGrid(picture, 1.0f), "busy-box-100");
+    keepToLookAt(drawGrid(picture, 0.6f), "busy-box-smallest");
+    picture.playheadStyle = PlayheadStyle::lineBehindNotes;
+    keepToLookAt(drawGrid(picture, 2.0f), "busy-line-behind");
+    picture.playheadStyle = PlayheadStyle::lineInFrontOfNotes;
+    keepToLookAt(drawGrid(picture, 2.0f), "busy-line-in-front");
+    picture.playheadStyle = PlayheadStyle::dash;
+    keepToLookAt(drawGrid(picture, 2.0f), "busy-dash");
+    keepToLookAt(drawGrid(GridPicture{.pattern = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
+}
+
+TEST_CASE("pictures of a drag: before it, just before letting go, and after")
+{
+    const auto keepDrag = [](DragAction action, const SlotRect& selected, SlotPosition from, SlotPosition to,
+                             const juce::String& name) {
+        test::TestGrid t;
+        t.openBusyPattern();
+        t.context.workspace.setDragAction(action);
+        t.context.workspace.select(selected);
+        std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
+        t.finger.press(t.centreOf(from));
+        t.finger.dragTo(t.centreOf(to));
+        images.push_back(drawGrid(t.grid.shownPicture()));
+        t.finger.release();
+        images.push_back(drawGrid(t.grid.shownPicture()));
+        keepToLookAt(test::stacked(images), name);
+    };
+
+    const SlotRect elsewhere = SlotRect::single({7, 12}), block{.track = 4, .step = 6, .tracks = 3, .steps = 3};
+    keepDrag(DragAction::move, elsewhere, {3, 6}, {4, 19}, "drag-one-note-move");
+    keepDrag(DragAction::copy, elsewhere, {3, 6}, {4, 19}, "drag-one-note-copy");
+    keepDrag(DragAction::move, block, {5, 8}, {5, 21}, "drag-selection-move");
+    keepDrag(DragAction::copy, block, {5, 8}, {5, 21}, "drag-selection-copy");
+    keepDrag(DragAction::copy, elsewhere, {2, 4}, {0, 31}, "drag-copy-to-corner");
+}
+
+TEST_CASE("pictures of a selection box: just before letting go, and after")
+{
+    const auto keepBox = [](juce::Point<float> from, juce::Point<float> to, const juce::String& name) {
+        test::TestGrid t;
+        t.openBusyPattern();
+        t.finger.press(from);
+        t.finger.dragTo(to);
+        std::vector<juce::Image> images{drawGrid(t.grid.shownPicture(), 2.0f)};
+        t.finger.release();
+        images.push_back(drawGrid(t.grid.shownPicture(), 2.0f));
+        keepToLookAt(test::stacked(images), name);
+    };
+
+    const test::TestGrid t;
+    const auto at = [&](SlotPosition slot, float across, float down) {
+        return t.grid.slotPlaces().slot(slot).getRelativePoint(across, down);
+    };
+    keepBox(at({7, 18}, 0.3f, 0.25f), at({4, 7}, 0.7f, 0.2f), "box-near-half");
+    keepBox(at({7, 18}, 0.7f, 0.75f), at({4, 7}, 0.3f, 0.2f), "box-far-half");
+    keepBox(at({6, 7}, 0.3f, 0.2f), at({6, 19}, 0.7f, 0.35f), "box-flat");
+    keepBox(at({1, 9}, 0.2f, 0.3f), at({6, 9}, 0.35f, 0.7f), "box-flat-down");
+}
+
+TEST_CASE("a picture of the whole page with notes")
+{
+    test::TestGrid t;
+    t.openBusyPattern();
+    t.selectBox({4, 8}, {6, 12});
+
+    PageView page{t.model};
+    page.setSize(1920, 1200);
+    keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()), "page");
+}

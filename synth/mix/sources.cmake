@@ -1,3 +1,5 @@
 set(sources
+    Limiter.cpp
     Mixer.cpp)
-set(tests)
+set(tests
+    tests/MixerTest.cpp)
