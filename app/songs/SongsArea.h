@@ -25,6 +25,8 @@ private:
     bool canUseStrip() const;
     void tapPlace(int place);
     std::optional<int> firstOfNewGroup() const;
+    std::optional<Identity> shownPlaceIdentity() const;
+    void stopHoldingArrow();
 
     void refresh();
     void refreshButtons();
@@ -45,6 +47,10 @@ private:
     // GROUP asks for the first position and then for the last. Nothing is selected until both are known.
     bool isChoosingGroup = false;
     std::optional<Identity> chosenFirst;
+
+    // A held arrow changes only the position that was shown when it was pressed.
+    const SongButton* arrowInUse = nullptr;
+    std::optional<Identity> arrowPlace;
 
     songs::SongStrip strip;
     SongButton addNew{"NEW", "New pattern", "Adds an empty pattern after this position."};

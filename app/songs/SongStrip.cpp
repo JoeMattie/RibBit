@@ -102,7 +102,7 @@ void SongStrip::resized()
 void SongStrip::show(const StripState& next)
 {
     const auto before = std::exchange(state, next);
-    if (state.order != before.order)
+    if (state.order != before.order || state.identities != before.identities)
         letGo(); // The box in hand may be another position now.
 
     {

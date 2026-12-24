@@ -15,7 +15,8 @@ struct StripState {
     };
 
     std::vector<PatternId> order;
-    std::optional<int> shownPlace; // Whose pattern is on screen
+    std::vector<Identity> identities; // The place that each position stands for
+    std::optional<int> shownPlace;    // Whose pattern is on screen
     std::optional<Playing> playing;
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
@@ -36,6 +37,7 @@ public:
 
     // The order that the boxes stand for. Check it before you use the places below.
     const std::vector<PatternId>& order() const { return state.order; }
+    const std::vector<Identity>& identities() const { return state.identities; }
 
     std::function<void(int place)> onTap;
     std::function<void(int from, int to)> onMove;

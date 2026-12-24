@@ -55,12 +55,32 @@ void SongsArea::connect(SongButton& button, Action action)
 {
     button.onClick = [this, action, &button] {
         if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
-            arranger.perform(action, button.isDown() ? &button : nullptr);
+        {
+            if (!button.isDown()) {
+                arranger.perform(action, nullptr);
+            } else {
+                if (arrowInUse != &button) {
+                    if (arrowInUse)
+                        stopHoldingArrow();
+                    arrowInUse = &button;
+                    arrowPlace = shownPlaceIdentity();
+                }
+                if (arrowPlace && arrowPlace == shownPlaceIdentity())
+                    arranger.perform(action, &button);
+                else
+                    stopHoldingArrow();
+            }
+        }
         refresh();
     };
     button.onStateChange = [this, &button] {
-        if (!button.isDown())
+        if (!button.isDown()) {
+            if (arrowInUse == &button) {
+                stopHoldingArrow();
+                arrowInUse = nullptr;
+            }
             workspace.letGoOfSlider(&button);
+        }
     };
     button.onRefusedTap = [this](const juce::String& reason) { workspace.say(reason); };
     actionButtons.emplace_back(action, &button);
@@ -91,12 +111,37 @@ void SongsArea::tapPlace(int place)
 // The strip hears about a change to the song a moment later. Until then, its places can mean other positions.
 bool SongsArea::canUseStrip() const
 {
-    return !workspace.isDragging() && strip.order() == patternsInOrder(context.editor.song());
+    const auto& song = context.editor.song();
+    const auto& identities = strip.identities();
+    if (!workspace.isDragging() && strip.order() == patternsInOrder(song) && identities.size() == song.order.size()) {
+        for (size_t place = 0; place < identities.size(); ++place)
+            if (identities[place] != song.order[place].identity)
+                return false;
+        return true;
+    }
+    return false;
 }
 
 std::optional<int> SongsArea::firstOfNewGroup() const
 {
     return chosenFirst ? findPlace(context.editor.song().order, *chosenFirst) : std::nullopt;
+}
+
+std::optional<Identity> SongsArea::shownPlaceIdentity() const
+{
+    const auto place = workspace.shownOrderIndex();
+    const auto& order = context.editor.song().order;
+    if (!place || *place < 0 || *place >= std::ssize(order))
+        return std::nullopt;
+    return order[static_cast<size_t>(*place)].identity;
+}
+
+void SongsArea::stopHoldingArrow()
+{
+    if (!arrowInUse)
+        return;
+    workspace.letGoOfSlider(arrowInUse);
+    arrowPlace.reset();
 }
 
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
@@ -107,6 +152,8 @@ void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 
 void SongsArea::refresh()
 {
+    if (arrowPlace && arrowPlace != shownPlaceIdentity())
+        stopHoldingArrow();
     refreshButtons();
     refreshGroupButton();
     refreshStrip();
@@ -160,7 +207,12 @@ void SongsArea::refreshStrip()
 songs::StripState SongsArea::stripState() const
 {
     const auto& song = context.editor.song();
+    std::vector<Identity> identities;
+    identities.reserve(song.order.size());
+    for (const auto& place : song.order)
+        identities.push_back(place.identity);
     songs::StripState state{.order = patternsInOrder(song),
+                            .identities = std::move(identities),
                             .shownPlace = workspace.shownOrderIndex(),
                             .playing = std::nullopt,
                             .group = workspace.group(),
