@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -153,6 +154,16 @@ Error emptyGroup()
     return refused("There is nothing to paste. Copy some positions first.");
 }
 
+Command changeTrack(std::string label, int track, std::function<void(TrackSettings&)> change)
+{
+    return {std::move(label), std::nullopt, [track, change = std::move(change)](Song& song) -> Status {
+                if (track < 0 || track >= trackCount)
+                    return refused("There is no such track.");
+                change(song.tracks.at(track));
+                return Done{};
+            }};
+}
+
 } // namespace
 
 Command renameSong(std::string name)
@@ -181,12 +192,19 @@ Command setShuffle(Shuffle shuffle)
 
 Command setTrackVolume(int track, Volume volume)
 {
-    return {"Track volume", std::nullopt, [track, volume](Song& song) -> Status {
-                if (track < 0 || track >= trackCount)
-                    return refused("There is no such track.");
-                song.tracks.at(track).volume = volume;
-                return Done{};
-            }};
+    return changeTrack("Track volume", track, [volume](TrackSettings& settings) { settings.volume = volume; });
+}
+
+Command setMuted(int track, bool isMuted)
+{
+    return changeTrack(
+        isMuted ? "Mute" : "Unmute", track, [isMuted](TrackSettings& settings) { settings.mute = isMuted; });
+}
+
+Command setSolo(int track, bool isSolo)
+{
+    return changeTrack(
+        isSolo ? "Solo" : "Solo off", track, [isSolo](TrackSettings& settings) { settings.solo = isSolo; });
 }
 
 Command addPattern(int orderIndex)

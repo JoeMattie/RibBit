@@ -18,6 +18,9 @@ Command renameSong(std::string name);
 Command setTempo(Tempo tempo);
 Command setShuffle(Shuffle shuffle);
 Command setTrackVolume(int track, Volume volume);
+Command setMuted(int track, bool isMuted);
+/// More than one track can be on solo.
+Command setSolo(int track, bool isSolo);
 
 /// Adds an empty pattern and plays it at this position in the order. It gets the lowest id that is not
 /// played and holds nothing. Afterwards song().order[orderIndex] is that id.

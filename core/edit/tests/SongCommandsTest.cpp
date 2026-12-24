@@ -461,3 +461,33 @@ TEST_CASE("name, tempo, shuffle and track volume")
     CHECK_FALSE(editor.check(setTrackVolume(-1, Volume{50})).ok());
     CHECK_FALSE(editor.check(setTrackVolume(8, Volume{50})).ok());
 }
+
+TEST_CASE("mute and solo are set for each track by itself, and each is one undo step")
+{
+    Editor editor;
+    const Song before = editor.song();
+    REQUIRE(editor.apply(setMuted(2, true)).ok());
+    REQUIRE(editor.apply(setSolo(2, true)).ok());
+    REQUIRE(editor.apply(setSolo(7, true)).ok());
+    for (int track = 0; track < trackCount; ++track) {
+        CAPTURE(track);
+        CHECK(editor.song().tracks.at(track).mute == (track == 2));
+        CHECK(editor.song().tracks.at(track).solo == (track == 2 || track == 7));
+        CHECK(editor.song().tracks.at(track).volume == before.tracks.at(track).volume);
+    }
+    REQUIRE(editor.apply(setSolo(2, false)).ok());
+    CHECK_FALSE(editor.song().tracks.at(2).solo);
+    CHECK(editor.song().tracks.at(2).mute);
+    CHECK(editor.undo()->label == "Solo off");
+    CHECK(editor.undo()->label == "Solo");
+    CHECK(editor.undo()->label == "Solo");
+    CHECK(editor.undo()->label == "Mute");
+    CHECK(editor.song() == before);
+
+    REQUIRE(editor.apply(setMuted(0, false)).ok());
+    CHECK_FALSE(editor.canUndo()); // It was not muted, so nothing changed.
+    for (const int noTrack : {-1, trackCount}) {
+        CHECK_FALSE(editor.check(setMuted(noTrack, true)).ok());
+        CHECK_FALSE(editor.check(setSolo(noTrack, true)).ok());
+    }
+}
