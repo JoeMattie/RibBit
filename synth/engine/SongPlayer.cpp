@@ -39,12 +39,13 @@ SongPlayer::SongPlayer(double sampleRateToUse)
 
 void SongPlayer::sound(int track, const Note& note, std::optional<int> steps)
 {
-    sounded.at(track) = {.toStart = note, .steps = steps, .toLetGo = false, .framesLeft = std::nullopt};
+    sounded.at(track) = {.toStart = note, .steps = steps};
 }
 
 void SongPlayer::letGo(int track)
 {
-    sounded.at(track).toLetGo = true;
+    SoundedNote& note = sounded.at(track);
+    note.toLetGo = note.toStart || note.isHeld;
 }
 
 Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
@@ -78,6 +79,7 @@ void SongPlayer::addSoundedNotes(const Song& song, int frameCount)
             if (note.steps)
                 note.framesLeft = static_cast<int>(std::lround(*note.steps * stepFrames));
             note.toStart.reset();
+            note.isHeld = true;
             continue; // Even the shortest tap sounds for one slice.
         }
         if (note.framesLeft)
