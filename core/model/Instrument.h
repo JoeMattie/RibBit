@@ -1,11 +1,9 @@
 #pragma once
 
-#include "core/model/Identity.h"
 #include "core/model/Values.h"
 
 #include <map>
 #include <string>
-#include <tuple>
 #include <variant>
 
 namespace iconsequence {
@@ -37,16 +35,7 @@ struct Instrument {
     SynthVersion synthVersion{1};
     std::map<std::string, ControlValue> controls;
 
-    /// Tells whether this is still the same sound. It stays when a setting or the name changes. Whoever
-    /// puts another sound in its place gives that one an Identity() of its own.
-    Identity sound{};
-
-    /// Compares what is saved, so not the identity.
-    friend bool operator==(const Instrument& one, const Instrument& other)
-    {
-        return std::tie(one.name, one.isDrum, one.synthVersion, one.controls)
-            == std::tie(other.name, other.isDrum, other.synthVersion, other.controls);
-    }
+    friend bool operator==(const Instrument&, const Instrument&) = default;
 };
 
 } // namespace iconsequence

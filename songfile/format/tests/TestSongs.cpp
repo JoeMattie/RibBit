@@ -98,7 +98,7 @@ Slot randomSlot(Dice& dice, int oneNoteIn)
     if (dice.oneIn(oneNoteIn))
         return randomNote(dice);
     if (dice.oneIn(40))
-        return Hold{};
+        return Stop{};
     if (dice.oneIn(200))
         return PatternBreak{};
     return Empty{};

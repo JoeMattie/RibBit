@@ -21,11 +21,15 @@ public:
 
     /// A number that no other press has. It sounds nothing yet.
     Press newPress();
+    /// Whether a note sounds here until somebody lets go of it. One that ends by itself does not count.
+    bool isHeld(int track) const;
     /// Sounds a note until letGo(), or for this long at most, and without its glide. One press can sound on
     /// several tracks.
     void sound(Press, int track, const Note&, std::optional<std::chrono::milliseconds> atMost = std::nullopt);
     /// Does nothing on tracks that a newer press has taken over, and where the note has ended by itself.
     void letGo(Press);
+    /// How many commands letGo() sends for this press.
+    int commandsToLetGo(Press) const;
 
 private:
     struct Track {
@@ -34,6 +38,7 @@ private:
         bool owesKeyUp = false;                              // The engine had no room for it.
     };
 
+    const Track& at(int track) const { return tracks.at(static_cast<std::size_t>(track)); }
     Track& at(int track) { return tracks.at(static_cast<std::size_t>(track)); }
     void sendKeyUp(int track);
     void timerCallback() override;

@@ -22,14 +22,13 @@ struct Note {
     friend bool operator==(const Note&, const Note&) = default;
 };
 
-/// Silence. It lets go of the note before it.
 struct Empty {
     friend bool operator==(const Empty&, const Empty&) = default;
 };
 
-/// Whatever sounds on this track goes on for this step. Silent when nothing does.
-struct Hold {
-    friend bool operator==(const Hold&, const Hold&) = default;
+/// Lets go of the note playing on this track.
+struct Stop {
+    friend bool operator==(const Stop&, const Stop&) = default;
 };
 
 /// Ends the pattern before this step, on every track.
@@ -37,7 +36,7 @@ struct PatternBreak {
     friend bool operator==(const PatternBreak&, const PatternBreak&) = default;
 };
 
-using Slot = std::variant<Empty, Note, Hold, PatternBreak>;
+using Slot = std::variant<Empty, Note, Stop, PatternBreak>;
 
 /// One slot of the grid. Both count from 0, so the slot at the top left is {0, 0}.
 struct SlotPosition {

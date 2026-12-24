@@ -151,7 +151,7 @@ TEST_CASE("a pattern with a number above the highest is left out, and so is ever
 {
     const std::string text = songToText(test::largestSong(false), rules).value();
     const std::string tooHigh = std::to_string(mostPatterns);
-    const std::string pattern = "{\"number\":" + tooHigh + R"(,"cells":[{"track":1,"step":1,"type":"hold"}]},)";
+    const std::string pattern = "{\"number\":" + tooHigh + R"(,"cells":[{"track":1,"step":1,"type":"stop"}]},)";
     // These places do not count towards the limit either.
     const std::string more = test::with(text, "\"order\": [", "\"order\": [" + tooHigh + "," + tooHigh + ",");
     const auto song = songFromText(test::with(more, "\"patterns\": [", "\"patterns\": [" + pattern), rules);

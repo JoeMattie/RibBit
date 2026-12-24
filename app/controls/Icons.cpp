@@ -35,7 +35,7 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M15 5 L8 12 L15 19"};
     case Icon::stepForward:
         return {.lines = "M9 5 L16 12 L9 19"};
-    case Icon::hold:
+    case Icon::stopNote:
         return {.lines = "M19 5 V19", .solid = "M3 9 H15 V15 H3 Z"};
     case Icon::patternBreak:
         return {.lines = "M9 4 V20", .solid = "M14 3 H19 V21 H14 Z"};

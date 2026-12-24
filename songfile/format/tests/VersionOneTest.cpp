@@ -74,7 +74,7 @@ TEST_CASE("the song of format version 1 opens without repairs and with every val
     first.at({0, 0}) = Note{.pitch = Pitch{48}, .instrument = InstrumentNumber{1}, .velocity = Velocity{127}};
     first.at({0, 4}) =
         Note{.pitch = Pitch{55}, .instrument = InstrumentNumber{2}, .velocity = Velocity{100}, .glide = true};
-    first.at({0, 5}) = Hold{};
+    first.at({0, 5}) = Stop{};
     first.at({7, 31}) = Note{.pitch = Pitch{120}, .instrument = InstrumentNumber{99}, .velocity = Velocity{1}};
     CHECK(song.patterns[0] == first);
     Pattern second{.id = patternWithNumber(3)};

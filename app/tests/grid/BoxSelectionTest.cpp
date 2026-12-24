@@ -174,7 +174,7 @@ TEST_CASE("with Shift, a box that starts on a filled slot always selects that sl
     };
     const std::vector<Spot> presses{{start, 0.1f}, {start, 0.9f}, {start, 0.5f, 0.1f}, {start, 0.5f, 0.9f}};
 
-    for (const Slot& filled : {Slot{note}, Slot{Hold{}}, Slot{PatternBreak{}}}) {
+    for (const Slot& filled : {Slot{note}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
         CAPTURE(filled.index());
         BoxGrid t;
         t.put(start, filled);
