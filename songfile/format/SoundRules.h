@@ -1,0 +1,51 @@
+#pragma once
+
+#include "core/model/Instrument.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace iconsequence {
+
+/// What a number setting that is switched off has in the file.
+inline constexpr std::string_view settingIsOff = "off";
+
+/// What a song file has to know about one control of the synth.
+struct SettingRule {
+    std::string id;                   ///< Such as "cutoff". It never changes.
+    double lowest = 0;                ///< For numbers, in the unit that the control uses.
+    double highest = 0;
+    bool whole = false;               ///< Such as semitones.
+    bool canBeOff = false;            ///< settingIsOff is allowed in place of a number.
+    std::vector<std::string> choices; ///< The ids, such as "square". Empty for a number.
+    ControlValue startingValue;       ///< For a new instrument, and for a setting that is not in Instrument::controls.
+    ControlValue whenMissing;         ///< For a file that lacks it: how a song sounded before the control existed.
+};
+
+/// All controls of the synth that this app has.
+///
+/// The song file may not use the synth, so whoever opens and saves files makes this from the synth's own
+/// table. Test it with findProblem().
+struct SoundRules {
+    std::vector<SettingRule> settings;
+    SynthVersion newestSynth{1};
+
+    const SettingRule* find(std::string_view id) const;
+};
+
+/// Says what is wrong with the rules themselves, such as a default outside its range.
+std::optional<std::string> findProblem(const SoundRules& rules);
+
+/// How well a value suits its control.
+enum class SettingFit {
+    fits,
+    unknownChoice, ///< From a newer app. It is kept, and the synth plays its default.
+    changed        ///< It was outside the range or of the wrong kind.
+};
+
+/// Moves a value to the nearest one that is allowed. One of the wrong kind becomes rule.whenMissing.
+SettingFit makeFit(const SettingRule& rule, ControlValue& value);
+
+} // namespace iconsequence

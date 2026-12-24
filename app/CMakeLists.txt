@@ -7,11 +7,13 @@ include(juce.cmake)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(notices_script "${CMAKE_CURRENT_SOURCE_DIR}/about/third_party_notices.py")
 set(licence_folder "${CMAKE_CURRENT_BINARY_DIR}/licences")
+FetchContent_GetProperties(yyjson SOURCE_DIR yyjson_source)
 execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${notices_script}"
         --juce "${juce_source}"
         --modules ${juce_modules}
         --left-out Oboe "ASIO SDK" # Oboe is for Android only, and ASIO is switched off above.
+        --library "yyjson 0.13.0" MIT https://github.com/ibireme/yyjson "${yyjson_source}"
         --output "${licence_folder}/THIRD-PARTY-NOTICES.txt"
     COMMAND_ERROR_IS_FATAL ANY)
 configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${licence_folder}/LICENSE.txt" COPYONLY)

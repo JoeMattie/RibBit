@@ -25,6 +25,7 @@ THIRD_PARTY_PHRASES = [
     "HarfBuzz",
     "libpng",
     "Xiph.Org",
+    "YaoYuan",
 ]
 
 
