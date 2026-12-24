@@ -15,6 +15,16 @@ set -eu -o pipefail
 repository=$(cd "$(dirname "$0")/../.." && pwd)
 test_builds="$HOME/Applications/iConsequence Test Builds"
 
+# The folders that this run made and has to delete when it ends. They start empty, because the shell that
+# started the script may have variables with the same names.
+checkout=
+unfinished=
+delete_own_folders() {
+    [[ -z $checkout ]] || rm -rf "$checkout"
+    [[ -z $unfinished ]] || rm -rf "$unfinished"
+}
+trap delete_own_folders EXIT
+
 fail() {
     echo "make_app: $1" >&2
     exit 1
@@ -126,7 +136,6 @@ build_commit() {
     juce=$(git rev-parse "$commit:external/JUCE")
     check_juce "$juce"
     mkdir -p build
-    trap 'rm -rf "${checkout:-}" "${unfinished:-}"' EXIT
     checkout=$(mktemp -d "$repository/build/keep.XXXXXX")
     check_out "$repository" "$commit" "$checkout"
     check_out "$repository/external/JUCE" "$juce" "$checkout/external/JUCE"
