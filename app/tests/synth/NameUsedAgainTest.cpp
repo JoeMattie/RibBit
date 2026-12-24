@@ -92,6 +92,7 @@ struct AlfaRig : SynthRig {
     void deleteSound()
     {
         test::press(*page, "Delete");
+        test::wait(600);
         test::press(*page, "Really delete?");
         settle();
     }
@@ -132,6 +133,7 @@ TEST_CASE("Undo goes back to the sound that an instrument had, and every button 
             rig.turnTuneTo(5);
             test::press(rig.page->titleRow(), "Save as");
             CHECK(rig.nameField().getText() == "Beta");
+            test::wait(600);
             test::press(rig.page->titleRow(), "Replace");
             CHECK(rig.kept() == "Alfa: 2, Beta: 5");
         }

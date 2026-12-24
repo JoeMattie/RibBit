@@ -533,6 +533,7 @@ TEST_CASE("from the button to the file, a new sound waits for its name, and no o
             name.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
             settle();
             CHECK(rig.sounds() == "A 0.25"); // It takes a click on Replace.
+            juce::Thread::sleep(600);        // The warning has to have shown for half a second.
         }
         test::PageRig::button(title, driveRefuses ? "Replace" : "Save").onClick();
         settle();

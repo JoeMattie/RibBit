@@ -198,8 +198,9 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
 
     const auto font = getTextButtonFont(button, button.getHeight());
     if (hasWarning(button)) {
-        const auto width = juce::GlyphArrangement::getStringWidthInt(font, button.getButtonText()) + 1;
-        area = area.withSizeKeepingCentre(size::warningSign + size::gap + width, area.getHeight());
+        const auto inOneLine = juce::GlyphArrangement::getStringWidthInt(font, button.getButtonText()) + 1;
+        const auto width = std::min(size::warningSign + size::gap + inOneLine, area.getWidth());
+        area = area.withSizeKeepingCentre(width, area.getHeight());
         drawWarningSign(g, area.removeFromLeft(size::warningSign).toFloat());
         area.removeFromLeft(size::gap);
     }
