@@ -213,7 +213,7 @@ Press Workspace::pressStep(int steps)
 {
     moveCursorBy(steps);
     const SlotRect wholeStep{.track = 0, .step = cursorPosition.step, .tracks = trackCount, .steps = 1};
-    const bool isHeard = toggles.isOn(Toggle::hearStep);
+    const bool isHeard = toggles.isOn(Toggle::hearStep) && !playing;
     held.letGo(std::exchange(stepPress, isHeard ? holdNotes(wholeStep) : Press::none));
     return stepPress;
 }
@@ -726,8 +726,6 @@ void Workspace::waitAt(const PlayPosition& position)
 
 Press Workspace::holdNotes(const SlotRect& slots)
 {
-    if (playing)
-        return Press::none;
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
         if (const Note* note = noteAt({track, slots.step}))

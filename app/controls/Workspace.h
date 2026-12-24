@@ -67,6 +67,7 @@ public:
     const SlotRect& selection() const { return selectedSlots; }
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
+    /// While the song plays, the note takes over its track like a piano key.
     void hearSlot(SlotPosition);
     /// Sounds this note instead, also until letGoOfNotes(). For a drag that will change the note in the slot.
     void hearNote(int track, const Note&);
@@ -81,7 +82,7 @@ public:
     void select(const SlotRect&);
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
     void selectAll();   ///< The whole pattern. The cursor stays.
-    /// If that toggle is on, the notes in the new step sound for a beat.
+    /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped.
     void stepBack() { step(-1); }
     void stepForward() { step(1); }
     /// The same for a button that can be held down: the notes sound until letGo().
