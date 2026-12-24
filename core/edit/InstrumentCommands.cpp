@@ -1,46 +1,73 @@
-// STUB: addInstrument and setInstrumentControl work. The rest answer "not built yet".
-
 #include "core/edit/InstrumentCommands.h"
 
+#include "core/edit/Refused.h"
+
+#include <cstddef>
 #include <utility>
 
 namespace iconsequence {
 
 namespace {
 
-Status notBuiltYet(const Song&)
+Command changeInstrument(std::string label, InstrumentNumber number, std::function<void(Instrument&)> change)
 {
-    return Error{ErrorKind::notBuiltYet, "This change to the instrument is not built yet."};
+    return {std::move(label), std::nullopt, [number, change = std::move(change)](Song& song) -> Status {
+                if (!song.findInstrument(number))
+                    return refused("There is no such instrument.");
+                change(song.instruments.at(number.value() - 1));
+                return Done{};
+            }};
 }
 
 } // namespace
 
 Command addInstrument(Instrument instrument)
 {
-    return {"Add instrument", std::nullopt, [instrument = std::move(instrument)](Song& song) -> Status {
-                song.instruments.push_back(instrument);
+    return {"Add instrument", std::nullopt, [added = std::move(instrument)](Song& song) -> Status {
+                song.instruments.push_back(added);
                 return Done{};
             }};
 }
 
-Command replaceInstrument(InstrumentNumber, Instrument)
+Command replaceInstrument(InstrumentNumber number, Instrument instrument)
 {
-    return {"Change instrument", std::nullopt, notBuiltYet};
+    return changeInstrument("Change instrument", number,
+        [replacement = std::move(instrument)](Instrument& current) { current = replacement; });
 }
 
-Command renameInstrument(InstrumentNumber, std::string)
+Command removeInstrument(InstrumentNumber number)
 {
-    return {"Rename instrument", std::nullopt, notBuiltYet};
+    return {"Remove instrument", std::nullopt, [number](Song& song) -> Status {
+                if (!song.findInstrument(number))
+                    return refused("There is no such instrument.");
+                if (static_cast<std::size_t>(number.value()) != song.instruments.size())
+                    return refused("Only the last instrument can be removed, so that the others keep their numbers.");
+                song.instruments.pop_back();
+                return Done{};
+            }};
+}
+
+Command renameInstrument(InstrumentNumber number, std::string name)
+{
+    return changeInstrument("Rename instrument", number,
+        [newName = std::move(name)](Instrument& instrument) { instrument.name = newName; });
+}
+
+Command setInstrumentDrum(InstrumentNumber number, bool isDrum)
+{
+    return changeInstrument("Drum mark", number, [isDrum](Instrument& instrument) { instrument.isDrum = isDrum; });
+}
+
+Command setInstrumentControl(InstrumentNumber number, std::string control, ControlValue value)
+{
+    return changeInstrument("Instrument setting", number,
+        [id = std::move(control), newValue = std::move(value)](
+            Instrument& instrument) { instrument.controls[id] = newValue; });
 }
 
 Command setInstrumentControl(InstrumentNumber number, std::string control, double value)
 {
-    return {"Instrument setting", std::nullopt, [number, control = std::move(control), value](Song& song) -> Status {
-                if (!song.findInstrument(number))
-                    return Error{ErrorKind::refused, "There is no such instrument."};
-                song.instruments.at(number.value() - 1).controls[control] = value;
-                return Done{};
-            }};
+    return setInstrumentControl(number, std::move(control), ControlValue{value});
 }
 
 } // namespace iconsequence

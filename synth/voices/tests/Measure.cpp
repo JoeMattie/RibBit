@@ -15,7 +15,8 @@ using std::numbers::pi;
 InstrumentSound soundOf(const Settings& settings)
 {
     Instrument instrument;
-    instrument.controls.insert(settings.begin(), settings.end());
+    for (const auto& [id, setting] : settings)
+        instrument.controls[id] = setting.value;
     return InstrumentSound(instrument);
 }
 
@@ -49,7 +50,7 @@ Recorder::Recorder(std::vector<Settings> instruments)
 {
     for (const Settings& settings : instruments)
         sounds.push_back(soundOf(settings));
-    track.prepare(sampleRate);
+    track.prepare(sampleRate, 0);
 }
 
 void Recorder::start(const Note& note)

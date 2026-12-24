@@ -14,7 +14,7 @@ bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 
 std::optional<int> firstPlaceInOrder(const Song& song, PatternId pattern)
 {
-    const auto found = std::ranges::find(song.order, pattern);
+    const auto found = std::ranges::find(song.order, pattern, &SongPlace::pattern);
     if (found == song.order.end())
         return std::nullopt;
     return static_cast<int>(std::distance(song.order.begin(), found));
@@ -108,6 +108,11 @@ void Workspace::letGoOfNotes()
     held.letGo(std::exchange(slotPress, Press::none));
 }
 
+void Workspace::soundSlotForABeat(SlotPosition position)
+{
+    held.soundForABeat(beatPreviews, shownPatternId(), position);
+}
+
 void Workspace::step(int steps)
 {
     moveCursorBy(steps);
@@ -115,7 +120,7 @@ void Workspace::step(int steps)
         return;
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
-            held.soundForABeat(beatPreviews, shownPatternId(), slot);
+            soundSlotForABeat(slot);
 }
 
 Press Workspace::pressStep(int steps)
@@ -280,7 +285,7 @@ void Workspace::togglePlay()
 void Workspace::backToStart()
 {
     const PlayPosition start = startOfSong(editor.song());
-    if (playing && !playFrom(start))
+    if (playing && !goOnFrom(start))
         return sayEngineIsBehind();
     waitingPlayhead = start;
     showPattern(start.pattern, start.orderIndex);
@@ -474,6 +479,14 @@ bool Workspace::playFrom(const PlayPosition& start)
     return isAccepted;
 }
 
+bool Workspace::goOnFrom(const PlayPosition& start)
+{
+    const bool isAccepted = engine.goOnFrom(start);
+    if (isAccepted)
+        playCommand = engine.commandsSent();
+    return isAccepted;
+}
+
 void Workspace::stopPlaying()
 {
     if (!playing)
@@ -491,8 +504,11 @@ Press Workspace::holdNotes(const SlotRect& slots)
         return Press::none;
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
-        if (const Note* note = noteAt({track, slots.step}))
-            held.sound(press, track, *note);
+        if (const Note* note = noteAt({track, slots.step})) {
+            Note tapped = *note;
+            tapped.glide = false; // A tapped note plays as a normal one.
+            held.sound(press, track, tapped);
+        }
     return press;
 }
 

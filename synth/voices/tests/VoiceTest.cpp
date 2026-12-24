@@ -1,3 +1,4 @@
+#include "synth/voices/Envelope.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
@@ -13,8 +14,8 @@ using namespace iconsequence::measure;
 
 namespace {
 
-constexpr double sineWave = 0;
-constexpr double squareWave = 1;
+constexpr const char* sineWave = "sine";
+constexpr const char* squareWave = "square";
 
 const Settings sine{{"waveform", sineWave}};
 
@@ -40,7 +41,7 @@ double largestDifference(const Recorder& one, const Recorder& other)
 
 TEST_CASE("every note is in tune")
 {
-    for (const double wave : {sineWave, squareWave})
+    for (const char* wave : {sineWave, squareWave})
         for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
             CAPTURE(wave);
             CAPTURE(pitch);
@@ -112,6 +113,30 @@ TEST_CASE("a sound ends in exact silence")
         recorder.start(noteOf(60));
         recorder.recordSeconds(0.2);
         CHECK(recorder.isSilent());
+    }
+}
+
+TEST_CASE("letting go again changes nothing, wherever the note is in its fade-out")
+{
+    // A song lets go of a track on every empty step.
+    for (const int betweenReleases : {0, 1, 7, 16, 200, 2500, 5512}) {
+        CAPTURE(betweenReleases);
+        Recorder once({{{"release", 300}}});
+        Recorder often({{{"release", 300}}});
+        for (Recorder* recorder : {&once, &often}) {
+            recorder->start(noteOf(60));
+            recorder->record(1003);
+            recorder->release();
+        }
+        for (int release = 0; release < 6; ++release) {
+            once.record(betweenReleases);
+            often.record(betweenReleases);
+            often.release();
+        }
+        once.recordSeconds(0.6);
+        often.recordSeconds(0.6);
+        CHECK(often.left == once.left);
+        CHECK(often.isSilent());
     }
 }
 
@@ -365,6 +390,75 @@ TEST_CASE("notes that pile up are cut off without a click")
     }
     CHECK(clickIn(recorder.left) < highestClick * 2);
     CHECK(peakOf(recorder.left) < 6);
+}
+
+TEST_CASE("a track that is cut off is silent within 5 ms and does not click")
+{
+    Recorder recorder({{{"waveform", sineWave}, {"release", 10000}}});
+    recorder.start(noteOf(48));
+    recorder.record(3000);
+    recorder.start(noteOf(55));
+    recorder.record(5000);
+    recorder.cutOff();
+    recorder.recordSeconds(0.1);
+    CHECK(peakOf(std::span(recorder.left).subspan(8000 + 221)) == 0);
+    CHECK(clickIn(recorder.left) < highestClick * 2);
+    CHECK(recorder.isSilent());
+}
+
+TEST_CASE("a voice cut on the sample it started makes no sound")
+{
+    Recorder unplayed({{{"waveform", sineWave}}});
+    unplayed.start(noteOf(60));
+    unplayed.cutOff();
+    unplayed.record(480);
+    CHECK(peakOf(unplayed.left) == 0.0);
+    CHECK(unplayed.isSilent());
+
+    Recorder played({{{"waveform", sineWave}, {"release", 10000}}});
+    played.start(noteOf(60));
+    played.record(3000);
+    played.cutOff();
+    played.recordSeconds(0.1);
+    CHECK(peakOf(std::span(played.left).subspan(3000, 50)) > 0.01);
+    CHECK(peakOf(std::span(played.left).subspan(3000 + 221)) == 0);
+    CHECK(clickIn(played.left) < highestClick);
+    CHECK(played.isSilent());
+}
+
+TEST_CASE("a note cut during its attack only gets quieter")
+{
+    const InstrumentSound sound({.name = "Test", .isDrum = false, .controls = {{"attack", 1.0}}});
+    PlayedControls controls;
+    controls.prepare(48000);
+    controls.jumpTo(sound);
+    Envelope envelope;
+    envelope.prepare(48000);
+    envelope.start(controls);
+    envelope.beginTick(controls, 32);
+    for (int frame = 0; frame < 32; ++frame)
+        envelope.next();
+    const float beforeCut = envelope.level();
+
+    envelope.cutOff();
+    float highestAfterCut = 0;
+    for (int frame = 0; frame < 240; ++frame) {
+        if (frame % 32 == 0)
+            envelope.beginTick(controls, 32);
+        envelope.next();
+        highestAfterCut = std::max(highestAfterCut, envelope.level());
+    }
+    CHECK(highestAfterCut <= beforeCut);
+    CHECK(envelope.level() == 0.0f);
+    CHECK(envelope.isFinished());
+
+    Recorder recorder({{{"waveform", sineWave}, {"attack", 1}}});
+    recorder.start(noteOf(60));
+    recorder.record(32);
+    recorder.cutOff();
+    recorder.recordSeconds(0.1);
+    CHECK(clickIn(recorder.left) < highestClick);
+    CHECK(recorder.isSilent());
 }
 
 TEST_CASE("the note that is cut off is the one that is heard least")

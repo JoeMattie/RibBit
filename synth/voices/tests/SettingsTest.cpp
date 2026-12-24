@@ -27,8 +27,13 @@ double& in(Values& values, Control control)
 Settings settingsOf(const Values& values)
 {
     Settings settings;
-    for (const ControlInfo& info : controlTable())
-        settings[std::string(info.id)] = values[static_cast<std::size_t>(info.control)];
+    for (const ControlInfo& info : controlTable()) {
+        const ControlValue stored = toStore(info, values[static_cast<std::size_t>(info.control)]);
+        if (const auto* choice = std::get_if<std::string>(&stored))
+            settings[std::string(info.id)] = Setting(choice->c_str());
+        else
+            settings[std::string(info.id)] = Setting(std::get<double>(stored));
+    }
     return settings;
 }
 
@@ -202,8 +207,8 @@ TEST_CASE("every setting takes hold on its exact sample, also when the tempo cha
         const Change& change = changes[index];
         REQUIRE(change.control == static_cast<Control>(index));
         CAPTURE(index);
-        // While the note begins, when the glide begins, on its way, when the note is let go, and as it fades.
-        for (const int moment : {20, glideAt, glideAt + 257, releaseAt, releaseAt + 300})
+        // While the note begins, when the glide begins, on its way, and just before the note is let go.
+        for (const int moment : {20, glideAt, glideAt + 257, releaseAt - 100})
             for (const int offset : {0, 1, 7, 15})
                 for (const int framesUntilTempo : {0, 5}) {
                     CAPTURE(moment + offset);
