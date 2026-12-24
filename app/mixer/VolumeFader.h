@@ -16,8 +16,11 @@ public:
     // opens, would otherwise be written over by the hand that still holds the fader.
     void show(Volume);
 
-    // Called before each movement of a drag, for a last call of show().
-    std::function<void()> beforeMove;
+    // Ends a drag until the next press. For another song, also when it has the same amount.
+    void endDrag() { isDragOver = true; }
+
+    // Called before a hand or a key changes anything, for a last call of show().
+    std::function<void()> beforeMove = [] {};
 
     // The distance between the lowest and the highest position.
     float travel() const { return static_cast<float>(getHeight()) - capHeight; }
@@ -28,6 +31,7 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed(const juce::KeyPress&) override;
 
 private:
     static constexpr float capHeight = 22.0f;

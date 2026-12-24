@@ -42,8 +42,17 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
 
 void VolumeControl::show(Volume volume)
 {
+    if (volume != fader.volume())
+        isNumberOutdated = true;
     fader.show(volume);
     showNumber();
+}
+
+void VolumeControl::forgetInput()
+{
+    isNumberOutdated = true;
+    fader.endDrag();
+    number.hideEditor(true);
 }
 
 // Another amount closes the field for typing. What stands there was meant for the amount before.
@@ -70,7 +79,9 @@ void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
     const auto volume = Volume::clamped(typed.getIntValue());
-    if (typed.isNotEmpty() && typed.containsOnly(digits) && volume != fader.volume()) {
+    isNumberOutdated = false;
+    beforeMove(); // The field is closed by now, so only the flag can tell that the amount or the song changed.
+    if (!isNumberOutdated && typed.isNotEmpty() && typed.containsOnly(digits) && volume != fader.volume()) {
         fader.show(volume);
         onType(volume);
     }
