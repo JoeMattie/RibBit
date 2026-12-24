@@ -3,7 +3,7 @@
 // Every shared colour, size and font. Areas use these and never invent their own.
 //
 // Two rules keep the app readable for everyone:
-//  1. Text on any surface below has a contrast of at least 7:1 (tested).
+//  1. Text on any surface in `colour` has a contrast of at least 7:1, and on any note at least 4.4:1 (tested).
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
@@ -23,6 +23,8 @@ inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
 inline const juce::Colour textOnMuteAndSolo{0xff0a0303};
 inline const juce::Colour warning{0xffffc069}; // Always with words beside it
 inline const juce::Colour focus{0xffffffff};   // Ring around the focused control
+inline const juce::Colour textOnDark{0xffffffff};
+inline const juce::Colour textOnBright{0xff0a0d12};
 } // namespace colour
 
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled
@@ -44,12 +46,24 @@ juce::Font readout();    // Numbers that must be read quickly. Digits do not jum
 juce::Font fixedWidth(); // Licence texts, whose columns only line up when all letters are equally wide.
 } // namespace font
 
-inline constexpr int numInstrumentColours = 8;
+// Hue in degrees, saturation and lightness from 0 to 1. They are separate, so that a skin can change one of them
+// for all notes and leave the others.
+struct Hsl {
+    float hue, saturation, lightness;
+    juce::Colour colour() const { return juce::Colour::fromHSL(hue / 360.0f, saturation, lightness, 1.0f); }
+};
 
-// A fill for things that belong to an instrument. Instruments count from 1, as on screen.
-// Colours repeat after eight, so always show the number as well. Draw `textOnInstrument` on top.
+// What fills a note, a different colour for each pitch. The lower half of the notes goes once round the colour
+// wheel in dark colours, the upper half once in bright ones.
+Hsl pitchColour(Pitch);
+
+// The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
+// on screen. The colours repeat after the last one, so always show the number as well.
+inline constexpr int numInstrumentColours = 20;
 juce::Colour instrumentColour(int instrumentNumber);
-inline const juce::Colour textOnInstrument{0xff0a0d12};
+
+// White or near black, whichever is easier to read on this colour.
+juce::Colour textOn(juce::Colour background);
 
 // Rounded background that every area starts with.
 void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);

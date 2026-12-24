@@ -115,6 +115,7 @@ private:
     void togglesChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void updateDescription();
+    void repaintAlsoOutside(juce::Rectangle<int>);
 
     const Editor& editor;
     Workspace& workspace;

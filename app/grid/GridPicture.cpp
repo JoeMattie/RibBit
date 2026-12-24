@@ -3,9 +3,6 @@
 namespace iconsequence::grid {
 
 namespace {
-// Outlines may reach this far outside the slots they surround.
-constexpr float outlineReach = 3.0f;
-
 void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
 {
     areas.add(area.expanded(outlineReach).getSmallestIntegerContainer());

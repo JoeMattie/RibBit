@@ -26,6 +26,9 @@ struct GridPicture {
     std::array<bool, trackCount> isSilent{};
 };
 
+// Outlines may reach this far outside the slots they surround. At the edges of the grid, that is outside the grid.
+inline constexpr float outlineReach = 3.0f;
+
 // The areas that look different in the two pictures, so that nothing else has to be drawn again.
 juce::RectangleList<int> changedAreas(const GridLayout&, const GridPicture& before, const GridPicture& after);
 
