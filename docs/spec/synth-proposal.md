@@ -1,11 +1,11 @@
-# Synth design, for Louie to mark up
+# Synth design
 
-**This is a proposal,** except where it says **Decided**. Cross things out, write in the empty cells, or just answer [the choices](#the-choices-left).
+**Approved, and ready to build.** The project owner has approved the whole design, and Louie has answered [the six choices](#the-six-choices). **Decided** marks what Louie has settled. Louie may still ask for changes, so cross things out or write in the empty cells at any time.
 
 - **[Part 1](#part-1-for-louie)** is for Louie and takes a few minutes.
 - **[Part 2](#part-2-for-builders)** has the exact details: controls, waveforms, presets, behaviour and tests.
 
-Nobody has listened to this design yet. Building can start with the suggested answers.
+Nobody has listened to this design yet.
 
 ---
 
@@ -18,14 +18,11 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 **Decided, from your answers:**
 
 - An envelope, a filter, about 18 waveforms including noise, and a sub octave.
-- An LFO, with a switch that syncs it to the tempo.
+- An LFO that moves one thing at a time, with a switch that syncs it to the tempo.
+- A **Chord** maker, so that one note plays a whole chord.
+- One simple **sweep**, which bends the pitch or the filter at the start of each note. Kicks, lasers and plucks need it.
 - Drums are ordinary presets that you can open and change. There are no samples.
 - Later, in this order: a small step sequencer inside a sound, then drawing your own waveforms.
-
-**What we suggest adding:**
-
-- A **sweep**, which bends the pitch or the filter at the start of each note. Kicks, lasers and plucks need it.
-- A **Chord** setting, so that one note plays a whole chord.
 
 ```
 |<-------------------------------- 1264 units --------------------------------->|
@@ -33,13 +30,14 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 | < PRESET NAME >    SAVE AS    HOLD TO HEAR    DRUM [ ]                  CLOSE |  36
 +------------------+------------+-------------------+----------------+----------+
 | WAVE             | SOUND      | FILTER            | ENVELOPE       | LFO      |
-|                  | Tune       | Type              | Attack   Decay | Shape    | 132
-| 18 buttons,      | Sub        | Cutoff            | Sustain        | Speed    |
-| 6 across         |            | Resonance         | Release        | Sync     |
-| and 3 down       +------------+-------------------+----------------+          |
-|                  | Sub octave | SWEEP             | Chord    Roll  | Target   |
-|                  | Glide      | To pitch          | Volume   Pan   | Amount   | 132
-|                  |            | To cutoff   Time  |                |          |
+| 18 buttons,      | Tune       | Type              | Attack   Decay | Shape    | 132
+| 6 across         | Sub        | Cutoff            | Sustain        | Speed    |
+| and 3 down       |            | Resonance         | Release        | Sync     |
++------------------+------------+-------------------+----------------+          |
+| CHORD            | Sub octave | SWEEP             | Volume   Pan   | Target   |
+| 10 buttons,      | Glide      | To pitch          | Roll           | Amount   | 132
+| 5 across         |            | To cutoff   Time  |                |          |
+| and 2 down       |            |                   |                |          |
 +------------------+------------+-------------------+----------------+----------+
         328             152              228               304           228
 ```
@@ -49,7 +47,7 @@ This shows sizes and grouping, not the visual design.
 ## Making a sound
 
 1. Pick a preset, or start from New Sound.
-2. Tap one of the 18 waveforms. They are all in view, so there is no list to scroll.
+2. Tap one of the 18 waveforms. They are all in view, so there is no list to scroll. The chords are right below them.
 3. Turn a knob or two. Cutoff, Decay and Release change the most.
 
 HOLD TO HEAR plays the sound while you press it, because the panel covers the piano keys. The sound also changes live while the song plays. SAVE AS keeps it as your own preset. Changing a preset never changes the original, or other songs.
@@ -67,20 +65,20 @@ Kick, snare, hat, clap and cymbal come as presets, made with the same knobs as e
 | Cymbal | Bright noise that fades over 2 to 3 seconds | Usable, more of a splash of noise than a ringing cymbal |
 
 - **Playing them:** each drum is its own instrument. Pick Kick, then type notes with the piano keys. C-2 plays it as designed, and other keys tune the kick and the body of the snare. The hat, clap and cymbal sound the same on every key.
-- **One note per row:** drums that hit together need their own rows, for example kick on row 1, snare on row 2 and hat on row 3. Drums that never hit together can share a row. There, each new drum makes the old one fade.
+- **On the grid:** put drums wherever you like. The app has no rules for them. As with every sound, a row plays one note at a time, so a new note on a row makes the one before it fade.
 - **Transposing:** each drum preset carries a Drum mark, shown as a switch at the top of the panel. Transpose leaves marked sounds alone, unless "Transpose also affects drums" is on. You can switch the mark on for your own drums.
 
 ## Chords from one note
 
-You decided that a slot always holds one note, and that a synth sound may turn it into a chord. **We suggest building that now,** not waiting for the step sequencer. It takes two simple controls, and it worked in our test program.
+**Decided.** You asked for "a dedicated chord maker where they can select major, minor, 7th, etc, and it actually duplicates oscillators to generate a proper chord". This is how it works:
 
-- **Chord** picks the kind, such as Major or Minor. The note you type is the bottom one, and the synth adds the rest.
-- **Roll** plays the chord's notes one after another, very fast, like old game music. When it is off, they sound together.
+- **Every chord has its own button,** always in view under the waveforms: Off, Fifth, Major, Minor, Sus 2, Sus 4, Diminished, 7th, Major 7 and Minor 7.
+- **The note you type is the bottom one.** For every other note of the chord, the synth adds another oscillator with the same waveform. Major plays three of them, and 7th plays four.
 - **To change between major and minor,** use two sounds, such as Major Pad and Minor Pad. Both can sit on the same row.
 - **A glide** slides the whole chord, and it stays in tune.
-- **MIDI export** writes every note of the chord, so other programs play it right.
+- **MIDI export** writes only the note you typed: "any chords are being done by the synth and has nothing to do with midi".
 
-The step sequencer can add your own patterns of notes later. It plays notes one after another, so it would not replace Chord.
+**Roll** is our own small extra, and you have not said yes or no to it. It plays the chord's notes one after another, very fast, like old game music. It is off unless you turn it on, and [easy to take out](#chords-in-detail). Slower arpeggios are for writing in the grid.
 
 ## Later, or somewhere else
 
@@ -93,18 +91,18 @@ The step sequencer can add your own patterns of notes later. It plays notes one 
 | Bitcrusher, for a rougher sound | **Decided:** not in the first version. It comes later. |
 | Other ideas for later | A second LFO, a "surprise me" button |
 
-## The choices left
+## The six choices
 
-The first two matter most, because changing them later means redoing work.
+Louie has answered these, and may still change any of them.
 
-| No. | Question | Suggested answer | Your answer |
+| No. | Question | Answer | Anything to change? |
 |---|---|---|---|
-| 1 | Should chords from one note, with the fast Roll, be in the first version? | Yes | |
-| 2 | Is one simple sweep for pitch and filter enough? miniBit has a full pitch envelope with more knobs. | Yes. It keeps the page small, and the drums work with it. | |
-| 3 | The LFO moves one thing at a time: pitch, filter, volume or left-right. Is that enough? | Yes | |
-| 4 | Are these the right [18 waveforms](#the-waveforms)? Drop or swap any you like. | Keep all 18 | |
-| 5 | Which [presets](#the-presets) are missing? | None to start with | |
-| 6 | Should MIDI export write all the notes of a chord, or only the one you typed? | All of them, with a switch for only the one | |
+| 1 | Should chords from one note, with the fast Roll, be in the first version? | **Decided:** yes, as the chord maker above. Louie did not mention Roll, so it stays for now. | |
+| 2 | Is one simple sweep for pitch and filter enough? miniBit has a full pitch envelope with more knobs. | **Decided:** yes. | |
+| 3 | The LFO moves one thing at a time: pitch, filter, volume or left-right. Is that enough? | **Decided:** yes. | |
+| 4 | Are these the right [18 waveforms](#the-waveforms)? Drop or swap any you like. | **Decided:** keep all 18. | |
+| 5 | Which [presets](#the-presets) are missing? | **Decided:** none. | |
+| 6 | Should MIDI export write all the notes of a chord, or only the one you typed? | **Decided:** only the one you typed. There is no switch. | |
 
 ---
 
@@ -115,17 +113,19 @@ The first two matter most, because changing them later means redoing work.
 | **Decided** | Louie has answered. |
 | **Read** | From the maker's own page or manual, with a link. |
 
-Everything else is **Proposal**. The rules for the grid are in [Ours: the grid](feature-spec.md#7-ours-the-grid).
+Everything else is our own design. The project owner has approved it, but Louie has not been asked about each detail. The rules for the grid are in [Ours: the grid](feature-spec.md#7-ours-the-grid), and those for files and export in [Saving, the project file and song export](saving-and-export.md).
 
-- **Step:** one unshuffled step, 60 ÷ BPM ÷ 4 seconds, rounded down to a whole sample as the grid does.
+- **Step:** the plain length of one step, without shuffle: 60 ÷ BPM ÷ 4 seconds. It is rarely a whole number of samples, so keep the fraction and [never round it](#keeping-time).
 - **Voice:** one sounding note, with its chord notes and sub.
-- **Held:** started and not yet let go. **Fading:** let go, but still sounding.
+- **Held:** started and not yet let go. **Fading:** let go, but still sounding. **Being cut:** fading out in 5 ms, whatever its Release.
 
 ## The controls
 
 There are 21 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
 
-The panel is 1264 units wide and 300 high. Each control gets a cell 76 wide and 132 high, in two rows, with one cell to spare under the LFO. Each wave button is about 54 by 88. The five blocks and the four gaps of 6 between them add up to 1264.
+The panel is 1264 units wide and 300 high. The five blocks and the four gaps of 6 between them add up to 1264. Each knob or switch gets a cell 76 wide and 132 high, in two rows, with one cell to spare next to Roll and one under the LFO.
+
+The first block has buttons only. From the top: a heading of 14, three rows of wave buttons of 54 by 49, a heading of 14, and two rows of chord buttons of 65 by 44. That is 263 of the 264 available, and no button is smaller than the 44 by 44 that a finger needs. The chord button may say Dim for Diminished.
 
 **How controls respond.** `k` is the control's position, from 0 to 1.
 
@@ -141,7 +141,7 @@ Knobs show real values, such as Hz, ms or semitones. Double-tap or double-click 
 
 ### Features decided by Louie
 
-The features are decided. The exact ranges, defaults and responses are our proposal.
+The features are decided. The exact ranges, defaults and responses are ours.
 
 | Control | What it does | Range and unit | Default | Response | Keep / change / skip |
 |---|---|---|---|---|---|
@@ -175,14 +175,16 @@ At 100%, the LFO moves its target this far:
 | Volume | Down to silence and back. It never gets louder than without the LFO. | Linear |
 | Pan | Fully left to fully right, from the Pan setting | Linear |
 
-### Our additions
+### Sweep, Chord, Roll and Drum
+
+Sweep and Chord are decided too. Roll and the Drum mark are ours.
 
 | Control | What it does | Range and unit | Default | Response | Keep / change / skip |
 |---|---|---|---|---|---|
 | **To pitch** `sweep_to_pitch` | The sweep starts the note this far above or below its pitch, then falls into place. Kicks and lasers need it. | −48 to +48 semitones | 0 | Cubed, two-way | |
 | **To cutoff** `sweep_to_cutoff` | The same for the filter. It gives plucks their snap. | −8 to +8 octaves | 0 | Linear | |
 | **Time** `sweep_time` | How long the sweep takes. | 10 ms to 10 s | 200 ms | Log | |
-| **Chord** `chord` | Adds notes above the one played. | Off, Fifth, Major, Minor, Sus 2, Sus 4, Diminished, Seventh, Major 7, Minor 7 | Off | List | |
+| **Chord** `chord` | Adds notes above the one played. | Off, Fifth, Major, Minor, Sus 2, Sus 4, Diminished, 7th, Major 7, Minor 7 | Off | List | |
 | **Roll** `roll` | Plays the chord's notes in turn, very fast, not together. | Off, or 1, 2, 3, 4, 6 or 8 notes per step | Off | List | |
 | **Drum** `drum` | Marks the sound as a drum. It changes no sound. | Off, On | Off | List | |
 
@@ -245,13 +247,15 @@ A song or preset saves each choice as one of these fixed ids, as text. They are 
 
 | Waves | What to do |
 |---|---|
-| Sine to Metal, and the sub | **Avoid it.** Build each wave from its harmonics, as tables that leave out every harmonic too high for the note. The steps in Stair Triangle, Stair Saw and Metal still sound rough, but stay in tune. |
+| Sine to Metal, and the sub | **Avoid it.** Build each wave from its harmonics, as tables that leave out every harmonic above [the top frequency](#sample-rates). The steps in Stair Triangle, Stair Saw and Metal still sound rough, but stay in tune. |
 | Crunch | **Keep it, on purpose.** It jumps on whole samples. On noise, the extra roughness is part of the sound. |
 | Hiss and Clap | **Nothing to do.** Every sample is already random. |
 
 miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes instead, and gets its grit from the waves themselves.
 
-**A method that worked** in our [trial](#testing-without-ears): 4,096 samples per table, up to 1,024 harmonics, and six tables per octave, read with cubic interpolation and blended between neighbours. Work the tables out once for each sample rate, away from the sound thread. That took 25 MB, before sharing the lowest tables, which are identical.
+**A method that worked** in our [trial](#testing-without-ears): 4,096 samples per table, up to 1,024 harmonics, and six tables per octave, read with cubic interpolation and blended between neighbours. That took 25 MB, before sharing the lowest tables, which are identical.
+
+**Only use finished tables.** Work them out once for each sample rate, away from the sound thread, and hand over the whole set in one go when it is complete. When the sample rate changes, no sound starts until the new set is there. A wave that changes later, such as a drawn one, works the same way: the old table plays until the new one is complete, and then they swap like [any two waves](#what-happens-when).
 
 ## The presets
 
@@ -285,13 +289,14 @@ Our own values, not yet tuned by ear. Anything not listed is at its default. Pla
 
 ## The Drum mark
 
-| Topic | Proposal | Keep / change / skip |
+| Topic | What ours does | Keep / change / skip |
 |---|---|---|
 | **Where it lives** | One on-off value saved with the sound, in presets and in songs. It changes nothing you hear. | |
 | **Presets** | On for Kick, Snare, Hat, Clap and Cymbal. Off for all others and for New Sound. | |
 | **SAVE AS** | Keeps the mark. | |
 | **Transpose** | With "Transpose also affects drums" off, notes whose instrument is marked are left alone. They also don't count when checking whether a note would leave C-0 to C-7. | |
 | **Changing the mark** | Affects the next transpose. Notes already in the grid do not move. | |
+| **Nothing else** | **Decided:** the app does not steer or limit where drums go. The mark must not lead to rules, hints or warnings about rows. | |
 
 ## What happens when
 
@@ -300,35 +305,43 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | Event | Exact behaviour | Keep / change / skip |
 |---|---|---|
 | **Note** | On the exact sample of its step, the track's held voice is let go and a new voice starts. In the new voice everything restarts from its beginning: envelope, sweep, LFO, roll, filter and waves. | |
-| **Stop** | The held voice is let go and fades by its own Release. With nothing held, nothing happens. | |
+| **Stop** | The held voice is let go and fades by its own Release. With nothing held, nothing happens. A stop never cuts another voice. | |
+| **Note whose instrument does not exist** | The held voice is let go, and nothing starts. Nothing is held then, so a glide note after it is a normal note. | |
 | **New note over a fading one** | The old voice keeps fading by its own instrument's settings. Neither affects the other. | |
 | **Glide note, voice held** | No new voice starts. The held voice slides from its current pitch in a straight line in Hz, taking the Glide time of the instrument that is sounding. Loudness moves to the new velocity over the same time. Envelope, sweep, LFO and roll carry on. | |
-| **Glide note with another instrument** | The same. The sound keeps its instrument, and the glide note's own is ignored. | |
+| **Glide note with another instrument** | The same. The sound keeps its instrument, and the glide note's own is ignored, even if it does not exist. | |
 | **Glide note during a glide** | A new slide starts from wherever the pitch and loudness are now. | |
 | **Glide note, nothing held** | A normal note with its own instrument. This includes a glide after a stop, or after a sound that has ended by itself. | |
 | **Pattern change, loop, rewind or jump while playing** | A held voice carries on until the next note or stop on its track. | |
-| **Play pressed** | Anything still sounding fades out in 5 ms, so every start sounds the same. | |
+| **Play pressed** | Every voice on every track is cut at once, and the first notes start on that same sample. So every start sounds the same. Pressing Play while the song plays does this too. | |
 | **Play stopped** | Every held voice is let go and rings out. | |
-| **Tapping a note or using STEP while stopped** | Uses the note's own track, so it sounds as it does in the song. It is let go when the slot or button is released. | |
-| **Piano keys and HOLD TO HEAR** | Use a ninth lane of their own, so they never cut off the song. HOLD TO HEAR plays the note under the cursor, or C-2 if there is none. | |
+| **Tapping a note or using STEP while stopped** | Uses the note's own track, so it sounds as it does in the song. It is let go after a beat, or by the next note on that track. | |
+| **Piano keys and HOLD TO HEAR** | Play on the cursor's track, and behave there like a note in the song: they let go what is held, and the next note or stop of the song ends them. HOLD TO HEAR plays the note under the cursor, or C-2 if there is none. | |
+| **Several events close together** | Live events take effect at the start of the next audio block, in the order they came. Two events on the same sample are handled one after the other, so the last one wins. A voice let go on the sample it started makes no sound. [How many voices](#how-many-voices) says what happens to the others. | |
 | **Turning a knob while a note sounds** | All voices of that instrument follow, including fading ones. The value moves smoothly (time constant 5 ms) and arrives within about 25 ms. | |
 | **Changing a time while a note sounds** | The new time applies from that moment. The level never jumps. | |
-| **Changing a list while a note sounds** | Wave and filter type crossfade over 10 ms. Chord and Roll apply from the next note. The others apply at once, without restarting anything. | |
-| **Tempo change** | Glides, synced LFOs and rolls continue from where they are, at the new speed. Times in ms and speeds in Hz do not change. | |
-| **Shuffle** | Moves the notes only. Glides, synced LFOs and rolls use the unshuffled step. | |
-| **End of an export** | Let go of every held voice and carry on until the synth reports silence. That takes at most 16.7 seconds, with the longest Release. | |
+| **Changing Wave or Sub octave while a note sounds** | The old one fades out over 5 ms, they swap, and the new one fades in over 5 ms, both in a straight line. The new one is where it would have been if the note had started with it. | |
+| **Changing Type while a note sounds** | The two filter outputs crossfade over 10 ms, in a straight line. | |
+| **Changing the LFO target while a note sounds** | Each of the four targets has its own amount. The old target's goes to 0 while the new one's rises, as smoothly as a knob. | |
+| **Changing the LFO's shape, speed or sync** | The LFO carries on from where it is in its cycle. The jump to another shape is smoothed like its [other jumps](#how-one-voice-is-built). | |
+| **Changing Tune, Chord or Roll while a note sounds** | Tune applies at once, without restarting anything. Chord and Roll apply from the next note. | |
+| **Tempo change** | Glides, synced LFOs and rolls continue from where they are, at the new speed, also in a held note. Times in ms and speeds in Hz do not change. | |
+| **SLOW** | Doubles the step, so glides, synced LFOs and rolls take twice as long. Times in ms and speeds in Hz do not change. | |
+| **Shuffle** | Moves the notes only. Glides, synced LFOs and rolls use the plain step. | |
+| **Trying a sound while stopped** | Glides, synced LFOs and rolls use the tempo the song has now, and SLOW if it is on. They count from the start of the note. | |
+| **End of an export** | Every held voice is let go. How long the file then rings out is set in [Length](saving-and-export.md#length). The synth reports silence only when all 8 tracks are at exactly zero, but the export listens to the finished mix. | |
 
 ## How one voice is built
 
 **Order:** wave and sub, filter, volume, pan. The output is stereo in 32-bit floating point, separate for each track, and is never clipped inside the synth.
 
 1. **Pitch.** `f = 440 × 2^((note − 69) ÷ 12)` Hz, where C-2 is note 60. During a glide, `f` moves in a straight line. Then multiply by `2^(x ÷ 12)`, where `x` is Tune + sweep + LFO, in semitones.
-2. **Wave.** Each chord note is its own copy of the wave. Divide their sum by the square root of how many there are. An oscillator fades out as it nears 18 to 20 kHz and is silent above that.
+2. **Wave.** Each chord note is its own copy of the wave. Divide their sum by the square root of how many there are. None has harmonics above [the top frequency](#sample-rates), and an oscillator that is itself above it is silent.
 3. **Sub.** A square wave 1 or 2 octaves below the typed note, following the same pitch. With `s` as the Sub level, the result is `(wave + s × sub) ÷ √(1 + s²)`, so Sub does not change the loudness much.
 4. **Filter.** One two-pole state variable filter that stays stable while the cutoff moves, such as the one in [Cytomic's paper][svf] (checked 2026-12-23).
    - `Q = 0.7071 × 28.28^resonance`. Multiply the filter's input by `√(0.7071 ÷ Q)`, so that high resonance does not get too loud.
    - Low, Band and High are its three outputs. Band is the plain output, not levelled to 0 dB.
-5. **Cutoff.** Add the knob, the sweep and the LFO in octaves, then keep the result within 20 Hz to 18 kHz.
+5. **Cutoff.** Add the knob, the sweep and the LFO in octaves, then keep the result between 20 Hz and 18 kHz, or [the top frequency](#sample-rates) if that is lower.
 6. **Volume.** Multiply by the envelope, the velocity (0 to 1), the LFO if it targets Volume, 0.356, and the Volume control. A full note is then −18 dBFS RMS in each channel.
 7. **Pan.** From −1 to +1: left is `cos((pan + 1) × 45°)` and right is `sin((pan + 1) × 45°)`.
 
@@ -341,13 +354,35 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 **LFO.** It restarts with every new note, so a song sounds the same wherever you press play.
 
 - **Shapes:** Sine starts at zero and rises. Ramp falls from +1 to −1. Square starts at +1. Random picks a new value from −1 to +1 each cycle.
-- **Jumps** are smoothed with a time constant of 0.5 ms, so they do not click.
+- **Jumps** are smoothed with a time constant of 1 ms, so they do not click. Every shape goes through this, so that changing the shape does not click either.
 - **Pitch:** `12 × amount³ × LFO` semitones. **Cutoff:** `4 × amount × LFO` octaves. **Pan:** add `amount × LFO`, then keep within −1 to +1.
 - **Volume:** multiply by `1 − |amount| × (1 − s × LFO) ÷ 2`, where `s` is the sign of the amount.
+- **Amounts:** each target has its own, and all but one are on their way to 0 or there already.
 
-**Random numbers** must repeat exactly. Write the generator in whole-number maths, not the system's own, and never change it. Start it from the track and step number, so that a slot always sounds the same but two hats differ slightly. Give the LFO its own stream. The ninth lane counts as track 9, step 1.
+**Random numbers** must repeat exactly. Write the generator in whole-number maths, not the system's own, and never change it. Start it from the track and step number, so that a slot always sounds the same but two hats differ slightly. Give the LFO its own stream. Notes played by hand count as step 1 of their track.
 
 **Timing inside the synth.** Results must not depend on the audio buffer size. Slow-moving values may be worked out every 16 samples, counted from the start of the voice, sliding in between.
+
+### Keeping time
+
+Glide, Roll and the synced LFO count in plain steps.
+
+- **Use the step length the sequencer gives,** in samples and with its fraction, as described in [its timing rules](../architecture.md#timing). At 120 BPM and 44,100 samples per second it is 5,512.5. Rounding that down would put the LFO 64 samples early after only 128 steps.
+- **Each sample moves the LFO on** by 1 ÷ (cycle in steps × step length), from the exact sample on which the note starts.
+- **The synth needs the step length all the time,** not only when a note starts, because the tempo and SLOW can change while a note is held.
+
+### Sample rates
+
+The synth supports **8,000 to 192,000** samples per second, and the app must not start it outside that. Low rates do happen: a Bluetooth headset used for calls [runs at 8,000 or 16,000][bt], and Windows does not always hide that.
+
+**The top frequency is 0.45 × the sample rate,** and it limits two things:
+
+| What | Limit | At 32,000 | At 44,100 | At 48,000 |
+|---|---|---|---|---|
+| Harmonics, chord notes and sub | The top frequency | 14,400 Hz | 19,845 Hz | 21,600 Hz |
+| Cutoff, after adding the sweep and the LFO | 18 kHz, or the top frequency if that is lower | 14,400 Hz | 18,000 Hz | 18,000 Hz |
+
+Without this, the filter becomes unstable when the cutoff passes half the sample rate. In our trial at 32,000, a fixed limit of 18 kHz made even the default sound blow up. The Cutoff knob still goes to 18 kHz, and the saved value does not change.
 
 ## Chords in detail
 
@@ -360,36 +395,38 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | Sus 2 | 0, 2, 7 | |
 | Sus 4 | 0, 5, 7 | |
 | Diminished | 0, 3, 6 | |
-| Seventh | 0, 4, 7, 10 | |
+| 7th | 0, 4, 7, 10 | |
 | Major 7 | 0, 4, 7, 11 | |
 | Minor 7 | 0, 3, 7, 10 | |
 
+- **Every chord note is an oscillator of its own,** with the same waveform at its own pitch. A chord of four notes therefore uses four, plus one for the sub.
 - **One voice per chord.** The chord notes share one filter, envelope, sweep and LFO. Nothing is lost, because they start, stop and move together.
 - **Starting points.** Chord notes 1 to 4 start their wave at 0, ¼, ½ and ¾ of a cycle. This avoids a loud spike.
 - **Glide.** Each chord note keeps its ratio to the typed note, so the chord stays in tune all the way.
 - **Roll.** One chord note at a time, lowest first, then round again. The pitch jumps without a new attack. The sub stays on the typed note.
 - **Crunch, Hiss and Clap** ignore Chord and Roll.
 - **High notes.** Added notes may go above C-7.
+- **MIDI export. Decided:** a chord or a roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note). The export spec also says how glides are written.
 
-**MIDI export,** to agree with the saving and export spec:
-
-- **Chord:** every chord note gets the same start, end, velocity and channel. The sub is not written.
-- **Roll:** each short note is written as it is heard.
-- **Limit:** MIDI note numbers [have seven bits][midi], so they end at 127. Leave out chord notes above that.
-- **Switch:** "Chords as single notes", off by default.
-- **Glides:** [pitch bend moves a whole channel][midi]. A chord slides as one block, so one bend is enough if the track has its own channel.
+**Taking Roll out,** if Louie wants that: remove its cell from the panel, its row from the control table and the few lines that pick one chord note at a time. The two Arcade presets then play plain chords. Nothing else depends on it, so keep it that way.
 
 ## How many voices
 
 | Where | Most voices |
 |---|---|
-| Each of the 8 tracks | 1 held, 3 fading, and 1 being cut |
-| The ninth lane | The same |
-| **Total** | **9 lanes × 5 = 45 voices** |
+| Each of the 8 tracks | 5: at most 4 held or fading, and the rest being cut |
+| **Total** | **8 tracks × 5 = 40 voices** |
 
-- **With all 8 tracks playing chords:** 8 held voices, making up to 32 chord notes. Chords need more oscillators, but no more voices.
-- **Worst case:** 45 voices × (4 chord notes + 1 sub) = 225 oscillators. Set memory aside for all of them at the start.
-- **Too many fading:** if a new note would leave 4 fading voices in a lane, the quietest one fades out in 5 ms. That is always over before the next step, because the shortest possible step is about 27 ms (280 BPM at full shuffle).
+These limits always hold, however fast the events come:
+
+1. **A stop never cuts anything.** It can leave all 4 voices of a track fading.
+2. **A new note first lets the held voice go.** If 4 voices are then fading, the quietest is cut. That is the one with the lowest envelope × velocity.
+3. **The new voice always starts on its exact sample.** It is never late and never left out.
+4. **If all 5 voices are still in use,** the new one takes over the voice being cut whose output is lowest at that moment. The last left and right output of the old voice are added to a small remainder that belongs to the track. The remainder dies away with a time constant of 1 ms, and becomes exactly 0 below 0.00001. This hides the jump.
+5. **A track is silent** when all its voices have ended and its remainder is 0.
+
+- **In a song, rule 4 is almost never needed.** The shortest possible step is about 27 ms (280 BPM at full shuffle), and a cut takes 5 ms. Only keys, taps and Play can come faster than that.
+- **Worst case:** 40 voices × (4 chord notes + 1 sub) = 200 oscillators. Set memory aside for all of them at the start.
 
 Eight loud tracks together can go above full scale, so the mixer needs a final safety limiter.
 
@@ -397,19 +434,44 @@ Eight loud tracks together can go above full scale, so the mixer needs a final s
 
 A song must sound the same on another copy of the app, so it never points to a preset on one device.
 
-- **For every instrument used:** its number, name, Drum mark and all 25 values named above. There are 24 controls, but LFO speed remembers two values.
+- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all 25 values named above. There are 24 controls, but LFO speed remembers two values.
 - **Real values, not knob positions,** with enough digits to read back exactly the same number. Choices are saved by [their ids](#ids-of-the-choices), such as `square`, never by place in the list.
-- **A synth version number,** starting at 1. If a later version would change how a saved sound plays, old songs keep the old behaviour.
+- **Units:** times in ms, but `glide_time` in steps. Frequencies in Hz. `sweep_to_pitch` in semitones and `sweep_to_cutoff` in octaves. Percentages as 0 to 100, or −100 to 100. `pan` from −100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **Missing values** get the default. Any control added later must have a default that leaves old sounds unchanged.
 - **Values out of range** move to the nearest allowed value. Unknown ids play as the default, with a message.
 - **From the grid:** each note's pitch, instrument, velocity and glide, plus the tempo and shuffle.
+
+**The synth version** is a whole number called `synthVersion`, saved with each sound, in songs and in presets. It is 1 now, and 1 if missing.
+
+- **It says which rules the sound was made with.** If a later version of the synth plays the same settings differently, the number goes up. Sounds with a lower number keep the old rules.
+- **The app never raises it by itself.** New sounds get the newest number.
+- **It belongs to the sound, not to the song,** because loading a preset can mix versions in one song.
+- **A number newer than the app knows** plays by the newest rules the app has, and is kept when saving.
+- **A new control or choice** does not need a new number, because its default leaves old sounds unchanged.
+
+The file itself, and what the app says when something does not fit, are described in [Sound settings](saving-and-export.md#sound-settings). This is a complete sound in that form. None of its 25 values is the default, so it is a good test for saving:
+
+```json
+{
+  "name": "Nothing at its default", "drum": true, "synthVersion": 1,
+  "settings": {
+    "attack": 12.5, "chord": "minor_7", "cutoff": 4321.5, "decay": 456.25,
+    "filter_type": "band", "glide_time": 2.75, "lfo_amount": -37.5, "lfo_hz": 3.3,
+    "lfo_shape": "random", "lfo_steps": "2.67_steps", "lfo_sync": "on",
+    "lfo_target": "cutoff", "pan": -30.5, "release": 789.5, "resonance": 41.5,
+    "roll": "3_per_step", "sub_level": 35.5, "sub_octave": 2, "sustain": 62.5,
+    "sweep_time": 345.5, "sweep_to_cutoff": 1.75, "sweep_to_pitch": -7.25,
+    "tune": -5, "volume": 1.3, "waveform": "chime"
+  }
+}
+```
 
 Exports always run at 44,100 samples per second, so they match between devices. Live sound uses the device's own rate. There, noise differs in detail but sounds the same.
 
 ## Room for what comes later
 
-- **Step sequencer:** a sound can hold a list of steps. It works inside the voice, so the grid still only starts, glides and lets go of notes.
-- **Drawn waveforms:** the synth reads its waves as tables, so a drawn wave is one more set of tables. Its points are saved with the sound.
+- **Step sequencer:** a sound can hold a list of steps. It works inside the voice. The grid only ever tells a sound four things: **start, glide, let go, and cut at once**. The first version already needs the last one, for Play.
+- **Drawn waveforms:** the synth reads its waves as tables, so a drawn wave is one more set of tables, [used only when it is complete](#the-waveforms). Its points are saved with the sound.
 - **Echo and reverb:** they take the stereo sound of a track, so the synth does not change.
 - **A second LFO or a bitcrusher:** new controls whose defaults do nothing.
 
@@ -417,32 +479,61 @@ Do not build any of these yet.
 
 ## Testing without ears
 
-Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change.
+Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it is on this page.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|
 | Pitch | All 85 notes, Sine | Within 0.5 cent | 0.01 cent |
 | Note start | Every preset at several start times | Identical once shifted by the exact number of samples | Identical |
 | Envelope times | Sine at C-6, times from 1 ms to 2 s | Within 2% or 0.5 ms, whichever is larger | Within 0.11 ms |
-| No clicks | Sine at C-2, −15 dBFS peak. Try every event and control change above, then measure what is left above 8 kHz. | Below −50 dBFS. A hard cut gives −25. | −55 dBFS at worst, over 17 of them |
+| No clicks | See [Measuring clicks](#measuring-clicks) | Below −50 dBFS | −51.5 dBFS at worst, for ten presses 1 ms apart. Everything else was below −54. |
 | No aliasing | Each wave from Sine to Metal, all 85 notes. Find the loudest tone below 18 kHz that is not a harmonic. | At least 80 dB below the loudest harmonic, or 60 dB for Metal | 96 dB, and 68 dB for Metal |
+| Sample rates | At 8,000, 16,000, 32,000, 44,100, 48,000, 96,000 and 192,000: the default sound on all 85 notes. Then three waves and all filter types, with the cutoff pushed past its limit by the sweep and the LFO, and full Resonance. Then 300 random sounds. | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −3.5 dBFS. |
 | Filter | Hiss, cutoff at 1 kHz, no resonance | −3 dB at the cutoff, within 1 dB. Low falls by 12 dB in the second octave above it, within 1.5 dB. | −3.2 dB, then 12.2 dB |
 | Loudness | Each wave and chord at C-2 | −18 dBFS RMS in each channel, less the reductions under [Levels](#the-waveforms), within 1.5 dB | Within 1.3 dB |
 | Velocity | 25, 50, 75 and 100% | The same share of full level, within 1% | Exact |
 | Glide | C-2 to G-2 over 4 steps | Within 0.5% of the straight line at ¼, ½ and ¾. Level steady within 0.1 dB. | 0.03%, and 0.002 dB |
-| Chords | A major chord, held and gliding | Within 1 cent when held and 3 cents when gliding | 0.1 and 0.6 cents |
+| Chords | A major chord, held and gliding | Within 1 cent when held and 3 cents when gliding | 0.1 and 0.8 cents |
+| Chord oscillators | Minor 7 with the sub, Sine. List the tones, leaving out the sub's own harmonics. | Four chord notes and the sub, at 0, 3, 7, 10 and −12 semitones | All five there |
 | LFO depth | Pitch at 25% | Within 0.01 semitones of 0.188 | 0.187 |
 | Tempo | Glide, synced LFO and roll at 40, 120 and 280 BPM | Right number of steps, within 1 ms | Within 0.02 ms |
-| Tempo change | Change the tempo halfway through a glide | Ends where the steps say, within 1 ms | Exact |
+| Tempo change | Change the tempo halfway through a glide. Hold one note with a synced LFO, change the tempo, then turn SLOW on. | The glide ends where the steps say, within 1 ms. Every LFO cycle starts within 1 sample of its place. | Within 0.02 ms, and within 1 sample |
+| Staying in time | Hold one note for 10,240 steps, which is 320 full patterns, at 40, 97, 120, 133 and 280 BPM, with LFO cycles of 2, 2⅔ and 32 steps | Every cycle starts within 1 sample of 60 ÷ BPM ÷ 4 seconds × steps. The same against the sequencer's own steps. | Within 1 sample. With rounded steps it would be 5,120 samples off at 120 BPM. |
 | Same every time | Render a song twice, and with buffers of 1, 37, 441, 512 and 4,096 samples | Every byte identical | Identical |
-| Same after saving | Save, reopen and render again | Every byte identical | Not tried |
-| Same on other computers | Compare Windows, Mac, iPad and Android at 44,100 | No sample differs by more than −90 dBFS | Identical on two processor types on one Mac. Windows not tried. |
-| Any sound is safe | 300 random sounds, one track | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −4.8 dBFS. |
-| Voice limit | A new 4-note chord on every step at 280 BPM, all lanes, longest Release | Never above 45 voices, and no note lost | 45, none lost |
-| Speed | The same song | At least 4 times faster than real time on the hosted Windows machine | 16 times, on the Mac |
+| Same after saving | Save, reopen and render the [sound with no default values](#what-to-save-with-a-song) and 300 random ones | Every setting is the same, and every byte of the sound | Identical, with the trial's own reading and writing. The app's is not built yet. |
+| Same on other computers | Compare Windows, Mac, iPad and Android at 44,100 | No sample differs by more than −90 dBFS | Two processor types on one Mac: 6 of 705,600 samples differed, by −193 dBFS at most. Windows not tried. |
+| Any sound is safe | 300 random sounds, one track | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −3.5 dBFS. |
+| Voice limit, in a song | A new 4-note chord with sub on every step at 280 BPM, all 8 tracks, longest Release | Never above 40 voices or 200 oscillators, and no note lost | 40 and 200, none lost |
+| Voice limit, by hand | One minute of random notes, glides, stops and Plays on all tracks, 0 to 10 ms apart and often on the same sample. Also stop a track that has 3 voices fading, then play a note. | Never more than 5 voices on a track. Every new note starts on its sample. No invalid numbers, and exact silence at the end. | 34,569 events with 20,790 new notes. All passed. |
+| Speed | The song from the first voice limit check | At least 4 times faster than real time on the hosted Windows machine | 16 times with the first version of the trial. This one takes the same processor time. |
+| Silence at the end | All 8 tracks sound, one with the longest Release. Let go of everything and look at the finished mix, after the mixer. | The synth does not report silence before the last track is exactly zero. The whole mix then becomes silent too. | All tracks added up: below −80 dBFS after 11.6 s, and exactly zero after 16.7 s |
 | Drums | The five drum presets | Each ends by itself without a stop. The kick falls below 60 Hz within 30 ms. The clap has at least three bursts, averaged over many notes. | All passed. The kick took under 20 ms, and the clap had four bursts. |
+
+### Measuring clicks
+
+A click is a short burst of high sound that nobody asked for. So first use sounds that have nothing above 8 kHz of their own. **Anything up there is then a click.**
+
+1. Take Sine at C-2 with full velocity, Release 100 ms and the rest at default. Its peak is −15 dBFS.
+2. Start the note, wait 250 ms, then make one change. Do this 8 times, with the change at 8 evenly spaced points of the wave's cycle, and keep the worst result.
+3. Filter the result with an 8th-order Butterworth high-pass at 8 kHz, once forwards and once backwards. Take the largest sample, from 5 ms before the change on.
+4. **Check the measurement itself:** set the sine to zero right after one of its peaks. That must give −25 dBFS, within 1 dB.
+
+**Some changes bring in high sound on purpose,** such as Sine to Hiss. Even a perfect change would fail the test above. For these, make three recordings that start on the same track and step, so that the noise is the same: the old setting all the way, the new setting all the way, and the change after 250 ms. Then the third must be:
+
+- **before the change:** the same as the first, byte for byte
+- **for 50 ms after it:** no more than 0.003 (−50 dBFS) above the louder of the other two, comparing the largest samples above 8 kHz
+- **from 100 ms after it:** the same as the second, within −90 dBFS
+
+| Method | Changes that the trial covered | Worst result |
+|---|---|---|
+| Sounds with nothing above 8 kHz | Stop, also with the shortest Release. New note, glide note, cutting the quietest voice, ten presses 1 ms apart with 4 voices sounding, Play, and Play twice within 2 ms. | −51.5 dBFS |
+| | Volume, Pan, Cutoff, Resonance, Type, Attack, Decay, Sustain, Release, Tune, To pitch, To cutoff, Time, Chord and Roll. Wave between Sine, Organ, Chime and Voice. | −64 dBFS |
+| | LFO target, shape, speed, sync and amount, for all four shapes on all four targets. Also the LFO and Roll just running. | −54.6 dBFS |
+| Three recordings | All 306 changes from one wave to another, all changes of Type with Saw and with Hiss, Sub octave, and Sub from 0 to 100% and back | 0.0002 (−74 dBFS) above the louder one |
+
+Not covered: changing Glide during a glide.
 
 These checks cannot say whether a sound is good. Louie should hear the presets as soon as the synth makes sound, the snare, clap and cymbal first.
 
@@ -481,4 +572,4 @@ We used other synths for ideas about features only. We copied no code, presets, 
 [ns27]: https://web.archive.org/web/20191009233553/https://www.blipinteractive.co.uk/nanostudio1/user-manual/NS1UserManual.pdf#page=27
 [ns2]: https://web.archive.org/web/20210413223049/https://www.blipinteractive.co.uk/nanostudio2/
 [svf]: https://cytomic.com/files/dsp/SvfLinearTrapOptimised2.pdf
-[midi]: https://midi.org/summary-of-midi-1-0-messages
+[bt]: https://learn.microsoft.com/en-us/windows-hardware/drivers/bluetooth/bluetooth-classic-audio
