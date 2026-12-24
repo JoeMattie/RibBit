@@ -175,6 +175,8 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
                                       })};
     for (const auto style : everyStyle)
         pictures.push_back(with(start, [&](auto& p) { p.playheadStyle = style; }));
+    pictures.push_back(
+        with(start, [](auto& p) { p.isSilent = {false, true, true, false, false, false, false, true}; }));
 
     for (const auto scale : {1.0f, 0.6f, 1.5f})
         for (size_t i = 0; i < pictures.size(); ++i) {

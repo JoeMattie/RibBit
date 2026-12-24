@@ -1,0 +1,269 @@
+#include "Drawing.h"
+#include "ExamplePatterns.h"
+#include "TestGrid.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <vector>
+
+using namespace iconsequence;
+using test::drawGrid;
+
+namespace {
+using Silent = std::array<bool, trackCount>;
+
+const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
+
+struct GridWithTracks : test::TestGrid {
+    void mute(int track, bool isMuted = true) { change(setMuted(track, isMuted)); }
+    void solo(int track, bool isSolo = true) { change(setSolo(track, isSolo)); }
+    void change(const Command& command)
+    {
+        REQUIRE(context.workspace.change(command));
+        settle();
+    }
+    void goBack()
+    {
+        context.workspace.undo();
+        settle();
+    }
+
+    Silent marked() const { return grid.shownPicture().isSilent; }
+    juce::String spoken() const { return grid.getDescription(); }
+    juce::String tooltip(int track) const { return grid.tooltipAt(grid.slotPlaces().trackLabel(track).getCentre()); }
+};
+
+Silent all()
+{
+    Silent every{};
+    every.fill(true);
+    return every;
+}
+
+Silent allBut(std::initializer_list<size_t> heard)
+{
+    auto silent = all();
+    for (const auto track : heard)
+        silent[track] = false;
+    return silent;
+}
+
+Silent only(size_t track)
+{
+    Silent silent{};
+    silent[track] = true;
+    return silent;
+}
+
+// Tracks 3 and 5 are silent. They have notes and stops, and gaps between them.
+grid::GridPicture busyPicture(SlotPosition cursor)
+{
+    grid::GridPicture picture{.pattern = test::busyPattern(), .cursor = cursor, .selection = SlotRect::single(cursor)};
+    picture.isSilent[2] = picture.isSilent[4] = true;
+    picture.pattern.at({2, 6}) = Stop{};
+    picture.pattern.at({2, 7}) = Empty{};
+    return picture;
+}
+
+grid::GridPicture withoutSigns(grid::GridPicture picture)
+{
+    picture.isSilent = {};
+    return picture;
+}
+
+juce::Image part(const juce::Image& image, juce::Rectangle<float> area, float scale)
+{
+    return image.getClippedImage((area * scale).getSmallestIntegerContainer());
+}
+
+float contrast(juce::Colour one, juce::Colour other)
+{
+    const auto lightness = [](juce::Colour colour) {
+        const auto linear = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+        return 0.2126f * linear(colour.getFloatRed()) + 0.7152f * linear(colour.getFloatGreen()) +
+               0.0722f * linear(colour.getFloatBlue());
+    };
+    const auto [dark, bright] = std::minmax({lightness(one), lightness(other)});
+    return (bright + 0.05f) / (dark + 0.05f);
+}
+
+// The strongest contrast between two pixels.
+float strongestContrast(const juce::Image& image)
+{
+    auto darkest = juce::Colours::white, brightest = juce::Colours::black;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const auto colour = image.getPixelAt(x, y);
+            darkest = colour.getPerceivedBrightness() < darkest.getPerceivedBrightness() ? colour : darkest;
+            brightest = colour.getPerceivedBrightness() > brightest.getPerceivedBrightness() ? colour : brightest;
+        }
+    return contrast(darkest, brightest);
+}
+
+bool areSame(const juce::Image& one, const juce::Image& other)
+{
+    REQUIRE(one.getBounds() == other.getBounds());
+    for (int y = 0; y < one.getHeight(); ++y)
+        for (int x = 0; x < one.getWidth(); ++x)
+            if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                return false;
+    return true;
+}
+} // namespace
+
+TEST_CASE("the grid marks every track that mute or solo silences, and says why")
+{
+    GridWithTracks t;
+    CHECK(t.marked() == Silent{});
+    CHECK(t.spoken().isEmpty());
+    CHECK(t.tooltip(2).isEmpty());
+
+    t.mute(2);
+    CHECK(t.marked() == only(2));
+    CHECK(t.spoken() == "Track 3 is muted.");
+    CHECK(t.tooltip(2) == "Track 3 is muted.");
+    CHECK(t.tooltip(3).isEmpty());
+
+    t.solo(4);
+    CHECK(t.marked() == allBut({4}));
+    CHECK(t.spoken() == "Track 3 is muted, and another track is on solo. Tracks 1, 2, 4, 6, 7 and 8 are "
+                         "silent because another track is on solo.");
+    CHECK(t.tooltip(0) == "Track 1 is silent because another track is on solo.");
+    CHECK(t.tooltip(2) == "Track 3 is muted, and another track is on solo.");
+    CHECK(t.tooltip(4).isEmpty());
+
+    t.solo(2); // Mute wins.
+    CHECK(t.marked() == allBut({4}));
+    CHECK(t.spoken() == "Track 3 is muted. Tracks 1, 2, 4, 6, 7 and 8 are silent because another track is on solo.");
+    CHECK(t.tooltip(2) == "Track 3 is muted.");
+
+    t.solo(4, false);
+    CHECK(t.marked() == all());
+    CHECK(t.spoken() == "Track 3 is muted. Tracks 1, 2, 4, 5, 6, 7 and 8 are silent because another track is on solo.");
+
+    t.mute(2, false);
+    CHECK(t.marked() == allBut({2}));
+    t.solo(2, false);
+    CHECK(t.marked() == Silent{});
+    CHECK(t.spoken().isEmpty());
+    CHECK(t.tooltip(0).isEmpty());
+
+    t.mute(2);
+    t.mute(3);
+    t.solo(4);
+    CHECK(t.marked() == allBut({4}));
+    CHECK(t.spoken() == "Tracks 3 and 4 are muted, and another track is on solo. Tracks 1, 2, 6, 7 and 8 "
+                         "are silent because another track is on solo.");
+}
+
+TEST_CASE("the signs follow Undo, Redo and another song")
+{
+    GridWithTracks t;
+    t.mute(1);
+    t.mute(6);
+    CHECK(t.spoken() == "Tracks 2 and 7 are muted.");
+    t.goBack();
+    CHECK(t.marked() == only(1));
+    CHECK(t.spoken() == "Track 2 is muted.");
+    t.context.workspace.redo();
+    t.settle();
+    CHECK(t.spoken() == "Tracks 2 and 7 are muted.");
+
+    auto other = makeNewSong();
+    other.tracks[5].solo = true;
+    REQUIRE(t.context.workspace.openSong(other).ok());
+    t.settle();
+    CHECK(t.marked() == allBut({5}));
+    CHECK(t.tooltip(1) == "Track 2 is silent because another track is on solo.");
+
+    REQUIRE(t.context.workspace.openSong(makeNewSong()).ok());
+    t.settle();
+    CHECK(t.marked() == Silent{});
+    CHECK(t.spoken().isEmpty());
+}
+
+TEST_CASE("a grid that opens with silent tracks marks them from the start")
+{
+    GridWithTracks t;
+    t.mute(3);
+    GridArea another{t.context};
+    CHECK(another.shownPicture().isSilent == only(3));
+    CHECK(another.getDescription() == "Track 4 is muted.");
+}
+
+TEST_CASE("the signs stay while the song plays, and while a note is dragged")
+{
+    GridWithTracks t;
+    t.put({3, 4}, Note{});
+    t.mute(3);
+    t.context.workspace.togglePlay();
+    t.listen(3 * 5513);
+    CHECK(t.marked() == only(3));
+    t.finger.press(t.centreOf({3, 4}));
+    t.finger.dragTo(t.centreOf({5, 9}));
+    CHECK(t.marked() == only(3));
+    t.finger.release();
+    CHECK(t.marked() == only(3));
+}
+
+TEST_CASE("only the number of a silent track has a tooltip")
+{
+    GridWithTracks t;
+    t.mute(0);
+    CHECK(t.tooltip(0).isNotEmpty());
+    CHECK(t.grid.tooltipAt(t.centreOf({0, 0})).isEmpty());
+    CHECK(t.grid.tooltipAt({5, 5}).isEmpty()); // Above the first track.
+}
+
+TEST_CASE("the sign can be read at every size, also when the cursor is on the track")
+{
+    constexpr float enoughForGraphics = 4.5f;
+    for (const auto scale : {0.6f, 1.0f, 2.0f}) // 0.6 is the smallest window, 768 x 480.
+        for (const auto cursor : {SlotPosition{2, 7}, SlotPosition{0, 0}}) {
+            CAPTURE(scale);
+            CAPTURE(cursor.track);
+            const auto picture = busyPicture(cursor);
+            const auto marked = drawGrid(picture, scale), plain = drawGrid(withoutSigns(picture), scale);
+            for (const auto track : {2, 4}) {
+                const auto label = places.trackLabel(track).reduced(2.0f);
+                const auto lowerHalf = label.withTrimmedTop(label.getHeight() / 2);
+                CHECK(strongestContrast(part(marked, lowerHalf, scale)) > enoughForGraphics);
+                CHECK(strongestContrast(part(marked, lowerHalf.withLeft(label.getCentreX() + 1.0f), scale)) >
+                      enoughForGraphics); // The cross, without the loudspeaker.
+                CHECK(strongestContrast(part(marked, label.withBottom(label.getCentreY()), scale)) >
+                      enoughForGraphics); // The number.
+            }
+            for (const auto track : {0, 1, 3, 5, 6, 7})
+                CHECK(areSame(part(marked, places.trackLabel(track).reduced(1.0f), scale),
+                              part(plain, places.trackLabel(track).reduced(1.0f), scale)));
+        }
+}
+
+TEST_CASE("the row of a silent track is hollow in every gap, and its notes and stops look as always")
+{
+    const auto picture = busyPicture({0, 0});
+    const auto marked = drawGrid(picture), plain = drawGrid(withoutSigns(picture));
+    for (const auto track : {2, 4})
+        for (int step = 0; step < playedStepCount(picture.pattern); ++step) {
+            CAPTURE(track);
+            CAPTURE(step);
+            const auto& slot = picture.pattern.at({track, step});
+            const auto bounds = places.slot({track, step});
+            const auto inside = // Without the round corners of a note, where the slot behind it shows.
+                std::holds_alternative<Note>(slot) ? bounds.reduced(4.0f) : bounds.withSizeKeepingCentre(12.0f, 12.0f);
+            const auto looksTheSame = areSame(part(marked, inside, 1.0f), part(plain, inside, 1.0f));
+            CHECK(looksTheSame != std::holds_alternative<Empty>(slot));
+        }
+}
+
+TEST_CASE("pictures of silent tracks, in the smallest window, the usual one and on a sharp screen")
+{
+    auto picture = busyPicture({2, 7});
+    picture.playheadStep = 12;
+    auto withCursorElsewhere = busyPicture({5, 9});
+    withCursorElsewhere.isSilent = allBut({0});
+    for (const auto& [scale, name] :
+         {std::pair{0.6f, "silent-smallest"}, {1.0f, "silent-usual"}, {2.0f, "silent-sharp"}})
+        test::keepToLookAt(test::stacked({drawGrid(picture, scale), drawGrid(withCursorElsewhere, scale)}), name);
+}
