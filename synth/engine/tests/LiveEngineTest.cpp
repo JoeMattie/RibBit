@@ -375,6 +375,17 @@ TEST_CASE("a note does not come back when its instrument is undone and redone")
     CHECK(rig.loudestOf(4800) == 0.0f);
 }
 
+TEST_CASE("play cuts off what still rings from before")
+{
+    const Editor editor;
+    Rig rig(editor);
+    rig.engine.keyDown(3, Note{});
+    CHECK(rig.loudestOf(4800) > 0.01f);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(240); // 5 ms.
+    CHECK(rig.loudestOf(4800) == 0.0f);
+}
+
 TEST_CASE("the sound thread never allocates")
 {
     Editor editor;

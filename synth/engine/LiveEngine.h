@@ -54,7 +54,7 @@ public:
     /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().
     void setSong(std::shared_ptr<const Song> song);
 
-    /// Starts at this step. While playing, it starts again from there at once. See choosePlayStart().
+    /// Starts at this step at once and cuts off notes that still ring from before. See choosePlayStart().
     bool play(const PlayPosition& from);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. It changes

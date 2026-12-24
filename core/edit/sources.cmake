@@ -8,6 +8,8 @@ set(sources
 set(tests
     tests/EditorTest.cpp
     tests/HistoryTest.cpp
+    tests/InstrumentCommandsTest.cpp
     tests/RandomEditsTest.cpp
     tests/SelectionTest.cpp
-    tests/SlotCommandsTest.cpp)
+    tests/SlotCommandsTest.cpp
+    tests/SongCommandsTest.cpp)
