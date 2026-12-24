@@ -18,6 +18,7 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 **Decided, from your answers:**
 
 - An envelope, a filter, about 18 waveforms including noise, and a sub octave.
+- A **Fine** knob beside Tune, for pitches between two semitones.
 - An LFO that moves one thing at a time, with a switch that syncs it to the tempo.
 - A **Chord** maker, so that one note plays a whole chord.
 - One simple **sweep**, which bends the pitch or the filter at the start of each note. Kicks, lasers and plucks need it.
@@ -30,11 +31,11 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 | < PRESET NAME >    SAVE AS    HOLD TO HEAR    DRUM [ ]                  CLOSE |  36
 +------------------+------------+-------------------+----------------+----------+
 | WAVE             | SOUND      | FILTER            | ENVELOPE       | LFO      |
-| 18 buttons,      | Tune       | Type              | Attack   Decay | Shape    | 132
-| 6 across         | Sub        | Cutoff            | Sustain Release| Speed    |
-| and 3 down       |            | Resonance         | Length    Sync | Sync     |
-+------------------+------------+-------------------+----------------+          |
-| CHORD            | Sub octave | SWEEP             | Volume   Pan   | Target   |
+| 18 buttons,      | Tune  Fine | Type              | Attack   Decay | Shape    | 132
+| 6 across         |            | Cutoff            | Sustain Release| Speed    |
+| and 3 down       | Sub    Sub | Resonance         | Length    Sync | Sync     |
++------------------+     octave +-------------------+----------------+          |
+| CHORD            |            | SWEEP             | Volume   Pan   | Target   |
 | 10 buttons,      | Glide      | To pitch          | Roll           | Amount   | 132
 | 5 across         |            | To cutoff   Time  |                |          |
 | and 2 down       |            |                   |                |          |
@@ -121,9 +122,9 @@ Everything else is our own design. The project owner has approved it, but Louie 
 
 ## The controls
 
-There are 23 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
+There are 24 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
 
-The panel is 1264 units wide and 300 high. The five blocks and the four gaps of 6 between them add up to 1264. Each knob or switch gets a cell 76 wide and 132 high, in two rows, with one cell to spare next to Roll and one under the LFO.
+The panel is 1264 units wide and 300 high. The five blocks and the four gaps of 6 between them add up to 1264. Each knob or switch gets a cell 76 wide and 132 high, in two rows, with one cell to spare next to Roll and one under the LFO. The Sound block has five, so its cells are 88 high, in three rows, and Glide has the last row to itself.
 
 The first block has buttons only. From the top: a heading of 14, three rows of wave buttons of 54 by 49, a heading of 14, and two rows of chord buttons of 65 by 44. That is 263 of the 264 available, and no button is smaller than the 44 by 44 that a finger needs. The chord button may say Dim for Diminished.
 
@@ -147,6 +148,7 @@ The features are decided. The exact ranges, defaults and responses are ours.
 |---|---|---|---|---|---|
 | **Wave** `waveform` | The basic tone, or noise. | The 18 [waveforms](#the-waveforms) | Square | List | |
 | **Tune** `tune` | Moves the whole sound up or down from the note. | −36 to +36 semitones | 0 | List | |
+| **Fine** `fine_tune` | **Decided** by Louie. Tunes the whole sound between two semitones. It adds to Tune. | −100 to +100 hundredths of a semitone, shown like +8 ct | 0 | List | |
 | **Sub** `sub_level` | Adds a square wave below the note, for weight. | 0 to 100% | 0% | Linear | |
 | **Sub octave** `sub_octave` | How far below the sub plays. | 1 or 2 octaves | 1 | List | |
 | **Type** `filter_type` | What the filter lets through: Low is darker, High is thinner, Band is both. | Low, Band, High | Low | List | |
@@ -212,7 +214,7 @@ A song or preset saves each choice as one of these fixed ids, as text. They are 
 
 - **An id never changes** and is never used again for something else. The name on screen can change.
 - **An id is only a label.** Do not work out a number from it: `2.67_steps` is exactly 8 ÷ 3 steps, and `1.33_steps` is exactly 4 ÷ 3.
-- **Tune and Sub octave** are whole numbers, so they are saved as numbers.
+- **Tune, Fine and Sub octave** are whole numbers, so they are saved as numbers.
 - **Drum** is saved as true or false, next to the instrument's name.
 
 ## The waveforms
@@ -335,7 +337,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Changing Type while a note sounds** | The two filter outputs crossfade over 10 ms, in a straight line. | |
 | **Changing the LFO target while a note sounds** | Each of the four targets has its own amount. The old target's goes to 0 while the new one's rises, as smoothly as a knob. | |
 | **Changing the LFO's shape, speed or sync** | The LFO carries on from where it is in its cycle. The jump to another shape is smoothed like its [other jumps](#no-sudden-jumps). | |
-| **Changing Tune, Chord or Roll while a note sounds** | Tune moves to its new value as smoothly as any knob, without restarting anything. If it takes an oscillator too high for the sample rate, or back, that oscillator [fades](#crossing-the-top-frequency). Chord and Roll apply from the next note. | |
+| **Changing Tune, Fine, Chord or Roll while a note sounds** | Tune and Fine move to their new values as smoothly as any knob, without restarting anything. If one of them takes an oscillator too high for the sample rate, or back, that oscillator [fades](#crossing-the-top-frequency). Chord and Roll apply from the next note. | |
 | **Tempo change** | Glides, synced LFOs, rolls and a Length in steps continue from where they are, at the new speed, also in a held note. Times in ms and speeds in Hz do not change. | |
 | **SLOW** | Doubles the step, so glides, synced LFOs, rolls and a Length in steps take twice as long. Times in ms and speeds in Hz do not change. | |
 | **Shuffle** | Moves the notes only. Glides, synced LFOs, rolls and a Length in steps use the plain step. | |
@@ -346,7 +348,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 
 **Order:** wave and sub, filter, volume, pan. The output is stereo in 32-bit floating point, separate for each track, and is never clipped inside the synth.
 
-1. **Pitch.** `f = 440 × 2^((note − 69) ÷ 12)` Hz, where C-2 is note 60. During a glide, `f` moves in a straight line. Then multiply by `2^(x ÷ 12)`, where `x` is Tune + sweep + LFO, in semitones. Tune here is [the smoothed value](#no-sudden-jumps).
+1. **Pitch.** `f = 440 × 2^((note − 69) ÷ 12)` Hz, where C-2 is note 60. During a glide, `f` moves in a straight line. Then multiply by `2^(x ÷ 12)`, where `x` is Tune + Fine ÷ 100 + sweep + LFO, in semitones. Tune and Fine together are one number here, [the smoothed one](#no-sudden-jumps), and the rules for Tune below hold for that number.
 2. **Wave.** Each chord note is its own copy of the wave. Divide their sum by the square root of how many there are. None has harmonics above [the top frequency](#sample-rates). An oscillator that is itself above it is silent, and [fades on the way there and back](#crossing-the-top-frequency). It still counts in the division, so the others do not get louder.
 3. **Sub.** A square wave 1 or 2 octaves below the typed note, following the same pitch, with the same limit and fade. With `s` as the Sub level, the result is `(wave + s × sub) ÷ √(1 + s²)`, so Sub does not change the loudness much.
 4. **Filter.** One two-pole state variable filter that stays stable while the cutoff moves, such as the one in [Cytomic's paper][svf] (checked 2026-12-23).
@@ -380,7 +382,7 @@ A sound that changes at once clicks, and most of all on a high note. When Tune g
 
 | What changes | How it moves |
 |---|---|
-| **Tune,** Sub, Cutoff, Resonance, Sustain, To pitch, To cutoff, LFO amount, Volume and Pan | Smoothly, with a time constant of 5 ms. It arrives within about 25 ms. Tune moves in semitones and Cutoff in octaves. |
+| **Tune, Fine,** Sub, Cutoff, Resonance, Sustain, To pitch, To cutoff, LFO amount, Volume and Pan | Smoothly, with a time constant of 5 ms. It arrives within about 25 ms. Tune and Fine move in semitones and Cutoff in octaves. |
 | The LFO's own jumps, on Cutoff, Volume and Pan | The same, 5 ms |
 | Pitch jumps that belong to the sound: the next note of a Roll, and the LFO on Pitch | Smoothly, with a time constant of 1 ms. This is quick enough to keep them crisp. |
 | Wave and Sub octave | 5 ms out, swap, 5 ms in |
@@ -487,9 +489,9 @@ Eight loud tracks together can go above full scale, so the mixer needs a final s
 
 A song must sound the same on another copy of the app, so it never points to a preset on one device.
 
-- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all 28 values named above. There are 26 controls, but LFO speed and Length each remember two values.
+- **For every instrument in the song, even if no note uses it:** its number, name, Drum mark, synth version and all 29 values named above. There are 27 controls, but LFO speed and Length each remember two values.
 - **Real values, not knob positions,** with enough digits to read back exactly the same number. Choices are saved by [their ids](#ids-of-the-choices), such as `square`, never by place in the list.
-- **Units:** times in ms, but `glide_time` in steps. Frequencies in Hz. `sweep_to_pitch` in semitones and `sweep_to_cutoff` in octaves. Percentages as 0 to 100, or −100 to 100. `pan` from −100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
+- **Units:** times in ms, but `glide_time` in steps. Frequencies in Hz. `fine_tune` in hundredths of a semitone, `sweep_to_pitch` in semitones and `sweep_to_cutoff` in octaves. Percentages as 0 to 100, or −100 to 100. `pan` from −100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **Missing values** get the default. Any control added later must have a default that leaves old sounds unchanged.
 - **Values out of range** move to the nearest allowed value. Unknown ids play as the default, with a message.
 - **From the grid:** each note's pitch, instrument, velocity and glide, plus the tempo and shuffle.
@@ -502,14 +504,14 @@ A song must sound the same on another copy of the app, so it never points to a p
 - **A number newer than the app knows** plays by the newest rules the app has, and is kept when saving.
 - **A new control or choice** does not need a new number, because its default leaves old sounds unchanged.
 
-The file itself, and what the app says when something does not fit, are described in [Sound settings](saving-and-export.md#sound-settings). This is a complete sound in that form. None of its 28 values is the default, so it is a good test for saving:
+The file itself, and what the app says when something does not fit, are described in [Sound settings](saving-and-export.md#sound-settings). This is a complete sound in that form. None of its 29 values is the default, so it is a good test for saving:
 
 ```json
 {
   "name": "Nothing at its default", "drum": true, "synthVersion": 1,
   "settings": {
     "attack": 12.5, "chord": "minor_7", "cutoff": 4321.5, "decay": 456.25,
-    "filter_type": "band", "glide_time": 2.75, "length_ms": 1234.5,
+    "filter_type": "band", "fine_tune": 8, "glide_time": 2.75, "length_ms": 1234.5,
     "length_steps": "0.7_steps", "length_sync": "on", "lfo_amount": -37.5, "lfo_hz": 3.3,
     "lfo_shape": "random", "lfo_steps": "2.67_steps", "lfo_sync": "on",
     "lfo_target": "cutoff", "pan": -30.5, "release": 789.5, "resonance": 41.5,
@@ -540,6 +542,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Check | How | Pass | Trial result |
 |---|---|---|---|
 | Pitch | All 85 notes, Sine | Within 0.5 cent | 0.01 cent |
+| Fine | Sine from −100 to +100, on low and high notes, at 8,000 to 192,000. Then every built-in sound with 100 more or less of Fine, compared with 1 more or less of Tune. | Within 0.1 cent. The two sounds are identical, byte for byte. | Not in the trial. The project's own tests check it. |
 | Note start | Every preset at several start times | Identical once shifted by the exact number of samples | Identical |
 | Envelope times | Sine at C-6, times from 1 ms to 2 s | Within 2% or 0.5 ms, whichever is larger | Within 0.11 ms |
 | No clicks | Every control and every event, on low and on high notes. [Measuring clicks](#measuring-clicks) lists what to test and how. It also names [one extreme case](#a-known-limit-extremely-fast-presses) that is not part of this check. | Below −50 dBFS | −53.1 dBFS at worst, for a chord that starts over a fading one at C-5. Tune by 3 semitones at C-6: −90.7 dBFS. |

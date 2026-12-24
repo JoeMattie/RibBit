@@ -246,7 +246,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 | Value when missing | Used when a file does not have this control. It must leave the sound as it was before the control existed. Often it equals the starting value. |
 
 - **Choices that look like numbers** are still ids: `"4_steps"` for `lfo_steps` and `"3_per_step"` for `roll`. So is on and off: `"on"` for `lfo_sync`.
-- **`tune` and `sub_octave`** are whole numbers, and saved as numbers.
+- **`tune`, `fine_tune` and `sub_octave`** are whole numbers, and saved as numbers. `fine_tune` counts hundredths of a semitone, from -100 to 100. It is 0 when missing.
 - **The length of a note** is the [Length control](synth-proposal.md#features-decided-by-louie). `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
 - **Units:** times in milliseconds, but `glide_time` in steps. Frequencies in Hz. Percentages as 0 to 100, or -100 to 100 where they can be negative. `pan` from -100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **`drum` is not in `settings`.** It changes no sound, so it has its own field next to `name`.
@@ -765,7 +765,7 @@ The export window says this in one line: "MIDI carries the notes, not the sounds
 - **The synth sound.** Every track needs an instrument in Live or FL Studio. Until then it is silent, or plays some default sound.
 - **The glide itself.** The file only shows which notes are joined. Glide has to be turned on, and its time set, in the new instrument.
 - **The mix:** volumes and pan.
-- **What a sound does to its note.** The synth can shift a sound (Tune), turn one note into a chord (Chord and Roll) and move its pitch (sweep and LFO). The file holds [only the typed note](#only-the-typed-note). The same goes for a step sequencer inside a sound, later.
+- **What a sound does to its note.** The synth can shift a sound (Tune and Fine), turn one note into a chord (Chord and Roll) and move its pitch (sweep and LFO). The file holds [only the typed note](#only-the-typed-note). The same goes for a step sequencer inside a sound, later.
 - **The patterns.** The file is one long line of notes, not a set of patterns.
 - **The same note names.** Programs number octaves differently. Middle C is `C-2` here and usually C3 in Live and C5 in FL Studio. It is the same note.
 
