@@ -20,6 +20,11 @@ public:
         setWantsKeyboardFocus(false); // The arrow keys walk through all of them, as one control.
         setRadioGroupId(anyRadioGroup, juce::dontSendNotification);
         onClick = [this] {
+            const auto sound = std::exchange(pressedSound, std::nullopt);
+            if (sound && !owner.instrument.isStillOn(sound)) {
+                owner.refresh();
+                return;
+            }
             owner.instrument.set(owner.info, choice);
             owner.refresh();
         };
@@ -56,10 +61,24 @@ public:
                               .removeFromRight(presetDotSize));
     }
 
+protected:
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        pressedSound = owner.instrument.soundHere();
+        juce::Button::mouseDown(event);
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        juce::Button::mouseUp(event);
+        pressedSound.reset();
+    }
+
 private:
     ChoiceButtons& owner;
     int choice;
     bool isPreset = false;
+    std::optional<OpenInstrument::SoundAt> pressedSound;
 };
 
 ChoiceButtons::ChoiceButtons(OpenInstrument& openInstrument, const ControlInfo& control, DrawPicture picture)
