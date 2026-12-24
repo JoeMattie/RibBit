@@ -7,9 +7,10 @@ iConsequence is a free, open-source pattern sequencer with a built-in synthesize
 - The pattern is one fixed page that never scrolls. A playhead moves across it from left to right.
 - Rows are tracks, not pitches. Each slot holds a note value. All 8 tracks are visible at once.
 - Patterns and pages, not a full music workstation. Simplicity and constraints are the point.
-- Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor and pasting. The answers are in [Ours: the grid](#7-ours-the-grid).
+- No samples of any kind. All sounds come from the synth, and drums are ordinary synth presets that you can open and edit. See [synth-proposal.md](synth-proposal.md).
+- Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness and live recording. The answers are in [Ours: the grid](#7-ours-the-grid).
 
-**Status:** the grid section is finished and can be built from. The other sections are being written.
+**Status:** the grid, and patterns and song arrangement, are finished and can be built from. The mixing section is still to come.
 
 ## How to read this
 
@@ -38,10 +39,10 @@ Labels for our own app:
 | Topic | File |
 |---|---|
 | The grid | This file |
-| Patterns and song arrangement | This file, still to come |
+| Patterns and song arrangement | This file |
 | Tracks, instruments and mixing | This file, still to come |
 | Saving, the project file, and MP3, WAV and MIDI export | [saving-and-export.md](saving-and-export.md), written separately |
-| Effects, automation and the sampler | [later-features.md](later-features.md), written separately |
+| Effects, automation, and iSequence's sampler | [later-features.md](later-features.md), written separately |
 | The synth | [synth-proposal.md](synth-proposal.md), written separately |
 
 A link works once that file has been added to the project.
@@ -432,9 +433,14 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
-| Editing toggles | A list under OPTS | **A small panel** of nine toggles, listed [below](#toggles-and-edit-buttons). | First version |
+| Editing toggles | A list under OPTS | **A small panel** of ten toggles, listed [below](#toggles-and-edit-buttons). | First version |
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
-| Bounce a selection to a sample | In the MORE menu, according to the manual | Wanted, but not yet. | Later |
+| Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
+| Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
+| Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
+| Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
+| Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
+| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. A full description follows separately, because it comes after the first build. | First version, after the first build Louie plays |
 
 Louie's words:
 
@@ -446,6 +452,7 @@ Louie's words:
 - **Cursor and the panel:** "off by default, but with a toggle. im thinking a small toggle panel with several editing option toggles like this."
 - **Paste:** "gaps count as notes by default overwriting, but again can be a toggle."
 - **The full list of toggles and buttons:** "ok yes those are good"
+- **Drums and samples:** "minibit just has a noise waveform for making drum type sounds. could use something like that, maybe have some default snare, kick, hat, clap, cymbal sounds which are presets on the synth, but then allow user to edit or change the envelope and the synth basically. want to avoid samples completely"
 
 ### Toggles and edit buttons
 
@@ -460,8 +467,9 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 | Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
 | Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. | The current instrument stays. | No. Add it when there is more than one instrument. |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
-| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step. If there is a pattern break on that step or an earlier one, on any track, only the cursor moves and playback carries on in order. See [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | Tapping does not affect playback. | Yes |
-| Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drums. |
+| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, only the cursor moves and playback carries on in order. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
+| Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
+| Recording live wipes old notes | Off | Old notes on the row are wiped as you record over them. | Old notes stay. | No. Add it with live recording. |
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
@@ -497,7 +505,12 @@ All of these are **Proposal**, for the first version.
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
 | Gaps toggle off | Only slots holding a note, stop or break are pasted. |
-| Moving notes | Gaps never erase, whatever the toggle says, as in iSequence. |
+| Moving notes: gaps | Gaps never erase, whatever the toggle says, as in iSequence. |
+| Moving notes: the other edges | The block stops at the left, top and bottom edges too, just as Louie decided for the right edge. It is the whole selected rectangle that stops, including its empty slots. It can still slide along the edge it is touching. |
+| Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
+| Slider after tapping a note | New notes use the slider's value, so a note typed next gets the tapped note's loudness. Tapping an empty slot, a stop or a break leaves the slider alone. With several slots selected, the slider shows the note under the cursor. |
+| Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
+| Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
 | Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. Only while playback is stopped, so that taps do not disturb a song that is playing. |
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
@@ -518,24 +531,32 @@ The app checks this each time a step ends, using the pattern as it is at that mo
 
 | Situation | What ours does |
 |---|---|
-| The next step is on or after the break | The pattern ends. The next pattern starts at step 1 with no gap. With LOOP on, the same pattern starts again. |
+| The next step is on or after the break | The pattern ends. The [next playable position](#what-plays-next) starts at step 1 with no gap. |
 | You put a break on or before the step now playing | That step plays to its end, and then the pattern ends as above. |
 | You remove a break that is still ahead | Playback goes on past it, to the next break or to step 32. |
-| You tap a step on or after the break, with "Tapping the grid moves the playhead" on | The cursor moves, but playback does not jump. It carries on as before. |
-| You tap a step before the break, with that toggle on | The step now playing ends, and the tapped step comes next. |
 | "Play from the start" is off, and the saved step is now on or after the break | Play starts at step 1 of that pattern. |
 
 **When there is nothing to play.** A pattern with a break on step 1 has no steps.
 
 | Situation | What ours does |
 |---|---|
-| Such a pattern in a song, LOOP off | It is skipped, and the next pattern that has steps plays. |
-| Pressing play with such a pattern on screen, LOOP off | Play starts at the next position that has steps, going back to position 1 after the last. |
-| Pressing play with LOOP on, and the looped pattern has no steps | Play does not start. A message says: "Nothing to play. This pattern starts with a pattern break." |
-| Pressing play when no pattern in the song has steps | Play does not start. A message says: "Nothing to play. Every pattern starts with a pattern break." |
-| Either case comes about while playing, because of an edit | The step now playing ends. Then playback stops, notes still sounding are let go and fade out, and the same message appears. |
+| Such a pattern in a song or in a looped group | It is skipped. See [What plays next](#what-plays-next). |
+| Pressing play when nothing can play | Play does not start. A message says: "Nothing to play. There is a pattern break on step 1." |
+| Nothing can play any more, because of an edit while playing | The pattern now playing ends. Then playback stops, notes still sounding are let go and fade out, and the same message appears. |
 
-To find the next pattern, the app looks at each position in the song **once at most**. If none has steps, it stops. So it can never search for ever.
+### Jumping by tapping the grid
+
+This applies while playing, with "Tapping the grid moves the playhead" on. The pattern on screen may differ from the one you hear, for example just after NEW. **A tap always means the pattern on screen**, at the position highlighted in the song strip. A break in the pattern you hear plays no part.
+
+| Question | Answer |
+|---|---|
+| When does it jump? | When the step now playing ends. The tapped step comes next, before anything else that was due. |
+| When is the break checked? | At that same moment. If the tapped step is then on or after the break in the pattern on screen, there is no jump, and playback goes on as if you had not tapped. |
+| What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
+| What happens to notes still sounding? | They carry on, as at any change of pattern. |
+| Where does the song go afterwards? | The pattern plays from the tapped step to its end. The song then goes on from that position by the rule in [What plays next](#what-plays-next): to the position after it, or with LOOP on, to the same one again or on through the looping group. If the position is not in the playing order, because a group elsewhere is looping, the first position of that group comes next. |
+
+Example: pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, only the cursor would move, and A would play on to its end.
 
 ### Glide and instruments
 
@@ -561,7 +582,7 @@ All of this is **Proposal**, for the first version.
 | How far back | The last 100 changes. |
 | What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, move and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. |
-| What counts as one change | One action by the person. A whole drag, one paste or one turn of a knob is one change, however many slots or values it touches. |
+| What counts as one change | One action by the person. A whole drag, one paste, one turn of a knob or one live recording is one change, however many slots or values it touches. |
 | Showing what changed | If the change was in another pattern, the grid switches to that pattern. |
 | During playback | Works without stopping playback. |
 | A new change after undoing | Clears the redo list, as in most programs. |
@@ -580,12 +601,158 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Cut, copy, paste, transpose, move | First version |
 | Rotate left and right | First version (Decided) |
 | Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
-| Bounce a selection to a sample | Later (Decided), with the sampler |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
 | Tempo and shuffle | First version |
-| Live recording, metronome, SLOW, and recording chords with POLY | Later. Notes can still be entered while the song plays. |
-| Drum pads | Later, with the sampler |
+| Live recording on one row | First version (Decided), after the first build Louie plays. Until then, notes can still be entered while the song plays. |
+| Metronome and SLOW | First version, together with live recording |
+| Recording a chord over several rows (POLY) | Later |
 | AUTOMATION | Later, with the effects |
+
+---
+
+# Patterns and song arrangement
+
+## In short
+
+- A song is a row of numbered **positions**. Each position plays one **pattern**.
+- Patterns have their own numbers, starting at 00. The same pattern can sit in several positions. Editing it changes it everywhere.
+- The song plays its positions from left to right. Every pattern lasts 32 steps, or fewer if it has a pattern break.
+
+```
+position      1    2    3    4    5
+pattern       00   00   01   02   01      <- 00 plays twice, 01 comes back at the end
+```
+
+## 1. What iSequence does
+
+### Song strip and its buttons
+
+"Current position" means the highlighted box. The grid shows its pattern.
+
+| Feature | Exact behaviour | Evidence | Keep / change / skip |
+|---|---|---|---|
+| Song strip | One box for each position. The small number is the position, counted from 1. The large two-digit number is the pattern, counted from 00. The song name and clock are on the right. | Observed | |
+| Tap a box | Makes it the current position and shows its pattern. | Observed | |
+| New song | One position, holding pattern 00, which is empty. | Observed | |
+| NEW | Adds a new empty pattern after the current position and moves to it. It gets a number not used before, even if a lower one is no longer in the song. | Observed: from 00 01 01, NEW gave 00 01 01 02. With 02 and 03 taken out of the song, NEW gave 04 | |
+| CLONE | Copies the current pattern to a new number, chosen the same way, adds it after the current position and moves to it. | Observed: 00 became 00 01 | |
+| REPEAT | Adds the **same** pattern again after the current position and moves to it. No copy is made. | Observed: 00 01 became 00 01 01 | |
+| Editing a repeated pattern | Changes every position that uses it. | Read, [manual, p. 25][m25] | |
+| ▲ | Shows the next higher pattern number in the current position. Numbers that are not used yet appear as empty patterns. | Observed, up to 269 | |
+| ▼ | Shows the next lower number. It stops at 00. | Observed | |
+| DELETE | Removes the current position, with no confirmation. The next position moves into its place and becomes the current one. If there is none, the one before it does. | Observed | |
+| DELETE and the notes | The pattern keeps its notes. ▲ and ▼ can bring it back. | Observed | |
+| DELETE on the only position | Nothing happens. | Observed | |
+| Moving a position | No way to drag or move a position was found. You change the numbers with ▲ and ▼ instead. | Observed | |
+
+### GROUP
+
+GROUP did nothing here (**Possible bug B1**), so this table comes from the manual.
+
+| Command | What it should do | Evidence | Keep / change / skip |
+|---|---|---|---|
+| Select | Tap the first position, then the last. Everything between them is selected. | Read, [manual, p. 27][m27] | |
+| Copy | Remembers the selected positions. | Read, [manual, p. 27][m27] | |
+| Paste (clone) | Adds them after the current position as **new** patterns with new numbers. | Read, [manual, p. 27][m27] | |
+| Paste (repeat) | Adds them after the current position with the **same** numbers. | Read, [manual, p. 28][m28] | |
+| LOOP with a selection | Repeats the selected positions instead of one pattern. | Read, [manual, p. 27][m27] | |
+
+### SONG window
+
+It opens over the grid. This lists what is in it. Saving, loading and export are described in [saving-and-export.md](saving-and-export.md).
+
+| Part | What it does | Evidence | Keep / change / skip |
+|---|---|---|---|
+| TITLE, AUTHOR, COMMENT | Text about the song. | Observed | |
+| Save, New song, Import | Import crashed the app (**Possible bug B9**). | Observed | |
+| Export | All or Selection, then MIDI or WAV. | Observed | |
+| List of saved songs | Tap one to load it. Each has a delete action. | Observed (the list); Read, [manual, p. 53][m53] (loading) | |
+
+### How a song plays through
+
+| Event | Exact behaviour | Evidence | Keep / change / skip |
+|---|---|---|---|
+| From one position to the next | No gap. The highlight and the grid follow the music. | Observed | |
+| Notes still sounding | Carry on into the next pattern until a note or stop on the same track. | Observed | |
+| Pattern with a break | Plays its shorter length each time. | Observed | |
+| Tapping a box while playing | Playback moves to that pattern **at once and keeps its place**. If step 9 was playing, step 10 of the tapped pattern comes next. | Observed on screen | |
+| DELETE on the position that is playing | The next position takes its place and playback carries on at the same step. | Observed on screen | |
+| Break on step 1 | The position is skipped. | Observed in an export | |
+| End of the song | Goes back to position 1 and keeps playing. | Observed | |
+| Tempo and shuffle | One setting for the whole song. | Observed | |
+
+### Limits
+
+| Limit | What we know | Evidence |
+|---|---|---|
+| Number of patterns | No limit reached. We went up to pattern 269. | Observed |
+| Number of positions | No limit reached. We went up to 133. The strip scrolls sideways. | Observed |
+
+## 2. Ours: patterns and songs
+
+Everything here is **Proposal**. The first version includes multiple patterns and song arrangement.
+
+### Rules
+
+- A song is a list of positions. Each position holds only a pattern number. The notes belong to the pattern.
+- A song always has at least one position.
+- Limits: **100 patterns** (00 to 99) and **500 positions**. At 120 BPM, 500 full patterns last about 33 minutes. At a limit, the button is greyed out and says why.
+- Every change here can be undone.
+- An action happens completely or not at all. If it would leave no positions, or go past a limit, nothing changes and a message says why.
+
+### Actions
+
+| Action | What ours does | When |
+|---|---|---|
+| Strip, NEW, CLONE, REPEAT, ▲ and ▼ | As in iSequence, except that ▲ stops at 99. | First version |
+| New number for NEW and CLONE | The lowest number that is empty **and** not used anywhere in the song. A pattern with notes in it is never overwritten. iSequence does not reuse numbers. Ours does, because it has a limit. | First version |
+| No free number left | NEW and CLONE are greyed out. REPEAT still works. | First version |
+| Repeated patterns | When the current pattern is used more than once, the strip marks its other positions. This warns you that an edit changes them all. | First version |
+| Move a position | Drag its box to a new place. The others shift to make room. | First version |
+| DELETE | Removes the position, not the pattern. No confirmation, because undo brings it back. | First version |
+| DELETE on the only position, or on a group that is the whole song | Greyed out. In iSequence, DELETE on the only position does nothing. | First version |
+| A pattern no longer in the song | Keeps its notes, as in iSequence, and is saved with the song. ▲ and ▼ can bring it back. | First version |
+| Selecting a group | GROUP, then tap the first and last positions. Tapping a box outside the group ends the selection. Tapping one inside keeps it. | First version |
+| Copy, Paste (clone), Paste (repeat), Delete on a group | As in iSequence, plus delete. Paste goes after the current position. | First version |
+| Paste (clone) when a pattern appears twice in the group | It is copied once, and both places use the copy. So 01 01 02 becomes 03 03 04. | First version |
+| Pasting a group that does not fit | If the song would go past 500 positions, or Paste (clone) needs more free pattern numbers than there are, nothing is pasted. For example, 2 positions cannot be pasted into a song of 499. | First version |
+| Naming patterns or sections | Not included. | Later, if Louie wants it |
+
+### What plays next
+
+Playing, looping and skipping all follow the same two steps.
+
+**1. The playing order** is the list of positions that can come up:
+
+| LOOP | Group selected? | Playing order |
+|---|---|---|
+| Off | Either | Every position in the song |
+| On | No | The current position only |
+| On | Yes | The positions in the group |
+
+**2. The search.** Given a position to start from, look at it first, then at the ones after it in the playing order. After the last, go on from the first. Stop after one full round. The first position whose pattern has at least one step is the **next playable position**. If there is none, nothing can play: playback stops, or does not start, and a message says why. Because each position is looked at once at most, the search always ends.
+
+This is the only rule for what plays next. Only the starting point differs:
+
+| When | The search starts from |
+|---|---|
+| A pattern ends | The position after the one that just played. With a single position looping, that is the same one again. |
+| You press play | The position on screen |
+| You tap a box while playing | The tapped position |
+| The position that was playing has been deleted | The position that took its place, or position 1 if it was the last |
+| The starting point is not in the playing order, for example because you selected a group elsewhere | The first position in the playing order |
+
+### Playing
+
+| Topic | What ours does | When |
+|---|---|---|
+| No gaps, and notes carrying over from one pattern to the next | As in iSequence. This includes going back to the start of the song, a group or a single pattern. | First version |
+| Changing the song while it plays | NEW, CLONE, REPEAT, ▲, ▼, DELETE, moving, pasting, LOOP and undo show at once in the strip and grid. For the sound, they count **when the pattern now playing ends**. Until then it plays on, even if it was deleted. This is simpler than iSequence, where a deletion is heard at once. | First version |
+| Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
+| Playhead while another pattern is on screen | Hidden. It shows only when the pattern on screen is the one playing. | First version |
+| Tapping a box while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped pattern. If that pattern has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. | First version |
+| Tapping a box while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
+| Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
 
 ---
 
@@ -614,10 +781,11 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 - Whether GROUP works when clicked by hand.
 - Chords: which tracks they use, and what happens when there are not enough tracks.
 - Holding one key while pressing another, including recorded glides.
-- Whether live recording erases old notes that the playhead passes while a key is held.
+- Whether live recording in iSequence erases old notes that the playhead passes while a key is held. Ours is decided either way.
 - What iSequence does when LOOP repeats a pattern that has a break on step 1, or when every pattern has one. We did not try it, because it might freeze the app.
 - The METRO click, and the sound made by tapping a slot or using STEP. We did not listen to live sound.
 - What "Low latency" changes.
+- Whether iSequence has a limit on patterns or positions beyond the numbers we reached.
 - The colours for instruments 3 and up, and the highest instrument number.
 - The keyboard REC button was found switched off once, for no reason we could find. It may have been a stray click of ours.
 - What an HSQ project file holds, and whether one can be imported. We could not make one.
@@ -641,13 +809,10 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 **How does it behave with real fingers?**
 
 10. When you record a chord, which rows do the notes land on? What happens if you start on the bottom row?
-11. If you record over a part that already has notes, do the old notes stay or get wiped?
 
 **What would you like in ours?**
 
-12. When you tap a note, should the velocity slider jump to that note's loudness? In iSequence it stays where it was.
-13. If you drag notes off the right edge, they are gone. Should they be kept, or come round to the left side?
-14. Is shuffle strong enough at its maximum, and would you like to see a number for it? The same question goes for velocity.
+11. When you record live in ours, old notes stay. But one slot holds only one note. If you play a new note exactly where an old one is, should the new one replace it? We suggest yes.
 
 [m]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf
 [m6]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=6
@@ -663,7 +828,9 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 [m21]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=21
 [m22]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=22
 [m24]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=24
+[m25]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=25
 [m27]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=27
+[m28]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=28
 [m30]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=30
 [m42]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=42
 [m43]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=43
