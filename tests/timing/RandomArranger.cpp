@@ -100,7 +100,6 @@ PatternId RandomArranger::addPattern()
     pattern.id = PatternId{number};
     fill(pattern);
     current.patterns.push_back(pattern);
-    current.nextPatternId = std::max(current.nextPatternId, PatternId{number + 1});
     return pattern.id;
 }
 
