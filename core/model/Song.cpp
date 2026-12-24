@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <string_view>
 
 namespace iconsequence {
 
@@ -40,6 +41,20 @@ std::optional<std::string> findProblem(const Instrument& instrument)
     for (const auto& [control, value] : instrument.controls)
         if (const auto* number = std::get_if<double>(&value); number && !std::isfinite(*number))
             return "The instrument setting \"" + control + "\" is not a number.";
+    return std::nullopt;
+}
+
+std::optional<std::string> findProblemInSavedSounds(const std::vector<Instrument>& sounds)
+{
+    if (sounds.size() > mostSavedSounds)
+        return limitReached("A song", mostSavedSounds, "saved sounds");
+    std::set<std::string_view> names;
+    for (const Instrument& sound : sounds) {
+        if (auto problem = findProblem(sound))
+            return problem;
+        if (!names.insert(sound.name).second)
+            return "Two saved sounds of a song have the same name.";
+    }
     return std::nullopt;
 }
 
@@ -98,6 +113,8 @@ std::optional<std::string> findProblem(const Song& song)
         if (!identities.insert(instrument.sound).second)
             return "A copied instrument has not got an identity of its own.";
     }
+    if (auto problem = findProblemInSavedSounds(song.savedSounds))
+        return problem;
 
     std::set<PatternId> ids;
     for (const Pattern& pattern : song.patterns) {

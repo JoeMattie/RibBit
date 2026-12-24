@@ -183,6 +183,27 @@ std::string versionOneFile(std::string_view name)
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 }
 
+std::string songWithSavedSound()
+{
+    // From the bracket that opens the sound to the one that closes it, two spaces further to the right.
+    const std::string file = versionOneFile("Sample.iconsound");
+    const std::string field = "\"sound\": ";
+    const std::size_t start = file.find(field) + field.size();
+    std::string sound = file.substr(start, file.find("\n  }") + 4 - start);
+    for (std::size_t line = sound.find('\n'); line != std::string::npos; line = sound.find('\n', line + 1))
+        sound.insert(line + 1, "  ");
+    const std::string patterns = "  \"patterns\": [";
+    return with(versionOneFile("Sample.iconseq"), patterns,
+                "  \"savedSounds\": [\n    " + sound + "\n  ],\n" + patterns);
+}
+
+std::string withoutAppVersion(const std::string& text)
+{
+    const std::size_t start = text.find("  \"savedBy\"");
+    REQUIRE(start != std::string::npos);
+    return text.substr(0, start) + text.substr(text.find('\n', start) + 1);
+}
+
 std::string with(std::string text, std::string_view old, std::string_view replacement)
 {
     const std::size_t position = text.find(old);
@@ -214,6 +235,10 @@ Song randomSong(std::mt19937& random)
         song.patterns.push_back(randomPattern(dice, patternWithNumber(number)));
     for (int count = dice.from(1, dice.oneIn(20) ? mostOrderEntries : 30); count > 0; --count)
         song.order.push_back(dice.pick(song.patterns).id);
+    for (int count = dice.from(0, 3); count > 0; --count) {
+        song.savedSounds.push_back(randomInstrument(dice));
+        song.savedSounds.back().name = std::to_string(count) + randomText(dice, longestInstrumentName - 1);
+    }
     return song;
 }
 
@@ -225,11 +250,16 @@ Song largestSong(bool withUnknownSettings)
     song.name = std::string(longestSongName, '\x01');
     song.author = std::string(longestAuthor, '\x01');
     song.comment = std::string(longestComment, '\x01');
+    Instrument sound{.name = std::string(longestInstrumentName, '\x01'), .controls = {}};
+    if (withUnknownSettings)
+        sound.controls["x"] = unknownSettingOf(mostUnknownBytes);
     for (int number = 1; number <= InstrumentNumber::highest; ++number) {
-        Instrument instrument{.name = std::string(longestInstrumentName, '\x01'), .controls = {}};
-        if (withUnknownSettings)
-            instrument.controls["x"] = unknownSettingOf(mostUnknownBytes);
-        song.instruments.push_back(std::move(instrument));
+        song.instruments.push_back(sound);
+        song.instruments.back().sound = Identity();
+    }
+    for (int number = 100; number < 100 + mostSavedSounds; ++number) {
+        song.savedSounds.push_back(sound);
+        song.savedSounds.back().name.replace(0, 3, std::to_string(number));
     }
     for (int count = 0; count < mostPatterns; ++count) {
         Pattern pattern{.id = patternWithNumber(mostPatterns - 1 - count)};
