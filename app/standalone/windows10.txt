@@ -10,6 +10,7 @@
 # Microsoft does not say for every function when it came, so this list cannot be complete.
 
 file advapi32.dll
+file api-ms-win-shcore-scaling-l1-1-1.dll # GetDpiForMonitor and others, since Windows 8.1
 file avrt.dll
 file bcrypt.dll
 file cfgmgr32.dll

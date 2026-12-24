@@ -6,6 +6,10 @@ name: Build
 on:
   pull_request:
     paths-ignore: ['docs/**', '**/*.md']
+  # A Windows build of any one commit, without a pull request:
+  #   git push origin <commit>:refs/heads/windows-build/<name>
+  push:
+    branches: ['windows-build/**']
   workflow_dispatch:
 
 # A newer push makes the run for the older one pointless.
@@ -38,10 +42,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
         run: |
-          shared=true
+          shared=false # Outside a pull request, only a Windows build is wanted.
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             gh api --paginate "$FILES" --jq '.[].filename' > changed.txt
-            grep -qE '^(core|synth|songfile|export|tests|cmake|\.github)/|^CMake' changed.txt || shared=false
+            ! grep -qE '^(core|synth|songfile|export|tests|cmake|\.github)/|^CMake' changed.txt || shared=true
           fi
           echo "shared=$shared" >> "$GITHUB_OUTPUT"
 
