@@ -87,6 +87,8 @@ struct NewerSoundsRig {
         app->press(page().titleRow(), "Save as");
         test::find<juce::TextEditor>(page().titleRow(), "Name of the sound").setText(name);
         app->settle(); // Now the button says Save, or Replace when a sound has this name.
+        if (button == "Replace")
+            juce::Thread::sleep(600); // The warning has to have shown for half a second.
         app->press(page().titleRow(), button);
         REQUIRE(openSound() == name);
     }
