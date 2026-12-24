@@ -8,7 +8,7 @@
 
 namespace iconsequence {
 
-// The person's own sounds, each in a file of its own in the Sounds folder.
+// The person's own sounds, each in a file of its own in the Sounds folder. A folder in there is a folder of the list.
 //
 // A change shows in the list at once. The files follow, one after the other, on a thread of their own. The person
 // hears about every file that could not be written or deleted, and the list then shows what is really kept.

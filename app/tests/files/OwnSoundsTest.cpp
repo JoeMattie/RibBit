@@ -53,7 +53,7 @@ struct SoundsRig {
 
     juce::Array<juce::File> files() const
     {
-        return folders.sounds.findChildFiles(juce::File::findFiles, false, "*" + toText(soundFile.ending));
+        return folders.sounds.findChildFiles(juce::File::findFiles, true, "*" + toText(soundFile.ending));
     }
 
     test::TemporaryFolder disk;
@@ -107,6 +107,97 @@ TEST_CASE("own sounds are still there the next time the app starts")
     }
     for (const auto& [question, then] : rig.asked)
         FAIL_CHECK(question.title, " ", question.text);
+}
+
+namespace {
+// A "Bass" in the folder Soft and another one in the folder Hard, also after the app has started again.
+struct TwoBassFiles : SoundsRig {
+    explicit TwoBassFiles(bool startsAgain)
+    {
+        settle();
+        REQUIRE(own->save({soundCalled("Bass", 0.1), "Soft"}));
+        REQUIRE(own->save({soundCalled("Bass", 0.2), "Hard"}));
+        settle();
+        REQUIRE(soft.existsAsFile());
+        REQUIRE(hard.existsAsFile());
+        softBefore = soft.loadFileAsString();
+        hardBefore = hard.loadFileAsString();
+        REQUIRE(softBefore != hardBefore);
+        if (startsAgain)
+            restart();
+        REQUIRE(kept() == "Hard/Bass, Soft/Bass");
+    }
+
+    juce::File fileIn(const char* folder, const char* name) const
+    {
+        return folders.sounds.getChildFile(folder).getChildFile(name + toText(soundFile.ending));
+    }
+
+    juce::String kept() const
+    {
+        juce::StringArray all;
+        for (const auto& [sound, folder] : own->all())
+            all.add(folder + "/" + sound.name);
+        all.sort(false);
+        return all.joinIntoString(", ");
+    }
+
+    juce::File soft = fileIn("Soft", "Bass"), hard = fileIn("Hard", "Bass");
+    juce::String softBefore, hardBefore;
+};
+
+void changeOneOfTwo(bool startsAgain)
+{
+    TwoBassFiles rig{startsAgain};
+    juce::String expected;
+    SUBCASE("replaced")
+    {
+        REQUIRE(rig.own->save({soundCalled("Bass", 0.9), "Hard"}));
+        rig.settle();
+        CHECK(rig.hard.loadFileAsString() != rig.hardBefore);
+        expected = "Hard/Bass, Soft/Bass";
+    }
+    SUBCASE("renamed")
+    {
+        REQUIRE(rig.own->rename({"Bass", "Hard"}, "Lead"));
+        rig.settle();
+        CHECK_FALSE(rig.hard.exists());
+        CHECK(rig.fileIn("Hard", "Lead").existsAsFile());
+        expected = "Hard/Lead, Soft/Bass";
+    }
+    SUBCASE("deleted")
+    {
+        REQUIRE(rig.own->remove({"Bass", "Hard"}));
+        rig.settle();
+        CHECK_FALSE(rig.hard.exists());
+        expected = "Soft/Bass";
+    }
+    SUBCASE("a third one, in no folder")
+    {
+        REQUIRE(rig.own->save({soundCalled("Bass", 0.9)}));
+        rig.settle();
+        CHECK(rig.folders.sounds.getChildFile("Bass" + toText(soundFile.ending)).existsAsFile());
+        CHECK(rig.hard.loadFileAsString() == rig.hardBefore);
+        expected = "/Bass, Hard/Bass, Soft/Bass";
+    }
+    CHECK(rig.soft.loadFileAsString() == rig.softBefore);
+    CHECK(rig.kept() == expected);
+    rig.restart();
+    CHECK(rig.kept() == expected);
+    CHECK(rig.asked.empty());
+}
+} // namespace
+
+TEST_CASE("of two sounds with one name in two folders, only the right file is changed")
+{
+    SUBCASE("in the same run")
+    {
+        changeOneOfTwo(false);
+    }
+    SUBCASE("after the next start")
+    {
+        changeOneOfTwo(true);
+    }
 }
 
 TEST_CASE("nothing can be changed before the sounds have been read")

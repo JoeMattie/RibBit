@@ -8,9 +8,12 @@ namespace iconsequence {
 namespace {
 const juce::String unreadableSoundsSetting = "files.unreadableSounds";
 
-std::string keyOf(const std::string& soundName)
+// The folder and the name. The case of the letters in a name does not count.
+using Key = std::pair<std::string, std::string>;
+
+Key keyOf(const OwnPresetId& id)
 {
-    return toText(soundName).toLowerCase().toStdString();
+    return {id.folder, toText(id.name).toLowerCase().toStdString()};
 }
 
 Error stillReading()
@@ -20,7 +23,7 @@ Error stillReading()
 } // namespace
 
 struct OwnPresetsOnDisk::Found {
-    std::vector<Instrument> sounds;
+    std::vector<OwnPreset> sounds;
     std::vector<SoundThatDidNotOpen> unreadable;
     std::vector<SaveEnd> news;
     std::optional<Error> error;
@@ -30,7 +33,7 @@ struct OwnPresetsOnDisk::Found {
 class OwnPresetsOnDisk::Files {
 public:
     Files(const AppFolders& folders, SoundRules soundRules)
-        : folder(pathTo(folders.sounds)), rules(std::move(soundRules)), saver(realDisk(), pathTo(folders.saves))
+        : allSounds(pathTo(folders.sounds)), rules(std::move(soundRules)), saver(disk, pathTo(folders.saves))
     {
     }
 
@@ -38,43 +41,44 @@ public:
     {
         Found found;
         found.news = saver.settle(); // First, because a save that a crash cut short can still give a file its name.
-        auto read = readOwnSounds(realDisk(), folder, rules);
-        if (!read) {
-            found.error = read.error();
+        if (const auto wasRead = read({}, found); !wasRead) {
+            found.error = wasRead.error();
             return found;
         }
-        found.unreadable = std::move(read.value().notOpened);
-        for (auto& own : read.value().sounds) {
-            found.sounds.push_back(own.sound);
-            known.insert_or_assign(keyOf(own.sound.name), std::move(own));
-        }
+        std::vector<std::string> names;
+        static_cast<void>(disk.listFolders(allSounds, names)); // When there is no folder yet, there are none in it.
+        std::ranges::sort(names);
+        for (const auto& name : names)
+            if (const auto wasRead = name.starts_with('.') ? Status{Done{}} : read(name, found); !wasRead)
+                found.unreadable.push_back({pathOf(name), wasRead.error()});
         return found;
     }
 
-    SavedSound save(const Instrument& sound)
+    SavedSound save(const OwnPreset& preset)
     {
-        const auto old = known.find(keyOf(sound.name));
-        return remember(
-            saveOwnSound(realDisk(), saver, folder, sound, rules, old == known.end() ? nullptr : &old->second));
+        const auto old = known.find(keyOf(preset.id()));
+        const auto* inPlaceOf = old == known.end() ? nullptr : &old->second;
+        return remember(preset.folder,
+                        saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf));
     }
 
-    SavedSound rename(const std::string& name, const Instrument& renamed)
+    SavedSound rename(const OwnPresetId& id, const OwnPreset& renamed)
     {
-        const auto old = known.find(keyOf(name));
+        const auto old = known.find(keyOf(id));
         if (old == known.end()) // It could not be saved before.
             return save(renamed);
-        auto saved = renameOwnSound(realDisk(), saver, folder, old->second, renamed.name, rules);
+        auto saved = renameOwnSound(disk, saver, pathOf(id.folder), old->second, renamed.sound.name, rules);
         if (saved.end.saved)
             known.erase(old);
-        return remember(std::move(saved));
+        return remember(id.folder, std::move(saved));
     }
 
-    Status remove(const std::string& name)
+    Status remove(const OwnPresetId& id)
     {
-        const auto old = known.find(keyOf(name));
+        const auto old = known.find(keyOf(id));
         if (old == known.end())
             return Done{};
-        auto removed = removeOwnSound(realDisk(), old->second);
+        auto removed = removeOwnSound(disk, old->second);
         if (removed)
             known.erase(old);
         return removed;
@@ -84,17 +88,36 @@ public:
     void giveUp(const SaveEnd& save) { static_cast<void>(saver.giveUp(save)); } // If it fails, it is asked again.
 
 private:
-    SavedSound remember(SavedSound saved)
+    std::filesystem::path pathOf(const std::string& folder) const
+    {
+        return folder.empty() ? allSounds : allSounds / iconsequence::pathOf(folder);
+    }
+
+    Status read(const std::string& folder, Found& found)
+    {
+        auto read = readOwnSounds(disk, pathOf(folder), rules);
+        if (!read)
+            return read.error();
+        std::ranges::move(read.value().notOpened, std::back_inserter(found.unreadable));
+        for (auto& own : read.value().sounds) {
+            found.sounds.push_back({own.sound, folder});
+            known.insert_or_assign(keyOf(found.sounds.back().id()), std::move(own));
+        }
+        return Done{};
+    }
+
+    SavedSound remember(const std::string& folder, SavedSound saved)
     {
         if (saved.sound)
-            known.insert_or_assign(keyOf(saved.sound->sound.name), *saved.sound);
+            known.insert_or_assign(keyOf({saved.sound->sound.name, folder}), *saved.sound);
         return saved;
     }
 
-    const std::filesystem::path folder;
+    Disk& disk = realDisk();
+    const std::filesystem::path allSounds;
     const SoundRules rules;
     FileSaver saver;
-    std::map<std::string, OwnSound> known; // By name.
+    std::map<Key, OwnSound> known;
 };
 
 OwnPresetsOnDisk::OwnPresetsOnDisk(const AppFolders& folders, SoundRules rules, juce::PropertySet& appSettings,
@@ -110,8 +133,8 @@ OwnPresetsOnDisk::~OwnPresetsOnDisk() = default;
 
 void OwnPresetsOnDisk::show(const Found& found)
 {
-    for (const auto& sound : found.sounds)
-        static_cast<void>(list.save({sound})); // In memory, that always works.
+    for (const auto& preset : found.sounds)
+        static_cast<void>(list.save(preset)); // In memory, that always works.
     isRead = true;
     changes.sendChangeMessage();
     if (found.error)
@@ -130,7 +153,7 @@ Status OwnPresetsOnDisk::save(OwnPreset preset)
 {
     if (!isRead)
         return stillReading();
-    background.run([this, sound = preset.sound] { return files->save(sound); },
+    background.run([this, preset] { return files->save(preset); },
                    [this, name = preset.sound.name](const SavedSound& saved) {
                        if (!saved.end.saved)
                            ask(questions::soundNotSaved(toText(name), saved.end.error), {});
@@ -145,7 +168,7 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
     if (auto renamed = list.rename(id, newName); !renamed)
         return renamed;
     const OwnPresetId newId{newName, id.folder};
-    background.run([this, id, renamed = find(newId)->sound] { return files->rename(id.name, renamed); },
+    background.run([this, id, renamed = *find(newId)] { return files->rename(id, renamed); },
                    [this, id, newId](const SavedSound& saved) {
                        if (saved.oldOneStays)
                            ask(questions::oldSoundStays(toText(id.name), toText(newId.name)), {});
@@ -166,7 +189,7 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
     const auto removed = found != nullptr ? *found : OwnPreset{};
     if (auto isGone = list.remove(id); !isGone)
         return isGone;
-    background.run([this, id] { return files->remove(id.name); },
+    background.run([this, id] { return files->remove(id); },
                    [this, removed](const Status& isGone) {
                        if (isGone)
                            return;
