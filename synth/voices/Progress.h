@@ -14,7 +14,6 @@ public:
     void start() { done = 0; }
     void setSpeed(double perSample) { speed = perSample; }
 
-    /// Goes back with a negative number, when a tick ends before its time.
     void move(int frames) { done += frames * speed; }
 
     double now() const { return done; }

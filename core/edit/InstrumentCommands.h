@@ -22,5 +22,7 @@ Command setInstrumentDrum(InstrumentNumber number, bool isDrum);
 /// Sets a knob to a number, or a choice to the id of one, such as "square". The controls and their
 /// choices are listed in synth/instruments/ControlTable.h.
 Command setInstrumentControl(InstrumentNumber number, std::string control, ControlValue value);
+/// The same for any plain number, because a ControlValue cannot be made from a whole one such as 12.
+Command setInstrumentControl(InstrumentNumber number, std::string control, double value);
 
 } // namespace iconsequence

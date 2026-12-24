@@ -24,6 +24,7 @@ LaunchOptions LaunchOptions::parse(const juce::StringArray& arguments)
     for (const auto& argument : arguments) {
         const auto name = argument.upToFirstOccurrenceOf("=", false, false);
         const auto value = argument.fromFirstOccurrenceOf("=", false, false).unquoted();
+        const auto file = juce::File::getCurrentWorkingDirectory().getChildFile(value);
 
         if (name == "--open-and-close") {
             options.openAndClose = true;
@@ -31,7 +32,12 @@ LaunchOptions LaunchOptions::parse(const juce::StringArray& arguments)
             if (value.isEmpty())
                 options.error = "--picture needs a file, for example --picture=page.png";
             else
-                options.pictureFile = juce::File::getCurrentWorkingDirectory().getChildFile(value);
+                options.pictureFile = file;
+        } else if (name == "--build-info") {
+            if (value.isEmpty())
+                options.error = "--build-info needs a file, for example --build-info=build.txt";
+            else
+                options.buildInfoFile = file;
         } else if (name == "--size") {
             if (const auto size = parseSize(value))
                 options.pictureSize = *size;

@@ -10,6 +10,8 @@ Song songOfThreeSteps()
 {
     Song song = makeNewSong();
     song.patterns[0].at({0, 0}) = Note{};
+    song.patterns[0].at({0, 1}) = Hold{};
+    song.patterns[0].at({0, 2}) = Hold{};
     song.patterns[0].at({0, 3}) = PatternBreak{};
     return song;
 }

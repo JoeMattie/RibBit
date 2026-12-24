@@ -16,6 +16,12 @@ Status change(Song& song, const Command& command)
     return Done{};
 }
 
+/// Two equal places that changed places count as a change, because the engine follows the one that plays.
+bool isUnchanged(const Song& before, const Song& after)
+{
+    return before == after && haveSameIdentities(before, after);
+}
+
 } // namespace
 
 Editor::Editor(Song song, EditorOptions editorOptions) : options(editorOptions)
@@ -31,7 +37,7 @@ Status Editor::apply(const Command& command)
     auto next = std::make_shared<Song>(*current);
     if (const Status status = change(*next, command); !status)
         return status;
-    if (*next == *current)
+    if (isUnchanged(*current, *next))
         return Done{};
 
     Entry before{current, {command.label, command.pattern}};
@@ -96,6 +102,11 @@ void Editor::addUndoStep(Entry entry)
     if (undoSteps.size() > options.mostUndoSteps)
         undoSteps.pop_front();
     redoSteps.clear();
+}
+
+bool Editor::groupChangedSong() const
+{
+    return groupStart && !isUnchanged(*groupStart->song, *current);
 }
 
 /// Turns what the open group did so far into an undo step, if it did anything.

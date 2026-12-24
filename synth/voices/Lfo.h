@@ -1,11 +1,12 @@
 #pragma once
 
 #include "synth/instruments/Choices.h"
-#include "synth/instruments/ControlTable.h"
 #include "synth/instruments/Random.h"
+#include "synth/voices/PlayedControls.h"
 #include "synth/voices/Progress.h"
 
 #include <array>
+#include <cstddef>
 
 namespace iconsequence {
 
@@ -14,15 +15,15 @@ class Lfo {
 public:
     void prepare(double newSampleRate) { sampleRate = newSampleRate; }
 
-    void start(const InstrumentSound& sound, RandomStream randomToUse);
+    void start(const PlayedControls& controls, RandomStream randomToUse);
 
-    void setSpeed(const InstrumentSound& sound, double framesPerStep);
+    /// Takes in new settings and the tempo.
+    void aimAt(const PlayedControls& controls, double framesPerStep);
 
     /// Its jumps fall between two ticks, so that each is on its exact sample.
-    int framesUntilJump(const InstrumentSound& sound) const;
+    int framesUntilJump() const;
 
-    void move(const InstrumentSound& sound, int frames);
-    void takeBack(int frames) { cycles.move(-frames); }
+    void moveOn(int frames);
 
     // What it does to each thing that it can move. The amount of each follows the settings smoothly.
     double semitones() const;
@@ -31,14 +32,22 @@ public:
     double pan() const;      ///< From -1 to 1, to be added.
 
 private:
-    double shapeAt(LfoShape shape, double place) const;
+    using Amounts = std::array<double, static_cast<std::size_t>(LfoTarget::count)>;
+
+    void chooseAmounts(const PlayedControls& controls);
+    double shapeAt(double place) const;
     double amount(LfoTarget target) const { return amounts[static_cast<std::size_t>(target)]; }
 
     double sampleRate = 44100;
     RandomStream random;
     Progress cycles;
-    double value = 0;
-    std::array<double, static_cast<std::size_t>(LfoTarget::count)> amounts{};
+    LfoShape shape = LfoShape::sine;
+
+    // The shapes jump, so what they move follows them smoothly. A pitch can do that faster without a click.
+    double valueForPitch = 0;
+    double valueForOthers = 0;
+    Amounts amounts{};
+    Amounts wantedAmounts{};
 };
 
 } // namespace iconsequence

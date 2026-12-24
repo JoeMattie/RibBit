@@ -28,7 +28,8 @@ using Volume = Bounded<struct VolumeTag, 0, 100>;
 /// leaves old songs alone.
 using SynthVersion = Bounded<struct SynthVersionTag, 1, 999'999>;
 
-/// Names one pattern. No two patterns in a song have the same.
+/// Names one pattern. No two patterns in a song have the same. When a pattern is gone, a new one may get
+/// its id. Pattern::identity tells the two apart.
 enum class PatternId : std::uint32_t {};
 
 inline constexpr PatternId lowestPatternId{1};

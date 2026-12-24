@@ -11,6 +11,7 @@ set(sources
     SoundRules.cpp)
 set(tests
     tests/DamagedFileTest.cpp
+    tests/Environment.cpp
     tests/JsonTest.cpp
     tests/LimitsTest.cpp
     tests/ReadingRulesTest.cpp

@@ -1,3 +1,4 @@
+#include "synth/voices/Envelope.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
@@ -5,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <vector>
 
 using namespace iconsequence;
@@ -24,6 +26,16 @@ Note noteOf(int pitch, bool glide = false, int velocity = 127)
 
 /// Compared with a sine wave whose peak is 0.707. Cutting that off dead gives 0.2, or 11 dB below it.
 constexpr double highestClick = 0.004; // 45 dB below it.
+
+/// On either side.
+double largestDifference(const Recorder& one, const Recorder& other)
+{
+    double largest = 0;
+    for (std::size_t frame = 0; frame < one.left.size(); ++frame)
+        largest = std::max({largest, std::abs(static_cast<double>(one.left[frame] - other.left[frame])),
+            std::abs(static_cast<double>(one.right[frame] - other.right[frame]))});
+    return largest;
+}
 
 } // namespace
 
@@ -101,6 +113,30 @@ TEST_CASE("a sound ends in exact silence")
         recorder.start(noteOf(60));
         recorder.recordSeconds(0.2);
         CHECK(recorder.isSilent());
+    }
+}
+
+TEST_CASE("letting go again changes nothing, wherever the note is in its fade-out")
+{
+    // A song lets go of a track on every empty step.
+    for (const int betweenReleases : {0, 1, 7, 16, 200, 2500, 5512}) {
+        CAPTURE(betweenReleases);
+        Recorder once({{{"release", 300}}});
+        Recorder often({{{"release", 300}}});
+        for (Recorder* recorder : {&once, &often}) {
+            recorder->start(noteOf(60));
+            recorder->record(1003);
+            recorder->release();
+        }
+        for (int release = 0; release < 6; ++release) {
+            once.record(betweenReleases);
+            often.record(betweenReleases);
+            often.release();
+        }
+        once.recordSeconds(0.6);
+        often.recordSeconds(0.6);
+        CHECK(often.left == once.left);
+        CHECK(often.isSilent());
     }
 }
 
@@ -221,6 +257,66 @@ TEST_CASE("a glide with nothing held starts like any other note")
     CHECK(std::abs(centsBetween(hertzNear(std::span(afterStop.left).last(4000), 261.6), hertzOf(Pitch{60}))) < 1);
 }
 
+TEST_CASE("a change of tempo changes nothing but glides")
+{
+    std::mt19937 random(2); // The same numbers on every computer.
+    const auto pick = [&](int from, int to) { return from + static_cast<int>(random() % static_cast<unsigned>(to - from + 1)); };
+    const auto pickSettings = [&]() -> Settings {
+        return {{"waveform", pick(0, 1) == 0 ? sineWave : squareWave}, {"attack", pick(1, 60)}, {"decay", pick(10, 200)},
+                {"sustain", pick(0, 100)}, {"release", pick(10, 200)}, {"volume", pick(0, 20) / 10.0}, {"pan", pick(-100, 100)}};
+    };
+    for (int round = 0; round < 40; ++round) {
+        CAPTURE(round);
+        const Settings first = pickSettings();
+        Recorder steady({first});
+        Recorder changing({first});
+        for (int event = 0; event < 40; ++event) {
+            const int what = event == 0 ? 0 : pick(0, 5);
+            const Note note = noteOf(pick(36, 96), false, pick(1, 127));
+            const Settings settings = pickSettings();
+            for (Recorder* recorder : {&steady, &changing}) {
+                if (what == 0)
+                    recorder->start(note);
+                else if (what == 1)
+                    recorder->release();
+                else if (what < 4)
+                    recorder->set(1, settings);
+            }
+            if (event == 39) // Whatever still sounds is cut off.
+                for (Recorder* recorder : {&steady, &changing})
+                    recorder->removeInstruments();
+            for (int part = 0; part < 3; ++part) {
+                const int frames = pick(0, 300);
+                steady.record(frames);
+                changing.framesPerStep = pick(2000, 16000);
+                changing.record(frames);
+            }
+        }
+        CHECK(largestDifference(steady, changing) < largestGapOfTicks);
+    }
+}
+
+TEST_CASE("a change of tempo is not heard either while volume, pan and wave change as much as they can")
+{
+    for (const double side : {-100, 100})
+        for (int sinceSettings = 0; sinceSettings < 40; ++sinceSettings) {
+            CAPTURE(side);
+            CAPTURE(sinceSettings);
+            Recorder steady({{{"waveform", sineWave}, {"volume", 2}, {"pan", side}}});
+            Recorder changing({{{"waveform", sineWave}, {"volume", 2}, {"pan", side}}});
+            for (Recorder* recorder : {&steady, &changing}) {
+                recorder->start(noteOf(60));
+                recorder->record(4000);
+                recorder->set(1, {{"waveform", squareWave}, {"volume", 0}, {"pan", -side}});
+                recorder->record(sinceSettings);
+            }
+            changing.framesPerStep *= 3;
+            steady.record(600);
+            changing.record(600);
+            CHECK(largestDifference(steady, changing) < largestGapOfTicks);
+        }
+}
+
 TEST_CASE("nothing that happens to a note makes a click")
 {
     const auto sineWith = [](const char* control, double value) { return Settings{{"waveform", sineWave}, {control, value}}; };
@@ -296,16 +392,83 @@ TEST_CASE("notes that pile up are cut off without a click")
     CHECK(peakOf(recorder.left) < 6);
 }
 
+TEST_CASE("a track that is cut off is silent within 5 ms and does not click")
+{
+    Recorder recorder({{{"waveform", sineWave}, {"release", 10000}}});
+    recorder.start(noteOf(48));
+    recorder.record(3000);
+    recorder.start(noteOf(55));
+    recorder.record(5000);
+    recorder.cutOff();
+    recorder.recordSeconds(0.1);
+    CHECK(peakOf(std::span(recorder.left).subspan(8000 + 221)) == 0);
+    CHECK(clickIn(recorder.left) < highestClick * 2);
+    CHECK(recorder.isSilent());
+}
+
+TEST_CASE("a voice cut on the sample it started makes no sound")
+{
+    Recorder unplayed({{{"waveform", sineWave}}});
+    unplayed.start(noteOf(60));
+    unplayed.cutOff();
+    unplayed.record(480);
+    CHECK(peakOf(unplayed.left) == 0.0);
+    CHECK(unplayed.isSilent());
+
+    Recorder played({{{"waveform", sineWave}, {"release", 10000}}});
+    played.start(noteOf(60));
+    played.record(3000);
+    played.cutOff();
+    played.recordSeconds(0.1);
+    CHECK(peakOf(std::span(played.left).subspan(3000, 50)) > 0.01);
+    CHECK(peakOf(std::span(played.left).subspan(3000 + 221)) == 0);
+    CHECK(clickIn(played.left) < highestClick);
+    CHECK(played.isSilent());
+}
+
+TEST_CASE("a note cut during its attack only gets quieter")
+{
+    const InstrumentSound sound({.name = "Test", .isDrum = false, .controls = {{"attack", 1.0}}});
+    PlayedControls controls;
+    controls.prepare(48000);
+    controls.jumpTo(sound);
+    Envelope envelope;
+    envelope.prepare(48000);
+    envelope.start(controls);
+    envelope.beginTick(controls, 32);
+    for (int frame = 0; frame < 32; ++frame)
+        envelope.next();
+    const float beforeCut = envelope.level();
+
+    envelope.cutOff();
+    float highestAfterCut = 0;
+    for (int frame = 0; frame < 240; ++frame) {
+        if (frame % 32 == 0)
+            envelope.beginTick(controls, 32);
+        envelope.next();
+        highestAfterCut = std::max(highestAfterCut, envelope.level());
+    }
+    CHECK(highestAfterCut <= beforeCut);
+    CHECK(envelope.level() == 0.0f);
+    CHECK(envelope.isFinished());
+
+    Recorder recorder({{{"waveform", sineWave}, {"attack", 1}}});
+    recorder.start(noteOf(60));
+    recorder.record(32);
+    recorder.cutOff();
+    recorder.recordSeconds(0.1);
+    CHECK(clickIn(recorder.left) < highestClick);
+    CHECK(recorder.isSilent());
+}
+
 TEST_CASE("the note that is cut off is the one that is heard least")
 {
-    // The second instrument is silent. Its notes fade at the same speed, but there is nothing to hear.
-    Recorder recorder({{{"waveform", sineWave}, {"release", 10000}}, {{"volume", 0}, {"release", 10000}}});
+    // All of them fade at the same speed, and the first one is the oldest.
+    Recorder recorder({{{"waveform", sineWave}, {"release", 10000}}});
     recorder.start(noteOf(60));
     recorder.record(4000);
-    Note silent = noteOf(60);
-    silent.instrument = InstrumentNumber{2};
     for (int note = 0; note < 8; ++note) {
-        recorder.start(silent);
+        recorder.start(noteOf(60, false, 1));
         recorder.record(5512);
     }
     CHECK(powerOf(std::span(recorder.left).last(2000)) > 0.1);

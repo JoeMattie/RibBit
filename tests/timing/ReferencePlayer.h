@@ -8,11 +8,11 @@
 
 namespace iconsequence::reference {
 
-/// A note that should start, or a stop that should let go, counted in frames since the start.
+/// A note that should start, or an empty slot that should let go, counted in frames since the start.
 struct Expected {
     std::int64_t frame;
     int track;
-    Slot slot; ///< A Note or a Stop.
+    Slot slot; ///< A Note or Empty.
 
     friend bool operator==(const Expected&, const Expected&) = default;
 };

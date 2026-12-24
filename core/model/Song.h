@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Identity.h"
 #include "core/model/Instrument.h"
 #include "core/model/Pattern.h"
 #include "core/model/Values.h"
@@ -11,8 +12,9 @@
 
 namespace iconsequence {
 
-inline constexpr int mostPatterns = 999;
-inline constexpr int mostOrderEntries = 999;
+// The same for editing and for song files.
+inline constexpr int mostPatterns = 100; ///< Their numbers go from 0 to one less.
+inline constexpr int mostOrderEntries = 500;
 
 // The longest texts, in characters. See characterCount().
 inline constexpr int longestSongName = 100;
@@ -21,10 +23,24 @@ inline constexpr int longestComment = 1000;
 
 struct TrackSettings {
     Volume volume{80};
-    bool mute = false;
-    bool solo = false;
+    bool mute = false; ///< The track is silent.
+    bool solo = false; ///< While any track has this on, the tracks without it are silent.
 
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
+};
+
+/// One place in the playing order. It turns into its pattern, and a pattern into a new place, by itself.
+struct SongPlace {
+    SongPlace(PatternId patternToPlay) : pattern(patternToPlay) {}
+    operator PatternId() const { return pattern; }
+
+    PatternId pattern;
+    /// Stays the same when the place moves or gets another pattern.
+    Identity identity{};
+
+    /// Compares what is saved, so not the identity.
+    friend bool operator==(const SongPlace& one, const SongPlace& other) { return one.pattern == other.pattern; }
+    friend bool operator==(const SongPlace& one, PatternId other) { return one.pattern == other; }
 };
 
 /// Everything that is saved in a project file and covered by undo.
@@ -45,17 +61,22 @@ struct Song {
     std::vector<Pattern> patterns;
 
     /// The patterns in the order they play. A pattern may appear many times, or not at all.
-    std::vector<PatternId> order;
-
-    /// An id above every one given out so far.
-    PatternId nextPatternId{1};
+    std::vector<SongPlace> order;
 
     const Pattern* findPattern(PatternId id) const;
     Pattern* findPattern(PatternId id);
     const Instrument* findInstrument(InstrumentNumber number) const;
 
+    /// Compares what is saved. See also haveSameIdentities().
     friend bool operator==(const Song&, const Song&) = default;
 };
+
+/// True when the two have the same patterns and places in the same order, and not only equal ones. When
+/// two equal patterns change places, only this shows it.
+bool haveSameIdentities(const Song& one, const Song& other);
+
+/// The playing order as pattern ids only, to compare or to list.
+std::vector<PatternId> patternsInOrder(const Song& song);
 
 /// One empty pattern, played once, and one instrument with default settings.
 Song makeNewSong();

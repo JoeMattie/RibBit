@@ -23,8 +23,8 @@ std::string with(std::string text, std::string_view old, std::string_view replac
 /// Any song that passes findProblem(), with names, notes and settings of every kind.
 Song randomSong(std::mt19937& random);
 
-/// 999 patterns with a note in every slot, 99 instruments and the longest texts. Each instrument also gets as
-/// many unknown settings as the limit allows, when asked.
+/// As many patterns and places as a song can have, a note in every slot, 99 instruments and the longest texts. Each
+/// instrument also gets as many unknown settings as the limit allows, when asked.
 Song largestSong(bool withUnknownSettings);
 
 /// A setting called "x" that counts this many bytes towards the limit for unknown settings.

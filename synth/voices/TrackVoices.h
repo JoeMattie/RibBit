@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/NoteEvent.h"
+#include "synth/voices/Leftovers.h"
 #include "synth/voices/Voice.h"
 
 #include <array>
@@ -11,15 +12,18 @@ namespace iconsequence {
 /// The voices of one track. A new note lets the old one go, and the old one fades out while the new one starts.
 class TrackVoices {
 public:
-    /// `trackNumber` counts from 0. With the step, it gives each slot of the grid its own noise.
+    /// `trackNumber` counts from 0. With NoteStart::step, it gives each slot of the grid its own noise.
     void prepare(double newSampleRate, int trackNumber);
 
     /// `instruments` is indexed from instrument number 1. A note for a missing instrument is silent.
     void start(const NoteStart& start, std::span<const InstrumentSound> instruments);
     void release();
 
-    /// Ends everything within 5 ms, without a click.
+    /// Silences the track within 5 ms.
     void cutOff();
+
+    /// The same, but the note that is held goes on.
+    void cutOffFading();
 
     /// `framesPerStep` is the length of a step now. It changes with the tempo, also while a note sounds.
     /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good, within 5 ms.
@@ -31,9 +35,8 @@ public:
     int activeVoices() const;
 
 private:
-    void makeRoom();
-    Voice& freeVoice();
-    void addRemainder(StereoBlock out);
+    void limitFading();
+    Voice& freeVoice(double framesPerStep);
 
     /// Notes with a long release pile up. More than this many would be hard to tell apart, so the quietest
     /// is cut off to make room for a new one.
@@ -44,11 +47,7 @@ private:
 
     std::array<Voice, voiceCount> voices;
     int track = 0;
-
-    // Notes can come faster than voices can end. Then a voice starts again at once, and what it played
-    // last dies away here.
-    StereoSample remainder;
-    float remainderFactor = 0;
+    Leftovers leftovers; ///< Notes can come faster than voices can end.
 };
 
 } // namespace iconsequence

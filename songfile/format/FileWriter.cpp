@@ -216,7 +216,7 @@ void FileWriter::writeCell(SlotPosition position, const Slot& slot)
         whole("velocity", note->velocity.value());
         flag("glide", note->glide);
     } else {
-        text("type", std::holds_alternative<Stop>(slot) ? "stop" : "break");
+        text("type", std::holds_alternative<Hold>(slot) ? "hold" : "break");
     }
     json.endObject();
 }

@@ -20,7 +20,7 @@ struct GridWithBlock : TestGrid {
     GridWithBlock()
     {
         put({3, 12}, low);
-        put({4, 13}, Stop{});
+        put({4, 13}, Hold{});
         put({4, 14}, high);
         selectBox({3, 12}, {4, 14});
     }
@@ -43,7 +43,7 @@ int filledSlots(const Pattern& pattern)
 void checkBlockIsAt(const Pattern& pattern, int track, int step)
 {
     CHECK(pattern.at({track, step}) == Slot{low});
-    CHECK(pattern.at({track + 1, step + 1}) == Slot{Stop{}});
+    CHECK(pattern.at({track + 1, step + 1}) == Slot{Hold{}});
     CHECK(pattern.at({track + 1, step + 2}) == Slot{high});
 }
 
@@ -56,7 +56,7 @@ void checkOnlyBlockIsAt(const Pattern& pattern, int track, int step)
 
 TEST_CASE("one drag moves a note, a stop or a break that was not selected")
 {
-    for (const auto& dragged : {Slot{low}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto& dragged : {Slot{low}, Slot{Hold{}}, Slot{PatternBreak{}}}) {
         GridWithBlock t;
         t.put({6, 20}, dragged);
         t.finger.press(t.centreOf({6, 20}));

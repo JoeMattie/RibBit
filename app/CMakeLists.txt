@@ -43,11 +43,13 @@ target_include_directories(iconsequence_juce SYSTEM INTERFACE
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(notices_script "${CMAKE_CURRENT_SOURCE_DIR}/about/third_party_notices.py")
 set(licence_folder "${CMAKE_CURRENT_BINARY_DIR}/licences")
+FetchContent_GetProperties(yyjson SOURCE_DIR yyjson_source)
 execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${notices_script}"
         --juce "${juce_source}"
         --modules ${juce_modules}
         --left-out Oboe "ASIO SDK" # Oboe is for Android only, and ASIO is switched off above.
+        --library "yyjson 0.13.0" MIT https://github.com/ibireme/yyjson "${yyjson_source}"
         --output "${licence_folder}/THIRD-PARTY-NOTICES.txt"
     COMMAND_ERROR_IS_FATAL ANY)
 configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${licence_folder}/LICENSE.txt" COPYONLY)
@@ -60,11 +62,19 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${notices_script}" "${juce_source}/JUCE.spdx.json")
 juce_add_binary_data(iconsequence_licences NAMESPACE LicenceData HEADER_NAME LicenceData.h SOURCES ${licence_files})
 
-# The version and commit that About shows.
+# The version and commit that About shows, and that scripts read with --build-info.
+set(ICONSEQUENCE_BUILD_VERSION "" CACHE STRING "What a build for testers calls itself, such as 0.1.0-test.2")
+set(build_version "${PROJECT_VERSION}")
+if(ICONSEQUENCE_BUILD_VERSION)
+    set(build_version "${ICONSEQUENCE_BUILD_VERSION}")
+endif()
+if(NOT build_version MATCHES "^[0-9A-Za-z.-]+$")
+    message(FATAL_ERROR "ICONSEQUENCE_BUILD_VERSION may only hold letters, digits, dots and hyphens")
+endif()
 find_package(Git)
 set(build_info_folder "${CMAKE_CURRENT_BINARY_DIR}/build-info")
 set(build_info_command "${CMAKE_COMMAND}"
-    -D "git=${GIT_EXECUTABLE}" -D "source=${PROJECT_SOURCE_DIR}" -D "version=${PROJECT_VERSION}"
+    -D "git=${GIT_EXECUTABLE}" -D "source=${PROJECT_SOURCE_DIR}" -D "version=${build_version}"
     -D "output=${build_info_folder}/BuildInfo.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/about/write_build_info.cmake")
 add_custom_target(iconsequence_build_info
     COMMAND ${build_info_command}
@@ -90,13 +100,22 @@ target_include_directories(iconsequence_ui PRIVATE "${build_info_folder}")
 add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
 
+if(APPLE)
+    set(mac_settings ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.svg")
+endif()
 juce_add_gui_app(iConsequence
     PRODUCT_NAME "iConsequence"
     COMPANY_NAME "iConsequence"
     BUNDLE_ID "org.iconsequence.app"
     DOCUMENT_EXTENSIONS iconseq # A Mac opens these files with the app. The ending is in songfile/format/FileKind.h.
-    VERSION "${PROJECT_VERSION}")
+    VERSION "${PROJECT_VERSION}"
+    ${mac_settings})
 target_sources(iConsequence PRIVATE standalone/Main.cpp)
+if(APPLE)
+    # A Mac app is passed on as one file, so the licences go inside it too.
+    target_sources(iConsequence PRIVATE ${licence_files})
+    set_source_files_properties(${licence_files} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+endif()
 target_link_libraries(iConsequence PRIVATE iconsequence_ui)
 iconsequence_compiler_settings(iConsequence)
 target_compile_definitions(iConsequence PRIVATE
@@ -128,6 +147,9 @@ if(ICONSEQUENCE_BUILD_TESTS)
         -D "build=${CMAKE_BINARY_DIR}" -D "configuration=$<CONFIG>" -D "python=${Python3_EXECUTABLE}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/PackageTest.cmake")
     set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT 60)
+
+    add_test(NAME app_check_app COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_app_test.py")
+    set_tests_properties(app_check_app PROPERTIES LABELS app TIMEOUT 60)
 
     if(GIT_FOUND)
         add_test(NAME app_build_info COMMAND "${CMAKE_COMMAND}"

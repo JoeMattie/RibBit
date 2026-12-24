@@ -20,7 +20,7 @@ struct AppContext {
     const HeardPlayhead& heard;
 
     // Tells its listeners at once, on the screen's thread, whenever `heard` changed: a new step,
-    // starting, jumping or stopping.
+    // starting, jumping or stopping, or a command that the engine has carried out.
     juce::ChangeBroadcaster& heardChanges;
 
     // Tells its listeners, on the screen's thread, after the song changed in any way: an edit,

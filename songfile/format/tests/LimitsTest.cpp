@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -135,30 +136,36 @@ TEST_CASE("a file nested thousands of levels deep is refused")
     }
 }
 
-TEST_CASE("999 patterns and 999 places fit, and one more of either does not")
+TEST_CASE("every pattern and place that a song can have fits, and one more place does not")
 {
-    Song song = makeNewSong();
-    song.patterns.clear();
-    song.order.clear();
-    for (int number = 0; number < 999; ++number) {
-        song.patterns.push_back({.id = patternWithNumber(number)});
-        song.patterns.back().at({0, 0}) = Stop{};
-        song.order.push_back(patternWithNumber(number));
-    }
-    song.nextPatternId = patternWithNumber(999);
-    const auto text = songToText(song, rules);
-    REQUIRE(text.ok());
-    REQUIRE(songFromText(text.value(), rules).ok());
-
-    // The last place plays a pattern that is not in the file, so the finished song has 1,000.
-    checkTooBig(songFromText(test::with(text.value(), "    998\n  ]", "    5000\n  ]"), rules), "song");
-    checkTooBig(songFromText(test::with(text.value(), "    998\n  ]", "    998,\n    998\n  ]"), rules), "song");
+    const std::string text = songToText(test::largestSong(false), rules).value();
+    const auto song = songFromText(text, rules);
+    REQUIRE(song.ok());
+    CHECK(song.value().song.patterns.size() == mostPatterns);
+    CHECK(song.value().song.order.size() == mostOrderEntries);
+    CHECK(song.value().report.repairs.empty());
+    checkTooBig(songFromText(test::with(text, "\"order\": [", "\"order\": [0,"), rules), "song");
 }
 
-TEST_CASE("empty patterns that never play do not count")
+TEST_CASE("a pattern with a number above the highest is left out, and so is every place that names it")
+{
+    const std::string text = songToText(test::largestSong(false), rules).value();
+    const std::string tooHigh = std::to_string(mostPatterns);
+    const std::string pattern = "{\"number\":" + tooHigh + R"(,"cells":[{"track":1,"step":1,"type":"hold"}]},)";
+    // These places do not count towards the limit either.
+    const std::string more = test::with(text, "\"order\": [", "\"order\": [" + tooHigh + "," + tooHigh + ",");
+    const auto song = songFromText(test::with(more, "\"patterns\": [", "\"patterns\": [" + pattern), rules);
+    REQUIRE(song.ok());
+    CHECK(song.value().song == songFromText(text, rules).value().song);
+    CHECK(song.value().report.repairs.kept() ==
+          std::vector<std::string>{"Left out: 2 positions that named no pattern",
+                                   "Left out: 1 pattern without a valid number of its own"});
+}
+
+TEST_CASE("empty patterns that never play are left out")
 {
     std::string many;
-    for (int number = 100; number < 3'000; ++number)
+    for (int number = 20; number < mostPatterns; ++number)
         many += "{\"number\":" + std::to_string(number) + ",\"cells\":[]},";
     const std::string text = test::versionOneFile("Sample.iconseq");
     const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + many), rules);

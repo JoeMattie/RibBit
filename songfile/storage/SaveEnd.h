@@ -1,0 +1,50 @@
+#pragma once
+
+#include "core/support/Result.h"
+#include "songfile/storage/Disk.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <vector>
+
+namespace iconsequence {
+
+/// Why a file was not saved, as far as the person can do something about it.
+enum class SaveTrouble {
+    none,
+    nameIsTaken,     ///< Something else has this name, or has changed the song's own file. Save as or replace.
+    mayNotBeChanged, ///< The file is read-only. Save as.
+    driveIsNotSafe,  ///< This drive cannot rename without the risk of replacing a file. Choose another place.
+    cancelled,
+    other
+};
+
+struct SaveProblem {
+    SaveTrouble trouble;
+    Error error; ///< For the person.
+};
+
+/// How a save ended, now or before the app was started.
+struct SaveEnd {
+    /// Whether the new file has its name. It stays decided once it is true.
+    bool saved = false;
+    /// False while the disk does not let us look or tidy up. All files are still there, and it is tried again.
+    bool finished = true;
+
+    std::filesystem::path file;
+    SaveTrouble trouble = SaveTrouble::none; ///< When it is not saved.
+    Error error{ErrorKind::cannotWrite, ""}; ///< Why it is not saved or not finished, for the person.
+
+    /// Files of this save that stay next to it, under names that the person does not know. Say where they are, and
+    /// then call forgetSave(). Until then every settling says it again, also after a crash.
+    std::vector<std::filesystem::path> leftThere;
+
+    std::optional<Checksum> content; ///< Of the new file.
+    std::filesystem::path note;      ///< The file with its note. No two saves have the same one.
+    std::uint64_t number = 0;        ///< Higher than that of every earlier save in the same folder for notes.
+    /// Only for Save and Save as: once it is saved, the recovery copies up to this number are dropped.
+    std::optional<std::uint64_t> newestCopy;
+};
+
+} // namespace iconsequence

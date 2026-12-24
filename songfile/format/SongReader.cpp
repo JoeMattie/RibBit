@@ -15,7 +15,7 @@ namespace iconsequence {
 
 namespace {
 
-constexpr int highestPatternNumber = 999'999;
+constexpr int highestPatternNumber = mostPatterns - 1;
 
 std::string patternName(int number)
 {
@@ -46,7 +46,7 @@ private:
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
-    bool readPatterns(JsonValue list);
+    void readPatterns(JsonValue list);
     Pattern readPattern(int number, FieldReader& fields);
     std::optional<Slot> readSlot(FieldReader& fields);
 
@@ -71,8 +71,9 @@ std::optional<Error> SongReader::read()
     readSongFields(songFields);
     readTracks();
     readMaster();
-    if (!readInstruments() || !readPatterns(patterns))
+    if (!readInstruments())
         return tooBigToOpen(songFile);
+    readPatterns(patterns);
     notes.add("The file", file);
     return std::nullopt;
 }
@@ -93,7 +94,7 @@ bool SongReader::readOrder(JsonValue list)
         if (song.order.size() > mostOrderEntries)
             return false;
     }
-    notes.addLeftOut(leftOut, "place", "places", "in the order named no pattern and were left out.");
+    notes.addLeftOut(leftOut, "position that named no pattern", "positions that named no pattern");
     return true;
 }
 
@@ -162,7 +163,8 @@ bool SongReader::readInstruments()
         found.emplace(*number, std::move(*sound));
         notes.add(part, fields);
     }
-    notes.addLeftOut(leftOut, "instrument", "instruments", "had no number of their own and were left out.");
+    notes.addLeftOut(leftOut, "instrument without a valid number of its own",
+                     "instruments without a valid number of their own");
     fillInstruments(std::move(found), !list.exists());
     return true;
 }
@@ -186,8 +188,7 @@ void SongReader::fillInstruments(std::map<int, Instrument> found, bool listMissi
     }
 }
 
-/// Whether there are few enough patterns.
-bool SongReader::readPatterns(JsonValue list)
+void SongReader::readPatterns(JsonValue list)
 {
     const std::set<PatternId> played(song.order.begin(), song.order.end());
     std::set<int> numbers;
@@ -203,11 +204,9 @@ bool SongReader::readPatterns(JsonValue list)
         if (isEmpty(pattern) && !played.contains(pattern.id))
             continue;
         song.patterns.push_back(pattern);
-        if (song.patterns.size() > mostPatterns)
-            return false;
     }
-    notes.addLeftOut(leftOut, "pattern", "patterns", "had no number of their own and were left out.");
-    return true;
+    notes.addLeftOut(leftOut, "pattern without a valid number of its own",
+                     "patterns without a valid number of their own");
 }
 
 Pattern SongReader::readPattern(int number, FieldReader& fields)
@@ -233,15 +232,15 @@ Pattern SongReader::readPattern(int number, FieldReader& fields)
     notes.add(part, fields);
     // One line for the whole pattern, because a newer app may have added something to every note.
     notes.addUnknown(part, unknown);
-    notes.addLeftOut(leftOut, "slot", "slots", "of " + part + " could not be used and were left out.");
+    notes.addLeftOut(leftOut, "slot of " + part, "slots of " + part);
     return pattern;
 }
 
 std::optional<Slot> SongReader::readSlot(FieldReader& fields)
 {
     const auto type = fields.any("type").text();
-    if (type == "stop")
-        return Stop{};
+    if (type == "hold")
+        return Hold{};
     if (type == "break")
         return PatternBreak{};
     if (type != "note")
@@ -281,7 +280,7 @@ Result<OpenedSong> songFromText(std::string_view text, const SoundRules& rules)
         return read;
     OpenedSong opened = std::move(read).value();
     opened.song = finishedSong(std::move(opened.song), rules);
-    if (opened.song.patterns.size() > mostPatterns || !writeFinishedSong(opened.song, rules))
+    if (!writeFinishedSong(opened.song, rules))
         return tooBigToOpen(songFile);
     if (findProblem(opened.song))
         return damagedFile(songFile);
@@ -293,10 +292,6 @@ Result<std::string> songToText(const Song& song, const SoundRules& rules)
     if (auto problem = findProblem(song))
         return Error{ErrorKind::refused, std::move(*problem)};
     const Song finished = finishedSong(song, rules);
-    const int lowest = shownNumber(finished.patterns.front().id);
-    const int highest = shownNumber(finished.patterns.back().id);
-    if (lowest < 0 || highest > highestPatternNumber)
-        return Error{ErrorKind::refused, "A pattern has a number that a song file cannot hold."};
     for (const Instrument& instrument : finished.instruments)
         if (const Status whole = findBrokenSetting(instrument); !whole)
             return whole.error();

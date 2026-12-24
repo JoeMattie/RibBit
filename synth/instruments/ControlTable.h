@@ -126,6 +126,8 @@ public:
 
     const Wave& wave() const { return *waveToPlay; }
 
+    friend bool operator==(const InstrumentSound&, const InstrumentSound&) = default;
+
 private:
     std::array<float, controlCount> values{};
     const Wave* waveToPlay;

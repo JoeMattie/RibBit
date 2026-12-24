@@ -1,5 +1,7 @@
 #include "../app.h"
 
+#include "../about/Build.h"
+
 #include <iostream>
 
 namespace iconsequence {
@@ -23,6 +25,9 @@ public:
         if (options.isCheck())
             juce::Process::setDockIconVisible(false);
 #endif
+
+        if (options.buildInfoFile)
+            return finish(save(thisBuild(), *options.buildInfoFile));
 
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
         // Checks never read or write anything that belongs to the person.

@@ -34,8 +34,17 @@ TEST_CASE("a song file can be given, among options that others add")
     CHECK(options.songFile->getFileName() == "Night bus=1.iconseq");
 }
 
+TEST_CASE("a script can ask which build this is, without a window")
+{
+    const auto options = LaunchOptions::parse({"--build-info=build.txt"});
+    REQUIRE(options.buildInfoFile.has_value());
+    CHECK(options.buildInfoFile->getFileName() == "build.txt");
+    CHECK(options.isCheck());
+}
+
 TEST_CASE("options that make no sense are refused")
 {
+    CHECK(LaunchOptions::parse({"--build-info="}).error.isNotEmpty());
     CHECK(LaunchOptions::parse({"--picture="}).error.isNotEmpty());
     CHECK(LaunchOptions::parse({"--size=big"}).error.isNotEmpty());
     CHECK(LaunchOptions::parse({"--size=0x0"}).error.isNotEmpty());

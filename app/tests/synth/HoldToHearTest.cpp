@@ -148,6 +148,20 @@ TEST_CASE("hold to hear writes nothing, and never ends the note of a key that wa
     CHECK_FALSE(rig.isStillSounding());
 }
 
+TEST_CASE("a held note sounds on when the song starts to play")
+{
+    HoldRig rig;
+    Pointer pointer{rig.button()};
+    pointer.press();
+    REQUIRE(rig.isHeard());
+    rig.app.workspace.togglePlay();
+    rig.playStepByStep(4);
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(rig.isHeard());
+    pointer.release();
+    CHECK_FALSE(rig.isStillSounding()); // The song itself is empty.
+}
+
 TEST_CASE("a control that is changed while a note is held is heard at once")
 {
     HoldRig rig;
@@ -161,5 +175,16 @@ TEST_CASE("a control that is changed while a note is held is heard at once")
     rig.instrument.set(volume, 1);
     CHECK(rig.isHeard());
     pointer.release();
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("a screen reader says the name of the button, and plays a short note")
+{
+    HoldRig rig;
+    const auto handler = rig.button().createAccessibilityHandler();
+    CHECK(handler->getTitle() == "Hold to hear");
+    REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+    CHECK(rig.isHeard());
+    test::wait(700);
     CHECK_FALSE(rig.isStillSounding());
 }

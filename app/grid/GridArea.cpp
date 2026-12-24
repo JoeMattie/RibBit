@@ -36,7 +36,10 @@ SlotRect shifted(SlotRect rect, SlotDistance distance)
 } // namespace
 
 GridArea::GridArea(AppContext& context)
-    : workspace(context.workspace), toggles(context.toggles), songChanges(context.songChanges), shown(pictureNow())
+    : workspace(context.workspace),
+      toggles(context.toggles),
+      songChanges(context.songChanges),
+      shown(pictureNow())
 {
     setTitle("Grid");
     setWantsKeyboardFocus(true);
@@ -87,31 +90,37 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     press = GridPress{.finger = event.source,
                       .pattern = workspace.shownPatternId(),
                       .selectionBefore = workspace.selection(),
+                      .isRightClick = event.mods.isPopupMenu(), // On a Mac also a click with Ctrl.
                       .from = *slot,
-                      .to = *slot};
+                      .to = *slot,
+                      .start = event.position,
+                      .now = event.position};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
-    workspace.hearSlot(*slot);
+    if (!press->isRightClick)
+        workspace.hearSlot(*slot);
 }
 
 void GridArea::mouseDrag(const juce::MouseEvent& event)
 {
     if (isFollowing(event))
-        dragTo(places.nearestSlot(event.position), event.mods);
+        dragTo(event.position, event.mods);
 }
 
 void GridArea::mouseUp(const juce::MouseEvent& event)
 {
     if (!isFollowing(event))
         return;
-    dragTo(places.nearestSlot(event.position), event.mods); // The last bit of the way can come with the release alone.
+    dragTo(event.position, event.mods); // The last bit of the way can come with the release alone.
 
     const auto done = *std::exchange(press, std::nullopt);
-    if (!done.isDrag)
-        workspace.tapSlot(done.from);
-    else if (done.draws)
+    if (done.isDrag && done.draws)
         drawSelection(done);
-    else
+    else if (done.isDrag)
         drop(done);
+    else if (!done.isRightClick)
+        workspace.tapSlot(done.from);
+    else if (places.slotAt(event.position) == done.from) // And not outside the grid.
+        eraseOrCopyInto(done.from);
     workspace.setDragging(false); // Comes last, because it may bring up another pattern.
     refresh();
 }
@@ -134,11 +143,13 @@ bool GridArea::isFollowing(const juce::MouseEvent& event) const
     return press && press->finger == event.source;
 }
 
-void GridArea::dragTo(SlotPosition slot, const juce::ModifierKeys& held)
+void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
 {
-    if (slot == press->to)
+    const auto slot = places.nearestSlot(point);
+    if (slot == press->to && !press->draws) // Only a selection box also changes on the way through a slot.
         return;
     press->to = slot;
+    press->now = point;
     if (!press->isDrag)
         beginDrag(held);
     refresh();
@@ -150,15 +161,39 @@ void GridArea::beginDrag(const juce::ModifierKeys& held)
     const auto& selection = workspace.selection();
     press->isDrag = true;
     press->draws = !isFilled || held.isShiftDown();
+    press->startsOnFilledSlot = isFilled;
     press->grabbed = selection.contains(press->from) ? selection : SlotRect::single(press->from);
     press->action = asksForCopy(held) ? DragAction::copy : workspace.dragAction();
     workspace.letGoOfNotes();
 }
 
+// The cursor and the selection stay where they are, so that copies of one note can be placed in a row.
+void GridArea::eraseOrCopyInto(SlotPosition slot)
+{
+    const auto pattern = workspace.shownPatternId();
+    if (!std::holds_alternative<Empty>(workspace.shownPattern().at(slot)))
+        workspace.change(clearSlots(pattern, SlotRect::single(slot)));
+    else if (const auto selected = workspace.noteAtCursor();
+             selected && workspace.change(setSlot(pattern, slot, *selected)))
+        workspace.soundSlotForABeat(slot);
+}
+
+// A box that starts on a filled slot holds that whole slot, so the slot is always selected.
+GridArea::BoxCorners GridArea::boxCorners(const GridPress& drag) const
+{
+    if (!drag.startsOnFilledSlot)
+        return {drag.start, drag.now};
+    const auto slot = places.slot(drag.from);
+    return {{std::min(slot.getX(), drag.now.x), std::min(slot.getY(), drag.now.y)},
+            {std::max(slot.getRight(), drag.now.x), std::max(slot.getBottom(), drag.now.y)}};
+}
+
 void GridArea::drawSelection(const GridPress& done)
 {
-    if (done.to != done.from)
-        workspace.select(SlotRect::spanning(done.from, done.to));
+    if (done.to == done.from)
+        return;
+    const auto [start, now] = boxCorners(done);
+    workspace.select(places.slotsInBox(start, now));
 }
 
 void GridArea::drop(const GridPress& done)
@@ -204,8 +239,10 @@ grid::GridPicture GridArea::pictureNow() const
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
 {
     if (press->draws) {
-        picture.selection = SlotRect::spanning(press->from, press->to);
+        const auto [start, now] = boxCorners(*press);
+        picture.selection = places.slotsInBox(start, now);
         picture.cursor = topLeft(picture.selection);
+        picture.selectionBox = places.box(start, now);
         return;
     }
     const auto distance = press->distance();

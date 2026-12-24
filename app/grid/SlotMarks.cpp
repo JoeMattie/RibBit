@@ -26,7 +26,7 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note)
 {
     auto block = slotBounds.reduced(1.0f);
-    g.setColour(look::instrumentColour(note.instrument.value() - 1));
+    g.setColour(look::instrumentColour(note.instrument.value()));
     g.fillRoundedRectangle(block, slotCorner);
 
     block.reduce(3.0f, 2.0f);
@@ -44,17 +44,18 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
     drawLoudness(g, loudness, note.velocity);
 }
 
-void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds)
+void drawHold(juce::Graphics& g, juce::Rectangle<float> slotBounds)
 {
-    g.setColour(look::colour::text);
+    g.setColour(look::colour::textQuiet);
     g.fillRect(slotBounds.withSizeKeepingCentre(13.0f, 13.0f));
 }
 
 void drawBreak(juce::Graphics& g, juce::Rectangle<float> slotBounds)
 {
     auto area = slotBounds.reduced(0, 1.0f);
-    g.setColour(look::colour::text);
+    g.setColour(look::colour::outline);
     g.fillRect(area.removeFromLeft(5.0f));
+    g.setColour(look::colour::textQuiet);
     g.setFont(look::font::heading());
     g.drawText("END", area, juce::Justification::centred, false);
 }
@@ -72,8 +73,8 @@ void drawSlotMark(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Sl
 {
     if (const auto* note = std::get_if<Note>(&slot))
         drawNote(g, slotBounds, *note);
-    else if (std::holds_alternative<Stop>(slot))
-        drawStop(g, slotBounds);
+    else if (std::holds_alternative<Hold>(slot))
+        drawHold(g, slotBounds);
     else if (std::holds_alternative<PatternBreak>(slot))
         drawBreak(g, slotBounds);
 }

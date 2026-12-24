@@ -147,8 +147,8 @@
         },
         {
           "track": 1,
-          "step": 11,
-          "type": "stop"
+          "step": 6,
+          "type": "hold"
         },
         {
           "track": 8,

@@ -45,8 +45,6 @@ void finishPatterns(Song& song)
         if (!present.contains(id))
             song.patterns.push_back({.id = id});
     std::ranges::sort(song.patterns, {}, &Pattern::id);
-    if (!song.patterns.empty())
-        song.nextPatternId = patternWithNumber(shownNumber(song.patterns.back().id) + 1);
 }
 
 } // namespace

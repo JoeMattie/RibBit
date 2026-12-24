@@ -45,7 +45,7 @@ private:
 
     ToolButton toStart{Icon::toStart, "To start", "Back to start"};
     ToolButton play{Icon::play, "", ""}; // refresh() names it.
-    ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats this pattern"};
+    ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats the selected group, or else the pattern on screen"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
     ToolButton faster{"+", "Faster", "Faster", "One beat per minute more"};
@@ -62,7 +62,7 @@ private:
     ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     Press stepBackPress = Press::none;
     Press stepForwardPress = Press::none;
-    ToolButton stopNote{Icon::stopNote, "Stop note", "Stop note", "Ends the note playing on this track"};
+    ToolButton hold{Icon::hold, "Hold", "Hold", "Lets the note on this track go on for one more step"};
     ToolButton patternBreak{Icon::patternBreak, "Pattern break", "Pattern break",
                             "Ends the whole pattern before this step"};
     ToolButton clear{Icon::clear, "Clear", "Clear", "Empties the selected slots"};

@@ -17,7 +17,6 @@ public:
     /// The share of the whole slide that a sample is.
     void setSpeed(double perSample) { slide.setSpeed(perSample); }
     void move(int frames) { slide.move(frames); }
-    void takeBack(int frames) { slide.move(-frames); }
 
     /// How long the next tick may be so that the slide still ends on its exact sample.
     int framesUntilEnd() const;
@@ -33,7 +32,7 @@ private:
     double loudnessFrom = 0;
     double loudnessTo = 0;
     bool isSliding = false;
-    Progress slide; ///< Goes on past 1, so that it can always be taken back.
+    Progress slide; ///< Goes on past 1.
 };
 
 } // namespace iconsequence

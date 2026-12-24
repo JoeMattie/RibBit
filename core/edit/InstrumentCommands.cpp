@@ -65,4 +65,9 @@ Command setInstrumentControl(InstrumentNumber number, std::string control, Contr
             Instrument& instrument) { instrument.controls[id] = newValue; });
 }
 
+Command setInstrumentControl(InstrumentNumber number, std::string control, double value)
+{
+    return setInstrumentControl(number, std::move(control), ControlValue{value});
+}
+
 } // namespace iconsequence

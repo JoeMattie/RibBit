@@ -1,3 +1,4 @@
+#include "synth/voices/MovingPitch.h"
 #include "synth/voices/Oscillator.h"
 
 #include <doctest/doctest.h>
@@ -27,12 +28,12 @@ WaveTable onlyHarmonic(std::size_t number)
 double loudestWhenTooHigh(const WaveTable& table, std::size_t harmonic, double from, double to, int frames)
 {
     Oscillator oscillator;
-    oscillator.start(&table, 1, from, 0);
+    oscillator.start({&table}, from, 1, 0);
     double loudest = 0;
     const auto pitchAt = [&](int frame) { return std::lerp(from, to, static_cast<double>(frame) / frames); };
     for (int frame = 0; frame < frames; ++frame) {
         if (frame % longestTick == 0)
-            oscillator.beginTick(pitchAt(frame), pitchAt(frame + longestTick), longestTick);
+            oscillator.beginTick({&table}, pitchAt(frame + longestTick), 1, longestTick);
         const double sample = std::abs(static_cast<double>(oscillator.next()));
         if (pitchAt(frame + 1) * static_cast<double>(harmonic) > WaveTable::highestPitch)
             loudest = std::max(loudest, sample);
@@ -62,13 +63,13 @@ TEST_CASE("a harmonic that becomes too high fades out when the pitch rises slowl
     const WaveTable table = onlyHarmonic(161);
     Oscillator oscillator;
     double pitch = 0.0025;
-    oscillator.start(&table, 1, pitch, 0);
+    oscillator.start({&table}, pitch, 1, 0);
     double before = 0;
     double steepest = 0;
     for (int frame = 0; frame < 100000; ++frame) {
         if (frame % longestTick == 0) {
-            oscillator.beginTick(pitch, pitch * 1.0001, longestTick);
             pitch *= 1.0001;
+            oscillator.beginTick({&table}, pitch, 1, longestTick);
         }
         const double sample = static_cast<double>(oscillator.next());
         // The tone itself moves this fast at most.
@@ -84,22 +85,29 @@ TEST_CASE("a tone that jumps too high fades out at its last pitch, and comes bac
     const WaveTable table = onlyHarmonic(1);
     const double low = 4186 / sampleRate;
     const double tooHigh = 33488 / sampleRate;
+    const auto wanted = [](double pitch) {
+        return MovingPitch::Wanted{.pitch = pitch, .tune = 0, .rollNote = 0, .highest = 0.45};
+    };
+    const MovingPitch::Shares shares = MovingPitch::sharesIn(longestTick, sampleRate);
+    MovingPitch moving;
+    moving.jumpTo(wanted(low));
     Oscillator oscillator;
-    oscillator.start(&table, 1, low, 0);
+    oscillator.start({&table}, moving.pitch(), moving.loudness(), 0);
     double cycle = 0;
     double loudness = 1;
     const auto check = [&](double pitch, double heardPitch, double loudnessAfter, int ticks) {
         double worst = 0;
         const double step = (loudnessAfter > loudness ? 1 : -1) / (0.005 * sampleRate);
         for (int tick = 0; tick < ticks; ++tick) {
-            oscillator.beginTick(pitch, pitch, longestTick);
+            moving.follow(wanted(pitch), shares);
+            oscillator.beginTick({&table}, moving.pitch(), moving.loudness(), longestTick);
             const double start = loudness;
             const double end = start == loudnessAfter ? start : std::clamp(start + step * longestTick, 0.0, 1.0);
             for (int frame = 1; frame <= longestTick; ++frame) {
                 cycle += start == 0 && end == 0 ? pitch : heardPitch;
                 loudness = std::lerp(start, end, static_cast<double>(frame) / longestTick);
-                const double wanted = std::sqrt(0.5) * loudness * std::sin(2 * std::numbers::pi * cycle);
-                worst = std::max(worst, std::abs(static_cast<double>(oscillator.next()) - wanted));
+                const double expected = std::sqrt(0.5) * loudness * std::sin(2 * std::numbers::pi * cycle);
+                worst = std::max(worst, std::abs(static_cast<double>(oscillator.next()) - expected));
             }
         }
         return worst;
@@ -110,4 +118,25 @@ TEST_CASE("a tone that jumps too high fades out at its last pitch, and comes bac
     CHECK(check(low, low, 1, 5) < 1e-5);
     CHECK(loudness < 1);
     CHECK(check(tooHigh, low, 0, 2) < 1e-5); // It turns round halfway.
+}
+
+TEST_CASE("a tone that jumps slides to its new pitch, a roll faster than Tune")
+{
+    const MovingPitch::Shares shares = MovingPitch::sharesIn(longestTick, sampleRate);
+    const auto secondsToSlide = [&](double tune, double rollNote) {
+        const double pitch = 0.01 * std::exp2((tune + rollNote) / 12);
+        MovingPitch moving;
+        moving.jumpTo({.pitch = 0.01, .tune = 0, .rollNote = 0, .highest = 0.45});
+        int ticks = 0;
+        for (double before = 0.01; std::abs(12 * std::log2(moving.pitch() / pitch)) > 0.05; ++ticks) {
+            moving.follow({.pitch = pitch, .tune = tune, .rollNote = rollNote, .highest = 0.45}, shares);
+            CHECK(moving.pitch() > before);
+            before = moving.pitch();
+        }
+        CHECK(moving.loudness() == 1);
+        return ticks * longestTick / sampleRate;
+    };
+    // From 12 semitones to 0.05 it takes 5.5 times the time constant, rounded up to whole ticks.
+    CHECK(secondsToSlide(12, 0) == doctest::Approx(5.5 * 0.005).epsilon(0.02));
+    CHECK(secondsToSlide(0, 12) == doctest::Approx(5.5 * 0.001).epsilon(0.07));
 }
