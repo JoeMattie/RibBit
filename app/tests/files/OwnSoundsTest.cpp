@@ -346,6 +346,34 @@ TEST_CASE("a renamed own sound keeps changes that could not be saved until they 
     }
 }
 
+TEST_CASE("giving up an own sound that cannot be finished yet goes on quietly")
+{
+    SoundsRig rig;
+    rig.settle();
+    REQUIRE(rig.own->save({soundCalled("Air")}));
+    rig.settle();
+    REQUIRE(rig.asked.empty());
+
+    rig.theDisk.beforeRemoveOurs = [](const auto& path) -> std::optional<DiskResult> {
+        return path.filename().string().find(" backup") != std::string::npos ? std::optional{DiskResult::inUse}
+                                                                                : std::nullopt;
+    };
+    REQUIRE(rig.own->save({soundCalled("Air", 0.75)}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked[0].first.title.contains("is not finished"));
+    auto giveUp = rig.asked[0].second.at(1);
+    rig.asked.clear();
+
+    rig.theDisk.beforeRead = [](const auto& path) -> std::optional<DiskResult> {
+        return path.extension() == ".note" ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    REQUIRE(giveUp);
+    giveUp();
+    rig.settle();
+    CHECK(rig.asked.empty());
+}
+
 TEST_CASE("sound files that do not open are named once, and left alone")
 {
     SoundsRig rig;

@@ -14,8 +14,10 @@ class DiskWithOthers final : public Disk {
     using Path = std::filesystem::path;
 
 public:
-    // Called on the thread that saves. An answer takes the place of the rename.
+    // Called on the thread that saves. An answer takes the place of the rename, the read or the removal.
     std::function<std::optional<DiskResult>(const Path& from, const Path& to)> beforeRename;
+    std::function<std::optional<DiskResult>(const Path&)> beforeRead;
+    std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
 
     Path resolved(const Path& path) override { return real.resolved(path); }
     Found look(const Path& path) override { return real.look(path); }
@@ -23,7 +25,8 @@ public:
     bool canChange(const Path& path) override { return real.canChange(path); }
     DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override
     {
-        return real.read(path, mostBytes, contents);
+        const auto answer = beforeRead ? beforeRead(path) : std::nullopt;
+        return answer ? *answer : real.read(path, mostBytes, contents);
     }
     DiskResult checksum(const Path& path, Checksum& result) override { return real.checksum(path, result); }
     DiskResult list(const Path& folder, std::vector<FileInFolder>& files) override { return real.list(folder, files); }
@@ -43,7 +46,11 @@ public:
         return answer ? *answer : real.rename(from, to);
     }
     DiskResult remove(const Path& path) override { return real.remove(path); }
-    DiskResult removeOurs(const Path& path, const Checksum& content) override { return real.removeOurs(path, content); }
+    DiskResult removeOurs(const Path& path, const Checksum& content) override
+    {
+        const auto answer = beforeRemoveOurs ? beforeRemoveOurs(path) : std::nullopt;
+        return answer ? *answer : real.removeOurs(path, content);
+    }
     DiskResult makeFolder(const Path& folder) override { return real.makeFolder(folder); }
     DiskResult removeEmptyFolder(const Path& folder) override { return real.removeEmptyFolder(folder); }
     std::unique_ptr<FolderLock> lock(const Path& file) override { return real.lock(file); }

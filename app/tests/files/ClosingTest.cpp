@@ -1,5 +1,8 @@
 #include "DeskRig.h"
+#include "DiskWithOthers.h"
+#include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
+#include "files/SynthRules.h"
 #include "synth/OwnPresets.h"
 
 using namespace iconsequence;
@@ -217,6 +220,55 @@ TEST_CASE("closing the app waits until an export that needs an answer has ended"
         CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
     }
     CHECK(rig.closeCount == 1);
+}
+
+TEST_CASE("after giving up an own sound that cannot be finished yet, Quit closes with no question coming back")
+{
+    ClosingRig rig;
+    test::DiskWithOthers disk;
+    juce::PropertySet settings;
+    auto own = std::make_unique<OwnPresetsOnDisk>(
+        rig.folders, soundRulesOf(controlTable()), settings,
+        [&rig](Question question, auto then) { rig.desk.ask(std::move(question), std::move(then)); }, disk);
+    const auto settleOwn = [&] {
+        const auto end = juce::Time::getMillisecondCounter() + 5000;
+        do {
+            test::deliverMessages();
+            juce::Thread::sleep(1);
+            REQUIRE(juce::Time::getMillisecondCounter() < end);
+        } while (own->isWorking());
+    };
+    settleOwn();
+    REQUIRE(own->save({{.name = "Air"}}));
+    settleOwn();
+
+    disk.beforeRemoveOurs = [](const auto& path) -> std::optional<DiskResult> {
+        return path.filename().string().find(" backup") != std::string::npos ? std::optional{DiskResult::inUse}
+                                                                                : std::nullopt;
+    };
+    const auto& control = controlTable().front();
+    const OwnPreset changed{Instrument{.name = "Air",
+                                       .isDrum = false,
+                                       .controls = {{std::string{control.id}, toStore(control, control.highest)}}}};
+    REQUIRE(own->save(changed));
+    settleOwn();
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.desk.question()->title.contains("is not finished"));
+
+    disk.beforeRead = [](const auto& path) -> std::optional<DiskResult> {
+        return path.extension() == ".note" ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    rig.answer("Give up");
+    settleOwn();
+    REQUIRE(rig.desk.question() == nullptr);
+
+    rig.desk.finishBeforeClosing(*own);
+    rig.close();
+    settleOwn();
+    rig.settle();
+    CHECK(rig.hasClosed);
+    CHECK(rig.closeCount == 1);
+    CHECK(rig.desk.question() == nullptr);
 }
 
 TEST_CASE("closing with no export under way does not wait for one")
