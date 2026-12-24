@@ -164,6 +164,68 @@ TEST_CASE("the load and the dropouts come from the blocks that the device asked 
     CHECK(output.status().overload == Overload::none);
 }
 
+TEST_CASE("a dropout just before the buffer changes still counts")
+{
+    Line rig;
+    auto manager = std::make_unique<FakeDeviceManager>(rig.computer);
+    auto& devices = *manager;
+    SoundOutput output{rig.source, std::move(manager)};
+    output.open({});
+
+    const auto play = [&](int blocks, int frames) {
+        for (int block = 0; block < blocks; ++block)
+            devices.device()->playBlock(frames);
+        output.checkDevices();
+    };
+    rig.source.milliseconds = 5;
+    play(2, 48); // Two dropouts, seen by a check, with a load above 50%.
+    REQUIRE(output.status().dropouts == 2);
+    CHECK(output.status().averageLoad >= 0.5);
+    CHECK(output.status().overload != Overload::droppingOut);
+
+    devices.device()->playBlock(48); // The third dropout, before the next check.
+    output.open({.bufferFrames = 128});
+
+    output.checkDevices();
+    CHECK(output.status().averageLoad >= 0.5);
+    CHECK(output.status().overload == Overload::droppingOut);
+}
+
+TEST_CASE("the count is reset after two dropouts, then one more dropout")
+{
+    Line rig;
+    auto manager = std::make_unique<FakeDeviceManager>(rig.computer);
+    auto& devices = *manager;
+    SoundOutput output{rig.source, std::move(manager)};
+    output.open({});
+
+    const auto play = [&](int blocks, int frames) {
+        for (int block = 0; block < blocks; ++block)
+            devices.device()->playBlock(frames);
+        output.checkDevices();
+    };
+    rig.source.milliseconds = 5;
+    play(2, 48);
+    REQUIRE(output.status().dropouts == 2);
+
+    output.resetDropouts();
+    CHECK(output.status().dropouts == 0);
+
+    rig.source.milliseconds = 0;
+    devices.device()->playBlock(48000);
+    rig.source.milliseconds = 5;
+    devices.device()->playBlock(48);
+    rig.source.milliseconds = 0;
+    devices.device()->playBlock(48000);
+    output.checkDevices();
+
+    CHECK(output.status().dropouts == 1);
+    CHECK(output.status().averageLoad < 0.5);
+    CHECK(output.status().overload != Overload::droppingOut);
+    CHECK(output.status().dropouts >= 0);
+    CHECK(output.status().averageLoad >= 0);
+}
+
 TEST_CASE("the line has the real number, says what helps, and is gone when all is well")
 {
     Line rig;

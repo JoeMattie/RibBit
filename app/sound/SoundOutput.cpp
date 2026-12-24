@@ -126,6 +126,7 @@ void SoundOutput::resetDropouts()
 {
     countDropouts();
     dropouts.reset();
+    dropoutsWatched = 0;
 }
 
 int SoundOutput::systemDropouts() const
@@ -149,11 +150,11 @@ void SoundOutput::countDropouts()
 
 void SoundOutput::watchOverload()
 {
-    const auto dropoutsBefore = dropouts.value();
     countDropouts();
     overloadWatch.update({.secondsTaken = static_cast<double>(nanosecondsTaken.exchange(0)) / 1e9,
                           .secondsMade = seconds(static_cast<int>(framesMade.exchange(0)), sampleRate),
-                          .dropouts = dropouts.value() - dropoutsBefore});
+                          .dropouts = dropouts.value() - dropoutsWatched});
+    dropoutsWatched = dropouts.value();
 }
 
 juce::StringArray SoundOutput::deviceNames() const

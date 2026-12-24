@@ -118,6 +118,7 @@ private:
     MacDropouts macDropouts;
 #endif
     RunningTotal dropouts;
+    int dropoutsWatched = 0;
     OverloadWatch overloadWatch;
     // The blocks since the last check. The sound thread adds to these.
     std::atomic<std::int64_t> nanosecondsTaken{0};
