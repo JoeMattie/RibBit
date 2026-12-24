@@ -48,8 +48,10 @@ private:
     void changeFiles(Work, Then);
     void write(const OwnPreset&);
     void rememberEnd(const OwnPresetId&, const SaveEnd&);
+    bool isNotSaved(const OwnPresetId&) const;
     std::vector<OwnPreset> onlyInList() const;
     void tell(const std::vector<SaveEnd>& news);
+    void showCapitals(const OwnPresetId& inFile);
     void showLateRename(const SaveEnd&);
     void tellAboutFilesOf(const SaveEnd&);
     void tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>&);
@@ -62,12 +64,17 @@ private:
         SaveEnd end;
     };
 
+    struct LateRename {
+        OwnPreset renamed;
+        bool onlyCapitals; // Then the file has the new name in place of the old one.
+    };
+
     juce::PropertySet& settings;
     const Ask ask;
     OwnPresetsInMemory list;
     std::vector<NotSaved> notSaved;
-    std::map<std::filesystem::path, OwnPreset> lateRenames; // By the note of a save that can still end well.
-    std::vector<OwnPreset> agreedToLose;                    // Since the last finish().
+    std::map<std::filesystem::path, LateRename> lateRenames; // By the note of a save that can still end well.
+    std::vector<OwnPreset> agreedToLose;                     // Since the last finish().
     int changesRunning = 0;
     bool isFinishing = false;
     bool isRead = false;

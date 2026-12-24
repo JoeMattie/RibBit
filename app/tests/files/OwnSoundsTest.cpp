@@ -1028,18 +1028,16 @@ TEST_CASE("a late capital-only rename keeps the warning until the newest setting
         rig.own->finish([&](bool may) { mayClose = may; });
         rig.settle();
         CHECK(rig.asked.empty() == (mayClose == true));
-        if (!rig.asked.empty()) { // The rename has failed after all.
+        const auto hasNewName = rig.asked.empty();
+        if (!hasNewName) { // The rename has failed after all.
             const auto tryAgain = rig.asked[0].second.at(0);
             tryAgain();
             rig.settle();
         }
         CHECK(mayClose == true);
         rig.restart();
-        REQUIRE(rig.names() == "a, Z");
-        const auto a =
-            std::ranges::find_if(rig.own->all(), [](const OwnPreset& preset) { return preset.sound.name == "a"; });
-        REQUIRE(a != rig.own->all().end());
-        CHECK(valueOf(a->sound) == valueOf(soundCalled("", 0.75)));
+        REQUIRE(rig.names() == (hasNewName ? "a, Z" : "A, Z"));
+        CHECK(valueOf(rig.own->all()[0].sound) == valueOf(soundCalled("", 0.75)));
     }
     CHECK(sawLateRename);
 }
