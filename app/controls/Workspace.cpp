@@ -85,8 +85,6 @@ void Workspace::tapSlot(SlotPosition position)
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOfNoteAtCursor();
-    if (toggles.isOn(Toggle::hearTappedNote))
-        holdNotes(slot);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
 }
@@ -109,24 +107,29 @@ void Workspace::selectAll()
     placeCursor(cursorPosition, SlotRect::wholePattern());
 }
 
-void Workspace::stepBack()
+void Workspace::step(int steps)
 {
-    stepBy(-1);
+    moveCursorBy(steps);
+    if (toggles.isOn(Toggle::hearStep) && !playing)
+        engine.soundStep(shownPatternId(), cursorPosition.step);
 }
 
-void Workspace::stepForward()
+void Workspace::pressStep(int steps)
 {
-    stepBy(1);
+    moveCursorBy(steps);
+    if (toggles.isOn(Toggle::hearStep))
+        holdNotes({.track = 0, .step = cursorPosition.step, .tracks = trackCount, .steps = 1});
 }
 
-void Workspace::releaseStep()
+void Workspace::hearSlot(SlotPosition position)
 {
-    letGoOfNotes();
+    if (toggles.isOn(Toggle::hearTappedNote))
+        holdNotes(SlotRect::single(position));
 }
 
-void Workspace::setMoveMode(bool shouldBeOn)
+void Workspace::setDragAction(DragAction action)
 {
-    if (std::exchange(moveMode, shouldBeOn) != shouldBeOn)
+    if (std::exchange(chosenDragAction, action) != action)
         tellModeChanged();
 }
 
@@ -138,15 +141,19 @@ void Workspace::setDragging(bool isDragging)
     followPlayback();
 }
 
-void Workspace::moveSelection(SlotDistance wanted)
+void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 {
     const SlotDistance distance = limitToGrid(selectedSlots, wanted);
-    if (distance == SlotDistance{} || !apply(moveSlots(shownPatternId(), selectedSlots, distance)))
+    if (distance == SlotDistance{})
         return;
-    SlotRect moved = selectedSlots;
-    moved.track += distance.tracks;
-    moved.step += distance.steps;
-    placeCursor({cursorPosition.track + distance.tracks, cursorPosition.step + distance.steps}, moved);
+    const PatternId pattern = shownPatternId();
+    const SlotPosition target{selectedSlots.track + distance.tracks, selectedSlots.step + distance.steps};
+    const Command drop =
+        action == DragAction::move
+            ? moveSlots(pattern, selectedSlots, distance)
+            : pasteSlots(pattern, target, copySlots(shownPattern(), selectedSlots), {.gaps = Gaps::keep});
+    if (apply(drop))
+        shiftSelection(distance);
 }
 
 void Workspace::setWriting(bool shouldWrite)
@@ -364,13 +371,19 @@ void Workspace::moveCursorAfterEntry()
     placeCursor(next, SlotRect::single(next));
 }
 
-void Workspace::stepBy(int steps)
+void Workspace::moveCursorBy(int steps)
 {
     const SlotPosition next = stepCursor(cursorPosition, steps);
     placeCursor(next, SlotRect::single(next));
     showVelocityOfNoteAtCursor();
-    if (toggles.isOn(Toggle::hearStep))
-        holdNotes({.track = 0, .step = next.step, .tracks = trackCount, .steps = 1});
+}
+
+void Workspace::shiftSelection(SlotDistance distance)
+{
+    SlotRect shifted = selectedSlots;
+    shifted.track += distance.tracks;
+    shifted.step += distance.steps;
+    placeCursor({shifted.track, shifted.step}, shifted);
 }
 
 void Workspace::showVelocityOfNoteAtCursor()
@@ -443,10 +456,8 @@ void Workspace::letGoOfNotes()
 
 void Workspace::sayNothingToPlay()
 {
-    const juce::String message = isLooping() || !shownOrderIndex()
-                                     ? "Nothing to play. This pattern starts with a pattern break."
-                                     : "Nothing to play. Every pattern starts with a pattern break.";
-    listeners.call([&](Listener& listener) { listener.messageToShow(message); });
+    listeners.call(
+        [](Listener& listener) { listener.messageToShow("Nothing to play. There is a pattern break on step 1."); });
 }
 
 void Workspace::tellModeChanged()

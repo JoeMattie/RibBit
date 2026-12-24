@@ -12,6 +12,9 @@
 
 namespace iconsequence {
 
+/// What happens to the original when notes are dragged to another place.
+enum class DragAction { move, copy };
+
 /// What the grid, the note tools and the piano keys share, and that is not part of the song: where the
 /// cursor is, what is selected, which pattern is shown, and how the next note will be written.
 ///
@@ -44,29 +47,36 @@ public:
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
 
-    /// A finger or the mouse came down on a slot: puts the cursor there, selects it alone, moves the
-    /// velocity slider to a tapped note's loudness, and follows the "hear" and "moves playhead" toggles.
+    /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
+    void hearSlot(SlotPosition);
+    /// Ends what a pressed slot or a held step sounds. For a press that turns into a drag.
+    void letGoOfNotes();
+    /// The press ended on the same slot, so it was a tap: puts the cursor there, selects it alone, moves the
+    /// velocity slider to a tapped note's loudness, and moves the playhead if that toggle is on. Silent.
     void tapSlot(SlotPosition);
     /// Selects a rectangle, such as SlotRect::spanning() while dragging. The cursor goes to its top left.
     void select(const SlotRect&);
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
     void selectAll();   ///< The whole pattern. The cursor stays.
-    /// The notes in the new step sound until releaseStep(), if that toggle is on.
-    void stepBack();
-    void stepForward();
-    void releaseStep();
+    /// If that toggle is on, the notes in the new step sound for a beat.
+    void stepBack() { step(-1); }
+    void stepForward() { step(1); }
+    /// The same for a button that can be held down: the notes sound until letGoOfNotes().
+    void pressStep(int steps);
 
-    /// Call with true when a finger or the mouse comes down on the grid, before tapSlot(), and with false
-    /// when it lets go. In between, a tapped note keeps sounding and playback does not switch the pattern on
-    /// screen. It catches up afterwards.
+    /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
+    /// tapSlot() or dropSelection(). In between, playback does not switch the pattern on screen. It catches up
+    /// afterwards. Letting go also ends the sound of hearSlot().
     void setDragging(bool);
 
-    // Move mode. While it is on, dragging the selection moves it.
-    bool isMoveMode() const { return moveMode; }
-    void setMoveMode(bool);
-    /// Drops the selection this far away, or as far as the grid allows. While dragging, show it at
-    /// limitToGrid(selection(), distance) and call this once at the end.
-    void moveSelection(SlotDistance);
+    /// What the Move/Copy button is set to. Move at first.
+    DragAction dragAction() const { return chosenDragAction; }
+    void setDragAction(DragAction);
+    /// Drops the selection, or a copy of it, this far away or as far as the grid allows. The selection goes
+    /// with it, and the cursor to its top left. While dragging, show it at limitToGrid(selection(), distance).
+    /// Call this once, at the end. Pass dragAction() as it was when the drag began, or copy when a modifier key
+    /// asks for that.
+    void dropSelection(SlotDistance, DragAction);
 
     // Notes at the cursor
     /// Whether playing the piano keys also writes notes. On at first.
@@ -121,7 +131,7 @@ public:
         virtual void shownPatternChanged() {} ///< Another pattern is on screen.
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
-        virtual void modeChanged() {} ///< Any other value above, such as playing, looping, move mode or velocity.
+        virtual void modeChanged() {} ///< Any other value above, such as playing, looping, drag action or velocity.
         virtual void messageToShow(const juce::String&) {} ///< Why something did not happen, in plain English.
     };
     void addListener(Listener* listener) { listeners.add(listener); }
@@ -133,16 +143,17 @@ private:
     void followPlayback();
     PlayPosition shownNow() const;
     bool apply(const Command&);
+    void step(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void moveCursorAfterEntry();
-    void stepBy(int steps);
+    void moveCursorBy(int steps);
+    void shiftSelection(SlotDistance);
     void showVelocityOfNoteAtCursor();
     void showWhatChanged(const std::optional<HistoryStep>&);
     void movePlayheadTo(int step);
     void startPlaying();
     void stopPlaying();
     void holdNotes(const SlotRect&);
-    void letGoOfNotes();
     void sayNothingToPlay();
     void tellModeChanged();
 
@@ -159,7 +170,7 @@ private:
     std::optional<SlotBlock> clipboard;
     Velocity nextVelocity{Velocity::highest};
     InstrumentNumber currentInstrument{1};
-    bool moveMode = false;
+    DragAction chosenDragAction = DragAction::move;
     bool writing = true;
 
     PlayOptions playOptions;
@@ -167,7 +178,7 @@ private:
     bool playing = false;
     PlayPosition waitingPlayhead;              // Where the playhead is while nothing plays.
     std::optional<PlayPosition> followedPlace; // The pattern that playback last brought on screen.
-    std::bitset<trackCount> heldTracks;        // Sounding because a slot or a Step button is held.
+    std::bitset<trackCount> heldTracks;        // Sounding because a slot or a step button is held.
     bool dragging = false;
 
     // What the listeners were told last.
