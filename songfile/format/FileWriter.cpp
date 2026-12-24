@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <utility>
+#include <vector>
 
 namespace iconsequence {
 
@@ -26,6 +27,7 @@ private:
     void writeSongFields(const Song& song);
     void writeTrack(const TrackSettings& track);
     void writeInstrument(int number, const Instrument& sound);
+    void writeSavedSounds(const std::vector<Instrument>& sounds);
     void writeSoundFields(const Instrument& sound);
     void writeSettings(const Instrument& sound);
     void writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize);
@@ -93,6 +95,9 @@ void FileWriter::writeSong(const Song& song)
         writeInstrument(static_cast<int>(index) + InstrumentNumber::lowest, song.instruments[index]);
     json.endList();
 
+    if (!song.savedSounds.empty())
+        writeSavedSounds(song.savedSounds);
+
     json.name("patterns");
     json.beginList();
     for (const Pattern& pattern : song.patterns)
@@ -134,6 +139,20 @@ void FileWriter::writeInstrument(int number, const Instrument& sound)
     whole("number", number);
     writeSoundFields(sound);
     json.endObject();
+}
+
+void FileWriter::writeSavedSounds(const std::vector<Instrument>& sounds)
+{
+    json.name("savedSounds");
+    json.beginList();
+    for (const Instrument& sound : sounds) {
+        if (!canGoOn())
+            break;
+        json.beginObject();
+        writeSoundFields(sound);
+        json.endObject();
+    }
+    json.endList();
 }
 
 void FileWriter::writeSound(const Instrument& sound)
