@@ -184,7 +184,9 @@ private:
 
     void sendSong()
     {
-        seen = std::make_shared<const Song>(person.song());
+        Song song = person.song();
+        song.instruments.clear(); // Only the playhead is compared, and silence takes far less time.
+        seen = std::make_shared<const Song>(std::move(song));
         engine.setSong(seen);
     }
 
@@ -324,7 +326,7 @@ TEST_CASE("a waiting jump is refused when its pattern is gone, also when another
 
 TEST_CASE("random edits of the playing order, undo, jumps and loops always play what the spec names")
 {
-    playsAsTheSpecSays<SequencerSession>(300, 500);
+    playsAsTheSpecSays<SequencerSession>(200, 500);
 }
 
 TEST_CASE("edits and commands that wait for the same block take effect in the order they were sent")

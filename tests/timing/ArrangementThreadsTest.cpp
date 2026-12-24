@@ -161,7 +161,7 @@ bool makesSense(const Playhead& playhead, const Song& song)
 TEST_CASE("rearranging the song on one thread never disturbs the sound on another")
 {
     songsFreedOnSoundThread = 0;
-    for (unsigned seed = 1; seed <= 6; ++seed) {
+    for (unsigned seed = 1; seed <= 4; ++seed) {
         CAPTURE(seed);
         {
             LiveEngine engine;

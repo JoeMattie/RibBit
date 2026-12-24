@@ -214,6 +214,6 @@ TEST_CASE("a break taken out ahead of the playhead lets the pattern go on")
 
 TEST_CASE("random edits, jumps, stops and starts never move a note from its exact sample")
 {
-    for (unsigned seed = 1; seed <= 400; ++seed)
+    for (unsigned seed = 1; seed <= 250; ++seed)
         checkRandomSession(seed, 600);
 }

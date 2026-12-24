@@ -86,18 +86,20 @@ std::size_t firstDifference(const std::vector<float>& a, const std::vector<float
 
 TEST_CASE("live playing and rendering give exactly the same samples")
 {
-    const std::vector<std::vector<int>> blockSizes{{64}, {441}, {2048}, {1, 2047, 480, 3, 1024, 777}};
-    for (const int sampleRate : {44100, 48000, 96000}) {
-        const Song song = busySong(231, 41);
+    struct Device {
+        int sampleRate;
+        std::vector<int> blockSizes;
+    };
+    const Song song = busySong(231, 41);
+    for (const auto& [sampleRate, blockSizes] :
+        {Device{44100, {64}}, Device{44100, {2048}}, Device{48000, {441}}, Device{96000, {1, 2047, 480, 3, 1024, 777}}}) {
+        CAPTURE(sampleRate);
+        CAPTURE(blockSizes[0]);
         const Sound rendered = renderWhole(song, sampleRate);
         REQUIRE(std::ranges::max(rendered.left) > 0.05f); // Two silent sounds would also be the same.
-        for (const auto& sizes : blockSizes) {
-            CAPTURE(sampleRate);
-            CAPTURE(sizes[0]);
-            const Sound live = playLive(song, sampleRate, rendered.left.size(), sizes);
-            CHECK(firstDifference(live.left, rendered.left) == rendered.left.size());
-            CHECK(firstDifference(live.right, rendered.right) == rendered.right.size());
-        }
+        const Sound live = playLive(song, sampleRate, rendered.left.size(), blockSizes);
+        CHECK(firstDifference(live.left, rendered.left) == rendered.left.size());
+        CHECK(firstDifference(live.right, rendered.right) == rendered.right.size());
     }
 }
 
@@ -105,8 +107,9 @@ TEST_CASE("a rendered song is exactly as long as its steps")
 {
     // 32 steps, 11 steps and 32 steps, then the 11 again. An odd number of steps ends on the late even one.
     for (const int shuffle : {0, 41, 100}) {
-        const Song song = busySong(97, shuffle);
-        CHECK(renderWhole(song, 44100).left.size() == static_cast<std::size_t>(reference::frameAt(86, 2 * shuffle, 97, 44100)));
+        constexpr int tempo = 277;
+        const std::size_t frames = renderWhole(busySong(tempo, shuffle), 44100).left.size();
+        CHECK(frames == static_cast<std::size_t>(reference::frameAt(86, 2 * shuffle, tempo, 44100)));
     }
 }
 

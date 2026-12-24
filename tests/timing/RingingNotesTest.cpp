@@ -40,7 +40,7 @@ Instrument pluckedWithSustain(double percent)
 }
 
 constexpr std::array sustains{0.2, 0.45};
-constexpr float loudEnoughForAStart = 0.6f; // The first peak is lower for low notes, whose waves are longer.
+constexpr float loudEnoughForAStart = 0.6f; // The decay has begun by the first peak, most of all for low notes.
 
 /// High enough for several waves in a short time, and all equally loud.
 Note randomNote(Dice& dice, bool glide)
@@ -109,10 +109,11 @@ struct ExpectedTrack {
     std::int64_t startedAt = -settledAfter;
 };
 
-float loudestStart()
+/// The level of a note that does not fall at all after its attack.
+float fullLevel()
 {
     Song song = makeNewSong();
-    song.instruments = {pluckedWithSustain(100 * sustains[0])};
+    song.instruments = {pluckedWithSustain(100)};
     song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{84}};
     SongPlayer player(sampleRate);
     player.play(startOfSong(song));
@@ -244,7 +245,7 @@ private:
         return true;
     }
 
-    const float full = loudestStart();
+    const float full = fullLevel();
     Dice dice;
     Editor editor;
     std::unique_ptr<const PlayableSong> playable;
