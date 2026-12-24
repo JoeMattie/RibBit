@@ -11,7 +11,8 @@ namespace iconsequence {
 /// The voices of one track. A new note lets the old one go, and the old one fades out while the new one starts.
 class TrackVoices {
 public:
-    void prepare(double newSampleRate, int trackNumber = 0);
+    /// `trackNumber` counts from 0. With the step, it gives each slot of the grid its own noise.
+    void prepare(double newSampleRate, int trackNumber);
 
     /// `instruments` is indexed from instrument number 1. A note for a missing instrument is silent.
     void start(const NoteStart& start, std::span<const InstrumentSound> instruments);
@@ -20,6 +21,7 @@ public:
     /// Ends everything within 5 ms, without a click.
     void cutOff();
 
+    /// `framesPerStep` is the length of a step now. It changes with the tempo, also while a note sounds.
     /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good, within 5 ms.
     void addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep);
 

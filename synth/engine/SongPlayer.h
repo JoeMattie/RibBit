@@ -68,7 +68,7 @@ public:
 
     void add(const PlayerCommand& command) { waiting.push_back(command); }
 
-    /// Starts at this step. While playing, it moves the playhead there.
+    /// Starts at this step. Notes that still ring from before are cut off.
     void play(const PlayPosition& from) { add(PlayFromStep{from}); }
     void stop() { add(StopPlaying{}); }
 

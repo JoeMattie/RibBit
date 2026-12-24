@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <variant>
 
 namespace iconsequence {
 
@@ -273,13 +275,35 @@ double positionOf(const ControlInfo& info, double value)
     return share;
 }
 
+std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& stored)
+{
+    if (info.scale == ControlScale::choice) {
+        const auto* id = std::get_if<std::string>(&stored);
+        if (!id)
+            return std::nullopt;
+        const auto found = std::ranges::find(info.choices, *id, &ControlChoice::id);
+        return found == info.choices.end() ? std::nullopt : std::optional(static_cast<double>(found - info.choices.begin()));
+    }
+    const auto* number = std::get_if<double>(&stored);
+    return number && std::isfinite(*number) ? std::optional(inRange(info, *number)) : std::nullopt;
+}
+
+ControlValue toStore(const ControlInfo& info, double value)
+{
+    const double usable = inRange(info, value);
+    if (info.scale != ControlScale::choice)
+        return usable;
+    return std::string(info.choices[static_cast<std::size_t>(usable)].id);
+}
+
 InstrumentSound::InstrumentSound(const Instrument& instrument)
 {
     for (std::size_t index = 0; index < table.size(); ++index)
         values[index] = static_cast<float>(table[index].defaultValue);
-    for (const auto& [id, value] : instrument.controls)
+    for (const auto& [id, stored] : instrument.controls)
         if (const auto control = findControl(id))
-            values[static_cast<std::size_t>(*control)] = static_cast<float>(inRange(controlInfo(*control), value));
+            if (const auto value = valueFrom(controlInfo(*control), stored))
+                values[static_cast<std::size_t>(*control)] = static_cast<float>(*value);
     waveToPlay = &waveOf(choice<Waveform>(Control::waveform));
 }
 

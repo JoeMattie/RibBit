@@ -54,7 +54,7 @@ enum class ControlScale {
     squared,     ///< Finer near the bottom, as suits loudness. The lowest value is 0.
     cubed,       ///< Finer near the middle, which is 0. Goes as far down as up.
     whole,       ///< Whole numbers only.
-    choice       ///< Whole numbers from 0 that pick from ControlInfo::choices.
+    choice       ///< Whole numbers from 0 that pick from ControlInfo::choices. Stored as the id of the choice.
 };
 
 struct ControlChoice {
@@ -97,12 +97,19 @@ std::optional<Control> findControl(std::string_view id);
 double valueAt(const ControlInfo& info, double position);
 double positionOf(const ControlInfo& info, double value);
 
+/// A stored setting as the table counts it: a number moved into range, or the number of a choice.
+/// Empty when this version cannot use it.
+std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& stored);
+
+/// The way back: the id of a choice, or the number itself.
+ControlValue toStore(const ControlInfo& info, double value);
+
 /// An instrument's settings in the form the sound thread reads: every control has a value in range.
 /// Make it away from the sound thread, because it may have to build a waveform first.
 class InstrumentSound {
 public:
-    /// Fills gaps with defaults and moves values into range. Skips names that the table does not know
-    /// and values that are not finite.
+    /// Fills gaps with defaults and moves values into range. Skips ids that the table does not know and
+    /// values that it cannot use.
     explicit InstrumentSound(const Instrument& instrument = {});
 
     float operator[](Control control) const { return values[static_cast<std::size_t>(control)]; }

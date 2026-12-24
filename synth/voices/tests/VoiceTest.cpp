@@ -12,8 +12,8 @@ using namespace iconsequence::measure;
 
 namespace {
 
-constexpr double sineWave = 0;
-constexpr double squareWave = 1;
+constexpr const char* sineWave = "sine";
+constexpr const char* squareWave = "square";
 
 const Settings sine{{"waveform", sineWave}};
 
@@ -29,7 +29,7 @@ constexpr double highestClick = 0.004; // 45 dB below it.
 
 TEST_CASE("every note is in tune")
 {
-    for (const double wave : {sineWave, squareWave})
+    for (const char* wave : {sineWave, squareWave})
         for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
             CAPTURE(wave);
             CAPTURE(pitch);

@@ -13,4 +13,5 @@ set(tests
     tests/Measure.cpp
     tests/OscillatorTest.cpp
     tests/SongSoundTest.cpp
+    tests/TrackVoicesTest.cpp
     tests/VoiceTest.cpp)

@@ -41,7 +41,7 @@ void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound>
         return;
     makeRoom();
     // Each slot of the grid has its own noise, which is the same every time.
-    freeVoice().start(start.note, *sound, static_cast<std::uint64_t>(track * stepCount));
+    freeVoice().start(start.note, *sound, static_cast<std::uint64_t>(track * stepCount + start.step));
 }
 
 void TrackVoices::release()
