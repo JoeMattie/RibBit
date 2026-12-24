@@ -92,7 +92,7 @@ void SongList::paintOverChildren(juce::Graphics& g)
         return;
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::body());
-    // Such as Documents/iConsequence/Songs. The way to the documents is long, and people know it.
+    // Such as Documents/RibBit/Songs. The way to the documents is long, and people know it.
     const auto songsFolder = desk.songsFolder();
     const auto aboveDocuments = songsFolder.getParentDirectory().getParentDirectory().getParentDirectory();
     g.drawFittedText("No songs here yet.\nThe songs you save are kept in\n" +

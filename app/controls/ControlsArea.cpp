@@ -79,13 +79,19 @@ public:
 
     void say(const juce::String& newText)
     {
-        constexpr int shownMilliseconds = 5000;
+        constexpr int shortestTime = 5000, timeForEachLetter = 80; // In milliseconds, for slow readers.
         text = newText;
         setDescription(text);
         setVisible(true);
         repaint();
-        startTimer(shownMilliseconds);
+        startTimer(juce::jmax(shortestTime, timeForEachLetter * text.length()));
         juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
+    }
+
+    void takeBack(const juce::String& oldText)
+    {
+        if (text == oldText)
+            hide();
     }
 
     void paint(juce::Graphics& g) override
@@ -271,6 +277,11 @@ void ControlsArea::refreshDragAction()
 void ControlsArea::messageToShow(const juce::String& text)
 {
     message->say(text);
+}
+
+void ControlsArea::messageToTakeBack(const juce::String& text)
+{
+    message->takeBack(text);
 }
 
 void ControlsArea::paint(juce::Graphics& g)

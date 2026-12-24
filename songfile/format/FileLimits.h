@@ -7,13 +7,17 @@ namespace iconsequence {
 // The limits of docs/spec/saving-and-export.md. A song that keeps to them can always be opened again.
 
 /// Of a whole file, in bytes, for reading and for writing.
-inline constexpr std::size_t largestFile = 64 * 1024 * 1024;
+inline constexpr std::size_t largestFile = 128 * 1024 * 1024;
+
+/// Of a file that is read. A name counts as a value, too, and the JSON library takes 16 bytes for each. The largest
+/// song has fewer than 14 million of them, so only a file made to use up memory can have more than this.
+inline constexpr std::size_t mostValues = 15'000'000;
 
 /// Lists and objects inside each other. The whole file is level 1.
 inline constexpr int deepestLevel = 32;
 
 /// How many bytes of a song file the settings and choices that this app does not know may take, for each
 /// instrument. This counts by how much the file would be shorter without them.
-inline constexpr std::size_t mostUnknownBytes = 102'400;
+inline constexpr std::size_t mostUnknownBytes = 256 * 1024;
 
 } // namespace iconsequence

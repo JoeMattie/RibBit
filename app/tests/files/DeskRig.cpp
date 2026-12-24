@@ -78,6 +78,8 @@ SongFiles DeskRig::files()
             .keeper = std::move(newKeeper),
             .windows = std::move(newWindows),
             .moveToRecycleBin = [this](const juce::File& file) {
+                if (realRecycleBin)
+                    return realRecycleBin(file);
                 if (recycleBinWorks)
                     recycled.push_back(file);
                 return recycleBinWorks;

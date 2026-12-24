@@ -4,6 +4,7 @@
 #include "songfile/format/FileWriter.h"
 #include "songfile/format/SoundText.h"
 
+#include <algorithm>
 #include <limits>
 #include <utility>
 
@@ -88,6 +89,11 @@ private:
     std::size_t unknownBytes = 0; ///< Never more than FileWriter counts, which has the last word.
 };
 
+Error notOurs(const FileKind& kind)
+{
+    return {ErrorKind::notASongFile, message("This is not a " ICONSEQUENCE_PRODUCT_NAME " ", kind, ".")};
+}
+
 } // namespace
 
 Error damagedFile(const FileKind& kind)
@@ -105,26 +111,40 @@ Error tooBigToSave(const FileKind& kind)
     return {ErrorKind::refused, message("This ", kind, " is too big to save.")};
 }
 
+std::optional<Error> problemWithBeginning(std::string_view beginning, const FileKind& kind)
+{
+    if (beginning.starts_with("\xef\xbb\xbf"))
+        beginning.remove_prefix(3);
+    beginning.remove_prefix(std::min(beginning.find_first_not_of(" \t\r\n"), beginning.size()));
+    if (beginning.empty() || beginning.front() == '{')
+        return std::nullopt;
+    // A power cut can turn a file into zeros. The person should hear that it was theirs.
+    const bool isLost = beginning.find_first_not_of('\0') == std::string_view::npos;
+    return isLost ? damagedFile(kind) : notOurs(kind);
+}
+
 std::optional<JsonTree> readTree(std::string_view text, const FileKind& kind, std::optional<Error>& error)
 {
     JsonProblem problem{};
     auto tree = JsonTree::read(text, problem);
     if (!tree)
-        error = problem == JsonProblem::tooBig ? tooBigToOpen(kind) : damagedFile(kind);
+        error = problemWithBeginning(text, kind)
+                    .value_or(problem == JsonProblem::tooBig ? tooBigToOpen(kind) : damagedFile(kind));
     return tree;
 }
 
 std::optional<Error> readHead(FieldReader& file, const FileKind& kind, FileNotes& notes)
 {
     if (file.any("format").text() != kind.format)
-        return Error{ErrorKind::notASongFile, message("This is not an iConsequence ", kind, ".")};
+        return notOurs(kind);
 
     const int version = file.nearest("formatVersion", 0, std::numeric_limits<int>::max()).value_or(0);
     if (version < 1)
         return damagedFile(kind);
     notes.setFileVersion(version);
     if (file.nearest("oldestReader", 1, version).value_or(version) > formatVersion)
-        return Error{ErrorKind::newerVersion, message("This ", kind, " needs a newer version of iConsequence.")};
+        return Error{ErrorKind::newerVersion,
+                     message("This ", kind, " needs a newer version of " ICONSEQUENCE_PRODUCT_NAME ".")};
     notes.report.savedBy = file.text("savedBy", 100, "");
     return std::nullopt;
 }
@@ -195,6 +215,13 @@ Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules
     if (!writeFinishedSound(sound, rules))
         return tooBigToOpen(soundFile);
     return OpenedSound{std::move(sound), std::move(notes.report)};
+}
+
+ReadReport reportOnceSaved(const Instrument& sound, const SoundRules& rules)
+{
+    const auto text = soundToText(sound, rules);
+    auto opened = text ? soundFromText(text.value(), rules) : Result<OpenedSound>{text.error()};
+    return opened ? std::move(opened.value().report) : ReadReport{};
 }
 
 } // namespace iconsequence

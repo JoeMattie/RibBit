@@ -65,7 +65,7 @@ TEST_CASE("the person hears which files a save has left, and only then the app f
         rig.settle();
         rig.keeper->endSave(rig.endWithFiles(bus, true));
         rig.settle();
-        CHECK(rig.ear.message == "Saved Bus.iconseq.");
+        CHECK(rig.ear.message == "Saved Bus.rib.");
         rig.checkThatItIsShown(bus);
         CHECK(rig.desk.question() == nullptr);
     }
@@ -82,7 +82,7 @@ TEST_CASE("the person hears which files a save has left, and only then the app f
     }
     SUBCASE("an export fails")
     {
-        const auto copy = rig.folders.exports.getChildFile("For the band.iconseq");
+        const auto copy = rig.folders.exports.getChildFile("For the band.rib");
         rig.desk.exportProjectFile();
         rig.settle();
         rig.windows->choose(copy);
@@ -166,9 +166,10 @@ struct SoundsWithOthers {
     void replaceAir()
     {
         const auto& control = controlTable().front();
-        REQUIRE(own->save({{.name = "Air",
-                            .isDrum = false,
-                            .controls = {{std::string{control.id}, toStore(control, control.highest)}}}}));
+        REQUIRE(own->replace(own->all()[0].number,
+                             {{.name = "Air",
+                               .isDrum = false,
+                               .controls = {{std::string{control.id}, toStore(control, control.highest)}}}}));
         settle();
     }
 
@@ -322,7 +323,7 @@ TEST_CASE("only messages about own sounds leave out that another folder can help
     end.error = cannotSave(DiskResult::notAllowed);
     end.error.message = "It is not known yet. " + end.error.message;
     end.leftThere = {pathOf("/Somewhere/Bass backup")};
-    for (const auto* file : {"/Songs/Bass.iconseq", "/Sounds/Bass.iconsound"}) {
+    for (const auto* file : {"/Songs/Bass.rib", "/Sounds/Bass.bit"}) {
         CAPTURE(file);
         end.file = pathOf(file);
         const auto notFinished =

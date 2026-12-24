@@ -4,19 +4,20 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 
 | Folder | What goes there | Size in units |
 |---|---|---|
-| `grid` | 8 tracks by 32 steps, cursor, selection, playhead | 1264 x 328 |
+| `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
 | `controls` | Transport, tempo, shuffle, note tools, undo | 1264 x 104 |
 | `keyboard` | Piano keys | 912 x 140 |
-| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) | 912 x 56 |
-| `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO, and one for the whole song | 1248 x 172 |
+| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 56 |
+| `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song | 1248 x 172 |
 | `options` | Seven toggles and the playhead style, in four columns of two | 344 x 240 |
 | `songs` | Pattern positions in a row, and buttons that add, clone, repeat, delete and group them | 976 x 88 |
 | `files` | Title, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 280 x 88 |
-| `look` | Shared colours, sizes, fonts and button style | |
+| `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
-| `about` | Which version and commit this is, the licences, and the scripts that collect both | |
+| `about` | The logo, which version and commit this is, the licences, and the scripts that collect both | |
+| `logo` | The drawings of the frog and the logo, and the icon files made from them. See its [README](logo/README.md) | |
 | `shell` | Window, page layout, command line, what areas share | |
-| `standalone` | The program's starting point, and the check of the finished download | |
+| `standalone` | The program's starting point, the types of its files on a Mac, and the check of the finished download | |
 
 ## Filling an area
 
@@ -78,11 +79,13 @@ When even that is too small, `openWindow` works the same way and covers everythi
 | `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
 | `OtherFiles` | What else has to be on the disk before the app closes. `SongDesk` finishes it first and asks about what would be lost |
 
+Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and the first export starts in `Exports`; later exports start in the last folder used. Recovery copies and settings are in the app's private `PatternSequencer` folders: on Windows, recovery copies are in Local AppData and settings in Roaming AppData. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot.
+
 When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
 
 To ask the person something about files, call `desk.ask(...)`. Questions come one at a time, over the whole page, and Escape always gives the answer that changes nothing.
 
-File work never runs on the screen's thread. Use `BackgroundWork` for it. An `AppModel` that is not given any `SongFiles` never touches the disk, which is what tests and `--picture` use.
+Use `BackgroundWork` for file work, so the screen does not wait for it. `SongKeeper` has its own two threads and does not use `BackgroundWork`. Other file work on the screen's thread includes reading settings at start and writing them about a second after a change (in `standalone/Main.cpp`), making this run's own subfolder in the Recovery folder at start, trying again there when the folder could not be made (including from the once-a-second timer), and removing that subfolder at close if it is empty, not the Recovery folder. Check runs such as `--picture` do none of this: they neither read nor write settings and are given no `SongFiles`. An `AppModel` that is not given any `SongFiles` never reads or writes song, sound or recovery files, though Save as can still check whether a suggested file name exists; tests and check runs use that.
 
 ## Tests
 
@@ -105,13 +108,13 @@ cmake --build --preset app
 ctest --preset app
 ```
 
-These checks open no Dock icon and never take the keyboard focus. On a Mac the program is `iConsequence.app/Contents/MacOS/iConsequence`, inside `build/app/app/iConsequence_artefacts/Debug`.
+These checks open no Dock icon and never take the keyboard focus. On a Mac the program is `RibBit.app/Contents/MacOS/RibBit`, inside `build/app/app/iConsequence_artefacts/Debug`.
 
 ```sh
-iConsequence --picture=page.png                  # Draws the page to a file and exits
-iConsequence --picture=page.png --size=1920x1200 # The same, larger
-iConsequence --open-and-close                    # Opens the real window, then quits
-iConsequence --build-info=build.txt              # Writes the version and commit to a file and exits
+RibBit --picture=page.png                  # Draws the page to a file and exits
+RibBit --picture=page.png --size=1920x1200 # The same, larger
+RibBit --open-and-close                    # Opens the real window, then quits
+RibBit --build-info=build.txt              # Writes the version and commit to a file and exits
 ```
 
 Each exits with 0 when it works and 1 when it does not. `python3 app/standalone/check_app.py <folder with the app> --commit <commit> --picture page.png` runs all three on a packed app and checks that it is made from that commit.

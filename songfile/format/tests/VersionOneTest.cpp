@@ -32,14 +32,14 @@ TEST_CASE("the test's list of controls makes sense")
 
 TEST_CASE("the song of format version 1 opens without repairs and with every value")
 {
-    const auto opened = songFromText(test::versionOneFile("Sample.iconseq"), test::synthRules());
+    const auto opened = songFromText(test::versionOneFile("Sample.rib"), test::synthRules());
     REQUIRE(opened.ok());
     const ReadReport& report = opened.value().report;
     CHECK(report.repairs.empty());
     CHECK_FALSE(report.newer);
     CHECK_FALSE(report.losesParts);
     CHECK_FALSE(report.keepOriginal());
-    CHECK(report.savedBy == "iConsequence 0.1.0");
+    CHECK(report.savedBy == "PatternSequencer 0.1.0");
 
     const Song& song = opened.value().song;
     CHECK(song.name == "Größe \"eins\" 🎵");
@@ -81,7 +81,7 @@ TEST_CASE("the song of format version 1 opens without repairs and with every val
 
 TEST_CASE("the sound of format version 1 opens without repairs and with every value")
 {
-    const auto opened = soundFromText(test::versionOneFile("Sample.iconsound"), test::synthRules());
+    const auto opened = soundFromText(test::versionOneFile("Sample.bit"), test::synthRules());
     REQUIRE(opened.ok());
     CHECK_FALSE(opened.value().report.keepOriginal());
     CHECK(opened.value().sound.name == "Nothing at its default");
@@ -92,14 +92,14 @@ TEST_CASE("the sound of format version 1 opens without repairs and with every va
 
 TEST_CASE("we write files the way the samples were written by hand")
 {
-    const std::string songText = test::versionOneFile("Sample.iconseq");
+    const std::string songText = test::versionOneFile("Sample.rib");
     const auto song = songFromText(songText, test::synthRules());
     REQUIRE(song.ok());
     const auto writtenSong = songToText(song.value().song, test::synthRules());
     REQUIRE(writtenSong.ok());
     CHECK(withoutAppVersion(writtenSong.value()) == withoutAppVersion(songText));
 
-    const std::string soundText = test::versionOneFile("Sample.iconsound");
+    const std::string soundText = test::versionOneFile("Sample.bit");
     const auto sound = soundFromText(soundText, test::synthRules());
     REQUIRE(sound.ok());
     const auto writtenSound = soundToText(sound.value().sound, test::synthRules());

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <doctest/doctest.h>
+
 #include <span>
 #include <vector>
 
@@ -9,6 +11,10 @@ namespace iconsequence {
 double hertzOfNote(int note);
 double centsBetween(double hertz, double wanted);
 double decibels(double ratio);
+
+/// Equal within this share of the wanted value. Approx alone also allows a fixed amount, which is far too much for
+/// small values.
+doctest::Approx closeTo(double wanted, double share);
 
 double loudestIn(std::span<const float> sound);
 double rmsOf(std::span<const float> sound); ///< Root mean square, the usual measure of level.

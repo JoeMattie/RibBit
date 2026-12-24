@@ -10,6 +10,25 @@ constexpr float readoutHeight = 18.0f;
 constexpr int mostLabelLines = 2;
 constexpr float neverSquashed = 1.0f;
 
+const juce::Identifier warningProperty{"warning"};
+
+bool hasWarning(const juce::Button& button)
+{
+    return button.getProperties()[warningProperty];
+}
+
+// A triangle with an exclamation mark cut out of it.
+void drawWarningSign(juce::Graphics& g, juce::Rectangle<float> area)
+{
+    juce::Path triangle;
+    triangle.addTriangle(12.0f, 1.0f, 23.5f, 21.5f, 0.5f, 21.5f);
+    auto sign = triangle.createPathWithRoundedCorners(2.0f);
+    sign.setUsingNonZeroWinding(false);
+    sign.addRectangle(10.7f, 8.0f, 2.6f, 6.5f);
+    sign.addRectangle(10.7f, 16.4f, 2.6f, 2.6f);
+    g.fillPath(sign, juce::RectanglePlacement{}.getTransformToFit(sign.getBounds(), area));
+}
+
 // Both ship with their system, so there is no font to download or license.
 juce::String systemFontName()
 {
@@ -68,6 +87,12 @@ void drawSilentSign(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour
 
     g.setColour(colour);
     g.fillPath(sign, juce::RectanglePlacement{}.getTransformToFit(sign.getBounds(), area));
+}
+
+void setWarning(juce::Button& button, bool isOn)
+{
+    button.getProperties().set(warningProperty, isOn);
+    button.repaint();
 }
 
 void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,
@@ -155,7 +180,7 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     g.setColour(fill.interpolatedWith(colour::text, shade).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.5f));
     g.fillRoundedRectangle(shape, size::corner);
 
-    g.setColour(isFocused ? colour::focus : colour::outline);
+    g.setColour(isFocused ? colour::focus : (hasWarning(button) ? colour::warning : colour::outline));
     g.drawRoundedRectangle(shape, size::corner, thickness);
 }
 
@@ -164,14 +189,22 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
     const auto isOn = button.getToggleState();
     auto area = button.getLocalBounds().reduced(6, 2);
 
-    g.setColour(button.findColour(isOn ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId)
-                    .withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.6f));
+    const auto usual = button.findColour(isOn ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId);
+    g.setColour((hasWarning(button) ? colour::warning : usual).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.6f));
 
     // A bar along the bottom says "on" to anyone who cannot tell the two fills apart.
     if (isOn)
         g.fillRect(area.removeFromBottom(3).reduced(4, 0));
 
-    g.setFont(getTextButtonFont(button, button.getHeight()));
+    const auto font = getTextButtonFont(button, button.getHeight());
+    if (hasWarning(button)) {
+        const auto inOneLine = juce::GlyphArrangement::getStringWidthInt(font, button.getButtonText()) + 1;
+        const auto width = std::min(size::warningSign + size::gap + inOneLine, area.getWidth());
+        area = area.withSizeKeepingCentre(width, area.getHeight());
+        drawWarningSign(g, area.removeFromLeft(size::warningSign).toFloat());
+        area.removeFromLeft(size::gap);
+    }
+    g.setFont(font);
     g.drawFittedText(button.getButtonText(), area, juce::Justification::centred, mostLabelLines, neverSquashed);
 }
 

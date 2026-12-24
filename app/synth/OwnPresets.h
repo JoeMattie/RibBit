@@ -2,7 +2,10 @@
 
 #include "core/model/Instrument.h"
 #include "core/support/Result.h"
+#include "songfile/format/ReadReport.h"
 
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -18,9 +21,14 @@ struct OwnPresetId {
 bool isSameName(const std::string&, const std::string&);
 bool isSamePreset(const OwnPresetId&, const OwnPresetId&);
 
+// Which one it is, whatever it is called by now. Only good until the app closes, so it is in no file.
+using OwnPresetNumber = std::uint64_t;
+
 struct OwnPreset {
     Instrument sound;
     std::string folder = {};
+    ReadReport report = {};     // What opening its file says.
+    OwnPresetNumber number = 0; // From the list, which gives them from 1.
 
     OwnPresetId id() const { return {sound.name, folder}; }
 };
@@ -35,10 +43,15 @@ public:
     // In the order to show them. Do not keep the reference: the list can change with each message.
     virtual const std::vector<OwnPreset>& all() const = 0;
 
-    // Keeps this sound under its own name, in place of an older one with that name in that folder.
+    // Keeps a new sound. Refused when one in that folder has its name.
     virtual Status save(OwnPreset) = 0;
+    // Keeps this sound in place of that one, which the person has seen and agreed to lose.
+    virtual Status replace(OwnPresetNumber, OwnPreset) = 0;
     virtual Status rename(const OwnPresetId&, const std::string& newName) = 0;
     virtual Status remove(const OwnPresetId&) = 0;
+    // Whether a sound may get this name, or a new one with 0. Refused while the files can still have another sound
+    // with it that the list does not show. The name could then go back to that one, and this one get another.
+    virtual Status mayTake(const OwnPresetId&, OwnPresetNumber) const { return Done{}; }
 
     // Whether they are still there the next time the app starts. The page warns when they are not.
     virtual bool areKeptForNextTime() const = 0;
@@ -47,19 +60,31 @@ public:
     juce::ChangeBroadcaster changes;
 };
 
+// The first name that is free when this one is taken, such as "Kick 2". It counts on from a number at the end.
+juce::String nextFreeName(const juce::String& name, const std::function<bool(const juce::String&)>& isTaken);
+
 // Forgets everything when the app closes. For tests and checks, which leave the person's files alone.
 class OwnPresetsInMemory final : public OwnPresets {
 public:
     const std::vector<OwnPreset>& all() const override { return presets; }
     Status save(OwnPreset) override;
+    Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
     bool areKeptForNextTime() const override { return false; }
+
+    // For whoever keeps this list in step with files.
+    const OwnPreset* find(OwnPresetNumber) const; // Null when it is not in the list. Good until the list changes.
+    const OwnPreset* find(const OwnPresetId&) const;
+    OwnPresetNumber newNumber() { return ++newestNumber; }
+    // Puts a sound into the list under its number and its name. Another one with that name gets the next free one.
+    void put(OwnPreset);
 
 private:
     void sortByName();
 
     std::vector<OwnPreset> presets;
+    OwnPresetNumber newestNumber = 0;
 };
 
 } // namespace iconsequence

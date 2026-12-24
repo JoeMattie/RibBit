@@ -20,7 +20,7 @@ double startingScale()
 } // namespace
 
 MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
-    : DocumentWindow("iConsequence", look::colour::page, allButtons)
+    : DocumentWindow(ICONSEQUENCE_PRODUCT_NAME, look::colour::page, allButtons)
 {
     setUsingNativeTitleBar(true);
     setContentOwned(page.release(), true);

@@ -1,4 +1,5 @@
 #include "SynthRig.h"
+#include "songfile/format/FileLimits.h"
 
 using namespace iconsequence;
 using test::SynthRig;
@@ -20,7 +21,8 @@ TEST_CASE("own presets are listed by name, and names ignore the case of letters"
     CHECK(own.all()[0].sound.name == "bass 9");
     CHECK(own.all()[1].sound.name == "Bass 10");
 
-    REQUIRE(own.save({named("ZAP", 7)}).ok());
+    CHECK_FALSE(own.save({named("ZAP", 7)}).ok());
+    REQUIRE(own.replace(own.all()[2].number, {named("ZAP", 7)}).ok());
     CHECK(own.all().size() == 3);
     CHECK(own.all()[2].sound == named("ZAP", 7));
 
@@ -110,6 +112,25 @@ TEST_CASE("loading a preset copies it, and saving as leaves the original alone")
     CHECK(rig.sound().name == "My low one");
 }
 
+TEST_CASE("a sound takes the place of another one only when that is the one that was seen")
+{
+    SynthRig rig;
+    REQUIRE(rig.own.save({named("Mine", 3)}).ok());
+    const auto seen = rig.presets.ownNamed("mine");
+    REQUIRE(seen.size() == 1);
+    CHECK_FALSE(rig.instrument.saveAs("Mine").ok()); // As a new one.
+
+    REQUIRE(rig.own.remove({"Mine"}).ok());
+    CHECK_FALSE(rig.instrument.saveAs("Mine", seen).ok());
+    REQUIRE(rig.own.save({named("Mine", 5)}).ok());
+    CHECK_FALSE(rig.instrument.saveAs("Mine", seen).ok()); // The same name, and another sound.
+    CHECK(rig.own.all()[0].sound == named("Mine", 5));
+
+    REQUIRE(rig.instrument.saveAs("Mine", rig.presets.ownNamed("Mine")).ok());
+    REQUIRE(rig.own.all().size() == 1);
+    CHECK(rig.own.all()[0].sound == rig.sound());
+}
+
 TEST_CASE("a song keeps its sound when the person's own preset is deleted or renamed elsewhere")
 {
     SynthRig rig;
@@ -167,7 +188,7 @@ TEST_CASE("a sound from a newer app is loaded with everything in it, unless the 
     }
     SUBCASE("it does not")
     {
-        newer.controls["sparkle"] = std::string(200'000, 'x');
+        newer.controls["sparkle"] = std::string(mostUnknownBytes, 'x');
         rig.instrument.load(newer);
         CHECK(rig.app.editor.song() == before);
         CHECK_FALSE(rig.app.editor.canUndo());

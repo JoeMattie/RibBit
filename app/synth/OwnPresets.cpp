@@ -8,9 +8,16 @@ namespace iconsequence {
 
 namespace {
 
-auto find(std::vector<OwnPreset>& presets, const OwnPresetId& id)
+constexpr int mostDigitsToCountOn = 9; // The next number then fits an int, whatever the digits are.
+
+auto placeOf(auto& presets, const OwnPresetId& id)
 {
     return std::ranges::find_if(presets, [&](const OwnPreset& preset) { return isSamePreset(preset.id(), id); });
+}
+
+Error nameIsTaken()
+{
+    return {ErrorKind::refused, "You already have a sound with this name."};
 }
 
 Error noSuchSound()
@@ -30,19 +37,44 @@ bool isSamePreset(const OwnPresetId& a, const OwnPresetId& b)
     return a.folder == b.folder && isSameName(a.name, b.name);
 }
 
+juce::String nextFreeName(const juce::String& name, const std::function<bool(const juce::String&)>& isTaken)
+{
+    const auto text = name.trim();
+    const auto withoutDigits = text.trimCharactersAtEnd("0123456789");
+    const auto canCountOn = text.length() - withoutDigits.length() <= mostDigitsToCountOn;
+    const auto number = canCountOn ? text.getTrailingIntValue() : 0;
+    const auto stem = (number > 0 ? withoutDigits : text).trim();
+    for (int next = std::max(number, 1) + 1;; ++next) {
+        const auto ending = " " + juce::String(next);
+        const auto candidate = (stem.substring(0, longestInstrumentName - ending.length()) + ending).trim();
+        if (!isTaken(candidate))
+            return candidate;
+    }
+}
+
 Status OwnPresetsInMemory::save(OwnPreset preset)
 {
-    if (const auto older = find(presets, preset.id()); older != presets.end())
-        *older = std::move(preset);
-    else
-        presets.push_back(std::move(preset));
-    sortByName();
+    if (find(preset.id()) != nullptr)
+        return nameIsTaken();
+    preset.number = newNumber();
+    put(std::move(preset));
+    return Done{};
+}
+
+Status OwnPresetsInMemory::replace(OwnPresetNumber number, OwnPreset preset)
+{
+    if (find(number) == nullptr)
+        return noSuchSound();
+    if (const auto* other = find(preset.id()); other != nullptr && other->number != number)
+        return nameIsTaken();
+    preset.number = number;
+    put(std::move(preset));
     return Done{};
 }
 
 Status OwnPresetsInMemory::rename(const OwnPresetId& id, const std::string& newName)
 {
-    const auto found = find(presets, id);
+    const auto found = placeOf(presets, id);
     if (found == presets.end())
         return noSuchSound();
     found->sound.name = newName;
@@ -52,11 +84,37 @@ Status OwnPresetsInMemory::rename(const OwnPresetId& id, const std::string& newN
 
 Status OwnPresetsInMemory::remove(const OwnPresetId& id)
 {
-    const auto found = find(presets, id);
+    const auto found = placeOf(presets, id);
     if (found == presets.end())
         return noSuchSound();
     presets.erase(found);
     return Done{};
+}
+
+const OwnPreset* OwnPresetsInMemory::find(OwnPresetNumber number) const
+{
+    const auto found = std::ranges::find(presets, number, &OwnPreset::number);
+    return found == presets.end() ? nullptr : &*found;
+}
+
+const OwnPreset* OwnPresetsInMemory::find(const OwnPresetId& id) const
+{
+    const auto found = placeOf(presets, id);
+    return found == presets.end() ? nullptr : &*found;
+}
+
+void OwnPresetsInMemory::put(OwnPreset preset)
+{
+    if (const auto other = placeOf(presets, preset.id()); other != presets.end() && other->number != preset.number)
+        other->sound.name = nextFreeName(toText(other->sound.name), [&](const juce::String& name) {
+                                return find(OwnPresetId{name.toStdString(), preset.folder}) != nullptr;
+                            }).toStdString();
+    newestNumber = std::max(newestNumber, preset.number);
+    if (const auto older = std::ranges::find(presets, preset.number, &OwnPreset::number); older != presets.end())
+        *older = std::move(preset);
+    else
+        presets.push_back(std::move(preset));
+    sortByName();
 }
 
 void OwnPresetsInMemory::sortByName()

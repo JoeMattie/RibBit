@@ -1,3 +1,5 @@
+#include "../ButtonLook.h"
+#include "../synth/HiddenWindow.h"
 #include "PageRig.h"
 #include "files/Paths.h"
 #include "shell/Picture.h"
@@ -25,8 +27,8 @@ AppFolders exampleFolders()
 {
     const juce::File documents{
         juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("no such folder/Documents")};
-    return {.songs = documents.getChildFile("iConsequence/Songs"),
-            .exports = documents.getChildFile("iConsequence/Exports"),
+    return {.songs = documents.getChildFile(ICONSEQUENCE_PRODUCT_NAME "/Songs"),
+            .exports = documents.getChildFile(ICONSEQUENCE_PRODUCT_NAME "/Exports"),
             .sounds = {},
             .recovery = {},
             .saves = {}};
@@ -62,19 +64,19 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
     LeftCopy copy;
     copy.title = "Night bus";
     copy.secondsSince1970 = juce::Time::currentTimeMillis() / 1000 - 600;
-    copy.original = pathOf("/Songs/Night bus.iconseq");
+    copy.original = pathOf("/Songs/Night bus.rib");
     copy.originalSaved = std::filesystem::file_time_type::clock::now() - std::chrono::hours{30};
     LeftCopy unknownCopy;
     unknownCopy.originalUnknown = true;
     SaveEnd end;
-    end.file = pathOf("/Songs/Night bus.iconseq");
-    end.leftThere = {pathOf("/Songs/Night bus backup 4f2a.iconseq")};
+    end.file = pathOf("/Songs/Night bus.rib");
+    end.leftThere = {pathOf("/Songs/Night bus backup 4f2a.rib")};
     auto endedWell = end;
     endedWell.saved = true;
     const auto trouble = [&](KeeperTrouble::Kind kind) {
         return questions::trouble({.kind = kind, .error = becauseFull, .save = end});
     };
-    const juce::String file = "Night bus.iconseq";
+    const juce::String file = "Night bus.rib";
     return {{"save-changes", questions::saveChanges("Night bus")},
             {"copy-stays-behind", questions::copyStaysBehind()},
             {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
@@ -114,8 +116,9 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"save-ended-later", questions::saveEndedLater(endedWell)},
             {"sounds-not-read",
              questions::soundsNotRead({ErrorKind::cannotRead, "The folder with your own sounds could not be read."})},
-            {"sounds-not-opened", questions::soundsNotOpened({"Bass.iconsound: The file is damaged."})},
+            {"sounds-not-opened", questions::soundsNotOpened({"Bass.bit: The file is damaged."})},
             {"sound-not-saved", questions::soundNotSaved("Deep bass", becauseFull)},
+            {"sound-got-other-name", questions::soundGotOtherName("Deep bass", "Deep bass 2")},
             {"sound-not-renamed", questions::soundNotRenamed("Deep bass", becauseFull)},
             {"sound-not-allowed", questions::soundNotSaved("Deep bass", cannotSave(DiskResult::notAllowed))},
             {"sound-not-deleted",
@@ -124,6 +127,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
                  {ErrorKind::cannotWrite, "This sound is in use by another program. Close it there and try again."})},
             {"old-sound-stays", questions::oldSoundStays("Deep bass", "Deeper bass")}};
 }
+
+const juce::StringArray answersThatLose{"Replace", "Don't save", "Give up", "Close anyway", "Delete"};
 } // namespace
 
 TEST_CASE("no question makes it easy to lose something")
@@ -139,6 +144,48 @@ TEST_CASE("no question makes it easy to lose something")
     }
 }
 
+TEST_CASE("Return and Escape never pick an answer that loses something")
+{
+    for (const auto& [name, question] : everyQuestion())
+        for (const auto key : {juce::KeyPress::returnKey, juce::KeyPress::escapeKey}) {
+            CAPTURE(name);
+            CAPTURE(key);
+            QuestionBox box{question};
+            box.setSize(layout::pageWidth, layout::pageHeight);
+            std::optional<size_t> given;
+            box.onAnswer = [&](int answer) { given = static_cast<size_t>(answer); };
+            test::HiddenWindow window{box};
+            REQUIRE(box.hasKeyboardFocus(true));
+
+            window.getPeer()->handleKeyPress(juce::KeyPress{key});
+            test::deliverMessages();
+            REQUIRE(given);
+            CHECK_FALSE(answersThatLose.contains(question.answers[*given].label));
+            if (key == juce::KeyPress::escapeKey)
+                CHECK(static_cast<int>(*given) == question.escape);
+        }
+}
+
+TEST_CASE("every answer that loses something has a warning, no other has one, and nobody has to see its colour")
+{
+    juce::StringArray found;
+    for (const auto& [name, question] : everyQuestion()) {
+        CAPTURE(name);
+        QuestionBox box{question};
+        box.setSize(layout::pageWidth, layout::pageHeight);
+        for (const auto& answer : question.answers) {
+            CAPTURE(answer.label);
+            const auto points = test::pointsUnlikeUsual(PageRig::button(box, answer.label));
+            if (answersThatLose.contains(answer.label)) {
+                CHECK(points > 100);
+                found.addIfNotAlreadyThere(answer.label);
+            } else
+                CHECK(points == 0);
+        }
+    }
+    CHECK(found.size() == answersThatLose.size());
+}
+
 TEST_CASE("every question fits in its box")
 {
     const AppStyle style;
@@ -150,7 +197,8 @@ TEST_CASE("every question fits in its box")
             auto& button = PageRig::button(box, answer.label);
             CHECK(button.getHeight() >= look::size::touchTarget);
             const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
-            CHECK(juce::GlyphArrangement::getStringWidthInt(font, answer.label) < button.getWidth());
+            const auto sign = answer.losesSomething ? look::size::warningSign + look::size::gap : 0;
+            CHECK(sign + juce::GlyphArrangement::getStringWidthInt(font, answer.label) < button.getWidth());
         }
     }
 }
@@ -189,7 +237,10 @@ TEST_CASE("pictures of the files area")
     for (const auto& [name, question] : everyQuestion()) {
         rig.desk.ask(question, {});
         rig.settle();
-        rig.save(juce::String{"question-"} + name);
+        if (std::ranges::any_of(question.answers, &Question::Answer::losesSomething))
+            rig.saveBothSizes(juce::String{"question-"} + name);
+        else
+            rig.save(juce::String{"question-"} + name);
         rig.desk.answer(question.escape);
         rig.settle();
     }

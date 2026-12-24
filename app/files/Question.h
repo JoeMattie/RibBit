@@ -8,7 +8,7 @@ namespace iconsequence {
 struct Question {
     struct Answer {
         juce::String label;
-        bool losesSomething = false; // Never the one that a quick press of Return picks.
+        bool losesSomething = false; // Then it has a warning on it, and a quick press of Return never picks it.
     };
 
     juce::String title;
@@ -72,6 +72,7 @@ Question saveEndedLater(const SaveEnd&);
 Question soundsNotRead(const Error&);
 Question soundsNotOpened(const juce::StringArray& filesAndReasons);
 Question soundNotSaved(const juce::String& name, const Error&);
+Question soundGotOtherName(const juce::String& name, const juce::String& newName);
 Question soundNotRenamed(const juce::String& name, const Error&);
 Question soundNotDeleted(const juce::String& name, const Error&);
 Question oldSoundStays(const juce::String& oldName, const juce::String& newName);

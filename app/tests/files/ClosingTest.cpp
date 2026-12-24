@@ -170,7 +170,7 @@ TEST_CASE("closing the app waits until an export that needs an answer has ended"
     rig.edit(133);
     rig.desk.save();
     rig.settle();
-    const auto wanted = rig.folders.exports.getChildFile("Bus.iconseq");
+    const auto wanted = rig.folders.exports.getChildFile("Bus.rib");
     DeskRig::putOnDisk(wanted, "An older export");
     rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
 
@@ -196,7 +196,7 @@ TEST_CASE("closing the app waits until an export that needs an answer has ended"
         rig.answer("Other name");
         REQUIRE(rig.windows->isOpen());
         CHECK_FALSE(rig.hasClosed);
-        const auto other = rig.folders.exports.getChildFile("Other.iconseq");
+        const auto other = rig.folders.exports.getChildFile("Other.rib");
         rig.windows->choose(other);
         rig.settle();
         CHECK(rig.hasClosed);
@@ -249,7 +249,7 @@ TEST_CASE("after giving up an own sound that cannot be finished yet, Quit closes
     const auto& control = controlTable().front();
     const OwnPreset changed{Instrument{
         .name = "Air", .isDrum = false, .controls = {{std::string{control.id}, toStore(control, control.highest)}}}};
-    REQUIRE(own->save(changed));
+    REQUIRE(own->replace(own->all()[0].number, changed));
     settleOwn();
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.desk.question()->title.contains("is not finished"));

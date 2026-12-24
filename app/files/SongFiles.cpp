@@ -1,5 +1,6 @@
 #include "SongFiles.h"
 #include "Paths.h"
+#include "RecycleBin.h"
 #include "SynthRules.h"
 
 namespace iconsequence {
@@ -91,7 +92,7 @@ SongFiles SongFiles::ofThisUser()
     return {.folders = std::move(folders),
             .keeper = std::move(keeper),
             .windows = std::make_unique<SystemFileWindows>(),
-            .moveToRecycleBin = [](const juce::File& file) { return file.moveToTrash(); }};
+            .moveToRecycleBin = [](const juce::File& file) { return iconsequence::moveToRecycleBin(pathTo(file)); }};
 }
 
 SongFiles SongFiles::none()
