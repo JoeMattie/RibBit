@@ -13,14 +13,14 @@ public:
 private:
     struct Text {
         juce::TextButton button;
-        juce::StringArray lines;
+        juce::StringArray rows;
     };
 
     void show(const Text&);
 
-    int getNumRows() override { return shown->lines.size(); }
+    int getNumRows() override { return shown->rows.size(); }
     void paintListBoxItem(int row, juce::Graphics&, int width, int height, bool isSelected) override;
-    juce::String getNameForRow(int row) override { return shown->lines[row]; }
+    juce::String getNameForRow(int row) override { return shown->rows[row]; }
 
     std::array<Text, 3> texts;
     const Text* shown = &texts.front();

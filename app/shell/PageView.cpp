@@ -32,7 +32,8 @@ public:
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
         place(*panel, layout::areaBounds().largePanel);
-        panel->grabKeyboardFocus();
+        if (panel->isShowing()) // Not while a picture is drawn or a test runs.
+            panel->grabKeyboardFocus();
     }
 
     void closePanel() override { panel.reset(); }

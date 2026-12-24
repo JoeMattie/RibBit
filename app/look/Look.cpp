@@ -108,6 +108,7 @@ AppLookAndFeel::AppLookAndFeel()
     setColour(juce::PopupMenu::textColourId, colour::text);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, colour::active);
     setColour(juce::PopupMenu::highlightedTextColourId, colour::textOnActive);
+    setColour(juce::ScrollBar::thumbColourId, colour::outline);
     setColour(juce::Slider::backgroundColourId, colour::control);
     setColour(juce::Slider::trackColourId, colour::active);
     setColour(juce::Slider::thumbColourId, colour::text);

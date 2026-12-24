@@ -108,6 +108,12 @@ if(ICONSEQUENCE_BUILD_TESTS)
         set_tests_properties(${target} PROPERTIES LABELS app TIMEOUT 60)
     endfunction()
 
+    # Makes the folder that people download and checks that nothing is missing from it.
+    add_test(NAME app_package COMMAND "${CMAKE_COMMAND}"
+        -D "build=${CMAKE_BINARY_DIR}" -D "configuration=$<CONFIG>" -D "python=${Python3_EXECUTABLE}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/PackageTest.cmake")
+    set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT 60)
+
     file(GLOB area_test_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*/CMakeLists.txt")
     foreach(area_test_list IN LISTS area_test_lists)
         cmake_path(GET area_test_list PARENT_PATH area_test_folder)

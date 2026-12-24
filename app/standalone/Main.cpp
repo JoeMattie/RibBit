@@ -18,9 +18,11 @@ public:
         if (options.error.isNotEmpty())
             return finish(juce::Result::fail(options.error));
 
+#if JUCE_MAC
         // Keeps checks out of the Dock and away from the keyboard focus.
         if (options.isCheck())
             juce::Process::setDockIconVisible(false);
+#endif
 
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
         model = std::make_unique<AppModel>(options.isCheck() ? std::make_unique<juce::PropertySet>() : userSettings());
