@@ -201,6 +201,18 @@ TEST_CASE("another program takes the name of a sound while it is saved: the pers
     CHECK(rig.saver.settle().empty());
 }
 
+TEST_CASE("a sound can get the name that one in another folder has")
+{
+    const fs::path other = folder / "Other";
+    Rig rig;
+    const SavedSound bass = rig.save("Bass");
+    const SavedSound moved = renameOwnSound(rig.disk, rig.saver, other, *bass.sound, "bass", synthRules());
+    REQUIRE(moved.sound);
+    CHECK(moved.sound->file == other / "bass.iconsound");
+    CHECK(!moved.oldOneStays);
+    CHECK(rig.names().empty());
+}
+
 TEST_CASE("a sound file that does not open is named, and the others are there")
 {
     Rig rig;
