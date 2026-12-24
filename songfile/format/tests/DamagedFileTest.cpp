@@ -223,7 +223,7 @@ TEST_CASE("millions of unknown names are counted, but not kept")
           "The song: n0, n1, n2, n3, n4, n5, n6, n7 and 1999992 more not known, and left out");
 }
 
-TEST_CASE("the most values that a file of 64 MB can hold do not use up the memory")
+TEST_CASE("the most values that a file can hold do not use up the memory")
 {
     std::string text(largestFile, '0');
     text.front() = '[';

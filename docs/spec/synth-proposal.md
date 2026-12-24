@@ -460,7 +460,7 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 - **High notes.** Added notes may go above C-7.
 - **MIDI export. Decided:** a chord or a roll never adds notes to the file. It holds [only the typed note](saving-and-export.md#only-the-typed-note). The export spec also says how glides are written.
 
-**Taking Roll off the panel,** if Louie wants that: remove its cell, and nothing more. Its row stays in the control table and the synth goes on playing it, because saved sounds may have it. So the two Arcade presets sound as before. The same goes for Chord, as [the project file needs it](saving-and-export.md#room-for-later-features). Nothing else depends on Roll, so keep it that way.
+**Taking Roll off the panel,** if Louie wants that: remove its cell, and nothing more. Then the two Arcade presets sound as before. Saved sounds may have `roll`, as they may have `chord`, so [both names stay known to the reader](saving-and-export.md#room-for-later-features) of files for good and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves. Nothing else depends on Roll, so keep it that way.
 
 ## How many voices
 

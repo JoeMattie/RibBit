@@ -128,9 +128,10 @@ public:
     template <typename IsDone>
     bool workUntil(IsDone isDone)
     {
+        // The thread check alone needs 20 seconds to save the largest song.
         const auto start = std::chrono::steady_clock::now();
         while (!isDone()) {
-            if (std::chrono::steady_clock::now() - start > std::chrono::seconds(20))
+            if (std::chrono::steady_clock::now() - start > std::chrono::minutes(2))
                 return false;
             work();
             std::this_thread::sleep_for(milliseconds(1));
@@ -566,16 +567,21 @@ TEST_CASE("real files: many saves and edits with real threads end with the last 
     CHECK(namesIn(folder.path / "private").empty());
 }
 
-TEST_CASE("real files: the largest song is saved in a few seconds")
+TEST_CASE("real files: the largest song is saved and opened in a few seconds")
 {
     const TemporaryFolder folder;
     const auto song = std::make_shared<const Song>(test::largestSong(true));
     RealApp app(folder.path / "private");
     app.keeper->songChanged(song);
+    const fs::path file = folder.path / "Large.rib";
+    using Seconds = std::chrono::duration<double>;
     const auto start = std::chrono::steady_clock::now();
-    CHECK(app.save(folder.path / "Large.rib").saved);
-    const std::chrono::duration<double> time = std::chrono::steady_clock::now() - start;
-    MESSAGE("saved ", fs::file_size(folder.path / "Large.rib"), " bytes in ", time.count(), " s");
+    CHECK(app.save(file).saved);
+    const auto saved = std::chrono::steady_clock::now();
+    CHECK(openSongFile(realDisk(), file, synthRules()).ok());
+    const auto opened = std::chrono::steady_clock::now();
+    MESSAGE("saved ", fs::file_size(file), " bytes in ", Seconds(saved - start).count(), " s and opened them in ",
+            Seconds(opened - saved).count(), " s");
 }
 
 TEST_CASE("real files: a drive that cannot rename safely")

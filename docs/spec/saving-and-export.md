@@ -161,7 +161,7 @@ It follows rules R1 to R8 of [later features](later-features.md#4-what-the-first
 |---|---|
 | File ending | `.rib` (**Decided**) |
 | Content | One JSON object, as UTF-8 text. JSON is plain text that programs and people can both read. A byte order mark at the start is accepted, but never written. |
-| Size limit | 64 MB, for reading and for writing. A normal song is far below 1 MB. See [Limits](#limits). |
+| Size limit | 128 MB, for reading and for writing. A normal song is far below 1 MB. See [Limits](#limits). |
 | Never inside | Undo history, cursor, selection, app settings, file locations, computer or user names. The author's name is there only if typed in. |
 
 **The endings.** Louie chose `.rib` for songs and `.bit` for [sounds](#a-sound-on-its-own) on 2026-12-24. Louie or the owner of the project may still change them before the first release that saves songs. So keep both endings and both `format` texts in one place in the code. After that release, `format` stays for ever, and files with an old ending must still open. None of them holds the name of the app, so another name would never hide a song.
@@ -283,7 +283,7 @@ When file and app do not match:
 - **What it holds:** only the versions that a person makes with Save as on the synth page. The sounds that the instruments use are in `instruments` already, with all their settings, and are not repeated here.
 - **Each entry** is what `sound` is in [a sound on its own](#a-sound-on-its-own): `name`, `drum`, `synthVersion` and `settings`, with the same rules and limits as in `instruments[]`. The order of the list stays as it is.
 - **The name tells them apart,** as the number does for instruments. An entry whose name is missing, not a text or used before is dropped as a repair. Capital letters count here, so `Bass` and `bass` are two names, and neither is lost.
-- **200 at most,** and the first 200 stay. The names are repaired first: an entry that is dropped because of its name does not count. That is two versions of every instrument, and the largest song still takes less than two thirds of the 64 MB. A higher number later would have to raise `oldestReader`.
+- **200 at most,** and the first 200 stay. The names are repaired first: an entry that is dropped because of its name does not count. That is two versions of every instrument, and the largest song still takes less than two thirds of the 128 MB. A higher number later would have to raise `oldestReader`.
 
 ### `patterns[]`
 
@@ -405,7 +405,7 @@ Loading a preset copies it into the song, once the song with the preset in it ha
 Read in this order, and stop at the first problem:
 
 1. The beginning [cannot be ours](#the-file-itself): refuse.
-2. Larger than 64 MB, unreadable, not valid JSON, or nested more than 32 levels deep: refuse.
+2. Larger than 128 MB, unreadable, not valid JSON, or nested more than 32 levels deep: refuse.
 3. `format` missing or different: refuse.
 4. Check the version, using the table below.
 5. Convert an older file one version at a time, up to the current one.
@@ -443,13 +443,14 @@ Files may come from strangers. The app must never crash on one, and never run or
 | Positions in `order` | 500 |
 | Sounds in `savedSounds` | 200 |
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
-| Settings and choices this app does not know, for each instrument and each saved sound | 102,400 bytes. Count how much shorter the song file would be without them. |
-| The whole song | 67,108,864 bytes (64 MB) |
+| Settings and choices this app does not know, for each instrument and each saved sound | 262,144 bytes (256 KB). Count how much shorter the song file would be without them. |
+| The whole song | 134,217,728 bytes (128 MB) |
+| Values in a file that is read, each name counted as one | 15 million. A song within the other limits has fewer than 14 million. |
 
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
-- **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 9,000 zeros that take 99,000 bytes in a preset take 117,000 in a song.
-- **Editing cannot break a limit.** 100 full patterns take about 5 MB, 99 instruments at most 12 MB more, and 200 saved sounds at most 22 MB. That is far below 64 MB.
+- **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 23,000 zeros that take 253,000 bytes in a preset take 299,000 in a song.
+- **Editing cannot break a limit.** 100 full patterns take about 5 MB, 99 instruments at most 27 MB more, and 200 saved sounds at most 53 MB. That leaves about 50 of the 134 million bytes for new parts of a song, such as curves.
 - **Later versions** must keep new settings within these limits, so that older ones can open their songs.
 
 ### Room for later features
@@ -459,7 +460,7 @@ Planned next are a small step sequencer inside a sound, then drawn waveforms and
 | Later feature | How a song would hold it | What an older app does |
 |---|---|---|
 | Step sequencer inside a sound | A new setting that is a list of steps | Plays the plain note. **Keeps** the steps when saving. |
-| Drawn waveform | `waveform` set to the new choice `drawn`, and a new setting with a list of points: at most 1,024 for each wave, and none longer than 8 characters, such as `-0.12345` | Plays the notes with the default waveform. **Keeps** both when saving. |
+| Drawn waveform | `waveform` set to the new choice `drawn`, and a new setting with a list of points: at most 1,024 for each wave | Plays the notes with the default waveform. **Keeps** both when saving. |
 | Oscillators 2 to 4 | The settings of today stay oscillator 1. One new setting is a list of up to three objects. Each has settings of its own, a drawn waveform with its points among them. Missing means off. | Plays oscillator 1 alone. **Keeps** the others when saving. |
 | Any other new control inside a sound, such as a bitcrusher | A new setting | Plays the sound without it. **Keeps** it when saving. |
 | Effect channels A to E | A new top-level part, and a destination for each track. Missing means Main. | Plays without effects. They are **not** in a copy it saves. |
@@ -467,9 +468,9 @@ Planned next are a small step sequencer inside a sound, then drawn waveforms and
 
 The original file is safe in every case, because the first Save asks for a new name. When effects or curves would be missing from the copy, the app says so before saving. A song that only uses newer sounds, saved in an older app, sounds right again in the newer one.
 
-**Four drawn waves just fit.** An older app refuses a sound with more than [102,400 bytes](#limits) that it does not know. Four waves of 1,024 points, each 8 characters long, leave 5,064 bytes of that, even when each new oscillator has every setting that a sound has today. All other new settings, such as the steps of the sequencer, must fit into the rest. With points of 10 characters, the waves alone are too much, so the app that writes them must round them. The tests hold [a song and a sound](../../songfile/format/tests/later/README.md) of this kind. The names in them, such as `oscillators`, are not decided.
+**There is room for four drawn waves and more.** An older app refuses a sound with more than [262,144 bytes](#limits) that it does not know. Four waves of 1,024 points, each 10 characters long, leave 156,616 bytes of that, even when each new oscillator has every setting that a sound has today. With 24 characters, the most that a number needs, they leave 99,272. All other new settings, such as the steps of the sequencer, must fit into the rest. The tests hold [a song and a sound](../../songfile/format/tests/later/README.md) of this kind. The names in them, such as `oscillators`, are not decided.
 
-**`chord` and `roll` stay in the table of settings for good.** When the Chord section leaves the panel, the synth goes on playing both for saved sounds that have them.
+**The names `chord` and `roll` stay known to the reader for good,** and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves.
 
 **Permanent names.** Curves will need to point at a setting. Every setting therefore has one full name, made from its place in the file, and it never changes:
 
@@ -804,9 +805,9 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Same sound | Audio made before saving and after opening is identical, sample for sample. |
 | The example in this document | Opens without repairs and gives the MIDI notes in the table above. |
 | Range of each field | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. Velocity 0 becomes 1 and is reported. A pattern with the number 100 is dropped and reported, and so is every position that names it. |
-| Largest song | 100 full patterns, 500 positions, 99 instruments and 200 saved sounds, each sound with unknown settings at the limit. It opens, saves and opens again. |
-| At the limit | Unknown settings of exactly 102,400 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
-| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 501 positions, and 100,000 levels. |
+| Largest song | 100 full patterns, 500 positions, 99 instruments and 200 saved sounds, each sound with unknown settings at the limit. It opens, saves and opens again. So does the one with the most values: every unknown setting is full of empty lists. |
+| At the limit | Unknown settings of exactly 262,144 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
+| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 23,000 zeros. In a song: 501 positions, and 100,000 levels. |
 | Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. The same goes for a song and a sound with four oscillators, each with a drawn wave of 1,024 points, also after another setting of the sound was changed. |
 | Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
 | Mute and solo | For every track, both come back as they were saved. Changing one shows the dot. |
@@ -834,7 +835,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Two open notes | A save has put B in place of A, but its result is not known yet. The next save, of C, is killed between its two renames. The next start puts B back, not A, also when the first try to rename fails. |
 | Killed at random | 10,000 random runs of edits, undo, redo, saves to two places, exports and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
-| Other programs' files | A small text file for 3D films and binary files, small and over 64 MB, get our endings. Each is refused with the message for a file that is not ours. The list of sounds does not read the large ones to their end. Save as, a new sound with the same name, renaming, a backup and the start after a crash leave them as they are. |
+| Other programs' files | A small text file for 3D films and binary files, small and over 128 MB, get our endings. Each is refused with the message for a file that is not ours. The list of sounds does not read the large ones to their end. Save as, a new sound with the same name, renaming, a backup and the start after a crash leave them as they are. |
 | Another version, with another name | A private folder is written by hand, as an app with another name and other endings leaves it: a recovery copy, and a save that was cut short. The copy is offered with its title and place, and the save is put right. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |

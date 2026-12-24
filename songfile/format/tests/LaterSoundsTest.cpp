@@ -135,14 +135,18 @@ TEST_CASE("a sound from a later version, with four oscillators and drawn waves: 
     CHECK(song.instruments[0].controls == openedSound(text).sound.controls);
 }
 
-TEST_CASE("four drawn waves of 1,024 points fit into a sound when no point is longer than 8 characters")
+TEST_CASE("four drawn waves of 1,024 points leave room for other settings, however many digits a point has")
 {
     const Instrument sample = openedSound(laterFile("FourOscillators.bit")).sound;
-    CHECK(hasRoomFor(sample, 11'193));
-    CHECK_FALSE(hasRoomFor(sample, 11'194));
+    CHECK(hasRoomFor(sample, 170'937));
+    CHECK_FALSE(hasRoomFor(sample, 170'938));
 
-    const Instrument longest = soundWithPoint("-0.12345");
-    CHECK(hasRoomFor(longest, 5'064));
-    CHECK_FALSE(hasRoomFor(longest, 5'065));
-    CHECK_FALSE(soundToText(soundWithPoint("-0.1234567"), rules).ok());
+    const Instrument tenCharacters = soundWithPoint("-0.1234567");
+    CHECK(hasRoomFor(tenCharacters, 156'616));
+    CHECK_FALSE(hasRoomFor(tenCharacters, 156'617));
+
+    // No number needs more characters than this one.
+    const Instrument longest = soundWithPoint("-1.2345678901234567e-100");
+    CHECK(hasRoomFor(longest, 99'272));
+    CHECK_FALSE(hasRoomFor(longest, 99'273));
 }
