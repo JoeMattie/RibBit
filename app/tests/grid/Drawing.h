@@ -11,6 +11,9 @@ juce::Image drawGrid(const grid::GridPicture&, float scale = 1.0f);
 // Draws only what changed over an older image, as a window does.
 void redrawChanges(juce::Image&, const grid::GridPicture& before, const grid::GridPicture& after, float scale = 1.0f);
 
+// Draws only these pixels of an image again.
+void redraw(juce::Image&, const grid::GridPicture&, const juce::RectangleList<int>& pixels, float scale = 1.0f);
+
 // The images below each other, to see one step after the other.
 juce::Image stacked(const std::vector<juce::Image>&);
 

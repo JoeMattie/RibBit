@@ -71,16 +71,19 @@ int largestDifference(const juce::Image& a, const juce::Image& b)
     return largest;
 }
 
-// The border of the note, then a dark line, then aqua. In the smallest window these are between one and two pixels
-// wide, so there each pixel may have a little of its neighbour.
+// The border of the note, then a dark line, then aqua. In the smallest window the border and the aqua are between one
+// and two pixels wide, so there each pixel may have a little of its neighbour. The dark line is only 0.75 pixels wide
+// there and can lie on two pixels. So one of them has 3/8 or more of it, and the rest is border or aqua.
 void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumber instrument, float scale)
 {
     const auto border = look::instrumentColour(instrument.value()), aqua = look::colour::active;
     const auto isNear = [scale](juce::Colour wanted) {
         return [wanted, scale](juce::Colour colour) { return difference(colour, wanted) <= (scale < 1 ? 60 : 2); };
     };
-    const auto isDark = [half = std::min(border.getPerceivedBrightness(), aqua.getPerceivedBrightness()) /
-                                2](juce::Colour colour) { return colour.getPerceivedBrightness() < half; };
+    const auto darker = std::min(border.getPerceivedBrightness(), aqua.getPerceivedBrightness());
+    const auto line = look::colour::page.getPerceivedBrightness();
+    const auto limit = scale < 1 ? darker + (line - darker) * 3 / 8 : darker / 2;
+    const auto isDark = [limit](juce::Colour colour) { return colour.getPerceivedBrightness() < limit; };
     for (const auto direction : {juce::Point{0, -1}, juce::Point{0, 1}, juce::Point{-1, 0}, juce::Point{1, 0}}) {
         CAPTURE(scale);
         CAPTURE(position.track);

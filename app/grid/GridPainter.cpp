@@ -16,6 +16,15 @@ bool isOddBeat(int step)
     return (step / stepsPerBeat) % 2 != 0;
 }
 
+// JUCE's drawRoundedRectangle leaves the edge out on Windows when only its outer half has to be drawn again, as beside
+// the gliding line.
+void drawRoundedEdge(juce::Graphics& g, juce::Rectangle<float> middleOfEdge, float corner, float thickness)
+{
+    juce::Path path;
+    path.addRoundedRectangle(middleOfEdge, corner);
+    g.strokePath(path, juce::PathStrokeType{thickness});
+}
+
 // Runs for every slot that has to be drawn now, which is only a few of them during playback.
 template <typename Draw>
 void forTouchedSlots(juce::Graphics& g, const GridLayout& layout, Draw draw)
@@ -74,7 +83,7 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
         const auto isEmpty = std::holds_alternative<Empty>(picture.pattern.at(position));
         if (isEmpty && picture.isSilent[static_cast<size_t>(position.track)]) {
             g.setColour(isOdd ? look::colour::divider : look::colour::outline.withAlpha(0.7f));
-            g.drawRoundedRectangle(bounds.reduced(1.0f + edge / 2), 4.0f, edge);
+            drawRoundedEdge(g, bounds.reduced(1.0f + edge / 2), 4.0f, edge);
         } else {
             g.setColour(isOdd ? dark : bright);
             g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
@@ -134,9 +143,9 @@ void paintStepsThatNeverPlay(juce::Graphics& g, const GridLayout& layout, int pl
 void drawOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour colour, float thickness)
 {
     g.setColour(look::colour::page);
-    g.drawRoundedRectangle(bounds, 5.0f, thickness + 2.0f);
+    drawRoundedEdge(g, bounds, 5.0f, thickness + 2.0f);
     g.setColour(colour);
-    g.drawRoundedRectangle(bounds, 5.0f, thickness);
+    drawRoundedEdge(g, bounds, 5.0f, thickness);
 }
 
 enum class FrameEdge { solid, dashed };
@@ -149,13 +158,13 @@ void drawFrameAround(juce::Graphics& g, juce::Rectangle<float> slots, juce::Colo
     static_assert(both - noteMargin <= outlineReach);
     const auto notes = slots.reduced(noteMargin);
     g.setColour(look::colour::page);
-    g.drawRoundedRectangle(notes.expanded(both / 2), noteCorner + both / 2, both);
+    drawRoundedEdge(g, notes.expanded(both / 2), noteCorner + both / 2, both);
 
     const auto line = notes.expanded(dark + bright / 2);
     constexpr float corner = noteCorner + dark + bright / 2;
     g.setColour(colour);
     if (edge == FrameEdge::solid)
-        return g.drawRoundedRectangle(line, corner, bright);
+        return drawRoundedEdge(g, line, corner, bright);
 
     juce::Path path, dashes;
     path.addRoundedRectangle(line, corner);
