@@ -30,6 +30,7 @@ public:
 
     /// Makes one change, undo or redo. The song is sound afterwards.
     void edit();
+    void undo();
     Act act();
     Act actOf(Act::Kind kind);
 

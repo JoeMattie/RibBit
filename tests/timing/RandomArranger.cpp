@@ -149,12 +149,16 @@ void RandomArranger::dragPlace()
 
 void RandomArranger::undoOrRedo()
 {
-    const bool goesBack = !oneIn(3);
-    tell(goesBack ? "undo" : "redo");
-    if (goesBack)
-        editor.undo();
-    else
-        editor.redo();
+    if (!oneIn(3))
+        return undo();
+    tell("redo");
+    editor.redo();
+}
+
+void RandomArranger::undo()
+{
+    tell("undo");
+    editor.undo();
 }
 
 std::string RandomArranger::story() const

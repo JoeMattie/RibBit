@@ -163,7 +163,7 @@ public:
             carryOut(person.actOf(Act::Kind::play));
         const int frames = person.oneIn(4) ? person.between(1, 200) : person.between(200, 3000);
         engine.process(left.data(), right.data(), frames);
-        groupHasGone = false;
+        editsAreOver = false;
         renderExpected(frames);
         if (engine.takeRefusedJump() != player.takeRefusal())
             return "only one of them refused a command";
@@ -182,9 +182,12 @@ private:
 
     void editAndSend()
     {
-        if (groupHasGone)
+        if (editsAreOver)
             return;
-        person.edit();
+        // A whole group that is deleted comes back with undo in the same block. The engine and the model then
+        // follow it from different songs, so nothing else is edited in that block.
+        editsAreOver = groupHasGone;
+        std::exchange(groupHasGone, false) ? person.undo() : person.edit();
         sendSong();
         player.followGroup(*seen);
         const bool hadGroup = onScreen.hasGroup();
@@ -246,8 +249,8 @@ private:
     bool repeatsOnScreen = true;
     /// Knows the group that was chosen last, although the sound thread may not have seen it yet.
     ArrangementPlayer onScreen{firstSampleRate};
-    /// Undo in the same block would bring it back in the engine, but not in the model. That is a few milliseconds.
     bool groupHasGone = false;
+    bool editsAreOver = false; ///< Until the next block.
     std::vector<float> left = std::vector<float>(3000);
     std::vector<float> right = std::vector<float>(3000);
 };
@@ -268,46 +271,57 @@ void playsAsTheSpecSays(int sessions, int blocks)
     }
 }
 
-/// One pattern of one step, at four places.
-Song fourPlacesOfOneStep()
+/// Four patterns of one step, one after the other.
+Song fourShortPatterns()
 {
     Song song = makeNewSong();
-    song.patterns[0].at({0, 1}) = PatternBreak{};
-    song.order = {PatternId{1}, PatternId{1}, PatternId{1}, PatternId{1}};
+    while (song.patterns.size() < 4)
+        addTo(song);
+    for (Pattern& pattern : song.patterns)
+        pattern.at({0, 1}) = PatternBreak{};
     return song;
 }
 
-std::vector<int> nextFourPlaces(LiveEngine& engine)
-{
-    std::vector<float> sound(6000); // One step.
-    std::vector<int> played;
-    for (int step = 0; step < 4; ++step) {
-        engine.process(sound.data(), sound.data(), 6000);
-        played.push_back(engine.playhead().position.orderIndex.value_or(-1));
+/// Loops places 2 to 4 of these patterns.
+class LoopingEngine {
+public:
+    explicit LoopingEngine(const Song& song)
+    {
+        engine.prepare(48000, 512);
+        send(song);
+        engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
     }
-    return played;
-}
 
-/// Loops places 2 to 4, deletes one of them and plays. The sound thread sees the group before the deletion,
-/// or both at once.
-std::vector<int> placesWithout(int deleted, bool groupWasSeen, bool playComesFirst)
-{
-    Song song = fourPlacesOfOneStep();
-    LiveEngine engine;
-    engine.prepare(48000, 512);
-    engine.setSong(std::make_shared<const Song>(song));
-    engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
-    if (groupWasSeen) {
+    void send(const Song& song) { engine.setSong(std::make_shared<const Song>(song)); }
+    void play(const PlayPosition& from) { engine.play(from); }
+
+    void lookAtTheSong()
+    {
         float sound = 0;
         engine.process(&sound, &sound, 1);
     }
-    if (playComesFirst)
-        engine.play(placeInSong(song, 0)); // Outside the group, so it starts at the first place of the group.
-    song.order.erase(song.order.begin() + deleted);
-    engine.setSong(std::make_shared<const Song>(song));
-    if (!playComesFirst)
-        engine.play(placeInSong(song, 1));
-    return nextFourPlaces(engine);
+
+    std::vector<PlayPosition> nextFourSteps()
+    {
+        std::vector<float> sound(6000); // One step.
+        std::vector<PlayPosition> played;
+        for (int step = 0; step < 4; ++step) {
+            engine.process(sound.data(), sound.data(), 6000);
+            played.push_back(engine.playhead().position);
+        }
+        return played;
+    }
+
+private:
+    LiveEngine engine;
+};
+
+std::vector<PlayPosition> placesInSong(const Song& song, const std::vector<int>& places)
+{
+    std::vector<PlayPosition> positions;
+    for (const int place : places)
+        positions.push_back(placeInSong(song, place));
+    return positions;
 }
 
 } // namespace
@@ -320,8 +334,36 @@ TEST_CASE("a looped group keeps the places that are left when the first or the l
                 CAPTURE(deleted);
                 CAPTURE(groupWasSeen);
                 CAPTURE(playComesFirst);
-                CHECK(placesWithout(deleted, groupWasSeen, playComesFirst) == std::vector{1, 2, 1, 2});
+                Song song = fourShortPatterns();
+                LoopingEngine engine(song);
+                if (groupWasSeen)
+                    engine.lookAtTheSong();
+                if (playComesFirst)
+                    engine.play(placeInSong(song, 0)); // Outside the group, so it starts at the group's first place.
+                song.order.erase(song.order.begin() + deleted);
+                song.order[2].pattern = PatternId{1}; // An old copy of the song would play another one there.
+                engine.send(song);
+                if (!playComesFirst)
+                    engine.play(placeInSong(song, 1));
+                CHECK(engine.nextFourSteps() == placesInSong(song, {1, 2, 1, 2}));
             }
+}
+
+TEST_CASE("a looped group goes on when it is deleted and brought back before the sound thread looks")
+{
+    for (const bool groupWasSeen : {true, false}) {
+        CAPTURE(groupWasSeen);
+        const Song song = fourShortPatterns();
+        LoopingEngine engine(song);
+        if (groupWasSeen)
+            engine.lookAtTheSong();
+        Song withoutGroup = song;
+        withoutGroup.order.erase(withoutGroup.order.begin() + 1, withoutGroup.order.end());
+        engine.send(withoutGroup);
+        engine.send(song);
+        engine.play(placeInSong(song, 1));
+        CHECK(engine.nextFourSteps() == placesInSong(song, {1, 2, 3, 1}));
+    }
 }
 
 TEST_CASE("a waiting jump is refused when its pattern is gone, also when another one has got its number")
