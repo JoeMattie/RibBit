@@ -102,7 +102,7 @@ TEST_CASE("a song without a note that plays is refused")
     CHECK(refusal(song) == expected);
     song.patterns[0].at({7, 0}) = Empty{};
     song.patterns[0].at({7, 2}) = PatternBreak{};
-    song.patterns[0].at({0, 0}) = Stop{};
+    song.patterns[0].at({0, 0}) = Empty{};
     CHECK(refusal(song) == expected); // The only note is on the step of the break.
 
     Song withSpare = shortSong();

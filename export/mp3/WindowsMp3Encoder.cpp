@@ -1,0 +1,311 @@
+#include "export/mp3/WindowsMp3Encoder.h"
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <mfapi.h>
+#include <mferror.h>
+#include <mfidl.h>
+#include <mftransform.h>
+#include <wrl/client.h>
+
+#include <cstddef>
+#include <cstring>
+#include <utility>
+#include <vector>
+
+namespace iconsequence {
+
+namespace {
+
+using Microsoft::WRL::ComPtr;
+
+constexpr UINT32 sampleRate = 44100;
+constexpr UINT32 channels = 2;
+constexpr UINT32 bitsPerSample = 16;
+constexpr UINT32 bytesPerFrame = channels * bitsPerSample / 8;
+constexpr std::int64_t framesPerMp3Frame = 1152;
+
+Error noEncoder()
+{
+    return {ErrorKind::encoderMissing,
+        "This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's free Media "
+        "Feature Pack and restart the computer."};
+}
+
+Error encoderFailed()
+{
+    return {ErrorKind::cannotWrite, "Making the MP3 failed. Try WAV."};
+}
+
+/// COM for this thread. If the thread uses it already, in whatever way, that is fine too.
+class ComForThread {
+public:
+    ComForThread() : result(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
+    ~ComForThread()
+    {
+        if (SUCCEEDED(result))
+            CoUninitialize();
+    }
+    ComForThread(const ComForThread&) = delete;
+    ComForThread& operator=(const ComForThread&) = delete;
+
+private:
+    HRESULT result;
+};
+
+/// The part of Windows that holds the encoder. It is loaded by hand, because the app would not even start
+/// on an edition of Windows without it if it were linked in the normal way.
+class MediaFoundation {
+public:
+    explicit MediaFoundation(const wchar_t* library)
+        : module(LoadLibraryExW(library, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
+    {
+        if (!module)
+            return;
+        const bool foundAll = find(startUp, "MFStartup") && find(shutDown, "MFShutdown")
+            && find(findTransforms, "MFTEnumEx") && find(createMediaType, "MFCreateMediaType")
+            && find(createSample, "MFCreateSample") && find(createBuffer, "MFCreateMemoryBuffer");
+        isStarted = foundAll && SUCCEEDED(startUp(MF_VERSION, MFSTARTUP_LITE));
+    }
+    ~MediaFoundation()
+    {
+        if (isStarted)
+            shutDown();
+        if (module)
+            FreeLibrary(module);
+    }
+    MediaFoundation(const MediaFoundation&) = delete;
+    MediaFoundation& operator=(const MediaFoundation&) = delete;
+
+    bool isReady() const { return isStarted; }
+
+    decltype(&MFTEnumEx) findTransforms = nullptr;
+    decltype(&MFCreateMediaType) createMediaType = nullptr;
+    decltype(&MFCreateSample) createSample = nullptr;
+    decltype(&MFCreateMemoryBuffer) createBuffer = nullptr;
+
+private:
+    template <typename Function>
+    bool find(Function& function, const char* name)
+    {
+        function = reinterpret_cast<Function>(reinterpret_cast<void*>(GetProcAddress(module, name)));
+        return function != nullptr;
+    }
+
+    HMODULE module;
+    decltype(&MFStartup) startUp = nullptr;
+    decltype(&MFShutdown) shutDown = nullptr;
+    bool isStarted = false;
+};
+
+class WindowsMp3Encoder final : public Mp3Encoder {
+public:
+    explicit WindowsMp3Encoder(const wchar_t* library) : media(library) {}
+
+    Status open(int kilobitsPerSecond)
+    {
+        if (!media.isReady() || !findEncoder())
+            return noEncoder();
+        const bool isSetUp = setOutput(kilobitsPerSecond) && setInput()
+            && SUCCEEDED(encoder->GetOutputStreamInfo(0, &outputInfo))
+            && SUCCEEDED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0))
+            && SUCCEEDED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0));
+        if (!isSetUp)
+            return encoderFailed();
+        return Done{};
+    }
+
+    Status encode(std::span<const std::int16_t> samples, const ByteReceiver& receive) override
+    {
+        if (samples.empty())
+            return Done{};
+        const ComPtr<IMFSample> input = makeInput(samples);
+        if (!input)
+            return encoderFailed();
+
+        HRESULT taken = encoder->ProcessInput(0, input.Get(), 0);
+        if (taken == MF_E_NOTACCEPTING) { // It wants to get rid of something first.
+            if (Status status = passOnOutput(receive); !status)
+                return status;
+            taken = encoder->ProcessInput(0, input.Get(), 0);
+        }
+        if (FAILED(taken))
+            return encoderFailed();
+        return passOnOutput(receive);
+    }
+
+    Status finish(const ByteReceiver& receive) override
+    {
+        // The encoder is a little late, and drops a frame that is not full. Silence pushes the end of the song through.
+        const std::int64_t missing = (framesPerMp3Frame - framesTaken % framesPerMp3Frame) % framesPerMp3Frame;
+        const std::vector<std::int16_t> silence(static_cast<std::size_t>((missing + 2 * framesPerMp3Frame) * channels));
+        if (Status status = encode(silence, receive); !status)
+            return status;
+        if (FAILED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0))
+            || FAILED(encoder->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0)))
+            return encoderFailed();
+        return passOnOutput(receive);
+    }
+
+private:
+    bool findEncoder()
+    {
+        const MFT_REGISTER_TYPE_INFO wanted{MFMediaType_Audio, MFAudioFormat_MP3};
+        constexpr UINT32 flags = MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_LOCALMFT | MFT_ENUM_FLAG_SORTANDFILTER;
+        IMFActivate** found = nullptr;
+        UINT32 count = 0;
+        if (FAILED(media.findTransforms(MFT_CATEGORY_AUDIO_ENCODER, flags, nullptr, &wanted, &found, &count)))
+            return false;
+        for (UINT32 i = 0; i < count; ++i) {
+            if (!encoder)
+                found[i]->ActivateObject(IID_PPV_ARGS(encoder.GetAddressOf()));
+            found[i]->Release();
+        }
+        CoTaskMemFree(found);
+        return encoder != nullptr;
+    }
+
+    /// Takes the form with the right quality from the encoder's own list, because it holds details that only
+    /// the encoder knows. The output has to be chosen before the input.
+    bool setOutput(int kilobitsPerSecond)
+    {
+        const auto wantedBytes = static_cast<UINT32>(kilobitsPerSecond) * 125;
+        ComPtr<IMFMediaType> type;
+        for (DWORD i = 0; SUCCEEDED(encoder->GetOutputAvailableType(0, i, type.ReleaseAndGetAddressOf())); ++i)
+            if (numberIn(*type.Get(), MF_MT_AUDIO_AVG_BYTES_PER_SECOND) == wantedBytes
+                && numberIn(*type.Get(), MF_MT_AUDIO_SAMPLES_PER_SECOND) == sampleRate
+                && numberIn(*type.Get(), MF_MT_AUDIO_NUM_CHANNELS) == channels)
+                return SUCCEEDED(encoder->SetOutputType(0, type.Get(), 0));
+        return false;
+    }
+
+    static UINT32 numberIn(IMFMediaType& type, const GUID& name)
+    {
+        UINT32 number = 0;
+        return SUCCEEDED(type.GetUINT32(name, &number)) ? number : 0;
+    }
+
+    bool setInput()
+    {
+        ComPtr<IMFMediaType> type;
+        return SUCCEEDED(media.createMediaType(type.GetAddressOf()))
+            && SUCCEEDED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio))
+            && SUCCEEDED(type->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM))
+            && SUCCEEDED(type->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, bitsPerSample))
+            && SUCCEEDED(type->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, sampleRate))
+            && SUCCEEDED(type->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, channels))
+            && SUCCEEDED(type->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, bytesPerFrame))
+            && SUCCEEDED(type->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, bytesPerFrame * sampleRate))
+            && SUCCEEDED(type->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE))
+            && SUCCEEDED(encoder->SetInputType(0, type.Get(), 0));
+    }
+
+    /// An empty sample with room for this many bytes, or nothing.
+    ComPtr<IMFSample> makeSample(DWORD bytes) const
+    {
+        ComPtr<IMFMediaBuffer> buffer;
+        ComPtr<IMFSample> sample;
+        if (FAILED(media.createBuffer(bytes, buffer.GetAddressOf())) || FAILED(media.createSample(sample.GetAddressOf()))
+            || FAILED(sample->AddBuffer(buffer.Get())))
+            return nullptr;
+        return sample;
+    }
+
+    ComPtr<IMFSample> makeInput(std::span<const std::int16_t> samples)
+    {
+        const auto bytes = static_cast<DWORD>(samples.size_bytes());
+        const ComPtr<IMFSample> sample = makeSample(bytes);
+        ComPtr<IMFMediaBuffer> buffer;
+        BYTE* place = nullptr;
+        if (!sample || FAILED(sample->GetBufferByIndex(0, buffer.GetAddressOf()))
+            || FAILED(buffer->Lock(&place, nullptr, nullptr)))
+            return nullptr;
+        std::memcpy(place, samples.data(), bytes);
+        buffer->Unlock();
+
+        const auto frames = static_cast<std::int64_t>(samples.size() / channels);
+        const LONGLONG start = timeOf(framesTaken);
+        framesTaken += frames;
+        if (FAILED(buffer->SetCurrentLength(bytes)) || FAILED(sample->SetSampleTime(start))
+            || FAILED(sample->SetSampleDuration(timeOf(framesTaken) - start)))
+            return nullptr;
+        return sample;
+    }
+
+    /// Media Foundation counts time in steps of 100 nanoseconds.
+    static LONGLONG timeOf(std::int64_t frames)
+    {
+        constexpr std::int64_t stepsPerSecond = 10'000'000;
+        return frames * stepsPerSecond / sampleRate;
+    }
+
+    /// Takes everything out of the encoder that is ready.
+    Status passOnOutput(const ByteReceiver& receive)
+    {
+        constexpr DWORD bringsItsOwn = MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES;
+        while (true) {
+            ComPtr<IMFSample> sample;
+            if ((outputInfo.dwFlags & bringsItsOwn) == 0) {
+                sample = makeSample(outputInfo.cbSize);
+                if (!sample)
+                    return encoderFailed();
+            }
+            MFT_OUTPUT_DATA_BUFFER output{};
+            output.pSample = sample.Get();
+            DWORD status = 0;
+            const HRESULT result = encoder->ProcessOutput(0, 1, &output, &status);
+            if (output.pEvents)
+                output.pEvents->Release();
+            if (output.pSample && output.pSample != sample.Get())
+                sample.Attach(output.pSample);
+
+            if (result == MF_E_TRANSFORM_NEED_MORE_INPUT)
+                return Done{};
+            if (FAILED(result))
+                return encoderFailed();
+            if (sample)
+                if (Status passedOn = passOn(*sample.Get(), receive); !passedOn)
+                    return passedOn;
+        }
+    }
+
+    static Status passOn(IMFSample& sample, const ByteReceiver& receive)
+    {
+        ComPtr<IMFMediaBuffer> buffer;
+        BYTE* place = nullptr;
+        DWORD length = 0;
+        if (FAILED(sample.ConvertToContiguousBuffer(buffer.GetAddressOf()))
+            || FAILED(buffer->Lock(&place, nullptr, &length)))
+            return encoderFailed();
+        Status status = length == 0 ? Status(Done{}) : receive({reinterpret_cast<const std::byte*>(place), length});
+        buffer->Unlock();
+        return status;
+    }
+
+    // In this order, so that everything is let go before Media Foundation and COM.
+    ComForThread com;
+    MediaFoundation media;
+    ComPtr<IMFTransform> encoder;
+    MFT_OUTPUT_STREAM_INFO outputInfo{};
+    std::int64_t framesTaken = 0;
+};
+
+} // namespace
+
+Result<std::unique_ptr<Mp3Encoder>> makeWindowsMp3Encoder(int kilobitsPerSecond, const wchar_t* library)
+{
+    auto encoder = std::make_unique<WindowsMp3Encoder>(library);
+    if (const Status opened = encoder->open(kilobitsPerSecond); !opened)
+        return opened.error();
+    return std::unique_ptr<Mp3Encoder>(std::move(encoder));
+}
+
+Result<std::unique_ptr<Mp3Encoder>> makeMp3Encoder(int kilobitsPerSecond)
+{
+    return makeWindowsMp3Encoder(kilobitsPerSecond);
+}
+
+} // namespace iconsequence

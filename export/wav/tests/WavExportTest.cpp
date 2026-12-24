@@ -145,12 +145,12 @@ TEST_CASE("a WAV file has the same samples as playback, apart from rounding and 
     const Song song = variedSong();
     for (const int sampleRate : {44100, 48000, 96000}) {
         const WavFile exact(exportSong(song, WavQuality::bits24, SongEnd::stopAtLastStep, sampleRate));
-        const WavFile small(exportSong(song, WavQuality::bits16, SongEnd::stopAtLastStep, sampleRate));
+        const WavFile rounded(exportSong(song, WavQuality::bits16, SongEnd::stopAtLastStep, sampleRate));
         const auto frames = static_cast<std::size_t>(songFrames(song, sampleRate));
         const std::size_t beforeFade = frames - static_cast<std::size_t>(sampleRate) / 200 - 1;
         CHECK(exact.sampleRate == static_cast<std::uint32_t>(sampleRate));
         REQUIRE(exact.frames() == frames);
-        REQUIRE(small.frames() == frames);
+        REQUIRE(rounded.frames() == frames);
         for (const int blockSize : {1, 64, 441, 2048}) {
             CAPTURE(sampleRate);
             CAPTURE(blockSize);
@@ -162,7 +162,7 @@ TEST_CASE("a WAV file has the same samples as playback, apart from rounding and 
                 for (const int side : {0, 1}) {
                     const double sample = side == 0 ? live.left[i] : live.right[i];
                     farthestOff24 = std::max(farthestOff24, std::abs(exact.sample(i, side) - sample * 8388608));
-                    farthestOff16 = std::max(farthestOff16, std::abs(small.sample(i, side) - sample * 32768));
+                    farthestOff16 = std::max(farthestOff16, std::abs(rounded.sample(i, side) - sample * 32768));
                 }
             CHECK(farthestOff24 <= 0.5);
             CHECK(farthestOff16 <= 1.5);
