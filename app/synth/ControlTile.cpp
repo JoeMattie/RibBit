@@ -353,7 +353,9 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
         juce::String getCurrentValueAsString() const override { return tile.shownValue(); }
         void setValue(double value) override
         {
-            tile.instrument.set(tile.info, std::clamp(value, tile.info.lowest, tile.info.highest));
+            const auto leavingOff = value < getCurrentValue() && isOff(tile.info, value);
+            const auto wanted = leavingOff ? *tile.info.offAbove : value;
+            tile.instrument.set(tile.info, std::clamp(wanted, tile.info.lowest, tile.info.highest));
             tile.refresh();
         }
         void setValueAsString(const juce::String& text) override

@@ -129,6 +129,16 @@ TEST_CASE("a length can be Off, and 10 seconds are not")
     CHECK(longValueText(inSteps, inSteps.highest) == "Off");
 }
 
+TEST_CASE("a length over 10 seconds or typed over Off falls back to milliseconds")
+{
+    const auto& inMs = controlInfo(Control::lengthMs);
+    CHECK(valueFromText(inMs, "10.5", 1500) == 10.5);
+    CHECK(valueFromText(inMs, "10", inMs.highest) == 10);
+    CHECK(valueFromText(inMs, "60", inMs.highest) == 60);
+    CHECK(valueFromText(inMs, "2 s", inMs.highest) == 2000);
+    CHECK(valueFromText(inMs, "5", inMs.highest) == 10);
+}
+
 TEST_CASE("a unit that the page does not know is written as it stands in the table")
 {
     const auto unheardOf = numberControl("sparks", 0, 10);

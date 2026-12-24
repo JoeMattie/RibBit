@@ -122,9 +122,9 @@ double withUnit(const ControlInfo& info, const TypedNumber& typed, double valueN
 {
     if (const auto* unit = unitNamed(info, typed.letters))
         return typed.number * unit->size;
-    const auto* shown = unitToShow(info, valueNow);
+    const auto* shown = isOff(info, valueNow) ? nullptr : unitToShow(info, valueNow);
     const auto value = typed.number * (shown != nullptr ? shown->size : 1);
-    return value > info.highest ? typed.number : value;
+    return value > info.offAbove.value_or(info.highest) ? typed.number : value;
 }
 
 } // namespace

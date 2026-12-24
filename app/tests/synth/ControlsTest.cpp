@@ -128,6 +128,36 @@ TEST_CASE("a length stays in a sound that is chosen, changed and saved")
     CHECK(rig.valueOf("release") == doctest::Approx(200));
 }
 
+TEST_CASE("a screen reader steps the length down from Off to 10 seconds, and back up to Off")
+{
+    SynthRig rig{controlTable(), builtInPresets()};
+    rig.openPage();
+    auto* tile = rig.tile("length_ms");
+    REQUIRE(tile != nullptr);
+    const auto handler = tile->createAccessibilityHandler();
+    REQUIRE(handler != nullptr);
+    auto* value = handler->getValueInterface();
+    REQUIRE(value != nullptr);
+    const auto step = value->getRange().getInterval();
+    REQUIRE(step > 0);
+    CHECK(value->getCurrentValueAsString() == "Off");
+
+    value->setValue(value->getCurrentValue() - step);
+    rig.settle();
+    CHECK(value->getCurrentValueAsString() == "10 s");
+
+    value->setValue(value->getCurrentValue() - step);
+    rig.settle();
+    CHECK(value->getCurrentValueAsString() == "9.9 s");
+
+    value->setValueAsString("10 s");
+    rig.settle();
+    CHECK(value->getCurrentValueAsString() == "10 s");
+    value->setValue(value->getCurrentValue() + step);
+    rig.settle();
+    CHECK(value->getCurrentValueAsString() == "Off");
+}
+
 TEST_CASE("a control that is added to the table appears without new code")
 {
     std::vector<ControlInfo> table{test::smallTable().begin(), test::smallTable().end()};
