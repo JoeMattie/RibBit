@@ -47,7 +47,7 @@ Status renderSong(
     for (std::int64_t done = 0; done < mostFrames;) {
         if (job.cancelled())
             return Error{ErrorKind::cancelled, "The export was cancelled."};
-        if (done >= songFrames && player.state() != PlayState::playing && player.isSilent())
+        if (done >= songFrames && player.isSilent())
             break;
         const std::int64_t untilEdge = (done < songFrames ? songFrames : mostFrames) - done;
         const StereoBlock whole{left, right};

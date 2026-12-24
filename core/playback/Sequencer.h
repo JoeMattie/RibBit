@@ -25,8 +25,12 @@ class Sequencer {
 public:
     explicit Sequencer(double sampleRateToUse = 44100.0) : sampleRate(sampleRateToUse) {}
 
-    /// Starts at this step at the beginning of the next block. While playing, it jumps there.
+    /// Starts at this step at the beginning of the next block. While playing, it starts again from there.
     void play(const PlayPosition& from);
+
+    /// While playing, lets the step that plays now end and goes on from this one, in time. It is
+    /// ignored if the step is on or after a pattern break by then. While stopped, it does nothing.
+    void jumpTo(const PlayPosition& to);
 
     /// Lets go of every track at the beginning of the next block.
     void stop();
@@ -48,6 +52,7 @@ public:
 private:
     void begin(const Song& song, std::vector<NoteEvent>& events);
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
+    std::optional<PlayPosition> takeNextPosition(const Song& song);
     void playStep(const Song& song, int frame, std::vector<NoteEvent>& events) const;
     void end(PlayState reason, int frame, std::vector<NoteEvent>& events);
     void followTempo(Tempo tempo);
@@ -58,6 +63,7 @@ private:
     PlayState playState = PlayState::stopped;
     PlayPosition current;
     std::optional<PlayPosition> startRequest;
+    std::optional<PlayPosition> jumpRequest;
     bool releaseRequested = false;
 
     std::int64_t framesPlayed = 0;

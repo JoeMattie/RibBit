@@ -136,3 +136,113 @@ TEST_CASE("a song that does not repeat ends and lets go of every track")
     CHECK(sequencer.state() == PlayState::songEnded);
     CHECK(events.size() == trackCount);
 }
+
+namespace {
+
+/// Two full patterns of notes, one after the other, with a step of 6000 samples.
+struct TwoPatterns {
+    TwoPatterns()
+    {
+        song = songWithNoteOnEveryStep();
+        song.patterns.push_back(song.patterns[0]);
+        song.patterns[1].id = second;
+        song.order = {first, second};
+        song.nextPatternId = PatternId{3};
+        sequencer.play({first, 0, 0});
+    }
+
+    /// Plays this many samples and gives the frame of each note start, counted from Play.
+    std::vector<int> play(int frames)
+    {
+        events.clear();
+        sequencer.render(song, frames, events);
+        std::vector<int> starts;
+        for (const NoteEvent& event : events)
+            if (std::holds_alternative<NoteStart>(event.action))
+                starts.push_back(played + event.frame);
+        played += frames;
+        return starts;
+    }
+
+    static constexpr PatternId first{1};
+    static constexpr PatternId second{2};
+    Song song;
+    Sequencer sequencer{48000.0};
+    std::vector<NoteEvent> events;
+    int played = 0;
+};
+
+} // namespace
+
+TEST_CASE("a jump waits for the step that plays now to end")
+{
+    TwoPatterns two;
+    two.play(6100); // Into step 2.
+    two.sequencer.jumpTo({TwoPatterns::first, 0, 20});
+    CHECK(two.play(5900).empty());
+    CHECK(two.sequencer.position().step == 1);
+    CHECK(two.play(6001) == std::vector{12000, 18000});
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 21});
+}
+
+TEST_CASE("a jump to a step on or after a break is ignored, and playback goes on in order")
+{
+    TwoPatterns two;
+    two.play(100);
+    two.sequencer.jumpTo({TwoPatterns::first, 0, 9});
+    two.song.patterns[0].at({7, 9}) = PatternBreak{}; // Put there after the tap, before the step ends.
+    two.play(6000);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 1});
+    two.play(6000);
+    CHECK(two.sequencer.position().step == 2);
+}
+
+TEST_CASE("a jump into another pattern counts only the break in that pattern")
+{
+    TwoPatterns two;
+    two.song.patterns[0].at({0, 5}) = PatternBreak{};
+    two.song.patterns[1].at({0, 9}) = PatternBreak{};
+    two.play(6100); // Step 2 of the first pattern.
+
+    two.sequencer.jumpTo({TwoPatterns::second, 1, 9}); // On the break of the second pattern.
+    two.play(6000);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 2});
+
+    two.sequencer.jumpTo({TwoPatterns::second, 1, 7}); // After the break of the first, before that of the second.
+    two.play(5800);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 2});
+    CHECK(two.play(200) == std::vector{18000});
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::second, 1, 7});
+
+    two.play(6000 * 2); // The second pattern ends, and the song goes round to its start.
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+}
+
+TEST_CASE("after a jump to a late step, the shuffle stays in place")
+{
+    TwoPatterns two;
+    two.song.shuffle = Shuffle{100};
+    CHECK(two.play(1) == std::vector{0});
+    two.sequencer.jumpTo({TwoPatterns::second, 1, 5}); // Step 6 is a short one.
+    CHECK(two.play(23000) == std::vector{9000, 12000, 21000});
+}
+
+TEST_CASE("play on or after a break starts at step 1 of the same pattern")
+{
+    TwoPatterns two;
+    two.song.patterns[0].at({3, 10}) = PatternBreak{};
+    two.sequencer.play({TwoPatterns::first, 0, 10});
+    two.play(1);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+}
+
+TEST_CASE("a jump while stopped does nothing")
+{
+    TwoPatterns two;
+    two.play(100);
+    two.sequencer.stop();
+    two.sequencer.jumpTo({TwoPatterns::second, 1, 4});
+    two.play(12000);
+    CHECK(two.sequencer.state() == PlayState::stopped);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+}

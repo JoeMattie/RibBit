@@ -85,8 +85,8 @@ void Workspace::tapSlot(SlotPosition position)
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOfNoteAtCursor();
-    if (toggles.isOn(Toggle::hearTappedNote) && !isPlaying())
-        engine.soundSlot(shownPatternId(), cursorPosition);
+    if (toggles.isOn(Toggle::hearTappedNote))
+        holdNotes(slot);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
 }
@@ -119,6 +119,11 @@ void Workspace::stepForward()
     stepBy(1);
 }
 
+void Workspace::releaseStep()
+{
+    letGoOfNotes();
+}
+
 void Workspace::setMoveMode(bool shouldBeOn)
 {
     if (std::exchange(moveMode, shouldBeOn) != shouldBeOn)
@@ -128,6 +133,8 @@ void Workspace::setMoveMode(bool shouldBeOn)
 void Workspace::setDragging(bool isDragging)
 {
     dragging = isDragging;
+    if (!dragging)
+        letGoOfNotes();
     followPlayback();
 }
 
@@ -148,10 +155,14 @@ void Workspace::setWriting(bool shouldWrite)
         tellModeChanged();
 }
 
+Note Workspace::nextNote(Pitch pitch) const
+{
+    return {.pitch = pitch, .instrument = currentInstrument, .velocity = nextVelocity, .glide = false};
+}
+
 void Workspace::enterNote(Pitch pitch)
 {
-    const Note note{.pitch = pitch, .instrument = currentInstrument, .velocity = nextVelocity, .glide = false};
-    if (apply(setSlot(shownPatternId(), cursorPosition, note)))
+    if (apply(setSlot(shownPatternId(), cursorPosition, nextNote(pitch))))
         moveCursorAfterEntry();
 }
 
@@ -240,14 +251,9 @@ void Workspace::redo()
     showWhatChanged(editor.redo());
 }
 
-bool Workspace::isPlaying() const
-{
-    return !stopRequested && engine.playhead().state == PlayState::playing;
-}
-
 void Workspace::togglePlay()
 {
-    if (isPlaying())
+    if (playing)
         stopPlaying();
     else
         startPlaying();
@@ -256,8 +262,8 @@ void Workspace::togglePlay()
 void Workspace::backToStart()
 {
     const PlayPosition start = startOfSong(editor.song());
-    if (isPlaying())
-        engine.play(start);
+    if (playing && !engine.play(start))
+        return;
     waitingPlayhead = start;
     showPattern(start.pattern, start.orderIndex);
     followPlayback();
@@ -275,7 +281,7 @@ void Workspace::setLooping(bool shouldLoop)
 PlayPosition Workspace::playhead() const
 {
     const Playhead& now = heard.heard();
-    return now.state == PlayState::playing && !stopRequested ? now.position : waitingPlayhead;
+    return playing && now.state == PlayState::playing ? now.position : waitingPlayhead;
 }
 
 bool Workspace::isPlayheadShown() const
@@ -310,33 +316,29 @@ void Workspace::followSong()
 
 void Workspace::followPlayback()
 {
-    const bool enginePlays = engine.playhead().state == PlayState::playing;
     const Playhead now = heard.heard();
-    const bool heardPlays = now.state == PlayState::playing;
-    const bool hasEnded = !enginePlays && !heardPlays;
+    const bool isHeard = now.state == PlayState::playing;
 
-    const bool endedByItself = hasEnded && toldPlaying && !stopRequested;
-    if (endedByItself)
-        waitingPlayhead = now.position;
+    // An accepted Play that the engine has yet to carry out must not look like the end.
+    const bool hasEnded = playing && !isHeard && engine.settled() && engine.playhead().state != PlayState::playing;
     if (hasEnded) {
-        stopRequested = false;
-        followedPlace.reset();
+        playing = false;
+        waitingPlayhead = now.position;
     }
 
     // Only when playback enters a pattern, so that another one can be looked at in the meantime.
-    const bool follows = heardPlays && !stopRequested && !dragging;
-    if (follows && !(followedPlace && isSamePlace(*followedPlace, now.position))) {
+    const bool entersPattern = !followedPlace || !isSamePlace(*followedPlace, now.position);
+    if (playing && isHeard && !dragging && entersPattern) {
         followedPlace = now.position;
         showPattern(now.position.pattern, now.position.orderIndex);
     }
 
-    const bool plays = !stopRequested && (enginePlays || heardPlays);
-    if (std::exchange(toldPlaying, plays) != plays)
+    if (std::exchange(toldPlaying, playing) != playing)
         tellModeChanged();
     const PlayPosition position = playhead();
     if (std::exchange(toldPlayhead, position) != position)
         listeners.call([](Listener& listener) { listener.playheadMoved(); });
-    if (endedByItself && now.state == PlayState::nothingToPlay)
+    if (hasEnded && now.state == PlayState::nothingToPlay)
         sayNothingToPlay();
 }
 
@@ -367,8 +369,8 @@ void Workspace::stepBy(int steps)
     const SlotPosition next = stepCursor(cursorPosition, steps);
     placeCursor(next, SlotRect::single(next));
     showVelocityOfNoteAtCursor();
-    if (toggles.isOn(Toggle::hearStep) && !isPlaying())
-        engine.soundStep(shownPatternId(), cursorPosition.step);
+    if (toggles.isOn(Toggle::hearStep))
+        holdNotes({.track = 0, .step = next.step, .tracks = trackCount, .steps = 1});
 }
 
 void Workspace::showVelocityOfNoteAtCursor()
@@ -389,38 +391,54 @@ void Workspace::movePlayheadTo(int step)
 {
     PlayPosition wanted = shownNow();
     wanted.step = step;
-    if (!isPlaying())
+    if (playing)
+        engine.jumpTo(wanted);
+    else
         waitingPlayhead = wanted;
-    else if (step < playedStepCount(shownPattern()))
-        engine.play(wanted);
     followPlayback();
 }
 
 void Workspace::startPlaying()
 {
     const auto from = toggles.isOn(Toggle::playFromPatternStart) ? PlayFrom::patternStart : PlayFrom::whereItStopped;
-    PlayPosition start = choosePlayStart(from, shownNow(), waitingPlayhead);
-    if (start.step >= playedStepCount(shownPattern()))
-        start = shownNow(); // A break was put before the place where it stopped.
-
+    const PlayPosition start = choosePlayStart(from, shownNow(), waitingPlayhead);
     const auto firstStep = firstPlayable(editor.song(), start, playOptions);
     if (!firstStep)
         return sayNothingToPlay();
-    stopRequested = false;
-    followedPlace.reset();
+    letGoOfNotes();
+    if (!engine.play(*firstStep))
+        return;
+    playing = true;
     waitingPlayhead = *firstStep;
-    engine.play(*firstStep);
+    followedPlace.reset();
     followPlayback();
 }
 
 void Workspace::stopPlaying()
 {
-    if (!isPlaying())
+    if (!playing || !engine.stop())
         return;
     waitingPlayhead = playhead();
-    stopRequested = true;
-    engine.stop();
+    playing = false;
     followPlayback();
+}
+
+void Workspace::holdNotes(const SlotRect& slots)
+{
+    letGoOfNotes();
+    if (playing)
+        return;
+    const Pattern& pattern = shownPattern();
+    for (int track = slots.track; track < slots.track + slots.tracks; ++track)
+        if (const auto* note = std::get_if<Note>(&pattern.at({track, slots.step})))
+            heldTracks.set(static_cast<std::size_t>(track), engine.keyDown(track, *note));
+}
+
+void Workspace::letGoOfNotes()
+{
+    for (int track = 0; track < trackCount; ++track)
+        if (const auto bit = static_cast<std::size_t>(track); heldTracks.test(bit))
+            heldTracks.set(bit, !engine.keyUp(track));
 }
 
 void Workspace::sayNothingToPlay()
