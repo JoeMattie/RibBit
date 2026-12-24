@@ -68,15 +68,6 @@ void editAtRandom(Song& song, Dice& dice)
     }
 }
 
-/// Bug T6: after a tempo change, a step due exactly between two samples may take the earlier one.
-/// Moves such an event to the later one. Remove this once T6 is fixed.
-void forgiveHalfwaySteps(std::vector<reference::Expected>& events, const reference::Player& player)
-{
-    for (reference::Expected& event : events)
-        if (std::ranges::binary_search(player.halfwayFrames(), event.frame + 1))
-            ++event.frame;
-}
-
 /// The real sequencer and the reference, given the same song and the same commands.
 struct Session {
     Session(Dice& diceToUse, int sampleRate) : dice(diceToUse), song(randomSong(dice)), run(sampleRate), player(sampleRate, {}) {}
@@ -149,8 +140,7 @@ void checkRandomSession(unsigned seed, int blocks)
             return;
         }
     }
-    auto& played = session.run.events;
-    forgiveHalfwaySteps(played, session.player);
+    const auto& played = session.run.events;
     const auto [real, expected] = std::ranges::mismatch(played, session.expected);
     if (real != played.end() || expected != session.expected.end())
         FAIL_CHECK("seed " << seed << ", event " << real - played.begin() << ": started at "

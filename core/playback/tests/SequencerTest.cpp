@@ -75,6 +75,27 @@ TEST_CASE("a tempo change is heard from where the music has got to")
     CHECK(std::get<NoteStart>(events[0].action).framesPerStep == 12000.0);
 }
 
+TEST_CASE("many tempo changes move no step from its exact sample")
+{
+    // Half an hour at 120, where a step is 5512.5 samples. Then the tempo wavers around 120 and is back
+    // where it would have been after 192,000 samples.
+    Song song = songWithNoteOnEveryStep();
+    Sequencer sequencer(44100);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    sequencer.render(song, 66150000, events);
+    for (int pair = 0; pair < 200; ++pair)
+        for (const int tempo : {119, 121}) {
+            song.tempo = Tempo{tempo};
+            sequencer.render(song, 480, events);
+        }
+    song.tempo = Tempo{120};
+    events.clear();
+    sequencer.render(song, 2000, events);
+    REQUIRE_FALSE(events.empty());
+    CHECK(66150000 + 200 * 960 + events[0].frame == 66342938); // Step 12,036 is due at 66,342,937.5.
+}
+
 TEST_CASE("full shuffle makes every second step late by half a step")
 {
     Song song = songWithNoteOnEveryStep();
@@ -148,7 +169,6 @@ struct TwoPatterns {
         song.patterns[1].id = second;
         song.patterns[1].identity = Identity();
         song.order = {first, second};
-        song.nextPatternId = PatternId{3};
         sequencer.play({first, 0, 0});
     }
 

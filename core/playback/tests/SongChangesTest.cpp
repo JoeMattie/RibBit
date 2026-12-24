@@ -45,7 +45,6 @@ struct Session {
         song.patterns.clear();
         for (int number = 1; number <= 5; ++number)
             song.patterns.push_back(makePattern(number, 4, number));
-        song.nextPatternId = numbered(6);
         song.order.clear();
         for (const int number : order)
             song.order.push_back(numbered(number));
@@ -315,6 +314,20 @@ TEST_CASE("a tapped box without such a step starts at step 1 of the next place t
         session.sequencer.jumpToPlace(2);
         CHECK(session.hear(2) == Heard{40, 41});
     }
+    SUBCASE("which is the first in the song, when no other after the tapped one has steps")
+    {
+        session.pattern(3).at({0, 0}) = PatternBreak{};
+        session.pattern(4).at({0, 0}) = PatternBreak{};
+        session.sequencer.jumpToPlace(2);
+        CHECK(session.hear(2) == Heard{10, 11});
+    }
+    SUBCASE("which stays in the group that loops")
+    {
+        session.pattern(4).at({0, 0}) = PatternBreak{};
+        session.sequencer.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
+        session.sequencer.jumpToPlace(3);
+        CHECK(session.hear(2) == Heard{20, 21});
+    }
     SUBCASE("also in the last step of a pattern")
     {
         session.sequencer.jumpTo({numbered(1), 0, 31});
@@ -335,39 +348,61 @@ TEST_CASE("the step after a tapped box is worked out when the step ends, so none
     CHECK(session.hear(2) == Heard{21, 22});
 }
 
-TEST_CASE("a jump finds the place that was meant, also after an edit")
+TEST_CASE("a jump that waits for the end of the step is followed through edits")
 {
     Session session({1, 2, 3, 4});
     session.playFrom(0);
-    session.hear(1);
-    const Identity meant = session.song.order[2].identity;
-    SUBCASE("before the jump is noted")
+    session.sequencer.render(session.song, 100, session.events);
+    const Song before = session.song;
+    SUBCASE("to a tapped box")
     {
-        session.sequencer.jumpToPlace(2, meant);
+        session.sequencer.jumpToPlace(2);
+        session.sequencer.render(session.song, 100, session.events);
         session.insertPlace(0, 5);
         CHECK(session.hear(4) == Heard{31, 32, 33, 40});
     }
-    SUBCASE("while it waits for the end of the step")
+    SUBCASE("to a tapped slot")
     {
-        session.sequencer.render(session.song, 100, session.events); // Into step 2.
-        session.sequencer.jumpToPlace(2, meant);
+        session.sequencer.jumpTo({numbered(3), 2, 2});
         session.sequencer.render(session.song, 100, session.events);
-        session.insertPlace(0, 5);
-        CHECK(session.hear(3) == Heard{32, 33, 40});
-    }
-    SUBCASE("on the grid")
-    {
-        session.sequencer.jumpTo({numbered(3), 2, 2}, meant);
         session.insertPlace(0, 5);
         CHECK(session.hear(3) == Heard{32, 33, 40});
         CHECK(session.position().orderIndex == 4);
     }
-    SUBCASE("play")
+    SUBCASE("to a place that is deleted and comes back with undo")
     {
-        session.sequencer.play({numbered(3), 2, 2}, meant);
-        session.insertPlace(0, 3);
-        CHECK(session.hear(3) == Heard{32, 33, 40});
+        session.sequencer.jumpToPlace(2);
+        session.sequencer.render(session.song, 100, session.events);
+        session.erasePlace(2);
+        session.sequencer.render(session.song, 100, session.events);
+        session.song = before;
+        CHECK(session.hear(2) == Heard{31, 32});
     }
+    CHECK_FALSE(session.sequencer.takeRefusedJump());
+}
+
+TEST_CASE("a jump whose place is deleted while it waits is refused")
+{
+    Session session({1, 2, 3, 3});
+    session.playFrom(0);
+    session.sequencer.render(session.song, 100, session.events);
+    SUBCASE("a tapped box") { session.sequencer.jumpToPlace(2); }
+    SUBCASE("a tapped slot") { session.sequencer.jumpTo({numbered(3), 2, 2}); }
+    session.sequencer.render(session.song, 100, session.events);
+    session.erasePlace(2);
+    CHECK(session.hear(2) == Heard{11, 12});
+    CHECK(session.sequencer.takeRefusedJump());
+}
+
+TEST_CASE("when every place of a group is deleted, the place that plays loops")
+{
+    Session session({1, 2, 3, 4});
+    session.sequencer.setOptions({.loopPattern = true, .group = PlaceRange{1, 2}});
+    session.playFrom(1);
+    session.hear(1);
+    session.erasePlace(1);
+    session.erasePlace(1);
+    CHECK(session.hear(8) == Heard{21, 22, 23, 40, 41, 42, 43, 40});
 }
 
 TEST_CASE("a jump that cannot happen is reported once")

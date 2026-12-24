@@ -64,7 +64,6 @@ private:
         other.id = PatternId{2};
         writeTrack(other, 6, "C2 . stop D2~ break");
         song.patterns.push_back(other);
-        song.nextPatternId = PatternId{3};
         return song;
     }
 
