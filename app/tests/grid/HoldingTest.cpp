@@ -95,6 +95,8 @@ TEST_CASE("a late release never cuts a note that the song has started since")
 {
     GridWithNote t;
     t.put({tapped.track, 0}, Note{.pitch = Pitch{48}});
+    for (int step = 1; step < 6; ++step)
+        t.put({tapped.track, step}, Hold{});
     t.hold();
     REQUIRE(t.isSounding());
     t.context.workspace.togglePlay();
