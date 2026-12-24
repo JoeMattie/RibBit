@@ -4,4 +4,5 @@ set(sources
     Synth.cpp)
 set(tests
     tests/CommandOrderTest.cpp
-    tests/LiveEngineTest.cpp)
+    tests/LiveEngineTest.cpp
+    tests/UndoInstrumentTest.cpp)

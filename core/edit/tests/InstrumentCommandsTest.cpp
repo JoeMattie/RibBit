@@ -59,7 +59,7 @@ TEST_CASE("an instrument can be renamed, replaced and adjusted without touching 
     CHECK(editor.song().findInstrument(second)->name == "Thump");
     CHECK(editor.song().findInstrument(second)->isDrum);
     REQUIRE(editor.apply(setInstrumentControl(second, "decay", 80.5)).ok());
-    REQUIRE(editor.apply(setInstrumentControl(second, "tune", -12.0)).ok());
+    REQUIRE(editor.apply(setInstrumentControl(second, "tune", -12)).ok());
     REQUIRE(editor.apply(setInstrumentControl(second, "waveform", "square")).ok());
     CHECK(editor.song().findInstrument(second)->controls
         == std::map<std::string, ControlValue>{{"decay", 80.5}, {"tune", -12.0}, {"waveform", "square"}});
