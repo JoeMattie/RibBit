@@ -7,6 +7,7 @@
 #include <limits>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -43,7 +44,8 @@ TEST_CASE("JSON is written with one value on each line")
     json.compact(R"({"a":[1.50,{}],"b":"x, [y]: \" {"})", 1'000);
     json.endObject();
     CHECK(json.deepestLevel() == 4);
-    CHECK(std::move(json).take() == R"({
+    // Microsoft's compiler cannot take such a text inside CHECK.
+    const std::string expected = R"({
   "numbers": [
     -5,
     800.0,
@@ -59,14 +61,16 @@ TEST_CASE("JSON is written with one value on each line")
     "b": "x, [y]: \" {"
   }
 }
-)");
+)";
+    CHECK(std::move(json).take() == expected);
 }
 
 TEST_CASE("special characters in a text are escaped, and others are left alone")
 {
     std::string json;
     appendQuoted(json, std::string("\"\\/\b\f\n\r\t\x01\x1f\x7f é🎵") + '\0');
-    CHECK(json == R"("\"\\/\b\f\n\r\t\u0001\u001f)" "\x7f é🎵" R"(\u0000")");
+    const std::string escaped = R"("\"\\/\b\f\n\r\t\u0001\u001f)" "\x7f é🎵" R"(\u0000")";
+    CHECK(json == escaped);
     CHECK(readBack(json) == json);
 }
 
