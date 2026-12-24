@@ -163,3 +163,14 @@ TEST_CASE("a control that is changed while a note is held is heard at once")
     pointer.release();
     CHECK_FALSE(rig.isStillSounding());
 }
+
+TEST_CASE("a screen reader says the name of the button, and plays a short note")
+{
+    HoldRig rig;
+    const auto handler = rig.button().createAccessibilityHandler();
+    CHECK(handler->getTitle() == "Hold to hear");
+    REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+    CHECK(rig.isHeard());
+    test::wait(700);
+    CHECK_FALSE(rig.isStillSounding());
+}

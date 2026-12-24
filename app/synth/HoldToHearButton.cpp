@@ -15,6 +15,7 @@ bool isStillDown(const juce::MouseInputSource& finger)
 
 HoldToHearButton::HoldToHearButton(NotePreview& notePreview) : TextButton("Hold to hear"), preview(notePreview)
 {
+    setTitle(getButtonText()); // JUCE does not read out the text of a button that answers screen readers itself.
     setTooltip("Plays the note under the cursor for as long as you hold it, or C-2 where there is no note");
 }
 
