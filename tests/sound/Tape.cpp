@@ -65,8 +65,11 @@ void Tape::record(int count, int blockFrames)
     std::vector<float> newLeft(static_cast<std::size_t>(count));
     std::vector<float> newRight(newLeft.size());
     const StereoBlock whole{newLeft, newRight};
-    for (int done = 0; done < count; done += blockFrames)
-        player.render(*playable, whole.part(done, std::min(blockFrames, count - done)));
+    for (int done = 0; done < count; done += blockFrames) {
+        const Levels levels = player.render(*playable, whole.part(done, std::min(blockFrames, count - done)));
+        for (const float level : levels.tracks)
+            loudestTrack = std::max(loudestTrack, static_cast<double>(level));
+    }
     const int late = std::clamp(player.delayFrames() - frames, 0, count);
     left.insert(left.end(), newLeft.begin() + late, newLeft.end());
     right.insert(right.end(), newRight.begin() + late, newRight.end());
