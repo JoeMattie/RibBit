@@ -44,7 +44,6 @@ public:
     void set(const Values& settings) { wanted = settings; }
     void glideTo(const Note& note);
     void release() { isReleased = true; }
-    void cutOff() { isCut = true; }
 
     Sample next(double framesPerStep);
 
@@ -109,11 +108,9 @@ private:
     double second = 0;
 
     bool isReleased = false;
-    bool isCut = false;
     double rise = 0;
     double fall = 1;
     double fade = 1;
-    double cut = 1;
 };
 
 } // namespace iconsequence::measure
