@@ -1,3 +1,4 @@
+#include "HiddenWindow.h"
 #include "SynthRig.h"
 #include "shell/Picture.h"
 
@@ -722,6 +723,26 @@ TEST_CASE("a button released after another sound replaced the one it was pressed
             CHECK(drum.getToggleState());
         }
     }
+}
+
+TEST_CASE("a button that is held while another sound comes does nothing when it is let go")
+{
+    for (const auto* name : {"Wave Sine", "Chord Fifth", "Drum"})
+        for (const auto changesInBetween : {false, true}) {
+            CAPTURE(name);
+            CAPTURE(changesInBetween);
+            ButtonRig rig;
+            const auto isInTitle = juce::String{name} == "Drum";
+            auto& button = isInTitle ? rig.drum() : rig.button(name);
+            test::HiddenWindow window{isInTitle ? rig.page->titleRow() : *rig.page};
+            window.press(button, 1'000'000);
+            if (changesInBetween)
+                rig.chooseNextSound();
+            window.release(button, 1'001'000);
+            rig.settle();
+            CHECK((rig.sound() == soundNamed("Round Bass")) == changesInBetween);
+            CHECK(rig.sound() != soundNamed("Slide Lead"));
+        }
 }
 
 TEST_CASE("ordinary button presses and the arrow keys still change the sound")

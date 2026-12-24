@@ -78,7 +78,7 @@ private:
     ChoiceButtons& owner;
     int choice;
     bool isPreset = false;
-    std::optional<OpenInstrument::SoundAt> pressedSound;
+    std::optional<OpenInstrument::SoundAt> pressedSound; // Empty for a screen reader, which presses at once.
 };
 
 ChoiceButtons::ChoiceButtons(OpenInstrument& openInstrument, const ControlInfo& control, DrawPicture picture)
