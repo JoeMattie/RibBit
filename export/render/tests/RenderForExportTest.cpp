@@ -72,8 +72,8 @@ TEST_CASE("only the chosen positions are exported")
 {
     Song song = shortSong();
     Pattern second = song.patterns[0];
-    second.id = song.nextPatternId;
-    song.nextPatternId = PatternId{3};
+    second.id = PatternId{2};
+    second.identity = Identity();
     second.at({0, 0}) = Note{.pitch = Pitch{48}};
     song.patterns.push_back(second);
     song.order = {PatternId{1}, PatternId{2}, PatternId{2}};
@@ -106,9 +106,8 @@ TEST_CASE("a song without a note that plays is refused")
     CHECK(refusal(song) == expected); // The only note is on the step of the break.
 
     Song withSpare = shortSong();
-    withSpare.patterns.push_back({.id = withSpare.nextPatternId});
-    withSpare.order = {withSpare.nextPatternId};
-    withSpare.nextPatternId = PatternId{3};
+    withSpare.patterns.push_back({.id = PatternId{2}});
+    withSpare.order = {PatternId{2}};
     CHECK(refusal(withSpare) == expected); // The pattern with notes is not in the song.
 }
 

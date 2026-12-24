@@ -121,8 +121,7 @@ Song variedSong()
     Song song = makeNewSong();
     song.tempo = Tempo{231};
     song.shuffle = Shuffle{37};
-    Pattern second{.id = song.nextPatternId};
-    song.nextPatternId = PatternId{3};
+    Pattern second{.id = PatternId{2}};
     song.patterns.push_back(second);
     song.order = {PatternId{1}, PatternId{2}, PatternId{1}};
     int number = 0;
