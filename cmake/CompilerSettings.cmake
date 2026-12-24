@@ -1,0 +1,15 @@
+# C++20 with warnings as errors, for our own targets only.
+function(iconsequence_compiler_settings target)
+    target_compile_features(${target} PUBLIC cxx_std_20)
+    set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
+    if(MSVC)
+        # C4458 objects to a parameter that shares its name with a member function.
+        target_compile_options(${target} PRIVATE /W4 /WX /wd4458 /permissive- /utf-8)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -Werror)
+    endif()
+    if(ICONSEQUENCE_SANITIZER)
+        target_compile_options(${target} PUBLIC -fsanitize=${ICONSEQUENCE_SANITIZER} -fno-omit-frame-pointer)
+        target_link_options(${target} PUBLIC -fsanitize=${ICONSEQUENCE_SANITIZER})
+    endif()
+endfunction()

@@ -1,0 +1,156 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "dev",
+      "displayName": "Debug, no app",
+      "binaryDir": "${sourceDir}/build/dev",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "ICONSEQUENCE_BUILD_APP": "OFF"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release, no app",
+      "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ICONSEQUENCE_BUILD_APP": "OFF"
+      }
+    },
+    {
+      "name": "memory-check",
+      "displayName": "Debug with memory and undefined behaviour checks (Mac)",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/memory-check",
+      "cacheVariables": {
+        "ICONSEQUENCE_SANITIZER": "address,undefined"
+      }
+    },
+    {
+      "name": "thread-check",
+      "displayName": "Debug with thread checks (Mac)",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/thread-check",
+      "cacheVariables": {
+        "ICONSEQUENCE_SANITIZER": "thread"
+      }
+    },
+    {
+      "name": "app",
+      "displayName": "Debug, with the app",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/app",
+      "cacheVariables": {
+        "ICONSEQUENCE_BUILD_APP": "ON"
+      }
+    },
+    {
+      "name": "app-release",
+      "displayName": "Release, with the app",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/app-release",
+      "cacheVariables": {
+        "ICONSEQUENCE_BUILD_APP": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "configuration": "Debug",
+      "jobs": 3
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "configuration": "Release",
+      "jobs": 3
+    },
+    {
+      "name": "memory-check",
+      "configurePreset": "memory-check",
+      "configuration": "Debug",
+      "jobs": 3
+    },
+    {
+      "name": "thread-check",
+      "configurePreset": "thread-check",
+      "configuration": "Debug",
+      "jobs": 3
+    },
+    {
+      "name": "app",
+      "configurePreset": "app",
+      "configuration": "Debug",
+      "jobs": 3
+    },
+    {
+      "name": "app-release",
+      "configurePreset": "app-release",
+      "configuration": "Release",
+      "jobs": 3
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "memory-check",
+      "configurePreset": "memory-check",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "thread-check",
+      "configurePreset": "thread-check",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "environment": {
+        "TSAN_OPTIONS": "ignore_interceptors_accesses=0"
+      }
+    },
+    {
+      "name": "app",
+      "configurePreset": "app",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "app-release",
+      "configurePreset": "app-release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

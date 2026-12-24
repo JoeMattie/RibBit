@@ -1,0 +1,112 @@
+#pragma once
+
+#include "core/edit/RecordCommands.h"
+#include "core/playback/PlayOrder.h"
+#include "synth/engine/CommandQueue.h"
+#include "synth/engine/Handover.h"
+#include "synth/engine/SongPlayer.h"
+
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace iconsequence {
+
+/// What the screen shows of playback.
+struct Playhead {
+    PlayState state = PlayState::stopped;
+    PlayPosition position; ///< The step that plays now, or that played last. Pattern 0 before the first play().
+};
+
+/// The link between the app and the sound card.
+///
+/// Three groups of functions, each for one thread:
+///   - prepare(): any thread, while process() is not running, such as in JUCE's prepareToPlay.
+///   - process(): the sound thread.
+///   - everything else: the screen's thread. None of these ever wait for the sound thread.
+///
+/// Commands take effect at the beginning of the next block, in the order they were sent. They return
+/// false in the rare case that the sound thread is so far behind that no more fit, and the command is
+/// then lost. They wait until there is a song, and a block with no samples leaves them waiting.
+class LiveEngine {
+public:
+    using Clock = std::chrono::steady_clock;
+
+    LiveEngine();
+
+    /// Allocates all memory for playing. When it is called again, as for a new sample rate, a song that
+    /// plays goes on from the beginning of the current step, and keys that are held down fall silent.
+    /// Commands that wait are kept for process().
+    /// `mostFrames` is only a hint: process() takes blocks of any size.
+    void prepare(double sampleRate, int mostFrames);
+
+    /// Fills a block with sound. Never allocates, locks or waits. Silent before the first setSong().
+    void process(float* left, float* right, int frameCount) noexcept;
+
+    /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().
+    void setSong(std::shared_ptr<const Song> song);
+
+    /// Starts at this step. While playing, it starts again from there at once. See choosePlayStart().
+    bool play(const PlayPosition& from);
+
+    /// While playing, lets the step that plays now end and goes on from this one, in time. It changes
+    /// nothing if the step is on or after a pattern break by then, or if playback is stopped.
+    bool jumpTo(const PlayPosition& to);
+
+    bool stop();
+    bool setOptions(PlayOptions options);
+
+    /// Sounds the note in one slot, or every note in one step, without playing the pattern.
+    /// The notes are let go after a beat. Slots without a note stay silent.
+    bool soundSlot(PatternId pattern, SlotPosition position);
+    bool soundStep(PatternId pattern, int step);
+
+    /// A key of the on-screen keyboard goes down or up. The note sounds on this track at once.
+    /// `when` is the moment of the touch. Live recording uses it to find the nearest step.
+    bool keyDown(int track, const Note& note, Clock::time_point when = Clock::now());
+    bool keyUp(int track, Clock::time_point when = Clock::now());
+
+    /// STUB: live recording is not built yet. takeRecorded() is always empty.
+    /// While on, keys pressed during playback are collected with the slots that the playhead passes.
+    /// Call takeRecorded() on a timer and hand the result to recordSlots() in core/edit.
+    bool setRecording(bool on);
+    std::vector<RecordedSlot> takeRecorded();
+
+    /// The state, pattern and step always belong together. See settled().
+    Playhead playhead() const;
+
+    /// True once the sound thread has carried out every command that was accepted, so that playhead()
+    /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
+    /// Stays false while no sound device asks for sound.
+    bool settled() const;
+
+    /// The loudest sound since the last call. For meters: call it from one place only.
+    Levels takeLevels();
+
+private:
+    bool send(const PlayerCommand& command);
+    void publishPlayhead() noexcept;
+    void publishLevels(const Levels& levels) noexcept;
+
+    std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
+    std::uint64_t commandsSent = 0;
+
+    // prepare() and process() only.
+    std::unique_ptr<SongPlayer> player;
+    PlayOptions optionsInUse;
+
+    Handover<PlayableSong> songs;
+    CommandQueue<PlayerCommand, SongPlayer::mostWaiting> commands;
+
+    std::atomic<std::uint64_t> packedPlayhead;
+    std::atomic<std::uint64_t> commandsCarriedOut{0};
+    std::array<std::atomic<float>, trackCount> trackLevels{};
+    std::atomic<float> leftLevel{0};
+    std::atomic<float> rightLevel{0};
+};
+
+} // namespace iconsequence
