@@ -45,7 +45,7 @@ tap -> Editor::apply(command) -> new Song -> onChange -> LiveEngine::setSong(sna
 
 **How long notes last.** On each step and track, an empty slot lets the note go and a hold lets it go on. So a note lasts one step, and each hold after it makes it one step longer, also from one pattern into the next. A key that is held is not part of the song: empty slots leave it alone.
 
-**Editing while it plays.** Changed notes and breaks count at once. Everything else waits until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. Code that copies a pattern or a place to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten.
+**Editing while it plays.** Changed notes and breaks count at once. Everything else waits until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. Code that copies a pattern or a place to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten. The sound of an instrument has one too, `Instrument::sound`. It stays when a setting changes, so the synth can tell that from another sound that took its place.
 
 ## Timing
 

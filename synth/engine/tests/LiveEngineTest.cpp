@@ -78,6 +78,55 @@ TEST_CASE("an edit made while playing is heard")
     CHECK(rig.engine.takeLevels().tracks[2] == 0.0f);
 }
 
+TEST_CASE("a held note that is cut with its marks while it sounds ends, and other tracks go on without a gap")
+{
+    constexpr int stepFrames = 6000;
+    constexpr int blockFrames = 480;
+    const auto cut = [](Editor& editor) {
+        REQUIRE(editor.apply(cutSlots(firstPattern, SlotRect::spanning({0, 0}, {0, 15}))).ok());
+    };
+    const auto undo = [](Editor& editor) { REQUIRE(editor.undo().has_value()); };
+    const auto changeNothing = [](Editor&) {};
+
+    struct Heard {
+        std::vector<float> cutTrack, otherTrack; // The loudest sound of each block of 10 ms.
+    };
+    const auto play = [](const auto& change) {
+        Song song = makeNewSong();
+        for (int step = 0; step < 16; ++step)
+            song.patterns[0].at({2, step}) = step == 0 ? Slot{Note{}} : Slot{Hold{}};
+        Editor editor(song);
+        const Command addHeldNote{"Note", firstPattern, [](Song& changed) -> Status {
+                                      for (int step = 0; step < 16; ++step)
+                                          changed.patterns[0].at({0, step}) = changed.patterns[0].at({2, step});
+                                      return Done{};
+                                  }};
+        REQUIRE(editor.apply(addHeldNote).ok());
+        Rig rig(editor);
+        rig.engine.play({firstPattern, 0, 0});
+        Heard heard;
+        for (int frame = 0; frame < 12 * stepFrames; frame += blockFrames) {
+            if (frame == 43 * blockFrames) { // In the middle of step 4.
+                change(editor);
+                rig.engine.setSong(editor.snapshot());
+            }
+            rig.loudestOf(blockFrames);
+            const Levels levels = rig.engine.takeLevels();
+            heard.cutTrack.push_back(levels.tracks[0]);
+            heard.otherTrack.push_back(levels.tracks[2]);
+        }
+        return heard;
+    };
+
+    const Heard unchanged = play(changeNothing);
+    REQUIRE(unchanged.cutTrack.back() > 0.01f);
+    for (const Heard& changed : {play(cut), play(undo)}) {
+        CHECK(changed.cutTrack[4 * stepFrames / blockFrames - 1] > 0.01f); // Until step 4 ends.
+        CHECK(changed.cutTrack.back() == 0.0f);
+        CHECK(changed.otherTrack == unchanged.otherTrack);
+    }
+}
+
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;
