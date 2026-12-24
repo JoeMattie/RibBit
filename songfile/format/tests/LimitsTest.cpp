@@ -1,0 +1,166 @@
+#include "songfile/format/FileLimits.h"
+#include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
+#include "songfile/format/tests/TestSongs.h"
+
+#include <doctest/doctest.h>
+
+#include <string>
+
+using namespace iconsequence;
+
+namespace {
+
+const SoundRules& rules = test::synthRules();
+
+// The value of a setting starts at level 5 of a song.
+constexpr int mostLevelsInASetting = deepestLevel - 4;
+
+Song songWith(const UnknownValue& unknown)
+{
+    Song song = makeNewSong();
+    song.instruments[0].controls["x"] = unknown;
+    return song;
+}
+
+std::string songTextWith(const std::string& setting)
+{
+    const std::string text = test::versionOneFile("Sample.iconseq");
+    return test::with(text, "\"waveform\": \"chime\"", "\"waveform\": \"chime\", \"later_steps\": " + setting);
+}
+
+std::string soundTextWith(const std::string& setting)
+{
+    const std::string text = test::versionOneFile("Sample.iconsound");
+    return test::with(text, "\"waveform\": \"chime\"", "\"waveform\": \"chime\", \"later_steps\": " + setting);
+}
+
+std::string zeros(int count)
+{
+    std::string list = "[0";
+    for (int added = 1; added < count; ++added)
+        list += ",0";
+    return list + "]";
+}
+
+template <typename Opened>
+void checkTooBig(const Result<Opened>& result, const std::string& noun)
+{
+    REQUIRE_FALSE(result.ok());
+    CHECK(result.error().kind == ErrorKind::refused);
+    CHECK(result.error().message == "This " + noun + " is too big to open.");
+}
+
+} // namespace
+
+TEST_CASE("unknown settings are measured to the byte")
+{
+    CHECK(checkSongFits(songWith(test::unknownSettingOf(mostUnknownBytes)), rules).ok());
+    CHECK_FALSE(checkSongFits(songWith(test::unknownSettingOf(mostUnknownBytes + 1)), rules).ok());
+
+    // Leaving the setting out makes the file shorter by exactly what was counted.
+    const auto with = songToText(songWith(test::unknownSettingOf(5'000)), rules);
+    const auto without = songToText(makeNewSong(), rules);
+    REQUIRE(with.ok());
+    REQUIRE(without.ok());
+    CHECK(with.value().size() - without.value().size() == 5'000);
+}
+
+TEST_CASE("a list takes 13 bytes for each number at its place in a song, also when it comes from a sound")
+{
+    // 7,874 zeros under the name later_steps take 102,397 bytes and one more takes 102,410.
+    for (const int count : {7'874, 7'875, 9'000}) {
+        CAPTURE(count);
+        const auto song = songFromText(songTextWith(zeros(count)), rules);
+        const auto sound = soundFromText(soundTextWith(zeros(count)), rules);
+        CHECK(song.ok() == (count == 7'874));
+        CHECK(sound.ok() == (count == 7'874));
+    }
+    checkTooBig(songFromText(songTextWith(zeros(9'000)), rules), "song");
+    checkTooBig(soundFromText(soundTextWith(zeros(9'000)), rules), "sound");
+}
+
+TEST_CASE("an unknown choice counts towards the limit too")
+{
+    Song song = makeNewSong();
+    song.instruments[0].controls["waveform"] = std::string(mostUnknownBytes, 'a');
+    CHECK_FALSE(checkSongFits(song, rules).ok());
+    song.instruments[0].controls["waveform"] = std::string(mostUnknownBytes - 100, 'a');
+    CHECK(checkSongFits(song, rules).ok());
+}
+
+TEST_CASE("a setting may fill the song to its 32nd level, also when it comes from a sound")
+{
+    CHECK(checkSongFits(songWith({test::nestedLists(mostLevelsInASetting)}), rules).ok());
+    CHECK_FALSE(checkSongFits(songWith({test::nestedLists(mostLevelsInASetting + 1)}), rules).ok());
+
+    const auto song = songFromText(songTextWith(test::nestedLists(mostLevelsInASetting)), rules);
+    REQUIRE(song.ok());
+    CHECK(song.value().song.instruments[0].controls.at("later_steps") ==
+          ControlValue(UnknownValue{test::nestedLists(mostLevelsInASetting)}));
+    CHECK(soundFromText(soundTextWith(test::nestedLists(mostLevelsInASetting)), rules).ok());
+    checkTooBig(songFromText(songTextWith(test::nestedLists(mostLevelsInASetting + 1)), rules), "song");
+    checkTooBig(soundFromText(soundTextWith(test::nestedLists(mostLevelsInASetting + 1)), rules), "sound");
+}
+
+TEST_CASE("a file nested thousands of levels deep is refused")
+{
+    for (const int levels : {deepestLevel + 1, 1'000, 100'000, 5'000'000}) {
+        checkTooBig(songFromText(test::nestedLists(levels), rules), "song");
+        checkTooBig(songFromText(songTextWith(test::nestedLists(levels)), rules), "song");
+        CHECK_FALSE(songFromText(std::string(static_cast<std::size_t>(levels), '['), rules).ok());
+    }
+}
+
+TEST_CASE("999 patterns and 999 places fit, and one more of either does not")
+{
+    Song song = makeNewSong();
+    song.patterns.clear();
+    song.order.clear();
+    for (int number = 0; number < 999; ++number) {
+        song.patterns.push_back({.id = patternWithNumber(number)});
+        song.patterns.back().at({0, 0}) = Stop{};
+        song.order.push_back(patternWithNumber(number));
+    }
+    song.nextPatternId = patternWithNumber(999);
+    const auto text = songToText(song, rules);
+    REQUIRE(text.ok());
+    REQUIRE(songFromText(text.value(), rules).ok());
+
+    // The last place plays a pattern that is not in the file, so the finished song has 1,000.
+    checkTooBig(songFromText(test::with(text.value(), "    998\n  ]", "    5000\n  ]"), rules), "song");
+    checkTooBig(songFromText(test::with(text.value(), "    998\n  ]", "    998,\n    998\n  ]"), rules), "song");
+}
+
+TEST_CASE("empty patterns that never play do not count")
+{
+    std::string many;
+    for (int number = 100; number < 3'000; ++number)
+        many += "{\"number\":" + std::to_string(number) + ",\"cells\":[]},";
+    const std::string text = test::versionOneFile("Sample.iconseq");
+    const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + many), rules);
+    REQUIRE(song.ok());
+    CHECK(song.value().song.patterns.size() == 3);
+}
+
+TEST_CASE("a file of more than 64 MB is refused, whatever it holds")
+{
+    std::string text = test::versionOneFile("Sample.iconseq");
+    text.append(largestFile - text.size(), ' ');
+    CHECK(songFromText(text, rules).ok());
+    text += ' ';
+    checkTooBig(songFromText(text, rules), "song");
+}
+
+TEST_CASE("the largest song opens, saves and opens again")
+{
+    const Song song = test::largestSong(true);
+    REQUIRE(findProblem(song) == std::nullopt);
+    const auto text = songToText(song, rules);
+    REQUIRE(text.ok());
+    CHECK(text.value().size() < largestFile);
+    const auto back = songFromText(text.value(), rules);
+    REQUIRE(back.ok());
+    CHECK(back.value().song == finishedSong(song, rules));
+    CHECK(back.value().report.repairs.empty());
+}

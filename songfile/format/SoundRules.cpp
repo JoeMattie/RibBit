@@ -1,0 +1,68 @@
+#include "songfile/format/SoundRules.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+namespace iconsequence {
+
+namespace {
+
+SettingFit makeNumberFit(const SettingRule& rule, ControlValue& value)
+{
+    const double* number = std::get_if<double>(&value);
+    if (!number || std::isnan(*number)) {
+        value = rule.whenMissing;
+        return SettingFit::changed;
+    }
+    const double allowed = std::clamp(rule.whole ? std::round(*number) : *number, rule.lowest, rule.highest);
+    if (allowed == *number)
+        return SettingFit::fits;
+    value = allowed;
+    return SettingFit::changed;
+}
+
+SettingFit makeChoiceFit(const SettingRule& rule, ControlValue& value)
+{
+    const std::string* choice = std::get_if<std::string>(&value);
+    if (!choice) {
+        value = rule.whenMissing;
+        return SettingFit::changed;
+    }
+    const bool known = std::ranges::find(rule.choices, *choice) != rule.choices.end();
+    return known ? SettingFit::fits : SettingFit::unknownChoice;
+}
+
+bool fits(const SettingRule& rule, ControlValue value)
+{
+    return makeFit(rule, value) == SettingFit::fits;
+}
+
+} // namespace
+
+const SettingRule* SoundRules::find(std::string_view id) const
+{
+    const auto found = std::ranges::find(settings, id, &SettingRule::id);
+    return found == settings.end() ? nullptr : &*found;
+}
+
+std::optional<std::string> findProblem(const SoundRules& rules)
+{
+    std::set<std::string_view> ids;
+    for (const SettingRule& rule : rules.settings) {
+        if (!ids.insert(rule.id).second)
+            return "Two controls have the id \"" + rule.id + "\".";
+        if (!(rule.lowest <= rule.highest) || !std::isfinite(rule.lowest) || !std::isfinite(rule.highest))
+            return "The range of \"" + rule.id + "\" makes no sense.";
+        if (!fits(rule, rule.startingValue) || !fits(rule, rule.whenMissing))
+            return "A default of \"" + rule.id + "\" is not allowed by its own range or choices.";
+    }
+    return std::nullopt;
+}
+
+SettingFit makeFit(const SettingRule& rule, ControlValue& value)
+{
+    return rule.choices.empty() ? makeNumberFit(rule, value) : makeChoiceFit(rule, value);
+}
+
+} // namespace iconsequence

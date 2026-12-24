@@ -1,0 +1,81 @@
+#include "core/support/Text.h"
+#include "songfile/format/CleanText.h"
+#include "songfile/format/JsonWriter.h"
+#include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
+
+#include <algorithm>
+#include <set>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+std::string finishedText(const std::string& text, int mostCharacters)
+{
+    return std::string(firstCharacters(validText(text), mostCharacters));
+}
+
+/// Settings that the app does not know are all kept as JSON, however they got into the song.
+UnknownValue asUnknown(const ControlValue& value)
+{
+    if (const auto* unknown = std::get_if<UnknownValue>(&value))
+        return {withoutSpaces(unknown->json)};
+    JsonWriter json;
+    if (const auto* number = std::get_if<double>(&value))
+        json.number(*number);
+    else
+        json.text(validText(std::get<std::string>(value)));
+    std::string text = std::move(json).take();
+    text.pop_back(); // the line break at the end
+    return {std::move(text)};
+}
+
+void finishPatterns(Song& song)
+{
+    const std::set<PatternId> played(song.order.begin(), song.order.end());
+    std::erase_if(song.patterns, [&](const Pattern& pattern) {
+        return !played.contains(pattern.id) && pattern == Pattern{.id = pattern.id};
+    });
+    std::set<PatternId> present;
+    for (const Pattern& pattern : song.patterns)
+        present.insert(pattern.id);
+    for (const PatternId id : played)
+        if (!present.contains(id))
+            song.patterns.push_back({.id = id});
+    std::ranges::sort(song.patterns, {}, &Pattern::id);
+    if (!song.patterns.empty())
+        song.nextPatternId = patternWithNumber(shownNumber(song.patterns.back().id) + 1);
+}
+
+} // namespace
+
+Instrument finishedSound(Instrument sound, const SoundRules& rules)
+{
+    sound.name = finishedText(sound.name, longestInstrumentName);
+    for (auto& [id, value] : sound.controls)
+        if (!rules.find(id))
+            value = asUnknown(value);
+    for (const SettingRule& rule : rules.settings) {
+        const auto [setting, added] = sound.controls.try_emplace(rule.id, rule.startingValue);
+        if (!added)
+            makeFit(rule, setting->second);
+        if (auto* choice = std::get_if<std::string>(&setting->second))
+            *choice = validText(*choice);
+    }
+    return sound;
+}
+
+Song finishedSong(Song song, const SoundRules& rules)
+{
+    song.name = finishedText(song.name, longestSongName);
+    song.author = finishedText(song.author, longestAuthor);
+    song.comment = finishedText(song.comment, longestComment);
+    for (Instrument& instrument : song.instruments)
+        instrument = finishedSound(std::move(instrument), rules);
+    finishPatterns(song);
+    return song;
+}
+
+} // namespace iconsequence

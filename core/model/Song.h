@@ -21,6 +21,8 @@ inline constexpr int longestComment = 1000;
 
 struct TrackSettings {
     Volume volume{80};
+    bool mute = false;
+    bool solo = false;
 
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
 };

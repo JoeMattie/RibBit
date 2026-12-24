@@ -1,0 +1,33 @@
+#pragma once
+
+#include "core/model/Instrument.h"
+#include "core/support/Result.h"
+#include "songfile/format/FieldReader.h"
+#include "songfile/format/FileKind.h"
+#include "songfile/format/FileNotes.h"
+#include "songfile/format/JsonTree.h"
+#include "songfile/format/SoundRules.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace iconsequence {
+
+// What reading a song and reading a sound have in common.
+
+Error damagedFile(const FileKind& kind);
+Error tooBigToOpen(const FileKind& kind);
+Error tooBigToSave(const FileKind& kind);
+
+/// Takes a text apart. When that fails, error says why.
+std::optional<JsonTree> readTree(std::string_view text, const FileKind& kind, std::optional<Error>& error);
+
+/// Reads what every file starts with. Returns an error when this app must not open the file.
+std::optional<Error> readHead(FieldReader& file, const FileKind& kind, FileNotes& notes);
+
+/// Reads the fields that a sound has in both kinds of file. The caller adds the fields to the notes.
+Instrument readSound(FieldReader& fields, const std::string& part, std::string_view defaultName,
+                     const SoundRules& rules, FileNotes& notes);
+
+} // namespace iconsequence
