@@ -7,10 +7,10 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `grid` | 8 tracks by 32 steps, cursor, selection, playhead | 1264 x 328 |
 | `controls` | Transport, tempo, shuffle, note tools, undo | 1264 x 104 |
 | `keyboard` | Piano keys | 912 x 140 |
-| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) | 912 x 56 |
-| `options` | Nine toggles and the playhead style, in two columns of five 44 unit rows | 344 x 240 |
-| `songs` | Patterns, order, track volume | 976 x 88 |
-| `files` | New, open, save, export | 280 x 88 |
+| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels). Still a placeholder | 912 x 56 |
+| `options` | Seven toggles and the playhead style, in four columns of two | 344 x 240 |
+| `songs` | Patterns, order, track volume. Still a placeholder | 976 x 88 |
+| `files` | New, open, save, export. Still a placeholder | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
 | `about` | Which version and commit this is, the licences, and the scripts that collect both | |
