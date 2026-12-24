@@ -379,6 +379,64 @@ TEST_CASE("a group keeps its positions through several drags, and through undoin
     CHECK(group.getButtonText() == "GROUP 2 to 3");
 }
 
+TEST_CASE("a group stays where it was when a REPEAT of the same pattern is undone")
+{
+    SongRig rig({0, 0, 1, 2});
+    auto& group = test::find(rig.area, "Group");
+    rig.selectGroup(1, 2);
+    rig.press("Repeat pattern");
+    REQUIRE(rig.order() == "00 00 00 01 02");
+    CHECK(group.getButtonText() == "GROUP 3 to 4");
+    rig.undo();
+    CHECK(group.getButtonText() == "GROUP 2 to 3");
+    rig.redo();
+    CHECK(group.getButtonText() == "GROUP 3 to 4");
+}
+
+TEST_CASE("a group comes back to its positions through undo, however alike the patterns are")
+{
+    const std::vector<int> alike{0, 0, 1, 0, 0, 1, 0};
+    const int count = static_cast<int>(alike.size());
+    const PlaceRange selected{2, 4};
+    int tried = 0;
+    const auto check = [&](const auto& edit) {
+        SongRig rig(alike);
+        const auto before = rig.order();
+        auto& group = test::find(rig.area, "Group");
+        rig.selectGroup(selected.first, selected.last);
+        edit(rig);
+        if (rig.order() == before)
+            return; // Two equal patterns took turns. Nothing changed for the person.
+        const auto afterEdit = group.getButtonText();
+        rig.undo();
+        REQUIRE(rig.order() == before);
+        CHECK(group.getButtonText() == "GROUP 3 to 5");
+        rig.redo();
+        CHECK(group.getButtonText() == afterEdit);
+        ++tried;
+    };
+    const auto isSelected = [&](int place) { return place >= selected.first && place <= selected.last; };
+    for (int place = 0; place < count; ++place) {
+        CAPTURE(place);
+        for (const auto* button : {"New pattern", "Repeat pattern", "Higher pattern number"}) {
+            CAPTURE(button);
+            check([&](SongRig& rig) {
+                const auto pattern = numbered(alike[static_cast<std::size_t>(place)]);
+                rig.app.workspace.showPattern(pattern, place);
+                rig.press(button);
+            });
+        }
+        for (int to = 0; to < count; ++to) {
+            CAPTURE(to);
+            const bool leavesOrJoinsTheGroup = isSelected(place) != isSelected(to);
+            const bool couldBeEitherNeighbour = std::abs(place - to) <= 1;
+            if (!leavesOrJoinsTheGroup && !couldBeEitherNeighbour)
+                check([&](SongRig& rig) { rig.drag(place, to); });
+        }
+    }
+    CHECK(tried > 30);
+}
+
 TEST_CASE("another song starts without a group, and without what was copied")
 {
     SongRig rig({0, 1, 2});
