@@ -58,6 +58,7 @@ public:
     SongPlayer& player;
     std::vector<float> left;
     std::vector<float> right;
+    double loudestTrack = 0; ///< The highest peak of one track by itself, before the limiter.
 
 private:
     int frames = 0;

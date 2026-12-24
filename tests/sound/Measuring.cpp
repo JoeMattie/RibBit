@@ -111,6 +111,11 @@ double decibels(double ratio)
     return 20 * std::log10(ratio);
 }
 
+doctest::Approx closeTo(double wanted, double share)
+{
+    return doctest::Approx(wanted).scale(0).epsilon(share);
+}
+
 double loudestIn(std::span<const float> sound)
 {
     double loudest = 0;

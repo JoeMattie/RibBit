@@ -61,19 +61,25 @@ TEST_CASE("the decay falls 60 dB in the time its control shows, down to the sust
         for (const double decay : {10.0, 50.0, 300.0, 2000.0}) {
             CAPTURE(sustain);
             CAPTURE(decay);
-            Tape tape(songWith({sine({{"attack", 1.0}, {"decay", decay}, {"sustain", sustain}})}));
-            tape.player.sound(0, c6);
-            tape.recordSeconds(decay / 1000 + 0.05);
-            const std::vector<double> envelope = envelopeOn(tape);
-            const double full = 0.25 * 0.7112; // Of a full sine wave, by the spec's loudness of -18 dBFS.
+            const auto envelopeWith = [=](double percent) {
+                Tape tape(songWith({sine({{"attack", 1.0}, {"decay", decay}, {"sustain", percent}})}));
+                tape.player.sound(0, c6);
+                tape.recordSeconds(decay / 1000 + 0.05);
+                return envelopeOn(tape);
+            };
+            const std::vector<double> envelope = envelopeWith(sustain);
+            const std::vector<double> steady = envelopeWith(100);
+            const double full = steady[steady.size() - 100];
             const double held = sustain / 100;
-            for (const double share : {0.25, 0.5}) {
+            CHECK(std::abs(envelope[envelope.size() - 100] / full - held) < 0.002);
+            if (sustain == 100)
+                continue; // Nothing falls.
+            for (const double share : {0.25, 0.5, 0.75}) {
                 CAPTURE(share);
-                const auto place = static_cast<std::size_t>(tape.framesIn(0.001 + share * decay / 1000));
-                const double wanted = held + (1 - held) * std::pow(0.001, share);
-                CHECK(envelope[place] / full == doctest::Approx(wanted).epsilon(0.08));
+                const double wanted = full * (held + (1 - held) * std::pow(0.001, share));
+                const auto reached = [=](double level) { return level <= wanted; };
+                CHECK(isCloseTo(timeUntil(envelope, 44, 44100, reached), share * decay)); // After the attack.
             }
-            CHECK(envelope[envelope.size() - 100] / full == doctest::Approx(held).epsilon(0.03));
         }
 }
 
@@ -109,7 +115,7 @@ TEST_CASE("a note that is let go during its attack fades from the level it had r
     tape.recordSeconds(0.4);
     const std::vector<double> envelope = envelopeOn(tape);
     const double reached = envelope[4400];
-    CHECK(std::ranges::max(envelope) == doctest::Approx(reached).epsilon(0.02));
+    CHECK(std::ranges::max(envelope) == closeTo(reached, 0.02));
     const auto tenth = [=](double level) { return level <= reached / 10; };
     CHECK(isCloseTo(timeUntil(envelope, 4410, tape.sampleRate, tenth), 100));
 }

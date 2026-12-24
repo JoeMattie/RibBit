@@ -41,9 +41,9 @@ TEST_CASE("the tools measure pitch and level right")
         CAPTURE(hertz);
         const std::vector<float> wave = sineWave(hertz, 0.25, 22050);
         CHECK(std::abs(centsBetween(hertzIn(wave, sampleRate), hertz)) < 0.01);
-        CHECK(cyclesBetween(wave, 5000, 15000) == doctest::Approx(hertz * 10000 / sampleRate).epsilon(1e-4));
-        CHECK(rmsOf(wave) == doctest::Approx(0.25 / std::numbers::sqrt2).epsilon(0.005));
-        CHECK(envelopeOf(wave, hertz, sampleRate)[10000] == doctest::Approx(0.25).epsilon(0.001));
+        CHECK(cyclesBetween(wave, 5000, 15000) == closeTo(hertz * 10000 / sampleRate, 1e-4));
+        CHECK(rmsOf(wave) == closeTo(0.25 / std::numbers::sqrt2, 0.01));
+        CHECK(envelopeOf(wave, hertz, sampleRate)[10000] == closeTo(0.25, 0.001));
     }
 }
 
@@ -53,7 +53,7 @@ TEST_CASE("the tools find a stray tone, and nothing in a clean one")
     CHECK(strayTones(wave, 1000, sampleRate) < -90);
     const std::vector<float> stray = sineWave(1777, 0.00025, 32768); // 60 dB down
     std::ranges::transform(wave, stray, wave.begin(), std::plus{});
-    CHECK(strayTones(wave, 1000, sampleRate) == doctest::Approx(-60).epsilon(0.03));
+    CHECK(std::abs(strayTones(wave, 1000, sampleRate) + 60) < 1);
 }
 
 TEST_CASE("the filter for clicks keeps what is above 8 kHz and nothing far below it")
@@ -66,7 +66,7 @@ TEST_CASE("the filter for clicks keeps what is above 8 kHz and nothing far below
             sum += rest[frame] * rest[frame];
         return std::sqrt(2 * sum / 4000);
     };
-    CHECK(keptOf(8000) == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(keptOf(8000) == closeTo(0.5, 0.01));
     CHECK(keptOf(16000) > 0.99);
     CHECK(keptOf(4000) < 0.0001);
 }
@@ -86,8 +86,8 @@ TEST_CASE("the tool for gaps between tones hears a tone in the gap and none besi
     const auto levelIn = [](double hertz) {
         return levelsNear(sineWave(hertz, 0.25, 8820), 7325, 350, sampleRate)[4410];
     };
-    CHECK(levelIn(7325) == doctest::Approx(0.25).epsilon(0.001));
-    CHECK(levelIn(7200) == doctest::Approx(0.25).epsilon(0.001));
+    CHECK(levelIn(7325) == closeTo(0.25, 0.001));
+    CHECK(levelIn(7200) == closeTo(0.25, 0.001));
     CHECK(decibels(levelIn(8372)) < -80); // C-7
     CHECK(decibels(levelIn(6279)) < -80); // The nearest tone of a sub two octaves below it.
 }
