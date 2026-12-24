@@ -35,19 +35,19 @@ juce::MouseEvent Finger::eventAt(juce::Point<float> point, bool isDrag, juce::Mo
 void Finger::press(juce::Point<float> point)
 {
     pressedAt = now = point;
-    touched.mouseDown(eventAt(point, false));
+    touched.mouseDown(eventAt(point, false, held));
 }
 
 void Finger::dragTo(juce::Point<float> point)
 {
     now = point;
-    touched.mouseDrag(eventAt(point, true));
+    touched.mouseDrag(eventAt(point, true, held));
 }
 
 void Finger::releaseAt(juce::Point<float> point)
 {
     now = point;
-    touched.mouseUp(eventAt(point, point != pressedAt));
+    touched.mouseUp(eventAt(point, point != pressedAt, held));
 }
 
 void Finger::moveWithNothingPressed(juce::Point<float> point)
@@ -90,6 +90,13 @@ void TestGrid::dragToPoint(SlotPosition from, juce::Point<float> to)
     finger.press(centreOf(from));
     finger.dragTo(to);
     finger.release();
+}
+
+void TestGrid::dragHolding(int modifiers, SlotPosition from, SlotPosition to)
+{
+    const auto before = std::exchange(finger.held, juce::ModifierKeys{modifiers});
+    drag(from, to);
+    finger.held = before;
 }
 
 void TestGrid::type(const juce::KeyPress& key)

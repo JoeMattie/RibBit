@@ -30,8 +30,6 @@ public:
 
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
-    using juce::Component::keyStateChanged;
-    bool keyStateChanged(bool isKeyDown, juce::Component*) override;
     void globalFocusChanged(juce::Component* focused) override;
 
     const grid::GridLayout& slotPlaces() const { return places; }
@@ -39,19 +37,26 @@ public:
 
 private:
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
-    struct Drag {
+    // It is a tap until it reaches another slot, and from then on a drag, also when it comes back.
+    struct Press {
         juce::MouseInputSource finger;
+        PatternId pattern;
+        SlotRect selectionBefore;
+        SlotRect grabbed; // What a drag takes along.
+        bool draws;       // Whether a drag draws a selection box instead.
         SlotPosition from;
         SlotPosition to;
-        bool movesSelection;
-        SlotRect selection; // As this drag left it. When it differs, a key or a button has changed it.
+        bool isDrag = false;
+
+        SlotDistance distance() const;
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
     void dragTo(SlotPosition);
-    SlotDistance dragDistance() const;
-    void cancelDrag();
-    void letGoOfEverything();
+    void drawSelection(const Press&);
+    void drop(const Press&);
+    void cancelPress();
+    void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     grid::GridPicture pictureNow() const;
     void refresh();
 
@@ -67,9 +72,8 @@ private:
     juce::ChangeBroadcaster& songChanges;
 
     grid::GridLayout places;
-    std::optional<Drag> drag;
-    bool arrowHoldsNotes = false; // The notes of the step that an arrow key went to sound until it is let go.
-    grid::GridPicture shown;      // After everything that it is made from.
+    std::optional<Press> press;
+    grid::GridPicture shown; // After everything that it is made from.
 
     // Keys work wherever the focus is, unless something like a text field wants them first.
     juce::Component::SafePointer<juce::Component> keySource;

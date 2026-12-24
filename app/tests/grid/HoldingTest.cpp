@@ -103,31 +103,15 @@ TEST_CASE("a late release never cuts a note that the song has started since")
     CHECK(t.isSounding()); // The song's note on step 1 lasts until step 7.
 }
 
-TEST_CASE("the notes of a step sound until the arrow key is let go")
-{
-    const SlotPosition before{tapped.track, tapped.step - 1};
-    GridWithNote t;
-    t.tap(before);
-    t.type(KeyPress{KeyPress::rightKey});
-    CHECK(t.isSounding());
-    CHECK(t.isSounding());
-    t.grid.keyStateChanged(false, &t.grid);
-    CHECK_FALSE(t.isSounding());
-
-    t.tap(before);
-    t.type(KeyPress{KeyPress::rightKey});
-    REQUIRE(t.isSounding());
-    t.grid.globalFocusChanged(nullptr);
-    CHECK_FALSE(t.isSounding());
-}
-
-TEST_CASE("letting go of an arrow key does not cut a note that is held on the grid")
+TEST_CASE("a held note is let go when the drag begins")
 {
     GridWithNote t;
-    t.type(KeyPress{KeyPress::rightKey});
     t.hold();
-    t.grid.keyStateChanged(false, &t.grid);
-    CHECK(t.isSounding());
+    REQUIRE(t.isSounding());
+    t.finger.dragTo(t.centreOf({2, 7}));
+    CHECK_FALSE(t.isSounding());
+    t.finger.dragTo(t.centreOf(tapped));
+    CHECK_FALSE(t.isSounding());
     t.finger.release();
     CHECK_FALSE(t.isSounding());
 }

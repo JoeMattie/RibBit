@@ -46,7 +46,7 @@ TEST_CASE("a picture of the whole page with notes")
     song.patterns.front() = busy;
     REQUIRE(t.context.editor.open(song).ok());
     t.settle();
-    t.drag({4, 8}, {6, 12});
+    t.selectBox({4, 8}, {6, 12});
 
     PageView page{t.model};
     page.setSize(1920, 1200);

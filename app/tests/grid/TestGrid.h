@@ -17,9 +17,10 @@ public:
     void releaseAt(juce::Point<float> point);
     void moveWithNothingPressed(juce::Point<float> point);
 
+    juce::ModifierKeys held = juce::ModifierKeys::leftButtonModifier; // Buttons, and keys such as Shift.
+
 private:
-    juce::MouseEvent eventAt(juce::Point<float> point, bool isDrag,
-                             juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier) const;
+    juce::MouseEvent eventAt(juce::Point<float> point, bool isDrag, juce::ModifierKeys mods) const;
 
     juce::Component& touched;
     juce::Point<float> pressedAt, now;
@@ -38,6 +39,11 @@ public:
     void tap(SlotPosition);
     void dragToPoint(SlotPosition from, juce::Point<float> to);
     void drag(SlotPosition from, SlotPosition to) { dragToPoint(from, centreOf(to)); }
+    void dragHolding(int modifiers, SlotPosition from, SlotPosition to);
+    void selectBox(SlotPosition from, SlotPosition to) // Also when there is a note where it begins.
+    {
+        dragHolding(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier, from, to);
+    }
     void type(const juce::KeyPress&);
 
     // Lets this much sound go by, without a sound device, and returns the loudest sample.

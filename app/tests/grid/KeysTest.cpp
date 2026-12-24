@@ -36,7 +36,7 @@ TEST_CASE("delete and backspace clear the selection, and undo and redo work")
         TestGrid t;
         t.put({1, 1}, note);
         t.put({2, 2}, Stop{});
-        t.drag({1, 1}, {2, 2});
+        t.selectBox({1, 1}, {2, 2});
 
         t.type(KeyPress{key});
         CHECK(t.pattern().at({1, 1}) == Slot{Empty{}});
@@ -72,7 +72,7 @@ TEST_CASE("a block that was cut is pasted at the cursor, and each is one step to
     TestGrid t;
     t.put({1, 4}, note);
     t.put({2, 6}, Stop{});
-    t.drag({1, 4}, {2, 6});
+    t.selectBox({1, 4}, {2, 6});
     t.type(withCommand('x'));
     CHECK(t.pattern().at({1, 4}) == Slot{Empty{}});
     CHECK(t.pattern().at({2, 6}) == Slot{Empty{}});

@@ -11,8 +11,4 @@ namespace iconsequence::grid {
 //   Ctrl or Cmd with     X cut, C copy, V paste, A select all, Z undo, Y or Shift+Z redo
 bool handleKey(const juce::KeyPress&, Workspace&);
 
-// The arrows that go to another step. Its notes sound for as long as one of them is held.
-bool isStepKey(const juce::KeyPress&);
-bool isStepKeyDown();
-
 } // namespace iconsequence::grid
