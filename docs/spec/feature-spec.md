@@ -830,8 +830,8 @@ Three cases in detail:
 | Case | What happens |
 |---|---|
 | You switched off REC or the round record button, and a note or stop is still waiting | The take is still open, so what you change by hand until then belongs to it. Undo drops what waits at once, and takes back the take with those changes. |
-| You start again before that note or stop is written | **Proposal:** the same take goes on, and all of it is one step. A new take starts only when nothing is waiting. |
-| Nothing has changed the song yet: no key was pressed, or the first note still waits | Undo has nothing of this take to take back. It drops the note that waits, ends the take and switches the round record button off. It leaves the changes from before the take alone, and the next Undo takes back the last of them. **Proposal:** such a take adds no step, so Redo has nothing of it, and what Redo could do before the take it still can. |
+| You start again before that note or stop is written | **Decided** (2026-12-24): the same take goes on, and all of it is one step. A new take starts only when nothing is waiting. |
+| Nothing has changed the song yet: no key was pressed, or the first note still waits | Undo has nothing of this take to take back. It drops the note that waits, ends the take and switches the round record button off. It leaves the changes from before the take alone, and the next Undo takes back the last of them. **Decided** (2026-12-24): such a take adds no step, so Redo has nothing of it, and what Redo could do before the take it still can. |
 
 After Undo has taken back a take, Redo brings all of it back, with the changes by hand. It does not bring back what was only waiting, and it does not start recording.
 
