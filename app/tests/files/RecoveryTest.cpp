@@ -83,6 +83,23 @@ TEST_CASE("Recover opens the song with the dot, and the first Save asks before "
     }
 }
 
+TEST_CASE("an edit while a song is being recovered is asked about before that song goes")
+{
+    AfterCrash rig{{"Bus"}};
+    rig.edit(133);
+    rig.answer("Recover");
+    rig.keeper->holdsDropsBack = true;
+    rig.answer("Don't save");
+    rig.edit(150);
+    rig.keeper->letDropGo();
+    rig.settle();
+    CHECK(rig.asked().contains("Save changes"));
+    CHECK(rig.app.editor.song().tempo == Tempo{150});
+    rig.keeper->holdsDropsBack = false;
+    rig.answer("Don't save");
+    CHECK(rig.app.editor.song().name == "Bus");
+}
+
 TEST_CASE("Delete removes the copy, and Later keeps it for the next start")
 {
     AfterCrash rig{{"Bus"}};

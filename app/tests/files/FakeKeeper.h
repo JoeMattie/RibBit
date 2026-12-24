@@ -53,6 +53,7 @@ public:
     void endSave(const SaveEnd&); // The oldest one that runs.
     void endSaveWell();
     void endSaveBadly(SaveTrouble, const std::string& why = "Because.");
+    void letDropGo(); // The one that was held back.
 
     // The disk.
     std::map<std::filesystem::path, ReadSong> files;
@@ -61,6 +62,7 @@ public:
 
     // What goes wrong.
     bool holdsSavesBack = false;
+    bool holdsDropsBack = false;
     std::deque<SaveTrouble> nextTroubles; // One for each save from now on. None means that it works.
     int failingDrops = 0;
     int failingDeletes = 0;
@@ -72,6 +74,7 @@ public:
     std::vector<std::filesystem::path> shown; // The saves whose files the person has seen.
     std::vector<std::string> events;          // Such as "drop" and "opened", in order.
     SongState current;
+    bool writesCopies = true; // Whether it would write recovery copies of the open song now.
 
 private:
     void later(std::function<void()> work) { waiting.push_back(std::move(work)); }
@@ -79,6 +82,7 @@ private:
     void add(PendingSave);
 
     std::deque<std::function<void()>> waiting;
+    std::function<void()> heldDrop;
     std::deque<PendingSave> running;
     std::vector<std::function<void()>> waitingForSaves;
     SongState saved;

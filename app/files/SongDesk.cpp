@@ -185,16 +185,18 @@ void SongDesk::open(const juce::File& song)
 // The new song is read before the old one is given up, so a file that does not open costs nobody anything.
 void SongDesk::replaceSong(const Source& source)
 {
-    leaveSong([this, source](Leaving leaving) {
-        source.read([this, source, leaving, agreedTo = editor.snapshot()](Result<ReadSong> read) {
+    leaveSong([this, source](const Leaving& leaving) {
+        source.read([this, source, leaving](Result<ReadSong> read) {
             if (!read) {
                 ask(source.couldNotRead(read.error()), {[this] { finish(); }});
                 return;
             }
-            if (editor.snapshot() != agreedTo)
-                return replaceSong(source); // Somebody went on editing, so the answer was about another song.
+            if (!isStillAgreed(leaving))
+                return replaceSong(source);
             const auto song = std::make_shared<const ReadSong>(std::move(read).value());
-            dropCopies(leaving, [this, source, song] { putOnDesk(source, *song); });
+            dropCopies(leaving, [this, source, leaving, song] {
+                isStillAgreed(leaving) ? putOnDesk(source, *song) : replaceSong(source);
+            });
         });
     });
 }
@@ -219,19 +221,35 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     finish();
 }
 
+// Whether they still agree. If they went on editing after the answer, it was about another song, and this one stays.
+bool SongDesk::isStillAgreed(const Leaving& leaving)
+{
+    if (editor.snapshot() == leaving.song)
+        return true;
+    keeper->songChanged(editor.snapshot()); // It needs its recovery copies again.
+    return false;
+}
+
 void SongDesk::close(std::function<void()> then)
 {
     if (!isFree())
         return;
     isBusy = true;
-    leaveSong([this, then = std::move(then)](Leaving leaving) { dropCopies(leaving, then); });
+    closeSong(then);
 }
 
-void SongDesk::leaveSong(std::function<void(Leaving)> then)
+void SongDesk::closeSong(const Then& close)
+{
+    leaveSong([this, close](const Leaving& leaving) {
+        dropCopies(leaving, [this, leaving, close] { isStillAgreed(leaving) ? close() : closeSong(close); });
+    });
+}
+
+void SongDesk::leaveSong(std::function<void(const Leaving&)> then)
 {
     keeper->whenNoSaveRuns([this, then = std::move(then)] {
         if (!keeper->hasUnsavedChanges())
-            return then(Leaving::nothingUnsaved);
+            return then({.song = editor.snapshot(), .isSaved = true});
 
         const auto saveFirst = [this, then] {
             saveThen([this, then](const SongState& saved) {
@@ -239,19 +257,19 @@ void SongDesk::leaveSong(std::function<void(Leaving)> then)
                     finish();
                 // The dot can still show, when the disk does not let the app tidy up. The song is safe all the same.
                 else if (saved == editor.snapshot())
-                    then(Leaving::nothingUnsaved);
+                    then({.song = saved, .isSaved = true});
                 else
                     leaveSong(then);
             });
         };
         ask(questions::saveChanges(title()),
-            {saveFirst, [then] { then(Leaving::withoutSaving); }, [this] { finish(); }});
+            {saveFirst, [this, then] { then({.song = editor.snapshot(), .isSaved = false}); }, [this] { finish(); }});
     });
 }
 
-void SongDesk::dropCopies(Leaving leaving, const Then& then)
+void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
 {
-    if (leaving == Leaving::nothingUnsaved)
+    if (leaving.isSaved)
         return then();
     keeper->dropCopies([this, leaving, then](bool areGone) {
         if (areGone)

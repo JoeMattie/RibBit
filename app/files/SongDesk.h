@@ -94,7 +94,11 @@ private:
         juce::String title;
         juce::File besides; // A new name for a copy of this one. Empty to use the title.
     };
-    enum class Leaving { nothingUnsaved, withoutSaving };
+    // What the person has agreed to: this song goes, as it was then.
+    struct Leaving {
+        SongState song;
+        bool isSaved;
+    };
     // The song as it was when they asked for the export. By the time it is written, another one can be open.
     struct Export {
         SongToExport song;
@@ -107,8 +111,10 @@ private:
 
     void replaceSong(const Source&);
     void putOnDesk(const Source&, const ReadSong&);
-    void leaveSong(std::function<void(Leaving)> then);
-    void dropCopies(Leaving, const Then& then);
+    void leaveSong(std::function<void(const Leaving&)> then);
+    void dropCopies(const Leaving&, const Then& then);
+    bool isStillAgreed(const Leaving&);
+    void closeSong(const Then& close);
 
     void saveThen(const ThenIfSaved&);
     void saveAsThen(const ThenIfSaved&);

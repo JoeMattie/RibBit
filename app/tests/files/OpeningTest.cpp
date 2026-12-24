@@ -266,6 +266,38 @@ TEST_CASE("a recovery copy that cannot be deleted keeps the song open until "
     });
 }
 
+TEST_CASE("an edit while the recovery copies are being deleted is asked about before the song goes")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.edit(133);
+        rig.leave();
+        rig.keeper->holdsDropsBack = true;
+        rig.answer("Don't save");
+        rig.edit(150); // Nobody has agreed to lose this.
+        rig.keeper->letDropGo();
+        rig.settle();
+        CHECK_FALSE(rig.hasLeft());
+        CHECK(rig.asked().contains("Save changes"));
+        CHECK(rig.app.editor.song().tempo == Tempo{150});
+        CHECK(rig.keeper->writesCopies); // Also for as long as the question is open.
+
+        SUBCASE("Don't save")
+        {
+            rig.keeper->holdsDropsBack = false;
+            rig.answer("Don't save");
+            CHECK(rig.hasLeft());
+        }
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+            CHECK_FALSE(rig.hasLeft());
+            CHECK(rig.desk.hasUnsavedChanges());
+            CHECK(rig.desk.question() == nullptr);
+        }
+    });
+}
+
 TEST_CASE("an edit after the answer is never lost")
 {
     DeskRig rig;

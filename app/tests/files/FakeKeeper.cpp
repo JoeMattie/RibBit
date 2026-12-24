@@ -23,6 +23,7 @@ NextSave FakeKeeper::nextSave() const
 void FakeKeeper::songChanged(SongState song)
 {
     current = std::move(song);
+    writesCopies = true;
     isDirty = saved == nullptr || *current != *saved;
     changed();
 }
@@ -30,6 +31,7 @@ void FakeKeeper::songChanged(SongState song)
 void FakeKeeper::songOpened(SongState song, SongOrigin from)
 {
     events.push_back("opened");
+    writesCopies = true;
     current = std::move(song);
     origin = std::move(from);
     const auto isRecovered = origin.recoveredIn != nullptr;
@@ -134,12 +136,23 @@ void FakeKeeper::whenNoSaveRuns(std::function<void()> then)
 
 void FakeKeeper::dropCopies(std::function<void(bool)> then)
 {
-    later([this, then = std::move(then)] {
+    auto drop = [this, then = std::move(then)] {
         const auto works = failingDrops == 0;
         failingDrops -= works ? 0 : 1;
         events.push_back(works ? "drop" : "drop failed");
+        writesCopies = !works;
         then(works);
-    });
+    };
+    if (holdsDropsBack)
+        heldDrop = std::move(drop);
+    else
+        later(std::move(drop));
+}
+
+void FakeKeeper::letDropGo()
+{
+    REQUIRE(heldDrop != nullptr);
+    later(std::exchange(heldDrop, nullptr));
 }
 
 void FakeKeeper::fileWasDeleted(const std::filesystem::path& path)
