@@ -1,0 +1,6 @@
+iConsequence
+Copyright 2026 Joe Mattie and the iConsequence contributors
+
+This product includes software developed for the iConsequence project.
+
+Apache-2.0 covers only the code in this repository. JUCE is not included and is not covered. It is fetched separately from its makers, who offer it under the AGPLv3 or the JUCE licence. Anyone who builds this app must choose one and follow it. Our released apps use JUCE under the JUCE 9 Starter licence.

@@ -9,7 +9,7 @@ FilesArea::FilesArea(AppContext&)
 
 void FilesArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder(g, getLocalBounds(), "Files", "New, open, save and export");
+    look::drawPlaceholder(g, getLocalBounds(), "Files", "Coming later");
 }
 
 } // namespace iconsequence

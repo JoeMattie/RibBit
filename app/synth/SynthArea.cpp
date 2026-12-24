@@ -9,7 +9,7 @@ SynthArea::SynthArea(AppContext&)
 
 void SynthArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder(g, getLocalBounds(), "Synth", "Instrument choice and sound settings");
+    look::drawPlaceholder(g, getLocalBounds(), "Synth", "Coming later");
 }
 
 } // namespace iconsequence

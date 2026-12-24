@@ -64,6 +64,13 @@ target_compile_definitions(iConsequence PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:iConsequence,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:iConsequence,JUCE_VERSION>")
 
+# What a person downloads: cmake --install <build folder> --component app --prefix <new folder>
+install(TARGETS iConsequence
+    BUNDLE DESTINATION . COMPONENT app
+    RUNTIME DESTINATION . COMPONENT app)
+install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION . RENAME LICENSE.txt COMPONENT app)
+install(FILES "${PROJECT_SOURCE_DIR}/NOTICE" DESTINATION . RENAME NOTICE.txt COMPONENT app)
+
 # Tests for the screens. Each area adds app/tests/<area>/CMakeLists.txt and is found by itself.
 if(ICONSEQUENCE_BUILD_TESTS)
     # iconsequence_app_test(grid SOURCES GridAreaTest.cpp ...)
