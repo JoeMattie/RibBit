@@ -1,6 +1,6 @@
 # Builds one commit for our testers on Windows and publishes it as a pre-release:
-#   gh workflow run release.yml -f version=0.1.0-test.2 -f commit=<commit> -F notes=@notes.md
-# If anything fails, no release and no tag stay behind.
+#   gh workflow run release.yml -f version=0.1.0-test.2 -f commit=<all 40 characters> -F notes=@notes.md
+# If anything fails, no draft and no tag stay behind, or the run names what is left.
 name: Release
 run-name: Test release ${{ inputs.version }}
 
@@ -11,7 +11,7 @@ on:
         description: A test version, such as 0.1.0-test.2
         required: true
       commit:
-        description: The commit to build, which must be on a branch here
+        description: All 40 characters of the commit to build, which must be on a branch here
         required: true
       notes:
         description: What testers should know, in Markdown
@@ -65,22 +65,21 @@ jobs:
           fi
           [[ $NOTES =~ [^[:space:]] ]] || refuse "The notes are empty."
 
-          [[ $COMMIT =~ ^[0-9a-f]{7,40}$ ]] ||
-            refuse "'$COMMIT' is not a commit. Give 7 to 40 characters of its number."
-          commit=$(git rev-parse --quiet --verify "$COMMIT^{commit}") &&
-            [[ -n $(git for-each-ref --contains "$commit" refs/remotes/origin) ]] ||
-            refuse "No branch here has a commit $COMMIT, or more than one commit starts like that."
-          git rev-parse --quiet --verify "$commit:.github/actions/windows-app/action.yml" ||
+          # Git takes a shorter number for the name of a tag or branch, if there is one.
+          [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || refuse "'$COMMIT' is not the full number of a commit, with 40 characters."
+          [[ $(git cat-file -t "$COMMIT") == commit && -n $(git for-each-ref --contains "$COMMIT" refs/remotes/origin) ]] ||
+            refuse "No branch here has a commit $COMMIT."
+          git rev-parse --quiet --verify "$COMMIT:.github/actions/windows-app/action.yml" ||
             refuse "Commit $COMMIT is too old: it has no .github/actions/windows-app to build it with."
 
           # GitHub refuses our tag at the end unless some branch has the same workflow files now.
-          workflows=$(git rev-parse "$commit:.github/workflows")
+          workflows=$(git rev-parse "$COMMIT:.github/workflows")
           git for-each-ref --format='%(refname):.github/workflows' refs/remotes/origin |
             git cat-file --batch-check='%(objectname)' | grep -x "$workflows" ||
-            refuse "GitHub will not let us tag $COMMIT, because no branch has its workflow files any more. Give it a branch and try again: git push origin $commit:refs/heads/test-release/$VERSION"
+            refuse "GitHub will not let us tag $COMMIT, because no branch has its workflow files any more. Give it a branch and try again: git push origin $COMMIT:refs/heads/test-release/$VERSION"
 
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "Version $VERSION, from commit $commit" >> "$GITHUB_STEP_SUMMARY"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION, from commit $COMMIT" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Build and test
@@ -168,18 +167,29 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       API: repos/${{ github.repository }}
       COMMIT: ${{ needs.request.outputs.commit }}
+      MARK: "<!-- run ${{ github.run_id }} -->" # Not visible on the page. The cleanup knows our draft by it.
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ env.ZIP }}
           skip-decompress: true
 
+      # Also when only this job runs again, days later.
+      - name: Refuse a version that was used in the meantime
+        id: unused
+        run: |
+          tags=$(gh api "$API/git/matching-refs/tags/$VERSION" --jq '.[].ref')
+          if grep -qxF "refs/tags/$VERSION" <<< "$tags"; then
+            echo "::error title=Nothing was released::$VERSION is already used. Choose the next number."
+            exit 1
+          fi
+
       - name: Write a draft
         id: draft
         env:
           NOTES: ${{ inputs.notes }}
         run: |
-          printf '%s\n\n---\n\nVersion %s, commit %s\n' "$NOTES" "$VERSION" "$COMMIT" > text.md
+          printf '%s\n\n---\n\nVersion %s, commit %s\n%s\n' "$NOTES" "$VERSION" "$COMMIT" "$MARK" > text.md
           gh api "$API/releases" -f tag_name="$VERSION" -f target_commitish="$COMMIT" \
             -f name="iConsequence $VERSION" -F body=@text.md -F draft=true -F prerelease=true \
             --jq '"id=\(.id)"' >> "$GITHUB_OUTPUT"
@@ -195,21 +205,34 @@ jobs:
           echo "$CHECKED  attached.zip" | sha256sum --check
 
       - name: Tag the commit and publish
-        id: publish
         env:
           DRAFT: ${{ steps.draft.outputs.id }}
         run: |
           gh api "$API/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT" --silent
-          echo "tagged=yes" >> "$GITHUB_OUTPUT"
           gh api -X PATCH "$API/releases/$DRAFT" -f tag_name="$VERSION" -F draft=false \
             --jq '"Published: \(.html_url)"' >> "$GITHUB_STEP_SUMMARY"
 
+      # Asks GitHub what is there, because a step can fail after GitHub did what it asked for.
       - name: Leave nothing behind after a failure
-        if: ${{ !success() }}
-        env:
-          DRAFT: ${{ steps.draft.outputs.id }}
-          TAGGED: ${{ steps.publish.outputs.tagged }}
+        if: ${{ !success() && steps.unused.outcome == 'success' }}
         run: |
           set +e
-          [[ -z $DRAFT ]] || gh api -X DELETE "$API/releases/$DRAFT"
-          [[ -z $TAGGED ]] || gh api -X DELETE "$API/git/refs/tags/$VERSION"
+          our_drafts() { gh api --paginate "$API/releases" --jq '.[] | select(.draft and .tag_name == env.VERSION and (.body // "" | contains(env.MARK))) | .id'; }
+          public_page() { gh api --paginate "$API/releases" --jq '.[] | select((.draft | not) and .tag_name == env.VERSION) | .html_url'; }
+          tagged_commit() { gh api "$API/git/matching-refs/tags/$VERSION" --jq '.[] | select(.ref == "refs/tags/" + env.VERSION) | .object.sha'; }
+          report() { echo "::error title=Please look at $VERSION::$1"; left=yes; }
+
+          for draft in $(our_drafts); do gh api -X DELETE "$API/releases/$draft"; done
+          # A public release keeps its tag, whichever run made it.
+          if page=$(public_page) && [[ -z $page && $(tagged_commit) == "$COMMIT" ]]; then
+            gh api -X DELETE "$API/git/refs/tags/$VERSION"
+          fi
+
+          if drafts=$(our_drafts) && page=$(public_page) && tag=$(tagged_commit); then
+            [[ -z $drafts ]] || report "Its draft could not be deleted. Delete it on the page with all releases."
+            [[ -z $page ]] || report "It is public, so it was not deleted: $page"
+            [[ -z $tag || -n $page ]] || report "Its tag is still there, at commit $tag."
+          else
+            report "GitHub did not say what is left. If it is not public, delete its draft and its tag."
+          fi
+          [[ -z $left ]]
