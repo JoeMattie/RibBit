@@ -368,6 +368,68 @@ TEST_CASE("a renamed own sound keeps changes that could not be saved until they 
     }
 }
 
+TEST_CASE("a failed delete keeps a sound that is still behind the list")
+{
+    SoundsRig rig;
+    rig.settle();
+    const auto& control = controlTable().front();
+    const OwnPreset first{soundCalled("A", 0.25)};
+    const OwnPreset changed{soundCalled("A", 0.75)};
+    REQUIRE(rig.own->save(first));
+    rig.settle();
+
+    bool refuseWrites = true;
+    rig.theDisk.beforeRename = [&](const auto&, const auto&) -> std::optional<DiskResult> {
+        return refuseWrites ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    REQUIRE(rig.own->save(changed));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked.back().first.title.contains("was not saved"));
+    rig.asked.clear();
+
+    rig.theDisk.beforeRemoveOurs = [&](const auto&) -> std::optional<DiskResult> {
+        return refuseWrites ? std::optional{DiskResult::inUse} : std::nullopt;
+    };
+    REQUIRE(rig.own->remove({"A"}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked.back().first.title.contains("was not deleted"));
+    CHECK(rig.names() == "A");
+    rig.asked.clear();
+
+    refuseWrites = false;
+    REQUIRE(rig.own->rename({"A"}, "B"));
+    rig.settle();
+    CHECK(rig.asked.empty());
+    rig.restart();
+    CHECK(rig.names() == "B");
+    CHECK(rig.own->all()[0].sound.controls.at(std::string{control.id}) == changed.sound.controls.begin()->second);
+}
+
+TEST_CASE("a sound made again after a delete can be renamed as usual")
+{
+    SoundsRig rig;
+    rig.settle();
+    const auto& control = controlTable().front();
+    REQUIRE(rig.own->save({soundCalled("A", 0.25)}));
+    rig.settle();
+    REQUIRE(rig.own->remove({"A"}));
+    rig.settle();
+    CHECK(rig.names() == "");
+    CHECK(rig.asked.empty());
+
+    const OwnPreset changed{soundCalled("A", 0.75)};
+    REQUIRE(rig.own->save(changed));
+    rig.settle();
+    REQUIRE(rig.own->rename({"A"}, "B"));
+    rig.settle();
+    CHECK(rig.asked.empty());
+    rig.restart();
+    CHECK(rig.names() == "B");
+    CHECK(rig.own->all()[0].sound.controls.at(std::string{control.id}) == changed.sound.controls.begin()->second);
+}
+
 TEST_CASE("giving up an own sound that cannot be finished yet goes on quietly")
 {
     SoundsRig rig;

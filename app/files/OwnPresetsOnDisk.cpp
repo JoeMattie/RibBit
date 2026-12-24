@@ -99,13 +99,17 @@ public:
 
     Status remove(const OwnPresetId& id)
     {
-        behindList.erase(keyOf(id));
-        const auto old = known.find(keyOf(id));
-        if (old == known.end())
+        const auto key = keyOf(id);
+        const auto old = known.find(key);
+        if (old == known.end()) {
+            behindList.erase(key);
             return Done{};
+        }
         auto removed = removeOwnSound(disk, old->second);
-        if (removed)
+        if (removed) {
             known.erase(old);
+            behindList.erase(key);
+        }
         return removed;
     }
 
