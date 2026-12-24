@@ -425,7 +425,7 @@ Read in this order, and stop at the first problem:
 | Cut off, unreadable, only zeros, not valid JSON, or missing a part marked "damaged" above | Refused. | "This song file is damaged and cannot be opened." |
 | Readable, with some wrong values | Opens after repairs. | "Some of this song was damaged and has been repaired." A list shows what changed. |
 
-**A sound on its own** says the same, with "sound" for "song". A sound from the list plays at once, and the message about a newer one stands beside the controls for a few seconds, with the parts that this version does not know. Nobody has to close it, so going through the list with the arrows stays quick. It comes once for each time that such a sound is loaded, and goes when another sound is open. For a sound inside a song, the message of the song is enough.
+**A sound on its own** says the same, with "sound" for "song", but does not list the parts. One from the person's own sounds plays at once, and the message that it is newer stands beside the controls for a few seconds. Nobody has to close it, so going through the list with the arrows stays quick. It comes once for each time that such a sound is loaded, and goes when another sound is open. For a sound inside a song, the message of the song is enough.
 
 **Protecting the original.** After opening a newer or repaired file, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
 

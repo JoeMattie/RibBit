@@ -15,7 +15,6 @@ namespace {
 const juce::String newerWords =
     "This sound was made with a newer version. Some of it will be missing or sound different.";
 const juce::String fourWaves = "Four drawn waves"; // What the sound in the example file is called.
-const juce::String fourWavesParts = "The sound: drawn_wave, oscillators, waveform, synthVersion";
 const juce::String ours = "Air";
 const juce::String onlyNumber = "Newer number"; // Its file has a higher version number, and nothing else is new.
 
@@ -110,7 +109,7 @@ struct NewerSoundsRig {
 
 } // namespace
 
-TEST_CASE("a sound of a later version says so when it is loaded, and which parts are missing")
+TEST_CASE("a sound of a later version says so when it is loaded")
 {
     NewerSoundsRig rig;
     SUBCASE("with a click in the list")
@@ -129,8 +128,7 @@ TEST_CASE("a sound of a later version says so when it is loaded, and which parts
         rig.step("Next sound");
     }
     REQUIRE(rig.openSound() == fourWaves);
-    CHECK(rig.message().startsWith(newerWords));
-    CHECK(rig.message().endsWith(fourWavesParts));
+    CHECK(rig.message() == newerWords);
 }
 
 TEST_CASE("going through the list never stops, and the message is always about the sound that is open")
@@ -140,7 +138,7 @@ TEST_CASE("going through the list never stops, and the message is always about t
     CHECK(rig.message().isEmpty());
     rig.step("Next sound");
     CHECK(rig.openSound() == fourWaves);
-    CHECK(rig.message().contains(fourWavesParts));
+    CHECK(rig.message() == newerWords);
     rig.step("Next sound");
     CHECK(rig.openSound() == onlyNumber);
     CHECK(rig.message() == newerWords);
@@ -180,8 +178,7 @@ TEST_CASE("a sound of a later version still says so after it was saved here, als
         rig.choose(ours);
         CHECK(rig.message().isEmpty());
         rig.choose("Mine");
-        CHECK(rig.message().startsWith(newerWords));
-        CHECK(rig.message().endsWith(fourWavesParts));
+        CHECK(rig.message() == newerWords);
         CHECK(rig.song().instruments.front().controls == loaded);
     };
     check();
@@ -238,24 +235,11 @@ TEST_CASE("pictures of a newer sound")
     juce::LookAndFeel::setDefaultLookAndFeel(&style);
     const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
     NewerSoundsRig rig;
-    const juce::String manyParts = "Many new parts";
-    const juce::String settings = "\"settings\": {";
-    juce::String newOnes;
-    for (const auto* name : {"bitcrusher_bits", "bitcrusher_rate", "drawn_wave", "echo_amount", "echo_time",
-                             "oscillators", "sequencer_length", "sequencer_steps", "vibrato_delay", "vibrato_depth"})
-        newOnes += "\"" + juce::String{name} + "\": 1, ";
-    rig.put(manyParts, fileWith(manyParts, 2).replace(settings, settings + newOnes));
-    rig.start();
-    for (const auto shows : {SynthPage::Shows::sounds, SynthPage::Shows::controls}) {
-        rig.choose(ours);
-        rig.choose(shows == SynthPage::Shows::sounds ? fourWaves : manyParts);
-        rig.page().show(shows);
-        for (const auto size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
-            rig.app->page().setSize(size.x, size.y);
-            rig.app->settle();
-            const auto name = juce::String{shows == SynthPage::Shows::sounds ? "newer-sound-" : "many-new-parts-"};
-            const auto file = juce::File{folder}.getChildFile(name + juce::String{size.x} + ".png");
-            CHECK(savePicture(rig.app->page(), file).wasOk());
-        }
+    rig.choose(fourWaves);
+    for (const auto size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
+        rig.app->page().setSize(size.x, size.y);
+        rig.app->settle();
+        const auto file = juce::File{folder}.getChildFile("newer-sound-" + juce::String{size.x} + ".png");
+        CHECK(savePicture(rig.app->page(), file).wasOk());
     }
 }

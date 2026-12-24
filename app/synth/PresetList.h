@@ -16,8 +16,8 @@ public:
         const Instrument* sound; // Never null. Good until the person's own presets change.
         std::string_view purpose;
         bool isOwn;
-        std::string folder;       // Of the person's own ones.
-        const ReadReport* report; // What opening its file said. Null for the built-in ones.
+        std::string folder; // Of the person's own ones.
+        bool isNewer;       // Made with a newer version of the app, or with parts of one.
 
         OwnPresetId id() const { return {sound->name, folder}; }
     };

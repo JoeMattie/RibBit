@@ -213,20 +213,20 @@ void OpenInstrument::load(const Instrument& preset, const std::string& folder)
     emptySlotIsOpen = isEmptySlot();
 }
 
-// With the words that a song has for it. But this goes away by itself, so that going through the list stays quick.
+// With the words that a song has for it, but without naming the parts. It goes away by itself, so that going through
+// the list stays quick.
 void OpenInstrument::tellIfNewer(const Instrument& loaded, const std::string& folder)
 {
     const auto entries = allPresets.allNamed(loaded.name);
     const auto entry = std::ranges::find_if(entries, [&](const PresetList::Entry& candidate) {
         return candidate.folder == folder && *candidate.sound == loaded;
     });
-    if (entry == entries.end() || entry->report == nullptr || !entry->report->newer)
+    if (entry == entries.end() || !entry->isNewer)
         return;
-    juce::StringArray words{toText(openingMessage(*entry->report, soundFile))};
-    for (const auto& part : entry->report->newerParts.kept())
-        words.add(toText(part));
     toldIsNewer = soundHere();
-    workspace.say(words.joinIntoString(" "));
+    ReadReport onlyNewer;
+    onlyNewer.newer = true;
+    workspace.say(toText(openingMessage(onlyNewer, soundFile)));
 }
 
 void OpenInstrument::loadNext(int direction)

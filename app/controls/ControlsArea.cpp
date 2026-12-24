@@ -81,7 +81,7 @@ public:
     {
         if (newText.isEmpty())
             return hide();
-        constexpr int shortestTime = 5000, timeForEachLetter = 60; // In milliseconds, for slow readers.
+        constexpr int shortestTime = 5000, timeForEachLetter = 80; // In milliseconds, for slow readers.
         text = newText;
         setDescription(text);
         setVisible(true);
@@ -97,11 +97,8 @@ public:
         g.fillRect(getLocalBounds());
         g.setColour(look::colour::warning);
         g.drawRoundedRectangle(area, look::size::corner, look::size::outline);
-        const auto room = getLocalBounds().reduced(12, 2);
-        const auto body = look::font::body();
-        const bool needsSmallLetters = juce::GlyphArrangement::getStringWidthInt(body, text) > 2 * room.getWidth();
-        g.setFont(needsSmallLetters ? look::font::label() : body);
-        g.drawFittedText(text, room, juce::Justification::centredLeft, needsSmallLetters ? 3 : 2);
+        g.setFont(look::font::body());
+        g.drawFittedText(text, getLocalBounds().reduced(12, 2), juce::Justification::centredLeft, 2);
     }
 
 private:
