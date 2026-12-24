@@ -713,7 +713,7 @@ The dropped note is one step long. The mark on step 4 goes, because it would now
 
 - A right click on a note erases it. A right click on an empty slot places the copy. A left click on an empty slot stays as it is.
 - What is copied is **the note that is shown as selected**, never one from before: "it isnt some invisible last thing, it is the shown selected note that is being copied." If the selected slot holds no note, also because it was just erased, a right click on an empty slot does nothing.
-- The copy is exact: the same pitch, instrument, velocity and glide.
+- The copy is exact: the same pitch, instrument, velocity, glide and tail. The tail is cut off at the first note to its right, and at the edge of the pattern. This is the only copy that takes the tail along by itself.
 - The selection stays on the original, so several copies can be placed one after the other.
 
 All of these are **Proposal**, for the first version:
@@ -721,7 +721,8 @@ All of these are **Proposal**, for the first version:
 | Topic | Rule |
 |---|---|
 | Several slots selected | The note under the cursor is copied. |
-| Stops and breaks | Are erased like a note. They are never copied, because only a note can be. |
+| Hold marks and breaks | Are erased like a note. Erasing a mark ends the note there. With one of them selected, there is nothing to copy. |
+| A break to the right of the copy | Cuts the tail off, like a note. |
 | What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
 | Hearing it | A placed copy sounds for a beat, but only while playback is stopped, as a tapped note does. Erasing makes no sound, and neither does the press itself. |
 | When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
@@ -747,7 +748,7 @@ All of these are **Proposal**, for the first version.
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
-| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends, and the stops. The row number of the cursor is dark on aqua, the colour of the cursor. |
+| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends. The row number of the cursor is dark on aqua, the colour of the cursor. |
 | Playhead when stopped | Stays visible where it stopped. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted, so a mark there is silent. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
