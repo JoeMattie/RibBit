@@ -25,6 +25,8 @@ private:
     /// Says for a few seconds why something did not happen.
     class Message;
 
+    void connect(ToolButton&, std::function<void()> action);
+    void connectEdit(ToolButton&, std::function<void()> action);
     void connectPlaying();
     void connectNumbers();
     void connectNoteTools();

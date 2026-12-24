@@ -50,6 +50,13 @@ struct Rig {
 
     void runSteps(int steps) { run(steps * framesPerStep); }
 
+    /// The same, with a screen refresh in every step.
+    void playStepByStep(int steps)
+    {
+        for (int step = 0; step < steps; ++step)
+            runSteps(1);
+    }
+
     /// Delivers the messages about changes to the song, which otherwise arrive a moment later.
     void deliverChanges() { app.songChanges.dispatchPendingMessages(); }
 
@@ -73,14 +80,24 @@ struct Rig {
         return !isStub;
     }
 
-    /// Starts with a song that plays pattern 1 and then pattern 2.
+    /// Opens a song that plays pattern 1 and then pattern 2.
     void openTwoPatterns()
     {
         Song song = makeNewSong();
         song.patterns.push_back({.id = PatternId{2}});
         song.order.push_back(PatternId{2});
         song.nextPatternId = PatternId{3};
-        REQUIRE(app.editor.open(song).ok());
+        REQUIRE(app.workspace.openSong(song).ok());
+        deliverChanges();
+    }
+
+    void setOrder(const std::vector<PatternId>& order)
+    {
+        const Command change{"Order", std::nullopt, [order](Song& song) -> Status {
+                                 song.order = order;
+                                 return Done{};
+                             }};
+        REQUIRE(app.editor.apply(change).ok());
         deliverChanges();
     }
 
