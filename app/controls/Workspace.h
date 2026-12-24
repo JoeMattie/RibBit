@@ -52,6 +52,8 @@ public:
     void hearNote(int track, const Note&);
     /// Ends what hearSlot() or hearNote() sounds. For a press that turns into a drag.
     void letGoOfNotes();
+    /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
+    void soundSlotForABeat(SlotPosition);
     /// The press ended on the same slot, so it was a tap: puts the cursor there, selects it alone, moves the
     /// velocity slider to a tapped note's loudness, and moves the playhead if that toggle is on. Silent.
     void tapSlot(SlotPosition);

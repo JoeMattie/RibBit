@@ -37,11 +37,7 @@ SlotRect shifted(SlotRect rect, SlotDistance distance)
 } // namespace
 
 GridArea::GridArea(AppContext& context)
-    : workspace(context.workspace),
-      engine(context.engine),
-      toggles(context.toggles),
-      songChanges(context.songChanges),
-      shown(pictureNow())
+    : workspace(context.workspace), toggles(context.toggles), songChanges(context.songChanges), shown(pictureNow())
 {
     setTitle("Grid");
     setWantsKeyboardFocus(true);
@@ -251,7 +247,7 @@ void GridArea::eraseOrCopyInto(SlotPosition slot)
         workspace.change(clearSlots(pattern, SlotRect::single(slot)));
     else if (workspace.noteAtCursor() && workspace.change(copyNoteWithTail(pattern, workspace.cursor(), slot)) &&
              !workspace.isPlaying())
-        engine.soundSlot(pattern, slot);
+        workspace.soundSlotForABeat(slot);
 }
 
 // A box that starts on a filled slot holds that whole slot, so the slot is always selected.
