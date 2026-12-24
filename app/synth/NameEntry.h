@@ -19,6 +19,9 @@ public:
     void openForRenaming(const juce::String& oldName, Accept);
     std::function<void()> onClose;
 
+    // The list has changed without a choice on this line, such as own sounds arriving.
+    void ownPresetsChanged() { showWhatNameMeans(); }
+
     void resized() override;
 
 private:

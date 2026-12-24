@@ -20,7 +20,13 @@ NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
             accept();
     };
     name.onEscapeKey = [this] { onClose(); };
-    acceptButton.onClick = [this] { accept(); };
+    acceptButton.onClick = [this] {
+        const auto warnedBefore = replacesOther;
+        showWhatNameMeans();
+        if (replacesOther && !warnedBefore)
+            return;
+        accept();
+    };
     cancelButton.onClick = [this] { onClose(); };
     cancelButton.setTooltip("Goes back and changes nothing");
     message.setFont(look::font::label());
