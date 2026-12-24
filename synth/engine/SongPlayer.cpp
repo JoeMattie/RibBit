@@ -51,20 +51,27 @@ void SongPlayer::carryOnFrom(const SongPlayer& old)
     waiting = old.waiting;
 }
 
-Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
+Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     Levels loudest;
-    for (int start = 0; start < out.frames(); start += longestSlice)
-        keepLoudest(loudest, renderSlice(song, out.part(start, std::min(longestSlice, out.frames() - start))));
+    for (int start = 0; start < out.frames(); start += longestSlice) {
+        const StereoBlock slice = out.part(start, std::min(longestSlice, out.frames() - start));
+        keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
+    }
     return loudest;
 }
 
-Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
+Levels SongPlayer::renderSlice(
+    const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     events.clear();
     carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
+    if (times)
+        times->beforePart(sequencer, song.song(), lastCommand);
     sequencer.render(song.song(), out.frames(), events);
+    if (times)
+        times->afterPart(sequencer, song.song(), out.frames());
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
     synth.render(events, song.instruments(), tracks);

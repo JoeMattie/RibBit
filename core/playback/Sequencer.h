@@ -55,13 +55,20 @@ public:
     /// The step that plays now, or that played last.
     const PlayPosition& position() const { return current; }
 
+    /// How many steps have started. It tells a step that starts again from one that goes on.
+    std::uint32_t stepsStarted() const { return startedSteps; }
+
+    /// While playing, the frames from now to the end of the step, if the tempo and the shuffle stay as they
+    /// are in this song. Call it with the song of the last render() or carryOutRequests().
+    std::int64_t framesLeftInStep(const Song& song) const;
+
     static std::size_t mostEvents(int frameCount, double sampleRate);
 
 private:
     void begin(const Song& song, std::vector<NoteEvent>& events);
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     std::optional<PlayPosition> takeNextPosition(const Song& song);
-    void playStep(const Song& song, int frame, std::vector<NoteEvent>& events) const;
+    void playStep(const Song& song, int frame, std::vector<NoteEvent>& events);
     void end(PlayState reason, int frame, std::vector<NoteEvent>& events);
     void followTempo(Tempo tempo);
     std::int64_t frameOfTick(std::int64_t tick) const;
@@ -70,6 +77,7 @@ private:
     PlayOptions options;
     PlayState playState = PlayState::stopped;
     PlayPosition current;
+    std::uint32_t startedSteps = 0;
     std::optional<PlayPosition> startRequest;
     std::optional<PlayPosition> jumpRequest;
     bool releaseRequested = false;
