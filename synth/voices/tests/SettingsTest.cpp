@@ -160,8 +160,8 @@ TEST_CASE("every setting takes hold on its exact sample, also when the tempo cha
         REQUIRE(change.control == static_cast<Control>(index));
         CAPTURE(controlInfo(change.control).id);
         const double limit = movesPitch(change.control) ? largestGapWhilePitchMoves : largestGapOfOneMove;
-        // While the note begins, when the glide begins, on its way, and just before the note is let go.
-        for (const int moment : {20, glideAt, glideAt + 257, releaseAt - 100})
+        // While the note begins, when the glide begins, on its way, when the note is let go, and as it fades.
+        for (const int moment : {20, glideAt, glideAt + 257, releaseAt, releaseAt + 300})
             for (const int offset : {0, 1, 7, 15})
                 for (const int framesUntilTempo : {0, 5}) {
                     CAPTURE(moment + offset);
