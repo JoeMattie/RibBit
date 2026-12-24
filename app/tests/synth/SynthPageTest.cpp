@@ -334,6 +334,69 @@ TEST_CASE("undo that takes the open instrument away opens the last one that is l
     CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
 }
 
+TEST_CASE("save as right after an undo that takes the copy away works on the instrument left")
+{
+    SynthRig rig;
+    REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    rig.openPage(SynthPage::Shows::sounds);
+    test::press(*rig.page, "Mine");
+    rig.settle();
+    test::press(rig.page->titleRow(), "Copy");
+    rig.app.workspace.undo();
+    test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
+    auto& name = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
+    CHECK(name.getParentComponent()->isVisible());
+    CHECK(name.getText() == "Mine");
+    name.setText("Saved again");
+    rig.settle();
+    test::press(rig.page->titleRow(), "Save");
+    rig.settle();
+    CHECK(rig.app.editor.song().instruments.size() == 1);
+    CHECK(rig.sound().name == "Saved again");
+    REQUIRE(rig.instrument.preset());
+    CHECK(rig.instrument.preset()->isOwn);
+}
+
+TEST_CASE("rename right after an undo that takes the copy away works on the instrument left")
+{
+    SynthRig rig;
+    REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
+    rig.openPage(SynthPage::Shows::sounds);
+    test::press(*rig.page, "Mine");
+    rig.settle();
+    test::press(rig.page->titleRow(), "Copy");
+    auto& field = test::find<juce::TextEditor>(rig.page->titleRow(), "Name of the sound");
+    const auto isNaming = [&] { return field.getParentComponent()->isVisible(); };
+
+    SUBCASE("when it has a sound of the person's own")
+    {
+        rig.app.workspace.undo();
+        test::press(*rig.page, "Rename");
+        CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
+        REQUIRE(isNaming());
+        CHECK(field.getText() == "Mine");
+        field.setText("Renamed");
+        rig.settle();
+        test::press(rig.page->titleRow(), "Rename");
+        rig.settle();
+        CHECK(rig.app.editor.song().instruments.size() == 1);
+        CHECK(rig.sound().name == "Renamed");
+        CHECK(rig.own.all().size() == 1);
+        CHECK(rig.own.all()[0].sound.name == "Renamed");
+    }
+    SUBCASE("when it has none")
+    {
+        rig.app.workspace.undo();
+        rig.app.workspace.undo();
+        test::press(*rig.page, "Rename");
+        CHECK(rig.app.workspace.instrument() == InstrumentNumber{1});
+        CHECK_FALSE(isNaming());
+        CHECK(rig.own.all().size() == 1);
+        CHECK(rig.own.all()[0].sound.name == "Mine");
+    }
+}
+
 TEST_CASE("another instrument ends the drag that was going on")
 {
     SynthRig rig;
