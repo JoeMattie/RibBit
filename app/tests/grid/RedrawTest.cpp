@@ -105,6 +105,16 @@ TEST_CASE("each playhead style marks the right column in its own way")
     }
 }
 
+TEST_CASE("a note has the colour that its instrument has everywhere")
+{
+    for (const auto number : {1, 2, 8, 9}) {
+        GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+        picture.pattern.at({3, 10}) = Note{.instrument = InstrumentNumber{number}};
+        const auto besideTheName = places.slot({3, 10}).getRelativePoint(0.5f, 0.1f).toInt();
+        CHECK(test::drawGrid(picture).getPixelAt(besideTheName.x, besideTheName.y) == look::instrumentColour(number));
+    }
+}
+
 TEST_CASE("a playhead in another pattern is not drawn")
 {
     for (const auto style : everyStyle) {
