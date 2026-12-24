@@ -9,6 +9,8 @@ iconsequence_app_test(grid SOURCES
     KeysTest.cpp
     MovingTest.cpp
     PictureTest.cpp
+    PitchDragTest.cpp
+    SecondPressTest.cpp
     RedrawTest.cpp
     RightClickTest.cpp
     SelectingTest.cpp

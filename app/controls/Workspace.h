@@ -68,7 +68,9 @@ public:
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
     void hearSlot(SlotPosition);
-    /// Ends what hearSlot() sounds. For a press that turns into a drag.
+    /// Sounds this note instead, also until letGoOfNotes(). For a drag that will change the note in the slot.
+    void hearNote(int track, const Note&);
+    /// Ends what hearSlot() or hearNote() sounds. For a press that turns into a drag.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
     void soundSlotForABeat(SlotPosition);
