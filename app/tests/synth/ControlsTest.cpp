@@ -409,6 +409,42 @@ struct ClickedPage : SynthRig {
     std::unique_ptr<test::HiddenWindow> window;
     ControlTile* tune = nullptr;
 };
+
+// The real controls, so that Tune has Sub beside it. Tune is 7 and would go back to 0.
+struct ClickedRealPage : SynthRig {
+    ClickedRealPage() : SynthRig(controlTable(), builtInPresets())
+    {
+        openPage();
+        window = std::make_unique<test::HiddenWindow>(*page);
+        tune = tile("tune");
+        sub = tile("sub_level");
+        instrument.set(tune->control(), 7);
+        settle();
+        useSystemDoubleClickTime([] { return 500.0; });
+    }
+    ~ClickedRealPage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
+
+    static constexpr juce::int64 start = 1'000'000;
+    const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    std::unique_ptr<test::HiddenWindow> window;
+    ControlTile* tune = nullptr;
+    ControlTile* sub = nullptr;
+};
+
+// An offset from the middle of one control at the edge it shares with another.
+juce::Point<int> nearSharedEdge(const juce::Component& target, const juce::Component& other)
+{
+    const auto centre = target.getLocalBounds().getCentre();
+    const auto otherCentre = target.getLocalPoint(&other, other.getLocalBounds().getCentre());
+    auto point = centre;
+    if (std::abs(otherCentre.x - centre.x) > std::abs(otherCentre.y - centre.y))
+        point.x = otherCentre.x > centre.x ? target.getLocalBounds().getRight() - 1
+                                           : target.getLocalBounds().getX() + 1;
+    else
+        point.y = otherCentre.y > centre.y ? target.getLocalBounds().getBottom() - 1
+                                           : target.getLocalBounds().getY() + 1;
+    return point - centre;
+}
 } // namespace
 
 TEST_CASE("a slow double click goes back to the preset within the double-click time of the system")
@@ -421,8 +457,9 @@ TEST_CASE("a slow double click goes back to the preset within the double-click t
     constexpr auto usual = [] { return 500.0; };
     constexpr auto quick = [] { return 250.0; };
     for (const auto& [systemTime, waited, goesBack] :
-         {Case{usual, 200, true}, Case{usual, 350, true}, Case{usual, 600, false}, Case{quick, 200, true},
-          Case{quick, 350, false}, Case{quick, 600, false}}) {
+         {Case{usual, 200, true}, Case{usual, 300, true}, Case{usual, 350, true}, Case{usual, 400, true},
+          Case{usual, 480, true}, Case{usual, 600, false}, Case{quick, 200, true}, Case{quick, 350, false},
+          Case{quick, 600, false}}) {
         CAPTURE(systemTime());
         CAPTURE(waited);
         ClickedPage rig{systemTime};
@@ -501,11 +538,23 @@ TEST_CASE("a second press that becomes a drag does not go back to the preset")
     }
     SUBCASE("in the open field it marks text")
     {
+        const juce::Point<int> right{20, 0};
+        const juce::Point<int> left{-20, 0};
+        rig.clickTuneUntilFieldOpens();
+        rig.window->press(*rig.tune, rig.start + 350, right);
+        CHECK(rig.valueOf("tune") == 7);
+        rig.window->press(*rig.tune, rig.start + 400, left);
+        rig.window->release(*rig.tune, rig.start + 450, left);
+        CHECK(rig.valueOf("tune") == 7);
+        CHECK(rig.tune->isTyping());
+        CHECK_FALSE(rig.field().getHighlightedRegion().isEmpty());
+    }
+    SUBCASE("in the open field when the movement arrives with the release only")
+    {
         rig.clickTuneUntilFieldOpens();
         rig.window->press(*rig.tune, rig.start + 350);
-        CHECK(rig.valueOf("tune") == 7);
-        rig.window->press(*rig.tune, rig.start + 400, above);
         rig.window->release(*rig.tune, rig.start + 450, above);
+        test::wait(400);
         CHECK(rig.valueOf("tune") == 7);
         CHECK(rig.tune->isTyping());
     }
@@ -520,6 +569,57 @@ TEST_CASE("a double click in a field that was open for longer marks a word as us
     CHECK(rig.tune->isTyping());
     CHECK(rig.valueOf("tune") == 7);
     CHECK_FALSE(rig.field().getHighlightedRegion().isEmpty());
+}
+
+TEST_CASE("typing while the second press is held keeps the field and the value")
+{
+    for (const auto& key : {juce::KeyPress{'5', {}, '5'}, juce::KeyPress{juce::KeyPress::leftKey}}) {
+        CAPTURE(key.getKeyCode());
+        ClickedPage rig;
+        rig.window->press(*rig.tune, rig.start);
+        rig.window->release(*rig.tune, rig.start + 80);
+        test::wait(400);
+        REQUIRE(rig.tune->isTyping());
+
+        rig.window->press(*rig.tune, rig.start + 455);
+        REQUIRE(test::typeKey(rig.field(), key));
+        rig.window->release(*rig.tune, rig.start + 645);
+        rig.settle();
+
+        CHECK(rig.valueOf("tune") == 7);
+        REQUIRE(rig.tune->isTyping());
+        if (key.getTextCharacter() == '5')
+            CHECK(rig.field().getText().contains("5"));
+        else
+            CHECK(rig.field().getText() == "+7 st");
+    }
+}
+
+TEST_CASE("a slow double click does not count when another control was pressed in between")
+{
+    std::vector<juce::MouseInputSource::InputSourceType> sources{juce::MouseInputSource::InputSourceType::mouse};
+#if !JUCE_MAC
+    sources.push_back(juce::MouseInputSource::InputSourceType::touch); // A Mac has no touch mouse source.
+#endif
+    for (const auto source : sources) {
+        CAPTURE(source);
+        ClickedRealPage rig;
+        const auto onTune = nearSharedEdge(*rig.tune, *rig.sub);
+        const auto onSub = nearSharedEdge(*rig.sub, *rig.tune);
+        rig.window->press(*rig.tune, rig.start, {}, source);
+        rig.window->release(*rig.tune, rig.start + 80, {}, source);
+        test::wait(150);
+        rig.window->press(*rig.sub, rig.start + 290, onSub, source);
+        rig.window->release(*rig.sub, rig.start + 340, onSub, source);
+        for (int attempt = 0; attempt < 50 && !rig.tune->isTyping(); ++attempt)
+            test::wait(5);
+        REQUIRE(rig.tune->isTyping());
+
+        rig.window->press(*rig.tune, rig.start + 515, onTune, source);
+        rig.window->release(*rig.tune, rig.start + 580, onTune, source);
+        CHECK(rig.valueOf("tune") == 7);
+        CHECK(rig.tune->isTyping());
+    }
 }
 
 TEST_CASE("movement that only arrives with the release still counts")
