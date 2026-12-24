@@ -306,6 +306,8 @@ MORE did nothing here (**Possible bug B1**), so everything in this table comes f
 | Passing over notes on the way | Leaves them unharmed. | Observed | |
 | Dragging past the right edge | Slots pushed off the edge are lost when you let go. | Observed | |
 
+Ours has no move mode. See [Dragging notes: move or copy](#dragging-notes-move-or-copy).
+
 ### AUTOMATION
 
 This covers only what touches the grid. Effect settings come in a later section.
@@ -433,7 +435,9 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
-| Editing toggles | A list under OPTS | **A small panel** of ten toggles, listed [below](#toggles-and-edit-buttons). | First version |
+| Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
+| Dragging a note | Selects. To move notes, you turn on move mode first. No way to copy by dragging was found. | **Grabs the note at once.** There is no selecting first and no move mode. | First version |
+| Move or copy | – | **One Move/Copy button** decides whether a drag moves the note, or leaves the original and drops a copy. It stays as set until it is pressed again. See [Dragging notes: move or copy](#dragging-notes-move-or-copy). | First version |
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
@@ -451,12 +455,13 @@ Louie's words:
 - **One note per row:** "no chords in a single note. defeats the simple that makes it so elegant. if they really want to make chords with a single note they can make a synth patch that makes chords. so one note per row."
 - **Cursor and the panel:** "off by default, but with a toggle. im thinking a small toggle panel with several editing option toggles like this."
 - **Paste:** "gaps count as notes by default overwriting, but again can be a toggle."
+- **Dragging:** "i meant a toggle that changed how the basic note drag functions, and it stays that way until toggled back. a drag select box thing is a more advanced feature. i was thinking of how to speed up the writing process where you often quickly need to copy just a few notes, then move them around. i can see just cloning and moving single notes that way being the main used functions in the app"
 - **The full list of toggles and buttons:** "ok yes those are good"
 - **Drums and samples:** "minibit just has a noise waveform for making drum type sounds. could use something like that, maybe have some default snare, kick, hat, clap, cymbal sounds which are presets on the synth, but then allow user to edit or change the envelope and the synth basically. want to avoid samples completely"
 
 ### Toggles and edit buttons
 
-The toggles, their defaults and the buttons are **Decided**, for the first version. The app shows them in this order.
+The toggles, their defaults, their square shape and the buttons are **Decided**, for the first version. The app shows them in this order.
 
 | Toggle | Default | When on | When off | In the first grid build? |
 |---|---|---|---|---|
@@ -467,7 +472,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 | Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
 | Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. If the song has no instrument with that number, the current one stays. | The current instrument stays. | No. Add it when there is more than one instrument. |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
-| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, only the cursor moves and playback carries on in order. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
+| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, there is no jump and playback carries on in order. The rest of the tap still happens. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
 | Recording live wipes old notes | Off | Old notes on the row are wiped as you record over them. | Old notes stay. | No. Add it with live recording. |
 
@@ -494,24 +499,91 @@ after    E-2  C-2  .    D-2
 
 **What was under MORE in iSequence is still unknown.** The manual lists four commands (see [MORE menu](#more-menu)), while Louie remembers toggles: "im pretty sure it was exactly these type of toggle buttons that were under the more". Louie will check on an iPad. This does not hold up our app, because ours has no MORE menu.
 
+### Dragging notes: move or copy
+
+**Decided** by Louie, for the first version:
+
+- **Dragging a note grabs that note at once.** There is no selecting first, and no separate move mode.
+- **One Move/Copy button** decides what a drag does. On **Move**, the note goes to the new slot. On **Copy**, the original stays and a copy is dropped. The button stays as set until it is pressed again.
+
+Everything else in this section is **Proposal**, for the first version. These are our defaults, and Louie may still change them.
+
+**What a drag does**
+
+| You drag | Result |
+|---|---|
+| A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. |
+| A filled slot inside a selection | The whole selection is moved or copied. |
+| An empty slot, also inside a selection | Draws a selection box, in any direction. |
+| Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
+| A filled slot with Ctrl, with Option on a Mac, or with the right button | Always copies, whatever the Move/Copy button says. |
+
+The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, Shift wins.
+
+**What a drop does to the grid**
+
+> **Every filled slot of the original block, whether note, stop or break, replaces whatever is in the slot it lands on. Gaps do nothing.** The whole block is read before anything is written, so a block that lands partly on its own original follows the same rule.
+
+A single note is a block of one slot. Copying and moving differ in one thing: when moving, the original slots are emptied after the block has been read, and before it is written in the new place.
+
+**Details**
+
+| Topic | Rule |
+|---|---|
+| Move/Copy button | On Move when the app starts. It sits by the edit tools and shows its state with an icon and a short word. It is not one of the ten toggles. |
+| Drag or tap | It counts as a drag once the pointer reaches another slot, and it stays one even if the pointer comes back. If you let go before that, it was a tap. A tap never moves or copies anything. |
+| What a tap does, and when | **Only the sound of the note starts when you press. Everything else waits until you let go:** moving the cursor, selecting just that slot, setting the velocity slider, switching the instrument and moving the playhead. So a drag never does any of these as a tap would, and a selection is still there to be dragged. |
+| The song moves on to another pattern before you let go | While a finger or the mouse button is down on the grid, **the grid keeps showing the pattern where you started**. The tap, drop or selection box goes into that pattern, the one on screen, even if another one is sounding. Then the grid catches up with the song. A tap that moves the playhead still [jumps to the slot you tapped](#jumping-by-tapping-the-grid). |
+| The pattern goes off the screen for another reason, such as undo or a key | Only then is the tap, drag or selection box cancelled, and nothing changes: not the notes, the cursor or the selection. A sounding note is let go. The rest of that press does nothing, so press again to start over. |
+| Hearing the note | Pressing a note sounds it, if that toggle is on and playback is stopped. It is let go when the drag begins, or when you let go. |
+| Letting go where the drag started | Nothing changes. |
+| Notes | Keep their instrument, velocity and glide. |
+| Gaps | Do nothing, whatever the toggle for pasted gaps says. |
+| Breaks | A copied, moved or replaced break changes the pattern's length, by the usual rule that the [earliest break counts](#pattern-breaks-and-the-playhead). |
+| Edges | The block stops at all four edges, as Louie **decided** for the right edge, so nothing is lost. It is the whole selected rectangle that stops, including its empty slots. It can still slide along the edge it is touching. |
+| Passing over filled slots on the way | Leaves them unharmed. Only the place where you let go counts. |
+| Afterwards | The cursor is on the dropped note. A dragged selection stays selected at its new place, with the cursor on its top left slot, as in iSequence. |
+| Undo | The whole drag is one undo step. |
+| What the Copy command holds | Is kept. Copying by dragging does not replace it. |
+
+**Example 1: notes and a gap.** Steps 1 to 3 of one track are selected and dragged 2 steps to the right (`.` is empty):
+
+```
+step     1    2    3    4    5
+before   C-2  .    D-2  E-2  F-2
+copied   C-2  .    C-2  E-2  D-2
+moved    .    .    C-2  E-2  D-2
+```
+
+The C-2 replaces the D-2 on step 3, and the D-2 replaces the F-2 on step 5. The gap lands on step 4 and does nothing, so E-2 stays.
+
+**Example 2: a stop and a break.** Steps 3 and 4 are selected and dragged 1 step to the right. The break is the only one in the pattern:
+
+```
+step     1    2    3      4      5
+before   C-2  .    stop   break  .
+copied   C-2  .    stop   stop   break
+moved    C-2  .    .      stop   break
+```
+
+In the copy, the original stop stays on step 3, a stop replaces the break on step 4, and the break is now on step 5. Before, 3 steps played. Now 4 steps play, whether copied or moved.
+
 ### Details that follow from those decisions
 
 All of these are **Proposal**, for the first version.
 
 | Topic | Proposal |
 |---|---|
-| Toggle panel | One button by the edit tools opens it. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
+| Toggle panel | One button by the edit tools opens it. Each square has an icon and a short word. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
 | Gaps toggle off | Only slots holding a note, stop or break are pasted. |
-| Moving notes: gaps | Gaps never erase, whatever the toggle says, as in iSequence. |
-| Moving notes: the other edges | The block stops at the left, top and bottom edges too, just as Louie decided for the right edge. It is the whole selected rectangle that stops, including its empty slots. It can still slide along the edge it is touching. |
 | Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
 | Slider after tapping a note | New notes use the slider's value, so a note typed next gets the tapped note's loudness. Tapping an empty slot, a stop or a break leaves the slider alone. With several slots selected, the slider shows the note under the cursor. |
 | Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
 | Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
-| Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. Only while playback is stopped, so that taps do not disturb a song that is playing. |
+| Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. A note you start to drag is let go when the drag begins. Only while playback is stopped, so that taps do not disturb a song that is playing. |
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
@@ -681,17 +753,21 @@ The app checks this each time a step ends, using the pattern as it is at that mo
 
 ### Jumping by tapping the grid
 
-This applies while playing, with "Tapping the grid moves the playhead" on. The pattern on screen may differ from the one you hear, for example just after NEW. **A tap always means the pattern on screen**, at the position highlighted in the song strip. A break in the pattern you hear plays no part.
+This applies while playing, with "Tapping the grid moves the playhead" on. The pattern on screen may differ from the one you hear, for example just after NEW, or when the song moves on while you hold a slot. **A tap always means the pattern on screen**, at the position highlighted in the song strip. A break in the pattern you hear plays no part. The tap counts when you let go, so a drag never causes a jump.
 
 | Question | Answer |
 |---|---|
-| When does it jump? | When the step now playing ends. The tapped step comes next, before anything else that was due. |
-| When is the break checked? | At that same moment. If the tapped step is then on or after the break in the pattern on screen, there is no jump, and playback goes on as if you had not tapped. |
+| What does the app remember? | The song position, pattern and step you tapped, as they were when you let go. What the screen shows after that makes no difference. |
+| When does it jump? | When the step that is playing as you let go ends. The tapped step comes next, before anything else that was due. |
+| When is the break checked? | At that same moment, using the earliest break in the **remembered** pattern as it is then. If the tapped step is on or after that break, there is no jump, and playback goes on as if you had not tapped. |
+| What does a break block? | **Only the jump.** The rest of the tap still happens when you let go: the cursor moves, the slot is selected, the velocity slider follows, and the instrument switches if that toggle is on. |
 | What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
 | What happens to notes still sounding? | They carry on, as at any change of pattern. The one exception is a note you are recording live and have already let go. It [ends at the jump](#live-recording). |
-| Where does the song go afterwards? | The pattern plays from the tapped step to its end. The song then goes on from that position by the rule in [What plays next](#what-plays-next): to the position after it, or with LOOP on, to the same one again or on through the looping group. If the position is not in the playing order, because a group elsewhere is looping, the first position of that group comes next. |
+| Where does the song go afterwards? | The pattern plays from the tapped step to its end. The song then goes on from the remembered position by the rule in [What plays next](#what-plays-next): to the position after it, or with LOOP on, to the same one again or on through the looping group. If the position is not in the playing order, because a group elsewhere is looping, the first position of that group comes next. |
 
-Example: pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, only the cursor would move, and A would play on to its end.
+**Example 1: another pattern on screen.** Pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
+
+**Example 2: the song moves on while you hold.** The song is A, B, C. A has no break, and B has a break on step 6. A plays, and you press step 8 of A. While you hold it, the song moves on to B, but the grid still shows A. You let go while step 2 of B is playing, and the grid catches up and shows B. When step 2 of B ends, step 8 of A plays, then steps 9 to 32, and then B from step 1. The break in B does not block the jump, because the tap was in A.
 
 ### Glide and instruments
 
@@ -715,7 +791,7 @@ All of this is **Proposal**, for the first version.
 |---|---|
 | Buttons | Undo and redo, always visible. On a computer also Ctrl+Z and Ctrl+Y (Cmd on a Mac). |
 | How far back | The last 100 changes. |
-| What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, move and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
+| What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. |
 | What counts as one change | One action by the person. A whole drag, one paste, one turn of a knob or one live recording is one change, however many slots or values it touches. |
 | Showing what changed | If the change was in another pattern, the grid switches to that pattern. |
@@ -733,7 +809,8 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | The 8 by 32 grid, cursor, selecting, notes, stops, pattern breaks, clear | First version |
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Velocity and glide for each note | First version |
-| Cut, copy, paste, transpose, move | First version |
+| Cut, copy, paste, transpose | First version |
+| Dragging notes, with the Move/Copy button | First version (Decided) |
 | Rotate left and right | First version (Decided) |
 | Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
