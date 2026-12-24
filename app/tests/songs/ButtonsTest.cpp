@@ -274,6 +274,22 @@ TEST_CASE("a group can be pasted as clones, and a pattern that plays twice is co
     CHECK(rig.order() == "00 01 01 02 03 03 04 05 05 06");
 }
 
+TEST_CASE("a pasted clone holds the notes from when Copy was pressed, and a repeat holds those of now")
+{
+    SongRig rig({0});
+    const Slot before = rig.at(0, 0);
+    rig.selectGroup(0, 0);
+    rig.press("Copy group");
+    rig.put(0, 0, Stop{});
+
+    rig.press("Paste group as clones");
+    CHECK(rig.order() == "00 01");
+    CHECK(rig.at(0, 0) == before);
+    rig.press("Paste group as repeats");
+    CHECK(rig.order() == "00 01 00");
+    CHECK(rig.at(0, 0) == Slot{Stop{}});
+}
+
 TEST_CASE("with a group selected, DELETE takes out the group")
 {
     SongRig rig({0, 1, 2, 3, 4});

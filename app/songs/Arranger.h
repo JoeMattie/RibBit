@@ -52,7 +52,7 @@ private:
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
     SongPlaces& places;
-    std::vector<PatternId> copied;
+    std::vector<Pattern> copied; // As they were when Copy was pressed
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Arranger)
 };

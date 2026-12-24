@@ -15,6 +15,13 @@ juce::String wordsOf(const Error& error)
     return juce::String::fromUTF8(error.message.c_str());
 }
 
+std::vector<PatternId> idsOf(const std::vector<Pattern>& patterns)
+{
+    std::vector<PatternId> ids(patterns.size());
+    std::ranges::transform(patterns, ids.begin(), &Pattern::id);
+    return ids;
+}
+
 PatternId neighbour(PatternId pattern, int distance)
 {
     return PatternId{static_cast<std::uint32_t>(static_cast<int>(pattern) + distance)};
@@ -52,8 +59,7 @@ void Arranger::rememberGroup()
     const auto group = places.group();
     if (!group)
         return;
-    const auto start = editor.song().order.begin() + group->first;
-    copied.assign(start, start + group->size());
+    copied = copyPositions(editor.song(), group->first, group->size());
 }
 
 void Arranger::move(int from, int to)
@@ -105,9 +111,9 @@ Result<Arranger::Plan> Arranger::plan(Action action) const
     case Action::numberUp:
         return playHere(neighbour(pattern, 1));
     case Action::pasteClones:
-        return planToAdd(copyGroup(copied, next, nowPlaying), next, static_cast<int>(copied.size()));
+        return planToAdd(pasteAsCopies(copied, next, nowPlaying), next, static_cast<int>(copied.size()));
     case Action::pasteRepeats:
-        return planToAdd(insertGroupInOrder(next, copied), next, static_cast<int>(copied.size()));
+        return planToAdd(insertGroupInOrder(next, idsOf(copied)), next, static_cast<int>(copied.size()));
     case Action::copyGroup:
         break;
     }
