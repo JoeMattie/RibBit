@@ -263,7 +263,8 @@ TEST_CASE("while the song plays, changing a pitch is silent")
     t.context.workspace.togglePlay();
     t.pressTwice(dragged);
     t.dragTo(3.2f);
-    CHECK(t.listen(2000) < 0.001f); // The song is still on step 1.
+    t.listen(5000);                 // The pressed note fades out.
+    CHECK(t.listen(2000) < 0.001f); // The song has not reached the note yet.
     t.finger.release();
     CHECK(t.pitch() == 63);
 }
