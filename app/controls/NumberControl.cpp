@@ -1,0 +1,92 @@
+#include "NumberControl.h"
+
+namespace iconsequence {
+
+namespace {
+constexpr int captionHeight = 16;
+constexpr int mostDigits = 3;
+} // namespace
+
+NumberControl::NumberControl(const juce::String& name, const juce::String& explanation, Range rangeToUse)
+    : range(rangeToUse), current(rangeToUse.usual)
+{
+    setName(name);
+    const auto tooltip = explanation + ", from " + juce::String(range.lowest) + " to " + juce::String(range.highest);
+
+    number.setTitle(name + " number");
+    number.setTooltip(tooltip + ". Click to type");
+    number.setFont(look::font::readout());
+    number.setJustificationType(juce::Justification::centred);
+    number.setColour(juce::Label::backgroundColourId, look::colour::page);
+    number.setColour(juce::Label::outlineColourId, look::colour::outline);
+    number.setColour(juce::Label::textWhenEditingColourId, look::colour::text);
+    number.setEditable(true);
+    number.onEditorShow = [this] {
+        if (auto* editor = number.getCurrentTextEditor()) {
+            editor->setInputRestrictions(mostDigits, "0123456789");
+            editor->setKeyboardType(juce::TextInputTarget::numericKeyboard);
+            editor->setJustification(juce::Justification::centred);
+            editor->selectAll();
+        }
+    };
+    number.onTextChange = [this] { enterText(number.getText()); };
+    addAndMakeVisible(number);
+
+    slider.setTitle(name);
+    slider.setTooltip(tooltip);
+    slider.setRange(range.lowest, range.highest, 1);
+    slider.setDoubleClickReturnValue(true, range.usual);
+    slider.setMouseClickGrabsKeyboardFocus(false);
+    slider.onValueChange = [this] { change(juce::roundToInt(slider.getValue())); };
+    slider.onDragStart = [this] {
+        if (onDragStart)
+            onDragStart();
+    };
+    slider.onDragEnd = [this] {
+        if (onDragEnd)
+            onDragEnd();
+    };
+    addAndMakeVisible(slider);
+
+    show(current);
+}
+
+void NumberControl::show(int value)
+{
+    current = juce::jlimit(range.lowest, range.highest, value);
+    slider.setValue(current, juce::dontSendNotification);
+    if (!number.isBeingEdited())
+        number.setText(juce::String(current), juce::dontSendNotification);
+}
+
+void NumberControl::enterText(const juce::String& text)
+{
+    const auto digits = text.trim();
+    if (digits.isNotEmpty() && digits.containsOnly("0123456789"))
+        change(digits.getIntValue());
+    show(current);
+}
+
+void NumberControl::change(int newValue)
+{
+    const int before = current;
+    show(newValue);
+    if (current != before && onChange)
+        onChange(current);
+}
+
+void NumberControl::paint(juce::Graphics& g)
+{
+    g.setColour(look::colour::textQuiet);
+    g.setFont(look::font::label());
+    g.drawText(getName(), number.getBounds().withY(0).withHeight(captionHeight), juce::Justification::centred, false);
+}
+
+void NumberControl::resized()
+{
+    auto area = getLocalBounds();
+    number.setBounds(area.removeFromLeft(numberWidth).withTrimmedTop(captionHeight));
+    slider.setBounds(area);
+}
+
+} // namespace iconsequence
