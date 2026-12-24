@@ -94,6 +94,7 @@ public:
     /// Whether an existing file may be changed.
     virtual bool canChange(const std::filesystem::path& path) = 0;
 
+    /// Of a longer file only the beginning, which is a little more than mostBytes, and tooBig.
     virtual DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) = 0;
     virtual DiskResult checksum(const std::filesystem::path& path, Checksum& result) = 0;
     virtual DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) = 0;

@@ -392,7 +392,7 @@ TEST_CASE("a song file that is dropped on the page is opened")
     PageRig rig;
     const auto tram = rig.addSong("Tram").getFullPathName();
     CHECK(rig.page().isInterestedInFileDrag({tram}));
-    CHECK(rig.page().isInterestedInFileDrag({"/x/A.ICONSEQ"}));
+    CHECK(rig.page().isInterestedInFileDrag({"/x/A.RIB"}));
     CHECK_FALSE(rig.page().isInterestedInFileDrag({"/x/A.wav"}));
 
     rig.page().fileDragEnter({tram}, 5, 5);

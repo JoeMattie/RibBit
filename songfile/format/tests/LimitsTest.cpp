@@ -26,13 +26,13 @@ Song songWith(const UnknownValue& unknown)
 
 std::string songTextWith(const std::string& setting)
 {
-    const std::string text = test::versionOneFile("Sample.iconseq");
+    const std::string text = test::versionOneFile("Sample.rib");
     return test::with(text, "\"waveform\": \"chime\"", "\"waveform\": \"chime\", \"later_steps\": " + setting);
 }
 
 std::string soundTextWith(const std::string& setting)
 {
-    const std::string text = test::versionOneFile("Sample.iconsound");
+    const std::string text = test::versionOneFile("Sample.bit");
     return test::with(text, "\"waveform\": \"chime\"", "\"waveform\": \"chime\", \"later_steps\": " + setting);
 }
 
@@ -105,7 +105,7 @@ TEST_CASE("an unknown choice counts towards the limit too")
 
 TEST_CASE("a long text counts as a choice, but in the place of a number it is only repaired")
 {
-    const std::string text = test::versionOneFile("Sample.iconseq");
+    const std::string text = test::versionOneFile("Sample.rib");
     const std::string longText = '"' + std::string(mostUnknownBytes, 'a') + '"';
     checkTooBig(songFromText(test::with(text, "\"waveform\": \"chime\"", "\"waveform\": " + longText), rules), "song");
     const auto repaired = songFromText(test::with(text, "\"attack\": 12.5", "\"attack\": " + longText), rules);
@@ -130,7 +130,8 @@ TEST_CASE("a setting may fill the song to its 32nd level, also when it comes fro
 TEST_CASE("a file nested thousands of levels deep is refused")
 {
     for (const int levels : {deepestLevel + 1, 1'000, 100'000, 5'000'000}) {
-        checkTooBig(songFromText(test::nestedLists(levels), rules), "song");
+        checkTooBig(songFromText("{\"a\":" + test::nestedLists(levels - 1) + "}", rules), "song");
+        CHECK_FALSE(songFromText(test::nestedLists(levels), rules).ok());
         checkTooBig(songFromText(songTextWith(test::nestedLists(levels)), rules), "song");
         CHECK_FALSE(songFromText(std::string(static_cast<std::size_t>(levels), '['), rules).ok());
     }
@@ -167,7 +168,7 @@ TEST_CASE("empty patterns that never play are left out")
     std::string many;
     for (int number = 20; number < mostPatterns; ++number)
         many += "{\"number\":" + std::to_string(number) + ",\"cells\":[]},";
-    const std::string text = test::versionOneFile("Sample.iconseq");
+    const std::string text = test::versionOneFile("Sample.rib");
     const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + many), rules);
     REQUIRE(song.ok());
     CHECK(song.value().song.patterns.size() == 3);
@@ -177,12 +178,12 @@ TEST_CASE("a file of more than 64 MB is refused, whatever it holds")
 {
     for (const std::string& mark : {std::string(), std::string("\xef\xbb\xbf")}) {
         CAPTURE(mark.size());
-        std::string song = mark + test::versionOneFile("Sample.iconseq");
+        std::string song = mark + test::versionOneFile("Sample.rib");
         song.append(largestFile - song.size(), ' ');
         CHECK(songFromText(song, rules).ok());
         checkTooBig(songFromText(song + ' ', rules), "song");
 
-        std::string sound = mark + test::versionOneFile("Sample.iconsound");
+        std::string sound = mark + test::versionOneFile("Sample.bit");
         sound.append(largestFile - sound.size(), ' ');
         CHECK(soundFromText(sound, rules).ok());
         checkTooBig(soundFromText(sound + ' ', rules), "sound");
