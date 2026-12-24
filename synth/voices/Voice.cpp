@@ -1,6 +1,3 @@
-// STUB: a plain tone with a fixed start and fade-out. Glide jumps to the new pitch at once. Only the
-// waveform and volume controls are used, and the square wave is the simplest one, with harsh high notes.
-
 #include "synth/voices/Voice.h"
 
 #include <algorithm>
@@ -9,68 +6,137 @@
 
 namespace iconsequence {
 
-namespace {
-
-constexpr double startSeconds = 0.002;
-constexpr double fadeOutSeconds = 0.05;
-constexpr double cutOffSeconds = 0.005;
-
-double frequencyOf(Pitch pitch)
+void Voice::prepare(double newSampleRate)
 {
-    constexpr int concertA = 69;
-    return 440.0 * std::exp2((pitch.value() - concertA) / 12.0);
+    sampleRate = newSampleRate;
+    now.controls.prepare(sampleRate);
+    envelope.prepare(sampleRate);
 }
 
-} // namespace
-
-void Voice::start(const Note& note, const InstrumentSound&, double)
+void Voice::start(const Note& note, const InstrumentSound& sound)
 {
-    playing = note;
+    playing = note.instrument;
+    settings = sound;
     active = true;
-    releasing = false;
-    cutting = false;
-    phase = std::numbers::pi / 2; // The top of the wave, so the very first sample can be heard and measured.
-    fade = 0;
+    framesLeftInTick = 0;
+
+    now.controls.jumpTo(settings);
+    now.glide.jumpTo(note);
+    now.wave = &settings.wave();
+    now.dip = 1;
+    envelope.start(now.controls);
+    oscillator.start(*now.wave, loopsPerSample());
+    const auto [left, right] = sideGains();
+    leftGain.jumpTo(left);
+    rightGain.jumpTo(right);
 }
 
 void Voice::glideTo(const Note& note)
 {
-    playing.pitch = note.pitch;
-    playing.velocity = note.velocity;
+    endTick();
+    now.glide.slideTo(note);
 }
 
-void Voice::release()
+void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep)
 {
-    releasing = true;
-}
-
-void Voice::cutOff()
-{
-    releasing = true;
-    cutting = true;
-}
-
-void Voice::addTo(StereoBlock out, const InstrumentSound& sound)
-{
-    const double turn = 2 * std::numbers::pi * frequencyOf(playing.pitch) / sampleRate;
-    const auto rise = static_cast<float>(1 / (startSeconds * sampleRate));
-    const auto fall = static_cast<float>(1 / ((cutting ? cutOffSeconds : fadeOutSeconds) * sampleRate));
-    const float loudness = static_cast<float>(playing.velocity.value()) / Velocity::highest * sound[Control::volume] / 100;
-
-    const bool isSquare = sound[Control::waveform] >= 1;
+    // The settings do not say whether a knob was turned or another song was opened, and the end of a note
+    // must not change to an instrument of the new song.
+    const bool settingsChange = isHeld() && sound && *sound != settings;
+    if (settingsChange || stepLength != framesPerStep)
+        endTick();
+    if (settingsChange)
+        settings = *sound;
+    stepLength = framesPerStep;
 
     for (int frame = 0; frame < out.frames() && active; ++frame) {
-        fade = releasing ? fade - fall : std::min(1.0f, fade + rise);
-        if (fade <= 0) {
-            active = false;
-            break;
-        }
-        const auto sine = static_cast<float>(std::sin(phase));
-        const float sample = loudness * fade * (isSquare ? std::copysign(1.0f, sine) : sine);
-        phase = std::fmod(phase + turn, 2 * std::numbers::pi);
-        out.left[frame] += sample;
-        out.right[frame] += sample;
+        if (framesLeftInTick == 0)
+            beginTick();
+        --framesLeftInTick;
+
+        const float sample = oscillator.next() * envelope.next();
+        out.left[frame] += sample * static_cast<float>(leftGain.next());
+        out.right[frame] += sample * static_cast<float>(rightGain.next());
+        active = !envelope.isFinished();
     }
+}
+
+void Voice::endTick()
+{
+    if (framesLeftInTick == 0)
+        return;
+    // Everything goes back to the start of the tick, and moves on only by what has been heard since.
+    now = atTickStart;
+    moveOn(framesInTick - framesLeftInTick);
+    framesLeftInTick = 0;
+}
+
+void Voice::beginTick()
+{
+    slidePerFrame = 1 / (now.controls[Control::glideTime] * stepLength);
+    const int frames = framesInTick = framesLeftInTick = framesInNextTick();
+    atTickStart = now;
+    moveOn(frames);
+
+    envelope.beginTick(now.controls, frames);
+    oscillator.beginTick(*now.wave, loopsPerSample(), frames);
+    const auto [left, right] = sideGains();
+    leftGain.moveTo(left, frames);
+    rightGain.moveTo(right, frames);
+}
+
+void Voice::moveOn(int frames)
+{
+    now.controls.follow(settings, frames);
+    now.glide.move(frames * slidePerFrame);
+    moveDip(frames);
+}
+
+int Voice::framesInNextTick() const
+{
+    // What ends between two samples gets a tick of one sample there. The wave changes when the dip is over.
+    double frames = longestTick;
+    const auto endOnTime = [&frames](double left, double perFrame) {
+        constexpr double roundingError = 1e-6;
+        if (left > 0)
+            frames = std::min(frames, std::floor(left / perFrame + roundingError));
+    };
+    endOnTime(now.glide.left(), slidePerFrame);
+    endOnTime(isLeavingWave() ? now.dip : 1 - now.dip, dipPerFrame());
+    return static_cast<int>(std::max(1.0, frames));
+}
+
+double Voice::dipPerFrame() const
+{
+    constexpr double dipSeconds = 0.005;
+    return 1 / (dipSeconds * sampleRate);
+}
+
+void Voice::moveDip(int frames)
+{
+    if (now.dip == 0)
+        now.wave = &settings.wave();
+    now.dip += frames * (isLeavingWave() ? -dipPerFrame() : dipPerFrame());
+
+    // A trace that is left by rounding would cost another sample.
+    constexpr double roundingError = 1e-9;
+    if (now.dip < roundingError)
+        now.dip = 0;
+    if (now.dip > 1 - roundingError)
+        now.dip = 1;
+}
+
+double Voice::gain() const
+{
+    return now.glide.loudness() * now.controls[Control::volume] * now.dip;
+}
+
+Voice::Gains Voice::sideGains() const
+{
+    using std::numbers::pi;
+    // Equal power, so a sound is as loud at the sides as in the middle. In the middle both gains are 1.
+    const double angle = (now.controls[Control::pan] / 100 + 1) * pi / 4;
+    const double atSides = std::numbers::sqrt2 * gain();
+    return {atSides * std::cos(angle), atSides * std::cos(pi / 2 - angle)};
 }
 
 } // namespace iconsequence

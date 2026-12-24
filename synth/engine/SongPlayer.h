@@ -94,8 +94,8 @@ public:
 
     void add(const PlayerCommand& command) { waiting.push_back(command); }
 
-    /// Starts at this step. Notes that still ring from before are cut off, except where sound() started
-    /// one without a number of steps and letGo() has not come yet: a key that is held goes on.
+    /// Starts at this step. Notes that still ring from before are cut off, except the one that sound()
+    /// started without a number of steps, until letGo() comes: a key that is held goes on.
     void play(const PlayPosition& from) { add(PlayFromStep{from}); }
     void stop() { add(StopPlaying{}); }
 

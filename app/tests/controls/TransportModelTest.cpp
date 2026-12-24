@@ -21,7 +21,7 @@ constexpr int breakTrack = 7;
 constexpr int longestPattern = 4;
 constexpr int stepFrames = 6000; // At 120 beats per minute and 48 kHz.
 constexpr double sampleRate = 48000;
-constexpr int longestFade = stepFrames;        // In frames, after a note is let go.
+constexpr int longestFade = stepFrames;           // In frames, after a note is let go.
 constexpr SlotPosition slotToHold{slotTrack, 10}; // After every pattern break that the test makes.
 
 struct Spot {
@@ -412,7 +412,6 @@ Song songOfThree()
         song.patterns.back().at(slotToHold) = Note{};
         song.order.push_back(song.patterns.back().id);
     }
-    song.nextPatternId = PatternId{places + 1};
     return song;
 }
 

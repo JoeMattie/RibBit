@@ -22,7 +22,6 @@ struct FourPlaces : Rig {
             song.patterns.back().at({7, stepsInPattern}) = PatternBreak{};
             song.order.push_back(song.patterns.back().id);
         }
-        song.nextPatternId = PatternId{5};
         REQUIRE(workspace.openSong(song).ok());
         deliverChanges();
     }
