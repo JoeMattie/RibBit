@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <functional>
 #include <numbers>
 #include <vector>
@@ -60,8 +61,10 @@ TEST_CASE("the filter for clicks keeps what is above 8 kHz and nothing far below
     // Twice through a Butterworth filter leaves half of a tone at the edge.
     const auto keptOf = [](double hertz) {
         const std::vector<double> rest = above8kHz(sineWave(hertz, 1, 8820), sampleRate);
-        const std::vector<float> middle(rest.begin() + 2000, rest.end() - 2000);
-        return rmsOf(middle) * std::numbers::sqrt2;
+        double sum = 0;
+        for (std::size_t frame = 2000; frame < 6000; ++frame)
+            sum += rest[frame] * rest[frame];
+        return std::sqrt(2 * sum / 4000);
     };
     CHECK(keptOf(8000) == doctest::Approx(0.5).epsilon(0.01));
     CHECK(keptOf(16000) > 0.99);

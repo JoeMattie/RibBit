@@ -46,12 +46,16 @@ public:
     int framesIn(double seconds) const;
     int length() const { return frames; } ///< Up to now, so also the samples that are still to come out.
 
-    /// A part of the left side. It ends where the sound ends that has come out.
+    /// A part of the left side. It ends where the sound ends that has come out, and must not start later.
     std::span<const float> part(int start, int count) const;
 
+private:
+    std::unique_ptr<SongPlayer> ownPlayer; ///< It is large, and a stack on Windows is small.
+
+public:
     double sampleRate;
     Song song;
-    SongPlayer player;
+    SongPlayer& player;
     std::vector<float> left;
     std::vector<float> right;
 

@@ -3,6 +3,7 @@
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
