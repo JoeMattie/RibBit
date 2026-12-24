@@ -194,6 +194,36 @@ TEST_CASE("a note that fades out keeps the fader of its own song when another on
     }
 }
 
+TEST_CASE("a note that fades out keeps the master volume of its own song when another one is opened")
+{
+    for (const auto& [first, second] : {std::pair(40, 100), std::pair(100, 20), std::pair(0, 100)}) {
+        CAPTURE(first);
+        CAPTURE(second);
+        Song firstSong = longNoteAt(Volume{80});
+        firstSong.masterVolume = Volume{first};
+        Song secondSong = longNoteAt(Volume{50});
+        secondSong.masterVolume = Volume{second};
+        Playing undisturbed(firstSong);
+        Playing changed(firstSong);
+        startNote(undisturbed, Moment::fading);
+        startNote(changed, Moment::fading);
+        changed.change(secondSong);
+        const std::vector<float> wanted = undisturbed.record(8000);
+        const std::vector<float> heard = changed.record(8000);
+        CHECK((peakOf(wanted) > 0.01) == (first > 0));
+        CHECK(std::ranges::equal(heard, wanted, [](float a, float b) { return std::abs(a - b) < 1e-6f; }));
+
+        // A note of the new song has the new master volume at once.
+        Playing alone(secondSong);
+        startNote(alone, Moment::held);
+        Playing afterSilence(firstSong);
+        afterSilence.record(1000);
+        afterSilence.change(secondSong);
+        startNote(afterSilence, Moment::held);
+        CHECK(afterSilence.record(1000) == alone.record(1000));
+    }
+}
+
 TEST_CASE("the ends of notes that came too fast keep the fader of their own song too")
 {
     const Song silent = longNoteAt(Volume{0});

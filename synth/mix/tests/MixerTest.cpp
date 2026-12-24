@@ -28,13 +28,14 @@ struct Desk {
         for (const StereoBlock& track : tracks)
             for (int frame = 0; frame < frames; ++frame)
                 track.left[frame] = track.right[frame] = static_cast<float>(sound(frame));
-        return mixer.mix(settings, tracks, silence.blocks(frames), {left, right});
+        return mixer.mix(settings, master, tracks, silence.blocks(frames), {left, right});
     }
 
     Mixer mixer{sampleRate};
     TrackBuffers buffers;
     TrackBuffers silence;
     std::array<TrackSettings, trackCount> settings{};
+    Volume master{100};
     std::vector<float> left;
     std::vector<float> right;
     int frames;
@@ -109,6 +110,44 @@ TEST_CASE("a moved fader is followed smoothly and exactly")
     CHECK(desk.left[88 + 441] == doctest::Approx(before / 2).epsilon(0.01)); // Halfway through 20 ms.
     CHECK(steepest(desk.left) < before / 800);
     CHECK(desk.left.back() == 0.0f);
+}
+
+TEST_CASE("the master volume turns the whole mix down, but not the level of a track")
+{
+    Desk full(1000);
+    Desk half(1000);
+    half.master = Volume{50};
+    const auto quiet = [](int frame) { return 0.1 * toneOf(frame); };
+    const Levels levels = full.mix(quiet);
+    CHECK(half.mix(quiet).tracks == levels.tracks);
+    for (int frame = 0; frame < 1000; ++frame)
+        REQUIRE(half.left[frame] == full.left[frame] / 2);
+
+    Desk silent(1000);
+    silent.master = Volume{0};
+    CHECK(silent.mix(quiet).left == 0.0f);
+}
+
+TEST_CASE("a moved master volume is followed smoothly and exactly")
+{
+    Desk desk(2000);
+    const auto steady = [](int) { return 0.2; };
+    desk.mix(steady);
+    const float before = desk.left.back();
+    desk.master = Volume{0};
+    desk.mix(steady);
+    CHECK(desk.left[88 + 441] == doctest::Approx(before / 2).epsilon(0.01)); // Halfway through 20 ms.
+    CHECK(steepest(desk.left) < before / 800);
+    CHECK(desk.left.back() == 0.0f);
+}
+
+TEST_CASE("the limiter leaves a loud mix alone that the master volume turns down enough")
+{
+    Desk desk(2000);
+    desk.master = Volume{10};
+    const Levels levels = desk.mix([](int) { return 2.0; }); // Eight of them reach 4, and a tenth of that is left.
+    CHECK(levels.left == doctest::Approx(0.4));
+    CHECK(desk.left[88] == desk.left.back());
 }
 
 TEST_CASE("no sample ever goes above -1 dBFS, however loud the tracks")

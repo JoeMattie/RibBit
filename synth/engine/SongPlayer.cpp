@@ -95,7 +95,7 @@ Levels SongPlayer::renderSlice(
     const TrackBlocks tracks = buffers.blocks(out.frames());
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
-    return mixer.mix(song.song().tracks, tracks, earlier, out);
+    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out);
 }
 
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
