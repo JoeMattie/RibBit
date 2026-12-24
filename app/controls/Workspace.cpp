@@ -1,23 +1,44 @@
 #include "Workspace.h"
 
+#include "core/playback/Timing.h"
+
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
 #include <utility>
 
 namespace iconsequence {
 
 namespace {
 
+constexpr double millisecondsPerSecond = 1000;
+
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
     return a.pattern == b.pattern && a.orderIndex == b.orderIndex;
 }
 
-std::optional<int> firstPlaceInOrder(const Song& song, PatternId pattern)
+/// Where the order has this pattern, as close to a place as possible.
+std::optional<int> placeOf(const Song& song, PatternId pattern, int near)
 {
-    const auto found = std::ranges::find(song.order, pattern);
-    if (found == song.order.end())
-        return std::nullopt;
-    return static_cast<int>(std::distance(song.order.begin(), found));
+    std::optional<int> nearest;
+    for (int place = 0; place < static_cast<int>(song.order.size()); ++place)
+        if (song.order[static_cast<std::size_t>(place)] == pattern)
+            if (!nearest || std::abs(place - near) < std::abs(*nearest - near))
+                nearest = place;
+    return nearest;
+}
+
+/// Whether playback is still in the same run through a pattern, and only the pattern's place in the order has
+/// changed, because of an edit. A pattern that begins does so on step 1.
+bool playsOn(const Song& song, const PlayPosition& before, const PlayPosition& now)
+{
+    if (now.pattern != before.pattern || now.step < before.step)
+        return false;
+    // Twice step 1 is a new run only in a pattern of one step.
+    return now.step > 0 || canPlay(song, {now.pattern, now.orderIndex, 1});
 }
 
 /// What to show after an edit. A place in the order stays the same place, so when its pattern is
@@ -70,6 +91,23 @@ void Workspace::showPattern(PatternId pattern, std::optional<int> orderIndex)
     listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
 }
 
+Status Workspace::openSong(Song song)
+{
+    // Both before the song is replaced: a damaged song must not end playback, and a new one must not play.
+    if (const auto problem = findProblem(song))
+        return Error{ErrorKind::refused, *problem};
+    if (!stopPlaying())
+        return Error{ErrorKind::refused,
+                     "The sound is not responding right now, so the song was not opened. Try again."};
+    groupEditsOf(nullptr);
+    if (Status opened = editor.open(std::move(song)); !opened)
+        return opened;
+    currentInstrument = InstrumentNumber{1};
+    placeCursor({}, SlotRect::single({}));
+    backToStart();
+    return Done{};
+}
+
 void Workspace::tapSlot(SlotPosition position)
 {
     const SlotRect slot = SlotRect::single(position);
@@ -113,9 +151,10 @@ void Workspace::step(int steps)
     moveCursorBy(steps);
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
+    const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
     for (int track = 0; track < trackCount; ++track)
-        if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
-            held.soundForABeat(beatPreviews, shownPatternId(), slot);
+        if (const Note* note = noteAt({track, cursorPosition.step}))
+            held.sound(beatPreviews, track, *note, std::chrono::milliseconds(std::lround(beat)));
 }
 
 Press Workspace::pressStep(int steps)
@@ -127,11 +166,17 @@ Press Workspace::pressStep(int steps)
     return stepPress;
 }
 
-Press Workspace::pressKey(Pitch pitch)
+Press Workspace::pressNote(const Note& note)
 {
     const Press press = held.newPress();
-    held.sound(press, cursorPosition.track, nextNote(pitch));
-    if (writing)
+    held.sound(press, cursorPosition.track, note);
+    return press;
+}
+
+Press Workspace::pressKey(Pitch pitch)
+{
+    const Press press = pressNote(nextNote(pitch));
+    if (writing && !dragging)
         enterNote(pitch);
     return press;
 }
@@ -260,28 +305,34 @@ void Workspace::rotate(int steps)
 void Workspace::undo()
 {
     groupEditsOf(nullptr);
-    showWhatChanged(editor.undo());
+    const PlayPosition before = shownNow();
+    showWhatChanged(editor.undo(), before);
 }
 
 void Workspace::redo()
 {
     groupEditsOf(nullptr);
-    showWhatChanged(editor.redo());
+    const PlayPosition before = shownNow();
+    showWhatChanged(editor.redo(), before);
 }
 
 void Workspace::togglePlay()
 {
-    if (playing)
-        stopPlaying();
-    else
+    if (!playing)
         startPlaying();
+    else if (!stopPlaying())
+        sayEngineIsBehind();
 }
 
 void Workspace::backToStart()
 {
-    const PlayPosition start = startOfSong(editor.song());
-    if (playing && !playFrom(start))
-        return sayEngineIsBehind();
+    PlayPosition start = startOfSong(editor.song());
+    if (playing) {
+        // A jump and not a new start, so that nothing that sounds is cut off.
+        start = firstPlayable(editor.song(), start, {}).value_or(start);
+        if (!engine.jumpTo(start))
+            return sayEngineIsBehind();
+    }
     waitingPlayhead = start;
     showPattern(start.pattern, start.orderIndex);
     followPlayback();
@@ -320,11 +371,14 @@ bool Workspace::change(const Command& command, HeldSlider slider)
 {
     groupEditsOf(slider);
     const Status status = editor.apply(command);
-    if (!status) {
-        const juce::String message = juce::String::fromUTF8(status.error().message.c_str());
-        listeners.call([&](Listener& listener) { listener.messageToShow(message); });
-    }
+    if (!status)
+        say(juce::String::fromUTF8(status.error().message.c_str()));
     return status.ok();
+}
+
+void Workspace::say(const juce::String& message)
+{
+    listeners.call([&](Listener& listener) { listener.messageToShow(message); });
 }
 
 void Workspace::letGoOfSlider(HeldSlider slider)
@@ -371,10 +425,13 @@ void Workspace::followPlayback()
     }
 
     // Only when playback enters a pattern, so that another one can be looked at in the meantime.
-    const bool entersPattern = !followedPlace || !isSamePlace(*followedPlace, now.position);
-    if (isHeard && !dragging && entersPattern) {
-        followedPlace = now.position;
-        showPattern(now.position.pattern, now.position.orderIndex);
+    if (isHeard) {
+        const bool stays =
+            followed && (isSamePlace(*followed, now.position) || playsOn(editor.song(), *followed, now.position));
+        hasEnteredPattern = hasEnteredPattern || !stays;
+        followed = now.position;
+        if (!dragging && std::exchange(hasEnteredPattern, false))
+            showPattern(now.position.pattern, now.position.orderIndex);
     }
 
     if (std::exchange(toldPlaying, playing) != playing)
@@ -430,10 +487,17 @@ void Workspace::showVelocityOfNoteAtCursor()
         tellModeChanged();
 }
 
-void Workspace::showWhatChanged(const std::optional<HistoryStep>& change)
+void Workspace::showWhatChanged(const std::optional<HistoryStep>& change, const PlayPosition& before)
 {
-    if (change && change->pattern && *change->pattern != shownPatternId())
-        showPattern(*change->pattern, firstPlaceInOrder(editor.song(), *change->pattern));
+    if (!change)
+        return;
+    // After a change of the order alone, the same place stays on screen. But someone who watches the pattern
+    // that plays goes on watching it, wherever it is now.
+    const bool watchesPlayback = playing && followed && isSamePlace(*followed, before);
+    const PatternId pattern = change->pattern.value_or(before.pattern);
+    const auto place = placeOf(editor.song(), pattern, before.orderIndex.value_or(0));
+    if (pattern != shownPatternId() && (change->pattern || (watchesPlayback && place)))
+        showPattern(pattern, place);
     showVelocityOfNoteAtCursor();
 }
 
@@ -455,34 +519,41 @@ void Workspace::startPlaying()
     const auto firstStep = firstPlayable(editor.song(), start, playOptions);
     if (!firstStep)
         return sayNothingToPlay();
-    letGoOfNotes();
-    held.letGo(std::exchange(stepPress, Press::none));
-    held.letGo(beatPreviews);
-    if (!playFrom(*firstStep))
+    if (!endPreviewsAndPlay(*firstStep))
         return sayEngineIsBehind();
     playing = true;
     waitingPlayhead = *firstStep;
-    followedPlace.reset();
+    followed.reset();
     followPlayback();
 }
 
-bool Workspace::playFrom(const PlayPosition& start)
+/// Does both or neither. The previews end first, because the song's first note could glide from one.
+bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
 {
+    const std::array previews{slotPress, stepPress, beatPreviews};
+    int commandsNeeded = 1;
+    for (const Press preview : previews)
+        commandsNeeded += held.commandsToLetGo(preview);
+    if (!engine.hasRoomFor(commandsNeeded))
+        return false;
+    for (const Press preview : previews)
+        held.letGo(preview);
     const bool isAccepted = engine.play(start);
     if (isAccepted)
         playCommand = engine.commandsSent();
     return isAccepted;
 }
 
-void Workspace::stopPlaying()
+bool Workspace::stopPlaying()
 {
     if (!playing)
-        return;
+        return true;
     if (!engine.stop())
-        return sayEngineIsBehind();
+        return false;
     waitingPlayhead = playhead();
     playing = false;
     followPlayback();
+    return true;
 }
 
 Press Workspace::holdNotes(const SlotRect& slots)
@@ -503,15 +574,13 @@ const Note* Workspace::noteAt(SlotPosition position) const
 
 void Workspace::sayNothingToPlay()
 {
-    listeners.call(
-        [](Listener& listener) { listener.messageToShow("Nothing to play. There is a pattern break on step 1."); });
+    say("Nothing to play. There is a pattern break on step 1.");
 }
 
 /// For a press of a button that the engine had no room for. It has done nothing.
 void Workspace::sayEngineIsBehind()
 {
-    const juce::String message = "The sound is not responding right now. Try again in a moment.";
-    listeners.call([&](Listener& listener) { listener.messageToShow(message); });
+    say("The sound is not responding right now. Try again in a moment.");
 }
 
 void Workspace::tellModeChanged()

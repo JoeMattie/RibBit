@@ -42,6 +42,11 @@ public:
     /// Does nothing when the song has no such pattern. The cursor keeps its place.
     void showPattern(PatternId, std::optional<int> orderIndex);
 
+    /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
+    /// On an Error the open song stays as it was, and so does playback. That also happens when the engine
+    /// refuses to stop.
+    Status openSong(Song);
+
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
@@ -64,8 +69,10 @@ public:
     Press pressStep(int steps);
 
     /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(), and writes it while writing
-    /// is on.
+    /// is on, but never during a drag on the grid.
     Press pressKey(Pitch);
+    /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
+    Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now.
     void letGo(Press press) { held.letGo(press); }
 
@@ -73,6 +80,8 @@ public:
     /// tapSlot() or dropSelection(). In between, playback does not switch the pattern on screen. It catches up
     /// afterwards. Letting go also ends the sound of hearSlot().
     void setDragging(bool);
+    /// Buttons outside the grid that edit, or change the selection, do nothing while this is true.
+    bool isDragging() const { return dragging; }
 
     /// What the Move/Copy button is set to. Move at first.
     DragAction dragAction() const { return chosenDragAction; }
@@ -127,6 +136,7 @@ public:
     /// Whether the song plays, or will as soon as the engine gets to it.
     bool isPlaying() const { return playing; }
     void togglePlay();
+    /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
     void backToStart();
     bool isLooping() const { return playOptions.loopPattern; }
     void setLooping(bool);
@@ -135,6 +145,9 @@ public:
     PlayPosition playhead() const;
     /// Whether the playhead lies in the pattern on screen, at the same place in the order.
     bool isPlayheadShown() const;
+
+    /// Shows the person a short message, such as why something did not happen.
+    void say(const juce::String&);
 
     class Listener {
     public:
@@ -152,7 +165,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void followSong();
     void followPlayback();
-    bool playFrom(const PlayPosition&);
+    bool endPreviewsAndPlay(const PlayPosition&);
     bool isPlayHeard() const;
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);
@@ -162,10 +175,10 @@ private:
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     void showVelocityOfNoteAtCursor();
-    void showWhatChanged(const std::optional<HistoryStep>&);
+    void showWhatChanged(const std::optional<HistoryStep>&, const PlayPosition& before);
     void movePlayheadTo(int step);
     void startPlaying();
-    void stopPlaying();
+    bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
     Press holdNotes(const SlotRect&);
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
@@ -191,9 +204,10 @@ private:
     PlayOptions playOptions;
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
-    std::uint64_t playCommand = 0;             // The last Play. What is heard from before it is out of date.
-    PlayPosition waitingPlayhead;              // Where the playhead is while nothing plays.
-    std::optional<PlayPosition> followedPlace; // The pattern that playback last brought on screen.
+    std::uint64_t playCommand = 0;        // The last Play. What is heard from before it is out of date.
+    PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
+    std::optional<PlayPosition> followed; // What was heard last, since Play.
+    bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;
 
     HeldNotes held;

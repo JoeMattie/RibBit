@@ -3,6 +3,8 @@
 #include "synth/engine/LiveEngine.h"
 
 #include <array>
+#include <chrono>
+#include <optional>
 
 namespace iconsequence {
 
@@ -19,19 +21,21 @@ public:
 
     /// A number that no other press has. It sounds nothing yet.
     Press newPress();
-    /// Sounds a note until letGo(). One press can sound on several tracks.
-    void sound(Press, int track, const Note&);
-    /// Sounds the note in a slot until letGo(), but for a beat at most.
-    void soundForABeat(Press, PatternId, SlotPosition);
+    /// Sounds a note until letGo(), or for this long at most. One press can sound on several tracks.
+    void sound(Press, int track, const Note&, std::optional<std::chrono::milliseconds> atMost = std::nullopt);
     /// Does nothing on tracks that a newer press has taken over, and where the note has ended by itself.
     void letGo(Press);
+    /// How many commands letGo() sends for this press.
+    int commandsToLetGo(Press) const;
 
 private:
     struct Track {
         Press owner = Press::none;
-        bool owesKeyUp = false; // The engine had no room for it.
+        std::optional<LiveEngine::Clock::time_point> endsAt; // Unless it is let go before.
+        bool owesKeyUp = false;                              // The engine had no room for it.
     };
 
+    const Track& at(int track) const { return tracks.at(static_cast<std::size_t>(track)); }
     Track& at(int track) { return tracks.at(static_cast<std::size_t>(track)); }
     void sendKeyUp(int track);
     void timerCallback() override;

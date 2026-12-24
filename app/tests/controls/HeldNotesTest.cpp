@@ -1,6 +1,7 @@
 #include "Rig.h"
 
 #include "controls/ControlsArea.h"
+#include "core/edit/SongCommands.h"
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
 
@@ -16,6 +17,10 @@ struct HeldRig : Rig {
         runSteps(steps);
         return sounds();
     }
+
+    /// Makes a beat 300 ms long, and waits for longer than that.
+    void playAt200() { REQUIRE(app.editor.apply(setTempo(Tempo(200))).ok()); }
+    static void waitForABeat() { waitForTimers(400); }
 
     Workspace& workspace = app.workspace;
 };
@@ -44,6 +49,17 @@ TEST_CASE("a pressed slot that is let go while the queue is full stops without a
     CHECK(rig.soundsAfter(8)); // The queue is empty now, and the note still sounds.
     rig.waitForTimers();
     CHECK_FALSE(rig.soundsAfter(1));
+}
+
+TEST_CASE("a note that is only tried out sounds until it is let go, and is not written")
+{
+    HeldRig rig;
+    REQUIRE(rig.workspace.isWriting());
+    const Press press = rig.workspace.pressNote(noteWith(60));
+    CHECK(rig.soundsAfter(8));
+    rig.workspace.letGo(press);
+    CHECK_FALSE(rig.soundsAfter(1));
+    CHECK_FALSE(rig.app.editor.canUndo());
 }
 
 TEST_CASE("letting go late does not end a newer note on that track")
@@ -152,14 +168,31 @@ TEST_CASE("play does not end a key held since on the track of that step")
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
-TEST_CASE("a step that sounds for a beat is not cut short by an older key")
+TEST_CASE("a step sounds for a beat, and an older key does not cut it short")
 {
     HeldRig rig;
+    rig.playAt200();
     rig.put(0, 1, noteWith(60));
     rig.workspace.setWriting(false);
     const Press key = rig.workspace.pressKey(Pitch(72));
     rig.workspace.stepForward();
     rig.workspace.letGo(key);
-    CHECK(rig.soundsAfter(2));
-    CHECK_FALSE(rig.soundsAfter(4));
+    rig.waitForTimers();
+    CHECK(rig.soundsAfter(1));
+    rig.waitForABeat();
+    CHECK_FALSE(rig.soundsAfter(1));
+}
+
+TEST_CASE("the end of a step's beat does not end a key held since on its track")
+{
+    HeldRig rig;
+    rig.playAt200();
+    rig.put(0, 1, noteWith(60));
+    rig.workspace.setWriting(false);
+    rig.workspace.stepForward();
+    const Press key = rig.workspace.pressKey(Pitch(72));
+    rig.waitForABeat();
+    CHECK(rig.soundsAfter(8));
+    rig.workspace.letGo(key);
+    CHECK_FALSE(rig.soundsAfter(1));
 }

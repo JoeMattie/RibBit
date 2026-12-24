@@ -132,6 +132,25 @@ TEST_CASE("a playhead carries the number of the last command that it shows the e
     CHECK(rig.engine.playhead().command == play + 1);
 }
 
+TEST_CASE("the engine knows how many more commands it will accept")
+{
+    const Editor editor;
+    Rig rig(editor);
+    int accepted = 0;
+    while (rig.engine.hasRoomFor(2)) {
+        REQUIRE(rig.engine.keyUp(0));
+        ++accepted;
+    }
+    CHECK(accepted > 100);
+    CHECK(rig.engine.hasRoomFor(1));
+    CHECK(rig.engine.keyUp(0));
+    CHECK_FALSE(rig.engine.hasRoomFor(1));
+    CHECK_FALSE(rig.engine.keyUp(0));
+    rig.loudestOf(1);
+    CHECK(rig.engine.hasRoomFor(accepted + 1));
+    CHECK_FALSE(rig.engine.hasRoomFor(accepted + 2));
+}
+
 TEST_CASE("the engine is settled when the playhead shows the effect of every command")
 {
     const Editor editor;
