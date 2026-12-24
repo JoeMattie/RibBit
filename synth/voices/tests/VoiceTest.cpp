@@ -405,6 +405,26 @@ TEST_CASE("a track that is cut off is silent within 5 ms and does not click")
     CHECK(recorder.isSilent());
 }
 
+TEST_CASE("a voice cut on the sample it started makes no sound")
+{
+    Recorder unplayed({{{"waveform", sineWave}}});
+    unplayed.start(noteOf(60));
+    unplayed.cutOff();
+    unplayed.record(480);
+    CHECK(peakOf(unplayed.left) == 0.0);
+    CHECK(unplayed.isSilent());
+
+    Recorder played({{{"waveform", sineWave}, {"release", 10000}}});
+    played.start(noteOf(60));
+    played.record(3000);
+    played.cutOff();
+    played.recordSeconds(0.1);
+    CHECK(peakOf(std::span(played.left).subspan(3000, 50)) > 0.01);
+    CHECK(peakOf(std::span(played.left).subspan(3000 + 221)) == 0);
+    CHECK(clickIn(played.left) < highestClick);
+    CHECK(played.isSilent());
+}
+
 TEST_CASE("the note that is cut off is the one that is heard least")
 {
     // The second instrument is silent. Its notes fade at the same speed, but there is nothing to hear.
