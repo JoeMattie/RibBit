@@ -52,7 +52,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Open (Ctrl+O) | Opens a song from the list, from the system's file window, or by dropping the file on the app. |
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
-| Export project file | Writes a copy to send to someone. You keep working in your own file. The copy is an ordinary song file. |
+| Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
@@ -69,6 +69,7 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | Choosing a name that exists | The system's save window asks before replacing it. |
 | The file changed on disk since it was opened or saved | Its checksum shows it. Save says so and offers **Save as** or **Replace**. This protects a song edited in two places. |
 | The file is read-only or gone | Read-only: Save becomes Save as. Gone: Save writes it again. |
+| The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. It says so before it starts, and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." |
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails | The song that was open stays open and unchanged. |
@@ -77,43 +78,46 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 
 Saving and recovery follow from these. Where the details below leave something open, the rules decide.
 
-1. **The dot goes last.** No dot means that nothing in this song is unsaved and that the next start offers no copy of it. So the recovery copies go first, and then the dot. It stays while a save is running. After Don't save, too, the copies go first, and then the song closes.
+1. **The dot goes last.** No dot means that nothing in this song is unsaved and that the next start offers no copy of it. So the recovery copies go first, and then the dot. It stays while Save or Save as is running. After Don't save, too, the copies go first, and then the song closes.
 2. **While the dot shows,** the newest recovery copy is at most about 10 seconds behind the screen.
 3. **Only complete files count.** A file is written under a temporary name, forced onto the disk, read back and compared. Only then does it get its real name, and only if no other file has that name.
 4. **The old goes only when the new has been read in its place,** or when the user drops it. This holds for the file being replaced and for the recovery copies. After a crash, the app never finishes a save. It only looks whether the save had worked. If not, it puts things back.
-5. **Only our own files are deleted,** and the one that the user agreed to replace. The app knows them by the checksums it wrote down. If a file no longer fits its checksum, somebody changed it. Then it is kept, and the app says where it is.
+5. **Only our own files are deleted,** and the one that the user agreed to replace. The app knows them by the checksums it wrote down. If a file has no checksum yet, or no longer fits it, it may be somebody else's. Then it is kept, and the app says where it is. Only in the app's private folder is the name enough.
 6. **If anything fails, nothing more is deleted.** The app says what happened, and tries again later.
 
 ### Saving a file
 
-This is the same for songs, presets and every export.
+This is the same for songs, presets and every export. But **only Save and Save as** change the song's own file, the saved state, the dot and the recovery copies. An export of any kind changes none of them, and neither does saving a preset.
 
-1. **Note.** Write a small file in the app's private folder. It holds the file's own name, two new names next to it for a temporary file and a backup, and the checksum of the file that the user agreed to replace, or "none". For a song, it also holds the newest [copy number](#recovery-copies) from when the song was copied.
+1. **Note.** Write a small file in the app's private folder. It holds the file's own name, two new names next to it for a temporary file and a backup, and the checksum of the file that the user agreed to replace, or "none". For Save and Save as, it also holds the newest [copy number](#recovery-copies) from when the song was copied. Other notes have no copy number.
 2. **Write** the temporary file.
-3. **Check.** Read it back and compare it. Then add its checksum to the note.
+3. **Check.** Read it back and compare it. Then add its checksum to the note. If step 2 or 3 fails or is cancelled, delete the temporary file while the app still has it open, and go to step 5. Once it is closed, nothing but the checksum shows that it is ours.
 4. **Swap.** Look again: the own name must be free, or still have the file from the note. Rename that file to the backup name, and compare it there once more. Then rename the temporary file to the own name. If a file is not the one from the note, go to step 5, and then ask the user again.
 5. **Settle.** Read the file that has the own name now:
 
 | What has the own name | Result | What happens, in this order |
 |---|---|---|
-| The new file, with the checksum from step 3 | **Saved** | "Saved" is added to the note, so that this stays decided. The backup is deleted, and the temporary file if there still is one. The recovery copies up to the number in the note are [dropped](#recovery-copies). The note is deleted. |
-| Another file, or none | **Not saved** | If the name is free, the backup gets it back, even if somebody changed it. If not, the backup stays, and the app says where it is. The temporary file is deleted. The recovery copies stay. The note is deleted. |
-| It cannot be read, or one of these steps fails | **Not finished** | The note stays, and so does the dot until a [later save](#saving-while-you-keep-editing) works. The app says once where the files are. It settles again every 10 seconds, before the next save and at every start. The next save goes ahead even if that fails, with its own note and names. The user can tell it to give up, which deletes only the note. |
+| The new file, with the checksum from step 3 | **Saved** | "Saved" is added to the note, so that this stays decided. The backup is deleted, and the temporary file if there still is one, each only if it fits its checksum in the note. If the note has a copy number, the recovery copies up to it are [dropped](#recovery-copies). The note is deleted. |
+| Another file, or none | **Not saved** | If the name is free, the backup gets it back, even if somebody changed it. If not, the backup stays, and the app says where it is. The temporary file is deleted if it fits the checksum in the note. If not, or if a crash came before there was a checksum, it stays, and the app says where it is. The recovery copies stay. The note is deleted. |
+| It cannot be read, or one of these steps fails | **Not finished** | The note stays. After Save or Save as, the dot stays too, until a [later save](#saving-while-you-keep-editing) works. The app says once where the files are. It settles again every 10 seconds, before the next file is written and at every start. The next file is written even if that fails, with its own note and names. The user can tell it to give up, which deletes only the note. |
 
-**Step 5 is one routine for every save:** one that went well, one where a step failed, and one that a crash cut short. At a start, it comes before any recovery copy is offered. If there are several notes, the newest is settled first. While it is not finished, older ones for the same file wait.
+**Step 5 is one routine for every file:** one that went well, one where a step failed, and one that a crash cut short. At a start, it comes before any recovery copy is offered. If there are several notes, the newest is settled first. While it is not finished, older ones for the same file wait.
 
 For the builder:
 
 - **Forced onto the disk:** each step is there before the next one starts, with `FlushFileBuffers` on Windows and `F_FULLFSYNC` on a Mac. After the swap, do it once more for the new file. Lines are only added to the note, and an incomplete one does not count.
-- **Names:** the temporary file and the backup get a random part in their names. The backup keeps the file ending, so it can be opened by hand. Until step 3 is done, the temporary file has no checksum and is ours by its name.
-- **Renaming** must fail if the name is taken. On Windows use [MoveFileExW][ms-move] without `MOVEFILE_REPLACE_EXISTING`, and on a Mac `renamex_np` with `RENAME_EXCL`. macOS cannot do that on an ExFAT stick. There, look first and then use `rename`. Never use `std::filesystem::rename`: it replaces the other file, [on Windows too][stl-rename]. The new file does not keep what the system stored with the old one, such as Finder tags or special permissions.
+- **Names:** the temporary file and the backup get a random part in their names. The backup keeps the file ending, so it can be opened by hand.
+- **Deleting an unfinished file:** on Windows, open it so that no other program can write to it or replace it, and delete it through the open file. On a Mac, delete it only if the name still leads to the open file, which `fstat` and `lstat` show.
+- **Renaming** must fail if the name is taken. On Windows use [MoveFileExW][ms-move] without `MOVEFILE_REPLACE_EXISTING`, and on a Mac `renamex_np` with `RENAME_EXCL`. Before step 1, ask a Mac drive whether it can: `getattrlist` with `VOL_CAP_INT_RENAME_EXCL`. If not, [do not write there](#rules). Never look first and then use `rename` or `std::filesystem::rename`. Another program can take the name in between, and both replace its file, the second [on Windows too][stl-rename]. The new file does not keep what the system stored with the old one, such as Finder tags or special permissions.
 - **Files in use:** a virus scanner may hold a file for a moment. Try for 2 seconds before a rename or a deletion counts as failed.
 - File work never runs on the sound thread.
 
 ### Saving while you keep editing
 
+Here, a save is Save or Save as. An export also works from a copy of the song, but it changes nothing in this part.
+
 - **A save works from a copy of the song,** so you can go on editing. Saves run one at a time, in order. Recovery copies do not wait for them, because a save to a USB stick can be slow.
-- **Every edit gives the song a new state number,** never used twice. Undo and redo bring back the number of that state. A save remembers the number it copied. In the moment its note says "saved", that becomes the saved state, unless a later save already has.
+- **Every edit gives the song a new state number,** never used twice. Undo and redo bring back the number of that state. A save remembers the number it copied. In the moment its note says "saved", that becomes the saved state, and its file the song's own file, unless a later save is already "saved".
 - **The dot goes** when the saved state is on the screen, no save is waiting or running, and all recovery copies have been dropped. A save that is not finished also holds the dot, but only until a later one of the same song is "saved". So if a USB stick is gone, Save as to another place is enough.
 - **New, Open and closing the app** wait for running saves before they look at the dot.
 
@@ -523,7 +527,7 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 | Making it louder | Never automatic. |
 | Rounding to 16-bit | Add dither, a tiny noise that hides rounding errors, from a fixed starting point. The same song then always gives the same file. |
 
-"dBFS" counts down from 0, the loudest level a file can hold. The safety net needs two passes. First make the song in full precision in a temporary file and measure its loudest sample. Then write the final file.
+"dBFS" counts down from 0, the loudest level a file can hold. The safety net needs two passes. First make the song in full precision in a temporary file in the app's private folder, where the next start deletes it after a crash, and measure its loudest sample. Then write the final file.
 
 ### MP3 on Windows
 
@@ -778,10 +782,14 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Preset changed later | Save a song, change the preset it came from, and open the song. It sounds as it did. |
 | Damaged files | The example, cut off at every possible length, never crashes and never replaces the open song. |
 | Random damage | Randomly changed files are opened for 10 minutes with memory checks turned on. No crash, and no memory growth. |
-| Stopped anywhere | The app is killed before, during and after each step of a save, for a new file and for replacing one, and again while the next start settles it. Then the own name has the whole old file, the whole new one, or nothing if there was none before. Unless it is the new one, the recovery copy is offered. No temporary file, backup or note is left. |
+| Stopped anywhere | The app is killed before, during and after each step of a save, for a new file and for replacing one, and again while the next start settles it. Then the own name has the whole old file, the whole new one, or nothing if there was none before. Unless it is the new one, the recovery copy is offered. No backup or note is left. A temporary file is left only if the app was killed before step 3 was done, and then the app says where it is. |
 | A step fails | All file calls go through a small layer that a test can replace. Each call fails in turn: full disk, file in use, no permission, drive gone. It goes on failing until the third start. As long as step 5 cannot finish, the note stays and nothing more is deleted. After that, the result is as above. |
 | Others at work | After each stop, another program takes the name, or changes or deletes the new file, the temporary file or the backup. No file that it changed is deleted. The recovery copy is offered, unless the new file is in place or the note already says "saved". |
+| Temporary file without a checksum | A save is stopped after step 2, before the check. The temporary file is left as it is, or replaced by another song. The next start deletes neither, says where the file is, and offers the recovery copy. |
 | Temporary file cut short | The first save of a song is stopped right after step 3. Then the temporary file is cut in half, or replaced by another song. The next start leaves it alone, says where it is, and offers the recovery copy. |
+| Name taken at the last moment | Another program takes the song's name after the look in step 4, right before each of the two renames, and in another run the backup name. Its file stays as it is. The song is not saved, and the app asks again. The old file is still there, and if it has the backup name, the app says so. |
+| A drive that cannot rename safely | On a Mac, with a small disk image in ExFAT format: Save, Save as and every export create no file there. The message appears, and the app asks for another place. |
+| An export changes nothing else | Save A, edit to B, wait for the recovery copy of B, and export a project copy. Save still goes to the file with A, the dot shows, closing the song asks whether to save, and after a crash the next start offers B. The same holds for WAV, MP3 and MIDI, for an export that fails, and for one that a crash cuts short. |
 | Late save | A save of state A is held back. The song is edited to B, and a recovery copy of B is written. Then the save ends. The file holds A, the dot shows, and a restart offers B. The next Save writes B, and the dot goes. |
 | Undo during a save | The file holds A. B is being saved, and undo brings back A. The dot stays. When the save ends, the file holds B, the dot still shows, and a new recovery copy holds A. |
 | Late recovery copy | The copy of B is held back until the copy of C is complete. Then B finishes, and the app is killed. The next start offers C. |
@@ -791,7 +799,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Recover, then the drive is back | A save has worked, but at the next start its drive is gone. The user recovers an older copy and edits it, and a new copy is written. The drive comes back, the save is settled, and the app is killed. The next start offers the new copy. |
 | Stick gone, then Save as | A save to a USB stick has worked, but the stick is pulled out before that is known. The dot stays. Save as to the desktop works, and the dot goes. Edit, and put the stick back: the first save is settled, the dot still shows, and undo to the song on the desktop removes it. |
 | Two open notes | A save has put B in place of A, but its result is not known yet. The next save, of C, is killed between its two renames. The next start puts B back, not A, also when the first try to rename fails. |
-| Killed at random | 10,000 random runs of edits, undo, redo, saves to two places and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
+| Killed at random | 10,000 random runs of edits, undo, redo, saves to two places, exports and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |
@@ -847,7 +855,7 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - The MIDI standard itself needs a login at midi.org, so we used a public copy of its text.
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
-- How renaming and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync.
+- How renaming and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
 - Whether hosted Windows build machines have the MP3 encoder.
 - Whether another program already uses the file ending `.iconseq`. A quick web search found none.
 
