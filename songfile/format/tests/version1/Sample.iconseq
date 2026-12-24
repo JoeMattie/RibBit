@@ -12,28 +12,44 @@
   },
   "tracks": [
     {
-      "volume": 80
+      "volume": 80,
+      "mute": false,
+      "solo": false
     },
     {
-      "volume": 100
+      "volume": 100,
+      "mute": true,
+      "solo": false
     },
     {
-      "volume": 0
+      "volume": 0,
+      "mute": false,
+      "solo": false
     },
     {
-      "volume": 55
+      "volume": 55,
+      "mute": false,
+      "solo": true
     },
     {
-      "volume": 80
+      "volume": 80,
+      "mute": true,
+      "solo": true
     },
     {
-      "volume": 1
+      "volume": 1,
+      "mute": false,
+      "solo": false
     },
     {
-      "volume": 99
+      "volume": 99,
+      "mute": false,
+      "solo": false
     },
     {
-      "volume": 80
+      "volume": 80,
+      "mute": false,
+      "solo": false
     }
   ],
   "master": {

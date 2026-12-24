@@ -67,16 +67,7 @@ std::string FieldReader::text(std::string_view name, int mostCharacters, std::st
 
 bool FieldReader::flag(std::string_view name, bool fallback)
 {
-    return readFlag(name, any(name), fallback);
-}
-
-bool FieldReader::optionalFlag(std::string_view name)
-{
-    return readFlag(name, find(name)->value, false);
-}
-
-bool FieldReader::readFlag(std::string_view name, JsonValue value, bool fallback)
-{
+    const JsonValue value = any(name);
     const auto flag = value.flag();
     if (value.exists() && !flag)
         markRepaired(name);

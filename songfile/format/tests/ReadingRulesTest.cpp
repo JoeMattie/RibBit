@@ -17,12 +17,26 @@ using test::with;
 
 namespace {
 
-/// Every value here appears once, so that a test can replace it.
+std::string trackWith(int volume)
+{
+    return "{\"volume\":" + std::to_string(volume) + ",\"mute\":false,\"solo\":false}";
+}
+
+std::string eightTracks()
+{
+    std::string tracks = trackWith(11);
+    for (int volume = 12; volume <= 18; ++volume)
+        tracks += ',' + trackWith(volume);
+    return tracks;
+}
+
+/// Every value here appears once, except mute and solo, so that a test can replace it.
 const std::string plain =
     R"({"format":"iconsequence-song","formatVersion":1,"oldestReader":1,"savedBy":"test",)"
     R"("song":{"title":"Title","author":"Author","comment":"Comment","tempo":133,"shuffle":37},)"
-    R"("tracks":[{"volume":11},{"volume":12},{"volume":13},{"volume":14},{"volume":15},{"volume":16},{"volume":17},)"
-    R"({"volume":18}],"master":{"volume":90},)"
+    R"("tracks":[)" +
+    eightTracks() +
+    R"(],"master":{"volume":90},)"
     R"("instruments":[{"number":1,"name":"Bass","drum":true,"synthVersion":7,"settings":{"cutoff":500.0,"tune":4,)"
     R"("waveform":"saw"}}],)"
     R"("patterns":[{"number":0,"cells":[{"track":2,"step":3,"type":"note","pitch":48,"instrument":5,"velocity":101,)"
@@ -320,35 +334,41 @@ TEST_CASE("without tracks, master or instruments, the song gets the defaults")
 
 TEST_CASE("missing tracks get the default, and extra ones are left out")
 {
-    const OpenedSong fewer = opened(with(plain, ",{\"volume\":18}", ""));
+    const OpenedSong fewer = opened(with(plain, "," + trackWith(18), ""));
     CHECK(fewer.song.tracks[6].volume == Volume{17});
     CHECK(fewer.song.tracks[7].volume == Volume{80});
     CHECK(fewer.report.repairs.count() == 1);
-    const OpenedSong more = opened(with(plain, "{\"volume\":18}", "{\"volume\":18},{\"volume\":19}"));
+    const OpenedSong more = opened(with(plain, trackWith(18), trackWith(18) + "," + trackWith(19)));
     CHECK(more.song.tracks[7].volume == Volume{18});
     CHECK(more.report.repairs.count() == 1);
-    const OpenedSong wrong = opened(with(plain, "{\"volume\":13}", "13"));
+    const OpenedSong wrong = opened(with(plain, trackWith(13), "13"));
     CHECK(wrong.song.tracks[2].volume == Volume{80});
     CHECK(wrong.song.tracks[3].volume == Volume{14});
     CHECK(wrong.report.repairs.count() == 1);
 }
 
-TEST_CASE("mute and solo are kept and reported, but leaving them out is normal")
+TEST_CASE("mute and solo of every track come back, and anything but true or false means no")
 {
-    const std::string text = with(plain, "{\"volume\":13}", R"({"volume":13,"mute":true,"solo":true})");
-    const OpenedSong song = opened(text);
-    CHECK(song.song.tracks[2] == TrackSettings{.volume = Volume{13}, .mute = true, .solo = true});
-    CHECK(song.report.newer);
-    CHECK(song.report.newerParts.kept() == std::vector<std::string>{"Track 3: mute, solo"});
-    CHECK_FALSE(song.report.losesParts);
-    CHECK(song.report.repairs.empty());
-    const auto saved = songToText(song.song, rulesForSynth(9));
-    REQUIRE(saved.ok());
-    CHECK(opened(saved.value()).song == song.song);
+    for (int track = 0; track < trackCount; ++track)
+        for (const bool mute : {false, true})
+            for (const bool solo : {false, true}) {
+                Song song = opened(plain).song;
+                TrackSettings& settings = song.tracks[static_cast<std::size_t>(track)];
+                settings.mute = mute;
+                settings.solo = solo;
+                const auto saved = songToText(song, rulesForSynth(9));
+                REQUIRE(saved.ok());
+                const OpenedSong again = opened(saved.value());
+                CHECK(again.song == song);
+                CHECK_FALSE(again.report.newer);
+                CHECK(again.report.repairs.empty());
+            }
 
-    const OpenedSong wrong = opened(with(plain, "{\"volume\":13}", R"({"volume":13,"mute":1})"));
-    CHECK_FALSE(wrong.song.tracks[2].mute);
-    CHECK(wrong.report.repairs.count() == 1);
+    for (const char* wrong : {R"({"volume":13,"mute":1,"solo":true})", R"({"volume":13,"solo":true})"}) {
+        const OpenedSong song = opened(with(plain, trackWith(13), wrong));
+        CHECK(song.song.tracks[2] == TrackSettings{.volume = Volume{13}, .mute = false, .solo = true});
+        CHECK(song.report.repairs.count() == 1);
+    }
 }
 
 TEST_CASE("of a name that appears twice, the first one counts")

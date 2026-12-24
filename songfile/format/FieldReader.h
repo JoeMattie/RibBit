@@ -32,7 +32,6 @@ public:
 
     std::string text(std::string_view name, int mostCharacters, std::string_view fallback);
     bool flag(std::string_view name, bool fallback);
-    bool optionalFlag(std::string_view name); ///< False when it is missing, which is nothing unusual.
 
     /// A whole number, moved to the nearest one that Number allows.
     template <typename Number>
@@ -63,7 +62,6 @@ private:
 
     Field* find(std::string_view name);
     std::optional<double> rounded(std::string_view name);
-    bool readFlag(std::string_view name, JsonValue value, bool fallback);
 
     std::array<Field, mostFields> fields{};
     std::size_t fieldCount = 0;

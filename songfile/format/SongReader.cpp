@@ -128,17 +128,9 @@ void SongReader::readTrack(int track, JsonValue source)
     const std::string part = "Track " + std::to_string(track + 1);
     FieldReader fields(source, {"volume", "mute", "solo"});
     settings.volume = fields.bounded("volume", settings.volume);
-    settings.mute = fields.optionalFlag("mute");
-    settings.solo = fields.optionalFlag("solo");
+    settings.mute = fields.flag("mute", settings.mute);
+    settings.solo = fields.flag("solo", settings.solo);
     notes.add(part, fields);
-
-    FieldReader::Names notPlayedYet;
-    if (settings.mute)
-        notPlayedYet.push_back("mute");
-    if (settings.solo)
-        notPlayedYet.push_back("solo");
-    if (!notPlayedYet.empty())
-        notes.addNewer(part, notPlayedYet);
 }
 
 void SongReader::readMaster()

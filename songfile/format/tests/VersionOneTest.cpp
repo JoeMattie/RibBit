@@ -56,7 +56,9 @@ TEST_CASE("the song of format version 1 opens without repairs and with every val
     CHECK(song.masterVolume == Volume{90});
     const std::array volumes{80, 100, 0, 55, 80, 1, 99, 80};
     for (std::size_t track = 0; track < volumes.size(); ++track)
-        CHECK(song.tracks[track] == TrackSettings{.volume = Volume{volumes[track]}});
+        CHECK(song.tracks[track] == TrackSettings{.volume = Volume{volumes[track]},
+                                                  .mute = track == 1 || track == 4,
+                                                  .solo = track == 3 || track == 4});
 
     REQUIRE(song.instruments.size() == 2);
     CHECK(song.instruments[0].name == "Nothing at its default");

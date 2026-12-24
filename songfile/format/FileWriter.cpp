@@ -115,10 +115,8 @@ void FileWriter::writeTrack(const TrackSettings& track)
 {
     json.beginObject();
     whole("volume", track.volume.value());
-    if (track.mute)
-        flag("mute", true);
-    if (track.solo)
-        flag("solo", true);
+    flag("mute", track.mute);
+    flag("solo", track.solo);
     json.endObject();
 }
 
