@@ -548,7 +548,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Filter | Hiss, cutoff at 1 kHz, no resonance | −3 dB at the cutoff, within 1 dB. Low falls by 12 dB in the second octave above it, within 1.5 dB. | −3.2 dB, then 12.2 dB |
 | Loudness | Each wave and chord at C-2 | −18 dBFS RMS in each channel, less the reductions under [Levels](#the-waveforms), within 1.5 dB | Within 1.3 dB |
 | Velocity | 25, 50, 75 and 100% | The same share of full level, within 1% | Exact |
-| Length | In ms, and in steps at several tempos and with shuffle. Then with a glide note, a held key, and the knob turned down or up while the note sounds. Compare with the same sound without a Length, let go on that sample. | Identical, byte for byte, with every buffer size. One exception: if the knob is turned while a sound with an LFO plays, a difference of up to −91 dBFS is allowed. That much was measured, and nobody hears it. | Not in the trial. The project's own tests check it. |
+| Length | In ms, and in steps at several tempos and with shuffle. Then with a glide note, a held key, and the knob turned down or up while the note sounds. Compare with the same sound without a Length, let go on that sample. | Identical, byte for byte, with every buffer size. **Proposal:** where the knob is turned, turn it on the same sample in both sounds, in the other one to a Length that is never over. With an LFO, a sound in which nothing is turned is [not the same](#turning-length-while-an-lfo-plays). | Not in the trial. The project's own tests check it. |
 | Glide | C-2 to G-2 over 4 steps | Within 0.5% of the straight line at ¼, ½ and ¾. Level steady within 0.1 dB. | 0.03%, and 0.002 dB |
 | Chords | A major chord, held and gliding | Within 1 cent when held and 3 cents when gliding | 0.1 and 0.8 cents |
 | Chord oscillators | Minor 7 with the sub, Sine. List the tones, leaving out the sub's own harmonics. | Four chord notes and the sub, at 0, 3, 7, 10 and −12 semitones | All five there |
@@ -572,6 +572,21 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Speed | The song from the first voice limit check | At least 4 times faster than real time on the hosted Windows machine | About 15 times, going by processor time |
 | Silence at the end | All 8 tracks sound, with different Releases, one of them the longest. Let go of everything and look at the finished mix, after the mixer. Then the same with one note that an LFO silences for a moment. | The synth says it is finished only once every track is. After that, and the limiter's 2 ms delay, every sample of the mix is exactly zero. A quiet moment does not count as the end. | All tracks added up: finished after 16.67 s, and exactly zero from then on. The note was silent for a moment, came back, and ended after 3.33 s with a Release of 2 s. |
 | Drums | The five drum presets | Each ends by itself without a stop. The kick falls below 60 Hz within 30 ms. The clap has at least three bursts, averaged over many notes. | All passed. The kick took under 20 ms, and the clap had four bursts. |
+
+### Turning Length while an LFO plays
+
+Turning any knob starts a new stretch of smoothing, up to 16 samples long. An LFO then moves along slightly different straight lines from there on. So a note whose Length is turned differs from the same note left alone, even if it ends on the same sample.
+
+Measured on 2026-12-24 with main `24330a5e`, on a Mac at 44,100 samples per second: the largest difference between two samples of the left side, in dBFS. Length went from Off to 9 seconds during a note of half a second, at 8 moments. The sound was a Square with Sustain 60%, Decay 400 ms and Release 80 ms, on three notes, with Cutoff at 2,000 and 8,000 Hz.
+
+| LFO | On Pitch, Sine | On Pitch, worst shape | On Cutoff, Sine | On Cutoff, worst shape |
+|---|---|---|---|---|
+| 7 Hz, 10% | −127.5 | −127.5 | −108.9 | −105.3 |
+| 7 Hz, 40% | −91.3 | −91.3 | −70.8 | −70.8 |
+| 7 Hz, 100% | −52.0 | −52.0 | −50.6 | −50.6 |
+| 20 Hz, 100% | −41.0 | −18.8 | −42.6 | −33.2 |
+
+Without an LFO, both were the same, byte for byte. This is a difference between two recordings and not a click, and nobody has judged it by ear. So there is no limit for it here.
 
 ### Measuring clicks
 
