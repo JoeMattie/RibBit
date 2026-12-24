@@ -582,6 +582,7 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
     SUBCASE("two clicks")
     {
         click(start);
+        test::wait(600);
         window.click(remove, start + 1000);
         deletes = true;
     }
@@ -590,6 +591,7 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
         remove.grabKeyboardFocus();
         type(juce::KeyPress::returnKey);
         REQUIRE(remove.getButtonText() == "Really delete?");
+        test::wait(600);
         type(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier);
         REQUIRE(remove.hasKeyboardFocus(false));
         type(juce::KeyPress::returnKey);
@@ -597,6 +599,47 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
     }
     rig.settle();
     CHECK(rig.ownNames() == (deletes ? "B" : "A B"));
+}
+
+TEST_CASE("a double click on Delete keeps the sound, and the button still asks")
+{
+    TwoOwnSounds rig;
+    test::HiddenWindow window{*rig.page};
+    auto& remove = test::buttonNamed(*rig.page, "Delete");
+    window.click(remove, 1000);
+    window.click(remove, 1100);
+    rig.settle();
+    CHECK(rig.ownNames() == "A B");
+    CHECK(remove.getButtonText() == "Really delete?");
+}
+
+TEST_CASE("a press on Really delete? that began too early deletes nothing, however long it is held")
+{
+    TwoOwnSounds rig;
+    test::HiddenWindow window{*rig.page};
+    auto& remove = test::buttonNamed(*rig.page, "Delete");
+    window.click(remove, 1000);
+    REQUIRE(remove.getButtonText() == "Really delete?");
+    window.press(remove, 1100);
+    test::wait(600);
+    window.release(remove, 1200);
+    test::deliverMessages();
+    rig.settle();
+    CHECK(rig.ownNames() == "A B");
+    CHECK(remove.getButtonText() == "Really delete?");
+}
+
+TEST_CASE("a click on Really delete? more than half a second after asking deletes")
+{
+    TwoOwnSounds rig;
+    test::HiddenWindow window{*rig.page};
+    auto& remove = test::buttonNamed(*rig.page, "Delete");
+    window.click(remove, 1000);
+    REQUIRE(remove.getButtonText() == "Really delete?");
+    test::wait(600);
+    window.click(remove, 2000);
+    rig.settle();
+    CHECK(rig.ownNames() == "B");
 }
 
 TEST_CASE("Really delete? has a warning on it, and Delete before it has none")

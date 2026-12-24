@@ -12,6 +12,7 @@ constexpr int soundGap = 4;
 constexpr int shelfHeadingHeight = 15;
 constexpr int gapBeforeOwn = 14;
 constexpr int secondsToConfirm = 4;
+constexpr double deleteWarningMilliseconds = 500.0; // How long Really delete? must show before a press can delete.
 } // namespace
 
 class SoundList::SoundButton final : public juce::TextButton {
@@ -145,7 +146,17 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     heading.setMinimumHorizontalScale(1.0f);
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] { onRename(); };
-    remove.onClick = [this] { soundToDelete ? deleteOwn() : askBeforeDeleting(ownSoundInUse()); };
+    remove.addMouseListener(this, false);
+    remove.onStateChange = [this] { // JUCE puts it down for a key too, and once more when the mouse lets go.
+        if (remove.isDown() && !isHeldByMouse)
+            beginPress();
+    };
+    remove.onClick = [this] {
+        if (!soundToDelete)
+            askBeforeDeleting(ownSoundInUse());
+        else if (pressMayDelete.value_or(true))
+            deleteOwn();
+    };
     done.setTooltip("Goes back to the controls of this sound");
     rename.setTooltip("Gives your own sound another name");
 
@@ -197,10 +208,36 @@ std::optional<OwnPresetId> SoundList::ownSoundInUse() const
     return preset && preset->isOwn ? std::optional{preset->id()} : std::nullopt;
 }
 
+void SoundList::mouseDown(const juce::MouseEvent& event)
+{
+    if (event.eventComponent != &remove)
+        return;
+    isHeldByMouse = true;
+    beginPress();
+}
+
+void SoundList::mouseUp(const juce::MouseEvent& event)
+{
+    if (event.eventComponent == &remove)
+        isHeldByMouse = false;
+}
+
+void SoundList::beginPress()
+{
+    const auto shownFor = juce::Time::getMillisecondCounterHiRes() - questionShownSince;
+    pressMayDelete = soundToDelete && shownFor >= deleteWarningMilliseconds;
+}
+
 // Deleting a preset is not part of the song, so undo cannot bring it back.
 void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
 {
+    const auto isNewQuestion = id.has_value() != soundToDelete.has_value() ||
+                               (id && soundToDelete && !isSamePreset(*id, *soundToDelete));
     soundToDelete = std::move(id);
+    if (isNewQuestion) {
+        questionShownSince = juce::Time::getMillisecondCounterHiRes();
+        pressMayDelete.reset();
+    }
     const auto isAsking = soundToDelete.has_value();
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
     remove.setTooltip(isAsking ? "Tap again to delete your sound for good"
