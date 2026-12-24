@@ -7,6 +7,11 @@
 #include <BuildInfo.h>
 #include <doctest/doctest.h>
 
+#if JUCE_MAC || JUCE_LINUX
+#include <csignal>
+#include <sys/resource.h>
+#endif
+
 using namespace iconsequence;
 
 namespace {
@@ -17,6 +22,42 @@ juce::Label* findLabel(const juce::Component& parent)
             return label;
     return nullptr;
 }
+
+#if JUCE_MAC || JUCE_LINUX
+struct FileSizeLimit
+{
+    rlimit previous{};
+    void (*previousHandler)(int) = SIG_DFL;
+    bool changed = false;
+
+    bool limitTo(rlim_t bytes)
+    {
+        if (getrlimit(RLIMIT_FSIZE, &previous) != 0)
+            return false;
+        previousHandler = std::signal(SIGXFSZ, SIG_IGN);
+        auto next = previous;
+        next.rlim_cur = bytes;
+        if (setrlimit(RLIMIT_FSIZE, &next) != 0)
+        {
+            std::signal(SIGXFSZ, previousHandler);
+            return false;
+        }
+        changed = true;
+        return true;
+    }
+
+    void restore()
+    {
+        if (! changed)
+            return;
+        changed = false;
+        setrlimit(RLIMIT_FSIZE, &previous);
+        std::signal(SIGXFSZ, previousHandler);
+    }
+
+    ~FileSizeLimit() { restore(); }
+};
+#endif
 } // namespace
 
 TEST_CASE("About says which version and commit this is, with room for all of it")
@@ -54,3 +95,69 @@ TEST_CASE("a build is described in one way for people and in another for scripts
     CHECK(file.getFile().loadFileAsString() == "version=1.0.0\ncommit=0123456789\nchanged=yes\n");
     CHECK(save(build, file.getFile().getChildFile("not a folder/build.txt")).failed());
 }
+
+TEST_CASE("saving a build report refuses a folder in its place")
+{
+    juce::TemporaryFile folder{".folder"};
+    REQUIRE(folder.getFile().createDirectory());
+
+    CHECK(save({}, folder.getFile()).failed());
+    CHECK(folder.getFile().isDirectory());
+}
+
+TEST_CASE("saving a build report fails when its folder is missing")
+{
+    const juce::TemporaryFile root{".txt"};
+    const auto report = root.getFile().getChildFile("missing").getChildFile("build.txt");
+
+    CHECK(save({}, report).failed());
+    CHECK(!report.exists());
+}
+
+TEST_CASE("saving a build report keeps the old report when its folder cannot be written")
+{
+    juce::TemporaryFile folder{".folder"};
+    REQUIRE(folder.getFile().createDirectory());
+    const auto report = folder.getFile().getChildFile("build.txt");
+    const Build oldBuild{.version = "0.1.0", .commit = "0123456789"};
+    REQUIRE(save(oldBuild, report).wasOk());
+    const auto oldText = report.loadFileAsString();
+
+    struct RestorePermissions
+    {
+        juce::File folder;
+        ~RestorePermissions() { folder.setReadOnly(false, true); }
+    } restore{folder.getFile()};
+
+    if (!folder.getFile().setReadOnly(true))
+        return;
+
+    const auto probe = folder.getFile().getChildFile("probe.txt");
+    if (probe.create().wasOk())
+    {
+        probe.deleteFile();
+        return;
+    }
+
+    const Build newBuild{.version = "1.0.0", .commit = "abcdef0123", .hasChanges = true};
+    CHECK(save(newBuild, report).failed());
+    CHECK(report.loadFileAsString() == oldText);
+}
+
+#if JUCE_MAC || JUCE_LINUX
+TEST_CASE("saving a build report fails and keeps the old report when the file size limit cuts it short")
+{
+    const juce::TemporaryFile file{".txt"};
+    const Build oldBuild{.version = "0.1.0", .commit = "0123456789"};
+    REQUIRE(save(oldBuild, file.getFile()).wasOk());
+    const auto oldText = file.getFile().loadFileAsString();
+
+    FileSizeLimit limit;
+    REQUIRE(limit.limitTo(12));
+    const auto result = save({.version = "1.0.0", .commit = "abcdef0123"}, file.getFile());
+    limit.restore();
+
+    CHECK(result.failed());
+    CHECK(file.getFile().loadFileAsString() == oldText);
+}
+#endif
