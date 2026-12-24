@@ -15,13 +15,12 @@ The newest Windows test build has:
 - 21 built-in sounds, including drums and chord sounds; each track can play a different one. The Synth page lets you choose a sound, change its controls, and save your own presets for the session.
 - A piano keyboard you can click, and computer keys that play it when **Computer** is on. **Write** puts played notes into the grid.
 - Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. Hold Shift to draw a selection box that starts on a filled slot. **Track** and **All** select a whole track or the pattern. Undo and redo cover the last 100 song changes, but not preset management: they cannot bring back a preset that was replaced or deleted.
+- Click a note, press it again within the double-click time of your computer, hold, and drag up or down to change its pitch. Hold Shift to move by octaves. It is one undo step, and Escape cancels it.
 - Right-click a filled slot to erase it, or right-click an empty slot to place a copy of the selected note or stop. With several slots selected, only the note or stop at the cursor is copied; if that slot is empty or holds a pattern break, nothing is copied.
 - Transport controls: **To start**, **Play**, **Stop**, **Loop**, step forward and back, tempo, shuffle and velocity.
 - Switches for **Auto step**, **Gaps erase**, **From start**, **Hear tap**, **Hear step**, **Vel. to all** and **Tap jumps**, plus a **Playhead** style button.
 - Sound through your computer's sound device. The line at the bottom shows the device, the buffer, the delay and how many times the sound dropped out; **Sound settings** chooses the buffer.
 - **About**, which shows the version, the commit and the licences.
-
-Pitch dragging is on `main` and comes in the next test build: click a note, press it again within the double-click time of your computer, hold, and drag up or down to change its pitch. Hold Shift to move by octaves. It is one undo step, and Escape cancels it.
 
 There is **no saving**: your song and your own presets are gone when you close the app.
 
