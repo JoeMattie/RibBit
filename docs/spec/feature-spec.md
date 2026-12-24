@@ -531,13 +531,14 @@ Everything else in this section is **Proposal**, for the first version.
 | Deleting or cutting a note | Removes its tail too. |
 | Changing the pitch, velocity or instrument | Keeps the length. Typing a note on a slot that already holds a note counts as changing it. |
 | Dragging a tail to the edge of the pattern | It stops there. To go further, put a mark on step 1 of the next pattern. |
-| Pattern break | Ends the note, unless step 1 of the next pattern to play is a mark. |
+| Pattern break | Ends the note, unless the next step to play holds a mark or a glide note on its track. |
 
 **Playback**
 
-> **For each step and track: a note starts, a mark lets the sound go on, and an empty slot lets it go.**
+> **For each step that plays, on each track: a note starts, a glide note slides the sound that is still going, a mark lets it go on, and an empty slot lets it go.**
 
-- A mark goes on with whatever still sounds on its track, also from another pattern or after a jump. If nothing sounds, it is silent.
+- Only the order in which steps play counts. So the rule is the same inside a pattern, at the change to another pattern, and after a jump.
+- If nothing sounds, a mark is silent, and a glide note starts like a normal note. More about glides is in [Glide and instruments](#glide-and-instruments).
 - When a sound is let go, its release still fades out after the last step.
 - Example at 120 BPM without shuffle: a note on step 1 with marks on steps 2, 3 and 4 is let go when step 5 starts. That is 0.5 seconds, plus the fade-out.
 
@@ -719,9 +720,9 @@ The rest is **Proposal**. A **take** runs while three things are on at once: pla
 1. **The note is rounded to the nearest step start.** Exactly halfway goes to the next step. Shuffled steps count at their shuffled times.
 2. **What rounds to the next step waits until that step really starts, and is written there,** whatever pattern it is in. So the app never guesses where the song will go, and NEW, LOOP, a deletion or a jump in the meantime need no rules of their own.
 3. **Each later step gets a mark if the key is still down at the middle of that step.** This rounds the end of the note to the nearest step start too.
-4. **The tail ends when the playhead reaches a note.** The key is then done, and that note plays, or glides, with its own length. In a loop it can be the note you are holding, which then starts again.
+4. **The tail ends when the playhead reaches a note that is kept.** The key is then done, and that note plays, or glides, with its own length. In a loop it can be the note you are holding, which then starts again. With wiping on, old notes are not kept: they are deleted first, so the held note goes on.
 
-**What you hear.** The note sounds as soon as you press the key, and goes on while you hold it. After you let go, the grid decides, as for any other note: the sound lasts at least to the end of the step where the note is written, and then as long as marks follow. If you let go in the first half of a later step, that step gets no mark, and the sound ends at once.
+**What you hear.** The note sounds as soon as you press the key, and goes on while you hold it. After you let go, the grid decides, as for any other note: the sound lasts at least to the end of the step where the note is written, and then as long as marks follow. If you let go in the first half of a later step, you add no mark there. The sound then ends at once, unless that step already holds an old mark. In that case it goes on to the end of that run of marks, during the take and on later passes alike.
 
 | Topic | What ours does |
 |---|---|
@@ -731,8 +732,8 @@ The rest is **Proposal**. A **take** runs while three things are on at once: pla
 | Which row | The row the cursor is on when you press the key, until you let go. The cursor follows the playhead along its row, and the grid follows the song. |
 | A second key while you hold the first | Counts as letting go of the first one. On the same row, the new note also ends its sound. If two notes wait for the same step, only the later one is written. |
 | Old tails | A new note on an old tail ends the old note there, as with [any edit](#how-long-notes-last). |
-| The song goes on to another pattern | The note goes on, and marks are written there from step 1. |
-| Playback jumps into the middle of a pattern | A note that is already written ends at the jump, even if you still hold the key. A mark there would make the note before it longer. |
+| The song goes on to another pattern | The note goes on, and marks are written there from step 1. With wiping off, old marks from step 1 [stay](#how-long-notes-last), so the note lasts at least to the end of that run. |
+| Playback jumps into the middle of a pattern | For a note that is already written, the jump counts as letting go of the key, because a new mark there would make the note before it longer. The step you jump to then decides, as in the [playback rule](#how-long-notes-last): an empty slot ends the sound. |
 | Chords | Only one key is held at a time. Spreading a chord over several rows comes later. |
 | Ending the take | Counts as letting go. If you only switch off the round record button or REC, a waiting note is still written when its step starts, and the take stays open until then. If you stop the music, all sound is let go, and a waiting note is written where the song would have gone, by [What plays next](#what-plays-next). If nothing could play next, it is not written. |
 | Undo | A whole take is one change. |
@@ -740,12 +741,12 @@ The rest is **Proposal**. A **take** runs while three things are on at once: pla
 **The toggle: "Recording live wipes old notes"**
 
 - **Off:** old notes play and stay, except where a new note lands on them.
-- **On:** after the first key press, each old note or mark on the row is deleted when the playhead reaches it, before it can sound. This goes on between your notes too, until you end the take. The row is that of the last key you pressed.
+- **On:** after the first key press, each old note or mark on the row is deleted when the playhead reaches it, before it can sound and before a held note meets it. The marks right after it in that pattern go at the same moment, by the [rule for edits](#how-long-notes-last). They stay gone if the take ends before the playhead gets to them. Wiping goes on between your notes too, until you end the take. The row is that of the last key you pressed.
 - New notes and marks are never wiped, also when a loop comes round again. Other rows and pattern breaks never change.
 
 **Worked examples**
 
-All are at 120 BPM with no shuffle and no sound delay, so a step lasts 125 ms. One row is used, and the slots start empty. Times are in milliseconds. Tests can use these as they are.
+All are at 120 BPM with no shuffle and no sound delay, so a step lasts 125 ms. One row is used, and the slots start empty unless the example says otherwise. Times are in milliseconds. Tests can use these as they are.
 
 | | A. One-step loop | B. Two-step loop | C. Held across the loop point |
 |---|---|---|---|
@@ -777,6 +778,25 @@ All are at 120 BPM with no shuffle and no sound delay, so a step lasts 125 ms. O
 | 125 | Step 1 of B starts. You still hold the key, so the note goes on. |
 | 187.5 | The middle of that step. It gets a mark. |
 | 300 | You let go, in the first half of step 2 of B. The note ends, and step 2 stays empty. |
+
+**F. Wiping an old note with a tail.** Wiping is on. Step 2 holds an old note, with marks on steps 3 and 4. Step 1 starts at 0.
+
+| Time | What happens |
+|---|---|
+| 10 | You press a key. The note is written on step 1. |
+| 125 | Step 2 starts. The old note and both its marks are deleted. Your note goes on. |
+| 187.5 | The middle of step 2. It gets a mark. |
+| 200 | You switch off REC, which counts as letting go. |
+| 250 | Step 3 starts. It is empty, so the note ends. Step 1 holds your note, step 2 its mark, and steps 3 and 4 stay empty. |
+
+**G. Old marks in the next pattern.** Wiping is off. Pattern B plays after A, and has old marks on steps 1 and 2. Step 32 of A starts at 0.
+
+| Time | What happens |
+|---|---|
+| 10 | You press a key. The note is written on step 32 of A. |
+| 125 | Step 1 of B starts. |
+| 150 | You let go, in the first half of that step. It already holds a mark, so the note goes on. |
+| 375 | Step 3 of B starts. It is empty, so the note ends. B has not changed, and the note lasts 3 steps on later passes too. |
 
 ### Pattern breaks and the playhead
 
@@ -812,7 +832,7 @@ This applies while playing, with "Tapping the grid moves the playhead" on. The p
 | When is the break checked? | At that same moment, using the earliest break in the **remembered** pattern as it is then. If the tapped step is on or after that break, there is no jump, and playback goes on as if you had not tapped. |
 | What does a break block? | **Only the jump.** The rest of the tap still happens when you let go: the cursor moves, the slot is selected, the velocity slider follows, and the instrument switches if that toggle is on. |
 | What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
-| What happens to notes still sounding? | The tapped step decides, as [any step does](#how-long-notes-last). A mark there lets the sound go on, and an empty slot lets it go. For a key you are holding, see [Live recording](#live-recording). |
+| What happens to notes still sounding? | The tapped step decides, as [any step does](#how-long-notes-last). A mark there lets the sound go on, a glide note slides it, and an empty slot lets it go. For a key you are holding, see [Live recording](#live-recording). |
 | Where does the song go afterwards? | The pattern plays from the tapped step to its end. What follows comes from [What plays next](#what-plays-next), as after any other pattern. With LOOP off, that is the position after the tapped one. With LOOP on and no group, it is the position **on screen at that moment**. With a looping group, it is the next position in the group, or the first one if the tapped position is not in it. |
 
 **Example 1: another pattern on screen.** LOOP is off. Pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
@@ -838,13 +858,13 @@ All of this is **Proposal**, for the first version. It follows what we heard in 
 
 | Situation | What ours does |
 |---|---|
-| Glide note while a note is sounding on the track, so the two touch | The sounding note is **not** let go, and no new note starts. It slides to the glide note's pitch. |
+| The next step that plays holds a glide note while a sound is still going on the track, so the two touch | The same inside a pattern, at a change of pattern and after a jump. The sounding note is **not** let go, and no new note starts. It slides to the glide note's pitch. |
 | The glide note has a different instrument | The same. The sound keeps the instrument it started with, and the glide note's instrument is ignored. |
 | Glide time | Taken from the instrument that is sounding. |
 | Velocity | The loudness moves to the glide note's velocity during the slide. |
 | Several glide notes in a row | All of them bend the same sound, which keeps its first instrument, as long as each one touches the next. |
 | Marks after a glide note | The sound goes on at the pitch of that glide note. |
-| Nothing is sounding, for example because the slot before is empty | The glide note plays as a normal note, with its own instrument and pitch. |
+| Nothing is sounding, for example because the step that played before is empty | The glide note plays as a normal note, with its own instrument and pitch. |
 | The next note without glide | Lets the sound go and starts a new note with its own instrument, as usual. |
 
 ### Undo
@@ -1025,11 +1045,11 @@ This is the only rule for what plays next. Only the starting point differs:
 
 | Topic | What ours does | When |
 |---|---|---|
-| No gaps between patterns | As in iSequence. This includes going back to the start of the song, a group or a single pattern. A note carries over only if step 1 of the next pattern is a mark on its track. | First version |
+| No gaps between patterns | As in iSequence. This includes going back to the start of the song, a group or a single pattern. A note carries over only if step 1 of the next pattern holds a mark or a glide note on its track. | First version |
 | Changing the song while it plays | NEW, CLONE, REPEAT, ▲, ▼, DELETE, moving, pasting, LOOP and undo show at once in the strip and grid. For the sound, they count **when the pattern now playing ends**. Until then it plays on, even if it was deleted. This is simpler than iSequence, where a deletion is heard at once. | First version |
 | Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
 | Playhead while another pattern is on screen | Hidden. It shows only when the pattern on screen is the one playing. | First version |
-| Tapping a box while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped pattern. If that pattern has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding go on only if that step holds a mark on their track. | First version |
+| Tapping a box while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped pattern. If that pattern has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding go on only if that step holds a mark or a glide note on their track. | First version |
 | Tapping a box while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
 | Pressing stop | Notes still sounding are let go and fade out. | First version |
 
