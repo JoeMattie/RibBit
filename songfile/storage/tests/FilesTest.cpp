@@ -146,6 +146,25 @@ TEST_CASE("saving a sound again takes the place of the older one, whatever its f
     CHECK(rig.sounds().size() == 1);
 }
 
+TEST_CASE("a sound that is a link stays one after it was replaced")
+{
+    Rig rig;
+    const fs::path elsewhere = fs::path("/") / "elsewhere";
+    rig.disk.folders.insert(elsewhere);
+    const fs::path outside = elsewhere / "Bass.iconsound";
+    const std::string oldText = soundToText(soundNamed("Old"), synthRules()).value();
+    rig.disk.put(outside, oldText);
+    rig.disk.links[folder / "Bass.iconsound"] = outside;
+    const OwnSound bass{soundNamed("Old"), {}, folder / "Bass.iconsound", checksumOf(oldText)};
+
+    const SavedSound saved = rig.save("Bass", &bass);
+    REQUIRE(saved.sound);
+    CHECK(saved.sound->file == folder / "Bass.iconsound");
+    CHECK(!removeOwnSound(rig.disk, *saved.sound));
+    CHECK(!renameOwnSound(rig.disk, rig.saver, folder, *saved.sound, "Kick", synthRules()).sound);
+    CHECK(rig.disk.at(outside) == soundToText(soundNamed("Bass"), synthRules()).value());
+}
+
 TEST_CASE("only the letters of a name change from small to capital")
 {
     Rig rig;

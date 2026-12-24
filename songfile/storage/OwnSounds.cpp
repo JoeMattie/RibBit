@@ -121,8 +121,10 @@ SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, co
         saver.wasNotTold(saved.end);
         saved.end = writeNewSound(disk, saver, text.value(), folder, sound.name);
     }
-    if (saved.end.saved)
-        saved.sound = OwnSound{finishedSound(sound, rules), {}, saved.end.file, checksumOf(text.value())};
+    if (saved.end.saved) {
+        const fs::path file = sameFile && !mustStay ? inPlaceOf->file : saved.end.file;
+        saved.sound = OwnSound{finishedSound(sound, rules), {}, file, checksumOf(text.value())};
+    }
     return saved;
 }
 
