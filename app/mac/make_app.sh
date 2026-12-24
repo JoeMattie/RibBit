@@ -1,9 +1,9 @@
 #!/bin/bash
 # Makes iConsequence.app for Macs with Apple silicon, signs it for use on this Mac, and checks it.
 #
-#   app/mac/make_app.sh          makes build/mac/iConsequence.app from the files as they are now
-#   app/mac/make_app.sh --keep   makes a copy from the newest commit alone, and puts it in a new folder
-#                                in ~/Applications/iConsequence Test Builds, named with date and commit
+#   app/mac/make_app.sh                   makes build/mac/iConsequence.app from the files as they are now
+#   app/mac/make_app.sh --keep [commit]   makes a copy from this commit alone, or from the newest one, in a
+#                                         new folder in ~/Applications/iConsequence Test Builds
 #
 # The signature is local ("ad hoc"). It needs no Apple account, and other Macs will not trust it.
 set -eu -o pipefail
@@ -18,12 +18,12 @@ fail() {
 
 # Never updates a JUCE that is already there, because someone may be working in it.
 check_juce() {
+    local needed=$1 found
     [[ -e external/JUCE/.git ]] || git submodule update --init --depth 1 external/JUCE
-    local recorded found
-    recorded=$(git rev-parse :external/JUCE)
     found=$(git -C external/JUCE rev-parse HEAD)
-    [[ $found == "$recorded" ]] || fail "external/JUCE is at $found, but $recorded is needed.
-Save any changes of yours in it, then run: git submodule update --init --depth 1"
+    [[ $found == "$needed" ]] || fail "external/JUCE is at $found. Save any changes of yours in it, then run:
+git -C external/JUCE fetch --depth 1 origin $needed
+git -C external/JUCE checkout $needed"
 }
 
 # Works on the current folder.
@@ -54,8 +54,9 @@ check_app() {
 # Builds in a checkout of its own, so that only what is in the commit can get into the copy.
 keep_copy() {
     local commit juce began folder
-    commit=$(git rev-parse HEAD)
+    commit=$(git rev-parse --verify "$1^{commit}") || fail "there is no commit $1 here. Try: git fetch origin"
     juce=$(git rev-parse "$commit:external/JUCE")
+    check_juce "$juce"
     began=$(date '+%Y-%m-%d %H:%M')
     folder="$test_builds/${began% *} ${commit:0:7}"
     [[ ! -e $folder ]] || fail "$folder is already there, and is never replaced"
@@ -70,6 +71,7 @@ keep_copy() {
     unfinished=$(mktemp -d "$test_builds/.unfinished.XXXXXX")
     chmod 755 "$unfinished"
     ditto "$checkout/build/mac/iConsequence.app" "$unfinished/iConsequence.app"
+    cp "$checkout/build/mac/picture.png" "$unfinished/iConsequence-on-Mac.png"
     describe_copy "$commit" "$began" > "$unfinished/What is in this build.txt"
     # Unlike mv, this fails when the folder has appeared in the meantime.
     python3 -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$unfinished" "$folder" ||
@@ -96,8 +98,14 @@ describe_copy() {
     fi
 }
 
-[[ $# -eq 0 || ($# -eq 1 && $1 == --keep) ]] || fail "the only option is --keep"
 [[ $(uname -sm) == "Darwin arm64" ]] || fail "this needs a Mac with Apple silicon"
 cd "$repository"
-check_juce
-if [[ ${1:-} == --keep ]]; then keep_copy; else make_app; fi
+if [[ $# -eq 0 ]]; then
+    recorded_juce=$(git rev-parse :external/JUCE)
+    check_juce "$recorded_juce"
+    make_app
+elif [[ $1 == --keep && $# -le 2 ]]; then
+    keep_copy "${2:-HEAD}"
+else
+    fail "the only option is --keep, with or without a commit"
+fi
