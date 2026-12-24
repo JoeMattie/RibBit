@@ -3,6 +3,7 @@
 #include "core/playback/Timing.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -601,13 +602,9 @@ void Workspace::startPlaying()
     const auto firstStep = firstPlayable(editor.song(), start, playOptions());
     if (!firstStep)
         return sayNothingToPlay();
-    letGoOfNotes();
-    held.letGo(std::exchange(stepPress, Press::none));
-    held.letGo(beatPreviews);
-    if (!sendPlayOptions() || !engine.play(*firstStep))
+    if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep))
         return sayEngineIsBehind();
     playing = true;
-    playCommand = engine.commandsSent();
     waitingPlayhead = *firstStep;
     followed.reset();
     hasEnteredPattern = false;
@@ -624,6 +621,23 @@ bool Workspace::jump(const std::function<bool()>& askEngine)
     }
     jumpCommand = engine.commandsSent();
     return true;
+}
+
+/// Does both or neither. The previews end first, because the song's first note could glide from one.
+bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
+{
+    const std::array previews{slotPress, stepPress, beatPreviews};
+    int commandsNeeded = 1;
+    for (const Press preview : previews)
+        commandsNeeded += held.commandsToLetGo(preview);
+    if (!engine.hasRoomFor(commandsNeeded))
+        return false;
+    for (const Press preview : previews)
+        held.letGo(preview);
+    const bool isAccepted = engine.play(start);
+    if (isAccepted)
+        playCommand = engine.commandsSent();
+    return isAccepted;
 }
 
 bool Workspace::stopPlaying()

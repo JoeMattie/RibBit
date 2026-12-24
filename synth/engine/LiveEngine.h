@@ -24,7 +24,7 @@ struct Playhead {
     PlayPosition position;
     /// True while a jump waits for this step to end, so what plays next is not what comes next in the song.
     bool isJumpWaiting = false;
-    /// The number of the last command that was carried out before this. See LiveEngine::commandsSent().
+    /// Every command up to this number shows in it, and a newer one may too. See LiveEngine::commandsSent().
     std::uint64_t command = 0;
 
     friend bool operator==(const Playhead&, const Playhead&) = default;
@@ -106,8 +106,11 @@ public:
     Playhead playhead() const;
 
     /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
-    /// lower number is from before that command, whatever it looks like.
+    /// lower number may be from before that command, whatever it looks like.
     std::uint64_t commandsSent() const { return inbox.commandsSent(); }
+
+    /// Whether the next so many commands will all be accepted. For commands that must not be sent by halves.
+    bool hasRoomFor(int commandCount) const { return inbox.room() >= static_cast<std::size_t>(commandCount); }
 
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.

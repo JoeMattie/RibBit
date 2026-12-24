@@ -182,6 +182,7 @@ private:
     void followSong();
     void followPlayback();
     void followTo(const Playhead&);
+    bool endPreviewsAndPlay(const PlayPosition&);
     bool isPlayHeard() const;
     PlayOptions playOptions() const;
     bool sendPlayOptions();
