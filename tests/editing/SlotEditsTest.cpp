@@ -303,3 +303,14 @@ TEST_CASE("an edit of a pattern that is gone, or outside the grid, is refused an
     desk.refuses(pasteSlots(firstPattern, {0, 0}, SlotBlock{.tracks = 2, .steps = 2, .slots = {Slot{}}}));
     desk.refuses(setInstrumentOfNotes(firstPattern, steps(0, 0, 2), InstrumentNumber{9}));
 }
+
+// Open question E1. In iSequence, notes dragged past the right edge are lost when you let go, and
+// section 7 of the spec does not change that. Ours stops the block at the edge instead.
+TEST_CASE("E1: notes moved past the right edge are lost, and the others go where they were dragged" * doctest::should_fail())
+{
+    Desk desk;
+    desk.write(0, "C2 D2 E2");
+    desk.apply(moveSlots(firstPattern, steps(0, 0, 3), {.tracks = 1, .steps = 30}));
+    CHECK(desk.slot(1, 30) == Slot{Note{.pitch = Pitch{60}}});
+    CHECK(desk.slot(1, 31) == Slot{Note{.pitch = Pitch{62}}});
+}
