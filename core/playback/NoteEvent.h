@@ -6,21 +6,30 @@
 
 namespace iconsequence {
 
-/// Starts a note, and lets go of whatever this track was playing. When note.glide is true and the
-/// track is still sounding, the sound slides to the new pitch instead of starting again.
-/// One NoteStart may start several voices, so nothing outside the synth may count voices.
+// The grid tells a track only these things. What a sound does in between is its own business, so one
+// NoteStart may start several voices, or later a run of notes. Nothing outside the synth counts voices.
+
+/// Starts a note, and lets go of whatever this track was playing.
+///
+/// When note.glide is true and a note is still held on the track, that sound slides to the new pitch
+/// and velocity instead. It keeps its own instrument and glide time, and the glide note's instrument
+/// is ignored. After a stop, or on a silent track, a glide note starts like any other note.
 struct NoteStart {
     Note note;
     double framesPerStep; ///< The length of a step now, for settings that are counted in steps.
+    int step = 0;         ///< The step of the pattern the note stands on, from 0. A key has step 0.
 };
 
 /// Lets go of whatever this track is playing. Its fade-out begins.
 struct NoteRelease {};
 
+/// Silences this track at once, with only as much fade as it takes to avoid a click.
+struct NoteCut {};
+
 struct NoteEvent {
     int frame; ///< Counted from the start of the block.
     int track;
-    std::variant<NoteStart, NoteRelease> action;
+    std::variant<NoteStart, NoteRelease, NoteCut> action;
 };
 
 } // namespace iconsequence
