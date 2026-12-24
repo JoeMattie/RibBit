@@ -6,7 +6,7 @@ This is part of the [iConsequence feature spec](feature-spec.md). It covers savi
 
 ## In short
 
-- **Saving:** one song is one ordinary file. Save writes over it safely, and a crash loses at most about 10 seconds of work.
+- **Saving:** one song is one ordinary file. Save writes over it safely, and a crash usually loses no more than about 10 seconds of work.
 - **Project file:** the saved song *is* the project file. It holds the whole song, including every synth setting, so somebody else hears the same thing.
 - **MP3 and WAV:** the whole song, sounding as it does in the app, without the muted tracks. The last sounds fade out, and a setting cuts them off instead.
 - **MIDI:** a separate track for each row and instrument, with the notes typed in the grid placed exactly where the song plays them. The synth sound, and any chords it makes from one note, are not included.
@@ -79,11 +79,13 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 Saving and recovery follow from these. Where the details below leave something open, the rules decide.
 
 1. **The dot goes last.** No dot means that nothing in this song is unsaved and that the next start offers no copy of it. So the recovery copies go first, and then the dot. It stays while Save or Save as is running. After Don't save, too, the copies go first, and then the song closes.
-2. **While the dot shows,** the newest recovery copy is at most about 10 seconds behind the screen.
+2. **While the dot shows,** the newest recovery copy is at most about 10 seconds behind the screen. If no copy can be written, the app says so.
 3. **Only complete files count.** A file is written under a temporary name, forced onto the disk, read back and compared. Only then does it get its real name, and only if no other file has that name.
 4. **The old goes only when the new has been read in its place,** or when the user drops it. This holds for the file being replaced and for the recovery copies. After a crash, the app never finishes a save. It only looks whether the save had worked. If not, it puts things back.
-5. **Only our own files are deleted,** and the one that the user agreed to replace. The app knows them by the checksums it wrote down. If a file has no checksum yet, or no longer fits it, it may be somebody else's. Then it is kept, and the app says where it is. Only in the app's private folder is the name enough.
+5. **Only our own files are deleted,** and the one that the user agreed to replace. The app knows them by the checksums it wrote down. If a file has no checksum yet, or no longer fits it, it may be somebody else's. Then it is kept, and the app says where it is. The app looks directly before it deletes, so this protects every file that somebody changed or put there before that last look. Only in the app's private folder is the name enough.
 6. **If anything fails, nothing more is deleted.** The app says what happened, and tries again later.
+
+**The known limit of rule 5:** a Mac can delete a file only by its name. So a moment remains between the last look and the deletion, usually about 20 microseconds in a test on our Mac. If another program changes our file or puts its own under that random name in exactly that moment, its work is deleted. We accept this and do not protect against it. Windows does better: the app can [delete the file that it has open][ms-delete], and until then no other program can change or replace it.
 
 ### Saving a file
 
@@ -105,9 +107,9 @@ This is the same for songs, presets and every export. But **only Save and Save a
 
 For the builder:
 
-- **Forced onto the disk:** each step is there before the next one starts, with `FlushFileBuffers` on Windows and `F_FULLFSYNC` on a Mac. After the swap, do it once more for the new file. Lines are only added to the note, and an incomplete one does not count.
+- **Forced onto the disk:** each step is there before the next one starts, with `FlushFileBuffers` on Windows and `F_FULLFSYNC` on a Mac. After the swap, do it once more for the new file. Lines are only added to the note, and an incomplete one does not count. A drive that only claims to have stored the data is also outside what we protect against.
 - **Names:** the temporary file and the backup get a random part in their names. The backup keeps the file ending, so it can be opened by hand.
-- **Deleting an unfinished file:** on Windows, open it so that no other program can write to it or replace it, and delete it through the open file. On a Mac, delete it only if the name still leads to the open file, which `fstat` and `lstat` show.
+- **Deleting a temporary file or a backup:** open it, check that it is ours, and delete it directly after that. It is ours if the app has had it open since making it, or if its checksum fits. On Windows, open it [without sharing it][ms-create] for writing or deleting, and delete it through the open file. On a Mac, compare `fstat` of the open file with `lstat` of the name right before `unlink`. They must show the same file, not changed since the check.
 - **Renaming** must fail if the name is taken. On Windows use [MoveFileExW][ms-move] without `MOVEFILE_REPLACE_EXISTING`, and on a Mac `renamex_np` with `RENAME_EXCL`. Before step 1, ask a Mac drive whether it can: `getattrlist` with `VOL_CAP_INT_RENAME_EXCL`. If not, [do not write there](#rules). Never look first and then use `rename` or `std::filesystem::rename`. Another program can take the name in between, and both replace its file, the second [on Windows too][stl-rename]. The new file does not keep what the system stored with the old one, such as Finder tags or special permissions.
 - **Files in use:** a virus scanner may hold a file for a moment. Try for 2 seconds before a rename or a deletion counts as failed.
 - File work never runs on the sound thread.
@@ -542,7 +544,7 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 |---|---|
 | Start | Playback stops. The export works in the background from a copy of the song. |
 | Progress | A window with a bar, a percentage and Cancel. |
-| Cancel | Stops within half a second. Unfinished files are deleted. An older file with the same name stays as it was. |
+| Cancel | The export stops within half a second. Then its unfinished file is deleted under [rule 5](#six-rules-that-are-always-true): if another program has changed or replaced it before the last look, it is kept, and the app says where it is. An older file with the same name stays as it was. |
 | Finished | A short message with the file name and **Show in folder**. |
 | Closing the app during an export | Asks whether to cancel the export. |
 
@@ -560,7 +562,7 @@ Rules 2 to 4 come from [Microsoft's naming rules](https://learn.microsoft.com/en
 
 ### When something goes wrong
 
-Every message says what happened and what to do. No finished file is ever lost.
+Every message says what happened and what to do. If an export fails, an older file with the same name is kept.
 
 | Problem | What the app says or does |
 |---|---|
@@ -784,10 +786,10 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Random damage | Randomly changed files are opened for 10 minutes with memory checks turned on. No crash, and no memory growth. |
 | Stopped anywhere | The app is killed before, during and after each step of a save, for a new file and for replacing one, and again while the next start settles it. Then the own name has the whole old file, the whole new one, or nothing if there was none before. Unless it is the new one, the recovery copy is offered. No backup or note is left. A temporary file is left only if the app was killed before step 3 was done, and then the app says where it is. |
 | A step fails | All file calls go through a small layer that a test can replace. Each call fails in turn: full disk, file in use, no permission, drive gone. It goes on failing until the third start. As long as step 5 cannot finish, the note stays and nothing more is deleted. After that, the result is as above. |
-| Others at work | After each stop, another program takes the name, or changes or deletes the new file, the temporary file or the backup. No file that it changed is deleted. The recovery copy is offered, unless the new file is in place or the note already says "saved". |
+| Others at work | After each stop, and before the next start, another program takes the name, or changes or deletes the new file, the temporary file or the backup. No file that it changed is deleted. The recovery copy is offered, unless the new file is in place or the note already says "saved". No test puts a file there between the last look and the deletion, because that is the [known limit](#six-rules-that-are-always-true). |
 | Temporary file without a checksum | A save is stopped after step 2, before the check. The temporary file is left as it is, or replaced by another song. The next start deletes neither, says where the file is, and offers the recovery copy. |
 | Temporary file cut short | The first save of a song is stopped right after step 3. Then the temporary file is cut in half, or replaced by another song. The next start leaves it alone, says where it is, and offers the recovery copy. |
-| Name taken at the last moment | Another program takes the song's name after the look in step 4, right before each of the two renames, and in another run the backup name. Its file stays as it is. The song is not saved, and the app asks again. The old file is still there, and if it has the backup name, the app says so. |
+| Name taken at the last moment | Another program puts its own file under the song's name after the look in step 4: in place of the old file right before the first rename, or under the free name right before the second. In another run it takes the backup name. Its file is still there afterwards, unchanged and under the name it took. The song is not saved, and the app asks again. If the old file already had the backup name, it is still there too, and the app says so. |
 | A drive that cannot rename safely | On a Mac, with a small disk image in ExFAT format: Save, Save as and every export create no file there. The message appears, and the app asks for another place. |
 | An export changes nothing else | Save A, edit to B, wait for the recovery copy of B, and export a project copy. Save still goes to the file with A, the dot shows, closing the song asks whether to save, and after a crash the next start offers B. The same holds for WAV, MP3 and MIDI, for an export that fails, and for one that a crash cuts short. |
 | Late save | A save of state A is held back. The song is edited to B, and a recovery copy of B is written. Then the save ends. The file holds A, the dot shows, and a restart offers B. The next Save writes B, and the dot goes. |
@@ -818,7 +820,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Loud song | 8 loud tracks at 100% through the mixer stay at or below -1 dBFS, and no message appears. |
 | Safety net | A signal above 0 dBFS is put in after the limiter. The loudest sample in the file is at -1 dBFS, and the message gives the right amount. |
 | Same bytes | Exporting twice gives identical WAV files. |
-| Cancel | Cancelling at 1%, 50% and 99% leaves no new file, and an older file is unchanged. |
+| Cancel | Cancelling at 1%, 50% and 99% leaves no new file, and an older file is unchanged. On a Mac, another program replaces the unfinished file and then the user cancels: that program's file is kept, and the app says where it is. On Windows, the attempt to replace it fails. |
 | MP3 | Read back with a separate decoder: right length within 0.1 seconds, clicks in the right places after allowing for the start gap, level within 1 dB. |
 | No MP3 encoder | A switch in the tests makes Windows' answer "none". The app still starts, WAV works and the message appears. |
 
@@ -855,7 +857,7 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - The MIDI standard itself needs a login at midi.org, so we used a public copy of its text.
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
-- How renaming and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
+- How renaming, deleting through the open file and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
 - Whether hosted Windows build machines have the MP3 encoder.
 - Whether another program already uses the file ending `.iconseq`. A quick web search found none.
 
@@ -895,4 +897,6 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 [fl-misc]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/chansettings_misc.htm
 [fl-ppq]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/songsettings_settings.htm
 [ms-move]: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
+[ms-delete]: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle
+[ms-create]: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew
 [stl-rename]: https://github.com/microsoft/STL/blob/main/stl/src/filesystem.cpp
