@@ -3,10 +3,11 @@
 namespace iconsequence {
 
 // Everything behind the screens, wired together: the open song, the engine that plays it, the
-// sound device and the settings. It works without a window.
+// sound device, the song files and the settings. It works without a window.
 class AppModel final : private juce::ChangeListener {
 public:
-    explicit AppModel(std::unique_ptr<juce::PropertySet> settingsToUse);
+    // Without files to use, nothing is ever read from the disk or written to it. That is for checks and tests.
+    explicit AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse = SongFiles::none());
     ~AppModel() override;
 
     // Starts sound with the settings from last time.
@@ -16,11 +17,13 @@ public:
     void refreshHeardPlayhead();
 
     AppContext contextWith(PanelHost&);
+    SongDesk& songDesk() { return desk; }
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
 
     std::unique_ptr<juce::PropertySet> settings;
+    const AppFolders folders;
     Editor editor;
     LiveEngine engine;
     juce::ChangeBroadcaster songChanges;
@@ -29,7 +32,9 @@ private:
     Toggles toggles{*settings};
     Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
     EngineSource engineSource{engine};
-    SoundOutput sound{engineSource};
+    SongDesk desk;
+    std::unique_ptr<OwnPresets> ownPresets;
+    SoundOutput sound{engineSource}; // Goes first. The files above can take a while, and nothing must sound then.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppModel)
 };

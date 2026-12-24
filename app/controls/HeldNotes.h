@@ -28,6 +28,8 @@ public:
     void sound(Press, int track, const Note&, std::optional<std::chrono::milliseconds> atMost = std::nullopt);
     /// Does nothing on tracks that a newer press has taken over, and where the note has ended by itself.
     void letGo(Press);
+    /// Ends every note that sounds from a press, whoever began it.
+    void letGoOfAll();
     /// How many commands letGo() sends for this press.
     int commandsToLetGo(Press) const;
 

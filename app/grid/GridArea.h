@@ -12,6 +12,7 @@ struct AppContext;
 // The 8 by 32 grid. It turns fingers, the mouse and keys into calls to the Workspace, and draws what the
 // Workspace holds. The rules for editing are in the core and in the Workspace, not here.
 class GridArea final : public juce::Component,
+                       public juce::TooltipClient,
                        private Workspace::Listener,
                        private Toggles::Listener,
                        private juce::ChangeListener,
@@ -22,12 +23,14 @@ public:
     ~GridArea() override;
 
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void mouseMove(const juce::MouseEvent&) override;
     juce::MouseCursor getMouseCursor() override;
+    juce::String getTooltip() override { return tooltipAt(getMouseXYRelative().toFloat()); }
     void parentHierarchyChanged() override;
 
     bool keyPressed(const juce::KeyPress&) override;
@@ -37,6 +40,7 @@ public:
     const grid::GridLayout& slotPlaces() const { return places; }
     const grid::GridPicture& shownPicture() const { return shown; }
     PlayheadLine& playheadLine() { return line; }
+    juce::String tooltipAt(juce::Point<float>) const; // Why a track is silent, on its number.
 
 private:
     // How a press begins, until it moves.
@@ -110,8 +114,11 @@ private:
     void playheadMoved() override { refresh(); }
     void modeChanged() override { refresh(); }
     void togglesChanged() override { refresh(); }
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { shownPatternChanged(); } // Maybe another song.
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void updateDescription();
+    void repaintAlsoOutside(juce::Rectangle<int>);
 
+    const Editor& editor;
     Workspace& workspace;
     Toggles& toggles;
     juce::ChangeBroadcaster& songChanges;

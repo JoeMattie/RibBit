@@ -34,4 +34,48 @@ Pattern busyPattern()
     return pattern;
 }
 
+Pattern fullPattern()
+{
+    constexpr std::array majorScale{0, 2, 4, 5, 7, 9, 11};
+    const auto inScale = [&](int index) { return 12 * (index / 7) + majorScale[static_cast<size_t>(index % 7)]; };
+    constexpr int highest = Pitch::highest - Pitch::lowest;
+
+    Pattern pattern{.id = PatternId{1}};
+    for (int step = 0; step < stepCount; ++step) {
+        const std::array<int, trackCount> aboveTheLowest{24,
+                                                         step % 8 == 4 ? 26 : 50,
+                                                         step + 20,
+                                                         inScale(step),
+                                                         highest - inScale(step),
+                                                         highest * step / (stepCount - 1),
+                                                         36 + inScale(step % 8),
+                                                         48 + 7 * (step / 8)};
+        for (int track = 0; track < trackCount; ++track)
+            pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + aboveTheLowest[static_cast<size_t>(track)]},
+                                             .instrument = InstrumentNumber{track == 7 ? step + 1 : track + 1},
+                                             .velocity = Velocity{127 - 7 * ((step + track) % 16)},
+                                             .glide = (step + track) % 5 == 0};
+    }
+    return pattern;
+}
+
+Pattern patternWithManyStops()
+{
+    constexpr std::array<int, trackCount> lengths{6, 1, 3, 2, 15, 4, 1, 7}; // From the note to its stop.
+    Pattern pattern{.id = PatternId{1}};
+    for (int track = 0; track < trackCount; ++track) {
+        const auto length = lengths[static_cast<size_t>(track)];
+        for (int step = 0; step + length < stepCount; step += length + 1) {
+            pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + 9 * track + step / 2},
+                                             .instrument = InstrumentNumber{track + 1},
+                                             .glide = step % 5 == 3};
+            pattern.at({track, step + length}) = Stop{};
+        }
+    }
+    pattern.at({5, 0}) = Empty{};
+    pattern.at({3, 5}) = Empty{};
+    pattern.at({7, 29}) = PatternBreak{};
+    return pattern;
+}
+
 } // namespace iconsequence::test

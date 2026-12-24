@@ -161,6 +161,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
     addChildComponent(sounds);
 
     songChanges.addChangeListener(this);
+    instrument.presets().own().changes.addChangeListener(this);
     workspace.addListener(this);
     refresh();
 }
@@ -168,6 +169,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
 SynthPage::~SynthPage()
 {
     workspace.removeListener(this);
+    instrument.presets().own().changes.removeChangeListener(this);
     songChanges.removeChangeListener(this);
 }
 

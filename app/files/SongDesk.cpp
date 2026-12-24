@@ -1,0 +1,600 @@
+#include "SongDesk.h"
+#include "Paths.h"
+#include "songfile/storage/FileNames.h"
+
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+const juce::String songFolderSetting = "files.songFolder";
+const juce::String exportFolderSetting = "files.exportFolder";
+
+std::vector<SongInFolder> songsIn(const juce::File& folder)
+{
+    if (folder == juce::File{})
+        return {};
+    // The keeper follows links, such as a Documents folder that is really on another drive. So the open song has to
+    // be looked for in the real folder.
+    auto found = listSongs(realDisk(), realDisk().resolved(pathTo(folder)));
+    return found ? std::move(found).value() : std::vector<SongInFolder>{};
+}
+
+// Checks the folders and makes the usual one, which can take a moment on a slow drive.
+juce::File folderToStartIn(const juce::File& last, const juce::File& usual)
+{
+    if (last != juce::File{} && last.isDirectory())
+        return last;
+    if (usual != juce::File{})
+        juce::ignoreUnused(usual.createDirectory()); // Without it, the system's window starts somewhere else.
+    return usual;
+}
+// The file itself, or the next one in the row "Bus", "Bus 2", "Bus 3" that is not there yet.
+juce::File freeNameLike(const juce::File& wanted)
+{
+    const auto name = wanted.getFileNameWithoutExtension();
+    const auto lastWord = name.fromLastOccurrenceOf(" ", false, false);
+    const auto isNumbered =
+        name.containsChar(' ') && lastWord.isNotEmpty() && lastWord.length() < 5 && lastWord.containsOnly("0123456789");
+    const auto start = isNumbered ? name.upToLastOccurrenceOf(" ", false, false) : name;
+    auto file = wanted;
+    for (auto number = isNumbered ? lastWord.getIntValue() + 1 : 2; file.exists(); ++number)
+        file = wanted.getSiblingFile(start + " " + juce::String(number) + wanted.getFileExtension());
+    return file;
+}
+} // namespace
+
+SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertySet& appSettings, SongFiles files)
+    : editor(songEditor),
+      workspace(songWorkspace),
+      settings(appSettings),
+      folders(std::move(files.folders)),
+      moveToRecycleBin(std::move(files.moveToRecycleBin)),
+      windows(std::move(files.windows)),
+      keeper(std::move(files.keeper))
+{
+    keeper->onChange = [this] { changed(); };
+    keeper->onTrouble = [this](const KeeperTrouble& trouble) {
+        if (trouble.kind == KeeperTrouble::Kind::filesLeft)
+            showFilesLeft(trouble.save);
+        else
+            ask(questions::trouble(trouble), {{}, [this, save = trouble.number] { keeper->giveUp(save); }});
+    };
+    keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
+}
+
+SongDesk::~SongDesk() = default;
+
+void SongDesk::start()
+{
+    constexpr int millisecondsBetweenTicks = 1000;
+    startTimer(millisecondsBetweenTicks);
+    isBusy = true;
+    keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
+        leftCopies = std::move(copies);
+        finish();
+    });
+}
+
+void SongDesk::songChanged()
+{
+    if (!isPuttingSong)
+        keeper->songChanged(editor.snapshot());
+}
+
+juce::String SongDesk::title() const
+{
+    const auto name = toText(editor.song().name).trim();
+    return name.isEmpty() ? juce::String{"Untitled song"} : name;
+}
+
+juce::File SongDesk::file() const
+{
+    return fileOf(keeper->file());
+}
+
+void SongDesk::lookForSongs()
+{
+    background.run([folder = folders.songs] { return songsIn(folder); },
+                   [this](std::vector<SongInFolder> found) {
+                       songsInFolder = std::move(found);
+                       changed();
+                   });
+}
+
+// One thing at a time
+
+bool SongDesk::isFree() const
+{
+    return !isBusy && !isDeleting && !isChoosingFile && filesToLookInto == 0 && questions.empty();
+}
+
+void SongDesk::finish()
+{
+    isBusy = !leftCopies.empty();
+    if (isBusy)
+        askAboutNextCopy();
+    changed();
+    openWaiting();
+}
+
+void SongDesk::openWaiting()
+{
+    if (waitingToOpen && isFree())
+        open(*std::exchange(waitingToOpen, std::nullopt));
+}
+
+void SongDesk::ask(Question question, std::vector<Then> then)
+{
+    then.resize(question.answers.size());
+    questions.push_back({std::move(question), std::move(then), ++questionsAsked});
+    changed();
+}
+
+void SongDesk::answer(int index)
+{
+    if (questions.empty())
+        return;
+    const auto asked = std::move(questions.front());
+    questions.pop_front();
+    changed();
+    if (const auto& then = asked.then.at(static_cast<size_t>(index)))
+        then();
+    if (questions.empty() && afterAllAnswers)
+        std::exchange(afterAllAnswers, nullptr)();
+    openWaiting();
+}
+
+// Another song
+
+void SongDesk::newSong()
+{
+    if (!isFree())
+        return;
+    isBusy = true;
+    replaceSong({.name = "New song",
+                 .read = [](const GiveSong& give) { give(ReadSong{makeNewSong(), {}, {}}); },
+                 .couldNotRead = [](const Error& error) { return questions::couldNotOpen("New song", error); }});
+}
+
+void SongDesk::chooseAndOpen()
+{
+    if (!isFree())
+        return;
+    isChoosingFile = true;
+    background.run(
+        [last = lastFolder(songFolderSetting), usual = folders.songs] { return folderToStartIn(last, usual); },
+        [this](const juce::File& folder) {
+            windows->chooseSongToOpen(folder, [this](const std::optional<juce::File>& chosen) {
+                isChoosingFile = false;
+                if (chosen)
+                    open(*chosen);
+                openWaiting();
+            });
+        });
+}
+
+void SongDesk::open(const juce::File& song)
+{
+    if (!isFree()) {
+        waitingToOpen = song;
+        return;
+    }
+    isBusy = true;
+    const auto name = song.getFileName();
+    replaceSong({.name = name,
+                 .read = [this, song](const GiveSong& give) { keeper->read(pathTo(song), give); },
+                 .couldNotRead = [name](const Error& error) { return questions::couldNotOpen(name, error); }});
+}
+
+// The new song is read before the old one is given up, so a file that does not open costs nobody anything.
+void SongDesk::replaceSong(const Source& source)
+{
+    leaveSong([this, source](const Leaving& leaving) {
+        source.read([this, source, leaving](Result<ReadSong> read) {
+            if (!read) {
+                ask(source.couldNotRead(read.error()), {[this] { finish(); }});
+                return;
+            }
+            if (!isStillAgreed(leaving))
+                return replaceSong(source);
+            const auto song = std::make_shared<const ReadSong>(std::move(read).value());
+            dropCopies(leaving, [this, source, leaving, song] {
+                isStillAgreed(leaving) ? putOnDesk(source, *song) : replaceSong(source);
+            });
+        });
+    });
+}
+
+void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
+{
+    isPuttingSong = true;
+    const auto opened = workspace.openSong(read.song);
+    isPuttingSong = false;
+    if (!opened) {
+        keeper->songChanged(editor.snapshot()); // It stays, and may need its recovery copies again.
+        ask(source.couldNotRead(opened.error()), {[this] { finish(); }});
+        return;
+    }
+    keeper->songOpened(editor.snapshot(), read.origin);
+    savingLosesParts = read.report.losesParts;
+    leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
+    if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr)
+        rememberFolder(songFolderSetting, fileOf(read.origin.file));
+    if (questions::hasSomethingToSay(read.report))
+        ask(questions::openedWithReport(source.name, read.report), {});
+    finish();
+}
+
+// Whether they still agree. If they went on editing after the answer, it was about another song, and this one stays.
+bool SongDesk::isStillAgreed(const Leaving& leaving)
+{
+    if (editor.snapshot() == leaving.song)
+        return true;
+    keeper->songChanged(editor.snapshot()); // It needs its recovery copies again.
+    return false;
+}
+
+void SongDesk::close(std::function<void()> then)
+{
+    if (!isFree())
+        return;
+    isBusy = true;
+    if (workspace.isPlaying())
+        workspace.togglePlay();
+    finishOtherFiles(then);
+}
+
+void SongDesk::finishOtherFiles(const Then& close)
+{
+    if (otherFiles == nullptr)
+        return closeSong(close);
+    otherFiles->finish([this, close](bool mayClose) { mayClose ? closeSong(close) : finish(); });
+}
+
+void SongDesk::closeSong(const Then& close)
+{
+    leaveSong([this, close](const Leaving& leaving) {
+        dropCopies(leaving, [this, leaving, close] { closeAtLast(leaving, close); });
+    });
+}
+
+// Every step before this one could take a while, and the page could be used meanwhile.
+void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
+{
+    if (!questions.empty()) {
+        afterAllAnswers = [this, leaving, close] { closeAtLast(leaving, close); };
+        return;
+    }
+    if (filesToLookInto > 0) {
+        afterLookInto = [this, leaving, close] { closeAtLast(leaving, close); };
+        return;
+    }
+    if (exportsRunning > 0) {
+        afterExports = [this, leaving, close] { closeAtLast(leaving, close); };
+        return;
+    }
+    if (!isStillAgreed(leaving))
+        return closeSong(close);
+    if (otherFiles != nullptr && !otherFiles->areFinished()) {
+        keeper->songChanged(editor.snapshot()); // The person can still cancel, so it needs its recovery copies again.
+        return finishOtherFiles(close);
+    }
+    close();
+}
+
+void SongDesk::leaveSong(std::function<void(const Leaving&)> then)
+{
+    keeper->whenNoSaveRuns([this, then = std::move(then)] {
+        if (failedSavesBeingAnswered > 0) {
+            afterFailedSaves = [this, then] { leaveSong(then); };
+            return;
+        }
+        if (!keeper->hasUnsavedChanges())
+            return then({.song = editor.snapshot(), .isSaved = true});
+
+        const auto saveFirst = [this, then] {
+            saveThen([this, then](const SongState& saved) {
+                if (saved == nullptr)
+                    finish();
+                // The dot can still show, when the disk does not let the app tidy up. The song is safe all the same.
+                else if (saved == editor.snapshot())
+                    then({.song = saved, .isSaved = true});
+                else
+                    leaveSong(then);
+            });
+        };
+        ask(questions::saveChanges(title()),
+            {saveFirst, [this, then] { then({.song = editor.snapshot(), .isSaved = false}); }, [this] { finish(); }});
+    });
+}
+
+void SongDesk::dropCopies(const Leaving& leaving, const Then& then)
+{
+    if (leaving.isSaved)
+        return then();
+    keeper->dropCopies([this, leaving, then](bool areGone) {
+        if (areGone)
+            return then();
+        ask(questions::copyStaysBehind(),
+            {[this, leaving, then] { dropCopies(leaving, then); }, [this] { finish(); }, then});
+    });
+}
+
+// Saving
+
+void SongDesk::save()
+{
+    if (isFree())
+        saveThen([](const SongState&) {});
+}
+
+void SongDesk::saveAs()
+{
+    if (isFree())
+        saveAsThen([](const SongState&) {});
+}
+
+void SongDesk::saveThen(const ThenIfSaved& then)
+{
+    switch (keeper->nextSave()) {
+    case NextSave::goesAhead:
+        return saveTo({.file = file(), .agreed = {}}, then);
+    case NextSave::asksToReplace:
+        return lookInto(file(), [this, then](const Place& place) {
+            ask(questions::replaceWithRecovered(place.file.getFileName()),
+                {[this, then] { saveAsThen(then); }, [this, place, then] { saveTo(place, then); },
+                 [then] { then(nullptr); }});
+        });
+    case NextSave::asksForName:
+        return saveAsThen(then);
+    }
+}
+
+void SongDesk::saveAsThen(const ThenIfSaved& then)
+{
+    const auto cancel = [then] { then(nullptr); };
+    warnAboutLostParts(
+        [this, then, cancel] {
+            const NameToSuggest name{"Save the song as", songFolderSetting, folders.songs, title(), file()};
+            chooseName(name, [this, then, cancel](const std::optional<Place>& chosen) {
+                chosen ? saveTo(*chosen, then, true) : cancel();
+            });
+        },
+        cancel);
+}
+
+void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)
+{
+    if (isDeleting) // It could be the same file.
+        return afterDeleting.push_back([this, place, then, isSaveAs] { saveTo(place, then, isSaveAs); });
+    // When an ordinary Save fails after the person has moved on to New or Open, that asks about unsaved changes anyway.
+    const auto isPartOfMore = isBusy;
+    keeper->save(pathTo(place.file), place.agreed,
+                 [this, place, then, isPartOfMore, isSaveAs, song = editor.snapshot()](const SaveEnd& end) {
+                     if (end.saved) {
+                         savingLosesParts = false;
+                         rememberFolder(songFolderSetting, place.file);
+                         workspace.say("Saved " + place.file.getFileName() + ".");
+                         lookForSongs();
+                         return showFilesLeft(end, [then, song] { then(song); });
+                     }
+                     showFilesLeft(end);
+                     const auto isLeaving = isBusy && !isPartOfMore;
+                     if (isLeaving && !isSaveAs && keeper->hasUnsavedChanges())
+                         return then(nullptr);
+                     auto whenAnswered = then;
+                     if (isLeaving) {
+                         ++failedSavesBeingAnswered;
+                         whenAnswered = [this, then](const SongState& saved) {
+                             then(saved); // Before leaving goes on, which can close the app.
+                             if (--failedSavesBeingAnswered == 0 && afterFailedSaves)
+                                 std::exchange(afterFailedSaves, nullptr)();
+                         };
+                     }
+                     askAfterFailedSave({.end = end,
+                                         .place = place,
+                                         .again = [this, whenAnswered,
+                                                   isSaveAs](const Place& now) { saveTo(now, whenAnswered, isSaveAs); },
+                                         .elsewhere = [this, whenAnswered] { saveAsThen(whenAnswered); },
+                                         .cancel = [whenAnswered] { whenAnswered(nullptr); }});
+                 });
+}
+
+void SongDesk::exportProjectFile()
+{
+    if (isFree())
+        warnAboutLostParts([this, copy = Export{keeper->songToExport(), title()}] { choosePlaceFor(copy, true); }, {});
+}
+
+void SongDesk::choosePlaceFor(const Export& copy, bool isNew)
+{
+    if (isNew)
+        ++exportsRunning;
+    const NameToSuggest name{"Export a project file", exportFolderSetting, folders.exports, copy.title, {}};
+    chooseName(name,
+               [this, copy](const std::optional<Place>& chosen) { chosen ? exportTo(*chosen, copy) : exportEnded(); });
+}
+
+void SongDesk::exportTo(const Place& place, const Export& copy)
+{
+    if (isDeleting)
+        return afterDeleting.push_back([this, place, copy] { exportTo(place, copy); });
+    keeper->saveCopy(copy.song, pathTo(place.file), place.agreed, [this, place, copy](const SaveEnd& end) {
+        showFilesLeft(end);
+        if (end.saved) {
+            rememberFolder(exportFolderSetting, place.file);
+            workspace.say("Exported " + place.file.getFileName() + ".");
+            lookForSongs(); // A person can export into the Songs folder too.
+            return exportEnded();
+        }
+        askAfterFailedSave({.end = end,
+                            .place = place,
+                            .again = [this, copy](const Place& now) { exportTo(now, copy); },
+                            .elsewhere = [this, copy] { choosePlaceFor(copy, false); },
+                            .cancel = [this] { exportEnded(); }});
+    });
+}
+
+void SongDesk::exportEnded()
+{
+    if (exportsRunning > 0)
+        --exportsRunning;
+    if (exportsRunning == 0 && afterExports)
+        std::exchange(afterExports, nullptr)();
+}
+
+void SongDesk::askAfterFailedSave(const FailedSave& failed)
+{
+    const auto name = failed.place.file.getFileName();
+    switch (failed.end.trouble) {
+    case SaveTrouble::nameIsTaken:
+        return lookInto(failed.place.file, [this, failed, name](const Place& now) {
+            const auto replaceIt = [again = failed.again, now] { again(now); };
+            if (now.file == file())
+                ask(questions::fileChangedOnDisk(name), {failed.elsewhere, replaceIt, failed.cancel});
+            else
+                ask(questions::nameIsTaken(name), {replaceIt, failed.elsewhere, failed.cancel});
+        });
+    case SaveTrouble::mayNotBeChanged:
+        return ask(questions::fileIsReadOnly(name), {failed.elsewhere, failed.cancel});
+    case SaveTrouble::driveIsNotSafe:
+        return ask(questions::cannotSaveThere(failed.end.error), {failed.elsewhere, failed.cancel});
+    case SaveTrouble::none:
+    case SaveTrouble::cancelled:
+        return failed.cancel();
+    case SaveTrouble::other:
+        if (!failed.end.finished) // The keeper tells about it, and goes on trying.
+            return failed.cancel();
+        if (failed.end.error.kind == ErrorKind::refused) // Such as an export over the song's own file.
+            return ask(questions::cannotSaveThere(failed.end.error), {failed.elsewhere, failed.cancel});
+        return ask(questions::couldNotSave(name, failed.end.error),
+                   {[failed] { failed.again(failed.place); }, failed.elsewhere, failed.cancel});
+    }
+}
+
+void SongDesk::showFilesLeft(const SaveEnd& end, const Then& then)
+{
+    if (end.finished && !end.leftThere.empty())
+        ask(questions::filesLeft(end), {[this, end, then] {
+                keeper->filesWereShown(end);
+                if (then)
+                    then();
+            }});
+    else if (then)
+        then();
+}
+
+void SongDesk::warnAboutLostParts(const Then& goOn, const Then& cancel)
+{
+    if (savingLosesParts)
+        ask(questions::savingLosesParts(), {goOn, cancel});
+    else
+        goOn();
+}
+
+void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then)
+{
+    isChoosingFile = true;
+    const auto fromTitle = toText(fileNameFor(name.title.toStdString()) + std::string{songFile.ending});
+    background.run(
+        [name, fromTitle, last = lastFolder(name.folderSetting)] {
+            const auto wanted = name.besides != juce::File{} && name.besides.getParentDirectory().isDirectory()
+                                    ? name.besides
+                                    : folderToStartIn(last, name.usualFolder).getChildFile(fromTitle);
+            return freeNameLike(wanted);
+        },
+        [this, name, then = std::move(then)](const juce::File& suggestion) {
+            windows->chooseWhereToSave(name.heading, suggestion,
+                                       [this, then](const std::optional<FileToWrite>& chosen) {
+                                           isChoosingFile = false;
+                                           if (chosen && chosen->mayReplace)
+                                               lookInto(chosen->file, then);
+                                           else
+                                               then(chosen ? std::optional{Place{chosen->file, {}}} : std::nullopt);
+                                           openWaiting();
+                                       });
+        });
+}
+
+void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)> then)
+{
+    ++filesToLookInto;
+    background.run([path = pathTo(file)] { return contentNow(realDisk(), path); },
+                   [this, file, then = std::move(then)](const Agreed& found) {
+                       --filesToLookInto;
+                       then({file, found});
+                       if (filesToLookInto == 0 && afterLookInto)
+                           std::exchange(afterLookInto, nullptr)();
+                       openWaiting();
+                   });
+}
+
+juce::File SongDesk::lastFolder(const juce::String& setting) const
+{
+    const auto path = settings.getValue(setting);
+    return juce::File::isAbsolutePath(path) ? juce::File{path} : juce::File{};
+}
+
+void SongDesk::rememberFolder(const juce::String& setting, const juce::File& used)
+{
+    settings.setValue(setting, used.getParentDirectory().getFullPathName());
+}
+
+// The list
+
+void SongDesk::deleteSong(const juce::File& song)
+{
+    if (!isFree())
+        return;
+    const auto goAhead = [this, song] {
+        background.run([song, move = moveToRecycleBin] { return move(song); },
+                       [this, song](bool isGone) {
+                           lookForSongs();
+                           if (isGone)
+                               return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
+                           ask(questions::couldNotDelete(song.getFileName()), {});
+                           finishDeleting();
+                       });
+    };
+    const auto begin = [this, goAhead] {
+        isDeleting = true;
+        keeper->whenNoSaveRuns(goAhead);
+    };
+    ask(questions::deleteSong(song.getFileName(), song == file()), {begin, {}});
+}
+
+void SongDesk::finishDeleting()
+{
+    isDeleting = false;
+    changed();
+    for (const auto& next : std::exchange(afterDeleting, {}))
+        next();
+    openWaiting();
+}
+
+// After a crash
+
+void SongDesk::askAboutNextCopy()
+{
+    const auto copy = leftCopies.front();
+    leftCopies.erase(leftCopies.begin());
+    const auto title = toText(copy.title);
+    const auto recover = [this, copy, title] {
+        replaceSong({.name = title,
+                     .read = [this, copy](const GiveSong& give) { keeper->recover(copy, give); },
+                     .couldNotRead = [title](const Error& error) { return questions::couldNotRecover(title, error); }});
+    };
+    ask(questions::recoverSong(copy), {recover, [this, copy] { deleteCopy(copy); }, [this] { finish(); }});
+}
+
+void SongDesk::deleteCopy(const LeftCopy& copy)
+{
+    keeper->deleteCopy(copy, [this, copy](bool isGone) {
+        if (isGone)
+            return finish();
+        ask(questions::copyNotDeleted(), {[this, copy] { deleteCopy(copy); }, [this] { finish(); }});
+    });
+}
+
+} // namespace iconsequence

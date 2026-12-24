@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <vector>
 
 using namespace iconsequence;
@@ -96,6 +98,42 @@ juce::Range<int> whiteColumns(const juce::Image& image, juce::Rectangle<int> slo
             columns = columns.isEmpty() ? juce::Range<int>{x, x + 1} : columns.getUnionWith({x, x + 1});
     }
     return columns;
+}
+
+constexpr std::array everyStyle{PlayheadStyle::line, PlayheadStyle::box, PlayheadStyle::dash};
+
+bool isAqua(juce::Colour colour)
+{
+    const auto aqua = look::colour::active;
+    return std::abs(colour.getRed() - aqua.getRed()) <= 2 && std::abs(colour.getGreen() - aqua.getGreen()) <= 2 &&
+           std::abs(colour.getBlue() - aqua.getBlue()) <= 2;
+}
+
+// The frame around a selected slot when no playhead is near: its bright pixels, counted from the corner of the slot.
+std::vector<juce::Point<int>> wholeFrame(const grid::GridLayout& places)
+{
+    constexpr SlotPosition slot{3, 9};
+    const auto image = test::drawGrid({.pattern = {}, .cursor = slot, .selection = SlotRect::single(slot)});
+    const auto bounds = places.slot(slot).toNearestInt();
+    std::vector<juce::Point<int>> pixels;
+    const auto area = bounds.expanded(4);
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            if (isAqua(image.getPixelAt(x, y)))
+                pixels.push_back(juce::Point{x, y} - bounds.getTopLeft());
+    return pixels;
+}
+
+// How many bright pixels of the frame around the selected slot something else covers.
+int gapsInFrame(Playing& t, SlotPosition selected, const std::vector<juce::Point<int>>& frame)
+{
+    const auto bounds = t.grid.slotPlaces().slot(selected).toNearestInt();
+    const auto area = bounds.expanded(4);
+    const auto image = t.grid.createComponentSnapshot(area);
+    return static_cast<int>(std::ranges::count_if(frame, [&](juce::Point<int> pixel) {
+        const auto place = pixel + bounds.getTopLeft() - area.getTopLeft();
+        return !isAqua(image.getPixelAt(place.x, place.y));
+    }));
 }
 } // namespace
 
@@ -219,6 +257,81 @@ TEST_CASE("the line, the box and the dash take turns, also during playback")
     CHECK(*t.lineX() == doctest::Approx((t.leftEdgeOf(5) + t.leftEdgeOf(6)) / 2).epsilon(0.01));
 }
 
+TEST_CASE("the frame of the selected slot is whole while a playhead stands beside it, and the playhead is in sight")
+{
+    Playing t;
+    const auto& places = t.grid.slotPlaces();
+    const auto frame = wholeFrame(places);
+    REQUIRE(frame.size() > 250); // Four sides of about 40, two pixels wide.
+    for (const int step : {0, 9, 20}) {
+        t.context.workspace.backToStart();
+        if (step > 0) {
+            t.play();
+            t.hear((step + 0.5) * stepSeconds);
+            t.play();
+        }
+        for (const auto style : everyStyle)
+            for (const SlotPosition selected : {SlotPosition{0, step}, {4, step}, {4, std::max(step - 1, 0)}}) {
+                CAPTURE(static_cast<int>(style));
+                CAPTURE(selected.track);
+                CAPTURE(selected.step);
+                CAPTURE(step);
+                t.context.toggles.setPlayheadStyle(style);
+                t.context.workspace.select(SlotRect::single(selected));
+                CHECK(gapsInFrame(t, selected, frame) == 0);
+
+                const auto image = t.grid.createComponentSnapshot(t.grid.getLocalBounds());
+                if (style == PlayheadStyle::dash) {
+                    const auto dash = places.header(step).getCentre().toInt();
+                    CHECK(image.getPixelAt(dash.x, dash.y) == look::colour::focus);
+                    continue;
+                }
+                for (const int track : {selected.track, 6}) { // Thinner beside the frame, but still there.
+                    const auto row = places.slots(SlotRect::wholeTrack(track)).toNearestInt().reduced(0, 8);
+                    CHECK(whiteColumns(image, row).getLength() >= (track == 6 ? 2 : 1));
+                }
+            }
+    }
+}
+
+TEST_CASE("the frame of the selected slot stays whole while a playhead moves over it")
+{
+    const auto frame = wholeFrame(test::TestGrid{}.grid.slotPlaces());
+    for (const auto style : everyStyle)
+        for (const SlotPosition selected : {SlotPosition{0, 0}, {3, 9}}) {
+            CAPTURE(static_cast<int>(style));
+            CAPTURE(selected.step);
+            Playing t;
+            t.context.toggles.setPlayheadStyle(style);
+            t.context.workspace.select(SlotRect::single(selected));
+            t.play();
+            if (selected.step > 0)
+                t.hear((selected.step - 0.1) * stepSeconds);
+            for (int part = 0; part < 60; ++part) { // Past both sides of the slot, less than a pixel at a time.
+                CAPTURE(part);
+                CHECK(gapsInFrame(t, selected, frame) == 0);
+                t.hear(blockFrames / sampleRate);
+            }
+        }
+}
+
+TEST_CASE("the frame around several slots is whole beside the line too")
+{
+    Playing t;
+    t.context.workspace.select({.track = 2, .step = 0, .tracks = 3, .steps = 4});
+    const auto selected = t.grid.slotPlaces().slots(t.context.workspace.selection()).toNearestInt();
+    const auto withLine = t.grid.createComponentSnapshot(t.grid.getLocalBounds());
+    const auto withoutLine = test::drawGrid(t.grid.shownPicture());
+    int checked = 0;
+    for (int y = selected.getY() + 6; y < selected.getBottom() - 6; ++y)
+        for (const int x : {selected.getX() - 3, selected.getX() - 2})
+            if (isAqua(withoutLine.getPixelAt(x, y))) {
+                CHECK(isAqua(withLine.getPixelAt(x, y)));
+                ++checked;
+            }
+    CHECK(checked > 200);
+}
+
 TEST_CASE("a finger reaches the grid through the line")
 {
     Playing t;
@@ -280,6 +393,8 @@ TEST_CASE("drawing only the two strips looks the same as drawing everything")
             g.addTransform(juce::AffineTransform::scale(scale));
             t.grid.paintEntireComponent(g, true);
         };
+        const auto nextStep = static_cast<int>(t.time / stepSeconds) + 1;
+        t.context.workspace.select(SlotRect::single({2, nextStep})); // The line crosses its frame.
         draw(image, t.grid.getLocalBounds());
         auto& redrawn = watchRedrawing(t.grid);
         for (int movement = 0; movement < 20; ++movement) {

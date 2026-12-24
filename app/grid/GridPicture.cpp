@@ -1,11 +1,9 @@
 #include "GridPicture.h"
+#include "StopLines.h"
 
 namespace iconsequence::grid {
 
 namespace {
-// Outlines may reach this far outside the slots they surround.
-constexpr float outlineReach = 3.0f;
-
 void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
 {
     areas.add(area.expanded(outlineReach).getSmallestIntegerContainer());
@@ -18,6 +16,22 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
         for (int step = 0; step < stepCount; ++step)
             if (before.at({track, step}) != after.at({track, step}))
                 addArea(areas, layout.slot({track, step}));
+}
+
+// One note can change how all slots up to its stop look.
+void addChangedLines(juce::RectangleList<int>& areas, const GridLayout& layout, const Pattern& before,
+                     const Pattern& after)
+{
+    if (before.slots == after.slots)
+        return;
+    const auto linesBefore = stopLines(before), linesAfter = stopLines(after);
+    const auto addThoseMissingIn = [&](const std::vector<StopLine>& others, const std::vector<StopLine>& lines) {
+        for (const auto& line : lines)
+            if (std::ranges::find(others, line) == others.end())
+                addArea(areas, layout.slots(SlotRect::spanning(line.from, line.to)));
+    };
+    addThoseMissingIn(linesAfter, linesBefore);
+    addThoseMissingIn(linesBefore, linesAfter);
 }
 
 // Moving the end of the pattern dims or brightens every step in between.
@@ -60,7 +74,14 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
 {
     juce::RectangleList<int> areas;
     addChangedSlots(areas, layout, before.pattern, after.pattern);
+    addChangedLines(areas, layout, before.pattern, after.pattern);
     addChangedEnd(areas, layout, before.pattern, after.pattern);
+
+    for (int track = 0; track < trackCount; ++track)
+        if (const auto index = static_cast<size_t>(track); before.isSilent[index] != after.isSilent[index]) {
+            addArea(areas, layout.trackLabel(track));
+            addArea(areas, layout.slots(SlotRect::wholeTrack(track)));
+        }
 
     if (before.cursor != after.cursor)
         for (const auto& cursor : {before.cursor, after.cursor}) {

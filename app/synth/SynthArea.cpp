@@ -9,7 +9,7 @@ constexpr int editWidth = 120;
 
 SynthArea::SynthArea(AppContext& appContext)
     : context(appContext),
-      presets(builtInPresets(), ownPresets),
+      presets(builtInPresets(), appContext.ownPresets),
       instrument(appContext, controlTable(), presets),
       picker(instrument)
 {

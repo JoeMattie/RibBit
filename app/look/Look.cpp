@@ -51,20 +51,23 @@ juce::Font font::fixedWidth()
     return juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), labelHeight, juce::Font::plain};
 }
 
-juce::Colour instrumentColour(int instrumentNumber)
-{
-    // Chosen to stay apart in lightness as well as hue, for colour-blind players.
-    static const std::array<juce::Colour, numInstrumentColours> colours{
-        juce::Colour{0xff7cc7ff}, juce::Colour{0xffffb000}, juce::Colour{0xffff9ec4}, juce::Colour{0xffe9f56b},
-        juce::Colour{0xffb79cff}, juce::Colour{0xff3fc78f}, juce::Colour{0xffff8360}, juce::Colour{0xffd9dee5}};
-
-    return colours[static_cast<size_t>(juce::negativeAwareModulo(instrumentNumber - 1, numInstrumentColours))];
-}
-
 void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
     g.setColour(colour::panel);
     g.fillRoundedRectangle(bounds.toFloat(), size::corner);
+}
+
+void drawSilentSign(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)
+{
+    constexpr float stroke = 2.0f;
+    juce::Path sign;
+    sign.addRectangle(0.0f, 3.5f, 2.0f, 5.0f);
+    sign.addQuadrilateral(2.0f, 3.5f, 6.0f, 0.0f, 6.0f, 12.0f, 2.0f, 8.5f);
+    sign.addLineSegment({8.8f, 3.6f, 13.2f, 8.4f}, stroke);
+    sign.addLineSegment({8.8f, 8.4f, 13.2f, 3.6f}, stroke);
+
+    g.setColour(colour);
+    g.fillPath(sign, juce::RectanglePlacement{}.getTransformToFit(sign.getBounds(), area));
 }
 
 void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,
