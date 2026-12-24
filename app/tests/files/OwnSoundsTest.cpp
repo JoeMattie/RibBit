@@ -1283,32 +1283,30 @@ TEST_CASE("a late rename keeps the newest settings when another sound takes the 
         std::ranges::any_of(rig.asked, [](const auto& one) { return one.first.title.contains("is not finished"); }));
 
     rig.answerAgain();
+    REQUIRE(rig.own->save({soundCalled("Z")}));
+    rig.settle();
     juce::String expected = "A, A 2, B, Z";
-    SUBCASE("until Quit")
-    {
-        REQUIRE(rig.own->save({soundCalled("Z")}));
-        rig.settle();
-        std::optional<bool> mayClose;
-        rig.asked.clear();
-        rig.own->finish([&](bool may) { mayClose = may; });
-        rig.settle();
-        CHECK(mayClose == std::nullopt); // The old one still has its old settings in its own file.
-        REQUIRE(rig.asked.size() == 1);
-        const auto tryAgain = rig.asked[0].second.at(0);
-        tryAgain();
-        rig.settle();
-        CHECK(mayClose == true);
-    }
+    SUBCASE("until Quit") {}
     SUBCASE("when it is renamed again")
     {
-        REQUIRE(rig.own->save({soundCalled("Z")}));
-        rig.settle();
         REQUIRE(rig.own->rename({"B"}, "C"));
         rig.settle();
         expected = "A, A 2, C, Z";
     }
+    std::optional<bool> mayClose;
+    rig.asked.clear();
+    rig.own->finish([&](bool may) { mayClose = may; });
+    rig.settle();
+    CHECK(mayClose == std::nullopt); // The old one still has its old settings in its own file.
+    REQUIRE(rig.asked.size() == 1);
+    const auto tryAgain = rig.asked[0].second.at(0);
+    tryAgain();
+    rig.settle();
+    CHECK(mayClose == true);
+
     rig.restart();
     REQUIRE(rig.names() == expected);
+    CHECK(valueOf(rig.own->all()[0].sound) == valueOf(soundCalled("", 0.75)));
     CHECK(valueOf(rig.own->all()[1].sound) == valueOf(soundCalled("", 0.5)));
     CHECK(valueOf(rig.own->all()[2].sound) == valueOf(soundCalled("", 0.75)));
 }

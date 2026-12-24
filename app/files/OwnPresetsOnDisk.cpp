@@ -36,6 +36,7 @@ struct OwnPresetsOnDisk::Saved {
     std::vector<SaveEnd> news; // About earlier tries and other files.
     std::string name = {};     // What the sound is called now.
     bool newNameWasTaken = false;
+    OwnPresetNumber lateOne = 0; // After a rename: the sound that has the new name when it ends late.
 };
 
 // What is on the disk, and every step that touches it.
@@ -91,7 +92,7 @@ public:
         return result;
     }
 
-    // When it ends late, the new file belongs to `lateOne`. That is the sound itself when its file stays the same.
+    // When it ends late, a new file belongs to `lateOne`, and the file that the sound had still to the sound itself.
     Saved rename(const OwnPreset& renamed, const std::string& oldName, OwnPresetNumber lateOne)
     {
         settleSaver();
@@ -115,6 +116,7 @@ public:
         const auto old = known.find(renamed.number);
         const auto earlier = lateOne == renamed.number ? known.end() : known.find(lateOne); // From an earlier try.
         const auto folder = pathOf(renamed.folder);
+        const auto oldFile = old == known.end() ? std::filesystem::path{} : disk.resolved(old->second.sound.file);
         const auto number = ++newestSave;
         SavedSound saved;
         if (old == known.end()) { // It could not be saved before.
@@ -130,10 +132,11 @@ public:
             saved = renameOwnSound(disk, saver, folder, sound, renamed.sound.name, rules);
         }
         auto written = renamed;
-        if (!saved.end.saved)
+        if (!saved.end.saved && (oldFile.empty() || saved.end.file != oldFile))
             written.number = lateOne;
         auto result = remember(written, std::move(saved), number);
         result.name = nameNow();
+        result.lateOne = written.number;
         return result;
     }
 
@@ -458,10 +461,9 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
     if (auto renamed = list.rename(id, newName); !renamed)
         return renamed;
     const auto renamed = *list.find(OwnPresetId{newName, id.folder});
-    const auto onlyCapitals = isSamePreset(id, renamed.id());
-    const auto lateOne = onlyCapitals ? renamed.number : numberForLateRename(renamed);
+    const auto lateOne = numberForLateRename(renamed);
     const auto work = [this, id, renamed, lateOne] { return files->rename(renamed, id.name, lateOne); };
-    changeFiles(renamed.number, work, [this, id, renamed, onlyCapitals, lateOne](const Saved& saved) {
+    changeFiles(renamed.number, work, [this, id, renamed](const Saved& saved) {
         const auto& end = saved.sound.end;
         if (saved.sound.oldOneStays)
             ask(questions::oldSoundStays(toText(id.name), toText(renamed.sound.name)), {});
@@ -471,9 +473,9 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
             rememberEnd(renamed.number, end);
         else if (!end.finished) {
             auto late = renamed;
-            late.number = lateOne;
+            late.number = saved.lateOne;
             lateRenames.insert_or_assign(end.note, LateRename{late, renamed.number});
-            if (onlyCapitals && isNotSaved(renamed.number)) // Its new settings are saved when the rename is.
+            if (saved.lateOne == renamed.number && isNotSaved(renamed.number)) // Its new settings come with the name.
                 rememberEnd(renamed.number, end);
         }
         showName(renamed.number, saved.name);
