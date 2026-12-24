@@ -661,19 +661,6 @@ TEST_CASE("before another song is opened, saves end and the dot is right")
     CHECK(asked);
 }
 
-TEST_CASE("giving up a save lets go of the dot, and leaves its files")
-{
-    SavedRig rig;
-    rig.app->change("B");
-    rig.disk.failEvery("remove", " backup", DiskResult::inUse);
-    CHECK(!rig.app->save(song).finished);
-    REQUIRE(rig.app->troubles.size() == 1);
-    rig.keeper().giveUp(rig.app->troubles[0].number);
-    rig.app->finishAll();
-    CHECK(!rig.dot());
-    CHECK(rig.disk.filesIn(desktop).size() == 2);
-}
-
 TEST_CASE("files left behind by a save are told at every start until the person has seen where they are")
 {
     SavedRig rig;
@@ -696,7 +683,15 @@ TEST_CASE("files left behind by a save are told at every start until the person 
         REQUIRE(rig.app->troubles.size() == 1);
         CHECK(rig.app->troubles[0].kind == Kind::filesLeft);
         CHECK(rig.app->troubles[0].save.leftThere == end.leftThere);
+        rig.app->wait(30);
+        CHECK(rig.app->troubles.size() == 1);
     }
+    rig.keeper().filesWereShown(rig.app->troubles[0].save);
+    rig.app->finishAll();
+    rig.killAndStart();
+    static_cast<void>(rig.app->leftCopies());
+    CHECK(rig.app->troubles.empty());
+    CHECK(songIn(rig.disk, end.leftThere[0]) == "A");
 }
 
 TEST_CASE("after giving up a save the person hears where its files are")
@@ -712,6 +707,37 @@ TEST_CASE("after giving up a save the person hears where its files are")
     CHECK(rig.app->troubles[1].kind == Kind::filesLeft);
     REQUIRE(rig.app->troubles[1].save.leftThere.size() == 1);
     CHECK(songIn(rig.disk, rig.app->troubles[1].save.leftThere[0]) == "A");
+    CHECK(!rig.dot());
+
+    // From now on the files stay as they are.
+    rig.disk.repair();
+    rig.app->wait(11);
+    CHECK(rig.app->save(song).saved);
+    CHECK(rig.disk.filesIn(desktop).size() == 2);
+    rig.keeper().filesWereShown(rig.app->troubles[1].save);
+    rig.app->finishAll();
+    rig.app.reset();
+    CHECK(rig.disk.filesIn(TestApp::privateFolder).empty());
+    CHECK(rig.disk.filesIn(desktop).size() == 2);
+}
+
+TEST_CASE("giving up while the app cannot read its own notes: it goes on, and says so again")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.disk.failEvery("remove", " backup", DiskResult::inUse);
+    CHECK(!rig.app->save(song).finished);
+    rig.disk.failEvery("read", ".note", DiskResult::notAllowed);
+    rig.keeper().giveUp(rig.app->troubles[0].number);
+    rig.app->finishAll();
+    REQUIRE(rig.app->troubles.size() == 2);
+    CHECK(rig.app->troubles[1].kind == Kind::saveNotFinished);
+    CHECK(rig.app->troubles[1].number == rig.app->troubles[0].number);
+
+    rig.disk.repair();
+    rig.app->wait(11);
+    CHECK(!rig.dot());
+    CHECK(rig.disk.filesIn(desktop).size() == 1);
 }
 
 TEST_CASE("nothing is left in the app's folder when it closes after everything is saved")

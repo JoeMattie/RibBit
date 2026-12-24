@@ -188,6 +188,21 @@ SaveEnd SafeSave::save(const FileToSave& file)
     return end;
 }
 
+std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)
+{
+    std::string text;
+    if (disk.read(save.note, longestNote, text) != DiskResult::done)
+        return std::nullopt;
+    auto note = noteFromText(text);
+    if (!note)
+        return std::nullopt;
+    givenUp.insert(save.number);
+    SaveEnd end = notFinished({.number = save.number, .note = std::move(*note)}, DiskResult::failed);
+    end.finished = true; // Nothing is tried any more.
+    end.error = save.error;
+    return end;
+}
+
 std::uint64_t SafeSave::newestNote()
 {
     for (const std::uint64_t number : notesIn(disk, notes))
@@ -293,6 +308,8 @@ std::vector<SaveEnd> SafeSave::settle()
     // The newest comes first. While one cannot finish, an older one must not give the file an older content back.
     std::set<fs::path> unfinished;
     for (const std::uint64_t number : numbers) {
+        if (givenUp.contains(number))
+            continue;
         std::string text;
         const DiskResult read = disk.read(pathOfNote(number), longestNote, text);
         if (read == DiskResult::missing)

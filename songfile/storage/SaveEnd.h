@@ -36,8 +36,9 @@ struct SaveEnd {
     SaveTrouble trouble = SaveTrouble::none; ///< When it is not saved.
     Error error{ErrorKind::cannotWrite, ""}; ///< Why it is not saved or not finished, for the person.
 
-    /// Files of this save that stay next to it, under names that the person does not know. Say where they are, and
-    /// then call forgetSave(). Until then every settling says it again, also after a crash.
+    /// Files of this save that stay next to it, under names that the person does not know. Say where they are, and only
+    /// then call filesWereShown() of the SongKeeper or FileSaver that this came from. Until then, every start of the app
+    /// says it again.
     std::vector<std::filesystem::path> leftThere;
 
     std::optional<Checksum> content; ///< Of the new file.

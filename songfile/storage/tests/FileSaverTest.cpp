@@ -80,8 +80,10 @@ TEST_CASE("what a crash leaves of an export is settled at the next start, and to
             const auto files = disk.filesIn(exports);
             CHECK((disk.at(target) == "older" || disk.at(target) == "sound"));
             CHECK(files.size() == 1 + news.size());
-            for (const SaveEnd& end : news)
+            for (const SaveEnd& end : news) {
                 CHECK(end.leftThere.size() == 1);
+                next.filesWereShown(end);
+            }
             CHECK(next.settle().empty());
         }
         CHECK(disk.filesIn(all).empty());
@@ -97,6 +99,7 @@ TEST_CASE("a save that cannot finish is told once, and again when it has ended")
     const SaveEnd end = saver.save(rig.file("sound"));
     CHECK(end.saved);
     CHECK(!end.finished);
+    saver.filesWereShown(end); // The app still tries to remove them.
     CHECK(saver.settle().empty());
     rig.disk.repair();
     const auto news = saver.settle();
@@ -115,9 +118,14 @@ TEST_CASE("giving up an export leaves its files where they are")
     rig.disk.failEvery("remove", " backup", DiskResult::inUse);
     const SaveEnd end = saver.save(rig.file("sound"));
     REQUIRE(!end.finished);
-    CHECK(saver.giveUp(end));
+    const auto left = saver.giveUp(end);
+    REQUIRE(left);
+    CHECK(left->leftThere == end.leftThere);
     rig.disk.repair();
     CHECK(saver.settle().empty());
+    CHECK(rig.disk.filesIn(exports).size() == 2);
+    saver.filesWereShown(*left);
+    CHECK(FileSaver(rig.disk, all).settle().empty());
     CHECK(rig.disk.filesIn(exports).size() == 2);
 }
 
@@ -143,7 +151,11 @@ TEST_CASE("files left behind by an export are told at every start until the pers
         REQUIRE(news.size() == 1);
         CHECK(news[0].leftThere == left);
         CHECK(next.settle().empty());
+        if (start == 2)
+            next.filesWereShown(news[0]);
     }
+    CHECK(FileSaver(rig.disk, all).settle().empty());
+    CHECK(rig.disk.at(left[0]) == "older");
 }
 
 TEST_CASE("scratch files go at the next start, but not while their app is running")

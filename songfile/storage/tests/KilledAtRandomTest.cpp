@@ -9,6 +9,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -81,11 +82,15 @@ private:
 
     void note(const std::string& what) { story += what + "; "; }
 
-    void hear(const SaveEnd& end) { toldAbout.insert(end.leftThere.begin(), end.leftThere.end()); }
+    void hear(const SaveEnd& end)
+    {
+        toldAbout.insert(end.leftThere.begin(), end.leftThere.end());
+        app->keeper->filesWereShown(end);
+    }
 
     void hearTroubles()
     {
-        for (const KeeperTrouble& trouble : app->troubles)
+        for (const KeeperTrouble& trouble : std::exchange(app->troubles, {}))
             hear(trouble.save);
     }
 
@@ -321,6 +326,7 @@ private:
         left = app->leftCopies();
         app->wait(11);
         hearTroubles();
+        app->finishAll();
 
         std::vector<std::string> offered;
         for (const LeftCopy& each : left)

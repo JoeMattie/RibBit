@@ -16,7 +16,6 @@ FileSaver::FileSaver(Disk& usedDisk, fs::path privateFolder) : disk(usedDisk), a
 
 FileSaver::~FileSaver()
 {
-    forgetThoseTold();
     if (own)
         removeWithScratchFiles(*own);
 }
@@ -54,7 +53,6 @@ std::vector<SaveEnd> FileSaver::settle()
 
 void FileSaver::settleAll()
 {
-    forgetThoseTold();
     if (!earlier) {
         earlier.emplace();
         for (auto& folder : RunFolder::leftBehind(disk, allFolders))
@@ -77,7 +75,7 @@ void FileSaver::addNews(const std::vector<SaveEnd>& ends)
 {
     for (const SaveEnd& end : ends) {
         const auto before = told.find(end.note);
-        const bool isKnown = before != told.end() && before->second.finished == end.finished;
+        const bool isKnown = before != told.end() && before->second == end.finished;
         const bool isWaiting = std::ranges::find(news, end.note, &SaveEnd::note) != news.end();
         const bool hasSomethingToSay = !end.finished || !end.leftThere.empty() || before != told.end();
         if (hasSomethingToSay && !isKnown && !isWaiting)
@@ -90,20 +88,35 @@ void FileSaver::wasTold(const SaveEnd& end)
     if (end.finished && end.leftThere.empty())
         told.erase(end.note);
     else
-        told[end.note] = end;
+        told[end.note] = end.finished;
 }
 
-void FileSaver::forgetThoseTold()
+FileSaver::Run* FileSaver::runOf(const SaveEnd& save)
 {
-    std::erase_if(told, [this](const auto& each) { return each.second.finished && forgetSave(disk, each.second); });
+    const auto isItsRun = [&](const std::unique_ptr<Run>& run) {
+        return run && run->folder->notes() == save.note.parent_path();
+    };
+    if (isItsRun(own))
+        return own.get();
+    if (!earlier)
+        return nullptr;
+    const auto found = std::ranges::find_if(*earlier, isItsRun);
+    return found == earlier->end() ? nullptr : found->get();
 }
 
-Status FileSaver::giveUp(const SaveEnd& save)
+std::optional<SaveEnd> FileSaver::giveUp(const SaveEnd& save)
 {
-    const Status gone = forgetSave(disk, save);
-    if (gone)
+    Run* const run = runOf(save);
+    auto end = run ? run->saves.giveUp(save) : std::nullopt;
+    if (end && end->leftThere.empty())
+        filesWereShown(*end); // There are none.
+    return end;
+}
+
+void FileSaver::filesWereShown(const SaveEnd& save)
+{
+    if (save.finished && forgetSave(disk, save))
         told.erase(save.note);
-    return gone;
 }
 
 fs::path FileSaver::scratchFolder()

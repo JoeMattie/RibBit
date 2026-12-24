@@ -67,13 +67,14 @@ struct SongToExport {
     std::filesystem::path original; ///< The newer or damaged file that it came from, if it did. That one stays as it is.
 };
 
-/// Something the person should hear about although they did not ask. Each is told once.
+/// Something the person should hear about although they did not ask. Each is told once while the app runs.
 struct KeeperTrouble {
     enum class Kind {
         noCopies,        ///< Recovery copies cannot be written. A crash would now lose unsaved work.
         saveNotFinished, ///< The end of a save is not known, or it could not tidy up. It is tried again and again. This
                          ///< also comes after a save that has just been answered with finished == false.
-        filesLeft        ///< An earlier save has ended now, and files of it stay next to its own file.
+        filesLeft        ///< An earlier save has ended now or was given up, and files of it stay next to its own file.
+                         ///< Say where they are, and then call filesWereShown().
     };
 
     Kind kind;
@@ -130,8 +131,11 @@ public:
     virtual void whenNoSaveRuns(std::function<void()> then) = 0;
     /// After Don't save. When the copies are not gone, the song stays open and its copies go on, until songOpened().
     virtual void dropCopies(std::function<void(bool gone)> then) = 0;
-    /// Stops trying to finish a save. Its files stay where they are.
+    /// Stops trying to finish a save. Its files stay where they are, and filesLeft comes to say where that is.
     virtual void giveUp(std::uint64_t save) = 0;
+    /// The person has seen where the files of this save are, from its answer or from filesLeft. Until you say so, the
+    /// next start tells it again. For a save that left no files or is not finished, this does nothing.
+    virtual void filesWereShown(const SaveEnd& save) = 0;
     /// The person has deleted this file in the list. If it is the open song's, the dot comes back.
     virtual void fileWasDeleted(const std::filesystem::path& file) = 0;
 

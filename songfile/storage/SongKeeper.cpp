@@ -119,6 +119,7 @@ public:
     void whenNoSaveRuns(std::function<void()> then) override;
     void dropCopies(std::function<void(bool)> then) override;
     void giveUp(std::uint64_t save) override;
+    void filesWereShown(const SaveEnd& save) override;
     void fileWasDeleted(const fs::path& file) override;
 
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override;
@@ -138,6 +139,12 @@ private:
         Save save;
     };
 
+    /// Files of a save that stay next to it. Its note goes once the person has seen where they are.
+    struct FilesLeft {
+        Folder folder;
+        SaveEnd end;
+    };
+
     void post(std::function<void()> work);
     bool haveFolder();
     void useFolder(Folder other);
@@ -150,6 +157,7 @@ private:
     void learn(const Folder& from, const Save& save, const SaveEnd& end);
     void addUnfinished(const Folder& from, Save save, const SaveEnd& end);
     void settleAgain();
+    void givenUp(std::uint64_t save, const std::optional<SaveEnd>& end);
     void tellThoseWaiting();
 
     bool songNeedsDot() const;
@@ -191,6 +199,7 @@ private:
     int ownSavesRunning = 0; ///< Without copies to pass on, which do not matter for the dot.
     std::vector<std::function<void()>> waitingForSaves;
     std::vector<Unfinished> unfinished;
+    std::vector<FilesLeft> notShown;
     std::uint64_t newestForGiveUp = 0;
     bool settleRunning = false;
 
@@ -369,8 +378,6 @@ void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<voi
             settled(from, earlier);
             saveEnded(from, save, end);
             then(end);
-            if (end.finished && !end.leftThere.empty())
-                forget(from, end);
             tellThoseWaiting();
         });
     });
@@ -385,6 +392,8 @@ void FileSongKeeper::saveEnded(const Folder& from, const Save& save, const SaveE
     learn(from, save, end);
     if (!end.finished)
         addUnfinished(from, save, end);
+    else if (!end.leftThere.empty())
+        notShown.push_back({from, end}); // The answer to the save says where they are.
     updateBehind();
     updateDot();
     changedSomething();
@@ -412,7 +421,7 @@ void FileSongKeeper::addUnfinished(const Folder& from, Save save, const SaveEnd&
     tell({KeeperTrouble::Kind::saveNotFinished, end.error, end, newestForGiveUp});
 }
 
-/// Takes in how the saves of one folder stand. Those that are not among them have been given up.
+/// Takes in how the saves of one folder stand.
 void FileSongKeeper::settled(const Folder& from, const std::vector<SaveEnd>& ends)
 {
     for (Unfinished& save : std::exchange(unfinished, {})) {
@@ -465,16 +474,37 @@ void FileSongKeeper::giveUp(std::uint64_t save)
     const auto found = std::ranges::find(unfinished, save, &Unfinished::forGiveUp);
     if (found == unfinished.end())
         return;
-    parts.saves([this, from = found->folder, end = found->end] {
-        if (!forgetSave(parts.disk, end))
-            return;
-        post([this, from, end] {
-            std::erase_if(unfinished, [&](const Unfinished& other) { return other.end.note == end.note; });
-            removeIfEmpty(from);
-            updateBehind();
-            updateDot();
-        });
+    parts.saves([this, save, from = found->folder, end = found->end] {
+        post([this, save, left = from->saves.giveUp(end)] { givenUp(save, left); });
     });
+}
+
+void FileSongKeeper::givenUp(std::uint64_t save, const std::optional<SaveEnd>& end)
+{
+    const auto found = std::ranges::find(unfinished, save, &Unfinished::forGiveUp);
+    if (found == unfinished.end())
+        return; // It has ended after all.
+    const Folder from = found->folder;
+    if (!end) {
+        tell({KeeperTrouble::Kind::saveNotFinished, found->end.error, found->end, save});
+        return;
+    }
+    unfinished.erase(found);
+    if (end->leftThere.empty())
+        forget(from, *end);
+    else
+        tellFilesLeft(from, *end);
+    updateBehind();
+    updateDot();
+}
+
+void FileSongKeeper::filesWereShown(const SaveEnd& save)
+{
+    const auto found = std::ranges::find_if(notShown, [&](const FilesLeft& left) { return left.end.note == save.note; });
+    if (found == notShown.end())
+        return;
+    forget(found->folder, found->end);
+    notShown.erase(found);
 }
 
 void FileSongKeeper::whenNoSaveRuns(std::function<void()> then)
@@ -682,15 +712,10 @@ void FileSongKeeper::tell(const KeeperTrouble& trouble)
 
 void FileSongKeeper::tellFilesLeft(const Folder& from, const SaveEnd& end)
 {
-    post([this, from, end] {
-        if (!onTrouble)
-            return;
-        onTrouble({KeeperTrouble::Kind::filesLeft, end.error, end, 0});
-        forget(from, end);
-    });
+    notShown.push_back({from, end});
+    tell({KeeperTrouble::Kind::filesLeft, end.error, end, 0});
 }
 
-/// The person knows where the files of this save are.
 void FileSongKeeper::forget(const Folder& from, const SaveEnd& end)
 {
     parts.saves([this, from, end] {
