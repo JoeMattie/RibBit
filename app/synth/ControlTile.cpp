@@ -24,6 +24,10 @@ constexpr double fewestUnitsForOneStep = 5;
 constexpr int millisecondsUntilTapCounts = 280;
 } // namespace
 
+// The tile that received the last press, so a slow double tap counts only when the tap before it was on this
+// same control.
+const ControlTile* lastPressedTile = nullptr;
+
 // Opens before a slow double click is over. Then its second click lands in here, and counts for the control.
 class ControlTile::NumberField final : public TextField {
 public:
@@ -31,16 +35,35 @@ public:
 
     bool isJustTapped = false; // Opened by a tap, and nobody has pressed or typed in it yet.
 
+    void cancelTap()
+    {
+        isJustTapped = false;
+        isPressForTile = false;
+    }
+
     void mouseDown(const juce::MouseEvent& event) override
     {
-        isPressForTile = std::exchange(isJustTapped, false);
+        isPressForTile = std::exchange(isJustTapped, false) && lastPressedTile == &tile;
+        lastPressedTile = &tile;
         TextField::mouseDown(event);
+    }
+
+    bool keyPressed(const juce::KeyPress& key) override
+    {
+        cancelTap();
+        return TextField::keyPressed(key);
+    }
+
+    void insertTextAtCaret(const juce::String& text) override
+    {
+        cancelTap();
+        TextField::insertTextAtCaret(text);
     }
 
     // JUCE calls this on the release, within the double-click time of the system, and never after a drag.
     void mouseDoubleClick(const juce::MouseEvent& event) override
     {
-        if (isPressForTile)
+        if (isPressForTile && event.getDistanceFromDragStart() < static_cast<int>(smallestDrag))
             tile.endDoubleTapInField(); // Deletes this field.
         else
             TextField::mouseDoubleClick(event);
@@ -96,6 +119,7 @@ void ControlTile::letGo()
 
 void ControlTile::mouseDown(const juce::MouseEvent& event)
 {
+    lastPressedTile = this;
     const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
     if (otherFingerIsDown || !event.mods.isLeftButtonDown())
         return;
@@ -275,7 +299,7 @@ void ControlTile::endDoubleTapInField()
 void ControlTile::textEditorTextChanged(juce::TextEditor&)
 {
     if (editor != nullptr)
-        editor->isJustTapped = false;
+        editor->cancelTap();
 }
 
 void ControlTile::openChoices()
