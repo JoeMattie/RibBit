@@ -407,6 +407,30 @@ TEST_CASE("a failed delete keeps a sound that is still behind the list")
     CHECK(rig.own->all()[0].sound.controls.at(std::string{control.id}) == changed.sound.controls.begin()->second);
 }
 
+TEST_CASE("a deleted sound that was never saved leaves no warning for a sound that gets its name")
+{
+    SoundsRig rig;
+    rig.settle();
+    REQUIRE(rig.folders.sounds.create().wasOk());
+    REQUIRE(rig.own->save({soundCalled("A")}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    REQUIRE(rig.folders.sounds.deleteFile());
+    REQUIRE(rig.own->save({soundCalled("X", 0.75)}));
+    rig.settle();
+    REQUIRE(rig.own->remove({"A"}));
+    rig.settle();
+    REQUIRE(rig.own->rename({"X"}, "A"));
+    rig.settle();
+    REQUIRE(rig.files().size() == 1);
+    CHECK(rig.files()[0].getFileNameWithoutExtension() == "A");
+    std::optional<bool> mayClose;
+    rig.own->finish([&](bool may) { mayClose = may; });
+    rig.settle();
+    CHECK(rig.asked.size() == 1);
+    CHECK(mayClose == true);
+}
+
 TEST_CASE("a sound made again after a delete can be renamed as usual")
 {
     SoundsRig rig;

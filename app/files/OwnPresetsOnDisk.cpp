@@ -262,9 +262,11 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
     if (auto isGone = list.remove(id); !isGone)
         return isGone;
     changeFiles([this, id] { return files->remove(id); },
-                [this, removed](const Status& isGone) {
-                    if (isGone)
+                [this, id, removed](const Status& isGone) {
+                    if (isGone) {
+                        std::erase_if(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, id); });
                         return;
+                    }
                     if (find(removed.id()) == nullptr && list.save(removed))
                         changes.sendChangeMessage();
                     ask(questions::soundNotDeleted(toText(removed.sound.name), isGone.error()), {});
