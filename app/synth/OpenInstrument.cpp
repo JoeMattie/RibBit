@@ -27,6 +27,14 @@ bool hasUnknownSetting(const Instrument& sound, std::span<const ControlInfo> con
     });
 }
 
+// The words that a song has for it, but without a list of the parts. Their names mean nothing to a musician.
+juce::String newerSoundMessage()
+{
+    ReadReport report;
+    report.newer = true;
+    return toText(openingMessage(report, soundFile));
+}
+
 } // namespace
 
 OpenInstrument::OpenInstrument(AppContext& context, std::span<const ControlInfo> controls, PresetList& presets)
@@ -96,7 +104,7 @@ void OpenInstrument::followSong()
     emptySlotIsOpen = isEmptySlot();
     if (toldIsNewer && !isStillOn(toldIsNewer)) {
         toldIsNewer.reset();
-        workspace.say({});
+        workspace.takeBack(newerSoundMessage());
     }
 }
 
@@ -213,8 +221,7 @@ void OpenInstrument::load(const Instrument& preset, const std::string& folder)
     emptySlotIsOpen = isEmptySlot();
 }
 
-// With the words that a song has for it, but without naming the parts. It goes away by itself, so that going through
-// the list stays quick.
+// In a message that goes away by itself, so that going through the list stays quick.
 void OpenInstrument::tellIfNewer(const Instrument& loaded, const std::string& folder)
 {
     const auto entries = allPresets.allNamed(loaded.name);
@@ -224,9 +231,7 @@ void OpenInstrument::tellIfNewer(const Instrument& loaded, const std::string& fo
     if (entry == entries.end() || !entry->isNewer)
         return;
     toldIsNewer = soundHere();
-    ReadReport onlyNewer;
-    onlyNewer.newer = true;
-    workspace.say(toText(openingMessage(onlyNewer, soundFile)));
+    workspace.say(newerSoundMessage());
 }
 
 void OpenInstrument::loadNext(int direction)
