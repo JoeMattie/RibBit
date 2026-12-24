@@ -38,7 +38,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
 {
     sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
-    // On each track, a command may release a tap, let the song's note go and start another one.
+    // On each track, a command may cut off or release what sounded, let the song's note go and start another one.
     // The start that carryOnFrom() asks for counts as one more.
     constexpr std::size_t mostEventsOfCommands = (mostWaiting + 1) * 3 * trackCount;
     constexpr std::size_t mostReleases = trackCount;
@@ -67,7 +67,7 @@ Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
     sequencer.render(song.song(), out.frames(), events);
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), tracks);
+    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks);
     return mixer.mix(song.song().tracks, tracks, out);
 }
 
@@ -81,6 +81,10 @@ void SongPlayer::carryOutWaiting(const Song& song)
 
 void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
 {
+    for (int track = 0; track < trackCount; ++track) {
+        events.push_back({0, track, NoteCut{}});
+        sounded[track] = {};
+    }
     sequencer.play(command.from);
     letSequencerAct(song);
 }

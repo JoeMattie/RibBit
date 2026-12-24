@@ -13,6 +13,7 @@ namespace {
 
 constexpr double startSeconds = 0.002;
 constexpr double fadeOutSeconds = 0.05;
+constexpr double cutOffSeconds = 0.005;
 
 double frequencyOf(Pitch pitch)
 {
@@ -27,13 +28,15 @@ void Voice::start(const Note& note, const InstrumentSound&, double)
     playing = note;
     active = true;
     releasing = false;
+    cutting = false;
     phase = std::numbers::pi / 2; // The top of the wave, so the very first sample can be heard and measured.
     fade = 0;
 }
 
-void Voice::glideTo(const Note& note, const InstrumentSound&, double)
+void Voice::glideTo(const Note& note)
 {
-    playing = note;
+    playing.pitch = note.pitch;
+    playing.velocity = note.velocity;
 }
 
 void Voice::release()
@@ -41,11 +44,17 @@ void Voice::release()
     releasing = true;
 }
 
+void Voice::cutOff()
+{
+    releasing = true;
+    cutting = true;
+}
+
 void Voice::addTo(StereoBlock out, const InstrumentSound& sound)
 {
     const double turn = 2 * std::numbers::pi * frequencyOf(playing.pitch) / sampleRate;
     const auto rise = static_cast<float>(1 / (startSeconds * sampleRate));
-    const auto fall = static_cast<float>(1 / (fadeOutSeconds * sampleRate));
+    const auto fall = static_cast<float>(1 / ((cutting ? cutOffSeconds : fadeOutSeconds) * sampleRate));
     const float loudness = static_cast<float>(playing.velocity.value()) / Velocity::highest * sound[Control::volume] / 100;
 
     const bool isSquare = sound[Control::waveform] >= 1;

@@ -1,5 +1,7 @@
 #include "core/model/Song.h"
 
+#include "core/support/Text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -23,6 +25,20 @@ const Instrument* Song::findInstrument(InstrumentNumber number) const
     const auto index = static_cast<std::size_t>(number.value() - InstrumentNumber::lowest);
     return index < instruments.size() ? &instruments[index] : nullptr;
 }
+
+namespace {
+
+std::optional<std::string> findProblem(const Instrument& instrument)
+{
+    if (characterCount(instrument.name) > longestInstrumentName)
+        return "The name of an instrument can have 40 characters at most.";
+    for (const auto& [control, value] : instrument.controls)
+        if (const auto* number = std::get_if<double>(&value); number && !std::isfinite(*number))
+            return "The instrument setting \"" + control + "\" is not a number.";
+    return std::nullopt;
+}
+
+} // namespace
 
 Song makeNewSong()
 {
@@ -52,10 +68,16 @@ std::optional<std::string> findProblem(const Song& song)
     if (song.instruments.size() > InstrumentNumber::highest)
         return "A song can hold 99 instruments at most.";
 
+    if (characterCount(song.name) > longestSongName)
+        return "The name of a song can have 100 characters at most.";
+    if (characterCount(song.author) > longestAuthor)
+        return "The author of a song can have 100 characters at most.";
+    if (characterCount(song.comment) > longestComment)
+        return "The comment of a song can have 1,000 characters at most.";
+
     for (const Instrument& instrument : song.instruments)
-        for (const auto& [control, value] : instrument.controls)
-            if (!std::isfinite(value))
-                return "The instrument setting \"" + control + "\" is not a number.";
+        if (auto problem = findProblem(instrument))
+            return problem;
 
     std::set<PatternId> ids;
     for (const Pattern& pattern : song.patterns) {

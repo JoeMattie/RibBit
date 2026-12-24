@@ -4,16 +4,23 @@
 
 namespace iconsequence {
 
-/// Adds an instrument after the last one. There is no command to remove one, because the numbers of
-/// the others would shift under the notes that use them.
+/// Adds an instrument after the last one. Its number is then the size of song().instruments.
 Command addInstrument(Instrument instrument);
 
 /// Swaps in a whole instrument, such as a loaded preset. Notes that use the number play the new one.
 Command replaceInstrument(InstrumentNumber number, Instrument instrument);
 
+/// Removes the last instrument. Any other is refused, because the numbers after it would shift under
+/// the notes that use them. Notes of the removed one stay, and are silent until its number exists again.
+Command removeInstrument(InstrumentNumber number);
+
 Command renameInstrument(InstrumentNumber number, std::string name);
 
-/// The control names are listed in synth/instruments/ControlTable.h.
-Command setInstrumentControl(InstrumentNumber number, std::string control, double value);
+/// Marks a drum sound, which transpose can leave alone.
+Command setInstrumentDrum(InstrumentNumber number, bool isDrum);
+
+/// Sets a knob to a number, or a choice to the id of one, such as "square". The controls and their
+/// choices are listed in synth/instruments/ControlTable.h.
+Command setInstrumentControl(InstrumentNumber number, std::string control, ControlValue value);
 
 } // namespace iconsequence
