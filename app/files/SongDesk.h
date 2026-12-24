@@ -137,6 +137,7 @@ private:
 
     void askAboutNextCopy();
     void deleteCopy(const LeftCopy&);
+    void finishDeleting();
 
     juce::File lastFolder(const juce::String& setting) const; // Empty when there is none.
     void rememberFolder(const juce::String& setting, const juce::File& used);
@@ -154,8 +155,10 @@ private:
     Then afterAllAnswers;
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
+    bool isDeleting = false;     // Until the keeper knows that the file is gone.
     bool isChoosingFile = false; // In one of the system's windows.
     int filesToLookInto = 0;
+    std::vector<Then> afterDeleting;
     std::optional<juce::File> waitingToOpen;
     std::vector<LeftCopy> leftCopies;
     std::vector<SongInFolder> songsInFolder;

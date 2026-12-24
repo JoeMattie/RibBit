@@ -106,7 +106,7 @@ void SongDesk::lookForSongs()
 
 bool SongDesk::isFree() const
 {
-    return !isBusy && !isChoosingFile && filesToLookInto == 0 && questions.empty();
+    return !isBusy && !isDeleting && !isChoosingFile && filesToLookInto == 0 && questions.empty();
 }
 
 void SongDesk::finish()
@@ -354,6 +354,8 @@ void SongDesk::saveAsThen(const ThenIfSaved& then)
 
 void SongDesk::saveTo(const Place& place, const ThenIfSaved& then)
 {
+    if (isDeleting) // It could be the same file.
+        return afterDeleting.push_back([this, place, then] { saveTo(place, then); });
     // If the person has moved on to New or Open by the time a save fails, that asks about unsaved changes anyway.
     const auto isPartOfMore = isBusy;
     keeper->save(pathTo(place.file), place.agreed,
@@ -394,6 +396,8 @@ void SongDesk::choosePlaceFor(const Export& copy)
 
 void SongDesk::exportTo(const Place& place, const Export& copy)
 {
+    if (isDeleting)
+        return afterDeleting.push_back([this, place, copy] { exportTo(place, copy); });
     keeper->saveCopy(copy.song, pathTo(place.file), place.agreed, [this, place, copy](const SaveEnd& end) {
         showFilesLeft(end);
         if (end.saved) {
@@ -513,15 +517,27 @@ void SongDesk::deleteSong(const juce::File& song)
     const auto goAhead = [this, song] {
         background.run([song, move = moveToRecycleBin] { return move(song); },
                        [this, song](bool isGone) {
-                           if (isGone)
-                               keeper->fileWasDeleted(pathTo(song), [] {});
-                           else
-                               ask(questions::couldNotDelete(song.getFileName()), {});
                            lookForSongs();
+                           if (isGone)
+                               return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
+                           ask(questions::couldNotDelete(song.getFileName()), {});
+                           finishDeleting();
                        });
     };
-    ask(questions::deleteSong(song.getFileName(), song == file()),
-        {[this, goAhead] { keeper->whenNoSaveRuns(goAhead); }, {}});
+    const auto begin = [this, goAhead] {
+        isDeleting = true;
+        keeper->whenNoSaveRuns(goAhead);
+    };
+    ask(questions::deleteSong(song.getFileName(), song == file()), {begin, {}});
+}
+
+void SongDesk::finishDeleting()
+{
+    isDeleting = false;
+    changed();
+    for (const auto& next : std::exchange(afterDeleting, {}))
+        next();
+    openWaiting();
 }
 
 // After a crash
