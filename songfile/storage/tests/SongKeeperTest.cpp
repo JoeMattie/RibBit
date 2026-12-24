@@ -5,6 +5,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +50,16 @@ struct Rig {
             while (app->step(Lane::copies) || app->step(Lane::screen)) {
             }
         }
+    }
+    /// As soon as the song's file holds this song, nobody can read it.
+    void blockOnceItHolds(const std::string& name)
+    {
+        disk.beforeCall = [this, name, isBlocked = false](const std::string& kind, const fs::path& path) mutable {
+            if (isBlocked || kind != "look" || path != song || songIn(disk, song) != name)
+                return;
+            isBlocked = true;
+            disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
+        };
     }
     /// The app is gone from one moment to the next, and starts again.
     void killAndStart()
@@ -286,6 +298,71 @@ TEST_CASE("saved, but not finished: undo to the song from before keeps the dot")
     rig.app->change("B");
     rig.app->finishAll();
     CHECK(!rig.dot());
+}
+
+TEST_CASE("the app cannot list its notes once: a save that is not finished is not forgotten")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.blockOnceItHolds("B");
+    CHECK(!rig.app->save(song).finished);
+    rig.app->change("A");
+    rig.disk.failEvery("list", "saves", DiskResult::notAllowed);
+    rig.app->wait(11);
+    CHECK(rig.dot()); // The file holds B.
+
+    rig.disk.repair();
+    rig.app->wait(11);
+    CHECK(rig.dot());
+    CHECK(rig.app->save(song).saved);
+    CHECK(!rig.dot());
+    CHECK(songIn(rig.disk, song) == "A");
+    CHECK(rig.disk.filesIn(desktop).size() == 1);
+}
+
+TEST_CASE("one listing fails while the app starts: the song from before is offered, now or next time, and goes on")
+{
+    for (int failing = 1; failing <= 20; ++failing) {
+        CAPTURE(failing);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.app->wait(8);
+        rig.killAndStart();
+        int lists = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+            if (!kind.starts_with("list"))
+                return;
+            rig.disk.repair();
+            if (++lists == failing)
+                rig.disk.failEvery(kind, "", DiskResult::notAllowed);
+        };
+        auto copies = rig.app->leftCopies();
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        if (copies.empty()) {
+            rig.killAndStart();
+            copies = rig.app->leftCopies();
+        }
+        REQUIRE(copies.size() == 1);
+        rig.app->recover(copies[0]);
+        rig.app->change("C");
+        rig.app->wait(8);
+        CHECK(rig.offered() == Names{"C"});
+    }
+}
+
+TEST_CASE("a save is given up before anybody knows how it ended: no song counts as saved")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.blockOnceItHolds("B");
+    CHECK(!rig.app->save(song).finished);
+    rig.keeper().giveUp(rig.app->troubles[0].number);
+    rig.app->finishAll();
+    CHECK(rig.dot());
+    rig.app->change("A");
+    rig.app->finishAll();
+    CHECK(rig.dot()); // The file holds B.
 }
 
 TEST_CASE("stick gone, then Save as")

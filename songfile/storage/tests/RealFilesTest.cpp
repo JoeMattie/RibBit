@@ -1,4 +1,5 @@
 #include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
 #include "songfile/format/tests/Environment.h"
 #include "songfile/format/tests/TestSongs.h"
 #include "songfile/storage/FileSaver.h"

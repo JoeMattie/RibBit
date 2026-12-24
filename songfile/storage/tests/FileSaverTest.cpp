@@ -110,6 +110,21 @@ TEST_CASE("a save that cannot finish is told once, and again when it has ended")
     CHECK(rig.disk.filesIn(exports).size() == 1);
 }
 
+TEST_CASE("the app cannot list the notes of an earlier run once: it looks again")
+{
+    Rig rig;
+    rig.disk.put(target, "older");
+    rig.disk.failEvery("remove", " backup", DiskResult::inUse);
+    CHECK(!FileSaver(rig.disk, all).save(rig.file("sound")).finished);
+    rig.disk.repair();
+    FileSaver next(rig.disk, all);
+    rig.disk.failEvery("list", "saves", DiskResult::notAllowed);
+    CHECK(next.settle().empty());
+    rig.disk.repair();
+    CHECK(next.settle().empty());
+    CHECK(rig.disk.filesIn(exports).size() == 1);
+}
+
 TEST_CASE("giving up an export leaves its files where they are")
 {
     Rig rig;
