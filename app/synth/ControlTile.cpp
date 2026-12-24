@@ -47,7 +47,7 @@ public:
         TextField::insertTextAtCaret(text);
     }
 
-    // JUCE calls this on the release, within the double-click time of the system.
+    // JUCE calls this on the release, within the double-click time of the system, and never after a drag.
     void mouseDoubleClick(const juce::MouseEvent& event) override
     {
         if (tile.followsTap(pressesSoFar()) && event.getDistanceFromDragStart() < static_cast<int>(smallestDrag))

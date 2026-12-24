@@ -540,7 +540,9 @@ TEST_CASE("a second press that becomes a drag does not go back to the preset")
     {
         const juce::Point<int> right{20, 0};
         const juce::Point<int> left{-20, 0};
-        rig.clickTuneUntilFieldOpens();
+        rig.window->click(*rig.tune, rig.start, right);
+        test::wait(400);
+        REQUIRE(rig.tune->isTyping());
         rig.window->press(*rig.tune, rig.start + 350, right);
         CHECK(rig.valueOf("tune") == 7);
         rig.window->press(*rig.tune, rig.start + 400, left);
@@ -660,6 +662,7 @@ TEST_CASE("a press just beside a control and the next one on it are no double cl
                     time += 2000;
                 }
                 rig.window->click(*rig.tune, time, notOnTune, source);
+                rig.settle(); // The field may have lost the focus.
                 rig.window->click(*rig.tune, time + 225, onTune, source);
                 CHECK(rig.valueOf("tune") == 7);
                 test::wait(400);
