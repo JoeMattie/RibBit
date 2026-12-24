@@ -221,6 +221,27 @@ TEST_CASE("the status gives the buffer and the delay in milliseconds")
     CHECK(status.dropoutsAreEstimated);
 }
 
+TEST_CASE("the delay follows the device without asking it every time")
+{
+    Studio studio;
+    studio.output->open({.bufferFrames = 480});
+    studio.computer.timesAskedForDelay = 0;
+    for (int refresh = 0; refresh < 60; ++refresh)
+        CHECK(studio.output->delaySeconds() == doctest::Approx(0.020));
+    CHECK(studio.computer.timesAskedForDelay == 0);
+
+    studio.computer.extraDelayFrames = 4800;
+    studio.check();
+    CHECK(studio.output->delaySeconds() == doctest::Approx(0.120));
+
+    studio.computer.extraDelayFrames = 9600;
+    studio.devicesChanged();
+    CHECK(studio.output->delaySeconds() == doctest::Approx(0.220));
+
+    studio.output->open({.bufferFrames = 128});
+    CHECK(studio.output->delaySeconds() == doctest::Approx(9856.0 / 48000));
+}
+
 TEST_CASE("one output gets both sides mixed, in blocks of any size")
 {
     Studio studio;

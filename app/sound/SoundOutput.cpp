@@ -81,6 +81,7 @@ void SoundOutput::open(const SoundChoice& choice)
     chosen = choice;
     isOpen = true;
     connect();
+    measureDelay();
     startTimer(checkEveryMilliseconds);
 }
 
@@ -90,7 +91,7 @@ SoundStatus SoundOutput::status() const
     status.problem = problem;
     status.dropouts = dropouts.value();
 
-    if (auto* device = devices->getCurrentAudioDevice(); device != nullptr && device->isPlaying()) {
+    if (auto* device = playingDevice()) {
         status.device = device->getName();
         status.sampleRate = device->getCurrentSampleRate();
         status.bufferFrames = device->getCurrentBufferSizeSamples();
@@ -104,11 +105,20 @@ SoundStatus SoundOutput::status() const
 
 double SoundOutput::delaySeconds() const
 {
-    auto* device = devices->getCurrentAudioDevice();
-    if (device == nullptr || !device->isPlaying())
-        return 0;
+    const auto* device = playingDevice();
+    return device != nullptr ? delay : 0;
+}
 
-    return seconds(device->getOutputLatencyInSamples(), device->getCurrentSampleRate());
+void SoundOutput::measureDelay()
+{
+    if (auto* device = playingDevice())
+        delay = seconds(device->getOutputLatencyInSamples(), device->getCurrentSampleRate());
+}
+
+juce::AudioIODevice* SoundOutput::playingDevice() const
+{
+    auto* device = devices->getCurrentAudioDevice();
+    return device != nullptr && device->isPlaying() ? device : nullptr;
 }
 
 void SoundOutput::resetDropouts()
@@ -148,6 +158,7 @@ void SoundOutput::checkDevices()
     countDropouts();
     checksUntilRetry = isPlayingOn(wantedDevice()) ? 0 : checksUntilRetry - 1;
     connectIfNeeded();
+    measureDelay();
 }
 
 void SoundOutput::connectIfNeeded()
@@ -181,8 +192,7 @@ juce::String SoundOutput::wantedDevice() const
 
 bool SoundOutput::isPlayingOn(const juce::String& deviceName) const
 {
-    auto* device = devices->getCurrentAudioDevice();
-    return device != nullptr && device->isPlaying() && deviceName.isNotEmpty() &&
+    return playingDevice() != nullptr && deviceName.isNotEmpty() &&
            devices->getAudioDeviceSetup().outputDeviceName == deviceName;
 }
 
@@ -263,6 +273,7 @@ void SoundOutput::audioDeviceIOCallbackWithContext(const float* const*, int, flo
 void SoundOutput::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     connectIfNeeded();
+    measureDelay();
     sendChangeMessage();
 }
 
