@@ -41,7 +41,9 @@ bool leadToSameFile(const fs::path& one, const fs::path& other)
 
 bool nameIsAnotherFile(std::optional<bool> sameFile, std::optional<bool> markedAsLink)
 {
-    return !sameFile.value_or(!markedAsLink.value_or(false));
+    if (sameFile)
+        return !*sameFile;
+    return markedAsLink.value_or(true);
 }
 
 std::optional<std::uint64_t> freeSpaceIn(const fs::path& folder)

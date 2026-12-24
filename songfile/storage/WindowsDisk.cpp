@@ -91,11 +91,13 @@ private:
 constexpr DWORD everyoneMayRead = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 constexpr DWORD mostAtOnce = 1 << 20;
 
-/// Links have this mark, but files that a cloud service keeps can have it as well.
-bool isMarkedAsLink(const fs::path& path)
+/// Links have this mark, but files that a cloud service keeps can have it as well. Nothing when it cannot be read.
+std::optional<bool> isMarkedAsLink(const fs::path& path)
 {
     const DWORD facts = ::GetFileAttributesW(longPath(path).c_str()); // Of the link itself, not of what it leads to.
-    return facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_REPARSE_POINT);
+    if (facts == INVALID_FILE_ATTRIBUTES)
+        return std::nullopt;
+    return (facts & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
 }
 
 /// Whether two open handles are the same file, and not one a link to the other. Some network drives cannot say.
@@ -116,7 +118,7 @@ DiskResult isItself(const OpenFile& file, const fs::path& path)
     const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
     if (!named)
         return lastResult();
-    return areSameFile(file, named).value_or(!isMarkedAsLink(path)) ? DiskResult::done : DiskResult::notOurs;
+    return nameIsAnotherFile(areSameFile(file, named), isMarkedAsLink(path)) ? DiskResult::notOurs : DiskResult::done;
 }
 
 DiskResult writeAll(const OpenFile& file, std::string_view contents)
@@ -262,11 +264,11 @@ public:
     {
         const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
         if (!named)
-            return false;
+            return look(path) != Found::nothing; // Not there is no link. There and unable to be judged is a link.
         const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING);
         if (!followed)
             return true; // A link that leads nowhere is still a link.
-        return !areSameFile(named, followed).value_or(!isMarkedAsLink(path));
+        return nameIsAnotherFile(areSameFile(named, followed), isMarkedAsLink(path));
     }
 
     DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
