@@ -104,12 +104,12 @@ void Editor::addUndoStep(Entry entry)
     redoSteps.clear();
 }
 
-/// Turns what the open group did so far into an undo step, if it did anything.
 bool Editor::groupChangedSong() const
 {
     return groupStart && !isUnchanged(*groupStart->song, *current);
 }
 
+/// Turns what the open group did so far into an undo step, if it did anything.
 void Editor::finishStep()
 {
     if (groupChangedSong())
