@@ -35,8 +35,9 @@ struct Playhead {
 /// false in the rare case that the sound thread is so far behind that no more fit, and the command is
 /// then lost. They wait until there is a song, and a block with no samples leaves them waiting.
 ///
-/// Places in the playing order count in the song that was sent last. The engine finds them again when
-/// an edit has moved them by the time the command is carried out.
+/// Places and patterns count in the song that was sent last, as the person sees it. When a later edit
+/// moves them, the engine finds them again. It never takes another one instead: what is gone by then is
+/// refused.
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
@@ -58,17 +59,19 @@ public:
 
     /// Starts at this step at once and cuts off notes that still ring from before. A key that is held
     /// down goes on until the song has a note on its track. See choosePlayStart().
+    /// If the place or the pattern is deleted before the next block, nothing starts, and
+    /// takeRefusedJump() tells it.
     bool play(const PlayPosition& from);
 
-    /// While playing, lets the step that plays now end and goes on from this one, in time. If the step is
-    /// on or after a pattern break by then, playback goes on in order. See takeRefusedJump().
-    /// Does nothing while stopped.
+    /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
+    /// step is on or after a pattern break, or its place or pattern is gone, playback goes on in order.
+    /// See takeRefusedJump(). Does nothing while stopped.
     bool jumpTo(const PlayPosition& to);
 
     /// While playing, lets the step that plays now end and goes on in the pattern at this place of the
     /// playing order, with the step that comes next: after step 9 comes step 10. If it has no such step
     /// to play, step 1 of the next pattern that can play comes instead, looking from this place on.
-    /// Does nothing while stopped.
+    /// If the place is gone by then, playback goes on in order. Does nothing while stopped.
     bool jumpToPlace(int orderIndex);
 
     /// True once after a jump could not happen when its time came. Call it on a timer, from one place only.
@@ -76,8 +79,8 @@ public:
 
     bool stop();
 
-    /// The group in the options counts in the song that was sent last. So after an edit, send the song
-    /// first and then the options with the group's new places.
+    /// The group shrinks when some of its places are deleted. When all are, or while there is none, the
+    /// place that plays repeats. After an edit, send the song first and then the group again.
     bool setOptions(const PlayOptions& options);
 
     /// Sounds the note in one slot, or every note in one step, without playing the pattern.
@@ -108,7 +111,6 @@ public:
     Levels takeLevels();
 
 private:
-    std::optional<Identity> placeOnScreen(std::optional<int> orderIndex) const;
     void publishPlayhead() noexcept;
     void publishLevels(const Levels& levels) noexcept;
 

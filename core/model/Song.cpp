@@ -40,6 +40,12 @@ std::optional<std::string> findProblem(const Instrument& instrument)
 
 } // namespace
 
+bool haveSameIdentities(const Song& one, const Song& other)
+{
+    return std::ranges::equal(one.order, other.order, {}, &SongPlace::identity, &SongPlace::identity)
+        && std::ranges::equal(one.patterns, other.patterns, {}, &Pattern::identity, &Pattern::identity);
+}
+
 std::vector<PatternId> patternsInOrder(const Song& song)
 {
     return {song.order.begin(), song.order.end()};

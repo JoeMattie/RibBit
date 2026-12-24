@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/Sequencer.h"
+#include "core/playback/SongNames.h"
 #include "synth/engine/Synth.h"
 #include "synth/mix/Mixer.h"
 
@@ -28,22 +29,25 @@ private:
 };
 
 /// Something to do at the beginning of the next block. SongPlayer has a function for each.
-/// `place` says which place the index meant, in case an edit moves it. See Sequencer.
+///
+/// The song may be edited before that. So a command from the screen also names what it means, and then
+/// the name counts. Without one, places and patterns count in the song that the next block plays.
 struct PlayFromStep {
     PlayPosition from;
-    std::optional<Identity> place = {};
+    std::optional<StepName> name = {};
 };
 struct JumpToStep {
     PlayPosition to;
-    std::optional<Identity> place = {};
+    std::optional<StepName> name = {};
 };
 struct JumpToPlace {
     int orderIndex;
-    std::optional<Identity> place = {};
+    std::optional<Identity> name = {};
 };
 struct StopPlaying {};
 struct SetPlayOptions {
     PlayOptions options;
+    std::optional<GroupName> group = {};
 };
 struct SoundNote {
     int track;
@@ -85,7 +89,10 @@ public:
     /// See Sequencer.
     void jumpTo(const PlayPosition& to) { add(JumpToStep{to}); }
     void jumpToPlace(int orderIndex) { add(JumpToPlace{orderIndex}); }
-    bool takeRefusedJump() { return sequencer.takeRefusedJump(); }
+
+    /// True once after a jump could not happen when its time came, or a named play when its place or
+    /// pattern was gone.
+    bool takeRefusal();
 
     void setOptions(const PlayOptions& options) { add(SetPlayOptions{options}); }
 
@@ -141,6 +148,7 @@ private:
     TrackBuffers buffers;
     std::vector<PlayerCommand> waiting;
     bool startOrStopFollows = false; ///< Later in the same list.
+    bool playWasRefused = false;
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
 };

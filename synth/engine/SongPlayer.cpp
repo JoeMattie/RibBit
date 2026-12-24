@@ -73,6 +73,12 @@ void SongPlayer::carryOnFrom(const SongPlayer& old)
     waiting = old.waiting;
 }
 
+bool SongPlayer::takeRefusal()
+{
+    const bool jumpWasRefused = sequencer.takeRefusedJump();
+    return std::exchange(playWasRefused, false) || jumpWasRefused;
+}
+
 Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
 {
     Levels loudest;
@@ -108,13 +114,18 @@ void SongPlayer::carryOutWaiting(const Song& song)
 
 void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
 {
+    const auto from = command.name ? findStep(song, *command.name) : command.from;
+    if (!from) {
+        playWasRefused = !startOrStopFollows;
+        return;
+    }
     for (int track = 0; track < trackCount; ++track) {
         if (sounded[track].isHeldKey())
             continue;
         events.push_back({0, track, NoteCut{}});
         sounded[track] = {};
     }
-    sequencer.play(command.from, command.place, RingingNotes::leaveAlone);
+    sequencer.play(*from, RingingNotes::leaveAlone);
     letSequencerAct(song);
 }
 
@@ -126,19 +137,27 @@ void SongPlayer::carryOut(const StopPlaying&, const Song& song)
     letSequencerAct(song);
 }
 
-void SongPlayer::carryOut(const JumpToStep& command, const Song&)
+// A jump to something that is gone still waits for its time, and is refused then.
+void SongPlayer::carryOut(const JumpToStep& command, const Song& song)
 {
-    sequencer.jumpTo(command.to, command.place);
+    constexpr PlayPosition nowhere;
+    const auto to = command.name ? findStep(song, *command.name) : command.to;
+    sequencer.jumpTo(to.value_or(nowhere));
 }
 
-void SongPlayer::carryOut(const JumpToPlace& command, const Song&)
+void SongPlayer::carryOut(const JumpToPlace& command, const Song& song)
 {
-    sequencer.jumpToPlace(command.orderIndex, command.place);
+    constexpr int nowhere = -1;
+    const auto place = command.name ? findPlace(song.order, *command.name) : command.orderIndex;
+    sequencer.jumpToPlace(place.value_or(nowhere));
 }
 
-void SongPlayer::carryOut(const SetPlayOptions& command, const Song&)
+void SongPlayer::carryOut(const SetPlayOptions& command, const Song& song)
 {
-    sequencer.setOptions(command.options);
+    PlayOptions options = command.options;
+    if (command.group)
+        options.group = findGroup(song, *command.group);
+    sequencer.setOptions(options);
 }
 
 void SongPlayer::carryOut(const SoundNote& command, const Song& song)
