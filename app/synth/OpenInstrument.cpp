@@ -93,7 +93,7 @@ void OpenInstrument::addCopy()
     if (const auto* original = sound(); original != nullptr && workspace.change(addInstrument(*original))) {
         open(instrumentCount());
         if (from)
-            rememberFolder(from->folder);
+            remember(from->number);
     }
 }
 
@@ -170,12 +170,13 @@ std::optional<PresetList::Entry> OpenInstrument::preset() const
     if (isEmptySlot())
         return std::nullopt;
     const auto sameName = allPresets.allNamed(sound()->name);
-    const auto known = folders.find({sound()->sound, sound()->name});
-    if (known == folders.end() && sameName.size() == 1)
+    const auto known = cameFrom.find({sound()->sound, sound()->name});
+    if (known == cameFrom.end() && sameName.size() == 1)
         return sameName.front();
-    for (const auto& entry : sameName)
-        if (known != folders.end() && entry.folder == known->second)
-            return entry;
+    if (known != cameFrom.end())
+        for (const auto& entry : known->second > 0 ? allPresets.all() : sameName) // It can have another name by now.
+            if (entry.number == known->second)
+                return entry;
     for (const auto& entry : sameName) {
         auto same = *entry.sound;
         same.name = sound()->name; // Its letters may be in another case.
@@ -215,7 +216,9 @@ void OpenInstrument::load(const Instrument& preset, const std::string& folder)
             return changed ? checkSongFits(song, rules) : changed;
         };
     if (workspace.change(command)) {
-        rememberFolder(folder);
+        const auto sameName = allPresets.allNamed(preset.name);
+        const auto chosen = std::ranges::find(sameName, folder, &PresetList::Entry::folder);
+        remember(chosen != sameName.end() ? chosen->number : 0);
         tellIfNewer(preset, folder);
     }
     emptySlotIsOpen = isEmptySlot();
@@ -249,17 +252,17 @@ void OpenInstrument::loadNext(int direction)
     load(*next.sound, next.folder);
 }
 
-void OpenInstrument::rememberFolder(const std::string& folder)
+void OpenInstrument::remember(OwnPresetNumber from)
 {
     if (!isEmptySlot())
-        folders[{sound()->sound, sound()->name}] = folder;
+        cameFrom[{sound()->sound, sound()->name}] = from;
 }
 
 // Before a setting changes, because afterwards the settings do not tell any more.
 void OpenInstrument::rememberPreset()
 {
     if (const auto from = preset())
-        rememberFolder(from->folder);
+        remember(from->number);
 }
 
 // Nothing when it is not clear which of several sounds with this name to replace.
@@ -285,21 +288,22 @@ Status OpenInstrument::saveAs(const juce::String& name, const std::vector<OwnPre
     if (allPresets.ownNamed(newName) != seen)
         return Error{ErrorKind::refused, "Your sounds have changed just now. Look at the name again."};
     auto report = reportOnceSaved(own, soundRulesOf(allControls));
-    std::string folder;
+    OwnPresetNumber kept = 0;
     if (seen.empty()) {
-        if (const auto saved = allPresets.own().save({std::move(own), folder, std::move(report)}); !saved)
+        if (const auto saved = allPresets.own().save({std::move(own), {}, std::move(report)}); !saved)
             return saved;
+        kept = allPresets.ownNamed(newName).front();
     } else {
         const auto old = soundToReplace(newName);
         if (!old)
             return Error{ErrorKind::refused, "You have more than one sound with this name. Choose another name."};
-        folder = old->folder;
-        OwnPreset preset{std::move(own), folder, std::move(report)};
+        OwnPreset preset{std::move(own), old->folder, std::move(report)};
         if (const auto saved = allPresets.own().replace(old->number, std::move(preset)); !saved)
             return saved;
+        kept = old->number;
     }
     workspace.change(renameInstrument(number(), newName));
-    rememberFolder(folder);
+    remember(kept);
     return Done{};
 }
 
@@ -317,7 +321,7 @@ Status OpenInstrument::renamePreset(const juce::String& name)
     if (const auto renamed = allPresets.own().rename(old, newName); !renamed)
         return renamed;
     workspace.change(renameInstrument(number(), newName));
-    rememberFolder(old.folder);
+    remember(from->number);
     return Done{};
 }
 

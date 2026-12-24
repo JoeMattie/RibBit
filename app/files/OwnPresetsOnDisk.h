@@ -68,7 +68,7 @@ private:
 
     struct LateRename {
         OwnPreset renamed;
-        OwnPresetNumber from; // The same number when only the capitals change, because that stays one file.
+        OwnPresetNumber from; // The same number when the sound stays in its file.
     };
 
     juce::PropertySet& settings;

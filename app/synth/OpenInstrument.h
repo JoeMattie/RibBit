@@ -75,7 +75,7 @@ public:
 private:
     bool hasAlready(const Instrument&, const std::string& folder) const;
     void tellIfNewer(const Instrument& loaded, const std::string& folder);
-    void rememberFolder(const std::string&);
+    void remember(OwnPresetNumber);
     void rememberPreset();
     std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
@@ -84,9 +84,9 @@ private:
     Workspace& workspace;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
-    // Where the sounds in the song came from, as far as this class put them there. The name is part of the key,
-    // because undo can bring back the one before SAVE AS.
-    std::map<std::pair<Identity, std::string>, std::string> folders;
+    // Which of the person's sounds those in the song came from, as far as this class put them there, or 0 for the
+    // built-in ones. The name is part of the key, because undo can bring back the one before SAVE AS.
+    std::map<std::pair<Identity, std::string>, OwnPresetNumber> cameFrom;
     std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
     int turns = 0;
     const juce::Component turnedControls; // Tells the workspace that all turns at one time are one slider.
