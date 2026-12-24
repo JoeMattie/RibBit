@@ -44,6 +44,7 @@ Command pasteSlots(PatternId pattern, SlotPosition topLeft, SlotBlock block, Pas
 
 /// Moves a block as far as limitToGrid() allows, so no slot is ever lost off the edge.
 /// The block then lies at the old position plus limitToGrid(rect, distance).
+/// Apply it once, when the drag ends. One command for each slot of the drag would wipe the notes on the way.
 Command moveSlots(PatternId pattern, const SlotRect& rect, SlotDistance distance, MoveOptions options = {});
 
 /// Refused, with nothing changed, when any note would leave the range of Pitch.

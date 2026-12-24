@@ -42,6 +42,11 @@ void Editor::beginGroup()
 
 void Editor::endGroup()
 {
+    // A drag that came back to where it began changed nothing, so it leaves no undo step.
+    if (groupHasStep && !undoSteps.empty() && *undoSteps.back().song == *current) {
+        current = std::move(undoSteps.back().song);
+        undoSteps.pop_back();
+    }
     groupOpen = false;
     groupHasStep = false;
 }
