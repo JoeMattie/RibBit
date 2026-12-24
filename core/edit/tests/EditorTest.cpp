@@ -51,6 +51,106 @@ TEST_CASE("a refused change leaves the song and the history alone")
     CHECK_FALSE(editor.canUndo());
 }
 
+TEST_CASE("a change that fails halfway leaves the song and the history alone")
+{
+    Editor editor;
+    const Command halfway{"Halfway", firstPattern, [](Song& song) -> Status {
+                              song.name = "Half changed";
+                              song.patterns.at(0).at({0, 0}) = Stop{};
+                              return Error{ErrorKind::refused, "No."};
+                          }};
+    CHECK_FALSE(editor.apply(halfway).ok());
+    const Command unsound{"Unsound", std::nullopt, [](Song& song) -> Status {
+                              song.order.clear();
+                              return Done{};
+                          }};
+    CHECK_FALSE(editor.apply(unsound).ok());
+    const Command throwing{"Throwing", std::nullopt, [](Song& song) -> Status {
+                               song.name = "Half changed";
+                               song.patterns.at(99).id = firstPattern;
+                               return Done{};
+                           }};
+    CHECK_THROWS(static_cast<void>(editor.apply(throwing)));
+    CHECK(editor.song() == makeNewSong());
+    CHECK_FALSE(editor.canUndo());
+    CHECK_FALSE(editor.hasUnsavedChanges());
+}
+
+TEST_CASE("a refused change keeps what can be redone, and a real one clears it")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setTempo(Tempo{90})).ok());
+    editor.undo();
+    CHECK_FALSE(editor.apply(setSlot(firstPattern, {.track = 8, .step = 0}, Note{})).ok());
+    CHECK(editor.canRedo());
+    REQUIRE(editor.apply(setTempo(Tempo{120})).ok());
+    CHECK(editor.canRedo());
+    REQUIRE(editor.apply(setTempo(Tempo{91})).ok());
+    CHECK_FALSE(editor.canRedo());
+}
+
+TEST_CASE("a drag that comes back to where it began leaves nothing to undo")
+{
+    Editor editor;
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    REQUIRE(editor.apply(setTempo(Tempo{120})).ok());
+    editor.endGroup();
+    CHECK_FALSE(editor.canUndo());
+    CHECK_FALSE(editor.hasUnsavedChanges());
+
+    REQUIRE(editor.apply(setTempo(Tempo{90})).ok());
+    CHECK(editor.undo()->label == "Tempo");
+    CHECK(editor.song().tempo == Tempo{120});
+}
+
+TEST_CASE("a drag that comes back to where it began keeps the oldest undo step")
+{
+    Editor editor{makeNewSong(), {.mostUndoSteps = 1}};
+    REQUIRE(editor.apply(setTempo(Tempo{130})).ok());
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    REQUIRE(editor.apply(setTempo(Tempo{130})).ok());
+    editor.endGroup();
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song().tempo == Tempo{120});
+}
+
+TEST_CASE("a drag that comes back to where it began keeps what can be redone")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setTempo(Tempo{90})).ok());
+    editor.undo();
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    CHECK_FALSE(editor.canRedo());
+    REQUIRE(editor.apply(setTempo(Tempo{120})).ok());
+    CHECK(editor.canRedo());
+    editor.endGroup();
+    REQUIRE(editor.redo().has_value());
+    CHECK(editor.song().tempo == Tempo{90});
+}
+
+TEST_CASE("the undo and redo buttons are right in the middle of a drag")
+{
+    Editor editor;
+    bool couldUndo = false;
+    editor.onChange = [&] { couldUndo = editor.canUndo(); };
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    CHECK(couldUndo);
+    REQUIRE(editor.apply(setTempo(Tempo{120})).ok());
+    CHECK_FALSE(couldUndo);
+    REQUIRE(editor.apply(setTempo(Tempo{150})).ok());
+    CHECK(couldUndo);
+
+    // Undo takes back the drag so far and ends it.
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song().tempo == Tempo{120});
+    CHECK_FALSE(editor.canUndo());
+    CHECK(editor.canRedo());
+}
+
 TEST_CASE("only the last 100 changes can be undone")
 {
     Editor editor;

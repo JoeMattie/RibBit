@@ -7,4 +7,6 @@ set(sources
     SongCommands.cpp)
 set(tests
     tests/EditorTest.cpp
-    tests/SelectionTest.cpp)
+    tests/RandomEditsTest.cpp
+    tests/SelectionTest.cpp
+    tests/SlotCommandsTest.cpp)

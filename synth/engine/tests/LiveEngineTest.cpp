@@ -96,6 +96,42 @@ TEST_CASE("a key sounds until it is let go")
     CHECK(rig.loudestOf(480) == 0.0f);
 }
 
+TEST_CASE("a key that is let go late does not stop the song's own note")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {4, 1}, Note{})).ok());
+    Rig rig(editor);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.keyDown(4, Note{.pitch = Pitch{72}});
+    rig.loudestOf(6001); // The song's own note has just started.
+    rig.engine.keyUp(4);
+    rig.loudestOf(4800);
+    CHECK(rig.loudestOf(480) > 0.01f);
+}
+
+TEST_CASE("the engine is settled when the playhead shows the effect of every command")
+{
+    const Editor editor;
+    Rig rig(editor);
+    CHECK(rig.engine.settled());
+    rig.engine.play({firstPattern, 0, 7});
+    rig.engine.setOptions({.loopPattern = true});
+    CHECK_FALSE(rig.engine.settled());
+    CHECK(rig.engine.playhead().state == PlayState::stopped);
+    rig.loudestOf(1);
+    CHECK(rig.engine.settled());
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+    CHECK(rig.engine.playhead().position.step == 7);
+
+    rig.engine.jumpTo({firstPattern, 0, 20});
+    CHECK_FALSE(rig.engine.settled());
+    rig.loudestOf(1);
+    CHECK(rig.engine.settled());
+    CHECK(rig.engine.playhead().position.step == 7);
+    rig.loudestOf(6000);
+    CHECK(rig.engine.playhead().position.step == 20);
+}
+
 TEST_CASE("the sound thread never allocates")
 {
     Editor editor;
@@ -134,6 +170,8 @@ TEST_CASE("songs and commands can be sent while another thread plays")
             rig.engine.play({firstPattern, 0, round % stepCount});
         CHECK(rig.engine.playhead().position.step < stepCount);
     }
+    while (!rig.engine.settled())
+        std::this_thread::yield();
     finished = true;
     soundThread.join();
     CHECK(rig.engine.playhead().state == PlayState::playing);

@@ -59,19 +59,26 @@ PlayPosition startOfSong(const Song& song)
     return {song.order.at(0), 0, 0};
 }
 
+bool canPlay(const Song& song, const PlayPosition& position)
+{
+    const Pattern* pattern = song.findPattern(position.pattern);
+    return pattern && position.step >= 0 && position.step < playedStepCount(*pattern);
+}
+
 std::optional<PlayPosition> firstPlayable(const Song& song, PlayPosition wanted, PlayOptions options)
 {
-    const Pattern* pattern = song.findPattern(wanted.pattern);
-    if (pattern && wanted.step >= 0 && wanted.step < playedStepCount(*pattern))
-        return PlayPosition{wanted.pattern, placeInOrder(song, wanted), wanted.step};
+    for (const int step : {wanted.step, 0}) {
+        const PlayPosition position{wanted.pattern, placeInOrder(song, wanted), step};
+        if (canPlay(song, position))
+            return position;
+    }
     return afterPatternEnd(song, wanted, options);
 }
 
 std::optional<PlayPosition> nextPosition(const Song& song, const PlayPosition& current, PlayOptions options)
 {
-    PlayPosition next = current;
-    ++next.step;
-    return firstPlayable(song, next, options);
+    const PlayPosition next{current.pattern, placeInOrder(song, current), current.step + 1};
+    return canPlay(song, next) ? next : afterPatternEnd(song, current, options);
 }
 
 PlayPosition choosePlayStart(PlayFrom from, const PlayPosition& shown, const std::optional<PlayPosition>& stoppedAt)
