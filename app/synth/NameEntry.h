@@ -10,8 +10,9 @@ class NameEntry final : public juce::Component {
 public:
     explicit NameEntry(const PresetList&);
 
-    // Says what went wrong, or nothing when the name was taken.
-    using Accept = std::function<Status(const juce::String& name)>;
+    // Says what went wrong, or nothing when the name was taken. `toReplace` are the person's sounds with this name
+    // that the line has warned about, or none for a new sound.
+    using Accept = std::function<Status(const juce::String& name, const std::vector<OwnPresetNumber>& toReplace)>;
 
     // For a new preset. Another one of the person's own with this name is replaced, after a warning.
     void openForSaving(const juce::String& suggestion, Accept);
@@ -23,19 +24,22 @@ public:
     void ownPresetsChanged() { showWhatNameMeans(); }
 
     void resized() override;
+    void mouseDown(const juce::MouseEvent&) override; // Of the button too.
+    void mouseUp(const juce::MouseEvent&) override;
 
 private:
     void open(const juce::String& suggestion, Accept);
     void showWhatNameMeans();
-    bool warningHasWaitedLongEnough() const;
+    void beginPress();
     void accept();
     void say(const juce::String&);
 
     const PresetList& presets;
     std::optional<juce::String> renamedFrom;
-    bool replacesOther = false; // Then Return does nothing, and it takes a click on Replace.
-    std::optional<double> warningShownSince;
-    std::optional<bool> pressMayReplace; // Whether the warning had waited long enough when a press began.
+    std::vector<OwnPresetNumber> toReplace; // When there are any, Return does nothing. It takes a click on Replace.
+    double warningShownSince = 0;
+    std::optional<std::vector<OwnPresetNumber>> pressMayReplace; // Those that it had warned about for long enough.
+    bool isHeldByMouse = false;
     Accept acceptName;
     TextField name{"Name of the sound"};
     juce::TextButton acceptButton;

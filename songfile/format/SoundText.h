@@ -27,4 +27,8 @@ Result<std::string> soundToText(const Instrument& sound, const SoundRules& rules
 /// one that is open is for checkSongFits() to say.
 Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules);
 
+/// What opening this sound says once it has been saved here. It keeps what a newer version has put into it, but not
+/// the version number of the file it came from.
+ReadReport reportOnceSaved(const Instrument& sound, const SoundRules& rules);
+
 } // namespace iconsequence
