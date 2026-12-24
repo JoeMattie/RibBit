@@ -100,17 +100,18 @@ release_app() {
 }
 
 # Prints the id and the commit of a published test release. A tag can be moved, so it must agree with the
-# last line of the text, where release.yml writes the commit that the Windows app is made from.
+# end of the text, where release.yml names the commit that the Windows app is made from.
 read_release() {
-    local version=$1 about last_line commit
-    about=$(gh release view "$version" --json databaseId,isDraft,isPrerelease,body --jq \
-        '"\(.databaseId) \(.isDraft) \(.isPrerelease)", (.body | sub("\\s+$"; "") | split("\n") | last)') ||
+    local version=$1 about commit footer
+    about=$(gh release view "$version" --json databaseId,isDraft,isPrerelease,body \
+        --jq '"\(.databaseId) \(.isDraft) \(.isPrerelease)", .body' | tr -d '\r') ||
         fail "could not find release $version on GitHub"
-    last_line=${about#*$'\n'}
     [[ ${about%%$'\n'*} == *" false true" ]] || fail "release $version is a draft, or is not a pre-release"
     commit=$(gh api "repos/{owner}/{repo}/commits/tags/$version" --jq .sha) || fail "could not read the tag $version"
-    [[ $last_line == "Version $version, commit $commit" ]] ||
-        fail "release $version has its tag at commit $commit, but its text ends with: $last_line"
+    footer=$'\n---\n\n'"Version $version, commit $commit"$'\n<!-- run '
+    [[ $about =~ "$footer"[0-9]+" -->"$ ]] ||
+        fail "release $version has its tag at commit $commit, but its text ends with:
+$(tail -n 2 <<< "$about")"
     echo "${about%% *} $commit"
 }
 
