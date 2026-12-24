@@ -7,9 +7,16 @@ namespace iconsequence {
 
 namespace {
 
+constexpr int millisecondsBetweenQuestions = 10;
+
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
     return a.pattern == b.pattern && a.orderIndex == b.orderIndex;
+}
+
+bool isSame(const Playhead& a, const Playhead& b)
+{
+    return a.state == b.state && a.position == b.position;
 }
 
 std::optional<int> firstPlaceInOrder(const Song& song, PatternId pattern)
@@ -292,8 +299,17 @@ void Workspace::setLooping(bool shouldLoop)
     if (playOptions.loopPattern == shouldLoop)
         return;
     playOptions.loopPattern = shouldLoop;
-    engine.setOptions(playOptions);
+    owesPlayOptions = true;
+    sendPlayOptions();
+    keepAskingEngine();
     tellModeChanged();
+}
+
+/// False while the engine has no room for them.
+bool Workspace::sendPlayOptions()
+{
+    owesPlayOptions = owesPlayOptions && !engine.setOptions(playOptions);
+    return !owesPlayOptions;
 }
 
 PlayPosition Workspace::playhead() const
@@ -350,17 +366,35 @@ void Workspace::followSong()
         listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
 }
 
+void Workspace::timerCallback()
+{
+    sendPlayOptions();
+    followPlayback();
+}
+
+/// The heard playhead tells when it changes. It does not tell when the engine has room again, or has carried
+/// out what it was sent, so this asks until nothing is open.
+void Workspace::keepAskingEngine()
+{
+    const bool waitsForPlayback = playing && heard.heard().state != PlayState::playing;
+    if (!owesPlayOptions && !waitsForPlayback)
+        stopTimer();
+    else if (!isTimerRunning())
+        startTimer(millisecondsBetweenQuestions);
+}
+
 void Workspace::followPlayback()
 {
     const Playhead now = heard.heard();
     const bool isHeard = now.state == PlayState::playing;
 
-    // An accepted Play that the engine has yet to carry out must not look like the end.
-    const bool hasEnded = playing && !isHeard && engine.settled() && engine.playhead().state != PlayState::playing;
+    // An accepted Play that the engine has yet to carry out, or that is not heard yet, must not look like the end.
+    const bool hasEnded = playing && !isHeard && engine.settled() && isSame(engine.playhead(), now);
     if (hasEnded) {
         playing = false;
         waitingPlayhead = now.position;
     }
+    keepAskingEngine();
 
     // Only when playback enters a pattern, so that another one can be looked at in the meantime.
     const bool entersPattern = !followedPlace || !isSamePlace(*followedPlace, now.position);
@@ -450,7 +484,7 @@ void Workspace::startPlaying()
     letGoOfNotes();
     held.letGo(std::exchange(stepPress, Press::none));
     held.letGo(beatPreviews);
-    if (!engine.play(*firstStep))
+    if (!sendPlayOptions() || !engine.play(*firstStep))
         return;
     playing = true;
     waitingPlayhead = *firstStep;

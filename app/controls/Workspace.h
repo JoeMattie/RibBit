@@ -28,7 +28,7 @@ using HeldSlider = const juce::Component*;
 ///
 /// Playback starts, stops and jumps only through here, never straight through the engine, because this
 /// remembers what was asked for while the engine has yet to do it.
-class Workspace final : private juce::ChangeListener {
+class Workspace final : private juce::ChangeListener, private juce::Timer {
 public:
     Workspace(Editor&, LiveEngine&, const HeardPlayhead&, juce::ChangeBroadcaster& heardChangesToFollow,
               juce::ChangeBroadcaster& songChangesToFollow, const Toggles&);
@@ -150,8 +150,11 @@ public:
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
     void followSong();
     void followPlayback();
+    void keepAskingEngine();
+    bool sendPlayOptions();
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);
     void step(int steps);
@@ -186,6 +189,7 @@ private:
     bool writing = true;
 
     PlayOptions playOptions;
+    bool owesPlayOptions = false; // The engine had no room for them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
     PlayPosition waitingPlayhead;              // Where the playhead is while nothing plays.
