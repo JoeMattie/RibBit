@@ -18,6 +18,17 @@ void releaseAllTracks(int frame, std::vector<NoteEvent>& events)
 
 } // namespace
 
+void Sequencer::carryOnFrom(const Sequencer& old)
+{
+    playState = old.playState;
+    current = old.current;
+    jumpRequest = old.jumpRequest;
+    startRequest.reset();
+    releaseRequested = false;
+    if (playState == PlayState::playing)
+        startRequest = old.startRequest.value_or(old.current);
+}
+
 void Sequencer::play(const PlayPosition& from)
 {
     if (playState == PlayState::playing)
