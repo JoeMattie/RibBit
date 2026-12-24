@@ -12,7 +12,7 @@ A build for testers is a pre-release on [Releases](../../../releases), with one 
 
 2. **Choose the version:** the next free one, such as `0.1.0-test.2`. A version is used only once, even if its release turns out to be bad.
 
-3. **Write the notes** in a file, here `notes.md`: what is new, what is missing and what is known to be wrong. Testers read them on the release page. The version and the commit are added for you.
+3. **Write the notes** in a file, here `notes.md`: what is new, what is missing and what is known to be wrong. Testers read them on the release page. The version and the commit are added for you. Say in them that the Mac zip is [not for testers yet](#why-the-mac-zip-is-not-for-testers-yet).
 
 4. **Make the Windows half** and the release itself:
 
@@ -22,7 +22,7 @@ A build for testers is a pre-release on [Releases](../../../releases), with one 
 
    `git rev-parse <commit>` prints all 40 characters.
 
-   Hosted machines build that commit, run every test, zip the app, and start it from the unpacked zip on a second Windows machine. Only then does the release appear. This should take 8 to 15 minutes. Follow it with `gh run list --workflow release.yml`.
+   Hosted machines build that commit, run every test, zip the app, and start it from the unpacked zip on a second Windows machine. Only then does the release appear. This takes 10 to 17 minutes. Follow it with `gh run list --workflow release.yml`.
 
    If the run turns red, look at its page and at [Releases](../../../releases) before you try again. An answer from GitHub can get lost, so the release or its tag may be there all the same. Usually nothing was published, and the page of the run names the reason:
 
@@ -42,7 +42,7 @@ A build for testers is a pre-release on [Releases](../../../releases), with one 
 
    This takes a few minutes. It reads the commit from the release, and stops if the tag and the text of the release name different ones. It builds that commit with that version, unpacks its own zip and checks the app in it, and adds the zip to the release. It also keeps a copy in `~/Applications/iConsequence Test Builds`. It does not run the tests again.
 
-   It changes nothing else in the release. If a Mac zip is already there, it stops. Add `--replace` only if you want that one gone.
+   It changes nothing else in the release. If a Mac zip is already there, it stops. Add `--replace` only if you want that one gone: it is deleted before the new one is uploaded. If that upload fails, the release has no Mac zip until you run the command again.
 
 6. **Try both apps.** **About** must show the version and the first 7 characters of the commit, and each app must play a few notes. Nobody hears the Windows app on the hosted machines, so the first tester on Windows checks that.
 
@@ -74,4 +74,4 @@ If the release run is not available, hand out a single run instead:
 
 2. Make the Mac half from the same commit with `git fetch origin` and `app/mac/make_app.sh --keep <commit>`.
 
-3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **iConsequence-Windows**, which is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. The rest is as in [Test it on Windows](../README.md#test-it-on-windows).
+3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **iConsequence-Windows**, which is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. From there they follow [Test it on Windows](../README.md#test-it-on-windows) from step 3 on, but **About** shows the commit you sent and only the plain version, such as `0.1.0`.
