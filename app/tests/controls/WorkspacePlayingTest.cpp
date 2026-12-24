@@ -162,7 +162,7 @@ TEST_CASE("back to start while playing lets a voice carry on")
         workspace.hearSlot({0, 5});
         CHECK(loudestOf(render(rig, 1000)) > 0.01f);
         workspace.togglePlay();
-        render(rig, 240);
+        render(rig, 240 + rig.app.engine.delayFrames()); // 5 ms after the command.
         CHECK(loudestOf(render(rig, 480)) == 0.0f);
     }
 }
