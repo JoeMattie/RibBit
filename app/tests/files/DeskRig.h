@@ -69,6 +69,7 @@ struct DeskRig {
     FakeWindows* windows = nullptr;
     std::vector<juce::File> recycled;
     bool recycleBinWorks = true;
+    std::function<bool(const juce::File&)> realRecycleBin; // If given, it gets the files instead.
 
     Rig::NoPanels panels;
     AppModel model;
