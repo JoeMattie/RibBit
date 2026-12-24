@@ -95,7 +95,7 @@ TEST_CASE("a value is stored in the way that it is read")
     CHECK_FALSE(valueFrom(controlInfo(Control::tune), "square").has_value());
 }
 
-TEST_CASE("a note's length can be saved in ms and in steps, but every sound has it off, and there is no knob yet")
+TEST_CASE("a note's length can be saved in ms and in steps, and every built-in sound has it off")
 {
     const ControlInfo& ms = controlInfo(Control::lengthMs);
     CHECK(toStore(ms, 250) == ControlValue(250.0));
@@ -120,10 +120,20 @@ TEST_CASE("a note's length can be saved in ms and in steps, but every sound has 
         CHECK(toStore(ms, sound[Control::lengthMs]) == ControlValue("off"));
         CHECK(toStore(steps, sound[Control::lengthSteps]) == ControlValue("off"));
     }
-    for (const ControlInfo& info : controlTable()) {
-        CAPTURE(info.id);
-        CHECK(info.hasKnob == !info.id.starts_with("length_"));
-    }
+}
+
+TEST_CASE("a length of 10 seconds is not Off, which comes after it at the end of the knob")
+{
+    const ControlInfo& ms = controlInfo(Control::lengthMs);
+    CHECK(isOff(ms, valueAt(ms, 1)));
+    CHECK_FALSE(isOff(ms, valueAt(ms, 0.99)));
+    CHECK(valueFrom(ms, 10000.0) == 10000);
+    CHECK_FALSE(isOff(ms, 10000));
+    CHECK(toStore(ms, 10000) == ControlValue(10000.0));
+    CHECK(valueFrom(ms, 20000.0) == 10000); // A number is never Off.
+    CHECK(toStore(ms, 10000.1) == ControlValue("off"));
+    CHECK(valueFrom(ms, toStore(ms, 10000.1)) == ms.highest);
+    CHECK_FALSE(isOff(controlInfo(Control::release), 10000));
 }
 
 TEST_CASE("the table says what the screen needs to know")

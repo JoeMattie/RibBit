@@ -10,6 +10,7 @@ void Voice::prepare(double newSampleRate)
     tone.prepare(newSampleRate);
     filter.prepare(newSampleRate);
     envelope.prepare(newSampleRate);
+    held.prepare(newSampleRate);
 }
 
 void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t seed)
@@ -21,6 +22,7 @@ void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t 
     fader = 1;
     framesLeftInTick = 0;
     output = 0;
+    held.start();
 
     now.start(note, settings, RandomStream(2 * seed + 1));
     tone.start(now, RandomStream(2 * seed));
@@ -35,6 +37,7 @@ void Voice::glideTo(const Note& note)
 {
     endTick();
     now.glideTo(note);
+    held.start();
 }
 
 void Voice::release()
@@ -59,6 +62,7 @@ void Voice::follow(const InstrumentSound* inSlot, double framesPerStep)
     if (settingsChange)
         settings = *inSlot;
     stepLength = framesPerStep;
+    held.setStepLength(framesPerStep);
 }
 
 void Voice::leaveSong(float faderOfTrack)
@@ -70,7 +74,11 @@ void Voice::leaveSong(float faderOfTrack)
 
 void Voice::addTo(StereoBlock out)
 {
+    const std::int64_t timeIsOver = isHeld() ? held.framesLeft(settings) : HeldTime::forever;
+    held.moveOn(out.frames());
     for (int frame = 0; frame < out.frames() && active; ++frame) {
+        if (frame == timeIsOver)
+            release();
         if (framesLeftInTick == 0)
             beginTick();
         --framesLeftInTick;
