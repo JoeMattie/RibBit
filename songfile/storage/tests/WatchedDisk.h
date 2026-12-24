@@ -2,15 +2,18 @@
 
 #include "songfile/storage/Disk.h"
 
-#include <atomic>
-#include <chrono>
-
 namespace iconsequence::test {
 
-/// The disk of this computer. A test that uses it for more than 15 seconds writes its next calls to the output, each
-/// before it is made. So the output shows what a test waits for that never ends.
+class Calls;
+
+/// The disk of this computer. When a test uses it for more than 15 seconds, the output says every five seconds which
+/// calls are under way and for how long. So it shows what a test waits for that never ends, and also when that is not
+/// the disk.
 class WatchedDisk final : public Disk {
 public:
+    WatchedDisk();
+    ~WatchedDisk() override;
+
     std::filesystem::path resolved(const std::filesystem::path& path) override;
     Found look(const std::filesystem::path& path) override;
     bool canChange(const std::filesystem::path& path) override;
@@ -33,10 +36,7 @@ public:
     std::unique_ptr<FolderLock> lock(const std::filesystem::path& file) override;
 
 private:
-    Disk& realDiskFor(const char* call, const std::filesystem::path& path);
-
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-    std::atomic<int> written{0};
+    const std::unique_ptr<Calls> calls;
 };
 
 } // namespace iconsequence::test

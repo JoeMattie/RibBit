@@ -1,121 +1,250 @@
 #include "songfile/storage/tests/WatchedDisk.h"
 
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
+#include <map>
+#include <mutex>
+#include <thread>
+#include <utility>
 
 namespace iconsequence::test {
 
 namespace fs = std::filesystem;
 
-Disk& WatchedDisk::realDiskFor(const char* call, const fs::path& path)
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+double secondsSince(Clock::time_point time)
 {
-    constexpr std::chrono::seconds shouldBeOver{15};
-    constexpr int mostWritten = 100;
-    const std::chrono::duration<double> time = std::chrono::steady_clock::now() - start;
-    if (time > shouldBeOver && written++ < mostWritten) {
-        std::fprintf(stderr, "\n  after %.1f s: %s %s", time.count(), call, textOf(path.filename()).c_str());
+    return std::chrono::duration<double>(Clock::now() - time).count();
+}
+
+} // namespace
+
+/// The calls that are under way, on all threads. A thread of its own writes them when a test takes too long.
+class Calls {
+public:
+    Calls() : writer([this] { writeWhenLate(); }) {}
+    ~Calls()
+    {
+        {
+            const std::lock_guard guard(mutex);
+            isOver = true;
+        }
+        over.notify_one();
+        writer.join();
+    }
+    Calls(const Calls&) = delete;
+    Calls& operator=(const Calls&) = delete;
+
+    int begin(std::string text)
+    {
+        const std::lock_guard guard(mutex);
+        underWay[++made] = {std::move(text), Clock::now()};
+        return made;
+    }
+    void end(int number)
+    {
+        const std::lock_guard guard(mutex);
+        underWay.erase(number);
+    }
+
+private:
+    struct Started {
+        std::string text;
+        Clock::time_point start;
+    };
+
+    void writeWhenLate()
+    {
+        std::unique_lock lock(mutex);
+        auto next = start + std::chrono::seconds(15);
+        while (!over.wait_until(lock, next, [this] { return isOver; })) {
+            write();
+            next += std::chrono::seconds(5);
+        }
+    }
+    void write() const
+    {
+        std::fprintf(stderr, "\n  after %.0f s and %d calls to the disk:", secondsSince(start), made);
+        for (const auto& each : underWay)
+            std::fprintf(stderr, " %s (for %.1f s)", each.second.text.c_str(), secondsSince(each.second.start));
+        std::fputs(underWay.empty() ? " none is under way" : "", stderr);
         std::fflush(stderr);
     }
-    return realDisk();
-}
+
+    const Clock::time_point start = Clock::now();
+    std::mutex mutex;
+    std::condition_variable over;
+    bool isOver = false;
+    int made = 0;
+    std::map<int, Started> underWay;
+    std::thread writer; // The last one, because it uses the others.
+};
+
+namespace {
+
+/// Is under way until the end of the statement that makes it.
+class Call {
+public:
+    Call(Calls& allCalls, const char* what, const fs::path& path)
+        : calls(allCalls), number(calls.begin(what + (" " + textOf(path.filename()))))
+    {
+    }
+    ~Call() { calls.end(number); }
+    Call(const Call&) = delete;
+    Call& operator=(const Call&) = delete;
+
+    Disk* operator->() const { return &realDisk(); }
+
+private:
+    Calls& calls;
+    const int number;
+};
+
+class WatchedFile final : public NewFile {
+public:
+    WatchedFile(Calls& allCalls, fs::path itsPath, std::unique_ptr<NewFile> realFile)
+        : calls(allCalls), path(std::move(itsPath)), file(std::move(realFile))
+    {
+    }
+
+    DiskResult write(std::string_view bytes) override
+    {
+        const Call call(calls, "write", path);
+        return file->write(bytes);
+    }
+    DiskResult flush() override
+    {
+        const Call call(calls, "flush", path);
+        return file->flush();
+    }
+    DiskResult readBack(Checksum& result, const GoOn& goOn) override
+    {
+        const Call call(calls, "read back", path);
+        return file->readBack(result, goOn);
+    }
+    DiskResult discard() override
+    {
+        const Call call(calls, "discard", path);
+        return file->discard();
+    }
+
+private:
+    Calls& calls;
+    const fs::path path;
+    const std::unique_ptr<NewFile> file;
+};
+
+} // namespace
+
+WatchedDisk::WatchedDisk() : calls(std::make_unique<Calls>()) {}
+
+WatchedDisk::~WatchedDisk() = default;
 
 fs::path WatchedDisk::resolved(const fs::path& path)
 {
-    return realDiskFor("resolve", path).resolved(path);
+    return Call(*calls, "resolve", path)->resolved(path);
 }
 
 Found WatchedDisk::look(const fs::path& path)
 {
-    return realDiskFor("look at", path).look(path);
+    return Call(*calls, "look at", path)->look(path);
 }
 
 bool WatchedDisk::canChange(const fs::path& path)
 {
-    return realDiskFor("can change", path).canChange(path);
+    return Call(*calls, "can change", path)->canChange(path);
 }
 
 DiskResult WatchedDisk::read(const fs::path& path, std::size_t mostBytes, std::string& contents)
 {
-    return realDiskFor("read", path).read(path, mostBytes, contents);
+    return Call(*calls, "read", path)->read(path, mostBytes, contents);
 }
 
 DiskResult WatchedDisk::checksum(const fs::path& path, Checksum& result)
 {
-    return realDiskFor("check", path).checksum(path, result);
+    return Call(*calls, "check", path)->checksum(path, result);
 }
 
 DiskResult WatchedDisk::list(const fs::path& folder, std::vector<FileInFolder>& files)
 {
-    return realDiskFor("list", folder).list(folder, files);
+    return Call(*calls, "list", folder)->list(folder, files);
 }
 
 DiskResult WatchedDisk::listFolders(const fs::path& folder, std::vector<std::string>& names)
 {
-    return realDiskFor("list folders in", folder).listFolders(folder, names);
+    return Call(*calls, "list folders in", folder)->listFolders(folder, names);
 }
 
 bool WatchedDisk::canRenameSafely(const fs::path& folder)
 {
-    return realDiskFor("can rename in", folder).canRenameSafely(folder);
+    return Call(*calls, "can rename in", folder)->canRenameSafely(folder);
 }
 
 std::optional<std::uint64_t> WatchedDisk::freeSpace(const fs::path& folder)
 {
-    return realDiskFor("free space of", folder).freeSpace(folder);
+    return Call(*calls, "free space of", folder)->freeSpace(folder);
 }
 
 bool WatchedDisk::isSameFile(const fs::path& one, const fs::path& other)
 {
-    return realDiskFor("compare", one).isSameFile(one, other);
+    return Call(*calls, "compare", one)->isSameFile(one, other);
 }
 
 bool WatchedDisk::isLink(const fs::path& path)
 {
-    return realDiskFor("is link", path).isLink(path);
+    return Call(*calls, "is link", path)->isLink(path);
 }
 
 DiskResult WatchedDisk::makeFile(const fs::path& path, std::unique_ptr<NewFile>& file)
 {
-    return realDiskFor("make", path).makeFile(path, file);
+    const DiskResult result = Call(*calls, "make", path)->makeFile(path, file);
+    if (file)
+        file = std::make_unique<WatchedFile>(*calls, path, std::move(file));
+    return result;
 }
 
 DiskResult WatchedDisk::append(const fs::path& path, std::string_view contents)
 {
-    return realDiskFor("append to", path).append(path, contents);
+    return Call(*calls, "append to", path)->append(path, contents);
 }
 
 DiskResult WatchedDisk::flush(const fs::path& path)
 {
-    return realDiskFor("flush", path).flush(path);
+    return Call(*calls, "flush", path)->flush(path);
 }
 
 DiskResult WatchedDisk::rename(const fs::path& from, const fs::path& to)
 {
-    return realDiskFor("rename", from).rename(from, to);
+    return Call(*calls, "rename", from)->rename(from, to);
 }
 
 DiskResult WatchedDisk::remove(const fs::path& path)
 {
-    return realDiskFor("remove", path).remove(path);
+    return Call(*calls, "remove", path)->remove(path);
 }
 
 DiskResult WatchedDisk::removeOurs(const fs::path& path, const Checksum& content)
 {
-    return realDiskFor("remove ours", path).removeOurs(path, content);
+    return Call(*calls, "remove ours", path)->removeOurs(path, content);
 }
 
 DiskResult WatchedDisk::makeFolder(const fs::path& folder)
 {
-    return realDiskFor("make folder", folder).makeFolder(folder);
+    return Call(*calls, "make folder", folder)->makeFolder(folder);
 }
 
 DiskResult WatchedDisk::removeEmptyFolder(const fs::path& folder)
 {
-    return realDiskFor("remove folder", folder).removeEmptyFolder(folder);
+    return Call(*calls, "remove folder", folder)->removeEmptyFolder(folder);
 }
 
 std::unique_ptr<FolderLock> WatchedDisk::lock(const fs::path& file)
 {
-    return realDiskFor("lock", file).lock(file);
+    return Call(*calls, "lock", file)->lock(file);
 }
 
 } // namespace iconsequence::test
