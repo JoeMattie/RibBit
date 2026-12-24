@@ -248,12 +248,16 @@ void GridArea::eraseOrCopyInto(SlotPosition slot)
 {
     const auto pattern = workspace.shownPatternId();
     const auto& slots = workspace.shownPattern();
-    if (!std::holds_alternative<Empty>(slots.at(slot)))
+    if (!std::holds_alternative<Empty>(slots.at(slot))) {
         workspace.change(clearSlots(pattern, SlotRect::single(slot)));
-    else if (workspace.selection() != SlotRect::single(workspace.cursor()))
+        return;
+    }
+    const auto selected = copySlots(slots, workspace.selection()).slots;
+    if (std::ranges::none_of(selected, isNoteOrStop))
+        return; // Gaps alone would only erase what lies beside the clicked slot.
+    if (selected.size() > 1)
         workspace.copySelectionTo(slot);
-    else if (const Slot selected = slots.at(workspace.cursor());
-             isNoteOrStop(selected) && workspace.change(setSlot(pattern, slot, selected)))
+    else if (workspace.change(setSlot(pattern, slot, selected.front())))
         workspace.soundSlotForABeat(slot);
 }
 

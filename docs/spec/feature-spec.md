@@ -637,7 +637,8 @@ All of these are **Proposal**, for the first version:
 
 | Topic | Rule |
 |---|---|
-| Breaks | Are erased like a note. With only a break selected, there is nothing to copy. In a block, a break is copied like the rest. |
+| A selection without a note or a stop | Copies nothing, whatever its size, and makes no undo step. END marks alone do not count. A block that has at least one note or stop is copied with its gaps, stops and END marks. |
+| Breaks | Are erased like a note. |
 | What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
 | Hearing it | A placed copy of a single note sounds for a beat, also while the song plays, as a typed note would. A placed stop makes no sound. A placed block makes none either, like a pasted one (**Decided** by Louie, 2026-12-24). Erasing makes no sound, and neither does the press itself. |
 | When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
