@@ -59,6 +59,7 @@ void NameEntry::openForRenaming(const juce::String& oldName, Accept whatToDo)
 void NameEntry::open(const juce::String& suggestion, Accept whatToDo)
 {
     acceptName = std::move(whatToDo);
+    toReplace.clear(); // Nobody has been warned yet since the line is open.
     name.setText(suggestion, false);
     showWhatNameMeans();
     if (isShowing())

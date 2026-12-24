@@ -241,6 +241,44 @@ TEST_CASE("a click on Replace right after the warning shows writes nothing, and 
     CHECK_FALSE(rig.own.all()[0].sound.controls.contains("tune"));
 }
 
+TEST_CASE("a click on Replace writes nothing right after the warning is about another sound or is back")
+{
+    SynthRig rig;
+    for (const auto* name : {"C", "D"})
+        REQUIRE(rig.own.save({{.name = name, .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
+    rig.openPage();
+    auto& title = rig.page->titleRow();
+    auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
+    const auto type = [&](const char* text) {
+        name.setText(text);
+        rig.settle();
+    };
+    test::press(title, "Save as");
+    type("C");
+    test::wait(600);
+
+    SUBCASE("another name that is taken as well")
+    {
+        type("D");
+    }
+    SUBCASE("the same name, after Cancel")
+    {
+        test::press(title, "Cancel");
+        rig.instrument.load(rig.own.all()[0].sound);
+        rig.settle();
+        test::press(title, "Save as");
+        REQUIRE(name.getText() == "C");
+    }
+    auto& replace = test::buttonNamed(title, "Replace");
+    test::HiddenWindow window{title};
+    const auto before = rig.own.all();
+    window.click(replace, 1000);
+    rig.settle();
+    CHECK(name.getParentComponent()->isVisible());
+    CHECK(rig.own.all()[0].sound == before[0].sound);
+    CHECK(rig.own.all()[1].sound == before[1].sound);
+}
+
 TEST_CASE("choosing the sound that is there already is no step for Undo, and Redo stays")
 {
     SynthRig rig;
