@@ -473,7 +473,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
-| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. | No. Add it when there is more than one instrument. |
+| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If the current instrument is the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | No. Add it when there is more than one instrument. |
 | Rotate left | Moves the selection's contents 1 step left. | Yes |
 | Rotate right | Moves the selection's contents 1 step right. | Yes |
 
@@ -777,7 +777,8 @@ No knob shows a number. The positions below run from 0 (minimum) to 1 (maximum).
 
 | Knob | Exact behaviour | Evidence | Keep / change / skip |
 |---|---|---|---|
-| VOL | Loudness is the position squared. It starts at about 0.84, which is 70% of the most it can give. | Observed: turned to maximum, the sound was 1.43 times as loud as at the start | |
+| VOL | Loudness is the position squared. It starts at about 70% of the most it can give. | Observed: at positions 0.2, 0.4, 0.6, 0.8 and 1, the loudness was 1, 4.0, 9.1, 16.1 and 26.1 times the first. A square gives 1, 4, 9, 16 and 25. | |
+| VOL starting position | About 0.84 of the way up. | Guess: worked out from the 70% and the square, because the knob shows no number | |
 | PAN | Starts in the centre. Fully to one side, the other side is silent and the chosen side is about 1.4 times as loud (+3 dB). Halfway, the two sides are about 1.2 and 0.7. So the total power stays the same. | Observed | |
 | GLIDE | See [Glide](#glide). | Observed | |
 
@@ -816,7 +817,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | ▼ and ▲ | As in iSequence. ▲ goes one step past the last instrument, to an empty slot marked "new". At 99 it stops. | First version |
 | Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one plays it and puts it in the slot at once. The list stays open so that you can try others. Undo brings the old sound back. | First version |
 | Replacing a sound that is in use | Every note with that number uses the new sound from its next start. A note already sounding finishes with the old one. | First version |
-| Typing a note with an empty slot chosen | Writes nothing, and a message says: "Choose a sound first." | First version |
+| With the empty "new" slot chosen | Typing a note and Set instrument change nothing, and a message says: "Choose a sound first." Selected notes keep their instrument. EDIT and Copy are greyed out. So no note can ever point to an instrument that does not exist. | First version |
 | Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
@@ -835,13 +836,24 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
 | Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |
 | Master volume and export | It **does** count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
-| Limiter | Always on, with no button. Eight tracks together can easily go past full scale, which would sound harsh. It keeps every peak at or below -1 dB, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
+| Limiter | Always on, with no button. Eight tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
+| Limiter delay | Looking ahead makes everything come out 2 ms later, rounded to whole samples: 88 at 44,100 a second and 96 at 48,000. That is the same for every sound, so notes stay in time with each other. | First version |
+| Limiter delay in playback | Counted as part of the total sound delay, together with the sound device's. The playhead on screen, and the timing of live recording, both allow for the total. | First version |
+| Limiter delay in export | Removed. Throw away the first 88 samples that come out, and at the end feed in 88 samples of silence to push the last ones through. So step 1 starts at the first sample of the file, nothing at the end is lost, and a loop has exactly the right length. | First version |
 | Mute and solo | A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Saved with the song. | Later. See the question for Louie. |
 | Level meters | Not in the first version. | Later |
 | Pan for each track | Not included. Pan belongs to the instrument. | Later, if Louie wants it |
 | Effects | Described in [later-features.md](later-features.md). | Later |
 
 Changes in the mixer and to instruments can be undone. One turn of a knob or fader is one change.
+
+**A loud song is not an error.** The limiter holds it at -1 dBFS, in playback and in the file alike, and no message appears. Export has its own check for samples above 0 dBFS, which no song can trigger through the mixer. It is only a safety net against a fault after the limiter. The two need separate tests:
+
+| Test | How | Passes when |
+|---|---|---|
+| Limiter | Play 8 loud tracks at 100% through the mixer | The loudest sample is at or below -1 dBFS, and export shows no warning |
+| Limiter delay | Export a loop with a click on step 1 and on the last step | Both clicks are at the exact sample, and the length is exact |
+| Export safety net | Put a signal above 0 dBFS in **after** the limiter | The file is turned down and the warning appears |
 
 ---
 
