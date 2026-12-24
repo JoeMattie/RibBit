@@ -11,7 +11,8 @@ struct SongFiles {
     AppFolders folders;
     std::unique_ptr<SongKeeper> keeper;
     std::unique_ptr<FileWindows> windows;
-    std::function<bool(const juce::File&)> moveToRecycleBin; // Returns whether it is gone. Runs on another thread.
+    // Returns whether it is gone. If not, it is still there. Runs on another thread.
+    std::function<bool(const juce::File&)> moveToRecycleBin;
 
     static SongFiles ofThisUser();
     // For checks and tests. Nothing is read or written, nothing opens, and there are never unsaved changes.
