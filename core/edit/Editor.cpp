@@ -20,7 +20,7 @@ Status Editor::apply(const Command& command)
         return status;
     if (const auto problem = findProblem(*next))
         return Error{ErrorKind::refused, *problem};
-    if (*next == *current)
+    if (*next == *current && haveSameIdentities(*next, *current))
         return Done{};
 
     Entry before{current, {command.label, command.pattern}};
