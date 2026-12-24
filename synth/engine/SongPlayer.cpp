@@ -45,6 +45,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     , synth(sampleRateToUse)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
+    , earlierBuffers(longestSlice)
 {
     sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
@@ -78,17 +79,30 @@ Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
 Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
 {
     events.clear();
+    noticeOtherSong(song.song());
     carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
     sequencer.render(song.song(), out.frames(), events);
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks);
-    return mixer.mix(song.song().tracks, tracks, out);
+    const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
+    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
+    return mixer.mix(song.song().tracks, tracks, earlier, out);
+}
+
+/// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
+void SongPlayer::noticeOtherSong(const Song& song)
+{
+    if (playedSong && *playedSong != song.identity.value) {
+        synth.leaveSong(mixer.faders());
+        mixer.leaveSong();
+    }
+    playedSong = song.identity.value;
 }
 
 void SongPlayer::carryOutWaiting(const Song& song)
 {
+    giveGroupsTheirNewestEnds();
     auto startsAndStops = std::ranges::count_if(waiting, isStartOrStop);
     startOrStopFollows = startsAndStops > 0;
     letSequencerAct(song); // After carryOnFrom(), the step starts again before anything that came later.
@@ -98,6 +112,20 @@ void SongPlayer::carryOutWaiting(const Song& song)
         std::visit([&](const auto& command) { carryOut(command, song); }, waitingCommand);
     }
     waiting.clear();
+}
+
+/// The song already has the edits that changed a group, but a play may stand before the command that tells.
+void SongPlayer::giveGroupsTheirNewestEnds()
+{
+    std::optional<GroupName> newest;
+    for (auto command = waiting.rbegin(); command != waiting.rend(); ++command) {
+        auto* set = std::get_if<SetPlayOptions>(&*command);
+        if (!set)
+            continue;
+        if (newest)
+            set->group = newest;
+        newest = set->isSameGroup ? set->group : std::nullopt;
+    }
 }
 
 void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)

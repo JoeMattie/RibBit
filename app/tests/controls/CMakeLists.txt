@@ -3,6 +3,7 @@ iconsequence_app_test(controls SOURCES
     ControlsAreaTest.cpp
     HeldNotesTest.cpp
     KeyboardTest.cpp
+    MovedPlaceTest.cpp
     OptionsAreaTest.cpp
     PlaceGroupTest.cpp
     PlacesTest.cpp
