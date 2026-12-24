@@ -229,6 +229,61 @@ TEST_CASE("a jump that waits for the end of the step outlives a change of sample
     CHECK(change.step() == 20);
 }
 
+TEST_CASE("a group that loops outlives a change of sample rate")
+{
+    Song song = makeNewSong();
+    song.patterns[0].at({0, 1}) = PatternBreak{}; // One step, played at two places.
+    song.order.push_back(firstPattern);
+    LiveEngine engine;
+    engine.prepare(48000, 480);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 1}});
+    engine.play({firstPattern, 1, 0});
+    std::vector<float> sound(6000);
+    engine.process(sound.data(), sound.data(), 6000);
+    engine.prepare(44100, 480);
+    for (int block = 0; block < 4; ++block) {
+        engine.process(sound.data(), sound.data(), 6000);
+        CHECK(engine.playhead().position == PlayPosition{firstPattern, 1, 0});
+    }
+}
+
+TEST_CASE("a tapped box goes on with the next step, also when an edit moves it at the same time")
+{
+    Song song = makeNewSong();
+    song.order = {firstPattern, firstPattern, firstPattern};
+    Rig rig{Editor()};
+    rig.engine.setSong(std::make_shared<const Song>(song));
+    rig.engine.play({firstPattern, 0, 8});
+    rig.loudestOf(480);
+
+    rig.engine.jumpToPlace(2);
+    song.order.insert(song.order.begin(), firstPattern);
+    rig.engine.setSong(std::make_shared<const Song>(song));
+    rig.loudestOf(480);
+    CHECK(rig.engine.settled());
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 1, 8}); // It waits for the step to end.
+    rig.loudestOf(6000);
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 3, 9});
+    CHECK_FALSE(rig.engine.takeRefusedJump());
+}
+
+TEST_CASE("the screen hears once about a jump that could not happen")
+{
+    Song song = makeNewSong();
+    song.patterns[0].at({0, 4}) = PatternBreak{};
+    Rig rig{Editor()};
+    rig.engine.setSong(std::make_shared<const Song>(song));
+    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.jumpTo({firstPattern, 0, 4});
+    rig.loudestOf(480);
+    CHECK_FALSE(rig.engine.takeRefusedJump()); // The break may still go before the step ends.
+    rig.loudestOf(6000);
+    CHECK(rig.engine.playhead().position.step == 1);
+    CHECK(rig.engine.takeRefusedJump());
+    CHECK_FALSE(rig.engine.takeRefusedJump());
+}
+
 TEST_CASE("commands in the queue follow after a change of sample rate")
 {
     RateChange change;
@@ -336,13 +391,59 @@ TEST_CASE("a note does not come back when its instrument is undone and redone")
 
 TEST_CASE("play cuts off what still rings from before")
 {
-    const Editor editor;
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {3, 0}, Note{})).ok());
     Rig rig(editor);
-    rig.engine.keyDown(3, Note{});
-    CHECK(rig.loudestOf(4800) > 0.01f);
     rig.engine.play({firstPattern, 0, 0});
+    CHECK(rig.loudestOf(4800) > 0.01f);
+    rig.engine.play({firstPattern, 0, 1});
     rig.loudestOf(240); // 5 ms.
     CHECK(rig.loudestOf(4800) == 0.0f);
+}
+
+TEST_CASE("play leaves a key alone that is held down, until the song needs its track")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {3, 4}, Note{.pitch = Pitch{48}})).ok());
+    REQUIRE(editor.apply(setSlot(firstPattern, {5, 0}, Note{})).ok());
+    Rig rig(editor);
+    const auto levelOf = [&](int track, int frames) {
+        rig.engine.takeLevels();
+        rig.loudestOf(frames);
+        return rig.engine.takeLevels().tracks[static_cast<std::size_t>(track)];
+    };
+    for (const int framesHeld : {0, 1, 4800}) { // Also when both come in one callback.
+        for (const bool isPlaying : {false, true}) {
+            CAPTURE(framesHeld);
+            CAPTURE(isPlaying);
+            if (isPlaying)
+                rig.engine.play({firstPattern, 0, 0});
+            rig.loudestOf(480);
+            rig.engine.keyDown(3, Note{.pitch = Pitch{72}});
+            if (framesHeld > 0)
+                rig.loudestOf(framesHeld);
+            rig.engine.play({firstPattern, 0, 1});
+            CHECK(levelOf(3, 240) > 0.0f);
+            CHECK(levelOf(3, 6000 * 2) > 0.01f);
+            CHECK(rig.engine.takeLevels().tracks[5] == 0.0f);
+
+            SUBCASE("a keyUp before that lets go of it")
+            {
+                rig.engine.keyUp(3);
+                rig.loudestOf(4800);
+                CHECK(levelOf(3, 480) == 0.0f);
+            }
+            SUBCASE("a keyUp after that does nothing to the song's note")
+            {
+                rig.loudestOf(6000); // Step 5 starts in here.
+                rig.engine.keyUp(3);
+                rig.loudestOf(4800);
+                CHECK(levelOf(3, 480) > 0.01f);
+            }
+            rig.engine.stop();
+            rig.loudestOf(8192);
+        }
+    }
 }
 
 TEST_CASE("the sound thread never allocates")
