@@ -85,6 +85,154 @@ TEST_CASE("a slot can be heard while stopped, for one beat")
     CHECK(rig.engine.playhead().state == PlayState::stopped);
 }
 
+namespace {
+
+/// Notes in steps 10 and 20 of tracks 1 and 3. Tells which tracks can be heard.
+struct TouchRig {
+    TouchRig()
+    {
+        for (const int track : {0, 2})
+            for (const int step : {9, 19})
+                REQUIRE(editor.apply(setSlot(firstPattern, {track, step}, Note{})).ok());
+        rig.engine.setSong(editor.snapshot());
+    }
+
+    /// Which tracks sound at the end of two seconds, long after a note that was let go has faded.
+    std::vector<int> tracksHeard()
+    {
+        rig.loudestOf(48000);
+        rig.loudestOf(47520);
+        rig.engine.takeLevels();
+        rig.loudestOf(480);
+        const Levels levels = rig.engine.takeLevels();
+        std::vector<int> heard;
+        for (int track = 0; track < trackCount; ++track)
+            if (levels.tracks[static_cast<std::size_t>(track)] > 0.0f)
+                heard.push_back(track);
+        return heard;
+    }
+
+    Editor editor;
+    Rig rig{editor};
+    LiveEngine& engine = rig.engine;
+};
+
+using Tracks = std::vector<int>;
+
+} // namespace
+
+TEST_CASE("a slot sounds for as long as it is held")
+{
+    TouchRig touch;
+    touch.engine.slotDown(firstPattern, {2, 9});
+    CHECK(touch.tracksHeard() == Tracks{2});
+    touch.engine.slotUp({2, 9});
+    CHECK(touch.tracksHeard() == Tracks{});
+    CHECK(touch.engine.playhead().state == PlayState::stopped);
+}
+
+TEST_CASE("the button of a step sounds all its notes for as long as it is held")
+{
+    TouchRig touch;
+    touch.engine.stepDown(firstPattern, 9);
+    CHECK(touch.tracksHeard() == Tracks{0, 2});
+    touch.engine.stepUp(9);
+    CHECK(touch.tracksHeard() == Tracks{});
+}
+
+TEST_CASE("a slot that is tapped between two blocks is still heard")
+{
+    TouchRig touch;
+    touch.engine.slotDown(firstPattern, {0, 9});
+    touch.engine.slotUp({0, 9});
+    CHECK(touch.rig.loudestOf(480) > 0.01f);
+    CHECK(touch.tracksHeard() == Tracks{});
+}
+
+TEST_CASE("letting go ends only what the same slot, button or key started")
+{
+    TouchRig touch;
+    SUBCASE("a newer slot on the same track sounds on")
+    {
+        touch.engine.slotDown(firstPattern, {0, 9});
+        touch.engine.slotDown(firstPattern, {0, 19});
+        touch.engine.slotUp({0, 9});
+        CHECK(touch.tracksHeard() == Tracks{0});
+        touch.engine.slotUp({0, 19});
+    }
+    SUBCASE("a newer slot in the held step sounds on")
+    {
+        touch.engine.stepDown(firstPattern, 9);
+        touch.engine.slotDown(firstPattern, {2, 9});
+        touch.engine.stepUp(9);
+        CHECK(touch.tracksHeard() == Tracks{2});
+        touch.engine.slotUp({2, 9});
+    }
+    SUBCASE("a newer key sounds on")
+    {
+        touch.engine.stepDown(firstPattern, 9);
+        touch.engine.keyDown(0, Note{});
+        touch.engine.stepUp(9);
+        CHECK(touch.tracksHeard() == Tracks{0});
+        touch.engine.keyUp(0);
+    }
+    SUBCASE("a newer slot sounds on after the key")
+    {
+        touch.engine.keyDown(0, Note{});
+        touch.engine.slotDown(firstPattern, {0, 9});
+        touch.engine.keyUp(0);
+        CHECK(touch.tracksHeard() == Tracks{0});
+        touch.engine.slotUp({0, 9});
+    }
+    CHECK(touch.tracksHeard() == Tracks{});
+}
+
+TEST_CASE("slots and steps are silent while the song plays, and leave a held key alone")
+{
+    TouchRig touch;
+    touch.engine.play({firstPattern, 0, 20}); // Nothing is due for more than two seconds.
+    touch.engine.keyDown(2, Note{});
+    touch.engine.slotDown(firstPattern, {0, 9});
+    touch.engine.slotDown(firstPattern, {2, 9});
+    touch.engine.stepDown(firstPattern, 19);
+    touch.engine.slotUp({2, 9});
+    touch.engine.stepUp(19);
+    touch.rig.loudestOf(4800);
+    const Levels levels = touch.engine.takeLevels();
+    CHECK(levels.tracks[0] == 0.0f);
+    CHECK(levels.tracks[2] > 0.01f);
+    touch.rig.loudestOf(4800);
+    CHECK(touch.engine.takeLevels().tracks[2] > 0.01f);
+}
+
+TEST_CASE("a held slot sounds on when the song starts, until the song needs its track")
+{
+    TouchRig touch;
+    touch.engine.slotDown(firstPattern, {2, 19});
+    touch.engine.play({firstPattern, 0, 7});
+    touch.rig.loudestOf(6000);
+    touch.engine.takeLevels();
+    touch.rig.loudestOf(480);
+    CHECK(touch.engine.takeLevels().tracks[2] > 0.01f);
+
+    touch.rig.loudestOf(6000); // The song's note in step 10 has started.
+    touch.engine.slotUp({2, 19});
+    touch.rig.loudestOf(4800);
+    touch.engine.takeLevels();
+    touch.rig.loudestOf(480);
+    CHECK(touch.engine.takeLevels().tracks[2] > 0.01f);
+}
+
+TEST_CASE("a slot outside the grid and a pattern that is gone are silent")
+{
+    TouchRig touch;
+    CHECK(touch.engine.slotDown(firstPattern, {trackCount, 9}));
+    CHECK(touch.engine.slotUp({-1, 9}));
+    CHECK(touch.engine.stepDown(firstPattern, stepCount));
+    CHECK(touch.engine.stepDown(PatternId{99}, 9));
+    CHECK(touch.tracksHeard() == Tracks{});
+}
+
 TEST_CASE("a key sounds until it is let go")
 {
     const Editor editor;
@@ -108,6 +256,70 @@ TEST_CASE("a key that is let go late does not stop the song's own note")
     rig.engine.keyUp(4);
     rig.loudestOf(4800);
     CHECK(rig.loudestOf(480) > 0.01f);
+}
+
+TEST_CASE("a playhead carries the number of the last command that it shows the effect of")
+{
+    const Editor editor;
+    Rig rig(editor);
+    CHECK(rig.engine.playhead().command == 0);
+    rig.engine.keyDown(4, Note{});
+    rig.engine.play({firstPattern, 0, 7});
+    const auto play = rig.engine.commandsSent();
+    CHECK(play == 2);
+    CHECK(rig.engine.playhead().command < play);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().command == play);
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+
+    rig.engine.stop();
+    CHECK(rig.engine.playhead().command == play);
+    rig.engine.prepare(44100, 480); // Another sound device does not count again from the start.
+    CHECK(rig.engine.playhead().command == play);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().command == play + 1);
+}
+
+TEST_CASE("a playhead tells that a jump waits, until the step has ended")
+{
+    const Editor editor;
+    Rig rig(editor);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(1);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    rig.engine.jumpTo({firstPattern, 0, 9});
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().isJumpWaiting);
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 0});
+    rig.loudestOf(6000);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 9});
+
+    rig.engine.jumpTo({firstPattern, 0, 3});
+    rig.engine.stop();
+    rig.loudestOf(1);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+}
+
+TEST_CASE("the engine knows how many more commands it will accept")
+{
+    const Editor editor;
+    Rig rig(editor);
+    int accepted = 0;
+    while (rig.engine.hasRoomFor(2)) {
+        REQUIRE(rig.engine.keyUp(0));
+        ++accepted;
+    }
+    CHECK(accepted > 100);
+    CHECK(rig.engine.hasRoomFor(1));
+    CHECK(rig.engine.keyUp(0));
+    CHECK_FALSE(rig.engine.hasRoomFor(1));
+    CHECK_FALSE(rig.engine.keyUp(0));
+    rig.loudestOf(1);
+    CHECK(rig.engine.hasRoomFor(accepted + 1));
+    CHECK_FALSE(rig.engine.hasRoomFor(accepted + 2));
 }
 
 TEST_CASE("the engine is settled when the playhead shows the effect of every command")
@@ -363,7 +575,8 @@ TEST_CASE("several sounded notes are all let go")
     for (int track = 0; track < trackCount; ++track)
         REQUIRE(editor.apply(setSlot(firstPattern, {track, 9}, Note{})).ok());
     Rig rig(editor);
-    rig.engine.soundStep(firstPattern, 9);
+    for (int track = 0; track < trackCount; ++track)
+        rig.engine.soundSlot(firstPattern, {track, 9});
     for (int played = 0; played < 30000; played += 480) // One slice starts exactly where the beat ends.
         rig.loudestOf(480);
     CHECK(rig.loudestOf(480) == 0.0f);
@@ -455,8 +668,10 @@ TEST_CASE("the sound thread never allocates")
     REQUIRE(editor.apply(setTempo(Tempo{280})).ok());
     REQUIRE(editor.apply(setShuffle(Shuffle{100})).ok());
     Rig rig(editor);
+    rig.engine.stepDown(firstPattern, 4);
     rig.engine.play({firstPattern, 0, 0});
-    rig.engine.soundStep(firstPattern, 4);
+    rig.engine.keyDown(5, Note{});
+    rig.engine.stepUp(4);
 
     const std::size_t before = allocationsOnThisThread();
     for (const int frames : {1, 480, 48000})

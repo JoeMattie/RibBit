@@ -3,12 +3,16 @@
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
 #include "HeldNotes.h"
+#include "PlaceGroup.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <cstdint>
+#include <functional>
 #include <optional>
+#include <vector>
 
 namespace iconsequence {
 
@@ -26,8 +30,9 @@ using HeldSlider = const juce::Component*;
 ///
 /// Its listeners do not hear about changes to the song itself. AppContext::songChanges tells those.
 ///
-/// Playback starts, stops and jumps only through here, never straight through the engine, because this
-/// remembers what was asked for while the engine has yet to do it.
+/// Playback starts, stops and jumps only through here, never straight through the engine, because this knows
+/// which command it is waiting to hear. When the engine has no room for one, playback goes on as it was, and a
+/// message says so.
 class Workspace final : private juce::ChangeListener {
 public:
     Workspace(Editor&, LiveEngine&, const HeardPlayhead&, juce::ChangeBroadcaster& heardChangesToFollow,
@@ -41,6 +46,15 @@ public:
     std::optional<int> shownOrderIndex() const { return shownNow().orderIndex; }
     /// Does nothing when the song has no such pattern. The cursor keeps its place.
     void showPattern(PatternId, std::optional<int> orderIndex);
+
+    // Places in the song's order, counted from 0.
+    /// For a tap on a place: shows its pattern. While the song plays, playback goes there when the step that
+    /// plays now ends, and keeps its place in the pattern. Ends the group, unless the place lies in it.
+    void goToPlace(int place);
+    /// The selected places. Through every edit of the order they stay the same positions.
+    std::optional<PlaceRange> group() const;
+    /// Empty to select none.
+    void setGroup(std::optional<PlaceRange>);
 
     /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
     /// On an Error the open song stays as it was, and so does playback. That also happens when the engine
@@ -138,8 +152,10 @@ public:
     void togglePlay();
     /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
     void backToStart();
-    bool isLooping() const { return playOptions.loopPattern; }
+    bool isLooping() const { return looping; }
     void setLooping(bool);
+    /// What Loop repeats: the group, or else the place on screen. Empty while Loop is off.
+    std::optional<PlaceRange> loopedPlaces() const;
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown().
     PlayPosition playhead() const;
@@ -165,6 +181,11 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void followSong();
     void followPlayback();
+    void followTo(const Playhead&);
+    bool endPreviewsAndPlay(const PlayPosition&);
+    bool isPlayHeard() const;
+    PlayOptions playOptions() const;
+    bool sendPlayOptions();
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);
     void step(int steps);
@@ -177,9 +198,14 @@ private:
     void movePlayheadTo(int step);
     void startPlaying();
     bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
+    bool jump(std::optional<int> place, const std::function<bool()>& askEngine);
+    void rememberGoal(std::optional<int> place);
+    void tellOfRefusal();
+    void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
+    void sayEngineIsBehind();
     void tellModeChanged();
 
     Editor& editor;
@@ -198,10 +224,17 @@ private:
     DragAction chosenDragAction = DragAction::move;
     bool writing = true;
 
-    PlayOptions playOptions;
+    std::optional<PlaceRange> selectedGroup; // Counts in knownOrder. An edit can move it, so read group().
+    std::vector<SongPlace> knownOrder;
+
+    bool looping = false;
+    std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
+    std::uint64_t playCommand = 0;        // The last Play. What is heard from before it is out of date.
     PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
+    std::uint64_t jumpCommand = 0;        // The last jump. What is heard from before it does not change the screen.
+    std::optional<Identity> goal;         // The place in the order that the last Play or jump went for.
     std::optional<PlayPosition> followed; // What was heard last, since Play.
     bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;

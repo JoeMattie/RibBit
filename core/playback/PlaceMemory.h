@@ -3,6 +3,7 @@
 #include "core/model/Song.h"
 #include "core/playback/PlayOrder.h"
 
+#include <optional>
 #include <vector>
 
 namespace iconsequence {
@@ -26,9 +27,9 @@ public:
     /// The index is then the size of the order when none is left after it.
     FollowedPlace follow(const FollowedPlace& place, const std::vector<SongPlace>& order) const;
 
-    /// Follows both ends of a range. A place that was added in between belongs to it.
-    /// It stays as it is when none of its places is left.
-    void follow(PlaceRange& range, const std::vector<SongPlace>& order) const;
+    /// Follows both ends of a group. A place that was added in between belongs to it, and one that was
+    /// deleted no longer does. Empty when none is left.
+    std::optional<PlaceRange> follow(const PlaceRange& group, const std::vector<SongPlace>& order) const;
 
     void remember(const std::vector<SongPlace>& order);
 

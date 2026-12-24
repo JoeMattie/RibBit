@@ -3,7 +3,6 @@
 #include "core/playback/Timing.h"
 
 #include <algorithm>
-#include <cmath>
 #include <utility>
 
 namespace iconsequence {
@@ -16,15 +15,9 @@ void releaseAllTracks(int frame, std::vector<NoteEvent>& events)
         events.push_back({frame, track, NoteRelease{}});
 }
 
-/// Where a place is that a request names. Without an identity, the index counts in this song.
-FollowedPlace findPlace(const Song& song, int index, const std::optional<Identity>& identity)
+/// A place that is not in the song counts as gone.
+FollowedPlace placeAt(const Song& song, int index)
 {
-    if (identity) {
-        const auto found = std::ranges::find(song.order, *identity, &SongPlace::identity);
-        if (found == song.order.end())
-            return {*identity, index, true};
-        return {*identity, static_cast<int>(found - song.order.begin())};
-    }
     if (index < 0 || index >= static_cast<int>(song.order.size()))
         return {Identity(), index, true};
     return {song.order[index].identity, index};
@@ -37,30 +30,31 @@ void Sequencer::carryOnFrom(const Sequencer& old)
     const double ownSampleRate = sampleRate;
     *this = old;
     sampleRate = ownSampleRate;
+    clock = MusicClock(sampleRate);
     releaseRequested = false; // Nothing sounds yet at the new sample rate.
     restartRequested = playState == PlayState::playing;
 }
 
-void Sequencer::play(const PlayPosition& from, std::optional<Identity> fromPlace, RingingNotes ringing)
+void Sequencer::play(const PlayPosition& from, RingingNotes ringing)
 {
     if (playState == PlayState::playing && ringing == RingingNotes::letGo)
         releaseRequested = true;
-    startRequest = {from, fromPlace, ringing};
+    startRequest = {from, ringing};
     jumpRequest.reset();
     waitingJump.reset();
     playState = PlayState::playing;
 }
 
-void Sequencer::jumpTo(const PlayPosition& to, std::optional<Identity> toPlace)
+void Sequencer::jumpTo(const PlayPosition& to)
 {
     if (playState == PlayState::playing)
-        jumpRequest = {to, to.orderIndex, toPlace};
+        jumpRequest = {to, to.orderIndex};
 }
 
-void Sequencer::jumpToPlace(int orderIndex, std::optional<Identity> toPlace)
+void Sequencer::jumpToPlace(int orderIndex)
 {
     if (playState == PlayState::playing)
-        jumpRequest = {std::nullopt, orderIndex, toPlace};
+        jumpRequest = {std::nullopt, orderIndex};
 }
 
 void Sequencer::stop()
@@ -107,15 +101,14 @@ void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>&
     if (playState != PlayState::playing)
         return;
 
-    followTempo(song.tempo);
-    const std::int64_t blockEnd = framesPlayed + frameCount;
     while (playState == PlayState::playing) {
-        const std::int64_t due = frameOfTick(patternStartTick + stepStartTick(current.step + 1, song.shuffle));
-        if (due >= blockEnd)
+        const std::int64_t dueTick = patternStartTick + stepStartTick(current.step + 1, song.shuffle);
+        const std::int64_t due = clock.framesUntil(dueTick, song.tempo);
+        if (due >= frameCount)
             break;
-        moveOn(song, static_cast<int>(std::max(due, framesPlayed) - framesPlayed), events);
+        moveOn(song, static_cast<int>(due), events);
     }
-    framesPlayed = blockEnd;
+    clock.moveOn(frameCount, song.tempo);
 }
 
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
@@ -134,7 +127,7 @@ void Sequencer::followEdits(const Song& song)
         if (waitingJump && waitingJump->place)
             waitingJump->place = places.follow(*waitingJump->place, song.order);
         if (options.group && !groupIsNew)
-            places.follow(*options.group, song.order);
+            options.group = places.follow(*options.group, song.order);
         places.remember(song.order);
     }
     groupIsNew = false;
@@ -153,13 +146,7 @@ void Sequencer::noteJump(const Song& song)
         return;
     waitingJump = Jump{request->toStep, std::nullopt, std::nullopt};
     if (request->orderIndex)
-        waitingJump->place = findPlace(song, *request->orderIndex, request->identity);
-    const bool wasNeverInSong = waitingJump->place && waitingJump->place->isGone && !request->identity;
-    if (wasNeverInSong) {
-        waitingJump.reset();
-        jumpWasRefused = true;
-        return;
-    }
+        waitingJump->place = placeAt(song, *request->orderIndex);
     if (request->toStep)
         if (const Pattern* pattern = song.findPattern(request->toStep->pattern))
             waitingJump->pattern = pattern->identity;
@@ -177,14 +164,10 @@ void Sequencer::showPosition(const Song& song)
 
 void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
 {
-    PlayPosition from = startRequest->from;
-    if (from.orderIndex)
-        from.orderIndex = findPlace(song, *from.orderIndex, startRequest->place).index;
-    const bool letsGo = startRequest->ringing == RingingNotes::letGo;
-    startRequest.reset();
-    if (!goTo(firstPlayable(song, from, options), song)) {
+    const StartRequest start = *std::exchange(startRequest, std::nullopt);
+    if (!goTo(firstPlayable(song, start.from, options), song)) {
         playState = PlayState::nothingToPlay;
-        if (letsGo)
+        if (start.ringing == RingingNotes::letGo)
             releaseAllTracks(0, events);
         return;
     }
@@ -194,11 +177,8 @@ void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
 
 void Sequencer::startClock(const Song& song)
 {
-    framesPlayed = 0;
+    clock.start();
     patternStartTick = -stepStartTick(current.step, song.shuffle);
-    steadyTempo = song.tempo;
-    steadySinceFrame = 0;
-    steadySinceTick = 0;
 }
 
 void Sequencer::moveOn(const Song& song, int frame, std::vector<NoteEvent>& events)
@@ -218,10 +198,8 @@ void Sequencer::moveOn(const Song& song, int frame, std::vector<NoteEvent>& even
 bool Sequencer::goToNextStep(const Song& song)
 {
     if (const auto jump = std::exchange(waitingJump, std::nullopt)) {
-        if (!jump->toStep)
-            return goToPlace(*jump->place, song);
-        if (goToStep(*jump, song))
-            return true;
+        if (canHappen(*jump, song))
+            return jump->toStep ? goToStep(*jump, song) : goToPlace(jump->place->index, song);
         jumpWasRefused = true;
     }
     if (current.step + 1 < playedStepCount(playingPattern)) {
@@ -231,26 +209,28 @@ bool Sequencer::goToNextStep(const Song& song)
     return goTo(afterPatternEnd(song), song);
 }
 
-/// False when the step cannot play.
-bool Sequencer::goToStep(const Jump& jump, const Song& song)
+bool Sequencer::canHappen(const Jump& jump, const Song& song)
 {
-    const Pattern* pattern = song.findPattern(jump.toStep->pattern);
-    if (!pattern || jump.pattern != pattern->identity || !canPlay(song, *jump.toStep))
+    if (jump.place && jump.place->isGone)
         return false;
-    goTo(jump.toStep, song);
-    playingPlace = jump.place;
-    showPosition(song);
-    return true;
+    if (!jump.toStep)
+        return true;
+    const Pattern* pattern = song.findPattern(jump.toStep->pattern);
+    return pattern && jump.pattern == pattern->identity && canPlay(song, *jump.toStep);
 }
 
-bool Sequencer::goToPlace(const FollowedPlace& place, const Song& song)
+bool Sequencer::goToStep(const Jump& jump, const Song& song)
 {
-    if (!place.isGone) {
-        const PlayPosition sameStep{song.order[place.index], place.index, current.step + 1};
-        if (canPlay(song, sameStep))
-            return goTo(sameStep, song);
-    }
-    return goTo(nextPlayable(song, place.index, options), song);
+    PlayPosition to = *jump.toStep;
+    if (jump.place)
+        to.orderIndex = jump.place->index;
+    return goTo(to, song);
+}
+
+bool Sequencer::goToPlace(int orderIndex, const Song& song)
+{
+    const PlayPosition sameStep{song.order[orderIndex], orderIndex, current.step + 1};
+    return goTo(canPlay(song, sameStep) ? sameStep : nextPlayable(song, orderIndex, options), song);
 }
 
 bool Sequencer::goTo(const std::optional<PlayPosition>& position, const Song& song)
@@ -260,7 +240,7 @@ bool Sequencer::goTo(const std::optional<PlayPosition>& position, const Song& so
     playingPattern = *song.findPattern(position->pattern);
     playingPlace.reset();
     if (position->orderIndex)
-        playingPlace = findPlace(song, *position->orderIndex, std::nullopt);
+        playingPlace = placeAt(song, *position->orderIndex);
     current.step = position->step;
     showPosition(song);
     return true;
@@ -291,26 +271,6 @@ void Sequencer::end(PlayState reason, int frame, std::vector<NoteEvent>& events)
     playState = reason;
     waitingJump.reset();
     releaseAllTracks(frame, events);
-}
-
-void Sequencer::followTempo(Tempo tempo)
-{
-    if (tempo == steadyTempo)
-        return;
-    const auto now = static_cast<double>(framesPlayed);
-    const double framesPerTick = exactFrame(1, steadyTempo, sampleRate);
-    steadySinceTick += (now - steadySinceFrame) / framesPerTick;
-    steadySinceFrame = now;
-    steadyTempo = tempo;
-}
-
-std::int64_t Sequencer::frameOfTick(std::int64_t tick) const
-{
-    // A tick exactly halfway between two frames takes the later one. After a tempo change, rounding errors
-    // of about a billionth of a frame could tip it over. The next nearest case is a 448,000th away.
-    constexpr double roundingError = 1e-6;
-    const double ticksSince = static_cast<double>(tick) - steadySinceTick;
-    return std::llround(steadySinceFrame + exactFrame(ticksSince, steadyTempo, sampleRate) + roundingError);
 }
 
 } // namespace iconsequence

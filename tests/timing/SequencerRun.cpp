@@ -67,8 +67,7 @@ Song fullSong(int tempo, int shuffle)
 Pattern& addTo(Song& song)
 {
     Pattern pattern;
-    pattern.id = song.nextPatternId;
-    song.nextPatternId = PatternId{static_cast<std::uint32_t>(song.nextPatternId) + 1};
+    pattern.id = patternWithNumber(static_cast<int>(song.patterns.size()));
     song.order.push_back(pattern.id);
     return song.patterns.emplace_back(pattern);
 }

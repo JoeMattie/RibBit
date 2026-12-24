@@ -81,10 +81,9 @@ void TestGrid::openBusyPattern()
 PatternId TestGrid::addPattern()
 {
     auto song = context.editor.song();
-    const auto added = song.nextPatternId;
+    const auto added = patternWithNumber(static_cast<int>(song.patterns.size()));
     song.patterns.push_back(Pattern{.id = added});
     song.order.push_back(added);
-    song.nextPatternId = PatternId{static_cast<std::uint32_t>(added) + 1};
     REQUIRE(context.editor.open(song).ok());
     settle();
     return added;

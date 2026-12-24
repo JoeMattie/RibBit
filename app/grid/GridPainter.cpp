@@ -124,10 +124,11 @@ void drawDashedOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::C
     g.fillPath(dashes);
 }
 
-// Lies under the notes, so that they stay easy to read.
+// Lies under the notes, so that they stay easy to read. The cursor is enough to mark a single slot, except
+// while a box is being drawn, because then every slot that it selects lights up.
 void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
-    if (picture.selection == SlotRect::single(picture.cursor))
+    if (picture.selection == SlotRect::single(picture.cursor) && !picture.selectionBox)
         return;
     g.setColour(look::colour::text.withAlpha(0.3f));
     g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
@@ -147,6 +148,22 @@ void paintSelectionEdge(juce::Graphics& g, const GridLayout& layout, const GridP
     }
     if (picture.selection != SlotRect::single(picture.cursor))
         drawOutline(g, selected.reduced(1.0f), look::colour::text, 2.0f);
+}
+
+// Thin, so that it does not look like the edge of the selected slots. Bright dashes on a dark line show on any
+// colour of note.
+void paintSelectionBox(juce::Graphics& g, juce::Rectangle<float> box)
+{
+    constexpr float thickness = 1.5f;
+    g.setColour(look::colour::page);
+    g.drawRect(box.expanded(thickness / 2), thickness);
+
+    const std::array dashes{6.0f, 4.0f};
+    g.setColour(look::colour::text);
+    for (const auto& edge :
+         {juce::Line{box.getTopLeft(), box.getTopRight()}, juce::Line{box.getBottomLeft(), box.getBottomRight()},
+          juce::Line{box.getTopLeft(), box.getBottomLeft()}, juce::Line{box.getTopRight(), box.getBottomRight()}})
+        g.drawDashedLine(edge, dashes.data(), static_cast<int>(dashes.size()), thickness);
 }
 
 // The sign that computers show for a copy. It does not depend on colour.
@@ -220,6 +237,8 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintCursor(g, layout, picture.cursor);
     if (picture.landsAsCopy)
         paintCopySign(g, layout, picture.selection);
+    if (picture.selectionBox)
+        paintSelectionBox(g, *picture.selectionBox);
 }
 
 } // namespace iconsequence::grid

@@ -3,6 +3,7 @@
 #include "HeldNotes.cpp"
 #include "Icons.cpp"
 #include "NumberControl.cpp"
+#include "PlaceGroup.cpp"
 #include "ToolButton.cpp"
 #include "WindowKeys.cpp"
 #include "Workspace.cpp"
