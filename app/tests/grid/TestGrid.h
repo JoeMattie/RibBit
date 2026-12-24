@@ -1,0 +1,72 @@
+#pragma once
+
+#include "app.h"
+#include "grid/GridArea.h"
+
+namespace iconsequence::test {
+
+// Presses, drags and lets go, as the mouse or one finger would.
+// JUCE may report the last movement with the release alone, so that can be tested too.
+class Finger {
+public:
+    explicit Finger(juce::Component& componentToTouch) : touched(componentToTouch) {}
+
+    void press(juce::Point<float> point);
+    void dragTo(juce::Point<float> point);
+    void release() { releaseAt(now); }
+    void releaseAt(juce::Point<float> point);
+    void moveWithNothingPressed(juce::Point<float> point);
+
+    juce::ModifierKeys held = juce::ModifierKeys::leftButtonModifier; // Buttons, and keys such as Shift.
+
+private:
+    juce::MouseEvent eventAt(juce::Point<float> point, bool isDrag, juce::ModifierKeys mods) const;
+
+    juce::Component& touched;
+    juce::Point<float> pressedAt, now;
+};
+
+// A grid with everything behind it, but no window and no sound device.
+class TestGrid : private PanelHost {
+public:
+    TestGrid();
+
+    void put(SlotPosition, const Slot&);
+    void openBusyPattern();
+    PatternId addPattern(); // An empty one, at the end of the song.
+    const Pattern& pattern() const { return context.workspace.shownPattern(); }
+    juce::Point<float> centreOf(SlotPosition slot) const { return grid.slotPlaces().slot(slot).getCentre(); }
+
+    void tap(SlotPosition);
+    void dragToPoint(SlotPosition from, juce::Point<float> to);
+    void drag(SlotPosition from, SlotPosition to) { dragToPoint(from, centreOf(to)); }
+    void dragHolding(int modifiers, SlotPosition from, SlotPosition to);
+    void selectBox(SlotPosition from, SlotPosition to) // Also when there is a note where it begins.
+    {
+        dragHolding(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier, from, to);
+    }
+    void type(const juce::KeyPress&);
+
+    // Lets this much sound go by, without a sound device, and returns the loudest sample.
+    float listen(int frames);
+    // Half a second, which is longer than any fade-out, and then whether anything can still be heard.
+    bool isSounding();
+
+    // Plays from the start of the song, without a sound device, until this pattern is heard.
+    void playUntilHeard(PatternId);
+
+    // Delivers the change messages that the app would get from its message loop.
+    void settle();
+
+private:
+    void openPanel(const juce::String&, std::unique_ptr<juce::Component>) override {}
+    void closePanel() override {}
+
+public:
+    AppModel model{std::make_unique<juce::PropertySet>()};
+    AppContext context{model.contextWith(*this)};
+    GridArea grid{context};
+    Finger finger{grid};
+};
+
+} // namespace iconsequence::test

@@ -1,0 +1,20 @@
+#pragma once
+
+#include "app.h"
+#include "grid/GridPicture.h"
+
+namespace iconsequence::test {
+
+// The grid as it looks in a window this much larger than the page.
+juce::Image drawGrid(const grid::GridPicture&, float scale = 1.0f);
+
+// Draws only what changed over an older image, as a window does.
+void redrawChanges(juce::Image&, const grid::GridPicture& before, const grid::GridPicture& after, float scale = 1.0f);
+
+// The images below each other, to see one step after the other.
+juce::Image stacked(const std::vector<juce::Image>&);
+
+// Saves an image for people to look at, when ICONSEQUENCE_PICTURES names a folder.
+void keepToLookAt(const juce::Image&, const juce::String& name);
+
+} // namespace iconsequence::test

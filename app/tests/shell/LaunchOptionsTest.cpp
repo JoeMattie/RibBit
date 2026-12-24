@@ -1,0 +1,31 @@
+#include "app.h"
+
+#include <doctest/doctest.h>
+
+using namespace iconsequence;
+
+TEST_CASE("no options opens the app normally")
+{
+    const auto options = LaunchOptions::parse({});
+    CHECK_FALSE(options.isCheck());
+    CHECK(options.error.isEmpty());
+}
+
+TEST_CASE("a picture has the size of the page unless told otherwise")
+{
+    const auto options = LaunchOptions::parse({"--picture=page.png"});
+    REQUIRE(options.pictureFile.has_value());
+    CHECK(options.pictureFile->getFileName() == "page.png");
+    CHECK(options.pictureSize == juce::Point<int>{layout::pageWidth, layout::pageHeight});
+    CHECK(options.isCheck());
+
+    CHECK(LaunchOptions::parse({"--picture=a.png", "--size=1920x1200"}).pictureSize == juce::Point<int>{1920, 1200});
+}
+
+TEST_CASE("options that make no sense are refused")
+{
+    CHECK(LaunchOptions::parse({"--picture="}).error.isNotEmpty());
+    CHECK(LaunchOptions::parse({"--size=big"}).error.isNotEmpty());
+    CHECK(LaunchOptions::parse({"--size=0x0"}).error.isNotEmpty());
+    CHECK(LaunchOptions::parse({"--pictrue=a.png"}).error.isNotEmpty());
+}
