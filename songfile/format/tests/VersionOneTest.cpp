@@ -13,7 +13,8 @@ namespace {
 
 const std::map<std::string, ControlValue> settingsOfSample{
     {"attack", 12.5},          {"chord", "minor_7"},      {"cutoff", 4321.5},      {"decay", 456.25},
-    {"filter_type", "band"},   {"glide_time", 2.75},      {"lfo_amount", -37.5},   {"lfo_hz", 3.3},
+    {"filter_type", "band"},   {"glide_time", 2.75},      {"length_ms", 1234.5},   {"length_steps", "0.7_steps"},
+    {"length_sync", "on"},     {"lfo_amount", -37.5},     {"lfo_hz", 3.3},
     {"lfo_shape", "random"},   {"lfo_steps", "2.67_steps"}, {"lfo_sync", "on"},    {"lfo_target", "cutoff"},
     {"pan", -30.5},            {"release", 789.5},        {"resonance", 41.5},     {"roll", "3_per_step"},
     {"sub_level", 35.5},       {"sub_octave", 2.0},       {"sustain", 62.5},       {"sweep_time", 345.5},

@@ -95,6 +95,9 @@ const std::array<Change, controlCount> changes{{
     {Control::decay, 200, 20},
     {Control::sustain, 90, 20},
     {Control::release, 200, 20},
+    {Control::lengthSync, 0, 1}, // The three for the length are only saved yet, so nothing may change.
+    {Control::lengthMs, 10, 10000},
+    {Control::lengthSteps, 0, 27},
     {Control::chord, 0, 9}, // From the next note.
     {Control::lfoShape, 0, 2, {{Control::lfoTarget, 2}, {Control::lfoAmount, 60}}},
     {Control::lfoSync, 0, 1, {{Control::lfoTarget, 2}, {Control::lfoAmount, 60}}},
