@@ -1,6 +1,6 @@
 #include "AboutPanel.h"
+#include "Build.h"
 
-#include <BuildInfo.h>
 #include <LicenceData.h>
 
 namespace iconsequence {
@@ -49,8 +49,7 @@ AboutPanel::AboutPanel()
         addAndMakeVisible(text.button);
     }
 
-    build.setText(juce::String{"Version "} + buildinfo::version + ", commit " + buildinfo::commit,
-                  juce::dontSendNotification);
+    build.setText(describe(thisBuild()), juce::dontSendNotification);
     build.setFont(look::font::label());
     addAndMakeVisible(build);
 

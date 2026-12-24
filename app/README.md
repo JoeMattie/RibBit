@@ -79,15 +79,18 @@ cmake --build --preset app
 ctest --preset app
 ```
 
-These two checks open no Dock icon and never take the keyboard focus. On a Mac the program is `iConsequence.app/Contents/MacOS/iConsequence`, inside `build/app/app/iConsequence_artefacts/Debug`.
+These checks open no Dock icon and never take the keyboard focus. On a Mac the program is `iConsequence.app/Contents/MacOS/iConsequence`, inside `build/app/app/iConsequence_artefacts/Debug`.
 
 ```sh
 iConsequence --picture=page.png                  # Draws the page to a file and exits
 iConsequence --picture=page.png --size=1920x1200 # The same, larger
 iConsequence --open-and-close                    # Opens the real window, then quits
+iConsequence --build-info=build.txt              # Writes the version and commit to a file and exits
 ```
 
-Both exit with 0 when they work and 1 when they do not.
+Each exits with 0 when it works and 1 when it does not. `python3 app/standalone/check_app.py <folder with the app> --commit <commit>` runs all three on a packed app and checks that it is made from that commit.
+
+A build for testers can carry a version of its own: `cmake --preset app -D ICONSEQUENCE_BUILD_VERSION=0.1.0-test.2`. The hosted Windows build is described once, in `.github/actions/windows-app`.
 
 `ctest --preset app -R package` makes the folder that people download and checks it. On Windows it also checks that the app needs nothing that Windows 10 lacks. The lists for that are in `standalone/windows10.txt`. If a new Windows file or function is refused there, look up in Microsoft's documentation when it was added before you allow it.
 
