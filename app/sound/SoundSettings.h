@@ -1,5 +1,7 @@
 #pragma once
 
+#include "OverloadLine.h"
+
 namespace iconsequence {
 
 // The large panel for choosing the sound device and its buffer, with the numbers that matter for a
@@ -27,6 +29,7 @@ private:
     juce::ComboBox device, buffer;
     juce::ToggleButton lowLatency{"Shorter delay"};
     juce::TextButton resetDropouts{"Reset dropouts"};
+    OverloadLine overload; // The page has one too, but this panel lies over it.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundSettings)
 };

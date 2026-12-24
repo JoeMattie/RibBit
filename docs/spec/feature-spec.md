@@ -1218,6 +1218,18 @@ Changes in the mixer and to instruments can be undone. One turn of a knob or fad
 | Limiter delay | Export a loop with a click on step 1 and on the last step | Both clicks are at the exact sample, and the length is exact |
 | Export safety net | Put a signal above 0 dBFS in **after** the limiter | The file is turned down and the warning appears |
 
+### When the computer cannot keep up
+
+Each short block of sound has to be ready before the one before it has played. A slow computer, a small buffer, a very full song or another program can make that too tight, and then the sound has gaps. One line under Play says so, so that nobody has to wonder about crackling sound.
+
+| Topic | What ours does | When |
+|---|---|---|
+| Close to the limit | "Sound is at 75% of what this computer can do." The number is the real one: the time that the blocks of the last second took, as a share of the time they play. The line comes when that is 60% or more for two seconds, and goes when it has been below 50% for two seconds. The number shown stays at the last one that was 50% or more. | First version |
+| Dropping out | "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once." The line comes with the third dropout in five seconds, if the number above is 50% or more. It goes five seconds after the last dropout. | First version |
+| What it does not do | It stops no sound, takes nothing away and changes no setting. It does not say that the song is at fault, because another program can cause the same. | First version |
+| Where | In an empty strip above the options. It never moves or covers a control. A large panel covers the strip, so Sound settings has the line as well. | First version |
+| Screen readers | They can read the line at any time. They hear each text once when it appears, and again only after a minute without trouble. | First version |
+
 ---
 
 # Possible bugs
