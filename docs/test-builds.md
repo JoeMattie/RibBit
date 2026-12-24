@@ -2,6 +2,16 @@
 
 A build for testers is a pre-release on [Releases](../../../releases), with one zip for Windows and one for Mac. Both are made from the same commit and carry the same version. You can cut one without touching any code.
 
+## When to cut one
+
+Every change that testers can see gets a release of its own, as soon as it is ready. No change waits for another.
+
+- **The branch `next-release`** on our Mac can be released at any time. Only finished parts join it, one after the other, and `main` joins with them.
+- **After each part,** all tests and the memory check pass, and somebody who did not write the part uses the app briefly.
+- **A part that takes longer to join** gets a branch of its own, and moves to `next-release` when it is ready.
+- **Each commit to release** is pushed to a branch named after its version, such as `test-release/0.1.0-test.2`. That starts no hosted run. The number follows the order in which parts are ready.
+- **With the commit** goes a text for testers: what is new, what to try, and what is known to be wrong. Use the words they see in the app.
+
 ## Cut a release
 
 1. **Choose the commit.** It is on a branch on GitHub, and all its tests pass on our Mac too, because GitHub runs them on Windows only. Check the commit out and run:
