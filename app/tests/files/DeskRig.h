@@ -52,6 +52,9 @@ struct DeskRig {
     juce::String askedText() const { return desk.question() != nullptr ? desk.question()->text : juce::String{}; }
     void answer(const juce::String& label);
 
+    // Lets this much sound go by. Returns the highest sample.
+    float hear(double seconds);
+
     juce::File song(const juce::String& name) const { return folders.songs.getChildFile(name + ".iconseq"); }
     // Puts a file on the real disk, where the desk looks before anything is replaced. Says what is in it.
     static Checksum putOnDisk(const juce::File&, const juce::String& text);
@@ -75,6 +78,8 @@ struct DeskRig {
 
 private:
     SongFiles files();
+
+    bool isSoundReady = false;
 };
 
 } // namespace iconsequence::test

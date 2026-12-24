@@ -1,4 +1,4 @@
 iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
-    FilesPageTest.cpp OpeningTest.cpp OwnSoundsTest.cpp PicturesTest.cpp RealDiskTest.cpp RecoveryTest.cpp SavingTest.cpp
-    SmallPartsTest.cpp)
+    FilesPageTest.cpp HeldSoundsTest.cpp OpeningTest.cpp OwnSoundsTest.cpp PicturesTest.cpp RealDiskTest.cpp
+    RecoveryTest.cpp SavingTest.cpp SmallPartsTest.cpp)

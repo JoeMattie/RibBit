@@ -127,6 +127,7 @@ Status Workspace::openSong(Song song)
     groupEditsOf(nullptr);
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
+    held.letGoOfAll();
     setGroup(std::nullopt);
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));

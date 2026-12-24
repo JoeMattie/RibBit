@@ -58,8 +58,8 @@ public:
     void setGroup(std::optional<PlaceRange>);
 
     /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
-    /// On an Error the open song stays as it was, and so does playback. That also happens when the engine
-    /// refuses to stop.
+    /// Lets go of every note that is held. On an Error the open song stays as it was, and so do playback and the held
+    /// notes. That also happens when the engine refuses to stop.
     Status openSong(Song);
 
     // Cursor and selection. The cursor always lies inside the selection.

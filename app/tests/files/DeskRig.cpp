@@ -96,6 +96,18 @@ void DeskRig::settle()
     } while (desk.isLookingAtDisk() || keeper->isWaiting());
 }
 
+float DeskRig::hear(double seconds)
+{
+    constexpr double sampleRate = 48000;
+    if (!isSoundReady)
+        app.engine.prepare(sampleRate, 480);
+    isSoundReady = true;
+    std::vector<float> left(static_cast<size_t>(seconds * sampleRate));
+    auto right = left;
+    app.engine.process(left.data(), right.data(), static_cast<int>(left.size()));
+    return juce::FloatVectorOperations::findMaximum(left.data(), static_cast<int>(left.size()));
+}
+
 void DeskRig::answer(const juce::String& label)
 {
     REQUIRE(desk.question() != nullptr);
