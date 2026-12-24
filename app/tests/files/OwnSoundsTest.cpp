@@ -677,6 +677,26 @@ TEST_CASE("a sound whose save has waited since the last run cannot be deleted be
     CHECK(rig.files().isEmpty());
 }
 
+TEST_CASE("Delete and Rename refresh the path when a save from the last run ends")
+{
+    for (const auto isRename : {false, true}) {
+        CAPTURE(isRename);
+        WaitingRig rig{Waiting::changedSoundWithoutFile};
+        rig.restart();
+        REQUIRE(rig.names() == "A");
+        rig.asked.clear();
+        rig.worksAgain();
+        if (isRename)
+            REQUIRE(rig.own->rename({"A"}, "B"));
+        else
+            REQUIRE(rig.own->remove({"A"}));
+        rig.settle();
+        CHECK(rig.names() == (isRename ? "B" : ""));
+        rig.restart();
+        CHECK(rig.names() == (isRename ? "B" : ""));
+    }
+}
+
 TEST_CASE("after Give up, Delete and Rename still find the file that the save has left")
 {
     for (const auto waiting : {Waiting::newSound, Waiting::changedSound, Waiting::changedSoundWithoutFile}) {

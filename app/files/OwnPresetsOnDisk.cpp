@@ -287,11 +287,16 @@ private:
             return;
         }
         auto& save = found->second;
+        const auto isFromEarlierRun = save.number == 0;
         if (end.saved && end.content && save.number > 0)
             hasBeenSaved(save, end);
         save.isSaved = end.saved;
-        if (end.finished)
+        if (end.finished) {
+            const auto file = end.file.empty() ? save.file : end.file;
             waiting.erase(found);
+            if (isFromEarlierRun && !file.empty())
+                refreshFolder(file.parent_path());
+        }
     }
 
     void hasBeenSaved(const WaitingSave& save, const SaveEnd& end)
@@ -316,6 +321,33 @@ private:
         const auto now = known.find(save.key);
         const auto isSameFile = now != known.end() && disk.resolved(now->second.file) == end.file;
         return {finishedSound(save.sound, rules), {}, isSameFile ? now->second.file : end.file, *end.content};
+    }
+
+    std::string folderOf(const std::filesystem::path& folder) const
+    {
+        const auto resolved = disk.resolved(folder);
+        return resolved == disk.resolved(allSounds) ? std::string{} : textOf(resolved.filename());
+    }
+
+    void refreshFolder(const std::filesystem::path& folder)
+    {
+        const auto name = folderOf(folder);
+        Found found;
+        if (!read(name, found))
+            return;
+        std::set<Key> onDisk;
+        for (const auto& preset : found.sounds)
+            onDisk.insert(keyOf(preset.id()));
+        for (auto it = known.begin(); it != known.end();) {
+            const bool isWaiting = std::ranges::any_of(waiting, [&](const auto& one) {
+                return one.second.number > 0 && one.second.key == it->first;
+            });
+            if (it->first.first == name && !onDisk.contains(it->first) && !behindList.contains(it->first) &&
+                !afterGiveUp.contains(it->first) && !isWaiting)
+                it = known.erase(it);
+            else
+                ++it;
+        }
     }
 
     std::filesystem::path pathOf(const std::string& folder) const
