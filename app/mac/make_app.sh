@@ -39,9 +39,17 @@ start_copy() {
 }
 
 check_copy() {
-    [[ $(git rev-parse HEAD) == $commit ]] || fail "the commit changed during the build. Nothing was kept, so run this again"
-    [[ -z $(git status --porcelain) ]] || fail "there are changes that are not in a commit, so the copy's name would be wrong. Nothing was kept"
+    local newest changes
+    newest=$(git rev-parse HEAD) || fail "git could not name the commit. Nothing was kept"
+    [[ $newest == $commit ]] || fail "the commit changed during the build. Nothing was kept, so run this again"
+    changes=$(list_changes . && list_changes external/JUCE) || fail "git could not look for changes. Nothing was kept"
+    [[ -z $changes ]] || fail "there are changes that are not in a commit, so the copy's name would be wrong. Nothing was kept"
     [[ ! -e $folder ]] || fail "$folder is already there, and is never replaced"
+}
+
+# Says in full what to look for, because Git's settings can leave things out.
+list_changes() {
+    git -C "$1" status --porcelain --ignore-submodules=none --untracked-files=all
 }
 
 build_app() {
