@@ -1,14 +1,19 @@
 // Several commands may reach the sound thread between two blocks. They must act in the order they were
-// sent, as if each had been alone.
+// sent, as if each had been alone, and change nothing else.
 
 #include "synth/engine/LiveEngine.h"
+#include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -46,7 +51,8 @@ struct Player {
 
 struct Request {
     std::string name;
-    std::function<void(LiveEngine&)> send;
+    std::function<bool(LiveEngine&)> send; ///< False when the queue is full.
+    std::optional<PlayOptions> options = {};
 };
 
 /// Makes songs and commands that are the same on every computer.
@@ -58,7 +64,9 @@ public:
 
     Note note()
     {
-        return {.pitch = Pitch{36 + below(85)}, .velocity = Velocity{below(2) == 0 ? 30 : 120}};
+        return {.pitch = Pitch{36 + below(85)},
+            .velocity = Velocity{below(2) == 0 ? 30 : 120},
+            .glide = below(3) == 0};
     }
 
     /// Four patterns with few notes. One is empty, and the others may have a break on any step.
@@ -95,20 +103,12 @@ public:
     {
         const int track = below(3); // Few tracks, so that commands meet on the same one.
         switch (below(6)) {
-        case 0:
-            return {"play", [at = position()](LiveEngine& engine) { engine.play(at); }};
-        case 1:
-            return {"stop", [](LiveEngine& engine) { engine.stop(); }};
-        case 2:
-            return {"jumpTo", [at = position()](LiveEngine& engine) { engine.jumpTo(at); }};
-        case 3:
-            return {"keyDown", [track, note = note()](LiveEngine& engine) { engine.keyDown(track, note); }};
-        case 4:
-            return {"keyUp", [track](LiveEngine& engine) { engine.keyUp(track); }};
-        default:
-            return {"setOptions", [options = PlayOptions{below(2) == 0, below(2) == 0}](LiveEngine& engine) {
-                        engine.setOptions(options);
-                    }};
+        case 0: return play(position());
+        case 1: return stop();
+        case 2: return jumpTo(position());
+        case 3: return keyDown(track, note());
+        case 4: return keyUp(track);
+        default: return setOptions({below(2) == 0, below(2) == 0});
         }
     }
 
@@ -116,8 +116,44 @@ public:
     {
         if (below(7) > 0)
             return command();
-        return {"setSong", [next = std::make_shared<const Song>(song(Tempo{40 + below(241)}))](LiveEngine& engine) {
+        return setSong(song(Tempo{40 + below(241)}));
+    }
+
+    static Request play(const PlayPosition& from)
+    {
+        return {"play", [from](LiveEngine& engine) { return engine.play(from); }};
+    }
+
+    static Request stop()
+    {
+        return {"stop", [](LiveEngine& engine) { return engine.stop(); }};
+    }
+
+    static Request jumpTo(const PlayPosition& to)
+    {
+        return {"jumpTo", [to](LiveEngine& engine) { return engine.jumpTo(to); }};
+    }
+
+    static Request keyDown(int track, const Note& note)
+    {
+        return {note.glide ? "glide" : "keyDown", [=](LiveEngine& engine) { return engine.keyDown(track, note); }};
+    }
+
+    static Request keyUp(int track)
+    {
+        return {"keyUp", [track](LiveEngine& engine) { return engine.keyUp(track); }};
+    }
+
+    static Request setOptions(PlayOptions options)
+    {
+        return {"setOptions", [options](LiveEngine& engine) { return engine.setOptions(options); }, options};
+    }
+
+    static Request setSong(const Song& song)
+    {
+        return {"setSong", [next = std::make_shared<const Song>(song)](LiveEngine& engine) {
                     engine.setSong(next);
+                    return true;
                 }};
     }
 
@@ -174,6 +210,213 @@ TEST_CASE("play is not settled before the playhead shows it, also after an empty
     CHECK(player.engine.settled());
     CHECK(player.engine.playhead().state == PlayState::playing);
     CHECK(player.engine.playhead().position == PlayPosition{emptyPattern, 0, 7});
+}
+
+TEST_CASE("a command that changes nothing leaves the notes after it alone")
+{
+    Song song = makeNewSong();
+    song.patterns[0].at({0, 1}) = Note{};
+    for (const int sinceNote : {1, 100, 256, 511, 512, 513, 3000}) {
+        CAPTURE(sinceNote);
+        Player plain;
+        Player disturbed;
+        for (Player* player : {&plain, &disturbed}) {
+            player->engine.setSong(std::make_shared<const Song>(song));
+            player->engine.play({emptyPattern, 0, 0});
+            player->play(6000);
+            player->play(sinceNote);
+        }
+        disturbed.engine.setOptions({});
+        plain.play(512);
+        disturbed.play(512);
+        CHECK(plain.left == disturbed.left);
+    }
+}
+
+TEST_CASE("a glide slides from a key that is held, and starts a new note after one that was let go")
+{
+    const Note low{.pitch = Pitch{48}};
+    const Note high{.pitch = Pitch{72}};
+    const Note highGlide{.pitch = Pitch{72}, .glide = true};
+    const auto soundOf = [&](int framesHeld, const std::vector<Request>& requests) {
+        Player player;
+        player.engine.setSong(std::make_shared<const Song>(makeNewSong()));
+        player.engine.keyDown(0, low);
+        if (framesHeld > 0)
+            player.play(framesHeld);
+        for (const Request& request : requests)
+            request.send(player.engine);
+        player.play(3000);
+        return player.left;
+    };
+    for (const int framesHeld : {0, 1, 1024}) {
+        CAPTURE(framesHeld);
+        if (framesHeld > 0) // Nothing has sounded before that, so there is nothing to slide from.
+            CHECK(soundOf(framesHeld, {Dice::keyDown(0, highGlide)}) != soundOf(framesHeld, {Dice::keyDown(0, high)}));
+        CHECK(soundOf(framesHeld, {Dice::keyUp(0), Dice::keyDown(0, highGlide)})
+            == soundOf(framesHeld, {Dice::keyUp(0), Dice::keyDown(0, high)}));
+    }
+}
+
+TEST_CASE("the song does not glide from a short tap that was let go")
+{
+    const auto soundOf = [](bool glide) {
+        Song song = makeNewSong();
+        song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{72}, .glide = glide};
+        Player player;
+        player.engine.setSong(std::make_shared<const Song>(song));
+        player.engine.keyDown(0, Note{.pitch = Pitch{48}});
+        player.engine.keyUp(0);
+        player.engine.play({emptyPattern, 0, 0});
+        player.play(3000);
+        return player.left;
+    };
+    CHECK(soundOf(true) == soundOf(false));
+}
+
+TEST_CASE("a short tap sounds for 10 ms, in blocks of any size")
+{
+    std::vector<int> lastSounds;
+    for (const int blockSize : {1, 64, 480, 512, 4000}) {
+        Player player;
+        player.engine.setSong(std::make_shared<const Song>(makeNewSong()));
+        player.engine.keyDown(0, Note{});
+        player.engine.keyUp(0);
+        int lastSound = 0;
+        for (int start = 0; start < 4000; start += blockSize) {
+            player.play(blockSize);
+            for (int frame = 0; frame < blockSize; ++frame)
+                if (player.left[static_cast<std::size_t>(frame)] != 0.0f)
+                    lastSound = start + frame;
+        }
+        lastSounds.push_back(lastSound);
+    }
+    CHECK(lastSounds[0] > 480);
+    CHECK(lastSounds == std::vector<int>(5, lastSounds[0]));
+}
+
+TEST_CASE("a full queue is carried out without allocating")
+{
+    std::vector<float> left(512);
+    std::vector<float> right(512);
+    Song loud = makeNewSong();
+    for (int track = 0; track < trackCount; ++track)
+        loud.patterns[0].at({track, 0}) = Note{};
+
+    // Seed 0 sends what makes the most notes: a tap on a track, and the whole step again and again.
+    for (unsigned seed = 0; seed <= 20; ++seed) {
+        CAPTURE(seed);
+        Dice dice(seed);
+        LiveEngine engine;
+        engine.setSong(std::make_shared<const Song>(seed == 0 ? loud : dice.song(Tempo{280})));
+        engine.setOptions({});
+        engine.prepare(sampleRate, 512);
+        for (int round = 0; round < 3; ++round) {
+            CAPTURE(round);
+            int sent = round == 0 ? 1 : 0; // The options above wait too.
+            const auto next = [&] {
+                if (seed > 0)
+                    return dice.command();
+                return sent % 3 == 0 ? Dice::keyDown(0, Note{})
+                    : sent % 3 == 1  ? Dice::keyUp(0)
+                                     : Dice::play({emptyPattern, 0, 0});
+            };
+            while (next().send(engine))
+                ++sent;
+            CHECK(sent == 1024);
+
+            const std::size_t before = allocationsOnThisThread();
+            engine.process(left.data(), right.data(), 512);
+            CHECK(allocationsOnThisThread() == before);
+            CHECK(engine.settled());
+        }
+    }
+}
+
+TEST_CASE("commands that change nothing leave every sample as it was")
+{
+    for (unsigned seed = 1; seed <= 60; ++seed) {
+        CAPTURE(seed);
+        Dice dice(seed);
+        const Song song = dice.song(Tempo{40 + dice.below(241)});
+        PlayOptions options;
+        Player plain;
+        Player disturbed;
+        for (Player* player : {&plain, &disturbed})
+            Dice::setSong(song).send(player->engine);
+
+        for (int block = 0; block < 60; ++block) {
+            CAPTURE(block);
+            const bool isStopped = plain.engine.settled() && plain.engine.playhead().state != PlayState::playing;
+            const bool changesSomething = block == 0 || dice.below(6) == 0;
+            if (changesSomething) {
+                const Request request = block == 0 ? Dice::play(dice.position()) : dice.command();
+                options = request.options.value_or(options);
+                request.send(plain.engine);
+                request.send(disturbed.engine);
+            }
+            for (int count = dice.below(3); count > 0; --count) {
+                std::vector<Request> harmless{
+                    Dice::setOptions(options), Dice::setSong(song), Dice::keyUp(7)}; // Track 7 never gets a key.
+                if (isStopped && !changesSomething) {
+                    harmless.push_back(Dice::stop());
+                    harmless.push_back(Dice::jumpTo(dice.position()));
+                }
+                const int chosen = dice.below(static_cast<int>(harmless.size()));
+                harmless[static_cast<std::size_t>(chosen)].send(disturbed.engine);
+            }
+            const int frames = 1 + dice.below(dice.below(2) == 0 ? 600 : 6000);
+            plain.play(frames);
+            disturbed.play(frames);
+            REQUIRE(plain.left == disturbed.left);
+            REQUIRE(plain.right == disturbed.right);
+            REQUIRE(isSame(plain.engine.playhead(), disturbed.engine.playhead()));
+        }
+    }
+}
+
+// A glide on a track where no key is held must sound like the same note without a glide. The test keeps
+// its own account of the keys and compares every sample.
+TEST_CASE("keys that go up and down in the same callback glide only from a key that is held")
+{
+    for (unsigned seed = 1; seed <= 60; ++seed) {
+        CAPTURE(seed);
+        Dice dice(seed);
+        std::array<bool, 2> isHeld{};
+        Player asSent;
+        Player asMeant;
+        for (Player* player : {&asSent, &asMeant})
+            Dice::setSong(makeNewSong()).send(player->engine);
+
+        for (int round = 0; round < 12; ++round) {
+            std::string names;
+            for (int count = 1 + dice.below(6); count > 0; --count) {
+                const int track = dice.below(2);
+                bool& held = isHeld[static_cast<std::size_t>(track)];
+                Note note = dice.note();
+                Request sent = Dice::keyUp(track);
+                Request meant = sent;
+                if (dice.below(2) == 0) {
+                    sent = Dice::keyDown(track, note);
+                    note.glide = note.glide && held;
+                    meant = Dice::keyDown(track, note);
+                    held = true;
+                } else {
+                    held = false;
+                }
+                names += sent.name + std::to_string(track) + " ";
+                sent.send(asSent.engine);
+                meant.send(asMeant.engine);
+            }
+            CAPTURE(round);
+            CAPTURE(names);
+            for (const int frames : {1 + dice.below(700), 1 + dice.below(3000)}) {
+                asSent.play(frames);
+                asMeant.play(frames);
+                REQUIRE(asSent.left == asMeant.left);
+            }
+        }
+    }
 }
 
 TEST_CASE("an empty callback between commands changes nothing")

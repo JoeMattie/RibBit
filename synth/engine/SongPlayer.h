@@ -54,13 +54,13 @@ using PlayerCommand = std::variant<PlayFromStep, JumpToStep, StopPlaying, SetPla
 /// It uses no threads or locks. After the constructor, every function is safe on the sound thread, as
 /// long as no more than mostWaiting commands are given between two blocks.
 ///
-/// Commands wait for the next block that has any samples. They are then carried out in the order they
-/// came, each finding things as the one before left them.
+/// Commands wait for the next block that has any samples. There, each one adds its note events to the
+/// block's list, in the order the commands came, and the notes of the song follow.
 class SongPlayer {
 public:
     static constexpr std::size_t mostWaiting = 1024;
 
-    explicit SongPlayer(double sampleRate);
+    explicit SongPlayer(double sampleRate, PlayOptions options = {});
 
     void add(const PlayerCommand& command) { waiting.push_back(command); }
 
@@ -92,14 +92,19 @@ public:
     bool isSilent() const { return synth.isSilent(); }
 
 private:
-    /// The note that sound() started on a track, for as long as the song has not taken the track over.
+    /// What sound() started on a track, for as long as the song has not taken the track over.
+    enum class Sounding {
+        nothing,
+        newNote, ///< Not heard yet.
+        heldNote,
+        shortTap ///< Let go before it was heard. It is released once it has sounded for a moment.
+    };
     struct SoundedNote {
-        bool isHeld = false;
-        bool isNew = false;            ///< Nothing of it has been heard yet.
-        std::optional<int> framesLeft; ///< Until it is let go, from the start of the slice.
+        Sounding state = Sounding::nothing;
+        std::optional<int> framesLeft = {}; ///< Until it is released by itself, from the start of the slice.
     };
 
-    void carryOutWaiting(const PlayableSong& song);
+    void carryOutWaiting(const Song& song);
     void carryOut(const PlayFromStep& command, const Song& song);
     void carryOut(const StopPlaying& command, const Song& song);
     void carryOut(const JumpToStep& command, const Song& song);
@@ -108,7 +113,7 @@ private:
     void carryOut(const LetGoOfNote& command, const Song& song);
     void letSequencerAct(const Song& song);
     Levels renderSlice(const PlayableSong& song, StereoBlock out);
-    void followSounded(int frameCount);
+    void releaseSounded(std::size_t firstSongEvent, int frameCount);
 
     double sampleRate;
     Sequencer sequencer;
