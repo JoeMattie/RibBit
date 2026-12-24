@@ -491,8 +491,11 @@ Press Workspace::holdNotes(const SlotRect& slots)
         return Press::none;
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
-        if (const Note* note = noteAt({track, slots.step}))
-            held.sound(press, track, *note);
+        if (const Note* note = noteAt({track, slots.step})) {
+            Note tapped = *note;
+            tapped.glide = false; // A tapped note plays as a normal one.
+            held.sound(press, track, tapped);
+        }
     return press;
 }
 
