@@ -472,7 +472,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 | Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
 | Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. | The current instrument stays. | No. Add it when there is more than one instrument. |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
-| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, only the cursor moves and playback carries on in order. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
+| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, there is no jump and playback carries on in order. The rest of the tap still happens. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
 | Recording live wipes old notes | Off | Old notes on the row are wiped as you record over them. | Old notes stay. | No. Add it with live recording. |
 
@@ -531,10 +531,10 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 | Topic | Rule |
 |---|---|
 | Move/Copy button | On Move when the app starts. It sits by the edit tools and shows its state with an icon and a short word. It is not one of the ten toggles. |
-| Drag or tap | It counts as a drag once the pointer reaches another slot. Until then it is a tap, and a tap never moves or copies anything. |
-| Tapping inside a selection | The selection lasts until you let go, so that it can be dragged. If it was only a tap, just the tapped slot is then selected. |
-| Tap options | A drag does not switch the instrument or move the playhead, even if those toggles are on. Those belong to a tap. |
-| Hearing the note | Pressing a note sounds it, as a tap does. It is let go when the drag begins. |
+| Drag or tap | It counts as a drag once the pointer reaches another slot, and it stays one even if the pointer comes back. If you let go before that, it was a tap. A tap never moves or copies anything. |
+| What a tap does, and when | **Only the sound of the note starts when you press. Everything else waits until you let go:** moving the cursor, selecting just that slot, setting the velocity slider, switching the instrument and moving the playhead. So a drag never does any of these as a tap would, and a selection is still there to be dragged. |
+| The grid shows another pattern before you let go | The tap or drag is cancelled, and nothing changes: not the notes, the cursor or the selection. This also goes for drawing a selection box. It can happen while the song plays, because the grid follows the music. A sounding note is let go. The rest of that press does nothing, so press again to start over. If the next position holds the same pattern, nothing is cancelled. |
+| Hearing the note | Pressing a note sounds it, if that toggle is on and playback is stopped. It is let go when the drag begins, or when you let go. |
 | Letting go where the drag started | Nothing changes. |
 | Notes | Keep their instrument, velocity and glide. |
 | Gaps | Do nothing, whatever the toggle for pasted gaps says. |
@@ -617,17 +617,18 @@ The app checks this each time a step ends, using the pattern as it is at that mo
 
 ### Jumping by tapping the grid
 
-This applies while playing, with "Tapping the grid moves the playhead" on. The pattern on screen may differ from the one you hear, for example just after NEW. **A tap always means the pattern on screen**, at the position highlighted in the song strip. A break in the pattern you hear plays no part.
+This applies while playing, with "Tapping the grid moves the playhead" on. The pattern on screen may differ from the one you hear, for example just after NEW. **A tap always means the pattern on screen**, at the position highlighted in the song strip. A break in the pattern you hear plays no part. The tap counts when you let go, so a drag never causes a jump.
 
 | Question | Answer |
 |---|---|
-| When does it jump? | When the step now playing ends. The tapped step comes next, before anything else that was due. |
+| When does it jump? | When the step that is playing as you let go ends. The tapped step comes next, before anything else that was due. |
 | When is the break checked? | At that same moment. If the tapped step is then on or after the break in the pattern on screen, there is no jump, and playback goes on as if you had not tapped. |
+| What does a break block? | **Only the jump.** The rest of the tap still happens when you let go: the cursor moves, the slot is selected, the velocity slider follows, and the instrument switches if that toggle is on. |
 | What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
 | What happens to notes still sounding? | They carry on, as at any change of pattern. |
 | Where does the song go afterwards? | The pattern plays from the tapped step to its end. The song then goes on from that position by the rule in [What plays next](#what-plays-next): to the position after it, or with LOOP on, to the same one again or on through the looping group. If the position is not in the playing order, because a group elsewhere is looping, the first position of that group comes next. |
 
-Example: pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, only the cursor would move, and A would play on to its end.
+Example: pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
 
 ### Glide and instruments
 
