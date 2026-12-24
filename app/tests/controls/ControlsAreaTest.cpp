@@ -237,6 +237,47 @@ TEST_CASE("one button switches dragging between move and copy")
     CHECK(rig.app.workspace.dragAction() == DragAction::move);
 }
 
+TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing, and playing still works")
+{
+    ControlsRig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60, 90));
+    workspace.tapSlot({0, 0});
+    workspace.copy();
+    workspace.undo();
+    workspace.redo();
+    rig.put(0, 1, noteWith(62));
+    workspace.undo(); // So that Undo and Redo both have something to do.
+    workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
+    rig.deliverChanges();
+    const Song before = rig.song();
+    const SlotRect selected = workspace.selection();
+
+    workspace.setDragging(true);
+    for (const auto* title : {"Undo", "Redo", "Glide", "Step back", "Step forward", "Stop note", "Pattern break",
+                              "Clear", "Cut", "Copy", "Paste", "Transpose up a semitone", "Transpose down an octave",
+                              "Rotate left", "Rotate right", "Select track", "Select all"}) {
+        INFO(title);
+        rig.press(title);
+        CHECK(rig.song() == before);
+        CHECK(workspace.selection() == selected);
+    }
+    rig.type("Velocity", "10");
+    CHECK(rig.song() == before);
+    CHECK(rig.shown("Velocity") == "90");
+    workspace.letGo(workspace.pressKey(Pitch(72)));
+    CHECK(rig.song() == before);
+
+    rig.press("Play");
+    CHECK(workspace.isPlaying());
+    rig.press("Stop");
+    CHECK_FALSE(workspace.isPlaying());
+
+    workspace.setDragging(false);
+    rig.press("Clear");
+    CHECK_FALSE(rig.noteAt(0, 0));
+}
+
 TEST_CASE("the space bar plays and stops, once for each press")
 {
     ControlsRig rig;
