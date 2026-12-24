@@ -48,6 +48,7 @@ private:
         juce::Point<float> last;
         bool hasMoved = false;
         std::optional<OpenInstrument::SoundAt> sound;
+        int press = 0; // Its number among all presses in the app.
     };
 
     class NumberField;
@@ -62,6 +63,7 @@ private:
     };
 
     void tap();
+    bool followsTap(int press) const;
     void openChoices();
     void stopTyping(bool keepValue);
     void endDoubleTapInField();
@@ -70,7 +72,6 @@ private:
     juce::Rectangle<int> valueBounds() const;
     void drawBar(juce::Graphics&, juce::Rectangle<float>) const;
 
-    void textEditorTextChanged(juce::TextEditor&) override;
     void textEditorReturnKeyPressed(juce::TextEditor&) override { stopTyping(true); }
     void textEditorEscapeKeyPressed(juce::TextEditor&) override { stopTyping(false); }
     void textEditorFocusLost(juce::TextEditor&) override { stopTyping(true); }
@@ -84,6 +85,7 @@ private:
     std::unique_ptr<NumberField> editor;
     std::optional<OpenInstrument::SoundAt> typingSound;
     std::optional<OpenInstrument::SoundAt> tapSound;
+    std::optional<int> lastTap; // The number of its press. A key ends it, because then the next tap is a new one.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTile)
 };

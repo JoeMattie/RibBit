@@ -675,6 +675,56 @@ TEST_CASE("a press just beside a control and the next one on it are no double cl
             }
 }
 
+TEST_CASE("a third quick click after a slow double click changes nothing more")
+{
+    ClickedPage rig;
+    rig.clickTuneUntilFieldOpens();
+    rig.window->click(*rig.tune, rig.start + 350);
+    REQUIRE(rig.valueOf("tune") == -12);
+    rig.window->click(*rig.tune, rig.start + 550);
+    test::wait(400);
+    CHECK(rig.valueOf("tune") == -12);
+    CHECK_FALSE(rig.tune->isTyping());
+}
+
+TEST_CASE("quick taps on two controls across the edge they share open both and reset neither")
+{
+    std::vector<juce::MouseInputSource::InputSourceType> sources{juce::MouseInputSource::InputSourceType::mouse};
+#if !JUCE_MAC
+    sources.push_back(juce::MouseInputSource::InputSourceType::touch); // A Mac has no touch mouse source.
+#endif
+    for (const auto source : sources)
+        for (const auto between : {150, 225, 450})
+            for (const auto comesBack : {false, true}) {
+                CAPTURE(source);
+                CAPTURE(between);
+                CAPTURE(comesBack);
+                ClickedRealPage rig;
+                rig.instrument.set(rig.sub->control(), rig.sub->control().highest / 2);
+                const auto subBefore = rig.valueOf("sub_level");
+                REQUIRE(subBefore != rig.instrument.presetValue(rig.sub->control()));
+                const auto onTune = nearSharedEdge(*rig.tune, *rig.sub);
+                const auto onSub = nearSharedEdge(*rig.sub, *rig.tune);
+                const auto fieldOpens = between > 280;
+
+                rig.window->click(*rig.tune, rig.start, onTune, source);
+                if (fieldOpens)
+                    test::wait(400);
+                CHECK(rig.tune->isTyping() == fieldOpens);
+                rig.window->click(*rig.sub, rig.start + between, onSub, source);
+                if (fieldOpens || !comesBack)
+                    test::wait(400);
+                CHECK(rig.sub->isTyping() == (fieldOpens || !comesBack));
+                if (comesBack) {
+                    rig.window->click(*rig.tune, rig.start + 2 * between, onTune, source);
+                    test::wait(400);
+                    CHECK(rig.tune->isTyping());
+                }
+                CHECK(rig.valueOf("tune") == 7);
+                CHECK(rig.valueOf("sub_level") == subBefore);
+            }
+}
+
 TEST_CASE("movement that only arrives with the release still counts")
 {
     SynthRig rig;

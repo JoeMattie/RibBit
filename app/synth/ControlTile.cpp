@@ -22,48 +22,35 @@ constexpr double fewestUnitsForOneStep = 5;
 
 // Shorter than the time that most systems allow for a double click, so that a tap still feels quick.
 constexpr int millisecondsUntilTapCounts = 280;
-} // namespace
 
-// The tile that received the last press, so a slow double tap counts only when the tap before it was on this
-// same control.
-const ControlTile* lastPressedTile = nullptr;
+// Every press in the app, by mouse or finger and wherever it was.
+int pressesSoFar()
+{
+    return juce::Desktop::getInstance().getMouseButtonClickCounter();
+}
+} // namespace
 
 // Opens before a slow double click is over. Then its second click lands in here, and counts for the control.
 class ControlTile::NumberField final : public TextField {
 public:
     explicit NumberField(ControlTile& owner) : TextField(owner.getTitle()), tile(owner) {}
 
-    bool isJustTapped = false; // Opened by a tap, and nobody has pressed or typed in it yet.
-
-    void cancelTap()
-    {
-        isJustTapped = false;
-        isPressForTile = false;
-    }
-
-    void mouseDown(const juce::MouseEvent& event) override
-    {
-        isPressForTile = std::exchange(isJustTapped, false) && lastPressedTile == &tile;
-        lastPressedTile = &tile;
-        TextField::mouseDown(event);
-    }
-
     bool keyPressed(const juce::KeyPress& key) override
     {
-        cancelTap();
+        tile.lastTap.reset();
         return TextField::keyPressed(key);
     }
 
     void insertTextAtCaret(const juce::String& text) override
     {
-        cancelTap();
+        tile.lastTap.reset();
         TextField::insertTextAtCaret(text);
     }
 
-    // JUCE calls this on the release, within the double-click time of the system, and never after a drag.
+    // JUCE calls this on the release, within the double-click time of the system.
     void mouseDoubleClick(const juce::MouseEvent& event) override
     {
-        if (isPressForTile && event.getDistanceFromDragStart() < static_cast<int>(smallestDrag))
+        if (tile.followsTap(pressesSoFar()) && event.getDistanceFromDragStart() < static_cast<int>(smallestDrag))
             tile.endDoubleTapInField(); // Deletes this field.
         else
             TextField::mouseDoubleClick(event);
@@ -71,7 +58,6 @@ public:
 
 private:
     ControlTile& tile;
-    bool isPressForTile = false;
 };
 
 ControlTile::ControlTile(OpenInstrument& openInstrument, const ControlInfo& control)
@@ -119,13 +105,12 @@ void ControlTile::letGo()
 
 void ControlTile::mouseDown(const juce::MouseEvent& event)
 {
-    lastPressedTile = this;
     const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
     if (otherFingerIsDown || !event.mods.isLeftButtonDown())
         return;
     letGo(); // In case the last release never arrived.
     if (const auto sound = instrument.soundHere())
-        drag = Drag{event.source, event.position, false, sound};
+        drag = Drag{event.source, event.position, false, sound, pressesSoFar()};
 }
 
 void ControlTile::mouseDrag(const juce::MouseEvent& event)
@@ -154,12 +139,15 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
         return; // Another sound is open by now.
     const auto wasTap = !drag->hasMoved;
     const auto sound = drag->sound;
+    const auto press = drag->press;
+    const auto isDoubleTap = wasTap && event.getNumberOfClicks() >= 2 && followsTap(press);
+    lastTap = wasTap ? std::optional{press} : std::nullopt;
     drag.reset();
     turn.end();
     if (!wasTap)
         return;
 
-    if (event.getNumberOfClicks() >= 2) {
+    if (isDoubleTap) {
         stopTimer();
         tapSound.reset();
         backToPreset();
@@ -175,11 +163,15 @@ void ControlTile::timerCallback()
 {
     stopTimer();
     const auto sound = std::exchange(tapSound, std::nullopt);
-    if (!instrument.isStillOn(sound))
-        return;
-    tap();
-    if (editor != nullptr)
-        editor->isJustTapped = true;
+    if (instrument.isStillOn(sound))
+        tap();
+}
+
+// JUCE makes a double click of any two presses that are close in time and place, also when the first one was on
+// something else. Here the press right before this one has to be a tap on this control.
+bool ControlTile::followsTap(int press) const
+{
+    return lastTap && press - *lastTap <= 1;
 }
 
 void ControlTile::tap()
@@ -204,6 +196,7 @@ void ControlTile::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheel
 
 bool ControlTile::keyPressed(const juce::KeyPress& key)
 {
+    lastTap.reset();
     if (turn.pressKey(key)) {
         refresh();
         return true;
@@ -291,15 +284,10 @@ void ControlTile::stopTyping(bool keepValue)
 void ControlTile::endDoubleTapInField()
 {
     const auto isSameSound = instrument.isStillOn(typingSound);
+    lastTap = pressesSoFar(); // So a third one does not open the field again.
     stopTyping(false);
     if (isSameSound)
         backToPreset();
-}
-
-void ControlTile::textEditorTextChanged(juce::TextEditor&)
-{
-    if (editor != nullptr)
-        editor->cancelTap();
 }
 
 void ControlTile::openChoices()
