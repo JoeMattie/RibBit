@@ -22,6 +22,11 @@ bool asksForCopy(const juce::ModifierKeys& held)
     return held.isCtrlDown() || held.isRightButtonDown();
 }
 
+bool isNoteOrStop(const Slot& slot)
+{
+    return std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot);
+}
+
 SlotPosition topLeft(const SlotRect& rect)
 {
     return {rect.track, rect.step};
@@ -167,14 +172,15 @@ void GridArea::beginDrag(const juce::ModifierKeys& held)
     workspace.letGoOfNotes();
 }
 
-// The cursor and the selection stay where they are, so that copies of one note can be placed in a row.
+// The cursor and the selection stay where they are, so that copies of one note or stop can be placed in a row.
 void GridArea::eraseOrCopyInto(SlotPosition slot)
 {
     const auto pattern = workspace.shownPatternId();
-    if (!std::holds_alternative<Empty>(workspace.shownPattern().at(slot)))
+    const auto& slots = workspace.shownPattern();
+    if (!std::holds_alternative<Empty>(slots.at(slot)))
         workspace.change(clearSlots(pattern, SlotRect::single(slot)));
-    else if (const auto selected = workspace.noteAtCursor();
-             selected && workspace.change(setSlot(pattern, slot, *selected)))
+    else if (const Slot selected = slots.at(workspace.cursor());
+             isNoteOrStop(selected) && workspace.change(setSlot(pattern, slot, selected)))
         workspace.soundSlotForABeat(slot);
 }
 
