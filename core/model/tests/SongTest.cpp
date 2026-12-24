@@ -2,6 +2,10 @@
 
 #include <doctest/doctest.h>
 
+#include <limits>
+#include <string>
+#include <vector>
+
 using namespace iconsequence;
 
 TEST_CASE("a new song is sound and has something to play")
@@ -28,4 +32,82 @@ TEST_CASE("the earliest pattern break decides how many steps play")
     CHECK(playedStepCount(pattern) == 11);
     pattern.at({.track = 0, .step = 0}) = PatternBreak{};
     CHECK(playedStepCount(pattern) == 0);
+}
+
+TEST_CASE("the first pattern is shown as 0")
+{
+    CHECK(shownNumber(makeNewSong().order[0]) == 0);
+    CHECK(shownNumber(PatternId{100}) == 99);
+    CHECK(patternWithNumber(shownNumber(PatternId{42})) == PatternId{42});
+}
+
+TEST_CASE("a song keeps settings from a newer app, but no number that is not finite")
+{
+    Song song = makeNewSong();
+    auto& controls = song.instruments[0].controls;
+    controls = {{"waveform", "from_the_future"}, {"steps", UnknownValue{"[1, 2.50, null]"}}, {"cutoff", 440.0}};
+    CHECK(findProblem(song) == std::nullopt);
+    controls["cutoff"] = std::numeric_limits<double>::infinity();
+    CHECK(findProblem(song) != std::nullopt);
+}
+
+TEST_CASE("texts have a longest length, counted in characters")
+{
+    const auto isAllowed = [](auto change) {
+        Song song = makeNewSong();
+        change(song);
+        return findProblem(song) == std::nullopt;
+    };
+    const auto accents = [](int count) {
+        std::string text;
+        for (int number = 0; number < count; ++number)
+            text += "\xc3\xa9";
+        return text;
+    };
+    CHECK(isAllowed([&](Song& song) { song.name = song.author = accents(100); }));
+    CHECK(isAllowed([&](Song& song) { song.comment = accents(1000); }));
+    CHECK(isAllowed([&](Song& song) { song.instruments[0].name = accents(40); }));
+    CHECK_FALSE(isAllowed([&](Song& song) { song.name = accents(101); }));
+    CHECK_FALSE(isAllowed([&](Song& song) { song.author = accents(101); }));
+    CHECK_FALSE(isAllowed([&](Song& song) { song.comment = accents(1001); }));
+    CHECK_FALSE(isAllowed([&](Song& song) { song.instruments[0].name = accents(41); }));
+}
+
+TEST_CASE("every new pattern and place has its own identity, and a copy keeps it")
+{
+    const Song song = makeNewSong();
+    const Song copy = song;
+    CHECK(copy.order[0].identity == song.order[0].identity);
+    CHECK(copy.patterns[0].identity == song.patterns[0].identity);
+
+    const Song other = makeNewSong();
+    CHECK(other.order[0].identity != song.order[0].identity);
+    CHECK(other.patterns[0].identity != song.patterns[0].identity);
+    CHECK(other == song); // Only what is saved counts.
+}
+
+TEST_CASE("the playing order can be read as pattern ids")
+{
+    Song song = makeNewSong();
+    song.order = {PatternId{3}, PatternId{1}, PatternId{3}};
+    CHECK(patternsInOrder(song) == std::vector{PatternId{3}, PatternId{1}, PatternId{3}});
+}
+
+TEST_CASE("a copy that did not get its own identity is a problem")
+{
+    Song song = makeNewSong();
+    song.order.push_back(PatternId{1});
+    CHECK(findProblem(song) == std::nullopt);
+    song.order.push_back(song.order[0]);
+    CHECK(findProblem(song) != std::nullopt);
+    song.order.back().identity = Identity();
+    CHECK(findProblem(song) == std::nullopt);
+
+    Pattern clone = song.patterns[0];
+    clone.id = PatternId{2};
+    song.nextPatternId = PatternId{3};
+    song.patterns.push_back(clone);
+    CHECK(findProblem(song) != std::nullopt);
+    song.patterns.back().identity = Identity();
+    CHECK(findProblem(song) == std::nullopt);
 }

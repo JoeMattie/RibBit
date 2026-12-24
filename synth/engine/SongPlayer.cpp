@@ -22,6 +22,16 @@ void keepLoudest(Levels& loudest, const Levels& levels)
     loudest.right = std::max(loudest.right, levels.right);
 }
 
+bool isStartOrStop(const PlayerCommand& command)
+{
+    return std::holds_alternative<PlayFromStep>(command) || std::holds_alternative<StopPlaying>(command);
+}
+
+bool isNoteStart(const NoteEvent& event)
+{
+    return std::holds_alternative<NoteStart>(event.action);
+}
+
 } // namespace
 
 PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay)
@@ -38,7 +48,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
 {
     sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
-    // On each track, a command may release a tap, let the song's note go and start another one.
+    // On each track, a command may cut off or release what sounded, let the song's note go and start another one.
     // The start that carryOnFrom() asks for counts as one more.
     constexpr std::size_t mostEventsOfCommands = (mostWaiting + 1) * 3 * trackCount;
     constexpr std::size_t mostReleases = trackCount;
@@ -61,28 +71,38 @@ Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
 
 Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
 {
-    const double stepFrames = framesPerStep(song.song().tempo, sampleRate);
     events.clear();
     carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
     sequencer.render(song.song(), out.frames(), events);
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), stepFrames, tracks);
+    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks);
     return mixer.mix(song.song().tracks, tracks, out);
 }
 
 void SongPlayer::carryOutWaiting(const Song& song)
 {
+    auto startsAndStops = std::ranges::count_if(waiting, isStartOrStop);
+    startOrStopFollows = startsAndStops > 0;
     letSequencerAct(song); // After carryOnFrom(), the step starts again before anything that came later.
-    for (const PlayerCommand& waitingCommand : waiting)
+    for (const PlayerCommand& waitingCommand : waiting) {
+        if (isStartOrStop(waitingCommand))
+            startOrStopFollows = --startsAndStops > 0;
         std::visit([&](const auto& command) { carryOut(command, song); }, waitingCommand);
+    }
     waiting.clear();
 }
 
 void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
 {
-    sequencer.play(command.from);
+    for (int track = 0; track < trackCount; ++track) {
+        if (sounded[track].isHeldKey())
+            continue;
+        events.push_back({0, track, NoteCut{}});
+        sounded[track] = {};
+    }
+    sequencer.play(command.from, command.place, RingingNotes::leaveAlone);
     letSequencerAct(song);
 }
 
@@ -94,7 +114,12 @@ void SongPlayer::carryOut(const StopPlaying&, const Song& song)
 
 void SongPlayer::carryOut(const JumpToStep& command, const Song&)
 {
-    sequencer.jumpTo(command.to);
+    sequencer.jumpTo(command.to, command.place);
+}
+
+void SongPlayer::carryOut(const JumpToPlace& command, const Song&)
+{
+    sequencer.jumpToPlace(command.orderIndex, command.place);
 }
 
 void SongPlayer::carryOut(const SetPlayOptions& command, const Song&)
@@ -131,6 +156,12 @@ void SongPlayer::letSequencerAct(const Song& song)
     const std::size_t firstSongEvent = events.size();
     sequencer.carryOutRequests(song, events);
     releaseSounded(firstSongEvent, 0);
+    // What starts and stops at the same moment must not click. It may also have been meant for the song
+    // before this one: Play, then Stop, then another song.
+    if (startOrStopFollows) {
+        const auto added = events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent);
+        events.erase(std::remove_if(added, events.end(), isNoteStart), events.end());
+    }
 }
 
 /// Releases sounded notes whose time is up, and forgets those on tracks that the song has taken over.

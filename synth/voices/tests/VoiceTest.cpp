@@ -13,8 +13,8 @@ using namespace iconsequence::measure;
 
 namespace {
 
-constexpr double sineWave = 0;
-constexpr double squareWave = 1;
+constexpr const char* sineWave = "sine";
+constexpr const char* squareWave = "square";
 
 const Settings sine{{"waveform", sineWave}};
 
@@ -30,7 +30,7 @@ constexpr double highestClick = 0.004; // 45 dB below it.
 
 TEST_CASE("every note is in tune")
 {
-    for (const double wave : {sineWave, squareWave})
+    for (const char* wave : {sineWave, squareWave})
         for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
             CAPTURE(wave);
             CAPTURE(pitch);
@@ -366,6 +366,20 @@ TEST_CASE("notes that pile up are cut off without a click")
     }
     CHECK(clickIn(recorder.left) < highestClick * 2);
     CHECK(peakOf(recorder.left) < 6);
+}
+
+TEST_CASE("a track that is cut off is silent within 5 ms and does not click")
+{
+    Recorder recorder({{{"waveform", sineWave}, {"release", 10000}}});
+    recorder.start(noteOf(48));
+    recorder.record(3000);
+    recorder.start(noteOf(55));
+    recorder.record(5000);
+    recorder.cutOff();
+    recorder.recordSeconds(0.1);
+    CHECK(peakOf(std::span(recorder.left).subspan(8000 + 221)) == 0);
+    CHECK(clickIn(recorder.left) < highestClick * 2);
+    CHECK(recorder.isSilent());
 }
 
 TEST_CASE("the note that is cut off is the one that is heard least")

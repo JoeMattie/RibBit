@@ -28,7 +28,7 @@ Note noteOf(int pitch, bool glide, int velocity)
 class GlideCheck {
 public:
     GlideCheck(double glideSteps, int beatsPerMinute)
-        : recorder({{{"waveform", 0}, {"glide_time", glideSteps}}})
+        : recorder({{{"waveform", "sine"}, {"glide_time", glideSteps}}})
         , steps(glideSteps)
     {
         setTempo(beatsPerMinute);

@@ -15,7 +15,7 @@ const InstrumentSound* findSound(std::span<const InstrumentSound> instruments, I
 
 } // namespace
 
-void TrackVoices::prepare(double sampleRate)
+void TrackVoices::prepare(double sampleRate, int)
 {
     for (Voice& voice : voices)
         voice.prepare(sampleRate);
@@ -40,6 +40,12 @@ void TrackVoices::release()
 {
     for (Voice& voice : voices)
         voice.release();
+}
+
+void TrackVoices::cutOff()
+{
+    for (Voice& voice : voices)
+        voice.cutOff();
 }
 
 void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep)
