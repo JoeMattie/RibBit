@@ -178,6 +178,15 @@ void Workspace::hearSlot(SlotPosition position)
     held.letGo(std::exchange(slotPress, isHeard ? holdNotes(SlotRect::single(position)) : Press::none));
 }
 
+void Workspace::hearNote(int track, const Note& note)
+{
+    letGoOfNotes();
+    if (playing)
+        return;
+    slotPress = held.newPress();
+    held.sound(slotPress, track, note);
+}
+
 void Workspace::letGoOfNotes()
 {
     held.letGo(std::exchange(slotPress, Press::none));

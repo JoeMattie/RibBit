@@ -50,6 +50,7 @@ END_JUCE_MODULE_DECLARATION
 #include "shell/AppModel.h"
 #include "shell/PageLayout.h"
 #include "shell/LaunchOptions.h"
+#include "shell/DoubleClickTime.h"
 #include "shell/MainWindow.h"
 #include "shell/PageView.h"
 #include "shell/Picture.h"

@@ -5,4 +5,5 @@
 #include "GridPainter.cpp"
 #include "GridPicture.cpp"
 #include "HeardPlayhead.cpp"
+#include "PitchDrag.cpp"
 #include "SlotMarks.cpp"

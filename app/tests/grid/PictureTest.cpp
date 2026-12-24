@@ -89,6 +89,20 @@ TEST_CASE("pictures of a stop that a right click copies: before it, and after")
     keepToLookAt(test::stacked(images), "right-click-stop");
 }
 
+TEST_CASE("pictures of a pitch that is dragged: before it, just before letting go, and after")
+{
+    constexpr SlotPosition note{5, 8};
+    test::TestGrid t;
+    t.openBusyPattern();
+    t.pressTwice(note);
+    std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
+    t.finger.dragTo(t.centreOf(note) - juce::Point{0.0f, 33.0f});
+    images.push_back(drawGrid(t.grid.shownPicture()));
+    t.finger.release();
+    images.push_back(drawGrid(t.grid.shownPicture()));
+    keepToLookAt(test::stacked(images), "drag-pitch");
+}
+
 TEST_CASE("pictures of a selection box: just before letting go, and after")
 {
     const auto keepBox = [](juce::Point<float> from, juce::Point<float> to, const juce::String& name) {
