@@ -17,7 +17,7 @@ PlayheadLine::PlayheadLine(AppContext& context)
       heard(context.heard),
       workspace(context.workspace),
       toggles(context.toggles),
-      everyRefresh(this, [this, &sound = context.sound] { follow(LineMotion::Clock::now(), sound.delaySeconds()); })
+      everyRefresh(this, [this] { follow(LineMotion::Clock::now()); })
 {
     setInterceptsMouseClicks(false, false);
     setAccessible(false);
@@ -49,9 +49,9 @@ void PlayheadLine::resized()
     repaint();
 }
 
-void PlayheadLine::follow(LineMotion::Clock::time_point now, double deviceDelaySeconds)
+void PlayheadLine::follow(LineMotion::Clock::time_point now)
 {
-    motion.update(engine, now, deviceDelaySeconds); // Also while hidden, so that it is right when it comes back.
+    motion.update(engine, now, heard.delaySeconds()); // Also while hidden, so that it is right when it comes back.
     refresh();
 }
 

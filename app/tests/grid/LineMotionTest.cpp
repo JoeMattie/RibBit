@@ -138,7 +138,7 @@ private:
     void refresh(double time)
     {
         heard.update(engine.playhead(), clockAt(time), delay);
-        motion.update(engine, clockAt(time), delay);
+        motion.update(engine, clockAt(time), heard.delaySeconds());
         nextRefresh = std::max(nextRefresh, time) + (time >= nextRefresh ? refreshTime : 0);
     }
 

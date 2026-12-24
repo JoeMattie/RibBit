@@ -16,7 +16,7 @@ public:
     using Clock = LiveEngine::Clock;
 
     // Call this once per screen refresh, from one place only, because it takes the steps out of the engine.
-    void update(LiveEngine&, Clock::time_point now, double deviceDelaySeconds);
+    void update(LiveEngine&, Clock::time_point now, double delaySeconds);
 
     // How many steps the playhead has come from the start of its pattern: 5.25 is a quarter of the way across
     // step 6. While playing, `heard` says which pattern that is. HeardPlayhead looks only at whole blocks, so it
@@ -25,7 +25,7 @@ public:
 
 private:
     void add(StepCrossing);
-    void followClock(const SoundClock&, Clock::time_point now, double deviceDelaySeconds);
+    void followClock(const SoundClock&, Clock::time_point now, double delaySeconds);
 
     std::deque<StepCrossing> crossings; // From a little before the one that is heard now to the newest.
     double heardUntil = 0;              // In seconds of sound, like everything about crossings.

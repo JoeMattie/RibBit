@@ -22,7 +22,7 @@ public:
     void resized() override;
 
     // Moves the line to what is heard at this moment. Happens by itself at every refresh of the screen.
-    void follow(LineMotion::Clock::time_point now, double deviceDelaySeconds);
+    void follow(LineMotion::Clock::time_point now);
 
     // The middle of the line. Empty while it is hidden.
     std::optional<float> x() const { return shownAt; }

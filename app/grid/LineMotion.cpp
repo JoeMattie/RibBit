@@ -1,5 +1,4 @@
 #include "LineMotion.h"
-#include "HeardPlayhead.h"
 
 #include <cmath>
 
@@ -25,13 +24,13 @@ bool isInSamePattern(const PlayPosition& a, const PlayPosition& b)
 }
 } // namespace
 
-void LineMotion::update(LiveEngine& engine, Clock::time_point now, double deviceDelaySeconds)
+void LineMotion::update(LiveEngine& engine, Clock::time_point now, double delaySeconds)
 {
     const auto sound = engine.soundClock();
     while (const auto crossing = engine.nextStepCrossing())
         add(*crossing);
     if (sound.secondsMade > 0)
-        followClock(sound, now, juce::jlimit(0.0, longestBelievableDelay, deviceDelaySeconds));
+        followClock(sound, now, delaySeconds);
     while (crossings.size() > 1 && crossings[1].start < heardUntil - crossingsKeptFor)
         crossings.pop_front();
 }
@@ -51,7 +50,7 @@ void LineMotion::add(StepCrossing crossing)
     crossings.push_back(crossing);
 }
 
-void LineMotion::followClock(const SoundClock& sound, Clock::time_point now, double deviceDelaySeconds)
+void LineMotion::followClock(const SoundClock& sound, Clock::time_point now, double delaySeconds)
 {
     const auto isFirst = juce::exactlyEqual(secondsMade, 0.0);
     if (const auto newSound = sound.secondsMade - secondsMade; newSound > 0) {
@@ -66,7 +65,7 @@ void LineMotion::followClock(const SoundClock& sound, Clock::time_point now, dou
     if (!crossings.empty() && crossings.back().end >= secondsMade)
         end = std::min(end, crossings.back().end);
 
-    const auto wanted = std::min(secondsBetween(soundBegan, now) - deviceDelaySeconds, end);
+    const auto wanted = std::min(secondsBetween(soundBegan, now) - delaySeconds, end);
     const auto furthest = heardUntil + fastestCatchingUp * secondsBetween(lastUpdate, now);
     heardUntil = isFirst ? wanted : juce::jlimit(heardUntil, std::max(heardUntil, furthest), wanted);
     lastUpdate = now;

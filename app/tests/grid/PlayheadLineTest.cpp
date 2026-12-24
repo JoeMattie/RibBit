@@ -35,7 +35,7 @@ struct Playing : test::TestGrid {
         follow();
     }
 
-    void follow() { grid.playheadLine().follow(clock(), 0); }
+    void follow() { grid.playheadLine().follow(clock()); }
 
     LineMotion::Clock::time_point clock() const
     {
