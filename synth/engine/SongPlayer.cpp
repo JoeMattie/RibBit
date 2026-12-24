@@ -35,8 +35,14 @@ SongPlayer::SongPlayer(double sampleRateToUse)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
 {
-    constexpr std::size_t soundedEvents = 2 * trackCount; // Each track may start a note and let it go.
-    events.reserve(Sequencer::mostEvents(longestSlice, sampleRate) + soundedEvents);
+    constexpr std::size_t otherEvents = 3 * trackCount; // Each track may be cut off, start a note and let it go.
+    events.reserve(Sequencer::mostEvents(longestSlice, sampleRate) + otherEvents);
+}
+
+void SongPlayer::play(const PlayPosition& from)
+{
+    cutRequested = true;
+    sequencer.play(from);
 }
 
 void SongPlayer::sound(int track, const Note& note, std::optional<int> steps)
@@ -60,19 +66,22 @@ Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
 
 Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
 {
+    const double stepFrames = framesPerStep(song.song().tempo, sampleRate);
     events.clear();
-    startAndLetGoOfSounded(song.song());
+    if (std::exchange(cutRequested, false) && !synth.isSilent())
+        for (int track = 0; track < trackCount; ++track)
+            events.push_back({0, track, NoteCut{}});
+    startAndLetGoOfSounded(stepFrames);
     const std::size_t firstSongEvent = events.size();
     sequencer.render(song.song(), out.frames(), events);
     followSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), tracks);
+    synth.render(events, song.instruments(), stepFrames, tracks);
     return mixer.mix(song.song().tracks, tracks, out);
 }
 
-void SongPlayer::startAndLetGoOfSounded(const Song& song)
+void SongPlayer::startAndLetGoOfSounded(double stepFrames)
 {
-    const double stepFrames = framesPerStep(song.tempo, sampleRate);
     for (int track = 0; track < trackCount; ++track) {
         SoundedNote& note = sounded[track];
         if (note.toStart) {

@@ -33,8 +33,8 @@ class SongPlayer {
 public:
     explicit SongPlayer(double sampleRate);
 
-    /// Starts at this step. While playing, it moves the playhead there.
-    void play(const PlayPosition& from) { sequencer.play(from); }
+    /// Starts at this step. Notes that still ring from before are cut off.
+    void play(const PlayPosition& from);
     void stop() { sequencer.stop(); }
 
     /// See Sequencer::jumpTo().
@@ -67,7 +67,7 @@ private:
     };
 
     Levels renderSlice(const PlayableSong& song, StereoBlock out);
-    void startAndLetGoOfSounded(const Song& song);
+    void startAndLetGoOfSounded(double stepFrames);
     void followSounded(std::size_t firstSongEvent, int frameCount);
 
     double sampleRate;
@@ -77,6 +77,7 @@ private:
     TrackBuffers buffers;
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
+    bool cutRequested = false;
 };
 
 } // namespace iconsequence
