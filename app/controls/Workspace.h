@@ -128,7 +128,10 @@ public:
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }
-    void setInstrument(InstrumentNumber);
+    void setInstrument(InstrumentNumber); ///< Silent.
+    /// Lets a sound be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
+    /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
+    void hearChosenSound(const Note&);
 
     // The selected slots
     void clear();
@@ -245,7 +248,7 @@ private:
     HeldNotes held;
     Press slotPress = Press::none;
     Press stepPress = Press::none;
-    const Press beatPreviews = held.newPress(); // Shared by all steps that sound for a beat.
+    const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider groupedSlider = nullptr;         // Whose undo group is open.
 
     // What the listeners were told last.
