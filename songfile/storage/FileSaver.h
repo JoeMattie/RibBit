@@ -1,0 +1,68 @@
+#pragma once
+
+#include "songfile/storage/RunFolder.h"
+#include "songfile/storage/SafeSave.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace iconsequence {
+
+/// Saves sounds and exports with the same steps as songs, and changes nothing about the open song. File work can be
+/// slow: use another thread than the screen's and the sound's. Use one of these from one thread at a time, and
+/// several for work that should not wait for each other.
+class FileSaver {
+public:
+    /// The folder is a private one of the app, and not the one for recovery copies. Several FileSavers and several
+    /// running copies of the app can share it.
+    FileSaver(Disk& usedDisk, std::filesystem::path privateFolder);
+    ~FileSaver();
+    FileSaver(const FileSaver&) = delete;
+    FileSaver& operator=(const FileSaver&) = delete;
+
+    /// Why a file of this size could not be saved here. Ask before the work for an export starts.
+    std::optional<SaveProblem> whyNot(const std::filesystem::path& target, std::uint64_t bytes);
+
+    SaveEnd save(const FileToSave& file);
+
+    /// Looks how the saves ended that a crash or a failing drive has cut short, and tidies up. Call it at the start,
+    /// and every 10 seconds. Only what the person should hear comes back, and only once: a save that cannot finish, one
+    /// of these that has ended after all, and one that left files somewhere.
+    std::vector<SaveEnd> settle();
+
+    /// Stops trying to finish a save. Its files stay where they are.
+    Status giveUp(const SaveEnd& save);
+
+    /// For large files that nobody needs after a crash. Name them "export-<anything>.tmp", and remove them when they
+    /// are not needed any more. If that does not happen, the next start does it. Empty when there is no such folder.
+    std::filesystem::path scratchFolder();
+
+private:
+    /// What one run of the app has left, or this one.
+    struct Run {
+        Run(Disk& disk, std::unique_ptr<RunFolder> itsFolder);
+
+        std::unique_ptr<RunFolder> folder;
+        SafeSave saves;
+    };
+
+    bool haveOwn();
+    void settleAll();
+    void addNews(const std::vector<SaveEnd>& ends);
+    void wasTold(const SaveEnd& end);
+    void forgetThoseTold();
+    void removeWithScratchFiles(Run& run);
+
+    Disk& disk;
+    std::filesystem::path allFolders;
+    std::unique_ptr<Run> own; ///< Empty until it is needed, and while it cannot be made.
+    std::optional<std::vector<std::unique_ptr<Run>>> earlier; ///< Empty until the first look.
+    std::vector<SaveEnd> news;
+    std::map<std::filesystem::path, SaveEnd> told; ///< By their notes, as long as these are there.
+};
+
+} // namespace iconsequence

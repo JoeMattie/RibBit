@@ -1,0 +1,153 @@
+#include "songfile/storage/OwnSounds.h"
+
+#include "songfile/format/CleanText.h"
+#include "songfile/format/FileKind.h"
+#include "songfile/format/SoundText.h"
+#include "songfile/storage/FileNames.h"
+#include "songfile/storage/SongFile.h"
+
+#include <algorithm>
+#include <set>
+#include <span>
+#include <string_view>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+std::string withNumber(std::string_view name, int number, int mostCharacters)
+{
+    const std::string end = " " + std::to_string(number);
+    return std::string(firstCharacters(name, mostCharacters - static_cast<int>(end.size()))) + end;
+}
+
+/// The name, or the first one with a number that nobody has.
+std::string nameNotIn(const std::set<std::string>& taken, const std::string& name)
+{
+    std::string free = name;
+    for (int number = 2; taken.contains(withSmallLetters(free)); ++number)
+        free = withNumber(name, number, longestInstrumentName);
+    return free;
+}
+
+Result<OwnSound> readOwnSound(Disk& disk, const fs::path& file, const SoundRules& rules)
+{
+    const auto text = readWholeFile(disk, file, soundFile);
+    if (!text)
+        return text.error();
+    auto opened = soundFromText(text.value(), rules);
+    if (!opened)
+        return opened.error();
+    OpenedSound sound = std::move(opened).value();
+    return OwnSound{std::move(sound.sound), std::move(sound.report), file, checksumOf(text.value())};
+}
+
+SaveEnd writeSound(FileSaver& saver, const std::string& text, const fs::path& file, MayReplace mayReplace)
+{
+    return saver.save({.target = file,
+                       .mayReplace = mayReplace,
+                       .write = [&](const WriteBytes& write) { return write(std::as_bytes(std::span(text))); }});
+}
+
+SaveEnd writeNewSound(Disk& disk, FileSaver& saver, const std::string& text, const fs::path& folder,
+                      const std::string& soundName)
+{
+    const std::string name = fileNameFor(soundName);
+    SaveEnd end;
+    for (int number = 1; number < 1'000; ++number) {
+        const std::string numbered = number == 1 ? name : name + " " + std::to_string(number);
+        const fs::path file = folder / pathOf(numbered + std::string(soundFile.ending));
+        if (disk.look(file) != Found::nothing && number < 999)
+            continue;
+        end = writeSound(saver, text, file, {});
+        // Another program may have taken the name just now.
+        if (end.trouble != SaveTrouble::nameIsTaken)
+            break;
+    }
+    return end;
+}
+
+} // namespace
+
+Result<SoundsInFolder> readOwnSounds(Disk& disk, const fs::path& folder, const SoundRules& rules)
+{
+    SoundsInFolder found;
+    std::vector<FileInFolder> files;
+    const DiskResult listed = disk.list(folder, files);
+    if (listed == DiskResult::missing || listed == DiskResult::unreachable)
+        return found;
+    if (listed != DiskResult::done)
+        return Error{ErrorKind::cannotRead, "The folder with your own sounds could not be read."};
+
+    std::erase_if(files, [](const FileInFolder& file) { return !isNamedLike(soundFile, file.name); });
+    // Without the ending, or "Bass 2" would come before "Bass".
+    std::ranges::sort(files, {}, [](const FileInFolder& file) {
+        return withSmallLetters(file.name.substr(0, file.name.size() - soundFile.ending.size()));
+    });
+    std::set<std::string> names;
+    for (const FileInFolder& file : files) {
+        auto sound = readOwnSound(disk, folder / pathOf(file.name), rules);
+        if (!sound) {
+            found.notOpened.push_back({folder / pathOf(file.name), sound.error()});
+            continue;
+        }
+        found.sounds.push_back(std::move(sound).value());
+        std::string& name = found.sounds.back().sound.name;
+        name = nameNotIn(names, name);
+        names.insert(withSmallLetters(name));
+    }
+    return found;
+}
+
+SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, const Instrument& sound,
+                        const SoundRules& rules, const OwnSound* inPlaceOf)
+{
+    const auto text = soundToText(sound, rules);
+    if (!text)
+        return {.end = {.trouble = SaveTrouble::other, .error = text.error()}};
+    static_cast<void>(disk.makeFolder(folder)); // If that fails, saving says why.
+
+    SavedSound saved;
+    const bool sameFile = inPlaceOf && !inPlaceOf->report.keepOriginal();
+    if (sameFile)
+        saved.end = writeSound(saver, text.value(), inPlaceOf->file, {.only = inPlaceOf->content});
+    const bool mustStay =
+        saved.end.trouble == SaveTrouble::nameIsTaken || saved.end.trouble == SaveTrouble::mayNotBeChanged;
+    if (!sameFile || mustStay)
+        saved.end = writeNewSound(disk, saver, text.value(), folder, sound.name);
+    if (saved.end.saved)
+        saved.sound = OwnSound{finishedSound(sound, rules), {}, saved.end.file, checksumOf(text.value())};
+    return saved;
+}
+
+SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, const OwnSound& sound,
+                          const std::string& newName, const SoundRules& rules)
+{
+    Instrument renamed = sound.sound;
+    renamed.name = newName;
+    // On most drives "Bass" and "bass" are the same file.
+    const bool sameFile = withSmallLetters(fileNameFor(newName) + std::string(soundFile.ending)) ==
+                          withSmallLetters(textOf(sound.file.filename()));
+    SavedSound saved = saveOwnSound(disk, saver, folder, renamed, rules, sameFile ? &sound : nullptr);
+    if (saved.sound && !disk.isSameFile(saved.sound->file, sound.file))
+        saved.oldOneStays = sound.report.keepOriginal() || !isGone(disk.removeOurs(sound.file, sound.content));
+    return saved;
+}
+
+Status removeOwnSound(Disk& disk, const OwnSound& sound)
+{
+    const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
+    switch (disk.removeOurs(sound.file, sound.content)) {
+    case DiskResult::done:
+    case DiskResult::missing: return Done{};
+    case DiskResult::notOurs: return because("Something else has changed the file of this sound, so it was not deleted.");
+    case DiskResult::inUse: return because("This sound is in use by another program. Close it there and try again.");
+    case DiskResult::notAllowed: return because("Deleting this sound is not allowed.");
+    default: return because("The sound could not be deleted.");
+    }
+}
+
+} // namespace iconsequence

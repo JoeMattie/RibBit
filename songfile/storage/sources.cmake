@@ -1,3 +1,30 @@
 set(sources
-    SongFile.cpp)
-set(tests)
+    Disk.cpp
+    FileNames.cpp
+    FileSaver.cpp
+    FolderWork.cpp
+    LeftCopies.cpp
+    NumberedName.cpp
+    OwnSounds.cpp
+    RecoveryFolder.cpp
+    RunFolder.cpp
+    SafeSave.cpp
+    SaveNote.cpp
+    SongFile.cpp
+    SongKeeper.cpp
+    WorkQueue.cpp)
+if(WIN32)
+    list(APPEND sources WindowsDisk.cpp)
+else()
+    list(APPEND sources PosixDisk.cpp)
+endif()
+set(tests
+    tests/FakeDisk.cpp
+    tests/FileSaverTest.cpp
+    tests/FilesTest.cpp
+    tests/KilledAtRandomTest.cpp
+    tests/RealFilesTest.cpp
+    tests/RecoveryFolderTest.cpp
+    tests/SafeSaveTest.cpp
+    tests/SongKeeperTest.cpp
+    tests/TestApp.cpp)

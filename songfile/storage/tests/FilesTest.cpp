@@ -1,0 +1,221 @@
+#include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
+#include "songfile/format/tests/TestSongs.h"
+#include "songfile/storage/FileNames.h"
+#include "songfile/storage/OwnSounds.h"
+#include "songfile/storage/SongFile.h"
+#include "songfile/storage/tests/FakeDisk.h"
+
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+using namespace iconsequence;
+using test::FakeDisk;
+using test::synthRules;
+
+namespace {
+
+namespace fs = std::filesystem;
+
+const fs::path folder = fs::path("/") / "documents" / "Sounds";
+
+Instrument soundNamed(const std::string& name)
+{
+    Instrument sound = makeNewSong().instruments[0];
+    sound.name = name;
+    return finishedSound(sound, synthRules());
+}
+
+struct Rig {
+    Rig() : saver(disk, fs::path("/") / "private")
+    {
+        disk.folders = {fs::path("/"), fs::path("/") / "documents", fs::path("/") / "private"};
+    }
+
+    std::vector<OwnSound> sounds() { return readOwnSounds(disk, folder, synthRules()).value().sounds; }
+    std::vector<std::string> names()
+    {
+        std::vector<std::string> all;
+        for (const OwnSound& each : sounds())
+            all.push_back(each.sound.name);
+        return all;
+    }
+    SavedSound save(const std::string& name, const OwnSound* inPlaceOf = nullptr)
+    {
+        return saveOwnSound(disk, saver, folder, soundNamed(name), synthRules(), inPlaceOf);
+    }
+
+    FakeDisk disk;
+    FileSaver saver;
+};
+
+using Names = std::vector<std::string>;
+
+} // namespace
+
+TEST_CASE("file names: every title gives a name that Windows accepts")
+{
+    CHECK(fileNameFor("My song") == "My song");
+    CHECK(fileNameFor("a/b") == "a-b");
+    CHECK(fileNameFor("<>:\"/\\|?*\n\t\x7f") == "------------");
+    CHECK(fileNameFor("") == "Untitled");
+    CHECK(fileNameFor("...") == "Untitled");
+    CHECK(fileNameFor(" . ", "Bass") == "Bass");
+    CHECK(fileNameFor("End. . ") == "End");
+    CHECK(fileNameFor("CON") == "CON_");
+    CHECK(fileNameFor("nul") == "nul_");
+    CHECK(fileNameFor("Com1") == "Com1_");
+    CHECK(fileNameFor("LPT³") == "LPT³_");
+    CHECK(fileNameFor("COM10") == "COM10");
+    CHECK(fileNameFor("Console") == "Console");
+    CHECK(fileNameFor("aux.old") == "aux_.old");
+    CHECK(fileNameFor("con .x") == "con_ .x");
+    CHECK(fileNameFor("Größe 😀 日本") == "Größe 😀 日本");
+    CHECK(fileNameFor(std::string(300, 'x')) == std::string(100, 'x'));
+    CHECK(fileNameFor(std::string(99, 'x') + " y") == std::string(99, 'x'));
+    std::string faces;
+    for (int count = 0; count < 300; ++count)
+        faces += "😀";
+    CHECK(fileNameFor(faces) == faces.substr(0, 400));
+    CHECK(fileNameFor("half \xf0\x9f") == "half \xef\xbf\xbd\xef\xbf\xbd");
+}
+
+TEST_CASE("songs are listed with the newest first, and nothing else is")
+{
+    FakeDisk disk;
+    disk.folders = {fs::path("/"), folder};
+    CHECK(listSongs(disk, folder / "missing").value().empty());
+    for (const char* name : {"First.iconseq", "Notes.txt", "Second.ICONSEQ", "._First.iconseq", "Third.iconseq"})
+        disk.put(folder / name, "");
+    const auto songs = listSongs(disk, folder).value();
+    REQUIRE(songs.size() == 3);
+    CHECK(songs[0].file == folder / "Third.iconseq");
+    CHECK(songs[2].file == folder / "First.iconseq");
+    disk.failEvery("list", "", DiskResult::notAllowed);
+    CHECK(!listSongs(disk, folder));
+}
+
+TEST_CASE("opening says why a file cannot be read")
+{
+    FakeDisk disk;
+    disk.folders = {fs::path("/"), folder};
+    const fs::path file = folder / "Song.iconseq";
+    CHECK(openSongFile(disk, file, synthRules()).error().kind == ErrorKind::fileMissing);
+    disk.put(file, songToText(makeNewSong(), synthRules()).value());
+    const auto opened = openSongFile(disk, file, synthRules());
+    REQUIRE(opened);
+    CHECK(opened.value().file == file);
+    CHECK(opened.value().content == checksumOf(*disk.at(file)));
+    for (const DiskResult failure : {DiskResult::inUse, DiskResult::notAllowed, DiskResult::failed}) {
+        disk.failEvery("read", "", failure);
+        CHECK(openSongFile(disk, file, synthRules()).error().kind == ErrorKind::cannotRead);
+        disk.repair();
+    }
+}
+
+TEST_CASE("own sounds are saved, listed, renamed and deleted")
+{
+    Rig rig;
+    CHECK(rig.sounds().empty());
+    const SavedSound bass = rig.save("Bass");
+    REQUIRE(bass.sound);
+    CHECK(bass.sound->sound == soundNamed("Bass"));
+    CHECK(rig.save("a/b").sound->file == folder / "a-b.iconsound");
+    CHECK(rig.names() == Names{"a/b", "Bass"});
+    CHECK(rig.sounds()[1].sound == soundNamed("Bass"));
+    CHECK(rig.sounds()[1].content == bass.sound->content);
+
+    const SavedSound kick = renameOwnSound(rig.disk, rig.saver, folder, *bass.sound, "Kick", synthRules());
+    REQUIRE(kick.sound);
+    CHECK(!kick.oldOneStays);
+    CHECK(rig.names() == Names{"a/b", "Kick"});
+    CHECK(removeOwnSound(rig.disk, *kick.sound));
+    CHECK(rig.names() == Names{"a/b"});
+}
+
+TEST_CASE("saving a sound again takes the place of the older one, whatever its file is called")
+{
+    Rig rig;
+    rig.disk.folders.insert(folder);
+    rig.disk.put(folder / "From a friend.iconsound", soundToText(soundNamed("Bass"), synthRules()).value());
+    const auto before = rig.sounds();
+    REQUIRE(before.size() == 1);
+    CHECK(rig.save("Bass", &before[0]).sound->file == folder / "From a friend.iconsound");
+    CHECK(rig.sounds().size() == 1);
+}
+
+TEST_CASE("only the letters of a name change from small to capital")
+{
+    Rig rig;
+    const SavedSound bass = rig.save("bass");
+    const SavedSound renamed = renameOwnSound(rig.disk, rig.saver, folder, *bass.sound, "Bass", synthRules());
+    CHECK(renamed.sound->sound.name == "Bass");
+    CHECK(!renamed.oldOneStays);
+    CHECK(rig.names() == Names{"Bass"});
+}
+
+TEST_CASE("sound files that we do not fully understand, or that something else changed, stay as they are")
+{
+    Rig rig;
+    rig.disk.folders.insert(folder);
+    const fs::path file = folder / "Bass.iconsound";
+    const std::string text = soundToText(soundNamed("Bass"), synthRules()).value();
+    const std::string newer = test::with(text, "\"formatVersion\": 1", "\"formatVersion\": 2");
+    rig.disk.put(file, newer);
+    auto sounds = rig.sounds();
+    REQUIRE(sounds.size() == 1);
+    REQUIRE(sounds[0].report.keepOriginal());
+    CHECK(rig.save("Bass", &sounds[0]).sound->file == folder / "Bass 2.iconsound");
+    CHECK(rig.disk.at(file) == newer);
+    CHECK(renameOwnSound(rig.disk, rig.saver, folder, sounds[0], "Kick", synthRules()).oldOneStays);
+    CHECK(rig.disk.at(file) == newer);
+
+    // The second one with the same name gets a number in the list only.
+    CHECK(rig.names() == Names{"Bass", "Bass 2", "Kick"});
+    CHECK(rig.disk.at(folder / "Bass 2.iconsound")->find("\"Bass\"") != std::string::npos);
+
+    const SavedSound pad = rig.save("Pad");
+    rig.disk.put(pad.sound->file, "theirs");
+    CHECK(!removeOwnSound(rig.disk, *pad.sound));
+    CHECK(rig.save("Pad", &*pad.sound).sound->file == folder / "Pad 2.iconsound");
+    CHECK(rig.disk.at(pad.sound->file) == "theirs");
+}
+
+TEST_CASE("a sound file that does not open is named, and the others are there")
+{
+    Rig rig;
+    rig.save("Bass");
+    rig.disk.put(folder / "Broken.iconsound", "{");
+    const auto found = readOwnSounds(rig.disk, folder, synthRules()).value();
+    CHECK(found.sounds.size() == 1);
+    REQUIRE(found.notOpened.size() == 1);
+    CHECK(found.notOpened[0].file == folder / "Broken.iconsound");
+    CHECK(!found.notOpened[0].error.message.empty());
+}
+
+TEST_CASE("saving or renaming a sound fails at any call: no sound is lost")
+{
+    for (const bool renames : {false, true})
+        for (const DiskResult failure : {DiskResult::full, DiskResult::inUse, DiskResult::unreachable}) {
+            for (int call = 1; call < 60; ++call) {
+                Rig rig;
+                const SavedSound bass = rig.save("Bass");
+                rig.disk.restart();
+                rig.disk.failFrom(call, failure);
+                const SavedSound end = renames ? renameOwnSound(rig.disk, rig.saver, folder, *bass.sound, "Kick", synthRules())
+                                               : rig.save("Bass", &*bass.sound);
+                rig.disk.repair();
+                static_cast<void>(rig.saver.settle());
+                CAPTURE(call);
+                const auto left = rig.sounds();
+                REQUIRE(!left.empty());
+                CHECK(end.end.saved == end.sound.has_value());
+                if (end.sound)
+                    CHECK(rig.disk.has(end.sound->file));
+                if (!end.sound || end.oldOneStays)
+                    CHECK(rig.disk.has(bass.sound->file));
+            }
+        }
+}

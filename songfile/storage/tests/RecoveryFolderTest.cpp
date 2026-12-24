@@ -1,0 +1,177 @@
+#include "songfile/storage/RecoveryFolder.h"
+#include "songfile/storage/tests/FakeDisk.h"
+
+#include <doctest/doctest.h>
+
+#include <string>
+
+using namespace iconsequence;
+using test::FakeDisk;
+using test::Stopped;
+
+namespace {
+
+namespace fs = std::filesystem;
+
+const fs::path all = fs::path("/") / "private" / "Recovery";
+
+struct Rig {
+    Rig()
+    {
+        disk.folders = {fs::path("/"), fs::path("/") / "private"};
+        folder = std::make_unique<RecoveryFolder>(disk, RunFolder::make(disk, all));
+    }
+
+    Status write(std::uint64_t number, const std::string& text)
+    {
+        return folder->write(number, text, {.title = "Song " + text, .original = {}, .secondsSince1970 = 5});
+    }
+
+    FakeDisk disk;
+    std::unique_ptr<RecoveryFolder> folder;
+};
+
+/// What the next start offers.
+std::string offeredAfterKilling(FakeDisk disk)
+{
+    disk.beforeCall = {};
+    disk.repair();
+    disk.killApp();
+    auto found = RunFolder::leftBehind(disk, all);
+    if (found.empty())
+        return "";
+    const RecoveryFolder folder(disk, std::move(found[0]));
+    const auto copy = folder.newestCopy();
+    return copy ? disk.at(copy->file).value_or("nothing") : "";
+}
+
+} // namespace
+
+TEST_CASE("only the newest recovery copy is kept, with its title and time")
+{
+    Rig rig;
+    CHECK(rig.write(1, "A"));
+    CHECK(rig.write(2, "B"));
+    const auto copy = rig.folder->newestCopy();
+    REQUIRE(copy);
+    CHECK(copy->number == 2);
+    CHECK(copy->facts.title == "Song B");
+    CHECK(copy->facts.secondsSince1970 == 5);
+    CHECK(offeredAfterKilling(rig.disk) == "B");
+    CHECK(rig.disk.filesIn(all).size() == 3); // The copy, what is known about it, and the lock.
+}
+
+TEST_CASE("late recovery copy: an older one that ends after a newer one does not count")
+{
+    Rig rig;
+    bool held = false;
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (held || kind != "read back" || textOf(path.filename()) != "copy-2.unfinished")
+            return;
+        held = true;
+        CHECK(rig.write(3, "C"));
+    };
+    CHECK(rig.write(2, "B"));
+    REQUIRE(held);
+    CHECK(offeredAfterKilling(rig.disk) == "C");
+    CHECK(rig.disk.filesIn(all).size() == 3);
+}
+
+TEST_CASE("Don't save while a copy is being written, and deleting fails at first")
+{
+    Rig rig;
+    CHECK(rig.write(1, "A"));
+    bool held = false;
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (held || kind != "read back" || textOf(path.filename()) != "copy-2.unfinished")
+            return;
+        held = true;
+        rig.disk.failEvery("remove", "copy-1", DiskResult::inUse);
+        CHECK(!rig.folder->drop(2));
+        CHECK(offeredAfterKilling(rig.disk) == "A");
+        rig.disk.repair();
+        CHECK(rig.folder->drop(2));
+    };
+    CHECK(rig.write(2, "B"));
+    REQUIRE(held);
+    CHECK(offeredAfterKilling(rig.disk).empty());
+}
+
+TEST_CASE("when the oldest copy cannot be deleted, the newer ones stay too")
+{
+    Rig rig;
+    rig.disk.failEvery("remove", "copy-1", DiskResult::inUse);
+    CHECK(rig.write(1, "A"));
+    CHECK(rig.write(2, "B"));
+    CHECK(!rig.folder->drop(2));
+    CHECK(offeredAfterKilling(rig.disk) == "B");
+    rig.disk.repair();
+    CHECK(rig.folder->drop(2));
+    CHECK(offeredAfterKilling(rig.disk).empty());
+}
+
+TEST_CASE("the copies of a closed song do not hold up those of the next one")
+{
+    Rig rig;
+    CHECK(rig.write(1, "A"));
+    rig.disk.failEvery("remove", "copy-1", DiskResult::inUse);
+    CHECK(!rig.folder->dropClosedSong(1));
+    CHECK(rig.write(2, "B"));
+    CHECK(rig.folder->drop(2));
+    CHECK(offeredAfterKilling(rig.disk) == "A");
+    rig.disk.repair();
+    CHECK(rig.folder->dropClosedSong(1));
+    CHECK(offeredAfterKilling(rig.disk).empty());
+}
+
+TEST_CASE("a copy that is stopped or fails at any call leaves the one before it")
+{
+    int calls = 0;
+    {
+        Rig rig;
+        CHECK(rig.write(1, "A"));
+        rig.disk.restart();
+        CHECK(rig.write(2, "B"));
+        calls = rig.disk.calls();
+    }
+    for (int call = 1; call <= calls; ++call)
+        for (const auto moment : {FakeDisk::Moment::before, FakeDisk::Moment::during, FakeDisk::Moment::after}) {
+            Rig rig;
+            CHECK(rig.write(1, "A"));
+            rig.disk.restart();
+            rig.disk.stopAt(call, moment);
+            CHECK_THROWS_AS(static_cast<void>(rig.write(2, "B")), Stopped);
+            FakeDisk later = rig.disk;
+            later.restart();
+            const std::string offered = offeredAfterKilling(later);
+            CHECK((offered == "A" || offered == "B"));
+        }
+    for (int call = 1; call <= calls; ++call)
+        for (const DiskResult failure : {DiskResult::full, DiskResult::inUse, DiskResult::failed}) {
+            Rig rig;
+            CHECK(rig.write(1, "A"));
+            rig.disk.restart();
+            rig.disk.failFrom(call, failure);
+            const Status written = rig.write(2, "B");
+            CHECK(offeredAfterKilling(rig.disk) == (written ? "B" : "A"));
+        }
+}
+
+TEST_CASE("the numbers go on after those in the folder and in its notes")
+{
+    Rig rig;
+    CHECK(rig.folder->newestNumber() == 0);
+    CHECK(rig.write(4, "A"));
+    const fs::path notes = rig.folder->notes();
+    rig.folder.reset();
+    rig.disk.killApp();
+    auto left = RunFolder::leftBehind(rig.disk, all);
+    REQUIRE(left.size() == 1);
+    CHECK(RecoveryFolder(rig.disk, std::move(left[0])).newestNumber() == 4);
+    static_cast<void>(rig.disk.makeFolder(notes));
+    rig.disk.put(notes / "save-1.note",
+                 "\n{\"folder\":\"/x\",\"name\":\"a\",\"temporary\":\"b\",\"backup\":\"c\",\"newestCopy\":\"9\"}\n");
+    left = RunFolder::leftBehind(rig.disk, all);
+    REQUIRE(left.size() == 1);
+    CHECK(RecoveryFolder(rig.disk, std::move(left[0])).newestNumber() == 9);
+}

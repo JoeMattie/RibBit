@@ -1,0 +1,61 @@
+#pragma once
+
+#include "core/model/Instrument.h"
+#include "core/support/Result.h"
+#include "songfile/format/ReadReport.h"
+#include "songfile/format/SoundRules.h"
+#include "songfile/storage/Disk.h"
+#include "songfile/storage/FileSaver.h"
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace iconsequence {
+
+// The sounds that a person has saved, each in a file of its own. All of this reads or writes files: use another
+// thread than the screen's.
+
+struct OwnSound {
+    Instrument sound;
+    ReadReport report;
+    std::filesystem::path file;
+    Checksum content; ///< What was in the file. If something else is in it later, we leave it alone.
+};
+
+struct SoundThatDidNotOpen {
+    std::filesystem::path file;
+    Error error;
+};
+
+struct SoundsInFolder {
+    /// In the order of their file names. When two have the same name, the second gets a number here and not in its
+    /// file. Capital letters make no difference.
+    std::vector<OwnSound> sounds;
+    std::vector<SoundThatDidNotOpen> notOpened;
+};
+
+/// How saving a sound ended.
+struct SavedSound {
+    SaveEnd end;
+    std::optional<OwnSound> sound; ///< Once it is saved.
+    bool oldOneStays = false;      ///< After renaming: the file with the old name is still there.
+};
+
+/// Fails when the folder is there but cannot be read.
+Result<SoundsInFolder> readOwnSounds(Disk& disk, const std::filesystem::path& folder, const SoundRules& rules);
+
+/// Saves a sound in a new file, or in the file of the one that it takes the place of. That file stays when it is from
+/// a newer app, was damaged or has been changed by something else. Then the sound gets a new file all the same.
+SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const std::filesystem::path& folder, const Instrument& sound,
+                        const SoundRules& rules, const OwnSound* inPlaceOf = nullptr);
+
+/// The new name is written first, and then the old file goes. It stays in the same cases as above.
+SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const std::filesystem::path& folder, const OwnSound& sound,
+                          const std::string& newName, const SoundRules& rules);
+
+/// Deletes it for good. Not when something else has changed the file.
+Status removeOwnSound(Disk& disk, const OwnSound& sound);
+
+} // namespace iconsequence
