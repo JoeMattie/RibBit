@@ -153,7 +153,7 @@ Press Workspace::pressNote(const Note& note)
 Press Workspace::pressKey(Pitch pitch)
 {
     const Press press = pressNote(nextNote(pitch));
-    if (writing)
+    if (writing && !dragging)
         enterNote(pitch);
     return press;
 }

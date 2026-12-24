@@ -69,7 +69,7 @@ public:
     Press pressStep(int steps);
 
     /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(), and writes it while writing
-    /// is on.
+    /// is on, but never during a drag on the grid.
     Press pressKey(Pitch);
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
@@ -80,6 +80,8 @@ public:
     /// tapSlot() or dropSelection(). In between, playback does not switch the pattern on screen. It catches up
     /// afterwards. Letting go also ends the sound of hearSlot().
     void setDragging(bool);
+    /// Buttons outside the grid that edit, or change the selection, do nothing while this is true.
+    bool isDragging() const { return dragging; }
 
     /// What the Move/Copy button is set to. Move at first.
     DragAction dragAction() const { return chosenDragAction; }
