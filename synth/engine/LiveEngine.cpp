@@ -172,16 +172,6 @@ bool LiveEngine::keyUp(int track, Clock::time_point)
     return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1)});
 }
 
-bool LiveEngine::setRecording(bool)
-{
-    return true;
-}
-
-std::vector<RecordedSlot> LiveEngine::takeRecorded()
-{
-    return {};
-}
-
 Playhead LiveEngine::playhead() const
 {
     return unpack(packedPlayhead.load(std::memory_order_acquire));

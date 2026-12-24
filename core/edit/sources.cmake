@@ -3,10 +3,10 @@ set(sources
     InstrumentCommands.cpp
     NoteLengths.cpp
     PatternEdit.cpp
-    RecordCommands.cpp
     Selection.cpp
     SlotCommands.cpp
-    SongCommands.cpp)
+    SongCommands.cpp
+    Take.cpp)
 set(tests
     tests/EditorTest.cpp
     tests/EditWhilePlayingTest.cpp
@@ -16,4 +16,5 @@ set(tests
     tests/RandomEditsTest.cpp
     tests/SelectionTest.cpp
     tests/SlotCommandsTest.cpp
-    tests/SongCommandsTest.cpp)
+    tests/SongCommandsTest.cpp
+    tests/TakeTest.cpp)
