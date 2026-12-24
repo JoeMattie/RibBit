@@ -239,7 +239,14 @@ TEST_CASE("moving a place past an equal one is a change with an undo step of its
                            std::swap(changed.order[0], changed.order[1]);
                            return Done{};
                        }};
-    REQUIRE(editor.apply(move).ok());
+    SUBCASE("at once") { REQUIRE(editor.apply(move).ok()); }
+    SUBCASE("in a drag")
+    {
+        editor.beginGroup();
+        REQUIRE(editor.apply(move).ok());
+        CHECK(editor.canUndo());
+        editor.endGroup();
+    }
     CHECK(editor.song().order[1].identity == first); // So the engine knows where the place that plays is now.
     CHECK_FALSE(editor.hasUnsavedChanges());         // The file would be the same.
     REQUIRE(editor.undo().has_value());

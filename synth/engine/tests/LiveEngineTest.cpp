@@ -683,6 +683,21 @@ TEST_CASE("a note lasts one step, and each hold after it makes it one step longe
     CHECK(sounds[2] == std::vector{false, false, false, false, false});
 }
 
+TEST_CASE("a held key goes on over empty slots until a glide note of the song takes it over, which the song ends")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {0, 2}, Note{.pitch = Pitch{72}, .glide = true})).ok());
+    Rig rig(editor);
+    rig.engine.keyDown(0, Note{});
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(6000 * 2 - 480);
+    CHECK(rig.loudestOf(480) > 0.01f); // The end of two empty steps.
+    rig.loudestOf(6000 - 480);
+    CHECK(rig.loudestOf(480) > 0.01f); // The end of the glide note's step.
+    rig.loudestOf(6000 - 480);
+    CHECK(rig.loudestOf(480) == 0.0f); // The key is still down.
+}
+
 TEST_CASE("play cuts off what still rings from before")
 {
     Editor editor;
@@ -694,6 +709,32 @@ TEST_CASE("play cuts off what still rings from before")
     rig.engine.play({firstPattern, 0, 1});
     rig.loudestOf(240); // 5 ms.
     CHECK(rig.loudestOf(4800) == 0.0f);
+}
+
+TEST_CASE("back to start with nothing to play lets go of every held note")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setTempo(Tempo{40})).ok());
+    REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{})).ok());
+    Rig rig(editor);
+    rig.engine.play({firstPattern, 0, 0});
+    CHECK(rig.loudestOf(1000) > 0.01f);
+    rig.engine.keyDown(1, Note{.pitch = Pitch{72}});
+    rig.loudestOf(100);
+
+    REQUIRE(editor.apply(setSlot(firstPattern, {2, 0}, PatternBreak{})).ok());
+    rig.engine.setSong(editor.snapshot());
+    CHECK(rig.engine.goOnFrom({firstPattern, 0, 0}));
+    rig.loudestOf(6000);
+    CHECK(rig.engine.playhead().state == PlayState::nothingToPlay);
+    CHECK(rig.loudestOf(480) == 0.0f);
+    rig.engine.keyUp(1);
+
+    REQUIRE(editor.apply(setSlot(firstPattern, {2, 0}, Empty{})).ok());
+    rig.engine.setSong(editor.snapshot());
+    CHECK(rig.engine.play({firstPattern, 0, 0}));
+    CHECK(rig.loudestOf(480) > 0.01f);
+    CHECK(rig.engine.playhead().state == PlayState::playing);
 }
 
 TEST_CASE("play leaves a key alone that is held down, until the song needs its track")
