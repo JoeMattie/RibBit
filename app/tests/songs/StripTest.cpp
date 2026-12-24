@@ -221,6 +221,30 @@ TEST_CASE("a drag ends when undo swaps two equal patterns under it")
     }
 }
 
+TEST_CASE("a drag does nothing when undo swapped two equal patterns and nothing on screen tells the strip")
+{
+    const auto identities = [](const SongRig& rig) {
+        std::vector<Identity> places;
+        for (const auto& place : rig.app.editor.song().order)
+            places.push_back(place.identity);
+        return places;
+    };
+    SongRig rig({0, 0, 1});
+    const auto original = identities(rig);
+    rig.drag(0, 1);
+    const auto swapped = identities(rig);
+    REQUIRE(swapped != original);
+    rig.tap(2); // The page stays on this position, so only the check on release can stop the drag.
+    rig.mouse.press(rig.middleOf(0));
+    rig.mouse.dragTo(rig.middleOf(2));
+    rig.app.workspace.undo();
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(identities(rig) == original);
+    rig.redo();
+    CHECK(identities(rig) == swapped);
+}
+
 // The strip hears about a change a moment after it was made.
 TEST_CASE("a gesture that ends on a song that has just changed does nothing")
 {

@@ -46,13 +46,26 @@ void SongButton::updateTooltip()
     setTooltip(getTitle() + ". " + reasonNot.value_or(explanation));
 }
 
+void SongButton::mouseDown(const juce::MouseEvent& event)
+{
+    onPress();
+    TextButton::mouseDown(event);
+}
+
 void SongButton::mouseUp(const juce::MouseEvent& event)
 {
-    if (onRelease)
-        onRelease();
     if (reasonNot && onRefusedTap && getLocalBounds().toFloat().contains(event.position))
         onRefusedTap(*reasonNot);
     TextButton::mouseUp(event);
+    onRelease();
+}
+
+// JUCE brings a click by Return or a screen reader in here.
+void SongButton::handleCommandMessage(int command)
+{
+    onPress();
+    TextButton::handleCommandMessage(command);
+    onRelease();
 }
 
 void SongButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)

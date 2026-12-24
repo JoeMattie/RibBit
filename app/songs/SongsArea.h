@@ -21,12 +21,13 @@ private:
     using SongButton = songs::SongButton;
 
     void connect(SongButton&, Action);
+    void connectArrow(SongButton&, Action, std::optional<Identity>& placeToChange);
+    void perform(Action, HeldSlider heldButton = nullptr);
     void pressGroup();
     bool canUseStrip() const;
     void tapPlace(int place);
     std::optional<int> firstOfNewGroup() const;
     std::optional<Identity> shownPlaceIdentity() const;
-    void stopHoldingArrow();
 
     void refresh();
     void refreshButtons();
@@ -48,9 +49,9 @@ private:
     bool isChoosingGroup = false;
     std::optional<Identity> chosenFirst;
 
-    // A held arrow changes only the position that was shown when it was pressed.
-    const SongButton* arrowInUse = nullptr;
-    std::optional<Identity> arrowPlace;
+    // Empty while nobody presses the arrow.
+    std::optional<Identity> placeForNumberDown;
+    std::optional<Identity> placeForNumberUp;
 
     songs::SongStrip strip;
     SongButton addNew{"NEW", "New pattern", "Adds an empty pattern after this position."};

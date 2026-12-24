@@ -1,3 +1,4 @@
+#include "../Messages.h"
 #include "SongRig.h"
 
 #include "core/edit/SongCommands.h"
@@ -23,31 +24,29 @@ std::vector<int> allNumbers(int count)
 
 const std::vector<juce::String> growingButtons{"New pattern", "Clone pattern", "Repeat pattern"};
 
-// A window that takes real mouse events without opening a window on the screen.
+// The mouse in a window that is on no screen. It is always at the same point, wherever the real mouse is.
 class TestPeer final : public juce::ComponentPeer {
 public:
-    TestPeer(juce::Component& component, int flags) : juce::ComponentPeer(component, flags) {}
+    TestPeer(juce::Component& component, int flags, juce::Point<float> pointerToUse)
+        : juce::ComponentPeer(component, flags), pointer(pointerToUse)
+    {
+    }
+
+    juce::Point<float> localToGlobal(juce::Point<float> position) override { return position; }
+    juce::Point<float> globalToLocal(juce::Point<float>) override { return pointer; }
+    bool contains(juce::Point<int>, bool) const override { return true; }
 
     void* getNativeHandle() const override { return nullptr; }
     void setVisible(bool) override {}
     void setTitle(const juce::String&) override {}
     void setBounds(const juce::Rectangle<int>& newBounds, bool) override { bounds = newBounds; }
     juce::Rectangle<int> getBounds() const override { return bounds; }
-    juce::Point<float> localToGlobal(juce::Point<float> position) override
-    {
-        return position + bounds.getPosition().toFloat();
-    }
-    juce::Point<float> globalToLocal(juce::Point<float> position) override
-    {
-        return position - bounds.getPosition().toFloat();
-    }
     void setMinimised(bool) override {}
     bool isMinimised() const override { return false; }
     bool isShowing() const override { return true; }
     void setFullScreen(bool) override {}
     bool isFullScreen() const override { return false; }
     void setIcon(const juce::Image&) override {}
-    bool contains(juce::Point<int> localPos, bool) const override { return bounds.withZeroOrigin().contains(localPos); }
     OptionalBorderSize getFrameSizeIfPresent() const override { return {}; }
     juce::BorderSize<int> getFrameSize() const override { return {}; }
     bool setAlwaysOnTop(bool) override { return false; }
@@ -62,15 +61,41 @@ public:
     void textInputRequired(juce::Point<int>, juce::TextInputTarget&) override {}
 
 private:
+    const juce::Point<float> pointer;
     juce::Rectangle<int> bounds;
 };
 
-class TestRoot final : public juce::Component {
+// Puts the songs area in such a window, with the mouse over one button. JUCE takes it for the real one, so a button
+// that is held repeats.
+class MouseOver final : public juce::Component {
 public:
+    MouseOver(juce::Component& area, const juce::Component& button)
+        : pointer(area.getLocalPoint(&button, button.getLocalBounds().getCentre()).toFloat())
+    {
+        setSize(area.getWidth(), area.getHeight());
+        addAndMakeVisible(area);
+        setVisible(true);
+        addToDesktop(juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresKeyPresses);
+        release();
+    }
+
+    void press() { send(juce::ModifierKeys::leftButtonModifier); }
+    void release() { send(juce::ModifierKeys::noModifiers); }
+
+private:
     juce::ComponentPeer* createNewPeer(const juce::DesktopWindowOptions& options) override
     {
-        return new TestPeer(*this, options.getStyleFlags());
+        return new TestPeer(*this, options.getStyleFlags(), pointer);
     }
+
+    void send(int modifiers)
+    {
+        getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, pointer,
+                                    juce::ModifierKeys(modifiers), juce::MouseInputSource::defaultPressure,
+                                    juce::MouseInputSource::defaultOrientation, juce::Time::currentTimeMillis());
+    }
+
+    const juce::Point<float> pointer;
 };
 
 struct ArrowEnd {
@@ -80,6 +105,27 @@ struct ArrowEnd {
     const char* afterFirst;
     const char* afterSecond;
 };
+
+// The last step of an arrow, which then switches itself off, and a step at the next position.
+const ArrowEnd arrowEnds[] = {
+    {"Lower pattern number", 1, "01 05", "00 05", "00 04"},
+    {"Higher pattern number", 98, "98 05", "99 05", "99 06"},
+};
+
+void pressReturn(SongRig& rig, const juce::String& title)
+{
+    juce::Component& button = test::find(rig.area, title);
+    REQUIRE(button.keyPressed(juce::KeyPress{juce::KeyPress::returnKey}));
+    test::deliverMessages();
+    rig.deliverChanges();
+}
+
+void pressWithScreenReader(SongRig& rig, const juce::String& title)
+{
+    test::find(rig.area, title).triggerClick(); // What JUCE does for one.
+    test::deliverMessages();
+    rig.deliverChanges();
+}
 } // namespace
 
 TEST_CASE("NEW adds an empty pattern after this position and moves to it")
@@ -165,11 +211,10 @@ TEST_CASE("the arrows stop at 00 and at 99, and say what they will show")
 TEST_CASE("holding an arrow down is one step to undo")
 {
     SongRig rig;
-    auto& higher = test::find(rig.area, "Higher pattern number");
-    higher.setState(juce::Button::buttonDown);
-    for (int repeats = 0; repeats < 5; ++repeats)
-        higher.onClick();
-    higher.setState(juce::Button::buttonNormal);
+    rig.holdDown("Higher pattern number");
+    for (int repeats = 0; repeats < 4; ++repeats)
+        test::find(rig.area, "Higher pattern number").onClick();
+    rig.letGo("Higher pattern number");
     CHECK(rig.order() == "05");
     rig.undo();
     CHECK(rig.order() == "00");
@@ -185,24 +230,19 @@ TEST_CASE("a held arrow stops when playback shows another position")
         rig.run(SongRig::framesPerStep / 2);
         rig.runSteps(stepCount - 1);
         REQUIRE(rig.shown() == 0);
-        auto& arrow = test::find(rig.area, title);
         const std::string first = songs::patternName(5 + change).toStdString();
 
-        arrow.setState(juce::Button::buttonDown);
-        arrow.onClick();
+        rig.holdDown(title);
         CHECK(rig.order() == first + " 05");
 
-        while (rig.app.heard.heard().position.orderIndex != 1)
+        for (int step = 0; step < stepCount && rig.shown() != 1; ++step)
             rig.runSteps(1);
         REQUIRE(rig.shown() == 1);
-        arrow.onClick(); // Still held, but another position is shown now.
+        test::find(rig.area, title).onClick(); // Still held, but another position is shown now.
         CHECK(rig.order() == first + " 05");
 
-        arrow.setState(juce::Button::buttonNormal);
-        arrow.setState(juce::Button::buttonDown);
-        arrow.onClick(); // A new press changes the position that is shown now.
-        arrow.setState(juce::Button::buttonNormal);
-        rig.deliverChanges();
+        rig.letGo(title);
+        rig.press(title); // A new press changes the position that is shown now.
         CHECK(rig.order() == first + " " + first);
         rig.undo();
         CHECK(rig.order() == first + " 05");
@@ -212,69 +252,128 @@ TEST_CASE("a held arrow stops when playback shows another position")
     }
 }
 
-TEST_CASE("a held arrow stays ended at the end of the pattern numbers until release")
+TEST_CASE("an arrow that is held changes no other position after it was switched off at 00 or 99")
 {
-    const ArrowEnd cases[] = {
-        {"Lower pattern number", 1, "01 05", "00 05", "00 04"},
-        {"Higher pattern number", 98, "98 05", "99 05", "99 06"},
-    };
-    for (const auto& test : cases) {
+    for (const auto& test : arrowEnds) {
         CAPTURE(std::string{test.title});
         SongRig rig({test.start, 5});
         auto& arrow = test::find(rig.area, test.title);
-        TestRoot root;
-        const auto point = rig.area.getLocalPoint(&arrow, arrow.getLocalBounds().getCentre()).toFloat();
-        root.setBounds(
-            rig.area.getBounds().withPosition((juce::Desktop::getMousePosition().toFloat() - point).roundToInt()));
-        root.addAndMakeVisible(rig.area);
-        root.setVisible(true);
-        root.addToDesktop(juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresKeyPresses);
-        const auto send = [&](int modifiers) {
-            root.getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, point,
-                                             juce::ModifierKeys(modifiers), 0.0f, 0.0f,
-                                             juce::Time::currentTimeMillis());
+        int clicks = 0;
+        arrow.onClick = [&clicks, click = arrow.onClick] {
+            ++clicks;
+            click();
         };
+        MouseOver mouse(rig.area, arrow);
 
         rig.app.workspace.togglePlay();
         rig.run(SongRig::framesPerStep / 2);
         rig.runSteps(stepCount - 1);
         REQUIRE(rig.shown() == 0);
-        send(0);
-        send(juce::ModifierKeys::leftButtonModifier);
+        mouse.press();
         CHECK(rig.order() == std::string{test.afterFirst});
         CHECK_FALSE(arrow.isEnabled());
 
         rig.runSteps(1);
         REQUIRE(rig.shown() == 1);
         CHECK(arrow.isEnabled());
-        REQUIRE(arrow.isMouseButtonDown());
-        juce::Thread::sleep(430); // Long enough for the arrow's repeat timer to fire.
-        juce::Timer::callPendingTimersSynchronously();
+        const int clicksBefore = clicks;
+        for (int wait = 0; wait < 500 && clicks == clicksBefore; ++wait)
+            SongRig::waitForTimers(10);
+        REQUIRE(clicks > clicksBefore); // The arrow repeats again, now that it is back.
         CHECK(rig.order() == std::string{test.afterFirst});
 
-        send(0);
-        CHECK_FALSE(arrow.isMouseButtonDown());
-        send(juce::ModifierKeys::leftButtonModifier);
+        mouse.release();
+        mouse.press();
         CHECK(rig.order() == std::string{test.afterSecond});
-        send(0);
+        mouse.release();
         rig.undo();
         CHECK(rig.order() == std::string{test.afterFirst});
         rig.undo();
         CHECK(rig.order() == std::string{test.original});
         CHECK_FALSE(rig.app.editor.canUndo());
-        root.removeChildComponent(&rig.area);
     }
+}
+
+TEST_CASE("Return works again on a button that switched itself off and came back by Undo")
+{
+    struct Case {
+        const char* title;
+        std::vector<int> song;
+        const char* before;
+        const char* after;
+    };
+    const Case cases[] = {
+        {"Delete", {0, 1}, "00 01", "01"},
+        {"Lower pattern number", {1}, "01", "00"},
+        {"Higher pattern number", {98}, "98", "99"},
+    };
+    for (const auto& test : cases) {
+        for (const auto press : {pressReturn, pressWithScreenReader}) {
+            CAPTURE(std::string{test.title});
+            SongRig rig(test.song);
+            for (int round = 0; round < 3; ++round) {
+                CAPTURE(round);
+                press(rig, test.title);
+                CHECK(rig.order() == std::string{test.after});
+                CHECK(rig.isGreyedOut(test.title));
+                rig.undo();
+                CHECK(rig.order() == std::string{test.before});
+            }
+        }
+    }
+}
+
+TEST_CASE("Return on an arrow at 00 or 99 changes the next position once playback has moved on")
+{
+    for (const auto& test : arrowEnds) {
+        for (const auto press : {pressReturn, pressWithScreenReader}) {
+            CAPTURE(std::string{test.title});
+            SongRig rig({test.start, 5});
+            rig.app.workspace.togglePlay();
+            rig.run(SongRig::framesPerStep / 2);
+            rig.runSteps(stepCount - 1);
+            press(rig, test.title);
+            CHECK(rig.order() == std::string{test.afterFirst});
+            CHECK(rig.isGreyedOut(test.title));
+
+            rig.runSteps(1);
+            REQUIRE(rig.shown() == 1);
+            press(rig, test.title);
+            CHECK(rig.order() == std::string{test.afterSecond});
+            rig.undo();
+            CHECK(rig.order() == std::string{test.afterFirst});
+            rig.undo();
+            CHECK(rig.order() == std::string{test.original});
+        }
+    }
+}
+
+TEST_CASE("pressing Return twice on an arrow is two steps to undo")
+{
+    SongRig rig({5});
+    pressReturn(rig, "Higher pattern number");
+    pressReturn(rig, "Higher pattern number");
+    CHECK(rig.order() == "07");
+    rig.undo();
+    CHECK(rig.order() == "06");
+}
+
+TEST_CASE("Return on an arrow that the mouse holds is a step of its own to undo")
+{
+    SongRig rig({5});
+    rig.holdDown("Higher pattern number");
+    pressReturn(rig, "Higher pattern number");
+    CHECK(rig.order() == "07");
+    rig.undo();
+    CHECK(rig.order() == "06");
+    rig.letGo("Higher pattern number");
 }
 
 TEST_CASE("pressing an arrow twice is two steps to undo")
 {
     SongRig rig;
-    auto& higher = test::find(rig.area, "Higher pattern number");
-    for (int presses = 0; presses < 2; ++presses) {
-        higher.setState(juce::Button::buttonDown);
-        higher.onClick();
-        higher.setState(juce::Button::buttonNormal);
-    }
+    rig.press("Higher pattern number");
+    rig.press("Higher pattern number");
     CHECK(rig.order() == "02");
     rig.undo();
     CHECK(rig.order() == "01");

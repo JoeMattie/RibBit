@@ -47,7 +47,10 @@ struct SongRig : Rig {
     // The place on screen, or -1.
     int shown() const { return app.workspace.shownOrderIndex().value_or(-1); }
 
+    // The mouse on a button.
     void press(const juce::String& title);
+    void holdDown(const juce::String& title);
+    void letGo(const juce::String& title);
     bool isGreyedOut(const juce::String& title) { return !find(area, title).isEnabled(); }
     juce::String tooltip(const juce::String& title) { return find(area, title).getTooltip(); }
 
