@@ -454,7 +454,21 @@ TEST_CASE("velocity can change a single note")
 TEST_CASE("notes cannot be given an instrument that the song does not have")
 {
     Editor editor = editorWith({"aaa"});
-    checkRefused(editor, setInstrumentOfNotes(shown, SlotRect::wholePattern(), InstrumentNumber{2}));
+    const InstrumentNumber missing{2};
+    checkRefused(editor, setInstrumentOfNotes(shown, SlotRect::wholePattern(), missing));
+    checkRefused(editor, setSlot(shown, {0, 0}, Note{.instrument = missing}));
+    CHECK(editor.check(setSlot(shown, {0, 0}, Note{.instrument = missing})).error().message == "Choose a sound first.");
+}
+
+TEST_CASE("notes that already name a missing instrument can still be edited, and keep its number")
+{
+    // The letter b stands for a note of instrument 2, which this song does not have.
+    Editor editor = editorWith({"b"});
+    REQUIRE(editor.apply(moveSlots(shown, SlotRect::single({0, 0}), {0, 1})).ok());
+    REQUIRE(editor.apply(copySlots(shown, SlotRect::single({0, 1}), {0, 1})).ok());
+    const SlotBlock block = copySlots(patternIn(editor), SlotRect::single({0, 1}));
+    REQUIRE(editor.apply(pasteSlots(shown, {0, 3}, block)).ok());
+    CHECK(corner(editor, 1, 4) == Rows{".bbb"});
 }
 
 TEST_CASE("edits of notes do nothing where there are no notes")

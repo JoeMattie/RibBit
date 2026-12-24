@@ -1,5 +1,7 @@
 #include "core/edit/SlotCommands.h"
 
+#include "core/edit/Refused.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <utility>
@@ -10,14 +12,17 @@ namespace {
 
 using PatternChange = std::function<Status(const Song&, Pattern&)>;
 
-Error refused(std::string message)
-{
-    return {ErrorKind::refused, std::move(message)};
-}
-
 Error outsideGrid()
 {
     return refused("That is outside the grid.");
+}
+
+/// Notes that are already in a song may name an instrument it does not have. New ones may not.
+Status checkCanPlay(const Song& song, InstrumentNumber instrument)
+{
+    if (!song.findInstrument(instrument))
+        return refused("Choose a sound first.");
+    return Done{};
 }
 
 Command changePattern(std::string label, PatternId id, PatternChange change)
@@ -135,11 +140,12 @@ SlotBlock copySlots(const Pattern& pattern, const SlotRect& rect)
 
 Command setSlot(PatternId id, SlotPosition position, Slot newSlot)
 {
-    return changePattern(labelForWriting(newSlot), id, [=](const Song&, Pattern& pattern) -> Status {
+    return changePattern(labelForWriting(newSlot), id, [=](const Song& song, Pattern& pattern) -> Status {
         if (!isInGrid(position))
             return outsideGrid();
         pattern.at(position) = newSlot;
-        return Done{};
+        const auto* note = std::get_if<Note>(&newSlot);
+        return note ? checkCanPlay(song, note->instrument) : Done{};
     });
 }
 
@@ -230,10 +236,8 @@ Command setGlide(PatternId id, const SlotRect& rect, bool glide)
 Command setInstrumentOfNotes(PatternId id, const SlotRect& rect, InstrumentNumber instrument)
 {
     return changeRect("Set instrument", id, rect, [=](const Song& song, Pattern& pattern) -> Status {
-        if (!song.findInstrument(instrument))
-            return refused("There is no such instrument.");
         forEachNote(pattern, rect, [=](Note& note) { note.instrument = instrument; });
-        return Done{};
+        return checkCanPlay(song, instrument);
     });
 }
 
