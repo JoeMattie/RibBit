@@ -1,0 +1,233 @@
+# Builds one commit for our testers on Windows and publishes it as a pre-release:
+#   gh workflow run release.yml -f version=0.1.0-test.2 -f commit=<all 40 characters> -F notes=@notes.md
+# If anything fails, no draft and no tag stay behind, or the run names what is left.
+name: Release
+run-name: Test release ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A test version, such as 0.1.0-test.2
+        required: true
+      commit:
+        description: All 40 characters of the commit to build, which must be on a branch here
+        required: true
+      notes:
+        description: What testers should know, in Markdown
+        required: true
+
+# A second run for the same version waits for the first one and is then refused.
+concurrency:
+  group: release-${{ inputs.version }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  VERSION: ${{ inputs.version }}
+  ZIP: iConsequence-${{ inputs.version }}-Windows.zip
+
+jobs:
+  request:
+    name: Check the request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.request.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Every branch and tag, but only the file contents that are needed.
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Refuse what cannot become a release
+        id: request
+        env:
+          COMMIT: ${{ inputs.commit }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          refuse() {
+            echo "::error title=Nothing was released::$1"
+            exit 1
+          }
+
+          number='(0|[1-9][0-9]*)'
+          [[ $VERSION =~ ^$number\.$number\.$number-test\.[1-9][0-9]*$ ]] ||
+            refuse "'$VERSION' is not a test version such as 0.1.0-test.2."
+          if git show-ref --quiet --verify "refs/tags/$VERSION"; then
+            refuse "$VERSION is already used. Choose the next number."
+          fi
+          [[ $NOTES =~ [^[:space:]] ]] || refuse "The notes are empty."
+
+          # Git takes a shorter number for the name of a tag or branch, if there is one.
+          [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || refuse "'$COMMIT' is not the full number of a commit, with 40 characters."
+          [[ $(git cat-file -t "$COMMIT") == commit && -n $(git for-each-ref --contains "$COMMIT" refs/remotes/origin) ]] ||
+            refuse "No branch here has a commit $COMMIT."
+          git rev-parse --quiet --verify "$COMMIT:.github/actions/windows-app/action.yml" ||
+            refuse "Commit $COMMIT is too old: it has no .github/actions/windows-app to build it with."
+
+          # GitHub refuses our tag at the end unless some branch has the same workflow files now.
+          workflows=$(git rev-parse "$COMMIT:.github/workflows")
+          git for-each-ref --format='%(refname):.github/workflows' refs/remotes/origin |
+            git cat-file --batch-check='%(objectname)' | grep -x "$workflows" ||
+            refuse "GitHub will not let us tag $COMMIT, because no branch has its workflow files any more. Give it a branch and try again: git push origin $COMMIT:refs/heads/test-release/$VERSION"
+
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION, from commit $COMMIT" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build and test
+    needs: request
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.request.outputs.commit }}
+          submodules: true
+          persist-credentials: false
+
+      # The commit's own way to build, test, pack and check the app.
+      - uses: ./.github/actions/windows-app
+        with:
+          version: ${{ inputs.version }}
+
+      - name: Zip it as one folder
+        shell: pwsh
+        run: |
+          Rename-Item out/iConsequence "iConsequence-$env:VERSION"
+          Compress-Archive "out/iConsequence-$env:VERSION" $env:ZIP
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ env.ZIP }}
+          archive: false # It keeps its own name and is not zipped again.
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Picture-of-the-app-on-Windows
+          path: out/iConsequence-on-Windows.png
+          if-no-files-found: error
+          retention-days: 14
+
+  check:
+    name: Start it on another machine
+    needs: [request, build]
+    runs-on: windows-2022
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.unpack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.request.outputs.commit }}
+          sparse-checkout: app/standalone/check_app.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          path: source
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ZIP }}
+          skip-decompress: true
+
+      - name: Unpack it
+        id: unpack
+        shell: pwsh
+        run: |
+          Expand-Archive $env:ZIP unpacked
+          $inside = @(Get-ChildItem unpacked)
+          if ($inside.Count -ne 1 -or $inside[0].Name -ne "iConsequence-$env:VERSION") {
+            throw "The zip must hold one folder, but holds: $inside"
+          }
+          "sha256=$((Get-FileHash $env:ZIP -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT
+
+      - name: Start the app, compare its version and commit, and close it
+        env:
+          COMMIT: ${{ needs.request.outputs.commit }}
+        run: python source/app/standalone/check_app.py "unpacked/iConsequence-$VERSION" --commit "$COMMIT" --version "$VERSION"
+
+  # The only job that can change the repository, so nothing from the commit may run in it.
+  publish:
+    name: Publish
+    needs: [request, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      API: repos/${{ github.repository }}
+      COMMIT: ${{ needs.request.outputs.commit }}
+      MARK: "<!-- run ${{ github.run_id }} -->" # Not visible on the page. The cleanup knows our draft by it.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ZIP }}
+          skip-decompress: true
+
+      - name: Write a draft
+        id: draft
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          printf '%s\n\n---\n\nVersion %s, commit %s\n%s\n' "$NOTES" "$VERSION" "$COMMIT" "$MARK" > text.md
+          gh api "$API/releases" -f tag_name="$VERSION" -f target_commitish="$COMMIT" \
+            -f name="iConsequence $VERSION" -F body=@text.md -F draft=true -F prerelease=true \
+            --jq '"id=\(.id)"' >> "$GITHUB_OUTPUT"
+
+      - name: Attach the zip and compare it with the one that was checked
+        env:
+          DRAFT: ${{ steps.draft.outputs.id }}
+          CHECKED: ${{ needs.check.outputs.sha256 }}
+        run: |
+          attached=$(gh api "https://uploads.github.com/$API/releases/$DRAFT/assets?name=$ZIP" \
+            -H 'Content-Type: application/zip' --input "$ZIP" --jq .url)
+          gh api "$attached" -H 'Accept: application/octet-stream' > attached.zip
+          echo "$CHECKED  attached.zip" | sha256sum --check
+
+      - name: Tag the commit
+        id: tag
+        run: gh api "$API/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT" --silent
+
+      - name: Publish the draft
+        env:
+          DRAFT: ${{ steps.draft.outputs.id }}
+        run: |
+          gh api -X PATCH "$API/releases/$DRAFT" -f tag_name="$VERSION" -F draft=false \
+            --jq '"Published: \(.html_url)"' >> "$GITHUB_STEP_SUMMARY"
+
+      # Asks GitHub what is there, because a step can fail after GitHub did what it asked for.
+      - name: Leave nothing behind after a failure
+        if: ${{ !success() }}
+        env:
+          MADE_TAG: ${{ steps.tag.outcome == 'success' }}
+        run: |
+          set +e
+          our_drafts() { gh api --paginate "$API/releases" --jq '.[] | select(.draft and .tag_name == env.VERSION and (.body // "" | contains(env.MARK))) | .id'; }
+          public_page() { gh api --paginate "$API/releases" --jq '.[] | select((.draft | not) and .tag_name == env.VERSION) | .html_url'; }
+          tagged_commit() { gh api "$API/git/matching-refs/tags/$VERSION" --jq '.[] | select(.ref == "refs/tags/" + env.VERSION) | .object.sha'; }
+          report() { echo "::error title=Please look at $VERSION::$1"; left=yes; }
+
+          for draft in $(our_drafts); do gh api -X DELETE "$API/releases/$draft"; done
+          # Any other tag may be someone else's, also one that was moved. A public release needs its tag.
+          if [[ $MADE_TAG == true ]] && page=$(public_page) && [[ -z $page && $(tagged_commit) == "$COMMIT" ]]; then
+            gh api -X DELETE "$API/git/refs/tags/$VERSION"
+          fi
+
+          if drafts=$(our_drafts) && page=$(public_page) && tag=$(tagged_commit); then
+            [[ -z $drafts ]] || report "Its draft could not be deleted. Delete it on the page with all releases."
+            [[ -z $page ]] || report "It is public, so it was not deleted: $page"
+            [[ -z $tag || -n $page ]] || report "It has a tag at commit $tag. If nobody else made that tag, delete it by hand."
+          else
+            report "GitHub did not say what is left. If it is not public, look for its draft and its tag."
+          fi
+          [[ -z $left ]]
