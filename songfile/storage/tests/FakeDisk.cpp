@@ -251,6 +251,20 @@ Found FakeDisk::look(const fs::path& path)
     return found;
 }
 
+/// As on a real disk, only two files that are there can be compared.
+std::optional<bool> FakeDisk::isSameFile(const fs::path& one, const fs::path& other)
+{
+    if (one == other)
+        return true;
+    const fs::path places[]{resolved(one), resolved(other)};
+    const auto isThere = [&](const fs::path& path) {
+        return isReachable(path.parent_path()) && (files.contains(path) || folders.contains(path));
+    };
+    if (comparisonsFail || !std::ranges::all_of(places, isThere))
+        return std::nullopt;
+    return places[0] == places[1];
+}
+
 DiskResult FakeDisk::read(const fs::path& path, std::size_t mostBytes, std::string& contents)
 {
     contents.clear();

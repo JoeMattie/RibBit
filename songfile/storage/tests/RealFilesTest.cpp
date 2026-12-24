@@ -144,6 +144,17 @@ public:
         return *answer;
     }
 
+    ReadSong read(const fs::path& file)
+    {
+        std::optional<ReadSong> song;
+        keeper->read(file, [&](Result<ReadSong> read) {
+            REQUIRE(read);
+            song = std::move(read).value();
+        });
+        REQUIRE(workUntil([&] { return song.has_value(); }));
+        return std::move(*song);
+    }
+
     std::vector<LeftCopy> leftCopies()
     {
         std::optional<std::vector<LeftCopy>> answer;
@@ -328,18 +339,87 @@ TEST_CASE("real files: the original of a repaired song stays, whatever name lead
     MESSAGE(names.size(), " names lead to the file");
 
     RealApp app(folder.path / "private");
-    std::optional<ReadSong> song;
-    app.keeper->read(original, [&](Result<ReadSong> read) {
-        REQUIRE(read);
-        song = std::move(read).value();
-    });
-    REQUIRE(app.workUntil([&] { return song.has_value(); }));
-    app.keeper->songOpened(std::make_shared<const Song>(song->song), song->origin);
+    const ReadSong song = app.read(original);
+    app.keeper->songOpened(std::make_shared<const Song>(song.song), song.origin);
     for (const fs::path& name : names) {
         CAPTURE(name);
         CHECK(app.save(name, contentNow(realDisk(), name)).error.kind == ErrorKind::refused);
         CHECK(textIn(original) == damaged);
     }
+}
+
+TEST_CASE("real files: the original of a repaired song is deleted, and the song goes on in its new file")
+{
+    const TemporaryFolder folder;
+    const fs::path original = folder.path / "Song.iconseq";
+    const fs::path newFile = folder.path / "New.iconseq";
+    put(original, test::with(songToText(*songNamed("Damaged"), synthRules()).value(), "\"tempo\": 120",
+                             "\"tempo\": 9999"));
+    RealApp app(folder.path / "private");
+    const ReadSong song = app.read(original);
+    app.keeper->songOpened(std::make_shared<const Song>(song.song), song.origin);
+    CHECK(app.save(newFile).saved);
+    fs::remove(original);
+    app.keeper->songChanged(songNamed("B"));
+    CHECK(app.save(newFile).saved);
+    CHECK(openSongFile(realDisk(), newFile, synthRules()).value().song.name == "B");
+}
+
+TEST_CASE("real files: the folder of an earlier run whose lock may not be opened is told, and stays")
+{
+    const TemporaryFolder folder;
+    const fs::path run = folder.path / "private" / "app-1-2";
+    const fs::path lock = run / "in-use";
+    const fs::path copy = run / "copy-1.iconseq";
+    const std::string text = songToText(*songNamed("Left"), synthRules()).value();
+    fs::create_directories(run);
+    put(lock, "");
+    put(copy, text);
+    fs::permissions(lock, fs::perms::owner_read);
+    {
+        RealApp app(folder.path / "private");
+        std::vector<KeeperTrouble> troubles;
+        app.keeper->onTrouble = [&](const KeeperTrouble& trouble) { troubles.push_back(trouble); };
+        CHECK(app.leftCopies().empty());
+        app.work();
+        REQUIRE(troubles.size() == 1);
+        CHECK(troubles[0].kind == KeeperTrouble::Kind::workNotReadable);
+        CHECK(troubles[0].save.leftThere == std::vector{run});
+        CHECK(textIn(copy) == text);
+    }
+    fs::permissions(lock, fs::perms::owner_all);
+    RealApp next(folder.path / "private");
+    CHECK(next.leftCopies().size() == 1);
+}
+
+TEST_CASE("real files: a name is listed even when the system does not say what it is")
+{
+    const TemporaryFolder folder;
+    const fs::path closed = folder.path / "Closed";
+    const fs::path listed = folder.path / "Listed";
+    const fs::path link = listed / "Link.txt";
+    fs::create_directories(closed);
+    fs::create_directories(listed);
+    put(closed / "One.txt", "one");
+    std::error_code error;
+    fs::create_symlink(closed / "One.txt", link, error); // Windows allows that only to some people.
+    fs::create_symlink(folder.path / "nothing", listed / "Leads nowhere.txt", error);
+    if (error)
+        return;
+    fs::permissions(closed, fs::perms::none);
+    std::error_code unknown;
+    static_cast<void>(fs::status(link, unknown));
+    std::vector<FileInFolder> files;
+    std::vector<std::string> folders;
+    CHECK(realDisk().list(listed, files) == DiskResult::done);
+    CHECK(realDisk().listFolders(listed, folders) == DiskResult::done);
+    fs::permissions(closed, fs::perms::owner_all);
+    if (!unknown)
+        return; // This person may look into every folder.
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].name == "Link.txt");
+    CHECK(!files[0].changed);
+    CHECK(folders == Names{"Link.txt"});
 }
 
 TEST_CASE("real files: own sounds in a folder that a link leads to")

@@ -630,6 +630,23 @@ TEST_CASE("a folder whose lock is refused is told at each start, and its song is
     }
 }
 
+TEST_CASE("a folder whose lock is refused is told while anything but the lock is in it")
+{
+    for (const char* left : {"", "copy-1.iconseq", "copy-1.json"}) {
+        CAPTURE(left);
+        Rig rig;
+        const fs::path runFolder = TestApp::privateFolder / "app-1-2";
+        for (const fs::path& made : {TestApp::privateFolder, runFolder, runFolder / "saves"})
+            rig.disk.folders.insert(made);
+        rig.disk.put(runFolder / "in-use", "");
+        if (*left)
+            rig.disk.put(runFolder / left, "something");
+        rig.disk.refuseLock(runFolder / "in-use", DiskResult::notAllowed);
+        CHECK(rig.app->leftCopies().empty());
+        CHECK(rig.toldNotReadable() == (*left ? std::vector{runFolder} : std::vector<fs::path>{}));
+    }
+}
+
 TEST_CASE("a save stopped between its renames with a refused lock is told, and the song gets its name back when the lock works")
 {
     SavedRig rig;
@@ -1283,6 +1300,50 @@ TEST_CASE("Save as to a link that leads to the protected file is refused when th
     const SaveEnd end = rig.app->save(link, rig.app->agree(link));
     CHECK(end.error.kind == ErrorKind::refused);
     CHECK(rig.disk.at(song) == damaged);
+}
+
+TEST_CASE("the protected original is gone: the song goes on in its new file")
+{
+    for (const bool driveIsGone : {false, true}) {
+        CAPTURE(driveIsGone);
+        Rig rig;
+        const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
+                                               "\"tempo\": 120", "\"tempo\": 9999");
+        const std::string theirs = songToText(*songNamed("Other"), test::synthRules()).value();
+        const fs::path other = desktop / "Other.iconseq";
+        rig.disk.put(onStick, damaged);
+        rig.disk.put(other, theirs);
+        rig.app->openFile(onStick);
+        CHECK(rig.app->save(song).saved);
+        if (driveIsGone)
+            rig.disk.removedDrives.insert(stick);
+        else
+            rig.disk.takeAway(onStick);
+
+        rig.app->change("B");
+        CHECK(rig.app->save(song).saved);
+        CHECK(songIn(rig.disk, song) == "B");
+        CHECK(!rig.dot());
+
+        // Without the drive, nobody can say that this is not the original under another name.
+        const SaveEnd end = rig.app->save(other, rig.app->agree(other));
+        CHECK(end.saved == !driveIsGone);
+        CHECK((end.error.kind == ErrorKind::refused) == driveIsGone);
+        CHECK((rig.disk.at(other) == theirs) == driveIsGone);
+        CHECK(rig.app->save(desktop / "Free.iconseq").saved);
+    }
+}
+
+TEST_CASE("a copy to pass on does not replace the song's own file when the comparison fails")
+{
+    SavedRig rig;
+    const fs::path other = desktop / "Other.iconseq";
+    rig.disk.put(other, *rig.disk.at(song));
+    rig.app->change("B");
+    rig.disk.failComparisons();
+    CHECK(rig.app->saveCopy(other, rig.app->agree(other)).error.kind == ErrorKind::refused);
+    CHECK(songIn(rig.disk, other) == "A");
+    CHECK(rig.app->saveCopy(desktop / "Free.iconseq").saved);
 }
 
 TEST_CASE("a free name can be saved while the comparison fails")

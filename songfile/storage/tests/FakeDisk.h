@@ -40,7 +40,7 @@ public:
     void unreadableEverywhere(const std::string& partOfName, Unreadable which);
     /// Makes lock() at this file fail with this result until repair().
     void refuseLock(const std::filesystem::path& file, DiskResult result);
-    /// Makes isSameFile() say the two are different until repair().
+    /// Until repair(), isSameFile() cannot tell for two different names that are both there.
     void failComparisons();
     void repair();
     void restart(); ///< The calls are counted from 0 again.
@@ -82,12 +82,7 @@ public:
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
-    std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override
-    {
-        if (comparisonsFail)
-            return std::nullopt;
-        return resolved(one) == resolved(other);
-    }
+    std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override;
     bool isLink(const std::filesystem::path& path) override { return links.contains(path); }
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
     DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
