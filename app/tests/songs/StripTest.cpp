@@ -18,7 +18,7 @@ std::vector<int> longSong(int positions)
 int placeOf(const SongRig& rig, int number)
 {
     const auto& order = rig.app.editor.song().order;
-    return static_cast<int>(std::ranges::find(order, test::numbered(number)) - order.begin());
+    return static_cast<int>(std::ranges::find(order, test::numbered(number), &SongPlace::pattern) - order.begin());
 }
 
 int boxesMade(juce::Component& parent)

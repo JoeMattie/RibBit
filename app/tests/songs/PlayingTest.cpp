@@ -177,10 +177,13 @@ TEST_CASE("deleting the position that plays shows the next one at once, and the 
     CHECK(rig.heard().pattern == numbered(0));
 }
 
-TEST_CASE("new notes never take the number of an empty pattern that still plays")
+TEST_CASE("a copy that takes the number of the pattern that still plays is not heard before its turn")
 {
+    constexpr int noteStep = 8;
     auto song = songPlaying({0, 1});
     song.findPattern(numbered(0))->at({0, 0}) = Slot{};
+    song.findPattern(numbered(1))->at({0, 0}) = Slot{};
+    song.findPattern(numbered(1))->at({0, noteStep}) = Note{};
     PlayingRig rig({1});
     rig.app.workspace.togglePlay();
     rig.open(song);
@@ -191,12 +194,7 @@ TEST_CASE("new notes never take the number of an empty pattern that still plays"
     rig.start();
     rig.press("Delete");
     REQUIRE(rig.order() == "01");
-    REQUIRE(rig.heard().pattern == numbered(0));
 
-    SUBCASE("NEW")
-    {
-        rig.press("New pattern");
-    }
     SUBCASE("CLONE")
     {
         rig.press("Clone pattern");
@@ -205,15 +203,13 @@ TEST_CASE("new notes never take the number of an empty pattern that still plays"
     {
         rig.press("Paste group as clones");
     }
-    CHECK(rig.order() == "01 02");
-
-    rig.undo();
-    rig.app.workspace.togglePlay();
-    rig.press("Clone pattern");
-    CHECK(rig.order() == "01 00"); // Nothing plays now, so the number is free.
+    CHECK(rig.order() == "01 00");
+    CHECK(rig.run((patternSteps - 1) * rig.framesPerStep) == 0.0f); // The deleted one is empty, and plays to its end.
+    CHECK(rig.run((noteStep + 1) * rig.framesPerStep) > 0.0f);
+    CHECK(rig.heard().pattern == numbered(1));
 }
 
-TEST_CASE("NEW can be used again when the last free number stops playing")
+TEST_CASE("NEW can use the last free number while the deleted pattern that had it plays on")
 {
     std::vector<int> numbers(100);
     std::iota(numbers.begin(), numbers.end(), 0);
@@ -222,15 +218,13 @@ TEST_CASE("NEW can be used again when the last free number stops playing")
     PlayingRig rig({1});
     rig.app.workspace.togglePlay();
     rig.open(song);
+    CHECK(rig.isGreyedOut("New pattern"));
     rig.start();
     rig.press("Delete");
-    CHECK(rig.isGreyedOut("New pattern"));
-    rig.app.workspace.togglePlay();
     CHECK_FALSE(rig.isGreyedOut("New pattern"));
 }
 
-// It may fail until the engine stops repeating a pattern that has left the order. The independent tests call this T4.
-TEST_CASE("after the position that played was deleted, the one that took its place plays" * doctest::may_fail())
+TEST_CASE("after the position that played was deleted, the one that took its place plays")
 {
     PlayingRig rig({0, 1, 2});
     rig.press("Delete");

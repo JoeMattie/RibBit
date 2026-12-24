@@ -73,7 +73,7 @@ TEST_CASE("pictures to check by eye")
     SUBCASE("a looped group")
     {
         SongRig rig({0, 1, 1, 2, 3, 1, 4, 5});
-        rig.strip.show({.order = rig.app.editor.song().order,
+        rig.strip.show({.order = patternsInOrder(rig.app.editor.song()),
                         .shownPlace = 4,
                         .playing = songs::StripState::Playing{.place = 4, .soFar = 0.6f},
                         .group = songs::PlaceRange{3, 5},

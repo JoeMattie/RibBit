@@ -93,15 +93,13 @@ Result<Arranger::Plan> Arranger::plan(Action action) const
         return cannot("The pattern on screen is not in the song. Tap a position first.");
     const auto pattern = workspace.shownPatternId();
     const int next = *shown + 1;
-    // New notes must not take the number of the pattern that sounds now. It may have left the song already.
-    const auto nowPlaying = workspace.isPlaying() ? std::optional(workspace.playhead().pattern) : std::nullopt;
     const auto playHere = [&](PatternId other) { return Plan{setInOrder(*shown, other), group, *shown}; };
 
     switch (action) {
     case Action::addNew:
-        return planToAdd(addPattern(next, nowPlaying), next, 1);
+        return planToAdd(addPattern(next), next, 1);
     case Action::clone:
-        return planToAdd(copyPattern(pattern, next, nowPlaying), next, 1);
+        return planToAdd(copyPattern(pattern, next), next, 1);
     case Action::repeat:
         return planToAdd(insertInOrder(next, pattern), next, 1);
     case Action::remove:
@@ -111,7 +109,7 @@ Result<Arranger::Plan> Arranger::plan(Action action) const
     case Action::numberUp:
         return playHere(neighbour(pattern, 1));
     case Action::pasteClones:
-        return planToAdd(pasteAsCopies(copied, next, nowPlaying), next, static_cast<int>(copied.size()));
+        return planToAdd(pasteAsCopies(copied, next), next, static_cast<int>(copied.size()));
     case Action::pasteRepeats:
         return planToAdd(insertGroupInOrder(next, idsOf(copied)), next, static_cast<int>(copied.size()));
     case Action::copyGroup:

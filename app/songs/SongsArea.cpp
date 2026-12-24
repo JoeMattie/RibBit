@@ -90,17 +90,17 @@ void SongsArea::tapPlace(int place)
 // The strip hears about a change to the song a moment later. Until then, its places can mean other positions.
 bool SongsArea::canUseStrip() const
 {
-    return !workspace.isDragging() && strip.order() == context.editor.song().order;
+    return !workspace.isDragging() && strip.order() == patternsInOrder(context.editor.song());
 }
 
 std::optional<songs::PlaceRange> SongsArea::firstOfNewGroup() const
 {
-    return chosenFirst.in(context.editor.song().order);
+    return chosenFirst.in(patternsInOrder(context.editor.song()));
 }
 
 void SongsArea::setFirstOfNewGroup(std::optional<songs::PlaceRange> place)
 {
-    chosenFirst = {place, context.editor.song().order};
+    chosenFirst = {place, patternsInOrder(context.editor.song())};
 }
 
 // Following one change at a time is exact. Several at once would have to be guessed.
@@ -172,7 +172,7 @@ void SongsArea::refreshStrip()
 songs::StripState SongsArea::stripState() const
 {
     const auto& song = context.editor.song();
-    songs::StripState state{.order = song.order,
+    songs::StripState state{.order = patternsInOrder(song),
                             .shownPlace = workspace.shownOrderIndex(),
                             .playing = std::nullopt,
                             .group = firstOfNewGroup() ? firstOfNewGroup() : places.group(),

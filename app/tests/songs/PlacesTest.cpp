@@ -7,8 +7,7 @@
 #include <numeric>
 #include <vector>
 
-using namespace iconsequence;
-using namespace iconsequence::songs;
+namespace iconsequence::songs {
 
 namespace {
 std::vector<PatternId> orderOf(const std::vector<int>& numbers)
@@ -120,3 +119,5 @@ TEST_CASE("every position is found again after any move")
             }
         }
 }
+
+} // namespace iconsequence::songs

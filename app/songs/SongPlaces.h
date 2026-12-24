@@ -22,8 +22,8 @@ public:
     void goToPlace(int place);
 
     // The selected group. It follows its positions when the order changes.
-    std::optional<PlaceRange> group() const { return selected.in(editor.song().order); }
-    void setGroup(std::optional<PlaceRange> places) { selected = {places, editor.song().order}; }
+    std::optional<PlaceRange> group() const { return selected.in(patternsInOrder(editor.song())); }
+    void setGroup(std::optional<PlaceRange> places) { selected = {places, patternsInOrder(editor.song())}; }
 
     // The places that Loop repeats. Empty when it is off.
     std::optional<PlaceRange> looped() const;
