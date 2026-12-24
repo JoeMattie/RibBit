@@ -443,6 +443,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
+| Right click | Not possible | **Erases what is in the slot. On an empty slot, places a copy of the selected note.** See [Right click](#right-click-erase-or-place-a-copy). | First version |
 | Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
@@ -582,6 +583,29 @@ moved    C-2  .    .      stop   break
 ```
 
 In the copy, the original stop stays on step 3, a stop replaces the break on step 4, and the break is now on step 5. Before, 3 steps played. Now 4 steps play, whether copied or moved.
+
+### Right click: erase or place a copy
+
+> **A right click is about the one slot under the pointer. If something is in it, it is erased. If it is empty, a copy of the selected note is put there.**
+
+**Decided** by Louie, for the first version:
+
+- A right click on a note erases it. A right click on an empty slot places the copy. A left click on an empty slot stays as it is.
+- What is copied is **the note that is shown as selected**, never one from before: "it isnt some invisible last thing, it is the shown selected note that is being copied." If the selected slot holds no note, also because it was just erased, a right click on an empty slot does nothing.
+- The copy is exact: the same pitch, instrument, velocity and glide.
+- The selection stays on the original, so several copies can be placed one after the other.
+
+All of these are **Proposal**, for the first version:
+
+| Topic | Rule |
+|---|---|
+| Several slots selected | The note under the cursor is copied. |
+| Stops and breaks | Are erased like a note. They are never copied, because only a note can be. |
+| What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
+| Hearing it | A placed copy sounds for a beat, also while the song plays, as a typed note would. Erasing makes no sound, and neither does the press itself. |
+| When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
+| Ctrl with a click | On a Mac it is a right click. On Windows it stays a normal click. |
+| Undo | Each click is one undo step. |
 
 ### Details that follow from those decisions
 
