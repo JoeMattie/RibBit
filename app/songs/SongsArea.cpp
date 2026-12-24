@@ -55,12 +55,32 @@ void SongsArea::connect(SongButton& button, Action action)
 {
     button.onClick = [this, action, &button] {
         if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
-            arranger.perform(action, button.isDown() ? &button : nullptr);
+        {
+            if (!button.isDown()) {
+                arranger.perform(action, nullptr);
+            } else {
+                if (arrowInUse != &button) {
+                    if (arrowInUse)
+                        stopHoldingArrow();
+                    arrowInUse = &button;
+                    arrowPlace = shownPlaceIdentity();
+                }
+                if (arrowPlace && arrowPlace == shownPlaceIdentity())
+                    arranger.perform(action, &button);
+                else
+                    stopHoldingArrow();
+            }
+        }
         refresh();
     };
     button.onStateChange = [this, &button] {
-        if (!button.isDown())
+        if (!button.isDown()) {
+            if (arrowInUse == &button) {
+                stopHoldingArrow();
+                arrowInUse = nullptr;
+            }
             workspace.letGoOfSlider(&button);
+        }
     };
     button.onRefusedTap = [this](const juce::String& reason) { workspace.say(reason); };
     actionButtons.emplace_back(action, &button);
@@ -99,6 +119,23 @@ std::optional<int> SongsArea::firstOfNewGroup() const
     return chosenFirst ? findPlace(context.editor.song().order, *chosenFirst) : std::nullopt;
 }
 
+std::optional<Identity> SongsArea::shownPlaceIdentity() const
+{
+    const auto place = workspace.shownOrderIndex();
+    const auto& order = context.editor.song().order;
+    if (!place || *place < 0 || *place >= std::ssize(order))
+        return std::nullopt;
+    return order[static_cast<size_t>(*place)].identity;
+}
+
+void SongsArea::stopHoldingArrow()
+{
+    if (!arrowInUse)
+        return;
+    workspace.letGoOfSlider(arrowInUse);
+    arrowPlace.reset();
+}
+
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     arranger.songChanged();
@@ -107,6 +144,8 @@ void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 
 void SongsArea::refresh()
 {
+    if (arrowPlace && arrowPlace != shownPlaceIdentity())
+        stopHoldingArrow();
     refreshButtons();
     refreshGroupButton();
     refreshStrip();
