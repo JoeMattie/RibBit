@@ -11,6 +11,7 @@ public:
 
     void prepare(double sampleRate, int mostFrames) override;
     void process(float* left, float* right, int frameCount) noexcept override;
+    int delayFrames() const override;
 
 private:
     LiveEngine& engine;
