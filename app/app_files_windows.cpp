@@ -34,7 +34,8 @@ private:
 };
 
 // Windows deletes a file for good when the bin does not take it, for example because recycling is switched off for
-// the drive. It asks here just before, and an error is the answer that stops it.
+// the drive. It asks here just before, and an error is the answer that stops it. When a file is larger than the
+// whole bin, Windows probably does not say here that it will not be recycled.
 class OnlyIntoTheBin final : public IFileOperationProgressSink {
 public:
     HRESULT STDMETHODCALLTYPE PreDeleteItem(DWORD flags, IShellItem*) override
