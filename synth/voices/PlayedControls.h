@@ -8,7 +8,7 @@
 namespace iconsequence {
 
 /// The control values that a voice plays with now. Where a jump would click, they follow the instrument's
-/// settings smoothly. Each oscillator does that by itself for Tune.
+/// settings smoothly. Each oscillator does that by itself for Tune and Fine.
 class PlayedControls {
 public:
     void prepare(double newSampleRate) { sampleRate = newSampleRate; }

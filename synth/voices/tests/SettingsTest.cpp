@@ -82,6 +82,7 @@ struct Change {
 const std::array<Change, controlCount> changes{{
     {Control::waveform, 0, 3},
     {Control::tune, -3, 9},
+    {Control::fineTune, -70, 90, {{Control::tune, 2}, {Control::sweepToPitch, 5}, {Control::lfoAmount, 30}}},
     {Control::subLevel, 10, 90},
     {Control::subOctave, 1, 2, {{Control::subLevel, 80}}},
     {Control::glideTime, 0.25, 4},
@@ -112,8 +113,8 @@ const std::array<Change, controlCount> changes{{
 
 bool movesPitch(Control control)
 {
-    return control == Control::tune || control == Control::sweepToPitch || control == Control::lfoAmount
-        || control == Control::roll;
+    return control == Control::tune || control == Control::fineTune || control == Control::sweepToPitch
+        || control == Control::lfoAmount || control == Control::roll;
 }
 
 constexpr int glideAt = 1200;
