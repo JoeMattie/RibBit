@@ -313,6 +313,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Glide note during a glide** | A new slide starts from wherever the pitch and loudness are now. | |
 | **Glide note, nothing held** | A normal note with its own instrument. This includes a glide after a stop, or after a sound that has ended by itself. | |
 | **Pattern change, loop, rewind or jump while playing** | A held voice carries on until the next note or stop on its track. So none of these may use the start command below, because that cuts. | |
+| **The slot of a sounding note is cut or cleared, or its note is undone** | The held voice carries on until the next note or stop on its track. **Decided** by Louie, 2026-12-23. Moving the note does the same, as a [proposal](feature-spec.md#how-long-notes-ring). | |
 | **Start command** | A command inside the engine, not a button. Every voice on every track is cut at once, and the first notes start on that same sample. So every start sounds the same. If the engine gets the command while it is already playing, it starts again in the same way. | |
 | **Play button** | While stopped, it gives the start command. While playing, it [stops the song and any take](feature-spec.md#live-recording) and lets go of every held voice, as in the next row. It never makes a playing song start again. | |
 | **Playback stops** | Every held voice is let go and fades by its own Release, also one from a piano key that is still down. None is cut, and nothing new starts. | |

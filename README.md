@@ -34,7 +34,7 @@ The screen marked **Coming later** in the window is a placeholder:
 
 - **Files**: open and save songs, and export WAV, MP3 or MIDI.
 
-Also not built yet: a mixer with a volume for each track and the master, mute and solo; note lengths with hold marks; and live recording. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
+Also not built yet: a mixer with a volume for each track and the master, mute and solo; carrying a stop out of a note by dragging; and live recording. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 
 ## Test it on Windows
 
