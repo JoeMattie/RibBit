@@ -243,12 +243,15 @@ Command GridArea::changeOfPitch(const GridPress& drag) const
 }
 
 // The cursor and the selection stay where they are, so that copies of one note or stop can be placed in a row.
+// The same goes for copies of several slots.
 void GridArea::eraseOrCopyInto(SlotPosition slot)
 {
     const auto pattern = workspace.shownPatternId();
     const auto& slots = workspace.shownPattern();
     if (!std::holds_alternative<Empty>(slots.at(slot)))
         workspace.change(clearSlots(pattern, SlotRect::single(slot)));
+    else if (workspace.selection() != SlotRect::single(workspace.cursor()))
+        workspace.copySelectionTo(slot);
     else if (const Slot selected = slots.at(workspace.cursor());
              isNoteOrStop(selected) && workspace.change(setSlot(pattern, slot, selected)))
         workspace.soundSlotForABeat(slot);
