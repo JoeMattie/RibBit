@@ -368,18 +368,24 @@ TEST_CASE("real files: a sound that is a link can be used, but not renamed or de
     REQUIRE(found.size() == 1);
     CHECK(found[0].sound.name == "Air");
 
-    const Status removed = removeOwnSound(disk, found[0]);
+    Instrument changed = sound;
+    changed.isDrum = true;
+    const SavedSound replaced = saveOwnSound(disk, saver, sounds, changed, synthRules(), &found[0]);
+    REQUIRE(replaced.sound);
+    CHECK(replaced.sound->file == sounds / "Air.iconsound");
+
+    const Status removed = removeOwnSound(disk, *replaced.sound);
     REQUIRE(!removed);
     CHECK(removed.error().message.find("link") != std::string::npos);
     for (const char* const name : {"Water", "AIR"}) {
         CAPTURE(name);
-        const SavedSound renamed = renameOwnSound(disk, saver, sounds, found[0], name, synthRules());
+        const SavedSound renamed = renameOwnSound(disk, saver, sounds, *replaced.sound, name, synthRules());
         CHECK(!renamed.sound);
         CHECK(renamed.end.error.message.find("link") != std::string::npos);
     }
     CHECK(namesIn(sounds) == Names{"Air.iconsound"});
     CHECK(fs::is_symlink(sounds / "Air.iconsound"));
-    CHECK(textIn(elsewhere) == text);
+    CHECK(textIn(elsewhere) == soundToText(changed, synthRules()).value());
 }
 
 TEST_CASE("real files: many saves and edits with real threads end with the last song")
