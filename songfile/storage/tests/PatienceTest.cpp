@@ -30,3 +30,17 @@ TEST_CASE("a file that is held for a moment is waited for, but not longer than t
     CHECK(rig.use("a", 1'000) == DiskResult::inUse);
     CHECK(rig.waited.count() < 2'000);
 }
+
+TEST_CASE("a file that stays held is waited for only once, so that unfinished saves do not hold up all that come later")
+{
+    Rig rig;
+    CHECK(rig.use("a", 1'000) == DiskResult::inUse);
+    CHECK(rig.use("a", 1'000) == DiskResult::inUse);
+    CHECK(rig.waited.count() == 0);
+    CHECK(rig.use("b", 10) == DiskResult::done);
+    CHECK(rig.waited.count() == 500);
+
+    CHECK(rig.use("a", 0) == DiskResult::done);
+    CHECK(rig.use("a", 10) == DiskResult::done);
+    CHECK(rig.waited.count() == 500);
+}
