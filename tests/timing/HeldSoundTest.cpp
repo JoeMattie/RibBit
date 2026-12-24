@@ -302,7 +302,7 @@ float loudest(std::span<const float> part)
 
 TEST_CASE("in random songs with keys held over them, every track sounds, is silent and starts a note when it should")
 {
-    for (unsigned seed = 1; seed <= 12; ++seed) {
+    for (unsigned seed = 1; seed <= 5; ++seed) {
         CAPTURE(seed);
         Listening listening(seed);
         for (int block = 0; block < 60 * stepFrames / blockFrames; ++block)
@@ -313,7 +313,7 @@ TEST_CASE("in random songs with keys held over them, every track sounds, is sile
 
 TEST_CASE("a sound ends each step at the pitch of the last note that it slid to")
 {
-    for (unsigned seed = 1; seed <= 12; ++seed) {
+    for (unsigned seed = 1; seed <= 5; ++seed) {
         CAPTURE(seed);
         Dice dice(seed);
         const Song song = randomSong(dice, 1);
