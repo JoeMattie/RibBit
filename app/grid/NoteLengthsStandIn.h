@@ -59,4 +59,20 @@ inline Command setNoteLength(PatternId id, SlotPosition note, int steps)
             }};
 }
 
+// The copy keeps its length, as far as there is room for it.
+inline Command copyNoteWithTail(PatternId id, SlotPosition note, SlotPosition emptySlot)
+{
+    return {"Copy note", id, [=](Song& song) -> Status {
+                auto* pattern = song.findPattern(id);
+                if (!pattern || !std::holds_alternative<Note>(pattern->at(note)) ||
+                    !std::holds_alternative<Empty>(pattern->at(emptySlot)))
+                    return Error{ErrorKind::refused, "A note can only be copied to an empty slot."};
+                int steps = 1;
+                while (note.step + steps < stepCount && isMark(*pattern, {note.track, note.step + steps}))
+                    ++steps;
+                pattern->at(emptySlot) = pattern->at(note);
+                return setNoteLength(id, emptySlot, steps).change(song);
+            }};
+}
+
 } // namespace iconsequence

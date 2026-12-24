@@ -48,7 +48,9 @@ public:
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
     void hearSlot(SlotPosition);
-    /// Ends what hearSlot() sounds. For a press that turns into a drag.
+    /// Sounds this note instead, also until letGoOfNotes(). For a drag that will change the note in the slot.
+    void hearNote(int track, const Note&);
+    /// Ends what hearSlot() or hearNote() sounds. For a press that turns into a drag.
     void letGoOfNotes();
     /// The press ended on the same slot, so it was a tap: puts the cursor there, selects it alone, moves the
     /// velocity slider to a tapped note's loudness, and moves the playhead if that toggle is on. Silent.

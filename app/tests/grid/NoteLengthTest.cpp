@@ -37,13 +37,12 @@ struct GridWithTail : test::TestGrid {
 };
 } // namespace
 
-TEST_CASE("the second press on a note takes its tail off the screen, and letting go leaves one step")
+TEST_CASE("the second press shows no change, and letting go without moving leaves one step")
 {
     GridWithTail t;
-    t.tap(start);
-    CHECK(t.length() == 4); // The first one is only a tap.
-    t.finger.press(t.centreOf(start), 200);
-    CHECK(t.shownLength() == 1);
+    t.pressTwice(start);
+    t.finger.dragTo(t.centreOf(start) + juce::Point{3.0f, -3.0f}); // A hand is never quite still.
+    CHECK(t.shownLength() == 4);
     CHECK(t.length() == 4);
 
     t.finger.release();
@@ -54,11 +53,13 @@ TEST_CASE("the second press on a note takes its tail off the screen, and letting
     CHECK(t.length() == 4);
 }
 
-TEST_CASE("after the second press, the note reaches to the step under the pointer")
+TEST_CASE("after the second press, a movement sideways makes the note reach to the step under the pointer")
 {
     GridWithTail t;
     const auto before = t.pattern();
     t.pressTwice(start);
+    t.finger.dragTo(t.centreOf(start) + juce::Point{5.0f, 2.0f}); // Decides, although it is still the same step.
+    CHECK(t.shownLength() == 1);
     struct Stage {
         juce::Point<float> to;
         int length;
@@ -188,7 +189,8 @@ TEST_CASE("only a plain press on the same note, right after a click on it, sets 
         CAPTURE(what);
         GridWithTail t;
         pressIt(t);
-        CHECK(t.shownLength() == (setsLength ? 1 : 4));
+        t.finger.dragTo(t.centreOf({2, 11}));
+        CHECK((t.grid.shownPicture().pattern.at({2, 11}) == Slot{Hold{}}) == setsLength);
     }
 }
 
@@ -214,7 +216,8 @@ TEST_CASE("the second press counts only in the pattern of the first")
     t.finger.release(); // Now the grid catches up with the song.
     REQUIRE(t.context.workspace.shownPatternId() == second);
     t.finger.press(t.centreOf(start), 200);
-    CHECK(t.shownLength() == 2);
+    t.finger.dragTo(t.centreOf({5, 9}));
+    CHECK(t.grid.shownPicture().pattern.at({5, 9}) == Slot{note}); // So it moves.
 }
 
 TEST_CASE("escape and a change of pattern bring the old tail back")
@@ -239,7 +242,7 @@ TEST_CASE("escape and a change of pattern bring the old tail back")
         }
 }
 
-TEST_CASE("keys wait from the second press on, because the tail is already off the screen")
+TEST_CASE("keys wait from the second press on, because it changes the note even without a drag")
 {
     GridWithTail t;
     t.pressTwice(start);
@@ -250,12 +253,12 @@ TEST_CASE("keys wait from the second press on, because the tail is already off t
     CHECK(t.length() == 2);
 }
 
-TEST_CASE("the note sounds at the second press too, until the drag reaches another step")
+TEST_CASE("the note sounds at the second press too, until a movement sideways sets its length")
 {
     GridWithTail t;
     t.pressTwice(start);
     CHECK(t.isSounding());
-    t.finger.dragTo(t.centreOf({2, 7}));
+    t.finger.dragTo(t.centreOf(start) + juce::Point{5.0f, 0.0f});
     CHECK_FALSE(t.isSounding());
     t.finger.release();
 }
@@ -295,6 +298,8 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
         if (dice.nextBool())
             t.tap(from);
         t.finger.press(t.centreOf(from), 200);
+        if (dice.nextBool()) // Up or down first, for the pitch.
+            t.finger.dragTo(t.centreOf(from) + juce::Point{0.0f, dice.nextBool() ? 20.0f : -20.0f});
         for (int moves = dice.nextInt(4); moves > 0; --moves)
             t.finger.dragTo(t.centreOf(anySlot()));
         const auto shown = t.grid.shownPicture();

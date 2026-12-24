@@ -429,6 +429,8 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
 | Playhead look | A short dash above track 1 | **A box around the whole column**, all 8 slots high and one step wide. A setting switches between three styles so that Louie can compare them: the box, a single line down the column, and the dash above. The line can sit behind or in front of the notes, so the list has four choices. The box is the default. | First version |
+| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is aqua**, and so is the frame of the one selected slot. | First version |
+| Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
@@ -441,6 +443,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
+| Right click | Not possible | **Erases what is in the slot. On an empty slot, places a copy of the selected note.** See [Right click](#right-click-erase-or-place-a-copy). | First version |
 | Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
@@ -581,6 +584,29 @@ moved    C-2  .    .      stop   break
 
 In the copy, the original stop stays on step 3, a stop replaces the break on step 4, and the break is now on step 5. Before, 3 steps played. Now 4 steps play, whether copied or moved.
 
+### Right click: erase or place a copy
+
+> **A right click is about the one slot under the pointer. If something is in it, it is erased. If it is empty, a copy of the selected note is put there.**
+
+**Decided** by Louie, for the first version:
+
+- A right click on a note erases it. A right click on an empty slot places the copy. A left click on an empty slot stays as it is.
+- What is copied is **the note that is shown as selected**, never one from before: "it isnt some invisible last thing, it is the shown selected note that is being copied." If the selected slot holds no note, also because it was just erased, a right click on an empty slot does nothing.
+- The copy is exact: the same pitch, instrument, velocity and glide.
+- The selection stays on the original, so several copies can be placed one after the other.
+
+All of these are **Proposal**, for the first version:
+
+| Topic | Rule |
+|---|---|
+| Several slots selected | The note under the cursor is copied. |
+| Stops and breaks | Are erased like a note. They are never copied, because only a note can be. |
+| What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
+| Hearing it | A placed copy sounds for a beat, but only while playback is stopped, as a tapped note does. Erasing makes no sound, and neither does the press itself. |
+| When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
+| Ctrl with a click | On a Mac it is a right click. On Windows it stays a normal click. |
+| Undo | Each click is one undo step. |
+
 ### Details that follow from those decisions
 
 All of these are **Proposal**, for the first version.
@@ -600,6 +626,7 @@ All of these are **Proposal**, for the first version.
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
+| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends, and the stops. The row number of the cursor is aqua, like the cursor. |
 | Playhead when stopped | Stays visible where it stopped. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |

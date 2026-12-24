@@ -71,4 +71,9 @@ public:
     Finger finger{grid};
 };
 
+// The song has seven instruments. It may refuse a note with any other.
+struct SevenInstrumentGrid : TestGrid {
+    SevenInstrumentGrid();
+};
+
 } // namespace iconsequence::test

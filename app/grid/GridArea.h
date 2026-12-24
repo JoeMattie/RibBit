@@ -2,6 +2,7 @@
 
 #include "../controls/Workspace.h"
 #include "GridPicture.h"
+#include "PitchDrag.h"
 
 namespace iconsequence {
 
@@ -36,9 +37,11 @@ public:
     const grid::GridPicture& shownPicture() const { return shown; }
 
 private:
-    // A press is a tap until it reaches another slot. From then on it is one kind of drag, also when it comes back.
-    // Only the second press on a note sets its length from the start.
-    enum class PressKind { tap, selectionBox, block, noteLength };
+    // How a press begins, until it moves.
+    //   tap, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
+    //   secondPress: on a note that was just clicked. The first movement decides between noteLength and pitch.
+    // A drag then stays what it is, also when it comes back.
+    enum class PressKind { tap, rightClick, secondPress, selectionBox, block, noteLength, pitch };
 
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     struct GridPress {
@@ -51,13 +54,16 @@ private:
         juce::Point<float> now;
         juce::Time pressed;
 
+        PressKind kind;
+
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
-        PressKind kind = PressKind::tap;
         SlotRect grabbed{};
         DragAction action = DragAction::move;
 
+        std::optional<grid::PitchDrag> pitchDrag{};
+
         SlotDistance distance() const;
-        int noteLength() const;
+        Command changeOfNote() const;
     };
 
     struct Click {
@@ -67,13 +73,16 @@ private:
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
-    bool isSecondPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
+    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
     bool canBeGrabbed(SlotPosition) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
+    void decideWhatToChange(juce::Point<float>);
+    void dragPitchTo(juce::Point<float>, bool byOctaves);
+    void eraseOrCopyInto(SlotPosition);
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
-    void setLength(const GridPress&);
+    void changeNote(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     grid::GridPicture pictureNow() const;
@@ -87,6 +96,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
     Workspace& workspace;
+    LiveEngine& engine;
     Toggles& toggles;
     juce::ChangeBroadcaster& songChanges;
 

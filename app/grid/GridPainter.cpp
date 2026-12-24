@@ -4,8 +4,11 @@
 namespace iconsequence::grid {
 
 namespace {
-constexpr int stepsPerBar = 16;
 constexpr float playheadThickness = 3.0f;
+
+// White is only for the playhead, and aqua only for the cursor and the selection. Other marks are quieter.
+const auto playheadColour = look::colour::focus;
+const auto selectionColour = look::colour::active;
 
 bool isOddBeat(int step)
 {
@@ -43,7 +46,7 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, int currentT
         const auto label = layout.trackLabel(track);
         const auto isCurrent = track == currentTrack;
         if (isCurrent) {
-            g.setColour(look::colour::text);
+            g.setColour(selectionColour);
             g.fillRoundedRectangle(label.reduced(1.0f), 3.0f);
         }
         g.setColour(isCurrent ? look::colour::page : look::colour::textQuiet);
@@ -59,14 +62,6 @@ void paintEmptySlots(juce::Graphics& g, const GridLayout& layout)
         g.setColour(isOddBeat(position.step) ? dark : bright);
         g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
     });
-}
-
-void paintBarLine(juce::Graphics& g, const GridLayout& layout)
-{
-    const auto edge = layout.header(stepsPerBar);
-    g.setColour(look::colour::text);
-    g.fillRect(juce::Rectangle<float>{edge.getX() - 1.5f, edge.getY(), 3.0f,
-                                      edge.getHeight() + layout.allSlots().getHeight()});
 }
 
 // The slots that hold the break, which stay bright so that it is clear what ends the pattern.
@@ -98,7 +93,7 @@ void paintStepsThatNeverPlay(juce::Graphics& g, const GridLayout& layout, int pl
     for (auto x = area.getX() - area.getHeight(); x < area.getRight(); x += stripeGap)
         g.drawLine(x, area.getBottom(), x + area.getHeight(), area.getY(), 1.0f);
 
-    g.setColour(look::colour::text);
+    g.setColour(look::colour::outline);
     g.fillRect(area.withWidth(2.0f));
 }
 
@@ -130,7 +125,7 @@ void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridP
 {
     if (picture.selection == SlotRect::single(picture.cursor) && !picture.selectionBox)
         return;
-    g.setColour(look::colour::text.withAlpha(0.3f));
+    g.setColour(selectionColour.withAlpha(0.3f));
     g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
 }
 
@@ -143,11 +138,11 @@ void paintSelectionEdge(juce::Graphics& g, const GridLayout& layout, const GridP
             drawOutline(g, source, look::colour::outline, 1.5f);
         else
             drawDashedOutline(g, source, look::colour::outline, 1.5f);
-        drawDashedOutline(g, selected.reduced(1.0f), look::colour::text, 3.0f);
+        drawDashedOutline(g, selected.reduced(1.0f), selectionColour, 3.0f);
         return;
     }
     if (picture.selection != SlotRect::single(picture.cursor))
-        drawOutline(g, selected.reduced(1.0f), look::colour::text, 2.0f);
+        drawOutline(g, selected.reduced(1.0f), selectionColour, 2.0f);
 }
 
 // Thin, so that it does not look like the edge of the selected slots. Bright dashes on a dark line show on any
@@ -159,7 +154,7 @@ void paintSelectionBox(juce::Graphics& g, juce::Rectangle<float> box)
     g.drawRect(box.expanded(thickness / 2), thickness);
 
     const std::array dashes{6.0f, 4.0f};
-    g.setColour(look::colour::text);
+    g.setColour(selectionColour);
     for (const auto& edge :
          {juce::Line{box.getTopLeft(), box.getTopRight()}, juce::Line{box.getBottomLeft(), box.getBottomRight()},
           juce::Line{box.getTopLeft(), box.getBottomLeft()}, juce::Line{box.getTopRight(), box.getBottomRight()}})
@@ -172,7 +167,7 @@ void paintCopySign(juce::Graphics& g, const GridLayout& layout, const SlotRect& 
     const auto sign = copySign(layout, landingPlace);
     g.setColour(look::colour::page);
     g.fillEllipse(sign);
-    g.setColour(look::colour::text);
+    g.setColour(selectionColour);
     g.fillEllipse(sign.reduced(1.5f));
     g.setColour(look::colour::page);
     g.fillRect(sign.withSizeKeepingCentre(10.0f, 2.5f));
@@ -181,7 +176,7 @@ void paintCopySign(juce::Graphics& g, const GridLayout& layout, const SlotRect& 
 
 void paintCursor(juce::Graphics& g, const GridLayout& layout, SlotPosition cursor)
 {
-    drawOutline(g, layout.slot(cursor).reduced(1.5f), look::colour::focus, 3.0f);
+    drawOutline(g, layout.slot(cursor).reduced(1.5f), selectionColour, 3.0f);
 }
 
 void paintPlayheadLine(juce::Graphics& g, const GridLayout& layout, int step)
@@ -190,7 +185,7 @@ void paintPlayheadLine(juce::Graphics& g, const GridLayout& layout, int step)
     const auto line = column.withSizeKeepingCentre(playheadThickness, column.getHeight());
     g.setColour(look::colour::page);
     g.fillRect(line.expanded(1.0f, 0));
-    g.setColour(look::colour::active);
+    g.setColour(playheadColour);
     g.fillRect(line);
 }
 
@@ -199,13 +194,13 @@ void paintPlayheadInFront(juce::Graphics& g, const GridLayout& layout, const Gri
     const auto step = *picture.playheadStep;
     switch (picture.playheadStyle) {
     case PlayheadStyle::box:
-        drawOutline(g, layout.slots(wholeStep(step)).reduced(0.5f), look::colour::active, playheadThickness);
+        drawOutline(g, layout.slots(wholeStep(step)).reduced(0.5f), playheadColour, playheadThickness);
         break;
     case PlayheadStyle::lineInFrontOfNotes:
         paintPlayheadLine(g, layout, step);
         break;
     case PlayheadStyle::dash:
-        g.setColour(look::colour::active);
+        g.setColour(playheadColour);
         g.fillRoundedRectangle(layout.header(step).reduced(1.0f, 4.5f), 3.0f);
         break;
     case PlayheadStyle::lineBehindNotes:
@@ -227,7 +222,6 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
         drawSlotMark(g, bounds, picture.pattern, position);
     });
 
-    paintBarLine(g, layout);
     const auto playedSteps = playedStepCount(picture.pattern);
     paintStepsThatNeverPlay(g, layout, playedSteps);
     paintEndOfPattern(g, layout, picture, playedSteps);

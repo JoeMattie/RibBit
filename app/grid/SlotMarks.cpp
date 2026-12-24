@@ -63,8 +63,9 @@ void drawHold(juce::Graphics& g, juce::Rectangle<float> slotBounds, const HoldLo
 void drawBreak(juce::Graphics& g, juce::Rectangle<float> slotBounds)
 {
     auto area = slotBounds.reduced(0, 1.0f);
-    g.setColour(look::colour::text);
+    g.setColour(look::colour::outline);
     g.fillRect(area.removeFromLeft(5.0f));
+    g.setColour(look::colour::textQuiet);
     g.setFont(look::font::heading());
     g.drawText("END", area, juce::Justification::centred, false);
 }
@@ -86,7 +87,7 @@ HoldLook holdLook(const Pattern& pattern, SlotPosition mark)
     auto isFromPatternBefore = true;
     for (int step = 0; step < mark.step; ++step)
         isFromPatternBefore = isFromPatternBefore && std::holds_alternative<Hold>(pattern.at({mark.track, step}));
-    return isFromPatternBefore ? HoldLook{.colour = look::colour::text}
+    return isFromPatternBefore ? HoldLook{.colour = look::colour::textQuiet}
                                : HoldLook{.colour = look::colour::outline, .isDimmed = true};
 }
 
