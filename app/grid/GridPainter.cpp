@@ -1,0 +1,184 @@
+#include "GridPicture.h"
+#include "SlotMarks.h"
+
+namespace iconsequence::grid {
+
+namespace {
+constexpr int stepsPerBar = 16;
+constexpr float playheadThickness = 3.0f;
+
+bool isOddBeat(int step)
+{
+    return (step / stepsPerBeat) % 2 != 0;
+}
+
+// Runs for every slot that has to be drawn now, which is only a few of them during playback.
+template <typename Draw>
+void forTouchedSlots(juce::Graphics& g, const GridLayout& layout, Draw draw)
+{
+    for (int track = 0; track < trackCount; ++track)
+        for (int step = 0; step < stepCount; ++step) {
+            const auto bounds = layout.slot({track, step});
+            if (g.clipRegionIntersects(bounds.getSmallestIntegerContainer()))
+                draw(SlotPosition{track, step}, bounds);
+        }
+}
+
+// Every beat starts with its step number, and beats take turns in two shades.
+void paintBeatNumbers(juce::Graphics& g, const GridLayout& layout)
+{
+    g.setColour(look::colour::textQuiet);
+    g.setFont(look::font::heading());
+    for (int step = 0; step < stepCount; step += stepsPerBeat)
+        g.drawText(juce::String{step + 1}, layout.header(step).withTrimmedLeft(3.0f), juce::Justification::centredLeft,
+                   false);
+}
+
+void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, int currentTrack)
+{
+    g.setFont(look::font::heading());
+    for (int track = 0; track < trackCount; ++track) {
+        const auto label = layout.trackLabel(track);
+        const auto isCurrent = track == currentTrack;
+        if (isCurrent) {
+            g.setColour(look::colour::text);
+            g.fillRoundedRectangle(label.reduced(1.0f), 3.0f);
+        }
+        g.setColour(isCurrent ? look::colour::page : look::colour::textQuiet);
+        g.drawText(juce::String{track + 1}, label, juce::Justification::centred, false);
+    }
+}
+
+void paintEmptySlots(juce::Graphics& g, const GridLayout& layout)
+{
+    const auto bright = look::colour::control;
+    const auto dark = look::colour::control.interpolatedWith(look::colour::page, 0.5f);
+    forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
+        g.setColour(isOddBeat(position.step) ? dark : bright);
+        g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
+    });
+}
+
+void paintBarLine(juce::Graphics& g, const GridLayout& layout)
+{
+    const auto edge = layout.header(stepsPerBar);
+    g.setColour(look::colour::text);
+    g.fillRect(juce::Rectangle<float>{edge.getX() - 1.5f, edge.getY(), 3.0f,
+                                      edge.getHeight() + layout.allSlots().getHeight()});
+}
+
+// Dark, with stripes, so that it does not depend on seeing the difference in brightness.
+void paintStepsThatNeverPlay(juce::Graphics& g, const GridLayout& layout, int playedSteps)
+{
+    if (playedSteps == stepCount)
+        return;
+
+    const auto area = layout.slots(SlotRect::spanning({0, playedSteps}, {trackCount - 1, stepCount - 1}));
+    const juce::Graphics::ScopedSaveState state{g};
+    if (!g.reduceClipRegion(area.getSmallestIntegerContainer()))
+        return;
+    g.setColour(look::colour::page.withAlpha(0.7f));
+    g.fillRect(area);
+
+    constexpr float stripeGap = 13.0f;
+    g.setColour(look::colour::outline.withAlpha(0.35f));
+    for (auto x = area.getX() - area.getHeight(); x < area.getRight(); x += stripeGap)
+        g.drawLine(x, area.getBottom(), x + area.getHeight(), area.getY(), 1.0f);
+
+    g.setColour(look::colour::text);
+    g.fillRect(area.withWidth(2.0f));
+}
+
+// A bright line between two dark ones, so it shows on any colour of note.
+void drawOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour colour, float thickness)
+{
+    g.setColour(look::colour::page);
+    g.drawRoundedRectangle(bounds, 5.0f, thickness + 2.0f);
+    g.setColour(colour);
+    g.drawRoundedRectangle(bounds, 5.0f, thickness);
+}
+
+void drawDashedOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour colour, float thickness)
+{
+    juce::Path edge;
+    edge.addRoundedRectangle(bounds, 5.0f);
+    juce::Path dashes;
+    const std::array pattern{8.0f, 5.0f};
+    juce::PathStrokeType{thickness}.createDashedStroke(dashes, edge, pattern.data(), static_cast<int>(pattern.size()));
+    g.setColour(look::colour::page);
+    g.drawRoundedRectangle(bounds, 5.0f, thickness + 2.0f);
+    g.setColour(colour);
+    g.fillPath(dashes);
+}
+
+void paintSelection(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+{
+    const auto selected = layout.slots(picture.selection);
+    if (picture.liftedFrom) {
+        drawDashedOutline(g, layout.slots(*picture.liftedFrom).reduced(1.5f), look::colour::outline, 1.5f);
+        drawDashedOutline(g, selected.reduced(1.0f), look::colour::text, 3.0f);
+        return;
+    }
+    if (picture.selection == SlotRect::single(picture.cursor))
+        return;
+    g.setColour(look::colour::text.withAlpha(0.22f));
+    g.fillRoundedRectangle(selected.reduced(1.0f), 5.0f);
+    drawOutline(g, selected.reduced(1.0f), look::colour::text, 1.5f);
+}
+
+void paintCursor(juce::Graphics& g, const GridLayout& layout, SlotPosition cursor)
+{
+    drawOutline(g, layout.slot(cursor).reduced(1.5f), look::colour::focus, 3.0f);
+}
+
+void paintPlayheadLine(juce::Graphics& g, const GridLayout& layout, int step)
+{
+    const auto column = layout.slots(wholeStep(step));
+    const auto line = column.withSizeKeepingCentre(playheadThickness, column.getHeight());
+    g.setColour(look::colour::page);
+    g.fillRect(line.expanded(1.0f, 0));
+    g.setColour(look::colour::active);
+    g.fillRect(line);
+}
+
+void paintPlayheadInFront(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+{
+    const auto step = *picture.playheadStep;
+    switch (picture.playheadStyle) {
+    case PlayheadStyle::box:
+        drawOutline(g, layout.slots(wholeStep(step)).reduced(0.5f), look::colour::active, playheadThickness);
+        break;
+    case PlayheadStyle::lineInFrontOfNotes:
+        paintPlayheadLine(g, layout, step);
+        break;
+    case PlayheadStyle::dash:
+        g.setColour(look::colour::active);
+        g.fillRoundedRectangle(layout.header(step).reduced(1.0f, 4.5f), 3.0f);
+        break;
+    case PlayheadStyle::lineBehindNotes:
+        break;
+    }
+}
+} // namespace
+
+void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+{
+    paintBeatNumbers(g, layout);
+    paintTrackNumbers(g, layout, picture.cursor.track);
+    paintEmptySlots(g, layout);
+
+    if (picture.playheadStep && picture.playheadStyle == PlayheadStyle::lineBehindNotes)
+        paintPlayheadLine(g, layout, *picture.playheadStep);
+    forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
+        drawSlotMark(g, bounds, picture.pattern.at(position));
+    });
+
+    paintBarLine(g, layout);
+    paintStepsThatNeverPlay(g, layout, playedStepCount(picture.pattern));
+    if (picture.playheadStep)
+        paintPlayheadInFront(g, layout, picture);
+    paintSelection(g, layout, picture);
+    paintCursor(g, layout, picture.cursor);
+}
+
+} // namespace iconsequence::grid
