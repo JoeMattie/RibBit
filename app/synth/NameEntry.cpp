@@ -5,7 +5,8 @@ namespace iconsequence {
 
 namespace {
 constexpr int nameWidth = 260;
-constexpr int nameButtonWidth = 88;
+constexpr int acceptWidth = 104; // Room for Replace with its warning sign
+constexpr int cancelWidth = 88;
 } // namespace
 
 NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
@@ -13,7 +14,11 @@ NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
     name.setJustification(juce::Justification::centredLeft);
     name.setInputRestrictions(PresetList::longestName);
     name.onTextChange = [this] { showWhatNameMeans(); };
-    name.onReturnKey = [this] { accept(); };
+    name.onReturnKey = [this] {
+        showWhatNameMeans(); // The last letter may be so new that nobody has looked at the name yet.
+        if (!replacesOther)
+            accept();
+    };
     name.onEscapeKey = [this] { onClose(); };
     acceptButton.onClick = [this] { accept(); };
     cancelButton.onClick = [this] { onClose(); };
@@ -56,6 +61,8 @@ void NameEntry::showWhatNameMeans()
     const auto problem = presets.problemWithName(typed);
     const auto isItsOwn = renamedFrom && typed.equalsIgnoreCase(*renamedFrom);
     const auto isTaken = !problem && !isItsOwn && !presets.allNamed(typed.toStdString()).empty();
+    replacesOther = isTaken && !renamedFrom;
+    look::setWarning(acceptButton, replacesOther);
     acceptButton.setEnabled(!problem && !(isTaken && renamedFrom));
     acceptButton.setButtonText(renamedFrom ? "Rename" : (isTaken ? "Replace" : "Save"));
     acceptButton.setTooltip(renamedFrom ? "Gives your sound this name" : "Keeps this sound under this name");
@@ -91,9 +98,9 @@ void NameEntry::resized()
     auto area = getLocalBounds();
     name.setBounds(area.removeFromLeft(nameWidth));
     area.removeFromLeft(look::size::gap);
-    acceptButton.setBounds(area.removeFromLeft(nameButtonWidth));
+    acceptButton.setBounds(area.removeFromLeft(acceptWidth));
     area.removeFromLeft(look::size::gap);
-    cancelButton.setBounds(area.removeFromLeft(nameButtonWidth));
+    cancelButton.setBounds(area.removeFromLeft(cancelWidth));
     area.removeFromLeft(look::size::gap);
     message.setBounds(area);
 }

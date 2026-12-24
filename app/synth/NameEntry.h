@@ -29,6 +29,7 @@ private:
 
     const PresetList& presets;
     std::optional<juce::String> renamedFrom;
+    bool replacesOther = false; // Then Return does nothing, and it takes a click on Replace.
     Accept acceptName;
     TextField name{"Name of the sound"};
     juce::TextButton acceptButton;
