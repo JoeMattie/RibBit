@@ -4,6 +4,8 @@
 #include "synth/voices/Ramp.h"
 
 #include <array>
+#include <cstddef>
+#include <span>
 
 namespace iconsequence {
 
@@ -13,11 +15,11 @@ class Filter {
 public:
     void prepare(double newSampleRate) { sampleRate = newSampleRate; }
 
-    /// Resonance goes from 0 to 1.
-    void start(FilterType type, double cutoffHertz, double resonance);
+    /// The shares say how much of each type is heard. Resonance goes from 0 to 1.
+    void start(std::span<const double> typeShares, double cutoffHertz, double resonance);
 
     /// Arrives at these settings after a tick of this many samples.
-    void beginTick(FilterType type, double cutoffHertz, double resonance, int frames);
+    void beginTick(std::span<const double> typeShares, double cutoffHertz, double resonance, int frames);
 
     double next(double in);
 
@@ -34,7 +36,7 @@ private:
     Ramp tuning;
     Ramp damping;
     Ramp inputGain;
-    std::array<Ramp, static_cast<std::size_t>(FilterType::count)> shares; ///< How much of each type is heard.
+    std::array<Ramp, static_cast<std::size_t>(FilterType::count)> shares;
 
     // What the two halves of the filter remember of the sound so far.
     double first = 0;

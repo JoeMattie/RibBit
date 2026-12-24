@@ -2,7 +2,10 @@ set(sources
     Envelope.cpp
     Filter.cpp
     Glide.cpp
+    Leftovers.cpp
     Lfo.cpp
+    Motion.cpp
+    MovingPitch.cpp
     Oscillator.cpp
     PlayedControls.cpp
     Tone.cpp
@@ -12,6 +15,8 @@ set(tests
     tests/GlideTest.cpp
     tests/Measure.cpp
     tests/OscillatorTest.cpp
+    tests/Reference.cpp
+    tests/SettingsTest.cpp
     tests/SongSoundTest.cpp
     tests/TrackVoicesTest.cpp
     tests/VoiceTest.cpp)

@@ -5,36 +5,34 @@
 
 namespace iconsequence {
 
-/// Plays a wave table at a pitch that may move or jump all the time. A pitch is given in cycles per sample.
-///
-/// While the pitch is too high for the sample rate, it is silent. It gets there and back without a click.
+/// Plays a wave table at a pitch and a loudness that may move all the time. A pitch is given in cycles of
+/// the note per sample. While it is silent it keeps its place in the wave.
 class Oscillator {
 public:
-    void prepare(double sampleRate) { shortestFade = fadeSeconds * sampleRate; }
+    /// What it plays from now on, or no table for silence.
+    struct Source {
+        const WaveTable* table = nullptr;
+        double loopsPerCycle = 1;
 
-    /// Without a table it is silent, but keeps its place in the cycle.
-    void start(const WaveTable* tableToPlay, double loopsInCycle, double pitch, double startCycle);
+        friend bool operator==(const Source&, const Source&) = default;
+    };
 
-    /// Goes on with another table, in the place where that one would be if the note had started with it.
-    void change(const WaveTable* tableToPlay, double loopsInCycle);
+    void start(const Source& newSource, double pitch, double loudness, double startCycle);
 
-    /// Slides from one pitch to the other during a tick of this many samples.
-    void beginTick(double fromPitch, double toPitch, int frames);
+    /// Arrives at this pitch and loudness after a tick of this many samples. Another source comes in at
+    /// once, in the place where it would be if the note had started with it.
+    void beginTick(const Source& newSource, double pitch, double loudness, int frames);
 
     float next();
 
 private:
-    bool isTooHigh(double pitch) const { return pitch * loopsPerCycle > WaveTable::highestPitch; }
+    void jumpTo(const Source& newSource, double pitch, double loudness);
     void chooseLayer(double highestPitch, int frames);
 
-    static constexpr double fadeSeconds = 0.005;
-    double shortestFade = fadeSeconds * 44100;
-
-    const WaveTable* table = nullptr;
-    double loopsPerCycle = 1;
+    Source source;
     double cycle = 0; ///< The place in time, counted in cycles of the note. Starts again after a few.
     Ramp speed;
-    Ramp loudness;
+    Ramp level;
     bool isSilent = true;
 
     // When the pitch needs another layer, the one before fades out during the tick.

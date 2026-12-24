@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <random>
@@ -33,7 +34,7 @@ public:
         , steps(glideSteps)
     {
         setTempo(beatsPerMinute);
-        filter.start(FilterType::low, 18000, 0); // As wide open as it is by default.
+        filter.start(std::array{1.0, 0.0, 0.0}, 18000, 0); // As wide open as it is by default.
         recorder.start(noteOf(60, false, 127));
     }
 

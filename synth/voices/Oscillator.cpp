@@ -14,50 +14,45 @@ constexpr double almostNothing = 1e-6;
 
 } // namespace
 
-void Oscillator::start(const WaveTable* tableToPlay, double loopsInCycle, double pitch, double startCycle)
+void Oscillator::start(const Source& newSource, double pitch, double loudness, double startCycle)
 {
     cycle = startCycle;
+    jumpTo(newSource, pitch, loudness);
+}
+
+void Oscillator::jumpTo(const Source& newSource, double pitch, double loudness)
+{
+    source = newSource;
     speed.jumpTo(pitch);
-    change(tableToPlay, loopsInCycle);
-}
-
-void Oscillator::change(const WaveTable* tableToPlay, double loopsInCycle)
-{
-    table = tableToPlay;
-    loopsPerCycle = loopsInCycle;
-    layer = layerBefore = table ? &table->layerFor(speed.now() * loopsPerCycle) : nullptr;
+    level.jumpTo(loudness);
+    layer = layerBefore = source.table ? &source.table->layerFor(pitch * source.loopsPerCycle) : nullptr;
     shareOfBefore.jumpTo(0);
-    loudness.jumpTo(table && !isTooHigh(speed.now()) ? 1 : 0);
 }
 
-void Oscillator::beginTick(double fromPitch, double toPitch, int frames)
+void Oscillator::beginTick(const Source& newSource, double pitch, double loudness, int frames)
 {
-    const double highest = std::max(fromPitch, toPitch);
-    const bool shouldSound = table && !isTooHigh(highest);
-    if (loudness.now() < almostNothing)
-        loudness.jumpTo(0);
-    isSilent = !shouldSound && loudness.now() == 0;
-
-    // While it fades out it keeps the last pitch that was not too high. A higher one would come out wrong.
-    if (shouldSound || isSilent) {
-        speed.jumpTo(fromPitch);
-        speed.moveTo(toPitch, frames);
-    } else {
-        speed.jumpTo(speed.now());
+    if (newSource != source)
+        jumpTo(newSource, pitch, loudness);
+    if (level.now() < almostNothing) {
+        level.jumpTo(0);
+        speed.jumpTo(pitch);
     }
-    const double step = frames / shortestFade;
-    loudness.moveTo(std::clamp(loudness.now() + (shouldSound ? step : -step), 0.0, 1.0), frames);
+    isSilent = !source.table || (level.now() == 0 && loudness == 0);
+
+    const double highest = std::max(speed.now(), pitch);
+    speed.moveTo(pitch, frames);
+    level.moveTo(loudness, frames);
     if (!isSilent)
-        chooseLayer(shouldSound ? highest : speed.now(), frames);
+        chooseLayer(highest, frames);
 }
 
 void Oscillator::chooseLayer(double highestPitch, int frames)
 {
-    const double fastest = highestPitch * loopsPerCycle;
+    const double fastest = highestPitch * source.loopsPerCycle;
     const bool isStillFading = shareOfBefore.now() > almostNothing; // The last tick was a short one.
     if (!isStillFading || !layer->isSafeAt(fastest)) {
         layerBefore = layer;
-        layer = &table->layerFor(fastest);
+        layer = &source.table->layerFor(fastest);
         shareOfBefore.jumpTo(1);
     }
     // In a very fast rise the old layer goes at once. It would turn harsh, and the rise hides the change.
@@ -75,12 +70,12 @@ float Oscillator::next()
     if (isSilent)
         return 0;
 
-    const double loops = cycle * loopsPerCycle;
+    const double loops = cycle * source.loopsPerCycle;
     const double place = loops - std::floor(loops);
     float value = layer->at(place);
     if (layer != layerBefore)
         value = std::lerp(value, layerBefore->at(place), static_cast<float>(shareOfBefore.next()));
-    return value * static_cast<float>(loudness.next());
+    return value * static_cast<float>(level.next());
 }
 
 } // namespace iconsequence

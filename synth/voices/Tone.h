@@ -1,13 +1,13 @@
 #pragma once
 
 #include "synth/instruments/Chords.h"
-#include "synth/instruments/ControlTable.h"
 #include "synth/instruments/Random.h"
+#include "synth/voices/Motion.h"
 #include "synth/voices/Oscillator.h"
-#include "synth/voices/Progress.h"
-#include "synth/voices/Smooth.h"
+#include "synth/voices/Ramp.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace iconsequence {
@@ -18,45 +18,27 @@ public:
     /// Has to happen away from the sound thread.
     void prepare(double newSampleRate);
 
-    /// A pitch is that of the note that was typed, in cycles per sample. The sub level goes from 0 to 1.
-    void start(const InstrumentSound& sound, double pitch, double subLevel, RandomStream noiseToUse);
+    void start(const Motion& motion, RandomStream noiseToUse);
 
-    void setSpeed(const InstrumentSound& sound, double framesPerStep);
-    int framesUntilJump() const;
-
-    /// Arrives at this pitch and sub level after a tick of this many samples.
-    void beginTick(const InstrumentSound& sound, double pitch, double subLevel, int frames);
-    void takeBack(int frames) { roll.move(-frames); }
+    /// Arrives where the motion is after a tick of this many samples.
+    void beginTick(const Motion& motion, int frames);
 
     float next();
 
 private:
-    struct Gains {
-        double wave;
-        double sub;
-    };
-
-    Gains gainsFor(double subLevel) const;
-    double ratioOf(std::size_t oscillator) const;
+    Oscillator::Source subSource(const Motion& motion) const { return {subTable, motion.loopsOfSub()}; }
     float nextNoise();
 
     double sampleRate = 44100;
-    FadedChoice<const Wave*> wave;
-    FadedChoice<int> subOctave;
-    Ramp waveGain;
-    Ramp subGain;
+    const WaveTable* subTable = nullptr;
 
-    std::array<double, mostChordNotes> ratios{}; ///< Of each chord note to the typed note.
-    std::size_t noteCount = 1;
     std::size_t oscillatorCount = 1;
     std::array<Oscillator, mostChordNotes> oscillators;
     Oscillator sub;
-    const WaveTable* subTable = nullptr;
+    Ramp waveGain;
+    Ramp subGain;
 
-    // Roll plays the chord with one oscillator, one note at a time.
-    bool isRolling = false;
-    Progress roll;
-
+    Wave::Kind kind = Wave::Kind::table;
     RandomStream noise;
     Ramp notePitch;
     double cyclesSoFar = 0;

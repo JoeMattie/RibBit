@@ -19,6 +19,11 @@ double factorFor(double frames)
 
 } // namespace
 
+int Envelope::longestCut(double sampleRate)
+{
+    return static_cast<int>(std::ceil(cutMs * sampleRate / 1000)) + 1;
+}
+
 void Envelope::start(const PlayedControls& controls)
 {
     released = cut = finished = false;

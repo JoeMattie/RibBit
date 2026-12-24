@@ -29,26 +29,32 @@ bool wouldClick(Control control)
 
 void PlayedControls::jumpTo(const InstrumentSound& sound)
 {
-    for (std::size_t index = 0; index < values.size(); ++index)
-        values[index] = sound[static_cast<Control>(index)];
+    aimAt(sound);
+    values = wanted;
 }
 
-void PlayedControls::follow(const InstrumentSound& sound, int frames)
+void PlayedControls::aimAt(const InstrumentSound& sound)
+{
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        const auto control = static_cast<Control>(index);
+        wanted[index] = sound[control];
+        if (!wouldClick(control))
+            values[index] = wanted[index];
+    }
+}
+
+void PlayedControls::moveOn(int frames)
 {
     constexpr double followSeconds = 0.005;
     const double share = shareOfWay(frames, followSeconds, sampleRate);
     for (std::size_t index = 0; index < values.size(); ++index) {
-        const auto control = static_cast<Control>(index);
-        const double wanted = sound[control];
         double& value = values[index];
-        if (value == wanted)
+        if (value == wanted[index])
             continue;
-        if (!wouldClick(control))
-            value = wanted;
-        else if (controlInfo(control).scale == ControlScale::logarithmic)
-            value = std::exp(moved(std::log(value), std::log(wanted), share));
+        if (controlInfo(static_cast<Control>(index)).scale == ControlScale::logarithmic)
+            value = std::exp(moved(std::log(value), std::log(wanted[index]), share));
         else
-            value = moved(value, wanted, share);
+            value = moved(value, wanted[index], share);
     }
 }
 
