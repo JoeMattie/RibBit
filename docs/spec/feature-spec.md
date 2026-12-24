@@ -516,8 +516,8 @@ after    E-2  C-2  .    D-2
 - **A line shows it** (2026-12-24). It runs from a note through the middle of the slots to the stop that ends it. The line and the stop have the [colours of that note](#decided-by-louie), and the stop still shows only its square, in white or near black. The note is the last one before the stop on its track, glide notes included. A note that rings until the next note has no line. A stop that ends no note in the pattern is grey: one with no note before it, a second one after another stop, or one after END when its note is before END. No line crosses END. The slots under a line are empty, and everything works on them as before. The line follows from the pattern, so it is not saved, not an undo step and not in exports. It goes to the stop even if the sound's Length ends the note earlier.
 - **The STOP NOTE button** puts a stop at the cursor. A slot holds a note, a stop or a pattern break, or it is empty.
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
-- **A note's pitch can be dragged.** Click a note, press it again right away, and drag up or down. The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step, and Escape brings the old pitch back.
-- **A stop can be carried out of a note** (2026-12-24). Click a note, press it again right away, and drag sideways. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note in that slot, the stop replaces it. The note you started from does not change. It is one undo step. Escape, or letting go outside the grid or on the slot where you started, changes nothing.
+- **A note's pitch can be dragged.** Click a note, press it again right away, and drag up or down. The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step ([except during live recording](#undo)), and Escape brings the old pitch back.
+- **A stop can be carried out of a note** (2026-12-24). Click a note, press it again right away, and drag sideways. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note in that slot, the stop replaces it. The note you started from does not change. It is one undo step ([except during live recording](#undo)). Escape, or letting go outside the grid or on the slot where you started, changes nothing.
 - **The first movement decides** between the pitch and a stop.
 
 A sound can also end its notes by itself. Its Length knob lets each note go after a set time, in milliseconds or in steps, as a stop there would. It is Off until somebody turns it. The rules are in the [synth design](synth-proposal.md#what-happens-when).
@@ -604,7 +604,7 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 | Edges | The block stops at all four edges, as Louie **decided** for the right edge, so nothing is lost. It is the whole selected rectangle that stops, including its empty slots. It can still slide along the edge it is touching. |
 | Passing over filled slots on the way | Leaves them unharmed. Only the place where you let go counts. |
 | Afterwards | The cursor is on the dropped note. A dragged selection stays selected at its new place, with the cursor on its top left slot, as in iSequence. |
-| Undo | The whole drag is one undo step. |
+| Undo | The whole drag is one undo step, [except during live recording](#undo). |
 | What the Copy command holds | Is kept. Copying by dragging does not replace it. |
 
 **Example 1: notes and a gap.** Steps 1 to 3 of one track are selected and dragged 2 steps to the right (`.` is empty):
@@ -651,7 +651,7 @@ All of these are **Proposal**, for the first version:
 | Hearing it | A placed copy of a single note sounds for a beat, also while the song plays, as a typed note would. A placed stop makes no sound. A placed block makes none either, like a pasted one (**Decided** by Louie, 2026-12-24). Erasing makes no sound, and neither does the press itself. |
 | When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
 | Ctrl with a click | On a Mac it is a right click. On Windows it stays a normal click. |
-| Undo | Each click is one undo step. |
+| Undo | Each click is one undo step, [except during live recording](#undo). |
 
 ### Details that follow from those decisions
 
@@ -751,13 +751,15 @@ One rule: **the held note behaves exactly like a note the song itself had starte
 | The note you just played, on a later visit | Writes nothing, so the note is always kept. | Starts again, as it will on playback. |
 | A glide note | Waits for the next step and looks again. A glide would keep your note sounding, so the stop has to come after it. | Slides, and goes on. If its sound had ended by itself, the glide is a new sound, and the stop is dropped. |
 
-You hear what is recorded, so the wait is usually less than one step. If playback jumps to another pattern before the stop is written, the stop goes into the step that plays there.
+You hear what is recorded, so the wait is usually less than one step. If playback jumps before the stop is written, the app looks at the slot where the jump lands, by the same table: an empty slot gets the stop, and a glide passes it on.
 
-**Decided** (2026-12-24): a waiting stop is dropped as soon as it meets **any** glide for the second time, on the same step of the same song position. The note then rings on until something else ends it. A jump starts the count again. So the wait always ends, also when the song never comes back to the first glide, for example because NEW has moved it on to a pattern full of glides. That is rare, and you can add a stop by hand.
+**Decided** (2026-12-24): a waiting stop is dropped as soon as it meets **any** glide for the second time, on the same step of the same song position. The note then rings on until something else ends it. A jump starts the count again, and the slot where it lands is the first one that counts. That is rare, and you can add a stop by hand.
+
+So the wait ends even if the song never comes back to the first glide. For example, LOOP is off and the song is A, B. Step 32 of A holds an old glide. B has old glides on steps 1 and 2, and a break on step 3. You let go of a key so that the stop counts for step 32 of A. It waits there, and then on steps 1 and 2 of B. While B plays, you turn LOOP on, so B repeats. When step 1 of B comes round again, the stop is dropped.
 
 **If you end the take first.** Doing that while you hold a key counts as letting go at that moment.
 
-- **The music goes on,** because you only switched off the round record button or REC: wiping stops and new keys write nothing. If a note or stop is still waiting, the take stays open until it is written in the step that plays, or dropped. Old notes now count as they do with the toggle off.
+- **The music goes on,** because you only switched off the round record button or REC: wiping stops and new keys write nothing. If a note or stop is still waiting, the take stays open until it is written in the step that plays, or dropped. Undo drops it at once, as [described below](#live-recording). Old notes now count as they do with the toggle off.
 - **The music stops:** all sound is let go at once, and the take ends at once. What is waiting is written where the song would have gone next, by [What plays next](#what-plays-next). A stop still comes at least one step after its note. The table above decides there too, and a glide passes the stop on to the step after it, so that the note also ends on replay. If nothing could play next, nothing is written.
 
 **The toggle: "Recording live wipes old notes"**
@@ -819,9 +821,19 @@ If pass 3 replaced step 3 instead, stop 4 would be removed, because it belongs o
 
 [Example 3](#jumping-by-tapping-the-grid) under jumping shows a note that waits while you press NEW.
 
-**Undo and Redo: Decided** (2026-12-24). A take and everything you change by hand during it, for example the tempo, is one step for both. The take counts up to the last note or stop that was waiting.
+**Undo and Redo: Decided** (2026-12-24). A take and everything you change by hand during it, for example the tempo, is one step for both. The take lasts until the last note or stop that was waiting is written or dropped.
 
 **Undo during a take** is **Decided** (2026-12-24): it ends the take and takes all of it back, with your changes by hand. The music goes on. What was still waiting is dropped, and letting go of a held key writes nothing. The round record button goes off, so that no new take starts at once.
+
+Three cases in detail:
+
+| Case | What happens |
+|---|---|
+| You switched off REC or the round record button, and a note or stop is still waiting | The take is still open, so what you change by hand until then belongs to it. Undo drops what waits at once, and takes back the take with those changes. |
+| You start again before that note or stop is written | **Decided** (2026-12-24): the same take goes on, and all of it is one step. A new take starts only when nothing is waiting. |
+| Nothing has changed the song yet: no key was pressed, or the first note still waits | Undo has nothing of this take to take back. It drops the note that waits, ends the take and switches the round record button off. It leaves the changes from before the take alone, and the next Undo takes back the last of them. **Decided** (2026-12-24): such a take adds no step, so Redo has nothing of it, and what Redo could do before the take it still can. |
+
+After Undo has taken back a take, Redo brings all of it back, with the changes by hand. It does not bring back what was only waiting, and it does not start recording.
 
 ### Pattern breaks and the playhead
 
@@ -857,7 +869,7 @@ This applies while playing, with "Tapping the grid moves the playhead" on. The p
 | When is the break checked? | At that same moment, using the earliest break in the **remembered** pattern as it is then. If the tapped step is on or after that break, there is no jump, and playback goes on as if you had not tapped. |
 | What does a break block? | **Only the jump.** The rest of the tap still happens when you let go: the cursor moves, the slot is selected, the velocity slider follows, and the instrument switches if that toggle is on. |
 | What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
-| What happens to notes still sounding? | They carry on, as at any change of pattern. Once [live recording](#live-recording) is built, a recorded note or stop that is still waiting is written in the step that plays after the jump. |
+| What happens to notes still sounding? | They carry on, as at any change of pattern. Once [live recording](#live-recording) is built, a recorded note that is still waiting is written in the step that plays after the jump. A waiting stop looks at that step's slot, as under [letting go](#live-recording): it goes into an empty slot, and waits on after a glide. |
 | Where does the song go afterwards? | The pattern plays from the tapped step to its end. What follows comes from [What plays next](#what-plays-next), as after any other pattern. With LOOP off, that is the position after the tapped one. With LOOP on and no group, it is the position **on screen at that moment**. With a looping group, it is the next position in the group, or the first one if the tapped position is not in it. |
 
 **Example 1: another pattern on screen.** LOOP is off. Pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
@@ -906,7 +918,7 @@ All of this is **Proposal**, for the first version. It follows what we heard in 
 
 ### Undo
 
-All of this is **Proposal**, for the first version.
+All of this is **Proposal**, for the first version, with one exception that is **Decided** (2026-12-24): a [live recording](#live-recording) and everything changed by hand during it are one step for Undo and Redo. For example, if you drag a note or move a fader during a take, one Undo takes back that change and the recording.
 
 | Topic | Proposal |
 |---|---|
@@ -1196,7 +1208,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Pan for each track | Not included. Pan belongs to the instrument. | Later, if Louie wants it |
 | Effects | Described in [later-features.md](later-features.md). | Later |
 
-Changes in the mixer and to instruments can be undone. One turn of a knob or fader is one change.
+Changes in the mixer and to instruments can be undone. One turn of a knob or fader is one change, [except during live recording](#undo).
 
 **A loud song is not an error.** The limiter holds it at -1 dBFS, in playback and in the file alike, and no message appears. Export has its own check for samples above 0 dBFS, which no song can trigger through the mixer. It is only a safety net against a fault after the limiter. The two need separate tests:
 
