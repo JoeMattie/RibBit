@@ -62,6 +62,7 @@ SaveEnd writeNewSound(Disk& disk, FileSaver& saver, const std::string& text, con
         const fs::path file = folder / pathOf(numbered + std::string(soundFile.ending));
         if (disk.look(file) != Found::nothing && number < 999)
             continue;
+        saver.wasNotTold(end);
         end = writeSound(saver, text, file, {});
         // Another program may have taken the name just now.
         if (end.trouble != SaveTrouble::nameIsTaken)
@@ -116,8 +117,10 @@ SavedSound saveOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, co
         saved.end = writeSound(saver, text.value(), inPlaceOf->file, {.known = inPlaceOf->content});
     const bool mustStay =
         saved.end.trouble == SaveTrouble::nameIsTaken || saved.end.trouble == SaveTrouble::mayNotBeChanged;
-    if (!sameFile || mustStay)
+    if (!sameFile || mustStay) {
+        saver.wasNotTold(saved.end);
         saved.end = writeNewSound(disk, saver, text.value(), folder, sound.name);
+    }
     if (saved.end.saved)
         saved.sound = OwnSound{finishedSound(sound, rules), {}, saved.end.file, checksumOf(text.value())};
     return saved;

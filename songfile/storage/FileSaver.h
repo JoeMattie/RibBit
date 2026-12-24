@@ -34,6 +34,10 @@ public:
     /// of these that has ended after all, and one that left files somewhere.
     std::vector<SaveEnd> settle();
 
+    /// Nobody has told the person how this save ended, because another try came after it. When it left files or is not
+    /// finished, settle() says so.
+    void wasNotTold(const SaveEnd& save) { told.erase(save.note); }
+
     /// Stops trying to finish a save. Its files stay where they are, and the answer's leftThere says where that is, as
     /// after any other save. Nothing comes back when the app cannot look at its own folder: then it goes on trying.
     std::optional<SaveEnd> giveUp(const SaveEnd& save);
