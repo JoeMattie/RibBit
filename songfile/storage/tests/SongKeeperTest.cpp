@@ -501,6 +501,39 @@ TEST_CASE("a recovery copy that is made during Save as belongs to the new file o
     }
 }
 
+TEST_CASE("Save as worked, and its record cannot be written at the next start: the copy belongs to the new file all the same")
+{
+    for (const char* const onScreen : {"C", "A"})
+        for (const bool driveGone : {false, true}) {
+            CAPTURE(onScreen);
+            CAPTURE(driveGone);
+            SavedRig rig;
+            rig.app->change("B");
+            rig.keeper().save(onStick, {}, [](const SaveEnd&) {});
+            rig.app->change(onScreen);
+            rig.workWithoutSaves(8);
+            bool stopped = false;
+            rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+                if (!stopped && rig.disk.has(onStick)) {
+                    stopped = true;
+                    throw test::Stopped{};
+                }
+            };
+            CHECK_THROWS_AS(rig.app->step(Lane::saves), test::Stopped);
+            rig.disk.beforeCall = {};
+            rig.killAndStart();
+            if (driveGone)
+                rig.disk.removedDrives.insert(stick);
+            else
+                rig.disk.failEvery("make file", "saved-", DiskResult::full);
+            const auto copies = rig.app->leftCopies();
+            rig.disk.repair();
+            REQUIRE(copies.size() == 1);
+            CHECK(copies[0].title == onScreen);
+            CHECK(copies[0].original == (driveGone ? fs::path{} : onStick));
+        }
+}
+
 TEST_CASE("stick gone, then Save as")
 {
     Rig rig;
