@@ -21,6 +21,16 @@ public:
     const Instrument* sound() const; // Null in the empty slot.
     bool isEmptySlot() const { return sound() == nullptr; }
 
+    // The instrument and the sound that an input began on.
+    struct SoundAt {
+        InstrumentNumber number;
+        Identity sound;
+
+        bool operator==(const SoundAt&) const = default;
+    };
+    std::optional<SoundAt> soundHere() const;
+    bool isStillOn(const std::optional<SoundAt>& sound) const;
+
     // The instruments of the song. The empty slot counts as one, until a song has all it can hold.
     int slotCount() const;
     juce::String nameOf(int slotNumber) const; // Empty for the empty slot.

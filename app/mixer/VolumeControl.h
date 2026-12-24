@@ -13,10 +13,13 @@ public:
 
     void show(Volume);
 
+    // Forgets a drag and a number that is being typed. For another song, which neither of them was meant for.
+    void forgetInput();
+
     std::function<void(Volume)> onChange; // The fader was moved. More may follow.
     std::function<void(Volume)> onType;   // Another number was typed.
     std::function<void()> onGrab;         // A finger or the mouse took hold of the fader.
-    std::function<void()> beforeMove;     // It is about to move it. Call show() if the amount changed elsewhere.
+    std::function<void()> beforeMove;     // Something here is about to change the amount. Call show() first.
     std::function<void()> onLetGo;        // And let go of it.
 
     void paint(juce::Graphics&) override;
@@ -29,6 +32,7 @@ private:
 
     VolumeFader fader;
     juce::Label number;
+    bool isNumberOutdated = false; // It was typed for another amount or another song.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeControl)
 };

@@ -1,5 +1,7 @@
 #include "TestGrid.h"
 
+#include "core/edit/SongCommands.h"
+
 #include <doctest/doctest.h>
 
 #include <functional>
@@ -135,6 +137,24 @@ TEST_CASE("the second press counts only in the pattern of the first")
     CHECK_FALSE(t.dragsPitch());
 }
 
+TEST_CASE("a new pattern with the same number after Undo and CLONE is no pair")
+{
+    GridWithNote t;
+    const auto first = t.context.workspace.shownPatternId();
+    const auto clone = patternWithNumber(1);
+    REQUIRE(t.context.workspace.change(copyPattern(first, 1)));
+    t.context.workspace.showPattern(clone, 1);
+    t.tap(clicked);
+
+    t.context.workspace.undo();
+    REQUIRE(t.context.workspace.shownPatternId() == first);
+    REQUIRE(t.context.workspace.change(copyPattern(first, 1)));
+    t.context.workspace.showPattern(clone, 1);
+
+    t.finger.press(t.centreOf(clicked), 200);
+    CHECK_FALSE(t.dragsPitch());
+}
+
 TEST_CASE("a note that was pasted or typed since the click has not been clicked yet, so a drag moves it")
 {
     using PutNote = void (*)(Workspace&);
@@ -191,34 +211,7 @@ TEST_CASE("a second press that only shakes is a tap")
     CHECK(t.context.editor.snapshot() == song);
 }
 
-TEST_CASE("a movement sideways after the second press moves, copies or selects, like any drag from the note")
-{
-    for (const auto action : {DragAction::move, DragAction::copy}) {
-        GridWithNote t;
-        t.context.workspace.setDragAction(action);
-        const auto before = t.pattern();
-        t.pressTwice(clicked);
-        t.finger.dragTo(t.centreOf(clicked) + juce::Point{5.0f, 2.0f});
-        CHECK_FALSE(t.dragsPitch()); // It has been decided.
-        t.finger.dragTo(t.centreOf({5, 12}));
-        t.finger.release();
-        CHECK(t.pattern().at({5, 12}) == Slot{note});
-        CHECK((t.pattern().at(clicked) == Slot{note}) == (action == DragAction::copy));
-        t.context.workspace.undo();
-        CHECK(t.pattern() == before);
-    }
-
-    GridWithNote t;
-    const auto before = t.pattern();
-    t.pressTwice(clicked);
-    t.finger.held = Mods{Mods::leftButtonModifier | Mods::shiftModifier};
-    t.finger.dragTo(t.centreOf({3, 9}));
-    t.finger.release();
-    CHECK(t.pattern() == before);
-    CHECK(t.context.workspace.selection() == SlotRect::spanning(clicked, {3, 9}));
-}
-
-TEST_CASE("a stop and a break have no pitch, so a drag from them moves them, also right after a click")
+TEST_CASE("a drag from a stop or a break moves it, also right after a click on it")
 {
     for (const auto& slot : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
         test::TestGrid t;
@@ -231,7 +224,7 @@ TEST_CASE("a stop and a break have no pitch, so a drag from them moves them, als
     }
 }
 
-TEST_CASE("a key can erase the note under the second press, and then there is no pitch to drag")
+TEST_CASE("a key can erase the note under the second press, and then there is nothing to drag")
 {
     GridWithNote t;
     t.pressTwice(clicked);
@@ -239,6 +232,7 @@ TEST_CASE("a key can erase the note under the second press, and then there is no
     const auto before = t.pattern();
     REQUIRE(before.at(clicked) == Slot{Empty{}});
     CHECK_FALSE(t.dragsPitch());
+    t.finger.dragTo(t.centreOf({4, 9}));
     t.finger.release();
     CHECK(t.pattern() == before);
 }
@@ -267,8 +261,10 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
         if (dice.nextBool())
             t.tap(from);
         t.finger.press(t.centreOf(from), 200);
-        if (dice.nextBool()) // Up or down first, for the pitch.
+        if (const auto first = dice.nextInt(3); first == 0) // For the pitch.
             t.finger.dragTo(t.centreOf(from) + juce::Point{0.0f, dice.nextBool() ? 20.0f : -20.0f});
+        else if (first == 1) // For a stop.
+            t.finger.dragTo(t.centreOf(from) + juce::Point{5.0f, 0.0f});
         for (int moves = dice.nextInt(4); moves > 0; --moves)
             t.finger.dragTo(t.centreOf(anySlot()));
         if (dice.nextInt(3) == 0) { // Another finger presses a button.

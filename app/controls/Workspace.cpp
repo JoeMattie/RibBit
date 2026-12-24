@@ -368,11 +368,22 @@ void Workspace::paste()
 {
     if (!clipboard)
         return;
-    const Gaps gaps = toggles.isOn(Toggle::pastedGapsErase) ? Gaps::erase : Gaps::keep;
-    if (!change(pasteSlots(shownPatternId(), cursorPosition, *clipboard, {.gaps = gaps})))
+    if (!pasteAt(cursorPosition, *clipboard))
         return;
     const SlotPosition next = stepCursor(cursorPosition, clipboard->steps);
     placeCursor(next, SlotRect::single(next));
+}
+
+void Workspace::copySelectionTo(SlotPosition topLeft)
+{
+    if (pasteAt(topLeft, copySlots(shownPattern(), selectedSlots)))
+        showVelocityOfNoteAtCursor();
+}
+
+bool Workspace::pasteAt(SlotPosition topLeft, const SlotBlock& block)
+{
+    const Gaps gaps = toggles.isOn(Toggle::pastedGapsErase) ? Gaps::erase : Gaps::keep;
+    return change(pasteSlots(shownPatternId(), topLeft, block, {.gaps = gaps}));
 }
 
 void Workspace::transpose(int semitones)
