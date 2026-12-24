@@ -127,6 +127,36 @@ TEST_CASE("a sound that is saved while the song's last save runs is not lost eit
     CHECK(rig.hasClosed);
 }
 
+TEST_CASE("a song that stays open after all, because of a sound, has its recovery copies again")
+{
+    ClosingRig rig;
+    rig.edit(133);
+    rig.close();
+    rig.settle();
+    rig.keeper->holdsDropsBack = true;
+    rig.answer("Don't save");
+    rig.blockSounds();
+    rig.saveSound("Air");
+    rig.keeper->letDropGo();
+    rig.settle();
+    CHECK_FALSE(rig.hasClosed);
+    REQUIRE(rig.asked().contains("Air"));
+    CHECK(rig.keeper->writesCopies); // Also for as long as the question is open.
+    SUBCASE("the person cancels")
+    {
+        rig.answer("Cancel");
+    }
+    SUBCASE("they close anyway, and then want to keep the song")
+    {
+        rig.answer("Close anyway");
+        CHECK(rig.asked().contains("Save changes"));
+        rig.answer("Cancel");
+    }
+    CHECK_FALSE(rig.hasClosed);
+    CHECK(rig.keeper->writesCopies);
+    CHECK(rig.desk.hasUnsavedChanges());
+}
+
 TEST_CASE("the app closes only after everything that it had to say was read")
 {
     ClosingRig rig;

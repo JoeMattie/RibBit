@@ -262,14 +262,17 @@ void SongDesk::closeSong(const Then& close)
 // Every step before this one could take a while, and the page could be used meanwhile.
 void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
 {
-    if (!questions.empty())
+    if (!questions.empty()) {
         afterAllAnswers = [this, leaving, close] { closeAtLast(leaving, close); };
-    else if (!isStillAgreed(leaving))
-        closeSong(close);
-    else if (otherFiles != nullptr && !otherFiles->areFinished())
-        finishOtherFiles(close);
-    else
-        close();
+        return;
+    }
+    if (!isStillAgreed(leaving))
+        return closeSong(close);
+    if (otherFiles != nullptr && !otherFiles->areFinished()) {
+        keeper->songChanged(editor.snapshot()); // The person can still cancel, so it needs its recovery copies again.
+        return finishOtherFiles(close);
+    }
+    close();
 }
 
 void SongDesk::leaveSong(std::function<void(const Leaving&)> then)
