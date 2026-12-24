@@ -30,10 +30,16 @@ public:
     /// Ends the sound within 5 ms, without a click.
     void cutOff();
 
-    /// Adds this voice to the block. The settings come in again each time, so a knob is heard while a note
-    /// is held, and so does the length of a step, so the voice follows the tempo. While it fades out, and
-    /// without settings because the instrument is gone, the voice keeps the last ones.
-    void addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep);
+    /// Takes in what is in the voice's slot now, and the length of a step. So a knob and the tempo are heard
+    /// at once, held or fading. When the slot has another sound, or none, the voice keeps its last settings.
+    void follow(const InstrumentSound* inSlot, double framesPerStep);
+
+    /// Another song is opened. The voice follows nothing any more, and has its track's fader of now for good.
+    void leaveSong(float faderOfTrack);
+    bool hasLeftSong() const { return leftSong; }
+
+    /// Adds this voice to the block.
+    void addTo(StereoBlock out);
 
     bool isActive() const { return active; }
     bool isHeld() const { return active && !envelope.isReleased(); }
@@ -57,6 +63,8 @@ private:
     InstrumentNumber playing{1};
     InstrumentSound settings;
     bool active = false;
+    bool leftSong = false;
+    float fader = 1;       ///< Stays 1 until the voice has left its song.
     double stepLength = 0; ///< In samples.
     float output = 0;
 

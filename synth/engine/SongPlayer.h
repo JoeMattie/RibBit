@@ -49,6 +49,7 @@ struct StopPlaying {};
 struct SetPlayOptions {
     PlayOptions options;
     std::optional<GroupName> group = {};
+    bool isSameGroup = false; ///< The group from before, which an edit has given other ends.
 };
 /// What a person holds down to hear a note outside the song.
 struct Touch {
@@ -152,6 +153,7 @@ private:
     };
 
     void carryOutWaiting(const Song& song);
+    void giveGroupsTheirNewestEnds();
     void carryOut(const PlayFromStep& command, const Song& song);
     void carryOut(const StopPlaying& command, const Song& song);
     void carryOut(const JumpToStep& command, const Song& song);
@@ -160,6 +162,7 @@ private:
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
     void letSequencerAct(const Song& song);
+    void noticeOtherSong(const Song& song);
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
 
@@ -168,6 +171,8 @@ private:
     Synth synth;
     Mixer mixer;
     TrackBuffers buffers;
+    TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
+    std::optional<Identity> playedSong;
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.
     std::vector<PlayerCommand> waiting;
     bool startOrStopFollows = false; ///< Later in the same list.

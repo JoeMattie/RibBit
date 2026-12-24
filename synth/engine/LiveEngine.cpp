@@ -1,5 +1,7 @@
 #include "synth/engine/LiveEngine.h"
 
+#include "core/playback/PlaceMemory.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -85,8 +87,27 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
 
 void LiveEngine::setSong(std::shared_ptr<const Song> song)
 {
+    if (songOnScreen)
+        followGroup(*song);
     songOnScreen = song;
     inbox.send(PlayableSong(std::move(song)));
+}
+
+/// The sound thread may miss a song that is replaced soon, and with it which places of the group were left.
+/// So it gets the new ends, and before the song, because it never uses a song without what was sent earlier.
+void LiveEngine::followGroup(const Song& next)
+{
+    PlaceMemory places;
+    places.remember(songOnScreen->order);
+    if (!sentOptions.group || places.isUpToDate(next.order))
+        return;
+    const GroupName before = nameGroup(*songOnScreen, *sentOptions.group);
+    sentOptions.group = places.follow(*sentOptions.group, next.order);
+    if (!sentOptions.group)
+        return; // The old ends are not found either.
+    const GroupName now = nameGroup(next, *sentOptions.group);
+    if (now != before)
+        inbox.send(SetPlayOptions{.options = sentOptions, .group = now, .isSameGroup = true});
 }
 
 bool LiveEngine::play(const PlayPosition& from)
@@ -126,8 +147,11 @@ bool LiveEngine::stop()
 bool LiveEngine::setOptions(const PlayOptions& options)
 {
     SetPlayOptions command{options};
-    if (songOnScreen && options.group)
+    sentOptions = options;
+    if (songOnScreen && options.group) {
         command.group = nameGroup(*songOnScreen, *options.group);
+        sentOptions.group = findGroup(*songOnScreen, *command.group); // Within the playing order.
+    }
     return inbox.send(command);
 }
 

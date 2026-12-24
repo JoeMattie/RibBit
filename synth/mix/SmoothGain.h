@@ -21,6 +21,8 @@ public:
         step = (target - current) / static_cast<float>(frames);
     }
 
+    float now() const { return current; }
+
     float next()
     {
         if (framesLeft > 0)

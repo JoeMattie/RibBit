@@ -132,6 +132,25 @@ Song songWith(const Instrument& instrument)
     return song;
 }
 
+Song longNoteAt(Volume volume)
+{
+    Song song = songWith({.name = "Long", .controls = {{"waveform", "sine"}, {"release", 10000.0}}});
+    song.tracks[0].volume = volume;
+    return song;
+}
+
+enum class Moment { held, fading };
+
+/// Plays a note on track 1 up to this moment.
+void startNote(Playing& playing, Moment moment)
+{
+    playing.player.sound(0, Note{});
+    playing.record(4000);
+    if (moment == Moment::fading)
+        playing.player.letGo(0);
+    playing.record(500);
+}
+
 } // namespace
 
 TEST_CASE("a note that fades out keeps its sound when another song is opened")
@@ -153,6 +172,127 @@ TEST_CASE("a note that fades out keeps its sound when another song is opened")
             changed.change(second);
             CHECK(changed.record(20000) == undisturbed.record(20000));
         }
+}
+
+TEST_CASE("a note that fades out keeps the fader of its own song when another one is opened")
+{
+    for (const auto& [first, second] : {std::pair(0, 80), std::pair(80, 0), std::pair(20, 100)}) {
+        CAPTURE(first);
+        CAPTURE(second);
+        const Song firstSong = longNoteAt(Volume{first});
+        Playing undisturbed(firstSong);
+        Playing changed(firstSong);
+        startNote(undisturbed, Moment::fading);
+        startNote(changed, Moment::fading);
+        changed.player.stop();
+        Song withoutSounds = longNoteAt(Volume{50});
+        withoutSounds.instruments.clear();
+        for (const Song& next : {longNoteAt(Volume{second}), withoutSounds, firstSong}) {
+            changed.change(next);
+            CHECK(changed.record(8000) == undisturbed.record(8000));
+        }
+    }
+}
+
+TEST_CASE("the ends of notes that came too fast keep the fader of their own song too")
+{
+    const Song silent = longNoteAt(Volume{0});
+    Playing playing(silent);
+    for (int note = 0; note < 12; ++note) {
+        playing.player.sound(0, Note{.pitch = Pitch{40 + note}});
+        playing.record(20);
+    }
+    playing.change(longNoteAt(Volume{100}));
+    CHECK(peakOf(playing.record(8000)) == 0.0);
+}
+
+TEST_CASE("the first note of a song that is opened has the new fader at once, and does not glide from the old song")
+{
+    const Song silent = longNoteAt(Volume{0}), loud = longNoteAt(Volume{80});
+    for (const Moment moment : {Moment::held, Moment::fading})
+        for (const bool glides : {false, true}) {
+            CAPTURE(static_cast<int>(moment));
+            CAPTURE(glides);
+            Playing afterSilent(silent);
+            startNote(afterSilent, moment);
+            afterSilent.change(loud);
+            Playing alone(loud);
+            for (Playing* playing : {&afterSilent, &alone})
+                playing->player.sound(0, Note{.pitch = Pitch{72}, .glide = glides});
+            CHECK(afterSilent.record(8000) == alone.record(8000));
+        }
+}
+
+TEST_CASE("a note that fades out follows the fader of its own song")
+{
+    Song song = longNoteAt(Volume{80});
+    Playing playing(song);
+    startNote(playing, Moment::fading);
+    song.tracks[0].volume = Volume{0};
+    playing.change(song);
+    playing.record(4000);
+    CHECK(peakOf(playing.record(1000)) == 0.0);
+}
+
+TEST_CASE("a slot that is held when another song is opened keeps its sound and its fader until it is let go")
+{
+    const Song quiet = songWith({.name = "Quiet", .controls = {{"waveform", "sine"}, {"volume", 0.05}}});
+    Song loud = songWith({.name = "Loud", .controls = {{"waveform", "saw"}, {"volume", 2.0}}});
+    loud.tracks[0].volume = Volume{100};
+    for (const auto& [first, second] : {std::pair(quiet, loud), std::pair(loud, quiet)}) {
+        CAPTURE(first.instruments[0].name);
+        Playing undisturbed(first);
+        Playing changed(first);
+        startNote(undisturbed, Moment::held);
+        startNote(changed, Moment::held);
+        changed.player.stop(); // The song does not play, so this leaves the slot alone.
+        changed.change(second);
+        CHECK(changed.record(8000) == undisturbed.record(8000));
+        undisturbed.player.letGo(0);
+        changed.player.letGo(0);
+        CHECK(changed.record(44100) == undisturbed.record(44100));
+        CHECK(peakOf(changed.record(1000)) == 0.0);
+    }
+}
+
+TEST_CASE("a note follows its own controls and undo, held or fading")
+{
+    for (const Moment moment : {Moment::held, Moment::fading}) {
+        CAPTURE(static_cast<int>(moment));
+        const Song before = longNoteAt(Volume{80});
+        Song after = before;
+        after.instruments[0].controls["volume"] = 0.0;
+        Playing undisturbed(before);
+        Playing changed(before);
+        startNote(undisturbed, moment);
+        startNote(changed, moment);
+
+        changed.change(after);
+        changed.record(8000);
+        CHECK(peakOf(changed.record(1000)) < 1e-6);
+        changed.change(before);
+        changed.record(8000);
+        undisturbed.record(17000);
+        CHECK(peakOf(changed.record(1000)) == doctest::Approx(peakOf(undisturbed.record(1000))).epsilon(0.001));
+    }
+}
+
+TEST_CASE("another sound in the slot, and undo of that, leave a note alone, held or fading")
+{
+    for (const Moment moment : {Moment::held, Moment::fading}) {
+        CAPTURE(static_cast<int>(moment));
+        const Song before = longNoteAt(Volume{80});
+        Song after = before;
+        after.instruments[0] = Instrument{.name = "Other", .controls = {{"waveform", "saw"}, {"release", 5.0}}};
+        Playing undisturbed(before);
+        Playing changed(before);
+        startNote(undisturbed, moment);
+        startNote(changed, moment);
+        for (const Song& next : {after, before}) {
+            changed.change(next);
+            CHECK(changed.record(8000) == undisturbed.record(8000));
+        }
+    }
 }
 
 TEST_CASE("a glide note is heard when the instrument of the held note is removed at the same moment")

@@ -5,11 +5,11 @@
 
 namespace iconsequence {
 
-/// Tells one place in the playing order, or one pattern, from every other that was made since the app
-/// started, also when both have the same contents or the same number.
+/// Tells one place in the playing order, one pattern or one sound from every other that was made since
+/// the app started, also when both have the same contents or the same number.
 ///
-/// Each new one is different. A copy of one is the same as the original, so whoever copies a pattern or
-/// a place to make a second one gives it an Identity() of its own. It is not saved.
+/// Each new one is different. A copy of one is the same as the original, so whoever copies one of them to
+/// make a second one gives it an Identity() of its own. It is not saved.
 class Identity {
 public:
     Identity();
@@ -19,6 +19,13 @@ public:
 
 private:
     std::uint64_t number;
+};
+
+/// An Identity that a comparison ignores, for a struct whose other members all count.
+struct UncomparedIdentity {
+    Identity value{};
+
+    friend bool operator==(const UncomparedIdentity&, const UncomparedIdentity&) { return true; }
 };
 
 } // namespace iconsequence

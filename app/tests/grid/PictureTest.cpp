@@ -68,6 +68,37 @@ TEST_CASE("pictures of a drag: before it, just before letting go, and after")
     keepDrag(DragAction::copy, elsewhere, {2, 4}, {0, 31}, "drag-copy-to-corner");
 }
 
+TEST_CASE("pictures of a stop that a right click copies: before it, and after")
+{
+    test::TestGrid t;
+    t.openBusyPattern();
+    const auto places = {SlotPosition{5, 11}, SlotPosition{7, 20}};
+    for (const auto place : places)
+        t.put(place, Empty{});
+    t.put({2, 8}, Stop{});
+    t.context.workspace.select(SlotRect::single({2, 8}));
+    std::vector<juce::Image> images{drawGrid(t.grid.shownPicture(), 2.0f)};
+    t.finger.held = juce::ModifierKeys::rightButtonModifier;
+    for (const auto place : places)
+        t.tap(place);
+    images.push_back(drawGrid(t.grid.shownPicture(), 2.0f));
+    keepToLookAt(test::stacked(images), "right-click-stop");
+}
+
+TEST_CASE("pictures of a pitch that is dragged: before it, just before letting go, and after")
+{
+    constexpr SlotPosition note{5, 8};
+    test::TestGrid t;
+    t.openBusyPattern();
+    t.pressTwice(note);
+    std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
+    t.finger.dragTo(t.centreOf(note) - juce::Point{0.0f, 33.0f});
+    images.push_back(drawGrid(t.grid.shownPicture()));
+    t.finger.release();
+    images.push_back(drawGrid(t.grid.shownPicture()));
+    keepToLookAt(test::stacked(images), "drag-pitch");
+}
+
 TEST_CASE("pictures of a selection box: just before letting go, and after")
 {
     const auto keepBox = [](juce::Point<float> from, juce::Point<float> to, const juce::String& name) {
