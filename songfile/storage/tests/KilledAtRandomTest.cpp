@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <map>
 #include <optional>
 #include <random>
@@ -625,8 +626,12 @@ TEST_CASE("killed at random: no work is lost, and nothing is offered without a d
 {
     const auto first = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_FIRST", 1));
     const auto runs = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_RUNS", 200));
+    const bool showsProgress = test::showsProgress();
     int wrong = 0;
     for (unsigned seed = first; seed < first + runs && wrong < 3; ++seed) {
+        if (showsProgress) // Before the run, so that the last number is the one that a crash came from.
+            std::fprintf(stderr, "%u ", seed);
+        std::fflush(stderr);
         Person person(seed);
         person.live();
         CAPTURE(seed);

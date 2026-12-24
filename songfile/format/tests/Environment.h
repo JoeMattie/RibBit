@@ -8,4 +8,8 @@ namespace iconsequence::test {
 std::string environmentText(const char* name);
 double fromEnvironment(const char* name, double normal);
 
+/// Whether the tests write how far they are, so that the output says where the program was when it stopped. Always on
+/// Windows, and elsewhere with ICONSEQUENCE_PROGRESS=1.
+bool showsProgress();
+
 } // namespace iconsequence::test

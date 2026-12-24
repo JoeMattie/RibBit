@@ -27,7 +27,7 @@ The tests take these from the environment:
 |---|---|
 | `ICONSEQUENCE_DAMAGE_SECONDS`, `ICONSEQUENCE_DAMAGE_START` | How long to try damaged files, and which ones |
 | `ICONSEQUENCE_KILLED_RUNS`, `ICONSEQUENCE_KILLED_FIRST` | How many random runs are killed instead of 200, and the first of them. Try many thousands after a change to the storage. |
-| `ICONSEQUENCE_PROGRESS=1` | Writes the name and the time of each test case, as Windows always does |
+| `ICONSEQUENCE_PROGRESS=1` | Writes the name and the time of each test case, and the number of each random run before it starts, as Windows always does |
 | `ICONSEQUENCE_CRASH_SPEED=1` | Kills a real process after the real 11 seconds |
 | `ICONSEQUENCE_CRASH_RUNS` | How many times a real process is killed while it saves |
 | `ICONSEQUENCE_EXFAT_FOLDER` | A folder on a drive that cannot rename safely. Without it, that test does nothing. |

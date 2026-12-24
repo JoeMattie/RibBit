@@ -27,4 +27,13 @@ double fromEnvironment(const char* name, double normal)
     return text.empty() ? normal : std::atof(text.c_str());
 }
 
+bool showsProgress()
+{
+#ifdef _WIN32
+    return true;
+#else
+    return fromEnvironment("ICONSEQUENCE_PROGRESS", 0) > 0;
+#endif
+}
+
 } // namespace iconsequence::test
