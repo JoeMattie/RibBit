@@ -174,16 +174,6 @@ jobs:
           name: ${{ env.ZIP }}
           skip-decompress: true
 
-      # Also when only this job runs again, days later.
-      - name: Refuse a version that was used in the meantime
-        id: unused
-        run: |
-          tags=$(gh api "$API/git/matching-refs/tags/$VERSION" --jq '.[].ref')
-          if grep -qxF "refs/tags/$VERSION" <<< "$tags"; then
-            echo "::error title=Nothing was released::$VERSION is already used. Choose the next number."
-            exit 1
-          fi
-
       - name: Write a draft
         id: draft
         env:
@@ -204,17 +194,22 @@ jobs:
           gh api "$attached" -H 'Accept: application/octet-stream' > attached.zip
           echo "$CHECKED  attached.zip" | sha256sum --check
 
-      - name: Tag the commit and publish
+      - name: Tag the commit
+        id: tag
+        run: gh api "$API/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT" --silent
+
+      - name: Publish the draft
         env:
           DRAFT: ${{ steps.draft.outputs.id }}
         run: |
-          gh api "$API/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT" --silent
           gh api -X PATCH "$API/releases/$DRAFT" -f tag_name="$VERSION" -F draft=false \
             --jq '"Published: \(.html_url)"' >> "$GITHUB_STEP_SUMMARY"
 
       # Asks GitHub what is there, because a step can fail after GitHub did what it asked for.
       - name: Leave nothing behind after a failure
-        if: ${{ !success() && steps.unused.outcome == 'success' }}
+        if: ${{ !success() }}
+        env:
+          MADE_TAG: ${{ steps.tag.outcome == 'success' }}
         run: |
           set +e
           our_drafts() { gh api --paginate "$API/releases" --jq '.[] | select(.draft and .tag_name == env.VERSION and (.body // "" | contains(env.MARK))) | .id'; }
@@ -223,16 +218,16 @@ jobs:
           report() { echo "::error title=Please look at $VERSION::$1"; left=yes; }
 
           for draft in $(our_drafts); do gh api -X DELETE "$API/releases/$draft"; done
-          # A public release keeps its tag, whichever run made it.
-          if page=$(public_page) && [[ -z $page && $(tagged_commit) == "$COMMIT" ]]; then
+          # Any other tag may be someone else's, and a public release needs its tag.
+          if [[ $MADE_TAG == true ]] && page=$(public_page) && [[ -z $page ]]; then
             gh api -X DELETE "$API/git/refs/tags/$VERSION"
           fi
 
           if drafts=$(our_drafts) && page=$(public_page) && tag=$(tagged_commit); then
             [[ -z $drafts ]] || report "Its draft could not be deleted. Delete it on the page with all releases."
             [[ -z $page ]] || report "It is public, so it was not deleted: $page"
-            [[ -z $tag || -n $page ]] || report "Its tag is still there, at commit $tag."
+            [[ -z $tag || -n $page ]] || report "It has a tag at commit $tag. If nobody else made that tag, delete it by hand."
           else
-            report "GitHub did not say what is left. If it is not public, delete its draft and its tag."
+            report "GitHub did not say what is left. If it is not public, look for its draft and its tag."
           fi
           [[ -z $left ]]
