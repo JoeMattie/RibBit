@@ -35,6 +35,19 @@ MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
     centreWithSize(juce::roundToInt(pageWidth * scale), juce::roundToInt(pageHeight * scale));
 }
 
+void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& old,
+                                        const juce::Rectangle<int>& limits, bool isStretchingTop, bool isStretchingLeft,
+                                        bool isStretchingBottom, bool isStretchingRight)
+{
+    const auto* peer = window.getPeer();
+    const auto frame = peer != nullptr ? peer->getFrameSize() : juce::BorderSize<int>{};
+
+    frame.subtractFrom(bounds);
+    ComponentBoundsConstrainer::checkBounds(bounds, frame.subtractedFrom(old), frame.subtractedFrom(limits),
+                                            isStretchingTop, isStretchingLeft, isStretchingBottom, isStretchingRight);
+    frame.addTo(bounds);
+}
+
 void MainWindow::closeButtonPressed()
 {
     juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
