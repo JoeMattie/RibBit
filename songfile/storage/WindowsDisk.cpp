@@ -145,9 +145,8 @@ DiskResult readFile(const fs::path& path, Take take)
 
 DiskResult removeOpen(const OpenFile& file)
 {
-    FILE_DISPOSITION_INFO remove{};
-    remove.DeleteFile = TRUE;
-    return resultFrom(::SetFileInformationByHandle(file.get(), FileDispositionInfo, &remove, sizeof remove));
+    FILE_DISPOSITION_INFO removal{TRUE}; // DeleteFile, which windows.h also has as a macro.
+    return resultFrom(::SetFileInformationByHandle(file.get(), FileDispositionInfo, &removal, sizeof removal));
 }
 
 /// While this is open, no other program can write to the file or put another one in its place.

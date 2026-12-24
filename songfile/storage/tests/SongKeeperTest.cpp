@@ -33,6 +33,8 @@ struct Rig {
         app.emplace(disk);
         app->open("New song");
     }
+    /// The app still uses the disk while it closes, when the test's own variables are gone.
+    ~Rig() { disk.beforeCall = {}; }
 
     SongKeeper& keeper() { return *app->keeper; }
     bool dot() { return keeper().hasUnsavedChanges(); }

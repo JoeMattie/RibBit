@@ -21,6 +21,8 @@ struct Rig {
         disk.folders = {fs::path("/"), fs::path("/") / "private"};
         folder = std::make_unique<RecoveryFolder>(disk, RunFolder::make(disk, all));
     }
+    /// The folder still uses the disk while it closes, when the test's own variables are gone.
+    ~Rig() { disk.beforeCall = {}; }
 
     Status write(std::uint64_t number, const std::string& text)
     {

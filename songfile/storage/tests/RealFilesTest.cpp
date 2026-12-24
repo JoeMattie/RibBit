@@ -166,7 +166,7 @@ TEST_CASE("real files: no call replaces or removes a file that it should not")
 {
     const TemporaryFolder folder;
     Disk& disk = realDisk();
-    const fs::path one = folder.path / "One 😀.txt";
+    const fs::path one = folder.path / pathOf("One 😀.txt");
     const fs::path two = folder.path / "Two.txt";
     put(one, "one");
     put(two, "two");
@@ -258,7 +258,7 @@ TEST_CASE("real files: a song is saved, replaced and opened again, also through 
     const TemporaryFolder folder;
     const fs::path songs = folder.path / "Songs";
     fs::create_directories(songs);
-    const fs::path file = songs / "Größe 😀.iconseq";
+    const fs::path file = songs / pathOf("Größe 😀.iconseq");
     {
         RealApp app(folder.path / "private");
         app.keeper->songChanged(songNamed("A"));
