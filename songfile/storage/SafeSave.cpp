@@ -318,7 +318,10 @@ std::optional<SaveProblem> SafeSave::swap(const SaveNote& note, const MayReplace
         if (auto problem = rename(note.file(), note.backupFile()))
             return problem;
         // Somebody may have been faster than the rename.
-        if (!contentOf(note.backupFile()).is(note.replaced))
+        const Content backup = contentOf(note.backupFile());
+        if (backup.kind == Content::Kind::notReadable)
+            return problemOf(backup.trouble);
+        if (!backup.is(note.replaced))
             return nameTaken(mayReplace);
     }
     return rename(note.temporaryFile(), note.file());
