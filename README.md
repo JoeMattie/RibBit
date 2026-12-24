@@ -4,7 +4,7 @@ A free pattern sequencer with a built-in synthesizer. Windows and Mac first, sid
 
 It is at an early stage: the area marked "Coming later" does nothing yet.
 
-![The iConsequence main window: the Songs area with boxes for a short song of repeated patterns, an eight-track, 32-step grid with a beat of coloured notes, transport and note tools, a Synth strip showing instrument 8 and the Clap sound, and a piano keyboard. Files is marked Coming later.](docs/images/main-window.png)
+![The iConsequence main window: the Songs area with boxes for a short song of repeated patterns, an eight-track, 32-step grid with a beat of coloured notes and grey stop marks, transport and note tools, a Synth strip showing instrument 8 and the Clap sound, a piano keyboard, and Mixer, Sound settings and About at the bottom. Files is marked Coming later.](docs/images/main-window.png)
 
 ## What works now
 
@@ -15,18 +15,23 @@ The newest Windows test build has:
 - 21 built-in sounds, including drums and chord sounds; each track can play a different one. The Synth page lets you choose a sound, change its controls, and save your own presets for the session. A note that is still sounding keeps its old sound when you choose another.
 - A piano keyboard you can click, and computer keys that play it when **Computer** is on. **Write** puts played notes into the grid.
 - Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. Hold Shift to draw a selection box that starts on a filled slot. **Track** and **All** select a whole track or the pattern. Undo and redo cover the last 100 song changes, but not preset management: they cannot bring back a preset that was replaced or deleted.
-- Click a note, press it again within the double-click time of your computer, hold, and drag up or down to change its pitch. Press Shift after the second press to move by octaves; holding it earlier selects cells instead. It is one undo step, and Escape cancels it.
+- A note rings until the next note or a stop on its track. There are no hold marks. Cutting, clearing or undoing a note while it sounds lets it ring until the next note or stop.
+- Press a note in the grid to hear it for as long as you hold it, also while the song plays, when **Hear tap** is on. With **Hear tap** off, tapping is silent. While the song plays, the pressed note plays on its own track and the song's next note or stop there takes over.
+- Click a note, press it again within the double-click time of your computer, hold, and drag up or down to change its pitch. Press Shift after the second press to move by octaves; holding it earlier selects cells instead. Each new pitch is heard as you drag, also while the song plays. The song changes only when you let go; it is one undo step, and Escape cancels it. Dragging is heard even with **Hear tap** off.
 - Right-click a filled slot to erase it, or right-click an empty slot to place a copy of the selected note or stop. With several slots selected, only the note or stop at the cursor is copied; if that slot is empty or holds a pattern break, nothing is copied.
 - Transport controls: **To start**, **Play**, **Stop**, **Loop**, step forward and back, tempo, shuffle and velocity.
 - Switches for **Auto step**, **Gaps erase**, **From start**, **Hear tap**, **Hear step**, **Vel. to all** and **Tap jumps**, plus a **Playhead** style button.
 - Sound through your computer's sound device. The line at the bottom shows the device, the buffer, the delay and how many times the sound dropped out; **Sound settings** chooses the buffer.
+- **Mixer** at the bottom, next to **Sound settings**, opens a mixer with a volume fader for each of the 8 tracks and one for the whole song (**Master**). You hear a fader while you move it, also while the song plays, and one drag is one undo step. Double-click a fader for the volume of a new song, or click its number to type one. **MUTE** and **SOLO** are not built yet.
 - **About**, which shows the version, the commit and the licences.
 
 There is **no saving**: your song and your own presets are gone when you close the app.
 
-![A close-up of the grid: the first 16 steps of a beat, with coloured notes on eight tracks.](docs/images/grid-close-up.png)
+![A close-up of the grid: the first 16 steps of a beat, with coloured notes and grey stop marks on eight tracks.](docs/images/grid-close-up.png)
 
-Pictures are drawn by the app itself without opening a window, in the same page drawing that `iConsequence --picture=page.png` uses (see [app/README.md](app/README.md)); the song was built with the app's own editing commands, using eight of its built-in sounds, and the close-up is a crop of the same page.
+![The Mixer panel open: a volume fader and percentage for each of the eight tracks and for Master, with the song's grid and transport still visible above.](docs/images/mixer.png)
+
+Pictures are drawn by the app itself without opening a window, in the same page drawing that `iConsequence --picture=page.png` uses, and saved with its `savePicture` path (see [app/README.md](app/README.md)); the song was built with the app's own editing commands, using eight of its built-in sounds, the mixer picture has the mixer panel open, and the close-up is a crop of the main window picture.
 
 ## What is coming (not built yet)
 
@@ -34,7 +39,7 @@ The screen marked **Coming later** in the window is a placeholder:
 
 - **Files**: open and save songs, and export WAV, MP3 or MIDI.
 
-Also not built yet: a mixer with a volume for each track and the master, mute and solo; carrying a stop out of a note by dragging; and live recording. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
+Also not built yet: **MUTE** and **SOLO** in the mixer; carrying a stop out of a note by dragging; and live recording. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 
 ## Test it on Windows
 
