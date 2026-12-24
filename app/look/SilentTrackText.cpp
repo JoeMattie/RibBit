@@ -14,6 +14,13 @@ juce::String tracksAre(const juce::StringArray& numbers)
     const auto last = numbers.size() - 1;
     return "Tracks " + numbers.joinIntoString(", ", 0, last) + " and " + numbers[last] + " are";
 }
+
+bool stillSilentWithoutMute(const std::array<TrackSettings, trackCount>& tracks, size_t index)
+{
+    auto withoutMute = tracks;
+    withoutMute[index].mute = false;
+    return silentTracks(withoutMute)[index];
+}
 } // namespace
 
 juce::String whySilent(const std::array<TrackSettings, trackCount>& tracks, int track)
@@ -25,21 +32,27 @@ juce::String whySilent(const std::array<TrackSettings, trackCount>& tracks, int 
     if (!tracks[index].mute)
         return trackIs + silentThroughSolo;
 
-    auto withoutMute = tracks;
-    withoutMute[index].mute = false;
-    const auto isStillSilent = silentTracks(withoutMute)[index];
-    return trackIs + (isStillSilent ? " muted, and another track is on solo." : " muted.");
+    return trackIs + (stillSilentWithoutMute(tracks, index) ? " muted, and another track is on solo." : " muted.");
 }
 
 juce::String describeSilentTracks(const std::array<TrackSettings, trackCount>& tracks)
 {
     const auto isSilent = silentTracks(tracks);
-    juce::StringArray muted, others, sentences;
-    for (size_t track = 0; track < tracks.size(); ++track)
-        if (isSilent[track])
-            (tracks[track].mute ? muted : others).add(juce::String{track + 1});
+    juce::StringArray muted, mutedWithSolo, others, sentences;
+    for (size_t track = 0; track < tracks.size(); ++track) {
+        if (!isSilent[track])
+            continue;
+        if (!tracks[track].mute)
+            others.add(juce::String{track + 1});
+        else if (stillSilentWithoutMute(tracks, track))
+            mutedWithSolo.add(juce::String{track + 1});
+        else
+            muted.add(juce::String{track + 1});
+    }
     if (!muted.isEmpty())
         sentences.add(tracksAre(muted) + " muted.");
+    if (!mutedWithSolo.isEmpty())
+        sentences.add(tracksAre(mutedWithSolo) + " muted, and another track is on solo.");
     if (!others.isEmpty())
         sentences.add(tracksAre(others) + silentThroughSolo);
     return sentences.joinIntoString(" ");
