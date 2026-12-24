@@ -152,6 +152,37 @@ TEST_CASE("nothing can be changed before the sounds have been read")
     CHECK(rig.own->save({soundCalled("Air")}).ok());
 }
 
+TEST_CASE("a sound that the list has not shown yet is not replaced by a save under its name")
+{
+    SoundsRig rig;
+    rig.settle();
+    REQUIRE(rig.own->save({soundCalled("Major Pad 2", 0.25)}));
+    rig.settle();
+    const auto oldFile = rig.fileCalled("Major Pad 2");
+    REQUIRE(oldFile.existsAsFile());
+    const auto oldContent = oldFile.loadFileAsString();
+
+    // The drive does not answer at once, so the list has not been read when the save begins.
+    juce::WaitableEvent mayRead;
+    std::atomic<bool> heldRead{false};
+    rig.theDisk.beforeRead = [&](const auto&) -> std::optional<DiskResult> {
+        if (!heldRead.exchange(true))
+            mayRead.wait(5000);
+        return std::nullopt;
+    };
+    rig.start();
+    CHECK(rig.own->all().empty());
+    CHECK_FALSE(rig.own->save({soundCalled("Major Pad 2", 0.75)}).ok());
+    mayRead.signal();
+    rig.settle();
+
+    bool isOldThere = false;
+    for (const auto& file : rig.files())
+        isOldThere = isOldThere || file.loadFileAsString() == oldContent;
+    CHECK(isOldThere);
+    rig.theDisk.beforeRead = nullptr;
+}
+
 TEST_CASE("a sound that cannot be written stays in the list, and the person hears why")
 {
     SoundsRig rig;

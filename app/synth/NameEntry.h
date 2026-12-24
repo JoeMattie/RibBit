@@ -19,6 +19,9 @@ public:
     void openForRenaming(const juce::String& oldName, Accept);
     std::function<void()> onClose;
 
+    // The list has changed without a choice on this line, such as own sounds arriving.
+    void ownPresetsChanged() { showWhatNameMeans(); }
+
     void resized() override;
 
 private:
@@ -29,6 +32,7 @@ private:
 
     const PresetList& presets;
     std::optional<juce::String> renamedFrom;
+    bool replacesOther = false; // Then Return does nothing, and it takes a click on Replace.
     Accept acceptName;
     TextField name{"Name of the sound"};
     juce::TextButton acceptButton;

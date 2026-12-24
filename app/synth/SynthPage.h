@@ -33,7 +33,7 @@ private:
     void refresh();
     void startSavingAs();
     void startRenaming();
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void modeChanged() override { refresh(); }
 
     OpenInstrument& instrument;
