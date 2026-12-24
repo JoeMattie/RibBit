@@ -27,7 +27,7 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note)
 {
     auto block = slotBounds.reduced(1.0f);
-    g.setColour(look::instrumentColour(note.instrument.value()));
+    g.setColour(fillColour(note));
     g.fillRoundedRectangle(block, slotCorner);
 
     block.reduce(3.0f, 2.0f);
@@ -79,10 +79,15 @@ juce::String noteName(Pitch pitch)
     return names[static_cast<size_t>(semitones % perOctave)] + juce::String{semitones / perOctave};
 }
 
+juce::Colour fillColour(const Note& note)
+{
+    return look::instrumentColour(note.instrument.value());
+}
+
 HoldLook holdLook(const Pattern& pattern, SlotPosition mark)
 {
     if (const auto note = noteOfMark(pattern, mark))
-        return {.colour = look::instrumentColour(std::get<Note>(pattern.at(*note)).instrument.value())};
+        return {.colour = fillColour(std::get<Note>(pattern.at(*note))).brighter(0.5f)};
 
     auto isFromPatternBefore = true;
     for (int step = 0; step < mark.step; ++step)

@@ -9,7 +9,6 @@ using Mods = juce::ModifierKeys;
 
 namespace {
 const Note note{.pitch = Pitch{60}, .instrument = InstrumentNumber{5}, .velocity = Velocity{37}};
-const auto itsColour = look::instrumentColour(5);
 constexpr SlotRect noteWithTail{.track = 2, .step = 6, .tracks = 1, .steps = 4};
 
 void hold(Pattern& pattern, int track, int firstStep, int steps)
@@ -53,9 +52,12 @@ int timesColourBegins(const Pattern& pattern, const SlotRect& slots, juce::Colou
 }
 } // namespace
 
-TEST_CASE("a hold mark has the colour of its note, and is dimmed when it follows no note")
+TEST_CASE("a hold mark is a lighter colour of its note, and is dimmed when it follows no note")
 {
     auto pattern = patternWithTail();
+    const auto itsColour = grid::holdLook(pattern, {2, 7}).colour;
+    CHECK(itsColour.getPerceivedBrightness() > grid::fillColour(note).getPerceivedBrightness());
+    CHECK(itsColour.getHue() == doctest::Approx(grid::fillColour(note).getHue()).epsilon(0.01));
     hold(pattern, 2, 12, 2); // After a gap.
     hold(pattern, 4, 0, 2);  // From step 1, so it can go on from the pattern before.
     pattern.at({5, 3}) = note;
@@ -74,6 +76,7 @@ TEST_CASE("every extra step has a mark of its own, and a dimmed one also has ano
 {
     auto pattern = patternWithTail();
     const SlotRect tail{.track = 2, .step = 7, .tracks = 1, .steps = 3};
+    const auto itsColour = grid::holdLook(pattern, {2, 7}).colour;
     CHECK(timesColourBegins(pattern, tail, itsColour) == 3);
 
     pattern.at({2, 6}) = Empty{};
