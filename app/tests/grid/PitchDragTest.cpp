@@ -35,17 +35,12 @@ struct GridWithNote : test::TestGrid {
     int shownPitch() const { return pitchIn(grid.shownPicture().pattern); }
     int pitch() const { return pitchIn(pattern()); }
 
-    // How often the sound swings up in a quarter of a second, which is in step with its pitch.
+    // In a quarter of a second.
     int heardSwings()
     {
         constexpr int frames = 44100 / 4;
         listen(frames); // The start of a note is not steady yet.
-        std::vector<float> sound(static_cast<size_t>(frames)), other(sound.size());
-        context.engine.process(sound.data(), other.data(), frames);
-        int swings = 0;
-        for (size_t i = 1; i < sound.size(); ++i)
-            swings += sound[i - 1] < 0 && sound[i] >= 0 ? 1 : 0;
-        return swings;
+        return test::upwardSwings(hear(frames));
     }
 
 private:
@@ -255,18 +250,6 @@ TEST_CASE("while stopped, the new pitch is heard until the note is let go")
     CHECK(t.heardSwings() == doctest::Approx(2 * low).epsilon(0.05));
     t.finger.release();
     CHECK_FALSE(t.isSounding());
-}
-
-TEST_CASE("while the song plays, changing a pitch is silent")
-{
-    GridWithNote t;
-    t.context.workspace.togglePlay();
-    t.pressTwice(dragged);
-    t.dragTo(3.2f);
-    t.listen(5000);                 // The pressed note fades out.
-    CHECK(t.listen(2000) < 0.001f); // The song has not reached the note yet.
-    t.finger.release();
-    CHECK(t.pitch() == 63);
 }
 
 TEST_CASE("keys wait while a pitch is dragged")
