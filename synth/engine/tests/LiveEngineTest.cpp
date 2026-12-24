@@ -1,0 +1,117 @@
+#include "core/edit/Editor.h"
+#include "core/edit/SlotCommands.h"
+#include "synth/engine/LiveEngine.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <memory>
+#include <thread>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+/// The engine with one second of sound memory, driven by hand instead of by a sound card.
+struct Rig {
+    explicit Rig(const Editor& editor)
+    {
+        engine.prepare(48000.0, 480);
+        engine.setSong(editor.snapshot());
+    }
+
+    float loudestOf(int frames)
+    {
+        engine.process(left.data(), right.data(), frames);
+        float loudest = 0;
+        for (int frame = 0; frame < frames; ++frame)
+            loudest = std::max(loudest, std::abs(left[frame]));
+        return loudest;
+    }
+
+    LiveEngine engine;
+    std::vector<float> left = std::vector<float>(48000);
+    std::vector<float> right = std::vector<float>(48000);
+};
+
+constexpr PatternId firstPattern{1};
+
+} // namespace
+
+TEST_CASE("the playhead follows play and stop")
+{
+    const Editor editor;
+    Rig rig(editor);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(6000 * 3 + 1); // Three steps of 6000 samples, and into the fourth.
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 3});
+
+    rig.engine.stop();
+    rig.loudestOf(480);
+    CHECK(rig.engine.playhead().state == PlayState::stopped);
+    CHECK(rig.engine.playhead().position.step == 3);
+}
+
+TEST_CASE("an edit made while playing is heard")
+{
+    Editor editor;
+    Rig rig(editor);
+    rig.engine.play({firstPattern, 0, 0});
+    CHECK(rig.loudestOf(3000) == 0.0f);
+    REQUIRE(editor.apply(setSlot(firstPattern, {2, 1}, Note{})).ok());
+    rig.engine.setSong(editor.snapshot());
+    CHECK(rig.loudestOf(3000) == 0.0f);
+    CHECK(rig.loudestOf(3000) > 0.01f);
+    CHECK(rig.engine.takeLevels().tracks[2] > 0.01f);
+    CHECK(rig.engine.takeLevels().tracks[2] == 0.0f);
+}
+
+TEST_CASE("a slot can be heard while stopped, for one beat")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {0, 9}, Note{})).ok());
+    Rig rig(editor);
+    rig.engine.soundSlot(firstPattern, {0, 9});
+    CHECK(rig.loudestOf(24000) > 0.01f);
+    rig.loudestOf(4800); // The fade-out.
+    CHECK(rig.loudestOf(4800) == 0.0f);
+    CHECK(rig.engine.playhead().state == PlayState::stopped);
+}
+
+TEST_CASE("a key sounds until it is let go")
+{
+    const Editor editor;
+    Rig rig(editor);
+    rig.engine.keyDown(4, Note{});
+    rig.loudestOf(48000);
+    CHECK(rig.loudestOf(48000) > 0.01f);
+    rig.engine.keyUp(4);
+    rig.loudestOf(4800);
+    CHECK(rig.loudestOf(480) == 0.0f);
+}
+
+TEST_CASE("songs and commands can be sent while another thread plays")
+{
+    Editor editor;
+    Rig rig(editor);
+    std::atomic<bool> finished{false};
+    std::thread soundThread([&] {
+        while (!finished)
+            rig.loudestOf(64);
+    });
+    for (int round = 0; round < 2000; ++round) {
+        const Slot slot = round % 2 == 0 ? Slot{Note{}} : Slot{Empty{}};
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, round / 2 % stepCount}, slot)).ok());
+        rig.engine.setSong(editor.snapshot());
+        if (round % 50 == 0)
+            rig.engine.play({firstPattern, 0, round % stepCount});
+        CHECK(rig.engine.playhead().position.step < stepCount);
+    }
+    finished = true;
+    soundThread.join();
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+}

@@ -1,0 +1,46 @@
+#include "synth/engine/Synth.h"
+
+#include <algorithm>
+
+namespace iconsequence {
+
+Synth::Synth(double sampleRate)
+{
+    for (TrackVoices& track : tracks)
+        track.prepare(sampleRate);
+}
+
+void Synth::render(
+    std::span<const NoteEvent> events, std::span<const InstrumentSound> instruments, const TrackBlocks& out)
+{
+    for (const StereoBlock& block : out)
+        block.clear();
+
+    int rendered = 0;
+    for (const NoteEvent& event : events) {
+        renderTracks(rendered, event.frame - rendered, instruments, out);
+        rendered = event.frame;
+        TrackVoices& track = tracks[event.track];
+        if (const auto* start = std::get_if<NoteStart>(&event.action))
+            track.start(*start, instruments);
+        else
+            track.release();
+    }
+    renderTracks(rendered, out[0].frames() - rendered, instruments, out);
+}
+
+bool Synth::isSilent() const
+{
+    return std::ranges::all_of(tracks, &TrackVoices::isSilent);
+}
+
+void Synth::renderTracks(
+    int start, int frameCount, std::span<const InstrumentSound> instruments, const TrackBlocks& out)
+{
+    if (frameCount <= 0)
+        return;
+    for (std::size_t track = 0; track < tracks.size(); ++track)
+        tracks[track].addTo(out[track].part(start, frameCount), instruments);
+}
+
+} // namespace iconsequence

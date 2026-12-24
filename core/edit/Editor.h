@@ -1,0 +1,74 @@
+#pragma once
+
+#include "core/edit/Command.h"
+
+#include <cstddef>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace iconsequence {
+
+struct EditorOptions {
+    std::size_t mostUndoSteps = 100;
+};
+
+/// What an undo or redo changed back.
+struct HistoryStep {
+    std::string label;
+    std::optional<PatternId> pattern;
+};
+
+/// Holds the open song and is the only way to change it. Use it from one thread, the screen's.
+class Editor {
+public:
+    explicit Editor(Song song = makeNewSong(), EditorOptions options = {});
+
+    const Song& song() const { return *current; }
+
+    /// The song as it is now. It never changes, so it is safe to hand to another thread.
+    std::shared_ptr<const Song> snapshot() const { return current; }
+
+    /// Makes one change. On an Error the song is untouched. A change that alters nothing adds no undo step.
+    Status apply(const Command& command);
+
+    /// Everything applied between these two is undone in one go: a whole drag, or one turn of a knob.
+    void beginGroup();
+    void endGroup();
+
+    bool canUndo() const { return !undoSteps.empty(); }
+    bool canRedo() const { return !redoSteps.empty(); }
+    std::optional<HistoryStep> undo();
+    std::optional<HistoryStep> redo();
+
+    /// Starts or opens another song and forgets the undo history.
+    /// Fails, and keeps the open song, when findProblem() finds something wrong.
+    Status open(Song song);
+
+    void markSaved() { saved = current; }
+    bool hasUnsavedChanges() const { return current != saved; }
+
+    /// Called after every change, undo, redo and open. The place to send the song to the sound engine.
+    std::function<void()> onChange;
+
+private:
+    struct Entry {
+        std::shared_ptr<const Song> song;
+        HistoryStep step;
+    };
+
+    std::optional<HistoryStep> swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to);
+    void replaceSong(std::shared_ptr<const Song> next);
+
+    EditorOptions options;
+    std::shared_ptr<const Song> current;
+    std::shared_ptr<const Song> saved;
+    std::deque<Entry> undoSteps;
+    std::deque<Entry> redoSteps;
+    bool groupOpen = false;
+    bool groupHasStep = false;
+};
+
+} // namespace iconsequence
