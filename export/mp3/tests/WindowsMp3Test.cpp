@@ -17,6 +17,7 @@
 #include <mfreadwrite.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
@@ -176,6 +177,32 @@ TEST_CASE("clicks are where they belong in an MP3 file, and the length is right"
         CHECK(gap < sampleRate / 10);
         for (std::size_t i = 0; i < found.size(); ++i)
             CHECK(std::abs(static_cast<double>(found[i]) - static_cast<double>(expected[i] + gap)) <= sampleRate / 500.0);
+    }
+}
+
+TEST_CASE("the last sound of a song is in the MP3 file, whatever the length of the song" * doctest::skip())
+{
+    SKIP_WITHOUT_ENCODER();
+    constexpr std::size_t clickFrames = 220;
+    constexpr std::size_t mp3Frame = 1152;
+    constexpr std::size_t block = 4096; // The song reaches the encoder in blocks of this size.
+    for (const std::size_t length : {std::size_t{1000}, 11 * block, 11 * block + 1, 40 * mp3Frame, 40 * mp3Frame + 1, 41 * mp3Frame - 1}) {
+        std::vector<float> clicks(length);
+        for (const std::size_t start : {std::size_t{0}, length - clickFrames})
+            for (std::size_t i = 0; i < clickFrames; ++i)
+                clicks[start + i] = 0.8f * sineAt(i, 2000);
+        for (const Mp3Quality quality : allQualities) {
+            CAPTURE(length);
+            CAPTURE(kilobitsPerSecond(quality));
+            const std::vector<float> left = throughMp3(clicks, quality).left;
+            CHECK(left.size() >= length);
+            CHECK(left.size() <= length + sampleRate / 10);
+
+            const auto isLoud = [](float sample) { return std::abs(sample) > 0.4f; };
+            const auto firstLoud = std::find_if(left.begin(), left.end(), isLoud);
+            const auto afterLastLoud = std::find_if(left.rbegin(), left.rend(), isLoud).base();
+            CHECK(std::abs(static_cast<double>(afterLastLoud - firstLoud) - static_cast<double>(length)) <= sampleRate / 2000.0);
+        }
     }
 }
 
