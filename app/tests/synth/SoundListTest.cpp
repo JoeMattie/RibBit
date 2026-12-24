@@ -112,9 +112,10 @@ TEST_CASE("every sound has a button that a finger can hit, however many own soun
         const auto buttons = rig.buttons();
         CHECK(buttons.size() == builtInPresets().size() + static_cast<size_t>(ownCount));
         for (size_t index = 0; index < buttons.size(); ++index) {
-            const auto& button = *buttons[index];
+            auto& button = *buttons[index];
             CAPTURE(button.getButtonText().toStdString());
             CHECK(button.getParentComponent()->getLocalBounds().contains(button.getBounds()));
+            CHECK(button.getTooltip().isNotEmpty());
             CHECK(button.getWidth() >= look::size::touchTarget);
             CHECK(button.getHeight() >= look::size::touchTarget);
             for (size_t other = 0; other < index; ++other)

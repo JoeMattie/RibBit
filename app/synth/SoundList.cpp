@@ -5,8 +5,9 @@ namespace iconsequence {
 
 namespace {
 constexpr int sideWidth = 180;
-constexpr int soundsOnTopOfEachOther = 3;
-constexpr int soundWidth = 130;
+constexpr int ownShelfWidth = 290; // Two in a row. What is left shows all 21 built-in sounds without scrolling.
+constexpr int leastSoundWidth = 105;
+constexpr int rowsInView = 3;
 constexpr int soundGap = 4;
 constexpr int shelfHeadingHeight = 15;
 constexpr int gapBeforeOwn = 14;
@@ -15,12 +16,12 @@ constexpr int secondsToConfirm = 4;
 
 class SoundList::SoundButton final : public juce::TextButton {
 public:
-    SoundButton(SoundList& list, const PresetList::Entry& entry)
+    SoundButton(SoundList& list, const juce::Viewport& viewport, const PresetList::Entry& entry)
         : TextButton(toText(entry.sound->name)), sound(*entry.sound)
     {
-        setTooltip(toText(entry.purpose));
-        onClick = [this, &list] {
-            if (list.viewport.isCurrentlyScrollingOnDrag())
+        setTooltip(toText(entry.isOwn ? sound.name : entry.purpose)); // A long name does not fit on the button.
+        onClick = [this, &list, &viewport] {
+            if (viewport.isCurrentlyScrollingOnDrag())
                 return;
             // Copies first, because the button may be gone once the list follows the change.
             const auto chosen = sound;
@@ -36,61 +37,80 @@ private:
     Instrument sound;
 };
 
-// The buttons themselves, in columns that go off to the right when there are many.
+// The built-in sounds, or the person's own, in rows that scroll up and down when there are many.
 class SoundList::Shelf final : public juce::Component {
 public:
-    explicit Shelf(SoundList& listToFill) : list(listToFill) {}
+    Shelf(SoundList& listToFill, juce::String headingToShow, bool holdsOwnSounds)
+        : list(listToFill), heading(std::move(headingToShow)), holdsOwn(holdsOwnSounds)
+    {
+        viewport.setViewedComponent(&content, false);
+        viewport.setScrollBarsShown(true, false);
+        viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
+        addAndMakeVisible(viewport);
+    }
 
     void refresh()
     {
-        const auto entries = list.instrument.presets().all();
+        auto entries = list.instrument.presets().all();
+        std::erase_if(entries, [this](const auto& entry) { return entry.isOwn != holdsOwn; });
         if (!showsExactly(entries)) {
             buttons.clear();
-            builtInCount = 0;
-            for (const auto& entry : entries) {
-                addAndMakeVisible(buttons.add(std::make_unique<SoundButton>(list, entry)));
-                builtInCount += entry.isOwn ? 0 : 1;
-            }
+            for (const auto& entry : entries)
+                content.addAndMakeVisible(buttons.add(std::make_unique<SoundButton>(list, viewport, entry)));
             placeButtons();
         }
         const auto current = list.instrument.preset();
+        const auto nameInUse = current ? current->sound->name : std::string{};
         for (auto* button : buttons)
-            button->setToggleState(current && isSameName(current->sound->name, button->loads().name),
-                                   juce::dontSendNotification);
+            button->setToggleState(isSameName(nameInUse, button->loads().name), juce::dontSendNotification);
+        if (std::exchange(lastNameInUse, nameInUse) != nameInUse)
+            showSoundInUse();
     }
 
-    void placeButtons()
+    void resized() override
     {
-        const auto height = (list.viewport.getMaximumVisibleHeight() - shelfHeadingHeight) / soundsOnTopOfEachOther;
-        for (int index = 0; index < buttons.size(); ++index) {
-            const auto isOwn = index >= builtInCount;
-            const auto place = isOwn ? index - builtInCount : index;
-            const auto left = (isOwn ? leftOfOwn() : 0) + place / soundsOnTopOfEachOther * soundWidth;
-            buttons[index]->setBounds(left, shelfHeadingHeight + place % soundsOnTopOfEachOther * height,
-                                      soundWidth - soundGap, height - soundGap);
-        }
-        const auto right = buttons.isEmpty() ? 0 : buttons.getLast()->getRight();
-        setSize(juce::jmax(right, list.viewport.getMaximumVisibleWidth()), list.viewport.getMaximumVisibleHeight());
-        repaint();
+        viewport.setBounds(getLocalBounds().withTrimmedTop(shelfHeadingHeight));
+        placeButtons();
+        showSoundInUse();
     }
 
     void paint(juce::Graphics& g) override
     {
+        if (buttons.isEmpty())
+            return;
         g.setColour(look::colour::textQuiet);
         g.setFont(look::font::label());
-        g.drawText("BUILT IN", 0, 0, soundWidth, shelfHeadingHeight, juce::Justification::centredLeft);
-        if (buttons.size() > builtInCount)
-            g.drawText("YOUR OWN", leftOfOwn(), 0, soundWidth, shelfHeadingHeight, juce::Justification::centredLeft);
-    }
-
-    void showCurrent()
-    {
-        for (auto* button : buttons)
-            if (button->getToggleState() && !list.viewport.getViewArea().contains(button->getBounds()))
-                list.viewport.setViewPosition(button->getX(), 0);
+        g.drawText(heading, getLocalBounds().removeFromTop(shelfHeadingHeight), juce::Justification::centredLeft);
     }
 
 private:
+    // The room for the scroll bar stays free, so that no button moves when it comes.
+    void placeButtons()
+    {
+        const auto width = viewport.getWidth() - viewport.getScrollBarThickness();
+        const auto columns = juce::jmax(1, width / leastSoundWidth);
+        const auto columnWidth = width / columns;
+        const auto rowHeight = viewport.getHeight() / rowsInView;
+        for (int index = 0; index < buttons.size(); ++index)
+            buttons[index]->setBounds(index % columns * columnWidth, index / columns * rowHeight,
+                                      columnWidth - soundGap, rowHeight - soundGap);
+        content.setSize(width, buttons.isEmpty() ? 0 : buttons.getLast()->getBottom());
+        repaint();
+    }
+
+    void showSoundInUse()
+    {
+        for (const auto* button : buttons) {
+            if (!button->getToggleState())
+                continue;
+            const auto view = viewport.getViewArea();
+            if (button->getY() < view.getY())
+                viewport.setViewPosition(0, button->getY());
+            else if (button->getBottom() > view.getBottom())
+                viewport.setViewPosition(0, button->getBottom() - view.getHeight());
+        }
+    }
+
     bool showsExactly(const std::vector<PresetList::Entry>& entries) const
     {
         if (static_cast<int>(entries.size()) != buttons.size())
@@ -101,19 +121,20 @@ private:
         return true;
     }
 
-    int leftOfOwn() const
-    {
-        const auto columns = (builtInCount + soundsOnTopOfEachOther - 1) / soundsOnTopOfEachOther;
-        return columns * soundWidth + gapBeforeOwn;
-    }
-
     SoundList& list;
+    const juce::String heading;
+    const bool holdsOwn;
+    std::string lastNameInUse;
+    juce::Viewport viewport;
+    juce::Component content;
     juce::OwnedArray<SoundButton> buttons;
-    int builtInCount = 0;
 };
 
 SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
-    : instrument(openInstrument), preview(notePreview), shelf(std::make_unique<Shelf>(*this))
+    : instrument(openInstrument),
+      preview(notePreview),
+      builtIn(std::make_unique<Shelf>(*this, "BUILT IN", false)),
+      own(std::make_unique<Shelf>(*this, "YOUR OWN", true))
 {
     setTitle("Sounds");
     heading.setFont(look::font::label());
@@ -124,25 +145,24 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     remove.onClick = [this] { soundToDelete ? deleteOwn() : askBeforeDeleting(ownSoundInUse()); };
     done.setTooltip("Goes back to the controls of this sound");
     rename.setTooltip("Gives your own sound another name");
-    viewport.setViewedComponent(shelf.get(), false);
-    viewport.setScrollBarsShown(false, true);
-    viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
 
     addAndMakeVisible(heading);
     addAndMakeVisible(done);
     addChildComponent(rename);
     addChildComponent(remove);
-    addAndMakeVisible(viewport);
+    addAndMakeVisible(*builtIn);
+    addAndMakeVisible(*own);
     askBeforeDeleting(std::nullopt);
 }
 
 void SoundList::refresh()
 {
-    shelf->refresh();
-    const auto own = ownSoundInUse();
-    rename.setVisible(own.has_value());
-    remove.setVisible(own.has_value());
-    if (soundToDelete != own)
+    builtIn->refresh();
+    own->refresh();
+    const auto ownInUse = ownSoundInUse();
+    rename.setVisible(ownInUse.has_value());
+    remove.setVisible(ownInUse.has_value());
+    if (soundToDelete != ownInUse)
         askBeforeDeleting(std::nullopt);
     done.setEnabled(!instrument.isEmptySlot());
     heading.setText((instrument.isEmptySlot() ? "Choose a sound for the new instrument " : "Sound for instrument ") +
@@ -163,9 +183,9 @@ void SoundList::resized()
     ownRow.removeFromLeft(look::size::gap);
     remove.setBounds(ownRow);
 
-    viewport.setBounds(area);
-    shelf->placeButtons();
-    shelf->showCurrent();
+    own->setBounds(area.removeFromRight(ownShelfWidth));
+    area.removeFromRight(gapBeforeOwn);
+    builtIn->setBounds(area);
 }
 
 std::optional<std::string> SoundList::ownSoundInUse() const
