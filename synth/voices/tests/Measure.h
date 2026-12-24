@@ -1,0 +1,80 @@
+#pragma once
+
+#include "synth/instruments/ControlTable.h"
+#include "synth/mix/StereoBlock.h"
+#include "synth/voices/TrackVoices.h"
+
+#include <map>
+#include <span>
+#include <string>
+#include <vector>
+
+/// Tools for listening without ears. Everything is measured from sound rendered to memory.
+namespace iconsequence::measure {
+
+inline constexpr double sampleRate = 44100;
+inline constexpr double stepFrames = 5512.5; ///< 120 beats a minute.
+
+/// How far apart the ticks of two voices may bring them. Ramp.h explains both.
+inline constexpr double largestGapOfOneMove = 0.0022;
+inline constexpr double largestGapOfTicks = 0.0134;
+
+int framesIn(double seconds);
+
+/// A number, or the id of a choice.
+struct Setting {
+    Setting(double number = 0) : value(number) {}
+    Setting(const char* choice) : value(std::string(choice)) {}
+
+    ControlValue value;
+};
+using Settings = std::map<std::string, Setting>;
+
+/// One track with one or more instruments, recorded in mono from its left side.
+class Recorder {
+public:
+    explicit Recorder(std::vector<Settings> instruments = {{}});
+
+    void start(const Note& note);
+    void release() { track.release(); }
+    void cutOff() { track.cutOff(); }
+    void set(int instrument, const Settings& settings);
+    void removeInstruments() { sounds.clear(); }
+    void removeLastInstrument() { sounds.pop_back(); }
+
+    /// Adds this much sound to the recording.
+    void record(int frames);
+    void recordSeconds(double seconds) { record(framesIn(seconds)); }
+
+    bool isSilent() const { return track.isSilent(); }
+    int length() const { return static_cast<int>(left.size()); }
+    std::span<const float> sound(double fromSeconds = 0, double seconds = 1e9) const;
+
+    double framesPerStep = stepFrames;
+    std::vector<float> left;
+    std::vector<float> right;
+
+private:
+    std::vector<InstrumentSound> sounds;
+    TrackVoices track;
+};
+
+double hertzOf(Pitch pitch);
+double decibels(double ratio);
+double centsBetween(double hertz, double wanted);
+double peakOf(std::span<const float> sound);
+double powerOf(std::span<const float> sound); ///< Root mean square.
+
+/// How much of a tone of this frequency is in the sound. A sine wave gives its peak level.
+double levelAt(std::span<const float> sound, double hertz);
+
+/// The frequency of a tone that is known to lie near this one.
+double hertzNear(std::span<const float> sound, double hertz);
+
+/// The strength of each frequency from 0 to half the sample rate, evenly spaced. A sine wave gives its peak level.
+std::vector<double> spectrumOf(std::span<const float> sound);
+
+/// The peak of what is left above 8 kHz. A click has much there, and a low sine wave nothing.
+double clickIn(std::span<const float> sound);
+
+} // namespace iconsequence::measure

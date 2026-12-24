@@ -42,6 +42,11 @@ struct Rig {
 
 constexpr PatternId firstPattern{1};
 
+bool haveSameSamples(const std::vector<float>& one, const std::vector<float>& other)
+{
+    return one == other;
+}
+
 } // namespace
 
 TEST_CASE("the playhead follows play and stop")
@@ -71,6 +76,55 @@ TEST_CASE("an edit made while playing is heard")
     CHECK(rig.loudestOf(3000) > 0.01f);
     CHECK(rig.engine.takeLevels().tracks[2] > 0.01f);
     CHECK(rig.engine.takeLevels().tracks[2] == 0.0f);
+}
+
+TEST_CASE("a held note that is cut with its marks while it sounds ends, and other tracks go on without a gap")
+{
+    constexpr int stepFrames = 6000;
+    constexpr int blockFrames = 480;
+    const auto cut = [](Editor& editor) {
+        REQUIRE(editor.apply(cutSlots(firstPattern, SlotRect::spanning({0, 0}, {0, 15}))).ok());
+    };
+    const auto undo = [](Editor& editor) { REQUIRE(editor.undo().has_value()); };
+    const auto changeNothing = [](Editor&) {};
+
+    struct Heard {
+        std::vector<float> cutTrack, otherTrack; // The loudest sound of each block of 10 ms.
+    };
+    const auto play = [](const auto& change) {
+        Song song = makeNewSong();
+        for (int step = 0; step < 16; ++step)
+            song.patterns[0].at({2, step}) = step == 0 ? Slot{Note{}} : Slot{Hold{}};
+        Editor editor(song);
+        const Command addHeldNote{"Note", firstPattern, [](Song& changed) -> Status {
+                                      for (int step = 0; step < 16; ++step)
+                                          changed.patterns[0].at({0, step}) = changed.patterns[0].at({2, step});
+                                      return Done{};
+                                  }};
+        REQUIRE(editor.apply(addHeldNote).ok());
+        Rig rig(editor);
+        rig.engine.play({firstPattern, 0, 0});
+        Heard heard;
+        for (int frame = 0; frame < 12 * stepFrames; frame += blockFrames) {
+            if (frame == 43 * blockFrames) { // In the middle of step 4.
+                change(editor);
+                rig.engine.setSong(editor.snapshot());
+            }
+            rig.loudestOf(blockFrames);
+            const Levels levels = rig.engine.takeLevels();
+            heard.cutTrack.push_back(levels.tracks[0]);
+            heard.otherTrack.push_back(levels.tracks[2]);
+        }
+        return heard;
+    };
+
+    const Heard unchanged = play(changeNothing);
+    REQUIRE(unchanged.cutTrack.back() > 0.01f);
+    for (const Heard& changed : {play(cut), play(undo)}) {
+        CHECK(changed.cutTrack[4 * stepFrames / blockFrames - 1] > 0.01f); // Until step 4 ends.
+        CHECK(changed.cutTrack.back() == 0.0f);
+        CHECK(changed.otherTrack == unchanged.otherTrack);
+    }
 }
 
 TEST_CASE("a slot can be heard while stopped, for one beat")
@@ -223,6 +277,49 @@ TEST_CASE("a held slot sounds on when the song starts, until the song needs its 
     CHECK(touch.engine.takeLevels().tracks[2] > 0.01f);
 }
 
+TEST_CASE("a tapped glide note plays as a normal one, while a glide note of the song still glides")
+{
+    const auto withTwoNotes = [](bool glide, const auto& sound) {
+        Editor editor;
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{.pitch = Pitch{60}})).ok());
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, 1}, Note{.pitch = Pitch{72}, .glide = glide})).ok());
+        Rig rig(editor);
+        sound(rig.engine, 0);
+        rig.loudestOf(1000);
+        sound(rig.engine, 1);
+        rig.loudestOf(3000);
+        return std::vector<float>(rig.left.begin(), rig.left.begin() + 3000);
+    };
+    const auto soundOfSong = [](bool glide) {
+        Editor editor;
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{.pitch = Pitch{60}})).ok());
+        REQUIRE(editor.apply(setSlot(firstPattern, {0, 1}, Note{.pitch = Pitch{72}, .glide = glide})).ok());
+        Rig rig(editor);
+        rig.engine.play({firstPattern, 0, 0});
+        rig.loudestOf(6000 + 3000);
+        return std::vector<float>(rig.left.begin(), rig.left.begin() + 9000);
+    };
+    SUBCASE("a slot that is held")
+    {
+        const auto slot = [](LiveEngine& engine, int step) { return engine.slotDown(firstPattern, {0, step}); };
+        CHECK(haveSameSamples(withTwoNotes(true, slot), withTwoNotes(false, slot)));
+    }
+    SUBCASE("a slot that sounds for a beat")
+    {
+        const auto slot = [](LiveEngine& engine, int step) { return engine.soundSlot(firstPattern, {0, step}); };
+        CHECK(haveSameSamples(withTwoNotes(true, slot), withTwoNotes(false, slot)));
+    }
+    SUBCASE("the button of a step")
+    {
+        const auto stepButton = [](LiveEngine& engine, int step) { return engine.stepDown(firstPattern, step); };
+        CHECK(haveSameSamples(withTwoNotes(true, stepButton), withTwoNotes(false, stepButton)));
+    }
+    SUBCASE("a glide note of the song still glides")
+    {
+        CHECK_FALSE(haveSameSamples(soundOfSong(true), soundOfSong(false)));
+    }
+}
+
 TEST_CASE("a slot outside the grid and a pattern that is gone are silent")
 {
     TouchRig touch;
@@ -256,6 +353,28 @@ TEST_CASE("a key that is let go late does not stop the song's own note")
     rig.engine.keyUp(4);
     rig.loudestOf(4800);
     CHECK(rig.loudestOf(480) > 0.01f);
+}
+
+TEST_CASE("a playhead carries the number of the last command that it shows the effect of")
+{
+    const Editor editor;
+    Rig rig(editor);
+    CHECK(rig.engine.playhead().command == 0);
+    rig.engine.keyDown(4, Note{});
+    rig.engine.play({firstPattern, 0, 7});
+    const auto play = rig.engine.commandsSent();
+    CHECK(play == 2);
+    CHECK(rig.engine.playhead().command < play);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().command == play);
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+
+    rig.engine.stop();
+    CHECK(rig.engine.playhead().command == play);
+    rig.engine.prepare(44100, 480); // Another sound device does not count again from the start.
+    CHECK(rig.engine.playhead().command == play);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().command == play + 1);
 }
 
 TEST_CASE("the engine is settled when the playhead shows the effect of every command")

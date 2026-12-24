@@ -101,7 +101,6 @@ struct Rig {
         Song song = makeNewSong();
         song.patterns.push_back({.id = PatternId{2}});
         song.order.push_back(PatternId{2});
-        song.nextPatternId = PatternId{3};
         REQUIRE(app.editor.open(song).ok());
         deliverChanges();
     }

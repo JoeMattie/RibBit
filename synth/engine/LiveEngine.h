@@ -21,6 +21,10 @@ struct Playhead {
     /// a pattern plays on that was taken out of the song. orderIndex is empty while its place is not in
     /// the playing order.
     PlayPosition position;
+    /// The number of the last command that was carried out before this. See LiveEngine::commandsSent().
+    std::uint64_t command = 0;
+
+    friend bool operator==(const Playhead&, const Playhead&) = default;
 };
 
 /// The link between the app and the sound card.
@@ -62,6 +66,10 @@ public:
     /// takeRefusedJump() tells it.
     bool play(const PlayPosition& from);
 
+    /// While playing, goes on from this step at once without cutting any voice that still sounds. A held
+    /// voice carries on until the next note or stop on its track.
+    bool goOnFrom(const PlayPosition& from);
+
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
     /// step is on or after a pattern break, or its place or pattern is gone, playback goes on in order.
     /// See takeRefusedJump(). Does nothing while stopped.
@@ -90,8 +98,7 @@ public:
     bool stepDown(PatternId pattern, int step);
     bool stepUp(int step);
 
-    /// The same as slotDown(), but lets go by itself after a beat. It goes away when the grid no longer
-    /// uses it.
+    /// The same as slotDown(), but lets go by itself after a beat. For a note that is placed with a click.
     bool soundSlot(PatternId pattern, SlotPosition position);
 
     /// A key of the on-screen keyboard goes down or up. The note sounds on this track at once.
@@ -101,6 +108,10 @@ public:
 
     /// The state, pattern and step always belong together. See settled().
     Playhead playhead() const;
+
+    /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
+    /// lower number is from before that command, whatever it looks like.
+    std::uint64_t commandsSent() const { return inbox.commandsSent(); }
 
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.

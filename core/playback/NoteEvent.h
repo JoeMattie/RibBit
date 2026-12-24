@@ -24,7 +24,9 @@ struct NoteStart {
 struct NoteRelease {};
 
 /// Silences this track at once, with only as much fade as it takes to avoid a click.
-struct NoteCut {};
+struct NoteCut {
+    bool sparesHeldNote = false; ///< Then only what is fading out is cut.
+};
 
 struct NoteEvent {
     int frame; ///< Counted from the start of the block.

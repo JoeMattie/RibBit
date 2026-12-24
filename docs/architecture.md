@@ -12,7 +12,7 @@ Four libraries do the work, and none of them knows about screens or JUCE. The ap
                core
 ```
 
-An arrow or line downwards means "uses". `ctest -L layers` checks it.
+An arrow or line downwards means "uses". After `cmake --preset dev`, `ctest --preset dev -L layers` checks it.
 
 | Library | Folder | What it does |
 |---|---|---|
@@ -39,13 +39,13 @@ tap -> Editor::apply(command) -> new Song -> onChange -> LiveEngine::setSong(sna
 
 **Changing the song.** `Editor` holds the open song and is the only way to change it. A command is a label and a function that changes a copy. When it succeeds and the result passes `findProblem()`, the copy becomes the song and the old one goes on the undo list. Undo therefore covers every command without code of its own. Everything between `beginGroup()` and `endGroup()` is one undo step, for a drag or a turn of a knob.
 
-**Options stay out of the song.** The app's toggles, such as whether pasted gaps erase, are passed to each command.
+**Options stay out of the song.** The app's toggles, such as whether pasted gaps erase, are passed to the commands that use them.
 
 **Playing it.** `Sequencer` takes a song and a number of samples, and lists the note events due in that stretch. It has no clock, so the same code runs live and in an export. `SongPlayer` joins it to the synth and the mixer. `LiveEngine` wraps that for the app.
 
 **How long notes last.** On each step and track, an empty slot lets the note go and a hold lets it go on. So a note lasts one step, and each hold after it makes it one step longer, also from one pattern into the next. A key that is held is not part of the song: empty slots leave it alone.
 
-**Editing while it plays.** Changed notes and breaks count at once. Everything else waits until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. Code that copies a pattern or a place to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten.
+**Editing while it plays.** Changed notes and breaks count at once. Everything else waits until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. Code that copies a pattern or a place to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten. The sound of an instrument has one too, `Instrument::sound`. It stays when a setting changes, so the synth can tell that from another sound that took its place.
 
 ## Timing
 
@@ -57,6 +57,7 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 |---|---|
 | Screen | Use `Editor`, send songs and commands to `LiveEngine`, read the playhead and levels |
 | Sound | Only `LiveEngine::process()`. It never allocates, locks or waits |
+| Any, while `process()` is not running | Call `LiveEngine::prepare()`. It allocates the memory for playing |
 
 - **Songs go across whole.** `Handover` passes a finished, unchanging song. The screen's thread frees it once the sound thread has moved on to a newer one.
 - **Play, stop and keys** go through a queue and take effect at the start of the next block, in the order they were sent. A block with no samples leaves them waiting. A new sample rate starts the current step again, and the waiting commands follow.
@@ -71,7 +72,7 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 - **Values cannot be out of range.** `Pitch`, `Tempo` and the others check once, when they are made. Use `from()` for data read from a file and `clamped()` for a knob.
 - **Tracks and steps count from 0** in code, and from 1 on screen. Instrument numbers count from 1 in both.
 - **One note event may start several voices.** Nothing outside the synth counts voices.
-- **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`. A new control needs a line there and code in a voice, and nothing else.
+- **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`. A new control needs an entry in the `Control` list in `ControlTable.h`, a line in that table in the same order, and code in a voice.
 - **Errors are values.** Work that can fail returns `Result` or `Status`, with a kind for code and a message for the person.
 
 ## Not built yet
