@@ -545,6 +545,60 @@ TEST_CASE("the folder of an earlier run, or the one with all of them, can never 
     }
 }
 
+TEST_CASE("a newer copy whose list entry cannot be read is kept when an older copy is recovered and copied again")
+{
+    for (const bool everyList : {false, true})
+        for (int missed = 1; missed <= (everyList ? 1 : 8); ++missed) {
+            CAPTURE(everyList);
+            CAPTURE(missed);
+            TwoCopies rig;
+            const fs::path runFolder = rig.newer.parent_path();
+            rig.disk.failEvery("read", textOf(rig.newer.filename()), DiskResult::notAllowed);
+            int lists = 0;
+            if (everyList)
+                rig.disk.unreadableEverywhere(textOf(rig.newer.filename()), FakeDisk::Unreadable::time);
+            else {
+                rig.disk.beforeCall = [&](const std::string& kind, const fs::path& folder) {
+                    if (kind != "list" || folder != runFolder)
+                        return;
+                    if (++lists == missed)
+                        rig.disk.unreadableOnce(textOf(rig.newer.filename()), FakeDisk::Unreadable::time);
+                };
+            }
+            const auto copies = rig.app->leftCopies();
+            rig.disk.beforeCall = {};
+            REQUIRE(copies.size() == 1);
+            CHECK(copies[0].title == "B");
+            CHECK(rig.toldNotReadable() == std::vector{rig.newer});
+            rig.app->recover(copies[0]);
+            rig.app->change("D");
+            rig.app->wait(8);
+            CHECK(rig.disk.has(rig.newer));
+            CHECK(songIn(rig.disk, rig.newer) == "C");
+        }
+}
+
+TEST_CASE("a folder whose kind cannot be read in the list of folders is still looked at")
+{
+    for (const bool everyList : {false, true}) {
+        CAPTURE(everyList);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.app->wait(8);
+        const auto onDisk = rig.copies();
+        REQUIRE(onDisk.size() == 1);
+        const fs::path runFolder = onDisk[0].parent_path();
+        rig.killAndStart();
+        if (everyList)
+            rig.disk.unreadableEverywhere(textOf(runFolder.filename()), FakeDisk::Unreadable::kind);
+        else
+            rig.disk.unreadableOnce(textOf(runFolder.filename()), FakeDisk::Unreadable::kind);
+        const auto copies = rig.app->leftCopies();
+        REQUIRE(copies.size() == 1);
+        CHECK(copies[0].title == "B");
+    }
+}
+
 TEST_CASE("a save is given up before anybody knows how it ended: no song counts as saved")
 {
     SavedRig rig;

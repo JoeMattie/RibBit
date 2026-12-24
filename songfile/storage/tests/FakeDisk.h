@@ -34,6 +34,10 @@ public:
     void failFrom(int call, DiskResult result);
     /// Lets every call of one kind fail, such as "rename", for files whose name has this in it.
     void failEvery(const std::string& kind, const std::string& partOfName, DiskResult result);
+    enum class Unreadable { kind, time };
+    /// Makes the kind or the time of names with this part unreadable in the next list call, or in every one.
+    void unreadableOnce(const std::string& partOfName, Unreadable which);
+    void unreadableEverywhere(const std::string& partOfName, Unreadable which);
     void repair();
     void restart(); ///< The calls are counted from 0 again.
     void killApp() { locks.clear(); } ///< Nobody holds a folder any more.
@@ -100,6 +104,14 @@ private:
         DiskResult result;
     };
 
+    struct UnreadableName {
+        std::string partOfName;
+        Unreadable which;
+        bool once = false;
+    };
+
+    bool isUnreadable(const std::string& name, Unreadable which) const;
+
     /// Counts a call. work says what it does, once nothing fails or stops it. firstHalf is what it leaves when the
     /// app is stopped while it runs.
     DiskResult call(const std::string& kind, const std::filesystem::path& path, const std::function<DiskResult()>& work,
@@ -116,6 +128,7 @@ private:
     int failCall = 0;
     DiskResult failResult = DiskResult::failed;
     std::vector<Failing> failing;
+    std::vector<UnreadableName> unreadable;
     std::set<std::filesystem::path> gone; ///< Drives that failFrom() has taken away.
     std::set<std::filesystem::path> locks;
     int newestIdentity = 0;

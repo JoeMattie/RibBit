@@ -114,6 +114,23 @@ void FakeDisk::failEvery(const std::string& kind, const std::string& partOfName,
     failing.push_back({kind, partOfName, result});
 }
 
+void FakeDisk::unreadableOnce(const std::string& partOfName, Unreadable which)
+{
+    unreadable.push_back({partOfName, which, true});
+}
+
+void FakeDisk::unreadableEverywhere(const std::string& partOfName, Unreadable which)
+{
+    unreadable.push_back({partOfName, which, false});
+}
+
+bool FakeDisk::isUnreadable(const std::string& name, Unreadable which) const
+{
+    return std::ranges::any_of(unreadable, [&](const UnreadableName& each) {
+        return each.which == which && name.find(each.partOfName) != std::string::npos;
+    });
+}
+
 void FakeDisk::repair()
 {
     failCall = 0;
@@ -246,27 +263,41 @@ DiskResult FakeDisk::checksum(const fs::path& path, Checksum& result)
 DiskResult FakeDisk::list(const fs::path& folder, std::vector<FileInFolder>& found)
 {
     found.clear();
-    return call("list", folder, [&] {
+    const DiskResult result = call("list", folder, [&] {
         if (!isReachable(folder))
             return isReachable(folder.parent_path()) ? DiskResult::missing : DiskResult::unreachable;
-        for (const auto& [path, file] : files)
-            if (path.parent_path() == folder)
-                found.push_back({textOf(path.filename()), fs::file_time_type(std::chrono::seconds(file.changed))});
+        for (const auto& [path, file] : files) {
+            if (path.parent_path() != folder)
+                continue;
+            const std::string name = textOf(path.filename());
+            if (isUnreadable(name, Unreadable::kind) || isUnreadable(name, Unreadable::time))
+                continue;
+            found.push_back({name, fs::file_time_type(std::chrono::seconds(file.changed))});
+        }
         return DiskResult::done;
     });
+    std::erase_if(unreadable, [](const UnreadableName& each) { return each.once; });
+    return result;
 }
 
 DiskResult FakeDisk::listFolders(const fs::path& folder, std::vector<std::string>& found)
 {
     found.clear();
-    return call("list folders", folder, [&] {
+    const DiskResult result = call("list folders", folder, [&] {
         if (!isReachable(folder))
             return isReachable(folder.parent_path()) ? DiskResult::missing : DiskResult::unreachable;
-        for (const fs::path& other : folders)
-            if (other.parent_path() == folder && other != folder)
-                found.push_back(textOf(other.filename()));
+        for (const fs::path& other : folders) {
+            if (other.parent_path() != folder || other == folder)
+                continue;
+            const std::string name = textOf(other.filename());
+            if (isUnreadable(name, Unreadable::kind))
+                continue;
+            found.push_back(name);
+        }
         return DiskResult::done;
     });
+    std::erase_if(unreadable, [](const UnreadableName& each) { return each.once; });
+    return result;
 }
 
 DiskResult FakeDisk::makeFile(const fs::path& path, std::unique_ptr<NewFile>& file)
