@@ -15,7 +15,7 @@ namespace iconsequence {
 /// in a constant. Use from() for values read from outside, and clamped() for knobs.
 template <typename Tag, int Lowest, int Highest>
 class Bounded {
-    static_assert(Lowest <= Highest && Lowest >= -32768 && Highest <= 32767);
+    static_assert(Lowest <= Highest && Lowest >= -32768);
 
 public:
     static constexpr int lowest = Lowest;
@@ -37,7 +37,8 @@ public:
     friend constexpr auto operator<=>(Bounded, Bounded) = default;
 
 private:
-    using Storage = std::conditional_t<(Lowest >= 0 && Highest <= 255), std::uint8_t, std::int16_t>;
+    using Signed = std::conditional_t<(Highest <= 32767), std::int16_t, std::int32_t>;
+    using Storage = std::conditional_t<(Lowest >= 0 && Highest <= 255), std::uint8_t, Signed>;
 
     static constexpr int checked(int value)
     {

@@ -1,4 +1,5 @@
 // STUB: a first few controls, so that the table can be used. The real set is not decided.
+// A choice that is stored as text, such as "square", is not read yet and plays as the default.
 
 #include "synth/instruments/ControlTable.h"
 
@@ -53,12 +54,15 @@ InstrumentSound::InstrumentSound(const Instrument& instrument)
 {
     for (std::size_t index = 0; index < table.size(); ++index)
         values[index] = static_cast<float>(table[index].defaultValue);
-    for (const auto& [id, value] : instrument.controls)
-        if (const auto control = findControl(id); control && std::isfinite(value)) {
+    for (const auto& [id, value] : instrument.controls) {
+        const auto control = findControl(id);
+        const auto* number = std::get_if<double>(&value);
+        if (control && number && std::isfinite(*number)) {
             const ControlInfo& info = controlInfo(*control);
             values[static_cast<std::size_t>(*control)] =
-                static_cast<float>(std::clamp(value, info.lowest, info.highest));
+                static_cast<float>(std::clamp(*number, info.lowest, info.highest));
         }
+    }
 }
 
 } // namespace iconsequence

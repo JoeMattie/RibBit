@@ -21,10 +21,28 @@ using Tempo = Bounded<struct TempoTag, 40, 280>;
 /// How late every second step plays, in percent. At 100 it is late by half a step.
 using Shuffle = Bounded<struct ShuffleTag, 0, 100>;
 
-/// A fader position, in percent.
+/// How much of the sound gets through, in percent. At 50 the sound is half as strong.
 using Volume = Bounded<struct VolumeTag, 0, 100>;
 
-/// Names one pattern for as long as the song exists. Never reused within a song.
+/// Which version of the synth's rules an instrument was made with, so that a later change to the synth
+/// leaves old songs alone.
+using SynthVersion = Bounded<struct SynthVersionTag, 1, 999'999>;
+
+/// Names one pattern. No two patterns in a song have the same.
 enum class PatternId : std::uint32_t {};
+
+inline constexpr PatternId lowestPatternId{1};
+
+/// The number that the person sees for a pattern, which is also the one in the song file: 0 for the first.
+constexpr int shownNumber(PatternId pattern)
+{
+    return static_cast<int>(pattern) - static_cast<int>(lowestPatternId);
+}
+
+/// The way back from shownNumber(). The number must not be negative.
+constexpr PatternId patternWithNumber(int shown)
+{
+    return static_cast<PatternId>(shown + static_cast<int>(lowestPatternId));
+}
 
 } // namespace iconsequence

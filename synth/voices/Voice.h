@@ -13,11 +13,14 @@ public:
 
     void start(const Note& note, const InstrumentSound& sound, double framesPerStep);
 
-    /// Slides to a new note without starting again. The note may name another instrument.
-    void glideTo(const Note& note, const InstrumentSound& sound, double framesPerStep);
+    /// Slides to the pitch and velocity of a new note without starting again. The voice keeps its instrument.
+    void glideTo(const Note& note);
 
     /// Begins the fade-out.
     void release();
+
+    /// Fades out within 5 ms, whatever the sound's own fade-out is.
+    void cutOff();
 
     /// Falls silent at once.
     void end() { active = false; }
@@ -34,6 +37,7 @@ private:
     Note playing;
     bool active = false;
     bool releasing = false;
+    bool cutting = false;
     double phase = 0;
     float fade = 0;
 };
