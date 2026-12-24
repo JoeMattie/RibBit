@@ -10,7 +10,6 @@ iconsequence_app_test(grid SOURCES
     LineInSongTest.cpp
     MovingTest.cpp
     PictureTest.cpp
-    PitchDragPlayingTest.cpp
     PitchDragTest.cpp
     PlayheadLineTest.cpp
     PlayingTest.cpp
@@ -20,4 +19,5 @@ iconsequence_app_test(grid SOURCES
     TestGrid.cpp
     SLOW
     LineMotionTest.cpp
+    PitchDragPlayingTest.cpp
     RedrawTest.cpp)
