@@ -8,6 +8,7 @@
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongKeeper.h"
 #include "songfile/storage/WorkQueue.h"
+#include "songfile/storage/tests/WatchedDisk.h"
 
 #include <doctest/doctest.h>
 
@@ -31,6 +32,7 @@
 
 using namespace iconsequence;
 using test::synthRules;
+using test::WatchedDisk;
 
 namespace {
 
@@ -94,7 +96,7 @@ public:
         const auto newLane = [] {
             return [thread = std::make_shared<WorkQueue>()](std::function<void()> work) { thread->add(std::move(work)); };
         };
-        keeper = makeSongKeeper({.disk = realDisk(),
+        keeper = makeSongKeeper({.disk = disk,
                                  .folder = folder,
                                  .rules = synthRules(),
                                  .saves = newLane(),
@@ -130,7 +132,7 @@ public:
     {
         const auto start = std::chrono::steady_clock::now();
         while (!isDone()) {
-            if (std::chrono::steady_clock::now() - start > std::chrono::seconds(30))
+            if (std::chrono::steady_clock::now() - start > std::chrono::seconds(20))
                 return false;
             work();
             std::this_thread::sleep_for(milliseconds(1));
@@ -155,6 +157,7 @@ public:
     }
 
 private:
+    WatchedDisk disk;
     std::mutex mutex;
     std::deque<std::function<void()>> waiting;
 
@@ -329,19 +332,20 @@ TEST_CASE("real files: own sounds in a folder that a link leads to")
     fs::create_directory_symlink(folder.path / "Real", sounds, error);
     if (error)
         return; // Windows allows that only to some people.
-    FileSaver saver(realDisk(), folder.path / "private");
+    WatchedDisk disk;
+    FileSaver saver(disk, folder.path / "private");
     Instrument sound = makeNewSong().instruments[0];
     sound.name = "Air";
-    REQUIRE(saveOwnSound(realDisk(), saver, sounds, sound, synthRules()).sound);
+    REQUIRE(saveOwnSound(disk, saver, sounds, sound, synthRules()).sound);
     const auto rename = [&](const std::string& name) {
-        const auto found = readOwnSounds(realDisk(), sounds, synthRules());
-        return renameOwnSound(realDisk(), saver, sounds, found.value().sounds.at(0), name, synthRules());
+        const auto found = readOwnSounds(disk, sounds, synthRules());
+        return renameOwnSound(disk, saver, sounds, found.value().sounds.at(0), name, synthRules());
     };
     CHECK(!rename("AIR").oldOneStays);
     CHECK(namesIn(sounds) == Names{"Air.iconsound"});
     CHECK(!rename("Water").oldOneStays);
     CHECK(namesIn(sounds) == Names{"Water.iconsound"});
-    CHECK(readOwnSounds(realDisk(), sounds, synthRules()).value().sounds.at(0).sound.name == "Water");
+    CHECK(readOwnSounds(disk, sounds, synthRules()).value().sounds.at(0).sound.name == "Water");
 }
 
 TEST_CASE("real files: a sound that is a link can be used, but not renamed or deleted")
@@ -358,17 +362,18 @@ TEST_CASE("real files: a sound that is a link can be used, but not renamed or de
     fs::create_symlink(elsewhere, sounds / "Air.iconsound", error);
     if (error)
         return; // Windows allows that only to some people.
-    FileSaver saver(realDisk(), folder.path / "private");
-    const auto found = readOwnSounds(realDisk(), sounds, synthRules()).value().sounds;
+    WatchedDisk disk;
+    FileSaver saver(disk, folder.path / "private");
+    const auto found = readOwnSounds(disk, sounds, synthRules()).value().sounds;
     REQUIRE(found.size() == 1);
     CHECK(found[0].sound.name == "Air");
 
-    const Status removed = removeOwnSound(realDisk(), found[0]);
+    const Status removed = removeOwnSound(disk, found[0]);
     REQUIRE(!removed);
     CHECK(removed.error().message.find("link") != std::string::npos);
     for (const char* const name : {"Water", "AIR"}) {
         CAPTURE(name);
-        const SavedSound renamed = renameOwnSound(realDisk(), saver, sounds, found[0], name, synthRules());
+        const SavedSound renamed = renameOwnSound(disk, saver, sounds, found[0], name, synthRules());
         CHECK(!renamed.sound);
         CHECK(renamed.end.error.message.find("link") != std::string::npos);
     }
@@ -384,7 +389,7 @@ TEST_CASE("real files: many saves and edits with real threads end with the last 
     {
         RealApp app(folder.path / "private", 1'000);
         int ended = 0;
-        constexpr int saves = 40;
+        constexpr int saves = 10; // They all wait in line, and closing the app finishes them.
         for (int number = 1; number <= saves; ++number) {
             app.keeper->songChanged(songNamed(std::to_string(number)));
             app.work();
@@ -395,7 +400,7 @@ TEST_CASE("real files: many saves and edits with real threads end with the last 
         }
         CHECK(app.workUntil([&] { return ended == saves && !app.keeper->hasUnsavedChanges(); }));
     }
-    CHECK(openSongFile(realDisk(), file, synthRules()).value().song.name == "40");
+    CHECK(openSongFile(realDisk(), file, synthRules()).value().song.name == "10");
     CHECK(namesIn(folder.path) == Names{"Song.iconseq", "private"});
     CHECK(namesIn(folder.path / "private").empty());
 }

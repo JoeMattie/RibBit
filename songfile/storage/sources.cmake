@@ -27,4 +27,5 @@ set(tests
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp
     tests/SongKeeperTest.cpp
-    tests/TestApp.cpp)
+    tests/TestApp.cpp
+    tests/WatchedDisk.cpp)
