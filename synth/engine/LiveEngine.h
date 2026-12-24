@@ -68,7 +68,7 @@ public:
     bool play(const PlayPosition& from);
 
     /// While playing, goes on from this step at once without cutting any voice that still sounds. A held
-    /// voice carries on until the next note or stop on its track.
+    /// voice carries on until the next note or empty slot on its track.
     bool goOnFrom(const PlayPosition& from);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the

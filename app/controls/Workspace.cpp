@@ -1,11 +1,17 @@
 #include "Workspace.h"
 
+#include "core/playback/Timing.h"
+
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <utility>
 
 namespace iconsequence {
 
 namespace {
+
+constexpr double millisecondsPerSecond = 1000;
 
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
@@ -119,7 +125,11 @@ void Workspace::letGoOfNotes()
 
 void Workspace::soundSlotForABeat(SlotPosition position)
 {
-    held.soundForABeat(beatPreviews, shownPatternId(), position);
+    const Note* note = noteAt(position);
+    if (!note) // Such a slot must not take its track from a key that is held.
+        return;
+    const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
+    held.sound(beatPreviews, position.track, *note, std::chrono::milliseconds(std::lround(beat)));
 }
 
 void Workspace::step(int steps)
@@ -128,8 +138,7 @@ void Workspace::step(int steps)
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
     for (int track = 0; track < trackCount; ++track)
-        if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
-            soundSlotForABeat(slot);
+        soundSlotForABeat({track, cursorPosition.step});
 }
 
 Press Workspace::pressStep(int steps)
@@ -513,11 +522,8 @@ Press Workspace::holdNotes(const SlotRect& slots)
         return Press::none;
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
-        if (const Note* note = noteAt({track, slots.step})) {
-            Note tapped = *note;
-            tapped.glide = false; // A tapped note plays as a normal one.
-            held.sound(press, track, tapped);
-        }
+        if (const Note* note = noteAt({track, slots.step}))
+            held.sound(press, track, *note);
     return press;
 }
 
