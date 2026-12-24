@@ -57,7 +57,7 @@ private:
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
         juce::Time pressed;
-        int clickCounter = 0;
+        int clickCounter = 0; // Of the whole app, so that a press on another control between two shows.
         PressKind kind;
 
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
