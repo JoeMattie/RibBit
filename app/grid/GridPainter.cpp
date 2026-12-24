@@ -53,8 +53,8 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, int currentT
 
 void paintEmptySlots(juce::Graphics& g, const GridLayout& layout)
 {
-    const auto bright = look::colour::control;
-    const auto dark = look::colour::control.interpolatedWith(look::colour::page, 0.5f);
+    const auto bright = look::colour::divider;
+    const auto dark = look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         g.setColour(isOddBeat(position.step) ? dark : bright);
         g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
