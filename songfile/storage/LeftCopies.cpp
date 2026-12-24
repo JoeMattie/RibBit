@@ -25,7 +25,7 @@ std::optional<fs::file_time_type> lastChange(Disk& disk, const fs::path& file)
     if (file.empty() || disk.list(file.parent_path(), files) != DiskResult::done)
         return std::nullopt;
     const auto found = std::ranges::find(files, textOf(file.filename()), &FileInFolder::name);
-    return found == files.end() ? std::nullopt : std::optional(found->changed);
+    return found == files.end() ? std::nullopt : found->changed;
 }
 
 struct EarlierRun {

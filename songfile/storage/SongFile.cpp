@@ -39,8 +39,8 @@ Result<std::vector<SongInFolder>> listSongs(Disk& disk, const std::filesystem::p
     if (listed != DiskResult::done)
         return Error{ErrorKind::cannotRead, "The folder with your songs could not be read."};
     for (const FileInFolder& file : files)
-        if (isNamedLike(songFile, file.name))
-            songs.push_back({folder / pathOf(file.name), file.changed});
+        if (isNamedLike(songFile, file.name) && file.changed)
+            songs.push_back({folder / pathOf(file.name), *file.changed});
     std::ranges::stable_sort(songs, std::ranges::greater{}, &SongInFolder::changed);
     return songs;
 }

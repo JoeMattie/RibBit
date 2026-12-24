@@ -38,7 +38,7 @@ enum class Found { nothing, file, folder, unreachable };
 
 struct FileInFolder {
     std::string name;
-    std::filesystem::file_time_type changed;
+    std::optional<std::filesystem::file_time_type> changed; ///< Empty when it cannot be read.
 };
 
 /// Tells one content from another. It is no protection against somebody who wants to deceive us.

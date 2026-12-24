@@ -271,8 +271,9 @@ DiskResult FakeDisk::list(const fs::path& folder, std::vector<FileInFolder>& fou
                 continue;
             const std::string name = textOf(path.filename());
             if (isUnreadable(name, Unreadable::kind) || isUnreadable(name, Unreadable::time))
-                continue;
-            found.push_back({name, fs::file_time_type(std::chrono::seconds(file.changed))});
+                found.push_back({name, std::nullopt});
+            else
+                found.push_back({name, fs::file_time_type(std::chrono::seconds(file.changed))});
         }
         return DiskResult::done;
     });
@@ -289,10 +290,7 @@ DiskResult FakeDisk::listFolders(const fs::path& folder, std::vector<std::string
         for (const fs::path& other : folders) {
             if (other.parent_path() != folder || other == folder)
                 continue;
-            const std::string name = textOf(other.filename());
-            if (isUnreadable(name, Unreadable::kind))
-                continue;
-            found.push_back(name);
+            found.push_back(textOf(other.filename()));
         }
         return DiskResult::done;
     });
