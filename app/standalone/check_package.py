@@ -32,8 +32,9 @@ THIRD_PARTY_PHRASES = [
 
 # The name before RibBit. In small letters only our code has it, and the identifier org.iconsequence.app.
 OLD_NAME = re.compile("(?!iconsequence)(?i:iconsequence)")
-# The holder of the copyright in NOTICE, and paths on the computer that built the app, which debug builds keep.
-MAY_HAVE_OLD_NAME = re.compile(r"Copyright 2026 Joe Mattie and the iConsequence contributors$|/[^/]+/|\\\\|[A-Za-z]:\\")
+COPYRIGHT = "Copyright 2026 Joe Mattie and the iConsequence contributors"
+# A path with at least two parts. Debug builds keep those of the computer that made them, also inside longer texts.
+PATH = re.compile(r"""(?:(?<!\w)/|\b[A-Za-z]:[\\/]|\\\\)[^\s/\\"'<>|(),;:*?]+[/\\][^\s"'<>|(),;:*?]*""")
 
 
 def stop(message):
@@ -64,12 +65,20 @@ def texts_in(data):
         yield text.decode("utf-16-le")
 
 
+def without_repository(data):
+    """A path ends at a space, so the folder of the repository goes first. Its name may have spaces and accents."""
+    for folder in {str(REPOSITORY), REPOSITORY.as_posix()}:
+        for coding in "utf-8", "utf-16-le":
+            data = data.replace(folder.encode(coding), "/repository".encode(coding))
+    return data
+
+
 def check_name(folder):
     for file in sorted(folder.rglob("*")):
         if "iconsequence" in file.name.lower():
             stop(f"the file {file.name} still has the old name")
-        for text in texts_in(file.read_bytes()) if file.is_file() else ():
-            if OLD_NAME.search(text) and not MAY_HAVE_OLD_NAME.match(text):
+        for text in texts_in(without_repository(file.read_bytes())) if file.is_file() else ():
+            if text != COPYRIGHT and OLD_NAME.search(text) and OLD_NAME.search(PATH.sub("", text)):
                 stop(f"{file.name} still has the old name in '{text}'")
 
 

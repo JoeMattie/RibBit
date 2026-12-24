@@ -3,6 +3,7 @@
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -25,7 +26,6 @@ class CheckName(unittest.TestCase):
         self.refuses(b"\x01\0Welcome to iConsequence\0\xff")
         self.refuses(b"\x01\0" + "iConsequence".encode("utf-16-le") + b"\0\0\xff")
         self.refuses(b"The iConsequence contributors\0")
-        self.refuses(b"\0/Help for iConsequence\0")
 
     def test_the_name_of_a_file(self):
         for name in "iConsequence.exe", "iconsequence.exe":
@@ -35,8 +35,35 @@ class CheckName(unittest.TestCase):
     def test_what_nobody_sees_or_what_has_to_stay(self):
         self.check(b"\0N12iconsequence10AboutPanelE\0.?AVPage@PageView@iconsequence@@\0org.iconsequence.app\0")
         self.check(b"RibBit\nCopyright 2026 Joe Mattie and the iConsequence contributors\r\n\r\n")
-        self.check(b"\0/Users/me/iConsequence/build/Main.cpp.o\0D:\\iConsequence\\build\\RibBit.pdb\0")
-        self.check(b"\0\\\\server\\iConsequence\\build\\RibBit.pdb\0")
+
+    def test_paths_of_the_computer_that_built_the_app(self):
+        for path in ("/home/me/iConsequence/build/iConsequence.dir/hb.cc", r"D:\iConsequence\build\hb.cc",
+                     "D:/iConsequence/build/hb.cc", r"\\server\iConsequence\build\hb.cc"):
+            for text in path, f"[Iterator = map<int, (lambda at {path}:130:45)>]", f"{path}:{path}":
+                with self.subTest(text):
+                    self.check(text.encode() + b"\0")
+                    self.check(text.encode("utf-16-le") + b"\0\0")
+
+    def test_a_repository_with_spaces_and_accents(self):
+        folder = "/home/me/Mes développements/iConsequence"
+        text = f"(lambda at {folder}/build/iConsequence.dir/hb.cc:130:45)"
+        with unittest.mock.patch.object(check_package, "REPOSITORY", Path(folder)):
+            self.check(text.encode() + b"\0")
+            self.refuses(f"{text} Welcome to iConsequence".encode() + b"\0")
+
+    def test_the_old_name_beside_a_path(self):
+        path = "/home/me/iConsequence/build/hb.cc"
+        for text in (f"{path} Welcome to iConsequence", f"iConsequence {path}", f"iConsequence: {path}",
+                     f"{path}: iConsequence.exe is missing", f"Start iConsequence.exe, not {path}",
+                     f"({path})iConsequence", f"{path} iConsequence {path}"):
+            with self.subTest(text):
+                self.refuses(text.encode() + b"\0")
+
+    def test_what_only_looks_like_a_path(self):
+        for text in ("/Help for iConsequence", "/Help for iConsequence/Mac", "/iConsequence", "and/or iConsequence",
+                     "Sequencer/Synth/iConsequence"):
+            with self.subTest(text):
+                self.refuses(text.encode() + b"\0")
 
 
 if __name__ == "__main__":
