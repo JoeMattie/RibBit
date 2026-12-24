@@ -80,6 +80,19 @@ TEST_CASE("a list takes 13 bytes for each number at its place in a song, also wh
     checkTooBig(soundFromText(soundTextWith(zeros(9'000)), rules), "sound");
 }
 
+TEST_CASE("a setting that is not JSON is refused before it gets into a file")
+{
+    for (const char* broken : {"[", "", "1,2", "0]", "{\"a\":}", "\"\xff\"", "\xef\xbb\xbf" "1"}) {
+        CAPTURE(std::string(broken));
+        const Song song = songWith({broken});
+        for (const Error& error : {songToText(song, rules).error(), checkSongFits(song, rules).error(),
+                                   soundToText(song.instruments[0], rules).error()}) {
+            CHECK(error.kind == ErrorKind::refused);
+            CHECK(error.message == "A setting of the sound \"" + song.instruments[0].name + "\" is damaged and cannot be saved.");
+        }
+    }
+}
+
 TEST_CASE("an unknown choice counts towards the limit too")
 {
     Song song = makeNewSong();
@@ -87,6 +100,16 @@ TEST_CASE("an unknown choice counts towards the limit too")
     CHECK_FALSE(checkSongFits(song, rules).ok());
     song.instruments[0].controls["waveform"] = std::string(mostUnknownBytes - 100, 'a');
     CHECK(checkSongFits(song, rules).ok());
+}
+
+TEST_CASE("a long text counts as a choice, but in the place of a number it is only repaired")
+{
+    const std::string text = test::versionOneFile("Sample.iconseq");
+    const std::string longText = '"' + std::string(mostUnknownBytes, 'a') + '"';
+    checkTooBig(songFromText(test::with(text, "\"waveform\": \"chime\"", "\"waveform\": " + longText), rules), "song");
+    const auto repaired = songFromText(test::with(text, "\"attack\": 12.5", "\"attack\": " + longText), rules);
+    REQUIRE(repaired.ok());
+    CHECK(repaired.value().report.repairs.count() == 1);
 }
 
 TEST_CASE("a setting may fill the song to its 32nd level, also when it comes from a sound")
@@ -145,11 +168,18 @@ TEST_CASE("empty patterns that never play do not count")
 
 TEST_CASE("a file of more than 64 MB is refused, whatever it holds")
 {
-    std::string text = test::versionOneFile("Sample.iconseq");
-    text.append(largestFile - text.size(), ' ');
-    CHECK(songFromText(text, rules).ok());
-    text += ' ';
-    checkTooBig(songFromText(text, rules), "song");
+    for (const std::string& mark : {std::string(), std::string("\xef\xbb\xbf")}) {
+        CAPTURE(mark.size());
+        std::string song = mark + test::versionOneFile("Sample.iconseq");
+        song.append(largestFile - song.size(), ' ');
+        CHECK(songFromText(song, rules).ok());
+        checkTooBig(songFromText(song + ' ', rules), "song");
+
+        std::string sound = mark + test::versionOneFile("Sample.iconsound");
+        sound.append(largestFile - sound.size(), ' ');
+        CHECK(soundFromText(sound, rules).ok());
+        checkTooBig(soundFromText(sound + ' ', rules), "sound");
+    }
 }
 
 TEST_CASE("the largest song opens, saves and opens again")

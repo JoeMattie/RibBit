@@ -1,6 +1,7 @@
 #pragma once
 
 #include "songfile/format/JsonTree.h"
+#include "songfile/format/NameList.h"
 
 #include <array>
 #include <cstddef>
@@ -9,7 +10,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 namespace iconsequence {
 
@@ -18,7 +18,6 @@ namespace iconsequence {
 class FieldReader {
 public:
     static constexpr std::size_t mostFields = 10;
-    using Names = std::vector<std::string_view>;
 
     /// Any value may be given. One that is not an object has no fields, and counts as one repair.
     FieldReader(JsonValue object, std::initializer_list<std::string_view> known);
@@ -46,12 +45,12 @@ public:
     /// A whole number that has to be right, such as a place in the grid. Nothing when it is not.
     std::optional<int> exact(std::string_view name, int lowest, int highest);
 
-    void markRepaired(std::string_view name) { repairedNames.push_back(name); }
+    void markRepaired(std::string_view name) { repairedNames.add(name); }
 
-    const Names& repaired() const { return repairedNames; }
-    const Names& missing() const { return missingNames; } ///< Only those that were asked for.
-    const Names& unknown() const { return unknownNames; }
-    Names takeUnknown() { return std::exchange(unknownNames, {}); }
+    const NameList& repaired() const { return repairedNames; }
+    const NameList& missing() const { return missingNames; } ///< Only those that were asked for.
+    const NameList& unknown() const { return unknownNames; }
+    NameList takeUnknown() { return std::exchange(unknownNames, {}); }
     bool clean() const { return repairedNames.empty() && missingNames.empty() && unknownNames.empty(); }
 
 private:
@@ -66,9 +65,9 @@ private:
     std::array<Field, mostFields> fields{};
     std::size_t fieldCount = 0;
     bool isObject = true;
-    Names repairedNames;
-    Names missingNames;
-    Names unknownNames;
+    NameList repairedNames;
+    NameList missingNames;
+    NameList unknownNames;
 };
 
 } // namespace iconsequence

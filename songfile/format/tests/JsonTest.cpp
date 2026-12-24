@@ -19,7 +19,7 @@ std::string readBack(std::string_view text)
     const auto tree = JsonTree::read(text, problem);
     if (!tree)
         return problem == JsonProblem::notJson ? "not JSON" : "too big";
-    return tree->root().compactText();
+    return tree->root().compactText(1'000).value_or("longer than asked for");
 }
 
 } // namespace
@@ -40,7 +40,7 @@ TEST_CASE("JSON is written with one value on each line")
     json.name("yes");
     json.flag(true);
     json.name("later");
-    json.compact(R"({"a":[1.50,{}],"b":"x, [y]: \" {"})");
+    json.compact(R"({"a":[1.50,{}],"b":"x, [y]: \" {"})", 1'000);
     json.endObject();
     CHECK(json.deepestLevel() == 4);
     CHECK(std::move(json).take() == R"({
@@ -75,6 +75,36 @@ TEST_CASE("JSON that we only pass on keeps its numbers and its order")
     CHECK(readBack(R"( { "b" : 1.10 , "a" : [ 1E5, -0, 123456789012345678901234567890, 1e999 ] , "b" : null } )") ==
           R"({"b":1.10,"a":[1E5,-0,123456789012345678901234567890,1e999],"b":null})");
     CHECK(withoutSpaces("[ 1, \"a b\\\" c\" ,\n{ } ]") == "[1,\"a b\\\" c\",{}]");
+}
+
+TEST_CASE("a value that is longer than asked for is given up")
+{
+    const std::string text = R"({"a":["é\n",true,null,1.50],"b":{}})";
+    JsonProblem problem{};
+    const auto tree = JsonTree::read(text, problem);
+    REQUIRE(tree);
+    CHECK(tree->root().compactText(text.size()) == text);
+    for (std::size_t most = 0; most < text.size(); ++most)
+        CHECK_FALSE(tree->root().compactText(most));
+
+    JsonWriter json;
+    std::string zeros = "[0";
+    for (int count = 0; count < 10'000; ++count)
+        zeros += ",0";
+    json.compact(zeros + "]", 500);
+    CHECK(json.size() > 500);
+    CHECK(json.size() < 520);
+}
+
+TEST_CASE("only one whole value can stand in a file")
+{
+    for (const char* text : {"0", "-1.5e3", "\"a\"", "[]", "{\"a\":[1,{}]}", "null"})
+        CHECK(isOneJsonValue(text));
+    CHECK(isOneJsonValue(std::string(100, '[') + std::string(100, ']')));
+    for (const char* text : {"", "[", "]", "1,2", "1 2", "[1]]", "{\"a\":}", "\"a", "nul", "\"\xff\"", "\xef\xbb\xbf" "1"}) {
+        CAPTURE(std::string(text));
+        CHECK_FALSE(isOneJsonValue(text));
+    }
 }
 
 TEST_CASE("a number that is too large for the computer becomes the largest there is")

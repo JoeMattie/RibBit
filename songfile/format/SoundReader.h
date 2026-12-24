@@ -26,8 +26,12 @@ std::optional<JsonTree> readTree(std::string_view text, const FileKind& kind, st
 /// Reads what every file starts with. Returns an error when this app must not open the file.
 std::optional<Error> readHead(FieldReader& file, const FileKind& kind, FileNotes& notes);
 
-/// Reads the fields that a sound has in both kinds of file. The caller adds the fields to the notes.
-Instrument readSound(FieldReader& fields, const std::string& part, std::string_view defaultName,
-                     const SoundRules& rules, FileNotes& notes);
+/// Reads the fields that a sound has in both kinds of file. The caller adds the fields to the notes. Nothing comes
+/// back when its unknown settings are over the limit. It stops there, so that they cannot use up the memory.
+std::optional<Instrument> readSound(FieldReader& fields, const std::string& part, std::string_view defaultName,
+                                    const SoundRules& rules, FileNotes& notes);
+
+/// Refuses a sound with an unknown setting that is not JSON, since no app could read the file again.
+Status findBrokenSetting(const Instrument& sound);
 
 } // namespace iconsequence

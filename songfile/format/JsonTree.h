@@ -33,8 +33,12 @@ public:
     /// What is inside an object or a list. Nothing for other kinds.
     JsonMembers members() const;
 
-    /// The value as JSON without spaces. Numbers keep the digits they have in the file.
-    std::string compactText() const;
+    /// A number with the digits it has in the file.
+    std::optional<std::string_view> digits() const;
+
+    /// The value as JSON without spaces, or nothing when that is longer than this. Then it takes no more memory
+    /// than a few times that length, however long the value is.
+    std::optional<std::string> compactText(std::size_t mostBytes) const;
 
 private:
     const yyjson_val* value = nullptr;
@@ -99,5 +103,8 @@ private:
 
     std::unique_ptr<yyjson_doc, Release> document;
 };
+
+/// Whether this can stand in a JSON file as a value. One that is too big for JsonTree still counts.
+bool isOneJsonValue(std::string_view text);
 
 } // namespace iconsequence

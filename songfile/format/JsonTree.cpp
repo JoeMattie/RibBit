@@ -7,14 +7,15 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace iconsequence {
 
 namespace {
 
-// The library takes 16 bytes for each value and each name. A 64 MB file that follows our writing rules has
-// fewer than this, so only a file made to use up memory can have more.
-constexpr std::size_t mostValues = 16'000'000;
+// The library takes 16 bytes for each value and each name. The largest song has fewer than 5 million of them, so
+// only a file made to use up memory can have more than this.
+constexpr std::size_t mostValues = 10'000'000;
 
 constexpr std::string_view byteOrderMark = "\xef\xbb\xbf";
 
@@ -50,35 +51,77 @@ Shape shapeOf(std::string_view text)
     return shape;
 }
 
-void appendCompact(JsonValue value, std::string& text);
+/// Writes a value without spaces, and stops soon after the text has become too long.
+class CompactText {
+public:
+    explicit CompactText(std::size_t most) : mostBytes(most) {}
 
-void appendMembers(JsonValue value, bool named, std::string& text)
-{
-    text += named ? '{' : '[';
-    bool first = true;
-    for (const JsonMember& member : value.members()) {
-        if (!first)
-            text += ',';
-        first = false;
-        if (named) {
-            appendQuoted(text, member.name);
-            text += ':';
-        }
-        appendCompact(member.value, text);
+    // Calls itself once for each level, and a JsonTree has 32 at most.
+    void add(JsonValue value)
+    {
+        if (value.isObject() || value.isList())
+            addMembers(value, value.isObject());
+        else
+            addSimple(value);
     }
-    text += named ? '}' : ']';
-}
 
-// Calls itself once for each level, and a JsonTree has 32 at most.
-void appendCompact(JsonValue value, std::string& text)
-{
-    if (value.isObject() || value.isList())
-        appendMembers(value, value.isObject(), text);
-    else
-        text += value.compactText();
-}
+    std::optional<std::string> finish() { return isTooLong() ? std::nullopt : std::optional(std::move(text)); }
+
+private:
+    bool isTooLong() const { return skippedText || text.size() > mostBytes; }
+
+    void addMembers(JsonValue value, bool named)
+    {
+        text += named ? '{' : '[';
+        bool first = true;
+        for (const JsonMember& member : value.members()) {
+            if (isTooLong())
+                return;
+            if (!first)
+                text += ',';
+            first = false;
+            if (named) {
+                addQuoted(member.name);
+                text += ':';
+            }
+            add(member.value);
+        }
+        text += named ? '}' : ']';
+    }
+
+    void addSimple(JsonValue value)
+    {
+        if (const auto string = value.text())
+            addQuoted(*string);
+        else if (const auto yes = value.flag())
+            text += *yes ? "true" : "false";
+        else
+            text += value.digits().value_or("null");
+    }
+
+    /// Quotes can make a text 6 times as long, so one that is too long without them is not worth the memory.
+    void addQuoted(std::string_view string)
+    {
+        if (string.size() > mostBytes)
+            skippedText = true;
+        else
+            appendQuoted(text, string);
+    }
+
+    std::size_t mostBytes;
+    std::string text;
+    bool skippedText = false;
+};
 
 } // namespace
+
+bool isOneJsonValue(std::string_view text)
+{
+    JsonProblem problem{};
+    if (text.starts_with(byteOrderMark))
+        return false;
+    return JsonTree::read(text, problem) || problem == JsonProblem::tooBig;
+}
 
 bool JsonValue::isObject() const
 {
@@ -124,20 +167,18 @@ JsonMembers JsonValue::members() const
     return {JsonMembers::Iterator(count == 0 ? nullptr : value + 1, count, isObject()), count};
 }
 
-std::string JsonValue::compactText() const
+std::optional<std::string_view> JsonValue::digits() const
 {
-    std::string result;
-    if (isObject() || isList())
-        appendCompact(*this, result);
-    else if (yyjson_is_raw(value))
-        result.assign(yyjson_get_raw(value), yyjson_get_len(value));
-    else if (const auto string = text())
-        appendQuoted(result, *string);
-    else if (const auto yes = flag())
-        result = *yes ? "true" : "false";
-    else
-        result = "null";
-    return result;
+    if (!yyjson_is_raw(value))
+        return std::nullopt;
+    return std::string_view(yyjson_get_raw(value), yyjson_get_len(value));
+}
+
+std::optional<std::string> JsonValue::compactText(std::size_t mostBytes) const
+{
+    CompactText compact(mostBytes);
+    compact.add(*this);
+    return compact.finish();
 }
 
 JsonMember JsonMembers::Iterator::operator*() const
@@ -157,11 +198,11 @@ JsonMembers::Iterator& JsonMembers::Iterator::operator++()
 
 std::optional<JsonTree> JsonTree::read(std::string_view text, JsonProblem& problem)
 {
-    if (text.starts_with(byteOrderMark))
-        text.remove_prefix(byteOrderMark.size());
     problem = JsonProblem::tooBig;
     if (text.size() > largestFile)
         return std::nullopt;
+    if (text.starts_with(byteOrderMark))
+        text.remove_prefix(byteOrderMark.size());
     const Shape shape = shapeOf(text);
     if (shape.values > mostValues)
         return std::nullopt;
