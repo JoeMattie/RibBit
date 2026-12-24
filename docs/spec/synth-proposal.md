@@ -329,7 +329,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **SLOW** | Doubles the step, so glides, synced LFOs and rolls take twice as long. Times in ms and speeds in Hz do not change. | |
 | **Shuffle** | Moves the notes only. Glides, synced LFOs and rolls use the plain step. | |
 | **Trying a sound while stopped** | Glides, synced LFOs and rolls use the tempo the song has now, and SLOW if it is on. They count from the start of the note. | |
-| **End of an export** | Every held voice is let go. How long the file then rings out is set in [Length](saving-and-export.md#length). The synth reports silence only when all 8 tracks are at exactly zero, but the export listens to the finished mix. | |
+| **End of an export** | Every held voice is let go. How long the file then rings out is set in [Length](saving-and-export.md#length). It goes on until [no track has anything left to play](#how-many-voices). | |
 
 ## How one voice is built
 
@@ -423,7 +423,7 @@ These limits always hold, however fast the events come:
 2. **A new note first lets the held voice go.** If 4 voices are then fading, the quietest is cut. That is the one with the lowest envelope × velocity.
 3. **The new voice always starts on its exact sample.** It is never late and never left out.
 4. **If all 5 voices are still in use,** the new one takes over the voice being cut whose output is lowest at that moment. The last left and right output of the old voice are added to a small remainder that belongs to the track. The remainder dies away with a time constant of 1 ms, and becomes exactly 0 below 0.00001. This hides the jump.
-5. **A track is silent** when all its voices have ended and its remainder is 0.
+5. **A track has nothing left to play** when all its voices have ended and its remainder is 0. The synth as a whole is finished when that is true for all 8 tracks. Do not go by loudness, because an LFO on the volume can silence a note for a moment.
 
 - **In a song, rule 4 is almost never needed.** The shortest possible step is about 27 ms (280 BPM at full shuffle), and a cut takes 5 ms. Only keys, taps and Play can come faster than that.
 - **Worst case:** 40 voices × (4 chord notes + 1 sub) = 200 oscillators. Set memory aside for all of them at the start.
@@ -508,7 +508,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Voice limit, in a song | A new 4-note chord with sub on every step at 280 BPM, all 8 tracks, longest Release | Never above 40 voices or 200 oscillators, and no note lost | 40 and 200, none lost |
 | Voice limit, by hand | One minute of random notes, glides, stops and Plays on all tracks, 0 to 10 ms apart and often on the same sample. Also stop a track that has 3 voices fading, then play a note. | Never more than 5 voices on a track. Every new note starts on its sample. No invalid numbers, and exact silence at the end. | 34,569 events with 20,790 new notes. All passed. |
 | Speed | The song from the first voice limit check | At least 4 times faster than real time on the hosted Windows machine | 16 times with the first version of the trial. This one takes the same processor time. |
-| Silence at the end | All 8 tracks sound, one with the longest Release. Let go of everything and look at the finished mix, after the mixer. | The synth does not report silence before the last track is exactly zero. The whole mix then becomes silent too. | All tracks added up: below −80 dBFS after 11.6 s, and exactly zero after 16.7 s |
+| Silence at the end | All 8 tracks sound, with different Releases, one of them the longest. Let go of everything and look at the finished mix, after the mixer. Then the same with one note that an LFO silences for a moment. | The synth says it is finished only once every track is. After that, and the limiter's 2 ms delay, every sample of the mix is exactly zero. A quiet moment does not count as the end. | All tracks added up: finished after 16.67 s, and exactly zero from then on. The note was silent for a moment, came back, and ended after 3.33 s with a Release of 2 s. |
 | Drums | The five drum presets | Each ends by itself without a stop. The kick falls below 60 Hz within 30 ms. The clap has at least three bursts, averaged over many notes. | All passed. The kick took under 20 ms, and the clap had four bursts. |
 
 ### Measuring clicks
