@@ -47,8 +47,13 @@ public:
     /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().
     void setSong(std::shared_ptr<const Song> song);
 
-    /// Starts at this step. While playing, it moves the playhead there. See choosePlayStart().
+    /// Starts at this step. While playing, it starts again from there at once. See choosePlayStart().
     bool play(const PlayPosition& from);
+
+    /// While playing, lets the step that plays now end and goes on from this one, in time. It changes
+    /// nothing if the step is on or after a pattern break by then, or if playback is stopped.
+    bool jumpTo(const PlayPosition& to);
+
     bool stop();
     bool setOptions(PlayOptions options);
 
@@ -68,8 +73,13 @@ public:
     bool setRecording(bool on);
     std::vector<RecordedSlot> takeRecorded();
 
-    /// The state, pattern and step always belong together.
+    /// The state, pattern and step always belong together. See settled().
     Playhead playhead() const;
+
+    /// True once the sound thread has carried out every command that was accepted, so that playhead()
+    /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
+    /// Stays false while no sound device calls process().
+    bool settled() const;
 
     /// The loudest sound since the last call. For meters: call it from one place only.
     Levels takeLevels();
@@ -77,6 +87,9 @@ public:
 private:
     struct Play {
         PlayPosition from;
+    };
+    struct JumpTo {
+        PlayPosition to;
     };
     struct StopPlaying {};
     struct SetOptions {
@@ -90,20 +103,23 @@ private:
     struct LetGo {
         int track;
     };
-    using Command = std::variant<Play, StopPlaying, SetOptions, SoundNote, LetGo>;
+    using Command = std::variant<Play, JumpTo, StopPlaying, SetOptions, SoundNote, LetGo>;
 
+    bool send(const Command& command);
     void carryOut(const Command& command) noexcept;
     void publishPlayhead() noexcept;
     void publishLevels(const Levels& levels) noexcept;
 
     std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
     PlayOptions optionsOnScreen;
+    std::uint64_t commandsSent = 0;
 
     std::unique_ptr<SongPlayer> player;
     Handover<PlayableSong> songs;
     CommandQueue<Command, 1024> commands;
 
     std::atomic<std::uint64_t> packedPlayhead;
+    std::atomic<std::uint64_t> commandsCarriedOut{0};
     std::array<std::atomic<float>, trackCount> trackLevels{};
     std::atomic<float> leftLevel{0};
     std::atomic<float> rightLevel{0};

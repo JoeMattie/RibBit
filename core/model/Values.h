@@ -12,8 +12,8 @@ using Pitch = Bounded<struct PitchTag, 36, 120>;
 /// The number shown on a note. The first instrument is 1.
 using InstrumentNumber = Bounded<struct InstrumentNumberTag, 1, 99>;
 
-/// How hard a note is played, as in MIDI. Loudness follows it in a straight line.
-using Velocity = Bounded<struct VelocityTag, 0, 127>;
+/// How hard a note is played, as in MIDI, where 0 would mean a release. Loudness follows it in a straight line.
+using Velocity = Bounded<struct VelocityTag, 1, 127>;
 
 /// Beats per minute.
 using Tempo = Bounded<struct TempoTag, 40, 280>;
