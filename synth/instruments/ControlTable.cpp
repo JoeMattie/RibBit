@@ -1,0 +1,62 @@
+// STUB: a first few controls, so that the table can be used. The real set is not decided.
+
+#include "synth/instruments/ControlTable.h"
+
+#include <algorithm>
+
+namespace iconsequence {
+
+namespace {
+
+constexpr std::array<std::string_view, 2> waveforms{"Sine", "Square"};
+
+constexpr std::array<ControlInfo, controlCount> table{{
+    {Control::waveform, "waveform", "Waveform", "", 0, waveforms.size() - 1, 0, ControlScale::choice, waveforms},
+    {Control::volume, "volume", "Volume", "%", 0, 100, 80},
+    {Control::pan, "pan", "Pan", "%", -100, 100, 0},
+    {Control::glideTime, "glide_time", "Glide", "steps", 0.25, 16, 1, ControlScale::logarithmic},
+    {Control::attack, "attack", "Attack", "ms", 1, 5000, 2, ControlScale::logarithmic},
+    {Control::release, "release", "Release", "ms", 1, 5000, 50, ControlScale::logarithmic},
+}};
+
+constexpr bool tableMatchesList()
+{
+    for (std::size_t index = 0; index < table.size(); ++index)
+        if (table[index].control != static_cast<Control>(index))
+            return false;
+    return true;
+}
+
+static_assert(tableMatchesList(), "Keep the table in the same order as the Control list.");
+
+} // namespace
+
+std::span<const ControlInfo> controlTable()
+{
+    return table;
+}
+
+const ControlInfo& controlInfo(Control control)
+{
+    return table.at(static_cast<std::size_t>(control));
+}
+
+std::optional<Control> findControl(std::string_view id)
+{
+    const auto found = std::ranges::find(table, id, &ControlInfo::id);
+    return found == table.end() ? std::nullopt : std::optional(found->control);
+}
+
+InstrumentSound::InstrumentSound(const Instrument& instrument)
+{
+    for (std::size_t index = 0; index < table.size(); ++index)
+        values[index] = static_cast<float>(table[index].defaultValue);
+    for (const auto& [id, value] : instrument.controls)
+        if (const auto control = findControl(id)) {
+            const ControlInfo& info = controlInfo(*control);
+            values[static_cast<std::size_t>(*control)] =
+                static_cast<float>(std::clamp(value, info.lowest, info.highest));
+        }
+}
+
+} // namespace iconsequence

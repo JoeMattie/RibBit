@@ -1,0 +1,10 @@
+set(sources
+    Editor.cpp
+    InstrumentCommands.cpp
+    RecordCommands.cpp
+    Selection.cpp
+    SlotCommands.cpp
+    SongCommands.cpp)
+set(tests
+    tests/EditorTest.cpp
+    tests/SelectionTest.cpp)
