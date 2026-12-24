@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DropoutCounter.h"
 #include "SoundSource.h"
 
 #if JUCE_MAC
@@ -32,23 +33,6 @@ struct SoundStatus {
 
     bool isRunning() const { return device.isNotEmpty(); }
 };
-
-// Adds up a count that starts again with every device.
-class RunningTotal {
-public:
-    void update(int countNow);
-    void startAgainFrom(int countNow) { lastCount = countNow; }
-    void reset() { total = 0; }
-    int value() const { return total; }
-
-private:
-    int total = 0;
-    int lastCount = 0;
-};
-
-// How often the sound came too late, from whoever can tell. -1 means that the system or the device keeps
-// no count. The system's stands alone, because it has the late blocks in it.
-int combinedDropouts(int bySystem, int byDevice, int lateBlocks);
 
 // Plays a SoundSource on the computer's sound device and keeps it playing: when the device in use
 // disappears it moves to the system's own choice, and it moves back when the chosen one returns.
@@ -94,7 +78,7 @@ private:
     juce::AudioIODevice* playingDevice() const;
     void measureDelay();
     int systemDropouts() const;
-    int dropoutsOnThisDevice() const;
+    int systemDropoutsOnOutput() const;
     void countDropouts();
 
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int outputCount,
@@ -112,9 +96,8 @@ private:
 #if JUCE_MAC
     MacDropouts macDropouts;
 #endif
-    RunningTotal dropouts;
-    double delay = 0;              // In seconds. Asking the device takes too long to do it at every refresh.
-    bool systemHasCounted = false; // On the device in use.
+    DropoutCounter dropouts;
+    double delay = 0; // In seconds. Asking the device takes too long to do it at every refresh.
     bool isOpen = false;
     juce::String lastDevice; // The one in use, or the last one that was tried.
     int checksUntilRetry = 0;

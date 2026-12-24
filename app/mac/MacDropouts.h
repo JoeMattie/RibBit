@@ -23,6 +23,9 @@ public:
     // -1 while that output is not playing, because macOS then has nothing to count.
     int count() const;
 
+    // The count of the output it follows, playing or not. It stays until follow().
+    int countOnOutput() const;
+
 private:
     void stopFollowing();
 

@@ -318,6 +318,40 @@ TEST_CASE("the system's own count of dropouts stands in for every other count")
     CHECK(combinedDropouts(5, -1, 4) == 5);
 }
 
+TEST_CASE("the last dropout before a change of output is counted")
+{
+    DropoutCounter counter;
+    counter.startAgain(-1, -1, 0);
+    counter.update(0, 0, -1, 0); // The last reading, before the dropout.
+    counter.update(-1, 1, -1, 0);
+    CHECK(counter.value() == 1);
+
+    counter.startAgain(-1, -1, 0);
+    CHECK(counter.value() == 1);
+    counter.update(0, 0, -1, 0);
+    CHECK(counter.value() == 1);
+}
+
+TEST_CASE("late blocks at the same time as a counted dropout are not added")
+{
+    DropoutCounter counter;
+    counter.startAgain(-1, -1, 0);
+    counter.update(0, 0, -1, 0);
+    counter.update(-1, 1, -1, 1); // The system counted the late block already.
+    counter.startAgain(-1, -1, 0);
+    CHECK(counter.value() == 1);
+}
+
+TEST_CASE("an output the system never counted still uses the estimate")
+{
+    DropoutCounter counter;
+    counter.startAgain(-1, -1, 0);
+    counter.update(-1, -1, -1, 0);
+    counter.update(-1, -1, -1, 1);
+    counter.startAgain(-1, -1, 0);
+    CHECK(counter.value() == 1);
+}
+
 TEST_CASE("the choice of device is remembered")
 {
     juce::PropertySet settings;

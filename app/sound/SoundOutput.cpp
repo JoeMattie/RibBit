@@ -47,17 +47,6 @@ void SoundChoice::save(juce::PropertySet& settings) const
     settings.setValue(lowLatencyKey, lowLatency);
 }
 
-void RunningTotal::update(int countNow)
-{
-    total += juce::jmax(0, countNow - lastCount);
-    lastCount = juce::jmax(lastCount, countNow);
-}
-
-int combinedDropouts(int bySystem, int byDevice, int lateBlocks)
-{
-    return bySystem >= 0 ? bySystem : juce::jmax(0, byDevice) + lateBlocks;
-}
-
 SoundOutput::SoundOutput(SoundSource& soundSource) : SoundOutput(soundSource, std::make_unique<SystemDevices>()) {}
 
 SoundOutput::SoundOutput(SoundSource& soundSource, std::unique_ptr<juce::AudioDeviceManager> deviceManager)
@@ -135,20 +124,20 @@ int SoundOutput::systemDropouts() const
 #endif
 }
 
-int SoundOutput::dropoutsOnThisDevice() const
+int SoundOutput::systemDropoutsOnOutput() const
 {
-    const auto* device = devices->getCurrentAudioDevice();
-    return combinedDropouts(systemDropouts(), device != nullptr ? device->getXRunCount() : -1, load.getXRunCount());
+#if JUCE_MAC
+    return macDropouts.countOnOutput();
+#else
+    return -1;
+#endif
 }
 
 void SoundOutput::countDropouts()
 {
-    // The system stops counting a moment before the device has stopped. The late blocks must not fill in for it then,
-    // because it had already counted them.
-    const auto systemCountsNow = systemDropouts() >= 0;
-    if (systemCountsNow || !systemHasCounted)
-        dropouts.update(dropoutsOnThisDevice());
-    systemHasCounted = systemHasCounted || systemCountsNow;
+    const auto* device = devices->getCurrentAudioDevice();
+    dropouts.update(systemDropouts(), systemDropoutsOnOutput(), device != nullptr ? device->getXRunCount() : -1,
+                    load.getXRunCount());
 }
 
 juce::StringArray SoundOutput::deviceNames() const
@@ -251,8 +240,7 @@ void SoundOutput::audioDeviceAboutToStart(juce::AudioIODevice* device)
 #if JUCE_MAC
     macDropouts.follow();
 #endif
-    systemHasCounted = false;
-    dropouts.startAgainFrom(dropoutsOnThisDevice());
+    dropouts.startAgain(systemDropouts(), device->getXRunCount(), load.getXRunCount());
     source.prepare(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
 }
 

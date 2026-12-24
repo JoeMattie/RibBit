@@ -88,6 +88,11 @@ int MacDropouts::count() const
     return std::ranges::any_of(devices, isPlaying) ? total.load() : -1;
 }
 
+int MacDropouts::countOnOutput() const
+{
+    return devices.empty() ? -1 : total.load();
+}
+
 void MacDropouts::stopFollowing()
 {
     // Fails harmlessly when the device has gone.
