@@ -52,6 +52,27 @@ TEST_CASE("a song keeps settings from a newer app, but no number that is not fin
     CHECK(findProblem(song) != std::nullopt);
 }
 
+TEST_CASE("a song holds up to 100 patterns and 500 positions")
+{
+    Song song = makeNewSong();
+    const auto addPattern = [&song] {
+        song.patterns.push_back({.id = song.nextPatternId});
+        song.nextPatternId = patternWithNumber(shownNumber(song.nextPatternId) + 1);
+    };
+    while (song.patterns.size() < 100)
+        addPattern();
+    while (song.order.size() < 500)
+        song.order.push_back(PatternId{1});
+    CHECK(findProblem(song) == std::nullopt);
+    CHECK(shownNumber(song.patterns.back().id) == 99);
+
+    Song longer = song;
+    longer.order.push_back(PatternId{1});
+    CHECK(findProblem(longer) == "A song can have 500 positions at most.");
+    addPattern();
+    CHECK(findProblem(song) == "A song can have 100 patterns at most.");
+}
+
 TEST_CASE("texts have a longest length, counted in characters")
 {
     const auto isAllowed = [](auto change) {

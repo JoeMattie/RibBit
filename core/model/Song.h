@@ -12,9 +12,9 @@
 
 namespace iconsequence {
 
-// What an opened song may hold. Editing stops earlier, at 100 patterns and 500 places.
-inline constexpr int mostPatterns = 999;
-inline constexpr int mostOrderEntries = 999;
+// The same for editing and for song files.
+inline constexpr int mostPatterns = 100;
+inline constexpr int mostOrderEntries = 500;
 
 // The longest texts, in characters. See characterCount().
 inline constexpr int longestSongName = 100;
