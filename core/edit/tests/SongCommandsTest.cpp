@@ -336,11 +336,11 @@ TEST_CASE("an empty group cannot be pasted")
 
 TEST_CASE("the song stops growing at 500 positions, and a group fits completely or not at all")
 {
-    Editor editor = playing(std::vector<int>(mostPositions - 1, 0));
+    Editor editor = playing(std::vector<int>(mostOrderEntries - 1, 0));
     checkRefused(editor, insertGroupInOrder(0, {numbered(0), numbered(0)}));
     checkRefused(editor, pasteAsCopies(copyPositions(editor.song(), 0, 2), 0));
     REQUIRE(editor.apply(insertInOrder(0, numbered(0))).ok());
-    editor = playing(std::vector<int>(mostPositions, 0));
+    editor = playing(std::vector<int>(mostOrderEntries, 0));
     checkRefused(editor, insertInOrder(0, numbered(0)));
     checkRefused(editor, addPattern(0));
     checkRefused(editor, copyPattern(numbered(0), 0));

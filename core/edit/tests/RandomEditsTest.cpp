@@ -215,17 +215,17 @@ bool isEmpty(const Slot& slot)
 /// their numbers and some above 99. Some hold nothing, some never play, and some songs are nearly full.
 Song oddlyNumberedSong(Dice& dice)
 {
-    std::vector<std::uint32_t> ids(115);
+    std::vector<std::uint32_t> ids(mostPatterns + 15);
     std::iota(ids.begin(), ids.end(), 1U);
     for (std::size_t index = ids.size() - 1; index > 0; --index)
         std::swap(ids[index], ids.at(dice.between(0, static_cast<int>(index))));
-    ids.resize(dice.between(94, 102));
+    ids.resize(dice.between(mostPatterns - 8, mostPatterns));
     const int fullness = dice.between(1, 20);
 
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
-    song.nextPatternId = PatternId{116};
+    song.nextPatternId = PatternId{mostPatterns + 16};
     for (const std::uint32_t id : ids) {
         Pattern pattern;
         pattern.id = PatternId{id};
@@ -236,6 +236,12 @@ Song oddlyNumberedSong(Dice& dice)
             song.order.push_back(pattern.id);
     }
     return song;
+}
+
+/// Not only equal: when two equal patterns or places change places, that is a change too.
+bool isSame(const Song& one, const Song& other)
+{
+    return one == other && haveSameIdentities(one, other);
 }
 
 bool holdsNothing(const Pattern& pattern)
@@ -301,7 +307,7 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
             return pattern.id <= highestPatternId && !isNeeded(pattern);
         };
         const int patternCount = static_cast<int>(before.patterns.size());
-        const int room = std::max(0, patternLimit - patternCount)
+        const int room = mostPatterns - patternCount
             + static_cast<int>(std::ranges::count_if(before.patterns, canBeReused));
         std::set<PatternId> originals;
         for (const Pattern& pattern : expected)
@@ -316,7 +322,7 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
             continue;
         }
         const Song& after = editor.song();
-        CHECK(after.patterns.size() <= static_cast<std::size_t>(std::max(patternCount, patternLimit)));
+        CHECK(after.patterns.size() <= static_cast<std::size_t>(mostPatterns));
         for (const Pattern& pattern : before.patterns)
             if (isNeeded(pattern))
                 CHECK(*after.findPattern(pattern.id) == pattern);
@@ -398,17 +404,17 @@ TEST_CASE("undoing a long run of random edits gives back the first song, and red
         CHECK(songs.size() > edits / 2);
 
         for (std::size_t step = songs.size() - 1; step > 0; --step) {
-            REQUIRE(editor.song() == songs[step]);
+            REQUIRE(isSame(editor.song(), songs[step]));
             REQUIRE(editor.undo().has_value());
         }
-        CHECK(editor.song() == songs.front());
+        CHECK(isSame(editor.song(), songs.front()));
         CHECK_FALSE(editor.canUndo());
 
         for (std::size_t step = 0; step + 1 < songs.size(); ++step) {
-            REQUIRE(editor.song() == songs[step]);
+            REQUIRE(isSame(editor.song(), songs[step]));
             REQUIRE(editor.redo().has_value());
         }
-        CHECK(editor.song() == songs.back());
+        CHECK(isSame(editor.song(), songs.back()));
         CHECK_FALSE(editor.canRedo());
     }
 }
@@ -439,14 +445,14 @@ TEST_CASE("edits, drags, undo and redo in any order keep the history straight")
                         dragSomething(editor, dice);
                     else
                         static_cast<void>(editor.apply(anyEdit(dice, editor.song())));
-                    if (editor.song() != songs[open]) {
+                    if (!isSame(editor.song(), songs[open])) {
                         songs.resize(open + 1);
                         songs.push_back(editor.song());
                         ++open;
                         oldest = std::max(oldest, open - std::min(open, mostUndoSteps));
                     }
                 }
-                REQUIRE(editor.song() == songs[open]);
+                REQUIRE(isSame(editor.song(), songs[open]));
                 REQUIRE(editor.canUndo() == (open > oldest));
                 REQUIRE(editor.canRedo() == (open + 1 < songs.size()));
             }

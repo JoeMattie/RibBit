@@ -10,10 +10,6 @@ namespace iconsequence {
 /// New patterns get an id from lowestPatternId to this one, so two digits are enough to show any of them.
 inline constexpr PatternId highestPatternId = patternWithNumber(99);
 
-/// How many patterns and positions a song can grow to. A song file may hold more, and all of it still plays.
-inline constexpr int patternLimit = 100;
-inline constexpr int mostPositions = 500;
-
 Command renameSong(std::string name);
 Command setTempo(Tempo tempo);
 Command setShuffle(Shuffle shuffle);

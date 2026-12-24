@@ -58,12 +58,12 @@ PatternId after(PatternId id)
 
 bool hasRoomForPattern(const Song& song)
 {
-    return song.patterns.size() < patternLimit;
+    return song.patterns.size() < mostPatterns;
 }
 
 Error noRoomForPattern()
 {
-    return refused("A song can have " + std::to_string(patternLimit) + " patterns at most.");
+    return refused("A song can have " + std::to_string(mostPatterns) + " patterns at most.");
 }
 
 /// Nothing would be lost by using this id for a new pattern, and the song would not grow too large.
@@ -103,8 +103,6 @@ Status insertPosition(Song& song, int orderIndex, PatternId id)
 {
     if (orderIndex < 0 || orderIndex > positionCount(song))
         return noSuchPosition();
-    if (positionCount(song) >= mostPositions)
-        return refused("A song can have " + std::to_string(mostPositions) + " positions at most.");
     song.order.insert(song.order.begin() + orderIndex, id);
     return Done{};
 }
