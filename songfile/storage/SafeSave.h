@@ -63,8 +63,8 @@ public:
     /// number that is higher than any in there.
     std::uint64_t newestNote();
 
-    /// Drops the recovery copies up to this number, because their song is in its file. Says whether they are gone.
-    std::function<bool(std::uint64_t newestCopy)> dropCopies;
+    /// Drops the recovery copies up to this number, because their song is in this file. Says whether they are gone.
+    std::function<bool(std::uint64_t newestCopy, const std::filesystem::path& file)> dropCopies;
 
     /// The folders for notes of other copies of the app, running or killed. A save gets a higher number than all in
     /// them, and an older one waits for a newer one that has put the same file aside. Nothing comes back when the app

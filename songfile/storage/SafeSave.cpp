@@ -205,6 +205,9 @@ std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)
     auto note = noteFromText(text);
     if (!note)
         return std::nullopt;
+    // The song is in its file, and only the app's own folder does not work.
+    if (note->saved && note->newestCopy && dropCopies && !dropCopies(*note->newestCopy, note->file()))
+        return std::nullopt;
     givenUp.insert(save.number);
     SaveEnd end = notFinished({.number = save.number, .note = std::move(*note)}, DiskResult::failed);
     end.finished = true; // Nothing is tried any more.
@@ -386,7 +389,7 @@ SaveEnd SafeSave::finishSaved(OpenNote& open)
             return notFinished(open, gone);
     if (const DiskResult gone = removeOurs(open.note.temporaryFile(), open.note.checksum, end); !isGone(gone))
         return notFinished(open, gone);
-    if (open.note.newestCopy && dropCopies && !dropCopies(*open.note.newestCopy)) {
+    if (open.note.newestCopy && dropCopies && !dropCopies(*open.note.newestCopy, open.note.file())) {
         end = notFinished(open, DiskResult::failed);
         end.error.message = "The song is saved, but its recovery copy could not be deleted yet.";
         return end;

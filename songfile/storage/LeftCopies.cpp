@@ -11,21 +11,12 @@ namespace {
 namespace fs = std::filesystem;
 
 /// Whether this song is in its own file already, so that nobody has to be asked.
-bool isSaved(Disk& disk, const RecoveryCopy& copy, const std::vector<SaveEnd>& ends)
+bool isSaved(Disk& disk, const RecoveryCopy& copy)
 {
     Checksum content;
-    if (disk.checksum(copy.file, content) != DiskResult::done)
-        return false;
-    // The copy may be from before the song got its file, so its saves count too. A project file that was exported does
-    // not: the song's own file is still an older one then.
-    std::vector<fs::path> places{copy.facts.original};
-    for (const SaveEnd& end : ends)
-        if (end.saved && end.newestCopy)
-            places.push_back(end.file);
-    return std::ranges::any_of(places, [&](const fs::path& place) {
-        Checksum there;
-        return !place.empty() && disk.checksum(place, there) == DiskResult::done && there == content;
-    });
+    Checksum there;
+    return !copy.facts.original.empty() && disk.checksum(copy.file, content) == DiskResult::done &&
+           disk.checksum(copy.facts.original, there) == DiskResult::done && there == content;
 }
 
 std::optional<fs::file_time_type> lastChange(Disk& disk, const fs::path& file)
@@ -72,7 +63,7 @@ std::vector<EarlierRun> settleAll(Disk& disk, const fs::path& allFolders)
 SongFolder::SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder)
     : copies(disk, std::move(folder)), saves(disk, copies.notes())
 {
-    saves.dropCopies = [this](std::uint64_t newest) { return copies.drop(newest); };
+    saves.dropCopies = [this](std::uint64_t newest, const fs::path& file) { return copies.saved(newest, file); };
     saves.otherNotes = [this] { return copies.notesOfOthers(); };
 }
 
@@ -87,7 +78,7 @@ LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
                 left.saves.push_back({folder, end});
 
         const auto copy = folder->copies.newestCopy();
-        if (copy && !isSaved(disk, *copy, *ends)) {
+        if (copy && !isSaved(disk, *copy)) {
             left.copies.push_back({.title = copy->facts.title,
                                    .secondsSince1970 = copy->facts.secondsSince1970,
                                    .original = copy->facts.original,

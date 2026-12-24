@@ -4,7 +4,6 @@
 #include "songfile/format/FileKind.h"
 #include "songfile/format/JsonTree.h"
 #include "songfile/format/JsonWriter.h"
-#include "songfile/storage/NumberedName.h"
 #include "songfile/storage/SafeSave.h"
 
 #include <algorithm>
@@ -20,6 +19,8 @@ namespace fs = std::filesystem;
 constexpr NumberedName songName{"copy-", songFile.ending};
 constexpr NumberedName factsName{"copy-", ".json"};
 constexpr NumberedName unfinishedName{"copy-", ".unfinished"};
+/// Says in which file a save has put the song. It counts for the copies with higher numbers.
+constexpr NumberedName savedFileName{"saved-", ".json"};
 constexpr std::size_t longestFacts = 1'000'000;
 
 std::string textOfFacts(const CopyFacts& facts)
@@ -32,19 +33,26 @@ std::string textOfFacts(const CopyFacts& facts)
     json.text(validText(textOf(facts.original)));
     json.name("keepOriginal");
     json.flag(facts.keepOriginal);
+    json.name("songBegan");
+    json.whole(static_cast<std::int64_t>(facts.songBegan));
     json.name("written");
     json.whole(facts.secondsSince1970);
     json.endObject();
     return std::move(json).take();
 }
 
-CopyFacts factsFromText(std::string_view text)
+std::int64_t wholeNumber(const JsonValue& value)
+{
+    return static_cast<std::int64_t>(std::clamp(value.number().value_or(0), 0.0, 1e15));
+}
+
+std::optional<CopyFacts> factsFromText(std::string_view text)
 {
     CopyFacts facts;
     JsonProblem problem{};
     const auto tree = JsonTree::read(text, problem);
     if (!tree)
-        return facts;
+        return std::nullopt;
     for (const JsonMember& member : tree->root().members()) {
         if (member.name == "title")
             facts.title = member.value.text().value_or("");
@@ -52,8 +60,10 @@ CopyFacts factsFromText(std::string_view text)
             facts.original = pathOf(member.value.text().value_or(""));
         if (member.name == "keepOriginal")
             facts.keepOriginal = member.value.flag().value_or(false);
+        if (member.name == "songBegan")
+            facts.songBegan = static_cast<std::uint64_t>(wholeNumber(member.value));
         if (member.name == "written")
-            facts.secondsSince1970 = static_cast<std::int64_t>(std::clamp(member.value.number().value_or(0), 0.0, 1e15));
+            facts.secondsSince1970 = wholeNumber(member.value);
     }
     return facts;
 }
@@ -63,7 +73,7 @@ CopyFacts factsFromText(std::string_view text)
 RecoveryFolder::RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder)
     : disk(usedDisk), folder(std::move(itsFolder))
 {
-    for (const Kind kind : {Kind::song, Kind::facts, Kind::unfinished}) {
+    for (const Kind kind : {Kind::song, Kind::facts, Kind::unfinished, Kind::savedFile}) {
         const auto numbers = numbersOf(kind);
         const std::uint64_t newest = numbers && !numbers->empty() ? *numbers->rbegin() : 0;
         couldLook = couldLook && numbers;
@@ -121,6 +131,26 @@ bool RecoveryFolder::drop(std::uint64_t newest)
     return areGone(newestOfClosedSong, newestDropped);
 }
 
+bool RecoveryFolder::saved(std::uint64_t save, const fs::path& file)
+{
+    CopyFacts itsFile;
+    itsFile.original = file;
+    const fs::path record = fileOf(Kind::savedFile, save);
+    // It may be there from a try that was cut short.
+    const bool isNoted =
+        isGone(disk.remove(record)) && writeNewFile(disk, record, textOfFacts(itsFile)) == DiskResult::done;
+    if (isNoted)
+        removeSavedFiles(save);
+    return drop(save) && isNoted;
+}
+
+void RecoveryFolder::removeSavedFiles(std::uint64_t before)
+{
+    for (const std::uint64_t save : numbersOf(Kind::savedFile).value_or(std::set<std::uint64_t>{}))
+        if (save < before)
+            static_cast<void>(disk.remove(fileOf(Kind::savedFile, save)));
+}
+
 bool RecoveryFolder::dropClosedSong(std::uint64_t newestOfSong)
 {
     const std::lock_guard guard(mutex);
@@ -158,9 +188,32 @@ std::optional<RecoveryCopy> RecoveryFolder::newestCopy() const
     if (!numbers || numbers->empty() || *numbers->rbegin() <= newestDropped)
         return std::nullopt;
     const std::uint64_t number = *numbers->rbegin();
+    return RecoveryCopy{fileOf(Kind::song, number), number, factsOf(number)};
+}
+
+/// While a save runs, nobody knows whether the song will get another file. So the newest save of this song that began
+/// before the copy counts more than what was written down with the copy.
+CopyFacts RecoveryFolder::factsOf(std::uint64_t number) const
+{
+    auto facts = readFacts(Kind::facts, number);
+    if (!facts)
+        return {};
+    const auto saves = numbersOf(Kind::savedFile);
+    if (!saves)
+        facts->original.clear(); // Better none than one that may belong to an older state.
+    for (const std::uint64_t save : saves.value_or(std::set<std::uint64_t>{}))
+        if (save > facts->songBegan && save < number) {
+            facts->original = readFacts(Kind::savedFile, save).value_or(CopyFacts{}).original;
+            facts->keepOriginal = false;
+        }
+    return *facts;
+}
+
+std::optional<CopyFacts> RecoveryFolder::readFacts(Kind kind, std::uint64_t number) const
+{
     std::string text;
-    static_cast<void>(disk.read(fileOf(Kind::facts, number), longestFacts, text));
-    return RecoveryCopy{fileOf(Kind::song, number), number, factsFromText(text)};
+    const bool isRead = disk.read(fileOf(kind, number), longestFacts, text) == DiskResult::done;
+    return isRead ? factsFromText(text) : std::nullopt;
 }
 
 void RecoveryFolder::removeIfEmpty()
@@ -170,13 +223,25 @@ void RecoveryFolder::removeIfEmpty()
     if (!songs || !songs->empty())
         return;
     removeUpTo(std::numeric_limits<std::uint64_t>::max()); // Unfinished copies, and facts without a copy.
+    removeSavedFiles(std::numeric_limits<std::uint64_t>::max());
     folder->removeIfEmpty();
+}
+
+const NumberedName& RecoveryFolder::nameOf(Kind kind)
+{
+    switch (kind) {
+    case Kind::song: return songName;
+    case Kind::facts: return factsName;
+    case Kind::unfinished: return unfinishedName;
+    case Kind::savedFile: break;
+    }
+    return savedFileName;
 }
 
 /// Nothing when the folder cannot be read.
 std::optional<std::set<std::uint64_t>> RecoveryFolder::numbersOf(Kind kind) const
 {
-    const NumberedName& name = kind == Kind::song ? songName : kind == Kind::facts ? factsName : unfinishedName;
+    const NumberedName& name = nameOf(kind);
     std::vector<FileInFolder> files;
     if (disk.list(folder->path(), files) != DiskResult::done)
         return std::nullopt;
@@ -189,8 +254,7 @@ std::optional<std::set<std::uint64_t>> RecoveryFolder::numbersOf(Kind kind) cons
 
 fs::path RecoveryFolder::fileOf(Kind kind, std::uint64_t number) const
 {
-    const NumberedName& name = kind == Kind::song ? songName : kind == Kind::facts ? factsName : unfinishedName;
-    return folder->path() / pathOf(name.with(number));
+    return folder->path() / pathOf(nameOf(kind).with(number));
 }
 
 } // namespace iconsequence

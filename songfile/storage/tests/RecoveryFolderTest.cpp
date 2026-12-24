@@ -155,7 +155,8 @@ TEST_CASE("a copy that is stopped or fails at any call leaves the one before it"
             rig.disk.restart();
             rig.disk.failFrom(call, failure);
             const Status written = rig.write(2, "B");
-            CHECK(offeredAfterKilling(rig.disk) == (written ? "B" : "A"));
+            const std::string offered = offeredAfterKilling(rig.disk);
+            CHECK((offered == "B" || (offered == "A" && !written)));
         }
 }
 

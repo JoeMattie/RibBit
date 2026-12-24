@@ -205,7 +205,8 @@ private:
     std::uint64_t newestForGiveUp = 0;
     bool settleRunning = false;
 
-    std::uint64_t newestCopy = 0; ///< The number of the newest one so far, in this folder.
+    std::uint64_t newestCopy = 0; ///< The highest number of a copy or a save so far, in this folder.
+    std::uint64_t songBegan = 0;  ///< That number when the open song was opened.
     SongState copied;             ///< The song in the newest copy, or in the one that is being written.
     std::uint64_t copiedNumber = 0;
     bool copyRunning = false;
@@ -253,7 +254,7 @@ bool FileSongKeeper::haveFolder()
 void FileSongKeeper::useFolder(Folder other)
 {
     folder = std::move(other);
-    newestCopy = folder->copies.newestNumber();
+    songBegan = newestCopy = folder->copies.newestNumber();
     newestOfClosedSong = 0;
 }
 
@@ -316,6 +317,7 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
         newestOfClosedSong = newestCopy;
         dropClosedSong();
     }
+    songBegan = newestCopy;
     parts.saves([this, origin, itsFolder = folder] { own.open(origin, itsFolder); });
     dot = recovered;
     updateBehind();
@@ -355,7 +357,7 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
         forgetCopy();
     ++ownSavesRunning;
     dot = true;
-    startSave({++newestSave, current}, {folder, current, file, agreed, original, newestCopy}, std::move(then));
+    startSave({++newestSave, current}, {folder, current, file, agreed, original, ++newestCopy}, std::move(then));
 }
 
 void FileSongKeeper::saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
@@ -624,7 +626,7 @@ void FileSongKeeper::startCopy()
     const bool canWrite = haveFolder();
     copied = current;
     copiedNumber = ++newestCopy;
-    const CopyFacts facts{current->name, ownFile, keepOriginal, parts.secondsSince1970()};
+    const CopyFacts facts{current->name, ownFile, keepOriginal, songBegan, parts.secondsSince1970()};
     parts.copies([this, to = folder, song = current, number = copiedNumber, facts, canWrite] {
         Status written = cannotStart(DiskResult::failed);
         if (canWrite) {

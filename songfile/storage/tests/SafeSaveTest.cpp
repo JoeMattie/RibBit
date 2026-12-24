@@ -59,6 +59,7 @@ struct Rig {
     std::optional<SaveEnd> save(const FileToSave& what)
     {
         SafeSave saver = newRun();
+        savedTo = what.target;
         try {
             const SaveEnd end = saver.save(what);
             told(end);
@@ -99,8 +100,9 @@ struct Rig {
     SafeSave newRun()
     {
         SafeSave saver(disk, notes);
-        saver.dropCopies = [this](std::uint64_t copy) {
+        saver.dropCopies = [this](std::uint64_t copy, const fs::path& file) {
             CHECK(copy == 7);
+            CHECK(file == savedTo);
             // This is what gives a person their song back. It may go only when the song is in its file.
             CHECK((disk.at(target) == newSong || saidSaved()));
             copyIsThere = false;
@@ -181,6 +183,7 @@ struct Rig {
     FakeDisk disk;
     bool hadOldSong;
     bool copyIsThere = true;
+    fs::path savedTo = target; ///< Of the last save.
     std::vector<fs::path> reported;
 };
 
