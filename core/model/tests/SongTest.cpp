@@ -4,6 +4,7 @@
 
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -91,6 +92,22 @@ TEST_CASE("the playing order can be read as pattern ids")
     Song song = makeNewSong();
     song.order = {PatternId{3}, PatternId{1}, PatternId{3}};
     CHECK(patternsInOrder(song) == std::vector{PatternId{3}, PatternId{1}, PatternId{3}});
+}
+
+TEST_CASE("equal patterns or places that change places are equal, but not the same")
+{
+    Song song = makeNewSong();
+    song.order = {PatternId{1}, PatternId{1}};
+    Song swapped = song;
+    CHECK(haveSameIdentities(song, swapped));
+    std::swap(swapped.order[0], swapped.order[1]);
+    CHECK(swapped == song);
+    CHECK_FALSE(haveSameIdentities(song, swapped));
+
+    Song renewed = song;
+    renewed.patterns[0].identity = Identity();
+    CHECK(renewed == song);
+    CHECK_FALSE(haveSameIdentities(song, renewed));
 }
 
 TEST_CASE("a copy that did not get its own identity is a problem")

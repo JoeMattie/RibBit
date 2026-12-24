@@ -12,6 +12,7 @@
 
 namespace iconsequence {
 
+// What an opened song may hold. Editing stops earlier, at 100 patterns and 500 places.
 inline constexpr int mostPatterns = 999;
 inline constexpr int mostOrderEntries = 999;
 
@@ -69,8 +70,13 @@ struct Song {
     Pattern* findPattern(PatternId id);
     const Instrument* findInstrument(InstrumentNumber number) const;
 
+    /// Compares what is saved. See also haveSameIdentities().
     friend bool operator==(const Song&, const Song&) = default;
 };
+
+/// True when the two have the same patterns and places in the same order, and not only equal ones. When
+/// two equal patterns change places, only this shows it.
+bool haveSameIdentities(const Song& one, const Song& other);
 
 /// The playing order as pattern ids only, to compare or to list.
 std::vector<PatternId> patternsInOrder(const Song& song);

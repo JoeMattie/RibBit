@@ -62,6 +62,11 @@ PlaceRange spanOf(const Identities& members, const std::vector<SongPlace>& order
 
 } // namespace
 
+bool areSamePlaces(const std::vector<SongPlace>& one, const std::vector<SongPlace>& other)
+{
+    return std::ranges::equal(one, other, {}, &SongPlace::identity, &SongPlace::identity);
+}
+
 std::optional<PlaceRange> groupAfterEdit(const PlaceRange& group, const std::vector<SongPlace>& before,
                                          const std::vector<SongPlace>& after)
 {

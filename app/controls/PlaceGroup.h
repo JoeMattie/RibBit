@@ -13,6 +13,9 @@ inline bool contains(const PlaceRange& range, int place)
     return place >= range.first && place <= range.last;
 }
 
+/// Whether these are the same places in the same order, whatever they play.
+bool areSamePlaces(const std::vector<SongPlace>&, const std::vector<SongPlace>&);
+
 /// Where a selected group is after an edit of the playing order. Empty when none of its places are left.
 ///
 /// It grows when a place is added or dropped between its own, and shrinks when some are taken out. A place that

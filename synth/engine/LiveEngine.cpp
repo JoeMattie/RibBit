@@ -71,7 +71,7 @@ void LiveEngine::process(float* left, float* right, int frameCount) noexcept
         player->add(*command);
     publishLevels(player->render(*song, out));
     publishPlayhead();
-    if (player->takeRefusedJump())
+    if (player->takeRefusal())
         jumpWasRefused.store(true, std::memory_order_release);
     // Last, so that whoever sees the count also sees the playhead that belongs to it.
     commandsCarriedOut.store(inbox.commandsTaken(), std::memory_order_release);
@@ -85,17 +85,26 @@ void LiveEngine::setSong(std::shared_ptr<const Song> song)
 
 bool LiveEngine::play(const PlayPosition& from)
 {
-    return inbox.send(PlayFromStep{from, placeOnScreen(from.orderIndex)});
+    PlayFromStep command{from};
+    if (songOnScreen)
+        command.name = nameStep(*songOnScreen, from);
+    return inbox.send(command);
 }
 
 bool LiveEngine::jumpTo(const PlayPosition& to)
 {
-    return inbox.send(JumpToStep{to, placeOnScreen(to.orderIndex)});
+    JumpToStep command{to};
+    if (songOnScreen)
+        command.name = nameStep(*songOnScreen, to);
+    return inbox.send(command);
 }
 
 bool LiveEngine::jumpToPlace(int orderIndex)
 {
-    return inbox.send(JumpToPlace{orderIndex, placeOnScreen(orderIndex)});
+    JumpToPlace command{orderIndex};
+    if (songOnScreen)
+        command.name = namePlace(*songOnScreen, orderIndex);
+    return inbox.send(command);
 }
 
 bool LiveEngine::takeRefusedJump()
@@ -110,24 +119,50 @@ bool LiveEngine::stop()
 
 bool LiveEngine::setOptions(const PlayOptions& options)
 {
-    return inbox.send(SetPlayOptions{options});
+    SetPlayOptions command{options};
+    if (songOnScreen && options.group)
+        command.group = nameGroup(*songOnScreen, *options.group);
+    return inbox.send(command);
 }
 
-bool LiveEngine::soundSlot(PatternId id, SlotPosition position)
+bool LiveEngine::slotDown(PatternId pattern, SlotPosition position)
+{
+    return sound(pattern, position, {Touch::Kind::slot, position.step});
+}
+
+bool LiveEngine::slotUp(SlotPosition position)
+{
+    return !isInGrid(position) || inbox.send(LetGoOfNote{position.track, {Touch::Kind::slot, position.step}});
+}
+
+bool LiveEngine::stepDown(PatternId pattern, int step)
+{
+    bool allSent = true;
+    for (int track = 0; track < trackCount; ++track)
+        allSent = sound(pattern, {track, step}, {Touch::Kind::stepButton, step}) && allSent;
+    return allSent;
+}
+
+bool LiveEngine::stepUp(int step)
+{
+    bool allSent = true;
+    for (int track = 0; track < trackCount; ++track)
+        allSent = inbox.send(LetGoOfNote{track, {Touch::Kind::stepButton, step}}) && allSent;
+    return allSent;
+}
+
+bool LiveEngine::soundSlot(PatternId pattern, SlotPosition position)
+{
+    return sound(pattern, position, {Touch::Kind::slot, position.step}, stepsPerBeat);
+}
+
+bool LiveEngine::sound(PatternId id, SlotPosition position, Touch by, std::optional<int> steps)
 {
     const Pattern* pattern = songOnScreen ? songOnScreen->findPattern(id) : nullptr;
     if (!pattern || !isInGrid(position))
         return true;
     const auto* note = std::get_if<Note>(&pattern->at(position));
-    return !note || inbox.send(SoundNote{position.track, *note, stepsPerBeat});
-}
-
-bool LiveEngine::soundStep(PatternId pattern, int step)
-{
-    bool allSent = true;
-    for (int track = 0; track < trackCount; ++track)
-        allSent = soundSlot(pattern, {track, step}) && allSent;
-    return allSent;
+    return !note || inbox.send(SoundNote{position.track, *note, steps, by});
 }
 
 bool LiveEngine::keyDown(int track, const Note& note, Clock::time_point)
@@ -172,15 +207,6 @@ Levels LiveEngine::takeLevels()
     levels.left = leftLevel.exchange(0, std::memory_order_relaxed);
     levels.right = rightLevel.exchange(0, std::memory_order_relaxed);
     return levels;
-}
-
-/// Empty for a place that is not in the song.
-std::optional<Identity> LiveEngine::placeOnScreen(std::optional<int> orderIndex) const
-{
-    if (!songOnScreen || !orderIndex || *orderIndex < 0
-        || *orderIndex >= static_cast<int>(songOnScreen->order.size()))
-        return std::nullopt;
-    return songOnScreen->order[*orderIndex].identity;
 }
 
 void LiveEngine::publishPlayhead() noexcept

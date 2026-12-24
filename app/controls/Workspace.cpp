@@ -102,12 +102,15 @@ void Workspace::goToPlace(int place)
     if (const auto selected = group(); selected && !contains(*selected, place))
         setGroup(std::nullopt);
     if (playing)
-        jump([&] { return engine.jumpToPlace(place); });
+        jump(place, [&] { return engine.jumpToPlace(place); });
 }
 
 std::optional<PlaceRange> Workspace::group() const
 {
-    return selectedGroup ? groupAfterEdit(*selectedGroup, knownOrder, editor.song().order) : std::nullopt;
+    const auto& order = editor.song().order;
+    if (!selectedGroup || areSamePlaces(knownOrder, order))
+        return selectedGroup;
+    return groupAfterEdit(*selectedGroup, knownOrder, order);
 }
 
 void Workspace::setGroup(std::optional<PlaceRange> places)
@@ -361,7 +364,7 @@ void Workspace::backToStart()
         start = firstPlayable(editor.song(), start, {}).value_or(start);
     showPattern(start.pattern, start.orderIndex);
     // A jump and not a new start, so that nothing that sounds is cut off.
-    if (!playing || jump([&] { return engine.jumpTo(start); }))
+    if (!playing || jump(start.orderIndex, [&] { return engine.jumpTo(start); }))
         waitingPlayhead = start;
     followPlayback();
 }
@@ -472,7 +475,7 @@ void Workspace::followSong()
     const bool showsAnother = std::exchange(shown, now) != now;
     const bool isGroupElsewhere = std::exchange(selectedGroup, group()) != selectedGroup;
     const auto& order = editor.song().order;
-    if (!std::ranges::equal(knownOrder, order, {}, &SongPlace::identity, &SongPlace::identity)) {
+    if (!areSamePlaces(knownOrder, order)) {
         knownOrder = order;
         if (engineOptions && engineOptions->group)
             engineOptions.reset(); // The engine moves its group along with the edit, but not always as we do.
@@ -487,6 +490,7 @@ void Workspace::followSong()
 void Workspace::followPlayback()
 {
     sendPlayOptions();
+    tellOfRefusal();
     const Playhead now = heard.heard();
     const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
     const bool hasEnded = isPlayHeard() && !isHeard;
@@ -589,7 +593,7 @@ void Workspace::movePlayheadTo(int step)
     PlayPosition wanted = shownNow();
     wanted.step = step;
     if (playing)
-        jump([&] { return engine.jumpTo(wanted); });
+        jump(wanted.orderIndex, [&] { return engine.jumpTo(wanted); });
     else
         waitingPlayhead = wanted;
     followPlayback();
@@ -613,14 +617,33 @@ void Workspace::startPlaying()
 
 /// Passes a jump on to the engine, or says that it cannot take one now. Show the place first, because it is what
 /// Loop repeats.
-bool Workspace::jump(const std::function<bool()>& askEngine)
+bool Workspace::jump(std::optional<int> place, const std::function<bool()>& askEngine)
 {
     if (!sendPlayOptions() || !askEngine()) {
         sayEngineIsBehind();
         return false;
     }
     jumpCommand = engine.commandsSent();
+    rememberGoal(place);
     return true;
+}
+
+void Workspace::rememberGoal(std::optional<int> place)
+{
+    goal.reset();
+    if (place)
+        goal = editor.song().order.at(static_cast<std::size_t>(*place)).identity;
+}
+
+/// Says so when playback could not go to a place because an edit took it out of the song just before.
+/// A step after a pattern break is also refused, but then the tap was for the cursor alone.
+void Workspace::tellOfRefusal()
+{
+    if (!engine.takeRefusedJump() || !goal)
+        return;
+    const auto& order = editor.song().order;
+    if (std::ranges::find(order, *goal, &SongPlace::identity) == order.end())
+        say("Playback did not go there, because that position is no longer in the song.");
 }
 
 /// Does both or neither. The previews end first, because the song's first note could glide from one.
@@ -634,10 +657,11 @@ bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
         return false;
     for (const Press preview : previews)
         held.letGo(preview);
-    const bool isAccepted = engine.play(start);
-    if (isAccepted)
-        playCommand = engine.commandsSent();
-    return isAccepted;
+    if (!engine.play(start))
+        return false;
+    playCommand = engine.commandsSent();
+    rememberGoal(start.orderIndex);
+    return true;
 }
 
 bool Workspace::stopPlaying()

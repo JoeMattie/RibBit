@@ -198,7 +198,9 @@ private:
     void movePlayheadTo(int step);
     void startPlaying();
     bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
-    bool jump(const std::function<bool()>& askEngine);
+    bool jump(std::optional<int> place, const std::function<bool()>& askEngine);
+    void rememberGoal(std::optional<int> place);
+    void tellOfRefusal();
     void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
     const Note* noteAt(SlotPosition) const;
@@ -232,6 +234,7 @@ private:
     std::uint64_t playCommand = 0;        // The last Play. What is heard from before it is out of date.
     PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
     std::uint64_t jumpCommand = 0;        // The last jump. What is heard from before it does not change the screen.
+    std::optional<Identity> goal;         // The place in the order that the last Play or jump went for.
     std::optional<PlayPosition> followed; // What was heard last, since Play.
     bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;

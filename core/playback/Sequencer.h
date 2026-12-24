@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/playback/MusicClock.h"
 #include "core/playback/NoteEvent.h"
 #include "core/playback/PlaceMemory.h"
 #include "core/playback/PlayOrder.h"
@@ -34,34 +35,32 @@ enum class RingingNotes {
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {
 public:
-    explicit Sequencer(double sampleRateToUse = 44100.0) : sampleRate(sampleRateToUse) {}
+    explicit Sequencer(double sampleRateToUse = 44100.0) : sampleRate(sampleRateToUse), clock(sampleRateToUse) {}
 
     /// Goes on where another sequencer is, with its options, for a change of sample rate. A step that
     /// plays starts again, and a jump that waits for its end still comes.
     void carryOnFrom(const Sequencer& old);
 
-    // Edits may shift the places before a request is carried out. So these three also take the identity
-    // of the place, from the song that the caller saw. Without one, the index counts in the song that
-    // the next block plays.
+    // Places and patterns in these count in the song that the next block plays. From then on they are
+    // followed through edits.
 
     /// Starts at this step at the beginning of the next block. While playing, it starts again from there.
-    void play(const PlayPosition& from, std::optional<Identity> place = std::nullopt,
-        RingingNotes ringing = RingingNotes::letGo);
+    void play(const PlayPosition& from, RingingNotes ringing = RingingNotes::letGo);
 
-    /// While playing, lets the step that plays now end and goes on from this one, in time. If the step is
-    /// on or after a pattern break by then, playback goes on in order. See takeRefusedJump().
-    /// While stopped, it does nothing. A second jump before the step ends replaces the first.
-    void jumpTo(const PlayPosition& to, std::optional<Identity> place = std::nullopt);
+    /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
+    /// step is on or after a pattern break, or its place or pattern is gone, playback goes on in order.
+    /// See takeRefusedJump(). While stopped, it does nothing. A second jump before the step ends replaces
+    /// the first.
+    void jumpTo(const PlayPosition& to);
 
     /// The same for a whole pattern: goes on in this place of the playing order, with the step after the
     /// one that plays now. If that step cannot play, it goes to step 1 of the next pattern that can,
     /// looking from this place on.
-    void jumpToPlace(int orderIndex, std::optional<Identity> place = std::nullopt);
+    void jumpToPlace(int orderIndex);
 
     /// Lets go of every track at the beginning of the next block.
     void stop();
 
-    /// The group counts in the song that the next block plays. After that it is followed through edits.
     void setOptions(const PlayOptions& newOptions);
 
     /// Carries out play() and stop() now, at the beginning of the next block. render() does it too, so
@@ -89,14 +88,12 @@ public:
 private:
     struct StartRequest {
         PlayPosition from;
-        std::optional<Identity> place;
         RingingNotes ringing;
     };
 
     struct JumpRequest {
         std::optional<PlayPosition> toStep; ///< Empty for a jump to a whole pattern.
         std::optional<int> orderIndex;
-        std::optional<Identity> identity;
     };
 
     /// A jump that waits for the end of the step. It is followed through edits.
@@ -113,14 +110,13 @@ private:
     void startClock(const Song& song);
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     bool goToNextStep(const Song& song);
+    static bool canHappen(const Jump& jump, const Song& song);
     bool goToStep(const Jump& jump, const Song& song);
-    bool goToPlace(const FollowedPlace& place, const Song& song);
+    bool goToPlace(int orderIndex, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
     std::optional<PlayPosition> afterPatternEnd(const Song& song) const;
     void playStep(const Song& song, int frame, std::vector<NoteEvent>& events) const;
     void end(PlayState reason, int frame, std::vector<NoteEvent>& events);
-    void followTempo(Tempo tempo);
-    std::int64_t frameOfTick(std::int64_t tick) const;
 
     double sampleRate;
     PlayOptions options;
@@ -141,14 +137,8 @@ private:
     bool releaseRequested = false;
     bool jumpWasRefused = false;
 
-    std::int64_t framesPlayed = 0;
+    MusicClock clock;
     std::int64_t patternStartTick = 0;
-
-    // The tempo has been steady since this point. Every start is worked out from here, never from the
-    // start before it, so rounding errors cannot add up.
-    Tempo steadyTempo{120};
-    double steadySinceFrame = 0;
-    double steadySinceTick = 0;
 };
 
 } // namespace iconsequence
