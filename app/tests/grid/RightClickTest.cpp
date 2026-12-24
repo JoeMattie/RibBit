@@ -1,5 +1,7 @@
 #include "TestGrid.h"
 
+#include "keyboard/KeyboardArea.h"
+
 #include <doctest/doctest.h>
 
 using namespace iconsequence;
@@ -22,6 +24,11 @@ struct RightClickGrid : test::SevenInstrumentGrid {
     void selectWithLeftButton(SlotPosition from, SlotPosition to)
     {
         dragHolding(Mods::leftButtonModifier | Mods::shiftModifier, from, to);
+    }
+    bool soundsAfter(int frames)
+    {
+        listen(frames);
+        return listen(1000) > 0.001f;
     }
 };
 
@@ -218,6 +225,34 @@ TEST_CASE("placing a copy sounds like typing it, and erasing is silent from the 
         t.finger.release();
         CHECK_FALSE(t.isSounding());
     }
+}
+
+TEST_CASE("play ends the sound of a copy that has not finished its beat")
+{
+    GridWithSelectedNote t;
+    t.rightClick({2, 20});
+    REQUIRE(t.listen(2000) > 0.001f);
+    t.context.workspace.togglePlay();
+    CHECK_FALSE(t.soundsAfter(3000)); // The first steps are empty, and the fade is over by then.
+}
+
+TEST_CASE("letting go of a key does not end a copy that sounds for its beat on the same track")
+{
+    GridWithSelectedNote t;
+    t.context.toggles.setComputerKeysPlayNotes(true);
+    t.context.workspace.setWriting(false);
+    KeyboardArea keyboard{t.context};
+    bool isHeld = true;
+    auto& keys = keyboard.windowKeys();
+    keys.isKeyDown = [&](int) { return isHeld; };
+    REQUIRE(keys.keyPressed(juce::KeyPress{'a'}, nullptr));
+
+    t.rightClick({2, 6});
+    isHeld = false;
+    keys.keyStateChanged(false, nullptr);
+
+    CHECK(t.soundsAfter(2 * 5513)); // Still within its beat after 2 steps.
+    CHECK_FALSE(t.soundsAfter(4 * 5513)); // The beat and the fade are over.
 }
 
 TEST_CASE("a copy that is placed while the song plays is heard at once")
