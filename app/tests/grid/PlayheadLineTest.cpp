@@ -1,0 +1,358 @@
+#include "Drawing.h"
+#include "ExamplePatterns.h"
+#include "TestGrid.h"
+
+#include <doctest/doctest.h>
+
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+constexpr double sampleRate = 48000;
+constexpr int blockFrames = 120; // 2.5 ms, so that every time below is a whole number of blocks.
+constexpr double stepSeconds = 0.125;
+
+// The grid with its line, played in made-up time and without a delay.
+struct Playing : test::TestGrid {
+    Playing()
+    {
+        openBusyPattern();
+        grid.setVisible(true);
+        context.engine.prepare(sampleRate, blockFrames);
+    }
+
+    void play() { context.workspace.togglePlay(); }
+
+    // Lets this much sound be made and heard, and refreshes the screen.
+    void hear(double seconds)
+    {
+        for (const auto until = time + seconds; time < until - 0.001; time += blockFrames / sampleRate) {
+            std::vector<float> left(blockFrames), right(blockFrames);
+            context.engine.process(left.data(), right.data(), blockFrames, clock());
+            model.refreshHeardPlayhead();
+        }
+        follow();
+    }
+
+    void follow() { grid.playheadLine().follow(clock()); }
+
+    LineMotion::Clock::time_point clock() const
+    {
+        const std::chrono::duration<double> sinceStart{1000 + time};
+        return LineMotion::Clock::time_point{std::chrono::duration_cast<LineMotion::Clock::duration>(sinceStart)};
+    }
+
+    float leftEdgeOf(int step) const { return grid.slotPlaces().slot({0, step}).getX(); }
+    std::optional<float> lineX() { return grid.playheadLine().x(); }
+
+    double time = 0;
+};
+
+// Collects what would be drawn again in a window.
+class RedrawnAreas final : public juce::CachedComponentImage {
+public:
+    explicit RedrawnAreas(juce::Component& componentToWatch) : watched(componentToWatch) {}
+
+    void paint(juce::Graphics& g) override { watched.paintEntireComponent(g, true); }
+    bool invalidateAll() override { return invalidate(watched.getLocalBounds()); }
+    bool invalidate(const juce::Rectangle<int>& area) override
+    {
+        areas.add(area);
+        return true;
+    }
+    void releaseResources() override {}
+
+    juce::RectangleList<int> areas;
+
+private:
+    juce::Component& watched;
+};
+
+RedrawnAreas& watchRedrawing(juce::Component& component)
+{
+    auto* areas = new RedrawnAreas{component};
+    component.setCachedComponentImage(areas); // Which owns it from now on.
+    return *areas;
+}
+
+int sizeOf(const juce::RectangleList<int>& areas)
+{
+    int size = 0;
+    for (const auto& area : areas)
+        size += area.getWidth() * area.getHeight();
+    return size;
+}
+
+// The columns that are white from the top of the slots to the bottom.
+juce::Range<int> whiteColumns(const juce::Image& image, juce::Rectangle<int> slots)
+{
+    juce::Range<int> columns;
+    for (int x = 0; x < image.getWidth(); ++x) {
+        bool isWhite = true;
+        for (int y = slots.getY(); y < slots.getBottom() && isWhite; ++y)
+            isWhite = image.getPixelAt(x, y).getPerceivedBrightness() > 0.95f;
+        if (isWhite)
+            columns = columns.isEmpty() ? juce::Range<int>{x, x + 1} : columns.getUnionWith({x, x + 1});
+    }
+    return columns;
+}
+} // namespace
+
+TEST_CASE("the line is a thin white one over all eight tracks, at the left edge of the step that starts")
+{
+    Playing t;
+    t.play();
+    t.hear(8 * stepSeconds);
+    REQUIRE(t.lineX());
+    CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(8)).epsilon(0.001));
+
+    const auto image = t.grid.createComponentSnapshot(t.grid.getLocalBounds());
+    const auto white = whiteColumns(image, t.grid.slotPlaces().allSlots().toNearestInt());
+    CHECK(white.getStart() == static_cast<int>(t.leftEdgeOf(8)) - 1);
+    CHECK(white.getLength() == 2);
+}
+
+TEST_CASE("the line glides from step to step")
+{
+    Playing t;
+    t.play();
+    t.hear(0.01);
+    auto before = *t.lineX();
+    for (int part = 1; part < 100; ++part) {
+        t.hear(0.01);
+        const auto moved = *t.lineX() - before;
+        CHECK(moved == doctest::Approx(39 * 0.01 / stepSeconds).epsilon(0.02));
+        before = *t.lineX();
+    }
+}
+
+TEST_CASE("on a fast screen the line moves at every second or third refresh, always at the same rhythm")
+{
+    using Screen = std::pair<int, int>; // Refreshes per second, and per movement of the line.
+    for (const auto& [perSecond, perMove] :
+         {Screen{60, 1}, {75, 1}, {100, 1}, {120, 2}, {144, 2}, {165, 2}, {240, 3}}) {
+        CAPTURE(perSecond);
+        juce::Random dice{1};
+        MovePace pace;
+        for (int refresh = 0; refresh < 500; ++refresh) {
+            const auto inexact = (dice.nextDouble() - 0.5) * 0.0006;
+            CHECK(pace.isTimeToMove(1 + refresh / static_cast<double>(perSecond) + inexact) ==
+                  (refresh % perMove == 0));
+        }
+    }
+}
+
+TEST_CASE("the line goes on when the window moves to a screen that counts its time from later")
+{
+    MovePace pace;
+    CHECK(pace.isTimeToMove(500));
+    CHECK(pace.isTimeToMove(3));
+    CHECK_FALSE(pace.isTimeToMove(3.005));
+}
+
+TEST_CASE("while nothing plays, the line waits at the start of the step where the playhead is")
+{
+    Playing t;
+    CHECK(t.lineX() == t.leftEdgeOf(0));
+    t.play();
+    t.hear(5.6 * stepSeconds);
+    CHECK(*t.lineX() > t.leftEdgeOf(5) + 10);
+    t.play();
+    CHECK(t.lineX() == t.leftEdgeOf(5));
+    t.hear(1);
+    CHECK(t.lineX() == t.leftEdgeOf(5));
+    t.context.workspace.backToStart();
+    CHECK(t.lineX() == t.leftEdgeOf(0));
+}
+
+TEST_CASE("after Stop and Play on the same step, the line waits at its start until the new Play is heard")
+{
+    Playing t;
+    t.play();
+    t.hear(0.5 * stepSeconds);
+    REQUIRE(*t.lineX() > t.leftEdgeOf(0) + 10);
+    t.play();
+    t.play();
+    for (int refresh = 0; refresh < 3; ++refresh) { // The sound from before is still on its way to the ears.
+        t.time += 0.01;
+        t.follow();
+        CHECK(t.lineX() == t.leftEdgeOf(0));
+    }
+    t.hear(0.5 * stepSeconds);
+    CHECK(*t.lineX() > t.leftEdgeOf(0) + 10);
+}
+
+TEST_CASE("the line is hidden while another pattern is on screen")
+{
+    Playing t;
+    const auto other = t.addPattern();
+    t.play();
+    t.hear(2.5 * stepSeconds);
+    REQUIRE(t.lineX());
+    t.context.workspace.showPattern(other, 1);
+    CHECK_FALSE(t.lineX());
+    t.hear(stepSeconds);
+    CHECK_FALSE(t.lineX());
+    t.context.workspace.showPattern(PatternId{1}, 0);
+    CHECK(*t.lineX() == doctest::Approx((t.leftEdgeOf(3) + t.leftEdgeOf(4)) / 2).epsilon(0.01));
+}
+
+TEST_CASE("the line, the box and the dash take turns, also during playback")
+{
+    Playing t;
+    t.play();
+    t.hear(4.5 * stepSeconds);
+    CHECK(t.lineX());
+    CHECK_FALSE(t.grid.shownPicture().playheadStep);
+    for (const auto style : {PlayheadStyle::box, PlayheadStyle::dash}) {
+        t.context.toggles.setPlayheadStyle(style);
+        CHECK_FALSE(t.lineX());
+        CHECK(t.grid.shownPicture().playheadStyle == style);
+        CHECK(t.grid.shownPicture().playheadStep == 4);
+    }
+    t.hear(stepSeconds);
+    CHECK_FALSE(t.lineX());
+    CHECK(t.grid.shownPicture().playheadStep == 5);
+    t.context.toggles.setPlayheadStyle(PlayheadStyle::line);
+    CHECK_FALSE(t.grid.shownPicture().playheadStep);
+    CHECK(*t.lineX() == doctest::Approx((t.leftEdgeOf(5) + t.leftEdgeOf(6)) / 2).epsilon(0.01));
+}
+
+TEST_CASE("a finger reaches the grid through the line")
+{
+    Playing t;
+    const auto onTheLine = t.centreOf({3, 0}).withX(t.leftEdgeOf(0) + 0.5f);
+    CHECK(t.grid.getComponentAt(onTheLine) == &t.grid);
+}
+
+TEST_CASE("moving the line draws two narrow strips again and nothing else")
+{
+    Playing t;
+    t.play();
+    t.hear(0.3);
+    auto& redrawn = watchRedrawing(t.grid);
+    const auto slots = t.grid.slotPlaces().allSlots();
+    const auto wholeGrid = t.grid.getWidth() * t.grid.getHeight();
+    for (int movement = 0; movement < 250; ++movement) { // Over two steps, and past the edge of several.
+        const auto before = *t.lineX();
+        redrawn.areas.clear();
+        t.hear(0.0175); // About one refresh of the screen.
+        const auto after = *t.lineX();
+        REQUIRE(after != before);
+
+        constexpr int widestStrip = 6;
+        CHECK(sizeOf(redrawn.areas) <= 2 * widestStrip * juce::roundToInt(slots.getHeight()));
+        CHECK(sizeOf(redrawn.areas) < wholeGrid / 100);
+        for (const auto& area : redrawn.areas) {
+            const auto middle = static_cast<float>(area.getCentreX());
+            CHECK(std::min(std::abs(middle - before), std::abs(middle - after)) <=
+                  widestStrip + std::abs(after - before));
+        }
+        CHECK(
+            redrawn.areas.containsRectangle(juce::Rectangle{before, 100.0f, 0.0f, 0.0f}.toNearestInt().withSize(1, 1)));
+        CHECK(
+            redrawn.areas.containsRectangle(juce::Rectangle{after, 100.0f, 0.0f, 0.0f}.toNearestInt().withSize(1, 1)));
+    }
+
+    t.play(); // Stop. The line goes back to the start of its step, once.
+    t.hear(0.1);
+    redrawn.areas.clear();
+    t.hear(0.5);
+    CHECK(redrawn.areas.isEmpty());
+}
+
+TEST_CASE("drawing only the two strips looks the same as drawing everything")
+{
+    Playing t;
+    t.play();
+    for (const float scale : {1.0f, 0.6f, 1.5f}) {
+        CAPTURE(scale);
+        juce::Image image{juce::Image::RGB, juce::roundToInt(scale * static_cast<float>(t.grid.getWidth())),
+                          juce::roundToInt(scale * static_cast<float>(t.grid.getHeight())), true};
+        const auto draw = [&](juce::Image& on, const juce::RectangleList<int>& areas) {
+            juce::RectangleList<int> pixels;
+            for (const auto& area : areas)
+                pixels.add((area.toFloat() * scale).getSmallestIntegerContainer());
+            juce::Graphics g{on};
+            g.reduceClipRegion(pixels);
+            g.fillAll(juce::Colours::black);
+            g.addTransform(juce::AffineTransform::scale(scale));
+            t.grid.paintEntireComponent(g, true);
+        };
+        draw(image, t.grid.getLocalBounds());
+        auto& redrawn = watchRedrawing(t.grid);
+        for (int movement = 0; movement < 20; ++movement) {
+            redrawn.areas.clear();
+            t.hear(0.02);
+            draw(image, redrawn.areas);
+        }
+        juce::Image whole{juce::Image::RGB, image.getWidth(), image.getHeight(), true};
+        draw(whole, t.grid.getLocalBounds());
+        int largest = 0;
+        for (int y = 0; y < whole.getHeight(); ++y)
+            for (int x = 0; x < whole.getWidth(); ++x)
+                largest =
+                    std::max(largest, std::abs(whole.getPixelAt(x, y).getRed() - image.getPixelAt(x, y).getRed()));
+        CHECK(largest <= 8); // Clipping can round a soft edge slightly differently.
+        t.grid.setCachedComponentImage(nullptr);
+    }
+}
+
+// Only for people to read, because the times depend on the machine. At twice the page's size, like a sharp screen.
+TEST_CASE("how long one movement of the line takes to draw")
+{
+    constexpr float scale = 2.0f;
+    constexpr int movements = 480;
+    const auto milliseconds = [] { return juce::Time::getMillisecondCounterHiRes(); };
+    Playing t;
+    t.play();
+    auto image = t.grid.createComponentSnapshot(t.grid.getLocalBounds(), true, scale);
+    auto& redrawn = watchRedrawing(t.grid);
+    const auto draw = [&](const juce::RectangleList<int>& areas) {
+        juce::Graphics g{image};
+        g.addTransform(juce::AffineTransform::scale(scale));
+        g.reduceClipRegion(areas);
+        t.grid.paintEntireComponent(g, true);
+    };
+
+    std::vector<double> times;
+    double followed = 0;
+    for (int movement = 0; movement < movements; ++movement) {
+        t.hear(0.01);
+        t.time += 0.0066; // The refresh comes a little after the block.
+        redrawn.areas.clear();
+        auto start = milliseconds();
+        t.follow();
+        followed += milliseconds() - start;
+        t.time -= 0.0066;
+        const auto areas = redrawn.areas;
+        start = milliseconds();
+        draw(areas);
+        times.push_back(milliseconds() - start);
+    }
+    std::ranges::sort(times);
+    const auto start = milliseconds();
+    draw(t.grid.getLocalBounds());
+    const auto whole = milliseconds() - start;
+    MESSAGE("One movement: ", followed / movements, " ms to work out, ", times[times.size() / 2],
+            " ms to draw, slowest ", times.back(), " ms. The whole grid: ", whole, " ms");
+}
+
+TEST_CASE("pictures of the line on its way over the steps")
+{
+    for (const int shuffle : {0, 67}) {
+        Playing t;
+        REQUIRE(t.context.editor.apply(setShuffle(Shuffle{shuffle})).ok());
+        t.settle();
+        t.play();
+        t.hear(8 * stepSeconds);
+        std::vector<juce::Image> images;
+        for (int part = 0; part <= 10; ++part) { // Two steps, which take as long as each other only without shuffle.
+            const auto steps = t.grid.slotPlaces().slots({.track = 0, .step = 7, .tracks = 2, .steps = 5});
+            images.push_back(t.grid.createComponentSnapshot(steps.toNearestInt().withTop(0), true, 2.0f));
+            t.hear(stepSeconds / 5);
+        }
+        test::keepToLookAt(test::stacked(images), shuffle == 0 ? "line-over-two-steps" : "line-with-shuffle");
+    }
+}

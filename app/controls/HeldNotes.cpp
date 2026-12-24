@@ -15,6 +15,12 @@ Press HeldNotes::newPress()
     return Press{++pressCount};
 }
 
+bool HeldNotes::isHeld(int track) const
+{
+    const Track& there = tracks.at(static_cast<std::size_t>(track));
+    return there.owner != Press::none && !there.endsAt;
+}
+
 void HeldNotes::sound(Press press, int track, const Note& note, std::optional<std::chrono::milliseconds> atMost)
 {
     Note alone = note;

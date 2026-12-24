@@ -81,6 +81,7 @@ void SoundOutput::open(const SoundChoice& choice)
     chosen = choice;
     isOpen = true;
     connect();
+    measureDelay();
     startTimer(checkEveryMilliseconds);
 }
 
@@ -90,7 +91,7 @@ SoundStatus SoundOutput::status() const
     status.problem = problem;
     status.dropouts = dropouts.value();
 
-    if (auto* device = devices->getCurrentAudioDevice(); device != nullptr && device->isPlaying()) {
+    if (auto* device = playingDevice()) {
         status.device = device->getName();
         status.sampleRate = device->getCurrentSampleRate();
         status.bufferFrames = device->getCurrentBufferSizeSamples();
@@ -104,11 +105,20 @@ SoundStatus SoundOutput::status() const
 
 double SoundOutput::delaySeconds() const
 {
-    auto* device = devices->getCurrentAudioDevice();
-    if (device == nullptr || !device->isPlaying())
-        return 0;
+    const auto* device = playingDevice();
+    return device != nullptr ? delay : 0;
+}
 
-    return seconds(device->getOutputLatencyInSamples(), device->getCurrentSampleRate());
+void SoundOutput::measureDelay()
+{
+    if (auto* device = playingDevice())
+        delay = seconds(device->getOutputLatencyInSamples() + source.delayFrames(), device->getCurrentSampleRate());
+}
+
+juce::AudioIODevice* SoundOutput::playingDevice() const
+{
+    auto* device = devices->getCurrentAudioDevice();
+    return device != nullptr && device->isPlaying() ? device : nullptr;
 }
 
 void SoundOutput::resetDropouts()
@@ -148,6 +158,7 @@ void SoundOutput::checkDevices()
     countDropouts();
     checksUntilRetry = isPlayingOn(wantedDevice()) ? 0 : checksUntilRetry - 1;
     connectIfNeeded();
+    measureDelay();
 }
 
 void SoundOutput::connectIfNeeded()
@@ -181,8 +192,7 @@ juce::String SoundOutput::wantedDevice() const
 
 bool SoundOutput::isPlayingOn(const juce::String& deviceName) const
 {
-    auto* device = devices->getCurrentAudioDevice();
-    return device != nullptr && device->isPlaying() && deviceName.isNotEmpty() &&
+    return playingDevice() != nullptr && deviceName.isNotEmpty() &&
            devices->getAudioDeviceSetup().outputDeviceName == deviceName;
 }
 
@@ -218,9 +228,10 @@ void SoundOutput::connect()
 
 void SoundOutput::audioDeviceAboutToStart(juce::AudioIODevice* device)
 {
-    load.reset(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+    sampleRate = device->getCurrentSampleRate();
+    load.reset(sampleRate, device->getCurrentBufferSizeSamples());
     dropouts.startAgainFrom(dropoutsReportedBy(device));
-    source.prepare(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+    source.prepare(sampleRate, device->getCurrentBufferSizeSamples());
 }
 
 void SoundOutput::audioDeviceStopped()
@@ -231,18 +242,21 @@ void SoundOutput::audioDeviceStopped()
 void SoundOutput::audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int outputCount,
                                                    int frameCount, const juce::AudioIODeviceCallbackContext&)
 {
+    const auto askedFor = SoundSource::Clock::now();
     const juce::ScopedNoDenormals noDenormals;
     const juce::AudioProcessLoadMeasurer::ScopedTimer timer{load, frameCount};
 
     if (outputCount == 2) {
-        source.process(outputs[0], outputs[1], frameCount);
+        source.process(outputs[0], outputs[1], frameCount, askedFor);
         return;
     }
 
     // One output gets both sides mixed together. More than two get left and right, then silence.
     for (int done = 0; done < frameCount;) {
         const auto count = juce::jmin(mostFramesAtOnce, frameCount - done);
-        source.process(stereo.getWritePointer(0), stereo.getWritePointer(1), count);
+        const std::chrono::duration<double> before{seconds(done, sampleRate)};
+        source.process(stereo.getWritePointer(0), stereo.getWritePointer(1), count,
+                       askedFor + std::chrono::duration_cast<SoundSource::Clock::duration>(before));
 
         if (outputCount == 1) {
             juce::FloatVectorOperations::copyWithMultiply(outputs[0] + done, stereo.getReadPointer(0), 0.5f, count);
@@ -263,6 +277,7 @@ void SoundOutput::audioDeviceIOCallbackWithContext(const float* const*, int, flo
 void SoundOutput::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     connectIfNeeded();
+    measureDelay();
     sendChangeMessage();
 }
 

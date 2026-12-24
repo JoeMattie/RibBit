@@ -5,4 +5,6 @@
 #include "GridPainter.cpp"
 #include "GridPicture.cpp"
 #include "HeardPlayhead.cpp"
+#include "LineMotion.cpp"
+#include "PlayheadLine.cpp"
 #include "SlotMarks.cpp"

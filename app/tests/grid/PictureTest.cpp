@@ -22,10 +22,6 @@ TEST_CASE("pictures to check by eye")
     keepToLookAt(drawGrid(picture, 2.0f), "busy-box");
     keepToLookAt(drawGrid(picture, 1.0f), "busy-box-100");
     keepToLookAt(drawGrid(picture, 0.6f), "busy-box-smallest");
-    picture.playheadStyle = PlayheadStyle::lineBehindNotes;
-    keepToLookAt(drawGrid(picture, 2.0f), "busy-line-behind");
-    picture.playheadStyle = PlayheadStyle::lineInFrontOfNotes;
-    keepToLookAt(drawGrid(picture, 2.0f), "busy-line-in-front");
     picture.playheadStyle = PlayheadStyle::dash;
     keepToLookAt(drawGrid(picture, 2.0f), "busy-dash");
     keepToLookAt(drawGrid(GridPicture{.pattern = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");

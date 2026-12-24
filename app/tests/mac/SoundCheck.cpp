@@ -106,7 +106,7 @@ public:
         rate = newRate;
     }
 
-    void process(float* left, float* right, int frameCount) noexcept override
+    void process(float* left, float* right, int frameCount, Clock::time_point askedFor) noexcept override
     {
         const auto began = secondsNow();
         const auto blockSeconds = frameCount / rate;
@@ -114,7 +114,7 @@ public:
             longestWait = std::max(longestWait.load(), (began - blockBegan) / blockSeconds);
         blockBegan = began;
 
-        source.process(left, right, frameCount);
+        source.process(left, right, frameCount, askedFor);
         findStarts(left, frameCount);
         juce::FloatVectorOperations::clear(left, frameCount);
         juce::FloatVectorOperations::clear(right, frameCount);

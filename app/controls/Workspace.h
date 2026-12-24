@@ -128,7 +128,10 @@ public:
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }
-    void setInstrument(InstrumentNumber);
+    void setInstrument(InstrumentNumber); ///< Silent.
+    /// Lets a sound be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
+    /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
+    void hearChosenSound(const Note&);
 
     // The selected slots
     void clear();
@@ -152,6 +155,8 @@ public:
     // Playing
     /// Whether the song plays, or will as soon as the engine gets to it.
     bool isPlaying() const { return playing; }
+    /// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
+    bool isPlayHeard() const;
     void togglePlay();
     /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
     void backToStart();
@@ -186,7 +191,6 @@ private:
     void followPlayback();
     void followTo(const Playhead&);
     bool endPreviewsAndPlay(const PlayPosition&);
-    bool isPlayHeard() const;
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownNow() const;
@@ -245,7 +249,7 @@ private:
     HeldNotes held;
     Press slotPress = Press::none;
     Press stepPress = Press::none;
-    const Press beatPreviews = held.newPress(); // Shared by all steps that sound for a beat.
+    const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider groupedSlider = nullptr;         // Whose undo group is open.
 
     // What the listeners were told last.

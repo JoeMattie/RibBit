@@ -2,6 +2,7 @@
 
 #include "../controls/Workspace.h"
 #include "GridPicture.h"
+#include "PlayheadLine.h"
 
 namespace iconsequence {
 
@@ -34,6 +35,7 @@ public:
 
     const grid::GridLayout& slotPlaces() const { return places; }
     const grid::GridPicture& shownPicture() const { return shown; }
+    PlayheadLine& playheadLine() { return line; }
 
 private:
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
@@ -89,6 +91,7 @@ private:
     grid::GridLayout places;
     std::optional<GridPress> press;
     grid::GridPicture shown; // After everything that it is made from.
+    PlayheadLine line;
 
     // Keys work wherever the focus is, unless something like a text field wants them first.
     juce::Component::SafePointer<juce::Component> keySource;

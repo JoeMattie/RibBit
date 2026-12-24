@@ -39,7 +39,7 @@ struct Playing {
     void playFrames(int count)
     {
         std::vector<float> left(static_cast<size_t>(count)), right(static_cast<size_t>(count));
-        source.process(left.data(), right.data(), count);
+        source.process(left.data(), right.data(), count, SoundSource::Clock::now());
     }
 
     void playSteps(int count)
@@ -47,7 +47,7 @@ struct Playing {
         std::vector<float> left(blockFrames), right(blockFrames);
         const auto target = engine.playhead().position.step + count;
         for (int block = 0; block < 10000 && engine.playhead().position.step < target; ++block)
-            source.process(left.data(), right.data(), blockFrames);
+            source.process(left.data(), right.data(), blockFrames, SoundSource::Clock::now());
     }
 };
 } // namespace
@@ -166,7 +166,7 @@ TEST_CASE("Play pressed before there is any sound device starts the song with th
     source.prepare(48000, blockFrames);
 
     std::vector<float> left(blockFrames), right(blockFrames);
-    source.process(left.data(), right.data(), blockFrames);
+    source.process(left.data(), right.data(), blockFrames, SoundSource::Clock::now());
     CHECK(engine.playhead().state == PlayState::playing);
 }
 
@@ -180,6 +180,6 @@ TEST_CASE("a stopped song stays stopped when the device changes")
     source.prepare(44100, blockFrames);
 
     std::vector<float> left(blockFrames), right(blockFrames);
-    source.process(left.data(), right.data(), blockFrames);
+    source.process(left.data(), right.data(), blockFrames, SoundSource::Clock::now());
     CHECK(engine.playhead().state == PlayState::stopped);
 }

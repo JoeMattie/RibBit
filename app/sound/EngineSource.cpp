@@ -13,9 +13,9 @@ void EngineSource::prepare(double sampleRate, int mostFrames)
     preparedRate = sampleRate;
 }
 
-void EngineSource::process(float* left, float* right, int frameCount) noexcept
+void EngineSource::process(float* left, float* right, int frameCount, Clock::time_point askedFor) noexcept
 {
-    engine.process(left, right, frameCount);
+    engine.process(left, right, frameCount, askedFor);
 }
 
 int EngineSource::delayFrames() const

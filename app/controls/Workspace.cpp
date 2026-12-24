@@ -14,6 +14,7 @@ namespace iconsequence {
 namespace {
 
 constexpr double millisecondsPerSecond = 1000;
+constexpr std::chrono::milliseconds chosenSoundLength{500};
 
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
@@ -292,6 +293,13 @@ void Workspace::setInstrument(InstrumentNumber instrument)
         tellModeChanged();
 }
 
+void Workspace::hearChosenSound(const Note& note)
+{
+    if (playing || held.isHeld(cursorPosition.track))
+        return;
+    held.sound(beatPreviews, cursorPosition.track, note, chosenSoundLength);
+}
+
 void Workspace::clear()
 {
     change(clearSlots(shownPatternId(), selectedSlots));
@@ -415,7 +423,6 @@ PlayPosition Workspace::playhead() const
     return isPlayHeard() && now.state == PlayState::playing ? now.position : waitingPlayhead;
 }
 
-/// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
 bool Workspace::isPlayHeard() const
 {
     return playing && heard.heard().command >= playCommand;

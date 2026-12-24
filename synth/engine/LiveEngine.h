@@ -4,6 +4,7 @@
 #include "core/playback/PlayOrder.h"
 #include "synth/engine/Inbox.h"
 #include "synth/engine/SongPlayer.h"
+#include "synth/engine/StepTimes.h"
 
 #include <array>
 #include <atomic>
@@ -28,6 +29,15 @@ struct Playhead {
     std::uint64_t command = 0;
 
     friend bool operator==(const Playhead&, const Playhead&) = default;
+};
+
+/// How the engine's sound goes with the clock. Sound is counted in seconds, from the first that was made.
+struct SoundClock {
+    /// When the sound would have begun if it had always gone on as it does now, going by the last block.
+    /// Without any delay, the sound of second s is heard s seconds after this. It is as exact as the
+    /// moments at which the sound device asks for its blocks.
+    std::chrono::steady_clock::time_point began;
+    double secondsMade = 0;
 };
 
 /// The link between the app and the sound card.
@@ -57,7 +67,9 @@ public:
     void prepare(double sampleRate, int mostFrames);
 
     /// Fills a block with sound. Never allocates, locks or waits. Silent before the first setSong().
-    void process(float* left, float* right, int frameCount) noexcept;
+    /// `now` is the moment when the sound device asked for it. When what the device asked for comes in
+    /// several blocks, add the length of the ones before.
+    void process(float* left, float* right, int frameCount, Clock::time_point now = Clock::now()) noexcept;
 
     /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().
     /// To open another song, call stop() first. The new one is then not heard before the stop.
@@ -127,6 +139,11 @@ public:
     /// Stays false while no sound device asks for sound.
     bool settled() const;
 
+    /// The next step that the playhead crosses, in the order they are played, and as soon as it is worked
+    /// out. Empty when there is no new one. Call it from one place only, after soundClock().
+    std::optional<StepCrossing> nextStepCrossing() { return stepTimes.next(); }
+    SoundClock soundClock() const;
+
     /// The loudest sound since the last call. For meters: call it from one place only.
     Levels takeLevels();
 
@@ -137,16 +154,20 @@ public:
 private:
     bool sound(PatternId pattern, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void publishPlayhead() noexcept;
+    void publishSoundClock(Clock::time_point now, double secondsBefore) noexcept;
     void publishLevels(const Levels& levels) noexcept;
 
     std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
 
     std::unique_ptr<SongPlayer> player; // prepare() and process() only.
+    StepTimes stepTimes;
     Inbox inbox;
 
     std::atomic<std::uint64_t> packedPlayhead;
     std::atomic<std::uint64_t> commandsCarriedOut{0};
     std::atomic<int> framesOfDelay{0};
+    std::atomic<Clock::rep> soundBegan{0};
+    std::atomic<double> secondsMade{0};
     std::atomic<bool> jumpWasRefused{false};
     std::array<std::atomic<float>, trackCount> trackLevels{};
     std::atomic<float> leftLevel{0};

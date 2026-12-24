@@ -774,6 +774,9 @@ TEST_CASE("songs and commands can be sent while another thread plays")
         if (round % 50 == 0)
             rig.engine.play({firstPattern, 0, round % stepCount});
         CHECK(rig.engine.playhead().position.step < stepCount);
+        CHECK(rig.engine.soundClock().secondsMade >= 0);
+        while (const auto crossing = rig.engine.nextStepCrossing())
+            CHECK(crossing->start < crossing->end);
     }
     while (!rig.engine.settled())
         std::this_thread::yield();
