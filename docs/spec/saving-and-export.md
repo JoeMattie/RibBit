@@ -75,46 +75,41 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 
 ### Writing a file safely
 
-Used for songs, presets and every export. The rule behind it: **at every moment a complete file, old or new, is on the disk, and the app never deletes the last one.**
+Used for songs, presets, recovery copies and every export. **The old file is never deleted before a complete new one has its name.**
 
-1. Write to a temporary file in the same folder, and have the system put it on the disk (`FlushFileBuffers` on Windows).
-2. For a song or preset, read it back with the normal reader and its limits, and check that it matches what was written.
-3. In the app's private folder, make a note of three names: the file's own, the temporary one and the backup.
-4. Swap the new file in:
-   - **Nothing has that name yet:** rename the temporary file, without replacing anything that has appeared there meanwhile.
-   - **Windows:** call [ReplaceFile][ms-replace] **with a backup name** in the same folder.
-   - **Mac:** call `rename`, which swaps in one step.
-5. When the new file is in place, delete the backup and the note.
+1. **Note.** In the app's private folder, write down three names in the target folder: the file's own, a temporary one and a backup.
+2. **Write** the temporary file.
+3. **Check.** Read a song or preset back and compare it. For an export, make sure that everything was written. Then add "checked" to the note.
+4. **Swap.** On Windows call [ReplaceFile][ms-replace] **with the backup name**. On a Mac call `rename`, which swaps in one step. If nothing has the file's own name yet, rename the temporary file without replacing anything.
+5. **Clean up.** Delete the backup, then the note.
 
-**If the swap fails,** the app looks at which files exist, not only at the error number:
+Each step must be on the disk before the next one starts (`FlushFileBuffers` on Windows). Only add to the note, never rewrite it.
 
-| At the file's own name | What the app does |
-|---|---|
-| The old file. When there is a backup name, Microsoft promises this for every error except 1177. | Keeps it, and deletes the temporary file. |
-| Nothing. The old file now has the backup name (error 1177). | Gives the old file its own name back. Only then does it delete the temporary file. |
-| Nothing, and there is no backup either | The temporary file is now the last complete one, so it gets the file's own name. |
-| Nothing, and renaming fails too | Deletes nothing. The message says where the files are. The app tries again at the next save and the next start. |
+**If a step fails, or the app stops and is started again,** the note and the files decide what happens:
 
-Unless the new file ended up in place, the user is told and the song still counts as unsaved.
+| How far it got | First save | Saving over a file |
+|---|---|---|
+| The note does not say "checked" | The temporary file is deleted. | The same. The old file was never touched. |
+| "Checked", and a file has the file's own name | If the temporary file is gone, this is the new file. If not, something else took the name, and the new file gets the next free one. | This is the old or the new file, and it stays. The temporary file and the backup are deleted. |
+| "Checked", and nothing has that name | The temporary file gets it. | The backup gets it, and the temporary file is deleted. If there is no backup, the temporary file gets it. |
+| Renaming fails, or the drive is not there | Nothing is deleted. The app says where the files are, and tries again at the next save or start. | The same |
 
-**If the app or the computer stops in the middle,** the note is still there at the next start. The app then goes through the same table. It deletes leftovers only when a complete file has the file's own name.
+Then the note is deleted. Unless the new file is in place, the app says so, and the song still counts as unsaved. At a start, all this comes before any recovery copy is offered. Notes of another running copy of the app are left alone.
 
-**Do not use JUCE for the swap.** Its [Windows code][juce-win] calls ReplaceFile without a backup name. Error 1176 then means that [the old file no longer exists][ms-replace]. JUCE tries five times, and if all fail, its [TemporaryFile][juce-temp] deletes the new file too. On a Mac, when renaming fails, JUCE [copies over the old file][juce-posix].
+**Do not use JUCE for the swap.** On Windows [it gives no backup name][juce-win], so [error 1176][ms-replace] can lose the old file. On a Mac it may [copy over it][juce-posix].
 
 File work never runs on the sound thread.
 
 ### Saving while you keep editing
 
-A save works from a copy of the song, so you can go on editing before it has finished. What happens at the end must depend on **what was written**, not on the fact that a save has ended.
+A save works from a copy of the song, so you can go on editing meanwhile.
 
-- **Every edit gives the song a new state number.** Numbers are never used twice. Undo and redo bring back the number that belongs to that state.
-- **A save and a recovery copy both remember the number they copied.** When a save succeeds, that number becomes the saved state. When it fails, nothing changes.
-- **The unsaved dot** shows whenever the song's number is not the saved one.
-- **The recovery copy is deleted only while the song's number is the saved one.** Check this when a save ends, when a recovery copy ends, and after each undo or redo. If a save ends and the song has moved on, write a fresh copy at once. The older copy stays until the new one is complete.
-- **One save at a time.** A second Save waits, and then writes the song as it is by then.
-- **New, Open and closing the app** wait for a running save, and only then look at the dot.
-
-For example, a slow save of state A is running. You edit, which makes state B, and a recovery copy of B is written. Then the save ends. The file holds A, the dot stays, and so does the copy of B.
+- **Every edit gives the song a new state number,** never used twice. Undo and redo bring back the number of that state.
+- **A save remembers the number it copied.** If it succeeds, that is now the saved state. The unsaved dot shows whenever the song has another number.
+- **There are two queues,** one for saves and one for recovery copies. Each does one job at a time, in order. So a slow save to a USB stick does not hold up the recovery copies.
+- **Deleting the recovery copy is a job in its queue too.** So an older copy can never replace a newer one, or come back after it was deleted. The app asks for it when a save, undo or redo leaves the song in its saved state, and after Don't save.
+- **If a save ends and the song has moved on,** the app asks for a fresh recovery copy at once.
+- **New, Open and closing the app** wait for running saves before they look at the dot, and for the recovery queue before they go on.
 
 ### After a crash
 
@@ -123,8 +118,8 @@ For example, a slow save of state A is running. You edit, which makes state B, a
 | Recovery copy | Within 10 seconds of a change, the app writes a copy of the song in the background. It never touches the user's own file. |
 | Where | The app's private data folder on this computer: `%LOCALAPPDATA%\iConsequence\Recovery` on Windows. |
 | What | An ordinary song file, plus a small note with the original location and time. The note stays on this computer and is never part of a song. |
-| When it goes | When nothing is unsaved any more, by the [rules above](#saving-while-you-keep-editing), or when the user chooses Don't save. |
-| Next start | If a copy is left over, the app shows its title and time, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. |
+| When it goes | When nothing is unsaved any more, or after Don't save. See [above](#saving-while-you-keep-editing). |
+| Next start | If a copy is left over, the app shows its title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. |
 | After Recover | The song opens with the unsaved dot, and the copy stays until it is saved. The first Save asks before replacing the original file. |
 | Two copies of the app open | Each marks its own recovery copy as in use, so neither offers the other's. |
 | The copy cannot be written | One clear message, once. Work continues. |
@@ -145,7 +140,7 @@ It follows rules R1 to R8 of [later features](later-features.md#4-what-the-first
 |---|---|
 | File ending | `.iconseq` |
 | Content | One JSON object, as UTF-8 text. JSON is plain text that programs and people can both read. |
-| Size limit | 64 MB, for reading and for writing. A normal song is far below 1 MB. The largest possible one is [about 60 MB](#limits). |
+| Size limit | 64 MB, for reading and for writing. A normal song is far below 1 MB. See [Limits](#limits). |
 | Never inside | Undo history, cursor, selection, app settings, file locations, computer or user names. The author's name is there only if typed in. |
 
 The name of the app may still change, so keep the file ending and the `format` text in one place in the code. If they change after Louie has saved songs, the old ones must still open.
@@ -177,7 +172,7 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | `tracks` | list | exactly 8 | all defaults | In order, track 1 first. Extra ones are dropped. |
 | `master` | object | – | all defaults | |
 | `instruments` | list | 1 to 99 | one starting sound | |
-| `patterns` | list | up to 999 | none | Missing: damaged. More, [once the song is complete](#limits): refused. |
+| `patterns` | list | up to 999 | none | Missing: damaged. More, in the [finished song](#limits): refused. |
 | `order` | list of whole numbers | 1 to 999 entries | none | The pattern number at each position. An entry that is not a valid pattern number is dropped as a repair. Missing or empty: damaged. More than 999: refused. |
 
 The app itself may stop at fewer patterns and positions. The feature spec proposes [100 and 500](feature-spec.md#2-ours-patterns-and-songs). The file allows more, so that raising those limits later does not need a new format. A song that already has more still opens, plays and saves. Only adding to it is blocked.
@@ -354,7 +349,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | `formatVersion`, `oldestReader`, `savedBy` | As in a song. The two kinds of file share one version number. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` |
 
-Loading a preset copies it into the song. Changing or deleting the preset file later has no effect on the song.
+Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
 
 ### Newer, older and damaged files
 
@@ -366,7 +361,7 @@ Read in this order, and stop at the first problem:
 4. Convert an older file one version at a time, up to the current one.
 5. Check every field and collect the repairs.
 6. Complete the song. Add the patterns that only `order` names, and fill gaps in the instrument numbers. Leave out patterns that are empty and not in `order`, as saving does.
-7. Check the [limits](#limits) on the completed song. Over one of them: refuse.
+7. Run the [check](#limits) on the finished song. Over a limit: refuse.
 8. Only now replace the song that is open.
 
 | File | What happens | Message |
@@ -390,22 +385,21 @@ Files may come from strangers. The app must never crash on one, and never run or
 
 ### Limits
 
-**Every song that opens can also be saved and opened again.** These limits make sure of it. They are checked on the completed song, before it replaces the open one:
+**Every song that is open can be saved and opened again.** One check makes sure of it, when a song is opened, when a preset is loaded, and before each save. It looks at the **finished song**: the opened song once it is complete, or the open song with the preset already in it. The app writes that in memory, exactly as Save would, and measures it:
 
 | What | At most |
 |---|---|
 | Patterns | 999 |
 | Positions in `order` | 999 |
-| Settings and choices this app does not know, for each instrument | 100 KB, as this app would write them |
-| The whole song | 64 MB, as Save would write it |
+| Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
+| Settings and choices this app does not know, for each instrument | 102,400 bytes, with their line breaks and indents |
+| The whole song | 67,108,864 bytes (64 MB) |
 
-Here 1 KB is 1,024 bytes, and 1 MB is 1,024 KB.
+Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
-- **Measure the written size.** Do not guess it from the file that was read. With our line breaks and indents, a compact list grows about 6 times, and deeply nested ones more than 30 times.
-- **Editing cannot break the last limit.** 999 full patterns take about 48 MB, and 99 instruments at their limit about 12 MB more. Copying an instrument copies what it keeps, but the limit is for each instrument.
-- **Presets** have the same 100 KB limit.
-- **Save checks the size as well,** before it touches the old file. If a song were ever too big, Save would refuse, say so, and leave the old file alone.
-- **Later versions** must keep new settings within the 100 KB, so that older ones can open their songs.
+- **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 9,000 zeros that take 99,000 bytes in a preset take 117,000 in a song.
+- **Editing cannot break a limit.** 999 full patterns take about 48 MB, and 99 instruments at most 12 MB more.
+- **Later versions** must keep new settings within these limits, so that older ones can open their songs.
 
 ### Room for later features
 
@@ -495,10 +489,10 @@ The app remembers these choices. They are not part of a song.
 
 | Setting | Length of the file |
 |---|---|
-| Let the last sounds fade out | At the end of the last step, every note still held is let go, as if by a stop. The file goes on until the level has stayed below -80 dBFS for 0.25 seconds. It lasts 10 seconds more at most. If it gets that far, the last 2 of those fade to silence. |
+| Let the last sounds fade out | At the end of the last step, every note still held is let go, as if by a stop. The file goes on until **nothing has anything left to play**, or up to the longest tail of 10 seconds. If it gets that far, the last 2 of those fade to silence. |
 | Stop exactly at the last step | Exactly the song length. The last 5 milliseconds fade to zero, so that there is no click. |
 
-"dBFS" counts down from 0, the loudest level a file can hold. Measure the finished sound to find the end. Do not work it out from the synth's release time. Echoes added later are then not cut off. This is rule R15 of [later features](later-features.md#in-the-sound-engine).
+The synth says when no voice is left. Do not listen for silence: an LFO on the volume can make a note silent for a moment, and then it comes back. Later effects must answer the same question. This is rule R15 of [later features](later-features.md#in-the-sound-engine).
 
 ### Loudness and clipping
 
@@ -510,7 +504,7 @@ The app remembers these choices. They are not part of a song.
 | Making it louder | Never automatic. |
 | Rounding to 16-bit | Add dither, a tiny noise that hides rounding errors, from a fixed starting point. The same song then always gives the same file. |
 
-The safety net needs two passes. First make the song in full precision in a temporary file and measure its loudest sample. Then write the final file.
+"dBFS" counts down from 0, the loudest level a file can hold. The safety net needs two passes. First make the song in full precision in a temporary file and measure its loudest sample. Then write the final file.
 
 ### MP3 on Windows
 
@@ -754,9 +748,9 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Same sound | Audio made before saving and after opening is identical, sample for sample. |
 | The example in this document | Opens without repairs and gives the MIDI notes in the table above. |
 | Range of each field | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. Velocity 0 becomes 1 and is reported. |
-| Largest song | 999 full patterns and 99 instruments, each keeping 100 KB of unknown settings. It opens, saves and opens again, and stays below 64 MB. |
-| Too big once completed | Each of these is refused, and the open song and the file stay as they were: 999 patterns with notes plus a new number in `order`; 1,000 positions; a small compact file whose unknown settings pass 100 KB when written; lists nested 33 and 100,000 levels deep. |
-| Too big to save | A song made too big on purpose, past the reader, is not saved. The old file is unchanged. |
+| Largest song | 999 full patterns and 99 instruments, each with unknown settings at the limit. It opens, saves and opens again. |
+| At the limit | Unknown settings of exactly 102,400 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
+| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 999 patterns with notes plus a new number in `order`, 1,000 positions, and 100,000 levels. |
 | Later synth features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. |
 | Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
 | Versions | One sample song and preset of every version ever released stay in the tests. They must open and give the same notes, timing and levels as before. |
@@ -764,13 +758,11 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Preset changed later | Save a song, change the preset it came from, and open the song. It sounds as it did. |
 | Damaged files | The example, cut off at every possible length, never crashes and never replaces the open song. |
 | Random damage | Randomly changed files are opened for 10 minutes with memory checks turned on. No crash, and no memory growth. |
-| Failed save | With a full disk, a read-only file and a failed read-back, all simulated, the old file is unchanged and an error is reported. |
-| Failed swap | All file calls go through a small layer that a test can replace. It plays errors 1175, 1176 and 1177, each also with the old file already gone, and each also with every later rename failing. The file's own name always ends up on a complete old or new file. Only if every rename fails is it empty. Then no file has been deleted, and the message names them. Unless the new file is in place, the dot and the recovery copy stay. |
-| Stopped in the middle | The program is killed after each step of a save. After the next start, a complete old or new file has the file's own name, and no leftovers remain. |
-| Late save | A save of state A is held back. The song is edited to B, and a recovery copy of B is written. Then the save ends. The file holds A, the dot shows, and the copy still holds B. The program is killed, and the next start offers B. |
-| Late save, then undone | The same, but B is undone before the save ends. The dot and the copy both go. |
-| Late recovery copy | The copy of B is held back while B is saved. When the copy ends, it is deleted, because nothing is unsaved. |
-| Two saves | Save is pressed for A and again for B while the first is held back. The file ends up with B, and the dot goes. |
+| A step fails | All file calls go through a small layer that a test can replace. For a first save and for saving over a file, each step fails in turn: full disk, read-only file, failed check, and errors 1175, 1176 and 1177. Each is repeated with the old file already gone, and with every rename failing. The files end up as in the [table](#writing-a-file-safely). |
+| Stopped at each step | The program is killed before, during and after each of the 5 steps, for a first save and for saving over a file. After the next start, the files are as in the table and no leftovers remain. |
+| Late save | A save of state A is held back. The song is edited to B, and a recovery copy of B is written. Then the save ends. The file holds A, the dot shows, and the copy still holds B. The next Save writes B, and dot and copy go. |
+| Late recovery copy | The copy of B is held back, and the song is edited to C. Nothing of C may reach the disk before B is finished. Then both finish, the program is killed, and the next start offers C. |
+| Deleted copy stays deleted | The copy of B is held back. The song goes back to its saved state, by a save, by undo, or with Don't save. Then B finishes and the program is killed. The next start offers nothing. |
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |
@@ -781,7 +773,8 @@ No test here needs ears or a person, except the short list at the end. All run w
 |---|---|
 | WAV matches playback | The sequencer plays into memory. The WAV has the same samples, apart from rounding and the fade at the very end. |
 | Length, stop exactly | The file has the length worked out separately from tempo, shuffle and steps, within 1 sample, also for the longest song. |
-| Length, fade out | A song ending on a held note is longer than the song length, and its last 0.25 seconds are below -80 dBFS. A sound that never dies stops after 10 seconds. |
+| Length, fade out | A song ends on a held note. With a Release of 2 seconds, the file goes on for 3.33 seconds, within 0.1, until the voice has ended. With 10 seconds, it stops at the longest tail. |
+| Silent, then back | The song is one held note of 625 ms, with a square LFO on Volume at 1 Hz and 100%, and a Release of 2 seconds. It is silent when the song ends, and heard again from 1 second on. The file goes on for the same 3.33 seconds. |
 | Note positions | A short click on every step appears where expected, to the sample. The first one is at the very first sample. |
 | Loud song | 8 loud tracks at 100% through the mixer stay at or below -1 dBFS, and no message appears. |
 | Safety net | A signal above 0 dBFS is put in after the limiter. The loudest sample in the file is at -1 dBFS, and the message gives the right amount. |
@@ -822,7 +815,7 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - The MIDI standard itself needs a login at midi.org, so we used a public copy of its text.
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
-- How Windows swaps files on network drives, USB sticks and folders that OneDrive keeps in sync. The rules for a failed swap go by which files exist, so they should hold there too.
+- How Windows swaps files on network drives, USB sticks and folders that OneDrive keeps in sync.
 - Whether hosted Windows build machines have the MP3 encoder.
 - Whether another program already uses the file ending `.iconseq`. A quick web search found none.
 
@@ -867,5 +860,4 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 [fl-ppq]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/songsettings_settings.htm
 [ms-replace]: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew#return-value
 [juce-win]: https://github.com/juce-framework/JUCE/blob/master/modules/juce_core/native/juce_Files_windows.cpp
-[juce-temp]: https://github.com/juce-framework/JUCE/blob/master/modules/juce_core/files/juce_TemporaryFile.cpp
 [juce-posix]: https://github.com/juce-framework/JUCE/blob/master/modules/juce_core/native/juce_SharedCode_posix.h
