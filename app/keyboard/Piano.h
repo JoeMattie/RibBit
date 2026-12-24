@@ -11,8 +11,8 @@ class Piano final : public juce::Component {
 public:
     Piano();
 
-    std::function<void(Pitch)> onPress;
-    std::function<void(Pitch)> onRelease;
+    /// A finger went to another key, or to none.
+    std::function<void(int finger, std::optional<Pitch>)> onTouch;
 
     int firstWhiteKey() const { return first; }
     void setFirstWhiteKey(int);

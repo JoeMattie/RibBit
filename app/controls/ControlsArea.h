@@ -28,9 +28,7 @@ private:
     void connectPlaying();
     void connectNumbers();
     void connectNoteTools();
-    void connectStepButton(ToolButton&, int steps);
-    void makeOneUndoStep(NumberControl&);
-    void changeSong(const Command&);
+    void connectStepButton(ToolButton&, int steps, Press&);
     void refresh();
     void refreshDragAction();
 
@@ -60,6 +58,8 @@ private:
 
     ToolButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
     ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
+    Press stepBackPress = Press::none;
+    Press stepForwardPress = Press::none;
     ToolButton stopNote{Icon::stopNote, "Stop note", "Stop note", "Ends the note playing on this track"};
     ToolButton patternBreak{Icon::patternBreak, "Pattern break", "Pattern break",
                             "Ends the whole pattern before this step"};

@@ -38,13 +38,11 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     slider.setDoubleClickReturnValue(true, range.usual);
     slider.setMouseClickGrabsKeyboardFocus(false);
     slider.onValueChange = [this] { change(juce::roundToInt(slider.getValue())); };
-    slider.onDragStart = [this] {
-        if (onDragStart)
-            onDragStart();
-    };
+    slider.onDragStart = [this] { isHeld = true; };
     slider.onDragEnd = [this] {
-        if (onDragEnd)
-            onDragEnd();
+        isHeld = false;
+        if (onLetGo)
+            onLetGo();
     };
     addAndMakeVisible(slider);
 

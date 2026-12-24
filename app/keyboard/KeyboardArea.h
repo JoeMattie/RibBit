@@ -2,10 +2,12 @@
 
 #include "../controls/ToolButton.h"
 #include "../controls/WindowKeys.h"
+#include "../controls/Workspace.h"
 #include "../options/Toggles.h"
-#include "KeyPlayer.h"
 #include "KeyRange.h"
 #include "Piano.h"
+
+#include <map>
 
 namespace iconsequence {
 
@@ -24,13 +26,14 @@ public:
 
 private:
     void showFrom(int firstWhiteKey);
+    void play(int finger, std::optional<Pitch>);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
     void togglesChanged() override;
 
     Workspace& workspace;
     Toggles& toggles;
-    KeyPlayer player;
+    std::map<int, Press> presses; // By finger.
     Piano piano;
     KeyRange range;
     ToolButton octaveDown{Icon::stepBack, "Octave", "Octave down", "Shows lower keys"};

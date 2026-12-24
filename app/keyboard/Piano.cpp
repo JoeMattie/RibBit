@@ -35,17 +35,13 @@ void Piano::touch(int finger, std::optional<Pitch> key)
     const auto before = held == pressed.end() ? std::nullopt : std::optional(held->second);
     if (before == key)
         return;
-    if (held != pressed.end())
-        pressed.erase(held);
     if (key)
-        pressed.emplace(finger, *key);
+        pressed.insert_or_assign(finger, *key);
+    else
+        pressed.erase(held);
     repaint();
-
-    // The new key first, so that a slide goes straight from note to note.
-    if (key && onPress)
-        onPress(*key);
-    if (before && onRelease)
-        onRelease(*before);
+    if (onTouch)
+        onTouch(finger, key);
 }
 
 void Piano::mouseDrag(const juce::MouseEvent& event)

@@ -279,11 +279,11 @@ TEST_CASE("a step sounds until the button is let go, and is silent with the togg
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 1, noteWith(60));
     rig.put(5, 1, noteWith(67));
-    workspace.pressStep(1);
+    const Press press = workspace.pressStep(1);
     CHECK(workspace.cursor() == SlotPosition{0, 1});
     rig.runSteps(8);
     CHECK(rig.run(1000) > silent);
-    workspace.letGoOfNotes();
+    workspace.letGo(press);
     rig.runSteps(1);
     CHECK(rig.run(1000) < silent);
 
