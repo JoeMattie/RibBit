@@ -24,6 +24,8 @@ struct CopyFacts {
     bool keepOriginal = false;         ///< That file is newer or was damaged, and must stay as it is.
     std::uint64_t songBegan = 0;       ///< The highest number so far when this song was opened.
     std::int64_t secondsSince1970 = 0; ///< When the copy was made.
+    /// What was written, so that a spoilt copy can be told. Filled in by write().
+    std::optional<Checksum> content = {};
 };
 
 struct RecoveryCopy {
@@ -49,8 +51,8 @@ public:
     /// False when the app could not look for these numbers. Then leave the folder alone until the next start.
     bool isReadable() const { return couldLook; }
 
-    /// Writes a copy, and once it is complete removes the older ones. One that has been dropped meanwhile, or that a
-    /// newer one has overtaken, never gets its name.
+    /// Writes a copy, and once it has been read back under its final name removes the older ones. One that has been
+    /// dropped meanwhile, or that a newer one has overtaken, never gets its name.
     Status write(std::uint64_t number, std::string_view songText, const CopyFacts& facts);
 
     /// Drops this copy and all older ones, also those that are still being written. Says whether they are gone. If
@@ -66,6 +68,7 @@ public:
     /// they are gone. Call it again if not.
     bool dropClosedSong(std::uint64_t newestOfSong);
 
+    /// The newest copy that is whole, or the newest one if none is.
     std::optional<RecoveryCopy> newestCopy() const;
 
     /// Removes the folder when it holds neither a copy nor a note. Then it must not be used again.
@@ -81,9 +84,12 @@ private:
     std::optional<CopyFacts> readFacts(Kind kind, std::uint64_t number) const;
     void removeSavedFiles(std::uint64_t before);
     bool canGetItsName(std::uint64_t number) const;
+    DiskResult giveItsName(std::uint64_t number, const Checksum& written);
+    void removeFiles(std::uint64_t number);
+    bool isWhole(std::uint64_t number) const;
     void removeUpTo(std::uint64_t number);
     bool areGone(std::uint64_t after, std::uint64_t upTo) const;
-    DiskResult writeFiles(std::uint64_t number, std::string_view songText, const CopyFacts& facts);
+    DiskResult writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts);
 
     Disk& disk;
     std::unique_ptr<RunFolder> folder;

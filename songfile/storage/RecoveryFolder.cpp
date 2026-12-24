@@ -37,6 +37,10 @@ std::string textOfFacts(const CopyFacts& facts)
     json.whole(static_cast<std::int64_t>(facts.songBegan));
     json.name("written");
     json.whole(facts.secondsSince1970);
+    if (facts.content) {
+        json.name("content");
+        json.text(facts.content->toText());
+    }
     json.endObject();
     return std::move(json).take();
 }
@@ -64,6 +68,8 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
             facts.songBegan = static_cast<std::uint64_t>(wholeNumber(member.value));
         if (member.name == "written")
             facts.secondsSince1970 = wholeNumber(member.value);
+        if (member.name == "content")
+            facts.content = Checksum::fromText(member.value.text().value_or(""));
     }
     return facts;
 }
@@ -100,20 +106,43 @@ Status RecoveryFolder::write(std::uint64_t number, std::string_view songText, co
     const std::lock_guard guard(mutex);
     beingWritten.erase(number);
     const bool wanted = canGetItsName(number);
-    if (wanted && result == DiskResult::done)
-        result = disk.rename(fileOf(Kind::unfinished, number), fileOf(Kind::song, number));
-    if (!wanted || result != DiskResult::done) {
-        static_cast<void>(disk.remove(fileOf(Kind::unfinished, number)));
-        static_cast<void>(disk.remove(fileOf(Kind::facts, number)));
-        return wanted ? Status(cannotStart(result)) : Status(Done{});
-    }
+    if (!wanted || result != DiskResult::done)
+        removeFiles(number);
+    else
+        result = giveItsName(number, checksumOf(songText));
+    if (!wanted)
+        return Done{};
+    if (result != DiskResult::done)
+        return cannotStart(result);
     newestComplete = number;
     removeUpTo(number - 1);
     return Done{};
 }
 
-DiskResult RecoveryFolder::writeFiles(std::uint64_t number, std::string_view songText, const CopyFacts& facts)
+/// The older copy goes after this. So it counts only when the new one can be read under its final name.
+DiskResult RecoveryFolder::giveItsName(std::uint64_t number, const Checksum& written)
 {
+    const DiskResult renamed = disk.rename(fileOf(Kind::unfinished, number), fileOf(Kind::song, number));
+    Checksum onDisk;
+    const DiskResult result = renamed == DiskResult::done ? disk.checksum(fileOf(Kind::song, number), onDisk) : renamed;
+    const bool isSpoilt = result == DiskResult::done && onDisk != written;
+    // One that only cannot be read just now may be whole. It stays beside the older one, and the next start decides.
+    if (renamed != DiskResult::done || isSpoilt)
+        removeFiles(number);
+    return isSpoilt ? DiskResult::failed : result;
+}
+
+void RecoveryFolder::removeFiles(std::uint64_t number)
+{
+    static_cast<void>(disk.remove(fileOf(Kind::unfinished, number)));
+    // While a spoilt copy cannot be removed, its facts show that it is spoilt.
+    if (isGone(disk.remove(fileOf(Kind::song, number))))
+        static_cast<void>(disk.remove(fileOf(Kind::facts, number)));
+}
+
+DiskResult RecoveryFolder::writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts)
+{
+    facts.content = checksumOf(songText);
     const DiskResult result = writeNewFile(disk, fileOf(Kind::facts, number), textOfFacts(facts));
     return result == DiskResult::done ? writeNewFile(disk, fileOf(Kind::unfinished, number), songText) : result;
 }
@@ -187,8 +216,22 @@ std::optional<RecoveryCopy> RecoveryFolder::newestCopy() const
     const auto numbers = numbersOf(Kind::song);
     if (!numbers || numbers->empty() || *numbers->rbegin() <= newestDropped)
         return std::nullopt;
-    const std::uint64_t number = *numbers->rbegin();
-    return RecoveryCopy{fileOf(Kind::song, number), number, factsOf(number)};
+    const std::uint64_t newest = *numbers->rbegin();
+    std::uint64_t whole = newest;
+    for (const std::uint64_t number : *numbers)
+        if (number > newestDropped && isWhole(number))
+            whole = number;
+    // With the number of the newest one, so that dropping it drops them all.
+    return RecoveryCopy{fileOf(Kind::song, whole), newest, factsOf(whole)};
+}
+
+bool RecoveryFolder::isWhole(std::uint64_t number) const
+{
+    Checksum onDisk;
+    if (disk.checksum(fileOf(Kind::song, number), onDisk) != DiskResult::done)
+        return false;
+    const auto facts = readFacts(Kind::facts, number);
+    return !facts || !facts->content || onDisk == *facts->content;
 }
 
 /// While a save runs, nobody knows whether the song will get another file. So the newest save of this song that began
