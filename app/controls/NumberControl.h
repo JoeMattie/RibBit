@@ -18,8 +18,9 @@ public:
     void show(int value);
 
     std::function<void(int)> onChange;
-    std::function<void()> onDragStart;
-    std::function<void()> onDragEnd;
+    std::function<void()> onLetGo; ///< A drag of the slider has ended.
+    /// This control while its slider is dragged, otherwise null.
+    const juce::Component* heldSlider() const { return isHeld ? this : nullptr; }
 
     /// What typing this into the number does. Anything that is not a number changes nothing.
     void enterText(const juce::String&);
@@ -34,6 +35,7 @@ private:
 
     Range range;
     int current;
+    bool isHeld = false;
     juce::Label number;
     juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
 

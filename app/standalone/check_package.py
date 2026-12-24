@@ -114,7 +114,8 @@ def check_windows_program(file):
     if not needed:
         stop(f"{file.name} seems to need nothing from Windows, so this check no longer works")
     allowed, too_new = windows_lists()
-    problems = [f"{name} is not on the list of files that every Windows 10 has"
+    problems = [f"{name} is not on the list of files that every Windows 10 has. The app needs it for: "
+                + ", ".join(function for user, function in needed if user == name)
                 for name in sorted({name for name, _ in needed} - allowed)]
     problems += [f"{function} in {name} is missing from older versions of Windows 10"
                  for name, function in needed if (name, function) in too_new]

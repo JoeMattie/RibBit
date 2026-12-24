@@ -23,14 +23,12 @@ int letterIndex(int keyCode)
 
 } // namespace
 
-KeyboardArea::KeyboardArea(AppContext& context)
-    : workspace(context.workspace), toggles(context.toggles), player(context.engine, context.workspace)
+KeyboardArea::KeyboardArea(AppContext& context) : workspace(context.workspace), toggles(context.toggles)
 {
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    piano.onPress = [this](Pitch pitch) { player.press(pitch); };
-    piano.onRelease = [this](Pitch pitch) { player.release(pitch); };
+    piano.onTouch = [this](int finger, std::optional<Pitch> key) { play(finger, key); };
     range.onMove = [this](int key) { showFrom(key); };
     octaveDown.onClick = [this] { showFrom(piano.firstWhiteKey() - piano::whiteKeysPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstWhiteKey() + piano::whiteKeysPerOctave); };
@@ -55,6 +53,15 @@ KeyboardArea::~KeyboardArea()
 {
     toggles.removeListener(this);
     workspace.removeListener(this);
+    for (const auto& [finger, press] : presses)
+        workspace.letGo(press);
+}
+
+void KeyboardArea::play(int finger, std::optional<Pitch> key)
+{
+    // The new key first, so that a slide goes straight from note to note.
+    const Press press = key ? workspace.pressKey(*key) : Press::none;
+    workspace.letGo(std::exchange(presses[finger], press));
 }
 
 void KeyboardArea::showFrom(int firstWhiteKey)

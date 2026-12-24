@@ -30,6 +30,15 @@ struct ControlsRig : Rig {
         deliverChanges();
     }
 
+    void takeHoldOf(const juce::String& name) { find<juce::Slider>(area, name).onDragStart(); }
+    void drag(const juce::String& name, std::initializer_list<int> values)
+    {
+        for (const int value : values)
+            find<juce::Slider>(area, name).setValue(value, juce::sendNotificationSync);
+        deliverChanges();
+    }
+    void letGoOf(const juce::String& name) { find<juce::Slider>(area, name).onDragEnd(); }
+
     juce::String shown(const juce::String& name) { return find<juce::Label>(area, name + " number").getText(); }
 
     const Song& song() const { return app.editor.song(); }
@@ -101,15 +110,57 @@ TEST_CASE("shuffle stays between 0 and 100")
 TEST_CASE("one drag of a slider is one undo step")
 {
     ControlsRig rig;
-    auto& slider = find<juce::Slider>(rig.area, "Tempo");
-    slider.onDragStart();
-    for (const int value : {130, 150, 170})
-        slider.setValue(value, juce::sendNotificationSync);
-    slider.onDragEnd();
+    rig.takeHoldOf("Tempo");
+    rig.drag("Tempo", {130, 150, 170});
+    rig.letGoOf("Tempo");
     CHECK(rig.song().tempo == Tempo(170));
     rig.app.workspace.undo();
     CHECK(rig.song().tempo == Tempo(120));
     CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("an edit from elsewhere while a slider is held is an undo step of its own")
+{
+    ControlsRig rig;
+    rig.takeHoldOf("Tempo");
+    rig.drag("Tempo", {130, 150});
+    rig.app.workspace.enterNote(Pitch(60));
+    rig.drag("Tempo", {160, 170});
+    rig.letGoOf("Tempo");
+
+    rig.app.workspace.undo();
+    CHECK(rig.song().tempo == Tempo(150));
+    CHECK(rig.noteAt(0, 0));
+    rig.app.workspace.undo();
+    CHECK(rig.song().tempo == Tempo(150));
+    CHECK_FALSE(rig.noteAt(0, 0));
+    rig.app.workspace.undo();
+    CHECK(rig.song().tempo == Tempo(120));
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("two sliders held at once, and undo during a drag, keep their steps apart")
+{
+    ControlsRig rig;
+    rig.takeHoldOf("Tempo");
+    rig.takeHoldOf("Shuffle %");
+    rig.drag("Tempo", {130});
+    rig.drag("Shuffle %", {20, 40});
+    rig.letGoOf("Tempo");
+    rig.drag("Shuffle %", {60});
+    rig.app.workspace.undo();
+    CHECK(rig.song().shuffle == Shuffle(0));
+    CHECK(rig.song().tempo == Tempo(130));
+    rig.deliverChanges();
+
+    rig.drag("Shuffle %", {70, 80});
+    rig.letGoOf("Shuffle %");
+    rig.press("Stop note");
+    rig.app.workspace.undo();
+    CHECK(rig.song().shuffle == Shuffle(80));
+    rig.app.workspace.undo();
+    CHECK(rig.song().shuffle == Shuffle(0));
+    CHECK(rig.song().tempo == Tempo(130));
 }
 
 TEST_CASE("the velocity number follows the tapped note and changes it, from 1 to 127")

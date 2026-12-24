@@ -152,33 +152,23 @@ void ControlsArea::connectPlaying()
     add(loop, [this] { workspace.setLooping(!workspace.isLooping()); });
     add(undo, [this] { workspace.undo(); });
     add(redo, [this] { workspace.redo(); });
-    add(slower, [this] { changeSong(setTempo(Tempo::clamped(tempo.value() - 1))); });
-    add(faster, [this] { changeSong(setTempo(Tempo::clamped(tempo.value() + 1))); });
+    add(slower, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() - 1))); });
+    add(faster, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() + 1))); });
     slower.setRepeatSpeed(400, 60);
     faster.setRepeatSpeed(400, 60);
 }
 
 void ControlsArea::connectNumbers()
 {
-    tempo.onChange = [this](int value) { changeSong(setTempo(Tempo::clamped(value))); };
-    shuffle.onChange = [this](int value) { changeSong(setShuffle(Shuffle::clamped(value))); };
-    velocity.onChange = [this](int value) { workspace.setVelocity(Velocity::clamped(value)); };
+    tempo.onChange = [this](int value) { workspace.change(setTempo(Tempo::clamped(value)), tempo.heldSlider()); };
+    shuffle.onChange = [this](int value) {
+        workspace.change(setShuffle(Shuffle::clamped(value)), shuffle.heldSlider());
+    };
+    velocity.onChange = [this](int value) { workspace.setVelocity(Velocity::clamped(value), velocity.heldSlider()); };
     for (auto* number : {&tempo, &shuffle, &velocity}) {
-        makeOneUndoStep(*number);
+        number->onLetGo = [this, number] { workspace.letGoOfSlider(number); };
         addAndMakeVisible(number);
     }
-}
-
-void ControlsArea::makeOneUndoStep(NumberControl& number)
-{
-    number.onDragStart = [this] { context.editor.beginGroup(); };
-    number.onDragEnd = [this] { context.editor.endGroup(); };
-}
-
-void ControlsArea::changeSong(const Command& command)
-{
-    if (const Status status = context.editor.apply(command); !status)
-        messageToShow(juce::String::fromUTF8(status.error().message.c_str()));
 }
 
 void ControlsArea::connectNoteTools()
@@ -191,8 +181,8 @@ void ControlsArea::connectNoteTools()
         if (const auto note = workspace.noteAtCursor())
             workspace.setGlideAtCursor(!note->glide);
     });
-    connectStepButton(stepBack, -1);
-    connectStepButton(stepForward, 1);
+    connectStepButton(stepBack, -1, stepBackPress);
+    connectStepButton(stepForward, 1, stepForwardPress);
     add(stopNote, [this] { workspace.enterStop(); });
     add(patternBreak, [this] { workspace.enterBreak(); });
     add(clear, [this] { workspace.clear(); });
@@ -213,13 +203,13 @@ void ControlsArea::connectNoteTools()
 }
 
 // The step sounds for as long as the button is held.
-void ControlsArea::connectStepButton(ToolButton& button, int steps)
+void ControlsArea::connectStepButton(ToolButton& button, int steps, Press& press)
 {
     button.setTriggeredOnMouseDown(true);
-    button.onClick = [this, steps] { workspace.pressStep(steps); };
-    button.onStateChange = [this, &button] {
+    button.onClick = [this, steps, &press] { press = workspace.pressStep(steps); };
+    button.onStateChange = [this, &button, &press] {
         if (!button.isDown())
-            workspace.letGoOfNotes();
+            workspace.letGo(std::exchange(press, Press::none));
     };
     addAndMakeVisible(button);
 }

@@ -2,18 +2,21 @@
 
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
+#include "HeldNotes.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
 #include "synth/engine/LiveEngine.h"
 
-#include <bitset>
 #include <optional>
 
 namespace iconsequence {
 
 /// What happens to the original when notes are dragged to another place.
 enum class DragAction { move, copy };
+
+/// A slider that is being dragged, or null for any other edit.
+using HeldSlider = const juce::Component*;
 
 /// What the grid, the note tools and the piano keys share, and that is not part of the song: where the
 /// cursor is, what is selected, which pattern is shown, and how the next note will be written.
@@ -49,7 +52,7 @@ public:
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
     void hearSlot(SlotPosition);
-    /// Ends what a pressed slot or a held step sounds. For a press that turns into a drag.
+    /// Ends what hearSlot() sounds. For a press that turns into a drag.
     void letGoOfNotes();
     /// The press ended on the same slot, so it was a tap: puts the cursor there, selects it alone, moves the
     /// velocity slider to a tapped note's loudness, and moves the playhead if that toggle is on. Silent.
@@ -61,8 +64,14 @@ public:
     /// If that toggle is on, the notes in the new step sound for a beat.
     void stepBack() { step(-1); }
     void stepForward() { step(1); }
-    /// The same for a button that can be held down: the notes sound until letGoOfNotes().
-    void pressStep(int steps);
+    /// The same for a button that can be held down: the notes sound until letGo().
+    Press pressStep(int steps);
+
+    /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(), and writes it while writing
+    /// is on.
+    Press pressKey(Pitch);
+    /// Ends the notes of one press, except on tracks where a later press sounds by now.
+    void letGo(Press press) { held.letGo(press); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the pattern on screen. It catches up
@@ -92,8 +101,8 @@ public:
     /// For the next note, and what the slider shows.
     Velocity velocity() const { return nextVelocity; }
     /// Also changes the note at the cursor, or every selected note when that toggle is on.
-    /// Wrap a drag in Editor::beginGroup() and endGroup().
-    void setVelocity(Velocity);
+    /// See change() about the slider.
+    void setVelocity(Velocity, HeldSlider = nullptr);
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }
@@ -108,7 +117,13 @@ public:
     void transpose(int semitones);
     void rotate(int steps); ///< Right when positive.
 
-    // Undo. Shows the pattern that changed.
+    // Changing the song
+    /// Makes one edit, or tells the listeners why it cannot be made. Every edit that can happen while a slider
+    /// is held must go through here. Each is an undo step of its own, except that what one slider changes while
+    /// it is held is one step, up to an edit from anywhere else.
+    bool change(const Command&, HeldSlider = nullptr);
+    void letGoOfSlider(HeldSlider);
+    /// These show the pattern that changed.
     void undo();
     void redo();
 
@@ -142,7 +157,7 @@ private:
     void followSong();
     void followPlayback();
     PlayPosition shownNow() const;
-    bool apply(const Command&);
+    void groupEditsOf(HeldSlider);
     void step(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void moveCursorAfterEntry();
@@ -153,7 +168,8 @@ private:
     void movePlayheadTo(int step);
     void startPlaying();
     void stopPlaying();
-    void holdNotes(const SlotRect&);
+    Press holdNotes(const SlotRect&);
+    const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
     void tellModeChanged();
 
@@ -178,8 +194,12 @@ private:
     bool playing = false;
     PlayPosition waitingPlayhead;              // Where the playhead is while nothing plays.
     std::optional<PlayPosition> followedPlace; // The pattern that playback last brought on screen.
-    std::bitset<trackCount> heldTracks;        // Sounding because a slot or a step button is held.
     bool dragging = false;
+
+    HeldNotes held;
+    Press slotPress = Press::none;
+    Press stepPress = Press::none;
+    HeldSlider groupedSlider = nullptr; // Whose undo group is open.
 
     // What the listeners were told last.
     bool toldPlaying = false;
