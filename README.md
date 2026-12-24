@@ -4,12 +4,14 @@ A free pattern sequencer with a built-in synthesizer. Windows first, then iPad a
 
 It is at an early stage: areas marked "Coming later" do nothing yet.
 
+![The iConsequence main window: an eight-track, 32-step grid with a beat of coloured notes, transport and note tools, a Synth strip showing instrument 8 and the Clap sound, and a piano keyboard. Files and Songs are marked Coming later.](docs/images/main-window.png)
+
 ## What works now
 
-The 0.1.0-test.5 Windows test build (a candidate until it is published on the Releases page) has:
+The newest Windows test build has:
 
 - One pattern, with 8 tracks and 32 steps.
-- 21 built-in sounds, including drums and chord sounds. The Synth page lets you choose a sound, change its controls, and save your own presets for the session.
+- 21 built-in sounds, including drums and chord sounds; each track can play a different one. The Synth page lets you choose a sound, change its controls, and save your own presets for the session.
 - A piano keyboard you can click, and computer keys that play it when **Computer** is on. **Write** puts played notes into the grid.
 - Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. **Track** and **All** select a whole track or the pattern. Undo and redo cover the last 100 song changes, but not preset management: they cannot bring back a preset that was replaced or deleted.
 - Right-click a filled slot to erase it, or right-click an empty slot to place a copy of the note at the cursor.
@@ -19,6 +21,10 @@ The 0.1.0-test.5 Windows test build (a candidate until it is published on the Re
 - **About**, which shows the version, the commit and the licences.
 
 There is **one pattern and no saving**: your song and your own presets are gone when you close the app.
+
+![A close-up of the grid: the first 16 steps of a beat, with coloured notes on eight tracks.](docs/images/grid-close-up.png)
+
+Pictures are drawn by the app itself without opening a window, in the same page drawing that `iConsequence --picture=page.png` uses (see [app/README.md](app/README.md)); the beat was entered through the app's controls with eight of its sounds, and the close-up is a crop of the same page.
 
 ## What is coming (not built yet)
 
@@ -31,15 +37,15 @@ Also not built yet: a mixer with a volume for each track and the master, mute an
 
 ## Test it on Windows
 
-Builds for testers are on the [Releases](../../releases) page. The 0.1.0-test.5 Windows build described above is a candidate until it is published there; until then, the newest release there is older and does not have the 21 sounds or the Synth page. You need a GitHub account that can see this repository, and 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
+Test builds are on the [Releases](../../releases) page. The newest release is the one to try. You need a GitHub account that can see this repository, and 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
 
-1. Open the release you were sent. Its text says what is new, what is missing and what is known to be wrong.
+1. Open the newest release. Its text says what is new, what is missing and what is known to be wrong.
 2. Under **Assets**, download the zip whose name ends in **Windows.zip**.
 3. Right-click the zip and choose **Extract All**. Don't start the app from inside the zip.
 4. Open the new folder and start **iConsequence**.
 5. Choose **About** at the bottom right, and check that it shows the same version and commit as the release.
 
-The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from the release you were sent, delete it and ask the maintainer.
+The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and ask the maintainer.
 
 The zip for Mac is not for testers yet. By default, macOS does not simply open a downloaded app that isn't signed and notarized. [Builds for testers](docs/test-builds.md) explains this, and how a release is made.
 
@@ -51,11 +57,11 @@ If the sound crackles, open **Sound settings** at the bottom of the page and cho
 
 You need CMake 3.25 or later, a C++20 compiler and Python 3.
 
-`main` does not have the 0.1.0-test.5 synth page or right-click editing yet. Check out the 0.1.0-test.5 candidate commit first, then build:
+`main` may differ from the newest test release. To build the app that testers have, check out the tag of the newest release before the submodule step; replace `<release-tag>` with the tag shown on the [Releases](../../releases) page:
 
 ```sh
-git fetch origin
-git checkout 1cbf1f2
+git fetch --tags
+git checkout <release-tag>
 git submodule update --init --depth 1
 cmake --preset app
 cmake --build --preset app
