@@ -206,7 +206,7 @@ TEST_CASE("dragging moves until it is set to copy, and then stays that way")
     workspace.setDragAction(DragAction::copy);
     CHECK(ear.modeChanges == 1);
     workspace.tapSlot({3, 3});
-    REQUIRE(workspace.openSong(makeNewSong()).ok());
+    rig.openTwoPatterns();
     CHECK(workspace.dragAction() == DragAction::copy);
 }
 
@@ -324,21 +324,4 @@ TEST_CASE("when the pattern on screen is removed, the one that takes its place i
     ear.patternChanges = 0;
     rig.deliverChanges();
     CHECK(ear.patternChanges == 1);
-}
-
-TEST_CASE("opening a song starts afresh")
-{
-    Rig rig;
-    Workspace& workspace = rig.app.workspace;
-    workspace.select(SlotRect::spanning({3, 3}, {5, 5}));
-    Song song = makeNewSong();
-    song.name = "Other";
-    REQUIRE(workspace.openSong(song).ok());
-    CHECK(rig.app.editor.song().name == "Other");
-    CHECK(workspace.cursor() == SlotPosition{});
-    CHECK(workspace.selection() == SlotRect::single({}));
-
-    song.order.clear();
-    CHECK_FALSE(workspace.openSong(song).ok());
-    CHECK(rig.app.editor.song().name == "Other");
 }

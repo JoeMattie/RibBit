@@ -251,9 +251,9 @@ void ControlsArea::refresh()
 void ControlsArea::refreshDragAction()
 {
     if (workspace.dragAction() == DragAction::move)
-        dragAction.change(Icon::dragMoves, "Move", "Dragging moves notes", "Press to make dragging copy them");
+        dragAction.change(Icon::dragMoves, "Drag: Move", "Dragging moves notes", "Press to make dragging copy them");
     else
-        dragAction.change(Icon::dragCopies, "Copy", "Dragging copies notes", "Press to make dragging move them");
+        dragAction.change(Icon::dragCopies, "Drag: Copy", "Dragging copies notes", "Press to make dragging move them");
 }
 
 void ControlsArea::messageToShow(const juce::String& text)
@@ -288,7 +288,7 @@ void ControlsArea::resized()
                       {{&cut, 56}, {&copy, 56}, {&paste, 56}},
                       transposeGroup,
                       {{&rotateLeft, button}, {&rotateRight, button}},
-                      {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, look::size::touchTarget}}});
+                      {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}}});
 
     message->setBounds(top.withLeft(shuffle.getX()).withRight(glide.getRight()));
 }

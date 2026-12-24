@@ -166,24 +166,13 @@ TEST_CASE("pressing play twice while the sound is held up leaves playback stoppe
     CHECK_FALSE(workspace.isPlaying());
 }
 
-TEST_CASE("opening a song just after play leaves playback stopped, even when the sound is held up")
-{
-    Rig rig;
-    rig.app.workspace.togglePlay();
-    REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
-    rig.runSteps(2);
-    CHECK(rig.app.engine.playhead().state == PlayState::stopped);
-    CHECK_FALSE(rig.app.workspace.isPlaying());
-}
-
 TEST_CASE("when the engine refuses stop, playback is still shown as playing")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     workspace.togglePlay();
     rig.runSteps(1);
-    while (rig.app.engine.keyUp(0)) { // Until no more commands fit.
-    }
+    rig.fillQueue();
     workspace.togglePlay();
     CHECK(workspace.isPlaying());
     rig.runSteps(1);

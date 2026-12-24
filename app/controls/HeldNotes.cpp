@@ -15,10 +15,10 @@ void HeldNotes::sound(Press press, int track, const Note& note)
         at(track) = {.owner = press};
 }
 
-void HeldNotes::soundForABeat(PatternId pattern, SlotPosition position)
+void HeldNotes::soundForABeat(Press press, PatternId pattern, SlotPosition position)
 {
     if (engine.soundSlot(pattern, position))
-        at(position.track) = {};
+        at(position.track) = {.owner = press};
 }
 
 void HeldNotes::letGo(Press press)

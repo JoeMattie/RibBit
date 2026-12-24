@@ -70,18 +70,6 @@ void Workspace::showPattern(PatternId pattern, std::optional<int> orderIndex)
     listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
 }
 
-Status Workspace::openSong(Song song)
-{
-    groupEditsOf(nullptr);
-    if (Status opened = editor.open(std::move(song)); !opened)
-        return opened;
-    stopPlaying();
-    currentInstrument = InstrumentNumber{1};
-    placeCursor({}, SlotRect::single({}));
-    backToStart();
-    return Done{};
-}
-
 void Workspace::tapSlot(SlotPosition position)
 {
     const SlotRect slot = SlotRect::single(position);
@@ -127,7 +115,7 @@ void Workspace::step(int steps)
         return;
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
-            held.soundForABeat(shownPatternId(), slot);
+            held.soundForABeat(beatPreviews, shownPatternId(), slot);
 }
 
 Press Workspace::pressStep(int steps)
@@ -461,6 +449,7 @@ void Workspace::startPlaying()
         return sayNothingToPlay();
     letGoOfNotes();
     held.letGo(std::exchange(stepPress, Press::none));
+    held.letGo(beatPreviews);
     if (!engine.play(*firstStep))
         return;
     playing = true;
