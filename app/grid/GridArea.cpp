@@ -96,6 +96,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
         return;
 
     // Only the sound starts now. All else waits until the release shows whether this is a tap or a drag.
+    const int clickCounter = juce::Desktop::getInstance().getMouseButtonClickCounter();
     press = GridPress{.finger = event.source,
                       .pattern = workspace.shownPatternId(),
                       .patternIdentity = workspace.shownPattern().identity,
@@ -106,7 +107,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .start = event.position,
                       .now = event.position,
                       .pressed = event.eventTime,
-                      .kind = kindOfPress(lastClick, *slot, event)};
+                      .clickCounter = clickCounter,
+                      .kind = kindOfPress(lastClick, *slot, event, clickCounter)};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     if (press->kind != PressKind::rightClick)
         workspace.hearSlot(*slot);
@@ -129,7 +131,12 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     case PressKind::tap:
     case PressKind::secondPress:
         workspace.tapSlot(done.from);
-        click = Click{done.pattern, done.from, done.pressed, workspace.shownPattern().at(done.from)};
+        click = Click{.pattern = done.pattern,
+                      .patternIdentity = done.patternIdentity,
+                      .clickCounter = done.clickCounter,
+                      .slot = done.from,
+                      .pressed = done.pressed,
+                      .contents = workspace.shownPattern().at(done.from)};
         break;
     case PressKind::rightClick:
         if (places.slotAt(event.position) == done.from) // And not outside the grid.
@@ -175,7 +182,7 @@ bool GridArea::isFollowing(const juce::MouseEvent& event) const
 }
 
 GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick, SlotPosition slot,
-                                          const juce::MouseEvent& event) const
+                                          const juce::MouseEvent& event, int clickCounter) const
 {
     const auto& held = event.mods;
     if (held.isPopupMenu())
@@ -184,7 +191,9 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
     const auto isPlain = held.isLeftButtonDown() && !held.isRightButtonDown() && !held.isAnyModifierKeyDown();
     const auto doubleClickTime = juce::RelativeTime::milliseconds(juce::MouseEvent::getDoubleClickTimeout());
     const auto isSecondPress = isPlain && lastClick && lastClick->pattern == workspace.shownPatternId() &&
-                               lastClick->slot == slot && event.eventTime - lastClick->pressed <= doubleClickTime &&
+                               lastClick->patternIdentity == workspace.shownPattern().identity &&
+                               lastClick->slot == slot && clickCounter <= lastClick->clickCounter + 1 &&
+                               event.eventTime - lastClick->pressed <= doubleClickTime &&
                                lastClick->contents == workspace.shownPattern().at(slot) &&
                                std::holds_alternative<Note>(workspace.shownPattern().at(slot));
     return isSecondPress ? PressKind::secondPress : PressKind::tap;
@@ -301,14 +310,15 @@ void GridArea::savePitch(const GridPress& done)
     workspace.change(changeOfPitch(done));
 }
 
-// Like anything else that is dropped, the stop is then selected.
+// Like anything else that is dropped, the stop is then selected. Writing it first means the selection leaves the
+// velocity slider where it was, because a stop has no loudness.
 void GridArea::dropStop(const GridPress& done)
 {
     const auto slot = landingOfStop(done);
     if (!slot)
         return;
-    workspace.select(SlotRect::single(*slot));
     workspace.change(setSlot(done.pattern, *slot, Stop{}));
+    workspace.select(SlotRect::single(*slot));
 }
 
 bool GridArea::GridPress::isDrag() const

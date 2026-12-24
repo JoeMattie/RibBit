@@ -57,6 +57,7 @@ private:
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
         juce::Time pressed;
+        int clickCounter = 0;
         PressKind kind;
 
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
@@ -72,6 +73,8 @@ private:
 
     struct Click {
         PatternId pattern;
+        Identity patternIdentity;
+        int clickCounter = 0;
         SlotPosition slot;
         juce::Time pressed;
         Slot contents; // As the click left it. A note that came there since then was not clicked yet.
@@ -83,7 +86,8 @@ private:
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
-    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
+    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&,
+                          int clickCounter) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
     void decideWhatToDrag(juce::Point<float>);
