@@ -84,7 +84,7 @@ TEST_CASE("full Resonance is sane at every sample rate, also when the cutoff is 
                 CAPTURE(wave);
                 CAPTURE(type);
                 Tape tape(songWith({{{"waveform", wave}, {"filter_type", type}, {"cutoff", 500.0}, {"resonance", 100.0},
-                              {"sweep_to_cutoff", 8.0}, {"sweep_time", 60.0}, {"lfo_target", "cutoff"},
+                              {"sweep_to_cutoff", 8.0}, {"sweep_time", 200.0}, {"lfo_target", "cutoff"},
                               {"lfo_amount", 100.0}, {"lfo_hz", 20.0}, {"release", 30.0}}}),
                     sampleRate);
                 for (const int note : {Pitch::lowest, 84, Pitch::highest}) {

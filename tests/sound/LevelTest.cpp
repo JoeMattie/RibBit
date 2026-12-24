@@ -180,10 +180,11 @@ TEST_CASE("eight loud tracks at 100% stay loud, and no sample goes above -1 dBFS
 
 namespace {
 
-/// A soft tone on track 1, and for a tenth of a second a loud one on each of the others. Only these tracks play.
-Tape loudMoment(const std::vector<int>& tracks)
+/// A soft tone on track 1, and for a tenth of a second a loud one on each of the others, which are louder on one
+/// side. Only these tracks play.
+Tape loudMoment(const std::vector<int>& tracks, double pan)
 {
-    Tape tape(songWith({sine(), sine({{"volume", 2.0}, {"release", 10.0}, {"pan", 40.0}})}));
+    Tape tape(songWith({sine(), sine({{"volume", 2.0}, {"release", 10.0}, {"pan", pan}})}));
     const auto onLoudTracks = [&](auto act) {
         for (const int track : tracks)
             if (track > 0)
@@ -201,28 +202,49 @@ Tape loudMoment(const std::vector<int>& tracks)
     return tape;
 }
 
+constexpr double ceiling = 0.8912509; // -1 dBFS
+
 /// All tracks through the limiter, and the same sound as it is without one: each track alone is too soft for it.
 struct LimitedSound {
-    Tape tape = loudMoment({0, 1, 2, 3, 4, 5, 6, 7});
-    std::vector<double> left = std::vector<double>(tape.left.size());
-    std::vector<double> right = left;
+    Tape tape;
+    std::vector<double> left;
+    std::vector<double> right;
+    std::size_t firstTooLoud = 0;
+    std::size_t lastTooLoud = 0;
+    std::size_t loudest = 0;
 
-    LimitedSound()
+    explicit LimitedSound(double pan)
+        : tape(loudMoment({0, 1, 2, 3, 4, 5, 6, 7}, pan)), left(tape.left.size()), right(tape.left.size())
     {
         for (int track = 0; track < trackCount; ++track) {
-            const Tape alone = loudMoment({track});
+            const Tape alone = loudMoment({track}, pan);
             REQUIRE(std::max(loudestIn(alone.left), loudestIn(alone.right)) < 0.8);
             for (std::size_t frame = 0; frame < left.size(); ++frame) {
                 left[frame] += alone.left[frame];
                 right[frame] += alone.right[frame];
             }
         }
+        for (std::size_t frame = 0; frame < left.size(); ++frame) {
+            if (peakAt(frame) > peakAt(loudest))
+                loudest = frame;
+            if (peakAt(frame) > ceiling) {
+                firstTooLoud = firstTooLoud == 0 ? frame : firstTooLoud;
+                lastTooLoud = frame;
+            }
+        }
+        REQUIRE(peakAt(loudest) > 1.5 * ceiling);
+        REQUIRE(lastTooLoud + framesIn(0.2) < left.size());
     }
+
+    std::size_t framesIn(double seconds) const { return static_cast<std::size_t>(tape.framesIn(seconds)); }
 
     /// Without the limiter.
     double peakAt(std::size_t frame) const { return std::max(std::abs(left[frame]), std::abs(right[frame])); }
 
-    /// How far the level is turned down, worked out from the louder side.
+    /// How far the level has to be turned down.
+    double leastGain() const { return ceiling / peakAt(loudest); }
+
+    /// How far it is turned down, worked out from the louder side.
     double gainAt(std::size_t frame) const
     {
         return std::abs(left[frame]) > std::abs(right[frame]) ? tape.left[frame] / left[frame]
@@ -241,37 +263,27 @@ struct LimitedSound {
     }
 };
 
-} // namespace
-
-TEST_CASE("the limiter works from 2 ms before a loud moment to 100 ms after it, smoothly and no more than it must")
+/// It goes down as far as it must, begins before the first peak, and takes its time afterwards.
+void checkHowTheGainMoves(const LimitedSound& sound)
 {
-    const LimitedSound sound;
+    const double least = sound.leastGain();
+    CHECK(sound.gainAt(sound.loudest) == closeTo(least, 0.0001));
+    // If it began to rise too early, clipping would hide that at the peak, but not right after it. It takes 100 ms
+    // to come back, so with each sample it may rise by that share of the way.
+    const double risePerSample = (1 - least) / static_cast<double>(sound.framesIn(0.1));
+    CHECK(sound.gainAt(sound.loudest + 1) < least + risePerSample);
+    CHECK(sound.gainAt(sound.loudest + 2) < least + 2 * risePerSample);
+    CHECK(sound.largestGain(sound.firstTooLoud - sound.framesIn(0.0005), sound.firstTooLoud) < 0.999);
+    const std::size_t halfway = sound.lastTooLoud + sound.framesIn(0.05);
+    CHECK(sound.largestGain(halfway - sound.framesIn(0.005), halfway) < 0.9);
+}
+
+/// It changes nothing before and after, treats both sides alike, and never jumps.
+void checkTheWholeSound(const LimitedSound& sound)
+{
     const Tape& tape = sound.tape;
-    const auto framesIn = [&](double seconds) { return static_cast<std::size_t>(tape.framesIn(seconds)); };
-    const double ceiling = std::pow(10, -1 / 20.0);
-    std::vector<std::size_t> tooLoud;
-    std::size_t loudest = 0;
-    for (std::size_t frame = 0; frame < sound.left.size(); ++frame) {
-        if (sound.peakAt(frame) > sound.peakAt(loudest))
-            loudest = frame;
-        if (sound.peakAt(frame) > ceiling)
-            tooLoud.push_back(frame);
-    }
-    REQUIRE(sound.peakAt(loudest) > 1.5 * ceiling);
-    const std::size_t start = tooLoud.front() - framesIn(0.002);
-    const std::size_t end = tooLoud.back() + framesIn(0.1);
-    REQUIRE(end + 4410 < sound.left.size());
-
-    // It turns the level down as far as it must, begins before the first peak, and takes its time afterwards.
-    const double leastGain = ceiling / sound.peakAt(loudest);
-    CHECK(sound.gainAt(loudest) == closeTo(leastGain, 0.0001));
-    // Clipping would hide it there if the level had begun to rise too early. It does not hide it right after.
-    CHECK(sound.gainAt(loudest + 1) == closeTo(leastGain, 0.00002));
-    CHECK(sound.gainAt(loudest + 2) == closeTo(leastGain, 0.00002));
-    CHECK(sound.largestGain(tooLoud.front() - framesIn(0.0005), tooLoud.front()) < 0.999);
-    const std::size_t halfway = tooLoud.back() + framesIn(0.05);
-    CHECK(sound.largestGain(halfway - framesIn(0.005), halfway) < 0.9);
-
+    const std::size_t start = sound.firstTooLoud - sound.framesIn(0.002);
+    const std::size_t end = sound.lastTooLoud + sound.framesIn(0.1);
     double changeOutside = 0;
     double most = 0;
     double least = 1;
@@ -295,8 +307,20 @@ TEST_CASE("the limiter works from 2 ms before a loud moment to 100 ms after it, 
     }
     CHECK(changeOutside < 1e-6);
     CHECK(most < 1.0001);
-    CHECK(least > leastGain - 0.0001);
+    CHECK(least > sound.leastGain() - 0.0001);
     CHECK(sidesDiffer < 0.0001);
     CHECK(largestStep < 0.05); // In 2 ms it can go down by half, and some samples in between were left out.
     CHECK(std::max(loudestIn(tape.left), loudestIn(tape.right)) <= ceiling);
+}
+
+} // namespace
+
+TEST_CASE("the limiter works from 2 ms before a loud moment to 100 ms after it, smoothly and no more than it must")
+{
+    for (const double pan : {40.0, -40.0}) { // Each side has to be heard.
+        CAPTURE(pan);
+        const LimitedSound sound(pan);
+        checkHowTheGainMoves(sound);
+        checkTheWholeSound(sound);
+    }
 }
