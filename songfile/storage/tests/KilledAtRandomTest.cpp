@@ -45,6 +45,8 @@ public:
         start();
         open(newState(), {});
     }
+    /// The app still uses the disk while it closes, when most of what is below is gone.
+    ~Person() { disk.beforeCall = {}; }
 
     /// Two lives of the app, so that work also goes on in a folder from before.
     void live()
