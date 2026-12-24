@@ -187,7 +187,11 @@ All **Proposal**.
 - **Sound.** Handle calls, unplugged headphones and Bluetooth delay. No microphone permission is needed.
 - **Android tablets differ in sound delay,** so test on several. The build route is in [the stack decision](../decisions/stack-and-licence.md#android-later).
 
-## 6. Questions for Louie
+## 6. Skins
+
+**Later.** A skin gives the app other colours. It may change the **saturation** of the notes, but not their hue or lightness, because those show [the pitch](feature-spec.md#decided-by-louie). The text on a note stays white or near black, whichever is easier to read on the fill it then has. For this, the first version keeps the hue, saturation and lightness of these colours as separate values, all in one place.
+
+## 7. Questions for Louie
 
 Only the ones that matter now. If you agree with the suggestion, "yes" is enough.
 

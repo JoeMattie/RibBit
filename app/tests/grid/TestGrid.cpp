@@ -79,10 +79,14 @@ void TestGrid::put(SlotPosition position, const Slot& slot)
 
 void TestGrid::openBusyPattern()
 {
+    openPattern(busyPattern());
+}
+
+void TestGrid::openPattern(Pattern pattern)
+{
     auto song = context.editor.song();
-    auto busy = busyPattern();
-    busy.id = song.order.front();
-    song.patterns.front() = busy;
+    pattern.id = song.order.front();
+    song.patterns.front() = pattern;
     REQUIRE(context.editor.open(song).ok());
     settle();
 }

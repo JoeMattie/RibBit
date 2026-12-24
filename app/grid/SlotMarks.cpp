@@ -3,14 +3,12 @@
 namespace iconsequence::grid {
 
 namespace {
-constexpr float slotCorner = 4.0f;
-
-void drawLoudness(juce::Graphics& g, juce::Rectangle<float> bar, Velocity velocity)
+void drawLoudness(juce::Graphics& g, juce::Rectangle<float> bar, Velocity velocity, juce::Colour colour)
 {
     const auto share = static_cast<float>(velocity.value()) / static_cast<float>(Velocity::highest);
-    g.setColour(look::textOnInstrument.withAlpha(0.28f));
+    g.setColour(colour.withAlpha(0.28f));
     g.fillRect(bar);
-    g.setColour(look::textOnInstrument);
+    g.setColour(colour);
     g.fillRect(bar.withWidth(bar.getWidth() * share));
 }
 
@@ -25,23 +23,28 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
 
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note)
 {
-    auto block = slotBounds.reduced(1.0f);
+    constexpr float border = 2.75f;
+    auto block = slotBounds.reduced(noteMargin);
     g.setColour(look::instrumentColour(note.instrument.value()));
-    g.fillRoundedRectangle(block, slotCorner);
+    g.fillRoundedRectangle(block, noteCorner);
+    const auto fill = look::pitchColour(note.pitch).colour();
+    g.setColour(fill);
+    g.fillRoundedRectangle(block.reduced(border), noteCorner - border);
 
-    block.reduce(3.0f, 2.0f);
-    const auto name = block.removeFromTop(17.0f);
-    const auto loudness = block.removeFromBottom(5.0f).withTrimmedBottom(1.0f);
-    auto details = block.withTrimmedBottom(1.0f);
+    block.reduce(border + 1.25f, border + 0.75f);
+    const auto name = block.removeFromTop(15.5f);
+    const auto loudness = block.removeFromBottom(4.0f).withTrimmedBottom(0.5f);
+    auto details = block.withTrimmedBottom(0.5f);
 
-    g.setColour(look::textOnInstrument);
+    const auto textColour = look::textOn(fill);
+    g.setColour(textColour);
     g.setFont(look::font::readout());
     g.drawText(noteName(note.pitch), name.expanded(3.0f, 0), juce::Justification::centred, false);
     g.setFont(look::font::label());
     g.drawText(juce::String{note.instrument.value()}, details, juce::Justification::centredLeft, false);
     if (note.glide)
         drawGlide(g, details.removeFromRight(15.0f).reduced(1.5f, 2.5f));
-    drawLoudness(g, loudness, note.velocity);
+    drawLoudness(g, loudness, note.velocity, textColour);
 }
 
 void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds)

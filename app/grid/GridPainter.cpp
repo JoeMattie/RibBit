@@ -120,16 +120,28 @@ void drawOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour 
     g.drawRoundedRectangle(bounds, 5.0f, thickness);
 }
 
-void drawDashedOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour colour, float thickness)
+enum class FrameEdge { solid, dashed };
+
+// Lies outside the slots, so that the borders of their notes stay in sight. A thin dark line keeps it apart from them,
+// because a border can have nearly the same colour.
+void drawFrameAround(juce::Graphics& g, juce::Rectangle<float> slots, juce::Colour colour, FrameEdge edge)
 {
-    juce::Path edge;
-    edge.addRoundedRectangle(bounds, 5.0f);
-    juce::Path dashes;
-    const std::array pattern{8.0f, 5.0f};
-    juce::PathStrokeType{thickness}.createDashedStroke(dashes, edge, pattern.data(), static_cast<int>(pattern.size()));
+    constexpr float dark = 1.25f, bright = 2.75f, both = dark + bright;
+    static_assert(both - noteMargin <= outlineReach);
+    const auto notes = slots.reduced(noteMargin);
     g.setColour(look::colour::page);
-    g.drawRoundedRectangle(bounds, 5.0f, thickness + 2.0f);
+    g.drawRoundedRectangle(notes.expanded(both / 2), noteCorner + both / 2, both);
+
+    const auto line = notes.expanded(dark + bright / 2);
+    constexpr float corner = noteCorner + dark + bright / 2;
     g.setColour(colour);
+    if (edge == FrameEdge::solid)
+        return g.drawRoundedRectangle(line, corner, bright);
+
+    juce::Path path, dashes;
+    path.addRoundedRectangle(line, corner);
+    constexpr std::array lengths{8.0f, 5.0f};
+    juce::PathStrokeType{bright}.createDashedStroke(dashes, path, lengths.data(), static_cast<int>(lengths.size()));
     g.fillPath(dashes);
 }
 
@@ -147,16 +159,13 @@ void paintSelectionEdge(juce::Graphics& g, const GridLayout& layout, const GridP
 {
     const auto selected = layout.slots(picture.selection);
     if (picture.liftedFrom) {
-        const auto source = layout.slots(*picture.liftedFrom).reduced(1.5f);
-        if (picture.landsAsCopy)
-            drawOutline(g, source, look::colour::outline, 1.5f);
-        else
-            drawDashedOutline(g, source, look::colour::outline, 1.5f);
-        drawDashedOutline(g, selected.reduced(1.0f), selectionColour, 3.0f);
+        drawFrameAround(g, layout.slots(*picture.liftedFrom), look::colour::outline,
+                        picture.landsAsCopy ? FrameEdge::solid : FrameEdge::dashed);
+        drawFrameAround(g, selected, selectionColour, FrameEdge::dashed);
         return;
     }
     if (picture.selection != SlotRect::single(picture.cursor))
-        drawOutline(g, selected.reduced(1.0f), selectionColour, 2.0f);
+        drawFrameAround(g, selected, selectionColour, FrameEdge::solid);
 }
 
 // Thin, so that it does not look like the edge of the selected slots. Bright dashes on a dark line show on any
@@ -190,7 +199,7 @@ void paintCopySign(juce::Graphics& g, const GridLayout& layout, const SlotRect& 
 
 void paintCursor(juce::Graphics& g, const GridLayout& layout, SlotPosition cursor)
 {
-    drawOutline(g, layout.slot(cursor).reduced(1.5f), selectionColour, 3.0f);
+    drawFrameAround(g, layout.slot(cursor), selectionColour, FrameEdge::solid);
 }
 
 // The box and the dash mark a whole step. The line glides, so it is a component of its own on top of the grid.
@@ -214,7 +223,6 @@ void paintPlayhead(juce::Graphics& g, const GridLayout& layout, const GridPictur
 void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     paintBeatNumbers(g, layout, picture);
-    paintTrackNumbers(g, layout, picture);
     paintEmptySlots(g, layout, picture);
     paintSelectionTint(g, layout, picture);
 
@@ -229,6 +237,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
         paintPlayhead(g, layout, picture);
     paintSelectionEdge(g, layout, picture);
     paintCursor(g, layout, picture.cursor);
+    paintTrackNumbers(g, layout, picture); // Over the frames, which reach into this column at the first step.
     if (picture.landsAsCopy)
         paintCopySign(g, layout, picture.selection);
     if (picture.selectionBox)

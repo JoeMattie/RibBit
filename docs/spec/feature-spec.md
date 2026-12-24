@@ -430,6 +430,8 @@ This section says what **our app** will do. Everything above it describes iSeque
 |---|---|---|---|
 | Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 8 rows, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
 | Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is aqua**, and so is the frame of the one selected slot. | First version |
+| Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. Each of the 85 notes has its own fill. C-0 to F-3 go once round the colour wheel in dark colours, and F#3 to C-7 once more in bright ones. The border touches the fill. The name, number, glide line and loudness bar are white or near black, whichever is easier to read on that fill. | First version |
+| Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the aqua frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
@@ -1165,7 +1167,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
-| Colours | Set by instrument number, as in iSequence, but with 8 colours before they repeat. The number is always shown too, so nobody has to rely on colour. | First version |
+| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the instrument's number in the synth strip. The fill shows the pitch, as [the grid section](#decided-by-louie) says. There are 20 instrument colours before they repeat, chosen to stay apart for colour-blind players too. The number is always shown as well, so nobody has to rely on colour. | First version |
 | Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
 ### Mixer

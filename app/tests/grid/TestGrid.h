@@ -39,6 +39,7 @@ public:
 
     void put(SlotPosition, const Slot&);
     void openBusyPattern();
+    void openPattern(Pattern);
     PatternId addPattern(); // An empty one, at the end of the song.
     const Pattern& pattern() const { return context.workspace.shownPattern(); }
     juce::Point<float> centreOf(SlotPosition slot) const { return grid.slotPlaces().slot(slot).getCentre(); }
