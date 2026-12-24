@@ -43,10 +43,19 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
+    // The instrument and sound that an input began on.
+    struct SoundOnTile {
+        InstrumentNumber number;
+        Identity sound;
+
+        bool operator==(const SoundOnTile&) const = default;
+    };
+
     struct Drag {
         juce::MouseInputSource finger;
         juce::Point<float> last;
         bool hasMoved = false;
+        std::optional<SoundOnTile> sound;
     };
 
     // What the tile was drawn with. A drag elsewhere on the page must not draw every tile again.
@@ -61,6 +70,8 @@ private:
     void tap();
     void openChoices();
     void stopTyping(bool keepValue);
+    std::optional<SoundOnTile> soundHere() const;
+    bool isStillOn(const std::optional<SoundOnTile>& sound) const;
     juce::String shownValue() const; // Empty when this version of the app cannot read it.
     double unitsForWholeRange() const;
     juce::Rectangle<int> valueBounds() const;
@@ -77,6 +88,8 @@ private:
     std::optional<Drag> drag;
     std::optional<Shown> shown;
     std::unique_ptr<TextField> editor;
+    std::optional<SoundOnTile> typingSound;
+    std::optional<SoundOnTile> tapSound;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTile)
 };

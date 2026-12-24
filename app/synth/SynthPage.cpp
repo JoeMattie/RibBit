@@ -152,15 +152,25 @@ void SynthPage::show(Shows view)
 void SynthPage::refresh()
 {
     instrument.followSong();
-    if (std::exchange(numberOnPage, instrument.number()) != instrument.number()) {
+    const auto number = instrument.number();
+    const auto* openSound = instrument.sound();
+    const auto soundNow = openSound == nullptr ? std::optional<Identity>{}
+                                               : std::optional<Identity>{openSound->sound};
+    const auto numberChanged = std::exchange(numberOnPage, number) != number;
+    const auto soundChanged = std::exchange(soundOnPage, soundNow) != soundNow;
+    if (numberChanged) {
         controls.letGo();
         title->showNaming(false);
         isChoosingForNew = false;
+    } else if (soundChanged) {
+        controls.letGo();
     }
     // An empty slot has nothing to change yet, so there is only a sound to choose. The list then stays open to
     // try others.
     isChoosingForNew = isChoosingForNew || instrument.isEmptySlot();
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew;
+    if (showsSounds)
+        controls.letGo();
     controls.setVisible(!showsSounds);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
@@ -172,11 +182,14 @@ void SynthPage::refresh()
 
 void SynthPage::startSavingAs()
 {
+    refresh();
+    const auto* sound = instrument.sound();
+    if (sound == nullptr)
+        return;
     title->showNaming(true);
-    const auto name = instrument.sound()->name;
+    const auto name = sound->name;
     const auto preset = instrument.preset();
-    const auto suggestion =
-        preset && preset->isOwn ? toText(instrument.sound()->name) : instrument.presets().suggestName(name);
+    const auto suggestion = preset && preset->isOwn ? toText(sound->name) : instrument.presets().suggestName(name);
     title->naming.openForSaving(suggestion, [this](const juce::String& chosen) -> Status {
         if (!title->isNamingOpenSound())
             return Done{};
@@ -188,8 +201,13 @@ void SynthPage::startSavingAs()
 
 void SynthPage::startRenaming()
 {
+    refresh();
+    const auto* sound = instrument.sound();
+    const auto preset = instrument.preset();
+    if (sound == nullptr || !preset || !preset->isOwn)
+        return;
     title->showNaming(true);
-    const auto name = toText(instrument.sound()->name);
+    const auto name = toText(sound->name);
     title->naming.openForRenaming(name, [this](const juce::String& chosen) -> Status {
         if (!title->isNamingOpenSound())
             return Done{};
