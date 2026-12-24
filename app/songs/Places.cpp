@@ -4,7 +4,16 @@
 
 namespace iconsequence::songs {
 
-OrderEdit findEdit(const std::vector<PatternId>& before, const std::vector<PatternId>& after)
+Positions positionsOf(const Song& song)
+{
+    Positions positions;
+    positions.reserve(song.order.size());
+    for (const SongPlace& place : song.order)
+        positions.push_back(place.identity);
+    return positions;
+}
+
+OrderEdit findEdit(const Positions& before, const Positions& after)
 {
     const auto start = std::ranges::mismatch(before, after);
     const auto oldEnd = std::make_reverse_iterator(start.in1);
@@ -17,9 +26,6 @@ OrderEdit findEdit(const std::vector<PatternId>& before, const std::vector<Patte
 
 std::optional<PlaceRange> groupAfter(const PlaceRange& group, const OrderEdit& edit)
 {
-    if (edit.removed == edit.added)
-        return group; // Other patterns play at the same places.
-
     const auto shift = [&](int place) { return place - std::clamp(place - edit.place, 0, edit.removed); };
     const int first = shift(group.first);
     const int end = shift(group.last + 1);
@@ -39,8 +45,7 @@ PlaceRange groupAfterMove(const PlaceRange& group, int from, int to)
     return rest ? *groupAfter(*rest, {.place = to, .added = 1}) : PlaceRange{to, to};
 }
 
-std::optional<PlaceRange> groupInNewOrder(const PlaceRange& group, const std::vector<PatternId>& before,
-                                          const std::vector<PatternId>& after)
+std::optional<PlaceRange> groupInNewOrder(const PlaceRange& group, const Positions& before, const Positions& after)
 {
     const auto edit = findEdit(before, after);
     const int last = edit.place + edit.removed - 1;

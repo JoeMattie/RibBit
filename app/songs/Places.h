@@ -29,8 +29,12 @@ struct OrderEdit {
     friend bool operator==(const OrderEdit&, const OrderEdit&) = default;
 };
 
-// What must have changed between two orders.
-OrderEdit findEdit(const std::vector<PatternId>& before, const std::vector<PatternId>& after);
+// The positions of an order. Pattern numbers cannot tell two positions apart that play the same pattern.
+using Positions = std::vector<Identity>;
+Positions positionsOf(const Song&);
+
+// What changed between two orders.
+OrderEdit findEdit(const Positions& before, const Positions& after);
 
 // Where a group is after an edit. It grows only when something is added between its own positions.
 // Empty when all of them were taken out.
@@ -40,17 +44,16 @@ std::optional<PlaceRange> groupAfter(const PlaceRange& group, const OrderEdit& e
 PlaceRange groupAfterMove(const PlaceRange& group, int from, int to);
 
 // Where a group is after a change made elsewhere, such as undo, of which only the two orders are known.
-std::optional<PlaceRange> groupInNewOrder(const PlaceRange& group, const std::vector<PatternId>& before,
-                                          const std::vector<PatternId>& after);
+std::optional<PlaceRange> groupInNewOrder(const PlaceRange& group, const Positions& before, const Positions& after);
 
 // Places, and the order in which they were chosen, so that they go on naming the same positions in a later one.
 struct FollowedPlaces {
     std::optional<PlaceRange> places;
-    std::vector<PatternId> order;
+    Positions positions;
 
-    std::optional<PlaceRange> in(const std::vector<PatternId>& orderNow) const
+    std::optional<PlaceRange> in(const Song& song) const
     {
-        return places ? groupInNewOrder(*places, order, orderNow) : std::nullopt;
+        return places ? groupInNewOrder(*places, positions, positionsOf(song)) : std::nullopt;
     }
 };
 

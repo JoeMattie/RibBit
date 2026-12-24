@@ -4,23 +4,26 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <map>
 #include <numeric>
 #include <vector>
 
 namespace iconsequence::songs {
 
 namespace {
-std::vector<PatternId> orderOf(const std::vector<int>& numbers)
+// Each number stands for one position, whatever it plays.
+Positions positions(const std::vector<int>& numbers)
 {
-    std::vector<PatternId> order;
+    static std::map<int, Identity> known;
+    Positions result;
     for (const int number : numbers)
-        order.push_back(PatternId{static_cast<std::uint32_t>(number)});
-    return order;
+        result.push_back(known[number]);
+    return result;
 }
 
 OrderEdit editBetween(const std::vector<int>& before, const std::vector<int>& after)
 {
-    return findEdit(orderOf(before), orderOf(after));
+    return findEdit(positions(before), positions(after));
 }
 
 // What std::rotate does to a row of numbered positions.
@@ -43,7 +46,6 @@ TEST_CASE("the edit between two orders is found")
     CHECK(editBetween({1, 2, 3}, {2, 3}) == OrderEdit{0, 1, 0});
     CHECK(editBetween({1, 2, 3}, {1, 2}) == OrderEdit{2, 1, 0});
     CHECK(editBetween({1, 2, 3}, {1, 7, 3}) == OrderEdit{1, 1, 1});
-    CHECK(editBetween({1, 1}, {1, 1, 1}) == OrderEdit{2, 0, 1});
     CHECK(editBetween({1}, {}) == OrderEdit{0, 1, 0});
 }
 
@@ -64,7 +66,8 @@ TEST_CASE("a group follows its positions")
         {{1, 2, 0}, PlaceRange{1, 2}}, // Taken out across its start
         {{2, 3, 0}, std::nullopt},     // All of it taken out
         {{0, 9, 0}, std::nullopt},     // And more
-        {{3, 1, 1}, group},            // Another pattern at one of its places
+        {{2, 1, 1}, PlaceRange{3, 4}}, // Its first one replaced by another
+        {{2, 3, 3}, std::nullopt},     // All of it replaced
         {{5, 0, 0}, group},            // Nothing changed
     };
     for (const auto& [edit, expected] : examples) {
@@ -101,10 +104,10 @@ TEST_CASE("a group follows a drag that can only be seen from the two orders, as 
             after.insert(after.begin() + to, before[static_cast<size_t>(from)]);
             CAPTURE(from);
             CAPTURE(to);
-            CHECK(groupInNewOrder(group, orderOf(before), orderOf(after)) == groupAfterMove(group, from, to));
+            CHECK(groupInNewOrder(group, positions(before), positions(after)) == groupAfterMove(group, from, to));
         }
-    CHECK(groupInNewOrder(group, orderOf(before), orderOf({1, 2, 9, 9, 9, 6, 7, 8})) == group);
-    CHECK(groupInNewOrder(group, orderOf(before), orderOf({1, 2, 6, 7, 8})) == std::nullopt);
+    CHECK(groupInNewOrder(group, positions(before), positions({1, 2, 9, 10, 11, 6, 7, 8})) == std::nullopt);
+    CHECK(groupInNewOrder(group, positions(before), positions({1, 2, 6, 7, 8})) == std::nullopt);
 }
 
 TEST_CASE("every position is found again after any move")

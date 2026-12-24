@@ -95,12 +95,12 @@ bool SongsArea::canUseStrip() const
 
 std::optional<songs::PlaceRange> SongsArea::firstOfNewGroup() const
 {
-    return chosenFirst.in(patternsInOrder(context.editor.song()));
+    return chosenFirst.in(context.editor.song());
 }
 
 void SongsArea::setFirstOfNewGroup(std::optional<songs::PlaceRange> place)
 {
-    chosenFirst = {place, patternsInOrder(context.editor.song())};
+    chosenFirst = {place, songs::positionsOf(context.editor.song())};
 }
 
 // Following one change at a time is exact. Several at once would have to be guessed.
