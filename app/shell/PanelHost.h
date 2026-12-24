@@ -2,12 +2,16 @@
 
 namespace iconsequence {
 
-// Opens a large panel over the lower part of the page. The grid and all the controls
-// stay visible and usable. Only one panel is open at a time.
+// Shows things over the page: a large panel, a window, or a question.
+//
+// Only a host with a real page needs all of it. Stand-ins in tests can leave out windows and questions.
 class PanelHost {
 public:
     virtual ~PanelHost() = default;
 
+    // Opens a large panel over the lower part of the page. The grid and all the controls stay visible and
+    // usable. Only one panel or window is open at a time.
+    //
     // Shows this content under a title and a Close button. Replaces a panel that is already open.
     // The content is given 1248 x 172 units and is deleted when the panel closes. When it is also a
     // PanelTitleRow, its row goes beside the title.
@@ -15,6 +19,16 @@ public:
 
     // The Close button and the Escape key do the same.
     virtual void closePanel() = 0;
+
+    // The same, but over everything below the top row, for content that needs more room: 1248 x 620 units.
+    // While it is open, no key reaches the grid, the transport or the piano. Only the shortcuts for song files and
+    // for closing the app work, because nobody would see what the others do.
+    virtual void openWindow(const juce::String& /*title*/, std::unique_ptr<juce::Component> /*content*/) {}
+
+    // Puts this above everything, as large as the page. Until closeQuestion(), nothing else can be touched
+    // and no key gets past it. Replaces a question that is already there.
+    virtual void showQuestion(std::unique_ptr<juce::Component> /*question*/) {}
+    virtual void closeQuestion() {}
 };
 
 // For panel content that has buttons of its own to put between the title and the Close button.

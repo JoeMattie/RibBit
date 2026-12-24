@@ -22,6 +22,18 @@ TEST_CASE("a picture has the size of the page unless told otherwise")
     CHECK(LaunchOptions::parse({"--picture=a.png", "--size=1920x1200"}).pictureSize == juce::Point<int>{1920, 1200});
 }
 
+TEST_CASE("a song file can be given, among options that others add")
+{
+    CHECK_FALSE(LaunchOptions::parse({}).songFile.has_value());
+
+    const auto options =
+        LaunchOptions::parse({"-NSDocumentRevisionsDebugMode", "\"/Songs/Night bus=1.iconseq\"", "/b"});
+    CHECK(options.error.isEmpty());
+    CHECK_FALSE(options.isCheck());
+    REQUIRE(options.songFile.has_value());
+    CHECK(options.songFile->getFileName() == "Night bus=1.iconseq");
+}
+
 TEST_CASE("a script can ask which build this is, without a window")
 {
     const auto options = LaunchOptions::parse({"--build-info=build.txt"});

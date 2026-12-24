@@ -1,0 +1,21 @@
+#pragma once
+
+#include "AppFolders.h"
+#include "FileWindows.h"
+#include "songfile/storage/SongKeeper.h"
+
+namespace iconsequence {
+
+// Everything outside the app that the song desk uses: the disk, the system's file windows and the Recycle Bin.
+struct SongFiles {
+    AppFolders folders;
+    std::unique_ptr<SongKeeper> keeper;
+    std::unique_ptr<FileWindows> windows;
+    std::function<bool(const juce::File&)> moveToRecycleBin; // Returns whether it is gone. Runs on another thread.
+
+    static SongFiles ofThisUser();
+    // For checks and tests. Nothing is read or written, nothing opens, and there are never unsaved changes.
+    static SongFiles none();
+};
+
+} // namespace iconsequence

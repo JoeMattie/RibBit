@@ -1,6 +1,7 @@
 #include "TestGrid.h"
 
 #include "core/edit/SongCommands.h"
+#include "synth/OwnPresets.h"
 
 #include <doctest/doctest.h>
 
@@ -115,6 +116,8 @@ public:
 private:
     EngineSource engineSource{engine};
     SoundOutput sound{engineSource};
+    SongDesk desk{editor, workspace, settings, SongFiles::none()};
+    OwnPresetsInMemory ownPresets;
     AppContext context{.editor = editor,
                        .engine = engine,
                        .heard = heard,
@@ -124,7 +127,9 @@ private:
                        .toggles = toggles,
                        .sound = sound,
                        .settings = settings,
-                       .panels = *this};
+                       .panels = *this,
+                       .desk = desk,
+                       .ownPresets = ownPresets};
     GridArea grid{context};
 };
 

@@ -45,6 +45,8 @@ LaunchOptions LaunchOptions::parse(const juce::StringArray& arguments)
                 options.error = "--size needs a width and height, for example --size=1280x800";
         } else if (name.startsWith("--")) {
             options.error = "Unknown option " + name;
+        } else if (!name.startsWith("-") && !options.songFile) { // macOS adds options of its own with one dash.
+            options.songFile = juce::File::getCurrentWorkingDirectory().getChildFile(argument.unquoted());
         }
     }
 

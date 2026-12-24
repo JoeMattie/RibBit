@@ -1,0 +1,105 @@
+#include "SongFiles.h"
+#include "Paths.h"
+#include "SynthRules.h"
+
+namespace iconsequence {
+
+namespace {
+
+void onScreen(std::function<void()> work)
+{
+    juce::MessageManager::callAsync(std::move(work));
+}
+
+Error noDisk()
+{
+    return {ErrorKind::refused, "Files are switched off in this run of the app."};
+}
+
+class NoKeeper final : public SongKeeper {
+public:
+    void tick() override {}
+    bool hasUnsavedChanges() const override { return false; }
+    bool isSaving() const override { return false; }
+    std::filesystem::path file() const override { return {}; }
+    NextSave nextSave() const override { return NextSave::asksForName; }
+    void songChanged(SongState) override {}
+    void songOpened(SongState, SongOrigin) override {}
+    void read(const std::filesystem::path&, std::function<void(Result<ReadSong>)> then) override { refuse(then); }
+    void save(const std::filesystem::path&, Agreed, std::function<void(const SaveEnd&)> then) override { fail(then); }
+    SongToExport songToExport() const override { return {}; }
+    void saveCopy(const SongToExport&, const std::filesystem::path&, Agreed,
+                  std::function<void(const SaveEnd&)> then) override
+    {
+        fail(then);
+    }
+    void whenNoSaveRuns(std::function<void()> then) override { onScreen(std::move(then)); }
+    void dropCopies(std::function<void(bool)> then) override
+    {
+        onScreen([then] { then(true); });
+    }
+    void giveUp(std::uint64_t) override {}
+    void filesWereShown(const SaveEnd&) override {}
+    void fileWasDeleted(const std::filesystem::path&, std::function<void()> then) override
+    {
+        onScreen(std::move(then));
+    }
+    void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override
+    {
+        onScreen([then] { then({}); });
+    }
+    void recover(const LeftCopy&, std::function<void(Result<ReadSong>)> then) override { refuse(then); }
+    void deleteCopy(const LeftCopy&, std::function<void(bool)> then) override
+    {
+        onScreen([then] { then(true); });
+    }
+
+private:
+    static void refuse(const std::function<void(Result<ReadSong>)>& then)
+    {
+        onScreen([then] { then(noDisk()); });
+    }
+
+    static void fail(const std::function<void(const SaveEnd&)>& then)
+    {
+        SaveEnd end;
+        end.trouble = SaveTrouble::other;
+        end.error = noDisk();
+        onScreen([then, end] { then(end); });
+    }
+};
+
+class NoWindows final : public FileWindows {
+public:
+    void chooseSongToOpen(const juce::File&, std::function<void(std::optional<juce::File>)> then) override
+    {
+        then(std::nullopt);
+    }
+    void chooseWhereToSave(const juce::String&, const juce::File&,
+                           std::function<void(std::optional<FileToWrite>)> then) override
+    {
+        then(std::nullopt);
+    }
+};
+
+} // namespace
+
+SongFiles SongFiles::ofThisUser()
+{
+    auto folders = AppFolders::ofThisUser();
+    auto keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen);
+    return {.folders = std::move(folders),
+            .keeper = std::move(keeper),
+            .windows = std::make_unique<SystemFileWindows>(),
+            .moveToRecycleBin = [](const juce::File& file) { return file.moveToTrash(); }};
+}
+
+SongFiles SongFiles::none()
+{
+    return {.folders = {},
+            .keeper = std::make_unique<NoKeeper>(),
+            .windows = std::make_unique<NoWindows>(),
+            .moveToRecycleBin = [](const juce::File&) { return false; }};
+}
+
+} // namespace iconsequence
