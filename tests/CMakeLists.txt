@@ -1,4 +1,7 @@
-# Checks written by people who did not write the code. Each folder keeps its own file list, like the
-# libraries do. Copy the endtoend folder to start another one, and add it here.
-iconsequence_test_folder(endtoend
-    DEPENDS_ON iconsequence::songfile iconsequence::export)
+# Checks written by people who did not write the code. Every folder here with a sources.cmake becomes
+# a test program of the same name. To start one, copy the endtoend folder. Nothing here needs editing.
+file(GLOB folders CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/*/sources.cmake")
+foreach(folder IN LISTS folders)
+    get_filename_component(name "${folder}" DIRECTORY)
+    iconsequence_test_folder(${name} DEPENDS_ON iconsequence::songfile iconsequence::export)
+endforeach()

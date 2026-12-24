@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <span>
 
 namespace iconsequence {
@@ -12,7 +13,12 @@ struct StereoBlock {
 
     int frames() const { return static_cast<int>(left.size()); }
 
-    StereoBlock part(int start, int count) const { return {left.subspan(start, count), right.subspan(start, count)}; }
+    StereoBlock part(int start, int count) const
+    {
+        const auto from = static_cast<std::size_t>(start);
+        const auto length = static_cast<std::size_t>(count);
+        return {left.subspan(from, length), right.subspan(from, length)};
+    }
 
     void clear() const
     {

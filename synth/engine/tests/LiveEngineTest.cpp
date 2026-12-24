@@ -1,6 +1,8 @@
 #include "core/edit/Editor.h"
 #include "core/edit/SlotCommands.h"
+#include "core/edit/SongCommands.h"
 #include "synth/engine/LiveEngine.h"
+#include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
 
@@ -92,6 +94,27 @@ TEST_CASE("a key sounds until it is let go")
     rig.engine.keyUp(4);
     rig.loudestOf(4800);
     CHECK(rig.loudestOf(480) == 0.0f);
+}
+
+TEST_CASE("the sound thread never allocates")
+{
+    Editor editor;
+    for (int track = 0; track < trackCount; ++track)
+        for (int step = 0; step < stepCount; ++step)
+            REQUIRE(editor.apply(setSlot(firstPattern, {track, step}, Note{.glide = step % 3 == 0})).ok());
+    REQUIRE(editor.apply(setTempo(Tempo{280})).ok());
+    REQUIRE(editor.apply(setShuffle(Shuffle{100})).ok());
+    Rig rig(editor);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.soundStep(firstPattern, 4);
+
+    const std::size_t before = allocationsOnThisThread();
+    for (const int frames : {1, 480, 48000})
+        rig.engine.process(rig.left.data(), rig.right.data(), frames);
+    CHECK(allocationsOnThisThread() == before);
+
+    editor.apply(setTempo(Tempo{40})).ok();
+    CHECK(allocationsOnThisThread() > before);
 }
 
 TEST_CASE("songs and commands can be sent while another thread plays")

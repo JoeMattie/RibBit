@@ -3,6 +3,7 @@
 #include "core/model/Values.h"
 
 #include <array>
+#include <cstddef>
 #include <variant>
 
 namespace iconsequence {
@@ -54,8 +55,14 @@ struct Pattern {
     std::array<std::array<Slot, stepCount>, trackCount> slots{};
 
     /// Throws std::out_of_range when the position is outside the grid.
-    Slot& at(SlotPosition position) { return slots.at(position.track).at(position.step); }
-    const Slot& at(SlotPosition position) const { return slots.at(position.track).at(position.step); }
+    Slot& at(SlotPosition position)
+    {
+        return slots.at(static_cast<std::size_t>(position.track)).at(static_cast<std::size_t>(position.step));
+    }
+    const Slot& at(SlotPosition position) const
+    {
+        return slots.at(static_cast<std::size_t>(position.track)).at(static_cast<std::size_t>(position.step));
+    }
 
     friend bool operator==(const Pattern&, const Pattern&) = default;
 };

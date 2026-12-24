@@ -26,6 +26,7 @@ add_subdirectory(export)
 
 if(ICONSEQUENCE_BUILD_TESTS)
     add_subdirectory(tests)
+    include(StructureChecks)
 endif()
 
 option(ICONSEQUENCE_BUILD_APP "Build the JUCE app" ON)
