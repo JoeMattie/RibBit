@@ -10,7 +10,7 @@ iConsequence is a free, open-source pattern sequencer with a built-in synthesize
 - No samples of any kind. All sounds come from the synth, and drums are ordinary synth presets that you can open and edit. See [synth-proposal.md](synth-proposal.md).
 - Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness and live recording. The answers are in [Ours: the grid](#7-ours-the-grid).
 
-**Status:** the grid, and patterns and song arrangement, are finished and can be built from. The mixing section is still to come.
+**Status:** all three parts of this file can be built from: the grid, patterns and song arrangement, and tracks, instruments and mixing.
 
 ## How to read this
 
@@ -38,9 +38,9 @@ Labels for our own app:
 
 | Topic | File |
 |---|---|
-| The grid | This file |
-| Patterns and song arrangement | This file |
-| Tracks, instruments and mixing | This file, still to come |
+| The grid | [This file](#the-grid) |
+| Patterns and song arrangement | [This file](#patterns-and-song-arrangement) |
+| Tracks, instruments and mixing | [This file](#tracks-instruments-and-mixing) |
 | Saving, the project file, and MP3, WAV and MIDI export | [saving-and-export.md](saving-and-export.md), written separately |
 | Effects, automation, and iSequence's sampler | [later-features.md](later-features.md), written separately |
 | The synth | [synth-proposal.md](synth-proposal.md), written separately |
@@ -114,7 +114,7 @@ A link works once that file has been added to the project.
 | EDIT: MORE | A menu with more actions on the selection. It did not open here. See section 4. | Read, [manual, pp. 16–17][m16]; **Possible bug B1** | |
 | MODE: four-way arrow | Move mode on or off. | Observed | |
 | MODE: AUTOMATION | Opens the per-step value display. The bar-graph button in the top panel opens the same display. | Observed | |
-| SET, arrows, EDIT, instrument name | Load, choose and edit the current instrument. Details come in the instruments section. | Observed (SET and arrows); Read, [manual, p. 46][m46] (EDIT) | |
+| SET, arrows, EDIT, instrument name | Load, choose and edit the current instrument. See [Tracks, instruments and mixing](#tracks-instruments-and-mixing). | Observed (SET and arrows); Read, [manual, p. 46][m46] (EDIT) | |
 | VOL, PAN, GLIDE knobs | Settings of the current instrument, not of a note. See section 3. | Observed (GLIDE); Read, [manual, p. 6][m6] (VOL and PAN) | |
 | REC (by the keyboard) | Blue: keys write into the grid. Off: keys only play. | Observed | |
 | Keyboard scroll bar | Drag to reach other octaves. | Observed | |
@@ -127,7 +127,7 @@ A link works once that file has been added to the project.
 |---|---|---|---|
 | Empty | Just the background. | Observed | |
 | Note | A solid coloured box with two lines of white text. The top line is the note name, such as `C-2` or `C#2`. The bottom line is the two-digit instrument number, such as `01`. | Observed | |
-| Colour | Set by instrument number, not by track. Instrument 1 is dark red and 2 is olive green. | Observed | |
+| Colour | Set by instrument number, not by track. Five colours, then they repeat. See [Instruments](#instruments). | Observed | |
 | Velocity line | A white horizontal line between the two lines of text. It is full width at top velocity, shorter below that, and gone at zero. | Observed | |
 | Glide note | The instrument number is replaced by a small peak shape, like `/\`. | Observed | |
 | Stop | No box. A white vertical bar, broken in the middle. | Observed | |
@@ -204,7 +204,7 @@ A link works once that file has been added to the project.
 | Value | Belongs to | What we know | Evidence | Keep / change / skip |
 |---|---|---|---|---|
 | Length | Nothing | There is no length value. See "When a note stops". The [App Store page][as] mentions adjusting note duration, but no such control was found on the grid. | Observed | |
-| Instrument volume (VOL) | Instrument | Changes every note using that instrument. No number shown. | Read, [manual, p. 6][m6] | |
+| Instrument volume (VOL) | Instrument | Changes every note using that instrument. No number shown. | Observed | |
 | Pan (PAN) | Instrument | Left to right, centre by default. The App Store page lists panning as a note edit, but no per-note pan was found. | Default Observed; the rest Read, [manual, p. 6][m6] | |
 | Glide time (GLIDE) | Instrument | See "Glide". No number shown. | Observed | |
 | Track volume | Track | Set by the mixer fader. | Read, [manual, p. 30][m30] | |
@@ -465,7 +465,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 | Play from the start of the pattern | On | Play starts at step 1 of the pattern on screen. | Play carries on from where it stopped. | Yes |
 | Hear a note when you tap it | On | Tapping a slot with a note plays that note. | Tapping is silent. | Yes |
 | Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
-| Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. | The current instrument stays. | No. Add it when there is more than one instrument. |
+| Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. If the song has no instrument with that number, the current one stays. | The current instrument stays. | No. Add it when there is more than one instrument. |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
 | Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, only the cursor moves and playback carries on in order. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
@@ -473,7 +473,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
-| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. | No. Add it when there is more than one instrument. |
+| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | No. Add it when there is more than one instrument. |
 | Rotate left | Moves the selection's contents 1 step left. | Yes |
 | Rotate right | Moves the selection's contents 1 step right. | Yes |
 
@@ -756,6 +756,120 @@ This is the only rule for what plays next. Only the starting point differs:
 
 ---
 
+# Tracks, instruments and mixing
+
+## In short
+
+- **Tracks and instruments are separate.** A track is a row in the grid. An instrument is a sound with a number. Any note on any track can use any instrument.
+- Volume and pan belong to the **instrument**, so they follow it to every track. The mixer fader belongs to the **track**, so it covers every instrument played there.
+
+```
+note -> instrument (its sound, volume, pan) -> track fader -> all 8 tracks added -> master -> limiter -> speakers
+```
+
+## 1. What iSequence does
+
+### Instruments
+
+| Feature | Exact behaviour | Evidence | Keep / change / skip |
+|---|---|---|---|
+| Instrument slots | Numbered from 1. A new song has slot 1 empty. When the app starts, slot 1 already holds a sound. | Observed | |
+| ▼ and ▲ | Go to the previous or next slot. ▲ stops at the first empty slot after the last one in use. | Observed | |
+| Number of slots | Limited by sample memory, which is shown as percent free. The highest number is not known. | Observed (the display); Guess (the limit) | |
+| Typing a note with an empty slot chosen | Writes nothing. | Observed | |
+| SET | Opens a list of ready-made sounds, sorted into banks. The Internal bank has 55. Tap one, then SET in the list to load it, then × to close. | Observed | |
+| Loading a sound into a slot in use | Replaces it for every note with that number. It works while playing. | Read, [manual, p. 10][m10] | |
+| Sounds that make a chord | Several ready-made sounds have "chord" in their name. One note then plays a whole chord. | Observed (the names); Guess (what they do) | |
+| EDIT | Opens the instrument editor: name, type (Keys, Drums or Loop), samples, and an attack, decay, sustain and release envelope. EDIT on an empty slot makes a new instrument called "Untitled". The keyboard REC is off there. | Observed | |
+| Colours in the grid | Five, in this order: dark red, olive green, green, blue, purple. Instrument 6 is dark red again. | Observed | |
+
+### Instrument knobs
+
+No knob shows a number. The positions below run from 0 (minimum) to 1 (maximum).
+
+| Knob | Exact behaviour | Evidence | Keep / change / skip |
+|---|---|---|---|
+| VOL | Loudness is the position squared. It starts at about 70% of the most it can give. | Observed: at positions 0.2, 0.4, 0.6, 0.8 and 1, the loudness was 1, 4.0, 9.1, 16.1 and 26.1 times the first. A square gives 1, 4, 9, 16 and 25. | |
+| VOL starting position | About 0.84 of the way up. | Guess: worked out from the 70% and the square, because the knob shows no number | |
+| PAN | Starts in the centre. Fully to one side, the other side is silent and the chosen side is about 1.4 times as loud (+3 dB). Halfway, the two sides are about 1.2 and 0.7. So the total power stays the same. | Observed | |
+| GLIDE | See [Glide](#glide). | Observed | |
+
+### Mixer
+
+The mixer covers everything below the top panel. It also holds tempo and shuffle, described in [Tempo and shuffle](#6-tempo-and-shuffle).
+
+| Feature | Exact behaviour | Evidence | Keep / change / skip |
+|---|---|---|---|
+| Track faders | One for each track. Loudness is the position squared, and silent at the bottom. | Observed at 8 positions, matching to within about 2% | |
+| Fader default | 0.894 of the way up, which is 80% loudness. | Observed | |
+| Level meter | One beside each fader, and one for the whole song. | Observed | |
+| Current track | A small dot is lit on its strip. | Observed | |
+| MUTE | Silences the track. | Observed | |
+| SOLO | Silences every track that is not on solo. Several can be on together. | Observed (one track); Read, [manual, p. 30][m30] (several) | |
+| MUTE and SOLO on the same track | Not tested. | – | |
+| SET at the bottom of a strip | Sends the track to one of five effect slots, A to E, or straight to Main. Main is the default. See [later-features.md](later-features.md). | Observed | |
+| VOLUME | Loudness of the whole song in live playback. | Read, [manual, p. 41][m41] | |
+| LIMITER | Turns the sound down when peaks reach full scale. On in a new song. | Observed (on); Read, [manual, p. 41][m41] | |
+| What export obeys | Faders, MUTE, SOLO, VOL, PAN and effects. **Not** the master VOLUME: a file made with it at minimum was as loud as one made with it at maximum. | Observed; **Possible bug B11** | |
+| New song | Faders go back to their default. The master VOLUME stays where it was. | Observed | |
+
+**Method.** One long synth note was played on each track in turn, 4 steps apart, with a different setting on each. The song was exported as WAV and the notes compared. A little of each note rings into the next, which makes quiet settings look slightly louder than they are.
+
+## 2. Ours: tracks, instruments and mixing
+
+Everything here is **Proposal**, unless it says Decided. Volume per track is part of the first version.
+
+### Instruments
+
+| Topic | What ours does | When |
+|---|---|---|
+| How they relate to tracks | As in iSequence. Two tracks can play the same instrument at the same time without cutting each other off. | First version |
+| Number of instruments | 1 to 99 in a song. | First version |
+| New song | One instrument, with a ready-made starting sound. | First version |
+| ▼ and ▲ | As in iSequence. ▲ goes one step past the last instrument, to an empty slot marked "new". At 99 it stops. | First version |
+| Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one plays it and puts it in the slot at once. The list stays open so that you can try others. Undo brings the old sound back. | First version |
+| Replacing a sound that is in use | Every note with that number uses the new sound from its next start. A note already sounding finishes with the old one. | First version |
+| Giving a note an instrument | **Typing, live recording and Set instrument only ever give a note an instrument that exists in the song.** If no instrument has the current number, as in the empty "new" slot, they change nothing, and a message says: "Choose a sound first." Selected notes keep their instrument. EDIT and Copy are greyed out. | First version |
+| A note in an opened song whose instrument does not exist | It is kept as it is, with its number, and is silent, as [saving-and-export.md](saving-and-export.md) says. Moving or copying it keeps the number too. Tapping it selects the slot as usual, but makes no sound and never changes the current instrument. A message says, for example: "This song has no instrument 04." To make it sound, choose an instrument that exists and press Set instrument. If an instrument with its number is added later, the note plays with that one. | First version |
+| Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
+| Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
+| Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
+| Colours | Set by instrument number, as in iSequence, but with 8 colours before they repeat. The number is always shown too, so nobody has to rely on colour. | First version |
+| Removing an instrument | Not possible. One that no note uses does no harm. | Later, if Louie wants it |
+
+### Mixer
+
+| Topic | What ours does | When |
+|---|---|---|
+| Where | A mixer button opens a panel over the lower part of the window. The grid stays visible above it. It holds the 8 track faders and the master. | First version |
+| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **80%**, as in iSequence. | First version |
+| How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
+| Setting it exactly | Double-click or double-tap puts it back to 80%. Tapping the number lets you type one. | First version |
+| Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
+| Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
+| Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |
+| Master volume and export | It **does** count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
+| Limiter | Always on, with no button. Eight tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
+| Limiter delay | Looking ahead makes everything come out 2 ms later, rounded to whole samples: 88 at 44,100 a second and 96 at 48,000. That is the same for every sound, so notes stay in time with each other. | First version |
+| Limiter delay in playback | Counted as part of the total sound delay, together with the sound device's. The playhead on screen, and the timing of live recording, both allow for the total. | First version |
+| Limiter delay in export | Removed. Throw away the first 88 samples that come out, and at the end feed in 88 samples of silence to push the last ones through. So step 1 starts at the first sample of the file, nothing at the end is lost, and a loop has exactly the right length. | First version |
+| Mute and solo | A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Saved with the song. | Later. See the question for Louie. |
+| Level meters | Not in the first version. | Later |
+| Pan for each track | Not included. Pan belongs to the instrument. | Later, if Louie wants it |
+| Effects | Described in [later-features.md](later-features.md). | Later |
+
+Changes in the mixer and to instruments can be undone. One turn of a knob or fader is one change.
+
+**A loud song is not an error.** The limiter holds it at -1 dBFS, in playback and in the file alike, and no message appears. Export has its own check for samples above 0 dBFS, which no song can trigger through the mixer. It is only a safety net against a fault after the limiter. The two need separate tests:
+
+| Test | How | Passes when |
+|---|---|---|
+| Limiter | Play 8 loud tracks at 100% through the mixer | The loudest sample is at or below -1 dBFS, and export shows no warning |
+| Limiter delay | Export a loop with a click on step 1 and on the last step | Both clicks are at the exact sample, and the length is exact |
+| Export safety net | Put a signal above 0 dBFS in **after** the limiter | The file is turned down and the warning appears |
+
+---
+
 # Possible bugs
 
 Louie reports that iOS updates broke some features and that they were never fixed. These items looked broken, missing or inconsistent. None should be copied into our app before Louie has answered. That includes how export behaves now.
@@ -774,6 +888,7 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 | **B8** | After an export, the SONG window kept reopening on the old Share page. The Back button closed the window instead of going back. | Back should return to the song manager. | Quite likely. The Share page looks different on a Mac. |
 | **B9** | We pressed Import in the SONG window and the app crashed, on 23 December 2026 at 17:49. macOS logged it as a crash. Seen once, and deliberately not repeated. | Import should bring in HSQ songs (Read, [App Store page][as]). The manual does not explain song import. | Cannot tell. Running an iPad app on a Mac may be the cause, or our background press. We cannot say that it also fails on an iPad. |
 | **B10** | The SONG window offers only MIDI and WAV export. There is no button for the app's own HSQ project file. | An HSQ choice next to WAV and MIDI. The [manual, p. 53][m53] and the [App Store page][as] both list it. | Unlikely. The other two buttons are there and work. |
+| **B11** | WAV export ignores the master VOLUME knob. Files made with it at minimum and at maximum were equally loud. | A file as loud as the song sounds in the app. The [manual, p. 41][m41] calls it the volume of the master output and does not mention export. | Unlikely. The other mixer settings did change the file. It may be the design, so that a quiet listening level does not spoil the export. |
 
 # Could not confirm
 
@@ -786,7 +901,8 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 - The METRO click, and the sound made by tapping a slot or using STEP. We did not listen to live sound.
 - What "Low latency" changes.
 - Whether iSequence has a limit on patterns or positions beyond the numbers we reached.
-- The colours for instruments 3 and up, and the highest instrument number.
+- The highest instrument number.
+- Whether MUTE or SOLO wins when both are on for one track.
 - The keyboard REC button was found switched off once, for no reason we could find. It may have been a stray click of ours.
 - What an HSQ project file holds, and whether one can be imported. We could not make one.
 - Exporting only part of a song, or copying audio to other apps. Only full-song WAV and MIDI were tried.
@@ -813,11 +929,14 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 **What would you like in ours?**
 
 11. When you record live in ours, old notes stay. But one slot holds only one note. If you play a new note exactly where an old one is, should the new one replace it? We suggest yes.
+12. Do you want MUTE and SOLO buttons for each track in the first version? They are small to build. We have put them down for later, because they were not on your list.
+13. In iSequence, the master volume does not change how loud an exported WAV is. In ours it would, so that the file sounds like the song you hear. Is that what you want?
 
 [m]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf
 [m6]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=6
 [m7]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=7
 [m9]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=9
+[m10]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=10
 [m14]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=14
 [m15]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=15
 [m16]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=16
@@ -832,6 +951,7 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 [m27]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=27
 [m28]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=28
 [m30]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=30
+[m41]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=41
 [m42]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=42
 [m43]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=43
 [m46]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=46
