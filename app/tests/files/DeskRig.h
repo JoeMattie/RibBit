@@ -55,7 +55,7 @@ struct DeskRig {
     // Lets this much sound go by. Returns the highest sample.
     float hear(double seconds);
 
-    juce::File song(const juce::String& name) const { return folders.songs.getChildFile(name + ".iconseq"); }
+    juce::File song(const juce::String& name) const { return folders.songs.getChildFile(name + ".rib"); }
     // Puts a file on the real disk, where the desk looks before anything is replaced. Says what is in it.
     static Checksum putOnDisk(const juce::File&, const juce::String& text);
     // Puts a song file on the keeper's disk.

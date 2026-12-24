@@ -17,10 +17,10 @@ struct WrittenUnit {
     double size;
 };
 
-constexpr std::array writtenUnits{WrittenUnit{"ms", "ms", 1},       WrittenUnit{"ms", "s", 1000},
-                                  WrittenUnit{"Hz", "Hz", 1},       WrittenUnit{"Hz", "kHz", 1000},
-                                  WrittenUnit{"%", "%", 1},         WrittenUnit{"semitones", "st", 1},
-                                  WrittenUnit{"octaves", "oct", 1}, WrittenUnit{"steps", "steps", 1}};
+constexpr std::array writtenUnits{
+    WrittenUnit{"ms", "ms", 1},     WrittenUnit{"ms", "s", 1000},     WrittenUnit{"Hz", "Hz", 1},
+    WrittenUnit{"Hz", "kHz", 1000}, WrittenUnit{"%", "%", 1},         WrittenUnit{"semitones", "st", 1},
+    WrittenUnit{"cents", "ct", 1},  WrittenUnit{"octaves", "oct", 1}, WrittenUnit{"steps", "steps", 1}};
 
 // Units whose numbers are not shown as they are stored.
 constexpr std::string_view gainUnit = "gain"; // A multiplier, shown in decibels.
@@ -34,7 +34,7 @@ juce::String shortNumber(double value)
     const auto size = std::abs(value);
     const auto decimals = size < 9.995 ? 2 : (size < 99.95 ? 1 : 0);
     const auto factor = std::pow(10.0, decimals);
-    const juce::String text{std::round(value * factor) / factor, decimals};
+    const juce::String text{std::round(value * factor) / factor + 0.0, decimals}; // Adding 0 turns -0 into 0.
     return decimals == 0 ? text : text.trimCharactersAtEnd("0").trimCharactersAtEnd(".");
 }
 
@@ -65,7 +65,7 @@ juce::String gainText(double gain)
     if (gain <= 0)
         return "Silent";
     const auto decibels = std::round(200 * std::log10(gain)) / 10;
-    return (decibels > 0 ? "+" : "") + shortNumber(decibels + 0.0) + " dB"; // Adding 0 turns -0 into 0.
+    return (decibels > 0 ? "+" : "") + shortNumber(decibels) + " dB";
 }
 
 juce::String panText(double pan)

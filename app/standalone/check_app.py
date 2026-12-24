@@ -21,7 +21,7 @@ def stop(message):
 
 
 def program_in(folder):
-    for program in folder / "iConsequence.exe", folder / "iConsequence.app/Contents/MacOS/iConsequence":
+    for program in folder / "RibBit.exe", folder / "RibBit.app/Contents/MacOS/RibBit":
         if program.is_file():
             return program.resolve()
     stop(f"there is no app in {folder}")

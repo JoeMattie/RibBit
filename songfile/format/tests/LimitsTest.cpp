@@ -26,13 +26,13 @@ Song songWith(const UnknownValue& unknown)
 
 std::string songTextWith(const std::string& setting)
 {
-    const std::string text = test::versionOneFile("Sample.iconseq");
+    const std::string text = test::versionOneFile("Sample.rib");
     return test::with(text, "\"waveform\": \"chime\"", "\"waveform\": \"chime\", \"later_steps\": " + setting);
 }
 
 std::string soundTextWith(const std::string& setting)
 {
-    const std::string text = test::versionOneFile("Sample.iconsound");
+    const std::string text = test::versionOneFile("Sample.bit");
     return test::with(text, "\"waveform\": \"chime\"", "\"waveform\": \"chime\", \"later_steps\": " + setting);
 }
 
@@ -69,16 +69,17 @@ TEST_CASE("unknown settings are measured to the byte")
 
 TEST_CASE("a list takes 13 bytes for each number at its place in a song, also when it comes from a sound")
 {
-    // 7,874 zeros under the name later_steps take 102,397 bytes and one more takes 102,410.
-    for (const int count : {7'874, 7'875, 9'000}) {
+    // 20,162 zeros under the name later_steps take 262,141 bytes and one more takes 262,154. In a sound file, where
+    // each takes 11 bytes, 23,000 of them take less than the limit, too.
+    for (const int count : {20'162, 20'163, 23'000}) {
         CAPTURE(count);
         const auto song = songFromText(songTextWith(zeros(count)), rules);
         const auto sound = soundFromText(soundTextWith(zeros(count)), rules);
-        CHECK(song.ok() == (count == 7'874));
-        CHECK(sound.ok() == (count == 7'874));
+        CHECK(song.ok() == (count == 20'162));
+        CHECK(sound.ok() == (count == 20'162));
     }
-    checkTooBig(songFromText(songTextWith(zeros(9'000)), rules), "song");
-    checkTooBig(soundFromText(soundTextWith(zeros(9'000)), rules), "sound");
+    checkTooBig(songFromText(songTextWith(zeros(23'000)), rules), "song");
+    checkTooBig(soundFromText(soundTextWith(zeros(23'000)), rules), "sound");
 }
 
 TEST_CASE("a setting that is not JSON is refused before it gets into a file")
@@ -105,7 +106,7 @@ TEST_CASE("an unknown choice counts towards the limit too")
 
 TEST_CASE("a long text counts as a choice, but in the place of a number it is only repaired")
 {
-    const std::string text = test::versionOneFile("Sample.iconseq");
+    const std::string text = test::versionOneFile("Sample.rib");
     const std::string longText = '"' + std::string(mostUnknownBytes, 'a') + '"';
     checkTooBig(songFromText(test::with(text, "\"waveform\": \"chime\"", "\"waveform\": " + longText), rules), "song");
     const auto repaired = songFromText(test::with(text, "\"attack\": 12.5", "\"attack\": " + longText), rules);
@@ -130,7 +131,8 @@ TEST_CASE("a setting may fill the song to its 32nd level, also when it comes fro
 TEST_CASE("a file nested thousands of levels deep is refused")
 {
     for (const int levels : {deepestLevel + 1, 1'000, 100'000, 5'000'000}) {
-        checkTooBig(songFromText(test::nestedLists(levels), rules), "song");
+        checkTooBig(songFromText("{\"a\":" + test::nestedLists(levels - 1) + "}", rules), "song");
+        CHECK_FALSE(songFromText(test::nestedLists(levels), rules).ok());
         checkTooBig(songFromText(songTextWith(test::nestedLists(levels)), rules), "song");
         CHECK_FALSE(songFromText(std::string(static_cast<std::size_t>(levels), '['), rules).ok());
     }
@@ -167,22 +169,22 @@ TEST_CASE("empty patterns that never play are left out")
     std::string many;
     for (int number = 20; number < mostPatterns; ++number)
         many += "{\"number\":" + std::to_string(number) + ",\"cells\":[]},";
-    const std::string text = test::versionOneFile("Sample.iconseq");
+    const std::string text = test::versionOneFile("Sample.rib");
     const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + many), rules);
     REQUIRE(song.ok());
     CHECK(song.value().song.patterns.size() == 3);
 }
 
-TEST_CASE("a file of more than 64 MB is refused, whatever it holds")
+TEST_CASE("a file of more than 128 MB is refused, whatever it holds")
 {
     for (const std::string& mark : {std::string(), std::string("\xef\xbb\xbf")}) {
         CAPTURE(mark.size());
-        std::string song = mark + test::versionOneFile("Sample.iconseq");
+        std::string song = mark + test::versionOneFile("Sample.rib");
         song.append(largestFile - song.size(), ' ');
         CHECK(songFromText(song, rules).ok());
         checkTooBig(songFromText(song + ' ', rules), "song");
 
-        std::string sound = mark + test::versionOneFile("Sample.iconsound");
+        std::string sound = mark + test::versionOneFile("Sample.bit");
         sound.append(largestFile - sound.size(), ' ');
         CHECK(soundFromText(sound, rules).ok());
         checkTooBig(soundFromText(sound + ' ', rules), "sound");
@@ -200,4 +202,26 @@ TEST_CASE("the largest song opens, saves and opens again")
     REQUIRE(back.ok());
     CHECK(back.value().song == finishedSong(song, rules));
     CHECK(back.value().report.repairs.empty());
+}
+
+TEST_CASE("the song with the most values opens again, too")
+{
+    // Nothing takes less room for each value and name than empty lists under empty names.
+    const auto emptyLists = [](int count) {
+        std::string lists = R"({"":[])";
+        for (int added = 1; added < count; ++added)
+            lists += R"(,"":[])";
+        return UnknownValue{lists + "}"};
+    };
+    CHECK_FALSE(checkSongFits(songWith(emptyLists(14'563)), rules).ok());
+
+    Song song = test::largestSong(false);
+    for (auto* sounds : {&song.instruments, &song.savedSounds})
+        for (Instrument& sound : *sounds)
+            sound.controls["x"] = emptyLists(14'562);
+    const auto text = songToText(song, rules);
+    REQUIRE(text.ok());
+    const auto back = songFromText(text.value(), rules);
+    REQUIRE(back.ok());
+    CHECK(back.value().song == finishedSong(song, rules));
 }

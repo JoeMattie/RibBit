@@ -98,7 +98,7 @@ template <typename Move>
 void Motion::movePitches(bool waveComesIn, bool subComesIn, Move move)
 {
     constexpr double noLimit = std::numeric_limits<double>::infinity();
-    const double tune = controls[Control::tune];
+    const double tune = controls[Control::tune] + controls[Control::fineTune] / 100;
     const double typed = glide.hertz() / sampleRate
         * ratioOf(tune + controls[Control::sweepToPitch] * sweepLevel() + lfo.semitones());
     const auto change = [&](MovingPitch& pitch, bool comesIn, const MovingPitch::Wanted& wanted) {

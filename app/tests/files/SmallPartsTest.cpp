@@ -10,9 +10,9 @@ TEST_CASE("a song file always gets our ending, and what the system asked counts 
 {
     const juce::File folder{"/Songs"};
     const auto added = withSongEnding(folder.getChildFile("Bus 1.5"));
-    CHECK(added.file.getFileName() == "Bus 1.5.iconseq");
+    CHECK(added.file.getFileName() == "Bus 1.5.rib");
     CHECK_FALSE(added.mayReplace);
-    for (const auto* name : {"Bus.iconseq", "Bus.ICONSEQ"}) {
+    for (const auto* name : {"Bus.rib", "Bus.RIB"}) {
         CHECK(withSongEnding(folder.getChildFile(name)).file.getFileName() == name);
         CHECK(withSongEnding(folder.getChildFile(name)).mayReplace);
     }
@@ -23,9 +23,9 @@ TEST_CASE("each kind of file has a folder of its own, and the app's private ones
     const auto folders = AppFolders::ofThisUser();
     const auto documents = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
     for (const auto& theirs : {folders.songs, folders.exports, folders.sounds})
-        CHECK(theirs.isAChildOf(documents.getChildFile("iConsequence")));
+        CHECK(theirs.isAChildOf(documents.getChildFile(ICONSEQUENCE_PRODUCT_NAME)));
     for (const auto& ours : {folders.recovery, folders.saves}) {
-        CHECK(ours.getParentDirectory().getFileName() == "iConsequence");
+        CHECK(ours.getParentDirectory().getFileName() == "PatternSequencer");
         CHECK_FALSE(ours.isAChildOf(documents));
     }
     CHECK(folders.recovery != folders.saves);
@@ -35,7 +35,7 @@ TEST_CASE("each kind of file has a folder of its own, and the app's private ones
 TEST_CASE("paths and times keep their meaning between JUCE and the song files")
 {
     const juce::File file{juce::CharPointer_UTF8{"/S\xC3\xB6ngs/N\xC3\xA4"
-                                                 "chte.iconseq"}};
+                                                 "chte.rib"}};
     CHECK(fileOf(pathTo(file)) == file);
     CHECK(pathTo(juce::File{}).empty());
     CHECK(fileOf({}) == juce::File{});

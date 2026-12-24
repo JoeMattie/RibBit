@@ -13,10 +13,6 @@ namespace iconsequence {
 
 namespace {
 
-// The library takes 16 bytes for each value and each name. The largest song has fewer than 5 million of them, so
-// only a file made to use up memory can have more than this.
-constexpr std::size_t mostValues = 10'000'000;
-
 constexpr std::string_view byteOrderMark = "\xef\xbb\xbf";
 
 struct Shape {

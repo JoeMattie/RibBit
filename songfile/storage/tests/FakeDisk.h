@@ -47,6 +47,7 @@ public:
     void killApp() { locks.clear(); } ///< Nobody holds a folder any more.
 
     int calls() const { return callCount; }
+    std::uint64_t bytesRead = 0; ///< By read(), so that a test can see whether a large file was read to its end.
     /// The kind and the name of the call with this number.
     const std::string& call(int number) const { return history.at(static_cast<std::size_t>(number) - 1); }
 

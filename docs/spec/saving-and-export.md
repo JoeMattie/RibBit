@@ -1,8 +1,8 @@
 # Saving, the project file and song export
 
-This is part of the [iConsequence feature spec](feature-spec.md). It covers saving and opening songs, our own project file, and exporting a song as MP3, WAV or MIDI. All of it is for the **first version**, unless a line says Later.
+This is part of the [RibBit feature spec](feature-spec.md). It covers saving and opening songs, our own project file, and exporting a song as MP3, WAV or MIDI. All of it is for the **first version**, unless a line says Later.
 
-**Status:** ready to build from. Everything about our own app is a **Proposal**, except what is marked **Decided**. Louie has decided that there are no samples, that Save does not ask again, that MUTE and SOLO are saved and count in exports, that the master volume counts too, that the last sounds fade out, and that MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
+**Status:** ready to build from. Everything about our own app is a **Proposal**, except what is marked **Decided**. Louie has decided that the app is called RibBit, which endings our files have, that there are no samples, that Save does not ask again, that MUTE and SOLO are saved and count in exports, that the master volume counts too, that the last sounds fade out, and that MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
 
 ## In short
 
@@ -61,7 +61,7 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 
 | Topic | What ours does |
 |---|---|
-| Where songs go | `iConsequence\Songs` in the user's Documents folder. Exports start in `iConsequence\Exports`. Both are made when first needed. Ask the system where Documents is, because it can be moved. The app remembers the last folder used for each kind of file. |
+| Where songs go | `RibBit\Songs` in the user's Documents folder. Exports start in `RibBit\Exports`. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. |
 | Title and file name | Two separate things. The title is stored in the song. It only suggests the first file name. |
 | Unsaved changes | A dot next to the title. Undoing back to the saved song removes it. |
 | What counts as a change | Everything stored in the project file. Moving the cursor, playing, or changing an app setting does not count. |
@@ -132,9 +132,9 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 
 | Topic | What ours does |
 |---|---|
-| What | An ordinary song file with a number in its name. A small file next to it, written first, holds the original location. It stays on this computer and is never part of a song. |
+| What | An ordinary song file with a number in its name, such as `copy-12.song`. It has an ending of its own, and nothing in this folder depends on the name of the app or the ending of songs. So a later version finds what an earlier one left. None of these names changes after the first release that saves songs. A small file next to it, written first, holds the original location. It stays on this computer and is never part of a song. |
 | Number | Higher than every number before it in this folder, those in the notes included. |
-| Where | The app's private data folder on this computer: `%LOCALAPPDATA%\iConsequence\Recovery` on Windows. Each running copy of the app has its own folder there, for recovery copies and notes, and never touches one that another copy is using. An empty folder is deleted. |
+| Where | The app's private data folder on this computer: `%LOCALAPPDATA%\PatternSequencer\Recovery` on Windows and `~/Library/Application Support/PatternSequencer/Recovery` on a Mac. That name is also the name of the app's settings, and it stays the same when the app gets another one. Each running copy of the app has its own folder there, for recovery copies and notes, and never touches one that another copy is using. An empty folder is deleted. |
 | When | In the background, within 10 seconds, whenever the dot shows and the newest copy is not the song on the screen. |
 | Newer ones | Only the newest copy counts. When it has its name, the older ones are deleted. |
 | Dropping the copies up to a number | One operation. From this moment none of them can get its name any more, even if it is still being written. Then those on the disk are deleted, the oldest first. Then the app looks whether they are gone. |
@@ -151,7 +151,7 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 
 ## Ours: the project file
 
-Everything in this section is **Proposal**, for the first version, apart from two **Decided** points. Louie wants "to avoid samples completely", so a song holds only notes and settings and the format has no rules for recordings. And MUTE and SOLO are saved with the song. Also not included: opening iSequence HSQ files, or importing MIDI or audio.
+Everything in this section is **Proposal**, for the first version, apart from three **Decided** points. Louie chose [the endings](#the-file-itself). Louie wants "to avoid samples completely", so a song holds only notes and settings and the format has no rules for recordings. And MUTE and SOLO are saved with the song. Also not included: opening iSequence HSQ files, or importing MIDI or audio.
 
 It follows rules R1 to R8 of [later features](later-features.md#4-what-the-first-version-must-leave-room-for). [Room for later features](#room-for-later-features) shows how.
 
@@ -159,12 +159,19 @@ It follows rules R1 to R8 of [later features](later-features.md#4-what-the-first
 
 | Property | Value |
 |---|---|
-| File ending | `.iconseq` |
+| File ending | `.rib` (**Decided**) |
 | Content | One JSON object, as UTF-8 text. JSON is plain text that programs and people can both read. A byte order mark at the start is accepted, but never written. |
-| Size limit | 64 MB, for reading and for writing. A normal song is far below 1 MB. See [Limits](#limits). |
+| Size limit | 128 MB, for reading and for writing. A normal song is far below 1 MB. See [Limits](#limits). |
 | Never inside | Undo history, cursor, selection, app settings, file locations, computer or user names. The author's name is there only if typed in. |
 
-The name of the app may still change, so keep the file ending and the `format` text in one place in the code. If they change after Louie has saved songs, the old ones must still open.
+**The endings.** Louie chose `.rib` for songs and `.bit` for [sounds](#a-sound-on-its-own) on 2026-12-24. Louie or the owner of the project may still change them before the first release that saves songs. So keep both endings and both `format` texts in one place in the code. After that release, `format` stays for ever, and files with an old ending must still open. None of them holds the name of the app, so another name would never hide a song.
+
+**The mark counts, not the ending.** Other programs use these endings as well: one for 3D films writes `.rib` files, and tools for programming chips write `.bit` files, which are binary and often large. Only `format` tells whose file it is.
+
+- **Opening** looks at the beginning first. If it cannot be the start of our JSON object, the file is not ours, and the rest is not read. A file that holds only zeros counts as ours and damaged, because a power cut can leave that.
+- **The list of songs** shows every file with our ending and reads none of them. Opening one that is not ours gives the usual message.
+- **Another program's file is never replaced without a question.** The [rules for saving](#rules) hold for it as for any other file.
+- **On a Mac** the app has a file type of its own, with the rank for one app of several (`Alternate`). So it does not become the main app for every `.rib` file.
 
 The reader and writer belong in the part of the code that does not use JUCE. The JSON library must hand over numbers as the text in the file, so that unknown settings are written back unchanged. [yyjson](https://github.com/ibireme/yyjson) 0.13.0 (MIT) can. Older versions have [known security problems](https://github.com/ibireme/yyjson/security/advisories).
 
@@ -186,10 +193,10 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
-| `format` | text | exactly `iconsequence-song` | none | Missing or different: not our file, so refuse it. |
+| `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
 | `formatVersion` | whole number | 1 or more | none | The version of these rules the file was written with. Now 1. Missing or invalid: damaged. |
 | `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 1. |
-| `savedBy` | text | up to 100 characters | empty | App name and version, for information only. |
+| `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
 | `tracks` | list | exactly 8 | all defaults | In order, track 1 first. Extra ones are dropped. |
 | `master` | object | – | all defaults | |
@@ -246,7 +253,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 | Value when missing | Used when a file does not have this control. It must leave the sound as it was before the control existed. Often it equals the starting value. |
 
 - **Choices that look like numbers** are still ids: `"4_steps"` for `lfo_steps` and `"3_per_step"` for `roll`. So is on and off: `"on"` for `lfo_sync`.
-- **`tune` and `sub_octave`** are whole numbers, and saved as numbers.
+- **`tune`, `fine_tune` and `sub_octave`** are whole numbers, and saved as numbers. `fine_tune` counts hundredths of a semitone, from -100 to 100. It is 0 when missing.
 - **The length of a note** is the [Length control](synth-proposal.md#features-decided-by-louie). `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
 - **Units:** times in milliseconds, but `glide_time` in steps. Frequencies in Hz. Percentages as 0 to 100, or -100 to 100 where they can be negative. `pan` from -100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **`drum` is not in `settings`.** It changes no sound, so it has its own field next to `name`.
@@ -276,7 +283,7 @@ When file and app do not match:
 - **What it holds:** only the versions that a person makes with Save as on the synth page. The sounds that the instruments use are in `instruments` already, with all their settings, and are not repeated here.
 - **Each entry** is what `sound` is in [a sound on its own](#a-sound-on-its-own): `name`, `drum`, `synthVersion` and `settings`, with the same rules and limits as in `instruments[]`. The order of the list stays as it is.
 - **The name tells them apart,** as the number does for instruments. An entry whose name is missing, not a text or used before is dropped as a repair. Capital letters count here, so `Bass` and `bass` are two names, and neither is lost.
-- **200 at most,** and the first 200 stay. That is two versions of every instrument, and the largest song still takes less than two thirds of the 64 MB. A higher number later would have to raise `oldestReader`.
+- **200 at most,** and the first 200 stay. The names are repaired first: an entry that is dropped because of its name does not count. That is two versions of every instrument, and the largest song still takes less than two thirds of the 128 MB. A higher number later would have to raise `oldestReader`.
 
 ### `patterns[]`
 
@@ -313,10 +320,10 @@ A complete small song. To keep it short, only some synth settings are listed and
 
 ```json
 {
-  "format": "iconsequence-song",
+  "format": "pattern-song",
   "formatVersion": 1,
   "oldestReader": 1,
-  "savedBy": "iConsequence 0.1.0",
+  "savedBy": "PatternSequencer 0.1.0",
   "song": {
     "title": "Example",
     "author": "",
@@ -385,9 +392,9 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 
 | Part | Value |
 |---|---|
-| File ending | `.iconsound` |
-| Where | `iConsequence\Sounds` in the user's Documents folder |
-| `format` | `iconsequence-sound` |
+| File ending | `.bit` (**Decided**) |
+| Where | `RibBit\Sounds` in the user's Documents folder |
+| `format` | `pattern-sound` |
 | `formatVersion`, `oldestReader`, `savedBy` | As in a song. The two kinds of file share one version number. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` |
 
@@ -397,24 +404,25 @@ Loading a preset copies it into the song, once the song with the preset in it ha
 
 Read in this order, and stop at the first problem:
 
-1. Larger than 64 MB, unreadable, not valid JSON, or nested more than 32 levels deep: refuse.
-2. `format` missing or different: refuse.
-3. Check the version, using the table below.
-4. Convert an older file one version at a time, up to the current one.
-5. Check every field and collect the repairs.
-6. Complete the song. Add the patterns that only `order` names, and fill gaps in the instrument numbers. Leave out patterns that are empty and not in `order`, as saving does.
-7. Run the [check](#limits) on the finished song. Over a limit: refuse.
-8. Only now replace the song that is open.
+1. The beginning [cannot be ours](#the-file-itself): refuse.
+2. Larger than 128 MB, unreadable, not valid JSON, or nested more than 32 levels deep: refuse.
+3. `format` missing or different: refuse.
+4. Check the version, using the table below.
+5. Convert an older file one version at a time, up to the current one.
+6. Check every field and collect the repairs.
+7. Complete the song. Add the patterns that only `order` names, and fill gaps in the instrument numbers. Leave out patterns that are empty and not in `order`, as saving does.
+8. Run the [check](#limits) on the finished song. Over a limit: refuse.
+9. Only now replace the song that is open.
 
 | File | What happens | Message |
 |---|---|---|
 | Same version | Opens. | None |
 | Older | Always opens. Saving writes the current version. | None |
 | Newer, or with any setting, choice or `synthVersion` this app does not know | Opens, if `oldestReader` is no newer than this app's version. | "This song was made with a newer version. Some of it will be missing or sound different." It lists the sounds and patterns concerned. |
-| Newer, and `oldestReader` is newer too | Refused. | "This song needs a newer version of iConsequence." |
-| Not one of our files | Refused. | "This is not an iConsequence song." |
+| Newer, and `oldestReader` is newer too | Refused. | "This song needs a newer version of RibBit." |
+| Not one of our files | Refused. | "This is not a RibBit song." |
 | Over one of the [limits](#limits) | Refused. | "This song is too big to open." |
-| Cut off, unreadable, not JSON, or missing a part marked "damaged" above | Refused. | "This song file is damaged and cannot be opened." |
+| Cut off, unreadable, only zeros, not valid JSON, or missing a part marked "damaged" above | Refused. | "This song file is damaged and cannot be opened." |
 | Readable, with some wrong values | Opens after repairs. | "Some of this song was damaged and has been repaired." A list shows what changed. |
 
 **Protecting the original.** After opening a newer or repaired file, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
@@ -435,28 +443,34 @@ Files may come from strangers. The app must never crash on one, and never run or
 | Positions in `order` | 500 |
 | Sounds in `savedSounds` | 200 |
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
-| Settings and choices this app does not know, for each instrument and each saved sound | 102,400 bytes. Count how much shorter the song file would be without them. |
-| The whole song | 67,108,864 bytes (64 MB) |
+| Settings and choices this app does not know, for each instrument and each saved sound | 262,144 bytes (256 KB). Count how much shorter the song file would be without them. |
+| The whole song | 134,217,728 bytes (128 MB) |
+| Values in a file that is read, each name counted as one | 15 million. A song within the other limits has fewer than 14 million. |
 
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
-- **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 9,000 zeros that take 99,000 bytes in a preset take 117,000 in a song.
-- **Editing cannot break a limit.** 100 full patterns take about 5 MB, 99 instruments at most 12 MB more, and 200 saved sounds at most 22 MB. That is far below 64 MB.
+- **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 23,000 zeros that take 253,000 bytes in a preset take 299,000 in a song.
+- **Editing cannot break a limit.** 100 full patterns take about 5 MB, 99 instruments at most 27 MB more, and 200 saved sounds at most 53 MB. That leaves about 50 of the 134 million bytes for new parts of a song, such as curves.
 - **Later versions** must keep new settings within these limits, so that older ones can open their songs.
 
 ### Room for later features
 
-Planned next are a small step sequencer inside a sound, then drawn waveforms. Effects, such as echo and reverb, and automation curves are also planned. None of this is built now. This is how it would fit, and what the first version would make of it:
+Planned next are a small step sequencer inside a sound, then drawn waveforms and up to four oscillators in a sound. Effects, such as echo and reverb, and automation curves are also planned. None of this is built now. This is how it would fit, and what the first version would make of it:
 
 | Later feature | How a song would hold it | What an older app does |
 |---|---|---|
 | Step sequencer inside a sound | A new setting that is a list of steps | Plays the plain note. **Keeps** the steps when saving. |
-| Drawn waveform | `waveform` set to the new choice `drawn`, and a new setting with a list of points | Plays the notes with the default waveform. **Keeps** both when saving. |
+| Drawn waveform | `waveform` set to the new choice `drawn`, and a new setting with a list of points: at most 1,024 for each wave | Plays the notes with the default waveform. **Keeps** both when saving. |
+| Oscillators 2 to 4 | The settings of today stay oscillator 1. One new setting is a list of up to three objects. Each has settings of its own, a drawn waveform with its points among them. Missing means off. | Plays oscillator 1 alone. **Keeps** the others when saving. |
 | Any other new control inside a sound, such as a bitcrusher | A new setting | Plays the sound without it. **Keeps** it when saving. |
 | Effect channels A to E | A new top-level part, and a destination for each track. Missing means Main. | Plays without effects. They are **not** in a copy it saves. |
 | Automation curves | A new part of each pattern, next to `cells`: setting names, each with 32 entries. An entry can be `null`, for "no value", which is not the same as 0. | Plays without the movement. They are **not** in a copy it saves. |
 
 The original file is safe in every case, because the first Save asks for a new name. When effects or curves would be missing from the copy, the app says so before saving. A song that only uses newer sounds, saved in an older app, sounds right again in the newer one.
+
+**There is room for four drawn waves and more.** An older app refuses a sound with more than [262,144 bytes](#limits) that it does not know. Four waves of 1,024 points, each 10 characters long, leave 156,616 bytes of that, even when each new oscillator has every setting that a sound has today. With 24 characters, the most that a number needs, they leave 99,272. All other new settings, such as the steps of the sequencer, must fit into the rest. The tests hold [a song and a sound](../../songfile/format/tests/later/README.md) of this kind. The names in them, such as `oscillators`, are not decided.
+
+**The names `chord` and `roll` stay known to the reader for good,** and never get another meaning. A later version may turn them into other settings when it opens a file. The file changes only when the person saves.
 
 **Permanent names.** Curves will need to point at a setting. Every setting therefore has one full name, made from its place in the file, and it never changes:
 
@@ -765,7 +779,7 @@ The export window says this in one line: "MIDI carries the notes, not the sounds
 - **The synth sound.** Every track needs an instrument in Live or FL Studio. Until then it is silent, or plays some default sound.
 - **The glide itself.** The file only shows which notes are joined. Glide has to be turned on, and its time set, in the new instrument.
 - **The mix:** volumes and pan.
-- **What a sound does to its note.** The synth can shift a sound (Tune), turn one note into a chord (Chord and Roll) and move its pitch (sweep and LFO). The file holds [only the typed note](#only-the-typed-note). The same goes for a step sequencer inside a sound, later.
+- **What a sound does to its note.** The synth can shift a sound (Tune and Fine), turn one note into a chord (Chord and Roll) and move its pitch (sweep and LFO). The file holds [only the typed note](#only-the-typed-note). The same goes for a step sequencer inside a sound, later.
 - **The patterns.** The file is one long line of notes, not a set of patterns.
 - **The same note names.** Programs number octaves differently. Middle C is `C-2` here and usually C3 in Live and C5 in FL Studio. It is the same note.
 
@@ -791,10 +805,10 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Same sound | Audio made before saving and after opening is identical, sample for sample. |
 | The example in this document | Opens without repairs and gives the MIDI notes in the table above. |
 | Range of each field | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. Velocity 0 becomes 1 and is reported. A pattern with the number 100 is dropped and reported, and so is every position that names it. |
-| Largest song | 100 full patterns, 500 positions, 99 instruments and 200 saved sounds, each sound with unknown settings at the limit. It opens, saves and opens again. |
-| At the limit | Unknown settings of exactly 102,400 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
-| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 501 positions, and 100,000 levels. |
-| Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. |
+| Largest song | 100 full patterns, 500 positions, 99 instruments and 200 saved sounds, each sound with unknown settings at the limit. It opens, saves and opens again. So does the one with the most values: every unknown setting is full of empty lists. |
+| At the limit | Unknown settings of exactly 262,144 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
+| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 23,000 zeros. In a song: 501 positions, and 100,000 levels. |
+| Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. The same goes for a song and a sound with four oscillators, each with a drawn wave of 1,024 points, also after another setting of the sound was changed. |
 | Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
 | Mute and solo | For every track, both come back as they were saved. Changing one shows the dot. |
 | Versions | One sample song and preset of every version ever released stay in the tests. They must open and give the same notes, timing and levels as before. |
@@ -821,6 +835,8 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Two open notes | A save has put B in place of A, but its result is not known yet. The next save, of C, is killed between its two renames. The next start puts B back, not A, also when the first try to rename fails. |
 | Killed at random | 10,000 random runs of edits, undo, redo, saves to two places, exports and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
+| Other programs' files | A small text file for 3D films and binary files, small and over 128 MB, get our endings. Each is refused with the message for a file that is not ours. The list of sounds does not read the large ones to their end. Save as, a new sound with the same name, renaming, a backup and the start after a crash leave them as they are. |
+| Another version, with another name | A private folder is written by hand, as an app with another name and other endings leaves it: a recovery copy, and a save that was cut short. The copy is offered with its title and place, and the save is put right. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |
 
@@ -877,7 +893,7 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - What an HSQ file contains.
 - How renaming, deleting through the open file and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
 - Whether hosted Windows build machines have the MP3 encoder.
-- Whether another program already uses the file ending `.iconseq`. A quick web search found none.
+- Whether Louie's computer has another program for `.rib` or `.bit` files. Then a double click on a song may start that one.
 - A song whose time cannot be read is left out of the song list. Nothing is lost on the disk.
 
 # Questions for Louie
@@ -887,7 +903,7 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 **Saving**
 
 1. If you close iSequence without saving, is your song still there next time? Should ours do the same? *Suggested: ours asks whether to save, and brings your work back after a crash.*
-2. Our song files end in `.iconseq`. Is that all right? *Suggested: yes.*
+2. *Answered on 2026-12-24:* our song files end in `.rib` and our sound files in `.bit`. See [the endings](#the-file-itself).
 
 **MP3 and WAV**
 

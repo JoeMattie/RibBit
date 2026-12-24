@@ -101,9 +101,10 @@ struct RealRig {
     SongDesk& desk = model.songDesk();
 };
 
+// Saved songs and recovery copies, which have an ending of their own.
 juce::Array<juce::File> songFilesIn(const juce::File& folder)
 {
-    return folder.findChildFiles(juce::File::findFiles, true, "*" + toText(songFile.ending));
+    return folder.findChildFiles(juce::File::findFiles, true, "*" + toText(songFile.ending) + ";copy-*.song");
 }
 } // namespace
 
@@ -111,7 +112,7 @@ TEST_CASE("a saved song is the same after the app has closed and started again")
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto file = folders.songs.getChildFile("Night bus.iconseq");
+    const auto file = folders.songs.getChildFile("Night bus.rib");
     auto saved = makeNewSong();
     {
         RealRig rig{folders};
@@ -137,7 +138,7 @@ TEST_CASE("a song that was saved and opened again is saved into its own file, wi
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    const auto file = folders.songs.getChildFile("Bus.rib");
     {
         RealRig rig{folders};
         rig.saveIn(file);
@@ -157,7 +158,7 @@ TEST_CASE("a file that something else changed is kept until the person decides")
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    const auto file = folders.songs.getChildFile("Bus.rib");
     RealRig rig{folders};
     rig.saveIn(file);
     REQUIRE(file.replaceWithText("Somebody else's work"));
@@ -181,7 +182,7 @@ TEST_CASE("the original of a song that could not be read as a whole is never rep
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    const auto file = folders.songs.getChildFile("Bus.rib");
     RealRig rig{folders};
     rig.edit(133);
     rig.saveIn(file);
@@ -209,8 +210,8 @@ TEST_CASE("the original of a song that could not be read as a whole is never rep
     CHECK(rig.desk.hasUnsavedChanges());
     rig.answer("Other place");
     REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
-    rig.windows->choose(folders.songs.getChildFile("Bus 2.iconseq"));
-    REQUIRE(rig.waitUntil([&] { return folders.songs.getChildFile("Bus 2.iconseq").existsAsFile(); }));
+    rig.windows->choose(folders.songs.getChildFile("Bus 2.rib"));
+    REQUIRE(rig.waitUntil([&] { return folders.songs.getChildFile("Bus 2.rib").existsAsFile(); }));
     CHECK(file.loadFileAsString() == damaged);
 }
 
@@ -218,7 +219,7 @@ TEST_CASE("a read-only file is not written")
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    const auto file = folders.songs.getChildFile("Bus.rib");
     RealRig rig{folders};
     rig.saveIn(file);
     REQUIRE(file.setReadOnly(true));
@@ -236,7 +237,7 @@ TEST_CASE("a read-only file is not written")
 TEST_CASE("a file that is gone is written again")
 {
     const test::TemporaryFolder disk;
-    const auto file = disk.appFolders().songs.getChildFile("Bus.iconseq");
+    const auto file = disk.appFolders().songs.getChildFile("Bus.rib");
     RealRig rig{disk.appFolders()};
     rig.saveIn(file);
     REQUIRE(file.deleteFile());
@@ -251,10 +252,10 @@ TEST_CASE("a file that is no song does not open, and an export cannot replace th
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    const auto file = folders.songs.getChildFile("Bus.rib");
     RealRig rig{folders};
     rig.saveIn(file);
-    const auto other = folders.songs.getChildFile("Other.iconseq");
+    const auto other = folders.songs.getChildFile("Other.rib");
     REQUIRE(other.replaceWithText("This is a shopping list."));
     rig.desk.open(other);
     rig.answer("OK");
@@ -280,7 +281,7 @@ TEST_CASE("the open song is marked in the list, also when the Songs folder is re
     REQUIRE(real.createDirectory().wasOk());
     REQUIRE(real.createSymbolicLink(folders.songs, false));
     RealRig rig{folders};
-    rig.saveIn(folders.songs.getChildFile("Bus.iconseq"), real.getChildFile("Bus.iconseq"));
+    rig.saveIn(folders.songs.getChildFile("Bus.rib"), real.getChildFile("Bus.rib"));
 
     SongList list{rig.desk};
     list.onChoose = [] {};
@@ -318,13 +319,13 @@ TEST_CASE("closing waits on the real disk until an export that needs an answer h
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto busFile = folders.songs.getChildFile("Bus.iconseq");
+    const auto busFile = folders.songs.getChildFile("Bus.rib");
     RealRig rig{folders};
     rig.saveIn(busFile);
     rig.edit(133);
     rig.desk.save();
     REQUIRE(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
-    const auto wanted = folders.exports.getChildFile("For the band.iconseq");
+    const auto wanted = folders.exports.getChildFile("For the band.rib");
     REQUIRE(wanted.getParentDirectory().createDirectory().wasOk());
     REQUIRE(wanted.replaceWithText("An older export"));
 
@@ -340,7 +341,7 @@ TEST_CASE("closing waits on the real disk until an export that needs an answer h
     rig.answer("Other name");
     REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
     CHECK_FALSE(hasClosed);
-    const auto other = folders.exports.getChildFile("Another.iconseq");
+    const auto other = folders.exports.getChildFile("Another.rib");
     rig.windows->choose(other);
     REQUIRE(rig.waitUntil([&] { return hasClosed; }));
     REQUIRE(other.existsAsFile());
@@ -352,7 +353,7 @@ TEST_CASE("a recovered song replaces no file while nobody knows which one it cam
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    const auto file = folders.songs.getChildFile("Bus.rib");
     const auto facts = [&] { return folders.recovery.findChildFiles(juce::File::findFiles, true, "copy-*.json"); };
     {
         RealRig rig{folders};
@@ -381,7 +382,7 @@ TEST_CASE("a recovered song replaces no file while nobody knows which one it cam
 
     rig.answer("Other place");
     REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
-    const auto other = folders.songs.getChildFile("Bus 2.iconseq");
+    const auto other = folders.songs.getChildFile("Bus 2.rib");
     rig.windows->choose(other);
     REQUIRE(rig.waitUntil([&] { return rig.desk.file() == other && !rig.desk.hasUnsavedChanges(); }));
     rig.edit(150);
@@ -395,8 +396,8 @@ TEST_CASE("closing waits on the real disk until a Save as that needs an answer h
 {
     const test::TemporaryFolder disk;
     const auto folders = disk.appFolders();
-    const auto busFile = folders.songs.getChildFile("Bus.iconseq");
-    const auto wanted = folders.songs.getChildFile("B.iconseq");
+    const auto busFile = folders.songs.getChildFile("Bus.rib");
+    const auto wanted = folders.songs.getChildFile("B.rib");
     RealRig rig{folders};
     rig.saveIn(busFile);
     const auto busBefore = busFile.loadFileAsString();
@@ -463,7 +464,7 @@ TEST_CASE("a song that was never saved comes back after the app was killed")
         CHECK(next.desk.question()->title.contains("Night bus"));
         next.answer("Later");
     }
-    const auto file = folders.songs.getChildFile("Night bus.iconseq");
+    const auto file = folders.songs.getChildFile("Night bus.rib");
     {
         RealRig next{folders};
         next.answer("Recover");
