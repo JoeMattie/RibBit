@@ -1,61 +1,96 @@
-# Later features: effects and automation
+# Later features: the effects rack and automation
 
-These parts come **after the first version**, apart from the open choices listed under [Ours: effects](#ours-effects). The most urgent section is [What the first version must leave room for](#4-what-the-first-version-must-leave-room-for), because it affects work being done now.
+These parts come **after the first version**. The most urgent section is [What the first version must leave room for](#4-what-the-first-version-must-leave-room-for), because it affects work being done now.
 
 This file continues the [feature spec](feature-spec.md) and uses its [labels](feature-spec.md#how-to-read-this).
 
-- **Nothing here was tested in the app.** **Read** means it comes from the maker's manual, the App Store page or one of two public videos, [from 2014][v14] and [from 2022][v22]. The manual describes version 2.1, and the installed app is 3.1.
-- The five places that hold effects are called **effect channels** here. The manual calls them buses. "Slot" still means a square on the grid.
+- **We have not tested any of this in the app.** **Read** means it comes from the maker's manual, the App Store page or one of two public videos, [from 2014][v14] and [from 2022][v22]. The manual describes version 2.1, and the installed app is 3.1.
+- The rack's five places, A to E, are called **rack slots** here. The manual calls them buses. "Slot" alone still means a square on the grid.
 - **Keep / change / skip** is empty for Louie to fill in.
 
-## 1. Effects and EQ
+## 1. The effects rack
 
-### How they connect
+### How sound flows
 
 ```
-track 1-8 (volume, mute, solo) --> Main, or one effect channel
-effect channel A-E             --> Main, or a LATER effect channel
+track 1-8 (volume, mute, solo) --> Main, or one rack slot
+rack slot A-E                  --> Main, or a later rack slot
 Main                           --> master volume --> limiter --> speakers
+
+A new song:   A Filter --> B Delay --> Main
+              C Filter --> D Delay --> Main
+              E empty  --> Main
+              all 8 tracks --> Main
 ```
 
 | Feature | What it does | Evidence | Keep / change / skip |
 |---|---|---|---|
-| Effect channels | Five, named A to E. Each holds one effect or none, and has an on/off button. | Read, [manual, p. 32][m32] | |
-| Where a track goes | To one place only: Main (the default) or one channel. Several tracks can share a channel. The effect covers everything on the track, whichever instruments it uses. | Read, [manual, pp. 32–34][m32] and [2014 video, 3:30][v14a] | |
-| Chains | A channel can feed another channel. Channel B's list offered only C, D, E and Main, so sound can never go round in a circle. | Read, [manual, p. 33][m33] and [2014 video, 8:20][v14b] | |
-| Setup in a new song | A Filter → B Delay → Main. C Filter → D Delay → Main. E is empty. | Read, [manual, pp. 29][m29] and [33][m33] | |
-| Track fader | Comes before the effect. | Guess: tracks sharing a channel keep their own faders, and a channel has none | |
-| Effects on the whole song | Send every track to the same channel. Main has no effect of its own. | Read, [manual, p. 37][m37] | |
-| Limiter | On/off. Turns the level down when peaks reach the maximum. | Read, [manual, p. 41][m41] | |
+| Rack slots | Five, on the mixer screen, all visible at once. Each has a letter, a SET button to choose the effect, a second SET button to choose where the sound goes next, an ON button, and the effect's knobs. | Read, [manual, pp. 29][m29] and [32–33][m32] | |
+| Sending a track | Each track has a SET button and goes to **one place only**: Main or one rack slot. A small display shows which. There is no knob for "how much". | Read, [manual, p. 32][m32] | |
+| Sharing | Several tracks can go to the same rack slot. The effect covers everything on those tracks, whichever instruments they use. | Read, [manual, p. 34][m34] and [2014 video, 3:30][v14a] | |
+| How much effect | Set in the effect itself, with Mix, or Dry and Wet. All tracks in that rack slot share the setting. | Read, [manual, pp. 35][m35] and [39][m39] | |
+| Chains | A rack slot can feed another one, and two can feed the same one, such as B → D → E and C → E. | Read, [manual, p. 33][m33] | |
+| Which way chains run | Probably only to a later letter, so sound can never go round in a circle. | Guess: B's list offered only C, D, E and Main ([2014 video, 8:20][v14b]), and every example in the manual runs that way. The lists for A, C, D and E were not seen. | |
+| Order | The effects in a chain work one after another, in the order of the chain. A Filter into a Delay filters the sound first and then repeats it. | Read, [manual, p. 33][m33] | |
+| Track volume | Comes before the effects. | Guess: tracks that share a rack slot keep their own faders, and a rack slot has none | |
+| Effect on the whole song | Send every track to the same rack slot. Main has no effects of its own, apart from the limiter. | Read, [manual, pp. 37][m37] and [41][m41] | |
+| New song | As in the diagram. No track uses the rack until you send it there. | Read, [manual, pp. 32–33][m32] | |
 
 ### The twelve effects
 
-The list is from the [2022 video, 13:00][v22a]. Any channel can hold any of them.
+The list is from the [2022 video, 13:00][v22a]. The knobs have marks but no numbers. The manual counts the marks from 0 to 6.
 
-| Effect | Controls | Evidence | Keep / change / skip |
+| Effect | What it does to the sound | Controls | Evidence | Keep / change / skip |
+|---|---|---|---|---|
+| Filter | Makes it darker, or thinner with HPF on. | HPF button; Cutoff: where it starts to cut; Resonance: a boost at that point. Starts with HPF off and both knobs in the middle. | Read, [manual, pp. 29][m29] and [36][m36] | |
+| Delay | Echoes. | L and R: the gap for the left and right side, in **whole steps**, so it always follows the tempo. Feedback: how many echoes, with one at zero. Mix: how loud they are. Cross: on or off, not explained. Starts with L 2, R 3, Cross on and both knobs in the middle. | Read, [manual, pp. 29][m29] and [34–35][m34] | |
+| Reverb | Puts it in a room, from very small to a cathedral. | Room size: how long it rings. Low cut: removes bass from the ringing. Predelay: a short gap before it. Dry and Wet: how loud the original and the reverb are. | Read, [manual, p. 39][m39] | |
+| 3-band EQ | Turns bass, middle and treble up or down. | Low, Mid, High. All three start fully up. | Read, [manual, p. 40][m40] and [2022 video, 14:00][v22f] | |
+| Compressor | Evens out loud and quiet parts. | Threshold: the level where it starts to act. Ratio: how strongly. Attack and Release: how fast it reacts and lets go. Output: level afterwards. A display shows Attack, Release and Ratio. Starts at 0 ms, 60 ms and 1.0 : 1, which does nothing yet. | Read, [manual, p. 38][m38] and [2022 video, 13:08][v22g] | |
+| Distortion | Louder, harsher and noisier. | Not listed | Read, [manual, p. 40][m40] | |
+| Flanger | A slow, hollow swirl. | Delay, Depth, Speed, Feedback, Mix | Read, [manual, p. 38][m38] | |
+| Lo-fi crusher | Rough, like old digital equipment. | Bits, Frequency, Mix | Read, [manual, p. 39][m39] | |
+| Ring modulator | Metallic, like a bell. | Frequency, Amount, Stereo | Read, [manual, p. 39][m39] | |
+| Live looper | Repeats what just played, in time with the song. | Length, Play, Reverse, Slow (half speed), Mix, Volume | Read, [manual, p. 40][m40] | |
+| Chorus, Trance gate | Not described. Both came after the manual. | Not known | Read, [App Store][as] version notes | |
+
+### Changing the rack while the song plays
+
+| Action | What happens | Evidence | Keep / change / skip |
 |---|---|---|---|
-| Filter | Cutoff, Resonance, and an HPF button that switches from low-pass to high-pass | Read, [manual, p. 36][m36] | |
-| Delay | Separate left and right echo times in whole steps, so they follow the tempo; Feedback; Mix; a Cross button the manual does not explain | Read, [manual, pp. 29][m29] and [35][m35] | |
-| Reverb | Room size, Low cut, Predelay, Dry, Wet | Read, [manual, p. 39][m39] | |
-| 3-band EQ | Low, Mid, High | Read, [manual, p. 40][m40] | |
-| Compressor | Threshold, Ratio, Attack, Release, Output | Read, [manual, p. 38][m38] | |
-| Distortion | Not listed | Read, [manual, p. 40][m40] | |
-| Flanger | Delay, Depth, Speed, Feedback, Mix | Read, [manual, p. 38][m38] | |
-| Lo-fi crusher | Bits, Frequency, Mix | Read, [manual, p. 39][m39] | |
-| Ring modulator | Frequency, Amount, Stereo | Read, [manual, p. 39][m39] | |
-| Live looper | Repeats what just played, in time with the song. Length, Play, Reverse, Slow, Mix, Volume | Read, [manual, p. 40][m40] | |
-| Chorus, Trance gate | Not known. Both were added after the manual. | Read, [App Store][as] version notes | |
+| Sending a track somewhere else | Works during playback. | Read, [manual, p. 32][m32] | |
+| Switching a rack slot off | Works during playback. The sound carries on without that effect. | Works: Read, [manual, p. 32][m32]. Carries on: Guess from the example on [p. 44][m44], where a track is still heard through A after B, which A feeds, is switched off | |
+| Choosing another effect | Works during playback, and the beat goes on without a break. Tracks sent there stay, and so does the place it feeds. | Read, [2022 video, 13:52][v22h]: D changes from Delay to EQ while track 2 plays through C and D | |
+| Removing an effect (None) | The sound probably passes straight through. | Guess: an empty rack slot still has its own destination and ON button | |
+| Echoes still ringing when an effect is changed, removed or switched off | Not known. | – | |
+| Going back to the earlier effect | Not known whether its settings are remembered. | – | |
 
-### Ours: effects
+### Ours: the effects rack
 
-**Still open, and Louie is being asked:** an LFO, a bitcrusher and a delay. The suggestion is that the LFO and bitcrusher join the first version as part of the synth, and that delay comes later.
+**Decided by Louie**
 
-The rest is **Proposal**, later:
+- A rack like the one in iSequence, with **EQ, filter, delay, reverb and compressor**, comes in a **later version**.
+- The synth's **LFO is in the first version**, with a switch that locks it to the tempo. See [synth-proposal.md](synth-proposal.md).
+- No bitcrusher for now.
 
-- Keep the five channels and the forward-only chains.
-- Build Delay first, then Filter, Reverb and EQ, then Compressor and Distortion, then the others. The Live looper replays recorded sound, so check with Louie first that it does not count as a sample.
-- Show a number on every knob. Echo times run from 1 to 16 steps.
-- Once an effect is released, its sound stays the same. A better one gets a new name in the list.
+**Proposal**, later
+
+- **Five rack slots, A to E.** Each is empty or holds one of the five effects. The other iSequence effects are not planned.
+- **Sending tracks.** Each track goes to Main or to a rack slot, with several tracks in one if you like.
+- **Chains.** A rack slot feeds Main or any later one, never an earlier one or itself.
+- **Tempo switch.** With it on, the delay's gap is in steps and follows the tempo. With it off, it is in milliseconds. Louie wants the same switch on the reverb, where it would set the gap before the reverb starts.
+- **While playing.** Off and empty rack slots pass the sound through unchanged. Any change fades over quickly, so it does not click. Old echoes stop when their effect is replaced, but ring out when it is switched off.
+- **Build order.** First the rack slots, sending tracks, delay, reverb and filter. Then chains, EQ and compressor.
+
+**Still open: one place for each track, or different amounts to several?**
+
+| | One place, as in iSequence | Different amounts to several |
+|---|---|---|
+| How it works | Track 3 goes to the reverb. The reverb's own Mix sets how much. | Track 3 stays in Main and also sends 20% to the reverb and 50% to the delay. |
+| Good | Very simple. One button for each track. | One reverb can be light on the drums and heavy on the lead. |
+| Less good | Tracks that share a reverb all get the same amount. | Five more knobs for each track, 40 in all. |
+
+Our suggestion is one place, because it is what Louie knows and it keeps the mixer simple. Either can be added later without breaking saved songs, so nothing has to be decided for the first version.
 
 ## 2. Automation
 
@@ -64,17 +99,21 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 | Feature | What it does | Evidence | Keep / change / skip |
 |---|---|---|---|
 | Recording | With live record on and the song playing, turning effect knobs writes their values into the pattern. Two knobs can be recorded at once. | Read, [manual, p. 43][m43] | |
-| What can change | Track volume, and the effect knobs with red names. The filter's Cutoff and Resonance are red and appear in the display. HPF is not red and does not appear. | Volume: Observed in the [grid section](feature-spec.md#automation). Red names: Guess from the pictures in the [manual, pp. 29][m29] and [42][m42] | |
+| What can change | Track volume, and effect knobs. The manual names Cutoff, Resonance, Feedback and Dry/Wet. | Volume: Observed in the [grid section](feature-spec.md#automation). Effects: Read, [manual, p. 42][m42] | |
+| How to tell | Knobs that can be automated probably have red names. Those four do, if Dry/Wet means Mix, and so do the EQ's three. HPF and the Compressor's knobs do not. | Guess from the [manual, pp. 29][m29] and [42][m42], and the [2022 video, 14:00][v22f] | |
 | How it is stored | In the pattern: one value for each of the 32 steps, for each knob. This file calls a knob's 32 values its **curve**. Repeated patterns repeat their curves. | Read, [manual, p. 42][m42]; the repeat is a Guess from it | |
-| Whose curve it is | An effect curve belongs to the channel, so it changes every track sent there. | Guess: the display lists the channels next to the current track | |
+| Whose curve it is | An effect curve belongs to the rack slot, so it changes every track sent there. | Guess: the display lists the rack slots next to the current track | |
 | Automation inertia | One knob on the mixer. At minimum, values change quickly at each step. Turned up, they glide more slowly. | Read, [manual, p. 44][m44] | |
 
 ### Ours: automation
 
-**Proposal**, later. Keep one value per step, stored in the pattern, with the smoothing knob saved in the song. The manual does not cover two rules we need:
+**Proposal**, later. Keep one value per step, stored in the pattern, with the smoothing knob saved in the song. Three things stay apart:
 
-- **A step's value never depends on how you got there.** It is the last one set at or before that step in song order. If there is none, it is the knob's own saved position. Playing from the middle, looping and exporting then all agree. Steps after a pattern break do not count.
-- **Curves never overwrite the knob's saved position.** Deleting a curve brings the old setting back.
+1. **The knob's saved setting.** Curves never change it.
+2. **The target for each step.** This is the value drawn on that step. If there is none, it is the last value drawn before it, counting through the song's positions from the start and leaving out steps after a pattern break. If there is none at all, it is the knob's saved setting. LOOP, jumps and playing from the middle never change a target.
+3. **The value you hear.** It moves towards the target at the speed of the smoothing knob. When play or an export starts, it begins exactly on the target. After a jump or a loop restart it glides from where it is, as between any two steps, so nothing clicks.
+
+*Example:* the first pattern sets a track's volume to 20%, and you delete the curve in the second pattern. The second pattern then plays at 20%, because the first still supplies a value. Delete that one too, and both play at the knob's saved setting.
 
 ## 3. No samples
 
@@ -84,9 +123,8 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 
 All of this is **Proposal**, for the **first version**. It means **room, not code**: no hidden screens, empty menus or unused parts. It covers:
 
-- effects and automation, from this file
+- the effects rack and automation, from this file
 - **a small step sequencer inside a sound**, then **drawn waveforms**, in the order Louie has decided
-- an LFO, a bitcrusher and a delay, whichever of them miss the first version
 
 The project file's exact layout belongs in [saving-and-export.md](saving-and-export.md), the synth in [synth-proposal.md](synth-proposal.md), and the code's structure in the architecture notes. This is the list all three need to meet. **R1, R3, R6, R8 and R9 matter most.** They cost little now and are painful to change once people have saved songs.
 
@@ -95,21 +133,21 @@ The project file's exact layout belongs in [saving-and-export.md](saving-and-exp
 | No. | The first version must | Otherwise, later |
 |---|---|---|
 | **R1** | Write a **format version** in every song and preset file. A newer app opens all older files. An older app that meets a newer file says so and leaves it untouched. | An old copy opens a new song, ignores its effects and curves, and saves them away. |
-| **R2** | Treat **anything missing as "off", or as the first version sounded**: no effects, no curves, no steps inside the sound, every track to Main. A first-version song does not get iSequence's ready-made filter and delay. | Old songs change when new features arrive. |
+| **R2** | Treat **anything missing as "off", or as the first version sounded**: an empty rack, no curves, no steps inside the sound, every track to Main. A first-version song does not get iSequence's ready-made filter and delay. | Old songs change when new features arrive. |
 | **R3** | Save **every setting of each sound inside the song**, not just the preset's name. | Editing or improving a preset changes finished songs, and a shared song sounds wrong on another device. |
 | **R4** | Refer to things by a **fixed ID, never by screen name or place in a list**. This includes waveforms: save `square`, not "waveform 3". Instrument and pattern numbers can be IDs, as long as they never shift when another one is deleted. | Adding a waveform to the middle of the list changes every sound after it. |
 | **R5** | Let a sound hold **groups and lists, not only single knobs**. The step sequencer will be a list of steps. A drawn waveform will be the waveform `drawn` plus a list of points. | Both need a new preset format. |
-| **R6** | Give every adjustable setting one **permanent name**, such as `track.3.volume` or `instrument.2.filter.cutoff`. Later ones follow the same pattern, such as `channel.A.delay.feedback`. A name is never reused for something else. | Curves point at the wrong knob after an update. |
+| **R6** | Give every adjustable setting one **permanent name**, such as `track.3.volume` or `instrument.2.cutoff`. Later ones follow the same pattern, such as `rack.A.delay.feedback`. A name is never reused for something else. | Curves point at the wrong knob after an update. |
 | **R7** | Save settings in **real units** (Hz, dB, milliseconds, steps, percent), not as knob positions. | Improving how a knob feels changes the sound of old songs. |
-| **R8** | Treat a pattern as **one object that can hold more than notes**. Curves will be a list of setting names, each with 32 entries, and "no value" is different from zero. CLONE, delete, undo and save act on the whole object. | Every pattern command has to be rewritten, and some would lose curves. |
+| **R8** | Treat a pattern as **one object that can hold more than notes**. Curves will be a list of setting names, each with 32 entries, and "no value" is different from zero. CLONE, undo and save cover the whole object. DELETE only takes a **position** out of the song. The pattern keeps its notes and curves, even if no position uses it any more, as in the [feature spec](feature-spec.md). Later, a pattern that holds only curves does not count as empty. | Every pattern command has to be rewritten, and some would lose curves. |
 
 ### In the sound engine
 
 | No. | The first version must | Otherwise, later |
 |---|---|---|
 | **R9** | Mix **by track, not by instrument**. Each track makes its own stereo signal, then volume and mute, then its destination, then the master. Any instrument can play on any track, so every sounding note must know its track. | Effects on one track are impossible without rebuilding the mixer. |
-| **R10** | Send **every setting change the same way**: a timed message to the sound thread, smoothed so it does not click. Keep the saved value separate from the value being played. | Automation needs a second system, or overwrites the user's settings. |
-| **R11** | Tell every sound-making part **where the music is**: step length, place in the pattern, and exactly when the next step starts, with shuffle included and SLOW later. The step length must also be known while the song is stopped, for trying a sound on the keys. | Steps inside a sound, echoes and curves drift from the beat. |
+| **R10** | Send **every setting change the same way**: a timed message to the sound thread, smoothed so it does not click. Keep apart the saved setting, the value it is moving to, and the smoothed value being heard. | Automation needs a second system, or overwrites the user's settings. |
+| **R11** | Tell every sound-making part **where the music is**: step length, place in the pattern, and exactly when the next step starts. That includes shuffle, and **SLOW**, which comes in the first version with live recording and doubles every step. The LFO's tempo switch needs this from the start, also while the song is stopped and you try a sound on the keys. | The LFO, and later echoes and steps inside a sound, drift from the beat. |
 | **R12** | Let the grid tell a sound only four things: **start, glide, let go, cut off at once**. What happens in between is the sound's own business, so one note on the grid can later play a run of notes. | The step sequencer has to be tangled into the grid's playback. |
 | **R13** | Give each sound a **"this is a drum" mark**, set in the drum presets. The [transpose toggle](feature-spec.md#toggles-and-edit-buttons) needs it, because drums are now ordinary synth sounds. | Transposing a whole pattern spoils its drums. |
 | **R14** | Have the synth **read its waveform as data handed to it**, prepared away from the sound thread and swapped only when complete. | Drawn waveforms need a new synth core, or crackle while you draw. |
@@ -145,22 +183,22 @@ All **Proposal**.
 
 Only the ones that matter now. If you agree with the suggestion, "yes" is enough.
 
-1. **If you change a preset, should songs that already use it change too?** *Suggestion: no. Each song keeps its own copy of the sound.*
-2. **Five shared effect channels, A to E, or separate effects on every track?** With shared ones, several tracks can go through the same echo, and it all fits on one screen. *Suggestion: five shared channels, like iSequence.*
-3. **If you repeat a pattern, should its knob movements repeat too?** To change them in one place only, you would clone the pattern first, as you do with notes. *Suggestion: yes.*
-4. **If we improve a sound or an effect later, should your old songs keep the old one?** *Suggestion: yes. Old songs never change by themselves.*
-5. **Is it fine that each drum is its own instrument?** The kick could be instrument 1 and the snare instrument 2, each with its own colour. In iSequence, a kit is one instrument with 12 pads. *Suggestion: yes, one instrument for each drum.*
-6. **Is a tablet enough at first, or do you want it on a phone?** *Suggestion: tablet first.*
+1. **If you change a preset, or we improve a sound, should songs that already use it change too?** *Suggestion: no. Each song keeps its own copy, so old songs never change by themselves.*
+2. **If you repeat a pattern, should its knob movements repeat too?** To change them in one place only, you would clone the pattern first, as you do with notes. *Suggestion: yes.*
+3. **Is it fine that each drum is its own instrument?** The kick could be instrument 1 and the snare instrument 2, each with its own colour. In iSequence, a kit is one instrument with 12 pads. *Suggestion: yes, one instrument for each drum.*
+4. **For the rack, later: should each track go to one effect, as in iSequence, or send different amounts to several?** See [the comparison](#ours-the-effects-rack). *Suggestion: one, as in iSequence.*
 
 ## Could not confirm
 
-- **Effects:** the controls of Chorus, Trance gate and Distortion; what the Delay's Cross button does; most number ranges, including the longest echo; whether a channel switched off lets sound pass unchanged.
-- **Automation:** which knobs it covers beyond track volume, Cutoff and Resonance; what happens before a curve's first value, or when you turn a knob that a curve is moving.
+- **Effects:** the controls of Chorus, Trance gate and Distortion; what the Delay's Cross button does; most number ranges, including the longest echo; which position of the EQ knobs leaves the sound unchanged.
+- **Rack:** the two "not known" rows in [Changing the rack while the song plays](#changing-the-rack-while-the-song-plays); where A, C, D and E can feed; whether swapping an effect clicks or drops out for a moment on the tracks sent there. In the video, only the whole mix could be checked.
+- **Automation:** whether red names really mark the knobs it covers, and what the names look like on the effects we did not see; what happens before a curve's first value, or when you turn a knob that a curve is moving.
 - **Version 3.1:** whether all of this still works in the installed app.
 
 [m29]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=29
 [m32]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=32
 [m33]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=33
+[m34]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=34
 [m35]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=35
 [m36]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=36
 [m37]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=37
@@ -177,6 +215,9 @@ Only the ones that matter now. If you agree with the suggestion, "yes" is enough
 [v14b]: https://www.youtube.com/watch?v=2vtiVfpNeTs&t=500s
 [v22]: https://www.youtube.com/watch?v=jv4eD2lLKaA
 [v22a]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=780s
+[v22f]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=838s
+[v22g]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=788s
+[v22h]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=832s
 [v22d]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=2425s
 [hig]: https://developer.apple.com/design/human-interface-guidelines/buttons
 [andsize]: https://support.google.com/accessibility/android/answer/7101858
