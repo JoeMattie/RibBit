@@ -1,0 +1,53 @@
+#include "Drawing.h"
+
+#include <doctest/doctest.h>
+
+namespace iconsequence::test {
+
+namespace {
+juce::Rectangle<int> gridArea()
+{
+    return layout::areaBounds().grid.withZeroOrigin();
+}
+
+void drawInto(juce::Graphics& g, const grid::GridPicture& picture, float scale)
+{
+    g.fillAll(look::colour::page);
+    g.addTransform(juce::AffineTransform::scale(scale));
+    look::drawPanel(g, gridArea());
+    paintGrid(g, grid::GridLayout{gridArea()}, picture);
+}
+} // namespace
+
+juce::Image drawGrid(const grid::GridPicture& picture, float scale)
+{
+    const auto size = (gridArea().toFloat() * scale).getSmallestIntegerContainer();
+    juce::Image image{juce::Image::RGB, size.getWidth(), size.getHeight(), true};
+    juce::Graphics g{image};
+    drawInto(g, picture, scale);
+    return image;
+}
+
+void redrawChanges(juce::Image& image, const grid::GridPicture& before, const grid::GridPicture& after, float scale)
+{
+    juce::RectangleList<int> changedPixels;
+    for (const auto& area : changedAreas(grid::GridLayout{gridArea()}, before, after))
+        changedPixels.add((area.toFloat() * scale).getSmallestIntegerContainer());
+    juce::Graphics g{image};
+    if (g.reduceClipRegion(changedPixels))
+        drawInto(g, after, scale);
+}
+
+void keepToLookAt(const juce::Image& image, const juce::String& name)
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    const auto file = juce::File{folder}.getChildFile(name + ".png");
+    file.deleteFile();
+    juce::FileOutputStream stream{file};
+    REQUIRE(stream.openedOk());
+    REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, stream));
+}
+
+} // namespace iconsequence::test

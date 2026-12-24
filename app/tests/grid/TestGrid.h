@@ -45,9 +45,8 @@ private:
     void openPanel(const juce::String&, std::unique_ptr<juce::Component>) override {}
     void closePanel() override {}
 
-    AppModel model{std::make_unique<juce::PropertySet>()};
-
 public:
+    AppModel model{std::make_unique<juce::PropertySet>()};
     AppContext context{model.contextWith(*this)};
     GridArea grid{context};
     Finger finger{grid};
