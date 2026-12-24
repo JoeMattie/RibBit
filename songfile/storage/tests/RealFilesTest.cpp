@@ -395,27 +395,23 @@ TEST_CASE("real files: the folder of an earlier run whose lock may not be opened
 TEST_CASE("real files: a name is listed even when the system does not say what it is")
 {
     const TemporaryFolder folder;
-    const fs::path closed = folder.path / "Closed";
     const fs::path listed = folder.path / "Listed";
     const fs::path link = listed / "Link.txt";
-    fs::create_directories(closed);
     fs::create_directories(listed);
-    put(closed / "One.txt", "one");
     std::error_code error;
-    fs::create_symlink(closed / "One.txt", link, error); // Windows allows that only to some people.
     fs::create_symlink(folder.path / "nothing", listed / "Leads nowhere.txt", error);
-    if (error)
+    if (error) {
+        MESSAGE("Left out, because this person may not make links here: ", error.message());
         return;
-    fs::permissions(closed, fs::perms::none);
+    }
+    fs::create_symlink(link, link); // It leads to itself, so there is nothing that the system could say.
     std::error_code unknown;
     static_cast<void>(fs::status(link, unknown));
+    REQUIRE(unknown);
     std::vector<FileInFolder> files;
     std::vector<std::string> folders;
     CHECK(realDisk().list(listed, files) == DiskResult::done);
     CHECK(realDisk().listFolders(listed, folders) == DiskResult::done);
-    fs::permissions(closed, fs::perms::owner_all);
-    if (!unknown)
-        return; // This person may look into every folder.
     REQUIRE(files.size() == 1);
     CHECK(files[0].name == "Link.txt");
     CHECK(!files[0].changed);
