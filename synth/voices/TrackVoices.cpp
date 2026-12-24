@@ -55,6 +55,13 @@ void TrackVoices::cutOff()
         voice.cutOff();
 }
 
+void TrackVoices::cutOffFading()
+{
+    for (Voice& voice : voices)
+        if (voice.isFading())
+            voice.cutOff();
+}
+
 void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep)
 {
     for (Voice& voice : voices) {

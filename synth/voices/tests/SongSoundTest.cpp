@@ -98,3 +98,58 @@ TEST_CASE("a song sounds the same whenever it starts, to the last bit")
         CHECK(later.right == whole.right);
     }
 }
+
+namespace {
+
+constexpr int longestCut = 221; // 5 ms.
+
+/// Plays one song after another with the same player, and keeps the left side.
+class Playing {
+public:
+    explicit Playing(const Song& song) { change(song); }
+
+    void change(const Song& song) { playable = std::make_unique<PlayableSong>(std::make_shared<const Song>(song)); }
+
+    std::vector<float> record(int frames)
+    {
+        std::vector<float> left(static_cast<std::size_t>(frames));
+        std::vector<float> right(left.size());
+        player.render(*playable, {left, right});
+        return left;
+    }
+
+    SongPlayer player{sampleRate};
+
+private:
+    std::unique_ptr<PlayableSong> playable;
+};
+
+Song songWith(const Instrument& instrument)
+{
+    Song song = makeNewSong();
+    song.instruments[0] = instrument;
+    return song;
+}
+
+} // namespace
+
+TEST_CASE("play cuts off what still fades on a track where a key is held, and leaves the key's note alone")
+{
+    Song song = songWith({.name = "Loud", .controls = {{"release", 10000.0}}});
+    song.instruments.push_back({.name = "Held", .controls = {{"waveform", "sine"}, {"volume", 0.0}}});
+    for (const bool keyIsHeard : {false, true}) {
+        CAPTURE(keyIsHeard);
+        song.instruments[1].controls["volume"] = keyIsHeard ? 1.0 : 0.0;
+        Playing playing(song);
+        playing.player.sound(0, Note{});
+        playing.record(4000);
+        playing.player.sound(0, Note{.instrument = InstrumentNumber{2}});
+        playing.player.play(startOfSong(song));
+        playing.record(longestCut);
+
+        Playing keyOnly(song);
+        keyOnly.player.sound(0, Note{.instrument = InstrumentNumber{2}});
+        keyOnly.record(longestCut);
+        CHECK(playing.record(8000) == keyOnly.record(8000));
+    }
+}
