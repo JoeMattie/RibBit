@@ -31,7 +31,7 @@ public:
     Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
-    Status mayTake(const OwnPresetId&, OwnPresetNumber) const override;
+    Status mayTake(const OwnPresetId&, OwnPresetNumber) override;
     bool areKeptForNextTime() const override { return true; }
 
     // Sounds that could not be written are gone when the app closes, so this asks about them.
@@ -45,6 +45,7 @@ private:
     class Files;
     struct Found;
     struct Saved;
+    struct LookedAgain;
 
     void show(const Found&);
     template <typename Work, typename Then>
@@ -57,6 +58,7 @@ private:
     void tell(const std::vector<SaveEnd>& news);
     void showName(OwnPresetNumber, const std::string& onDisk);
     void showLateRename(const SaveEnd&);
+    void lookAfterLateRename(OwnPresetNumber lateOne);
     void tellAboutFilesOf(const SaveEnd&);
     void tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>&);
     void timerCallback() override;

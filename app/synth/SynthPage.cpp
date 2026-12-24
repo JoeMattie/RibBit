@@ -72,7 +72,7 @@ public:
             showNaming(false);
         picker.refresh();
         const auto isChanged = instrument.differsFromPreset();
-        name.showName(sound == nullptr ? "Choose a sound" : toText(sound->name) + (isChanged ? " (changed)" : ""));
+        name.showName(sound == nullptr ? "Choose a sound" : instrument.shownName() + (isChanged ? " (changed)" : ""));
         name.setToggleState(listIsOpen, juce::dontSendNotification);
         name.setTooltip(listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         saveAs.setEnabled(sound != nullptr);
