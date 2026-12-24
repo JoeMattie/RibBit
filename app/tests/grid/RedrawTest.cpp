@@ -49,6 +49,16 @@ int largestDifference(const juce::Image& a, const juce::Image& b)
 
 const auto playheadColour = juce::Colours::white;
 
+// The text on dark notes is as white as the playhead, so this leaves only bright ones.
+GridPicture withoutWhiteText(GridPicture picture)
+{
+    for (int track = 0; track < trackCount; ++track)
+        for (int step = 0; step < stepCount; ++step)
+            if (auto* note = std::get_if<Note>(&picture.pattern.at({track, step})))
+                note->pitch = Pitch{90};
+    return picture;
+}
+
 // The smallest rectangle around every pixel in the playhead's own colour.
 juce::Rectangle<int> whereThePlayheadIs(const juce::Image& image)
 {
@@ -68,7 +78,7 @@ TEST_CASE("each playhead style marks the right column in its own way")
     const auto column = places.slots(grid::wholeStep(12)).toNearestInt();
     const auto header = places.header(12).toNearestInt();
     const auto centreOfGap = places.slot({7, 12}).getCentre().toInt();
-    auto picture = busyPicture();
+    auto picture = withoutWhiteText(busyPicture());
 
     const auto draw = [&](PlayheadStyle style) {
         picture.playheadStyle = style;
@@ -88,16 +98,6 @@ TEST_CASE("each playhead style marks the right column in its own way")
         const auto dash = whereThePlayheadIs(draw(PlayheadStyle::dash));
         CHECK(header.contains(dash));
         CHECK(dash.getWidth() >= header.getWidth() - 6);
-    }
-}
-
-TEST_CASE("a note has the colour that its instrument has everywhere")
-{
-    for (const auto number : {1, 2, 8, 9}) {
-        GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
-        picture.pattern.at({3, 10}) = Note{.instrument = InstrumentNumber{number}};
-        const auto besideTheName = places.slot({3, 10}).getRelativePoint(0.5f, 0.1f).toInt();
-        CHECK(test::drawGrid(picture).getPixelAt(besideTheName.x, besideTheName.y) == look::instrumentColour(number));
     }
 }
 
@@ -122,7 +122,7 @@ TEST_CASE("marks, the cursor and the selection are clearly darker than the white
 TEST_CASE("a playhead in another pattern is not drawn")
 {
     for (const auto style : everyStyle) {
-        auto picture = busyPicture();
+        auto picture = withoutWhiteText(busyPicture());
         picture.playheadStyle = style;
         picture.playheadStep.reset();
         CHECK(whereThePlayheadIs(test::drawGrid(picture)).isEmpty());
@@ -253,6 +253,22 @@ TEST_CASE("a step of playback draws no more than the old and the new step again"
             CHECK(area > 0);
             CHECK(static_cast<float>(area) < twoSteps * roomForOutlines);
         }
+}
+
+// Only for people to read, because the times depend on the machine. At twice the page's size, like a sharp screen.
+TEST_CASE("how long a full pattern takes to draw")
+{
+    constexpr int rounds = 20;
+    const GridPicture picture{.pattern = test::fullPattern(), .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
+    test::drawGrid(picture, 2.0f); // The first one also loads the font.
+    std::vector<double> times;
+    for (int round = 0; round < rounds; ++round) {
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        test::drawGrid(picture, 2.0f);
+        times.push_back(juce::Time::getMillisecondCounterHiRes() - start);
+    }
+    std::ranges::sort(times);
+    MESSAGE("All 256 notes: ", times.front(), " ms at best, ", times[rounds / 2], " ms usually");
 }
 
 // Draws at twice the page's size, like a sharp screen or a 4K window. The best round counts, because other

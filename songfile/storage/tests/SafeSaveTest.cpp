@@ -753,6 +753,35 @@ TEST_CASE("two open notes with contents that come back and misleading numbers, t
                 check(laterNoteHasHighNumber, otherFirst, withTemporaries);
 }
 
+TEST_CASE("nobody knows which of two versions is newer: every start says so until the person was told")
+{
+    const auto check = [](bool withTemporaries) {
+        CAPTURE(withTemporaries);
+        Rig rig(true);
+        leaveTwoOpenNotesThatComeBack(rig);
+        giveBothTemporaries(rig, withTemporaries);
+        const fs::path second = separateNotesWithMisleadingNumbers(rig, true);
+        settleBothTwice(rig.disk, second, false);
+
+        std::vector<SaveEnd> left;
+        for (const auto& [folder, otherFolder] : {std::pair{notes, second}, std::pair{second, notes}}) {
+            const auto ends = settleBeside(rig.disk, folder, otherFolder);
+            REQUIRE(ends);
+            left.insert(left.end(), ends->begin(), ends->end());
+        }
+        REQUIRE(left.size() == 1);
+        CHECK(left[0].finished);
+        CHECK(left[0].file == target);
+        REQUIRE(left[0].leftThere.size() == 1);
+        CHECK(rig.disk.at(left[0].leftThere[0]) != rig.disk.at(target));
+        CHECK(left[0].error.message ==
+              "The app was stopped while it saved this file, and another version of it is still there under another "
+              "name. The app cannot tell which one is newer. Compare both before you delete one.");
+    };
+    check(false);
+    check(true);
+}
+
 TEST_CASE("two open notes with contents that come back, misleading numbers and no temporary file: a kill at any step keeps both backups")
 {
     for (const bool laterNoteHasHighNumber : {false, true})

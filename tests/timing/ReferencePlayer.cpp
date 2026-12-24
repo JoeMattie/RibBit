@@ -1,6 +1,7 @@
 #include "tests/timing/ReferencePlayer.h"
 
 #include <stdexcept>
+#include <variant>
 
 namespace iconsequence::reference {
 

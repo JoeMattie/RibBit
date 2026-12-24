@@ -53,6 +53,7 @@ GridArea::GridArea(AppContext& context)
     setTitle("Grid");
     updateDescription();
     setWantsKeyboardFocus(true);
+    setPaintingIsUnclipped(true); // The frame around a slot at the edge reaches outside the grid.
     addAndMakeVisible(line);
     workspace.addListener(this);
     toggles.addListener(this);
@@ -408,8 +409,16 @@ void GridArea::refresh()
 {
     auto next = pictureNow();
     for (const auto& area : grid::changedAreas(places, shown, next))
-        repaint(area);
+        repaintAlsoOutside(area);
     shown = std::move(next);
+}
+
+// Component::repaint() stops at the edges of the grid, and the frame around a slot there does not.
+void GridArea::repaintAlsoOutside(juce::Rectangle<int> area)
+{
+    repaint(area);
+    if (auto* parent = getParentComponent(); parent != nullptr && !getLocalBounds().contains(area))
+        parent->repaint(parent->getLocalArea(this, area));
 }
 
 void GridArea::changeListenerCallback(juce::ChangeBroadcaster*)

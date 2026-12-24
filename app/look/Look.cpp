@@ -51,16 +51,6 @@ juce::Font font::fixedWidth()
     return juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), labelHeight, juce::Font::plain};
 }
 
-juce::Colour instrumentColour(int instrumentNumber)
-{
-    // Chosen to stay apart in lightness as well as hue, for colour-blind players.
-    static const std::array<juce::Colour, numInstrumentColours> colours{
-        juce::Colour{0xff7cc7ff}, juce::Colour{0xffffb000}, juce::Colour{0xffff9ec4}, juce::Colour{0xffe9f56b},
-        juce::Colour{0xffb79cff}, juce::Colour{0xff3fc78f}, juce::Colour{0xffff8360}, juce::Colour{0xffd9dee5}};
-
-    return colours[static_cast<size_t>(juce::negativeAwareModulo(instrumentNumber - 1, numInstrumentColours))];
-}
-
 void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
     g.setColour(colour::panel);

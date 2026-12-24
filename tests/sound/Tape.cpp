@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <iterator>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace iconsequence {
@@ -45,7 +46,10 @@ void write(Song& song, SlotPosition position, const Slot& slot)
 }
 
 Tape::Tape(Song firstSong, double framesPerSecond)
-    : sampleRate(framesPerSecond), song(std::move(firstSong)), player(framesPerSecond)
+    : ownPlayer(std::make_unique<SongPlayer>(framesPerSecond))
+    , sampleRate(framesPerSecond)
+    , song(std::move(firstSong))
+    , player(*ownPlayer)
 {
     change(song);
 }
@@ -84,6 +88,8 @@ int Tape::framesIn(double seconds) const
 std::span<const float> Tape::part(int start, int count) const
 {
     const auto from = static_cast<std::size_t>(start);
+    if (start < 0 || from > left.size())
+        throw std::out_of_range("The tape has no sound at sample " + std::to_string(start) + ".");
     return std::span(left).subspan(from, std::min(static_cast<std::size_t>(count), left.size() - from));
 }
 
