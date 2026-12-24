@@ -194,6 +194,7 @@ TEST_CASE("while stopped, the new pitch is heard until the note is let go")
     CHECK_FALSE(t.isSounding());
     t.dragTo(1.2f);
     const auto low = t.heardSwings();
+    REQUIRE(low > 0);
     t.dragTo(2.4f, 0, withShift);
     REQUIRE(t.shownPitch() == 73);
     CHECK(t.heardSwings() == doctest::Approx(2 * low).epsilon(0.05));

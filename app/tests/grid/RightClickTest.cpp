@@ -319,6 +319,19 @@ TEST_CASE("a copy that is placed while the song plays is heard when the song get
     CHECK(t.listen(2000) < 0.001f);
 }
 
+TEST_CASE("a copy that is placed while the song plays leaves a held key on the same track alone")
+{
+    GridWithSelectedNote t;
+    auto& workspace = t.context.workspace;
+    workspace.setWriting(false);
+    workspace.togglePlay();
+    const auto key = workspace.pressKey(Pitch{60});
+    t.rightClick({original.track, 20});
+    CHECK(t.listen(2000) > 0.001f);
+    workspace.letGo(key);
+    CHECK_FALSE(t.soundsAfter(3000)); // The song is still before its first note.
+}
+
 TEST_CASE("while playing, a right click works in the pattern that was pressed, even if the song has moved on since")
 {
     GridWithSelectedNote t;
