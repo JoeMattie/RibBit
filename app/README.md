@@ -85,7 +85,7 @@ When the dot shows, how a file is saved safely and what is left after a crash be
 
 To ask the person something about files, call `desk.ask(...)`. Questions come one at a time, over the whole page, and Escape always gives the answer that changes nothing.
 
-Use `BackgroundWork` for file work, so the screen does not wait for it. `SongKeeper` has its own two threads and does not use `BackgroundWork`. Other work on the screen's thread includes making the recovery folder at every start and removing it at close if it is empty, trying again there when the folder could not be made (including from the once-a-second timer), and reading settings at start and writing them about a second after a change, in `standalone/Main.cpp`. An `AppModel` that is not given any `SongFiles` never touches the disk, which is what tests and `--picture` use.
+Use `BackgroundWork` for file work, so the screen does not wait for it. `SongKeeper` has its own two threads and does not use `BackgroundWork`. Other file work on the screen's thread includes reading settings at start and writing them about a second after a change (in `standalone/Main.cpp`), making this run's own subfolder in the Recovery folder at start (except in check runs such as `--picture`), trying again there when the folder could not be made (including from the once-a-second timer), and removing that subfolder at close if it is empty, not the Recovery folder. An `AppModel` that is not given any `SongFiles` never touches the disk, which is what tests and `--picture` use.
 
 ## Tests
 
