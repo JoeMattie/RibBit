@@ -46,15 +46,16 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
 
 void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds)
 {
-    g.setColour(look::colour::text);
+    g.setColour(look::colour::textQuiet);
     g.fillRect(slotBounds.withSizeKeepingCentre(13.0f, 13.0f));
 }
 
 void drawBreak(juce::Graphics& g, juce::Rectangle<float> slotBounds)
 {
     auto area = slotBounds.reduced(0, 1.0f);
-    g.setColour(look::colour::text);
+    g.setColour(look::colour::outline);
     g.fillRect(area.removeFromLeft(5.0f));
+    g.setColour(look::colour::textQuiet);
     g.setFont(look::font::heading());
     g.drawText("END", area, juce::Justification::centred, false);
 }
