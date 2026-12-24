@@ -153,7 +153,8 @@ TEST_CASE("the border touches the fill, without a dark line between them")
 TEST_CASE("a selected note keeps its border, with a dark line around it and an aqua frame outside the slot")
 {
     GridOnPage t;
-    t.context.toggles.setPlayheadStyle(PlayheadStyle::dash); // The line lies over the frame at the first step.
+    // The line covers the dark part of the frame at the first step.
+    t.context.toggles.setPlayheadStyle(PlayheadStyle::dash);
     const auto instrumentAt = [&](SlotPosition slot) { return std::get<Note>(t.pattern().at(slot)).instrument; };
     for (const auto scale : everyScale) {
         t.context.workspace.select(SlotRect::single(middle));

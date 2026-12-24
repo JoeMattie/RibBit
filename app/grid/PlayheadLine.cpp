@@ -79,14 +79,21 @@ std::optional<float> PlayheadLine::placeNow() const
     return slots.getX() + static_cast<float>(steps / stepCount) * slots.getWidth();
 }
 
+juce::Rectangle<int> PlayheadLine::coveredArea() const
+{
+    if (!shownAt)
+        return {};
+    return lineAt(*shownAt, slots).expanded(darkEdge, 0).getSmallestIntegerContainer();
+}
+
 void PlayheadLine::refresh()
 {
-    const auto before = std::exchange(shownAt, placeNow());
-    if (before == shownAt)
+    const auto now = placeNow();
+    if (now == shownAt)
         return;
-    for (const auto& place : {before, shownAt})
-        if (place)
-            repaint(lineAt(*place, slots).expanded(darkEdge, 0).getSmallestIntegerContainer());
+    repaint(coveredArea());
+    shownAt = now;
+    repaint(coveredArea());
 }
 
 } // namespace iconsequence
