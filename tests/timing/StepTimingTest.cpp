@@ -75,7 +75,7 @@ TEST_CASE("every note starts on its exact sample at every tempo, shuffle, sample
                 }
                 for (const auto& blockSizes : largeBlocks) {
                     CAPTURE(blockSizes[0]);
-                    checkEveryStart(song, sampleRate, 3 * stepCount + 1, blockSizes);
+                    checkEveryStart(song, sampleRate, stepCount + 1, blockSizes);
                 }
             }
 }

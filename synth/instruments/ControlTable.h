@@ -32,6 +32,9 @@ enum class Control {
     decay,
     sustain,
     release,
+    lengthSync,
+    lengthMs,
+    lengthSteps,
     chord,
     lfoShape,
     lfoSync,
@@ -83,6 +86,8 @@ struct ControlInfo {
     std::span<const ControlChoice> choices = {};
     bool choicesInView = false; ///< Give every choice a button of its own.
     std::optional<ShownWhen> shownWhen = std::nullopt;
+    bool offAtTop = false; ///< For a number: the highest value means Off, and is stored as "off".
+    bool hasKnob = true;   ///< False for a control that is saved but does nothing yet. The screen leaves it out.
 };
 
 /// All controls, in the order of the Control list.
@@ -97,11 +102,12 @@ std::optional<Control> findControl(std::string_view id);
 double valueAt(const ControlInfo& info, double position);
 double positionOf(const ControlInfo& info, double value);
 
-/// A stored setting as the table counts it: a number moved into range, or the number of a choice.
+/// A stored setting as the table counts it: a number moved into range, the number of a choice, or the highest value
+/// for a number that is "off".
 /// Empty when this version cannot use it.
 std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& stored);
 
-/// The way back: the id of a choice, or the number itself.
+/// The way back: the id of a choice, the number itself, or "off".
 ControlValue toStore(const ControlInfo& info, double value);
 
 /// An instrument's settings in the form the sound thread reads: every control has a value in range.
@@ -126,11 +132,15 @@ public:
 
     const Wave& wave() const { return *waveToPlay; }
 
+    /// Stays the same when a setting changes, and not when another sound is put in the slot.
+    Identity identity() const { return sound; }
+
     friend bool operator==(const InstrumentSound&, const InstrumentSound&) = default;
 
 private:
     std::array<float, controlCount> values{};
     const Wave* waveToPlay;
+    Identity sound;
 };
 
 } // namespace iconsequence

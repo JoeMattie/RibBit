@@ -22,8 +22,18 @@ class Mixer {
 public:
     explicit Mixer(double sampleRate);
 
-    /// Replaces what is in `out`. All blocks have the same length.
-    Levels mix(const std::array<TrackSettings, trackCount>& settings, const TrackBlocks& tracks, StereoBlock out);
+    /// Replaces what is in `out`. All blocks have the same length. `earlier` is what each track still plays of
+    /// a song that was open before. It has its faders in it already, so the settings leave it alone.
+    Levels mix(const std::array<TrackSettings, trackCount>& settings,
+        const TrackBlocks& tracks,
+        const TrackBlocks& earlier,
+        StereoBlock out);
+
+    /// What each track is multiplied by now.
+    std::array<float, trackCount> faders() const;
+
+    /// Another song is opened. The next mix starts with its settings instead of moving there.
+    void leaveSong() { isFirstMix = true; }
 
 private:
     int gainFrames;
