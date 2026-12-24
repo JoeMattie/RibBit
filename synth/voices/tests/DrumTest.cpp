@@ -97,6 +97,33 @@ TEST_CASE("every drum ends by itself, also when the key stays down")
         }
 }
 
+TEST_CASE("a sound that dies away by itself does so in the same way after a short note")
+{
+    int sounds = 0;
+    for (const Preset& preset : builtInPresets()) {
+        const Settings settings = settingsOf(preset.sound.name);
+        const auto sustain = settings.find("sustain");
+        if (sustain == settings.end() || sustain->second.value != ControlValue{0.0})
+            continue;
+        CAPTURE(preset.sound.name);
+        ++sounds;
+        Recorder shortNote({settings});
+        Recorder longNote({settings});
+        for (Recorder* recorder : {&shortNote, &longNote}) {
+            recorder->start(Note{});
+            recorder->recordSeconds(0.125);
+        }
+        shortNote.release();
+        for (Recorder* recorder : {&shortNote, &longNote})
+            recorder->recordSeconds(2);
+        double farthest = 0;
+        for (std::size_t frame = 0; frame < longNote.left.size(); ++frame)
+            farthest = std::max(farthest, std::abs(static_cast<double>(shortNote.left[frame]) - longNote.left[frame]));
+        CHECK(farthest < 0.0001);
+    }
+    CHECK(sounds == 8); // The five drums, Pluck, Toy Bell and Laser.
+}
+
 TEST_CASE("the kick starts high and falls below 60 Hz within 30 ms")
 {
     for (const double rate : rates) {

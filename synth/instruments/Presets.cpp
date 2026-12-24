@@ -57,9 +57,9 @@ std::vector<Preset> makePresets()
                 {"lfo_steps", "2_steps"}, {"lfo_amount", 50.0}}),
         tone("Pluck", "Fast patterns",
             {{"waveform", "pulse_25"}, {"cutoff", 900.0}, {"resonance", 20.0}, {"sweep_to_cutoff", 3.5},
-                {"sweep_time", 250.0}, {"decay", 600.0}, {"sustain", 0.0}, {"release", 300.0}}),
+                {"sweep_time", 250.0}, {"decay", 600.0}, {"sustain", 0.0}, {"release", 600.0}}),
         tone("Toy Bell", "High sparkle",
-            {{"waveform", "chime"}, {"tune", 12.0}, {"decay", 1500.0}, {"sustain", 0.0}, {"release", 1200.0}}),
+            {{"waveform", "chime"}, {"tune", 12.0}, {"decay", 1500.0}, {"sustain", 0.0}, {"release", 1500.0}}),
         tone("Small Organ", "Held notes",
             {{"waveform", "organ"}, {"sub_level", 20.0}, {"attack", 5.0}, {"release", 60.0}}),
         tone("Slow Choir", "Slow background",
@@ -71,7 +71,7 @@ std::vector<Preset> makePresets()
         arcade("Arcade Minor", "The same in minor", "minor"),
         tone("Laser", "An effect",
             {{"waveform", "pulse_25"}, {"sweep_to_pitch", 36.0}, {"sweep_time", 500.0}, {"decay", 600.0},
-                {"sustain", 0.0}, {"release", 200.0}}),
+                {"sustain", 0.0}, {"release", 600.0}}),
         drum("Kick",
             {{"waveform", "triangle"}, {"tune", -29.0}, {"sweep_to_pitch", 30.0}, {"sweep_time", 60.0},
                 {"decay", 450.0}, {"sustain", 0.0}, {"release", 450.0}, {"volume", 1.78}}),
@@ -88,7 +88,7 @@ std::vector<Preset> makePresets()
         drum("Cymbal",
             {{"waveform", "hiss"}, {"filter_type", "high"}, {"cutoff", 5000.0},
                 {"resonance", 10.0}, {"sweep_to_cutoff", 1.0}, {"sweep_time", 400.0}, {"decay", 2500.0}, {"sustain", 0.0},
-                {"release", 1500.0}}),
+                {"release", 2500.0}}),
     };
 }
 
