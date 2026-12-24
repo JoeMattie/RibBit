@@ -111,7 +111,7 @@ OwnPresetsOnDisk::~OwnPresetsOnDisk() = default;
 void OwnPresetsOnDisk::show(const Found& found)
 {
     for (const auto& sound : found.sounds)
-        static_cast<void>(list.save(sound)); // In memory, that always works.
+        static_cast<void>(list.save({sound})); // In memory, that always works.
     isRead = true;
     changes.sendChangeMessage();
     if (found.error)
@@ -120,59 +120,59 @@ void OwnPresetsOnDisk::show(const Found& found)
     tell(found.news);
 }
 
-const Instrument* OwnPresetsOnDisk::find(const std::string& name) const
+const OwnPreset* OwnPresetsOnDisk::find(const OwnPresetId& id) const
 {
-    const auto found =
-        std::ranges::find_if(all(), [&](const Instrument& sound) { return isSameName(sound.name, name); });
+    const auto found = std::ranges::find_if(all(), [&](const OwnPreset& own) { return isSamePreset(own.id(), id); });
     return found == all().end() ? nullptr : &*found;
 }
 
-Status OwnPresetsOnDisk::save(Instrument sound)
+Status OwnPresetsOnDisk::save(OwnPreset preset)
 {
     if (!isRead)
         return stillReading();
-    background.run([this, sound] { return files->save(sound); },
-                   [this, name = sound.name](const SavedSound& saved) {
+    background.run([this, sound = preset.sound] { return files->save(sound); },
+                   [this, name = preset.sound.name](const SavedSound& saved) {
                        if (!saved.end.saved)
                            ask(questions::soundNotSaved(toText(name), saved.end.error), {});
                    });
-    return list.save(std::move(sound));
+    return list.save(std::move(preset));
 }
 
-Status OwnPresetsOnDisk::rename(const std::string& name, const std::string& newName)
+Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newName)
 {
     if (!isRead)
         return stillReading();
-    if (auto renamed = list.rename(name, newName); !renamed)
+    if (auto renamed = list.rename(id, newName); !renamed)
         return renamed;
-    background.run([this, name, renamed = *find(newName)] { return files->rename(name, renamed); },
-                   [this, name, newName](const SavedSound& saved) {
+    const OwnPresetId newId{newName, id.folder};
+    background.run([this, id, renamed = find(newId)->sound] { return files->rename(id.name, renamed); },
+                   [this, id, newId](const SavedSound& saved) {
                        if (saved.oldOneStays)
-                           ask(questions::oldSoundStays(toText(name), toText(newName)), {});
+                           ask(questions::oldSoundStays(toText(id.name), toText(newId.name)), {});
                        if (saved.end.saved)
                            return;
-                       if (find(name) == nullptr && list.rename(newName, name))
+                       if (find(id) == nullptr && list.rename(newId, id.name))
                            changes.sendChangeMessage();
-                       ask(questions::soundNotRenamed(toText(name), saved.end.error), {});
+                       ask(questions::soundNotRenamed(toText(id.name), saved.end.error), {});
                    });
     return Done{};
 }
 
-Status OwnPresetsOnDisk::remove(const std::string& name)
+Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
 {
     if (!isRead)
         return stillReading();
-    const auto* found = find(name);
-    const auto removed = found != nullptr ? *found : Instrument{};
-    if (auto isGone = list.remove(name); !isGone)
+    const auto* found = find(id);
+    const auto removed = found != nullptr ? *found : OwnPreset{};
+    if (auto isGone = list.remove(id); !isGone)
         return isGone;
-    background.run([this, name] { return files->remove(name); },
+    background.run([this, id] { return files->remove(id.name); },
                    [this, removed](const Status& isGone) {
                        if (isGone)
                            return;
-                       if (find(removed.name) == nullptr && list.save(removed))
+                       if (find(removed.id()) == nullptr && list.save(removed))
                            changes.sendChangeMessage();
-                       ask(questions::soundNotDeleted(toText(removed.name), isGone.error()), {});
+                       ask(questions::soundNotDeleted(toText(removed.sound.name), isGone.error()), {});
                    });
     return Done{};
 }

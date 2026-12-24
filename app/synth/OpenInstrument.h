@@ -44,12 +44,15 @@ public:
     bool isDrum() const;
     void setDrum(bool);
 
-    // Presets. An instrument belongs to the preset that has its name, for as long as there is one.
+    // Presets. An instrument belongs to the preset that has its name, for as long as there is one. When several
+    // folders have that name, it belongs to the one it came from. A song does not say which that is. Then it is
+    // the one with the same settings, and without one the instrument belongs to none and counts as changed.
     std::optional<PresetList::Entry> preset() const;
     bool differsFromPreset() const;
-    void load(const Instrument& preset);
+    void load(const Instrument& preset, const std::string& folder = {});
     void loadNext(int direction);
-    // Keeps the sound as the person's own preset. The instrument takes the new name.
+    // Keeps the sound as the person's own preset. The instrument takes the new name. Refused when several folders
+    // have that name and the instrument belongs to none of them.
     Status saveAs(const juce::String& name);
     // Renames the person's own preset that this instrument belongs to, and the instrument with it.
     Status renamePreset(const juce::String& name);
@@ -58,12 +61,18 @@ public:
     const PresetList& presets() const { return allPresets; }
 
 private:
+    void rememberFolder(const std::string&);
+    void rememberPreset();
+    std::optional<std::string> folderToSaveIn(const std::string& name) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;
     Workspace& workspace;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
+    // Where the sounds in the song came from, as far as this class put them there. The name is part of the key,
+    // because undo can bring back the one before SAVE AS.
+    std::map<std::pair<Identity, std::string>, std::string> folders;
     int turns = 0;
     const juce::Component turnedControls; // Tells the workspace that all turns at one time are one slider.
     bool emptySlotIsOpen; // As the person left it, which tells it apart from an instrument that vanished.

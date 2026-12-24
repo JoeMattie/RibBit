@@ -1,4 +1,12 @@
 set(sources
+    BackgroundJob.cpp
+    Dither.cpp
+    RenderForExport.cpp
+    RenderedSong.cpp
     SongRender.cpp)
 set(tests
+    tests/BackgroundJobTest.cpp
+    tests/DitherTest.cpp
+    tests/RenderForExportTest.cpp
+    tests/RenderedSongTest.cpp
     tests/SongRenderTest.cpp)

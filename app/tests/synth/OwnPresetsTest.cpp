@@ -13,30 +13,30 @@ Instrument named(const char* name, double tune = 0)
 TEST_CASE("own presets are listed by name, and names ignore the case of letters")
 {
     OwnPresetsInMemory own;
-    REQUIRE(own.save(named("Zap")).ok());
-    REQUIRE(own.save(named("Bass 10")).ok());
-    REQUIRE(own.save(named("bass 9")).ok());
+    REQUIRE(own.save({named("Zap")}).ok());
+    REQUIRE(own.save({named("Bass 10")}).ok());
+    REQUIRE(own.save({named("bass 9")}).ok());
     REQUIRE(own.all().size() == 3);
-    CHECK(own.all()[0].name == "bass 9");
-    CHECK(own.all()[1].name == "Bass 10");
+    CHECK(own.all()[0].sound.name == "bass 9");
+    CHECK(own.all()[1].sound.name == "Bass 10");
 
-    REQUIRE(own.save(named("ZAP", 7)).ok());
+    REQUIRE(own.save({named("ZAP", 7)}).ok());
     CHECK(own.all().size() == 3);
-    CHECK(own.all()[2] == named("ZAP", 7));
+    CHECK(own.all()[2].sound == named("ZAP", 7));
 
-    REQUIRE(own.rename("zap", "Air").ok());
-    CHECK(own.all()[0].name == "Air");
-    REQUIRE(own.remove("air").ok());
+    REQUIRE(own.rename({"zap"}, "Air").ok());
+    CHECK(own.all()[0].sound.name == "Air");
+    REQUIRE(own.remove({"air"}).ok());
     CHECK(own.all().size() == 2);
-    CHECK_FALSE(own.remove("air").ok());
-    CHECK_FALSE(own.rename("air", "Water").ok());
+    CHECK_FALSE(own.remove({"air"}).ok());
+    CHECK_FALSE(own.rename({"air"}, "Water").ok());
 }
 
 TEST_CASE("the list has the built-in presets first, then the person's own")
 {
     OwnPresetsInMemory own;
     const PresetList presets{test::smallPresets(), own};
-    REQUIRE(own.save(named("A first name")).ok());
+    REQUIRE(own.save({named("A first name")}).ok());
     const auto all = presets.all();
     REQUIRE(all.size() == 4);
     CHECK(all[0].sound->name == "Plain");
@@ -48,7 +48,7 @@ TEST_CASE("names that cannot be used are refused with a reason")
 {
     OwnPresetsInMemory own;
     const PresetList presets{test::smallPresets(), own};
-    REQUIRE(own.save(named("Mine")).ok());
+    REQUIRE(own.save({named("Mine")}).ok());
 
     CHECK(presets.problemWithName(""));
     CHECK(presets.problemWithName("   "));
@@ -63,7 +63,7 @@ TEST_CASE("a suggested name is always free and short enough")
     OwnPresetsInMemory own;
     const PresetList presets{test::smallPresets(), own};
     CHECK(presets.suggestName("Plain") == "Plain 2");
-    REQUIRE(own.save(named("Plain 2")).ok());
+    REQUIRE(own.save({named("Plain 2")}).ok());
     CHECK(presets.suggestName("Plain") == "Plain 3");
     CHECK(presets.suggestName("Plain 2") == "Plain 3");
     CHECK(presets.suggestName(std::string(PresetList::longestName, 'x')).length() == PresetList::longestName);
@@ -86,12 +86,12 @@ TEST_CASE("loading a preset copies it, and saving as leaves the original alone")
     CHECK(rig.sound().name == "My low one");
     CHECK_FALSE(sound.differsFromPreset());
     REQUIRE(rig.own.all().size() == 1);
-    CHECK(rig.own.all()[0] == rig.sound());
+    CHECK(rig.own.all()[0].sound == rig.sound());
     CHECK(test::smallPresets()[1].sound == original);
 
     // What is changed afterwards stays in the song until it is saved again.
     sound.set(test::smallTableControl("tune"), 9);
-    CHECK(std::get<double>(rig.own.all()[0].controls.at("tune")) == 5);
+    CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5);
 
     CHECK_FALSE(sound.saveAs("Thud").ok());
     CHECK(rig.sound().name == "My low one");
@@ -103,7 +103,7 @@ TEST_CASE("a song keeps its sound when the person's own preset is deleted or ren
     rig.instrument.set(test::smallTableControl("tune"), 5);
     REQUIRE(rig.instrument.saveAs("Mine").ok());
     const auto sound = rig.sound();
-    REQUIRE(rig.own.remove("Mine").ok());
+    REQUIRE(rig.own.remove({"Mine"}).ok());
     CHECK(rig.sound() == sound);
     CHECK_FALSE(rig.instrument.preset());
     CHECK(rig.instrument.presetValue(test::smallTableControl("tune")) == 0); // The table's default.
@@ -125,7 +125,7 @@ TEST_CASE("renaming works on own presets only and never swallows another one")
 TEST_CASE("stepping through the presets visits all of them and comes round again")
 {
     SynthRig rig;
-    REQUIRE(rig.own.save(named("Mine")).ok());
+    REQUIRE(rig.own.save({named("Mine")}).ok());
     for (const auto* name : {"Low", "Thud", "Mine", "Plain"}) {
         rig.instrument.loadNext(1);
         CHECK(rig.sound().name == name);

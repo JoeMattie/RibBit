@@ -46,8 +46,8 @@ struct SoundsRig {
     juce::String names() const
     {
         juce::StringArray all;
-        for (const auto& sound : own->all())
-            all.add(toText(sound.name));
+        for (const auto& preset : own->all())
+            all.add(toText(preset.sound.name));
         return all.joinIntoString(", ");
     }
 
@@ -70,28 +70,28 @@ TEST_CASE("own sounds are still there the next time the app starts")
     rig.settle();
     CHECK(rig.own->areKeptForNextTime());
     CHECK_FALSE(rig.folders.sounds.exists()); // Made when it is first needed.
-    REQUIRE(rig.own->save(soundCalled("Deep bass")));
-    REQUIRE(rig.own->save(soundCalled("Air")));
+    REQUIRE(rig.own->save({soundCalled("Deep bass")}));
+    REQUIRE(rig.own->save({soundCalled("Air")}));
     CHECK(rig.names() == "Air, Deep bass"); // At once.
 
     rig.restart(); // Without waiting for the disk first.
     REQUIRE(rig.names() == "Air, Deep bass");
-    CHECK(rig.own->all()[1].controls.at(std::string{controlTable().front().id}) ==
+    CHECK(rig.own->all()[1].sound.controls.at(std::string{controlTable().front().id}) ==
           soundCalled("").controls.begin()->second);
     CHECK(rig.asked.empty());
 
     SUBCASE("saving again replaces the file")
     {
-        REQUIRE(rig.own->save(soundCalled("Deep bass", 0.75)));
+        REQUIRE(rig.own->save({soundCalled("Deep bass", 0.75)}));
         rig.settle();
         CHECK(rig.files().size() == 2);
         rig.restart();
-        CHECK(rig.own->all()[1].controls.begin()->second != soundCalled("").controls.begin()->second);
+        CHECK(rig.own->all()[1].sound.controls.begin()->second != soundCalled("").controls.begin()->second);
     }
     SUBCASE("rename")
     {
-        REQUIRE(rig.own->rename("Deep bass", "Low bass"));
-        REQUIRE(rig.own->rename("Air", "AIR"));
+        REQUIRE(rig.own->rename({"Deep bass"}, "Low bass"));
+        REQUIRE(rig.own->rename({"Air"}, "AIR"));
         rig.settle();
         CHECK(rig.files().size() == 2);
         rig.restart();
@@ -99,7 +99,7 @@ TEST_CASE("own sounds are still there the next time the app starts")
     }
     SUBCASE("delete")
     {
-        REQUIRE(rig.own->remove("Air"));
+        REQUIRE(rig.own->remove({"Air"}));
         rig.settle();
         CHECK(rig.files().size() == 1);
         rig.restart();
@@ -112,12 +112,12 @@ TEST_CASE("own sounds are still there the next time the app starts")
 TEST_CASE("nothing can be changed before the sounds have been read")
 {
     SoundsRig rig;
-    CHECK_FALSE(rig.own->save(soundCalled("Air")).ok());
-    CHECK_FALSE(rig.own->rename("Air", "Water").ok());
-    CHECK_FALSE(rig.own->remove("Air").ok());
+    CHECK_FALSE(rig.own->save({soundCalled("Air")}).ok());
+    CHECK_FALSE(rig.own->rename({"Air"}, "Water").ok());
+    CHECK_FALSE(rig.own->remove({"Air"}).ok());
     CHECK(rig.own->all().empty());
     rig.settle();
-    CHECK(rig.own->save(soundCalled("Air")).ok());
+    CHECK(rig.own->save({soundCalled("Air")}).ok());
 }
 
 TEST_CASE("a sound that cannot be written stays in the list, and the person hears why")
@@ -125,7 +125,7 @@ TEST_CASE("a sound that cannot be written stays in the list, and the person hear
     SoundsRig rig;
     rig.settle();
     REQUIRE(rig.folders.sounds.create().wasOk()); // A file where the folder should be.
-    REQUIRE(rig.own->save(soundCalled("Air")));
+    REQUIRE(rig.own->save({soundCalled("Air")}));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     CHECK(rig.asked[0].first.title.contains("Air"));
@@ -135,11 +135,11 @@ TEST_CASE("a sound that cannot be written stays in the list, and the person hear
     REQUIRE(rig.folders.sounds.deleteFile()); // Now it can work.
     SUBCASE("saving once more")
     {
-        REQUIRE(rig.own->save(soundCalled("Air")));
+        REQUIRE(rig.own->save({soundCalled("Air")}));
     }
     SUBCASE("renaming")
     {
-        REQUIRE(rig.own->rename("Air", "Water"));
+        REQUIRE(rig.own->rename({"Air"}, "Water"));
     }
     const auto expected = rig.names();
     rig.settle();
@@ -152,7 +152,7 @@ TEST_CASE("a file that something else has changed is never deleted, and the list
 {
     SoundsRig rig;
     rig.settle();
-    REQUIRE(rig.own->save(soundCalled("Air")));
+    REQUIRE(rig.own->save({soundCalled("Air")}));
     rig.settle();
     REQUIRE(rig.files().size() == 1);
     const auto file = rig.files()[0];
@@ -160,7 +160,7 @@ TEST_CASE("a file that something else has changed is never deleted, and the list
 
     SUBCASE("delete")
     {
-        REQUIRE(rig.own->remove("Air"));
+        REQUIRE(rig.own->remove({"Air"}));
         CHECK(rig.names() == "");
         rig.settle();
         CHECK(rig.names() == "Air");
@@ -169,7 +169,7 @@ TEST_CASE("a file that something else has changed is never deleted, and the list
     }
     SUBCASE("rename")
     {
-        REQUIRE(rig.own->rename("Air", "Water"));
+        REQUIRE(rig.own->rename({"Air"}, "Water"));
         rig.settle();
         CHECK(rig.names() == "Water");
         REQUIRE(rig.asked.size() == 1);
@@ -182,7 +182,7 @@ TEST_CASE("sound files that do not open are named once, and left alone")
 {
     SoundsRig rig;
     rig.settle();
-    REQUIRE(rig.own->save(soundCalled("Air")));
+    REQUIRE(rig.own->save({soundCalled("Air")}));
     rig.settle();
     const auto broken = rig.folders.sounds.getChildFile("Broken" + toText(soundFile.ending));
     REQUIRE(broken.replaceWithText("Not a sound"));
@@ -203,7 +203,7 @@ TEST_CASE("the app keeps own sounds on disk when it has files, and tells about t
     test::DeskRig rig;
     CHECK(rig.app.ownPresets.areKeptForNextTime());
     const auto end = juce::Time::getMillisecondCounter() + 5000;
-    while (!rig.app.ownPresets.save(soundCalled("Air")).ok() && juce::Time::getMillisecondCounter() < end)
+    while (!rig.app.ownPresets.save({soundCalled("Air")}).ok() && juce::Time::getMillisecondCounter() < end)
         test::deliverMessages();
     while (rig.folders.sounds.getNumberOfChildFiles(juce::File::findFiles) == 0 &&
            juce::Time::getMillisecondCounter() < end)

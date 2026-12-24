@@ -196,7 +196,7 @@ void ControlsArea::connectNoteTools()
     });
     connectStepButton(stepBack, -1, stepBackPress);
     connectStepButton(stepForward, 1, stepForwardPress);
-    connectEdit(hold, [this] { workspace.enterHold(); });
+    connectEdit(stopNote, [this] { workspace.enterStop(); });
     connectEdit(patternBreak, [this] { workspace.enterBreak(); });
     connectEdit(clear, [this] { workspace.clear(); });
     connectEdit(cut, [this] { workspace.cut(); });
@@ -296,7 +296,7 @@ void ControlsArea::resized()
     for (auto* transpose : transposes)
         transposeGroup.push_back({transpose, 52});
     placeRow(bottom, {{{&stepBack, 56}, {&stepForward, 56}},
-                      {{&hold, 72}, {&patternBreak, 88}, {&clear, button}},
+                      {{&stopNote, 72}, {&patternBreak, 88}, {&clear, button}},
                       {{&cut, 56}, {&copy, 56}, {&paste, 56}},
                       transposeGroup,
                       {{&rotateLeft, button}, {&rotateRight, button}},

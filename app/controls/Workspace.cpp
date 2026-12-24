@@ -14,6 +14,7 @@ namespace iconsequence {
 namespace {
 
 constexpr double millisecondsPerSecond = 1000;
+constexpr std::chrono::milliseconds chosenSoundLength{500};
 
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
@@ -255,9 +256,9 @@ void Workspace::enterNote(Pitch pitch)
         moveCursorAfterEntry();
 }
 
-void Workspace::enterHold()
+void Workspace::enterStop()
 {
-    if (change(setSlot(shownPatternId(), cursorPosition, Hold{})))
+    if (change(setSlot(shownPatternId(), cursorPosition, Stop{})))
         moveCursorAfterEntry();
 }
 
@@ -290,6 +291,13 @@ void Workspace::setInstrument(InstrumentNumber instrument)
 {
     if (std::exchange(currentInstrument, instrument) != instrument)
         tellModeChanged();
+}
+
+void Workspace::hearChosenSound(const Note& note)
+{
+    if (playing || held.isHeld(cursorPosition.track))
+        return;
+    held.sound(beatPreviews, cursorPosition.track, note, chosenSoundLength);
 }
 
 void Workspace::clear()

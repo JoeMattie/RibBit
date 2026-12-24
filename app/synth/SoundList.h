@@ -5,9 +5,10 @@
 
 namespace iconsequence {
 
-// Every sound to choose from: the built-in ones, then the person's own.
+// Every sound to choose from: the built-in ones, and the person's own beside them.
 //
-// A tap puts the sound into the open instrument and plays it. The list stays open to try another.
+// A tap puts the sound into the open instrument, and plays it unless the song plays. The list stays open to try
+// another.
 class SoundList final : public juce::Component, private juce::Timer {
 public:
     SoundList(OpenInstrument&, NotePreview&);
@@ -24,10 +25,10 @@ private:
     class SoundButton;
     class Shelf;
 
-    std::optional<std::string> ownSoundInUse() const;
+    std::optional<OwnPresetId> ownSoundInUse() const;
     void deleteOwn();
     // Asks about this one sound only. Choosing another one, or waiting, takes the question back.
-    void askBeforeDeleting(std::optional<std::string> name);
+    void askBeforeDeleting(std::optional<OwnPresetId>);
     void timerCallback() override { askBeforeDeleting(std::nullopt); }
 
     OpenInstrument& instrument;
@@ -36,9 +37,8 @@ private:
     juce::TextButton done{"Show controls"};
     juce::TextButton rename{"Rename"};
     juce::TextButton remove;
-    std::optional<std::string> soundToDelete; // While the question is open.
-    juce::Viewport viewport;
-    std::unique_ptr<Shelf> shelf;
+    std::optional<OwnPresetId> soundToDelete; // While the question is open.
+    std::unique_ptr<Shelf> builtIn, own;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundList)
 };

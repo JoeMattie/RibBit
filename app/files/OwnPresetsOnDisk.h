@@ -20,11 +20,11 @@ public:
     OwnPresetsOnDisk(const AppFolders&, SoundRules, juce::PropertySet&, Ask);
     ~OwnPresetsOnDisk() override;
 
-    const std::vector<Instrument>& all() const override { return list.all(); }
+    const std::vector<OwnPreset>& all() const override { return list.all(); }
     // These are refused until the list has been read, which takes a moment after the start.
-    Status save(Instrument sound) override;
-    Status rename(const std::string& name, const std::string& newName) override;
-    Status remove(const std::string& name) override;
+    Status save(OwnPreset) override;
+    Status rename(const OwnPresetId&, const std::string& newName) override;
+    Status remove(const OwnPresetId&) override;
     bool areKeptForNextTime() const override { return true; }
 
     // For tests, which have to wait for it.
@@ -37,7 +37,7 @@ private:
     void show(const Found&);
     void tell(const std::vector<SaveEnd>& news);
     void tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>&);
-    const Instrument* find(const std::string& name) const;
+    const OwnPreset* find(const OwnPresetId&) const;
     void timerCallback() override;
 
     juce::PropertySet& settings;

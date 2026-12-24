@@ -64,7 +64,7 @@ Song busySong(int tempo, int shuffle)
         for (int track = 0; track < trackCount; ++track)
             for (int step = track % 3; step < stepCount; step += 1 + (track + step) % 4) {
                 ++number;
-                pattern.at({track, step}) = number % 7 == 0 ? Slot{Hold{}}
+                pattern.at({track, step}) = number % 7 == 0 ? Slot{Stop{}}
                                                             : Slot{Note{
                                                                   .pitch = Pitch{36 + number * 5 % 60},
                                                                   .instrument = InstrumentNumber{1 + number % 2},

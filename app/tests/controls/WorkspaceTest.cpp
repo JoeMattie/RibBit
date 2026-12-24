@@ -45,13 +45,13 @@ TEST_CASE("a stop fills only the cursor's slot, and moves the cursor only with t
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     workspace.select(SlotRect::spanning({1, 4}, {2, 8}));
-    workspace.enterHold();
-    CHECK(std::holds_alternative<Hold>(rig.at(1, 4)));
+    workspace.enterStop();
+    CHECK(std::holds_alternative<Stop>(rig.at(1, 4)));
     CHECK(std::holds_alternative<Empty>(rig.at(1, 5)));
     CHECK(workspace.cursor() == SlotPosition{1, 4});
 
     rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
-    workspace.enterHold();
+    workspace.enterStop();
     CHECK(workspace.cursor() == SlotPosition{1, 5});
 }
 
@@ -98,7 +98,7 @@ TEST_CASE("tapping a note moves the slider to its loudness, and the next note ge
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(0, 3, noteWith(60, 40));
-    rig.put(0, 4, Hold{});
+    rig.put(0, 4, Stop{});
     workspace.tapSlot({0, 3});
     CHECK(workspace.velocity() == Velocity(40));
     for (const int step : {4, 5}) { // A stop and an empty slot leave it alone.
@@ -140,7 +140,7 @@ TEST_CASE("copy, cut and clear work on the whole selection")
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(0, 0, noteWith(60));
-    rig.put(1, 1, Hold{});
+    rig.put(1, 1, Stop{});
     CHECK_FALSE(workspace.canPaste());
     workspace.select(SlotRect::spanning({0, 0}, {1, 1}));
     workspace.copy();

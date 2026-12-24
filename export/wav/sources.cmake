@@ -1,3 +1,4 @@
 set(sources
     WavExport.cpp)
-set(tests)
+set(tests
+    tests/WavExportTest.cpp)

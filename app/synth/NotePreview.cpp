@@ -31,19 +31,29 @@ void NotePreview::playShortNote()
     startTimer(shortNoteMilliseconds);
 }
 
+void NotePreview::hearChosenSound()
+{
+    workspace.hearChosenSound(note());
+}
+
 void NotePreview::timerCallback()
 {
     stopTimer();
     end(shortNote);
 }
 
-void NotePreview::begin(Press& press)
+Note NotePreview::note() const
 {
-    end(press);
     auto note = workspace.noteAtCursor().value_or(Note{.pitch = middleC});
     note.instrument = workspace.instrument();
     note.glide = false;
-    press = workspace.pressNote(note);
+    return note;
+}
+
+void NotePreview::begin(Press& press)
+{
+    end(press);
+    press = workspace.pressNote(note());
 }
 
 void NotePreview::end(Press& press)

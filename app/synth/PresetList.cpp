@@ -13,18 +13,17 @@ std::vector<PresetList::Entry> PresetList::all() const
 {
     std::vector<Entry> entries;
     for (const auto& preset : builtInPresets)
-        entries.push_back({&preset.sound, preset.purpose, false});
-    for (const auto& sound : ownPresets.all())
-        entries.push_back({&sound, "Your own sound", true});
+        entries.push_back({&preset.sound, preset.purpose, false, {}});
+    for (const auto& own : ownPresets.all())
+        entries.push_back({&own.sound, "Your own sound", true, own.folder});
     return entries;
 }
 
-std::optional<PresetList::Entry> PresetList::find(const std::string& name) const
+std::vector<PresetList::Entry> PresetList::allNamed(const std::string& name) const
 {
-    const auto entries = all();
-    const auto found =
-        std::ranges::find_if(entries, [&](const Entry& entry) { return isSameName(entry.sound->name, name); });
-    return found == entries.end() ? std::nullopt : std::optional(*found);
+    auto entries = all();
+    std::erase_if(entries, [&](const Entry& entry) { return !isSameName(entry.sound->name, name); });
+    return entries;
 }
 
 std::optional<juce::String> PresetList::problemWithName(const juce::String& name) const
@@ -33,8 +32,7 @@ std::optional<juce::String> PresetList::problemWithName(const juce::String& name
         return "Type a name.";
     if (name.trim().length() > longestName)
         return "Use " + juce::String(longestName) + " letters at most.";
-    const auto existing = find(name.trim().toStdString());
-    if (existing && !existing->isOwn)
+    if (std::ranges::any_of(allNamed(name.trim().toStdString()), [](const Entry& entry) { return !entry.isOwn; }))
         return name.trim() + " is a built-in sound. Choose another name.";
     return std::nullopt;
 }
@@ -48,7 +46,7 @@ juce::String PresetList::suggestName(const std::string& name) const
     for (int next = std::max(number, 1) + 1;; ++next) {
         const auto ending = " " + juce::String(next);
         const auto candidate = stem.substring(0, longestName - ending.length()) + ending;
-        if (!find(candidate.toStdString()))
+        if (allNamed(candidate.toStdString()).empty())
             return candidate;
     }
 }

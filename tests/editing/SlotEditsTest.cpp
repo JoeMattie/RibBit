@@ -78,8 +78,8 @@ TEST_CASE("a note replaces whatever was in the slot, with its velocity and glide
     CHECK(desk.slot(3, 7) == Slot{loud});
     desk.apply(setSlot(firstPattern, {3, 7}, soft));
     CHECK(desk.slot(3, 7) == Slot{soft});
-    desk.apply(setSlot(firstPattern, {3, 7}, Hold{}));
-    CHECK(desk.slot(3, 7) == Slot{Hold{}});
+    desk.apply(setSlot(firstPattern, {3, 7}, Stop{}));
+    CHECK(desk.slot(3, 7) == Slot{Stop{}});
     desk.apply(setSlot(firstPattern, {3, 7}, PatternBreak{}));
     CHECK(desk.slot(3, 7) == Slot{PatternBreak{}});
     desk.apply(setSlot(firstPattern, {3, 7}, Empty{}));
@@ -158,7 +158,7 @@ TEST_CASE("a block can be pasted into another pattern, and stays the same after 
     desk.apply(pasteSlots(secondPattern, {5, 10}, block));
     CHECK(desk.editor.song().patterns[0] == Pattern{.id = firstPattern});
     CHECK(desk.editor.song().patterns[1].at({5, 10}) == Slot{Note{.pitch = Pitch{60}}});
-    CHECK(desk.editor.song().patterns[1].at({5, 11}) == Slot{Hold{}});
+    CHECK(desk.editor.song().patterns[1].at({5, 11}) == Slot{Stop{}});
 }
 
 TEST_CASE("dragging notes and a gap gives example 1 in the spec, moved and copied")
@@ -372,7 +372,7 @@ TEST_CASE("velocity, glide and instrument change only that value, and only in no
     Desk desk;
     const Note note{.pitch = Pitch{71}, .instrument = InstrumentNumber{1}, .velocity = Velocity{80}, .glide = true};
     desk.apply(setSlot(firstPattern, {0, 0}, note));
-    desk.apply(setSlot(firstPattern, {0, 1}, Hold{}));
+    desk.apply(setSlot(firstPattern, {0, 1}, Stop{}));
     desk.apply(setSlot(firstPattern, {0, 2}, PatternBreak{}));
     desk.apply(setSlot(firstPattern, {0, 4}, note)); // Outside the selection.
     const SlotRect rect = steps(0, 0, 4);
@@ -382,7 +382,7 @@ TEST_CASE("velocity, glide and instrument change only that value, and only in no
     CHECK(desk.slot(0, 0) == Slot{Note{Pitch{71}, InstrumentNumber{1}, Velocity{5}, false}});
     desk.apply(setInstrumentOfNotes(firstPattern, rect, InstrumentNumber{2}));
     CHECK(desk.slot(0, 0) == Slot{Note{Pitch{71}, InstrumentNumber{2}, Velocity{5}, false}});
-    CHECK(desk.slot(0, 1) == Slot{Hold{}});
+    CHECK(desk.slot(0, 1) == Slot{Stop{}});
     CHECK(desk.slot(0, 2) == Slot{PatternBreak{}});
     CHECK(desk.slot(0, 3) == Slot{Empty{}});
     CHECK(desk.slot(0, 4) == Slot{note});

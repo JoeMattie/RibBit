@@ -359,9 +359,9 @@ TEST_CASE("a setting from a newer app shows nothing and is kept until it is chan
 
     changeByHand(rig, test::smallTableControl("tune"));
     REQUIRE(rig.instrument.saveAs("Mine").ok());
-    CHECK(rig.own.all()[0].controls.at("fade") == newer.controls.at("fade"));
-    CHECK(rig.own.all()[0].controls.at("tone") == newer.controls.at("tone"));
-    CHECK(rig.own.all()[0].controls.at("unheard_of") == newer.controls.at("unheard_of"));
+    CHECK(rig.own.all()[0].sound.controls.at("fade") == newer.controls.at("fade"));
+    CHECK(rig.own.all()[0].sound.controls.at("tone") == newer.controls.at("tone"));
+    CHECK(rig.own.all()[0].sound.controls.at("unheard_of") == newer.controls.at("unheard_of"));
 
     changeByHand(rig, test::smallTableControl("fade"));
     CHECK(rig.instrument.isReadable(test::smallTableControl("fade")));

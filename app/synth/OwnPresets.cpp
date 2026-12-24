@@ -8,9 +8,9 @@ namespace iconsequence {
 
 namespace {
 
-auto findByName(std::vector<Instrument>& sounds, const std::string& name)
+auto find(std::vector<OwnPreset>& presets, const OwnPresetId& id)
 {
-    return std::ranges::find_if(sounds, [&](const Instrument& sound) { return isSameName(sound.name, name); });
+    return std::ranges::find_if(presets, [&](const OwnPreset& preset) { return isSamePreset(preset.id(), id); });
 }
 
 Error noSuchSound()
@@ -25,39 +25,44 @@ bool isSameName(const std::string& a, const std::string& b)
     return toText(a).equalsIgnoreCase(toText(b));
 }
 
-Status OwnPresetsInMemory::save(Instrument sound)
+bool isSamePreset(const OwnPresetId& a, const OwnPresetId& b)
 {
-    if (const auto older = findByName(sounds, sound.name); older != sounds.end())
-        *older = std::move(sound);
+    return a.folder == b.folder && isSameName(a.name, b.name);
+}
+
+Status OwnPresetsInMemory::save(OwnPreset preset)
+{
+    if (const auto older = find(presets, preset.id()); older != presets.end())
+        *older = std::move(preset);
     else
-        sounds.push_back(std::move(sound));
+        presets.push_back(std::move(preset));
     sortByName();
     return Done{};
 }
 
-Status OwnPresetsInMemory::rename(const std::string& name, const std::string& newName)
+Status OwnPresetsInMemory::rename(const OwnPresetId& id, const std::string& newName)
 {
-    const auto found = findByName(sounds, name);
-    if (found == sounds.end())
+    const auto found = find(presets, id);
+    if (found == presets.end())
         return noSuchSound();
-    found->name = newName;
+    found->sound.name = newName;
     sortByName();
     return Done{};
 }
 
-Status OwnPresetsInMemory::remove(const std::string& name)
+Status OwnPresetsInMemory::remove(const OwnPresetId& id)
 {
-    const auto found = findByName(sounds, name);
-    if (found == sounds.end())
+    const auto found = find(presets, id);
+    if (found == presets.end())
         return noSuchSound();
-    sounds.erase(found);
+    presets.erase(found);
     return Done{};
 }
 
 void OwnPresetsInMemory::sortByName()
 {
-    std::ranges::sort(sounds, [](const Instrument& a, const Instrument& b) {
-        return toText(a.name).compareNatural(toText(b.name)) < 0;
+    std::ranges::stable_sort(presets, [](const OwnPreset& a, const OwnPreset& b) {
+        return toText(a.sound.name).compareNatural(toText(b.sound.name)) < 0;
     });
 }
 

@@ -57,8 +57,8 @@ TEST_CASE("save as keeps the sound under the name that was typed")
         rig.settle();
         test::press(rig.page->titleRow(), "Save");
         REQUIRE(rig.own.all().size() == 1);
-        CHECK(rig.own.all()[0].name == "Mine");
-        CHECK(rig.sound() == rig.own.all()[0]);
+        CHECK(rig.own.all()[0].sound.name == "Mine");
+        CHECK(rig.sound() == rig.own.all()[0].sound);
         CHECK(test::smallPresets()[0].sound.controls.empty());
     }
     SUBCASE("but not with the name of a built-in one")
@@ -83,7 +83,7 @@ TEST_CASE("save as keeps the sound under the name that was typed")
 TEST_CASE("the list loads a sound and stays open for another")
 {
     SynthRig rig;
-    REQUIRE(rig.own.save({.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}).ok());
+    REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.openPage(SynthPage::Shows::sounds);
     const auto areControlsShown = [&] { return rig.tile("tune")->getParentComponent()->isVisible(); };
     CHECK_FALSE(areControlsShown());
@@ -92,7 +92,7 @@ TEST_CASE("the list loads a sound and stays open for another")
     CHECK(rig.sound() == test::smallPresets()[2].sound);
     test::press(*rig.page, "Mine");
     rig.settle();
-    CHECK(rig.sound() == rig.own.all()[0]);
+    CHECK(rig.sound() == rig.own.all()[0].sound);
     CHECK(rig.app.editor.song().instruments.size() == 1);
 
     test::press(*rig.page, "Show controls");
@@ -103,7 +103,7 @@ TEST_CASE("own presets that arrive while the page is open appear in the list")
 {
     SynthRig rig;
     rig.openPage(SynthPage::Shows::sounds);
-    REQUIRE(rig.own.save({.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}).ok());
+    REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}}).ok());
     rig.own.changes.sendChangeMessage(); // As when the files have been read.
     rig.settle();
     test::press(*rig.page, "Mine");
@@ -113,7 +113,7 @@ TEST_CASE("own presets that arrive while the page is open appear in the list")
 TEST_CASE("deleting an own preset needs two taps and leaves the song alone")
 {
     SynthRig rig;
-    REQUIRE(rig.own.save({.name = "Mine", .isDrum = false, .controls = {}}).ok());
+    REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
     rig.openPage(SynthPage::Shows::sounds);
     test::press(*rig.page, "Mine");
     rig.settle();
@@ -130,7 +130,7 @@ struct TwoOwnSounds : SynthRig {
     TwoOwnSounds()
     {
         for (const auto* name : {"A", "B"})
-            REQUIRE(own.save({.name = name, .isDrum = false, .controls = {}}).ok());
+            REQUIRE(own.save({{.name = name, .isDrum = false, .controls = {}}}).ok());
         openPage(SynthPage::Shows::sounds);
         test::press(*page, "A");
         settle();
@@ -139,8 +139,8 @@ struct TwoOwnSounds : SynthRig {
     juce::String ownNames() const
     {
         juce::StringArray names;
-        for (const auto& sound : own.all())
-            names.add(sound.name);
+        for (const auto& preset : own.all())
+            names.add(preset.sound.name);
         return names.joinIntoString(" ");
     }
 
