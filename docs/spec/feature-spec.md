@@ -433,7 +433,8 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
-| Editing toggles | A list under OPTS | **A small panel** of ten toggles, listed [below](#toggles-and-edit-buttons). | First version |
+| Editing toggles | A list under OPTS, with checkmarks | **A small grid of square buttons** that show their current state, not a list with checkmarks. The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
+| Copying notes by dragging | None found. Dragging selects, or moves in move mode. | **Wanted.** With a mouse, a modifier key or the right button makes a drag copy. On touch, a square button switches dragging between move and copy. The details are proposed in [Dragging: select, move or copy](#dragging-select-move-or-copy). | First version (Proposal) |
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
@@ -456,7 +457,7 @@ Louie's words:
 
 ### Toggles and edit buttons
 
-The toggles, their defaults and the buttons are **Decided**, for the first version. The app shows them in this order.
+The toggles, their defaults, their square shape and the buttons are **Decided**, for the first version. The app shows them in this order.
 
 | Toggle | Default | When on | When off | In the first grid build? |
 |---|---|---|---|---|
@@ -500,7 +501,7 @@ All of these are **Proposal**, for the first version.
 
 | Topic | Proposal |
 |---|---|
-| Toggle panel | One button by the edit tools opens it. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
+| Toggle panel | One button by the edit tools opens it. Each square has an icon and a short word. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
@@ -520,6 +521,46 @@ All of these are **Proposal**, for the first version.
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
 | Play from the start is off: after rewind | Play starts at the beginning of the song. |
 | Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
+
+### Dragging: select, move or copy
+
+That notes can be copied by dragging, with a modifier key or the right button on a mouse and a square button on touch, is **Decided**. Everything below is **Proposal**, for the first version, because Louie has not agreed to it yet.
+
+One square button switches what dragging does. Each press goes to the next of three modes, and the button shows the current one with an icon and a short word. It sits by the edit tools, so that the mode is always in view. It is not one of the ten toggles.
+
+| Mode | What a drag does |
+|---|---|
+| **Select** (at the start) | Selects a rectangle. |
+| **Move** | Moves the selected notes. |
+| **Copy** | Copies the selected notes. The originals stay where they are. |
+
+**With a mouse, three drags copy in any mode:** Ctrl-drag, Option-drag on a Mac, and right-drag. What counts is the key or button held when the drag starts.
+
+These rules are the same for every way of copying by dragging:
+
+| Topic | Rule |
+|---|---|
+| Starting inside the selection | The whole selection is copied. |
+| Starting on a slot outside the selection | That slot is selected, and only what is in it is copied. Move mode works the same way. |
+| What is copied | Notes with their instrument, velocity and glide, and also stops and breaks. |
+| Landing on other notes | The copy replaces them. |
+| Gaps | Empty slots in the block erase nothing, whatever the toggle for pasted gaps says. |
+| Edges | The block stops at all four edges, as when moving, so nothing is lost. |
+| Landing partly on its own source | The copied notes win. The rest of the source stays. |
+| Passing over notes on the way | Leaves them unharmed. Only the place where you let go counts. |
+| After letting go | The selection is on the copy. |
+| Letting go where the drag started | Nothing changes. |
+| Undo | One copy is one undo step. |
+| The copy made with the Copy button | Is kept. Copying by dragging does not replace it. |
+
+Example, steps 1 to 3 of one track selected and copied 2 steps to the right (`.` is empty):
+
+```
+before   C-2  .    D-2  E-2  F-2
+after    C-2  .    C-2  E-2  D-2
+```
+
+The copied C-2 lands on step 3, on its own source, and wins over the D-2 there. The gap lands on step 4 and erases nothing, so E-2 stays. The copied D-2 replaces F-2 on step 5.
 
 ### Pattern breaks and the playhead
 
@@ -580,7 +621,7 @@ All of this is **Proposal**, for the first version.
 |---|---|
 | Buttons | Undo and redo, always visible. On a computer also Ctrl+Z and Ctrl+Y (Cmd on a Mac). |
 | How far back | The last 100 changes. |
-| What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, move and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
+| What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, move, copying by dragging and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. |
 | What counts as one change | One action by the person. A whole drag, one paste, one turn of a knob or one live recording is one change, however many slots or values it touches. |
 | Showing what changed | If the change was in another pattern, the grid switches to that pattern. |
@@ -599,6 +640,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose, move | First version |
+| Copying notes by dragging | First version |
 | Rotate left and right | First version (Decided) |
 | Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
