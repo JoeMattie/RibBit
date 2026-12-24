@@ -22,6 +22,10 @@ struct Playhead {
     /// a pattern plays on that was taken out of the song. orderIndex is empty while its place is not in
     /// the playing order.
     PlayPosition position;
+    /// The number of the last command that was carried out before this. See LiveEngine::commandsSent().
+    std::uint64_t command = 0;
+
+    friend bool operator==(const Playhead&, const Playhead&) = default;
 };
 
 /// The link between the app and the sound card.
@@ -101,6 +105,10 @@ public:
 
     /// The state, pattern and step always belong together. See settled().
     Playhead playhead() const;
+
+    /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
+    /// lower number is from before that command, whatever it looks like.
+    std::uint64_t commandsSent() const { return inbox.commandsSent(); }
 
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
