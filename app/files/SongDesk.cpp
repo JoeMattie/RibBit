@@ -266,6 +266,10 @@ void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
         afterAllAnswers = [this, leaving, close] { closeAtLast(leaving, close); };
         return;
     }
+    if (exportsRunning > 0) {
+        afterExports = [this, leaving, close] { closeAtLast(leaving, close); };
+        return;
+    }
     if (!isStillAgreed(leaving))
         return closeSong(close);
     if (otherFiles != nullptr && !otherFiles->areFinished()) {
@@ -382,15 +386,16 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then)
 void SongDesk::exportProjectFile()
 {
     if (isFree())
-        warnAboutLostParts([this, copy = Export{keeper->songToExport(), title()}] { choosePlaceFor(copy); }, {});
+        warnAboutLostParts([this, copy = Export{keeper->songToExport(), title()}] { choosePlaceFor(copy, true); }, {});
 }
 
-void SongDesk::choosePlaceFor(const Export& copy)
+void SongDesk::choosePlaceFor(const Export& copy, bool isNew)
 {
+    if (isNew)
+        ++exportsRunning;
     const NameToSuggest name{"Export a project file", exportFolderSetting, folders.exports, copy.title, {}};
     chooseName(name, [this, copy](const std::optional<Place>& chosen) {
-        if (chosen)
-            exportTo(*chosen, copy);
+        chosen ? exportTo(*chosen, copy) : exportEnded();
     });
 }
 
@@ -403,14 +408,23 @@ void SongDesk::exportTo(const Place& place, const Export& copy)
         if (end.saved) {
             rememberFolder(exportFolderSetting, place.file);
             workspace.say("Exported " + place.file.getFileName() + ".");
-            return lookForSongs(); // A person can export into the Songs folder too.
+            lookForSongs(); // A person can export into the Songs folder too.
+            return exportEnded();
         }
         askAfterFailedSave({.end = end,
                             .place = place,
                             .again = [this, copy](const Place& now) { exportTo(now, copy); },
-                            .elsewhere = [this, copy] { choosePlaceFor(copy); },
-                            .cancel = [] {}});
+                            .elsewhere = [this, copy] { choosePlaceFor(copy, false); },
+                            .cancel = [this] { exportEnded(); }});
     });
+}
+
+void SongDesk::exportEnded()
+{
+    if (exportsRunning > 0)
+        --exportsRunning;
+    if (exportsRunning == 0 && afterExports)
+        std::exchange(afterExports, nullptr)();
 }
 
 void SongDesk::askAfterFailedSave(const FailedSave& failed)
