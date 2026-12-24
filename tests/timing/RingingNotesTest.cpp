@@ -362,19 +362,17 @@ TEST_CASE("a sound rings at the pitch of the last note that it slid to")
 
 TEST_CASE("a note that is taken out of the grid while it sounds rings on until the next stop, like any other")
 {
-    const std::vector<float> undisturbed = soundOf16Steps(8);
-    const auto cutSteps = [](int steps) {
-        return [=](Editor& editor) {
-            REQUIRE(editor.apply(cutSlots(onlyPattern, {.track = 0, .step = 0, .tracks = 1, .steps = steps})).ok());
-        };
+    constexpr SlotRect theNote{.track = 0, .step = 0, .tracks = 1, .steps = 1};
+    constexpr SlotRect noteAndStop{.track = 0, .step = 0, .tracks = 1, .steps = 9};
+    const auto apply = [](Command command) {
+        return [=](Editor& editor) { REQUIRE(editor.apply(command).ok()); };
     };
-    SUBCASE("cut") { CHECK(soundOf16Steps(8, cutSteps(1)) == undisturbed); }
-    SUBCASE("cleared")
+    const std::vector<float> undisturbed = soundOf16Steps(8);
+    SUBCASE("cut") { CHECK(soundOf16Steps(8, apply(cutSlots(onlyPattern, theNote))) == undisturbed); }
+    SUBCASE("cleared") { CHECK(soundOf16Steps(8, apply(clearSlots(onlyPattern, theNote))) == undisturbed); }
+    SUBCASE("moved to another track, behind the playhead")
     {
-        const auto clear = [](Editor& editor) {
-            REQUIRE(editor.apply(clearSlots(onlyPattern, {.track = 0, .step = 0})).ok());
-        };
-        CHECK(soundOf16Steps(8, clear) == undisturbed);
+        CHECK(soundOf16Steps(8, apply(moveSlots(onlyPattern, theNote, {.tracks = 2, .steps = 1}))) == undisturbed);
     }
     SUBCASE("undone")
     {
@@ -384,14 +382,14 @@ TEST_CASE("a note that is taken out of the grid while it sounds rings on until t
     SUBCASE("cut together with its stop, so nothing ends it")
     {
         const std::vector<float> endless = soundOf16Steps(std::nullopt);
-        CHECK(soundOf16Steps(8, cutSteps(9)) == endless);
+        CHECK(soundOf16Steps(8, apply(cutSlots(onlyPattern, noteAndStop))) == endless);
         CHECK(endless != undisturbed);
     }
     SUBCASE("with a new stop, which ends it earlier")
     {
         const auto stopEarlier = [&](Editor& editor) {
-            cutSteps(1)(editor);
-            REQUIRE(editor.apply(setSlot(onlyPattern, {0, 6}, Stop{})).ok());
+            apply(cutSlots(onlyPattern, theNote))(editor);
+            apply(setSlot(onlyPattern, {0, 6}, Stop{}))(editor);
         };
         CHECK(soundOf16Steps(8, stopEarlier) == soundOf16Steps(6));
     }
