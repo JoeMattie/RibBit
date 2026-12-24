@@ -35,6 +35,11 @@ juce::Result save(const Build& build, const juce::File& file)
             return failure;
     }
 
+    juce::MemoryBlock written;
+    const juce::MemoryBlock expected{text.toRawUTF8(), text.getNumBytesAsUTF8()};
+    if (! temporary.getFile().loadFileAsData(written) || written != expected)
+        return failure;
+
     return temporary.overwriteTargetFileWithTemporary() ? juce::Result::ok() : failure;
 }
 
