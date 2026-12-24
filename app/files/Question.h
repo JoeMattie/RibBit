@@ -1,0 +1,79 @@
+#pragma once
+
+#include "songfile/storage/SongKeeper.h"
+
+namespace iconsequence {
+
+// Something to tell the person, with one to three answers to choose from.
+struct Question {
+    struct Answer {
+        juce::String label;
+        bool losesSomething = false; // Never the one that a quick press of Return picks.
+    };
+
+    juce::String title;
+    juce::String text;
+    juce::StringArray lines; // A list that can be long, such as everything that was repaired.
+    std::vector<Answer> answers;
+    int escape = 0; // Which answer the Escape key gives. Always one that changes nothing.
+};
+
+// Every question and message about song files. The words are here and nowhere else.
+//
+// SongDesk gives the answers their meaning by their place, so the comments list them in order.
+namespace questions {
+
+// Save, Don't save, Cancel
+Question saveChanges(const juce::String& title);
+// Try again, Cancel, Close anyway
+Question copyStaysBehind();
+
+// Save as, Replace, Cancel
+Question fileChangedOnDisk(const juce::String& fileName);
+// Replace, Other name, Cancel
+Question nameIsTaken(const juce::String& fileName);
+// Save as, Cancel
+Question fileIsReadOnly(const juce::String& fileName);
+// Other place, Cancel. For whatever would go wrong again in the same place.
+Question cannotSaveThere(const Error&);
+// Try again, Other place, Cancel
+Question couldNotSave(const juce::String& fileName, const Error&);
+// Replace, Save as, Cancel
+Question replaceWithRecovered(const juce::String& fileName);
+// Save as, Cancel
+Question savingLosesParts();
+
+// OK
+Question couldNotOpen(const juce::String& fileName, const Error&);
+// OK. Only for a report that has something to say.
+Question openedWithReport(const juce::String& fileName, const ReadReport&);
+bool hasSomethingToSay(const ReadReport&);
+
+// Delete, Cancel
+Question deleteSong(const juce::String& fileName, bool isOpen);
+// OK
+Question couldNotDelete(const juce::String& fileName);
+
+// Recover, Delete, Later
+Question recoverSong(const LeftCopy&);
+// OK
+Question couldNotRecover(const juce::String& title, const Error&);
+// Try again, Later
+Question copyNotDeleted();
+
+// OK, and for a save that is not finished: Keep trying, Give up
+Question trouble(const KeeperTrouble&);
+// OK. For a save that was not finished when the person heard about it.
+Question saveEndedLater(const SaveEnd&);
+
+// The person's own sounds. All of them have only OK.
+Question soundsNotRead(const Error&);
+Question soundsNotOpened(const juce::StringArray& filesAndReasons);
+Question soundNotSaved(const juce::String& name, const Error&);
+Question soundNotRenamed(const juce::String& name, const Error&);
+Question soundNotDeleted(const juce::String& name, const Error&);
+Question oldSoundStays(const juce::String& oldName, const juce::String& newName);
+
+} // namespace questions
+
+} // namespace iconsequence

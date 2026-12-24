@@ -1,0 +1,111 @@
+#include "DeskRig.h"
+#include "files/Paths.h"
+#include "files/SynthRules.h"
+#include "synth/OwnPresets.h"
+
+using namespace iconsequence;
+using test::DeskRig;
+
+TEST_CASE("a song file always gets our ending, and what the system asked counts only for the same name")
+{
+    const juce::File folder{"/Songs"};
+    const auto added = withSongEnding(folder.getChildFile("Bus 1.5"));
+    CHECK(added.file.getFileName() == "Bus 1.5.iconseq");
+    CHECK_FALSE(added.mayReplace);
+    for (const auto* name : {"Bus.iconseq", "Bus.ICONSEQ"}) {
+        CHECK(withSongEnding(folder.getChildFile(name)).file.getFileName() == name);
+        CHECK(withSongEnding(folder.getChildFile(name)).mayReplace);
+    }
+}
+
+TEST_CASE("each kind of file has a folder of its own, and the app's private ones are not among the documents")
+{
+    const auto folders = AppFolders::ofThisUser();
+    const auto documents = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+    for (const auto& theirs : {folders.songs, folders.exports, folders.sounds})
+        CHECK(theirs.isAChildOf(documents.getChildFile("iConsequence")));
+    for (const auto& ours : {folders.recovery, folders.saves}) {
+        CHECK(ours.getParentDirectory().getFileName() == "iConsequence");
+        CHECK_FALSE(ours.isAChildOf(documents));
+    }
+    CHECK(folders.recovery != folders.saves);
+    CHECK(folders.songs != folders.exports);
+}
+
+TEST_CASE("paths and times keep their meaning between JUCE and the song files")
+{
+    const juce::File file{juce::CharPointer_UTF8{"/S\xC3\xB6ngs/N\xC3\xA4"
+                                                 "chte.iconseq"}};
+    CHECK(fileOf(pathTo(file)) == file);
+    CHECK(pathTo(juce::File{}).empty());
+    CHECK(fileOf({}) == juce::File{});
+
+    const auto anHourAgo = std::filesystem::file_time_type::clock::now() - std::chrono::hours{1};
+    CHECK(std::abs((juce::Time::getCurrentTime() - timeOf(anHourAgo)).inSeconds() - 3600) < 5);
+}
+
+TEST_CASE("the song files know every control of the synth")
+{
+    const auto rules = soundRulesOf(controlTable());
+    REQUIRE(rules.settings.size() == controlTable().size());
+    for (size_t index = 0; index < rules.settings.size(); ++index) {
+        const auto& info = controlTable()[index];
+        const auto& rule = rules.settings[index];
+        CAPTURE(rule.id);
+        CHECK(rule.id == info.id);
+        CHECK(rule.lowest == info.lowest);
+        CHECK(rule.highest == info.highest);
+        CHECK(rule.choices.size() == info.choices.size());
+        CHECK(rule.startingValue == toStore(info, info.defaultValue));
+    }
+}
+
+TEST_CASE("without files the app works, and never has anything to save or ask")
+{
+    AppModel model{std::make_unique<juce::PropertySet>()};
+    test::Rig::NoPanels panels;
+    auto app = model.contextWith(panels);
+    auto& desk = model.songDesk();
+    desk.start();
+    REQUIRE(app.workspace.change(setTempo(Tempo{99})));
+    desk.save();
+    desk.lookForSongs();
+    desk.chooseAndOpen();
+    const auto end = juce::Time::getMillisecondCounter() + 5000;
+    do
+        test::deliverMessages();
+    while (desk.isLookingAtDisk() && juce::Time::getMillisecondCounter() < end);
+    CHECK_FALSE(desk.hasUnsavedChanges());
+    CHECK(desk.question() == nullptr);
+    CHECK_FALSE(app.ownPresets.areKeptForNextTime());
+
+    bool hasClosed = false;
+    desk.close([&] { hasClosed = true; });
+    test::deliverMessages();
+    CHECK(hasClosed);
+}
+
+TEST_CASE("work in the background answers in order, and none of it is lost when the app closes")
+{
+    std::vector<int> answers;
+    std::atomic<int> done{0};
+    {
+        BackgroundWork work;
+        for (int job = 0; job < 3; ++job)
+            work.run([job] { return job; }, [&](int answer) { answers.push_back(answer); });
+        while (work.isRunning())
+            test::deliverMessages();
+        CHECK(answers == std::vector{0, 1, 2});
+
+        for (int job = 0; job < 3; ++job)
+            work.run(
+                [&done] {
+                    juce::Thread::sleep(5);
+                    return ++done;
+                },
+                [&](int answer) { answers.push_back(answer); });
+    }
+    CHECK(done == 3);
+    test::deliverMessages();
+    CHECK(answers.size() == 3); // Nobody is there any more to hear the others.
+}

@@ -25,7 +25,9 @@ public:
 #endif
 
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
-        model = std::make_unique<AppModel>(options.isCheck() ? std::make_unique<juce::PropertySet>() : userSettings());
+        // Checks never read or write anything that belongs to the person.
+        model = options.isCheck() ? std::make_unique<AppModel>(std::make_unique<juce::PropertySet>())
+                                  : std::make_unique<AppModel>(userSettings(), SongFiles::ofThisUser());
         auto page = std::make_unique<PageView>(*model);
 
         if (options.pictureFile) {
@@ -36,12 +38,30 @@ public:
         model->openSound();
         window = std::make_unique<MainWindow>(std::move(page));
         window->setVisible(true);
+        model->songDesk().start();
+        if (options.songFile)
+            model->songDesk().open(*options.songFile);
 
         if (options.openAndClose)
             startTimer(openAndCloseMilliseconds);
     }
 
-    void systemRequestedQuit() override { quit(); }
+    // A song file that was opened while the app runs. On a Mac also the one that started it.
+    void anotherInstanceStarted(const juce::String& commandLine) override
+    {
+        const auto options = LaunchOptions::parse(juce::StringArray::fromTokens(commandLine, true));
+        if (model != nullptr && options.songFile)
+            model->songDesk().open(*options.songFile);
+    }
+
+    // Also comes from the window's close button. The desk asks about unsaved changes and waits for saves first.
+    void systemRequestedQuit() override
+    {
+        if (model != nullptr)
+            model->songDesk().close([] { quit(); });
+        else
+            quit();
+    }
 
     void shutdown() override
     {

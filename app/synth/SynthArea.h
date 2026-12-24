@@ -24,7 +24,6 @@ private:
     void modeChanged() override { refresh(); }
 
     AppContext& context;
-    OwnPresetsInMemory ownPresets;
     PresetList presets;
     OpenInstrument instrument;
     InstrumentPicker picker;

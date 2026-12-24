@@ -1,9 +1,22 @@
+#include "../files/OwnPresetsOnDisk.h"
+#include "../files/SynthRules.h"
+
 namespace iconsequence {
 
-AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse) : settings(std::move(settingsToUse))
+AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse)
+    : settings(std::move(settingsToUse)),
+      folders(filesToUse.folders),
+      desk(editor, workspace, *settings, std::move(filesToUse))
 {
+    if (folders.sounds == juce::File{})
+        ownPresets = std::make_unique<OwnPresetsInMemory>();
+    else
+        ownPresets = std::make_unique<OwnPresetsOnDisk>(
+            folders, soundRulesOf(controlTable()), *settings,
+            [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); });
     editor.onChange = [this] {
         engine.setSong(editor.snapshot());
+        desk.songChanged();
         songChanges.sendChangeMessage();
     };
     engine.setSong(editor.snapshot());
@@ -37,7 +50,9 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .toggles = toggles,
             .sound = sound,
             .settings = *settings,
-            .panels = panels};
+            .panels = panels,
+            .desk = desk,
+            .ownPresets = *ownPresets};
 }
 
 void AppModel::changeListenerCallback(juce::ChangeBroadcaster*)

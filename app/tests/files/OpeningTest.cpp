@@ -1,0 +1,487 @@
+#include "DeskRig.h"
+#include "files/Paths.h"
+
+using namespace iconsequence;
+using test::DeskRig;
+
+namespace {
+// The three ways to leave the open song. Each ends with something that can be checked.
+enum class Way { newSong, open, close };
+
+struct LeavingRig : DeskRig {
+    explicit LeavingRig(Way wayToLeave) : way(wayToLeave) { addSong("Tram"); }
+
+    void leave()
+    {
+        switch (way) {
+        case Way::newSong:
+            desk.newSong();
+            break;
+        case Way::open:
+            desk.open(song("Tram"));
+            break;
+        case Way::close:
+            desk.close([this] { hasClosed = true; });
+            break;
+        }
+        settle();
+    }
+
+    bool hasLeft() const
+    {
+        switch (way) {
+        case Way::newSong:
+            return app.editor.song() == makeNewSong();
+        case Way::open:
+            return app.editor.song().name == "Tram";
+        case Way::close:
+            return hasClosed;
+        }
+        return false;
+    }
+
+    const Way way;
+    bool hasClosed = false;
+};
+
+// Subcases of the test go inside, because doctest does not combine those that stand side by side.
+template <typename Test>
+void inEachWay(Test test)
+{
+    SUBCASE("New")
+    {
+        test(Way::newSong);
+    }
+    SUBCASE("Open")
+    {
+        test(Way::open);
+    }
+    SUBCASE("closing the app")
+    {
+        test(Way::close);
+    }
+}
+} // namespace
+
+TEST_CASE("New starts an empty song")
+{
+    DeskRig rig;
+    rig.saveOpenSongAs("Bus");
+    REQUIRE(rig.app.workspace.change(renameSong("Bus")));
+    rig.saveOpenSongAs("Bus");
+    rig.app.workspace.togglePlay();
+    rig.desk.newSong();
+    rig.settle();
+    const auto& song = rig.app.editor.song();
+    CHECK(song.patterns.size() == 1);
+    CHECK(song.instruments.size() == 1);
+    CHECK(song.tempo == Tempo{120});
+    CHECK(song.shuffle == Shuffle{0});
+    CHECK(rig.desk.file() == juce::File{});
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK_FALSE(rig.app.workspace.isPlaying());
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("Open takes a song from the system's window")
+{
+    DeskRig rig;
+    const auto song = rig.addSong("Tram");
+    rig.app.workspace.togglePlay();
+    rig.desk.chooseAndOpen();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    CHECK(rig.windows->startedAt == rig.folders.songs);
+
+    SUBCASE("a song")
+    {
+        rig.windows->choose(song);
+        rig.settle();
+        CHECK(rig.app.editor.song().name == "Tram");
+        CHECK(rig.desk.file() == song);
+        CHECK(rig.desk.title() == "Tram");
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        CHECK_FALSE(rig.app.workspace.isPlaying()); // Open stops it.
+        CHECK(rig.desk.question() == nullptr);
+    }
+    SUBCASE("cancel")
+    {
+        rig.windows->cancel();
+        rig.settle();
+        CHECK(rig.app.workspace.isPlaying());
+        CHECK(rig.desk.file() == juce::File{});
+    }
+}
+
+TEST_CASE("without unsaved changes nothing is asked")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.leave();
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.hasLeft());
+    });
+}
+
+TEST_CASE("with unsaved changes, New, Open and closing the app ask first")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.saveOpenSongAs("Bus");
+        REQUIRE(rig.app.workspace.change(renameSong("Night bus")));
+        const auto before = rig.app.editor.song();
+        rig.leave();
+        CHECK_FALSE(rig.hasLeft());
+        constexpr juce::juce_wchar opening = 0x201c, closing = 0x201d;
+        CHECK(rig.asked() == "Save changes to " + juce::String::charToString(opening) + "Night bus" +
+                                 juce::String::charToString(closing) + "?");
+
+        SUBCASE("Save")
+        {
+            rig.answer("Save");
+            CHECK(rig.hasLeft());
+            CHECK(rig.keeper->files.at(pathTo(rig.song("Bus"))).song == before);
+            CHECK(std::ranges::count(rig.keeper->events, "drop") == 0);
+        }
+        SUBCASE("Save, which fails")
+        {
+            rig.keeper->nextTroubles = {SaveTrouble::other};
+            rig.answer("Save");
+            CHECK_FALSE(rig.hasLeft());
+            rig.answer("Cancel");
+            CHECK_FALSE(rig.hasLeft());
+            CHECK(rig.app.editor.song() == before);
+            CHECK(rig.desk.hasUnsavedChanges());
+            rig.leave(); // It can be tried again.
+            CHECK(rig.asked().contains("Save changes"));
+        }
+        SUBCASE("Save, which works the second time")
+        {
+            rig.keeper->nextTroubles = {SaveTrouble::other};
+            rig.answer("Save");
+            rig.answer("Try again");
+            CHECK(rig.hasLeft());
+        }
+        SUBCASE("Don't save")
+        {
+            rig.answer("Don't save");
+            CHECK(rig.hasLeft());
+            CHECK(rig.keeper->allSaves.empty());
+            CHECK(std::ranges::count(rig.keeper->events, "drop") == 1);
+        }
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+            CHECK_FALSE(rig.hasLeft());
+            CHECK(rig.app.editor.song() == before);
+            CHECK(rig.desk.hasUnsavedChanges());
+            CHECK(rig.desk.question() == nullptr);
+            CHECK(rig.keeper->events.empty());
+        }
+    });
+}
+
+TEST_CASE("a song that was never saved asks for a name before the next one opens")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.edit();
+        rig.leave();
+        rig.answer("Save");
+        REQUIRE(rig.windows->isOpen());
+        CHECK_FALSE(rig.hasLeft());
+        SUBCASE("a name")
+        {
+            rig.windows->choose(rig.song("Bus"));
+            rig.settle();
+            CHECK(rig.hasLeft());
+            CHECK(rig.keeper->files.contains(pathTo(rig.song("Bus"))));
+        }
+        SUBCASE("cancel")
+        {
+            rig.windows->cancel();
+            rig.settle();
+            CHECK_FALSE(rig.hasLeft());
+            CHECK(rig.desk.hasUnsavedChanges());
+        }
+    });
+}
+
+TEST_CASE("New, Open and closing the app wait for a save that runs")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.saveOpenSongAs("Bus");
+        rig.edit();
+        rig.keeper->holdsSavesBack = true;
+        rig.desk.save();
+        rig.leave();
+        CHECK_FALSE(rig.hasLeft());
+        CHECK(rig.desk.question() == nullptr);
+
+        SUBCASE("it works, so there is nothing to ask")
+        {
+            rig.keeper->endSaveWell();
+            rig.settle();
+            CHECK(rig.hasLeft());
+        }
+        SUBCASE("it fails, so there is")
+        {
+            rig.keeper->endSaveBadly(SaveTrouble::other);
+            rig.settle();
+            CHECK(rig.asked().contains("Save changes"));
+            rig.answer("Cancel");
+            CHECK(rig.desk.question() == nullptr);
+        }
+    });
+}
+
+TEST_CASE("a recovery copy that cannot be deleted keeps the song open until "
+          "the person decides")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.edit();
+        rig.leave();
+        rig.keeper->failingDrops = 1;
+        rig.answer("Don't save");
+        CHECK(rig.asked() == "The recovery copy could not be deleted.");
+        CHECK_FALSE(rig.hasLeft());
+        SUBCASE("Try again")
+        {
+            rig.answer("Try again");
+            CHECK(rig.hasLeft());
+        }
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+            CHECK_FALSE(rig.hasLeft());
+            CHECK(rig.desk.hasUnsavedChanges());
+        }
+        SUBCASE("Close anyway")
+        {
+            rig.answer("Close anyway");
+            CHECK(rig.hasLeft());
+        }
+    });
+}
+
+TEST_CASE("an edit after the answer is never lost")
+{
+    DeskRig rig;
+    rig.addSong("Tram");
+    rig.edit(133);
+    rig.desk.open(rig.song("Tram"));
+    rig.settle();
+    REQUIRE(rig.desk.question() != nullptr);
+
+    SUBCASE("while the other song is read")
+    {
+        rig.desk.answer(1); // Don't save. The keeper has not read the file yet.
+        rig.edit(150);
+        rig.settle();
+    }
+    SUBCASE("while the save runs")
+    {
+        rig.keeper->holdsSavesBack = true;
+        rig.answer("Save");
+        rig.windows->choose(rig.song("Bus"));
+        rig.settle();
+        rig.edit(150);
+        rig.keeper->endSaveWell();
+        rig.settle();
+    }
+    CHECK(rig.app.editor.song().tempo == Tempo{150});
+    CHECK(rig.asked().contains("Save changes"));
+}
+
+TEST_CASE("a file that does not open changes nothing")
+{
+    DeskRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit();
+    rig.app.workspace.togglePlay();
+    const auto before = rig.app.editor.song();
+
+    rig.desk.open(rig.song("Not there"));
+    rig.settle();
+    rig.answer("Don't save");
+    CHECK(rig.asked().contains("was not opened"));
+    CHECK(rig.askedText().startsWith("The file is not there."));
+    rig.answer("OK");
+
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK(rig.desk.file() == rig.song("Bus"));
+    CHECK(rig.desk.hasUnsavedChanges());
+    CHECK(std::ranges::count(rig.keeper->events, "drop") == 0); // It costs nobody their recovery copy.
+    CHECK(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a song that the editor refuses leaves the open one alone, with its "
+          "recovery copies")
+{
+    DeskRig rig;
+    auto broken = test::songCalled("Broken");
+    broken.order.clear();
+    rig.keeper->files.insert_or_assign(pathTo(rig.song("Broken")), ReadSong{broken, {}, {}});
+    rig.edit(133);
+    rig.desk.open(rig.song("Broken"));
+    rig.settle();
+    rig.answer("Don't save");
+    CHECK(rig.asked().contains("was not opened"));
+    rig.answer("OK");
+    CHECK(rig.app.editor.song().tempo == Tempo{133});
+    CHECK(rig.desk.hasUnsavedChanges());
+    REQUIRE(rig.keeper->current != nullptr);
+    CHECK(rig.keeper->current->tempo == Tempo{133});
+}
+
+TEST_CASE("a newer or repaired file says so, and is never saved over")
+{
+    DeskRig rig;
+    ReadReport report;
+    SUBCASE("repaired")
+    {
+        report.repairs.add("Track 3: volume");
+    }
+    SUBCASE("newer")
+    {
+        report.newer = true;
+        report.newerParts.add("Instrument 2: waveform");
+    }
+    const auto expected = report.newer ? "made with a newer version" : "has been repaired";
+    const auto line = report.newer ? "Instrument 2: waveform" : "Track 3: volume";
+    const auto file = rig.addSong("Tram", report);
+    REQUIRE(rig.folders.songs.createDirectory().wasOk());
+    REQUIRE(file.create().wasOk());
+    rig.desk.open(file);
+    rig.settle();
+    CHECK(rig.app.editor.song().name == "Tram");
+    CHECK(rig.askedText().contains(expected));
+    CHECK(rig.desk.question()->lines == juce::StringArray{line});
+    rig.answer("OK");
+
+    rig.edit();
+    rig.desk.save();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    CHECK(rig.windows->startedAt.getFileName() == "Tram 2.iconseq");
+    rig.windows->choose(rig.windows->startedAt);
+    rig.settle();
+    CHECK(rig.desk.file().getFileName() == "Tram 2.iconseq");
+}
+
+TEST_CASE("a song with parts that cannot be saved says so before the first save")
+{
+    DeskRig rig;
+    ReadReport report;
+    report.newer = true;
+    report.losesParts = true;
+    rig.desk.open(rig.addSong("Tram", report));
+    rig.settle();
+    rig.answer("OK");
+    rig.desk.save();
+    rig.settle();
+    CHECK(rig.asked() == "Part of this song cannot be saved.");
+    CHECK_FALSE(rig.windows->isOpen());
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK_FALSE(rig.windows->isOpen());
+        rig.desk.exportProjectFile();
+        CHECK(rig.asked() == "Part of this song cannot be saved."); // The same goes for a copy.
+    }
+    SUBCASE("Save as")
+    {
+        rig.answer("Save as");
+        rig.windows->choose(rig.song("Tram 2"));
+        rig.settle();
+        rig.edit();
+        rig.desk.save(); // The new file never had those parts.
+        rig.settle();
+        CHECK(rig.desk.question() == nullptr);
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    }
+}
+
+TEST_CASE("a file that arrives while a question is open waits for the answer")
+{
+    DeskRig rig;
+    rig.addSong("Tram");
+    rig.edit();
+    rig.desk.newSong();
+    rig.settle();
+    rig.desk.open(rig.song("Tram"));
+    rig.settle();
+    CHECK(rig.asked().contains("Save changes"));
+    rig.answer("Don't save");
+    CHECK(rig.app.editor.song().name == "Tram");
+}
+
+TEST_CASE("the list holds the songs in the folder, the newest first")
+{
+    DeskRig rig;
+    rig.desk.lookForSongs();
+    rig.settle();
+    CHECK(rig.desk.songs().empty()); // There is no folder yet.
+    CHECK_FALSE(rig.folders.songs.exists());
+
+    REQUIRE(rig.folders.songs.createDirectory().wasOk());
+    const auto now = juce::Time::getCurrentTime();
+    for (const auto& [name, daysAgo] : {std::pair{"Old", 9}, std::pair{"New", 0}, std::pair{"Middle", 3}}) {
+        REQUIRE(rig.song(name).create().wasOk());
+        REQUIRE(rig.song(name).setLastModificationTime(now - juce::RelativeTime::days(daysAgo)));
+    }
+    REQUIRE(rig.folders.songs.getChildFile("Notes.txt").create().wasOk());
+    rig.desk.lookForSongs();
+    rig.settle();
+    juce::StringArray names;
+    for (const auto& song : rig.desk.songs())
+        names.add(fileOf(song.file).getFileNameWithoutExtension());
+    CHECK(names == juce::StringArray{"New", "Middle", "Old"});
+}
+
+TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
+{
+    DeskRig rig;
+    rig.saveOpenSongAs("Bus");
+    const auto other = rig.addSong("Tram");
+
+    SUBCASE("Delete")
+    {
+        rig.desk.deleteSong(other);
+        CHECK(rig.asked().contains("Move"));
+        CHECK(rig.recycled.empty());
+        rig.answer("Delete");
+        CHECK(rig.recycled == std::vector{other});
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    }
+    SUBCASE("Cancel")
+    {
+        rig.desk.deleteSong(other);
+        rig.answer("Cancel");
+        CHECK(rig.recycled.empty());
+    }
+    SUBCASE("the song that is open")
+    {
+        rig.desk.deleteSong(rig.song("Bus"));
+        CHECK(rig.askedText().contains("the song that is open"));
+        rig.answer("Delete");
+        CHECK(rig.desk.hasUnsavedChanges()); // It is nowhere on the disk now.
+        rig.desk.save();
+        rig.settle();
+        CHECK_FALSE(rig.windows->isOpen()); // Gone: Save writes it again.
+        CHECK(rig.keeper->files.contains(pathTo(rig.song("Bus"))));
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    }
+    SUBCASE("it does not work")
+    {
+        rig.recycleBinWorks = false;
+        rig.desk.deleteSong(other);
+        rig.answer("Delete");
+        CHECK(rig.asked().contains("was not deleted"));
+        CHECK(rig.keeper->files.contains(pathTo(other)));
+        rig.answer("OK");
+    }
+}

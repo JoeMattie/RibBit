@@ -1,0 +1,85 @@
+#pragma once
+
+#include "app.h"
+
+#include <doctest/doctest.h>
+
+#include <map>
+
+namespace iconsequence::test {
+
+// Stands in for the real keeper. The files are in memory, and the test says when each save ends and how.
+//
+// It follows the same rules for the dot as far as the desk can see them: a save counts from when it ends, and
+// the dot waits for saves that run.
+class FakeKeeper final : public SongKeeper {
+public:
+    struct PendingSave {
+        std::filesystem::path file;
+        Replace replace;
+        bool isCopy;
+        SongState song;
+        std::function<void(const SaveEnd&)> then;
+    };
+
+    void tick() override { ++ticks; }
+
+    bool hasUnsavedChanges() const override { return isSaving() || isDirty; }
+    bool isSaving() const override;
+    std::filesystem::path file() const override { return origin.file; }
+    NextSave nextSave() const override;
+
+    void songChanged(SongState song) override;
+    void songOpened(SongState song, SongOrigin from) override;
+
+    void read(const std::filesystem::path&, std::function<void(Result<ReadSong>)>) override;
+    void save(const std::filesystem::path&, Replace, std::function<void(const SaveEnd&)>) override;
+    void saveCopy(const std::filesystem::path&, Replace, std::function<void(const SaveEnd&)>) override;
+    void whenNoSaveRuns(std::function<void()>) override;
+    void dropCopies(std::function<void(bool)>) override;
+    void giveUp(std::uint64_t save) override { givenUp.push_back(save); }
+    void fileWasDeleted(const std::filesystem::path&) override;
+
+    void findLeftCopies(std::function<void(std::vector<LeftCopy>)>) override;
+    void recover(const LeftCopy&, std::function<void(Result<ReadSong>)>) override;
+    void deleteCopy(const LeftCopy&, std::function<void(bool)>) override;
+
+    // Does everything that waits, except saves while they are held back.
+    void deliver();
+    bool isWaiting() const { return !waiting.empty(); }
+    void endSave(const SaveEnd&); // The oldest one that runs.
+    void endSaveWell();
+    void endSaveBadly(SaveTrouble, const std::string& why = "Because.");
+
+    // The disk.
+    std::map<std::filesystem::path, ReadSong> files;
+    std::vector<LeftCopy> leftCopies;
+    std::map<std::string, Result<ReadSong>> recoverable; // By title.
+
+    // What goes wrong.
+    bool holdsSavesBack = false;
+    std::deque<SaveTrouble> nextTroubles; // One for each save from now on. None means that it works.
+    int failingDrops = 0;
+    int failingDeletes = 0;
+
+    // What happened.
+    int ticks = 0;
+    std::vector<PendingSave> allSaves;
+    std::vector<std::uint64_t> givenUp;
+    std::vector<std::string> events; // Such as "drop" and "opened", in order.
+    SongState current;
+
+private:
+    void later(std::function<void()> work) { waiting.push_back(std::move(work)); }
+    void changed();
+    void add(PendingSave);
+
+    std::deque<std::function<void()>> waiting;
+    std::deque<PendingSave> running;
+    std::vector<std::function<void()>> waitingForSaves;
+    SongState saved;
+    SongOrigin origin;
+    bool isDirty = false;
+};
+
+} // namespace iconsequence::test

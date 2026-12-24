@@ -2,7 +2,9 @@
 
 namespace iconsequence {
 
+class OwnPresets;
 class PanelHost;
+class SongDesk;
 
 // Everything an area may use from the rest of the app. The shell owns it all, and it
 // outlives every area.
@@ -37,8 +39,14 @@ struct AppContext {
     // Remembered between runs and not part of a song, such as toggles. Name keys "area.setting".
     juce::PropertySet& settings;
 
-    // Opens a large panel over the lower part of the page.
+    // Opens large panels, windows and questions over the page.
     PanelHost& panels;
+
+    // New, Open, Save and everything else about whole songs.
+    SongDesk& desk;
+
+    // The sounds that the person has saved.
+    OwnPresets& ownPresets;
 };
 
 } // namespace iconsequence

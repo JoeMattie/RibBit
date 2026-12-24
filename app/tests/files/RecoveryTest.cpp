@@ -1,0 +1,190 @@
+#include "DeskRig.h"
+#include "files/Paths.h"
+
+using namespace iconsequence;
+using test::DeskRig;
+
+namespace {
+// The app starts, and an earlier run left these unsaved songs behind.
+struct AfterCrash : DeskRig {
+    explicit AfterCrash(const std::vector<std::string>& titles)
+    {
+        for (const auto& title : titles) {
+            LeftCopy copy;
+            copy.title = title;
+            copy.secondsSince1970 = 1'782'000'000;
+            copy.original = pathTo(song(title));
+            keeper->leftCopies.push_back(copy);
+
+            ReadSong read{test::songCalled(title), {}, {}};
+            read.origin.file = copy.original;
+            read.origin.recoveredIn = std::shared_ptr<SongFolder>{std::shared_ptr<void>{}, somewhere()};
+            keeper->recoverable.insert_or_assign(title, read);
+        }
+        desk.start();
+        settle();
+    }
+
+    // The desk only looks whether there is a folder, never into it.
+    static SongFolder* somewhere()
+    {
+        static int place = 0;
+        return reinterpret_cast<SongFolder*>(&place);
+    }
+};
+} // namespace
+
+TEST_CASE("nothing is asked when nothing was left behind")
+{
+    AfterCrash rig{{}};
+    CHECK(rig.desk.question() == nullptr);
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("Recover opens the song with the dot, and the first Save asks before "
+          "it replaces the file")
+{
+    AfterCrash rig{{"Bus"}};
+    CHECK(rig.asked().startsWith("Recover"));
+    CHECK(rig.asked().contains("Bus"));
+    rig.answer("Recover");
+    CHECK(rig.app.editor.song().name == "Bus");
+    CHECK(rig.desk.hasUnsavedChanges());
+    CHECK(rig.desk.question() == nullptr);
+
+    rig.desk.save();
+    rig.settle();
+    CHECK(rig.asked().startsWith("Replace"));
+    CHECK(rig.keeper->allSaves.empty());
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.desk.file() == rig.song("Bus"));
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+        rig.edit();
+        rig.desk.save(); // Only the first one asks.
+        rig.settle();
+        CHECK(rig.desk.question() == nullptr);
+        CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    }
+    SUBCASE("Save as")
+    {
+        rig.answer("Save as");
+        rig.windows->choose(rig.song("Bus 2"));
+        rig.settle();
+        CHECK(rig.desk.file() == rig.song("Bus 2"));
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(rig.song("Bus"))));
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.hasUnsavedChanges());
+        CHECK(rig.keeper->allSaves.empty());
+    }
+}
+
+TEST_CASE("Delete removes the copy, and Later keeps it for the next start")
+{
+    AfterCrash rig{{"Bus"}};
+    SUBCASE("Delete")
+    {
+        rig.answer("Delete");
+        CHECK(rig.keeper->events == std::vector<std::string>{"delete copy of Bus"});
+    }
+    SUBCASE("Delete, which works the second time")
+    {
+        rig.keeper->failingDeletes = 1;
+        rig.answer("Delete");
+        CHECK(rig.asked() == "The recovery copy could not be deleted.");
+        rig.answer("Try again");
+        CHECK(rig.keeper->events.back() == "delete copy of Bus");
+    }
+    SUBCASE("Delete, which fails")
+    {
+        rig.keeper->failingDeletes = 1;
+        rig.answer("Delete");
+        rig.answer("Later");
+    }
+    SUBCASE("Later")
+    {
+        rig.answer("Later");
+        CHECK(rig.keeper->events.empty());
+    }
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.app.editor.song() == makeNewSong());
+    rig.desk.save(); // The desk is free again.
+    rig.settle();
+    CHECK(rig.windows->isOpen());
+}
+
+TEST_CASE("several songs are offered one after the other, until one is recovered")
+{
+    AfterCrash rig{{"One", "Two", "Three"}};
+    CHECK(rig.asked().contains("One"));
+    rig.answer("Later");
+    CHECK(rig.asked().contains("Two"));
+    rig.answer("Recover");
+    CHECK(rig.app.editor.song().name == "Two");
+    CHECK(rig.desk.question() == nullptr); // The rest comes at the next start. Two cannot be open at once.
+}
+
+TEST_CASE("a copy that cannot be read is kept, and the next one is offered")
+{
+    AfterCrash rig{{"One", "Two"}};
+    rig.keeper->recoverable.insert_or_assign("One", Error{ErrorKind::damagedFile, "It is damaged."});
+    rig.answer("Recover");
+    CHECK(rig.asked().contains("could not be recovered"));
+    CHECK(rig.askedText().startsWith("It is damaged."));
+    rig.answer("OK");
+    CHECK(rig.asked().contains("Two"));
+    CHECK(rig.keeper->events.empty());
+}
+
+TEST_CASE("a song file that started the app opens after the questions about "
+          "recovery")
+{
+    AfterCrash rig{{"Bus"}};
+    rig.desk.open(rig.addSong("Tram"));
+    rig.settle();
+    CHECK(rig.asked().startsWith("Recover"));
+    rig.answer("Later");
+    CHECK(rig.app.editor.song().name == "Tram");
+}
+
+TEST_CASE("the question about a copy says when it was made, and what is known "
+          "about the song's own file")
+{
+    LeftCopy copy;
+    copy.title = "Bus";
+    copy.secondsSince1970 = 1'782'000'000;
+    SUBCASE("never saved")
+    {
+        CHECK(questions::recoverSong(copy).text.contains("never saved"));
+    }
+    SUBCASE("saved before")
+    {
+        copy.original = pathOf("/Songs/Bus.iconseq");
+        copy.originalSaved = std::filesystem::file_time_type::clock::now() - std::chrono::hours{48};
+        const auto twoDaysAgo = juce::Time::getCurrentTime() - juce::RelativeTime::days(2);
+        const auto text = questions::recoverSong(copy).text;
+        CHECK(text.contains("Bus.iconseq"));
+        CHECK(text.contains(twoDaysAgo.toString(true, false)));
+    }
+    SUBCASE("the file is gone")
+    {
+        copy.original = pathOf("/Songs/Bus.iconseq");
+        CHECK(questions::recoverSong(copy).text.contains("is not there"));
+    }
+    CHECK(questions::recoverSong(copy).text.contains(juce::Time{1'782'000'000'000}.toString(true, true, false)));
+}
+
+TEST_CASE("the keeper gets its ticks, so that recovery copies are written")
+{
+    AfterCrash rig{{}};
+    const auto end = juce::Time::getMillisecondCounter() + 3000;
+    while (rig.keeper->ticks == 0 && juce::Time::getMillisecondCounter() < end) {
+        juce::Thread::sleep(10);
+        test::deliverMessages();
+    }
+    CHECK(rig.keeper->ticks > 0);
+}

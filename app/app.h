@@ -40,6 +40,7 @@ END_JUCE_MODULE_DECLARATION
 #include "grid/HeardPlayhead.h"
 #include "options/Toggles.h"
 #include "controls/Workspace.h"
+#include "files/SongDesk.h"
 #include "look/Look.h"
 #include "sound/SoundSource.h"
 #include "sound/EngineSource.h"

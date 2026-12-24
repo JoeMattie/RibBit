@@ -7,10 +7,18 @@
 #include "../sound/SoundBar.h"
 #include "../synth/SynthArea.h"
 #include "LargePanel.h"
+#include "songfile/storage/FileNames.h"
 
 namespace iconsequence {
 
-class PageView::Page final : public juce::Component, public PanelHost {
+namespace {
+bool isSongFile(const juce::String& path)
+{
+    return isNamedLike(songFile, path.toStdString());
+}
+} // namespace
+
+class PageView::Page final : public juce::Component, public PanelHost, private juce::KeyListener {
 public:
     explicit Page(AppModel& model)
         : context(model.contextWith(*this)), everyRefresh(this, [&model] { model.refreshHeardPlayhead(); })
@@ -27,18 +35,90 @@ public:
         setSize(layout::pageWidth, layout::pageHeight);
     }
 
+    ~Page() override { listenForKeys(nullptr); }
+
     void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) override
+    {
+        isWindowOpen = false;
+        open(title, std::move(content), layout::areaBounds().largePanel);
+    }
+
+    void closePanel() override
+    {
+        panel.reset();
+        isWindowOpen = false;
+        guardKeys();
+    }
+
+    void openWindow(const juce::String& title, std::unique_ptr<juce::Component> content) override
+    {
+        isWindowOpen = true;
+        open(title, std::move(content), layout::areaBounds().window);
+    }
+
+    void showQuestion(std::unique_ptr<juce::Component> newQuestion) override
+    {
+        question = std::move(newQuestion);
+        place(*question, getLocalBounds());
+        guardKeys();
+    }
+
+    void closeQuestion() override
+    {
+        question.reset();
+        guardKeys();
+        focusPanel();
+    }
+
+private:
+    void open(const juce::String& title, std::unique_ptr<juce::Component> content, juce::Rectangle<int> bounds)
     {
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
-        place(*panel, layout::areaBounds().largePanel);
-        if (panel->isShowing()) // Not while a picture is drawn or a test runs.
+        place(*panel, bounds);
+        guardKeys();
+        if (question != nullptr)
+            question->toFront(false);
+        else
+            focusPanel();
+    }
+
+    void focusPanel()
+    {
+        if (panel != nullptr && panel->isShowing()) // Not while a picture is drawn or a test runs.
             panel->grabKeyboardFocus();
     }
 
-    void closePanel() override { panel.reset(); }
+    // Keys must not reach what is behind a window or a question. The transport and the piano listen to the
+    // program's whole window, wherever the focus is. The listener that came last is asked first, so this joins
+    // them anew each time.
+    void guardKeys()
+    {
+        listenForKeys(nullptr);
+        if (question != nullptr || isWindowOpen)
+            listenForKeys(getTopLevelComponent());
+    }
 
-private:
+    void listenForKeys(juce::Component* window)
+    {
+        if (guarded != nullptr)
+            guarded->removeKeyListener(this);
+        guarded = window;
+        if (guarded != nullptr)
+            guarded->addKeyListener(this);
+    }
+
+    using juce::Component::keyPressed;
+    bool keyPressed(const juce::KeyPress& key, juce::Component*) override
+    {
+        if (key.isKeyCode(juce::KeyPress::tabKey)) // Goes from one control to the next.
+            return false;
+        // The focus can be nowhere, and Escape has to work all the same.
+        auto& inFront = question != nullptr ? *question : *panel;
+        const auto isShortcut = question == nullptr && key.getModifiers().isCommandDown();
+        return inFront.keyPressed(key) || !isShortcut;
+    }
+
     void place(juce::Component& area, juce::Rectangle<int> bounds)
     {
         area.setBounds(bounds);
@@ -55,11 +135,14 @@ private:
     KeyboardArea keyboard{context};
     SoundBar soundBar{context};
     std::unique_ptr<LargePanel> panel;
+    bool isWindowOpen = false; // The panel is one that covers the grid and the controls.
+    std::unique_ptr<juce::Component> question;
+    SafePointer<juce::Component> guarded;
     juce::VBlankAttachment everyRefresh;
     juce::TooltipWindow tooltips{this};
 };
 
-PageView::PageView(AppModel& model) : page(std::make_unique<Page>(model))
+PageView::PageView(AppModel& model) : desk(model.songDesk()), page(std::make_unique<Page>(model))
 {
     setOpaque(true);
     addAndMakeVisible(*page);
@@ -71,6 +154,34 @@ PageView::~PageView() = default;
 void PageView::paint(juce::Graphics& g)
 {
     g.fillAll(look::colour::page);
+}
+
+void PageView::paintOverChildren(juce::Graphics& g)
+{
+    if (!hasDropHint)
+        return;
+    g.fillAll(look::colour::page.withAlpha(0.7f));
+    g.setColour(look::colour::text);
+    g.setFont(look::font::heading());
+    g.drawText("Drop the song here to open it", getLocalBounds(), juce::Justification::centred);
+}
+
+bool PageView::isInterestedInFileDrag(const juce::StringArray& files)
+{
+    return std::ranges::any_of(files, isSongFile);
+}
+
+void PageView::filesDropped(const juce::StringArray& files, int, int)
+{
+    showDropHint(false);
+    if (const auto song = std::ranges::find_if(files, isSongFile); song != files.end())
+        desk.open(juce::File{*song});
+}
+
+void PageView::showDropHint(bool isShown)
+{
+    hasDropHint = isShown;
+    repaint();
 }
 
 void PageView::resized()

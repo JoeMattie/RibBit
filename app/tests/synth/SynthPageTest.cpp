@@ -99,6 +99,17 @@ TEST_CASE("the list loads a sound and stays open for another")
     CHECK(areControlsShown());
 }
 
+TEST_CASE("own presets that arrive while the page is open appear in the list")
+{
+    SynthRig rig;
+    rig.openPage(SynthPage::Shows::sounds);
+    REQUIRE(rig.own.save({.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}).ok());
+    rig.own.changes.sendChangeMessage(); // As when the files have been read.
+    rig.settle();
+    test::press(*rig.page, "Mine");
+    CHECK(rig.valueOf("tune") == 5);
+}
+
 TEST_CASE("deleting an own preset needs two taps and leaves the song alone")
 {
     SynthRig rig;

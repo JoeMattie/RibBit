@@ -1,16 +1,47 @@
 #pragma once
 
+#include "../controls/WindowKeys.h"
+#include "QuestionBox.h"
+#include "SongDesk.h"
+
 namespace iconsequence {
 
 struct AppContext;
 
-class FilesArea final : public juce::Component {
+// The corner of the page with the title of the song, the dot for unsaved changes, and the buttons for the SONG
+// window and for Save. It also has the shortcuts, and shows the questions of the desk.
+class FilesArea final : public juce::Component, private juce::ChangeListener {
 public:
     explicit FilesArea(AppContext&);
+    ~FilesArea() override;
+
+    // For tests, which have no real keys.
+    WindowKeys& windowKeys() { return keys; }
 
     void paint(juce::Graphics&) override;
+    void resized() override;
 
 private:
+    // The title with the dot in front of it. The dot is a shape and has words, so it does not depend on colour.
+    class SongTitle;
+
+    void showTitle();
+    void showQuestion();
+    bool useShortcut(const juce::KeyPress&);
+    void changeListenerCallback(juce::ChangeBroadcaster*) override
+    {
+        showTitle();
+        showQuestion();
+    }
+
+    AppContext& context;
+    SongDesk& desk;
+    std::unique_ptr<SongTitle> title;
+    juce::TextButton song{"Song"};
+    juce::TextButton save{"Save"};
+    WindowKeys keys{*this};
+    int shownQuestion = 0;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FilesArea)
 };
 

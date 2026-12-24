@@ -94,6 +94,7 @@ juce_add_gui_app(iConsequence
     PRODUCT_NAME "iConsequence"
     COMPANY_NAME "iConsequence"
     BUNDLE_ID "org.iconsequence.app"
+    DOCUMENT_EXTENSIONS iconseq # A Mac opens these files with the app. The ending is in songfile/format/FileKind.h.
     VERSION "${PROJECT_VERSION}")
 target_sources(iConsequence PRIVATE standalone/Main.cpp)
 target_link_libraries(iConsequence PRIVATE iconsequence_ui)
