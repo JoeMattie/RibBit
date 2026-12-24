@@ -20,9 +20,36 @@ constexpr double unitsForSmoothRange = 220;
 constexpr double mostUnitsForOneStep = 24;
 constexpr double fewestUnitsForOneStep = 5;
 
-// Shorter than the time that the system allows for a double click, so that a tap still feels quick.
+// Shorter than the time that most systems allow for a double click, so that a tap still feels quick.
 constexpr int millisecondsUntilTapCounts = 280;
 } // namespace
+
+// Opens before a slow double click is over. Then its second click lands in here, and counts for the control.
+class ControlTile::NumberField final : public TextField {
+public:
+    explicit NumberField(ControlTile& owner) : TextField(owner.getTitle()), tile(owner) {}
+
+    bool isJustTapped = false; // Opened by a tap, and nobody has pressed or typed in it yet.
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        isPressForTile = std::exchange(isJustTapped, false);
+        TextField::mouseDown(event);
+    }
+
+    // JUCE calls this on the release, within the double-click time of the system, and never after a drag.
+    void mouseDoubleClick(const juce::MouseEvent& event) override
+    {
+        if (isPressForTile)
+            tile.endDoubleTapInField(); // Deletes this field.
+        else
+            TextField::mouseDoubleClick(event);
+    }
+
+private:
+    ControlTile& tile;
+    bool isPressForTile = false;
+};
 
 ControlTile::ControlTile(OpenInstrument& openInstrument, const ControlInfo& control)
     : instrument(openInstrument), info(control), turn(openInstrument, control)
@@ -127,6 +154,8 @@ void ControlTile::timerCallback()
     if (!instrument.isStillOn(sound))
         return;
     tap();
+    if (editor != nullptr)
+        editor->isJustTapped = true;
 }
 
 void ControlTile::tap()
@@ -198,7 +227,7 @@ void ControlTile::startTyping(const juce::String& firstLetters)
         return;
     letGo();
     typingSound = sound;
-    editor = std::make_unique<TextField>(getTitle());
+    editor = std::make_unique<NumberField>(*this);
     editor->setJustification(juce::Justification::centred);
     editor->setKeyboardType(info.lowest < 0 ? juce::TextInputTarget::textKeyboard // Has a minus.
                                             : juce::TextInputTarget::decimalKeyboard);
@@ -233,6 +262,20 @@ void ControlTile::stopTyping(bool keepValue)
     if (hadFocus && isShowing())
         grabKeyboardFocus();
     refresh();
+}
+
+void ControlTile::endDoubleTapInField()
+{
+    const auto isSameSound = instrument.isStillOn(typingSound);
+    stopTyping(false);
+    if (isSameSound)
+        backToPreset();
+}
+
+void ControlTile::textEditorTextChanged(juce::TextEditor&)
+{
+    if (editor != nullptr)
+        editor->isJustTapped = false;
 }
 
 void ControlTile::openChoices()

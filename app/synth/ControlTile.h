@@ -50,6 +50,8 @@ private:
         std::optional<OpenInstrument::SoundAt> sound;
     };
 
+    class NumberField;
+
     // What the tile was drawn with. A drag elsewhere on the page must not draw every tile again.
     struct Shown {
         juce::String text;
@@ -62,11 +64,13 @@ private:
     void tap();
     void openChoices();
     void stopTyping(bool keepValue);
+    void endDoubleTapInField();
     juce::String shownValue() const; // Empty when this version of the app cannot read it.
     double unitsForWholeRange() const;
     juce::Rectangle<int> valueBounds() const;
     void drawBar(juce::Graphics&, juce::Rectangle<float>) const;
 
+    void textEditorTextChanged(juce::TextEditor&) override;
     void textEditorReturnKeyPressed(juce::TextEditor&) override { stopTyping(true); }
     void textEditorEscapeKeyPressed(juce::TextEditor&) override { stopTyping(false); }
     void textEditorFocusLost(juce::TextEditor&) override { stopTyping(true); }
@@ -77,7 +81,7 @@ private:
     ControlTurn turn;
     std::optional<Drag> drag;
     std::optional<Shown> shown;
-    std::unique_ptr<TextField> editor;
+    std::unique_ptr<NumberField> editor;
     std::optional<OpenInstrument::SoundAt> typingSound;
     std::optional<OpenInstrument::SoundAt> tapSound;
 
