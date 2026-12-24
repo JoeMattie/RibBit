@@ -19,7 +19,7 @@ public:
     void resized() override;
 
 private:
-    void add(juce::TextButton&, const juce::String& name, const juce::String& explanation);
+    void add(juce::TextButton&, juce::Colour whenOn, const juce::String& name, const juce::String& explanation);
 
     juce::TextButton mute{"MUTE"};
     juce::TextButton solo{"SOLO"};

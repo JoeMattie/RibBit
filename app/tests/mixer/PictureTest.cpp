@@ -1,3 +1,4 @@
+#include "../Contrast.h"
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "sound/SoundBar.h"
@@ -40,6 +41,24 @@ juce::Button& buttonWithText(juce::Component& parent, const juce::String& text)
     return *found;
 }
 
+// What the page shows where this button is, without the bar at the bottom that says "on".
+juce::Image drawn(juce::Component& page, const juce::Component& button)
+{
+    constexpr int edge = 5;
+    const auto words = button.getLocalBounds().reduced(edge).withTrimmedBottom(3);
+    return page.createComponentSnapshot(page.getLocalArea(&button, words), true, 1.0f);
+}
+
+// The strongest contrast between the button's fill, in a corner, and any other pixel of its word.
+double contrastOfWord(const juce::Image& button)
+{
+    double strongest = 1;
+    for (int y = 0; y < button.getHeight(); ++y)
+        for (int x = 0; x < button.getWidth(); ++x)
+            strongest = std::max(strongest, test::contrast(button.getPixelAt(0, 0), button.getPixelAt(x, y)));
+    return strongest;
+}
+
 juce::Label& statusLine(SoundBar& bar)
 {
     for (auto* child : bar.getChildren())
@@ -80,6 +99,46 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
     keepToLookAt(page, "mixer-sharp-screen", 2.0f);
     page.setSize(1920, 1200);
     keepToLookAt(page, "mixer-large-window");
+}
+
+TEST_CASE("MUTE lights up red and SOLO yellow, no other button does, and the words can be read in every window")
+{
+    AppLook look;
+    AppModel model{std::make_unique<juce::PropertySet>()};
+    PageView page{model};
+    buttonWithText(page, "Mixer").onClick();
+    const auto button = [&](int track, const juce::String& name) -> juce::Button& {
+        return test::find<juce::TextButton>(page, "Track " + juce::String(track) + " " + name);
+    };
+    const auto check = [&](int muted, int solo) {
+        for (const auto& size : {juce::Point{768, 480}, juce::Point{1280, 800}, juce::Point{1920, 1200}}) {
+            page.setSize(size.x, size.y);
+            for (int track = 1; track <= trackCount; ++track)
+                for (const juce::String name : {"mute", "solo"}) {
+                    CAPTURE(size.x);
+                    CAPTURE(track);
+                    CAPTURE(name);
+                    const bool isOn = track == (name == "mute" ? muted : solo);
+                    const auto whenOn = name == "mute" ? look::colour::muteOn : look::colour::soloOn;
+                    const auto image = drawn(page, button(track, name));
+                    CHECK(image.getPixelAt(0, 0) == (isOn ? whenOn : look::colour::control));
+                    CHECK(contrastOfWord(image) >= 4.5);
+                }
+        }
+    };
+    check(0, 0);
+    button(2, "mute").onClick();
+    button(5, "solo").onClick();
+    test::deliverMessages();
+    check(2, 5);
+    button(5, "mute").onClick();
+    button(2, "mute").onClick();
+    test::deliverMessages();
+    check(5, 5);
+    button(5, "mute").onClick();
+    button(5, "solo").onClick();
+    test::deliverMessages();
+    check(0, 0);
 }
 
 TEST_CASE("the status line fits beside the buttons, up to the last word")

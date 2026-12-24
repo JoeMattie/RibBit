@@ -1,27 +1,12 @@
-#include "app.h"
+#include "../Contrast.h"
 #include "synth/TextField.h"
 
 #include <doctest/doctest.h>
 
 using namespace iconsequence;
+using test::contrast;
 
 namespace {
-// The contrast ratio defined by the WCAG 2 accessibility guidelines, from 1 to 21.
-double luminance(juce::Colour colour)
-{
-    const auto linear = [](float channel) {
-        return channel <= 0.04045f ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
-    };
-    return 0.2126 * linear(colour.getFloatRed()) + 0.7152 * linear(colour.getFloatGreen()) +
-           0.0722 * linear(colour.getFloatBlue());
-}
-
-double contrast(juce::Colour a, juce::Colour b)
-{
-    const auto [darker, lighter] = std::minmax({luminance(a), luminance(b)});
-    return (lighter + 0.05) / (darker + 0.05);
-}
-
 constexpr double easyToRead = 7.0;
 constexpr double easyToSee = 3.0; // For edges and shapes rather than text
 } // namespace
@@ -36,6 +21,8 @@ TEST_CASE("text is easy to read on every surface")
         CHECK(contrast(warning, surface) >= easyToRead);
     }
     CHECK(contrast(textOnActive, active) >= easyToRead);
+    CHECK(contrast(textOnMuteAndSolo, muteOn) >= easyToRead);
+    CHECK(contrast(textOnMuteAndSolo, soloOn) >= easyToRead);
 }
 
 TEST_CASE("selected text is easy to read, also while another window has the focus")
@@ -56,7 +43,13 @@ TEST_CASE("controls stand out from the panel behind them")
     using namespace look::colour;
     CHECK(contrast(outline, panel) >= easyToSee);
     CHECK(contrast(outline, control) >= easyToSee);
-    CHECK(contrast(active, control) >= easyToSee);
+    for (const auto whenOn : {active, muteOn, soloOn})
+        CHECK(contrast(whenOn, control) >= easyToSee);
+}
+
+TEST_CASE("MUTE and SOLO also differ in lightness, for people who cannot tell red from yellow")
+{
+    CHECK(contrast(look::colour::muteOn, look::colour::soloOn) >= 2.0);
 }
 
 TEST_CASE("every instrument colour carries readable text and stands out from the grid")
