@@ -12,7 +12,8 @@ BEGIN_JUCE_MODULE_DECLARATION
   license:            Apache-2.0
   minimumCppStandard: 20
 
-  dependencies:       juce_audio_basics, juce_audio_devices, juce_audio_formats, juce_core, juce_data_structures, juce_events, juce_graphics, juce_gui_basics
+  dependencies:       juce_audio_basics, juce_audio_devices, juce_audio_formats, juce_core, juce_data_structures,
+juce_events, juce_graphics, juce_gui_basics
 
 END_JUCE_MODULE_DECLARATION
 */

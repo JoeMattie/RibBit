@@ -1,0 +1,20 @@
+# Keeps app/ in the same style as core/. Run: xcrun clang-format -i <files>
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 120
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortLambdasOnASingleLine: All
+AlwaysBreakTemplateDeclarations: Yes
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+BreakConstructorInitializers: BeforeColon
+Cpp11BracedListStyle: true
+FixNamespaceComments: true
+IndentPPDirectives: None
+InsertNewlineAtEOF: true
+PackConstructorInitializers: NextLine
+PointerAlignment: Left
+SortIncludes: Never
+SpaceAfterCStyleCast: false

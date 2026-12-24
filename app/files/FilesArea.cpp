@@ -1,16 +1,15 @@
 #include "FilesArea.h"
 
-namespace iconsequence
-{
+namespace iconsequence {
 
-FilesArea::FilesArea (AppContext&)
+FilesArea::FilesArea(AppContext&)
 {
-    setTitle ("Files");
+    setTitle("Files");
 }
 
-void FilesArea::paint (juce::Graphics& g)
+void FilesArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder (g, getLocalBounds(), "Files", "New, open, save and export");
+    look::drawPlaceholder(g, getLocalBounds(), "Files", "New, open, save and export");
 }
 
 } // namespace iconsequence

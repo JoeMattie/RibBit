@@ -24,7 +24,8 @@ Work only inside your folder.
 3. Take every colour, size and font from `look/Look.h`.
 4. Make anything a finger taps at least `look::size::touchTarget` units high and wide where it fits.
 5. Never let colour alone carry a meaning. Add a label, shape or fill.
-6. Give each control a title with `setTitle`, so screen readers can name it.
+6. Format your files with `xcrun clang-format -i <files>`. The style is in `app/.clang-format`.
+7. Give each control a title with `setTitle`, so screen readers can name it.
 
 If your area needs a different size, ask the owner of `shell`. The sizes are all in `shell/PageLayout.cpp`.
 

@@ -1,16 +1,15 @@
 #include "SynthArea.h"
 
-namespace iconsequence
-{
+namespace iconsequence {
 
-SynthArea::SynthArea (AppContext&)
+SynthArea::SynthArea(AppContext&)
 {
-    setTitle ("Synth");
+    setTitle("Synth");
 }
 
-void SynthArea::paint (juce::Graphics& g)
+void SynthArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder (g, getLocalBounds(), "Synth", "Instrument choice and sound settings");
+    look::drawPlaceholder(g, getLocalBounds(), "Synth", "Instrument choice and sound settings");
 }
 
 } // namespace iconsequence

@@ -1,16 +1,15 @@
 #include "GridArea.h"
 
-namespace iconsequence
-{
+namespace iconsequence {
 
-GridArea::GridArea (AppContext&)
+GridArea::GridArea(AppContext&)
 {
-    setTitle ("Grid");
+    setTitle("Grid");
 }
 
-void GridArea::paint (juce::Graphics& g)
+void GridArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder (g, getLocalBounds(), "Grid", "8 tracks by 32 steps, cursor, selection and playhead");
+    look::drawPlaceholder(g, getLocalBounds(), "Grid", "8 tracks by 32 steps, cursor, selection and playhead");
 }
 
 } // namespace iconsequence

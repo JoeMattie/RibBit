@@ -1,175 +1,187 @@
-namespace iconsequence::look
+namespace iconsequence::look {
+
+namespace {
+constexpr float labelHeight = 13.0f;
+constexpr float bodyHeight = 16.0f;
+constexpr float headingHeight = 15.0f;
+constexpr float readoutHeight = 18.0f;
+
+// Both ship with their system, so there is no font to download or license.
+juce::String systemFontName()
 {
-
-namespace
-{
-    constexpr float labelHeight   = 13.0f;
-    constexpr float bodyHeight    = 16.0f;
-    constexpr float headingHeight = 15.0f;
-    constexpr float readoutHeight = 18.0f;
-
-    // Both ship with their system, so there is no font to download or license.
-    juce::String systemFontName()
-    {
-       #if JUCE_WINDOWS
-        return "Segoe UI";
-       #elif JUCE_MAC || JUCE_IOS
-        return "Helvetica Neue";
-       #else
-        return juce::Font::getDefaultSansSerifFontName();
-       #endif
-    }
-
-    juce::FontOptions options (float height, int style)
-    {
-        return { systemFontName(), height, style };
-    }
+#if JUCE_WINDOWS
+    return "Segoe UI";
+#elif JUCE_MAC || JUCE_IOS
+    return "Helvetica Neue";
+#else
+    return juce::Font::getDefaultSansSerifFontName();
+#endif
 }
 
-juce::Font font::label()   { return options (labelHeight, juce::Font::plain); }
-juce::Font font::body()    { return options (bodyHeight, juce::Font::plain); }
-juce::Font font::heading() { return options (headingHeight, juce::Font::bold); }
+juce::FontOptions options(float height, int style)
+{
+    return {systemFontName(), height, style};
+}
+} // namespace
+
+juce::Font font::label()
+{
+    return options(labelHeight, juce::Font::plain);
+}
+juce::Font font::body()
+{
+    return options(bodyHeight, juce::Font::plain);
+}
+juce::Font font::heading()
+{
+    return options(headingHeight, juce::Font::bold);
+}
 
 juce::Font font::readout()
 {
-    return options (readoutHeight, juce::Font::bold)
-        .withFeatureEnabled (juce::FontFeatureTag { "tnum" });
+    return options(readoutHeight, juce::Font::bold).withFeatureEnabled(juce::FontFeatureTag{"tnum"});
 }
 
-juce::Colour instrumentColour (int zeroBasedInstrument)
+juce::Colour instrumentColour(int instrumentNumber)
 {
     // Chosen to stay apart in lightness as well as hue, for colour-blind players.
-    static const std::array<juce::Colour, numInstrumentColours> colours {
-        juce::Colour { 0xff7cc7ff }, juce::Colour { 0xffffb000 },
-        juce::Colour { 0xffff9ec4 }, juce::Colour { 0xffe9f56b },
-        juce::Colour { 0xffb79cff }, juce::Colour { 0xff3fc78f },
-        juce::Colour { 0xffff8360 }, juce::Colour { 0xffd9dee5 } };
+    static const std::array<juce::Colour, numInstrumentColours> colours{
+        juce::Colour{0xff7cc7ff}, juce::Colour{0xffffb000}, juce::Colour{0xffff9ec4}, juce::Colour{0xffe9f56b},
+        juce::Colour{0xffb79cff}, juce::Colour{0xff3fc78f}, juce::Colour{0xffff8360}, juce::Colour{0xffd9dee5}};
 
-    return colours[static_cast<size_t> (juce::negativeAwareModulo (zeroBasedInstrument, numInstrumentColours))];
+    return colours[static_cast<size_t>(juce::negativeAwareModulo(instrumentNumber - 1, numInstrumentColours))];
 }
 
-void drawPanel (juce::Graphics& g, juce::Rectangle<int> bounds)
+void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
-    g.setColour (colour::panel);
-    g.fillRoundedRectangle (bounds.toFloat(), size::corner);
+    g.setColour(colour::panel);
+    g.fillRoundedRectangle(bounds.toFloat(), size::corner);
 }
 
-void drawPlaceholder (juce::Graphics& g, juce::Rectangle<int> bounds,
-                      const juce::String& title, const juce::String& whatGoesHere)
+void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,
+                     const juce::String& whatGoesHere)
 {
-    drawPanel (g, bounds);
+    drawPanel(g, bounds);
 
     juce::Path edge;
-    edge.addRoundedRectangle (bounds.toFloat().reduced (size::outline), size::corner);
+    edge.addRoundedRectangle(bounds.toFloat().reduced(size::outline), size::corner);
     juce::Path dashes;
-    const float pattern[] { 6.0f, 5.0f };
-    juce::PathStrokeType { size::outline }.createDashedStroke (dashes, edge, pattern, 2);
-    g.setColour (colour::outline);
-    g.fillPath (dashes);
+    const float pattern[]{6.0f, 5.0f};
+    juce::PathStrokeType{size::outline}.createDashedStroke(dashes, edge, pattern, 2);
+    g.setColour(colour::outline);
+    g.fillPath(dashes);
 
-    auto text = bounds.reduced (size::gap).withSizeKeepingCentre (bounds.getWidth() - 2 * size::gap, 40);
-    g.setColour (colour::text);
-    g.setFont (font::heading());
-    g.drawText (title, text.removeFromTop (20), juce::Justification::centred);
-    g.setColour (colour::textQuiet);
-    g.setFont (font::label());
-    g.drawText (whatGoesHere, text, juce::Justification::centred);
+    auto text = bounds.reduced(size::gap).withSizeKeepingCentre(bounds.getWidth() - 2 * size::gap, 40);
+    g.setColour(colour::text);
+    g.setFont(font::heading());
+    g.drawText(title, text.removeFromTop(20), juce::Justification::centred);
+    g.setColour(colour::textQuiet);
+    g.setFont(font::label());
+    g.drawText(whatGoesHere, text, juce::Justification::centred);
 }
 
 AppLookAndFeel::AppLookAndFeel()
 {
-    setColour (juce::ResizableWindow::backgroundColourId, colour::page);
-    setColour (juce::Label::textColourId, colour::text);
-    setColour (juce::TextButton::buttonColourId, colour::control);
-    setColour (juce::TextButton::buttonOnColourId, colour::active);
-    setColour (juce::TextButton::textColourOffId, colour::text);
-    setColour (juce::TextButton::textColourOnId, colour::textOnActive);
-    setColour (juce::ToggleButton::textColourId, colour::text);
-    setColour (juce::ToggleButton::tickColourId, colour::textOnActive);
-    setColour (juce::ComboBox::backgroundColourId, colour::control);
-    setColour (juce::ComboBox::outlineColourId, colour::outline);
-    setColour (juce::ComboBox::textColourId, colour::text);
-    setColour (juce::ComboBox::arrowColourId, colour::text);
-    setColour (juce::ComboBox::focusedOutlineColourId, colour::focus);
-    setColour (juce::PopupMenu::backgroundColourId, colour::control);
-    setColour (juce::PopupMenu::textColourId, colour::text);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, colour::active);
-    setColour (juce::PopupMenu::highlightedTextColourId, colour::textOnActive);
-    setColour (juce::Slider::backgroundColourId, colour::control);
-    setColour (juce::Slider::trackColourId, colour::active);
-    setColour (juce::Slider::thumbColourId, colour::text);
-    setColour (juce::Slider::textBoxTextColourId, colour::text);
-    setColour (juce::Slider::textBoxOutlineColourId, colour::outline);
-    setColour (juce::Slider::rotarySliderFillColourId, colour::active);
-    setColour (juce::Slider::rotarySliderOutlineColourId, colour::outline);
-    setColour (juce::TooltipWindow::backgroundColourId, colour::control);
-    setColour (juce::TooltipWindow::textColourId, colour::text);
-    setColour (juce::TooltipWindow::outlineColourId, colour::outline);
+    setColour(juce::ResizableWindow::backgroundColourId, colour::page);
+    setColour(juce::Label::textColourId, colour::text);
+    setColour(juce::TextButton::buttonColourId, colour::control);
+    setColour(juce::TextButton::buttonOnColourId, colour::active);
+    setColour(juce::TextButton::textColourOffId, colour::text);
+    setColour(juce::TextButton::textColourOnId, colour::textOnActive);
+    setColour(juce::ToggleButton::textColourId, colour::text);
+    setColour(juce::ToggleButton::tickColourId, colour::textOnActive);
+    setColour(juce::ComboBox::backgroundColourId, colour::control);
+    setColour(juce::ComboBox::outlineColourId, colour::outline);
+    setColour(juce::ComboBox::textColourId, colour::text);
+    setColour(juce::ComboBox::arrowColourId, colour::text);
+    setColour(juce::ComboBox::focusedOutlineColourId, colour::focus);
+    setColour(juce::PopupMenu::backgroundColourId, colour::control);
+    setColour(juce::PopupMenu::textColourId, colour::text);
+    setColour(juce::PopupMenu::highlightedBackgroundColourId, colour::active);
+    setColour(juce::PopupMenu::highlightedTextColourId, colour::textOnActive);
+    setColour(juce::Slider::backgroundColourId, colour::control);
+    setColour(juce::Slider::trackColourId, colour::active);
+    setColour(juce::Slider::thumbColourId, colour::text);
+    setColour(juce::Slider::textBoxTextColourId, colour::text);
+    setColour(juce::Slider::textBoxOutlineColourId, colour::outline);
+    setColour(juce::Slider::rotarySliderFillColourId, colour::active);
+    setColour(juce::Slider::rotarySliderOutlineColourId, colour::outline);
+    setColour(juce::TooltipWindow::backgroundColourId, colour::control);
+    setColour(juce::TooltipWindow::textColourId, colour::text);
+    setColour(juce::TooltipWindow::outlineColourId, colour::outline);
 }
 
-juce::Font AppLookAndFeel::getTextButtonFont (juce::TextButton&, int) { return font::body(); }
-juce::Font AppLookAndFeel::getComboBoxFont (juce::ComboBox&)          { return font::body(); }
-juce::Font AppLookAndFeel::getPopupMenuFont()                         { return font::body(); }
-juce::Font AppLookAndFeel::getLabelFont (juce::Label& label)          { return label.getFont(); }
-
-void AppLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,
-                                           const juce::Colour& fill, bool isHovered, bool isPressed)
+juce::Font AppLookAndFeel::getTextButtonFont(juce::TextButton&, int)
 {
-    const auto isFocused = button.hasKeyboardFocus (false);
+    return font::body();
+}
+juce::Font AppLookAndFeel::getComboBoxFont(juce::ComboBox&)
+{
+    return font::body();
+}
+juce::Font AppLookAndFeel::getPopupMenuFont()
+{
+    return font::body();
+}
+juce::Font AppLookAndFeel::getLabelFont(juce::Label& label)
+{
+    return label.getFont();
+}
+
+void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& fill,
+                                          bool isHovered, bool isPressed)
+{
+    const auto isFocused = button.hasKeyboardFocus(false);
     const auto thickness = isFocused ? size::focusRing : size::outline;
-    const auto shape = button.getLocalBounds().toFloat().reduced (thickness / 2);
+    const auto shape = button.getLocalBounds().toFloat().reduced(thickness / 2);
 
     const auto shade = isPressed ? 0.25f : (isHovered ? 0.1f : 0.0f);
-    g.setColour (fill.interpolatedWith (colour::text, shade)
-                     .withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f));
-    g.fillRoundedRectangle (shape, size::corner);
+    g.setColour(fill.interpolatedWith(colour::text, shade).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.5f));
+    g.fillRoundedRectangle(shape, size::corner);
 
-    g.setColour (isFocused ? colour::focus : colour::outline);
-    g.drawRoundedRectangle (shape, size::corner, thickness);
+    g.setColour(isFocused ? colour::focus : colour::outline);
+    g.drawRoundedRectangle(shape, size::corner, thickness);
 }
 
-void AppLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool)
+void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool, bool)
 {
     const auto isOn = button.getToggleState();
-    auto area = button.getLocalBounds().reduced (6, 2);
+    auto area = button.getLocalBounds().reduced(6, 2);
 
-    g.setColour (button.findColour (isOn ? juce::TextButton::textColourOnId
-                                         : juce::TextButton::textColourOffId)
-                     .withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.6f));
+    g.setColour(button.findColour(isOn ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId)
+                    .withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.6f));
 
     // A bar along the bottom says "on" to anyone who cannot tell the two fills apart.
     if (isOn)
-        g.fillRect (area.removeFromBottom (3).reduced (4, 0));
+        g.fillRect(area.removeFromBottom(3).reduced(4, 0));
 
-    g.setFont (getTextButtonFont (button, button.getHeight()));
-    g.drawFittedText (button.getButtonText(), area, juce::Justification::centred, 2);
+    g.setFont(getTextButtonFont(button, button.getHeight()));
+    g.drawFittedText(button.getButtonText(), area, juce::Justification::centred, 2);
 }
 
-void AppLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button,
-                                       bool isHovered, bool)
+void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool isHovered, bool)
 {
     constexpr float boxSize = 22.0f;
     const auto isOn = button.getToggleState();
     auto area = button.getLocalBounds().toFloat();
-    const auto box = area.removeFromLeft (boxSize + 4.0f).withSizeKeepingCentre (boxSize, boxSize).reduced (1.5f);
+    const auto box = area.removeFromLeft(boxSize + 4.0f).withSizeKeepingCentre(boxSize, boxSize).reduced(1.5f);
 
-    g.setColour (isOn ? colour::active : (isHovered ? colour::divider : colour::control));
-    g.fillRoundedRectangle (box, 4.0f);
-    g.setColour (button.hasKeyboardFocus (false) ? colour::focus : colour::outline);
-    g.drawRoundedRectangle (box, 4.0f, button.hasKeyboardFocus (false) ? size::focusRing : size::outline);
+    g.setColour(isOn ? colour::active : (isHovered ? colour::divider : colour::control));
+    g.fillRoundedRectangle(box, 4.0f);
+    g.setColour(button.hasKeyboardFocus(false) ? colour::focus : colour::outline);
+    g.drawRoundedRectangle(box, 4.0f, button.hasKeyboardFocus(false) ? size::focusRing : size::outline);
 
-    if (isOn)
-    {
-        g.setColour (colour::textOnActive);
-        const auto tick = getTickShape (1.0f);
-        g.fillPath (tick, tick.getTransformToScaleToFit (box.reduced (4.0f), true));
+    if (isOn) {
+        g.setColour(colour::textOnActive);
+        const auto tick = getTickShape(1.0f);
+        g.fillPath(tick, tick.getTransformToScaleToFit(box.reduced(4.0f), true));
     }
 
-    g.setColour (button.findColour (juce::ToggleButton::textColourId)
-                     .withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.6f));
-    g.setFont (font::body());
-    g.drawFittedText (button.getButtonText(), area.toNearestInt().withTrimmedLeft (size::gap),
-                      juce::Justification::centredLeft, 2);
+    g.setColour(
+        button.findColour(juce::ToggleButton::textColourId).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.6f));
+    g.setFont(font::body());
+    g.drawFittedText(button.getButtonText(), area.toNearestInt().withTrimmedLeft(size::gap),
+                     juce::Justification::centredLeft, 2);
 }
 
 } // namespace iconsequence::look

@@ -1,16 +1,15 @@
 #include "ControlsArea.h"
 
-namespace iconsequence
-{
+namespace iconsequence {
 
-ControlsArea::ControlsArea (AppContext&)
+ControlsArea::ControlsArea(AppContext&)
 {
-    setTitle ("Controls");
+    setTitle("Controls");
 }
 
-void ControlsArea::paint (juce::Graphics& g)
+void ControlsArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder (g, getLocalBounds(), "Controls", "Transport, tempo and shuffle, note tools, undo");
+    look::drawPlaceholder(g, getLocalBounds(), "Controls", "Transport, tempo and shuffle, note tools, undo");
 }
 
 } // namespace iconsequence

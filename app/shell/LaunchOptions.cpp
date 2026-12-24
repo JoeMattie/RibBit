@@ -1,53 +1,43 @@
-namespace iconsequence
+namespace iconsequence {
+
+namespace {
+constexpr int smallestPicture = 100;
+constexpr int largestPicture = 8192;
+
+std::optional<juce::Point<int>> parseSize(const juce::String& text)
 {
+    const auto width = text.upToFirstOccurrenceOf("x", false, true).getIntValue();
+    const auto height = text.fromFirstOccurrenceOf("x", false, true).getIntValue();
+    const juce::Range<int> allowed{smallestPicture, largestPicture + 1};
 
-namespace
-{
-    constexpr int smallestPicture = 100;
-    constexpr int largestPicture  = 8192;
+    if (!allowed.contains(width) || !allowed.contains(height))
+        return std::nullopt;
 
-    std::optional<juce::Point<int>> parseSize (const juce::String& text)
-    {
-        const auto width  = text.upToFirstOccurrenceOf ("x", false, true).getIntValue();
-        const auto height = text.fromFirstOccurrenceOf ("x", false, true).getIntValue();
-        const juce::Range<int> allowed { smallestPicture, largestPicture + 1 };
-
-        if (! allowed.contains (width) || ! allowed.contains (height))
-            return std::nullopt;
-
-        return juce::Point<int> { width, height };
-    }
+    return juce::Point<int>{width, height};
 }
+} // namespace
 
-LaunchOptions LaunchOptions::parse (const juce::StringArray& arguments)
+LaunchOptions LaunchOptions::parse(const juce::StringArray& arguments)
 {
     LaunchOptions options;
 
-    for (const auto& argument : arguments)
-    {
-        const auto name  = argument.upToFirstOccurrenceOf ("=", false, false);
-        const auto value = argument.fromFirstOccurrenceOf ("=", false, false).unquoted();
+    for (const auto& argument : arguments) {
+        const auto name = argument.upToFirstOccurrenceOf("=", false, false);
+        const auto value = argument.fromFirstOccurrenceOf("=", false, false).unquoted();
 
-        if (name == "--open-and-close")
-        {
+        if (name == "--open-and-close") {
             options.openAndClose = true;
-        }
-        else if (name == "--picture")
-        {
+        } else if (name == "--picture") {
             if (value.isEmpty())
                 options.error = "--picture needs a file, for example --picture=page.png";
             else
-                options.pictureFile = juce::File::getCurrentWorkingDirectory().getChildFile (value);
-        }
-        else if (name == "--size")
-        {
-            if (const auto size = parseSize (value))
+                options.pictureFile = juce::File::getCurrentWorkingDirectory().getChildFile(value);
+        } else if (name == "--size") {
+            if (const auto size = parseSize(value))
                 options.pictureSize = *size;
             else
                 options.error = "--size needs a width and height, for example --size=1280x800";
-        }
-        else if (name.startsWith ("--"))
-        {
+        } else if (name.startsWith("--")) {
             options.error = "Unknown option " + name;
         }
     }

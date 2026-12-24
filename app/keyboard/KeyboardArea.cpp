@@ -1,16 +1,15 @@
 #include "KeyboardArea.h"
 
-namespace iconsequence
-{
+namespace iconsequence {
 
-KeyboardArea::KeyboardArea (AppContext&)
+KeyboardArea::KeyboardArea(AppContext&)
 {
-    setTitle ("Keyboard");
+    setTitle("Keyboard");
 }
 
-void KeyboardArea::paint (juce::Graphics& g)
+void KeyboardArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder (g, getLocalBounds(), "Keyboard", "Piano keys for entering and playing notes");
+    look::drawPlaceholder(g, getLocalBounds(), "Keyboard", "Piano keys for entering and playing notes");
 }
 
 } // namespace iconsequence

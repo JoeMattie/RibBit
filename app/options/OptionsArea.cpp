@@ -1,16 +1,15 @@
 #include "OptionsArea.h"
 
-namespace iconsequence
-{
+namespace iconsequence {
 
-OptionsArea::OptionsArea (AppContext&)
+OptionsArea::OptionsArea(AppContext&)
 {
-    setTitle ("Options");
+    setTitle("Options");
 }
 
-void OptionsArea::paint (juce::Graphics& g)
+void OptionsArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder (g, getLocalBounds(), "Options", "Small panel of toggles");
+    look::drawPlaceholder(g, getLocalBounds(), "Options", "Small panel of toggles");
 }
 
 } // namespace iconsequence

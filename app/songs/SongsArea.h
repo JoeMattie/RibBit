@@ -1,19 +1,17 @@
 #pragma once
 
-namespace iconsequence
-{
+namespace iconsequence {
 
 struct AppContext;
 
-class SongsArea final : public juce::Component
-{
+class SongsArea final : public juce::Component {
 public:
-    explicit SongsArea (AppContext&);
+    explicit SongsArea(AppContext&);
 
-    void paint (juce::Graphics&) override;
+    void paint(juce::Graphics&) override;
 
 private:
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SongsArea)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongsArea)
 };
 
 } // namespace iconsequence

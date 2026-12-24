@@ -1,16 +1,15 @@
 #include "SongsArea.h"
 
-namespace iconsequence
-{
+namespace iconsequence {
 
-SongsArea::SongsArea (AppContext&)
+SongsArea::SongsArea(AppContext&)
 {
-    setTitle ("Songs");
+    setTitle("Songs");
 }
 
-void SongsArea::paint (juce::Graphics& g)
+void SongsArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder (g, getLocalBounds(), "Songs", "Patterns, order and track volume");
+    look::drawPlaceholder(g, getLocalBounds(), "Songs", "Patterns, order and track volume");
 }
 
 } // namespace iconsequence
