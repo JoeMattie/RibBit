@@ -34,7 +34,7 @@ juce::String shortNumber(double value)
     const auto size = std::abs(value);
     const auto decimals = size < 9.995 ? 2 : (size < 99.95 ? 1 : 0);
     const auto factor = std::pow(10.0, decimals);
-    const juce::String text{std::round(value * factor) / factor, decimals};
+    const juce::String text{std::round(value * factor) / factor + 0.0, decimals}; // Adding 0 turns -0 into 0.
     return decimals == 0 ? text : text.trimCharactersAtEnd("0").trimCharactersAtEnd(".");
 }
 
@@ -65,7 +65,7 @@ juce::String gainText(double gain)
     if (gain <= 0)
         return "Silent";
     const auto decibels = std::round(200 * std::log10(gain)) / 10;
-    return (decibels > 0 ? "+" : "") + shortNumber(decibels + 0.0) + " dB"; // Adding 0 turns -0 into 0.
+    return (decibels > 0 ? "+" : "") + shortNumber(decibels) + " dB";
 }
 
 juce::String panText(double pan)

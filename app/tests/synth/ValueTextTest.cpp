@@ -67,6 +67,26 @@ TEST_CASE("values are written with the units that musicians use")
         CHECK(valueText(*example.control, example.value) == juce::String{example.text});
 }
 
+TEST_CASE("a value that is rounded to 0 is shown without a minus, and one below it with one")
+{
+    CHECK(valueText(controlInfo(Control::fineTune), -0.0) == "0 ct"); // A drag that comes up from below stops here.
+    CHECK(valueText(controlInfo(Control::tune), -0.0) == "0 st");
+    CHECK(valueText(gain, 0.9999) == "0 dB");
+    CHECK(valueText(gain, 0.98) == "-0.2 dB");
+
+    for (const auto& info : controlTable()) {
+        if (info.lowest >= 0 || info.unit == "pan")
+            continue;
+        CAPTURE(info.id);
+        const auto zero = valueText(info, 0);
+        CHECK(zero.startsWith("0"));
+        for (const auto value : {-0.0, -0.001, -0.0049})
+            CHECK(valueText(info, value) == zero);
+        for (const auto value : {-0.01, -1.0, info.lowest})
+            CHECK(valueText(info, value).startsWith("-"));
+    }
+}
+
 TEST_CASE("a value that is typed as it is shown stays about the same")
 {
     for (const auto& example : examples) {
