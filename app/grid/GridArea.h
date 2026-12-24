@@ -49,6 +49,7 @@ private:
     struct GridPress {
         juce::MouseInputSource finger;
         PatternId pattern;
+        Identity patternIdentity;
         SlotRect selectionBefore;
         SlotPosition from;
         Slot contents; // Of that slot at the press. A key can put something else there before the first movement.
@@ -103,7 +104,7 @@ private:
     void playheadMoved() override { refresh(); }
     void modeChanged() override { refresh(); }
     void togglesChanged() override { refresh(); }
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { shownPatternChanged(); } // Maybe another song.
 
     Workspace& workspace;
     Toggles& toggles;

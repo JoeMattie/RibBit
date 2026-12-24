@@ -8,6 +8,7 @@
 namespace iconsequence::test {
 
 float loudest(const std::vector<float>& sound);
+int upwardSwings(const std::vector<float>& sound); // In step with the pitch.
 
 // Presses, drags and lets go, as the mouse or one finger would.
 // JUCE may report the last movement with the release alone, so that can be tested too.
