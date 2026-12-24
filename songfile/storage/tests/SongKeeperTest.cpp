@@ -785,6 +785,71 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     CHECK(rig.disk.at(song) == damaged);
 }
 
+TEST_CASE("a recovery copy with a field that this version does not know, its note without the flag: after recovering, a save to the original is refused in the same way as for a newer song that was opened normally")
+{
+    Rig rig;
+    rig.disk.put(song, songToText(*songNamed("A"), test::synthRules()).value());
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    fs::path copy;
+    for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+        if (path.extension() == ".iconseq")
+            copy = path;
+    REQUIRE(!copy.empty());
+    rig.disk.put(copy, test::with(rig.disk.at(copy).value(), "\"order\":", R"("later":1,"order":)"));
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    CHECK_FALSE(copies[0].keepOriginal);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(songIn(rig.disk, song) == "A");
+}
+
+TEST_CASE("the flag in the note is true and the copy loses nothing: still protected")
+{
+    Rig rig;
+    rig.disk.put(song, songToText(*songNamed("A"), test::synthRules()).value());
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    fs::path copy;
+    for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+        if (path.extension() == ".iconseq")
+            copy = path;
+    REQUIRE(!copy.empty());
+    fs::path facts = copy;
+    facts.replace_extension(".json");
+    rig.disk.put(facts, test::with(rig.disk.at(facts).value(), "\"keepOriginal\": false", "\"keepOriginal\": true"));
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    CHECK(copies[0].keepOriginal);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(songIn(rig.disk, song) == "A");
+}
+
+TEST_CASE("neither: Save writes to the original as before")
+{
+    Rig rig;
+    rig.disk.put(song, songToText(*songNamed("A"), test::synthRules()).value());
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    CHECK_FALSE(copies[0].keepOriginal);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksToReplace);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
+    CHECK(songIn(rig.disk, song) == "B");
+}
+
 TEST_CASE("a newer or repaired file stays, even when the person picks it and agrees to replace it")
 {
     const fs::path otherName = stick / "Link to song.iconseq";
