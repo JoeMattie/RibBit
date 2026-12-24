@@ -1,0 +1,138 @@
+#include "SynthRig.h"
+
+using namespace iconsequence;
+using test::Pointer;
+using test::SynthRig;
+
+namespace {
+struct HoldRig : SynthRig {
+    HoldRig() : SynthRig(controlTable(), builtInPresets()) { openPage(); }
+
+    HoldToHearButton& button() { return dynamic_cast<HoldToHearButton&>(inTitle("Hold to hear")); }
+    bool isHeard() { return run(4800) > 0.01f; }
+};
+} // namespace
+
+TEST_CASE("hold to hear sounds for as long as it is held")
+{
+    HoldRig rig;
+    CHECK_FALSE(rig.isHeard());
+    Pointer pointer{rig.button()};
+    pointer.press();
+    CHECK(rig.isHeard());
+    rig.run(3 * 48000);
+    CHECK(rig.isHeard());
+    pointer.release();
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("no note is left sounding, whatever ends the hold")
+{
+    HoldRig rig;
+    Pointer pointer{rig.button()};
+    pointer.press();
+    REQUIRE(rig.isHeard());
+
+    SUBCASE("the release never arrives")
+    {
+        test::wait(300); // The real mouse is not down, which is how a lost release looks.
+    }
+    SUBCASE("the page closes")
+    {
+        rig.closePage();
+    }
+    SUBCASE("the button is hidden")
+    {
+        rig.button().setVisible(false);
+    }
+    SUBCASE("the instrument goes away")
+    {
+        rig.instrument.open(2); // The empty slot.
+        rig.settle();
+    }
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("the return key holds a note, until the button loses the focus")
+{
+    HoldRig rig;
+    auto& button = rig.button();
+    CHECK(button.keyPressed(juce::KeyPress{juce::KeyPress::returnKey}));
+    CHECK(button.keyPressed(juce::KeyPress{juce::KeyPress::returnKey})); // The key repeats.
+    CHECK(rig.isHeard());
+    button.focusLost(juce::Component::focusChangedDirectly);
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("the return key comes up")
+{
+    HoldRig rig;
+    auto& button = rig.button();
+    CHECK(button.keyPressed(juce::KeyPress{juce::KeyPress::returnKey}));
+    CHECK(rig.isHeard());
+    button.keyStateChanged(false); // No key is really down.
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("choosing a preset plays a short note that ends by itself, also when the page closes first")
+{
+    HoldRig rig;
+    test::press(rig.page->titleRow(), "Next sound");
+    CHECK(rig.isHeard());
+    SUBCASE("by itself")
+    {
+        test::wait(700);
+    }
+    SUBCASE("with the page")
+    {
+        rig.closePage();
+    }
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("a note that cannot be let go at once is let go later, also when the page is gone")
+{
+    HoldRig rig;
+    Pointer{rig.button()}.press();
+    REQUIRE(rig.isHeard());
+    while (rig.app.engine.keyUp(7)) {
+        // Fills the queue to the sound thread, as if that were far behind.
+    }
+    rig.closePage();
+    CHECK(rig.isHeard());
+    test::wait(100);
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("hold to hear writes nothing, and never ends the note of a key that was pressed later")
+{
+    HoldRig rig;
+    const auto before = rig.app.workspace.shownPattern();
+    Pointer pointer{rig.button()};
+    pointer.press();
+    CHECK(rig.app.workspace.shownPattern() == before);
+
+    rig.app.workspace.setWriting(false);
+    const auto key = rig.app.workspace.pressKey(Pitch{64});
+    pointer.release();
+    rig.run(48000);
+    CHECK(rig.isHeard());
+    rig.app.workspace.letGo(key);
+    CHECK_FALSE(rig.isStillSounding());
+}
+
+TEST_CASE("a control that is changed while a note is held is heard at once")
+{
+    HoldRig rig;
+    const auto& volume = controlInfo(Control::volume);
+    Pointer pointer{rig.button()};
+    pointer.press();
+    REQUIRE(rig.isHeard());
+    rig.instrument.set(volume, 0);
+    rig.run(4800);
+    CHECK_FALSE(rig.isHeard());
+    rig.instrument.set(volume, 1);
+    CHECK(rig.isHeard());
+    pointer.release();
+    CHECK_FALSE(rig.isStillSounding());
+}

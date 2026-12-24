@@ -1,0 +1,72 @@
+#pragma once
+
+#include "PresetList.h"
+
+namespace iconsequence {
+
+struct AppContext;
+
+// The instrument that the synth strip and the synth page show, and every change they can make to it.
+// It draws nothing.
+//
+// It is always the workspace's current instrument, so new notes get the sound that is on the page. The
+// number may be one past the last instrument. That is the empty "new" slot, which becomes an instrument as
+// soon as a sound is chosen for it.
+class OpenInstrument {
+public:
+    // The controls and presets outlive this.
+    OpenInstrument(AppContext&, std::span<const ControlInfo> controls, PresetList&);
+
+    InstrumentNumber number() const;
+    const Instrument* sound() const; // Null in the empty slot.
+    bool isEmptySlot() const { return sound() == nullptr; }
+
+    // The instruments of the song. The empty slot counts as one, until a song has all it can hold.
+    int slotCount() const;
+    juce::String nameOf(int slotNumber) const; // Empty for the empty slot.
+    void open(int slotNumber);
+    void addCopy();
+    // Call after every change to the song or the workspace. Undo can take the open instrument away.
+    void followSong();
+
+    // Controls. In the empty slot they show their defaults and cannot be changed.
+    std::span<const ControlInfo> controls() const { return allControls; }
+    double value(const ControlInfo&) const;
+    // False when a newer version of the app stored something that this one cannot use. It is kept as it is
+    // until the person changes the control. The value is the default then, which is also what sounds.
+    bool isReadable(const ControlInfo&) const;
+    double presetValue(const ControlInfo&) const;
+    void set(const ControlInfo&, double value);
+    // Everything set in between is undone in one go. Two fingers may turn two controls at the same time.
+    void beginTurn();
+    void endTurn();
+    bool isShown(const ControlInfo&) const;
+    bool isDrum() const;
+    void setDrum(bool);
+
+    // Presets. An instrument belongs to the preset that has its name, for as long as there is one.
+    std::optional<PresetList::Entry> preset() const;
+    bool differsFromPreset() const;
+    void load(const Instrument& preset);
+    void loadNext(int direction);
+    // Keeps the sound as the person's own preset. The instrument takes the new name.
+    Status saveAs(const juce::String& name);
+    // Renames the person's own preset that this instrument belongs to, and the instrument with it.
+    Status renamePreset(const juce::String& name);
+
+    PresetList& presets() { return allPresets; }
+    const PresetList& presets() const { return allPresets; }
+
+private:
+    int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
+
+    const Editor& editor;
+    Workspace& workspace;
+    std::span<const ControlInfo> allControls;
+    PresetList& allPresets;
+    int turns = 0;
+    const juce::Component turnedControls; // Tells the workspace that all turns at one time are one slider.
+    bool emptySlotIsOpen; // As the person left it, which tells it apart from an instrument that vanished.
+};
+
+} // namespace iconsequence

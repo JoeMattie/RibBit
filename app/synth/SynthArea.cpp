@@ -1,15 +1,65 @@
 #include "SynthArea.h"
+#include "ToText.h"
 
 namespace iconsequence {
 
-SynthArea::SynthArea(AppContext&)
+namespace {
+constexpr int editWidth = 120;
+} // namespace
+
+SynthArea::SynthArea(AppContext& appContext)
+    : context(appContext),
+      presets(builtInPresets(), ownPresets),
+      instrument(appContext, controlTable(), presets),
+      picker(instrument)
 {
     setTitle("Synth");
+    sound.onClick = [this] { openPage(SynthPage::Shows::sounds); };
+    edit.onClick = [this] { openPage(SynthPage::Shows::controls); };
+    sound.setTooltip("Shows all sounds to choose from");
+    edit.setTooltip("Opens every control of this instrument");
+
+    addAndMakeVisible(picker);
+    addAndMakeVisible(sound);
+    addAndMakeVisible(edit);
+    context.songChanges.addChangeListener(this);
+    context.workspace.addListener(this);
+    refresh();
+}
+
+SynthArea::~SynthArea()
+{
+    context.workspace.removeListener(this);
+    context.songChanges.removeChangeListener(this);
 }
 
 void SynthArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder(g, getLocalBounds(), "Synth", "Coming later");
+    look::drawPanel(g, getLocalBounds());
+}
+
+void SynthArea::resized()
+{
+    auto area = getLocalBounds().withSizeKeepingCentre(getWidth() - 2 * look::size::gap, look::size::touchTarget);
+    picker.setBounds(area.removeFromLeft(InstrumentPicker::width));
+    area.removeFromLeft(2 * look::size::gap);
+    edit.setBounds(area.removeFromRight(editWidth));
+    area.removeFromRight(look::size::gap);
+    sound.setBounds(area);
+}
+
+void SynthArea::refresh()
+{
+    instrument.followSong();
+    picker.refresh();
+    const auto* open = instrument.sound();
+    sound.showName(open != nullptr ? toText(open->name) : "Choose a sound");
+    edit.setEnabled(open != nullptr);
+}
+
+void SynthArea::openPage(SynthPage::Shows shows)
+{
+    context.panels.openPanel("Synth", std::make_unique<SynthPage>(context, instrument, shows));
 }
 
 } // namespace iconsequence
