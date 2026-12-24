@@ -28,6 +28,10 @@ public:
     void loopNothing() { loops = false; }
     void loopPlace();
     void loopGroup(const Song& seen, int first, int last);
+    /// A group loses a place with the edit that deletes it, and does not get it back with undo. So call this
+    /// for every edit when several come between two calls of render().
+    void followGroup(const Song& edited);
+    bool hasGroup() const { return group.has_value(); }
     void setRepeats(bool repeats) { repeatsSong = repeats; }
     /// The sound device changes: nothing sounds any more, and the step that played starts again.
     void carryOnAt(int sampleRate);

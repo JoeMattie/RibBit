@@ -9,7 +9,6 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -164,7 +163,7 @@ public:
             carryOut(person.actOf(Act::Kind::play));
         const int frames = person.oneIn(4) ? person.between(1, 200) : person.between(200, 3000);
         engine.process(left.data(), right.data(), frames);
-        groupWaits = false;
+        groupHasGone = false;
         renderExpected(frames);
         if (engine.takeRefusedJump() != player.takeRefusal())
             return "only one of them refused a command";
@@ -174,12 +173,25 @@ public:
     std::string story() const { return person.story(); }
 
 private:
+    /// The sound thread has not seen it yet.
+    struct WaitingAct {
+        Act act;
+        std::shared_ptr<const Song> seen;
+        std::vector<std::shared_ptr<const Song>> editsSince = {};
+    };
+
     void editAndSend()
     {
-        if (groupWaits) // See T8 below.
+        if (groupHasGone)
             return;
         person.edit();
         sendSong();
+        player.followGroup(*seen);
+        const bool hadGroup = onScreen.hasGroup();
+        onScreen.followGroup(*seen);
+        groupHasGone = hadGroup && !onScreen.hasGroup();
+        for (WaitingAct& each : waiting)
+            each.editsSince.push_back(seen);
     }
 
     void sendSong()
@@ -196,8 +208,9 @@ private:
 
     void carryOut(const Act& act)
     {
-        waiting.push_back([act, seenThen = seen, this] { tell(player, act, *seenThen, repeats); });
-        groupWaits = groupWaits || act.kind == Act::Kind::loopGroup;
+        waiting.push_back({act, seen});
+        bool ignored = true;
+        tell(onScreen, act, *seen, ignored);
         const bool repeatsThen = repeatsOnScreen != (act.kind == Act::Kind::switchRepeat);
         repeatsOnScreen = repeatsThen;
         switch (act.kind) {
@@ -214,8 +227,11 @@ private:
     {
         std::vector<reference::Expected> events; // They cannot be seen from outside the engine.
         player.render(*seen, 0, events);
-        for (const auto& carryOutNow : std::exchange(waiting, {})) {
-            carryOutNow();
+        for (const WaitingAct& each : std::exchange(waiting, {})) {
+            tell(player, each.act, *each.seen, repeats);
+            if (each.act.kind == Act::Kind::loopGroup)
+                for (const auto& edited : each.editsSince)
+                    player.followGroup(*edited);
             player.render(*seen, 0, events);
         }
         player.render(*seen, frames, events);
@@ -225,10 +241,13 @@ private:
     LiveEngine engine;
     ArrangementPlayer player;
     std::shared_ptr<const Song> seen;
-    std::vector<std::function<void()>> waiting;
+    std::vector<WaitingAct> waiting;
     bool repeats = true;
     bool repeatsOnScreen = true;
-    bool groupWaits = false;
+    /// Knows the group that was chosen last, although the sound thread may not have seen it yet.
+    ArrangementPlayer onScreen{firstSampleRate};
+    /// Undo in the same block would bring it back in the engine, but not in the model. That is a few milliseconds.
+    bool groupHasGone = false;
     std::vector<float> left = std::vector<float>(3000);
     std::vector<float> right = std::vector<float>(3000);
 };
@@ -269,50 +288,40 @@ std::vector<int> nextFourPlaces(LiveEngine& engine)
     return played;
 }
 
-/// Loops places 2 to 4, deletes place 2 and plays.
-std::vector<int> placesWithoutTheFirst(bool soundThreadSawTheGroup)
+/// Loops places 2 to 4, deletes one of them and plays. The sound thread sees the group before the deletion,
+/// or both at once.
+std::vector<int> placesWithout(int deleted, bool groupWasSeen, bool playComesFirst)
 {
     Song song = fourPlacesOfOneStep();
     LiveEngine engine;
     engine.prepare(48000, 512);
     engine.setSong(std::make_shared<const Song>(song));
     engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
-    if (soundThreadSawTheGroup) {
+    if (groupWasSeen) {
         float sound = 0;
         engine.process(&sound, &sound, 1);
     }
-    song.order.erase(song.order.begin() + 1);
+    if (playComesFirst)
+        engine.play(placeInSong(song, 0)); // Outside the group, so it starts at the first place of the group.
+    song.order.erase(song.order.begin() + deleted);
     engine.setSong(std::make_shared<const Song>(song));
-    engine.play(placeInSong(song, 1));
+    if (!playComesFirst)
+        engine.play(placeInSong(song, 1));
     return nextFourPlaces(engine);
 }
 
 } // namespace
 
-TEST_CASE("a looped group keeps the places that are left when its first one is deleted")
+TEST_CASE("a looped group keeps the places that are left when the first or the last one is deleted")
 {
-    CHECK(placesWithoutTheFirst(true) == std::vector{1, 2, 1, 2});
-}
-
-// Open bugs. Each test fails until its bug is fixed. Then doctest reports an error, and the mark has to go.
-
-// The group is found by its two ends when the edit comes before the sound thread has seen it.
-TEST_CASE("T8: the same when the sound thread has not seen the group yet" * doctest::should_fail())
-{
-    CHECK(placesWithoutTheFirst(false) == std::vector{1, 2, 1, 2});
-}
-
-TEST_CASE("T9: the same when Play was pressed just before the first one is deleted" * doctest::should_fail())
-{
-    Song song = fourPlacesOfOneStep();
-    LiveEngine engine;
-    engine.prepare(48000, 512);
-    engine.setSong(std::make_shared<const Song>(song));
-    engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
-    engine.play(placeInSong(song, 0)); // Outside the group, so it starts at the first place of the group.
-    song.order.erase(song.order.begin() + 1);
-    engine.setSong(std::make_shared<const Song>(song));
-    CHECK(nextFourPlaces(engine) == std::vector{1, 2, 1, 2});
+    for (const int deleted : {1, 3})
+        for (const bool groupWasSeen : {true, false})
+            for (const bool playComesFirst : {true, false}) {
+                CAPTURE(deleted);
+                CAPTURE(groupWasSeen);
+                CAPTURE(playComesFirst);
+                CHECK(placesWithout(deleted, groupWasSeen, playComesFirst) == std::vector{1, 2, 1, 2});
+            }
 }
 
 TEST_CASE("a waiting jump is refused when its pattern is gone, also when another one has got its number")
