@@ -59,16 +59,18 @@ void FileSaver::settleAll()
             earlier->push_back(std::make_unique<Run>(disk, std::move(folder)));
     }
     std::erase_if(*earlier, [this](const std::unique_ptr<Run>& run) {
-        const std::vector<SaveEnd> ends = run->saves.settle();
-        addNews(ends);
+        const auto ends = run->saves.settle();
+        if (!ends)
+            return false;
+        addNews(*ends);
         const bool hasNotes = std::ranges::any_of(
-            ends, [](const SaveEnd& end) { return !end.finished || !end.leftThere.empty(); });
+            *ends, [](const SaveEnd& end) { return !end.finished || !end.leftThere.empty(); });
         if (!hasNotes)
             removeWithScratchFiles(*run);
         return !hasNotes;
     });
     if (own)
-        addNews(own->saves.settle());
+        addNews(own->saves.settle().value_or(std::vector<SaveEnd>{}));
 }
 
 void FileSaver::addNews(const std::vector<SaveEnd>& ends)

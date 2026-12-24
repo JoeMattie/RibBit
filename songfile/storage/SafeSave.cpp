@@ -84,11 +84,13 @@ std::optional<SaveProblem> problemWithPlace(Disk& disk, const fs::path& target)
     return std::nullopt;
 }
 
-std::vector<std::uint64_t> notesIn(Disk& disk, const fs::path& folder)
+/// Nothing when the folder is there, but cannot be read.
+std::optional<std::vector<std::uint64_t>> notesIn(Disk& disk, const fs::path& folder)
 {
     std::vector<FileInFolder> files;
     std::vector<std::uint64_t> numbers;
-    static_cast<void>(disk.list(folder, files));
+    if (disk.list(folder, files) != DiskResult::done && disk.look(folder) != Found::nothing)
+        return std::nullopt;
     for (const FileInFolder& file : files)
         if (const auto number = noteName.numberIn(file.name))
             numbers.push_back(*number);
@@ -97,10 +99,13 @@ std::vector<std::uint64_t> notesIn(Disk& disk, const fs::path& folder)
 
 } // namespace
 
-std::uint64_t newestCopyInNotes(Disk& disk, const fs::path& folderForNotes)
+std::optional<std::uint64_t> newestCopyInNotes(Disk& disk, const fs::path& folderForNotes)
 {
+    const auto numbers = notesIn(disk, folderForNotes);
+    if (!numbers)
+        return std::nullopt;
     std::uint64_t newest = 0;
-    for (const std::uint64_t number : notesIn(disk, folderForNotes)) {
+    for (const std::uint64_t number : *numbers) {
         std::string text;
         if (disk.read(folderForNotes / pathOf(noteName.with(number)), longestNote, text) == DiskResult::done)
             if (const auto note = noteFromText(text))
@@ -203,9 +208,12 @@ std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)
     return end;
 }
 
-std::uint64_t SafeSave::newestNote()
+std::optional<std::uint64_t> SafeSave::newestNote()
 {
-    for (const std::uint64_t number : notesIn(disk, notes))
+    const auto numbers = notesIn(disk, notes);
+    if (!numbers)
+        return std::nullopt;
+    for (const std::uint64_t number : *numbers)
         newestNumber = std::max(newestNumber, number);
     return newestNumber;
 }
@@ -215,7 +223,9 @@ DiskResult SafeSave::start(OpenNote& open)
 {
     if (const DiskResult made = disk.makeFolder(notes); made != DiskResult::done)
         return made;
-    open.number = newestNumber = newestNote() + 1;
+    if (!newestNote())
+        return DiskResult::failed; // With a number that is too low, an older save could later undo this one.
+    open.number = ++newestNumber;
     return writeNewFile(disk, pathOfNote(open.number), firstLine(open.note));
 }
 
@@ -300,14 +310,16 @@ std::optional<SaveProblem> SafeSave::swap(const SaveNote& note, const MayReplace
     return rename(note.temporaryFile(), note.file());
 }
 
-std::vector<SaveEnd> SafeSave::settle()
+std::optional<std::vector<SaveEnd>> SafeSave::settle()
 {
+    auto numbers = notesIn(disk, notes);
+    if (!numbers)
+        return std::nullopt;
     std::vector<SaveEnd> ends;
-    std::vector<std::uint64_t> numbers = notesIn(disk, notes);
-    std::ranges::sort(numbers, std::ranges::greater{});
+    std::ranges::sort(*numbers, std::ranges::greater{});
     // The newest comes first. While one cannot finish, an older one must not give the file an older content back.
     std::set<fs::path> unfinished;
-    for (const std::uint64_t number : numbers) {
+    for (const std::uint64_t number : *numbers) {
         if (givenUp.contains(number))
             continue;
         std::string text;

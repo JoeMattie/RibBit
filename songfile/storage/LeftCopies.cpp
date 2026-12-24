@@ -50,13 +50,15 @@ LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
     LeftBehind left;
     for (auto& itsFolder : RunFolder::leftBehind(disk, allFolders)) {
         const auto folder = std::make_shared<SongFolder>(disk, std::move(itsFolder));
-        const std::vector<SaveEnd> ends = folder->saves.settle();
-        for (const SaveEnd& end : ends)
+        const auto ends = folder->saves.settle();
+        if (!ends || !folder->copies.isReadable())
+            continue; // Nothing in it changes, and the next start looks again.
+        for (const SaveEnd& end : *ends)
             if (!end.finished || !end.leftThere.empty())
                 left.saves.push_back({folder, end});
 
         const auto copy = folder->copies.newestCopy();
-        if (copy && !isSaved(disk, *copy, ends)) {
+        if (copy && !isSaved(disk, *copy, *ends)) {
             left.copies.push_back({.title = copy->facts.title,
                                    .secondsSince1970 = copy->facts.secondsSince1970,
                                    .original = copy->facts.original,

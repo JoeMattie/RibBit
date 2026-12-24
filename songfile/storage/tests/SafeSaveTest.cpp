@@ -73,7 +73,7 @@ struct Rig {
     {
         SafeSave saver = newRun();
         try {
-            auto ends = saver.settle();
+            auto ends = saver.settle().value_or(std::vector<SaveEnd>{});
             for (const SaveEnd& end : ends)
                 told(end);
             return ends;

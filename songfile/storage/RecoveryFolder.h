@@ -42,6 +42,8 @@ public:
 
     /// The highest number of a copy in this folder, also of those that are only in a note. New ones must be higher.
     std::uint64_t newestNumber() const { return newestFound; }
+    /// False when the app could not look for these numbers. Then leave the folder alone until the next start.
+    bool isReadable() const { return couldLook; }
 
     /// Writes a copy, and once it is complete removes the older ones. One that has been dropped meanwhile, or that a
     /// newer one has overtaken, never gets its name.
@@ -74,6 +76,7 @@ private:
     std::unique_ptr<RunFolder> folder;
 
     std::uint64_t newestFound = 0;
+    bool couldLook = true;
 
     mutable std::mutex mutex;
     std::uint64_t newestDropped = 0;

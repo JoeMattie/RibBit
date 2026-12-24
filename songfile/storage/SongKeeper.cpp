@@ -43,7 +43,7 @@ struct OwnFile {
         // Without the content, Save cannot replace the file before the person has agreed.
         content = origin.keepOriginal ? std::nullopt : origin.content;
         folder = itsFolder.get();
-        savedBy = itsFolder ? itsFolder->saves.newestNote() : 0;
+        savedBy = itsFolder ? itsFolder->saves.newestNote().value_or(0) : 0;
     }
 
     void learn(const Folder& from, const SaveEnd& end)
@@ -152,9 +152,11 @@ private:
 
     void readThen(const fs::path& file, std::optional<SongOrigin> origin, std::function<void(Result<ReadSong>)> then);
     void startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then);
+    std::optional<std::vector<SaveEnd>> settle(const Folder& from);
     void saveEnded(const Folder& from, const Save& save, const SaveEnd& end);
     void settled(const Folder& from, const std::vector<SaveEnd>& ends);
     void learn(const Folder& from, const Save& save, const SaveEnd& end);
+    void neverLearned(const Save& save);
     void addUnfinished(const Folder& from, Save save, const SaveEnd& end);
     void settleAgain();
     void givenUp(std::uint64_t save, const std::optional<SaveEnd>& end);
@@ -367,21 +369,28 @@ void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<voi
 {
     ++savesRunning;
     parts.saves([this, save = std::move(save), request = std::move(request), then = std::move(then)] {
-        std::vector<SaveEnd> earlier;
-        if (request.folder)
-            earlier = request.folder->saves.settle();
-        for (const SaveEnd& end : earlier)
-            own.learn(request.folder, end);
+        const auto earlier = settle(request.folder);
         const SaveEnd end = saveSong(parts.disk, request, *rules, own);
         own.learn(request.folder, end);
-        post([this, save, from = request.folder, earlier = std::move(earlier), end, then] {
-            settled(from, earlier);
+        post([this, save, from = request.folder, earlier, end, then] {
+            if (earlier)
+                settled(from, *earlier);
             saveEnded(from, save, end);
             then(end);
             tellThoseWaiting();
         });
     });
     changedSomething();
+}
+
+/// For the thread that saves. Nothing comes back when the app cannot look just now.
+std::optional<std::vector<SaveEnd>> FileSongKeeper::settle(const Folder& from)
+{
+    auto ends = from ? from->saves.settle() : std::nullopt;
+    if (ends)
+        for (const SaveEnd& end : *ends)
+            own.learn(from, end);
+    return ends;
 }
 
 void FileSongKeeper::saveEnded(const Folder& from, const Save& save, const SaveEnd& end)
@@ -415,13 +424,21 @@ void FileSongKeeper::learn(const Folder& from, const Save& save, const SaveEnd& 
     next = NextSave::goesAhead;
 }
 
+/// Nobody will ever say how this save ended. So it is not known what the song's own file holds, until a later one is in
+/// its place.
+void FileSongKeeper::neverLearned(const Save& save)
+{
+    if (save.number >= savedBy)
+        saved = nullptr;
+}
+
 void FileSongKeeper::addUnfinished(const Folder& from, Save save, const SaveEnd& end)
 {
     unfinished.push_back({from, end, ++newestForGiveUp, std::move(save)});
     tell({KeeperTrouble::Kind::saveNotFinished, end.error, end, newestForGiveUp});
 }
 
-/// Takes in how the saves of one folder stand.
+/// Takes in how the saves of one folder stand. The note of one that is not among them is gone, and not through us.
 void FileSongKeeper::settled(const Folder& from, const std::vector<SaveEnd>& ends)
 {
     for (Unfinished& save : std::exchange(unfinished, {})) {
@@ -430,8 +447,10 @@ void FileSongKeeper::settled(const Folder& from, const std::vector<SaveEnd>& end
             unfinished.push_back(std::move(save));
             continue;
         }
-        if (end == ends.end())
+        if (end == ends.end()) {
+            neverLearned(save.save);
             continue;
+        }
         learn(from, save.save, *end);
         if (!end->finished)
             unfinished.push_back({from, *end, save.forGiveUp, save.save});
@@ -453,11 +472,9 @@ void FileSongKeeper::settleAgain()
             folders.push_back(save.folder);
     parts.saves([this, folders = std::move(folders)] {
         std::vector<std::pair<Folder, std::vector<SaveEnd>>> all;
-        for (const Folder& from : folders) {
-            all.emplace_back(from, from->saves.settle());
-            for (const SaveEnd& end : all.back().second)
-                own.learn(from, end);
-        }
+        for (const Folder& from : folders)
+            if (auto ends = settle(from))
+                all.emplace_back(from, std::move(*ends));
         post([this, all = std::move(all)] {
             settleRunning = false;
             for (const auto& [from, ends] : all)
@@ -489,6 +506,8 @@ void FileSongKeeper::givenUp(std::uint64_t save, const std::optional<SaveEnd>& e
         tell({KeeperTrouble::Kind::saveNotFinished, found->end.error, found->end, save});
         return;
     }
+    if (!end->saved)
+        neverLearned(found->save);
     unfinished.erase(found);
     if (end->leftThere.empty())
         forget(from, *end);

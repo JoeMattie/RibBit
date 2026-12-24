@@ -48,8 +48,9 @@ public:
     SafeSave(Disk& usedDisk, std::filesystem::path folderForNotes);
 
     /// Looks how every save ended that is not finished, and tidies up. Call it at the start, before the recovery
-    /// copies are looked at, before each save, and every 10 seconds while something is not finished.
-    std::vector<SaveEnd> settle();
+    /// copies are looked at, before each save, and every 10 seconds while something is not finished. Nothing comes back
+    /// when the app cannot look which saves there are: then nobody knows more than before.
+    std::optional<std::vector<SaveEnd>> settle();
 
     /// Earlier saves that still cannot finish do not stop this one.
     SaveEnd save(const FileToSave& file);
@@ -58,8 +59,8 @@ public:
     /// forgetSave(). Nothing comes back when the note cannot be read: then it goes on trying.
     std::optional<SaveEnd> giveUp(const SaveEnd& save);
 
-    /// The number of the newest note so far.
-    std::uint64_t newestNote();
+    /// The number of the newest note so far. Nothing when the app cannot look.
+    std::optional<std::uint64_t> newestNote();
 
     /// Drops the recovery copies up to this number, because their song is in its file. Says whether they are gone.
     std::function<bool(std::uint64_t newestCopy)> dropCopies;
@@ -115,8 +116,8 @@ std::optional<SaveProblem> whyNotSave(Disk& disk, const std::filesystem::path& t
 /// Deletes only the note of a save, once the person knows where its files are.
 Status forgetSave(Disk& disk, const SaveEnd& save);
 
-/// The highest number of a recovery copy in these notes, or 0.
-std::uint64_t newestCopyInNotes(Disk& disk, const std::filesystem::path& folderForNotes);
+/// The highest number of a recovery copy in these notes, or 0. Nothing when the app cannot look.
+std::optional<std::uint64_t> newestCopyInNotes(Disk& disk, const std::filesystem::path& folderForNotes);
 
 /// Why a file could not be written, for the person.
 Error cannotSave(DiskResult reason);
