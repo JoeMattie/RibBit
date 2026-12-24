@@ -84,6 +84,9 @@ public:
     /// are in this song. Call it with the song of the last render() or carryOutRequests().
     std::int64_t framesLeftInStep(const Song& song) const;
 
+    /// True while a jump waits for the step that plays now to end.
+    bool isJumpWaiting() const { return waitingJump.has_value(); }
+
     /// True once after a jump could not happen when its time came.
     bool takeRefusedJump();
 
