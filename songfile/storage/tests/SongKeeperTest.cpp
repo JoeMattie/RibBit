@@ -365,6 +365,80 @@ TEST_CASE("a save is given up before anybody knows how it ended: no song counts 
     CHECK(rig.dot()); // The file holds B.
 }
 
+TEST_CASE("a crash between two renames, after an earlier crash: the song from before that save comes back")
+{
+    // In which order the next start finds the folders of the two runs is up to chance.
+    for (int run = 1; run <= 10; ++run) {
+        CAPTURE(run);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.blockOnceItHolds("B");
+        CHECK(!rig.app->save(song).finished);
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        rig.disk.repair();
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == song)
+                throw test::Stopped{};
+        };
+        rig.app->change("C");
+        CHECK_THROWS_AS(rig.app->save(song, rig.app->agree(song)), test::Stopped);
+        rig.disk.beforeCall = {};
+        REQUIRE(!rig.disk.has(song));
+
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        rig.app->wait(21);
+        CHECK(songIn(rig.disk, song) == "B");
+    }
+}
+
+TEST_CASE("a crash between two renames, and another before the next save puts anything aside: the song comes back at once")
+{
+    for (int run = 1; run <= 10; ++run) {
+        CAPTURE(run);
+        SavedRig rig;
+        const auto killAt = [&rig](const std::string& kindToStop, const std::string& ending) {
+            rig.disk.beforeCall = [kindToStop, ending](const std::string& kind, const fs::path& path) {
+                if (kind == kindToStop && textOf(path.filename()).ends_with(ending))
+                    throw test::Stopped{};
+            };
+        };
+        rig.app->change("B");
+        killAt("rename", "Song.iconseq");
+        CHECK_THROWS_AS(rig.app->save(song), test::Stopped);
+        rig.killAndStart();
+        rig.disk.failEvery("list", "saves", DiskResult::inUse);
+        static_cast<void>(rig.app->leftCopies());
+        rig.disk.repair();
+        rig.app->change("C");
+        killAt("read back", ".saving");
+        CHECK_THROWS_AS(rig.app->save(song), test::Stopped);
+        rig.disk.beforeCall = {};
+        REQUIRE(!rig.disk.has(song));
+
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        CHECK(songIn(rig.disk, song) == "A");
+    }
+}
+
+TEST_CASE("the app cannot list the notes of any run: saving works all the same")
+{
+    SavedRig rig;
+    rig.killAndStart();
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.disk.failEvery("list", "saves", DiskResult::notAllowed);
+    CHECK(rig.app->save(song).saved);
+    CHECK(!rig.dot());
+    rig.disk.repair();
+    rig.app->change("C");
+    CHECK(rig.app->save(song).saved);
+    CHECK(songIn(rig.disk, song) == "C");
+    CHECK(rig.disk.filesIn(desktop).size() == 1);
+}
+
 TEST_CASE("stick gone, then Save as")
 {
     Rig rig;

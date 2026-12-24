@@ -150,6 +150,34 @@ struct Rig {
             CHECK(wasReported(left));
     }
 
+    /// The new song is in place of the old one, but its save could not finish. The one after that was killed between its
+    /// two renames, so that no file has the name now.
+    void leaveTwoOpenNotes()
+    {
+        bool isSwapped = false;
+        disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (!isSwapped && kind == "look" && path == target && disk.at(target) == newSong) {
+                isSwapped = true;
+                disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
+            }
+        };
+        CHECK(!save()->finished);
+        REQUIRE(isSwapped);
+        REQUIRE(disk.at(backup()) == oldSong);
+        disk.repair();
+
+        FileToSave third = file();
+        third.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(strange))); };
+        disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == target)
+                throw Stopped{};
+        };
+        CHECK(!save(third));
+        CHECK(!disk.has(target));
+        disk.beforeCall = {};
+        disk.killApp();
+    }
+
     FakeDisk disk;
     bool hadOldSong;
     bool copyIsThere = true;
@@ -475,39 +503,29 @@ TEST_CASE("a drive that changes what was written is noticed")
 
 TEST_CASE("two open notes for one file: the older one waits, so that it cannot bring back a song from before")
 {
-    // The new song is in place of the old one, but the app cannot look at it any more.
     Rig rig(true);
-    bool isSwapped = false;
-    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
-        if (!isSwapped && kind == "look" && path == target && rig.disk.at(target) == newSong) {
-            isSwapped = true;
-            rig.disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
-        }
-    };
-    CHECK(!rig.save()->finished);
-    REQUIRE(isSwapped);
-    REQUIRE(rig.disk.at(rig.backup()) == oldSong);
-    rig.disk.repair();
-    rig.disk.beforeCall = {};
-
-    // The next save is killed between its two renames.
-    FileToSave third = rig.file();
-    third.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(strange))); };
-    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
-        if (kind == "rename" && path == target)
-            throw Stopped{};
-    };
-    CHECK(!rig.save(third));
-    CHECK(!rig.disk.has(target));
-    rig.disk.beforeCall = {};
-    rig.disk.killApp();
-
+    rig.leaveTwoOpenNotes();
     rig.disk.failEvery("rename", "Song.iconseq", DiskResult::inUse);
     const auto ends = rig.start();
     REQUIRE(ends->size() == 2);
     CHECK((*ends)[0].number == 2);
     CHECK(!(*ends)[0].finished);
     CHECK(!(*ends)[1].finished);
+    CHECK(!rig.disk.has(target));
+
+    rig.disk.repair();
+    rig.startAgain();
+    CHECK(rig.disk.at(target) == newSong);
+    CHECK(rig.disk.filesIn(notes).empty());
+    CHECK(rig.disk.filesIn(songs).size() == 2);
+}
+
+TEST_CASE("two open notes for one file, and only the newer one cannot be read: the older one waits")
+{
+    Rig rig(true);
+    rig.leaveTwoOpenNotes();
+    rig.disk.failEvery("read", "save-2.note", DiskResult::inUse);
+    REQUIRE(rig.start());
     CHECK(!rig.disk.has(target));
 
     rig.disk.repair();
