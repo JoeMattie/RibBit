@@ -328,6 +328,48 @@ TEST_CASE("a playhead carries the number of the last command that it shows the e
     CHECK(rig.engine.playhead().command == play + 1);
 }
 
+TEST_CASE("a playhead tells that a jump waits, until the step has ended")
+{
+    const Editor editor;
+    Rig rig(editor);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(1);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    rig.engine.jumpTo({firstPattern, 0, 9});
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().isJumpWaiting);
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 0});
+    rig.loudestOf(6000);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 9});
+
+    rig.engine.jumpTo({firstPattern, 0, 3});
+    rig.engine.stop();
+    rig.loudestOf(1);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+}
+
+TEST_CASE("the engine knows how many more commands it will accept")
+{
+    const Editor editor;
+    Rig rig(editor);
+    int accepted = 0;
+    while (rig.engine.hasRoomFor(2)) {
+        REQUIRE(rig.engine.keyUp(0));
+        ++accepted;
+    }
+    CHECK(accepted > 100);
+    CHECK(rig.engine.hasRoomFor(1));
+    CHECK(rig.engine.keyUp(0));
+    CHECK_FALSE(rig.engine.hasRoomFor(1));
+    CHECK_FALSE(rig.engine.keyUp(0));
+    rig.loudestOf(1);
+    CHECK(rig.engine.hasRoomFor(accepted + 1));
+    CHECK_FALSE(rig.engine.hasRoomFor(accepted + 2));
+}
+
 TEST_CASE("the engine is settled when the playhead shows the effect of every command")
 {
     const Editor editor;
@@ -514,8 +556,7 @@ TEST_CASE("commands in the queue follow after a change of sample rate")
         CHECK(change.rig.engine.settled());
         CHECK_FALSE(change.isPlaying());
         CHECK(change.step() == 3);
-        change.rig.loudestOf(4800);
-        CHECK(change.rig.loudestOf(480) == 0.0f);
+        CHECK(change.rig.loudestOf(4800) == 0.0f); // The step does not start again just to be stopped.
     }
     SUBCASE("play from the step that plays")
     {
@@ -620,7 +661,7 @@ TEST_CASE("play cuts off what still rings from before")
     CHECK(rig.loudestOf(4800) == 0.0f);
 }
 
-TEST_CASE("back to start with nothing to play lets go of every held note")
+TEST_CASE("a jump back to the start with nothing to play lets go of every held note when the step ends")
 {
     Editor editor;
     REQUIRE(editor.apply(setTempo(Tempo{40})).ok());
@@ -633,7 +674,9 @@ TEST_CASE("back to start with nothing to play lets go of every held note")
 
     REQUIRE(editor.apply(setSlot(firstPattern, {2, 0}, PatternBreak{})).ok());
     rig.engine.setSong(editor.snapshot());
-    CHECK(rig.engine.goOnFrom({firstPattern, 0, 0}));
+    CHECK(rig.engine.jumpTo({firstPattern, 0, 0}));
+    constexpr int stepFrames = 18000; // At 40 beats per minute.
+    rig.loudestOf(stepFrames);
     rig.loudestOf(6000);
     CHECK(rig.engine.playhead().state == PlayState::nothingToPlay);
     CHECK(rig.loudestOf(480) == 0.0f);

@@ -72,6 +72,52 @@ TEST_CASE("an instrument can be renamed, replaced and adjusted without touching 
     CHECK(editor.song() == withThreeInstruments().song());
 }
 
+TEST_CASE("an instrument that is replaced or added is a new sound, and one that is adjusted is still the same")
+{
+    const InstrumentNumber second{2};
+    Editor editor = withThreeInstruments();
+    const auto sound = [&] { return editor.song().findInstrument(second)->sound; };
+    const Identity first = sound();
+    REQUIRE(editor.apply(setInstrumentControl(second, "decay", 80.5)).ok());
+    REQUIRE(editor.apply(renameInstrument(second, "Thump")).ok());
+    REQUIRE(editor.apply(setInstrumentDrum(second, false)).ok());
+    CHECK(sound() == first);
+
+    const Command load = replaceInstrument(second, bass);
+    REQUIRE(editor.apply(load).ok());
+    const Identity loaded = sound();
+    CHECK(loaded != first);
+    CHECK(loaded != bass.sound);
+    REQUIRE(editor.apply(setInstrumentControl(second, "decay", 5.0)).ok());
+    REQUIRE(editor.apply(load).ok());
+    CHECK(sound() != loaded);
+
+    editor.undo();
+    CHECK(sound() == loaded);
+    editor.undo();
+    editor.undo();
+    CHECK(sound() == first);
+    editor.redo();
+    CHECK(sound() == loaded);
+
+    REQUIRE(editor.apply(addInstrument(*editor.song().findInstrument(second))).ok());
+    CHECK(editor.song().instruments.back() == *editor.song().findInstrument(second));
+    CHECK(editor.song().instruments.back().sound != loaded);
+}
+
+TEST_CASE("an instrument that is replaced by an equal one is a new sound too, with an undo step")
+{
+    const InstrumentNumber second{2};
+    Editor editor = withThreeInstruments();
+    const Identity first = editor.song().findInstrument(second)->sound;
+    REQUIRE(editor.apply(replaceInstrument(second, *editor.song().findInstrument(second))).ok());
+    CHECK(editor.song() == withThreeInstruments().song());
+    CHECK(editor.song().findInstrument(second)->sound != first);
+    REQUIRE(editor.canUndo());
+    editor.undo();
+    CHECK(editor.song().findInstrument(second)->sound == first);
+}
+
 TEST_CASE("the drum mark can be set on its own, and undone on its own")
 {
     Editor editor = withThreeInstruments();

@@ -1,16 +1,25 @@
 # A pull request can only reuse what was cached on main. This keeps a built JUCE there.
-# When one is already there, it ends in under a minute.
+# It starts only when something changes that JUCE is built from. When GitHub changes its compiler, the next
+# release builds JUCE and stores it here too, because releases run on main.
 name: Keep JUCE built
 
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
+    # What .github/actions/windows-build-folder makes the name of the stored JUCE from, and that folder itself.
+    paths:
+      - external/JUCE
+      - CMakeLists.txt
+      - CMakePresets.json
+      - app/juce.cmake
+      - .github/actions/windows-build-folder/**
   workflow_dispatch:
 
+# A run that has started may finish. Otherwise several merges in a row would stop it each time, and nothing
+# would be stored.
 concurrency:
-  group: keep-juce-built
-  cancel-in-progress: true
+  group: keep-juce-built-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

@@ -2,13 +2,18 @@
 
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
+#include "HeardPlace.h"
 #include "HeldNotes.h"
+#include "PlaceGroup.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <cstdint>
+#include <functional>
 #include <optional>
+#include <vector>
 
 namespace iconsequence {
 
@@ -27,7 +32,8 @@ using HeldSlider = const juce::Component*;
 /// Its listeners do not hear about changes to the song itself. AppContext::songChanges tells those.
 ///
 /// Playback starts, stops and jumps only through here, never straight through the engine, because this knows
-/// which command it is waiting to hear. What the engine refuses does not change anything here either.
+/// which command it is waiting to hear. When the engine has no room for one, playback goes on as it was, and a
+/// message says so.
 class Workspace final : private juce::ChangeListener {
 public:
     Workspace(Editor&, LiveEngine&, const HeardPlayhead&, juce::ChangeBroadcaster& heardChangesToFollow,
@@ -42,13 +48,29 @@ public:
     /// Does nothing when the song has no such pattern. The cursor keeps its place.
     void showPattern(PatternId, std::optional<int> orderIndex);
 
+    // Places in the song's order, counted from 0.
+    /// For a tap on a place: shows its pattern. While the song plays, playback goes there when the step that
+    /// plays now ends, and keeps its place in the pattern. Ends the group, unless the place lies in it.
+    void goToPlace(int place);
+    /// The selected places. Through every edit of the order they stay the same positions.
+    std::optional<PlaceRange> group() const;
+    /// Empty to select none.
+    void setGroup(std::optional<PlaceRange>);
+
+    /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
+    /// On an Error the open song stays as it was, and so does playback. That also happens when the engine
+    /// refuses to stop.
+    Status openSong(Song);
+
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
     void hearSlot(SlotPosition);
-    /// Ends what hearSlot() sounds. For a press that turns into a drag.
+    /// Sounds this note instead, also until letGoOfNotes(). For a drag that will change the note in the slot.
+    void hearNote(int track, const Note&);
+    /// Ends what hearSlot() or hearNote() sounds. For a press that turns into a drag.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
     void soundSlotForABeat(SlotPosition);
@@ -66,8 +88,10 @@ public:
     Press pressStep(int steps);
 
     /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(), and writes it while writing
-    /// is on.
+    /// is on, but never during a drag on the grid.
     Press pressKey(Pitch);
+    /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
+    Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now.
     void letGo(Press press) { held.letGo(press); }
 
@@ -75,6 +99,8 @@ public:
     /// tapSlot() or dropSelection(). In between, playback does not switch the pattern on screen. It catches up
     /// afterwards. Letting go also ends the sound of hearSlot().
     void setDragging(bool);
+    /// Buttons outside the grid that edit, or change the selection, do nothing while this is true.
+    bool isDragging() const { return dragging; }
 
     /// What the Move/Copy button is set to. Move at first.
     DragAction dragAction() const { return chosenDragAction; }
@@ -104,7 +130,10 @@ public:
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }
-    void setInstrument(InstrumentNumber);
+    void setInstrument(InstrumentNumber); ///< Silent.
+    /// Lets a sound be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
+    /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
+    void hearChosenSound(const Note&);
 
     // The selected slots
     void clear();
@@ -129,14 +158,20 @@ public:
     /// Whether the song plays, or will as soon as the engine gets to it.
     bool isPlaying() const { return playing; }
     void togglePlay();
+    /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
     void backToStart();
-    bool isLooping() const { return playOptions.loopPattern; }
+    bool isLooping() const { return looping; }
     void setLooping(bool);
+    /// What Loop repeats: the group, or else the place on screen. Empty while Loop is off.
+    std::optional<PlaceRange> loopedPlaces() const;
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown().
     PlayPosition playhead() const;
     /// Whether the playhead lies in the pattern on screen, at the same place in the order.
     bool isPlayheadShown() const;
+
+    /// Shows the person a short message, such as why something did not happen.
+    void say(const juce::String&);
 
     class Listener {
     public:
@@ -154,9 +189,12 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void followSong();
     void followPlayback();
-    bool playFrom(const PlayPosition&);
-    bool goOnFrom(const PlayPosition&);
+    void followTo(const Playhead&);
+    bool endPreviewsAndPlay(const PlayPosition&);
     bool isPlayHeard() const;
+    bool watchesPlayback() const;
+    PlayOptions playOptions() const;
+    bool sendPlayOptions();
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);
     void step(int steps);
@@ -165,10 +203,14 @@ private:
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     void showVelocityOfNoteAtCursor();
-    void showWhatChanged(const std::optional<HistoryStep>&);
+    void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
-    void stopPlaying();
+    bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
+    bool jump(std::optional<int> place, const std::function<bool()>& askEngine);
+    void rememberGoal(std::optional<int> place);
+    void tellOfRefusal();
+    void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
@@ -191,18 +233,27 @@ private:
     DragAction chosenDragAction = DragAction::move;
     bool writing = true;
 
-    PlayOptions playOptions;
+    std::optional<PlaceRange> selectedGroup; // Counts in knownOrder. An edit can move it, so read group().
+    std::vector<SongPlace> knownOrder;
+
+    bool looping = false;
+    std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
-    std::uint64_t playCommand = 0;             // The last Play. What is heard from before it is out of date.
-    PlayPosition waitingPlayhead;              // Where the playhead is while nothing plays.
-    std::optional<PlayPosition> followedPlace; // The pattern that playback last brought on screen.
+    /// Where the playhead is while nothing plays, and its place in the order, also while an edit has taken that out.
+    PlayPosition waitingPlayhead;
+    std::optional<Identity> waitingPlace;
+    std::uint64_t playCommand = 0;  // The last Play. What is heard from before it is out of date.
+    std::uint64_t jumpCommand = 0;  // The last jump. What is heard from before it does not change the screen.
+    std::optional<Identity> goal;   // The place in the order that the last Play or jump went for.
+    HeardPlace followed;            // What was heard last, since Play.
+    bool hasEnteredPattern = false; // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;
 
     HeldNotes held;
     Press slotPress = Press::none;
     Press stepPress = Press::none;
-    const Press beatPreviews = held.newPress(); // Shared by all steps that sound for a beat.
+    const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider groupedSlider = nullptr;         // Whose undo group is open.
 
     // What the listeners were told last.

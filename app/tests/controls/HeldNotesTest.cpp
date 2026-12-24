@@ -51,6 +51,17 @@ TEST_CASE("a pressed slot that is let go while the queue is full stops without a
     CHECK_FALSE(rig.soundsAfter(1));
 }
 
+TEST_CASE("a note that is only tried out sounds until it is let go, and is not written")
+{
+    HeldRig rig;
+    REQUIRE(rig.workspace.isWriting());
+    const Press press = rig.workspace.pressNote(noteWith(60));
+    CHECK(rig.soundsAfter(8));
+    rig.workspace.letGo(press);
+    CHECK_FALSE(rig.soundsAfter(1));
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
 TEST_CASE("letting go late does not end a newer note on that track")
 {
     HeldRig rig;
@@ -131,6 +142,22 @@ TEST_CASE("a pressed slot and a key on the same track each end only their own no
     CHECK(rig.soundsAfter(8));
     rig.workspace.letGoOfNotes();
     CHECK_FALSE(rig.soundsAfter(1));
+}
+
+TEST_CASE("a note that is being changed sounds in place of the pressed slot, and only while stopped")
+{
+    HeldRig rig;
+    rig.put(0, 5, noteWith(60));
+    rig.workspace.hearSlot({0, 5});
+    rig.workspace.hearNote(0, noteWith(72));
+    CHECK(rig.soundsAfter(8));
+    CHECK(*rig.noteAt(0, 5) == noteWith(60));
+    rig.workspace.letGoOfNotes(); // One is enough for both.
+    CHECK_FALSE(rig.soundsAfter(1));
+
+    rig.workspace.togglePlay();
+    rig.workspace.hearNote(1, noteWith(72));
+    CHECK_FALSE(rig.sounds()); // The song is still on step 1.
 }
 
 TEST_CASE("a step that is heard starts at its own pitch, also when its note has glide on")

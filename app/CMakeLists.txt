@@ -1,53 +1,19 @@
-# The JUCE app. JUCE is a pinned submodule in external/JUCE.
+# The JUCE app.
 
-set(juce_source "${CMAKE_CURRENT_SOURCE_DIR}/../external/JUCE")
-if(NOT EXISTS "${juce_source}/CMakeLists.txt")
-    message(FATAL_ERROR "JUCE is missing. Run: git submodule update --init --depth 1")
-endif()
-
-enable_language(C) # Some of the code inside JUCE is plain C.
-add_subdirectory("${juce_source}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
-
-# JUCE compiled once, apart from our code. It changes only when the submodule or
-# these settings do, so builds and the hosted cache can reuse it.
-set(juce_modules
-    juce_audio_basics
-    juce_audio_devices
-    juce_audio_formats
-    juce_core
-    juce_data_structures
-    juce_events
-    juce_graphics
-    juce_gui_basics)
-add_library(iconsequence_juce STATIC)
-list(TRANSFORM juce_modules PREPEND juce:: OUTPUT_VARIABLE juce_module_targets)
-target_link_libraries(iconsequence_juce PRIVATE ${juce_module_targets})
-target_compile_features(iconsequence_juce PUBLIC cxx_std_20)
-target_compile_definitions(iconsequence_juce
-    PUBLIC
-        # ASIO's bundled files are GPLv3 or Steinberg's own licence, so it stays off.
-        JUCE_ASIO=0
-        JUCE_DIRECTSOUND=0
-        JUCE_WASAPI=1
-        JUCE_USE_CURL=0
-        JUCE_WEB_BROWSER=0
-        JUCE_MODAL_LOOPS_PERMITTED=0
-        JUCE_STRICT_REFCOUNTEDPOINTER=1
-    INTERFACE
-        $<TARGET_PROPERTY:iconsequence_juce,COMPILE_DEFINITIONS>)
-target_include_directories(iconsequence_juce SYSTEM INTERFACE
-    $<TARGET_PROPERTY:iconsequence_juce,INCLUDE_DIRECTORIES>)
+include(juce.cmake)
 
 # The licences that travel with the app, both beside it and inside it. The third-party notices are
 # made from the JUCE that is checked out, and the build stops here if any of them cannot be found.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(notices_script "${CMAKE_CURRENT_SOURCE_DIR}/about/third_party_notices.py")
 set(licence_folder "${CMAKE_CURRENT_BINARY_DIR}/licences")
+FetchContent_GetProperties(yyjson SOURCE_DIR yyjson_source)
 execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${notices_script}"
         --juce "${juce_source}"
         --modules ${juce_modules}
         --left-out Oboe "ASIO SDK" # Oboe is for Android only, and ASIO is switched off above.
+        --library "yyjson 0.13.0" MIT https://github.com/ibireme/yyjson "${yyjson_source}"
         --output "${licence_folder}/THIRD-PARTY-NOTICES.txt"
     COMMAND_ERROR_IS_FATAL ANY)
 configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${licence_folder}/LICENSE.txt" COPYONLY)

@@ -22,7 +22,9 @@ struct Playhead {
     /// a pattern plays on that was taken out of the song. orderIndex is empty while its place is not in
     /// the playing order.
     PlayPosition position;
-    /// The number of the last command that was carried out before this. See LiveEngine::commandsSent().
+    /// True while a jump waits for this step to end, so what plays next is not what comes next in the song.
+    bool isJumpWaiting = false;
+    /// Every command up to this number shows in it, and a newer one may too. See LiveEngine::commandsSent().
     std::uint64_t command = 0;
 
     friend bool operator==(const Playhead&, const Playhead&) = default;
@@ -66,10 +68,6 @@ public:
     /// If the place or the pattern is deleted before the next block, nothing starts, and
     /// takeRefusedJump() tells it.
     bool play(const PlayPosition& from);
-
-    /// While playing, goes on from this step at once without cutting any voice that still sounds. A held
-    /// voice carries on until the next note or stop on its track.
-    bool goOnFrom(const PlayPosition& from);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
     /// step is on or after a pattern break, or its place or pattern is gone, playback goes on in order.
@@ -118,8 +116,11 @@ public:
     Playhead playhead() const;
 
     /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
-    /// lower number is from before that command, whatever it looks like.
+    /// lower number may be from before that command, whatever it looks like.
     std::uint64_t commandsSent() const { return inbox.commandsSent(); }
+
+    /// Whether the next so many commands will all be accepted. For commands that must not be sent by halves.
+    bool hasRoomFor(int commandCount) const { return inbox.room() >= static_cast<std::size_t>(commandCount); }
 
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
@@ -131,10 +132,13 @@ public:
 
 private:
     bool sound(PatternId pattern, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
+    void followGroup(const Song& next);
     void publishPlayhead() noexcept;
     void publishLevels(const Levels& levels) noexcept;
 
-    std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
+    // Screen's thread only.
+    std::shared_ptr<const Song> songOnScreen;
+    PlayOptions sentOptions; ///< Its group counts in songOnScreen.
 
     std::unique_ptr<SongPlayer> player; // prepare() and process() only.
     Inbox inbox;

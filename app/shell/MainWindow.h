@@ -7,6 +7,7 @@ public:
     explicit MainWindow(std::unique_ptr<juce::Component> page);
 
     void closeButtonPressed() override;
+    void activeWindowStatusChanged() override;
 
 private:
     // Keeps the page's shape while the window changes size. JUCE's own version gives that shape to

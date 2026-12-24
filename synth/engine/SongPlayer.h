@@ -35,7 +35,6 @@ private:
 struct PlayFromStep {
     PlayPosition from;
     std::optional<StepName> name = {};
-    bool cuts = true; ///< False while playing, to go on from a step at once without cutting.
 };
 struct JumpToStep {
     PlayPosition to;
@@ -49,6 +48,7 @@ struct StopPlaying {};
 struct SetPlayOptions {
     PlayOptions options;
     std::optional<GroupName> group = {};
+    bool isSameGroup = false; ///< The group from before, which an edit has given other ends.
 };
 /// What a person holds down to hear a note outside the song.
 struct Touch {
@@ -126,6 +126,7 @@ public:
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
     const PlayPosition& position() const { return sequencer.position(); }
+    bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
     bool isSilent() const { return synth.isSilent(); }
 
 private:
@@ -145,6 +146,7 @@ private:
     };
 
     void carryOutWaiting(const Song& song);
+    void giveGroupsTheirNewestEnds();
     void carryOut(const PlayFromStep& command, const Song& song);
     void carryOut(const StopPlaying& command, const Song& song);
     void carryOut(const JumpToStep& command, const Song& song);
@@ -153,6 +155,7 @@ private:
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
     void letSequencerAct(const Song& song);
+    void noticeOtherSong(const Song& song);
     Levels renderSlice(const PlayableSong& song, StereoBlock out);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
 
@@ -161,6 +164,8 @@ private:
     Synth synth;
     Mixer mixer;
     TrackBuffers buffers;
+    TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
+    std::optional<Identity> playedSong;
     std::vector<PlayerCommand> waiting;
     bool startOrStopFollows = false; ///< Later in the same list.
     bool playWasRefused = false;
