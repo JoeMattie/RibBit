@@ -136,6 +136,8 @@ public:
         lateBlocks += load > 1 ? 1 : 0;
     }
 
+    int delayFrames() const override { return source.delayFrames(); }
+
     Recording recording() const
     {
         // Read before the notes, so that none of them is missing. Later ones do not count.

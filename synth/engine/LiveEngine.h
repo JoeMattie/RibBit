@@ -147,6 +147,10 @@ public:
     /// The loudest sound since the last call. For meters: call it from one place only.
     Levels takeLevels();
 
+    /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
+    /// that the sound card reports. It is 0 before prepare() and changes with the sample rate.
+    int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
+
 private:
     bool sound(PatternId pattern, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
@@ -164,6 +168,7 @@ private:
 
     std::atomic<std::uint64_t> packedPlayhead;
     std::atomic<std::uint64_t> commandsCarriedOut{0};
+    std::atomic<int> framesOfDelay{0};
     std::atomic<Clock::rep> soundBegan{0};
     std::atomic<double> secondsMade{0};
     std::atomic<bool> jumpWasRefused{false};

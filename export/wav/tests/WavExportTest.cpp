@@ -98,7 +98,7 @@ File exportSong(const Song& song, WavQuality quality, SongEnd end, double sample
     return fileOf(sound, quality, tagsOf(song));
 }
 
-/// What the app would send to the speakers, in blocks of this size.
+/// What the app would send to the speakers, in blocks of this size, without the delay of the limiter.
 Sound playLive(const Song& song, int sampleRate, std::size_t frames, int blockSize)
 {
     LiveEngine engine;
@@ -106,12 +106,16 @@ Sound playLive(const Song& song, int sampleRate, std::size_t frames, int blockSi
     engine.setSong(std::make_shared<const Song>(song));
     engine.setOptions({.loopPattern = false, .repeatSong = false});
     engine.play(startOfSong(song));
+    const auto delay = static_cast<std::size_t>(engine.delayFrames());
+    frames += delay;
     Sound sound{std::vector<float>(frames), std::vector<float>(frames)};
     for (std::size_t done = 0; done < frames;) {
         const auto count = std::min(static_cast<std::size_t>(blockSize), frames - done);
         engine.process(&sound.left[done], &sound.right[done], static_cast<int>(count));
         done += count;
     }
+    for (std::vector<float>* side : {&sound.left, &sound.right})
+        side->erase(side->begin(), side->begin() + static_cast<std::ptrdiff_t>(delay));
     return sound;
 }
 

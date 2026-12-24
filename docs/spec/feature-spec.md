@@ -588,7 +588,7 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 | What a tap does, and when | **Only the sound of the note starts when you press. Everything else waits until you let go:** moving the cursor, selecting just that slot, setting the velocity slider, switching the instrument and moving the playhead. So a selection is still there to be dragged. A drag never switches the instrument or moves the playhead. After a drop, the cursor is on the dropped note, so the velocity slider shows that note. |
 | The song moves on to another pattern before you let go | While a finger or the mouse button is down on the grid, **the grid keeps showing the pattern where you started**. The tap, drop or selection box goes into that pattern, the one on screen, even if another one is sounding. Then the grid catches up with the song. A tap that moves the playhead still [jumps to the slot you tapped](#jumping-by-tapping-the-grid). |
 | The pattern goes off the screen for another reason, such as undo or a key | Only then is the tap, drag or selection box cancelled, and nothing changes: not the notes, the cursor or the selection. A sounding note is let go. The rest of that press does nothing, so press again to start over. |
-| Hearing the note | Pressing a note sounds it, if that toggle is on and playback is stopped. It is let go when the drag begins, or when you let go. |
+| Hearing the note | Pressing a note sounds it, if that toggle is on, [also while the song plays](#details-that-follow-from-those-decisions). It is let go when the drag begins, or when you let go. |
 | Letting go where the drag started | Nothing changes. |
 | Notes | Keep their instrument, velocity and glide. |
 | Gaps | Do nothing, whatever the toggle for pasted gaps says. |
@@ -659,7 +659,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Slider after tapping or dropping a note | The slider shows the note under the cursor. New notes use the slider's value, so a note typed next gets the tapped or dropped note's loudness. If the cursor lands on an empty slot, a stop or a break, the slider stays where it was. With several slots selected, only the note under the cursor counts. |
 | Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
 | Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
-| Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. A note you start to drag is let go when the drag begins. Only while playback is stopped, so that taps do not disturb a song that is playing. |
+| Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. A note you start to drag is let go when the drag begins. **A tapped note also sounds while the song plays** (**Decided** by Louie, 2026-12-24), so that you can try out notes that fit. It plays on its own track, like a piano key: it interrupts only that track, and the next note or stop of the song there ends it. The notes of a step sound only while playback is stopped, so that moving the cursor does not disturb the song. |
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | **Decided:** the button goes from the line to the box, then to the dash, and back to the line. It takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | How the line moves | **Decided:** it follows what you hear, so it allows for the sound delay. With shuffle it crosses the long steps more slowly and the short ones faster. A new tempo changes its speed at once, also in the middle of a step. After a pattern break, a loop, a jump or the end of a pattern, it goes on at the left edge of the step that is heard next. It lies in front of the notes. |
@@ -671,6 +671,8 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
 
 ### Live recording
+
+**Live recording is not built yet.** Everything in this section is only about recording, also every rule about a note or stop that waits. A note or stop that you put in the grid by hand is written at once.
 
 It is part of the first version, but comes after the first build Louie plays. That old notes stay by default, that a toggle wipes them, and that a new note exactly on an old one replaces it, are **Decided**. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**. As there, letting go of a key writes a stop.
 
@@ -844,14 +846,14 @@ This applies while playing, with "Tapping the grid moves the playhead" on. The p
 | When is the break checked? | At that same moment, using the earliest break in the **remembered** pattern as it is then. If the tapped step is on or after that break, there is no jump, and playback goes on as if you had not tapped. |
 | What does a break block? | **Only the jump.** The rest of the tap still happens when you let go: the cursor moves, the slot is selected, the velocity slider follows, and the instrument switches if that toggle is on. |
 | What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
-| What happens to notes still sounding? | They carry on, as at any change of pattern. A note or stop from [live recording](#live-recording) that is still waiting is written in the step that plays after the jump. |
+| What happens to notes still sounding? | They carry on, as at any change of pattern. Once [live recording](#live-recording) is built, a recorded note or stop that is still waiting is written in the step that plays after the jump. |
 | Where does the song go afterwards? | The pattern plays from the tapped step to its end. What follows comes from [What plays next](#what-plays-next), as after any other pattern. With LOOP off, that is the position after the tapped one. With LOOP on and no group, it is the position **on screen at that moment**. With a looping group, it is the next position in the group, or the first one if the tapped position is not in it. |
 
 **Example 1: another pattern on screen.** LOOP is off. Pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
 
 **Example 2: the song moves on while you hold.** LOOP is off, and the song is A, B, C. A has no break, and B has a break on step 6. A plays, and you press step 8 of A. While you hold it, the song moves on to B, but the grid still shows A. You let go while step 2 of B is playing, and the grid catches up and shows B. When step 2 of B ends, step 8 of A plays, then steps 9 to 32, and then B from step 1. The break in B does not block the jump, because the tap was in A.
 
-**Example 3: LOOP on, and a recorded note.** LOOP is on, no group is selected, and A has no break. You are recording live, at 120 BPM with no shuffle and no sound delay.
+**Example 3: LOOP on, and a recorded note.** This is for live recording, which is not built yet. LOOP is on, no group is selected, and A has no break. You are recording live, at 120 BPM with no shuffle and no sound delay.
 
 Times are counted from the start of step 32 of A.
 

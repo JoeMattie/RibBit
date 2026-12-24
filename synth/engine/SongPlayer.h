@@ -132,6 +132,10 @@ public:
     bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
     bool isSilent() const { return synth.isSilent(); }
 
+    /// How many samples late everything comes out, because the limiter looks ahead. This many are still to
+    /// come when isSilent() turns true. An export leaves out this many at the beginning.
+    int delayFrames() const { return mixer.delayFrames(); }
+
 private:
     /// What sound() started on a track, for as long as the song has not taken the track over.
     enum class Sounding {
