@@ -25,7 +25,7 @@ void OverloadWatch::update(const Check& newest)
     const auto twoSecondsOfHistory =
         std::all_of(latest.begin(), latest.begin() + checksPerSecond * 2,
                     [](const Check& check) { return check.secondsMade > 0; });
-    isClose = isClose ? load >= closeUntil
+    isClose = isClose ? load >= closeUntil || averageLoad(1) >= closeUntil || averageLoad(2) >= closeUntil
                       : load >= closeFrom && averageLoad(1) >= closeFrom && averageLoad(2) >= closeFrom &&
                             twoSecondsOfHistory;
 

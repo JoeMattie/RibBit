@@ -54,7 +54,7 @@ struct Line {
 };
 } // namespace
 
-TEST_CASE("close to the limit comes after two seconds at 60% and goes below 50%")
+TEST_CASE("close to the limit comes after two seconds at 60% and goes after two seconds below 50%")
 {
     Computer computer;
     CHECK(computer.run(60, 0.59) == Overload::none);
@@ -64,7 +64,8 @@ TEST_CASE("close to the limit comes after two seconds at 60% and goes below 50%"
     CHECK(computer.watch.averageLoad() == doctest::Approx(0.61));
 
     CHECK(computer.run(60, 0.51) == Overload::closeToLimit);
-    CHECK(computer.run(1, 0.49) == Overload::none);
+    CHECK(computer.run(1.5, 0.49) == Overload::closeToLimit);
+    CHECK(computer.run(0.5, 0.49) == Overload::none);
     CHECK(computer.run(60, 0.59) == Overload::none);
 }
 
@@ -88,6 +89,21 @@ TEST_CASE("a short peak says nothing")
         CHECK(computer.run(1, 0.9) == Overload::none);
         CHECK(computer.run(1, 0.1) == Overload::none);
     }
+}
+
+TEST_CASE("a beat with two busy half seconds does not make the text flicker")
+{
+    Computer computer;
+    int changes = 0;
+    auto before = Overload::none;
+    for (int beat = 0; beat < 60; ++beat) {
+        for (const double load : {0.47, 0.75, 0.75, 0.47}) {
+            const auto now = computer.run(0.5, load);
+            changes += now != before ? 1 : 0;
+            before = now;
+        }
+    }
+    CHECK(changes <= 1);
 }
 
 TEST_CASE("a beat that needs much only now and then does not make the text flicker")
