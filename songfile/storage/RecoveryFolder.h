@@ -85,8 +85,8 @@ public:
     bool dropClosedSong(std::uint64_t newestOfSong);
 
     /// The newest copy that can be read and is whole. Without one, the newest that cannot be read just now, or else the
-    /// newest spoilt one.
-    std::optional<RecoveryCopy> newestCopy(const std::vector<NotedSave>& saves = {}) const;
+    /// newest spoilt one. An error when the folder cannot be listed; nothing when there is no copy.
+    Result<std::optional<RecoveryCopy>> newestCopy(const std::vector<NotedSave>& saves = {}) const;
 
     /// Moves a copy from another folder into this one, which is still empty. Says where it is now.
     Result<std::filesystem::path> take(const RecoveryCopy& copy);

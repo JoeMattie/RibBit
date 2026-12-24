@@ -88,7 +88,13 @@ void lookInto(Disk& disk, const EarlierRun& run, LeftBehind& left)
         left.notReadable.push_back(folder->copies.path());
     }
 
-    const auto copy = folder->copies.newestCopy(notedSaves);
+    const auto newest = folder->copies.newestCopy(notedSaves);
+    if (!newest) {
+        if (allIsKnown)
+            left.notReadable.push_back(folder->copies.path());
+        return;
+    }
+    const auto& copy = newest.value();
     if (copy && allIsKnown) {
         left.notReadable.insert(left.notReadable.end(), copy->newerNotReadable.begin(), copy->newerNotReadable.end());
         if (!copy->canBeRead)
