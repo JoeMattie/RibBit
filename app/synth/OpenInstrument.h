@@ -54,9 +54,10 @@ public:
     bool isDrum() const;
     void setDrum(bool);
 
-    // Presets. An instrument belongs to the preset that has its name, for as long as there is one. When several
-    // folders have that name, it belongs to the one it came from. A song does not say which that is. Then it is
-    // the one with the same settings, and without one the instrument belongs to none and counts as changed.
+    // Presets. An instrument belongs to the one it came from, whatever that is called by now. A song does not say
+    // which that is. Then it is the preset with its name. When several folders have that name, it is the one with
+    // the same settings, and without one the instrument belongs to none and counts as changed. So it does when the
+    // preset has other settings and another one of the person's own has the same, because names are used again.
     std::optional<PresetList::Entry> preset() const;
     bool differsFromPreset() const;
     // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
@@ -68,15 +69,23 @@ public:
     Status saveAs(const juce::String& name, const std::vector<OwnPresetNumber>& seen = {});
     // Renames the person's own preset that this instrument belongs to, and the instrument with it.
     Status renamePreset(const juce::String& name);
+    // Deletes the person's own preset that this instrument belongs to. The song keeps the sound.
+    Status deletePreset();
 
     PresetList& presets() { return allPresets; }
     const PresetList& presets() const { return allPresets; }
 
 private:
+    std::optional<PresetList::Entry> presetOf(const Instrument&) const;
+    bool haveSameSettings(const Instrument&, const Instrument&) const;
+    bool nameWasUsedAgain(const Instrument&, const PresetList::Entry& sameName) const;
     bool hasAlready(const Instrument&, const std::string& folder) const;
     void tellIfNewer(const Instrument& loaded, const std::string& folder);
+    bool isDeleted(OwnPresetNumber) const;
     void remember(OwnPresetNumber);
-    void rememberPreset();
+    void rememberPresetOf(const Instrument&);
+    void rememberAllPresets();
+    void giveName(const std::string&, OwnPresetNumber);
     std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
@@ -84,8 +93,8 @@ private:
     Workspace& workspace;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
-    // Which of the person's sounds those in the song came from, as far as this class put them there, or 0 for the
-    // built-in ones. The name is part of the key, because undo can bring back the one before SAVE AS.
+    // Which of the person's sounds those in the song came from, as far as this class knows it, or 0 for the built-in
+    // ones and for none. The name is part of the key, because undo can bring back the one before SAVE AS.
     std::map<std::pair<Identity, std::string>, OwnPresetNumber> cameFrom;
     std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
     int turns = 0;
