@@ -14,6 +14,11 @@ namespace iconsequence {
 inline constexpr int mostPatterns = 999;
 inline constexpr int mostOrderEntries = 999;
 
+// The longest texts, in characters. See characterCount().
+inline constexpr int longestSongName = 100;
+inline constexpr int longestAuthor = 100;
+inline constexpr int longestComment = 1000;
+
 struct TrackSettings {
     Volume volume{80};
 
@@ -25,9 +30,12 @@ struct TrackSettings {
 /// Change a song through Editor in core/edit, never directly, or undo will miss the change.
 struct Song {
     std::string name;
+    std::string author;
+    std::string comment; ///< May have several lines.
     Tempo tempo{120};
     Shuffle shuffle{0};
     std::array<TrackSettings, trackCount> tracks{};
+    Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.
     std::vector<Instrument> instruments;
@@ -37,7 +45,7 @@ struct Song {
     /// The patterns in the order they play. A pattern may appear many times, or not at all.
     std::vector<PatternId> order;
 
-    /// The id the next new pattern gets.
+    /// An id above every one given out so far.
     PatternId nextPatternId{1};
 
     const Pattern* findPattern(PatternId id) const;

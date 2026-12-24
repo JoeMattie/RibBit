@@ -2,6 +2,9 @@
 
 #include <doctest/doctest.h>
 
+#include <limits>
+#include <string>
+
 using namespace iconsequence;
 
 TEST_CASE("a new song is sound and has something to play")
@@ -28,4 +31,43 @@ TEST_CASE("the earliest pattern break decides how many steps play")
     CHECK(playedStepCount(pattern) == 11);
     pattern.at({.track = 0, .step = 0}) = PatternBreak{};
     CHECK(playedStepCount(pattern) == 0);
+}
+
+TEST_CASE("the first pattern is shown as 0")
+{
+    CHECK(shownNumber(makeNewSong().order[0]) == 0);
+    CHECK(shownNumber(PatternId{100}) == 99);
+    CHECK(patternWithNumber(shownNumber(PatternId{42})) == PatternId{42});
+}
+
+TEST_CASE("a song keeps settings from a newer app, but no number that is not finite")
+{
+    Song song = makeNewSong();
+    auto& controls = song.instruments[0].controls;
+    controls = {{"waveform", "from_the_future"}, {"steps", UnknownValue{"[1, 2.50, null]"}}, {"cutoff", 440.0}};
+    CHECK(findProblem(song) == std::nullopt);
+    controls["cutoff"] = std::numeric_limits<double>::infinity();
+    CHECK(findProblem(song) != std::nullopt);
+}
+
+TEST_CASE("texts have a longest length, counted in characters")
+{
+    const auto isAllowed = [](auto change) {
+        Song song = makeNewSong();
+        change(song);
+        return findProblem(song) == std::nullopt;
+    };
+    const auto accents = [](int count) {
+        std::string text;
+        for (int number = 0; number < count; ++number)
+            text += "\xc3\xa9";
+        return text;
+    };
+    CHECK(isAllowed([&](Song& song) { song.name = song.author = accents(100); }));
+    CHECK(isAllowed([&](Song& song) { song.comment = accents(1000); }));
+    CHECK(isAllowed([&](Song& song) { song.instruments[0].name = accents(40); }));
+    CHECK_FALSE(isAllowed([&](Song& song) { song.name = accents(101); }));
+    CHECK_FALSE(isAllowed([&](Song& song) { song.author = accents(101); }));
+    CHECK_FALSE(isAllowed([&](Song& song) { song.comment = accents(1001); }));
+    CHECK_FALSE(isAllowed([&](Song& song) { song.instruments[0].name = accents(41); }));
 }

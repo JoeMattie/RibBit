@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <variant>
 #include <vector>
 
 namespace iconsequence {
@@ -30,8 +29,9 @@ struct Playhead {
 ///   - process(): the sound thread.
 ///   - everything else: the screen's thread. None of these ever wait for the sound thread.
 ///
-/// Commands take effect at the beginning of the next block. They return false in the rare case that
-/// the sound thread is so far behind that no more fit, and the command is then lost.
+/// Commands take effect at the beginning of the next block, in the order they were sent. They return
+/// false in the rare case that the sound thread is so far behind that no more fit, and the command is
+/// then lost. They wait until there is a song, and a block with no samples leaves them waiting.
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
@@ -48,7 +48,7 @@ public:
     /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().
     void setSong(std::shared_ptr<const Song> song);
 
-    /// Starts at this step. While playing, it starts again from there at once. See choosePlayStart().
+    /// Starts at this step at once and cuts off notes that still ring from before. See choosePlayStart().
     bool play(const PlayPosition& from);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. It changes
@@ -79,35 +79,14 @@ public:
 
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
-    /// Stays false while no sound device calls process().
+    /// Stays false while no sound device asks for sound.
     bool settled() const;
 
     /// The loudest sound since the last call. For meters: call it from one place only.
     Levels takeLevels();
 
 private:
-    struct Play {
-        PlayPosition from;
-    };
-    struct JumpTo {
-        PlayPosition to;
-    };
-    struct StopPlaying {};
-    struct SetOptions {
-        PlayOptions options;
-    };
-    struct SoundNote {
-        int track;
-        Note note;
-        std::optional<int> steps;
-    };
-    struct LetGo {
-        int track;
-    };
-    using Command = std::variant<Play, JumpTo, StopPlaying, SetOptions, SoundNote, LetGo>;
-
-    bool send(const Command& command);
-    void carryOut(const Command& command) noexcept;
+    bool send(const PlayerCommand& command);
     void publishPlayhead() noexcept;
     void publishLevels(const Levels& levels) noexcept;
 
@@ -119,7 +98,7 @@ private:
     PlayOptions optionsInUse;
 
     Handover<PlayableSong> songs;
-    CommandQueue<Command, 1024> commands;
+    CommandQueue<PlayerCommand, SongPlayer::mostWaiting> commands;
 
     std::atomic<std::uint64_t> packedPlayhead;
     std::atomic<std::uint64_t> commandsCarriedOut{0};
