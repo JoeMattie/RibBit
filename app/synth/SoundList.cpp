@@ -27,7 +27,7 @@ public:
             const auto chosen = sound;
             auto& player = list.preview;
             list.instrument.load(chosen);
-            player.playShortNote();
+            player.hearChosenSound();
         };
     }
 

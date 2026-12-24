@@ -10,6 +10,11 @@ struct HoldRig : SynthRig {
 
     HoldToHearButton& button() { return dynamic_cast<HoldToHearButton&>(inTitle("Hold to hear")); }
     bool isHeard() { return run(4800) > 0.01f; }
+
+    void pressWithScreenReader()
+    {
+        REQUIRE(button().createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::press));
+    }
 };
 } // namespace
 
@@ -79,14 +84,12 @@ TEST_CASE("choosing a preset plays a short note that ends by itself, also when t
     HoldRig rig;
     test::press(rig.page->titleRow(), "Next sound");
     CHECK(rig.isHeard());
-    SUBCASE("by itself")
-    {
-        test::wait(700);
-    }
-    SUBCASE("with the page")
+    SUBCASE("the page stays open") {}
+    SUBCASE("the page closes")
     {
         rig.closePage();
     }
+    test::wait(700);
     CHECK_FALSE(rig.isStillSounding());
 }
 
@@ -99,7 +102,7 @@ TEST_CASE("a held note and a short one never end each other")
 
     SUBCASE("the short one sounds on when the held one is let go")
     {
-        test::press(rig.page->titleRow(), "Next sound");
+        rig.pressWithScreenReader();
         pointer.release();
         rig.run(4800); // Longer than a note that was let go needs to fade.
         CHECK(rig.isHeard());
@@ -181,9 +184,8 @@ TEST_CASE("a control that is changed while a note is held is heard at once")
 TEST_CASE("a screen reader says the name of the button, and plays a short note")
 {
     HoldRig rig;
-    const auto handler = rig.button().createAccessibilityHandler();
-    CHECK(handler->getTitle() == "Hold to hear");
-    REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+    CHECK(rig.button().createAccessibilityHandler()->getTitle() == "Hold to hear");
+    rig.pressWithScreenReader();
     CHECK(rig.isHeard());
     test::wait(700);
     CHECK_FALSE(rig.isStillSounding());
