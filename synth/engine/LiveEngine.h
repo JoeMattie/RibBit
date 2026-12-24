@@ -69,10 +69,6 @@ public:
     /// takeRefusedJump() tells it.
     bool play(const PlayPosition& from);
 
-    /// While playing, goes on from this step at once without cutting any voice that still sounds. A held
-    /// voice carries on until the next note or stop on its track.
-    bool goOnFrom(const PlayPosition& from);
-
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
     /// step is on or after a pattern break, or its place or pattern is gone, playback goes on in order.
     /// See takeRefusedJump(). Does nothing while stopped.

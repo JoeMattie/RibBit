@@ -91,15 +91,6 @@ bool LiveEngine::play(const PlayPosition& from)
     return inbox.send(command);
 }
 
-bool LiveEngine::goOnFrom(const PlayPosition& from)
-{
-    PlayFromStep command{from};
-    command.cuts = false;
-    if (songOnScreen)
-        command.name = nameStep(*songOnScreen, from);
-    return inbox.send(command);
-}
-
 bool LiveEngine::jumpTo(const PlayPosition& to)
 {
     JumpToStep command{to};

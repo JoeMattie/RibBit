@@ -35,7 +35,6 @@ private:
 struct PlayFromStep {
     PlayPosition from;
     std::optional<StepName> name = {};
-    bool cuts = true; ///< False while playing, to go on from a step at once without cutting.
 };
 struct JumpToStep {
     PlayPosition to;

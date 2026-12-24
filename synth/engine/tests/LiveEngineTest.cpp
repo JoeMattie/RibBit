@@ -662,7 +662,7 @@ TEST_CASE("play cuts off what still rings from before")
     CHECK(rig.loudestOf(4800) == 0.0f);
 }
 
-TEST_CASE("back to start with nothing to play lets go of every held note")
+TEST_CASE("a jump back to the start with nothing to play lets go of every held note when the step ends")
 {
     Editor editor;
     REQUIRE(editor.apply(setTempo(Tempo{40})).ok());
@@ -675,7 +675,9 @@ TEST_CASE("back to start with nothing to play lets go of every held note")
 
     REQUIRE(editor.apply(setSlot(firstPattern, {2, 0}, PatternBreak{})).ok());
     rig.engine.setSong(editor.snapshot());
-    CHECK(rig.engine.goOnFrom({firstPattern, 0, 0}));
+    CHECK(rig.engine.jumpTo({firstPattern, 0, 0}));
+    constexpr int stepFrames = 18000; // At 40 beats per minute.
+    rig.loudestOf(stepFrames);
     rig.loudestOf(6000);
     CHECK(rig.engine.playhead().state == PlayState::nothingToPlay);
     CHECK(rig.loudestOf(480) == 0.0f);
