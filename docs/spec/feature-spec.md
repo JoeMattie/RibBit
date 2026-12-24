@@ -467,7 +467,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 | Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
 | Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. | The current instrument stays. | No. Add it when there is more than one instrument. |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
-| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step. If there is a pattern break on that step or an earlier one, on any track, only the cursor moves and playback carries on in order. See [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | Tapping does not affect playback. | Yes |
+| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, only the cursor moves and playback carries on in order. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
 | Recording live wipes old notes | Off | Old notes on the row are wiped as you record over them. | Old notes stay. | No. Add it with live recording. |
 
@@ -644,8 +644,6 @@ The app checks this each time a step ends, using the pattern as it is at that mo
 | The next step is on or after the break | The pattern ends. The [next playable position](#what-plays-next) starts at step 1 with no gap. |
 | You put a break on or before the step now playing | That step plays to its end, and then the pattern ends as above. |
 | You remove a break that is still ahead | Playback goes on past it, to the next break or to step 32. |
-| You tap a step on or after the break, with "Tapping the grid moves the playhead" on | The cursor moves, but playback does not jump. It carries on as before. |
-| You tap a step before the break, with that toggle on | The step now playing ends, and the tapped step comes next. |
 | "Play from the start" is off, and the saved step is now on or after the break | Play starts at step 1 of that pattern. |
 
 **When there is nothing to play.** A pattern with a break on step 1 has no steps.
@@ -655,6 +653,20 @@ The app checks this each time a step ends, using the pattern as it is at that mo
 | Such a pattern in a song or in a looped group | It is skipped. See [What plays next](#what-plays-next). |
 | Pressing play when nothing can play | Play does not start. A message says: "Nothing to play. There is a pattern break on step 1." |
 | Nothing can play any more, because of an edit while playing | The pattern now playing ends. Then playback stops, notes still sounding are let go and fade out, and the same message appears. |
+
+### Jumping by tapping the grid
+
+This applies while playing, with "Tapping the grid moves the playhead" on. The pattern on screen may differ from the one you hear, for example just after NEW. **A tap always means the pattern on screen**, at the position highlighted in the song strip. A break in the pattern you hear plays no part.
+
+| Question | Answer |
+|---|---|
+| When does it jump? | When the step now playing ends. The tapped step comes next, before anything else that was due. |
+| When is the break checked? | At that same moment. If the tapped step is then on or after the break in the pattern on screen, there is no jump, and playback goes on as if you had not tapped. |
+| What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
+| What happens to notes still sounding? | They carry on, as at any change of pattern. |
+| Where does the song go afterwards? | The pattern plays from the tapped step to its end. The song then goes on from that position by the rule in [What plays next](#what-plays-next): to the position after it, or with LOOP on, to the same one again or on through the looping group. If the position is not in the playing order, because a group elsewhere is looping, the first position of that group comes next. |
+
+Example: pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, only the cursor would move, and A would play on to its end.
 
 ### Glide and instruments
 
