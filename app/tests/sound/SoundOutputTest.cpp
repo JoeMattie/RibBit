@@ -1,0 +1,300 @@
+#include "FakeDevices.h"
+
+#include <doctest/doctest.h>
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+// Counts up on the left and holds 0.5 on the right, so a gap or a repeat in the sound would show.
+class CountingSource final : public SoundSource {
+public:
+    void prepare(double rate, int) override
+    {
+        sampleRate = rate;
+        ++timesPrepared;
+    }
+
+    void process(float* left, float* right, int frameCount) noexcept override
+    {
+        if (millisecondsPerBlock > 0)
+            juce::Thread::sleep(millisecondsPerBlock);
+        for (int frame = 0; frame < frameCount; ++frame) {
+            left[frame] = static_cast<float>(framesPlayed++);
+            right[frame] = 0.5f;
+        }
+    }
+
+    double sampleRate = 0;
+    int timesPrepared = 0;
+    int framesPlayed = 0;
+    int millisecondsPerBlock = 0;
+};
+
+struct Studio {
+    FakeComputer computer;
+    CountingSource source;
+    FakeDeviceManager* devices;
+    std::unique_ptr<SoundOutput> output;
+
+    Studio()
+    {
+        auto manager = std::make_unique<FakeDeviceManager>(computer);
+        devices = manager.get();
+        output = std::make_unique<SoundOutput>(source, std::move(manager));
+    }
+
+    // Tells the app about changed devices, right away instead of on the message loop.
+    void devicesChanged()
+    {
+        devices->type().devicesChanged();
+        devices->dispatchPendingMessages();
+    }
+
+    // What the app does twice a second.
+    void check(int times = 1)
+    {
+        for (; times > 0; --times)
+            output->checkDevices();
+    }
+
+    // A block that takes far longer to make than to play.
+    void playLateBlock()
+    {
+        source.millisecondsPerBlock = 5;
+        devices->device()->playBlock(48);
+        source.millisecondsPerBlock = 0;
+    }
+
+    juce::String playingOn() const { return output->status().device; }
+};
+} // namespace
+
+TEST_CASE("sound starts on the system's own choice of device")
+{
+    Studio studio;
+    studio.computer.systemDefault = 1;
+    studio.output->open({});
+
+    CHECK(studio.playingOn() == "Headphones");
+    CHECK(studio.source.sampleRate == 48000);
+    CHECK(studio.output->status().problem.isEmpty());
+}
+
+TEST_CASE("unplugging the headphones carries on through the speakers without losing a sample")
+{
+    Studio studio;
+    studio.output->open({.device = "Headphones"});
+    REQUIRE(studio.playingOn() == "Headphones");
+    studio.devices->device()->playBlock(480);
+
+    studio.computer.outputs = {"Speakers"};
+    studio.devicesChanged();
+
+    CHECK(studio.playingOn() == "Speakers");
+    CHECK(studio.devices->device()->playBlock(480).getSample(0, 0) == 480.0f);
+
+    SUBCASE("plugging them back in returns to them")
+    {
+        studio.computer.outputs = {"Speakers", "Headphones"};
+        studio.devicesChanged();
+        CHECK(studio.playingOn() == "Headphones");
+        CHECK(studio.devices->device()->playBlock(480).getSample(0, 0) == 960.0f);
+    }
+}
+
+TEST_CASE("without a choice, sound follows the system when its default changes")
+{
+    Studio studio;
+    studio.output->open({});
+    REQUIRE(studio.playingOn() == "Speakers");
+
+    studio.computer.systemDefault = 1;
+    studio.devicesChanged();
+    CHECK(studio.playingOn() == "Headphones");
+}
+
+TEST_CASE("a chosen device is kept when the system default changes")
+{
+    Studio studio;
+    studio.output->open({.device = "Speakers"});
+    studio.computer.systemDefault = 1;
+    studio.devicesChanged();
+    CHECK(studio.playingOn() == "Speakers");
+}
+
+TEST_CASE("losing the only device says so, and sound returns with the device")
+{
+    Studio studio;
+    studio.computer.outputs = {"Speakers"};
+    studio.output->open({});
+    studio.computer.outputs = {};
+    studio.devicesChanged();
+
+    CHECK_FALSE(studio.output->status().isRunning());
+    CHECK(studio.output->status().problem == "No sound device found");
+    CHECK(studio.output->delaySeconds() == 0);
+
+    studio.computer.outputs = {"Speakers"};
+    studio.devicesChanged();
+    CHECK(studio.playingOn() == "Speakers");
+    CHECK(studio.output->status().problem.isEmpty());
+}
+
+TEST_CASE("a computer without any sound device is not an error for the rest of the app")
+{
+    Studio studio;
+    studio.computer.outputs = {};
+    studio.output->open({});
+    CHECK_FALSE(studio.output->status().isRunning());
+    CHECK(studio.output->bufferSizes().isEmpty());
+}
+
+TEST_CASE("a device that is busy is reported and tried again every two seconds")
+{
+    Studio studio;
+    studio.computer.refusing = {"Speakers"};
+    studio.output->open({});
+    CHECK(studio.output->status().problem == "This device is busy");
+    CHECK(studio.computer.timesOpened == 1);
+
+    // JUCE reports each failed try as a change. That must not start the next one.
+    for (int message = 0; message < 20; ++message)
+        studio.devices->dispatchPendingMessages();
+    CHECK(studio.computer.timesOpened == 1);
+
+    for (int second = 0; second < 6; ++second) {
+        studio.check(2);
+        studio.devices->dispatchPendingMessages();
+    }
+    CHECK(studio.computer.timesOpened == 1 + 6 / 2);
+
+    studio.computer.refusing = {};
+    studio.check(4);
+    CHECK(studio.playingOn() == "Speakers");
+    CHECK(studio.output->status().problem.isEmpty());
+}
+
+TEST_CASE("another device is tried at once when the chosen one is busy and disappears")
+{
+    Studio studio;
+    studio.computer.refusing = {"Headphones"};
+    studio.output->open({.device = "Headphones"});
+    REQUIRE_FALSE(studio.output->status().isRunning());
+
+    studio.computer.outputs = {"Speakers"};
+    studio.devicesChanged();
+    CHECK(studio.playingOn() == "Speakers");
+}
+
+TEST_CASE("a device that stops by itself is started again")
+{
+    Studio studio;
+    studio.output->open({});
+    studio.check();
+    studio.devices->device()->stopByItself();
+    CHECK_FALSE(studio.output->status().isRunning());
+
+    studio.check(4);
+    CHECK(studio.playingOn() == "Speakers");
+}
+
+TEST_CASE("checking devices that are fine changes nothing")
+{
+    Studio studio;
+    studio.output->open({});
+    const auto timesOpened = studio.computer.timesOpened;
+    studio.devicesChanged();
+    CHECK(studio.computer.timesOpened == timesOpened);
+    CHECK(studio.source.timesPrepared == 1);
+}
+
+TEST_CASE("the status gives the buffer and the delay in milliseconds")
+{
+    Studio studio;
+    studio.output->open({.bufferFrames = 480});
+    const auto status = studio.output->status();
+    CHECK(status.bufferFrames == 480);
+    CHECK(status.bufferMilliseconds == doctest::Approx(10));
+    CHECK(status.delayMilliseconds == doctest::Approx(20));
+    CHECK(studio.output->delaySeconds() == doctest::Approx(0.020));
+    CHECK(status.dropoutsAreEstimated);
+}
+
+TEST_CASE("one output gets both sides mixed, in blocks of any size")
+{
+    Studio studio;
+    studio.computer.outputChannels = 1;
+    studio.output->open({});
+
+    const auto block = studio.devices->device()->playBlock(3000);
+    for (const int frame : {0, 1023, 1024, 2999})
+        CHECK(block.getSample(0, frame) == doctest::Approx((frame + 0.5) / 2));
+}
+
+TEST_CASE("a block that takes too long counts as a dropout")
+{
+    Studio studio;
+    studio.output->open({});
+    studio.devices->device()->playBlock(48000); // A whole second, so a slow computer is not late.
+    studio.check();
+    CHECK(studio.output->status().dropouts == 0);
+
+    studio.playLateBlock();
+    studio.check();
+    CHECK(studio.output->status().dropouts == 1);
+    studio.check();
+    CHECK(studio.output->status().dropouts == 1);
+
+    studio.output->resetDropouts();
+    CHECK(studio.output->status().dropouts == 0);
+}
+
+TEST_CASE("dropouts on two devices between two checks are all counted")
+{
+    Studio studio;
+    studio.output->open({.device = "Headphones"});
+    studio.playLateBlock();
+
+    SUBCASE("when the first device is unplugged")
+    {
+        studio.computer.outputs = {"Speakers"};
+        studio.devicesChanged();
+    }
+    SUBCASE("when the person picks another device")
+    {
+        studio.output->open({.device = "Speakers"});
+    }
+    REQUIRE(studio.playingOn() == "Speakers");
+    studio.playLateBlock();
+    studio.check();
+    CHECK(studio.output->status().dropouts == 2);
+}
+
+TEST_CASE("a device's own dropouts are added to the late blocks")
+{
+    Studio studio;
+    studio.output->open({.device = "Headphones"});
+    studio.devices->device()->ownDropouts = 3;
+    CHECK_FALSE(studio.output->status().dropoutsAreEstimated);
+    studio.playLateBlock();
+    studio.check();
+    CHECK(studio.output->status().dropouts == 4);
+
+    studio.output->open({.device = "Speakers"});
+    studio.check();
+    CHECK(studio.output->status().dropouts == 4);
+    studio.devices->device()->ownDropouts = 2;
+    studio.check();
+    CHECK(studio.output->status().dropouts == 6);
+}
+
+TEST_CASE("the choice of device is remembered")
+{
+    juce::PropertySet settings;
+    CHECK(SoundChoice::load(settings) == SoundChoice{});
+
+    const SoundChoice choice{.device = "Headphones", .bufferFrames = 128, .lowLatency = true};
+    choice.save(settings);
+    CHECK(SoundChoice::load(settings) == choice);
+}
