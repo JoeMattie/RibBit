@@ -198,6 +198,16 @@ TEST_CASE("a key pressed after stop sounds, and stop silences a key pressed befo
     CHECK(player.loudestOf(480) == 0.0f);
 }
 
+TEST_CASE("play cuts off a key that was pressed just before it")
+{
+    Player player;
+    player.engine.setSong(std::make_shared<const Song>(makeNewSong()));
+    player.engine.keyDown(0, Note{});
+    player.engine.play({emptyPattern, 0, 0});
+    player.play(240); // 5 ms.
+    CHECK(player.loudestOf(4800) == 0.0f);
+}
+
 TEST_CASE("play is not settled before the playhead shows it, also after an empty callback")
 {
     Player player;

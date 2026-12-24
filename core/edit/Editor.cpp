@@ -5,6 +5,19 @@
 
 namespace iconsequence {
 
+namespace {
+
+Status change(Song& song, const Command& command)
+{
+    if (const Status status = command.change(song); !status)
+        return status;
+    if (const auto problem = findProblem(song))
+        return Error{ErrorKind::refused, *problem};
+    return Done{};
+}
+
+} // namespace
+
 Editor::Editor(Song song, EditorOptions editorOptions) : options(editorOptions)
 {
     if (const auto problem = findProblem(song))
@@ -16,10 +29,8 @@ Editor::Editor(Song song, EditorOptions editorOptions) : options(editorOptions)
 Status Editor::apply(const Command& command)
 {
     auto next = std::make_shared<Song>(*current);
-    if (const Status status = command.change(*next); !status)
+    if (const Status status = change(*next, command); !status)
         return status;
-    if (const auto problem = findProblem(*next))
-        return Error{ErrorKind::refused, *problem};
     if (*next == *current)
         return Done{};
 
@@ -30,6 +41,12 @@ Status Editor::apply(const Command& command)
         groupStart = std::move(before);
     replaceSong(std::move(next));
     return Done{};
+}
+
+Status Editor::check(const Command& command) const
+{
+    Song copy = *current;
+    return change(copy, command);
 }
 
 void Editor::beginGroup()
