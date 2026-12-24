@@ -92,6 +92,9 @@ public:
 
     static std::size_t mostEvents(int frameCount, double sampleRate);
 
+    /// Two steps never start closer together than this many frames, at any tempo and shuffle.
+    static double shortestStep(double sampleRate);
+
 private:
     struct StartRequest {
         PlayPosition from;

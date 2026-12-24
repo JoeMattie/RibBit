@@ -67,7 +67,8 @@ public:
     void prepare(double sampleRate, int mostFrames);
 
     /// Fills a block with sound. Never allocates, locks or waits. Silent before the first setSong().
-    /// `now` is the moment when the sound device asked for it.
+    /// `now` is the moment when the sound device asked for it. When what the device asked for comes in
+    /// several blocks, add the length of the ones before.
     void process(float* left, float* right, int frameCount, Clock::time_point now = Clock::now()) noexcept;
 
     /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().

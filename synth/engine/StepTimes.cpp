@@ -30,7 +30,7 @@ void StepTimes::beforePart(const Sequencer& sequencer, const Song& song, std::ui
     if (!isInStep || sequencer.stepsStarted() != stepSeen) {
         current.run = lastCommand;
         noteStep(sequencer, framesMade, end);
-    } else if (end != stepEnd || sequencer.position() != current.position) {
+    } else if (end != stepEnd || sequencer.position() != current.position || !wasSent) {
         noteChange(sequencer, end);
     }
 }
@@ -55,7 +55,8 @@ void StepTimes::noteStep(const Sequencer& sequencer, std::int64_t startFrame, st
     send();
 }
 
-/// The step goes on from where it is now, and ends at another time or has moved in the playing order.
+/// The step goes on from where it is now. It ends at another time, has moved in the playing order, or the screen
+/// has not heard of it.
 void StepTimes::noteChange(const Sequencer& sequencer, std::int64_t endFrame) noexcept
 {
     const double now = secondsMade();
@@ -69,7 +70,7 @@ void StepTimes::noteChange(const Sequencer& sequencer, std::int64_t endFrame) no
 void StepTimes::send() noexcept
 {
     current.end = secondsAt(stepEnd);
-    crossings.push(current);
+    wasSent = crossings.push(current);
 }
 
 } // namespace iconsequence

@@ -22,9 +22,9 @@ constexpr PatternId firstPattern{1};
 
 /// The engine, played by hand. It collects what the screen would be told.
 struct Rig {
-    explicit Rig(int blockFramesToUse = 480) : blockFrames(blockFramesToUse)
+    explicit Rig(int blockFramesToUse = 480, double rate = sampleRate) : blockFrames(blockFramesToUse)
     {
-        engine.prepare(sampleRate, blockFrames);
+        engine.prepare(rate, blockFrames);
         send();
     }
 
@@ -84,6 +84,30 @@ TEST_CASE("the screen is told when each step starts and ends, for blocks of any 
                 CHECK(std::abs(crossing.end - startOf(index + 1, shuffle)) < halfASample);
             }
         }
+}
+
+TEST_CASE("the screen is told of every step at the low sample rates of a headset, also at the highest tempo")
+{
+    constexpr double shortStep = 60.0 / 280 / 4;
+    for (const double rate : {8000.0, 16000.0})
+        for (const int blockFrames : {512, 3000})
+            for (const int shuffle : {0, 100}) {
+                CAPTURE(rate);
+                CAPTURE(blockFrames);
+                CAPTURE(shuffle);
+                Rig rig(blockFrames, rate);
+                rig.change(setTempo(Tempo{280}));
+                rig.change(setShuffle(Shuffle{shuffle}));
+                rig.engine.play({firstPattern, 0, 0});
+                rig.hear(3.5, rate);
+                REQUIRE(rig.crossings.size() >= 60);
+                for (int index = 0; index < 60; ++index) {
+                    const StepCrossing& crossing = rig.crossings[static_cast<std::size_t>(index)];
+                    CHECK(crossing.position.step == index % stepCount);
+                    CHECK(std::abs(crossing.start - startOf(index, shuffle) * shortStep / stepSeconds) < 1 / rate);
+                    CHECK(std::abs(crossing.end - startOf(index + 1, shuffle) * shortStep / stepSeconds) < 1 / rate);
+                }
+            }
 }
 
 TEST_CASE("a new tempo in the middle of a step changes only the speed of the rest")
@@ -221,8 +245,11 @@ TEST_CASE("steps that nobody looked at do not get in the way of new ones for lon
     const std::size_t old = rig.crossings.size();
     CHECK(old > 100);
 
+    const double lookedAt = rig.engine.soundClock().secondsMade;
+    rig.hear(0.001); // The rest of the step that plays now comes at once, and not only the step after it.
+    REQUIRE(rig.crossings.size() == old + 1);
+    CHECK(rig.crossings[old].start == lookedAt);
+    CHECK(rig.crossings[old].from > 0);
     rig.hear(1);
-    REQUIRE(rig.crossings.size() > old);
-    CHECK(rig.crossings[old].start > rig.engine.soundClock().secondsMade - 1.1);
     CHECK(rig.crossings.back().end > rig.engine.soundClock().secondsMade);
 }

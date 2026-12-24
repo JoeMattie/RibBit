@@ -117,10 +117,14 @@ std::int64_t Sequencer::framesLeftInStep(const Song& song) const
 
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
 {
-    const double shortestStep = framesPerStep(Tempo{Tempo::highest}, sampleRate) / 2;
-    const auto steps = static_cast<std::size_t>(frameCount / shortestStep) + 2;
+    const auto steps = static_cast<std::size_t>(frameCount / shortestStep(sampleRate)) + 2;
     constexpr std::size_t releases = 2;
     return (steps + releases) * trackCount;
+}
+
+double Sequencer::shortestStep(double sampleRate)
+{
+    return framesPerStep(Tempo{Tempo::highest}, sampleRate) / 2;
 }
 
 void Sequencer::followEdits(const Song& song)

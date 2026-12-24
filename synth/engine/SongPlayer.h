@@ -164,6 +164,7 @@ private:
     Synth synth;
     Mixer mixer;
     TrackBuffers buffers;
+    int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.
     std::vector<PlayerCommand> waiting;
     bool startOrStopFollows = false; ///< Later in the same list.
     bool playWasRefused = false;

@@ -25,13 +25,15 @@ struct StepCrossing {
 
 /// Notes when each step is played, to the sample, and passes it to the screen. Never allocates or locks.
 ///
-/// When the screen does not look for many seconds, the steps after that are lost until it does.
+/// When the screen does not look for many seconds, the steps after that are lost. When it looks again, it gets
+/// the rest of the step that plays then.
 class StepTimes {
 public:
     /// While nothing plays: goes on counting at this sample rate, from the start of a step.
     void prepare(double newSampleRate);
 
-    // The sound thread calls these around every part of a block. The song is the one it plays.
+    // The sound thread calls these around every part of a block. The song is the one it plays. No more than one
+    // step may start in a part, besides one that starts with it.
 
     /// Before the part is worked out, when play, stop and changes to the song have taken effect.
     void beforePart(const Sequencer&, const Song&, std::uint64_t lastCommand) noexcept;
@@ -58,6 +60,7 @@ private:
     bool isInStep = false;
     std::uint32_t stepSeen = 0; // As Sequencer::stepsStarted() counts.
     std::int64_t stepEnd = 0;
+    bool wasSent = true; // False when there was no room for the newest crossing.
     StepCrossing current;
     CommandQueue<StepCrossing, mostWaiting> crossings;
 };

@@ -45,6 +45,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     , synth(sampleRateToUse)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
+    , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
@@ -70,8 +71,8 @@ bool SongPlayer::takeRefusal()
 Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     Levels loudest;
-    for (int start = 0; start < out.frames(); start += longestSlice) {
-        const StereoBlock slice = out.part(start, std::min(longestSlice, out.frames() - start));
+    for (int start = 0; start < out.frames(); start += sliceFrames) {
+        const StereoBlock slice = out.part(start, std::min(sliceFrames, out.frames() - start));
         keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
     }
     return loudest;
