@@ -37,7 +37,6 @@ SlotRect shifted(SlotRect rect, SlotDistance distance)
 
 GridArea::GridArea(AppContext& context)
     : workspace(context.workspace),
-      engine(context.engine),
       toggles(context.toggles),
       songChanges(context.songChanges),
       shown(pictureNow())
@@ -175,7 +174,7 @@ void GridArea::eraseOrCopyInto(SlotPosition slot)
         workspace.change(clearSlots(pattern, SlotRect::single(slot)));
     else if (const auto selected = workspace.noteAtCursor();
              selected && workspace.change(setSlot(pattern, slot, *selected)))
-        engine.soundSlot(pattern, slot);
+        workspace.soundSlotForABeat(slot);
 }
 
 void GridArea::drawSelection(const GridPress& done)
