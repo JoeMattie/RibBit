@@ -25,7 +25,8 @@ struct SoundsRig {
         own.reset(); // Finishes its work first.
         own = std::make_unique<OwnPresetsOnDisk>(
             folders, soundRulesOf(controlTable()), settings,
-            [this](Question question, auto then) { asked.emplace_back(std::move(question), std::move(then)); }, theDisk);
+            [this](Question question, auto then) { asked.emplace_back(std::move(question), std::move(then)); },
+            theDisk);
     }
 
     void settle()
@@ -331,6 +332,27 @@ TEST_CASE("a renamed own sound keeps changes that could not be saved until they 
             CHECK(rig.asked.back().first.title.contains("B"));
         }
     }
+    SUBCASE("the save was still running when the sound got its new name")
+    {
+        refuseWrites = false;
+        REQUIRE(rig.own->save(first));
+        rig.settle();
+        juce::WaitableEvent isRenamed;
+        std::atomic hasFailed{false};
+        rig.theDisk.beforeRename = [&](const auto&, const auto&) -> std::optional<DiskResult> {
+            if (hasFailed.exchange(true))
+                return std::nullopt;
+            isRenamed.wait(5000);
+            return DiskResult::notAllowed;
+        };
+        REQUIRE(rig.own->save(changed));
+        REQUIRE(rig.own->rename({"A"}, "B"));
+        isRenamed.signal();
+        rig.settle();
+        rig.restart();
+        CHECK(rig.names() == "B");
+        CHECK(rig.own->all()[0].sound.controls.at(std::string{control.id}) == changed.sound.controls.begin()->second);
+    }
     SUBCASE("Quit right after the rename waits for the write")
     {
         refuseWrites = false;
@@ -356,7 +378,7 @@ TEST_CASE("giving up an own sound that cannot be finished yet goes on quietly")
 
     rig.theDisk.beforeRemoveOurs = [](const auto& path) -> std::optional<DiskResult> {
         return path.filename().string().find(" backup") != std::string::npos ? std::optional{DiskResult::inUse}
-                                                                                : std::nullopt;
+                                                                             : std::nullopt;
     };
     REQUIRE(rig.own->save({soundCalled("Air", 0.75)}));
     rig.settle();

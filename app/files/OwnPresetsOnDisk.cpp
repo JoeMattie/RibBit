@@ -2,6 +2,7 @@
 #include "Paths.h"
 
 #include <map>
+#include <set>
 
 namespace iconsequence {
 
@@ -41,6 +42,7 @@ public:
         Saved renamed;
         std::optional<Saved> written; // The sound as the list shows it, when that was still to be written.
     };
+
     Files(Disk& usedDisk, const AppFolders& folders, SoundRules soundRules)
         : disk(usedDisk),
           allSounds(pathTo(folders.sounds)),
@@ -68,13 +70,18 @@ public:
 
     Saved save(const OwnPreset& preset)
     {
-        const auto old = known.find(keyOf(preset.id()));
+        const auto key = keyOf(preset.id());
+        const auto old = known.find(key);
         const auto* inPlaceOf = old == known.end() ? nullptr : &old->second;
-        return remember(preset.folder,
-                        saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf));
+        auto saved = saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf);
+        if (saved.end.saved)
+            behindList.erase(key);
+        else
+            behindList.insert(key);
+        return remember(preset.folder, std::move(saved));
     }
 
-    Renamed rename(const OwnPresetId& id, const OwnPreset& renamed, bool writeAsShown)
+    Renamed rename(const OwnPresetId& id, const OwnPreset& renamed)
     {
         const auto old = known.find(keyOf(id));
         if (old == known.end()) // It could not be saved before.
@@ -84,7 +91,7 @@ public:
             return {remember(id.folder, std::move(saved)), std::nullopt};
         known.erase(old);
         auto ended = remember(id.folder, std::move(saved));
-        if (!writeAsShown)
+        if (behindList.erase(keyOf(id)) == 0)
             return {std::move(ended), std::nullopt};
         auto written = save(renamed);
         return {std::move(ended), std::move(written)};
@@ -92,6 +99,7 @@ public:
 
     Status remove(const OwnPresetId& id)
     {
+        behindList.erase(keyOf(id));
         const auto old = known.find(keyOf(id));
         if (old == known.end())
             return Done{};
@@ -138,6 +146,7 @@ private:
     const SoundRules rules;
     FileSaver saver;
     std::map<Key, OwnSound> known;
+    std::set<Key> behindList; // Their last save failed, so the list shows something newer than the file.
 };
 
 OwnPresetsOnDisk::OwnPresetsOnDisk(const AppFolders& folders, SoundRules rules, juce::PropertySet& appSettings,
@@ -208,10 +217,8 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
     if (auto renamed = list.rename(id, newName); !renamed)
         return renamed;
     const OwnPresetId newId{newName, id.folder};
-    const auto wasNotSaved =
-        std::ranges::any_of(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, id); });
-    changeFiles([this, id, renamed = *find(newId), wasNotSaved] { return files->rename(id, renamed, wasNotSaved); },
-                [this, id, newId, wasNotSaved](const auto& result) {
+    changeFiles([this, id, renamed = *find(newId)] { return files->rename(id, renamed); },
+                [this, id, newId](const auto& result) {
                     const auto& renamed = result.renamed;
                     const auto& end = renamed.sound.end;
                     if (renamed.sound.oldOneStays)
@@ -219,7 +226,7 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
                     tellAboutFilesOf(end);
                     tell(renamed.news);
                     if (end.saved) {
-                        if (!wasNotSaved || !result.written)
+                        if (!result.written)
                             return rememberEnd(id, end);
                         const auto& written = *result.written;
                         const auto& writeEnd = written.sound.end;
