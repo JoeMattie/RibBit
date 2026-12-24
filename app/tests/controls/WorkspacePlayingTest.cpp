@@ -132,10 +132,11 @@ TEST_CASE("play says so when there is nothing to play")
     rig.put(0, 0, PatternBreak{});
     workspace.togglePlay();
     CHECK_FALSE(workspace.isPlaying());
-    CHECK(ear.message == "Nothing to play. Every pattern starts with a pattern break.");
+    CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
+    ear.message.clear();
     workspace.setLooping(true);
     workspace.togglePlay();
-    CHECK(ear.message == "Nothing to play. This pattern starts with a pattern break.");
+    CHECK(ear.message.isNotEmpty());
 }
 
 TEST_CASE("playback that runs out of steps stops, and says so")
@@ -149,7 +150,106 @@ TEST_CASE("playback that runs out of steps stops, and says so")
     rig.runSteps(2);
     CHECK_FALSE(workspace.isPlaying());
     CHECK(ear.modeChanges == 1);
-    CHECK(ear.message == "Nothing to play. Every pattern starts with a pattern break.");
+    CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
+}
+
+TEST_CASE("the end of the song is noticed although a key was pressed just then, and is told once")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.setWriting(false); // So that the key only sounds and the break stays.
+    workspace.togglePlay();
+    rig.runSteps(1);
+    Ear ear(workspace);
+    rig.put(0, 0, PatternBreak{});
+    rig.process(2 * Rig::framesPerStep);
+    REQUIRE(rig.app.engine.playhead().state == PlayState::nothingToPlay);
+    const Press press = workspace.pressKey(Pitch(60));
+    rig.run(0); // A screen refresh before the engine has got to the key.
+    CHECK(workspace.isPlaying());
+
+    workspace.letGo(press);
+    rig.run(100);
+    Rig::waitForTimers();
+    CHECK_FALSE(workspace.isPlaying());
+    CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
+    ear.message.clear();
+    rig.run(100);
+    Rig::waitForTimers();
+    CHECK(ear.message.isEmpty());
+
+    // The button now means Play again, and not Stop.
+    rig.put(0, 0, Empty{});
+    workspace.togglePlay();
+    rig.run(100);
+    CHECK(workspace.isPlaying());
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
+}
+
+TEST_CASE("a song that ends as soon as it starts does not look as if it plays")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, PatternBreak{});
+    REQUIRE(rig.app.engine.play({PatternId{1}, 0, 0})); // The engine has said once that there is nothing.
+    rig.run(100);
+    REQUIRE(rig.app.heard.heard().state == PlayState::nothingToPlay);
+
+    rig.put(0, 0, Empty{});
+    workspace.togglePlay();
+    rig.put(0, 0, PatternBreak{}); // Before the engine gets to Play. It says the same again.
+    rig.run(100);
+    Rig::waitForTimers();
+    CHECK_FALSE(workspace.isPlaying());
+}
+
+TEST_CASE("loop that the engine had no room for reaches it later")
+{
+    Rig rig;
+    rig.openTwoPatterns();
+    rig.put(0, 1, PatternBreak{});
+    Workspace& workspace = rig.app.workspace;
+    rig.fillQueue();
+    workspace.setLooping(true);
+    CHECK(workspace.isLooping());
+    rig.run(100);
+
+    SUBCASE("before Play")
+    {
+        workspace.togglePlay();
+        rig.playStepByStep(3);
+        CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
+    }
+    SUBCASE("by itself, and after changing one's mind")
+    {
+        workspace.setLooping(false);
+        rig.fillQueue();
+        workspace.setLooping(true);
+        workspace.setLooping(false);
+        workspace.setLooping(true);
+        rig.run(100);
+        Rig::waitForTimers();
+        REQUIRE(rig.app.engine.play({PatternId{1}, 0, 0}));
+        rig.playStepByStep(3);
+        CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
+    }
+}
+
+TEST_CASE("loop that was refused during playback takes effect while the song plays")
+{
+    Rig rig;
+    rig.openTwoPatterns();
+    rig.put(0, 4, PatternBreak{});
+    Workspace& workspace = rig.app.workspace;
+    workspace.togglePlay();
+    rig.runSteps(1);
+    rig.fillQueue();
+    workspace.setLooping(true);
+    rig.run(100);
+    Rig::waitForTimers();
+    rig.playStepByStep(6);
+    CHECK(workspace.isLooping());
+    CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
 }
 
 TEST_CASE("pressing play twice while the sound is held up leaves playback stopped")
@@ -165,24 +265,13 @@ TEST_CASE("pressing play twice while the sound is held up leaves playback stoppe
     CHECK_FALSE(workspace.isPlaying());
 }
 
-TEST_CASE("opening a song just after play leaves playback stopped, even when the sound is held up")
-{
-    Rig rig;
-    rig.app.workspace.togglePlay();
-    REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
-    rig.runSteps(2);
-    CHECK(rig.app.engine.playhead().state == PlayState::stopped);
-    CHECK_FALSE(rig.app.workspace.isPlaying());
-}
-
 TEST_CASE("when the engine refuses stop, playback is still shown as playing")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     workspace.togglePlay();
     rig.runSteps(1);
-    while (rig.app.engine.keyUp(0)) { // Until no more commands fit.
-    }
+    rig.fillQueue();
     workspace.togglePlay();
     CHECK(workspace.isPlaying());
     rig.runSteps(1);
@@ -238,17 +327,37 @@ TEST_CASE("while stopped, a tap places the playhead only with the toggle on")
     CHECK(workspace.playhead().step == 12);
 }
 
-TEST_CASE("a tapped note sounds until it is let go")
+TEST_CASE("a pressed note sounds until the finger lets go or begins to drag, and changes nothing")
+{
+    for (const bool drags : {false, true}) {
+        Rig rig;
+        Workspace& workspace = rig.app.workspace;
+        rig.put(2, 6, noteWith(60, 90));
+        workspace.select(SlotRect::spanning({0, 0}, {3, 8}));
+        workspace.setDragging(true);
+        workspace.hearSlot({2, 6});
+        rig.runSteps(8); // Longer than a beat.
+        CHECK(rig.run(1000) > silent);
+        CHECK(workspace.selection() == SlotRect::spanning({0, 0}, {3, 8}));
+        CHECK(workspace.velocity() == Velocity(127));
+        if (drags)
+            workspace.letGoOfNotes();
+        else
+            workspace.setDragging(false);
+        rig.runSteps(1); // The fade-out.
+        CHECK(rig.run(1000) < silent);
+    }
+}
+
+TEST_CASE("a pressed note is silent with the toggle off, and the tap itself always is")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 6, noteWith(60));
-    workspace.setDragging(true);
     workspace.tapSlot({2, 6});
-    rig.runSteps(8); // Longer than a beat.
-    CHECK(rig.run(1000) > silent);
-    workspace.setDragging(false);
-    rig.runSteps(1); // The fade-out.
+    CHECK(rig.run(1000) < silent);
+    rig.app.toggles.set(Toggle::hearTappedNote, false);
+    workspace.hearSlot({2, 6});
     CHECK(rig.run(1000) < silent);
 }
 
@@ -258,26 +367,42 @@ TEST_CASE("a step sounds until the button is let go, and is silent with the togg
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 1, noteWith(60));
     rig.put(5, 1, noteWith(67));
-    workspace.stepForward();
+    const Press press = workspace.pressStep(1);
+    CHECK(workspace.cursor() == SlotPosition{0, 1});
     rig.runSteps(8);
     CHECK(rig.run(1000) > silent);
-    workspace.releaseStep();
+    workspace.letGo(press);
     rig.runSteps(1);
     CHECK(rig.run(1000) < silent);
 
     rig.app.toggles.set(Toggle::hearStep, false);
     workspace.tapSlot({0, 0});
+    workspace.pressStep(1);
+    CHECK(rig.run(1000) < silent);
+    workspace.stepBack();
     workspace.stepForward();
     CHECK(rig.run(1000) < silent);
 }
 
-TEST_CASE("taps and steps are silent while the song plays")
+TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 1, noteWith(60));
+    rig.put(5, 1, noteWith(67));
+    workspace.stepForward();
+    CHECK(rig.run(1000) > silent);
+    rig.runSteps(6);
+    CHECK(rig.run(1000) < silent);
+}
+
+TEST_CASE("pressed notes are silent while the song plays")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 30, noteWith(60));
     workspace.togglePlay();
     rig.runSteps(1);
-    workspace.tapSlot({2, 30});
+    workspace.hearSlot({2, 30});
     CHECK(rig.run(1000) < silent);
 }

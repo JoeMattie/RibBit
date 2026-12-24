@@ -2,8 +2,9 @@
 
 namespace iconsequence {
 
-// The large panel with the licences of the app and of everyone else's code inside it. The same texts
-// travel beside the app as files, but on some systems people only ever see the app itself.
+// The large panel that says which build this is, for reports of a problem, and shows the licences of
+// the app and of everyone else's code inside it. The same texts travel beside the app as files, but on
+// some systems people only ever see the app itself.
 class AboutPanel final : public juce::Component, private juce::ListBoxModel {
 public:
     AboutPanel();
@@ -24,6 +25,7 @@ private:
 
     std::array<Text, 3> texts;
     const Text* shown = &texts.front();
+    juce::Label build;
     juce::ListBox list{"Licence text", this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AboutPanel)

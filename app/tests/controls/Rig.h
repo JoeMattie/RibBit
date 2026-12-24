@@ -23,17 +23,54 @@ struct Rig {
     /// Lets this much sound go by, then does what each screen refresh does. Returns the loudest sample.
     float run(int frames)
     {
+        const float loudest = process(frames);
+        model.refreshHeardPlayhead();
+        return loudest;
+    }
+
+    /// Lets this much sound go by between two screen refreshes. Returns the loudest sample.
+    float process(int frames)
+    {
         std::vector<float> left(static_cast<std::size_t>(frames));
         std::vector<float> right(left.size());
         app.engine.process(left.data(), right.data(), frames);
-        model.refreshHeardPlayhead();
         float loudest = 0;
         for (const float sample : left)
             loudest = std::max(loudest, std::abs(sample));
         return loudest;
     }
 
+    /// Lets timers go off, as the running app does.
+    static void waitForTimers(int milliseconds = 100)
+    {
+        juce::Timer::callPendingTimersSynchronously(); // Or an unanswered timer from before holds up the others.
+        juce::Thread::sleep(milliseconds);
+        juce::Timer::callPendingTimersSynchronously();
+    }
+
+    /// Fills the engine's queue, as when the sound device has stopped for a while. Leaves room for this many
+    /// commands. run() empties it again.
+    void fillQueue(int roomToLeave = 0)
+    {
+        constexpr int unusedTrack = trackCount - 1;
+        int room = 0;
+        while (app.engine.keyUp(unusedTrack))
+            ++room;
+        if (roomToLeave == 0)
+            return;
+        run(1);
+        for (int command = roomToLeave; command < room; ++command)
+            REQUIRE(app.engine.keyUp(unusedTrack));
+    }
+
     void runSteps(int steps) { run(steps * framesPerStep); }
+
+    /// The same, with a screen refresh in every step.
+    void playStepByStep(int steps)
+    {
+        for (int step = 0; step < steps; ++step)
+            runSteps(1);
+    }
 
     /// Delivers the messages about changes to the song, which otherwise arrive a moment later.
     void deliverChanges() { app.songChanges.dispatchPendingMessages(); }
@@ -58,14 +95,14 @@ struct Rig {
         return !isStub;
     }
 
-    /// Opens a song that plays pattern 1 and then pattern 2.
+    /// Starts with a song that plays pattern 1 and then pattern 2.
     void openTwoPatterns()
     {
         Song song = makeNewSong();
         song.patterns.push_back({.id = PatternId{2}});
         song.order.push_back(PatternId{2});
         song.nextPatternId = PatternId{3};
-        REQUIRE(app.workspace.openSong(song).ok());
+        REQUIRE(app.editor.open(song).ok());
         deliverChanges();
     }
 

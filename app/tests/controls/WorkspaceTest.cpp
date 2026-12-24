@@ -197,6 +197,34 @@ TEST_CASE("gaps in a pasted block erase, unless the toggle is off")
     }
 }
 
+TEST_CASE("dragging moves until it is set to copy, and then stays that way")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    Ear ear(workspace);
+    CHECK(workspace.dragAction() == DragAction::move);
+    workspace.setDragAction(DragAction::copy);
+    CHECK(ear.modeChanges == 1);
+    workspace.tapSlot({3, 3});
+    rig.openTwoPatterns();
+    CHECK(workspace.dragAction() == DragAction::copy);
+}
+
+TEST_CASE("letting go where the drag began changes nothing")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    const Song before = rig.app.editor.song();
+    for (const DragAction action : {DragAction::move, DragAction::copy}) {
+        workspace.dropSelection({}, action);
+        workspace.dropSelection({.tracks = -1, .steps = -1}, action); // The grid ends there.
+    }
+    CHECK(rig.app.editor.song() == before);
+    workspace.undo();
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
 TEST_CASE("a moved block stops at the edge, and the cursor and selection go with it")
 {
     Rig rig;
@@ -206,11 +234,46 @@ TEST_CASE("a moved block stops at the edge, and the cursor and selection go with
     workspace.select(block);
     if (!rig.coreCan(moveSlots(workspace.shownPatternId(), block, {.tracks = 1, .steps = 1})))
         return;
-    workspace.moveSelection({.tracks = 9, .steps = 9});
+    workspace.dropSelection({.tracks = 9, .steps = 9}, DragAction::move);
     CHECK(rig.noteAt(7, 30));
     CHECK_FALSE(rig.noteAt(6, 28));
     CHECK(workspace.selection() == SlotRect::spanning({7, 30}, {7, 31}));
     CHECK(workspace.cursor() == SlotPosition{7, 30});
+}
+
+TEST_CASE("a copied block leaves the first one where it was, and the selection goes with the copy")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    rig.put(2, 9, noteWith(72));
+    const SlotRect block = SlotRect::spanning({0, 0}, {0, 1});
+    workspace.select(block);
+    if (!rig.coreCan(pasteSlots(workspace.shownPatternId(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+        return;
+    workspace.dropSelection({.tracks = 2, .steps = 8}, DragAction::copy);
+    CHECK(rig.noteAt(0, 0));
+    CHECK(rig.noteAt(2, 8)->pitch == Pitch(60));
+    CHECK(rig.noteAt(2, 9)->pitch == Pitch(72)); // A gap in the block erases nothing.
+    CHECK(workspace.selection() == SlotRect::spanning({2, 8}, {2, 9}));
+    CHECK_FALSE(workspace.canPaste()); // The clipboard is left alone.
+    workspace.undo();
+    CHECK_FALSE(rig.noteAt(2, 8));
+}
+
+TEST_CASE("after a drop the cursor is at the top left of the selection")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 5, noteWith(60));
+    if (!rig.coreCan(moveSlots(workspace.shownPatternId(), SlotRect::single({2, 5}), {.tracks = 1})))
+        return;
+    workspace.tapSlot({2, 5});
+    workspace.selectTrack(); // The cursor stays on step 6.
+    workspace.dropSelection({.tracks = 1}, DragAction::move);
+    CHECK(rig.noteAt(3, 5));
+    CHECK(workspace.selection() == SlotRect::wholeTrack(3));
+    CHECK(workspace.cursor() == SlotPosition{3, 0});
 }
 
 TEST_CASE("a transpose that does not fit changes nothing and says why")
@@ -261,21 +324,4 @@ TEST_CASE("when the pattern on screen is removed, the one that takes its place i
     ear.patternChanges = 0;
     rig.deliverChanges();
     CHECK(ear.patternChanges == 1);
-}
-
-TEST_CASE("opening a song starts afresh")
-{
-    Rig rig;
-    Workspace& workspace = rig.app.workspace;
-    workspace.select(SlotRect::spanning({3, 3}, {5, 5}));
-    Song song = makeNewSong();
-    song.name = "Other";
-    REQUIRE(workspace.openSong(song).ok());
-    CHECK(rig.app.editor.song().name == "Other");
-    CHECK(workspace.cursor() == SlotPosition{});
-    CHECK(workspace.selection() == SlotRect::single({}));
-
-    song.order.clear();
-    CHECK_FALSE(workspace.openSong(song).ok());
-    CHECK(rig.app.editor.song().name == "Other");
 }

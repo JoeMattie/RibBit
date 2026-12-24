@@ -7,9 +7,16 @@ namespace iconsequence {
 
 namespace {
 
+constexpr int millisecondsBetweenQuestions = 10;
+
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
     return a.pattern == b.pattern && a.orderIndex == b.orderIndex;
+}
+
+bool isSame(const Playhead& a, const Playhead& b)
+{
+    return a.state == b.state && a.position == b.position;
 }
 
 std::optional<int> firstPlaceInOrder(const Song& song, PatternId pattern)
@@ -43,6 +50,7 @@ Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, const HeardPl
       toggles(togglesToUse),
       shown(startOfSong(editor.song())),
       waitingPlayhead(shown),
+      held(engineToUse),
       toldPlayhead(shown)
 {
     heardChanges.addChangeListener(this);
@@ -69,24 +77,11 @@ void Workspace::showPattern(PatternId pattern, std::optional<int> orderIndex)
     listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
 }
 
-Status Workspace::openSong(Song song)
-{
-    if (Status opened = editor.open(std::move(song)); !opened)
-        return opened;
-    stopPlaying();
-    currentInstrument = InstrumentNumber{1};
-    placeCursor({}, SlotRect::single({}));
-    backToStart();
-    return Done{};
-}
-
 void Workspace::tapSlot(SlotPosition position)
 {
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOfNoteAtCursor();
-    if (toggles.isOn(Toggle::hearTappedNote))
-        holdNotes(slot);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
 }
@@ -109,24 +104,48 @@ void Workspace::selectAll()
     placeCursor(cursorPosition, SlotRect::wholePattern());
 }
 
-void Workspace::stepBack()
+void Workspace::hearSlot(SlotPosition position)
 {
-    stepBy(-1);
+    const bool isHeard = toggles.isOn(Toggle::hearTappedNote);
+    held.letGo(std::exchange(slotPress, isHeard ? holdNotes(SlotRect::single(position)) : Press::none));
 }
 
-void Workspace::stepForward()
+void Workspace::letGoOfNotes()
 {
-    stepBy(1);
+    held.letGo(std::exchange(slotPress, Press::none));
 }
 
-void Workspace::releaseStep()
+void Workspace::step(int steps)
 {
-    letGoOfNotes();
+    moveCursorBy(steps);
+    if (!toggles.isOn(Toggle::hearStep) || playing)
+        return;
+    for (int track = 0; track < trackCount; ++track)
+        if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
+            held.soundForABeat(beatPreviews, shownPatternId(), slot);
 }
 
-void Workspace::setMoveMode(bool shouldBeOn)
+Press Workspace::pressStep(int steps)
 {
-    if (std::exchange(moveMode, shouldBeOn) != shouldBeOn)
+    moveCursorBy(steps);
+    const SlotRect wholeStep{.track = 0, .step = cursorPosition.step, .tracks = trackCount, .steps = 1};
+    const bool isHeard = toggles.isOn(Toggle::hearStep);
+    held.letGo(std::exchange(stepPress, isHeard ? holdNotes(wholeStep) : Press::none));
+    return stepPress;
+}
+
+Press Workspace::pressKey(Pitch pitch)
+{
+    const Press press = held.newPress();
+    held.sound(press, cursorPosition.track, nextNote(pitch));
+    if (writing)
+        enterNote(pitch);
+    return press;
+}
+
+void Workspace::setDragAction(DragAction action)
+{
+    if (std::exchange(chosenDragAction, action) != action)
         tellModeChanged();
 }
 
@@ -138,15 +157,19 @@ void Workspace::setDragging(bool isDragging)
     followPlayback();
 }
 
-void Workspace::moveSelection(SlotDistance wanted)
+void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 {
     const SlotDistance distance = limitToGrid(selectedSlots, wanted);
-    if (distance == SlotDistance{} || !apply(moveSlots(shownPatternId(), selectedSlots, distance)))
+    if (distance == SlotDistance{})
         return;
-    SlotRect moved = selectedSlots;
-    moved.track += distance.tracks;
-    moved.step += distance.steps;
-    placeCursor({cursorPosition.track + distance.tracks, cursorPosition.step + distance.steps}, moved);
+    const PatternId pattern = shownPatternId();
+    const SlotPosition target{selectedSlots.track + distance.tracks, selectedSlots.step + distance.steps};
+    const Command drop =
+        action == DragAction::move
+            ? moveSlots(pattern, selectedSlots, distance)
+            : pasteSlots(pattern, target, copySlots(shownPattern(), selectedSlots), {.gaps = Gaps::keep});
+    if (change(drop))
+        shiftSelection(distance);
 }
 
 void Workspace::setWriting(bool shouldWrite)
@@ -162,39 +185,39 @@ Note Workspace::nextNote(Pitch pitch) const
 
 void Workspace::enterNote(Pitch pitch)
 {
-    if (apply(setSlot(shownPatternId(), cursorPosition, nextNote(pitch))))
+    if (change(setSlot(shownPatternId(), cursorPosition, nextNote(pitch))))
         moveCursorAfterEntry();
 }
 
 void Workspace::enterStop()
 {
-    if (apply(setSlot(shownPatternId(), cursorPosition, Stop{})))
+    if (change(setSlot(shownPatternId(), cursorPosition, Stop{})))
         moveCursorAfterEntry();
 }
 
 void Workspace::enterBreak()
 {
-    apply(setSlot(shownPatternId(), cursorPosition, PatternBreak{}));
+    change(setSlot(shownPatternId(), cursorPosition, PatternBreak{}));
 }
 
 std::optional<Note> Workspace::noteAtCursor() const
 {
-    const auto* note = std::get_if<Note>(&shownPattern().at(cursorPosition));
+    const Note* note = noteAt(cursorPosition);
     return note ? std::optional(*note) : std::nullopt;
 }
 
-void Workspace::setVelocity(Velocity velocity)
+void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
 {
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
+    const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
-    apply(iconsequence::setVelocity(shownPatternId(), wholeSelection ? selectedSlots : SlotRect::single(cursorPosition),
-                                    velocity));
+    change(iconsequence::setVelocity(shownPatternId(), slots, velocity), slider);
     tellModeChanged();
 }
 
 void Workspace::setGlideAtCursor(bool shouldGlide)
 {
-    apply(setGlide(shownPatternId(), SlotRect::single(cursorPosition), shouldGlide));
+    change(setGlide(shownPatternId(), SlotRect::single(cursorPosition), shouldGlide));
 }
 
 void Workspace::setInstrument(InstrumentNumber instrument)
@@ -205,13 +228,13 @@ void Workspace::setInstrument(InstrumentNumber instrument)
 
 void Workspace::clear()
 {
-    apply(clearSlots(shownPatternId(), selectedSlots));
+    change(clearSlots(shownPatternId(), selectedSlots));
 }
 
 void Workspace::cut()
 {
     copy();
-    apply(cutSlots(shownPatternId(), selectedSlots));
+    change(cutSlots(shownPatternId(), selectedSlots));
 }
 
 void Workspace::copy()
@@ -225,7 +248,7 @@ void Workspace::paste()
     if (!clipboard)
         return;
     const Gaps gaps = toggles.isOn(Toggle::pastedGapsErase) ? Gaps::erase : Gaps::keep;
-    if (!apply(pasteSlots(shownPatternId(), cursorPosition, *clipboard, {.gaps = gaps})))
+    if (!change(pasteSlots(shownPatternId(), cursorPosition, *clipboard, {.gaps = gaps})))
         return;
     const SlotPosition next = stepCursor(cursorPosition, clipboard->steps);
     placeCursor(next, SlotRect::single(next));
@@ -233,21 +256,23 @@ void Workspace::paste()
 
 void Workspace::transpose(int semitones)
 {
-    apply(transposeSlots(shownPatternId(), selectedSlots, semitones));
+    change(transposeSlots(shownPatternId(), selectedSlots, semitones));
 }
 
 void Workspace::rotate(int steps)
 {
-    apply(rotateSlots(shownPatternId(), selectedSlots, steps));
+    change(rotateSlots(shownPatternId(), selectedSlots, steps));
 }
 
 void Workspace::undo()
 {
+    groupEditsOf(nullptr);
     showWhatChanged(editor.undo());
 }
 
 void Workspace::redo()
 {
+    groupEditsOf(nullptr);
     showWhatChanged(editor.redo());
 }
 
@@ -274,8 +299,17 @@ void Workspace::setLooping(bool shouldLoop)
     if (playOptions.loopPattern == shouldLoop)
         return;
     playOptions.loopPattern = shouldLoop;
-    engine.setOptions(playOptions);
+    owesPlayOptions = true;
+    sendPlayOptions();
+    keepAskingEngine();
     tellModeChanged();
+}
+
+/// False while the engine has no room for them.
+bool Workspace::sendPlayOptions()
+{
+    owesPlayOptions = owesPlayOptions && !engine.setOptions(playOptions);
+    return !owesPlayOptions;
 }
 
 PlayPosition Workspace::playhead() const
@@ -289,14 +323,32 @@ bool Workspace::isPlayheadShown() const
     return isSamePlace(playhead(), shownNow());
 }
 
-bool Workspace::apply(const Command& command)
+bool Workspace::change(const Command& command, HeldSlider slider)
 {
+    groupEditsOf(slider);
     const Status status = editor.apply(command);
     if (!status) {
         const juce::String message = juce::String::fromUTF8(status.error().message.c_str());
         listeners.call([&](Listener& listener) { listener.messageToShow(message); });
     }
     return status.ok();
+}
+
+void Workspace::letGoOfSlider(HeldSlider slider)
+{
+    if (groupedSlider == slider)
+        groupEditsOf(nullptr);
+}
+
+void Workspace::groupEditsOf(HeldSlider slider)
+{
+    if (groupedSlider == slider)
+        return;
+    if (groupedSlider)
+        editor.endGroup();
+    if (slider)
+        editor.beginGroup();
+    groupedSlider = slider;
 }
 
 void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
@@ -314,17 +366,35 @@ void Workspace::followSong()
         listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
 }
 
+void Workspace::timerCallback()
+{
+    sendPlayOptions();
+    followPlayback();
+}
+
+/// The heard playhead tells when it changes. It does not tell when the engine has room again, or has carried
+/// out what it was sent, so this asks until nothing is open.
+void Workspace::keepAskingEngine()
+{
+    const bool waitsForPlayback = playing && heard.heard().state != PlayState::playing;
+    if (!owesPlayOptions && !waitsForPlayback)
+        stopTimer();
+    else if (!isTimerRunning())
+        startTimer(millisecondsBetweenQuestions);
+}
+
 void Workspace::followPlayback()
 {
     const Playhead now = heard.heard();
     const bool isHeard = now.state == PlayState::playing;
 
-    // An accepted Play that the engine has yet to carry out must not look like the end.
-    const bool hasEnded = playing && !isHeard && engine.settled() && engine.playhead().state != PlayState::playing;
+    // An accepted Play that the engine has yet to carry out, or that is not heard yet, must not look like the end.
+    const bool hasEnded = playing && !isHeard && engine.settled() && isSame(engine.playhead(), now);
     if (hasEnded) {
         playing = false;
         waitingPlayhead = now.position;
     }
+    keepAskingEngine();
 
     // Only when playback enters a pattern, so that another one can be looked at in the meantime.
     const bool entersPattern = !followedPlace || !isSamePlace(*followedPlace, now.position);
@@ -364,13 +434,19 @@ void Workspace::moveCursorAfterEntry()
     placeCursor(next, SlotRect::single(next));
 }
 
-void Workspace::stepBy(int steps)
+void Workspace::moveCursorBy(int steps)
 {
     const SlotPosition next = stepCursor(cursorPosition, steps);
     placeCursor(next, SlotRect::single(next));
     showVelocityOfNoteAtCursor();
-    if (toggles.isOn(Toggle::hearStep))
-        holdNotes({.track = 0, .step = next.step, .tracks = trackCount, .steps = 1});
+}
+
+void Workspace::shiftSelection(SlotDistance distance)
+{
+    SlotRect shifted = selectedSlots;
+    shifted.track += distance.tracks;
+    shifted.step += distance.steps;
+    placeCursor({shifted.track, shifted.step}, shifted);
 }
 
 void Workspace::showVelocityOfNoteAtCursor()
@@ -406,7 +482,9 @@ void Workspace::startPlaying()
     if (!firstStep)
         return sayNothingToPlay();
     letGoOfNotes();
-    if (!engine.play(*firstStep))
+    held.letGo(std::exchange(stepPress, Press::none));
+    held.letGo(beatPreviews);
+    if (!sendPlayOptions() || !engine.play(*firstStep))
         return;
     playing = true;
     waitingPlayhead = *firstStep;
@@ -423,30 +501,26 @@ void Workspace::stopPlaying()
     followPlayback();
 }
 
-void Workspace::holdNotes(const SlotRect& slots)
+Press Workspace::holdNotes(const SlotRect& slots)
 {
-    letGoOfNotes();
     if (playing)
-        return;
-    const Pattern& pattern = shownPattern();
+        return Press::none;
+    const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
-        if (const auto* note = std::get_if<Note>(&pattern.at({track, slots.step})))
-            heldTracks.set(static_cast<std::size_t>(track), engine.keyDown(track, *note));
+        if (const Note* note = noteAt({track, slots.step}))
+            held.sound(press, track, *note);
+    return press;
 }
 
-void Workspace::letGoOfNotes()
+const Note* Workspace::noteAt(SlotPosition position) const
 {
-    for (int track = 0; track < trackCount; ++track)
-        if (const auto bit = static_cast<std::size_t>(track); heldTracks.test(bit))
-            heldTracks.set(bit, !engine.keyUp(track));
+    return std::get_if<Note>(&shownPattern().at(position));
 }
 
 void Workspace::sayNothingToPlay()
 {
-    const juce::String message = isLooping() || !shownOrderIndex()
-                                     ? "Nothing to play. This pattern starts with a pattern break."
-                                     : "Nothing to play. Every pattern starts with a pattern break.";
-    listeners.call([&](Listener& listener) { listener.messageToShow(message); });
+    listeners.call(
+        [](Listener& listener) { listener.messageToShow("Nothing to play. There is a pattern break on step 1."); });
 }
 
 void Workspace::tellModeChanged()
