@@ -1,0 +1,78 @@
+#pragma once
+
+// Every shared colour, size and font. Areas use these and never invent their own.
+//
+// Two rules keep the app readable for everyone:
+//  1. Text on any surface below has a contrast of at least 7:1 (tested).
+//  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
+
+namespace iconsequence::look
+{
+
+namespace colour
+{
+    inline const juce::Colour page        { 0xff0c1016 }; // Behind everything
+    inline const juce::Colour panel       { 0xff181f29 }; // An area's background
+    inline const juce::Colour control     { 0xff2b3543 }; // A button or field at rest
+    inline const juce::Colour outline     { 0xff7a8798 }; // Edges of controls
+    inline const juce::Colour divider     { 0xff36414f }; // Quiet lines between things
+    inline const juce::Colour text        { 0xfff6f8fb };
+    inline const juce::Colour textQuiet   { 0xffc3ccd8 }; // Labels and units
+    inline const juce::Colour active      { 0xff5fe3b5 }; // On, chosen or playing
+    inline const juce::Colour textOnActive{ 0xff06150f };
+    inline const juce::Colour warning     { 0xffffc069 }; // Always with words beside it
+    inline const juce::Colour focus       { 0xffffffff }; // Ring around the focused control
+}
+
+// Sizes are in page units. The page is always 1280 x 800 units and is scaled
+// to fit the window, so a size here never changes from one screen to another.
+namespace size
+{
+    inline constexpr int gap          = 8;
+    inline constexpr int touchTarget  = 44; // Smallest height and width for anything tapped
+    inline constexpr int smallControl = 28; // Mouse-first controls only, such as the sound bar
+    inline constexpr float corner     = 6.0f;
+    inline constexpr float outline    = 1.5f;
+    inline constexpr float focusRing  = 2.5f;
+}
+
+namespace font
+{
+    juce::Font label();    // Small labels and units
+    juce::Font body();     // Buttons and most text
+    juce::Font heading();  // Area titles
+    juce::Font readout();  // Numbers that must be read quickly. Digits do not jump about.
+}
+
+inline constexpr int numInstrumentColours = 8;
+
+// A fill for things that belong to an instrument. Colours repeat after eight,
+// so always show the instrument number as well. Draw `textOnInstrument` on top.
+juce::Colour instrumentColour (int zeroBasedInstrument);
+inline const juce::Colour textOnInstrument { 0xff0a0d12 };
+
+// Rounded background that every area starts with.
+void drawPanel (juce::Graphics&, juce::Rectangle<int> bounds);
+
+// Marks an area nobody has built yet.
+void drawPlaceholder (juce::Graphics&, juce::Rectangle<int> bounds,
+                      const juce::String& title, const juce::String& whatGoesHere);
+
+// Makes standard JUCE buttons, menus and sliders match the rest of the app.
+class AppLookAndFeel final : public juce::LookAndFeel_V4
+{
+public:
+    AppLookAndFeel();
+
+    juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    juce::Font getPopupMenuFont() override;
+    juce::Font getLabelFont (juce::Label&) override;
+
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&,
+                               bool isHovered, bool isPressed) override;
+    void drawButtonText (juce::Graphics&, juce::TextButton&, bool isHovered, bool isPressed) override;
+    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool isHovered, bool isPressed) override;
+};
+
+} // namespace iconsequence::look

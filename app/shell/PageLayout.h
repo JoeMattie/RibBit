@@ -1,0 +1,18 @@
+#pragma once
+
+// Where each area sits. The page is always the same size in page units and is
+// scaled to fit the window, so an area can rely on the exact size given here.
+namespace iconsequence::layout
+{
+
+inline constexpr int pageWidth  = 1280;
+inline constexpr int pageHeight = 800;
+
+struct AreaBounds
+{
+    juce::Rectangle<int> files, songs, grid, controls, options, synth, keyboard, soundBar;
+};
+
+AreaBounds areaBounds();
+
+} // namespace iconsequence::layout
