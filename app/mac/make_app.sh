@@ -13,14 +13,38 @@ build=$repository/build/app-release
 made=$repository/build/mac
 app=$made/iConsequence.app
 test_builds="$HOME/Applications/iConsequence Test Builds"
+unfinished_copy=
 
 fail() {
     print -u2 "make_app: $1"
     exit 1
 }
 
+# Never updates a JUCE that is already there, because someone may be working in it.
+check_juce() {
+    [[ -e external/JUCE/.git ]] || git submodule update --init --depth 1 external/JUCE
+    local recorded found
+    recorded=$(git rev-parse :external/JUCE)
+    found=$(git -C external/JUCE rev-parse HEAD)
+    [[ $found == $recorded ]] || fail "external/JUCE is at $found, but this commit needs $recorded.
+Save any changes of yours in it, then run: git submodule update --init --depth 1"
+}
+
+# The copy is named after one commit, so the files must be those of that commit from start to end.
+start_copy() {
+    commit=$(git rev-parse HEAD)
+    began=$(date '+%Y-%m-%d %H:%M')
+    folder="$test_builds/${began% *} $(git rev-parse --short $commit)"
+    check_copy
+}
+
+check_copy() {
+    [[ $(git rev-parse HEAD) == $commit ]] || fail "the commit changed during the build. Nothing was kept, so run this again"
+    [[ -z $(git status --porcelain) ]] || fail "there are changes that are not in a commit, so the copy's name would be wrong. Nothing was kept"
+    [[ ! -e $folder ]] || fail "$folder is already there, and is never replaced"
+}
+
 build_app() {
-    [[ -e external/JUCE/CMakeLists.txt ]] || git submodule update --init --depth 1
     cmake --preset app-release -DCMAKE_OSX_ARCHITECTURES=arm64
     cmake --build --preset app-release --target iConsequence
 }
@@ -43,23 +67,47 @@ check_app() {
     "$contents/MacOS/iConsequence" "--picture=$made/picture.png" || fail "the app does not start"
 }
 
+describe_copy() {
+    print "iConsequence $commit, built $began\n"
+    if git rev-parse --quiet --verify origin/main > /dev/null; then
+        print "Commits that are not in main:"
+        git log --no-merges --format='%h %s' origin/main..$commit
+    else
+        print "The newest commits. There is no origin/main here to compare with:"
+        git log --no-merges --format='%h %s' --max-count=20 $commit
+    fi
+}
+
+# Nobody ever sees half a copy: it gets its name only when it is complete.
 keep_copy() {
-    [[ -z $(git status --porcelain) ]] || fail "commit your changes first, so that the copy's name says what is in it"
-    local folder="$test_builds/$(date +%Y-%m-%d) $(git rev-parse --short HEAD)"
-    [[ ! -e $folder ]] || fail "$folder is already there, and is never replaced"
-    mkdir -p "$folder"
-    ditto "$app" "$folder/iConsequence.app"
-    {
-        print "iConsequence $(git rev-parse HEAD), built $(date '+%Y-%m-%d %H:%M')"
-        print "\nCommits that are not in main:"
-        git log --no-merges --format='%h %s' origin/main..HEAD
-    } > "$folder/What is in this build.txt"
+    check_copy
+    mkdir -p "$test_builds"
+    unfinished_copy=$(mktemp -d "$test_builds/.unfinished.XXXXXX")
+    # Joined, because when set -e ends a function zsh 5.9 does not run the trap that cleans up.
+    chmod 755 "$unfinished_copy" &&
+        ditto "$app" "$unfinished_copy/iConsequence.app" &&
+        describe_copy > "$unfinished_copy/What is in this build.txt" &&
+        rename_to_new "$unfinished_copy" "$folder" ||
+        fail "could not save the copy as $folder"
     print "Kept in $folder"
+}
+
+# Unlike mv, this fails when the new name is already taken.
+rename_to_new() {
+    python3 -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$1" "$2"
+}
+
+remove_unfinished_copy() {
+    [[ -z $unfinished_copy ]] || rm -rf "$unfinished_copy"
 }
 
 [[ $# -eq 0 || ($# -eq 1 && $1 == --keep) ]] || fail "the only option is --keep"
 [[ $(uname -sm) == "Darwin arm64" ]] || fail "this needs a Mac with Apple silicon"
+trap remove_unfinished_copy EXIT
+trap 'remove_unfinished_copy; exit 1' INT TERM HUP
 cd "$repository"
+check_juce
+if [[ ${1:-} == --keep ]]; then start_copy; fi
 build_app
 pack_app
 check_app
