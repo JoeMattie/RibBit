@@ -1,6 +1,6 @@
 # iConsequence
 
-A free pattern sequencer with a built-in synthesizer. Windows first, then iPad and Android.
+A free pattern sequencer with a built-in synthesizer. Windows and Mac first, side by side, then iPad and Android.
 
 It is at an early stage: areas marked "Coming later" do nothing yet.
 
