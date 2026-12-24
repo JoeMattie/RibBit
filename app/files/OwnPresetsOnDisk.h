@@ -8,6 +8,7 @@
 #include "songfile/storage/OwnSounds.h"
 
 #include <filesystem>
+#include <map>
 
 namespace iconsequence {
 
@@ -49,6 +50,7 @@ private:
     void rememberEnd(const OwnPresetId&, const SaveEnd&);
     std::vector<OwnPreset> onlyInList() const;
     void tell(const std::vector<SaveEnd>& news);
+    void showLateRename(const SaveEnd&);
     void tellAboutFilesOf(const SaveEnd&);
     void tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>&);
     const OwnPreset* find(const OwnPresetId&) const;
@@ -64,7 +66,8 @@ private:
     const Ask ask;
     OwnPresetsInMemory list;
     std::vector<NotSaved> notSaved;
-    std::vector<OwnPreset> agreedToLose; // Since the last finish().
+    std::map<std::filesystem::path, OwnPreset> lateRenames; // By the note of a save that can still end well.
+    std::vector<OwnPreset> agreedToLose;                    // Since the last finish().
     int changesRunning = 0;
     bool isFinishing = false;
     bool isRead = false;
