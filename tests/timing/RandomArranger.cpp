@@ -21,7 +21,8 @@ std::string nameOf(PatternId pattern)
 
 } // namespace
 
-RandomArranger::RandomArranger(unsigned seed) : dice(seed)
+RandomArranger::RandomArranger(unsigned seed, const SampleRates& ratesOfDevices)
+    : dice(seed), sampleRates(ratesOfDevices)
 {
     apply("tempo", setTempo(Tempo{between(180, 280)}));
     apply("fill", fill(lowestPatternId));
@@ -85,7 +86,7 @@ Act RandomArranger::actOf(Act::Kind kind)
 {
     const auto [first, last] = std::minmax({anyPlace(), anyPlace()});
     const int step = kind == Act::Kind::play && oneIn(2) ? 0 : between(0, 12);
-    const int sampleRate = std::array{8000, 44100, 48000, 96000}.at(static_cast<std::size_t>(between(0, 3)));
+    const int sampleRate = sampleRates.at(static_cast<std::size_t>(between(0, 3)));
     constexpr std::array names{"play place", "stop", "jump to place", "tap box", "loop off", "loop the place",
         "loop places", "switch repeat", "change the sample rate"};
     tell(std::string(names.at(static_cast<std::size_t>(kind))) + " (" + std::to_string(first) + " to "

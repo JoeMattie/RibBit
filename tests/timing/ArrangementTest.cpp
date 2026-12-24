@@ -14,12 +14,32 @@
 #include <utility>
 #include <vector>
 
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define IS_THREAD_CHECK true
+#endif
+#endif
+#ifndef IS_THREAD_CHECK
+#define IS_THREAD_CHECK false
+#endif
+
 using namespace iconsequence;
 using reference::ArrangementPlayer;
 
 namespace {
 
 constexpr int firstSampleRate = 44100;
+
+struct Devices {
+    int firstSampleRate;
+    RandomArranger::SampleRates sampleRates;
+    int mostFrames; ///< In one block.
+};
+
+/// The thread check is about a hundred times slower and has a time limit. So only there, the engine plays as much
+/// music with far fewer samples.
+constexpr Devices engineDevices = IS_THREAD_CHECK ? Devices{8000, {8000, 11025, 12000, 24000}, 600}
+                                                  : Devices{44100, {8000, 44100, 48000, 96000}, 3000};
 
 bool isPlaying(const ArrangementPlayer& player)
 {
@@ -145,9 +165,10 @@ private:
 /// and they must take effect in the order they were sent, each at the place that was on the screen.
 class EngineSession {
 public:
-    explicit EngineSession(unsigned seed) : person(seed), player(firstSampleRate)
+    explicit EngineSession(unsigned seed)
+        : person(seed, engineDevices.sampleRates), player(engineDevices.firstSampleRate)
     {
-        engine.prepare(firstSampleRate, 512);
+        engine.prepare(engineDevices.firstSampleRate, 512);
         sendSong();
     }
 
@@ -161,7 +182,9 @@ public:
         }
         if (!isPlaying(player) && waiting.empty() && person.oneIn(3))
             carryOut(person.actOf(Act::Kind::play));
-        const int frames = person.oneIn(4) ? person.between(1, 200) : person.between(200, 3000);
+        constexpr int fewFrames = engineDevices.mostFrames / 15;
+        const int frames
+            = person.oneIn(4) ? person.between(1, fewFrames) : person.between(fewFrames, engineDevices.mostFrames);
         engine.process(left.data(), right.data(), frames);
         editsAreOver = false;
         renderExpected(frames);
@@ -248,11 +271,11 @@ private:
     bool repeats = true;
     bool repeatsOnScreen = true;
     /// Knows the group that was chosen last, although the sound thread may not have seen it yet.
-    ArrangementPlayer onScreen{firstSampleRate};
+    ArrangementPlayer onScreen{engineDevices.firstSampleRate};
     bool groupHasGone = false;
     bool editsAreOver = false; ///< Until the next block.
-    std::vector<float> left = std::vector<float>(3000);
-    std::vector<float> right = std::vector<float>(3000);
+    std::vector<float> left = std::vector<float>(engineDevices.mostFrames);
+    std::vector<float> right = std::vector<float>(engineDevices.mostFrames);
 };
 
 template <typename Session>
