@@ -105,6 +105,30 @@ TEST_CASE("a sound ends in exact silence")
     }
 }
 
+TEST_CASE("letting go again changes nothing, wherever the note is in its fade-out")
+{
+    // A song lets go of a track on every empty step.
+    for (const int betweenReleases : {0, 1, 7, 16, 200, 2500, 5512}) {
+        CAPTURE(betweenReleases);
+        Recorder once({{{"release", 300}}});
+        Recorder often({{{"release", 300}}});
+        for (Recorder* recorder : {&once, &often}) {
+            recorder->start(noteOf(60));
+            recorder->record(1003);
+            recorder->release();
+        }
+        for (int release = 0; release < 6; ++release) {
+            once.record(betweenReleases);
+            often.record(betweenReleases);
+            often.release();
+        }
+        once.recordSeconds(0.6);
+        often.recordSeconds(0.6);
+        CHECK(often.left == once.left);
+        CHECK(often.isSilent());
+    }
+}
+
 TEST_CASE("a glide moves in a straight line in Hz over its number of steps")
 {
     for (const double steps : {0.25, 1.0, 4.0, 16.0}) {

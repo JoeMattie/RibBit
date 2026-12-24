@@ -39,7 +39,9 @@ void Voice::glideTo(const Note& note)
 
 void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep)
 {
-    const bool settingsChange = sound && *sound != settings;
+    // The settings do not say whether a knob was turned or another song was opened, and the end of a note
+    // must not change to an instrument of the new song.
+    const bool settingsChange = isHeld() && sound && *sound != settings;
     if (settingsChange || stepLength != framesPerStep)
         endTick();
     if (settingsChange)

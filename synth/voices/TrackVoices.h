@@ -22,6 +22,9 @@ public:
     /// Silences the track within 5 ms.
     void cutOff();
 
+    /// The same, but the note that is held goes on.
+    void cutOffFading();
+
     /// `framesPerStep` is the length of a step now. It changes with the tempo, also while a note sounds.
     /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good, within 5 ms.
     void addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep);
