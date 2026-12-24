@@ -64,6 +64,7 @@ Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* 
 Levels SongPlayer::renderSlice(
     const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
+    const double stepFrames = framesPerStep(song.song().tempo, sampleRate);
     events.clear();
     carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
@@ -74,7 +75,7 @@ Levels SongPlayer::renderSlice(
         times->afterPart(sequencer, song.song(), out.frames());
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), tracks);
+    synth.render(events, song.instruments(), stepFrames, tracks);
     return mixer.mix(song.song().tracks, tracks, out);
 }
 
