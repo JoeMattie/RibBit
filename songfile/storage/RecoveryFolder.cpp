@@ -168,9 +168,11 @@ bool RecoveryFolder::saved(std::uint64_t save, const fs::path& file)
     // It may be there from a try that was cut short.
     const bool isNoted =
         isGone(disk.remove(record)) && writeNewFile(disk, record, textOfFacts(itsFile)) == DiskResult::done;
-    if (isNoted)
+    const bool areDropped = drop(save);
+    const std::lock_guard guard(mutex);
+    if (isNoted && areGone(0, save)) // A copy of a closed song may still need the older ones.
         removeSavedFiles(save);
-    return drop(save) && isNoted;
+    return areDropped && isNoted;
 }
 
 void RecoveryFolder::removeSavedFiles(std::uint64_t before)
@@ -196,18 +198,24 @@ bool RecoveryFolder::areGone(std::uint64_t after, std::uint64_t upTo) const
 }
 
 /// Removes the oldest first. When that fails, the newer ones of the same song stay too, because the next start
-/// would otherwise offer an older song than it could.
+/// would otherwise offer an older song than it could. What is known about a copy goes only after the copy.
 void RecoveryFolder::removeUpTo(std::uint64_t number)
 {
-    for (const Kind kind : {Kind::song, Kind::unfinished, Kind::facts})
-        for (const std::uint64_t copy : numbersOf(kind).value_or(std::set<std::uint64_t>{})) {
+    std::set<std::uint64_t> stay;
+    for (const Kind kind : {Kind::song, Kind::unfinished, Kind::facts}) {
+        const auto copies = numbersOf(kind);
+        if (!copies)
+            return;
+        for (const std::uint64_t copy : *copies) {
             if (copy > number)
                 break;
-            if (beingWritten.contains(copy) || isGone(disk.remove(fileOf(kind, copy))))
+            if (stay.contains(copy) || beingWritten.contains(copy) || isGone(disk.remove(fileOf(kind, copy))))
                 continue;
             if (copy > newestOfClosedSong)
                 return;
+            stay.insert(copy);
         }
+    }
 }
 
 std::optional<RecoveryCopy> RecoveryFolder::newestCopy() const
