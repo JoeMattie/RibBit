@@ -218,8 +218,8 @@ Song oddlyNumberedSong(Dice& dice)
     std::iota(ids.begin(), ids.end(), 1U);
     for (std::size_t index = ids.size() - 1; index > 0; --index)
         std::swap(ids[index], ids.at(dice.between(0, static_cast<int>(index))));
-    ids.resize(dice.between(mostPatterns - 8, mostPatterns));
-    const int fullness = dice.between(1, 20);
+    ids.resize(dice.oneIn(2) ? mostPatterns : dice.between(mostPatterns - 8, mostPatterns));
+    const int fullness = dice.between(1, 60);
 
     Song song = makeNewSong();
     song.patterns.clear();
