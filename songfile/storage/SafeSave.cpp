@@ -87,6 +87,14 @@ std::optional<SaveProblem> problemWithPlace(Disk& disk, const fs::path& target)
     return std::nullopt;
 }
 
+/// Where a save keeps the backup of another one, when nobody can know which of the two is the later one.
+fs::path keptFile(const SaveNote& note, int number)
+{
+    const fs::path backup = note.backupFile();
+    return backup.parent_path() /
+           pathOf(textOf(backup.stem()) + " " + std::to_string(number) + textOf(backup.extension()));
+}
+
 /// Nothing when the folder may be there, but cannot be read. Another copy of the app that closes takes its folder away.
 std::optional<std::vector<std::uint64_t>> notesIn(Disk& disk, const fs::path& folder)
 {
@@ -415,8 +423,15 @@ SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
         return notFinished(open, backup.trouble);
     if (note.replaced && backup.kind == Content::Kind::file) {
         const bool nameIsFree = own.kind == Content::Kind::nothing;
-        if (nameIsFree && mayHaveNewerOne(open))
-            return notFinished(open, DiskResult::failed);
+        if (nameIsFree) {
+            const auto toKeep = backupsToKeep(open);
+            if (!toKeep)
+                return notFinished(open, DiskResult::failed);
+            // Before the name is taken. After that the other save finds what it wrote, and deletes its backup.
+            for (const fs::path& other : *toKeep)
+                if (const DiskResult kept = keep(other, note); kept != DiskResult::done)
+                    return notFinished(open, kept);
+        }
         const DiskResult moved = nameIsFree ? disk.rename(note.backupFile(), note.file()) : DiskResult::taken;
         if (moved != DiskResult::done && moved != DiskResult::taken)
             return notFinished(open, moved);
@@ -429,65 +444,98 @@ SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
     return withoutNote(open, std::move(end));
 }
 
-/// Whether another save, with this note and number in this folder, is later than ours. Nothing when the disk cannot say.
-std::optional<bool> SafeSave::isLater(const fs::path& otherFolder, std::uint64_t otherNumber, const SaveNote& other,
-                                      const OpenNote& mine)
+SafeSave::Later SafeSave::laterOf(const SaveNote& other, const SaveNote& ours)
 {
+    // It has put its new file in place, and somebody has put that aside since.
+    if (other.saved)
+        return Later::ours;
     // A save that had to put the old file aside and never put the new one in its place keeps its temporary file.
     const Found otherTemporary = disk.look(other.temporaryFile());
-    const Found mineTemporary = disk.look(mine.note.temporaryFile());
-    if (otherTemporary == Found::unreachable || mineTemporary == Found::unreachable)
-        return std::nullopt;
+    const Found ourTemporary = disk.look(ours.temporaryFile());
+    if (otherTemporary == Found::unreachable || ourTemporary == Found::unreachable)
+        return Later::cannotLook;
     const bool otherLeftNameFree = otherTemporary == Found::file;
-    const bool mineLeftNameFree = mineTemporary == Found::file;
-    if (otherLeftNameFree != mineLeftNameFree)
-        return otherLeftNameFree;
+    const bool weLeftNameFree = ourTemporary == Found::file;
+    if (otherLeftNameFree != weLeftNameFree)
+        return otherLeftNameFree ? Later::other : Later::ours;
     // A save's replaced content is what the save after it wrote before.
-    const bool otherFollowsMine = other.replaced && mine.note.checksum && *other.replaced == *mine.note.checksum;
-    const bool mineFollowsOther = mine.note.replaced && other.checksum && *mine.note.replaced == *other.checksum;
-    if (otherFollowsMine != mineFollowsOther)
-        return otherFollowsMine;
-    // Two that start at the same moment can get the same number.
-    return otherNumber > mine.number || (otherNumber == mine.number && otherFolder > notes);
+    const bool otherFollowsUs = other.replaced && ours.checksum && *other.replaced == *ours.checksum;
+    const bool weFollowOther = ours.replaced && other.checksum && *ours.replaced == *other.checksum;
+    if (otherFollowsUs != weFollowOther)
+        return otherFollowsUs ? Later::other : Later::ours;
+    return Later::nobodyKnows;
 }
 
-/// Whether another copy of the app has a later save that has put the same file aside. Then the backup of that one holds
-/// the newer content, and only that one may give the file its name back.
-bool SafeSave::mayHaveNewerOne(const OpenNote& open)
+/// Another copy of the app may have a later save that has put the same file aside. Then the backup of that one holds
+/// the newer content, only that one may give the file its name back, and nothing comes back here. When nobody can know
+/// which one is later, one of them goes on, and these are the backups that the others would delete then.
+std::optional<std::vector<fs::path>> SafeSave::backupsToKeep(const OpenNote& open)
 {
     const auto folders = otherNotes ? otherNotes() : std::vector<fs::path>{};
     if (!folders)
-        return true;
+        return std::nullopt;
+    std::vector<fs::path> toKeep;
     for (const fs::path& folder : *folders) {
         const auto numbers = notesIn(disk, folder);
         if (!numbers)
-            return true;
+            return std::nullopt;
         for (const std::uint64_t number : *numbers) {
             std::string text;
             const DiskResult read = disk.read(folder / pathOf(noteName.with(number)), longestNote, text);
             if (read == DiskResult::missing)
                 continue;
             if (read != DiskResult::done)
-                return true;
+                return std::nullopt;
             const auto note = noteFromText(text);
             if (!note || note->file() != open.note.file())
                 continue;
             const Found backup = disk.look(note->backupFile());
             if (backup == Found::nothing)
                 continue;
-            if (backup == Found::unreachable)
-                return true;
-            const auto later = isLater(folder, number, *note, open);
-            if (!later || *later)
-                return true;
+            const Later later = backup == Found::unreachable ? Later::cannotLook : laterOf(*note, open.note);
+            // The numbers only say which of the two goes on. Two that start at the same moment can get the same one.
+            const bool otherGoesOn = number > open.number || (number == open.number && folder > notes);
+            if (later == Later::cannotLook || later == Later::other || (later == Later::nobodyKnows && otherGoesOn))
+                return std::nullopt;
+            // It counts as saved as soon as the file holds what it wrote.
+            if (later == Later::nobodyKnows && note->checksum && note->checksum == open.note.replaced)
+                toKeep.push_back(note->backupFile());
         }
     }
-    return false;
+    return toKeep;
+}
+
+/// Gives the backup of another save a name that belongs to this one. So the other save cannot delete it any more, and
+/// this one finds it again after a crash.
+DiskResult SafeSave::keep(const fs::path& backup, const SaveNote& note)
+{
+    const auto kept = keptBy(note);
+    return kept ? disk.rename(backup, keptFile(note, static_cast<int>(kept->size()) + 2)) : DiskResult::unreachable;
+}
+
+/// Nothing when the disk cannot say.
+std::optional<std::vector<fs::path>> SafeSave::keptBy(const SaveNote& note)
+{
+    std::vector<fs::path> files;
+    for (int number = 2; note.replaced; ++number) {
+        const fs::path file = keptFile(note, number);
+        const Found there = disk.look(file);
+        if (there == Found::unreachable)
+            return std::nullopt;
+        if (there != Found::file)
+            break;
+        files.push_back(file);
+    }
+    return files;
 }
 
 /// The last step. When files stay, the note does too, until the person has been told.
 SaveEnd SafeSave::withoutNote(const OpenNote& open, SaveEnd end)
 {
+    const auto kept = keptBy(open.note);
+    if (!kept)
+        return notFinished(open, DiskResult::unreachable);
+    end.leftThere.insert(end.leftThere.end(), kept->begin(), kept->end());
     const DiskResult gone = end.leftThere.empty() ? disk.remove(pathOfNote(open.number)) : DiskResult::done;
     return isGone(gone) ? end : notFinished(open, gone);
 }
@@ -518,6 +566,8 @@ SaveEnd SafeSave::notFinished(const OpenNote& open, DiskResult reason)
     for (const fs::path& path : {open.note.temporaryFile(), open.note.backupFile()})
         if (disk.look(path) != Found::nothing)
             end.leftThere.push_back(path);
+    const auto kept = keptBy(open.note).value_or(std::vector<fs::path>{});
+    end.leftThere.insert(end.leftThere.end(), kept.begin(), kept.end());
     return end;
 }
 

@@ -97,11 +97,12 @@ private:
     SaveEnd settle(OpenNote& open);
     SaveEnd finishSaved(OpenNote& open);
     SaveEnd takeBack(const OpenNote& open, const Content& own);
-    bool mayHaveNewerOne(const OpenNote& open);
-    /// Whether another save, with this note and number in this folder, is later than ours. Nothing when the disk cannot
-    /// say.
-    std::optional<bool> isLater(const std::filesystem::path& otherFolder, std::uint64_t otherNumber,
-                                const SaveNote& other, const OpenNote& mine);
+    /// Which of two saves that have put the same file aside is the later one.
+    enum class Later { other, ours, nobodyKnows, cannotLook };
+    Later laterOf(const SaveNote& other, const SaveNote& ours);
+    std::optional<std::vector<std::filesystem::path>> backupsToKeep(const OpenNote& open);
+    DiskResult keep(const std::filesystem::path& backup, const SaveNote& note);
+    std::optional<std::vector<std::filesystem::path>> keptBy(const SaveNote& note);
     SaveEnd withoutNote(const OpenNote& open, SaveEnd end);
     SaveEnd endOf(const OpenNote& open) const;
     SaveEnd notFinished(const OpenNote& open, DiskResult reason);
