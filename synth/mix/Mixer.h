@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/model/Song.h"
+#include "synth/mix/Limiter.h"
+#include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 
 #include <array>
@@ -14,16 +16,20 @@ struct Levels {
     float right = 0;
 };
 
-/// Applies the track volumes and adds the tracks together. Safe on the sound thread.
+/// Applies the track volumes, adds the tracks together and keeps the sum below full scale. Safe on the
+/// sound thread.
 class Mixer {
 public:
-    explicit Mixer(double sampleRateToUse) : sampleRate(sampleRateToUse) {}
+    explicit Mixer(double sampleRate);
 
     /// Replaces what is in `out`. All blocks have the same length.
     Levels mix(const std::array<TrackSettings, trackCount>& settings, const TrackBlocks& tracks, StereoBlock out);
 
 private:
-    [[maybe_unused]] double sampleRate;
+    int gainFrames;
+    bool isFirstMix = true;
+    std::array<SmoothGain, trackCount> gains;
+    Limiter limiter;
 };
 
 } // namespace iconsequence

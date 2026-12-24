@@ -1,6 +1,3 @@
-// STUB: a plain tone with a fixed start and fade-out. Glide jumps to the new pitch at once. Only the
-// waveform and volume controls are used, and the square wave is the simplest one, with harsh high notes.
-
 #include "synth/voices/Voice.h"
 
 #include <algorithm>
@@ -9,59 +6,111 @@
 
 namespace iconsequence {
 
-namespace {
-
-constexpr double startSeconds = 0.002;
-constexpr double fadeOutSeconds = 0.05;
-
-double frequencyOf(Pitch pitch)
+void Voice::prepare(double newSampleRate)
 {
-    constexpr int concertA = 69;
-    return 440.0 * std::exp2((pitch.value() - concertA) / 12.0);
+    sampleRate = newSampleRate;
+    controls.prepare(sampleRate);
+    envelope.prepare(sampleRate);
 }
 
-} // namespace
-
-void Voice::start(const Note& note, const InstrumentSound&, double)
+void Voice::start(const Note& note, const InstrumentSound& sound)
 {
-    playing = note;
+    playing = note.instrument;
     active = true;
-    releasing = false;
-    phase = std::numbers::pi / 2; // The top of the wave, so the very first sample can be heard and measured.
-    fade = 0;
+    framesLeftInTick = 0;
+    wave = &sound.wave();
+    dip = 1;
+
+    controls.jumpTo(sound);
+    glide.jumpTo(note);
+    envelope.start(controls);
+    oscillator.start(*wave, loopsPerSample());
+    const auto [left, right] = sideGains();
+    leftGain.jumpTo(left);
+    rightGain.jumpTo(right);
 }
 
-void Voice::glideTo(const Note& note, const InstrumentSound&, double)
+void Voice::glideTo(const Note& note)
 {
-    playing = note;
+    endTick();
+    glide.slideTo(note);
 }
 
-void Voice::release()
+void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep)
 {
-    releasing = true;
-}
-
-void Voice::addTo(StereoBlock out, const InstrumentSound& sound)
-{
-    const double turn = 2 * std::numbers::pi * frequencyOf(playing.pitch) / sampleRate;
-    const auto rise = static_cast<float>(1 / (startSeconds * sampleRate));
-    const auto fall = static_cast<float>(1 / (fadeOutSeconds * sampleRate));
-    const float loudness = static_cast<float>(playing.velocity.value()) / Velocity::highest * sound[Control::volume] / 100;
-
-    const bool isSquare = sound[Control::waveform] >= 1;
+    if (stepLength != framesPerStep)
+        endTick();
+    stepLength = framesPerStep;
 
     for (int frame = 0; frame < out.frames() && active; ++frame) {
-        fade = releasing ? fade - fall : std::min(1.0f, fade + rise);
-        if (fade <= 0) {
-            active = false;
-            break;
-        }
-        const auto sine = static_cast<float>(std::sin(phase));
-        const float sample = loudness * fade * (isSquare ? std::copysign(1.0f, sine) : sine);
-        phase = std::fmod(phase + turn, 2 * std::numbers::pi);
-        out.left[frame] += sample;
-        out.right[frame] += sample;
+        if (framesLeftInTick == 0)
+            beginTick(sound);
+        --framesLeftInTick;
+
+        const float sample = oscillator.next() * envelope.next();
+        out.left[frame] += sample * static_cast<float>(leftGain.next());
+        out.right[frame] += sample * static_cast<float>(rightGain.next());
+        active = !envelope.isFinished();
     }
+}
+
+void Voice::endTick()
+{
+    glide.move(-framesLeftInTick * slidePerFrame); // Takes back the part that has not been heard.
+    framesLeftInTick = 0;
+}
+
+void Voice::beginTick(const InstrumentSound* sound)
+{
+    slidePerFrame = 1 / (controls[Control::glideTime] * stepLength);
+    const int frames = framesLeftInTick = framesInNextTick();
+    if (sound) {
+        controls.follow(*sound, frames);
+        followWave(sound->wave(), frames);
+    }
+    glide.move(frames * slidePerFrame);
+
+    envelope.beginTick(controls, frames);
+    oscillator.beginTick(*wave, loopsPerSample(), frames);
+    const auto [left, right] = sideGains();
+    leftGain.moveTo(left, frames);
+    rightGain.moveTo(right, frames);
+}
+
+int Voice::framesInNextTick() const
+{
+    if (glide.left() <= 0)
+        return longestTick;
+    // A glide that ends between two samples gets a tick of one sample there.
+    constexpr double roundingError = 1e-6;
+    const double wholeFramesLeft = std::floor(glide.left() / slidePerFrame + roundingError);
+    return static_cast<int>(std::clamp(wholeFramesLeft, 1.0, static_cast<double>(longestTick)));
+}
+
+void Voice::followWave(const WaveTable& wanted, int frames)
+{
+    constexpr double dipSeconds = 0.005;
+    const double step = frames / (dipSeconds * sampleRate);
+    if (wave == &wanted)
+        dip = std::min(1.0, dip + step);
+    else if (dip > 0)
+        dip = std::max(0.0, dip - step);
+    else
+        wave = &wanted;
+}
+
+double Voice::gain() const
+{
+    return glide.loudness() * controls[Control::volume] * dip;
+}
+
+Voice::Gains Voice::sideGains() const
+{
+    using std::numbers::pi;
+    // Equal power, so a sound is as loud at the sides as in the middle. In the middle both gains are 1.
+    const double angle = (controls[Control::pan] / 100 + 1) * pi / 4;
+    const double atSides = std::numbers::sqrt2 * gain();
+    return {atSides * std::cos(angle), atSides * std::cos(pi / 2 - angle)};
 }
 
 } // namespace iconsequence
