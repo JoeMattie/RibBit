@@ -12,7 +12,7 @@ public:
 
     explicit OverloadLine(const SoundOutput&);
 
-    // For screen readers: gets a text once when it appears, and not again before all has been well for a minute.
+    // For screen readers: gets each text once when it appears, and again only after all has been well for a minute.
     std::function<void(const juce::String&)> announce;
 
     // Runs by itself once a second, no faster, so that the number can be read.
@@ -27,7 +27,8 @@ private:
 
     const SoundOutput& sound;
     juce::Colour colour;
-    Overload announced = Overload::none; // The worst since all was well.
+    bool announcedClose = false;
+    bool announcedDroppingOut = false;
     int secondsWithoutOverload = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OverloadLine)

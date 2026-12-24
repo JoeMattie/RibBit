@@ -263,6 +263,18 @@ TEST_CASE("a screen reader hears each text once, and again only after a minute w
     CHECK(rig.announced.size() == 3);
 }
 
+TEST_CASE("the percentage is announced too when it comes after the dropouts")
+{
+    Line rig;
+    rig.show(Overload::droppingOut, 1, 5);
+    rig.show(Overload::closeToLimit, 0.7, 5);
+    rig.show(Overload::droppingOut, 1, 5);
+    rig.show(Overload::closeToLimit, 0.7, 5);
+    REQUIRE(rig.announced.size() == 2);
+    CHECK(rig.announced[0].startsWith("Sound is dropping out."));
+    CHECK(rig.announced[1].startsWith("Sound is at"));
+}
+
 TEST_CASE("both texts fit in the line")
 {
     Line rig;

@@ -42,14 +42,20 @@ void OverloadLine::show(const SoundStatus& now)
 void OverloadLine::announceWhenNew(Overload overload)
 {
     secondsWithoutOverload = overload == Overload::none ? secondsWithoutOverload + 1 : 0;
-    if (secondsWithoutOverload >= quietSecondsBeforeRepeating)
-        announced = Overload::none;
-
-    if (overload > announced) {
-        announced = overload;
-        if (announce)
-            announce(getTitle());
+    if (secondsWithoutOverload >= quietSecondsBeforeRepeating) {
+        announcedClose = false;
+        announcedDroppingOut = false;
     }
+
+    auto announced = overload == Overload::closeToLimit ? &announcedClose
+                    : overload == Overload::droppingOut ? &announcedDroppingOut
+                                                        : nullptr;
+    if (announced == nullptr || *announced)
+        return;
+
+    *announced = true;
+    if (announce)
+        announce(getTitle());
 }
 
 void OverloadLine::paint(juce::Graphics& g)
