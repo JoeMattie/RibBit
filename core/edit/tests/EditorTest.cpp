@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <limits>
+#include <utility>
 
 using namespace iconsequence;
 
@@ -226,4 +227,21 @@ TEST_CASE("an instrument setting that is not a number is refused")
     CHECK_FALSE(editor.apply(addInstrument({.name = "Bad", .isDrum = false, .controls = {{"pan", nan}}})).ok());
     CHECK_FALSE(editor.canUndo());
     CHECK(editor.apply(setInstrumentControl(InstrumentNumber{1}, "volume", 50.0)).ok());
+}
+
+TEST_CASE("moving a place past an equal one is a change with an undo step of its own")
+{
+    Song song = makeNewSong();
+    song.order = {firstPattern, firstPattern};
+    Editor editor(song);
+    const Identity first = editor.song().order[0].identity;
+    const Command move{"Move", std::nullopt, [](Song& changed) -> Status {
+                           std::swap(changed.order[0], changed.order[1]);
+                           return Done{};
+                       }};
+    REQUIRE(editor.apply(move).ok());
+    CHECK(editor.song().order[1].identity == first); // So the engine knows where the place that plays is now.
+    CHECK_FALSE(editor.hasUnsavedChanges());         // The file would be the same.
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song().order[0].identity == first);
 }

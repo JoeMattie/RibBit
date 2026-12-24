@@ -28,10 +28,15 @@ const Instrument* Song::findInstrument(InstrumentNumber number) const
 
 namespace {
 
+std::string limitReached(const std::string& what, int most, const std::string& things)
+{
+    return what + " can have " + std::to_string(most) + " " + things + " at most.";
+}
+
 std::optional<std::string> findProblem(const Instrument& instrument)
 {
     if (characterCount(instrument.name) > longestInstrumentName)
-        return "The name of an instrument can have 40 characters at most.";
+        return limitReached("The name of an instrument", longestInstrumentName, "characters");
     for (const auto& [control, value] : instrument.controls)
         if (const auto* number = std::get_if<double>(&value); number && !std::isfinite(*number))
             return "The instrument setting \"" + control + "\" is not a number.";
@@ -39,6 +44,12 @@ std::optional<std::string> findProblem(const Instrument& instrument)
 }
 
 } // namespace
+
+bool haveSameIdentities(const Song& one, const Song& other)
+{
+    return std::ranges::equal(one.order, other.order, {}, &SongPlace::identity, &SongPlace::identity)
+        && std::ranges::equal(one.patterns, other.patterns, {}, &Pattern::identity, &Pattern::identity);
+}
 
 std::vector<PatternId> patternsInOrder(const Song& song)
 {
@@ -54,7 +65,6 @@ Song makeNewSong()
     first.id = PatternId{1};
     song.patterns.push_back(first);
     song.order.push_back(PatternId{1});
-    song.nextPatternId = PatternId{2};
     return song;
 }
 
@@ -67,18 +77,18 @@ std::optional<std::string> findProblem(const Song& song)
     if (song.instruments.empty())
         return "A song needs at least one instrument.";
     if (song.patterns.size() > mostPatterns)
-        return "A song can hold 999 patterns at most.";
+        return limitReached("A song", mostPatterns, "patterns");
     if (song.order.size() > mostOrderEntries)
-        return "A song can play 999 patterns at most.";
+        return limitReached("A song", mostOrderEntries, "positions");
     if (song.instruments.size() > InstrumentNumber::highest)
-        return "A song can hold 99 instruments at most.";
+        return limitReached("A song", InstrumentNumber::highest, "instruments");
 
     if (characterCount(song.name) > longestSongName)
-        return "The name of a song can have 100 characters at most.";
+        return limitReached("The name of a song", longestSongName, "characters");
     if (characterCount(song.author) > longestAuthor)
-        return "The author of a song can have 100 characters at most.";
+        return limitReached("The author of a song", longestAuthor, "characters");
     if (characterCount(song.comment) > longestComment)
-        return "The comment of a song can have 1,000 characters at most.";
+        return limitReached("The comment of a song", longestComment, "characters");
 
     for (const Instrument& instrument : song.instruments)
         if (auto problem = findProblem(instrument))
@@ -91,8 +101,8 @@ std::optional<std::string> findProblem(const Song& song)
             return "A copied pattern has not got an identity of its own.";
         if (!ids.insert(pattern.id).second)
             return "Two patterns have the same number.";
-        if (pattern.id >= song.nextPatternId)
-            return "A pattern has a number that has not been given out yet.";
+        if (pattern.id < lowestPatternId || pattern.id >= patternWithNumber(mostPatterns))
+            return "A pattern must have a number from 0 to " + std::to_string(mostPatterns - 1) + ".";
     }
     for (const SongPlace& place : song.order) {
         if (!ids.contains(place.pattern))

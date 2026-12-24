@@ -172,7 +172,6 @@ TEST_CASE("a block copied from one pattern can be pasted into another")
     Song song = makeNewSong();
     song.patterns.at(0) = drawn(shown, {"ab"});
     song.patterns.push_back(drawn(PatternId{2}, {"zz"}));
-    song.nextPatternId = PatternId{3};
     Editor editor{song};
     const SlotBlock block = copySlots(patternIn(editor), {.track = 0, .step = 0, .tracks = 1, .steps = 2});
     REQUIRE(editor.apply(pasteSlots(PatternId{2}, {0, 1}, block)).ok());
