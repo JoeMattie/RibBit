@@ -1,14 +1,14 @@
 #include "synth/engine/StepTimes.h"
 
-#include <algorithm>
-
 namespace iconsequence {
 
 double StepCrossing::placeAt(double time) const
 {
     if (time >= end)
         return 1;
-    return from + (1 - from) * std::max(time - start, 0.0) / (end - start);
+    if (time <= start)
+        return from;
+    return from + (1 - from) * (time - start) / (end - start);
 }
 
 void StepTimes::prepare(double newSampleRate)

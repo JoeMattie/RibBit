@@ -102,6 +102,7 @@ public:
     double delay;
     double refreshTime = 1.0 / 60;
     std::function<double()> lateness = [] { return 0.0; }; // Of the next block, in seconds.
+    std::function<void()> gridChanged = [] {};             // The app draws the line here too, before it moves on.
     bool deviceRuns = true;
     std::vector<Visit> visits;
     Editor editor;
@@ -143,7 +144,8 @@ private:
 
     void refresh(double time)
     {
-        heard.update(engine.playhead(), clockAt(time), delay);
+        if (heard.update(engine.playhead(), clockAt(time), delay))
+            gridChanged();
         motion.update(engine, clockAt(time), heard.delaySeconds());
         nextRefresh = std::max(nextRefresh, time) + (time >= nextRefresh ? refreshTime : 0);
     }
@@ -378,6 +380,49 @@ TEST_CASE("another device with another delay does not make the line jump or go b
     runWithoutJumps(1, 2);
     session.delay = 0.25;
     runWithoutJumps(2, 3);
+}
+
+TEST_CASE("when two patterns of one step take turns, the line enters each at its left edge")
+{
+    // In seconds, 1024 frames at 48,000 and at 44,100 Hz, 512 at 8,000 or 1024 at 16,000 Hz, and 4096 at 44,100 Hz.
+    for (const double block : {0.0013, 0.0213, 0.0232, 0.064, 0.0929})
+        for (const int buffersOfDelay : {0, 1, 2})
+            for (const int tempo : {120, 160, 280})
+                for (const double unevenness : {0.0, 0.003}) {
+                    if (block > 60.0 / tempo / 4) // Then the grid misses some of the steps.
+                        continue;
+                    CAPTURE(block);
+                    CAPTURE(buffersOfDelay);
+                    CAPTURE(tempo);
+                    CAPTURE(unevenness);
+                    juce::Random dice{1};
+                    Session session{juce::roundToInt(block * sampleRate), buffersOfDelay * block};
+                    session.lateness = [&] { return (2 * dice.nextDouble() - 1) * unevenness; };
+                    session.change(setTempo(Tempo{tempo}));
+                    session.change(setSlot(first, {5, 1}, PatternBreak{}));
+                    session.change(setSlot(second, {5, 1}, PatternBreak{}));
+                    session.play(at(first, 0));
+                    session.runTo(session.delay + 0.05);
+                    const auto patternOnGrid = [&] { return session.heard.heard().position.pattern; };
+                    auto shown = patternOnGrid();
+                    auto before = session.line();
+                    // A sound device always has a delay, so the line knows of a step before the grid gets to it.
+                    if (buffersOfDelay > 0)
+                        session.gridChanged = [&] { CHECK((session.line() < 0.8 || shown == patternOnGrid())); };
+                    int entered = 0;
+                    for (double time = session.delay + 0.05; time < session.delay + 3; time += session.refreshTime) {
+                        session.runTo(time);
+                        CAPTURE(time);
+                        const auto hasEntered = patternOnGrid() != std::exchange(shown, patternOnGrid());
+                        if (hasEntered)
+                            CHECK(session.line() < 0.8); // The grid can be up to two refreshes late.
+                        else
+                            CHECK(session.line() >= before);
+                        entered += hasEntered ? 1 : 0;
+                        before = session.line();
+                    }
+                    CHECK(entered >= 20);
+                }
 }
 
 TEST_CASE("the line does not hop when the place that plays is moved or deleted, also with large blocks")
