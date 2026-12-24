@@ -20,9 +20,14 @@ juce::Result save(const Build& build, const juce::File& file)
 {
     const auto text = "version=" + build.version + "\ncommit=" + build.commit +
                       "\nchanged=" + (build.hasChanges ? "yes" : "no") + "\n";
-    return file.replaceWithText(text, false, false, "\n")
-               ? juce::Result::ok()
-               : juce::Result::fail("Could not write " + file.getFullPathName());
+
+    file.deleteFile();
+    juce::FileOutputStream stream{file};
+    if (stream.openedOk() && stream.writeText(text, false, false, "\n")) {
+        stream.flush();
+        return stream.getStatus();
+    }
+    return juce::Result::fail("Could not write " + file.getFullPathName());
 }
 
 } // namespace iconsequence

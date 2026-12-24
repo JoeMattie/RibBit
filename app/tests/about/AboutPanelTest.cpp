@@ -4,6 +4,7 @@
 #include "about/Build.h"
 #include "shell/LargePanel.h"
 
+#include <BuildInfo.h>
 #include <doctest/doctest.h>
 
 using namespace iconsequence;
@@ -27,8 +28,7 @@ TEST_CASE("About says which version and commit this is, with room for all of it"
 
     const auto* build = findLabel(about);
     REQUIRE(build != nullptr);
-    CHECK(build->getText().startsWith("Version 0."));
-    CHECK(build->getText().contains(", commit "));
+    CHECK(build->getText() == describe({CONFIGURED_VERSION, buildinfo::commit, buildinfo::hasChanges}));
 
     const auto longest = describe({"10.10.10-test.99", "1234567890", true});
     const auto room = build->getBorderSize().subtractedFrom(build->getLocalBounds()).getWidth();
@@ -42,6 +42,7 @@ TEST_CASE("a build is described in one way for people and in another for scripts
 {
     const Build build{.version = "0.1.0-test.2", .commit = "0123456789012345678901234567890123456789"};
     CHECK(describe(build) == "Version 0.1.0-test.2, commit 0123456");
+    CHECK(describe({"1.0.0-test.1", "0123456789"}) == "Version 1.0.0-test.1, commit 0123456");
     CHECK(describe({"0.1.0", "unknown"}) == "Version 0.1.0, commit unknown");
     CHECK(describe({"0.1.0", "0123456789", true}) == "Version 0.1.0, commit 0123456 with changes");
 
@@ -49,5 +50,7 @@ TEST_CASE("a build is described in one way for people and in another for scripts
     REQUIRE(save(build, file.getFile()).wasOk());
     CHECK(file.getFile().loadFileAsString() ==
           "version=0.1.0-test.2\ncommit=0123456789012345678901234567890123456789\nchanged=no\n");
+    REQUIRE(save({"1.0.0", "0123456789", true}, file.getFile()).wasOk());
+    CHECK(file.getFile().loadFileAsString() == "version=1.0.0\ncommit=0123456789\nchanged=yes\n");
     CHECK(save(build, file.getFile().getChildFile("not a folder/build.txt")).failed());
 }

@@ -9,9 +9,9 @@ set(has_changes false)
 if(result EQUAL 0)
     execute_process(
         COMMAND "${git}" --no-optional-locks -C "${source}"
-            status --porcelain --untracked-files=no --ignore-submodules=dirty
-        OUTPUT_VARIABLE changes)
-    if(changes)
+            status --porcelain --untracked-files=no --ignore-submodules=untracked
+        OUTPUT_VARIABLE changes RESULT_VARIABLE result)
+    if(changes OR NOT result EQUAL 0) # When git cannot tell, nobody may take the build for a clean one.
         set(has_changes true)
     endif()
 else()
