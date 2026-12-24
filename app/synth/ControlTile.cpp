@@ -65,19 +65,6 @@ void ControlTile::letGo()
     stopTyping(true);
 }
 
-std::optional<ControlTile::SoundOnTile> ControlTile::soundHere() const
-{
-    const auto* sound = instrument.sound();
-    if (sound == nullptr)
-        return std::nullopt;
-    return SoundOnTile{instrument.number(), sound->sound};
-}
-
-bool ControlTile::isStillOn(const std::optional<SoundOnTile>& sound) const
-{
-    return sound && soundHere() == sound;
-}
-
 // Input
 
 void ControlTile::mouseDown(const juce::MouseEvent& event)
@@ -86,7 +73,7 @@ void ControlTile::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || !event.mods.isLeftButtonDown())
         return;
     letGo(); // In case the last release never arrived.
-    if (const auto sound = soundHere())
+    if (const auto sound = instrument.soundHere())
         drag = Drag{event.source, event.position, false, sound};
 }
 
@@ -94,7 +81,7 @@ void ControlTile::mouseDrag(const juce::MouseEvent& event)
 {
     if (!drag || drag->finger != event.source)
         return;
-    if (!isStillOn(drag->sound)) {
+    if (!instrument.isStillOn(drag->sound)) {
         letGo();
         return;
     }
@@ -137,7 +124,7 @@ void ControlTile::timerCallback()
 {
     stopTimer();
     const auto sound = std::exchange(tapSound, std::nullopt);
-    if (!isStillOn(sound))
+    if (!instrument.isStillOn(sound))
         return;
     tap();
 }
@@ -206,7 +193,7 @@ void ControlTile::startTyping(const juce::String& firstLetters)
 {
     if (!info.choices.empty())
         return;
-    const auto sound = soundHere();
+    const auto sound = instrument.soundHere();
     if (!sound)
         return;
     letGo();
@@ -237,7 +224,7 @@ void ControlTile::stopTyping(bool keepValue)
     const auto hadFocus = closing->hasKeyboardFocus(true);
     // What is shown is rounded, so text that nobody changed must not change the value.
     const auto text = closing->getText();
-    if (keepValue && isStillOn(sound)) {
+    if (keepValue && instrument.isStillOn(sound)) {
         if (const auto typed = valueFromText(info, text, instrument.value(info)); typed && text != shownValue())
             instrument.set(info, *typed);
     }
@@ -259,8 +246,8 @@ void ControlTile::openChoices()
     }
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(this).withStandardItemHeight(look::size::touchTarget);
-    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}, sound = soundHere()](int item) {
-        if (tile != nullptr && item > 0 && tile->isStillOn(sound)) {
+    menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}, sound = instrument.soundHere()](int item) {
+        if (tile != nullptr && item > 0 && tile->instrument.isStillOn(sound)) {
             tile->instrument.set(tile->info, item - 1);
             tile->refresh();
         }
