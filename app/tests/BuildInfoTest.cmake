@@ -13,13 +13,13 @@ function(run_git)
     set(answer "${answer}" PARENT_SCOPE)
 endfunction()
 
-function(expect_commit expected)
+function(expect_commit expected changes)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -D "git=${git}" -D "source=${repository}" -D version=1.2.3 -D "output=${output}"
             -P "${CMAKE_CURRENT_LIST_DIR}/../about/write_build_info.cmake"
         COMMAND_ERROR_IS_FATAL ANY)
     file(READ "${output}" header)
-    foreach(line IN ITEMS "version = \"1.2.3\";" "commit = \"${expected}\";")
+    foreach(line IN ITEMS "version = \"1.2.3\";" "commit = \"${expected}\";" "hasChanges = ${changes};")
         string(FIND "${header}" "${line}" place)
         if(place EQUAL -1)
             message(SEND_ERROR "Expected ${line} in:\n${header}")
@@ -33,26 +33,52 @@ function(commit_file text)
     run_git(commit --quiet --no-verify -m "${text}")
 endfunction()
 
-expect_commit("unknown")
+expect_commit("unknown" false)
 run_git(init --quiet)
-expect_commit("unknown") # Nothing is committed yet.
+expect_commit("unknown" false) # Nothing is committed yet.
 
 foreach(text IN ITEMS first second)
     commit_file("${text}")
-    run_git(rev-parse --short=7 HEAD)
-    expect_commit("${answer}")
+    run_git(rev-parse HEAD)
+    expect_commit("${answer}" false)
 endforeach()
 
 file(TIMESTAMP "${output}" before "%s")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1.1)
-expect_commit("${answer}")
+expect_commit("${answer}" false)
 file(TIMESTAMP "${output}" after "%s")
 if(NOT before STREQUAL after)
     message(SEND_ERROR "The header was written again although nothing changed, which builds the app again")
 endif()
 
 file(WRITE "${repository}/notes.txt" "not part of the app")
-expect_commit("${answer}")
+expect_commit("${answer}" false)
 file(WRITE "${repository}/song.txt" "third")
-expect_commit("${answer} with changes")
+expect_commit("${answer}" true)
+commit_file("third")
+
+# JUCE is a submodule. Only an edit to a file that belongs to it counts.
+set(library "${folder}/library")
+file(MAKE_DIRECTORY "${library}")
+execute_process(COMMAND "${git}" init --quiet "${library}" COMMAND_ERROR_IS_FATAL ANY)
+file(WRITE "${library}/code.txt" "as its makers wrote it")
+execute_process(COMMAND "${git}" -C "${library}" add code.txt COMMAND_ERROR_IS_FATAL ANY)
+execute_process(
+    COMMAND "${git}" -C "${library}" -c user.name=Test -c user.email=test@example.org -c commit.gpgsign=false
+        commit --quiet --no-verify -m library
+    COMMAND_ERROR_IS_FATAL ANY)
+run_git(-c protocol.file.allow=always submodule --quiet add "${library}" library)
+run_git(commit --quiet --no-verify -m "Add the library")
+run_git(rev-parse HEAD)
+expect_commit("${answer}" false)
+file(WRITE "${repository}/library/built.txt" "left behind by a build")
+expect_commit("${answer}" false)
+file(WRITE "${repository}/library/code.txt" "edited here")
+expect_commit("${answer}" true)
+file(WRITE "${repository}/library/code.txt" "as its makers wrote it")
+expect_commit("${answer}" false)
+
+# With a broken index git still knows the commit, but not whether anything changed.
+file(WRITE "${repository}/.git/index" "broken")
+expect_commit("${answer}" true)
 file(REMOVE_RECURSE "${folder}")
