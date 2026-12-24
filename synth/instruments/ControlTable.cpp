@@ -3,15 +3,17 @@
 #include "synth/instruments/ControlTable.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace iconsequence {
 
 namespace {
 
 constexpr std::array<std::string_view, 2> waveforms{"Sine", "Square"};
+constexpr auto lastWaveform = static_cast<double>(waveforms.size() - 1);
 
 constexpr std::array<ControlInfo, controlCount> table{{
-    {Control::waveform, "waveform", "Waveform", "", 0, waveforms.size() - 1, 0, ControlScale::choice, waveforms},
+    {Control::waveform, "waveform", "Waveform", "", 0, lastWaveform, 0, ControlScale::choice, waveforms},
     {Control::volume, "volume", "Volume", "%", 0, 100, 80},
     {Control::pan, "pan", "Pan", "%", -100, 100, 0},
     {Control::glideTime, "glide_time", "Glide", "steps", 0.25, 16, 1, ControlScale::logarithmic},
@@ -52,7 +54,7 @@ InstrumentSound::InstrumentSound(const Instrument& instrument)
     for (std::size_t index = 0; index < table.size(); ++index)
         values[index] = static_cast<float>(table[index].defaultValue);
     for (const auto& [id, value] : instrument.controls)
-        if (const auto control = findControl(id)) {
+        if (const auto control = findControl(id); control && std::isfinite(value)) {
             const ControlInfo& info = controlInfo(*control);
             values[static_cast<std::size_t>(*control)] =
                 static_cast<float>(std::clamp(value, info.lowest, info.highest));

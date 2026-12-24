@@ -197,6 +197,27 @@ TEST_CASE("a jump to a step on or after a break is ignored, and playback goes on
     CHECK(two.sequencer.position().step == 2);
 }
 
+TEST_CASE("a jump into another pattern counts only the break in that pattern")
+{
+    TwoPatterns two;
+    two.song.patterns[0].at({0, 5}) = PatternBreak{};
+    two.song.patterns[1].at({0, 9}) = PatternBreak{};
+    two.play(6100); // Step 2 of the first pattern.
+
+    two.sequencer.jumpTo({TwoPatterns::second, 1, 9}); // On the break of the second pattern.
+    two.play(6000);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 2});
+
+    two.sequencer.jumpTo({TwoPatterns::second, 1, 7}); // After the break of the first, before that of the second.
+    two.play(5800);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 2});
+    CHECK(two.play(200) == std::vector{18000});
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::second, 1, 7});
+
+    two.play(6000 * 2); // The second pattern ends, and the song goes round to its start.
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+}
+
 TEST_CASE("after a jump to a late step, the shuffle stays in place")
 {
     TwoPatterns two;
@@ -224,4 +245,26 @@ TEST_CASE("a jump while stopped does nothing")
     two.play(12000);
     CHECK(two.sequencer.state() == PlayState::stopped);
     CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+}
+
+TEST_CASE("carrying on from another sequencer replaces what was asked before")
+{
+    Song song = makeNewSong();
+    song.patterns[0].at({0, 7}) = Note{};
+    std::vector<NoteEvent> events;
+    const Sequencer stopped(48000);
+
+    Sequencer waitsToStart(48000);
+    waitsToStart.play({song.order[0], 0, 7});
+    waitsToStart.carryOnFrom(stopped);
+    waitsToStart.render(song, 1, events);
+    CHECK(events.empty());
+    CHECK(waitsToStart.state() == PlayState::stopped);
+
+    Sequencer waitsToRelease(48000);
+    waitsToRelease.play({song.order[0], 0, 7});
+    waitsToRelease.stop();
+    waitsToRelease.carryOnFrom(stopped);
+    waitsToRelease.render(song, 1, events);
+    CHECK(events.empty());
 }

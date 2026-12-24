@@ -48,8 +48,10 @@ LiveEngine::LiveEngine() : packedPlayhead(pack(PlayState::stopped, {})) {}
 
 void LiveEngine::prepare(double sampleRate, int)
 {
-    player = std::make_unique<SongPlayer>(sampleRate);
-    player->setOptions(optionsOnScreen);
+    auto next = std::make_unique<SongPlayer>(sampleRate, optionsInUse);
+    if (player)
+        next->carryOnFrom(*player);
+    player = std::move(next);
     publishPlayhead();
 }
 
@@ -57,23 +59,23 @@ void LiveEngine::process(float* left, float* right, int frameCount) noexcept
 {
     const auto length = static_cast<std::size_t>(std::max(frameCount, 0));
     const StereoBlock out{{left, length}, {right, length}};
-
-    // Commands come first. A song that was sent before a command is then always in place for it.
-    std::uint64_t carriedOut = commandsCarriedOut.load(std::memory_order_relaxed);
-    for (; const auto command = commands.pop(); ++carriedOut)
-        if (player)
-            carryOut(*command);
-
+    // Counted before the song is fetched. A song that was sent before a command is then always in place for it.
+    const std::size_t commandCount = commands.waiting();
     const PlayableSong* song = songs.newest();
-    if (player && song)
-        publishLevels(player->render(*song, out));
-    else
-        out.clear();
+    if (!player || !song || length == 0)
+        return out.clear();
 
-    if (player)
-        publishPlayhead();
+    for (std::size_t taken = 0; taken < commandCount; ++taken) {
+        const auto command = commands.pop();
+        if (const auto* change = std::get_if<SetPlayOptions>(&*command))
+            optionsInUse = change->options;
+        player->add(*command);
+    }
+    publishLevels(player->render(*song, out));
+    publishPlayhead();
     // Last, so that whoever sees the count also sees the playhead that belongs to it.
-    commandsCarriedOut.store(carriedOut, std::memory_order_release);
+    commandsCarriedOut.store(
+        commandsCarriedOut.load(std::memory_order_relaxed) + commandCount, std::memory_order_release);
 }
 
 void LiveEngine::setSong(std::shared_ptr<const Song> song)
@@ -84,12 +86,12 @@ void LiveEngine::setSong(std::shared_ptr<const Song> song)
 
 bool LiveEngine::play(const PlayPosition& from)
 {
-    return send(Play{from});
+    return send(PlayFromStep{from});
 }
 
 bool LiveEngine::jumpTo(const PlayPosition& to)
 {
-    return send(JumpTo{to});
+    return send(JumpToStep{to});
 }
 
 bool LiveEngine::stop()
@@ -99,8 +101,7 @@ bool LiveEngine::stop()
 
 bool LiveEngine::setOptions(PlayOptions options)
 {
-    optionsOnScreen = options;
-    return send(SetOptions{options});
+    return send(SetPlayOptions{options});
 }
 
 bool LiveEngine::soundSlot(PatternId id, SlotPosition position)
@@ -127,7 +128,7 @@ bool LiveEngine::keyDown(int track, const Note& note, Clock::time_point)
 
 bool LiveEngine::keyUp(int track, Clock::time_point)
 {
-    return send(LetGo{std::clamp(track, 0, trackCount - 1)});
+    return send(LetGoOfNote{std::clamp(track, 0, trackCount - 1)});
 }
 
 bool LiveEngine::setRecording(bool)
@@ -160,28 +161,12 @@ Levels LiveEngine::takeLevels()
     return levels;
 }
 
-bool LiveEngine::send(const Command& command)
+bool LiveEngine::send(const PlayerCommand& command)
 {
     const bool accepted = commands.push(command);
     if (accepted)
         ++commandsSent;
     return accepted;
-}
-
-void LiveEngine::carryOut(const Command& command) noexcept
-{
-    if (const auto* start = std::get_if<Play>(&command))
-        player->play(start->from);
-    else if (const auto* jump = std::get_if<JumpTo>(&command))
-        player->jumpTo(jump->to);
-    else if (std::holds_alternative<StopPlaying>(command))
-        player->stop();
-    else if (const auto* change = std::get_if<SetOptions>(&command))
-        player->setOptions(change->options);
-    else if (const auto* sound = std::get_if<SoundNote>(&command))
-        player->sound(sound->track, sound->note, sound->steps);
-    else if (const auto* letGo = std::get_if<LetGo>(&command))
-        player->letGo(letGo->track);
 }
 
 void LiveEngine::publishPlayhead() noexcept
