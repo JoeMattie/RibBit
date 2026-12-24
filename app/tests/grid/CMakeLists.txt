@@ -7,8 +7,10 @@ iconsequence_app_test(grid SOURCES
     HeardPlayheadTest.cpp
     HoldingTest.cpp
     KeysTest.cpp
+    LineMotionTest.cpp
     MovingTest.cpp
     PictureTest.cpp
+    PlayheadLineTest.cpp
     RedrawTest.cpp
     RightClickTest.cpp
     SelectingTest.cpp

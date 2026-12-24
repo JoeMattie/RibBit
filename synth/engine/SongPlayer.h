@@ -2,6 +2,7 @@
 
 #include "core/playback/Sequencer.h"
 #include "core/playback/SongNames.h"
+#include "synth/engine/StepTimes.h"
 #include "synth/engine/Synth.h"
 #include "synth/mix/Mixer.h"
 
@@ -121,7 +122,9 @@ public:
     void letGo(int track) { add(LetGoOfNote{track}); }
 
     /// Replaces what is in `out`, which may be of any length.
-    Levels render(const PlayableSong& song, StereoBlock out);
+    /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
+    Levels render(
+        const PlayableSong& song, StereoBlock out, StepTimes* times = nullptr, std::uint64_t lastCommand = 0);
 
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
@@ -153,7 +156,7 @@ private:
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
     void letSequencerAct(const Song& song);
-    Levels renderSlice(const PlayableSong& song, StereoBlock out);
+    Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
 
     double sampleRate;

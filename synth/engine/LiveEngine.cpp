@@ -9,6 +9,8 @@ namespace {
 
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 static_assert(std::atomic<float>::is_always_lock_free);
+static_assert(std::atomic<double>::is_always_lock_free);
+static_assert(std::atomic<LiveEngine::Clock::rep>::is_always_lock_free);
 
 // A playhead fits in one 64-bit number, so the screen can never read half of an old one and half of a
 // new one: 32 bits for the pattern, 16 for the place in the order, 8 for the step and 8 for the state.
@@ -52,10 +54,11 @@ void LiveEngine::prepare(double sampleRate, int)
     if (player)
         next->carryOnFrom(*player);
     player = std::move(next);
+    stepTimes.prepare(sampleRate);
     publishPlayhead();
 }
 
-void LiveEngine::process(float* left, float* right, int frameCount) noexcept
+void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_point now) noexcept
 {
     const auto length = static_cast<std::size_t>(std::max(frameCount, 0));
     const StereoBlock out{{left, length}, {right, length}};
@@ -66,7 +69,9 @@ void LiveEngine::process(float* left, float* right, int frameCount) noexcept
 
     while (const auto command = inbox.nextCommand())
         player->add(*command);
-    publishLevels(player->render(*song, out));
+    const double secondsBefore = stepTimes.secondsMade();
+    publishLevels(player->render(*song, out, &stepTimes, inbox.commandsTaken()));
+    publishSoundClock(now, secondsBefore);
     publishPlayhead();
     if (player->takeRefusal())
         jumpWasRefused.store(true, std::memory_order_release);
@@ -204,6 +209,13 @@ Playhead LiveEngine::playhead() const
     return playhead;
 }
 
+SoundClock LiveEngine::soundClock() const
+{
+    // Read first, so that every step that starts in this much sound is on its way already.
+    const double made = secondsMade.load(std::memory_order_acquire);
+    return {Clock::time_point(Clock::duration(soundBegan.load(std::memory_order_acquire))), made};
+}
+
 bool LiveEngine::settled() const
 {
     return commandsCarriedOut.load(std::memory_order_acquire) == inbox.commandsSent();
@@ -222,6 +234,13 @@ Levels LiveEngine::takeLevels()
 void LiveEngine::publishPlayhead() noexcept
 {
     packedPlayhead.store(pack(player->state(), player->position()), std::memory_order_release);
+}
+
+void LiveEngine::publishSoundClock(Clock::time_point now, double secondsBefore) noexcept
+{
+    const auto soundBefore = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(secondsBefore));
+    soundBegan.store((now - soundBefore).time_since_epoch().count(), std::memory_order_release);
+    secondsMade.store(stepTimes.secondsMade(), std::memory_order_release);
 }
 
 void LiveEngine::publishLevels(const Levels& levels) noexcept

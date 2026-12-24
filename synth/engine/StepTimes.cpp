@@ -1,0 +1,75 @@
+#include "synth/engine/StepTimes.h"
+
+#include <algorithm>
+
+namespace iconsequence {
+
+double StepCrossing::placeAt(double time) const
+{
+    if (time >= end)
+        return 1;
+    return from + (1 - from) * std::max(time - start, 0.0) / (end - start);
+}
+
+void StepTimes::prepare(double newSampleRate)
+{
+    secondsBefore = secondsMade();
+    framesMade = 0;
+    sampleRate = newSampleRate;
+    isInStep = false;
+}
+
+void StepTimes::beforePart(const Sequencer& sequencer, const Song& song, std::uint64_t lastCommand) noexcept
+{
+    const bool isPlaying = sequencer.state() == PlayState::playing;
+    if (!isPlaying) {
+        isInStep = false;
+        return;
+    }
+    const std::int64_t end = framesMade + sequencer.framesLeftInStep(song);
+    if (!isInStep || sequencer.stepsStarted() != stepSeen) {
+        current.run = lastCommand;
+        noteStep(sequencer, framesMade, end);
+    } else if (end != stepEnd || sequencer.position() != current.position) {
+        noteChange(sequencer, end);
+    }
+}
+
+void StepTimes::afterPart(const Sequencer& sequencer, const Song& song, int frameCount) noexcept
+{
+    framesMade += frameCount;
+    if (sequencer.state() != PlayState::playing)
+        isInStep = false;
+    else if (sequencer.stepsStarted() != stepSeen)
+        noteStep(sequencer, stepEnd, framesMade + sequencer.framesLeftInStep(song));
+}
+
+void StepTimes::noteStep(const Sequencer& sequencer, std::int64_t startFrame, std::int64_t endFrame) noexcept
+{
+    isInStep = true;
+    stepSeen = sequencer.stepsStarted();
+    stepEnd = endFrame;
+    current.position = sequencer.position();
+    current.from = 0;
+    current.start = secondsAt(startFrame);
+    send();
+}
+
+/// The step goes on from where it is now, and ends at another time or has moved in the playing order.
+void StepTimes::noteChange(const Sequencer& sequencer, std::int64_t endFrame) noexcept
+{
+    const double now = secondsMade();
+    current.from = current.placeAt(now);
+    current.start = now;
+    current.position = sequencer.position();
+    stepEnd = endFrame;
+    send();
+}
+
+void StepTimes::send() noexcept
+{
+    current.end = secondsAt(stepEnd);
+    crossings.push(current);
+}
+
+} // namespace iconsequence

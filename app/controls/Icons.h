@@ -38,9 +38,8 @@ enum class Icon {
     hearStep,
     velocityToAll,
     tapJumps,
+    playheadLine,
     playheadBox,
-    playheadLineBehind,
-    playheadLineInFront,
     playheadDash
 };
 
