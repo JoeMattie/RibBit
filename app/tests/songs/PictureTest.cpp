@@ -22,6 +22,16 @@ void keepToLookAt(juce::Component& component, const juce::String& name, float sc
     REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, stream));
 }
 
+// The whole page, in the smallest window that is not scaled down, and in a large one.
+void keepWholePage(SongRig& rig, const juce::String& name)
+{
+    PageView page{rig.model};
+    for (const auto& [width, height] : {std::pair{1280, 800}, std::pair{1920, 1200}}) {
+        page.setSize(width, height);
+        keepToLookAt(page, name + "-" + juce::String(width), 1.0f);
+    }
+}
+
 std::vector<int> longSong()
 {
     std::vector<int> numbers;
@@ -46,9 +56,7 @@ TEST_CASE("pictures to check by eye")
     {
         SongRig rig;
         keepToLookAt(rig.area, "new-song");
-        PageView page{rig.model};
-        page.setSize(1920, 1200);
-        keepToLookAt(page, "page-new-song", 1.0f);
+        keepWholePage(rig, "page-new-song");
     }
     SUBCASE("a long song")
     {
@@ -66,9 +74,7 @@ TEST_CASE("pictures to check by eye")
         keepToLookAt(rig.area, "group-while-playing");
         rig.app.workspace.setLooping(true);
         keepToLookAt(rig.area, "loop-while-playing");
-        PageView page{rig.model};
-        page.setSize(1920, 1200);
-        keepToLookAt(page, "page-while-playing", 1.0f);
+        keepWholePage(rig, "page-while-playing");
     }
     SUBCASE("a looped group")
     {
@@ -87,6 +93,16 @@ TEST_CASE("pictures to check by eye")
         rig.mouse.dragTo(rig.middleOf(4) + juce::Point{9.0f, 0.0f});
         keepToLookAt(rig.area, "dragging");
         rig.mouse.release();
+    }
+    SUBCASE("the box that plays is dragged elsewhere")
+    {
+        SongRig rig({0, 1, 2, 3, 1, 4});
+        play(rig, 12);
+        keepWholePage(rig, "page-before-the-drag");
+        rig.drag(0, 3);
+        keepWholePage(rig, "page-just-dropped");
+        rig.runSteps(1);
+        keepWholePage(rig, "page-one-step-after-the-drag");
     }
     SUBCASE("choosing a group")
     {

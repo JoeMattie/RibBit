@@ -165,6 +165,50 @@ TEST_CASE("changes to the order are seen at once and heard when the pattern ends
     }
 }
 
+TEST_CASE("the page and the marks stay on the position that plays when a drag moves it")
+{
+    struct Drag {
+        std::vector<int> order;
+        int playing, from, to;
+        int after; // Where the position that plays stands then
+    };
+    const std::vector<Drag> drags{
+        {.order = {0, 1, 2}, .playing = 0, .from = 0, .to = 2, .after = 2},
+        {.order = {0, 1, 2}, .playing = 2, .from = 2, .to = 0, .after = 0},
+        {.order = {0, 1, 2}, .playing = 0, .from = 2, .to = 0, .after = 1}, // Another one is dragged past it.
+        {.order = {0, 0, 1}, .playing = 0, .from = 0, .to = 2, .after = 2}, // The same pattern plays elsewhere too.
+        {.order = {0, 0, 1}, .playing = 0, .from = 0, .to = 1, .after = 1},
+    };
+    for (const auto& drag : drags) {
+        for (const int stepsBefore : {1, 8, patternSteps - 2}) {
+            INFO("order ", drag.order[0], drag.order[1], drag.order[2], ", ", drag.from, " to ", drag.to, " after ",
+                 stepsBefore, " steps");
+            PlayingRig rig(drag.order);
+            const auto& workspace = rig.app.workspace;
+            rig.tap(drag.playing);
+            while (rig.heard().orderIndex != drag.playing || rig.heard().step != 0)
+                rig.runSteps(1);
+            rig.runSteps(stepsBefore);
+            const PatternId pattern = workspace.shownPatternId();
+
+            rig.drag(drag.from, drag.to);
+            CHECK(rig.shown() == drag.after);
+            rig.run(1); // A screen refresh in the same step
+            CHECK(rig.shown() == drag.after);
+            while (rig.heard().step < patternSteps - 1) {
+                rig.runSteps(1);
+                CHECK(rig.shown() == drag.after);
+                CHECK(workspace.shownPatternId() == pattern);
+                CHECK(workspace.isPlayheadShown());
+                CHECK(rig.playingBoxes() == std::vector{drag.after});
+            }
+            rig.runSteps(1);
+            CHECK(rig.shown() == (drag.after + 1) % 3);
+            CHECK(workspace.isPlayheadShown());
+        }
+    }
+}
+
 TEST_CASE("deleting the position that plays shows the next one at once, and the old one plays on")
 {
     PlayingRig rig({0, 1, 2});
