@@ -18,6 +18,8 @@ public:
 
     void write(SlotPosition position, const Slot& slot);
     void clear(const SlotRect& rect);
+    /// Whether the block is exactly what a copy of this rectangle must hold, slot by slot.
+    bool isCopiedBy(const SlotBlock& block, const SlotRect& rect) const;
     void paste(SlotPosition topLeft, const SlotBlock& block, bool gapsErase);
     /// The block goes one slot at a time and stops at the edges. A copy leaves the originals.
     void drag(const SlotRect& rect, int tracksDown, int stepsRight, bool copies);

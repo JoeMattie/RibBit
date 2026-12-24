@@ -148,7 +148,7 @@ TEST_CASE("a change that alters nothing leaves nothing to undo")
     CHECK(changes == 0);
 }
 
-TEST_CASE("saving keeps the undo list, and opening another song clears it")
+TEST_CASE("saving keeps the undo list, and going back to what was saved counts as saved")
 {
     Editor editor;
     apply(editor, noteAt(0));
@@ -160,11 +160,23 @@ TEST_CASE("saving keeps the undo list, and opening another song clears it")
     CHECK(editor.hasUnsavedChanges());
     editor.redo();
     CHECK_FALSE(editor.hasUnsavedChanges());
+}
 
+TEST_CASE("opening another song clears both the undo and the redo list")
+{
+    Editor editor;
+    apply(editor, noteAt(0));
+    apply(editor, noteAt(1));
     editor.undo();
+    REQUIRE(editor.canUndo());
+    REQUIRE(editor.canRedo());
+
     REQUIRE(editor.open(makeNewSong()).ok());
     CHECK_FALSE(editor.canUndo());
     CHECK_FALSE(editor.canRedo());
+    CHECK_FALSE(editor.undo().has_value());
+    CHECK_FALSE(editor.redo().has_value());
+    CHECK(editor.song() == makeNewSong());
     CHECK_FALSE(editor.hasUnsavedChanges());
 }
 

@@ -115,6 +115,13 @@ private:
         grid = next;
     }
 
+    /// Fills the clipboard. It is checked here, because both grids paste from it later.
+    void copy(const SlotRect& rect)
+    {
+        clipboard = copySlots(pattern(), rect);
+        REQUIRE(grid.isCopiedBy(clipboard, rect));
+    }
+
     void edit()
     {
         PaperGrid next = grid;
@@ -122,7 +129,7 @@ private:
         const SlotPosition position = anywhere();
         switch (between(0, 12)) {
         case 0: {
-            clipboard = copySlots(pattern(), rect);
+            copy(rect);
             next.clear(rect);
             return change(cutSlots(editedPattern, rect), next);
         }
@@ -130,7 +137,7 @@ private:
             next.clear(rect);
             return change(clearSlots(editedPattern, rect), next);
         }
-        case 2: clipboard = copySlots(pattern(), rect); return;
+        case 2: return copy(rect);
         case 3: {
             if (clipboard.slots.empty())
                 return;

@@ -1,5 +1,6 @@
 #include "tests/editing/PaperGrid.h"
 
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -55,6 +56,17 @@ void PaperGrid::clear(const SlotRect& rect)
     for (int track = 0; track < rect.tracks; ++track)
         for (int step = 0; step < rect.steps; ++step)
             cells[rect.track + track][rect.step + step] = {};
+}
+
+bool PaperGrid::isCopiedBy(const SlotBlock& block, const SlotRect& rect) const
+{
+    if (block.tracks != rect.tracks || block.steps != rect.steps || std::ssize(block.slots) != rect.tracks * rect.steps)
+        return false;
+    for (int track = 0; track < rect.tracks; ++track)
+        for (int step = 0; step < rect.steps; ++step)
+            if (cellOf(block.slots[track * rect.steps + step]) != cells[rect.track + track][rect.step + step])
+                return false;
+    return true;
 }
 
 void PaperGrid::paste(SlotPosition topLeft, const SlotBlock& block, bool gapsErase)

@@ -17,6 +17,9 @@ namespace {
 constexpr PatternId firstPattern{1};
 constexpr PatternId secondPattern{2};
 
+using DragCommand = Command (*)(PatternId, const SlotRect&, SlotDistance);
+constexpr DragCommand copyByDragging = copySlots; // copySlots() without a distance only fills the clipboard.
+
 /// An editor with two patterns and three instruments, of which number 3 is a drum kit.
 struct Desk {
     Desk()
@@ -200,6 +203,35 @@ TEST_CASE("a note that is moved or copied keeps its instrument, velocity and gli
     CHECK(desk.slot(0, 13) == Slot{note});
 }
 
+TEST_CASE("three notes dragged past an edge all end up beside it, moved and copied")
+{
+    struct Drag {
+        SlotDistance distance;
+        SlotPosition firstNote;
+    };
+    const std::vector<Drag> drags{
+        {{.steps = 25}, {1, 29}},
+        {{.steps = -25}, {1, 0}},
+        {{.tracks = 9}, {7, 10}},
+        {{.tracks = -9}, {0, 10}},
+    };
+    const std::vector<Slot> notes{Note{.pitch = Pitch{60}}, Note{.pitch = Pitch{62}}, Note{.pitch = Pitch{64}}};
+    for (const bool copies : {false, true})
+        for (const auto& [distance, firstNote] : drags) {
+            CAPTURE(copies);
+            CAPTURE(firstNote.track);
+            CAPTURE(firstNote.step);
+            Desk desk;
+            for (int i = 0; i < 3; ++i)
+                desk.apply(setSlot(firstPattern, {1, 10 + i}, notes[i]));
+            desk.apply((copies ? copyByDragging : moveSlots)(firstPattern, steps(1, 10, 3), distance));
+            for (int i = 0; i < 3; ++i) {
+                CHECK(desk.slot(firstNote.track, firstNote.step + i) == notes[i]);
+                CHECK(desk.slot(1, 10 + i) == (copies ? notes[i] : Slot{Empty{}}));
+            }
+        }
+}
+
 TEST_CASE("a dragged block stops at all four edges, with its empty slots, and slides along them")
 {
     // Two tracks by three steps. Only two opposite corners hold notes, so gaps lie on every edge.
@@ -237,7 +269,7 @@ TEST_CASE("a dragged block stops at all four edges, with its empty slots, and sl
 
             const SlotDistance allowed = limitToGrid(block, distance);
             CHECK(allowed == SlotDistance{topLeft.track - 3, topLeft.step - 10});
-            desk.apply(copies ? copySlots(firstPattern, block, distance) : moveSlots(firstPattern, block, distance));
+            desk.apply((copies ? copyByDragging : moveSlots)(firstPattern, block, distance));
             CHECK(desk.editor.song().patterns[0] == expected);
         }
 }
@@ -250,7 +282,7 @@ TEST_CASE("a block already at an edge stays put when it is dragged further, and 
             Desk desk;
             desk.write(0, "C2 D2 E2");
             const SlotDistance distance{.tracks = -1, .steps = 1};
-            desk.apply(copies ? copySlots(firstPattern, block, distance) : moveSlots(firstPattern, block, distance));
+            desk.apply((copies ? copyByDragging : moveSlots)(firstPattern, block, distance));
             CHECK(desk.read(0, 3) == "C2 D2 E2");
             CHECK_FALSE(desk.editor.canUndo());
         }
