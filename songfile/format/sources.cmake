@@ -15,6 +15,7 @@ set(tests
     tests/JsonTest.cpp
     tests/LimitsTest.cpp
     tests/NoteLengthTest.cpp
+    tests/Progress.cpp
     tests/ReadingRulesTest.cpp
     tests/RoundTripTest.cpp
     tests/TestSongs.cpp

@@ -1,5 +1,4 @@
-// Each test here shows a bug that is not fixed yet, so it is marked should_fail and the suite stays
-// green. Once the bug is fixed, the suite goes red until that mark is taken off.
+// Each test here showed a bug when it was written. All of them are fixed.
 
 #include "tests/timing/SequencerRun.h"
 
