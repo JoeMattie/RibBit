@@ -25,6 +25,8 @@ private:
     /// Says for a few seconds why something did not happen.
     class Message;
 
+    void connect(ToolButton&, std::function<void()> action);
+    void connectEdit(ToolButton&, std::function<void()> action);
     void connectPlaying();
     void connectNumbers();
     void connectNoteTools();
@@ -43,7 +45,7 @@ private:
 
     ToolButton toStart{Icon::toStart, "To start", "Back to start"};
     ToolButton play{Icon::play, "", ""}; // refresh() names it.
-    ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats this pattern"};
+    ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats the selected group, or else the pattern on screen"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
     ToolButton faster{"+", "Faster", "Faster", "One beat per minute more"};

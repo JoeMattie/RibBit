@@ -1,0 +1,94 @@
+#include "synth/voices/Tone.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace iconsequence {
+
+namespace {
+
+Oscillator::Source sourceOf(const Wave& wave)
+{
+    return {wave.table ? &*wave.table : nullptr, wave.loopsPerCycle};
+}
+
+} // namespace
+
+void Tone::prepare(double newSampleRate)
+{
+    sampleRate = newSampleRate;
+    subTable = sourceOf(waveOf(Waveform::square)).table;
+}
+
+void Tone::start(const Motion& motion, RandomStream noiseToUse)
+{
+    kind = motion.wave().kind;
+    oscillatorCount = motion.oscillators().size();
+    for (std::size_t index = 0; index < oscillatorCount; ++index) {
+        const MovingPitch& pitch = motion.oscillators()[index];
+        const double startCycle = static_cast<double>(index) / mostChordNotes; // So that they make no loud peak.
+        oscillators[index].start(sourceOf(motion.wave()), pitch.pitch(), pitch.loudness(), startCycle);
+    }
+    sub.start(subSource(motion), motion.subOscillator().pitch(), motion.subOscillator().loudness(), 0);
+    waveGain.jumpTo(motion.waveGain());
+    subGain.jumpTo(motion.subGain());
+
+    noise = noiseToUse;
+    notePitch.jumpTo(motion.notePitch());
+    cyclesSoFar = 0;
+    samplesSoFar = 0;
+}
+
+void Tone::beginTick(const Motion& motion, int frames)
+{
+    kind = motion.wave().kind;
+    for (std::size_t index = 0; index < oscillatorCount; ++index) {
+        const MovingPitch& pitch = motion.oscillators()[index];
+        oscillators[index].beginTick(sourceOf(motion.wave()), pitch.pitch(), pitch.loudness(), frames);
+    }
+    sub.beginTick(subSource(motion), motion.subOscillator().pitch(), motion.subOscillator().loudness(), frames);
+    waveGain.moveTo(motion.waveGain(), frames);
+    subGain.moveTo(motion.subGain(), frames);
+    notePitch.moveTo(motion.notePitch(), frames);
+}
+
+float Tone::next()
+{
+    float waves = 0;
+    for (std::size_t index = 0; index < oscillatorCount; ++index)
+        waves += oscillators[index].next();
+    if (kind != Wave::Kind::table)
+        waves = nextNoise();
+    cyclesSoFar += notePitch.next();
+    ++samplesSoFar;
+    return waves * static_cast<float>(waveGain.next()) + sub.next() * static_cast<float>(subGain.next());
+}
+
+float Tone::nextNoise()
+{
+    constexpr double usualPower = 0.5;
+    const double hissGain = usualPower * std::sqrt(3.0);
+    switch (kind) {
+    case Wave::Kind::crunch: {
+        constexpr double changesPerCycle = 16;
+        const double place = std::floor(cyclesSoFar * changesPerCycle);
+        return static_cast<float>(noise.at(static_cast<std::uint64_t>(place)) < 0 ? -usualPower : usualPower);
+    }
+    case Wave::Kind::hiss:
+        return static_cast<float>(hissGain * noise.at(samplesSoFar));
+    case Wave::Kind::clap: {
+        // Quick bursts that get weaker, as when several hands clap almost together.
+        constexpr double burstSeconds = 0.011;
+        constexpr double burstsLastSeconds = 0.055;
+        const double seconds = static_cast<double>(samplesSoFar) / sampleRate;
+        const double ramp = seconds / burstSeconds - std::floor(seconds / burstSeconds);
+        const double fade = std::max(0.0, 1 - seconds / burstsLastSeconds);
+        return static_cast<float>(hissGain * noise.at(samplesSoFar) * (1 - fade * ramp));
+    }
+    case Wave::Kind::table:
+        break;
+    }
+    return 0;
+}
+
+} // namespace iconsequence
