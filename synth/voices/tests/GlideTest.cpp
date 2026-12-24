@@ -1,4 +1,5 @@
 #include "core/playback/Timing.h"
+#include "synth/voices/Filter.h"
 #include "synth/voices/tests/Measure.h"
 
 #include <doctest/doctest.h>
@@ -32,6 +33,7 @@ public:
         , steps(glideSteps)
     {
         setTempo(beatsPerMinute);
+        filter.start(FilterType::low, 18000, 0); // As wide open as it is by default.
         recorder.start(noteOf(60, false, 127));
     }
 
@@ -55,7 +57,8 @@ public:
             slid = std::min(1.0, slid + 1 / (steps * recorder.framesPerStep));
             cycles += hertz() / sampleRate;
             const double attack = std::min(1.0, static_cast<double>(frame + 1) / 44.1);
-            const double wanted = std::sqrt(0.5) * attack * loudness() * std::sin(2 * std::numbers::pi * cycles);
+            const double sine = std::sqrt(0.5) * std::sin(2 * std::numbers::pi * cycles);
+            const double wanted = filter.next(sine) * attack * loudness();
             worst = std::max(worst, std::abs(wanted - static_cast<double>(recorder.left[frame])));
         }
     }
@@ -67,6 +70,7 @@ private:
     double loudness() const { return std::lerp(loudnessFrom, loudnessTo, slid); }
 
     Recorder recorder;
+    Filter filter;
     double steps;
     double hertzFrom = hertzOf(Pitch{60});
     double hertzTo = hertzFrom;

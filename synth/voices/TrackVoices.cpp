@@ -1,6 +1,8 @@
 #include "synth/voices/TrackVoices.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <limits>
 
 namespace iconsequence {
@@ -15,10 +17,13 @@ const InstrumentSound* findSound(std::span<const InstrumentSound> instruments, I
 
 } // namespace
 
-void TrackVoices::prepare(double sampleRate)
+void TrackVoices::prepare(double newSampleRate, int trackNumber)
 {
+    track = trackNumber;
     for (Voice& voice : voices)
-        voice.prepare(sampleRate);
+        voice.prepare(newSampleRate);
+    constexpr double remainderSeconds = 0.001;
+    remainderFactor = static_cast<float>(std::exp(-1 / (remainderSeconds * newSampleRate)));
 }
 
 void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound> instruments)
@@ -31,15 +36,24 @@ void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound>
         return held->glideTo(start.note);
 
     release();
-    limitFading();
-    if (const InstrumentSound* sound = findSound(instruments, start.note.instrument))
-        freeVoice().start(start.note, *sound);
+    const InstrumentSound* sound = findSound(instruments, start.note.instrument);
+    if (!sound)
+        return;
+    makeRoom();
+    // Each slot of the grid has its own noise, which is the same every time.
+    freeVoice().start(start.note, *sound, static_cast<std::uint64_t>(track * stepCount));
 }
 
 void TrackVoices::release()
 {
     for (Voice& voice : voices)
         voice.release();
+}
+
+void TrackVoices::cutOff()
+{
+    for (Voice& voice : voices)
+        voice.cutOff();
 }
 
 void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep)
@@ -52,27 +66,58 @@ void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instru
             voice.cutOff();
         voice.addTo(out, sound, framesPerStep);
     }
+    addRemainder(out);
 }
 
 bool TrackVoices::isSilent() const
 {
-    return std::ranges::none_of(voices, &Voice::isActive);
+    return activeVoices() == 0 && remainder.left == 0 && remainder.right == 0;
 }
 
-void TrackVoices::limitFading()
+int TrackVoices::activeVoices() const
 {
-    while (std::ranges::count_if(voices, &Voice::isFading) > mostFading) {
-        constexpr double loudest = std::numeric_limits<double>::max();
-        const auto loudness = [](const Voice& voice) { return voice.isFading() ? voice.loudness() : loudest; };
-        std::ranges::min_element(voices, {}, loudness)->cutOff();
-    }
+    return static_cast<int>(std::ranges::count_if(voices, &Voice::isActive));
+}
+
+void TrackVoices::makeRoom()
+{
+    if (std::ranges::count_if(voices, &Voice::isWhole) < mostWholeVoices)
+        return;
+    constexpr double loudest = std::numeric_limits<double>::max();
+    const auto loudness = [](const Voice& voice) { return voice.isWhole() ? voice.loudness() : loudest; };
+    std::ranges::min_element(voices, {}, loudness)->cutOff();
 }
 
 Voice& TrackVoices::freeVoice()
 {
-    // The voices being cut off end within 5 ms, so there is a free one unless notes come faster than that.
-    const auto loudness = [](const Voice& voice) { return voice.isActive() ? voice.loudness() : -1.0; };
-    return *std::ranges::min_element(voices, {}, loudness);
+    const auto unused = std::ranges::find_if_not(voices, &Voice::isActive);
+    if (unused != voices.end())
+        return *unused;
+
+    const auto heard = [](const Voice& voice) {
+        constexpr float loudest = std::numeric_limits<float>::max();
+        const StereoSample output = voice.lastOutput();
+        return voice.isWhole() ? loudest : std::abs(output.left) + std::abs(output.right);
+    };
+    Voice& voice = *std::ranges::min_element(voices, {}, heard);
+    remainder.left += voice.lastOutput().left;
+    remainder.right += voice.lastOutput().right;
+    return voice;
+}
+
+void TrackVoices::addRemainder(StereoBlock out)
+{
+    constexpr float silence = 0.00001f; // 100 dB down.
+    for (int frame = 0; frame < out.frames(); ++frame) {
+        if (remainder.left == 0 && remainder.right == 0)
+            return;
+        remainder.left *= remainderFactor;
+        remainder.right *= remainderFactor;
+        if (std::max(std::abs(remainder.left), std::abs(remainder.right)) < silence)
+            remainder = {};
+        out.left[frame] += remainder.left;
+        out.right[frame] += remainder.right;
+    }
 }
 
 } // namespace iconsequence

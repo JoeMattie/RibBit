@@ -4,19 +4,30 @@
 #include "synth/instruments/ControlTable.h"
 #include "synth/mix/StereoBlock.h"
 #include "synth/voices/Envelope.h"
+#include "synth/voices/Filter.h"
 #include "synth/voices/Glide.h"
-#include "synth/voices/Oscillator.h"
+#include "synth/voices/Lfo.h"
 #include "synth/voices/PlayedControls.h"
+#include "synth/voices/Progress.h"
 #include "synth/voices/Ramp.h"
+#include "synth/voices/Tone.h"
+
+#include <cstdint>
 
 namespace iconsequence {
 
-/// The sound of one note, from its start until it has died away. Glide notes carry it on.
+struct StereoSample {
+    float left = 0;
+    float right = 0;
+};
+
+/// The sound of one note with its chord, from its start until it has died away. Glide notes carry it on.
 class Voice {
 public:
     void prepare(double newSampleRate);
 
-    void start(const Note& note, const InstrumentSound& sound);
+    /// The same seed gives the same noise.
+    void start(const Note& note, const InstrumentSound& sound, std::uint64_t seed);
 
     /// Slides to a new note without starting again. The voice keeps its own instrument.
     void glideTo(const Note& note);
@@ -28,16 +39,21 @@ public:
     void cutOff() { envelope.cutOff(); }
 
     /// Adds this voice to the block. The settings come in again each time, so a knob is heard while a note
-    /// sounds, and so does the length of a step, so a glide follows the tempo. Without settings, because
+    /// sounds, and so does the length of a step, so the voice follows the tempo. Without settings, because
     /// the instrument is gone, the voice keeps the last ones.
     void addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep);
 
     bool isActive() const { return active; }
     bool isHeld() const { return active && !envelope.isReleased(); }
-    bool isFading() const { return active && envelope.isReleased() && !envelope.isCut(); }
+
+    /// Held or fading, but not being cut off.
+    bool isWhole() const { return active && !envelope.isCut(); }
 
     /// How much is heard of it now, whichever side it is on.
-    double loudness() const { return envelope.level() * gain(); }
+    double loudness() const;
+
+    /// What it added to the last sample.
+    StereoSample lastOutput() const { return last; }
 
     InstrumentNumber instrument() const { return playing; }
 
@@ -47,32 +63,32 @@ private:
         double right;
     };
 
-    void beginTick(const InstrumentSound* sound);
+    void beginTick();
 
     /// Ends the tick here, before its time, because the notes or the tempo ask for something new.
     void endTick();
-    int framesInNextTick() const;
-    void followWave(const WaveTable& wanted, int frames);
-    double gain() const;
+
+    double sweepLevel() const;
+    double pitch() const;
+    double cutoff() const;
     Gains sideGains() const;
-    double loopsPerSample() const { return glide.hertz() / sampleRate; }
 
     double sampleRate = 44100;
     InstrumentNumber playing{1};
+    InstrumentSound settings;
     bool active = false;
     int framesLeftInTick = 0;
     double stepLength = 0; ///< In samples.
-    double slidePerFrame = 0; ///< The share of a whole glide that one sample is.
+    StereoSample last;
 
     PlayedControls controls;
     Glide glide;
+    Progress sweep; ///< At 1 it is 60 dB down.
+    Lfo lfo;
+
+    Tone tone;
+    Filter filter;
     Envelope envelope;
-    Oscillator oscillator;
-
-    // A change of waveform is hidden by a short dip in the loudness.
-    const WaveTable* wave = nullptr;
-    double dip = 1;
-
     Ramp leftGain;
     Ramp rightGain;
 };
