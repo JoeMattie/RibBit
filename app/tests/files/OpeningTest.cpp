@@ -207,6 +207,148 @@ TEST_CASE("a song that was never saved asks for a name before the next one opens
     });
 }
 
+TEST_CASE("an unchanged song whose Save as is taken while leaving asks about the name")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.edit(97);
+        rig.saveOpenSongAs("Bus");
+        const auto before = rig.app.editor.song();
+        const auto wanted = rig.song("B");
+        DeskRig::putOnDisk(wanted, "An older song");
+        rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
+        rig.desk.saveAs();
+        rig.settle();
+        rig.windows->choose(wanted, false);
+        rig.leave();
+        CHECK_FALSE(rig.hasLeft());
+        CHECK(rig.asked().contains("There already is a file called"));
+
+        SUBCASE("Replace")
+        {
+            rig.answer("Replace");
+            CHECK(rig.hasLeft());
+            REQUIRE(rig.keeper->files.contains(pathTo(wanted)));
+            CHECK(rig.keeper->files.at(pathTo(wanted)).song == before);
+        }
+        SUBCASE("Other name")
+        {
+            rig.answer("Other name");
+            REQUIRE(rig.windows->isOpen());
+            CHECK_FALSE(rig.hasLeft());
+            const auto other = rig.song("C");
+            rig.windows->choose(other, false);
+            rig.settle();
+            CHECK(rig.hasLeft());
+            REQUIRE(rig.keeper->files.contains(pathTo(other)));
+            CHECK(rig.keeper->files.at(pathTo(other)).song == before);
+        }
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+            CHECK(rig.hasLeft());
+            CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
+            CHECK_FALSE(rig.keeper->files.contains(pathTo(rig.song("C"))));
+            CHECK(rig.keeper->allSaves.size() == 1);
+        }
+    });
+}
+
+TEST_CASE("an unchanged song whose Save as fails on a full drive while leaving asks first")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.edit(97);
+        rig.saveOpenSongAs("Bus");
+        const auto before = rig.app.editor.song();
+        const auto wanted = rig.song("B");
+        rig.keeper->nextTroubles = {SaveTrouble::other};
+        rig.desk.saveAs();
+        rig.settle();
+        rig.windows->choose(wanted, false);
+        rig.leave();
+        CHECK_FALSE(rig.hasLeft());
+        CHECK(rig.asked().contains("was not saved"));
+
+        SUBCASE("Try again")
+        {
+            rig.answer("Try again");
+            CHECK(rig.hasLeft());
+            REQUIRE(rig.keeper->files.contains(pathTo(wanted)));
+            CHECK(rig.keeper->files.at(pathTo(wanted)).song == before);
+        }
+        SUBCASE("Other place")
+        {
+            rig.answer("Other place");
+            REQUIRE(rig.windows->isOpen());
+            CHECK_FALSE(rig.hasLeft());
+            const auto other = rig.song("C");
+            rig.windows->choose(other, false);
+            rig.settle();
+            CHECK(rig.hasLeft());
+            REQUIRE(rig.keeper->files.contains(pathTo(other)));
+            CHECK(rig.keeper->files.at(pathTo(other)).song == before);
+        }
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+            CHECK(rig.hasLeft());
+            CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
+            CHECK_FALSE(rig.keeper->files.contains(pathTo(rig.song("C"))));
+            CHECK(rig.keeper->allSaves.size() == 1);
+        }
+    });
+}
+
+TEST_CASE("Save of a changed song that fails while leaving asks only about saving the changes")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        rig.saveOpenSongAs("Bus");
+        rig.edit(133);
+        rig.keeper->holdsSavesBack = true;
+        rig.desk.save();
+        rig.leave();
+        CHECK_FALSE(rig.hasLeft());
+        CHECK(rig.desk.question() == nullptr);
+        rig.keeper->endSaveBadly(SaveTrouble::other);
+        rig.settle();
+        CHECK(rig.asked().contains("Save changes"));
+        CHECK(rig.desk.questionNumber() == 1);
+        rig.answer("Cancel");
+        CHECK_FALSE(rig.hasLeft());
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.app.editor.song().tempo == Tempo{133});
+    });
+}
+
+TEST_CASE("an edit while a failed Save as is answered before New keeps the new file")
+{
+    LeavingRig rig{Way::newSong};
+    rig.edit(97);
+    rig.saveOpenSongAs("Bus");
+    const auto wanted = rig.song("B");
+    DeskRig::putOnDisk(wanted, "An older song");
+    rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(wanted, false);
+    rig.leave();
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    rig.keeper->holdsSavesBack = true;
+    rig.answer("Replace");
+    CHECK_FALSE(rig.hasLeft());
+    rig.edit(150);
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK(rig.asked().contains("Save changes"));
+    rig.answer("Cancel");
+    CHECK_FALSE(rig.hasLeft());
+    CHECK(rig.desk.file() == wanted);
+    CHECK(rig.app.editor.song().tempo == Tempo{150});
+    CHECK(rig.desk.hasUnsavedChanges());
+}
+
 TEST_CASE("New, Open and closing the app wait for a save that runs")
 {
     inEachWay([](Way way) {
