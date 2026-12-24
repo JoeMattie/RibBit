@@ -185,7 +185,11 @@ private:
     void sendSong()
     {
         Song song = person.song();
-        song.instruments.clear(); // Only the playhead is compared, and silence takes far less time.
+        for (Pattern& pattern : song.patterns) // Only the playhead is compared, and silence takes far less time.
+            for (auto& track : pattern.slots)
+                for (Slot& slot : track)
+                    if (std::holds_alternative<Note>(slot))
+                        slot = Empty{};
         seen = std::make_shared<const Song>(std::move(song));
         engine.setSong(seen);
     }
@@ -265,28 +269,37 @@ std::vector<int> nextFourPlaces(LiveEngine& engine)
     return played;
 }
 
-} // namespace
-
-// Open bugs. Each test fails until its bug is fixed. Then doctest reports an error, and the mark has to go.
-
-// The group is found by its two ends when the edit comes before the sound thread has seen it.
-TEST_CASE("T8: a looped group keeps the places that are left when its first one is deleted" * doctest::should_fail())
+/// Loops places 2 to 4, deletes place 2 and plays.
+std::vector<int> placesWithoutTheFirst(bool soundThreadSawTheGroup)
 {
     Song song = fourPlacesOfOneStep();
     LiveEngine engine;
     engine.prepare(48000, 512);
     engine.setSong(std::make_shared<const Song>(song));
     engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
-    SUBCASE("after the sound thread saw the group")
-    {
+    if (soundThreadSawTheGroup) {
         float sound = 0;
         engine.process(&sound, &sound, 1);
     }
-    SUBCASE("before that") {}
     song.order.erase(song.order.begin() + 1);
     engine.setSong(std::make_shared<const Song>(song));
     engine.play(placeInSong(song, 1));
-    CHECK(nextFourPlaces(engine) == std::vector{1, 2, 1, 2});
+    return nextFourPlaces(engine);
+}
+
+} // namespace
+
+TEST_CASE("a looped group keeps the places that are left when its first one is deleted")
+{
+    CHECK(placesWithoutTheFirst(true) == std::vector{1, 2, 1, 2});
+}
+
+// Open bugs. Each test fails until its bug is fixed. Then doctest reports an error, and the mark has to go.
+
+// The group is found by its two ends when the edit comes before the sound thread has seen it.
+TEST_CASE("T8: the same when the sound thread has not seen the group yet" * doctest::should_fail())
+{
+    CHECK(placesWithoutTheFirst(false) == std::vector{1, 2, 1, 2});
 }
 
 TEST_CASE("T9: the same when Play was pressed just before the first one is deleted" * doctest::should_fail())

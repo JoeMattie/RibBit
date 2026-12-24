@@ -146,14 +146,12 @@ bool settlesSoon(const LiveEngine& engine)
     return engine.settled();
 }
 
-/// Once nobody touches anything, the playhead shows a place and pattern that belong together.
-bool makesSense(const Playhead& playhead, const Song& song)
+/// Once nobody touches anything, a song that plays shows a place, and the pattern that is there.
+bool showsWhatPlays(const Playhead& playhead, const Song& song)
 {
     const auto [pattern, place, step] = playhead.position;
-    if (playhead.state != PlayState::playing)
-        return true;
-    return step >= 0 && step < stepCount && (!place || *place < static_cast<int>(song.order.size()))
-        && (pattern == PatternId{} || song.findPattern(pattern));
+    return playhead.state == PlayState::playing && step >= 0 && step < stepCount && place && *place >= 0
+        && *place < static_cast<int>(song.order.size()) && song.order[*place].pattern == pattern;
 }
 
 } // namespace
@@ -176,19 +174,26 @@ TEST_CASE("rearranging the song on one thread never disturbs the sound on anothe
                     if (action % 4 == 0)
                         soundCard.waitForNewBlock();
                 }
-                CHECK(settlesSoon(engine));
-                soundCard.waitForNewBlock();
-                soundCard.waitForNewBlock();
-                CHECK(makesSense(engine.playhead(), screen.song()));
-
                 screen.send([&] { return engine.setOptions({}); });
                 screen.send([&] { return engine.play(startOfSong(screen.song())); });
                 CHECK(settlesSoon(engine));
-                CHECK(engine.playhead().state != PlayState::stopped);
+                soundCard.waitForNewBlock();
+                soundCard.waitForNewBlock();
+                CHECK(showsWhatPlays(engine.playhead(), screen.song()));
                 screen.send([&] { return engine.stop(); });
                 CHECK(settlesSoon(engine));
                 CHECK(engine.playhead().state != PlayState::playing);
             }
+            // The sound card is gone, so the exact position in a plain song is known.
+            Song plain = makeNewSong();
+            addTo(plain);
+            const PlayPosition last = placeInSong(plain, 1, 7);
+            engine.setSong(watched(plain));
+            CHECK(engine.play(last));
+            float sound = 0;
+            engine.process(&sound, &sound, 1);
+            CHECK(engine.playhead().state == PlayState::playing);
+            CHECK(engine.playhead().position == last);
         }
         CHECK(songsAlive == 0);
     }

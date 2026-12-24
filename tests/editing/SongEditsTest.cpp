@@ -27,17 +27,27 @@ constexpr int limitOfPositions = 500;
 struct PaperPattern {
     Slots slots{};
     std::optional<Identity> identity; ///< Empty for a new one, until the song shows it.
+    friend bool operator==(const PaperPattern&, const PaperPattern&) = default;
 };
 
 struct PaperPosition {
     int number;
     std::optional<Identity> identity;
+    friend bool operator==(const PaperPosition&, const PaperPosition&) = default;
+};
+
+/// One position of a copied stretch.
+struct PaperCopy {
+    int number;
+    Slots slots;
+    friend bool operator==(const PaperCopy&, const PaperCopy&) = default;
 };
 
 /// Patterns by the number that the person sees, from 0 to 99. Every action is false when it is refused.
 struct PaperSong {
     std::map<int, PaperPattern> patterns;
     std::vector<PaperPosition> positions;
+    friend bool operator==(const PaperSong&, const PaperSong&) = default;
 
     bool isPosition(int index) const { return index >= 0 && index < static_cast<int>(positions.size()); }
 
@@ -60,22 +70,36 @@ struct PaperSong {
     }
 
     /// A pattern that comes twice is copied once.
-    bool addCopies(int index, const std::vector<Pattern>& group)
+    bool addCopies(int index, const std::vector<PaperCopy>& group)
     {
-        std::map<PatternId, int> copies;
-        for (const Pattern& original : group) {
-            const auto copy = copies.find(original.id);
+        std::map<int, int> copies;
+        for (const PaperCopy& original : group) {
+            const auto copy = copies.find(original.number);
             if (!(copy == copies.end() ? addNew(index, original.slots) : addSame(index, copy->second)))
                 return false;
-            copies[original.id] = positions[static_cast<std::size_t>(index++)].number;
+            copies[original.number] = positions[static_cast<std::size_t>(index++)].number;
         }
         return !group.empty();
     }
 
+    bool arePositions(int index, int count) const
+    {
+        return isPosition(index) && count >= 1 && isPosition(index + count - 1);
+    }
+
+    std::vector<PaperCopy> copy(int index, int count) const
+    {
+        std::vector<PaperCopy> group;
+        for (int at = index; arePositions(index, count) && at < index + count; ++at) {
+            const int number = positions[static_cast<std::size_t>(at)].number;
+            group.push_back({number, patterns.at(number).slots});
+        }
+        return group;
+    }
+
     bool remove(int index, int count)
     {
-        if (!isPosition(index) || count < 1 || !isPosition(index + count - 1)
-            || count == static_cast<int>(positions.size()))
+        if (!arePositions(index, count) || count == static_cast<int>(positions.size()))
             return false;
         positions.erase(positions.begin() + index, positions.begin() + index + count);
         return true;
@@ -182,10 +206,10 @@ public:
             return apply("choose", setInOrder(at, patternWithNumber(chosen)),
                 [&](PaperSong& song) { return song.choose(at, chosen); });
         }
-        case 7: copied = copyPositions(editor.song(), at, length); return "";
+        case 7: return copy(at, length);
         case 8:
             return apply("paste copies", pasteAsCopies(copied, at),
-                [&](PaperSong& song) { return song.addCopies(at, copied); });
+                [&](PaperSong& song) { return song.addCopies(at, copiedOnPaper); });
         case 9: return pasteSame(at);
         case 10: return setNote(number, between(0, 2) == 0);
         default: return between(0, 2) == 0 ? step(+1) : step(-1);
@@ -195,6 +219,15 @@ public:
 private:
     int between(int low, int high) { return low + static_cast<int>(dice() % static_cast<unsigned>(high - low + 1)); }
 
+    std::string copy(int at, int length)
+    {
+        copied = copyPositions(editor.song(), at, length);
+        copiedOnPaper = paper.copy(at, length);
+        const bool isRight = std::ranges::equal(copied, copiedOnPaper, {},
+            [](const Pattern& pattern) { return PaperCopy{numberOf(pattern.id), pattern.slots}; });
+        return isRight ? "" : "the copy holds something else";
+    }
+
     std::string pasteSame(int at)
     {
         std::vector<PatternId> group;
@@ -202,10 +235,10 @@ private:
             group.push_back(pattern.id);
         return apply("paste the same", insertGroupInOrder(at, group), [&](PaperSong& song) {
             int index = at;
-            for (const PatternId pattern : group)
-                if (!song.addSame(index++, numberOf(pattern)))
+            for (const PaperCopy& position : copiedOnPaper)
+                if (!song.addSame(index++, position.number))
                     return false;
-            return !group.empty();
+            return !copiedOnPaper.empty();
         });
     }
 
@@ -234,9 +267,10 @@ private:
         if (!isAllowed)
             return editor.snapshot() == before && editor.canRedo() == couldRedo ? "" : what + " was refused but left a trace";
 
+        const bool changesNothing = wanted == paper; // So there is nothing to undo either.
         if (std::string problem = compare(wanted); !problem.empty())
             return what + ": " + problem;
-        if (editor.snapshot() == before) // Nothing changed, so there is nothing to undo.
+        if (changesNothing)
             return editor.canRedo() == couldRedo ? "" : what + " changed nothing but wiped the redo steps";
         paper = std::move(wanted);
         history.resize(static_cast<std::size_t>(now) + 1);
@@ -300,6 +334,7 @@ private:
     std::vector<PaperSong> history;
     int now = 0;
     std::vector<Pattern> copied;
+    std::vector<PaperCopy> copiedOnPaper;
     std::set<Identity> everSeen;
 };
 

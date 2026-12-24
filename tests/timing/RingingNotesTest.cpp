@@ -229,7 +229,9 @@ private:
         CAPTURE(track);
         CAPTURE(frame);
         CAPTURE(level);
-        const bool hasJustStarted = onPaper.changedAt == onPaper.startedAt;
+        // A key and a stop of the song can come at the same frame. Then nothing starts.
+        const bool hasJustStarted
+            = onPaper.owner != ExpectedTrack::Owner::nobody && onPaper.changedAt == onPaper.startedAt;
         if (hasJustStarted && frame - onPaper.startedAt == windowFrames && level < loudEnoughForAStart) {
             FAIL_CHECK("a note did not start");
             return false;
