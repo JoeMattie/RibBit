@@ -293,7 +293,7 @@ TEST_CASE("a short tap sounds for 10 ms, in blocks of any size")
         player.engine.keyDown(0, Note{});
         player.engine.keyUp(0);
         int lastSound = 0;
-        for (int start = 0; start < 4000; start += blockSize) {
+        for (int start = 0; start < 8000; start += blockSize) {
             player.play(blockSize);
             for (int frame = 0; frame < blockSize; ++frame)
                 if (player.left[static_cast<std::size_t>(frame)] != 0.0f)

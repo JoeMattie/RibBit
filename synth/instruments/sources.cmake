@@ -1,4 +1,9 @@
 set(sources
-    ControlTable.cpp)
+    Chords.cpp
+    ControlTable.cpp
+    Presets.cpp
+    Waveforms.cpp
+    WaveTable.cpp)
 set(tests
-    tests/ControlTableTest.cpp)
+    tests/ControlTableTest.cpp
+    tests/WaveTableTest.cpp)
