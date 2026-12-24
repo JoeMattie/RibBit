@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <utility>
 
 namespace iconsequence {
@@ -225,7 +226,7 @@ void RecoveryFolder::removeUpTo(std::uint64_t number)
     }
 }
 
-std::optional<RecoveryCopy> RecoveryFolder::newestCopy() const
+std::optional<RecoveryCopy> RecoveryFolder::newestCopy(const std::vector<NotedSave>& saves) const
 {
     const std::lock_guard guard(mutex);
     const auto numbers = numbersOf(Kind::song);
@@ -237,7 +238,7 @@ std::optional<RecoveryCopy> RecoveryFolder::newestCopy() const
         if (number > newestDropped && !isSpoilt(number))
             chosen = number;
     // With the number of the newest one, so that dropping it drops them all.
-    return RecoveryCopy{fileOf(Kind::song, chosen), newest, factsOf(chosen)};
+    return RecoveryCopy{fileOf(Kind::song, chosen), newest, factsOf(chosen, saves)};
 }
 
 bool RecoveryFolder::isSpoilt(std::uint64_t number) const
@@ -251,19 +252,38 @@ bool RecoveryFolder::isSpoilt(std::uint64_t number) const
 
 /// While a save runs, nobody knows whether the song will get another file. So the newest save of this song that began
 /// before the copy counts more than what was written down with the copy.
-CopyFacts RecoveryFolder::factsOf(std::uint64_t number) const
+CopyFacts RecoveryFolder::factsOf(std::uint64_t number, const std::vector<NotedSave>& notedSaves) const
 {
     auto facts = readFacts(Kind::facts, number);
     if (!facts)
         return {};
-    const auto saves = numbersOf(Kind::savedFile);
-    if (!saves)
+    std::map<std::uint64_t, NotedSave> saves;
+    bool unknownSave = false;
+    for (const NotedSave& save : notedSaves) {
+        if (save.copyNumber)
+            saves[*save.copyNumber] = save;
+        else if (save.file.empty())
+            unknownSave = true;
+    }
+    const auto records = numbersOf(Kind::savedFile);
+    if (!records)
         facts->original.clear(); // Better none than one that may belong to an older state.
-    for (const std::uint64_t save : saves.value_or(std::set<std::uint64_t>{}))
-        if (save > facts->songBegan && save < number) {
-            facts->original = readFacts(Kind::savedFile, save).value_or(CopyFacts{}).original;
+    for (const std::uint64_t save : records.value_or(std::set<std::uint64_t>{})) {
+        const auto record = readFacts(Kind::savedFile, save);
+        saves[save] = {.copyNumber = save, .file = record ? record->original : fs::path{}, .saved = true};
+    }
+    for (const auto& [save, said] : saves) {
+        if (!(save > facts->songBegan && save < number))
+            continue;
+        if (said.saved) {
+            facts->original = said.file;
             facts->keepOriginal = false;
+        } else if (!said.finished && said.file != facts->original && !facts->keepOriginal) {
+            facts->original.clear();
         }
+    }
+    if (unknownSave && !facts->keepOriginal)
+        facts->original.clear();
     return *facts;
 }
 

@@ -34,6 +34,15 @@ struct RecoveryCopy {
     CopyFacts facts;
 };
 
+/// What one save note says that can move a recovery copy to another file.
+struct NotedSave {
+    /// SaveEnd::newestCopy. Nothing for a copy, or a note that could not be read.
+    std::optional<std::uint64_t> copyNumber;
+    std::filesystem::path file; ///< The file the save wrote. Empty when its note could not be read.
+    bool saved = false;
+    bool finished = true;
+};
+
 /// The recovery copies of the song in one running copy of the app, and the notes about its saves.
 /// This is "Recovery copies" in docs/spec/saving-and-export.md. Any thread may use it.
 ///
@@ -71,7 +80,7 @@ public:
     bool dropClosedSong(std::uint64_t newestOfSong);
 
     /// The newest copy that is not known to be spoilt, or the newest one if all are.
-    std::optional<RecoveryCopy> newestCopy() const;
+    std::optional<RecoveryCopy> newestCopy(const std::vector<NotedSave>& saves = {}) const;
 
     /// Removes the folder when it holds neither a copy nor a note. Then it must not be used again.
     void removeIfEmpty();
@@ -82,7 +91,7 @@ private:
     static const NumberedName& nameOf(Kind kind);
     std::optional<std::set<std::uint64_t>> numbersOf(Kind kind) const;
     std::filesystem::path fileOf(Kind kind, std::uint64_t number) const;
-    CopyFacts factsOf(std::uint64_t number) const;
+    CopyFacts factsOf(std::uint64_t number, const std::vector<NotedSave>& saves) const;
     std::optional<CopyFacts> readFacts(Kind kind, std::uint64_t number) const;
     void removeSavedFiles(std::uint64_t before);
     bool canGetItsName(std::uint64_t number) const;
