@@ -267,6 +267,7 @@ TEST_CASE("a gap in the instruments gets the starting sound")
     const OpenedSong song = opened(with(plain, "\"number\":1,", "\"number\":3,"));
     REQUIRE(song.song.instruments.size() == 3);
     CHECK(song.song.instruments[2].name == "Bass");
+    CHECK(findProblem(song.song) == std::nullopt);
     CHECK(song.song.instruments[1] ==
           finishedSound({.name = "Instrument 2", .synthVersion = SynthVersion{9}, .controls = {}}, rulesForSynth(9)));
     CHECK(song.report.repairs.count() == 2);
