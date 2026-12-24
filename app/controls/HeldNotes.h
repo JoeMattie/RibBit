@@ -21,6 +21,8 @@ public:
 
     /// A number that no other press has. It sounds nothing yet.
     Press newPress();
+    /// Whether a note sounds here until somebody lets go of it. One that ends by itself does not count.
+    bool isHeld(int track) const;
     /// Sounds a note until letGo(), or for this long at most, and without its glide. One press can sound on
     /// several tracks.
     void sound(Press, int track, const Note&, std::optional<std::chrono::milliseconds> atMost = std::nullopt);
