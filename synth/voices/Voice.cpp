@@ -22,7 +22,7 @@ void Voice::start(const Note& note, const InstrumentSound& sound)
 
     now.controls.jumpTo(settings);
     now.glide.jumpTo(note);
-    now.wave = &settings.wave();
+    now.wave = now.nextWave = &settings.wave();
     now.dip = 1;
     envelope.start(now.controls);
     oscillator.start(*now.wave, loopsPerSample());
@@ -70,7 +70,11 @@ void Voice::endTick()
 
 void Voice::beginTick()
 {
+    // All settings come in here, before anything is worked out from them.
+    now.controls.aimAt(settings);
+    now.nextWave = &settings.wave();
     slidePerFrame = 1 / (now.controls[Control::glideTime] * stepLength);
+
     const int frames = framesInTick = framesLeftInTick = framesInNextTick();
     atTickStart = now;
     moveOn(frames);
@@ -84,7 +88,7 @@ void Voice::beginTick()
 
 void Voice::moveOn(int frames)
 {
-    now.controls.follow(settings, frames);
+    now.controls.moveOn(frames);
     now.glide.move(frames * slidePerFrame);
     moveDip(frames);
 }
@@ -112,7 +116,7 @@ double Voice::dipPerFrame() const
 void Voice::moveDip(int frames)
 {
     if (now.dip == 0)
-        now.wave = &settings.wave();
+        now.wave = now.nextWave;
     now.dip += frames * (isLeavingWave() ? -dipPerFrame() : dipPerFrame());
 
     // A trace that is left by rounding would cost another sample.

@@ -15,6 +15,10 @@ namespace iconsequence::measure {
 inline constexpr double sampleRate = 44100;
 inline constexpr double stepFrames = 5512.5; ///< 120 beats a minute.
 
+/// How far apart the ticks of two voices may bring them. Ramp.h explains both.
+inline constexpr double largestGapOfOneMove = 0.0022;
+inline constexpr double largestGapOfTicks = 0.0134;
+
 int framesIn(double seconds);
 
 using Settings = std::map<std::string, double>;

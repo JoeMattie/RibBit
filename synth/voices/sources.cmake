@@ -9,5 +9,6 @@ set(tests
     tests/GlideTest.cpp
     tests/Measure.cpp
     tests/OscillatorTest.cpp
+    tests/SettingsTest.cpp
     tests/SongSoundTest.cpp
     tests/VoiceTest.cpp)
