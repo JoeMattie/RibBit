@@ -30,8 +30,10 @@ struct CopyFacts {
 
 struct RecoveryCopy {
     std::filesystem::path file;
-    std::uint64_t number = 0;
+    std::uint64_t number = 0; ///< To drop it with all that may go with it.
     CopyFacts facts;
+    bool canBeRead = true;                               ///< False when it cannot be read just now.
+    std::vector<std::filesystem::path> newerNotReadable; ///< They may hold later work, so they must stay.
 };
 
 /// What one save note says that can move a recovery copy to another file.
@@ -51,6 +53,7 @@ class RecoveryFolder {
 public:
     RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder);
 
+    const std::filesystem::path& path() const { return folder->path(); }
     std::filesystem::path notes() const { return folder->notes(); }
     std::optional<std::vector<std::filesystem::path>> notesOfOthers() const { return folder->notesOfOthers(); }
 
@@ -79,8 +82,12 @@ public:
     /// they are gone. Call it again if not.
     bool dropClosedSong(std::uint64_t newestOfSong);
 
-    /// The newest copy that is not known to be spoilt, or the newest one if all are.
+    /// The newest copy that can be read and is whole. Without one, the newest that cannot be read just now, or else the
+    /// newest spoilt one.
     std::optional<RecoveryCopy> newestCopy(const std::vector<NotedSave>& saves = {}) const;
+
+    /// Moves a copy from another folder into this one, which is still empty. Says where it is now.
+    Result<std::filesystem::path> take(const RecoveryCopy& copy);
 
     /// Removes the folder when it holds neither a copy nor a note. Then it must not be used again.
     void removeIfEmpty();
@@ -97,7 +104,8 @@ private:
     bool canGetItsName(std::uint64_t number) const;
     DiskResult giveItsName(std::uint64_t number, const Checksum& written);
     void removeFiles(std::uint64_t number);
-    bool isSpoilt(std::uint64_t number) const;
+    enum class Condition { whole, spoilt, notReadable };
+    Condition conditionOf(std::uint64_t number) const;
     void removeUpTo(std::uint64_t number);
     bool areGone(std::uint64_t after, std::uint64_t upTo) const;
     DiskResult writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts);

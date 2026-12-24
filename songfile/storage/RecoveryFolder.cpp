@@ -232,22 +232,59 @@ std::optional<RecoveryCopy> RecoveryFolder::newestCopy(const std::vector<NotedSa
     const auto numbers = numbersOf(Kind::song);
     if (!numbers || numbers->empty() || *numbers->rbegin() <= newestDropped)
         return std::nullopt;
-    const std::uint64_t newest = *numbers->rbegin();
-    std::uint64_t chosen = newest;
-    for (const std::uint64_t number : *numbers)
-        if (number > newestDropped && !isSpoilt(number))
-            chosen = number;
-    // With the number of the newest one, so that dropping it drops them all.
-    return RecoveryCopy{fileOf(Kind::song, chosen), newest, factsOf(chosen, saves)};
+    std::optional<std::uint64_t> whole;
+    std::uint64_t upTo = 0; // Spoilt ones that are newer than the whole one go with it.
+    std::vector<std::uint64_t> notReadable;
+    for (const std::uint64_t number : *numbers) {
+        const Condition condition = number > newestDropped ? conditionOf(number) : Condition::spoilt;
+        if (condition == Condition::notReadable)
+            notReadable.push_back(number);
+        if (condition == Condition::whole) {
+            whole = number;
+            notReadable.clear();
+        }
+        if (notReadable.empty())
+            upTo = number;
+    }
+    if (!whole) {
+        const std::uint64_t newest = *numbers->rbegin();
+        const std::uint64_t chosen = notReadable.empty() ? newest : notReadable.back();
+        return RecoveryCopy{fileOf(Kind::song, chosen), newest, factsOf(chosen, saves), notReadable.empty(), {}};
+    }
+    RecoveryCopy copy{fileOf(Kind::song, *whole), upTo, factsOf(*whole, saves), true, {}};
+    for (const std::uint64_t number : notReadable)
+        copy.newerNotReadable.push_back(fileOf(Kind::song, number));
+    return copy;
 }
 
-bool RecoveryFolder::isSpoilt(std::uint64_t number) const
+RecoveryFolder::Condition RecoveryFolder::conditionOf(std::uint64_t number) const
 {
     Checksum onDisk;
     if (disk.checksum(fileOf(Kind::song, number), onDisk) != DiskResult::done)
-        return false;
+        return Condition::notReadable;
     const auto facts = readFacts(Kind::facts, number);
-    return facts && facts->content && onDisk != *facts->content;
+    return facts && facts->content && onDisk != *facts->content ? Condition::spoilt : Condition::whole;
+}
+
+Result<fs::path> RecoveryFolder::take(const RecoveryCopy& copy)
+{
+    CopyFacts facts = copy.facts;
+    Checksum content;
+    if (disk.checksum(copy.file, content) != DiskResult::done)
+        return Error{ErrorKind::cannotRead, "This song could not be read."};
+    facts.content = content;
+
+    const std::lock_guard guard(mutex);
+    const fs::path file = fileOf(Kind::song, copy.number);
+    DiskResult result = writeNewFile(disk, fileOf(Kind::facts, copy.number), textOfFacts(facts));
+    if (result == DiskResult::done)
+        result = disk.rename(copy.file, file);
+    if (result != DiskResult::done) {
+        removeFiles(copy.number);
+        return cannotStart(result);
+    }
+    newestFound = newestComplete = copy.number;
+    return file;
 }
 
 /// While a save runs, nobody knows whether the song will get another file. So the newest save of this song that began

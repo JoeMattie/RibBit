@@ -142,6 +142,7 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 | Dropping fails | The dot stays, and the app tries again. After Don't save, the song stays open: "The recovery copy could not be deleted." with **Try again**, **Cancel** and **Close anyway**. After Close anyway, the app keeps trying, without a dot on the next song. If it never works, the next start offers the copy again. |
 | Next start | In each folder that is not in use, the notes are settled first. If a copy is left, the app shows its title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. Nothing is asked if the newest copy is exactly the song in its file. Then the copies are deleted, like unfinished ones. |
 | After Recover | The song opens with the dot. The app goes on in that folder. The first Save asks before replacing the original file. |
+| Something from before cannot be read | "Cannot be read just now" never counts as spoilt, and nothing is deleted because of it. At every start, until it can be read or is gone, the app says that there may be unsaved work it cannot read, and in which file or folder. An older copy that can be read is offered all the same, without its original file if the note of a save cannot be read. After Recover, the older copy moves to a folder of its own, because the app deletes older copies where it goes on. |
 | A copy cannot be written | One clear message, once: a crash would now lose unsaved work. Work continues, and the app keeps trying. |
 
 ---

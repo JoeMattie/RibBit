@@ -45,6 +45,7 @@ struct LeftCopy {
 
     std::filesystem::path copy; // The rest is for the SongKeeper.
     bool keepOriginal = false;
+    bool otherWorkStays = false; ///< Something else in its folder cannot be read just now, and must not be touched.
     std::uint64_t number = 0;
     std::shared_ptr<SongFolder> folder;
 };

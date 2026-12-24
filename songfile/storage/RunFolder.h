@@ -16,8 +16,9 @@ public:
     /// A new one inside this folder. Empty when it cannot be made.
     static std::unique_ptr<RunFolder> make(Disk& disk, const std::filesystem::path& allFolders);
 
-    /// Those of copies of the app that are not running any more.
-    static std::vector<std::unique_ptr<RunFolder>> leftBehind(Disk& disk, const std::filesystem::path& allFolders);
+    /// Those of copies of the app that are not running any more. Nothing when the app cannot look.
+    static std::optional<std::vector<std::unique_ptr<RunFolder>>> leftBehind(Disk& disk,
+                                                                            const std::filesystem::path& allFolders);
 
     const std::filesystem::path& path() const { return folder; }
     std::filesystem::path notes() const { return notesIn(folder); } ///< For the notes of one SafeSave.

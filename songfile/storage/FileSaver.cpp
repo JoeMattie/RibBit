@@ -56,7 +56,7 @@ void FileSaver::settleAll()
 {
     if (!earlier) {
         earlier.emplace();
-        for (auto& folder : RunFolder::leftBehind(disk, allFolders))
+        for (auto& folder : RunFolder::leftBehind(disk, allFolders).value_or(std::vector<std::unique_ptr<RunFolder>>{}))
             earlier->push_back(std::make_unique<Run>(disk, std::move(folder)));
     }
     std::erase_if(*earlier, [this](const std::unique_ptr<Run>& run) {

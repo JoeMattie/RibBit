@@ -42,7 +42,7 @@ std::optional<RecoveryCopy> copyAfterKilling(FakeDisk disk)
     disk.beforeCall = {};
     disk.repair();
     disk.killApp();
-    auto found = RunFolder::leftBehind(disk, all);
+    auto found = RunFolder::leftBehind(disk, all).value();
     return found.empty() ? std::nullopt : RecoveryFolder(disk, std::move(found[0])).newestCopy();
 }
 
@@ -248,17 +248,17 @@ TEST_CASE("the numbers go on after those in the folder and in its notes")
     const fs::path notes = rig.folder->notes();
     rig.folder.reset();
     rig.disk.killApp();
-    auto left = RunFolder::leftBehind(rig.disk, all);
+    auto left = RunFolder::leftBehind(rig.disk, all).value();
     REQUIRE(left.size() == 1);
     CHECK(RecoveryFolder(rig.disk, std::move(left[0])).newestNumber() == 4);
     static_cast<void>(rig.disk.makeFolder(notes));
     rig.disk.put(notes / "save-1.note",
                  "\n{\"folder\":\"/x\",\"name\":\"a\",\"temporary\":\"b\",\"backup\":\"c\",\"newestCopy\":\"9\"}\n");
-    left = RunFolder::leftBehind(rig.disk, all);
+    left = RunFolder::leftBehind(rig.disk, all).value();
     REQUIRE(left.size() == 1);
     CHECK(RecoveryFolder(rig.disk, std::move(left[0])).newestNumber() == 9);
     rig.disk.failEvery("read", ".note", DiskResult::inUse);
-    left = RunFolder::leftBehind(rig.disk, all);
+    left = RunFolder::leftBehind(rig.disk, all).value();
     REQUIRE(left.size() == 1);
     CHECK(!RecoveryFolder(rig.disk, std::move(left[0])).isReadable());
 }
