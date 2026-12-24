@@ -48,6 +48,18 @@ runs:
       shell: pwsh
       run: ctest --preset app-release --timeout 60
 
+    # On this branch only. CTest prints what a test wrote only when it fails, and a slow one is of interest too.
+    - name: Show what songfile_tests wrote
+      if: always()
+      shell: pwsh
+      run: |
+        $log = Get-Content build/app-release/Testing/Temporary/LastTest.log -ErrorAction SilentlyContinue
+        $isWanted = $false
+        foreach ($line in $log) {
+          if ($line -match '^\d+/\d+ Test: ') { $isWanted = $line -match 'songfile_tests' }
+          if ($isWanted) { Write-Output $line }
+        }
+
     - name: Pack
       shell: pwsh
       run: cmake --install build/app-release --component app --prefix out/iConsequence
