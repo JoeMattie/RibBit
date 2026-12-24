@@ -54,7 +54,8 @@ private:
         ControlValue value = UnknownValue{};
         if (const auto number = member.value.number()) {
             value = *number;
-        } else if (const auto text = member.value.text(); text && !rule.choices.empty()) {
+        } else if (const auto text = member.value.text();
+                   text && (!rule.choices.empty() || (rule.canBeOff && *text == settingIsOff))) {
             if (text->size() > mostUnknownBytes)
                 return false;
             value = std::string(*text);

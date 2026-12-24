@@ -27,6 +27,12 @@ SettingRule whole(std::string id, double lowest, double highest, double normal)
     return rule;
 }
 
+SettingRule numberOrOff(std::string id, double lowest, double highest)
+{
+    return {.id = std::move(id), .lowest = lowest, .highest = highest, .canBeOff = true, .startingValue = "off",
+            .whenMissing = "off"};
+}
+
 SettingRule choice(std::string id, std::vector<std::string> choices, const std::string& normal)
 {
     return {.id = std::move(id), .choices = std::move(choices), .startingValue = normal, .whenMissing = normal};
@@ -66,6 +72,8 @@ ControlValue randomValue(Dice& dice, const SettingRule& rule)
         return dice.oneIn(20) ? std::string("not_known_yet") : dice.pick(rule.choices);
     if (rule.whole)
         return static_cast<double>(dice.from(static_cast<int>(rule.lowest), static_cast<int>(rule.highest)));
+    if (rule.canBeOff && dice.oneIn(3))
+        return "off";
     return dice.between(rule.lowest, rule.highest);
 }
 
@@ -136,6 +144,14 @@ const SoundRules& synthRules()
             number("decay", 10, 10'000, 300),
             number("sustain", 0, 100, 100),
             number("release", 10, 10'000, 50),
+            choice("length_sync", {"off", "on"}, "off"),
+            numberOrOff("length_ms", 10, 10'000),
+            choice("length_steps",
+                   {"0.1_steps", "0.2_steps", "0.3_steps", "0.4_steps", "0.5_steps", "0.6_steps", "0.7_steps",
+                    "0.8_steps", "0.9_steps", "1_steps", "1.1_steps", "1.2_steps", "1.3_steps", "1.4_steps",
+                    "1.5_steps", "1.6_steps", "1.7_steps", "1.8_steps", "1.9_steps", "2_steps", "3_steps",
+                    "4_steps", "6_steps", "8_steps", "12_steps", "16_steps", "32_steps", "off"},
+                   "off"),
             choice("lfo_shape", {"sine", "ramp", "square", "random"}, "sine"),
             number("lfo_hz", 0.05, 20, 5),
             choice("lfo_steps",
