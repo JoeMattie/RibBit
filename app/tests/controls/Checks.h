@@ -4,7 +4,8 @@
 
 namespace iconsequence::test {
 
-/// Checks what every button needs: a name, a tooltip, room for a finger, and a place of its own.
+/// Checks what every button needs: a name, a tooltip, room for a finger and its words, and a
+/// place of its own.
 inline void checkButtons(const juce::Component& area)
 {
     juce::StringArray names;
@@ -26,6 +27,10 @@ inline void checkButtons(const juce::Component& area)
         CHECK(const_cast<juce::Button*>(button)->getTooltip().isNotEmpty());
         CHECK(button->getWidth() >= look::size::touchTarget);
         CHECK(button->getHeight() >= look::size::touchTarget);
+
+        constexpr int margins = 6;
+        const auto words = juce::GlyphArrangement::getStringWidthInt(look::font::label(), button->getButtonText());
+        CHECK(words <= button->getWidth() - margins);
     }
 }
 

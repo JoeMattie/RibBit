@@ -224,15 +224,15 @@ TEST_CASE("the selection and clipboard buttons do their jobs")
     CHECK(rig.noteAt(0, 0));
 }
 
-TEST_CASE("one square button switches dragging between move and copy")
+TEST_CASE("one button switches dragging between move and copy")
 {
     ControlsRig rig;
     auto& button = find(rig.area, "Dragging moves notes");
-    CHECK(button.getWidth() == button.getHeight());
-    CHECK(button.getButtonText() == "Move");
+    CHECK(button.getButtonText() == "Drag: Move");
     rig.press("Dragging moves notes");
     CHECK(rig.app.workspace.dragAction() == DragAction::copy);
-    CHECK(button.getButtonText() == "Copy");
+    CHECK(button.getButtonText() == "Drag: Copy");
+    checkButtons(rig.area); // The longer word fits as well.
     rig.press("Dragging copies notes");
     CHECK(rig.app.workspace.dragAction() == DragAction::move);
 }
