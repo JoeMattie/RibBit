@@ -1,0 +1,383 @@
+#include "SongRig.h"
+
+#include "core/edit/SongCommands.h"
+
+#include <numeric>
+
+using namespace iconsequence;
+using test::numbered;
+using test::SongRig;
+
+namespace {
+bool holdsNothing(const Pattern& pattern)
+{
+    return pattern == Pattern{.id = pattern.id};
+}
+
+std::vector<int> allNumbers(int count)
+{
+    std::vector<int> numbers(static_cast<size_t>(count));
+    std::iota(numbers.begin(), numbers.end(), 0);
+    return numbers;
+}
+
+const std::vector<juce::String> growingButtons{"New pattern", "Clone pattern", "Repeat pattern"};
+} // namespace
+
+TEST_CASE("NEW adds an empty pattern after this position and moves to it")
+{
+    SongRig rig({0, 1, 2});
+    rig.tap(1);
+    rig.press("New pattern");
+    CHECK(rig.order() == "00 01 03 02");
+    CHECK(rig.shown() == 2);
+    CHECK(holdsNothing(rig.app.workspace.shownPattern()));
+}
+
+TEST_CASE("CLONE adds a copy with a number of its own")
+{
+    SongRig rig({0, 1});
+    rig.press("Clone pattern");
+    CHECK(rig.order() == "00 02 01");
+    CHECK(rig.shown() == 1);
+    const auto& song = rig.app.editor.song();
+    CHECK(song.findPattern(numbered(2))->slots == song.findPattern(numbered(0))->slots);
+}
+
+TEST_CASE("REPEAT plays the same pattern once more")
+{
+    SongRig rig({0, 1});
+    rig.tap(1);
+    rig.press("Repeat pattern");
+    rig.press("Repeat pattern");
+    CHECK(rig.order() == "00 01 01 01");
+    CHECK(rig.shown() == 3);
+    CHECK(rig.app.editor.song().patterns.size() == 2);
+}
+
+TEST_CASE("DELETE shows the next position, or the one before at the end of the song")
+{
+    SongRig rig({0, 1, 2});
+    rig.tap(1);
+    rig.press("Delete");
+    CHECK(rig.order() == "00 02");
+    CHECK(rig.shown() == 1);
+    rig.press("Delete");
+    CHECK(rig.order() == "00");
+    CHECK(rig.shown() == 0);
+    CHECK_FALSE(holdsNothing(*rig.app.editor.song().findPattern(numbered(1))));
+}
+
+TEST_CASE("DELETE is greyed out for the only position")
+{
+    SongRig rig;
+    CHECK(rig.isGreyedOut("Delete"));
+    CHECK(rig.tooltip("Delete").contains("needs at least one"));
+    rig.press("Repeat pattern");
+    CHECK_FALSE(rig.isGreyedOut("Delete"));
+}
+
+TEST_CASE("the arrows change the pattern number at this position")
+{
+    SongRig rig({0, 5});
+    rig.tap(1);
+    rig.press("Lower pattern number");
+    CHECK(rig.order() == "00 04");
+    CHECK(holdsNothing(rig.app.workspace.shownPattern()));
+    rig.press("Higher pattern number");
+    CHECK(rig.order() == "00 05");
+    CHECK_FALSE(holdsNothing(rig.app.workspace.shownPattern()));
+    CHECK(rig.shown() == 1);
+}
+
+TEST_CASE("the arrows stop at 00 and at 99, and say what they will show")
+{
+    SongRig rig({0, 98});
+    CHECK(rig.isGreyedOut("Lower pattern number"));
+    CHECK(rig.tooltip("Lower pattern number").contains("Pattern numbers go from 00 to 99."));
+    rig.tap(1);
+    auto& higher = test::find(rig.area, "Higher pattern number");
+    CHECK(higher.getButtonText() == "99");
+    rig.press("Higher pattern number");
+    CHECK(rig.order() == "00 99");
+    CHECK_FALSE(higher.isEnabled());
+    CHECK(higher.getButtonText().isEmpty());
+}
+
+TEST_CASE("holding an arrow down is one step to undo")
+{
+    SongRig rig;
+    auto& higher = test::find(rig.area, "Higher pattern number");
+    higher.setState(juce::Button::buttonDown);
+    for (int repeats = 0; repeats < 5; ++repeats)
+        higher.onClick();
+    higher.setState(juce::Button::buttonNormal);
+    CHECK(rig.order() == "05");
+    rig.undo();
+    CHECK(rig.order() == "00");
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("at 500 positions nothing more can be added, and the buttons say why")
+{
+    SongRig rig(std::vector<int>(mostPositions - 1, 0));
+    for (const auto& button : growingButtons)
+        CHECK_FALSE(rig.isGreyedOut(button));
+    rig.press("Repeat pattern");
+    for (const auto& button : growingButtons) {
+        CAPTURE(button);
+        CHECK(rig.isGreyedOut(button));
+        CHECK(rig.tooltip(button).contains("500"));
+    }
+    CHECK_FALSE(rig.isGreyedOut("Delete"));
+}
+
+TEST_CASE("when all 100 numbers are used, only REPEAT can still add a position")
+{
+    SongRig rig(allNumbers(100));
+    CHECK(rig.isGreyedOut("New pattern"));
+    CHECK(rig.isGreyedOut("Clone pattern"));
+    CHECK(rig.tooltip("New pattern").contains("00 to 99"));
+    CHECK_FALSE(rig.isGreyedOut("Repeat pattern"));
+}
+
+TEST_CASE("GROUP, then the first and the last position, selects what is between")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    auto& group = test::find(rig.area, "Group");
+    CHECK_FALSE(group.getToggleState());
+    rig.press("Group");
+    CHECK(group.getToggleState());
+    CHECK(group.getButtonText().contains("first"));
+    rig.tap(3);
+    CHECK(group.getButtonText().contains("last"));
+    rig.tap(1);
+    CHECK(group.getButtonText() == "GROUP 2 to 4");
+    CHECK(rig.shown() == 0); // Selecting does not leave the pattern on screen.
+
+    rig.press("Group");
+    CHECK_FALSE(group.getToggleState());
+    CHECK(group.getButtonText() == "GROUP");
+}
+
+TEST_CASE("nothing is selected until both ends of a group are known")
+{
+    SongRig rig({0, 1, 2, 3});
+    rig.press("Group");
+    rig.tap(1);
+    CHECK(rig.boxInView(1)->face().span == songs::BoxFace::Span::group);
+    CHECK(rig.isGreyedOut("Copy group"));
+    CHECK(test::find(rig.area, "Delete").getButtonText() == "DELETE");
+
+    rig.press("New pattern"); // Before the chosen position, which moves up one.
+    rig.tap(3);
+    CHECK(test::find(rig.area, "Group").getButtonText() == "GROUP 3 to 4");
+}
+
+TEST_CASE("when the chosen first position is taken out, GROUP asks for it again")
+{
+    SongRig rig({0, 1, 2, 3});
+    rig.press("Group");
+    rig.tap(0);
+    rig.press("Delete");
+    CHECK(test::find(rig.area, "Group").getButtonText().contains("first"));
+    rig.tap(0);
+    rig.tap(1);
+    CHECK(test::find(rig.area, "Group").getButtonText() == "GROUP 1 to 2");
+}
+
+TEST_CASE("GROUP can be cancelled halfway")
+{
+    SongRig rig({0, 1, 2});
+    rig.press("Group");
+    rig.tap(1);
+    rig.press("Group");
+    rig.tap(2);
+    CHECK(rig.shown() == 2);
+    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+}
+
+TEST_CASE("tapping inside a group keeps it, and tapping outside ends it")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    rig.selectGroup(1, 3);
+    rig.tap(2);
+    CHECK(rig.shown() == 2);
+    CHECK(test::find(rig.area, "Group").getToggleState());
+    rig.tap(4);
+    CHECK(rig.shown() == 4);
+    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+}
+
+TEST_CASE("a group can be pasted as repeats, after this position")
+{
+    SongRig rig({0, 1, 1, 2, 3});
+    rig.selectGroup(1, 3);
+    rig.press("Copy group");
+    rig.tap(4);
+    rig.press("Paste group as repeats");
+    CHECK(rig.order() == "00 01 01 02 03 01 01 02");
+    CHECK(rig.shown() == 7);
+    rig.undo();
+    CHECK(rig.order() == "00 01 01 02 03");
+}
+
+TEST_CASE("a group can be pasted as clones, and a pattern that plays twice is copied once")
+{
+    SongRig rig({0, 1, 1, 2});
+    rig.selectGroup(1, 3);
+    rig.press("Copy group");
+    rig.tap(3);
+    rig.press("Paste group as clones");
+    CHECK(rig.order() == "00 01 01 02 03 03 04");
+    rig.press("Paste group as clones");
+    CHECK(rig.order() == "00 01 01 02 03 03 04 05 05 06");
+}
+
+TEST_CASE("with a group selected, DELETE takes out the group")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    rig.tap(4);
+    rig.selectGroup(1, 2);
+    auto& remove = test::find(rig.area, "Delete");
+    CHECK(remove.getButtonText() == "DELETE GROUP");
+    rig.press("Delete");
+    CHECK(rig.order() == "00 03 04");
+    CHECK(rig.shown() == 2); // Still pattern 04.
+    CHECK(remove.getButtonText() == "DELETE");
+    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+}
+
+TEST_CASE("a group that is the whole song cannot be deleted")
+{
+    SongRig rig({0, 1, 2});
+    rig.selectGroup(0, 2);
+    CHECK(rig.isGreyedOut("Delete"));
+    CHECK(rig.tooltip("Delete").contains("needs at least one"));
+}
+
+TEST_CASE("the group buttons are greyed out until there is something to work on")
+{
+    SongRig rig({0, 1, 2});
+    CHECK(rig.isGreyedOut("Copy group"));
+    CHECK(rig.tooltip("Copy group").contains("Select a group first."));
+    CHECK(rig.isGreyedOut("Paste group as clones"));
+    CHECK(rig.isGreyedOut("Paste group as repeats"));
+    CHECK(rig.tooltip("Paste group as repeats").contains("Nothing is copied yet."));
+    rig.selectGroup(0, 1);
+    rig.press("Copy group");
+    CHECK_FALSE(rig.isGreyedOut("Paste group as clones"));
+    CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
+}
+
+TEST_CASE("a group that does not fit is not pasted at all")
+{
+    SUBCASE("too many positions")
+    {
+        SongRig rig(std::vector<int>(mostPositions - 1, 0));
+        rig.selectGroup(0, 1);
+        rig.press("Copy group");
+        CHECK(rig.isGreyedOut("Paste group as repeats"));
+        CHECK(rig.isGreyedOut("Paste group as clones"));
+        CHECK(rig.tooltip("Paste group as repeats").contains("500"));
+    }
+    SUBCASE("too few free numbers")
+    {
+        SongRig rig(allNumbers(99));
+        rig.selectGroup(0, 1);
+        rig.press("Copy group");
+        CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
+        CHECK(rig.isGreyedOut("Paste group as clones"));
+    }
+}
+
+TEST_CASE("a group follows its positions when the order changes elsewhere")
+{
+    SongRig rig({0, 1, 2, 3});
+    auto& group = test::find(rig.area, "Group");
+    rig.selectGroup(1, 2);
+    rig.press("New pattern"); // After position 1, so right before the group
+    CHECK(group.getButtonText() == "GROUP 3 to 4");
+    rig.undo();
+    CHECK(group.getButtonText() == "GROUP 2 to 3");
+    rig.redo();
+    CHECK(group.getButtonText() == "GROUP 3 to 4");
+}
+
+TEST_CASE("a group keeps its positions through several drags, and through undoing them")
+{
+    SongRig rig({0, 1, 2, 3, 4, 5});
+    auto& group = test::find(rig.area, "Group");
+    rig.selectGroup(2, 3);
+    rig.drag(0, 5);
+    CHECK(rig.order() == "01 02 03 04 05 00");
+    CHECK(group.getButtonText() == "GROUP 2 to 3");
+    rig.drag(4, 0);
+    CHECK(rig.order() == "05 01 02 03 04 00");
+    CHECK(group.getButtonText() == "GROUP 3 to 4");
+    rig.undo();
+    CHECK(group.getButtonText() == "GROUP 2 to 3");
+    rig.undo();
+    CHECK(group.getButtonText() == "GROUP 3 to 4");
+    rig.redo();
+    CHECK(group.getButtonText() == "GROUP 2 to 3");
+}
+
+TEST_CASE("another song starts without a group, and without what was copied")
+{
+    SongRig rig({0, 1, 2});
+    rig.selectGroup(0, 1);
+    rig.press("Copy group");
+    rig.press("New pattern");
+    rig.open(test::songPlaying({5, 6}));
+    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+    CHECK(rig.isGreyedOut("Paste group as repeats"));
+}
+
+TEST_CASE("a pattern that is on screen without being in the song asks for a position first")
+{
+    SongRig rig({0, 1});
+    rig.tap(1);
+    rig.press("Delete");
+    rig.app.workspace.showPattern(numbered(1), std::nullopt);
+    CHECK(rig.shown() == -1);
+    for (const auto* button : {"New pattern", "Repeat pattern", "Delete", "Higher pattern number"}) {
+        CAPTURE(button);
+        CHECK(rig.isGreyedOut(button));
+        CHECK(rig.tooltip(button).contains("Tap a position first."));
+    }
+}
+
+TEST_CASE("every button has a name and a tooltip, and fits a finger")
+{
+    SongRig rig({0, 1, 2});
+    int buttons = 0;
+    const std::function<void(juce::Component&)> check = [&](juce::Component& parent) {
+        for (auto* child : parent.getChildren()) {
+            if (auto* button = dynamic_cast<juce::Button*>(child)) {
+                CAPTURE(button->getTitle());
+                CHECK(button->getTitle().isNotEmpty());
+                CHECK(button->getTooltip().length() > button->getTitle().length() + 5);
+                CHECK(button->getWidth() >= look::size::touchTarget);
+                CHECK(button->getHeight() >= look::size::touchTarget);
+                CHECK(parent.getLocalBounds().contains(button->getBounds()));
+                ++buttons;
+            }
+            check(*child);
+        }
+    };
+    check(rig.area);
+    CHECK(buttons == 12);
+}
+
+TEST_CASE("tapping a greyed out button says why, for fingers, which get no tooltip")
+{
+    SongRig rig;
+    auto& button = test::find<songs::SongButton>(rig.area, "Delete");
+    juce::String said;
+    button.onRefusedTap = [&](const juce::String& reason) { said = reason; };
+    const auto middle = button.getLocalBounds().getCentre().toFloat();
+    button.mouseUp({juce::Desktop::getInstance().getMainMouseSource(), middle, juce::ModifierKeys::leftButtonModifier,
+                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &button, &button, juce::Time{}, middle, juce::Time{}, 1, false});
+    CHECK(said.contains("needs at least one"));
+}

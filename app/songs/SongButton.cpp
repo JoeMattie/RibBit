@@ -1,0 +1,73 @@
+#include "SongButton.h"
+
+namespace iconsequence::songs {
+
+namespace {
+juce::Path arrowPath(Arrow arrow, juce::Rectangle<float> area)
+{
+    const auto turns = std::array{0.75f, 0.25f, 0.0f, 0.5f}.at(static_cast<size_t>(arrow));
+    juce::Path path;
+    path.addTriangle({0.0f, 5.0f}, {12.0f, 5.0f}, {6.0f, -5.0f});
+    path.applyTransform(juce::AffineTransform::rotation(turns * juce::MathConstants<float>::twoPi));
+    path.applyTransform(juce::AffineTransform::translation(area.getCentre() - path.getBounds().getCentre()));
+    return path;
+}
+} // namespace
+
+SongButton::SongButton(const juce::String& label, const juce::String& name, const juce::String& explanationToGive)
+    : TextButton(label), explanation(explanationToGive)
+{
+    setTitle(name);
+    setMouseClickGrabsKeyboardFocus(false); // The grid keeps the arrow keys.
+    updateTooltip();
+}
+
+SongButton::SongButton(Arrow arrowToShow, const juce::String& name, const juce::String& explanationToGive)
+    : SongButton(juce::String(), name, explanationToGive)
+{
+    arrow = arrowToShow;
+}
+
+void SongButton::explain(const juce::String& newExplanation)
+{
+    explanation = newExplanation;
+    updateTooltip();
+}
+
+void SongButton::allowUnless(const std::optional<juce::String>& reason)
+{
+    reasonNot = reason;
+    setEnabled(!reason);
+    updateTooltip();
+}
+
+void SongButton::updateTooltip()
+{
+    setTooltip(getTitle() + ". " + reasonNot.value_or(explanation));
+}
+
+void SongButton::mouseUp(const juce::MouseEvent& event)
+{
+    if (reasonNot && onRefusedTap && getLocalBounds().toFloat().contains(event.position))
+        onRefusedTap(*reasonNot);
+    TextButton::mouseUp(event);
+}
+
+void SongButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    if (!arrow)
+        return TextButton::paintButton(g, isHovered, isPressed);
+
+    getLookAndFeel().drawButtonBackground(g, *this, look::colour::control, isHovered, isPressed);
+    constexpr float disabledStrength = 0.6f;
+    constexpr int labelHeight = 16;
+    g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
+    auto area = getLocalBounds().reduced(2, 5);
+    if (getButtonText().isNotEmpty()) {
+        g.setFont(look::font::label());
+        g.drawText(getButtonText(), area.removeFromBottom(labelHeight), juce::Justification::centred, false);
+    }
+    g.fillPath(arrowPath(*arrow, area.toFloat()));
+}
+
+} // namespace iconsequence::songs
