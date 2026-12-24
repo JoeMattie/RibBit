@@ -48,6 +48,7 @@ public:
     bool dropCopies();
     std::vector<LeftCopy> leftCopies();
     void recover(const LeftCopy& copy);
+    bool deleteCopy(const LeftCopy& copy);
 
     /// The names of the songs that a start of the app right now would offer.
     static std::vector<std::string> offeredAfterKilling(FakeDisk disk);

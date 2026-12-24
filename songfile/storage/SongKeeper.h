@@ -73,13 +73,16 @@ struct KeeperTrouble {
         noCopies,        ///< Recovery copies cannot be written. A crash would now lose unsaved work.
         saveNotFinished, ///< The end of a save is not known, or it could not tidy up. It is tried again and again. This
                          ///< also comes after a save that has just been answered with finished == false.
-        filesLeft        ///< An earlier save has ended now or was given up, and files of it stay next to its own file.
+        filesLeft,       ///< An earlier save has ended now or was given up, and files of it stay next to its own file.
                          ///< Say where they are, and then call filesWereShown().
+        workNotReadable  ///< An earlier run may have left unsaved work in this place, and the app cannot read it just now.
+                         ///< It stays, and every start tells it again until it can be read or is gone.
     };
 
     Kind kind;
     Error error;
-    SaveEnd save;             ///< Its leftThere says where the files are. Not for noCopies.
+    SaveEnd save;             ///< Its leftThere says where the files are, or for workNotReadable the file or folder. Not
+                              ///< for noCopies.
     std::uint64_t number = 0; ///< For giveUp().
 };
 

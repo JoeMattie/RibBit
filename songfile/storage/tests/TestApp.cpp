@@ -154,6 +154,15 @@ void TestApp::recover(const LeftCopy& copy)
     finishAll();
 }
 
+bool TestApp::deleteCopy(const LeftCopy& copy)
+{
+    std::optional<bool> answer;
+    keeper->deleteCopy(copy, [&](bool gone) { answer = gone; });
+    finishAll();
+    REQUIRE(answer);
+    return *answer;
+}
+
 std::vector<std::string> TestApp::offeredAfterKilling(FakeDisk disk)
 {
     disk.beforeCall = {};
