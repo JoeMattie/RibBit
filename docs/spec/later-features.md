@@ -30,7 +30,7 @@ A new song:   A Filter --> B Delay --> Main
 | Sharing | Several tracks can go to the same rack slot. The effect covers everything on those tracks, whichever instruments they use. | Read, [manual, p. 34][m34] and [2014 video, 3:30][v14a] | |
 | How much effect | Set in the effect itself, with Mix, or Dry and Wet. All tracks in that rack slot share the setting. | Read, [manual, pp. 35][m35] and [39][m39] | |
 | Chains | A rack slot can feed another one, and two can feed the same one, such as B → D → E and C → E. | Read, [manual, p. 33][m33] | |
-| Which way chains run | Probably only to a later letter, so sound can never go round in a circle. | Guess: B's list offered only C, D, E and Main ([2014 video, 8:20][v14b]), and every example in the manual runs that way. The lists for A, C, D and E were not seen. | |
+| Which way chains run | Only onwards, never back, so sound cannot go round in a circle. A offers B, C, D, E and Main. B offers C, D, E and Main. C offers D, E and Main. D should offer E and Main. E offers only Main. | A, C and E: Observed. B: Read, [2014 video, 8:20][v14b]. D: Guess from the others, not looked at | |
 | Order | The effects in a chain work one after another, in the order of the chain. A Filter into a Delay filters the sound first and then repeats it. | Read, [manual, p. 33][m33] | |
 | Track volume | Comes before the effects. | Guess: tracks that share a rack slot keep their own faders, and a rack slot has none | |
 | Effect on the whole song | Send every track to the same rack slot. Main has no effects of its own, apart from the limiter. | Read, [manual, pp. 37][m37] and [41][m41] | |
@@ -68,8 +68,8 @@ In the order the app lists them: Filter, Flanger, Delay, Compressor, LO-FI crush
 | Switching a rack slot off | Works during playback. The sound carries on without that effect. | Works: Read, [manual, p. 32][m32]. Carries on: Guess from the example on [p. 44][m44], where a track is still heard through A after B, which A feeds, is switched off | |
 | Choosing another effect | Works during playback, and the beat goes on without a break. Tracks sent there stay, and so does the place it feeds. | Read, [2022 video, 13:52][v22h]: D changes from Delay to EQ while track 2 plays through C and D | |
 | Removing an effect (None) | The sound probably passes straight through. | Guess: an empty rack slot still has its own destination and ON button | |
-| Echoes still ringing when an effect is changed, removed or switched off | Not known. | – | |
-| Going back to the earlier effect | Not known whether its settings are remembered. | – | |
+| Echoes still ringing when an effect is changed, removed or switched off | Not known whether they stop, ring out or click. It only happens in live playback, so a person has to listen for it. | – | |
+| Going back to an earlier effect | Its settings are **not** remembered. Every knob is back at its starting position. | Observed: Depth and Rate on a Chorus were changed, the rack slot was set to None, and Chorus was chosen again | |
 
 ### Ours: the effects rack
 
@@ -198,7 +198,7 @@ Only the ones that matter now. If you agree with the suggestion, "yes" is enough
 ## Could not confirm
 
 - **Effects:** what Chorus and Trance gate do to the sound, by ear; most number ranges, including the longest echo; which position of the EQ knobs leaves the sound unchanged.
-- **Rack:** the two "not known" rows in [Changing the rack while the song plays](#changing-the-rack-while-the-song-plays); where A, C, D and E can feed; whether swapping an effect clicks or drops out for a moment on the tracks sent there. In the video, only the whole mix could be checked.
+- **Rack:** whether ringing echoes stop or click when an effect is swapped, set to None or switched off, and whether the tracks sent there drop out for a moment. Someone has to listen for this. In the video, only the whole mix could be checked. Also what D offers as the next place.
 - **Automation:** whether red names really mark the knobs it covers, and which names are red on the Flanger, LO-FI crusher, Ring modulator, Reverb and Live looper; what happens before a curve's first value, or when you turn a knob that a curve is moving.
 - **Version 3.1:** whether everything not marked Observed still works in the installed app.
 
