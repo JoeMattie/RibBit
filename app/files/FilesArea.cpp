@@ -14,6 +14,24 @@ const juce::String shortcutKey =
 #else
     "Ctrl+";
 #endif
+
+using Action = void (SongDesk::*)();
+
+// Null when this key is no shortcut.
+Action actionOf(const juce::KeyPress& key)
+{
+    using juce::KeyPress;
+    constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
+    if (key == KeyPress{'n', command, 0})
+        return &SongDesk::newSong;
+    if (key == KeyPress{'o', command, 0})
+        return &SongDesk::chooseAndOpen;
+    if (key == KeyPress{'s', command, 0})
+        return &SongDesk::save;
+    if (key == KeyPress{'s', command | juce::ModifierKeys::shiftModifier, 0})
+        return &SongDesk::saveAs;
+    return nullptr;
+}
 } // namespace
 
 class FilesArea::SongTitle final : public juce::Component, public juce::SettableTooltipClient {
@@ -79,21 +97,17 @@ FilesArea::~FilesArea()
     desk.changes.removeChangeListener(this);
 }
 
+bool FilesArea::isShortcut(const juce::KeyPress& key)
+{
+    return actionOf(key) != nullptr;
+}
+
 bool FilesArea::useShortcut(const juce::KeyPress& key)
 {
-    using juce::KeyPress;
-    constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
-    if (key == KeyPress{'n', command, 0})
-        desk.newSong();
-    else if (key == KeyPress{'o', command, 0})
-        desk.chooseAndOpen();
-    else if (key == KeyPress{'s', command, 0})
-        desk.save();
-    else if (key == KeyPress{'s', command | juce::ModifierKeys::shiftModifier, 0})
-        desk.saveAs();
-    else
-        return false;
-    return true;
+    const auto action = actionOf(key);
+    if (action != nullptr)
+        (desk.*action)();
+    return action != nullptr;
 }
 
 void FilesArea::showTitle()

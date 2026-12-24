@@ -16,6 +16,14 @@ bool isSongFile(const juce::String& path)
 {
     return isNamedLike(songFile, path.toStdString());
 }
+
+// The system closes the app with these, but only when nothing in the window has used the key.
+bool closesTheApp(const juce::KeyPress& key)
+{
+    constexpr auto command = juce::ModifierKeys::commandModifier;
+    return key == juce::KeyPress{'q', command, 0} || key == juce::KeyPress{'w', command, 0} ||
+           key == juce::KeyPress{juce::KeyPress::F4Key, juce::ModifierKeys::altModifier, 0};
+}
 } // namespace
 
 class PageView::Page final : public juce::Component, public PanelHost, private juce::KeyListener {
@@ -115,8 +123,8 @@ private:
             return false;
         // The focus can be nowhere, and Escape has to work all the same.
         auto& inFront = question != nullptr ? *question : *panel;
-        const auto isShortcut = question == nullptr && key.getModifiers().isCommandDown();
-        return inFront.keyPressed(key) || !isShortcut;
+        const auto mayPass = question == nullptr && (FilesArea::isShortcut(key) || closesTheApp(key));
+        return inFront.keyPressed(key) || !mayPass;
     }
 
     void place(juce::Component& area, juce::Rectangle<int> bounds)

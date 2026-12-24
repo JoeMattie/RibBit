@@ -15,6 +15,9 @@ public:
     explicit FilesArea(AppContext&);
     ~FilesArea() override;
 
+    // New, Open, Save and Save as. They work wherever the focus is in the window, except in front of a question.
+    static bool isShortcut(const juce::KeyPress&);
+
     // For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }
 

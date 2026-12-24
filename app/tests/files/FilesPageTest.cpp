@@ -348,6 +348,45 @@ TEST_CASE("keys do not reach the page behind the SONG window or a question")
     CHECK(isStillPlayed());
 }
 
+TEST_CASE("behind the SONG window, no shortcut changes the song")
+{
+    PageRig rig;
+    rig.app.workspace.enterNote(Pitch{60});
+    rig.app.workspace.select(SlotRect::single({0, 0}));
+    rig.app.workspace.copy();
+    rig.app.workspace.select(SlotRect::single({1, 4}));
+    rig.settle();
+    rig.openSongWindow();
+    const auto before = rig.app.editor.song();
+    const auto cut = KeyPress{'x', command, 0};
+    const auto paste = KeyPress{'v', command, 0};
+    const auto undo = KeyPress{'z', command, 0};
+    const auto all = KeyPress{'a', command, 0};
+    for (const auto& key : {paste, all, cut, undo}) {
+        CAPTURE(key.getTextDescription());
+        rig.type(key);
+        CHECK(rig.app.editor.song() == before);
+    }
+    CHECK(rig.app.workspace.selection() == SlotRect::single({1, 4}));
+
+    rig.type(escapeKey);
+    REQUIRE(rig.songWindow() == nullptr);
+    rig.type(paste);
+    CHECK(rig.app.editor.song() != before); // The key does work when the grid can be seen.
+}
+
+TEST_CASE("the keys that close the app get past the SONG window")
+{
+    PageRig rig;
+    rig.openSongWindow();
+    for (const auto& key : {KeyPress{'q', command, 0}, KeyPress{'w', command, 0},
+                            KeyPress{KeyPress::F4Key, juce::ModifierKeys::altModifier, 0}}) {
+        CAPTURE(key.getTextDescription());
+        // When nothing in the window uses a key, the system does.
+        CHECK_FALSE(rig.window.getPeer()->handleKeyPress(key));
+    }
+}
+
 TEST_CASE("a song file that is dropped on the page is opened")
 {
     PageRig rig;

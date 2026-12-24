@@ -21,7 +21,8 @@ public:
     virtual void closePanel() = 0;
 
     // The same, but over everything below the top row, for content that needs more room: 1248 x 620 units.
-    // While it is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl do.
+    // While it is open, no key reaches the grid, the transport or the piano. Only the shortcuts for song files and
+    // for closing the app work, because nobody would see what the others do.
     virtual void openWindow(const juce::String& /*title*/, std::unique_ptr<juce::Component> /*content*/) {}
 
     // Puts this above everything, as large as the page. Until closeQuestion(), nothing else can be touched
