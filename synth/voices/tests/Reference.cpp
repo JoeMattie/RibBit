@@ -296,9 +296,7 @@ double Reference::nextLevel()
         rise = std::min(1.0, rise + 1 / (played[Control::attack] * framesPerMs));
     else
         fall *= factor(Control::decay);
-    if (isCut)
-        cut = std::max(0.0, cut - 1 / (5 * framesPerMs));
-    return rise * std::lerp(fall, 1.0, played[Control::sustain] / 100) * fade * cut;
+    return rise * std::lerp(fall, 1.0, played[Control::sustain] / 100) * fade;
 }
 
 } // namespace iconsequence::measure
