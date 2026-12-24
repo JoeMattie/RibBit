@@ -31,7 +31,8 @@ struct ToggleInfo {
 std::span<const ToggleInfo> toggleTable();
 const ToggleInfo& toggleInfo(Toggle);
 
-enum class PlayheadStyle { box, lineBehindNotes, lineInFrontOfNotes, dash };
+/// The line glides with the sound. The box and the dash mark the step that plays.
+enum class PlayheadStyle { line, box, dash };
 
 /// How the person likes the app to work. Remembered between runs, and never part of a song.
 ///

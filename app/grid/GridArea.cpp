@@ -44,10 +44,12 @@ GridArea::GridArea(AppContext& context)
     : workspace(context.workspace),
       toggles(context.toggles),
       songChanges(context.songChanges),
-      shown(pictureNow())
+      shown(pictureNow()),
+      line(context)
 {
     setTitle("Grid");
     setWantsKeyboardFocus(true);
+    addAndMakeVisible(line);
     workspace.addListener(this);
     toggles.addListener(this);
     songChanges.addChangeListener(this);
@@ -74,6 +76,7 @@ void GridArea::paint(juce::Graphics& g)
 void GridArea::resized()
 {
     places = grid::GridLayout{getLocalBounds()};
+    line.setBounds(getLocalBounds());
     repaint();
 }
 
@@ -314,7 +317,7 @@ grid::GridPicture GridArea::pictureNow() const
                               .playheadStep = std::nullopt,
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt};
-    if (workspace.isPlayheadShown())
+    if (picture.playheadStyle != PlayheadStyle::line && workspace.isPlayheadShown())
         picture.playheadStep = workspace.playhead().step;
 
     if (press && press->isDrag())
