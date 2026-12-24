@@ -281,8 +281,7 @@ void OpenInstrument::remember(OwnPresetNumber from)
 
 bool OpenInstrument::isDeleted(OwnPresetNumber number) const
 {
-    return number > 0 &&
-           std::ranges::find(allPresets.own().all(), number, &OwnPreset::number) == allPresets.own().all().end();
+    return number > 0 && std::ranges::count(allPresets.own().all(), number, &OwnPreset::number) == 0;
 }
 
 void OpenInstrument::rememberPresetOf(const Instrument& instrument)
