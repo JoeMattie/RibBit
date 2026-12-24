@@ -61,3 +61,21 @@ TEST_CASE("a song that ends in silence gets no tail")
     REQUIRE(status.ok());
     CHECK(frames == 192000); // 32 steps of 6000 samples.
 }
+
+TEST_CASE("the length of a song is known before it is rendered")
+{
+    Song song = songOfThreeSteps();
+    song.order = {PatternId{1}, PatternId{1}};
+    CHECK(songFrames(song, 48000) == 36000);
+    CHECK(songFrames(song, 48000, PositionRange{1, 1}) == 18000);
+    CHECK(songFrames(song, 48000, PositionRange{1, 2}) == 0);
+}
+
+TEST_CASE("a song that cannot play is refused")
+{
+    Song song = songOfThreeSteps();
+    song.patterns[0].at({0, 0}) = PatternBreak{};
+    const Status status = renderSong(song, {}, [](StereoBlock) -> Status { return Done{}; });
+    REQUIRE_FALSE(status.ok());
+    CHECK(status.error().kind == ErrorKind::refused);
+}
