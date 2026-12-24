@@ -76,14 +76,15 @@ TEST_CASE("pictures of a stop that a right click copies: before it, and after")
 {
     test::TestGrid t;
     t.openBusyPattern();
+    const auto places = {SlotPosition{5, 11}, SlotPosition{7, 20}};
+    for (const auto place : places)
+        t.put(place, Empty{});
     t.put({2, 8}, Stop{});
     t.context.workspace.select(SlotRect::single({2, 8}));
     std::vector<juce::Image> images{drawGrid(t.grid.shownPicture(), 2.0f)};
     t.finger.held = juce::ModifierKeys::rightButtonModifier;
-    for (const auto slot : {SlotPosition{5, 11}, SlotPosition{7, 20}}) {
-        t.put(slot, Empty{});
-        t.tap(slot);
-    }
+    for (const auto place : places)
+        t.tap(place);
     images.push_back(drawGrid(t.grid.shownPicture(), 2.0f));
     keepToLookAt(test::stacked(images), "right-click-stop");
 }
