@@ -1,0 +1,78 @@
+#include "PianoLayout.h"
+
+#include <array>
+
+namespace iconsequence::piano {
+
+namespace {
+
+constexpr int semitonesPerOctave = 12;
+constexpr std::array whiteKeyOfSemitone{0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
+constexpr std::array semitoneOfWhiteKey{0, 2, 4, 5, 7, 9, 11};
+constexpr std::array semitoneNames{"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+
+constexpr float blackKeyWidth = 0.6f; // Of a white key.
+constexpr float blackKeyHeight = 0.6f;
+
+int semitoneOf(Pitch pitch)
+{
+    return (pitch.value() - Pitch::lowest) % semitonesPerOctave;
+}
+
+int octaveOf(Pitch pitch)
+{
+    return (pitch.value() - Pitch::lowest) / semitonesPerOctave;
+}
+
+} // namespace
+
+bool isBlack(Pitch pitch)
+{
+    const int semitone = semitoneOf(pitch);
+    return semitoneOfWhiteKey[static_cast<std::size_t>(whiteKeyOfSemitone[static_cast<std::size_t>(semitone)])] !=
+           semitone;
+}
+
+int whiteKeyOf(Pitch pitch)
+{
+    return octaveOf(pitch) * whiteKeysPerOctave + whiteKeyOfSemitone[static_cast<std::size_t>(semitoneOf(pitch))];
+}
+
+Pitch pitchOfWhiteKey(int whiteKey)
+{
+    const int octave = whiteKey / whiteKeysPerOctave;
+    const auto keyInOctave = static_cast<std::size_t>(whiteKey % whiteKeysPerOctave);
+    return Pitch(Pitch::lowest + octave * semitonesPerOctave + semitoneOfWhiteKey[keyInOctave]);
+}
+
+juce::String nameOf(Pitch pitch)
+{
+    return semitoneNames[static_cast<std::size_t>(semitoneOf(pitch))] + juce::String(octaveOf(pitch));
+}
+
+juce::Rectangle<float> keyBounds(Pitch pitch, int firstWhiteKey, int whiteKeysInArea, juce::Rectangle<float> area)
+{
+    const float width = area.getWidth() / static_cast<float>(whiteKeysInArea);
+    const float left = area.getX() + static_cast<float>(whiteKeyOf(pitch) - firstWhiteKey) * width;
+    if (!isBlack(pitch))
+        return {left, area.getY(), width, area.getHeight()};
+    const float blackWidth = width * blackKeyWidth;
+    return {left + width - blackWidth / 2, area.getY(), blackWidth, area.getHeight() * blackKeyHeight};
+}
+
+std::optional<Pitch> keyAt(juce::Point<float> point, int firstWhiteKey, int whiteKeysInArea,
+                           juce::Rectangle<float> area)
+{
+    if (!area.contains(point))
+        return std::nullopt;
+    const float width = area.getWidth() / static_cast<float>(whiteKeysInArea);
+    const int whiteKey = firstWhiteKey + static_cast<int>((point.x - area.getX()) / width);
+    const Pitch white = pitchOfWhiteKey(juce::jlimit(0, whiteKeyCount - 1, whiteKey));
+    for (const int neighbour : {white.value() - 1, white.value() + 1})
+        if (const auto black = Pitch::from(neighbour); black && isBlack(*black))
+            if (keyBounds(*black, firstWhiteKey, whiteKeysInArea, area).contains(point))
+                return black;
+    return white;
+}
+
+} // namespace iconsequence::piano
