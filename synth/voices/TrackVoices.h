@@ -17,6 +17,7 @@ public:
     void start(const NoteStart& start, std::span<const InstrumentSound> instruments);
     void release();
 
+    /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good.
     void addTo(StereoBlock out, std::span<const InstrumentSound> instruments);
 
     bool isSilent() const;

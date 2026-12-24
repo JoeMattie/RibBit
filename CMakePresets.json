@@ -131,6 +131,9 @@
       "configuration": "Debug",
       "output": {
         "outputOnFailure": true
+      },
+      "environment": {
+        "TSAN_OPTIONS": "ignore_interceptors_accesses=0"
       }
     },
     {

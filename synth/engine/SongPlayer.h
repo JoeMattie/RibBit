@@ -63,11 +63,12 @@ private:
         std::optional<int> steps;
         bool isHeld = false;
         bool toLetGo = false;
-        std::optional<int> framesLeft;
+        std::optional<int> framesLeft; ///< Until it is let go by itself, from the start of the slice.
     };
 
     Levels renderSlice(const PlayableSong& song, StereoBlock out);
-    void addSoundedNotes(const Song& song, int frameCount);
+    void startAndLetGoOfSounded(const Song& song);
+    void followSounded(std::size_t firstSongEvent, int frameCount);
 
     double sampleRate;
     Sequencer sequencer;

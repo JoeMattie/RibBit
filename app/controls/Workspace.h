@@ -7,6 +7,7 @@
 #include "core/edit/SlotCommands.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <bitset>
 #include <optional>
 
 namespace iconsequence {
@@ -18,6 +19,9 @@ namespace iconsequence {
 /// the cursor and the selection where they belong. Use it from the screen's thread only.
 ///
 /// Its listeners do not hear about changes to the song itself. AppContext::songChanges tells those.
+///
+/// Playback starts, stops and jumps only through here, never straight through the engine, because this
+/// remembers what was asked for while the engine has yet to do it.
 class Workspace final : private juce::ChangeListener {
 public:
     Workspace(Editor&, LiveEngine&, const HeardPlayhead&, juce::ChangeBroadcaster& heardChangesToFollow,
@@ -47,15 +51,19 @@ public:
     void select(const SlotRect&);
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
     void selectAll();   ///< The whole pattern. The cursor stays.
+    /// The notes in the new step sound until releaseStep(), if that toggle is on.
     void stepBack();
     void stepForward();
+    void releaseStep();
+
+    /// Call with true when a finger or the mouse comes down on the grid, before tapSlot(), and with false
+    /// when it lets go. In between, a tapped note keeps sounding and playback does not switch the pattern on
+    /// screen. It catches up afterwards.
+    void setDragging(bool);
 
     // Move mode. While it is on, dragging the selection moves it.
     bool isMoveMode() const { return moveMode; }
     void setMoveMode(bool);
-    /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go.
-    /// In between, playback does not switch the pattern on screen. It catches up afterwards.
-    void setDragging(bool);
     /// Drops the selection this far away, or as far as the grid allows. While dragging, show it at
     /// limitToGrid(selection(), distance) and call this once at the end.
     void moveSelection(SlotDistance);
@@ -64,7 +72,9 @@ public:
     /// Whether playing the piano keys also writes notes. On at first.
     bool isWriting() const { return writing; }
     void setWriting(bool);
-    /// Writes a note at the cursor, whether or not writing is on.
+    /// What a key writes and sounds now: this pitch with the current instrument and velocity.
+    Note nextNote(Pitch) const;
+    /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
     void enterStop();
     void enterBreak();
@@ -93,8 +103,8 @@ public:
     void redo();
 
     // Playing
-    /// Whether the engine plays. It is a moment ahead of what is heard, as a Play button should be.
-    bool isPlaying() const;
+    /// Whether the song plays, or will as soon as the engine gets to it.
+    bool isPlaying() const { return playing; }
     void togglePlay();
     void backToStart();
     bool isLooping() const { return playOptions.loopPattern; }
@@ -131,6 +141,8 @@ private:
     void movePlayheadTo(int step);
     void startPlaying();
     void stopPlaying();
+    void holdNotes(const SlotRect&);
+    void letGoOfNotes();
     void sayNothingToPlay();
     void tellModeChanged();
 
@@ -151,9 +163,11 @@ private:
     bool writing = true;
 
     PlayOptions playOptions;
+    /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
+    bool playing = false;
     PlayPosition waitingPlayhead;              // Where the playhead is while nothing plays.
     std::optional<PlayPosition> followedPlace; // The pattern that playback last brought on screen.
-    bool stopRequested = false;                // Pressed Stop, but the engine or the ears are not there yet.
+    std::bitset<trackCount> heldTracks;        // Sounding because a slot or a Step button is held.
     bool dragging = false;
 
     // What the listeners were told last.

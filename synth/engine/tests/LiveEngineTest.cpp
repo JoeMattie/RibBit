@@ -1,4 +1,5 @@
 #include "core/edit/Editor.h"
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
 #include "synth/engine/LiveEngine.h"
@@ -130,6 +131,83 @@ TEST_CASE("the engine is settled when the playhead shows the effect of every com
     CHECK(rig.engine.playhead().position.step == 7);
     rig.loudestOf(6000);
     CHECK(rig.engine.playhead().position.step == 20);
+}
+
+TEST_CASE("options can be sent while the sound device is being prepared")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {0, 1}, PatternBreak{})).ok());
+    Rig rig(editor);
+    rig.engine.setOptions({.loopPattern = false, .repeatSong = false});
+    rig.loudestOf(1);
+
+    std::thread device([&] { rig.engine.prepare(48000.0, 480); });
+    for (int change = 0; change < 128; ++change)
+        rig.engine.setOptions({.loopPattern = change % 2 == 1, .repeatSong = false});
+    device.join();
+
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(20000);
+    CHECK(rig.engine.playhead().state == PlayState::playing); // The last option was to loop.
+
+    rig.engine.prepare(48000.0, 480);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(20000);
+    CHECK(rig.engine.playhead().state == PlayState::playing); // The option outlives a change of device.
+}
+
+TEST_CASE("a sounded slot is let go after exactly one beat, in blocks of any size")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(firstPattern, {0, 9}, Note{})).ok());
+    std::vector<int> lastSounds;
+    for (const int blockSize : {1, 480, 511, 512, 30000}) {
+        Rig rig(editor);
+        rig.engine.soundSlot(firstPattern, {0, 9});
+        int lastSound = 0;
+        for (int start = 0; start < 30000; start += blockSize) {
+            rig.loudestOf(blockSize);
+            for (int frame = 0; frame < blockSize; ++frame)
+                if (rig.left[frame] != 0.0f)
+                    lastSound = start + frame;
+        }
+        lastSounds.push_back(lastSound);
+    }
+    CHECK(lastSounds[0] > 24000); // A beat of 24000 samples, then the fade-out.
+    CHECK(lastSounds[0] < 24000 + 4800);
+    CHECK(lastSounds == std::vector<int>(5, lastSounds[0]));
+}
+
+TEST_CASE("several sounded notes are all let go")
+{
+    Editor editor;
+    for (int track = 0; track < trackCount; ++track)
+        REQUIRE(editor.apply(setSlot(firstPattern, {track, 9}, Note{})).ok());
+    Rig rig(editor);
+    rig.engine.soundStep(firstPattern, 9);
+    for (int played = 0; played < 30000; played += 480) // One slice starts exactly where the beat ends.
+        rig.loudestOf(480);
+    CHECK(rig.loudestOf(480) == 0.0f);
+}
+
+TEST_CASE("a note does not come back when its instrument is undone and redone")
+{
+    Editor editor;
+    Rig rig(editor);
+    REQUIRE(editor.apply(addInstrument({.name = "Second", .isDrum = false, .controls = {}})).ok());
+    rig.engine.setSong(editor.snapshot());
+    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.keyDown(0, Note{.instrument = InstrumentNumber{2}});
+    CHECK(rig.loudestOf(4800) > 0.01f);
+
+    editor.undo();
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(480);
+    rig.engine.stop();
+    rig.loudestOf(8192);
+    editor.redo();
+    rig.engine.setSong(editor.snapshot());
+    CHECK(rig.loudestOf(4800) == 0.0f);
 }
 
 TEST_CASE("the sound thread never allocates")

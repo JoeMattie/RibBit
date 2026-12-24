@@ -41,10 +41,14 @@ void TrackVoices::release()
 
 void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments)
 {
-    for (Voice& voice : voices)
-        if (voice.isActive())
-            if (const InstrumentSound* sound = findSound(instruments, voice.instrument()))
-                voice.addTo(out, *sound);
+    for (Voice& voice : voices) {
+        if (!voice.isActive())
+            continue;
+        if (const InstrumentSound* sound = findSound(instruments, voice.instrument()))
+            voice.addTo(out, *sound);
+        else
+            voice.end();
+    }
 }
 
 bool TrackVoices::isSilent() const
