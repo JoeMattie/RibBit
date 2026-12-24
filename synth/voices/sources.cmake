@@ -2,6 +2,7 @@ set(sources
     Envelope.cpp
     Filter.cpp
     Glide.cpp
+    HeldTime.cpp
     Leftovers.cpp
     Lfo.cpp
     Motion.cpp
@@ -15,6 +16,7 @@ set(tests
     tests/DesignTest.cpp
     tests/DrumTest.cpp
     tests/GlideTest.cpp
+    tests/LengthTest.cpp
     tests/Measure.cpp
     tests/OscillatorTest.cpp
     tests/Reference.cpp

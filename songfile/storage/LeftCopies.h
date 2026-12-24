@@ -28,6 +28,8 @@ struct EarlierSave {
 
 struct LeftBehind {
     std::vector<LeftCopy> copies;
+    /// Files and folders that may hold unsaved work, but cannot be read just now.
+    std::vector<std::filesystem::path> notReadable;
     /// Those that are not finished, and those that left files next to the song.
     std::vector<EarlierSave> saves;
 };
@@ -35,5 +37,8 @@ struct LeftBehind {
 /// Settles the saves of all runs of the app that have ended, and then looks for songs to recover. Folders with
 /// nothing left in them are removed, and those that cannot be read just now stay for the next start.
 LeftBehind findLeftBehind(Disk& disk, const std::filesystem::path& allFolders);
+
+/// Moves a copy with otherWorkStays into a folder of its own, because the app deletes older copies where it goes on.
+Result<LeftCopy> moveToOwnFolder(Disk& disk, const std::filesystem::path& allFolders, LeftCopy copy);
 
 } // namespace iconsequence

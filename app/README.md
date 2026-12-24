@@ -72,6 +72,8 @@ iconsequence_app_test(grid SOURCES GridAreaTest.cpp)
 
 This makes the program `app_grid_tests`, using doctest. JUCE is ready before the first test runs, so tests can create components.
 
+Each run may take 60 seconds, also while other work goes on. Name files whose tests take long after the word `SLOW` instead of `SOURCES`, and each of them gets a run of its own, such as `app_grid_tests_RedrawTest`.
+
 ## Building and checking
 
 ```sh

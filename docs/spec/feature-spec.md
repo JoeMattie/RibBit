@@ -515,7 +515,7 @@ after    E-2  C-2  .    D-2
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
 - **A note's pitch can be dragged.** Click a note, press it again right away, and drag up or down. The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step, and Escape brings the old pitch back.
 
-Two more things come with their own changes: carrying a stop out of a note by dragging sideways, and a Length for each sound. The rules for Length will be in the [synth design](synth-proposal.md).
+A sound can also end its notes by itself. Its Length knob lets each note go after a set time, in milliseconds or in steps, as a stop there would. It is Off until somebody turns it. The rules are in the [synth design](synth-proposal.md#what-happens-when). Carrying a stop out of a note by dragging sideways comes with its own change.
 
 These details are **Proposal**, for the first version:
 

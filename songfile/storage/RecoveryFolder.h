@@ -30,8 +30,19 @@ struct CopyFacts {
 
 struct RecoveryCopy {
     std::filesystem::path file;
-    std::uint64_t number = 0;
+    std::uint64_t number = 0; ///< To drop it with all that may go with it.
     CopyFacts facts;
+    bool canBeRead = true;                               ///< False when it cannot be read just now.
+    std::vector<std::filesystem::path> newerNotReadable; ///< They may hold later work, so they must stay.
+};
+
+/// What one save note says that can move a recovery copy to another file.
+struct NotedSave {
+    /// SaveEnd::newestCopy. Nothing for a copy, or a note that could not be read.
+    std::optional<std::uint64_t> copyNumber;
+    std::filesystem::path file; ///< The file the save wrote. Empty when its note could not be read.
+    bool saved = false;
+    bool finished = true;
 };
 
 /// The recovery copies of the song in one running copy of the app, and the notes about its saves.
@@ -42,6 +53,7 @@ class RecoveryFolder {
 public:
     RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder);
 
+    const std::filesystem::path& path() const { return folder->path(); }
     std::filesystem::path notes() const { return folder->notes(); }
     std::optional<std::vector<std::filesystem::path>> notesOfOthers() const { return folder->notesOfOthers(); }
 
@@ -50,6 +62,8 @@ public:
     std::uint64_t newestNumber() const { return newestFound; }
     /// False when the app could not look for these numbers. Then leave the folder alone until the next start.
     bool isReadable() const { return couldLook; }
+    /// Looks again for the highest numbers, also in the notes. Says whether all of them could be read.
+    bool look();
 
     /// Writes a copy, and once it has been read back under its final name removes the older ones. One that has been
     /// dropped meanwhile, or that a newer one has overtaken, never gets its name.
@@ -68,8 +82,12 @@ public:
     /// they are gone. Call it again if not.
     bool dropClosedSong(std::uint64_t newestOfSong);
 
-    /// The newest copy that is whole, or the newest one if none is.
-    std::optional<RecoveryCopy> newestCopy() const;
+    /// The newest copy that can be read and is whole. Without one, the newest that cannot be read just now, or else the
+    /// newest spoilt one.
+    std::optional<RecoveryCopy> newestCopy(const std::vector<NotedSave>& saves = {}) const;
+
+    /// Moves a copy from another folder into this one, which is still empty. Says where it is now.
+    Result<std::filesystem::path> take(const RecoveryCopy& copy);
 
     /// Removes the folder when it holds neither a copy nor a note. Then it must not be used again.
     void removeIfEmpty();
@@ -80,13 +98,14 @@ private:
     static const NumberedName& nameOf(Kind kind);
     std::optional<std::set<std::uint64_t>> numbersOf(Kind kind) const;
     std::filesystem::path fileOf(Kind kind, std::uint64_t number) const;
-    CopyFacts factsOf(std::uint64_t number) const;
+    CopyFacts factsOf(std::uint64_t number, const std::vector<NotedSave>& saves) const;
     std::optional<CopyFacts> readFacts(Kind kind, std::uint64_t number) const;
     void removeSavedFiles(std::uint64_t before);
     bool canGetItsName(std::uint64_t number) const;
     DiskResult giveItsName(std::uint64_t number, const Checksum& written);
     void removeFiles(std::uint64_t number);
-    bool isWhole(std::uint64_t number) const;
+    enum class Condition { whole, spoilt, notReadable };
+    Condition conditionOf(std::uint64_t number) const;
     void removeUpTo(std::uint64_t number);
     bool areGone(std::uint64_t after, std::uint64_t upTo) const;
     DiskResult writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts);

@@ -77,14 +77,24 @@ Status renderSong(
         const bool everyNoteHasEnded = player.isSilent();
         if (done >= lastStepEnd && everyNoteHasEnded && framesOnTheWay == 0)
             break;
-        const std::int64_t untilEdge = (done < lastStepEnd ? lastStepEnd : mostFrames) - done;
+        std::int64_t frames = (done < lastStepEnd ? lastStepEnd : mostFrames) - done;
+        // After the last step, wait only for what is still on its way through the limiter.
+        if (done >= lastStepEnd && everyNoteHasEnded)
+            frames = std::min<std::int64_t>(frames, framesOnTheWay);
         const StereoBlock whole{left, right};
-        const StereoBlock block = whole.part(0, static_cast<int>(std::min<std::int64_t>(blockFrames, untilEdge)));
-        player.render(playable, block);
+        const StereoBlock block = whole.part(0, static_cast<int>(std::min<std::int64_t>(blockFrames, frames)));
+        const Levels levels = player.render(playable, block);
         if (Status status = receive(block); !status)
             return status;
         done += block.frames();
-        framesOnTheWay = everyNoteHasEnded ? std::max(0, framesOnTheWay - block.frames()) : delay;
+        // A note can start and end inside a block while isSilent() is true both before and after it.
+        // The track levels tell that sound is still on its way through the limiter.
+        const bool soundInBlock = std::any_of(
+            levels.tracks.begin(), levels.tracks.end(), [](float level) { return level > 0.0f; });
+        if (everyNoteHasEnded && !soundInBlock && player.isSilent())
+            framesOnTheWay = std::max(0, framesOnTheWay - block.frames());
+        else
+            framesOnTheWay = delay;
         job.report(std::min(1.0, static_cast<double>(done) / static_cast<double>(lastStepEnd)));
     }
     return Done{};

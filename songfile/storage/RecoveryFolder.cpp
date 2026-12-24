@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <utility>
 
 namespace iconsequence {
@@ -79,18 +80,25 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
 RecoveryFolder::RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder)
     : disk(usedDisk), folder(std::move(itsFolder))
 {
+    static_cast<void>(look());
+}
+
+bool RecoveryFolder::look()
+{
+    couldLook = true;
     for (const Kind kind : {Kind::song, Kind::facts, Kind::unfinished, Kind::savedFile}) {
         const auto numbers = numbersOf(kind);
         const std::uint64_t newest = numbers && !numbers->empty() ? *numbers->rbegin() : 0;
         couldLook = couldLook && numbers;
         newestFound = std::max(newestFound, newest);
         if (kind == Kind::song)
-            newestComplete = newest;
+            newestComplete = std::max(newestComplete, newest);
     }
     // A save that is settled later must not drop a copy that is made from now on.
     const auto newestInNotes = newestCopyInNotes(disk, notes());
     couldLook = couldLook && newestInNotes;
     newestFound = std::max(newestFound, newestInNotes.value_or(0));
+    return couldLook;
 }
 
 Status RecoveryFolder::write(std::uint64_t number, std::string_view songText, const CopyFacts& facts)
@@ -218,45 +226,101 @@ void RecoveryFolder::removeUpTo(std::uint64_t number)
     }
 }
 
-std::optional<RecoveryCopy> RecoveryFolder::newestCopy() const
+std::optional<RecoveryCopy> RecoveryFolder::newestCopy(const std::vector<NotedSave>& saves) const
 {
     const std::lock_guard guard(mutex);
     const auto numbers = numbersOf(Kind::song);
     if (!numbers || numbers->empty() || *numbers->rbegin() <= newestDropped)
         return std::nullopt;
-    const std::uint64_t newest = *numbers->rbegin();
-    std::uint64_t whole = newest;
-    for (const std::uint64_t number : *numbers)
-        if (number > newestDropped && isWhole(number))
+    std::optional<std::uint64_t> whole;
+    std::uint64_t upTo = 0; // Spoilt ones that are newer than the whole one go with it.
+    std::vector<std::uint64_t> notReadable;
+    for (const std::uint64_t number : *numbers) {
+        const Condition condition = number > newestDropped ? conditionOf(number) : Condition::spoilt;
+        if (condition == Condition::notReadable)
+            notReadable.push_back(number);
+        if (condition == Condition::whole) {
             whole = number;
-    // With the number of the newest one, so that dropping it drops them all.
-    return RecoveryCopy{fileOf(Kind::song, whole), newest, factsOf(whole)};
+            notReadable.clear();
+        }
+        if (notReadable.empty())
+            upTo = number;
+    }
+    if (!whole) {
+        const std::uint64_t newest = *numbers->rbegin();
+        const std::uint64_t chosen = notReadable.empty() ? newest : notReadable.back();
+        return RecoveryCopy{fileOf(Kind::song, chosen), newest, factsOf(chosen, saves), notReadable.empty(), {}};
+    }
+    RecoveryCopy copy{fileOf(Kind::song, *whole), upTo, factsOf(*whole, saves), true, {}};
+    for (const std::uint64_t number : notReadable)
+        copy.newerNotReadable.push_back(fileOf(Kind::song, number));
+    return copy;
 }
 
-bool RecoveryFolder::isWhole(std::uint64_t number) const
+RecoveryFolder::Condition RecoveryFolder::conditionOf(std::uint64_t number) const
 {
     Checksum onDisk;
     if (disk.checksum(fileOf(Kind::song, number), onDisk) != DiskResult::done)
-        return false;
+        return Condition::notReadable;
     const auto facts = readFacts(Kind::facts, number);
-    return !facts || !facts->content || onDisk == *facts->content;
+    return facts && facts->content && onDisk != *facts->content ? Condition::spoilt : Condition::whole;
+}
+
+Result<fs::path> RecoveryFolder::take(const RecoveryCopy& copy)
+{
+    CopyFacts facts = copy.facts;
+    Checksum content;
+    if (disk.checksum(copy.file, content) != DiskResult::done)
+        return Error{ErrorKind::cannotRead, "This song could not be read."};
+    facts.content = content;
+
+    const std::lock_guard guard(mutex);
+    const fs::path file = fileOf(Kind::song, copy.number);
+    DiskResult result = writeNewFile(disk, fileOf(Kind::facts, copy.number), textOfFacts(facts));
+    if (result == DiskResult::done)
+        result = disk.rename(copy.file, file);
+    if (result != DiskResult::done) {
+        removeFiles(copy.number);
+        return cannotStart(result);
+    }
+    newestFound = newestComplete = copy.number;
+    return file;
 }
 
 /// While a save runs, nobody knows whether the song will get another file. So the newest save of this song that began
 /// before the copy counts more than what was written down with the copy.
-CopyFacts RecoveryFolder::factsOf(std::uint64_t number) const
+CopyFacts RecoveryFolder::factsOf(std::uint64_t number, const std::vector<NotedSave>& notedSaves) const
 {
     auto facts = readFacts(Kind::facts, number);
     if (!facts)
         return {};
-    const auto saves = numbersOf(Kind::savedFile);
-    if (!saves)
+    std::map<std::uint64_t, NotedSave> saves;
+    bool unknownSave = false;
+    for (const NotedSave& save : notedSaves) {
+        if (save.copyNumber)
+            saves[*save.copyNumber] = save;
+        else if (save.file.empty())
+            unknownSave = true;
+    }
+    const auto records = numbersOf(Kind::savedFile);
+    if (!records)
         facts->original.clear(); // Better none than one that may belong to an older state.
-    for (const std::uint64_t save : saves.value_or(std::set<std::uint64_t>{}))
-        if (save > facts->songBegan && save < number) {
-            facts->original = readFacts(Kind::savedFile, save).value_or(CopyFacts{}).original;
+    for (const std::uint64_t save : records.value_or(std::set<std::uint64_t>{})) {
+        const auto record = readFacts(Kind::savedFile, save);
+        saves[save] = {.copyNumber = save, .file = record ? record->original : fs::path{}, .saved = true};
+    }
+    for (const auto& [save, said] : saves) {
+        if (!(save > facts->songBegan && save < number))
+            continue;
+        if (said.saved) {
+            facts->original = said.file;
             facts->keepOriginal = false;
+        } else if (!said.finished && said.file != facts->original && !facts->keepOriginal) {
+            facts->original.clear();
         }
+    }
+    if (unknownSave && !facts->keepOriginal)
+        facts->original.clear();
     return *facts;
 }
 
