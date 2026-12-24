@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -400,6 +401,34 @@ TEST_CASE("the line and the grid change patterns together, although the heard st
                 if (shown == second && really > 0.1)
                     CHECK(std::abs(session.line() - really) < 0.1);
             }
+        }
+}
+
+TEST_CASE("when a pattern comes back after a short one, the line does not show the end of its last round")
+{
+    for (const int blockFrames : {32, 256, 2048}) // The last is as long as 4096 at 48,000 Hz.
+        for (const double delay : {0.0, 0.17, 0.5}) {
+            CAPTURE(blockFrames);
+            CAPTURE(delay);
+            Session session{blockFrames, delay};
+            session.refreshTime = 0.011;
+            session.change(setSlot(first, {5, 4}, PatternBreak{}));
+            session.change(setSlot(second, {5, 1}, PatternBreak{}));
+            session.play(at(first, 0));
+            auto shown = first;
+            auto before = 0.0;
+            int rounds = 0;
+            for (double time = delay + 0.1; time < delay + 4; time += session.refreshTime) {
+                session.runTo(time);
+                CAPTURE(time);
+                const auto now = session.heard.heard().position.pattern;
+                if (now == std::exchange(shown, now))
+                    CHECK(session.line() >= before);
+                else if (now == first)
+                    ++rounds;
+                before = session.line();
+            }
+            CHECK(rounds >= 5);
         }
 }
 

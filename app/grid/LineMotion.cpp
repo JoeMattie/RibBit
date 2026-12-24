@@ -22,6 +22,16 @@ bool isInSamePattern(const PlayPosition& a, const PlayPosition& b)
 {
     return a.pattern == b.pattern && a.orderIndex == b.orderIndex;
 }
+
+bool isInSameRound(const StepCrossing& a, const StepCrossing& b)
+{
+    return a.run == b.run && isInSamePattern(a.position, b.position);
+}
+
+double secondsAway(const StepCrossing& crossing, double time)
+{
+    return std::max({crossing.start - time, time - crossing.end, 0.0});
+}
 } // namespace
 
 void LineMotion::update(LiveEngine& engine, Clock::time_point now, double delaySeconds)
@@ -73,21 +83,39 @@ void LineMotion::followClock(const SoundClock& sound, Clock::time_point now, dou
 
 double LineMotion::stepsFromStart(const Playhead& heard) const
 {
+    const auto now = crossingNow(heard);
+    const auto isKnown = now != crossings.end() && heardUntil <= now->end + longestWithoutBlock;
+    return isKnown ? now->position.step + now->placeAt(heardUntil) : heard.position.step;
+}
+
+LineMotion::Crossings::const_iterator LineMotion::crossingNow(const Playhead& heard) const
+{
     // Before the ears get to a new Play, `heard` does not know it yet. After that, what came before is over.
     std::uint64_t run = 0;
     for (const auto& crossing : crossings)
         if (crossing.run <= heard.command)
             run = std::max(run, crossing.run);
 
-    const StepCrossing* now = nullptr;
-    for (const auto& crossing : crossings) {
-        if (crossing.run != run || !isInSamePattern(crossing.position, heard.position))
-            continue;
-        if (!now || crossing.start <= heardUntil)
-            now = &crossing;
+    // A short pattern may come round several times in here. `heard` is in the round that plays its step about now.
+    auto now = crossings.end();
+    for (auto crossing = crossings.begin(); crossing != crossings.end(); ++crossing) {
+        const auto isHeardStep = crossing->run == run && crossing->position == heard.position;
+        const auto isNearest =
+            now == crossings.end() || secondsAway(*crossing, heardUntil) < secondsAway(*now, heardUntil);
+        if (isHeardStep && isNearest)
+            now = crossing;
     }
-    const auto isKnown = now && heardUntil <= now->end + longestWithoutBlock;
-    return isKnown ? now->position.step + now->placeAt(heardUntil) : heard.position.step;
+    if (now == crossings.end())
+        return now;
+
+    while (now->start > heardUntil && now != crossings.begin() && isInSameRound(*std::prev(now), *now))
+        --now;
+    for (auto next = std::next(now); next != crossings.end() && next->start <= heardUntil; ++next) {
+        if (!isInSameRound(*now, *next))
+            break;
+        now = next;
+    }
+    return now;
 }
 
 } // namespace iconsequence

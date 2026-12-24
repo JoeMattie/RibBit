@@ -74,7 +74,7 @@ std::optional<float> PlayheadLine::placeNow() const
         return std::nullopt;
     const auto playhead = workspace.playhead();
     const auto& now = heard.heard();
-    const auto isMoving = workspace.isPlaying() && now.state == PlayState::playing && now.position == playhead;
+    const auto isMoving = workspace.isPlayHeard() && now.state == PlayState::playing;
     const auto steps = isMoving ? motion.stepsFromStart(now) : playhead.step;
     return slots.getX() + static_cast<float>(steps / stepCount) * slots.getWidth();
 }

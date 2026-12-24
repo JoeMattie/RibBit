@@ -24,11 +24,14 @@ public:
     double stepsFromStart(const Playhead& heard) const;
 
 private:
+    using Crossings = std::deque<StepCrossing>;
+
     void add(StepCrossing);
     void followClock(const SoundClock&, Clock::time_point now, double delaySeconds);
+    Crossings::const_iterator crossingNow(const Playhead& heard) const;
 
-    std::deque<StepCrossing> crossings; // From a little before the one that is heard now to the newest.
-    double heardUntil = 0;              // In seconds of sound, like everything about crossings.
+    Crossings crossings;   // From a little before the one that is heard now to the newest.
+    double heardUntil = 0; // In seconds of sound, like everything about crossings.
     double secondsMade = 0;
     Clock::time_point soundBegan; // As in SoundClock, on average.
     Clock::time_point lastUpdate;

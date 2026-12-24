@@ -166,6 +166,23 @@ TEST_CASE("while nothing plays, the line waits at the start of the step where th
     CHECK(t.lineX() == t.leftEdgeOf(0));
 }
 
+TEST_CASE("after Stop and Play on the same step, the line waits at its start until the new Play is heard")
+{
+    Playing t;
+    t.play();
+    t.hear(0.5 * stepSeconds);
+    REQUIRE(*t.lineX() > t.leftEdgeOf(0) + 10);
+    t.play();
+    t.play();
+    for (int refresh = 0; refresh < 3; ++refresh) { // The sound from before is still on its way to the ears.
+        t.time += 0.01;
+        t.follow();
+        CHECK(t.lineX() == t.leftEdgeOf(0));
+    }
+    t.hear(0.5 * stepSeconds);
+    CHECK(*t.lineX() > t.leftEdgeOf(0) + 10);
+}
+
 TEST_CASE("the line is hidden while another pattern is on screen")
 {
     Playing t;

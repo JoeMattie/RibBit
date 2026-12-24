@@ -155,6 +155,8 @@ public:
     // Playing
     /// Whether the song plays, or will as soon as the engine gets to it.
     bool isPlaying() const { return playing; }
+    /// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
+    bool isPlayHeard() const;
     void togglePlay();
     /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
     void backToStart();
@@ -189,7 +191,6 @@ private:
     void followPlayback();
     void followTo(const Playhead&);
     bool endPreviewsAndPlay(const PlayPosition&);
-    bool isPlayHeard() const;
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownNow() const;
