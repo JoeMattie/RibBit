@@ -1,58 +1,71 @@
-# iConsequence
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ribbit-logo-dark.svg">
+  <img alt="RibBit logo" src="docs/images/ribbit-logo-light.svg" width="672">
+</picture>
+
+# RibBit
 
 A free pattern sequencer with a built-in synthesizer. Windows and Mac first, side by side, then iPad and Android.
 
-It is at an early stage: the area marked "Coming later" does nothing yet.
+It is at an early stage. RibBit is not public yet, and saving works on `main`; the newest release is still called iConsequence and cannot save (see [Test it on Windows](#test-it-on-windows)).
 
-![The iConsequence main window: the Songs area with boxes for a short song of repeated patterns, an eight-track, 32-step grid with a beat of coloured notes and grey stop marks, transport and note tools, a Synth strip showing instrument 8 and the Clap sound, a piano keyboard, and Mixer, Sound settings and About at the bottom. Files is marked Coming later.](docs/images/main-window.png)
+![The RibBit main window: the Songs area with boxes for a short song of repeated patterns, an eight-track, 32-step grid with notes filled by pitch and bordered by instrument, stop marks joined to the notes they end by lines in the same colours, and a crossed-out loudspeaker beside track 2 for its silent row, transport and note tools, a Synth strip showing instrument 8 and the Clap sound, a piano keyboard, and Mixer, Sound settings and About at the bottom. The Files area at the top left shows the song title Pond at midnight, a dot and Not saved for unsaved changes, Song and Save.](docs/images/main-window.png)
 
 ## What works now
 
-The newest Windows test build has:
+RibBit on `main` has:
 
 - Patterns of 8 tracks and 32 steps, arranged into a song.
 - **Songs** area: one box for each position. **NEW** adds an empty pattern, **CLONE** adds a copy you can change on its own, **REPEAT** plays the same pattern once more so an edit changes both, and **DELETE** takes a position out of the song; undo brings it back. Drag a box to move it, or use the up and down arrows to choose another pattern number for this position; the left and right arrows scroll the song. On touchscreens, hold a box for 0.3 seconds before dragging. **GROUP** selects several positions so you can loop, copy, paste or delete them together. Tap a box while the song plays and playback goes there when the step ends. With **Loop** on, the group repeats, or the position on screen.
-- 21 built-in sounds, including drums and chord sounds; each track can play a different one. The Synth page lets you choose a sound, change its controls, and save your own presets for the session. A note that is still sounding keeps its old sound when you choose another. Each sound has a **Length** control under **Envelope**: when it is on, each note of that sound ends by itself after the set time, as a stop there would, in milliseconds or in steps when **Length sync** is on. **Length** is Off by default.
+- 21 built-in sounds, including drums and chord sounds; each track can play a different one. The Synth page lets you choose a sound, change its controls, and save your own presets. Your own presets are kept as `.bit` files in `Documents/RibBit/Sounds`; you can rename or delete your own sounds from the list. A note that is still sounding keeps its old sound when you choose another.
+- Each sound has **Tune** and **Fine**: Fine moves it by up to a semitone in hundredths of a semitone, shown like `+8 ct`, and adds to Tune; a sound saved before Fine gets 0. Each sound also has a **Length** control under **Envelope**: when it is on, each note of that sound ends by itself after the set time, as a stop there would, in milliseconds or in steps when **Length sync** is on. An earlier stop or the next note still releases the note first, and its Release fade can continue afterward. **Length** is Off by default.
 - A piano keyboard you can click, and computer keys that play it when **Computer** is on. **Write** puts played notes into the grid.
-- Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. Hold Shift to draw a selection box that starts on a filled slot. **Track** and **All** select a whole track or the pattern. Undo and redo cover the last 100 song changes, but not preset management: they cannot bring back a preset that was replaced or deleted.
-- A note rings until the next note or a stop on its track. With a sound's **Length** on, it ends after that time instead (Length is off by default). There are no hold marks. Cutting, clearing or undoing a note while it sounds lets it ring until the next note or stop, or until its Length is over.
-- Press a note in the grid to hear it for as long as you hold it, or until its Length is over if the sound has one, also while the song plays, when **Hear tap** is on. With **Hear tap** off, tapping is silent. While the song plays, the pressed note plays on its own track and the song's next note or stop there takes over.
-- Click a note, press it again within the double-click time of your computer, hold, and drag up or down to change its pitch. Press Shift after the second press to move by octaves; holding it earlier selects cells instead. Each new pitch is heard as you drag, also while the song plays. The song changes only when you let go; it is one undo step, and Escape cancels it. Dragging is heard even with **Hear tap** off.
-- Carry a stop out of a note: click the note, press it again right away and drag sideways. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note or a pattern break there, the stop replaces it. The note you started from stays as it is. Dropping the stop is one undo step; Escape, or letting go outside the grid or on the slot where you started, changes nothing. To move or copy a note, drag it without clicking it first, or wait a moment after the click.
-- Right-click a filled slot to erase it. Right-click an empty slot to place a copy of the whole selection: its top left corner goes into the slot you clicked, **Gaps erase** (on at first) decides whether its empty slots erase what is there, and the selection stays where it was so you can place several copies in a row. Each copy is one undo step. A selection with no note or stop, such as one that holds only a pattern break, copies nothing.
+- Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. Hold Shift to draw a selection box that starts on a filled slot. **Track** and **All** select a whole track or the pattern. Undo and redo cover the last 100 song changes, but not preset management: they cannot bring back a preset file that was replaced or deleted.
+- A note rings until the next note or a stop on its track. With a sound's **Length** on, it ends after that time if nothing ends it sooner; an earlier stop or next note still releases it, and its Release fade can continue afterward. There are no hold marks. Cutting, clearing or undoing a note while it sounds lets it ring until the next note or stop, or until its Length is over.
+- Press a note in the grid to hear it for as long as you hold it, or until its Length is over if the sound has one, also while the song plays, when **Hear tap** is on. With **Hear tap** off, tapping is silent. While the song plays, the pressed note plays on its own track and the song's next note or stop there takes over. MUTE or another track's SOLO silences taps too.
+- Click a note, press it again within the double-click time of your computer, hold, and drag up or down to change its pitch. Press Shift after the second press to move by octaves; holding it earlier selects cells instead. Each new pitch is heard as you drag, also while the song plays and with **Hear tap** off, provided the track is not silent; MUTE or another track's SOLO silences that preview too. The song changes only when you let go; it is one undo step, and Escape cancels it.
+- Carry a stop out of a note: click the note, press it again right away and drag sideways. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note or a pattern break there, the stop replaces it. The note you started from stays as it is. Dropping the stop is one undo step when it changes something; dropping it on another stop changes nothing and adds no undo step, so pressing Undo afterward takes back the previous edit. Escape, or letting go outside the grid or on the slot where you started, changes nothing. To move or copy a note, drag it without clicking it first, or wait a moment after the click.
+- Right-click a filled slot to erase it. Right-click an empty slot to place a copy of the whole selection: its top left corner goes into the slot you clicked, **Gaps erase** (on at first) decides whether its empty slots erase what is there, and the selection stays where it was so you can place several copies in a row. Each copy that changes the pattern is one undo step; a copy that changes nothing adds no undo step, so pressing Undo afterward takes back the previous edit. A copy that overlaps its selection can change what the next right-click copies; at the right or bottom edge, anything that does not fit is left out. A selection with no note or stop, such as one that holds only a pattern break, copies nothing.
 - Transport controls: **To start**, **Play**, **Stop**, **Loop**, step forward and back, tempo, shuffle and velocity.
 - Switches for **Auto step**, **Gaps erase**, **From start**, **Hear tap**, **Hear step**, **Vel. to all** and **Tap jumps**, plus a **Playhead** style button.
 - Sound through your computer's sound device. The line at the bottom shows the device, the buffer, the delay and how many times the sound dropped out; **Sound settings** chooses the buffer.
 - **Mixer** at the bottom, next to **Sound settings**, opens a mixer with a volume fader for each of the 8 tracks and one for the whole song (**Master**). You hear a fader while you move it, also while the song plays, and one drag is one undo step. Double-click a fader for the volume of a new song, or click its number to type one.
-- **MUTE** and **SOLO** for each track are in the mixer, under its fader. A muted track is silent. While any track is on SOLO, you hear only the tracks on SOLO that are not muted, so MUTE wins over SOLO. A track fades out and in quickly without a click, and its notes go on underneath, so it comes back in time. Each press is one undo step. They also silence taps, piano keys, the Step buttons and Hold to hear. The grid does not show silent tracks yet.
-- **About**, which shows the version, the commit and the licences.
+- **MUTE** and **SOLO** for each track are in the mixer, under its fader. MUTE lights up red and SOLO yellow, with the words and a bar as well, so colour is not the only sign. A muted track is silent. While any track is on SOLO, you hear only tracks on SOLO that are not muted, so MUTE wins over SOLO. A track fades out and in quickly without a click, and its notes go on underneath, so it comes back in time. Each press is one undo step. The grid and the mixer mark every silent track with the same crossed-out loudspeaker sign, including tracks silenced because another one is on SOLO; empty slots on a silent track are hollow. A tooltip and a screen reader say why the track is silent: it is muted, or another track is on SOLO. A track that is heard has no sign, also when its fader is at 0. They also silence taps, piano keys, the Step buttons, Hold to hear and the preview of a dragged pitch.
+- A note's fill shows its **pitch** and its border shows its **instrument**. There are 20 instrument colours before they repeat, the instrument's number in the Synth strip has the same colour, and the number stays on every note, so colour is not the only sign. The text, glide mark and loudness bar on a note are white or near black, whichever is easier to read on its fill.
+- A line runs from a note to the stop that ends it, in the colours of the note. The stop takes the same fill and border; a stop that ends no note is grey. No line crosses a pattern break. The line is worked out from the pattern, so it is not saved and not an undo step.
+- **Files** area and **Song** window: the corner shows the song title, a dot for unsaved changes, and **Song** and **Save** buttons. **Song** opens the SONG window with the title, author and comment fields, **New**, **Open**, **Save**, **Save as**, **Export project file**, and the list of songs in the Songs folder, newest first. Save asks for a name and place the first time, suggesting the title, and after that writes over the same file without asking. Save as asks for a new name and goes on in the new file. **Open other** opens a song from anywhere else, and a song file can be dropped on the window. **Delete** asks first, then moves the file to the Recycle Bin or Trash. **Export project file** writes a copy to send to someone, an ordinary `.rib` file; you keep working in your own file and the dot stays as it was.
+- **Files and recovery:** songs are `.rib` files and your own sounds are `.bit` files. Songs are kept in `RibBit/Songs` inside your Documents folder, and Save as can put one anywhere else; your own sounds are in `RibBit/Sounds`, and exports start in `RibBit/Exports`. The folders are made when first needed. While a song has unsaved changes, the app writes a recovery copy on this computer, at most about 10 seconds behind. If the app stops before you save, the next start offers to recover that song, delete the copy or leave it for later. A recovered song opens with the unsaved dot, and its first Save offers Save as before it replaces the original file. Recovery copies and settings live in the app's own `PatternSequencer` folder on this computer, not in Documents.
+- **About**, which shows the RibBit logo, the version, the commit and the licences.
 
-There is **no saving**: your song and your own presets are gone when you close the app.
+![A close-up of the grid: the first 16 steps of a beat, with notes filled by pitch and bordered by instrument, stop marks joined to the notes they end by lines in the same colours, and a crossed-out loudspeaker beside track 2 for its silent row.](docs/images/grid-close-up.png)
 
-![A close-up of the grid: the first 16 steps of a beat, with coloured notes and grey stop marks on eight tracks.](docs/images/grid-close-up.png)
+![The Synth panel open for the Major Pad sound: its controls in groups from Wave to Output, with the grid and transport still visible above. Under Sound, Fine is +8 ct; under Envelope, Length sync is On and Length is 4 steps, and the name shows Major Pad (changed).](docs/images/sound-panel.png)
 
-![The Synth panel open for the Major Pad sound: its controls in groups from Wave to Output, with the grid and transport still visible above. Under Envelope, Length sync is On and Length is 4 steps, and the name shows Major Pad (changed).](docs/images/sound-panel.png)
+![The Mixer panel open: a volume fader and percentage for each of the eight tracks and for Master, with a MUTE and a SOLO button under each track's fader, and the song's grid and transport still visible above. MUTE is red and on for tracks 2 and 7; SOLO is yellow and on for tracks 5 and 7; tracks 1, 2, 3, 4, 6, 7 and 8 show the crossed-out loudspeaker sign for a silent track.](docs/images/mixer.png)
 
-![The Mixer panel open: a volume fader and percentage for each of the eight tracks and for Master, with a MUTE and a SOLO button under each track's fader, and the song's grid and transport still visible above. MUTE is on for tracks 2 and 7, and SOLO is on for tracks 5 and 7.](docs/images/mixer.png)
+![The SONG window over the top row: Title Pond at midnight, an empty Author field and a comment, buttons for New, Save, Save as and Export project file, and the list of songs newest first with Pond at midnight selected; Open, Open other and Delete are below.](docs/images/song-window.png)
 
-Pictures are drawn by the app itself without opening a window, in the same page drawing that `iConsequence --picture=page.png` uses, and saved with its `savePicture` path (see [app/README.md](app/README.md)); the song was built with the app's own editing commands, using eight of its built-in sounds, the mixer picture has the mixer panel open and MUTE and SOLO on some tracks, the Synth panel picture has the controls of Major Pad open with Length sync on and Length set to 4 steps, and the close-up is a crop of the main window picture.
+![The About panel: the RibBit logo above the version and commit, buttons for Licence of our code, Notice and Other people's code, and the licence text beside them.](docs/images/about.png)
+
+Pictures are drawn by the app itself without opening a window, from `main` at commit `9ff2e5c1`, in the same page drawing that `RibBit --picture=page.png` uses, and saved with its `savePicture` path (see [app/README.md](app/README.md)). The song was built with the app's own editing commands, using eight of its built-in sounds; the main window has track 2 muted so the grid shows a silent track, the mixer picture has the mixer panel open with MUTE on tracks 2 and 7 and SOLO on tracks 5 and 7, the Synth panel picture has Major Pad open with Fine at +8 ct, Length sync on and Length set to 4 steps, the SONG window picture has made-up songs in its list, the About picture shows the About panel, and the close-up is a crop of the main window picture.
 
 ## What is coming (not built yet)
 
-The screen marked **Coming later** in the window is a placeholder:
+- **Exporting songs as WAV, MP3 or MIDI**: the SONG window has only **Export project file** for now. The WAV and Windows MP3 writers exist in code, but there are no export controls for audio or MIDI yet.
+- **Live recording**, with **SLOW** and **METRO**.
+- Further ahead are an effects rack and automation, and later a step sequencer inside a sound and drawing your own waveforms.
+- iPad and Android versions, after Windows and Mac.
 
-- **Files**: open and save songs, and export WAV, MP3 or MIDI.
-
-Also not built yet: live recording; signs that mark silent tracks in the grid and mixer; red **MUTE** and yellow **SOLO** buttons; and new note colours. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
+The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 
 ## Test it on Windows
 
-Test builds are on the [Releases](https://github.com/JoeMattie/iConsequence/releases) page. The newest release is the one to try. You need a GitHub account that can see this repository, and 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
+Test builds are on the [Releases](https://github.com/JoeMattie/iConsequence/releases) page. The newest release is the one to try. Right now the newest release is **iConsequence 0.1.0-test.19**, which cannot save songs; **RibBit** with saving is on `main` and comes with the next releases. The repository is private for now, so you need a GitHub account that can see it. Test builds are for 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
 
 1. Open the newest release. Its text says what is new, what is missing and what is known to be wrong.
 2. Under **Assets**, download the zip whose name ends in **Windows.zip**.
 3. Right-click the zip and choose **Extract All**. Don't start the app from inside the zip.
-4. Open the new folder and start **iConsequence**.
+4. Open the new folder and start the app: **iConsequence** in 0.1.0-test.19, or **RibBit** in later releases.
 5. Choose **About** at the bottom right, and check that it shows the same version and commit as the release.
 
 The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and ask the maintainer.
@@ -67,7 +80,7 @@ If the sound crackles, open **Sound settings** at the bottom of the page and cho
 
 You need CMake 3.25 or later, a C++20 compiler and Python 3.
 
-`main` may differ from the newest test release. To build from the same source as the test release, check out the tag of the newest release before the submodule step; replace `<release-tag>` with the tag shown on the [Releases](https://github.com/JoeMattie/iConsequence/releases) page:
+`main` is RibBit and can save songs. It may differ from the newest test release, which is still iConsequence and cannot save. To build from the same source as the test release, check out the tag of the newest release before the submodule step; replace `<release-tag>` with the tag shown on the [Releases](https://github.com/JoeMattie/iConsequence/releases) page:
 
 ```sh
 git fetch --tags
@@ -90,7 +103,7 @@ On a Mac with Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to
 
 ## Where to read more
 
-- [Feature spec](docs/spec/feature-spec.md): what iConsequence must do.
+- [Feature spec](docs/spec/feature-spec.md): what RibBit must do.
 - [Architecture](docs/architecture.md): how the parts fit together.
 - [Stack and licence decision](docs/decisions/stack-and-licence.md): why JUCE and Apache-2.0.
 - [Builds for testers](docs/test-builds.md): how a release is cut for Windows and Mac.
