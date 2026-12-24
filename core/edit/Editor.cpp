@@ -20,7 +20,7 @@ Status Editor::apply(const Command& command)
         return status;
     if (const auto problem = findProblem(*next))
         return Error{ErrorKind::refused, *problem};
-    if (*next == *current && haveSameIdentities(*next, *current))
+    if (isSameSong(*next, *current))
         return Done{};
 
     Entry before{current, {command.label, command.pattern}};
@@ -71,6 +71,12 @@ Status Editor::open(Song song)
     saved = opened;
     replaceSong(std::move(opened));
     return Done{};
+}
+
+/// Two equal places that changed sides leave an equal song, but playback goes on from another one.
+bool Editor::isSameSong(const Song& one, const Song& other)
+{
+    return one == other && haveSameIdentities(one, other);
 }
 
 void Editor::addUndoStep(Entry entry)
