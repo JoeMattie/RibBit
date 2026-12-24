@@ -1,24 +1,33 @@
 #pragma once
 
-#include "core/model/Song.h"
 #include "core/support/JobControl.h"
 #include "core/support/Result.h"
+#include "export/mp3/Mp3Encoder.h"
+#include "export/render/ByteReceiver.h"
+#include "export/render/RenderedSong.h"
+#include "export/render/SongTags.h"
 
-#include <filesystem>
+#include <cstdint>
 
 namespace iconsequence {
 
-struct Mp3Options {
-    int sampleRate = 44100;
-    int kilobitsPerSecond = 256;
-    double longestTailSeconds = 10; ///< See RenderOptions in export/render/SongRender.h.
-};
+enum class Mp3Quality { high, medium, smallFile };
 
-/// False when this computer has no MP3 encoder. The app should then explain it and offer WAV.
-bool canExportMp3();
+/// 320, 192 or 128.
+int kilobitsPerSecond(Mp3Quality quality);
 
-/// Writes the whole song to an MP3 file. After an Error or a cancel, no half-written file is left behind.
-Status exportMp3(
-    const Song& song, const std::filesystem::path& path, const Mp3Options& options = {}, const JobControl& job = {});
+/// Asks the computer for an encoder. The Error says what to show next to the greyed out choice.
+Status canExportMp3();
+
+/// Writes the song as an MP3 file. Make the RenderedSong with renderForExport(), at 44,100 samples a second.
+Status writeMp3(RenderedSong& sound, Mp3Quality quality, const SongTags& tags, const ByteReceiver& receive,
+    const JobControl& job = {});
+
+/// The same with an encoder of your own.
+Status writeMp3(RenderedSong& sound, Mp3Encoder& encoder, const SongTags& tags, const ByteReceiver& receive,
+    const JobControl& job = {});
+
+/// About the size of the file.
+std::uintmax_t mp3Bytes(std::int64_t frames, Mp3Quality quality);
 
 } // namespace iconsequence

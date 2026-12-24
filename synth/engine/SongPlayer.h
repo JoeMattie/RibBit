@@ -110,7 +110,7 @@ public:
     void setOptions(const PlayOptions& options) { add(SetPlayOptions{options}); }
 
     /// Sounds a note outside the pattern, on this track. It sounds until letGo(), until the song starts
-    /// a note on the track or is stopped, or for this many steps if a number is given.
+    /// or stops a note on the track, or for this many steps if a number is given.
     void sound(int track, const Note& note, std::optional<int> steps = std::nullopt)
     {
         add(SoundNote{track, note, steps});

@@ -93,7 +93,7 @@ private:
     {
         const int kind = between(0, 9);
         if (kind == 0)
-            return Hold{};
+            return Stop{};
         if (kind == 1)
             return PatternBreak{};
         if (kind == 2)

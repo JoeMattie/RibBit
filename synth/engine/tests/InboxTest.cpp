@@ -109,7 +109,7 @@ void startOldSong(Callback& callback)
 
 } // namespace
 
-TEST_CASE("a song that is opened after Stop is never heard")
+TEST_CASE("a song that is opened after a stop is never heard")
 {
     tryAllMoments({stop, openNewSong}, startOldSong, [](Callback& callback, const std::vector<Levels>& levels) {
         for (const Levels& level : levels)

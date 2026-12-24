@@ -224,6 +224,19 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     CHECK(rig.sound().name == "Bass 2");
 }
 
+TEST_CASE("a copy of an instrument belongs to the same one of two sounds with one name")
+{
+    TwoBasses rig;
+    rig.choose("Hard");
+    rig.turnTuneTo(7);
+    rig.instrument.addCopy();
+    rig.settle();
+    CHECK(rig.instrument.number().value() == 2);
+    CHECK(rig.folderInUse() == "Hard");
+    rig.instrument.open(1);
+    CHECK(rig.folderInUse() == "Hard");
+}
+
 TEST_CASE("undo brings back which of two sounds with one name it was")
 {
     TwoBasses rig;

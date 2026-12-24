@@ -58,8 +58,12 @@ void OpenInstrument::open(int slotNumber)
 
 void OpenInstrument::addCopy()
 {
-    if (const auto* original = sound(); original != nullptr && workspace.change(addInstrument(*original)))
+    const auto from = preset();
+    if (const auto* original = sound(); original != nullptr && workspace.change(addInstrument(*original))) {
         open(instrumentCount());
+        if (from)
+            rememberFolder(from->folder);
+    }
 }
 
 void OpenInstrument::followSong()
@@ -156,9 +160,8 @@ bool OpenInstrument::differsFromPreset() const
            });
 }
 
-void OpenInstrument::load(Instrument preset, const std::string& folder)
+void OpenInstrument::load(const Instrument& preset, const std::string& folder)
 {
-    preset.sound = Identity();
     if (workspace.change(isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset)))
         rememberFolder(folder);
     emptySlotIsOpen = isEmptySlot();

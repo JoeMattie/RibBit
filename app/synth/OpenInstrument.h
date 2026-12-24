@@ -49,7 +49,7 @@ public:
     // the one with the same settings, and without one the instrument belongs to none and counts as changed.
     std::optional<PresetList::Entry> preset() const;
     bool differsFromPreset() const;
-    void load(Instrument preset, const std::string& folder = {});
+    void load(const Instrument& preset, const std::string& folder = {});
     void loadNext(int direction);
     // Keeps the sound as the person's own preset. The instrument takes the new name. Refused when several folders
     // have that name and the instrument belongs to none of them.

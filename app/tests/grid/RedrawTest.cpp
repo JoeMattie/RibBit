@@ -123,7 +123,7 @@ TEST_CASE("marks, the cursor and the selection are clearly darker than the white
 {
     auto picture =
         GridPicture{.pattern = {}, .cursor = {2, 3}, .selection = {2, 3, 3, 5}, .playheadStep = std::nullopt};
-    picture.pattern.at({4, 12}) = Hold{};
+    picture.pattern.at({4, 12}) = Stop{};
     picture.pattern.at({7, 28}) = PatternBreak{};
     const auto brightest = [](const juce::Image& image) {
         float most = 0;

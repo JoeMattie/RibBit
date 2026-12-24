@@ -78,55 +78,6 @@ TEST_CASE("an edit made while playing is heard")
     CHECK(rig.engine.takeLevels().tracks[2] == 0.0f);
 }
 
-TEST_CASE("a held note that is cut with its marks while it sounds ends, and other tracks go on without a gap")
-{
-    constexpr int stepFrames = 6000;
-    constexpr int blockFrames = 480;
-    const auto cut = [](Editor& editor) {
-        REQUIRE(editor.apply(cutSlots(firstPattern, SlotRect::spanning({0, 0}, {0, 15}))).ok());
-    };
-    const auto undo = [](Editor& editor) { REQUIRE(editor.undo().has_value()); };
-    const auto changeNothing = [](Editor&) {};
-
-    struct Heard {
-        std::vector<float> cutTrack, otherTrack; // The loudest sound of each block of 10 ms.
-    };
-    const auto play = [](const auto& change) {
-        Song song = makeNewSong();
-        for (int step = 0; step < 16; ++step)
-            song.patterns[0].at({2, step}) = step == 0 ? Slot{Note{}} : Slot{Hold{}};
-        Editor editor(song);
-        const Command addHeldNote{"Note", firstPattern, [](Song& changed) -> Status {
-                                      for (int step = 0; step < 16; ++step)
-                                          changed.patterns[0].at({0, step}) = changed.patterns[0].at({2, step});
-                                      return Done{};
-                                  }};
-        REQUIRE(editor.apply(addHeldNote).ok());
-        Rig rig(editor);
-        rig.engine.play({firstPattern, 0, 0});
-        Heard heard;
-        for (int frame = 0; frame < 12 * stepFrames; frame += blockFrames) {
-            if (frame == 43 * blockFrames) { // In the middle of step 4.
-                change(editor);
-                rig.engine.setSong(editor.snapshot());
-            }
-            rig.loudestOf(blockFrames);
-            const Levels levels = rig.engine.takeLevels();
-            heard.cutTrack.push_back(levels.tracks[0]);
-            heard.otherTrack.push_back(levels.tracks[2]);
-        }
-        return heard;
-    };
-
-    const Heard unchanged = play(changeNothing);
-    REQUIRE(unchanged.cutTrack.back() > 0.01f);
-    for (const Heard& changed : {play(cut), play(undo)}) {
-        CHECK(changed.cutTrack[4 * stepFrames / blockFrames - 1] > 0.01f); // Until step 4 ends.
-        CHECK(changed.cutTrack.back() == 0.0f);
-        CHECK(changed.otherTrack == unchanged.otherTrack);
-    }
-}
-
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;
@@ -699,52 +650,10 @@ TEST_CASE("a note does not come back when its instrument is undone and redone")
     CHECK(rig.loudestOf(4800) == 0.0f);
 }
 
-TEST_CASE("a note lasts one step, and each hold after it makes it one step longer")
-{
-    Song song = makeNewSong();
-    Pattern& pattern = song.patterns[0];
-    pattern.at({0, 0}) = Note{};
-    pattern.at({1, 0}) = Note{};
-    pattern.at({1, 1}) = Hold{};
-    pattern.at({1, 2}) = Hold{};
-    pattern.at({2, 1}) = Hold{}; // Nothing sounds there.
-    Rig rig{Editor()};
-    rig.engine.setSong(std::make_shared<const Song>(song));
-    rig.engine.play({firstPattern, 0, 0});
-    std::vector<std::vector<bool>> sounds(3);
-    for (int step = 0; step < 5; ++step) {
-        rig.loudestOf(5000); // The fade-out of the step before is over by then.
-        rig.engine.takeLevels();
-        rig.loudestOf(1000);
-        const Levels levels = rig.engine.takeLevels();
-        for (std::size_t track = 0; track < sounds.size(); ++track)
-            sounds[track].push_back(levels.tracks[track] > 0.0f);
-    }
-    CHECK(sounds[0] == std::vector{true, false, false, false, false});
-    CHECK(sounds[1] == std::vector{true, true, true, false, false});
-    CHECK(sounds[2] == std::vector{false, false, false, false, false});
-}
-
-TEST_CASE("a held key goes on over empty slots until a glide note of the song takes it over, which the song ends")
-{
-    Editor editor;
-    REQUIRE(editor.apply(setSlot(firstPattern, {0, 2}, Note{.pitch = Pitch{72}, .glide = true})).ok());
-    Rig rig(editor);
-    rig.engine.keyDown(0, Note{});
-    rig.engine.play({firstPattern, 0, 0});
-    rig.loudestOf(6000 * 2 - 480);
-    CHECK(rig.loudestOf(480) > 0.01f); // The end of two empty steps.
-    rig.loudestOf(6000 - 480);
-    CHECK(rig.loudestOf(480) > 0.01f); // The end of the glide note's step.
-    rig.loudestOf(6000 - 480);
-    CHECK(rig.loudestOf(480) == 0.0f); // The key is still down.
-}
-
 TEST_CASE("play cuts off what still rings from before")
 {
     Editor editor;
     REQUIRE(editor.apply(setSlot(firstPattern, {3, 0}, Note{})).ok());
-    REQUIRE(editor.apply(setSlot(firstPattern, {3, 1}, Hold{})).ok());
     Rig rig(editor);
     rig.engine.play({firstPattern, 0, 0});
     CHECK(rig.loudestOf(4800) > 0.01f);

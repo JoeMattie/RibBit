@@ -117,7 +117,7 @@ public:
     Note nextNote(Pitch) const;
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
-    void enterHold();
+    void enterStop();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
     /// For the next note, and what the slider shows.

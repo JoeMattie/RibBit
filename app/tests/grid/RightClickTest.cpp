@@ -52,7 +52,7 @@ struct GridWithSelectedNote : RightClickGrid {
 TEST_CASE("a right click erases what is in its slot, and moves neither the cursor, the selection nor the playhead")
 {
     constexpr SlotRect several{.track = 2, .step = 2, .tracks = 3, .steps = 4};
-    for (const auto& erased : {Slot{high}, Slot{Hold{}}, Slot{PatternBreak{}}})
+    for (const auto& erased : {Slot{high}, Slot{Stop{}}, Slot{PatternBreak{}}})
         for (const auto slot : {SlotPosition{3, 4}, SlotPosition{6, 20}}) { // Inside the selection, and outside.
             GridWithSelectedNote t;
             t.context.toggles.set(Toggle::tapMovesPlayhead, true);
@@ -101,7 +101,7 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note, 
 
 TEST_CASE("a right click on an empty slot does nothing unless the selected slot shows a note")
 {
-    for (const auto& selected : {empty, Slot{Hold{}}, Slot{PatternBreak{}}}) {
+    for (const auto& selected : {empty, Slot{Stop{}}, Slot{PatternBreak{}}}) {
         RightClickGrid t;
         t.put({5, 5}, high); // Was selected before, which makes no difference.
         t.context.workspace.select(SlotRect::single({5, 5}));

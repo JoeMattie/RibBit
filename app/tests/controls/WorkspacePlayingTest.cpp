@@ -181,11 +181,10 @@ TEST_CASE("back to start while playing lets a voice carry on")
         render(rig, 1);
         CHECK(workspace.playhead().step == 1);
     }
-    SUBCASE("onto a hold mark the playing note goes on for as long as there are marks")
+    SUBCASE("onto an empty step the playing note goes on until its track is stopped")
     {
         Rig rig;
-        for (const int step : {0, 1, 2})
-            rig.put(0, step, Hold{});
+        rig.put(0, 3, Stop{});
         rig.put(0, 5, Note{.pitch = Pitch{48}});
         Workspace& workspace = rig.app.workspace;
         workspace.togglePlay();
