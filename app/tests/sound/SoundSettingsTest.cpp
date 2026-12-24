@@ -76,6 +76,50 @@ TEST_CASE("a chosen device that is not connected is still shown as the choice")
     CHECK(open.output.status().device == "Speakers");
 }
 
+TEST_CASE("a saved buffer that the device does not offer shows which one is used instead")
+{
+    OpenPanel open{{.bufferFrames = 96}}; // The device offers 128, 480 and 1024, and prefers 480.
+    CHECK(open.output.status().bufferFrames == 128);
+    CHECK(open.menu("Buffer").getText() == "128 (2.7 ms), nearest to 96");
+
+    SUBCASE("Automatic goes back to what the device prefers")
+    {
+        open.pick("Buffer", "Automatic");
+        CHECK(open.output.status().bufferFrames == 480);
+        CHECK(open.output.choice().bufferFrames == 0);
+    }
+    SUBCASE("a size that the device offers replaces the saved one")
+    {
+        open.pick("Buffer", "128 (2.7 ms)");
+        CHECK(open.output.choice().bufferFrames == 128);
+    }
+    CHECK_FALSE(open.menu("Buffer").getText().contains("nearest"));
+    CHECK(open.menu("Buffer").getNumItems() == 4);
+}
+
+TEST_CASE("a saved buffer that makes no sense never stands in for Automatic")
+{
+    juce::PropertySet settings;
+    SUBCASE("1, which is the first item's own number")
+    {
+        settings.setValue("sound.bufferFrames", 1);
+        OpenPanel open{SoundChoice::load(settings)};
+        CHECK(open.menu("Buffer").getNumItems() == 5);
+        CHECK(open.menu("Buffer").getText() == "128 (2.7 ms), nearest to 1");
+
+        open.pick("Buffer", "Automatic");
+        CHECK(open.output.choice().bufferFrames == 0);
+        CHECK(open.output.status().bufferFrames == 480);
+    }
+    SUBCASE("less than nothing")
+    {
+        settings.setValue("sound.bufferFrames", -128);
+        OpenPanel open{SoundChoice::load(settings)};
+        CHECK(open.menu("Buffer").getText() == "Automatic");
+        CHECK(open.output.status().bufferFrames == 480);
+    }
+}
+
 TEST_CASE("the sound line says what plays, how well, or what is wrong")
 {
     CHECK(describe({}) == "Sound is off");

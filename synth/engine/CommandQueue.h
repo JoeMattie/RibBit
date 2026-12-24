@@ -25,6 +25,12 @@ public:
         return true;
     }
 
+    /// Receiving thread. How many values pop() can give at least.
+    std::size_t waiting() const noexcept
+    {
+        return written.load(std::memory_order_acquire) - read.load(std::memory_order_relaxed);
+    }
+
     /// Receiving thread. Empty when nothing is waiting.
     std::optional<Value> pop() noexcept
     {

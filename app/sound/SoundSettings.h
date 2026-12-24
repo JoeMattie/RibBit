@@ -21,7 +21,8 @@ private:
     void choose(const std::function<void(SoundChoice&)>& change);
 
     SoundOutput& sound;
-    juce::StringArray deviceNames; // In the order of the menu, after "System default".
+    juce::StringArray devicesInMenu; // An empty name is the system's own choice.
+    juce::Array<int> buffersInMenu;  // In frames. 0 is Automatic.
     juce::Label deviceLabel, bufferLabel, status;
     juce::ComboBox device, buffer;
     juce::ToggleButton lowLatency{"Shorter delay"};

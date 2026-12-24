@@ -13,7 +13,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `files` | New, open, save, export | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
-| `about` | The licences inside the app, and the script that collects them | |
+| `about` | Which version and commit this is, the licences, and the scripts that collect both | |
 | `shell` | Window, page layout, command line, what areas share | |
 | `standalone` | The program's starting point, and the check of the finished download | |
 
@@ -59,6 +59,8 @@ context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(contex
 ```
 
 It covers the keyboard, synth strip, options and sound bar. The grid and all the controls stay visible and usable. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
+
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns is made 44 units high and as wide as the title leaves free. It belongs to your content. The synth page has its presets and buttons there.
 
 ## Tests
 

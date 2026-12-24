@@ -156,6 +156,130 @@ TEST_CASE("options can be sent while the sound device is being prepared")
     CHECK(rig.engine.playhead().state == PlayState::playing); // The option outlives a change of device.
 }
 
+namespace {
+
+/// A song that has played into step index 3 when the sound card changes from 48 to 44.1 kHz.
+/// A step is 6000 samples long before the change, and 5512.5 after it.
+struct RateChange {
+    RateChange()
+    {
+        for (const int step : {3, 4, 20})
+            REQUIRE(editor.apply(setSlot(firstPattern, {0, step}, Note{.velocity = Velocity{30}})).ok());
+        rig.engine.setSong(editor.snapshot());
+        rig.engine.play({firstPattern, 0, 0});
+        rig.loudestOf(6000 * 3 + 4000);
+        REQUIRE(step() == 3);
+    }
+
+    void changeRate()
+    {
+        rig.engine.prepare(44100.0, 480);
+        rig.engine.takeLevels();
+    }
+
+    int step() const { return rig.engine.playhead().position.step; }
+    bool isPlaying() const { return rig.engine.playhead().state == PlayState::playing; }
+
+    Editor editor;
+    Rig rig{editor};
+};
+
+} // namespace
+
+TEST_CASE("a song that plays goes on after a change of sample rate, from the start of the step")
+{
+    RateChange change;
+    change.changeRate();
+    CHECK(change.isPlaying());
+    CHECK(change.step() == 3);
+    SUBCASE("prepared once") {}
+    SUBCASE("prepared twice before the next block") { change.changeRate(); }
+
+    CHECK(change.rig.loudestOf(5512) > 0.01f);
+    CHECK(change.step() == 3);
+    change.rig.loudestOf(2);
+    CHECK(change.step() == 4);
+    change.rig.loudestOf(5512);
+    CHECK(change.step() == 5);
+}
+
+TEST_CASE("a stopped song stays stopped where it is after a change of sample rate")
+{
+    RateChange change;
+    change.rig.engine.stop();
+    change.rig.loudestOf(4800);
+    change.changeRate();
+    CHECK_FALSE(change.isPlaying());
+    CHECK(change.step() == 3);
+    CHECK(change.rig.loudestOf(6000) == 0.0f);
+    CHECK_FALSE(change.isPlaying());
+    CHECK(change.step() == 3);
+}
+
+TEST_CASE("a jump that waits for the end of the step outlives a change of sample rate")
+{
+    RateChange change;
+    change.rig.engine.jumpTo({firstPattern, 0, 20});
+    SUBCASE("noted before the change") { change.rig.loudestOf(1); }
+    SUBCASE("still in the queue") {}
+    change.changeRate();
+    change.rig.loudestOf(5512);
+    CHECK(change.step() == 3);
+    change.rig.loudestOf(2);
+    CHECK(change.step() == 20);
+}
+
+TEST_CASE("commands in the queue follow after a change of sample rate")
+{
+    RateChange change;
+    SUBCASE("stop")
+    {
+        change.rig.engine.stop();
+        change.changeRate();
+        CHECK_FALSE(change.rig.engine.settled());
+        change.rig.loudestOf(1);
+        CHECK(change.rig.engine.settled());
+        CHECK_FALSE(change.isPlaying());
+        CHECK(change.step() == 3);
+        change.rig.loudestOf(4800);
+        CHECK(change.rig.loudestOf(480) == 0.0f);
+    }
+    SUBCASE("play from the step that plays")
+    {
+        change.rig.engine.play({firstPattern, 0, 3});
+        change.changeRate();
+        change.rig.loudestOf(5512);
+        CHECK(change.step() == 3);
+        change.rig.loudestOf(2);
+        CHECK(change.step() == 4);
+    }
+    SUBCASE("a key on the track of the step's own note")
+    {
+        change.rig.engine.keyDown(0, Note{.velocity = Velocity{127}});
+        change.changeRate();
+        const float key = change.rig.loudestOf(5000);
+        change.rig.loudestOf(5512); // Step index 4 has the song's own quiet note.
+        CHECK(key > 2 * change.rig.loudestOf(480));
+    }
+}
+
+TEST_CASE("a key that is held during a change of sample rate falls silent and leaves the song alone")
+{
+    RateChange change;
+    change.rig.engine.keyDown(0, Note{});
+    change.rig.engine.keyDown(5, Note{});
+    change.rig.loudestOf(480);
+    REQUIRE(change.rig.engine.takeLevels().tracks[5] > 0.01f);
+    change.changeRate();
+    change.rig.loudestOf(480);
+    CHECK(change.rig.engine.takeLevels().tracks[5] == 0.0f);
+
+    change.rig.engine.keyUp(5);
+    change.rig.engine.keyUp(0);
+    change.rig.loudestOf(4000);
+    CHECK(change.rig.loudestOf(480) > 0.01f); // The song's note on track 0.
+}
+
 TEST_CASE("a sounded slot is let go after exactly one beat, in blocks of any size")
 {
     Editor editor;
@@ -207,6 +331,17 @@ TEST_CASE("a note does not come back when its instrument is undone and redone")
     rig.loudestOf(8192);
     editor.redo();
     rig.engine.setSong(editor.snapshot());
+    CHECK(rig.loudestOf(4800) == 0.0f);
+}
+
+TEST_CASE("play cuts off what still rings from before")
+{
+    const Editor editor;
+    Rig rig(editor);
+    rig.engine.keyDown(3, Note{});
+    CHECK(rig.loudestOf(4800) > 0.01f);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(240); // 5 ms.
     CHECK(rig.loudestOf(4800) == 0.0f);
 }
 

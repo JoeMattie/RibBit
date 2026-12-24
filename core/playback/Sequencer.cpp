@@ -18,6 +18,17 @@ void releaseAllTracks(int frame, std::vector<NoteEvent>& events)
 
 } // namespace
 
+void Sequencer::carryOnFrom(const Sequencer& old)
+{
+    playState = old.playState;
+    current = old.current;
+    jumpRequest = old.jumpRequest;
+    startRequest.reset();
+    releaseRequested = false;
+    if (playState == PlayState::playing)
+        startRequest = old.startRequest.value_or(old.current);
+}
+
 void Sequencer::play(const PlayPosition& from)
 {
     if (playState == PlayState::playing)
@@ -43,16 +54,19 @@ void Sequencer::stop()
     playState = PlayState::stopped;
 }
 
+void Sequencer::carryOutRequests(const Song& song, std::vector<NoteEvent>& events)
+{
+    if (std::exchange(releaseRequested, false))
+        releaseAllTracks(0, events);
+    if (startRequest)
+        begin(song, events);
+}
+
 void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>& events)
 {
     if (frameCount <= 0)
         return;
-    if (releaseRequested)
-        releaseAllTracks(0, events);
-    releaseRequested = false;
-
-    if (startRequest)
-        begin(song, events);
+    carryOutRequests(song, events);
     if (playState != PlayState::playing)
         return;
 
@@ -119,7 +133,7 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
     for (int track = 0; track < trackCount; ++track) {
         const Slot& slot = pattern->at({track, current.step});
         if (const auto* note = std::get_if<Note>(&slot))
-            events.push_back({frame, track, NoteStart{*note, framesPerStep(song.tempo, sampleRate)}});
+            events.push_back({frame, track, NoteStart{*note, framesPerStep(song.tempo, sampleRate), current.step}});
         else if (std::holds_alternative<Stop>(slot))
             events.push_back({frame, track, NoteRelease{}});
     }

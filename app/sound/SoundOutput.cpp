@@ -42,7 +42,8 @@ int dropoutsReportedBy(const juce::AudioIODevice* device)
 
 SoundChoice SoundChoice::load(const juce::PropertySet& settings)
 {
-    return {settings.getValue(deviceKey), settings.getIntValue(bufferKey), settings.getBoolValue(lowLatencyKey)};
+    return {settings.getValue(deviceKey), juce::jmax(0, settings.getIntValue(bufferKey)),
+            settings.getBoolValue(lowLatencyKey)};
 }
 
 void SoundChoice::save(juce::PropertySet& settings) const

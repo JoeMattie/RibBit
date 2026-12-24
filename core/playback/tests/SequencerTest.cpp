@@ -246,3 +246,36 @@ TEST_CASE("a jump while stopped does nothing")
     CHECK(two.sequencer.state() == PlayState::stopped);
     CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
 }
+
+TEST_CASE("each note says which step it stands on")
+{
+    TwoPatterns two;
+    two.play(6000 * 3);
+    std::vector<int> steps;
+    for (const NoteEvent& event : two.events)
+        if (const auto* start = std::get_if<NoteStart>(&event.action))
+            steps.push_back(start->step);
+    CHECK(steps == std::vector{0, 1, 2});
+}
+
+TEST_CASE("carrying on from another sequencer replaces what was asked before")
+{
+    Song song = makeNewSong();
+    song.patterns[0].at({0, 7}) = Note{};
+    std::vector<NoteEvent> events;
+    const Sequencer stopped(48000);
+
+    Sequencer waitsToStart(48000);
+    waitsToStart.play({song.order[0], 0, 7});
+    waitsToStart.carryOnFrom(stopped);
+    waitsToStart.render(song, 1, events);
+    CHECK(events.empty());
+    CHECK(waitsToStart.state() == PlayState::stopped);
+
+    Sequencer waitsToRelease(48000);
+    waitsToRelease.play({song.order[0], 0, 7});
+    waitsToRelease.stop();
+    waitsToRelease.carryOnFrom(stopped);
+    waitsToRelease.render(song, 1, events);
+    CHECK(events.empty());
+}

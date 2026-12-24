@@ -1,24 +1,204 @@
-// STUB: a first few controls, so that the table can be used. The real set is not decided.
-
 #include "synth/instruments/ControlTable.h"
+
+#include "synth/instruments/Choices.h"
+#include "synth/instruments/Chords.h"
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <variant>
 
 namespace iconsequence {
 
 namespace {
 
-constexpr std::array<std::string_view, 2> waveforms{"Sine", "Square"};
-constexpr auto lastWaveform = static_cast<double>(waveforms.size() - 1);
+template <typename List>
+using ChoicesOf = std::array<ControlChoice, static_cast<std::size_t>(List::count)>;
+
+constexpr ChoicesOf<Waveform> waveforms{{
+    {"sine", "Sine"},
+    {"triangle", "Triangle"},
+    {"stair_triangle", "Stair Triangle"},
+    {"saw", "Saw"},
+    {"stair_saw", "Stair Saw"},
+    {"square", "Square"},
+    {"pulse_25", "Pulse 25"},
+    {"pulse_12", "Pulse 12"},
+    {"pulse_6", "Pulse 6"},
+    {"bump", "Bump"},
+    {"organ", "Organ"},
+    {"chime", "Chime"},
+    {"voice", "Voice"},
+    {"tear", "Tear"},
+    {"metal", "Metal"},
+    {"crunch", "Crunch"},
+    {"hiss", "Hiss"},
+    {"clap", "Clap"},
+}};
+
+constexpr ChoicesOf<Chord> chords{{
+    {"off", "Off"},
+    {"fifth", "Fifth"},
+    {"major", "Major"},
+    {"minor", "Minor"},
+    {"sus_2", "Sus 2"},
+    {"sus_4", "Sus 4"},
+    {"diminished", "Diminished"},
+    {"seventh", "7th"},
+    {"major_7", "Major 7"},
+    {"minor_7", "Minor 7"},
+}};
+
+constexpr ChoicesOf<FilterType> filterTypes{{{"low", "Low"}, {"band", "Band"}, {"high", "High"}}};
+
+constexpr ChoicesOf<LfoShape> lfoShapes{{
+    {"sine", "Sine"},
+    {"ramp", "Ramp"},
+    {"square", "Square"},
+    {"random", "Random"},
+}};
+
+constexpr ChoicesOf<LfoTarget> lfoTargets{{
+    {"pitch", "Pitch"},
+    {"cutoff", "Cutoff"},
+    {"volume", "Volume"},
+    {"pan", "Pan"},
+}};
+
+/// The length of a cycle in steps. The fractions on screen are written in UTF-8.
+constexpr std::array<ControlChoice, 12> lfoLengths{{
+    {"32_steps", "32", 32},
+    {"16_steps", "16", 16},
+    {"12_steps", "12", 12},
+    {"8_steps", "8", 8},
+    {"6_steps", "6", 6},
+    {"4_steps", "4", 4},
+    {"3_steps", "3", 3},
+    {"2.67_steps", "2\xE2\x85\x94", 8.0 / 3},
+    {"2_steps", "2", 2},
+    {"1.33_steps", "1\xE2\x85\x93", 4.0 / 3},
+    {"1_steps", "1", 1},
+    {"0.5_steps", "\xC2\xBD", 0.5},
+}};
+
+/// Notes in a step.
+constexpr std::array<ControlChoice, 7> rolls{{
+    {"off", "Off", 0},
+    {"1_per_step", "1", 1},
+    {"2_per_step", "2", 2},
+    {"3_per_step", "3", 3},
+    {"4_per_step", "4", 4},
+    {"6_per_step", "6", 6},
+    {"8_per_step", "8", 8},
+}};
+
+constexpr std::array<ControlChoice, 2> offOrOn{{{"off", "Off"}, {"on", "On"}}};
+
+constexpr double lastOf(std::span<const ControlChoice> choices)
+{
+    return static_cast<double>(choices.size() - 1);
+}
+
+template <typename List>
+constexpr double placeOf(List choice)
+{
+    return static_cast<double>(static_cast<int>(choice));
+}
+
+constexpr double fourSteps = 5; // Its place in lfoLengths.
+static_assert(lfoLengths[static_cast<std::size_t>(fourSteps)].amount == 4);
 
 constexpr std::array<ControlInfo, controlCount> table{{
-    {Control::waveform, "waveform", "Waveform", "", 0, lastWaveform, 0, ControlScale::choice, waveforms},
-    {Control::volume, "volume", "Volume", "%", 0, 100, 80},
-    {Control::pan, "pan", "Pan", "%", -100, 100, 0},
-    {Control::glideTime, "glide_time", "Glide", "steps", 0.25, 16, 1, ControlScale::logarithmic},
-    {Control::attack, "attack", "Attack", "ms", 1, 5000, 2, ControlScale::logarithmic},
-    {Control::release, "release", "Release", "ms", 1, 5000, 50, ControlScale::logarithmic},
+    {.control = Control::waveform, .id = "waveform", .name = "Wave", .group = "Wave",
+     .explanation = "The basic tone, or noise.",
+     .highest = lastOf(waveforms), .defaultValue = placeOf(Waveform::square),
+     .scale = ControlScale::choice, .choices = waveforms, .choicesInView = true},
+
+    {.control = Control::tune, .id = "tune", .name = "Tune", .group = "Sound",
+     .explanation = "Moves the whole sound up or down from the note.",
+     .unit = "semitones", .lowest = -36, .highest = 36, .defaultValue = 0, .scale = ControlScale::whole},
+    {.control = Control::subLevel, .id = "sub_level", .name = "Sub", .group = "Sound",
+     .explanation = "Adds a square wave below the note, for weight.",
+     .unit = "%", .lowest = 0, .highest = 100, .defaultValue = 0},
+    {.control = Control::subOctave, .id = "sub_octave", .name = "Sub octave", .group = "Sound",
+     .explanation = "How far below the sub plays.",
+     .unit = "octaves", .lowest = 1, .highest = 2, .defaultValue = 1, .scale = ControlScale::whole},
+    {.control = Control::glideTime, .id = "glide_time", .name = "Glide", .group = "Sound",
+     .explanation = "How long a glide note takes to slide.",
+     .unit = "steps", .lowest = 0.25, .highest = 16, .defaultValue = 1, .scale = ControlScale::logarithmic},
+
+    {.control = Control::filterType, .id = "filter_type", .name = "Type", .group = "Filter",
+     .explanation = "What the filter lets through: Low is darker, High is thinner, Band is both.",
+     .highest = lastOf(filterTypes), .defaultValue = placeOf(FilterType::low),
+     .scale = ControlScale::choice, .choices = filterTypes},
+    {.control = Control::cutoff, .id = "cutoff", .name = "Cutoff", .group = "Filter",
+     .explanation = "Where the filter starts to cut.",
+     .unit = "Hz", .lowest = 20, .highest = 18000, .defaultValue = 18000, .scale = ControlScale::logarithmic},
+    {.control = Control::resonance, .id = "resonance", .name = "Resonance", .group = "Filter",
+     .explanation = "Boosts the sound at the cutoff, up to a whistle. It never sounds by itself.",
+     .unit = "%", .lowest = 0, .highest = 100, .defaultValue = 0},
+
+    {.control = Control::sweepToPitch, .id = "sweep_to_pitch", .name = "To pitch", .group = "Sweep",
+     .explanation = "Starts the note this far above or below its pitch, then lets it fall into place.",
+     .unit = "semitones", .lowest = -48, .highest = 48, .defaultValue = 0, .scale = ControlScale::cubed},
+    {.control = Control::sweepToCutoff, .id = "sweep_to_cutoff", .name = "To cutoff", .group = "Sweep",
+     .explanation = "The same for the filter. It gives plucks their snap.",
+     .unit = "octaves", .lowest = -8, .highest = 8, .defaultValue = 0},
+    {.control = Control::sweepTime, .id = "sweep_time", .name = "Time", .group = "Sweep",
+     .explanation = "How long the sweep takes.",
+     .unit = "ms", .lowest = 10, .highest = 10000, .defaultValue = 200, .scale = ControlScale::logarithmic},
+
+    {.control = Control::attack, .id = "attack", .name = "Attack", .group = "Envelope",
+     .explanation = "Time to reach full loudness.",
+     .unit = "ms", .lowest = 1, .highest = 5000, .defaultValue = 1, .scale = ControlScale::logarithmic},
+    {.control = Control::decay, .id = "decay", .name = "Decay", .group = "Envelope",
+     .explanation = "Time to fall from full loudness to Sustain.",
+     .unit = "ms", .lowest = 10, .highest = 10000, .defaultValue = 300, .scale = ControlScale::logarithmic},
+    {.control = Control::sustain, .id = "sustain", .name = "Sustain", .group = "Envelope",
+     .explanation = "Loudness while the note is held. At 0% the note ends by itself, as drums do.",
+     .unit = "%", .lowest = 0, .highest = 100, .defaultValue = 100},
+    {.control = Control::release, .id = "release", .name = "Release", .group = "Envelope",
+     .explanation = "Fade-out time after a note is let go.",
+     .unit = "ms", .lowest = 10, .highest = 10000, .defaultValue = 50, .scale = ControlScale::logarithmic},
+
+    {.control = Control::chord, .id = "chord", .name = "Chord", .group = "Chord",
+     .explanation = "Adds notes above the one played.",
+     .highest = lastOf(chords), .defaultValue = placeOf(Chord::off),
+     .scale = ControlScale::choice, .choices = chords, .choicesInView = true},
+
+    {.control = Control::lfoShape, .id = "lfo_shape", .name = "Shape", .group = "LFO",
+     .explanation = "How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in "
+                    "random steps.",
+     .highest = lastOf(lfoShapes), .defaultValue = placeOf(LfoShape::sine),
+     .scale = ControlScale::choice, .choices = lfoShapes},
+    {.control = Control::lfoSync, .id = "lfo_sync", .name = "Sync", .group = "LFO",
+     .explanation = "Makes the speed follow the tempo of the song.",
+     .highest = lastOf(offOrOn), .defaultValue = 0, .scale = ControlScale::choice, .choices = offOrOn},
+    {.control = Control::lfoHz, .id = "lfo_hz", .name = "Speed", .group = "LFO",
+     .explanation = "How fast the LFO moves.",
+     .unit = "Hz", .lowest = 0.05, .highest = 20, .defaultValue = 5, .scale = ControlScale::logarithmic,
+     .shownWhen = ShownWhen{Control::lfoSync, 0}},
+    {.control = Control::lfoSteps, .id = "lfo_steps", .name = "Speed", .group = "LFO",
+     .explanation = "How many steps one cycle of the LFO takes.",
+     .unit = "steps", .highest = lastOf(lfoLengths), .defaultValue = fourSteps,
+     .scale = ControlScale::choice, .choices = lfoLengths, .shownWhen = ShownWhen{Control::lfoSync, 1}},
+    {.control = Control::lfoTarget, .id = "lfo_target", .name = "Target", .group = "LFO",
+     .explanation = "What the LFO moves.",
+     .highest = lastOf(lfoTargets), .defaultValue = placeOf(LfoTarget::pitch),
+     .scale = ControlScale::choice, .choices = lfoTargets},
+    {.control = Control::lfoAmount, .id = "lfo_amount", .name = "Amount", .group = "LFO",
+     .explanation = "How far the LFO moves it. Negative turns the shape upside down.",
+     .unit = "%", .lowest = -100, .highest = 100, .defaultValue = 0},
+
+    {.control = Control::roll, .id = "roll", .name = "Roll", .group = "Output",
+     .explanation = "Plays the chord's notes in turn, very fast, not together. This is how many in a step.",
+     .highest = lastOf(rolls), .defaultValue = 0, .scale = ControlScale::choice, .choices = rolls},
+    {.control = Control::volume, .id = "volume", .name = "Volume", .group = "Output",
+     .explanation = "Loudness of the instrument.",
+     .unit = "gain", .lowest = 0, .highest = 2, .defaultValue = 1, .scale = ControlScale::squared},
+    {.control = Control::pan, .id = "pan", .name = "Pan", .group = "Output",
+     .explanation = "Left or right.",
+     .unit = "pan", .lowest = -100, .highest = 100, .defaultValue = 0},
 }};
 
 constexpr bool tableMatchesList()
@@ -30,6 +210,15 @@ constexpr bool tableMatchesList()
 }
 
 static_assert(tableMatchesList(), "Keep the table in the same order as the Control list.");
+
+double inRange(const ControlInfo& info, double value)
+{
+    if (!std::isfinite(value))
+        return info.defaultValue;
+    const double nearest = std::clamp(value, info.lowest, info.highest);
+    const bool isWhole = info.scale == ControlScale::choice || info.scale == ControlScale::whole;
+    return isWhole ? std::round(nearest) : nearest;
+}
 
 } // namespace
 
@@ -49,16 +238,78 @@ std::optional<Control> findControl(std::string_view id)
     return found == table.end() ? std::nullopt : std::optional(found->control);
 }
 
+double valueAt(const ControlInfo& info, double position)
+{
+    const double range = info.highest - info.lowest;
+    switch (info.scale) {
+    case ControlScale::linear:
+    case ControlScale::whole:
+    case ControlScale::choice:
+        return inRange(info, info.lowest + range * position);
+    case ControlScale::logarithmic:
+        return inRange(info, info.lowest * std::pow(info.highest / info.lowest, position));
+    case ControlScale::squared:
+        return inRange(info, info.lowest + range * position * position);
+    case ControlScale::cubed:
+        return inRange(info, info.highest * std::pow(2 * position - 1, 3));
+    }
+    return info.defaultValue;
+}
+
+double positionOf(const ControlInfo& info, double value)
+{
+    const double inside = inRange(info, value);
+    const double share = (inside - info.lowest) / (info.highest - info.lowest);
+    switch (info.scale) {
+    case ControlScale::linear:
+    case ControlScale::whole:
+    case ControlScale::choice:
+        return share;
+    case ControlScale::logarithmic:
+        return std::log(inside / info.lowest) / std::log(info.highest / info.lowest);
+    case ControlScale::squared:
+        return std::sqrt(share);
+    case ControlScale::cubed:
+        return (std::cbrt(inside / info.highest) + 1) / 2;
+    }
+    return share;
+}
+
+std::optional<double> valueFrom(const ControlInfo& info, const ControlValue& stored)
+{
+    if (info.scale == ControlScale::choice) {
+        const auto* id = std::get_if<std::string>(&stored);
+        if (!id)
+            return std::nullopt;
+        const auto found = std::ranges::find(info.choices, *id, &ControlChoice::id);
+        return found == info.choices.end() ? std::nullopt : std::optional(static_cast<double>(found - info.choices.begin()));
+    }
+    const auto* number = std::get_if<double>(&stored);
+    return number && std::isfinite(*number) ? std::optional(inRange(info, *number)) : std::nullopt;
+}
+
+ControlValue toStore(const ControlInfo& info, double value)
+{
+    const double usable = inRange(info, value);
+    if (info.scale != ControlScale::choice)
+        return usable;
+    return std::string(info.choices[static_cast<std::size_t>(usable)].id);
+}
+
 InstrumentSound::InstrumentSound(const Instrument& instrument)
 {
     for (std::size_t index = 0; index < table.size(); ++index)
         values[index] = static_cast<float>(table[index].defaultValue);
-    for (const auto& [id, value] : instrument.controls)
-        if (const auto control = findControl(id); control && std::isfinite(value)) {
-            const ControlInfo& info = controlInfo(*control);
-            values[static_cast<std::size_t>(*control)] =
-                static_cast<float>(std::clamp(value, info.lowest, info.highest));
-        }
+    for (const auto& [id, stored] : instrument.controls)
+        if (const auto control = findControl(id))
+            if (const auto value = valueFrom(controlInfo(*control), stored))
+                values[static_cast<std::size_t>(*control)] = static_cast<float>(*value);
+    waveToPlay = &waveOf(choice<Waveform>(Control::waveform));
+}
+
+double InstrumentSound::chosenAmount(Control control) const
+{
+    return controlInfo(control).choices[choice<std::size_t>(control)].amount;
 }
 
 } // namespace iconsequence
