@@ -79,13 +79,13 @@ When even that is too small, `openWindow` works the same way and covers everythi
 | `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
 | `OtherFiles` | What else has to be on the disk before the app closes. `SongDesk` finishes it first and asks about what would be lost |
 
-Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and exports start in `Exports`. Recovery copies and settings are in the app's private `PatternSequencer` folder. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot.
+Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and the first export starts in `Exports`; later exports start in the last folder used. Recovery copies and settings are in the app's private `PatternSequencer` folders: on Windows, recovery copies are in Local AppData and settings in Roaming AppData. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot.
 
 When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
 
 To ask the person something about files, call `desk.ask(...)`. Questions come one at a time, over the whole page, and Escape always gives the answer that changes nothing.
 
-File work never runs on the screen's thread. Use `BackgroundWork` for it. An `AppModel` that is not given any `SongFiles` never touches the disk, which is what tests and `--picture` use.
+Use `BackgroundWork` for file work, so the screen does not wait for it. One exception is in `SongKeeper`: if its recovery folder could not be made, it tries again on the screen's thread, including from the once-a-second timer. An `AppModel` that is not given any `SongFiles` never touches the disk, which is what tests and `--picture` use.
 
 ## Tests
 
