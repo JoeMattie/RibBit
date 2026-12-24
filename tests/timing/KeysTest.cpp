@@ -48,6 +48,8 @@ TEST_CASE("letting go of a key does not cut off a note that the song has started
 {
     Song song = makeNewSong();
     song.patterns[0].at({0, 1}) = Note{};
+    song.patterns[0].at({0, 2}) = Hold{};
+    song.patterns[0].at({0, 3}) = Hold{};
     Player keys(song);
     keys.player.play(startOfSong(song));
     keys.player.sound(0, Note{.pitch = Pitch{72}});

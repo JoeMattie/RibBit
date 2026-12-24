@@ -18,14 +18,14 @@ Pattern busyPattern()
     for (int step = 0; step < stepCount; step += 3) {
         put(3, step, 49 + step % 12, 90, step % 2 == 1);
         if (step + 1 < stepCount && step % 2 == 0)
-            pattern.at({3, step + 1}) = Stop{};
+            pattern.at({3, step + 1}) = Hold{};
     }
     for (int track = 4; track < 7; ++track) {
         put(track, 0, 60 + (track - 4) * 4, 80);
-        pattern.at({track, 6}) = Stop{};
+        pattern.at({track, 6}) = Hold{};
         put(track, 8, 65 + (track - 4) * 4, 64);
         put(track, 12, 67 + (track - 4) * 4, Velocity::lowest, true);
-        pattern.at({track, 15}) = Stop{};
+        pattern.at({track, 15}) = Hold{};
         put(track, 16, 69 + (track - 4) * 3, 100);
     }
     put(7, 2, 120, 127, true);

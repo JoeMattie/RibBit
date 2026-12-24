@@ -42,7 +42,7 @@ struct CopyingGrid : SevenInstrumentGrid {
 
 TEST_CASE("with the button on Copy, one drag copies a note, a stop or a break that was not selected")
 {
-    for (const auto& dragged : {Slot{low}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto& dragged : {Slot{low}, Slot{Hold{}}, Slot{PatternBreak{}}}) {
         CopyingGrid t;
         t.put({6, 20}, dragged);
         t.finger.press(t.centreOf({6, 20}));
@@ -198,7 +198,7 @@ TEST_CASE("copying a selection onto part of itself, as in the first example of t
 TEST_CASE("copying a stop and a break, as in the second example of the spec")
 {
     CopyingGrid t;
-    const Slot c{Note{.pitch = Pitch{60}}}, stop{Stop{}}, end{PatternBreak{}};
+    const Slot c{Note{.pitch = Pitch{60}}}, stop{Hold{}}, end{PatternBreak{}};
     t.put({0, 0}, c);
     t.put({0, 2}, stop);
     t.put({0, 3}, end);

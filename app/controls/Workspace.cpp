@@ -182,9 +182,9 @@ void Workspace::enterNote(Pitch pitch)
         moveCursorAfterEntry();
 }
 
-void Workspace::enterStop()
+void Workspace::enterHold()
 {
-    if (change(setSlot(shownPatternId(), cursorPosition, Stop{})))
+    if (change(setSlot(shownPatternId(), cursorPosition, Hold{})))
         moveCursorAfterEntry();
 }
 

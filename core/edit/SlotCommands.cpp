@@ -115,8 +115,8 @@ const char* labelForWriting(const Slot& slot)
 {
     if (std::holds_alternative<Note>(slot))
         return "Enter note";
-    if (std::holds_alternative<Stop>(slot))
-        return "Stop note";
+    if (std::holds_alternative<Hold>(slot))
+        return "Hold";
     if (std::holds_alternative<PatternBreak>(slot))
         return "Pattern break";
     return "Clear";

@@ -183,7 +183,7 @@ void ControlsArea::connectNoteTools()
     });
     connectStepButton(stepBack, -1, stepBackPress);
     connectStepButton(stepForward, 1, stepForwardPress);
-    add(stopNote, [this] { workspace.enterStop(); });
+    add(hold, [this] { workspace.enterHold(); });
     add(patternBreak, [this] { workspace.enterBreak(); });
     add(clear, [this] { workspace.clear(); });
     add(cut, [this] { workspace.cut(); });
@@ -284,7 +284,7 @@ void ControlsArea::resized()
     for (auto* transpose : transposes)
         transposeGroup.push_back({transpose, 52});
     placeRow(bottom, {{{&stepBack, 56}, {&stepForward, 56}},
-                      {{&stopNote, 72}, {&patternBreak, 88}, {&clear, button}},
+                      {{&hold, 72}, {&patternBreak, 88}, {&clear, button}},
                       {{&cut, 56}, {&copy, 56}, {&paste, 56}},
                       transposeGroup,
                       {{&rotateLeft, button}, {&rotateRight, button}},

@@ -35,7 +35,7 @@ TEST_CASE("delete and backspace clear the selection, and undo and redo work")
     for (const auto key : {KeyPress::deleteKey, KeyPress::backspaceKey}) {
         TestGrid t;
         t.put({1, 1}, note);
-        t.put({2, 2}, Stop{});
+        t.put({2, 2}, Hold{});
         t.selectBox({1, 1}, {2, 2});
 
         t.type(KeyPress{key});
@@ -71,7 +71,7 @@ TEST_CASE("a block that was cut is pasted at the cursor, and each is one step to
 {
     TestGrid t;
     t.put({1, 4}, note);
-    t.put({2, 6}, Stop{});
+    t.put({2, 6}, Hold{});
     t.selectBox({1, 4}, {2, 6});
     t.type(withCommand('x'));
     CHECK(t.pattern().at({1, 4}) == Slot{Empty{}});
@@ -80,7 +80,7 @@ TEST_CASE("a block that was cut is pasted at the cursor, and each is one step to
     t.tap({5, 20});
     t.type(withCommand('v'));
     CHECK(t.pattern().at({5, 20}) == Slot{note});
-    CHECK(t.pattern().at({6, 22}) == Slot{Stop{}});
+    CHECK(t.pattern().at({6, 22}) == Slot{Hold{}});
     CHECK(t.grid.shownPicture().pattern.at({5, 20}) == Slot{note});
     CHECK(t.context.workspace.cursor() == SlotPosition{5, 23});
 
@@ -89,7 +89,7 @@ TEST_CASE("a block that was cut is pasted at the cursor, and each is one step to
     CHECK(t.pattern().at({1, 4}) == Slot{Empty{}});
     t.type(withCommand('z'));
     CHECK(t.pattern().at({1, 4}) == Slot{note});
-    CHECK(t.pattern().at({2, 6}) == Slot{Stop{}});
+    CHECK(t.pattern().at({2, 6}) == Slot{Hold{}});
 }
 
 TEST_CASE("keys that belong to others are left alone")

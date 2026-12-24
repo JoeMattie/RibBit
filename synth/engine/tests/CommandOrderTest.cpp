@@ -82,7 +82,7 @@ public:
             for (int track = 0; track < trackCount && number > 1; ++track)
                 for (int step = 0; step < stepCount; ++step)
                     if (const int kind = below(8); kind < 2)
-                        pattern.at({track, step}) = kind == 0 ? Slot{note()} : Slot{Stop{}};
+                        pattern.at({track, step}) = kind == 0 ? Slot{note()} : Slot{Hold{}};
             if (number > 1 && below(3) > 0)
                 pattern.at({below(trackCount), below(stepCount)}) = PatternBreak{};
             song.patterns.push_back(pattern);
