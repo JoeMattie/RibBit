@@ -64,15 +64,17 @@ public:
     SoundStatus status() const;
     void resetDropouts();
 
-    // How long a sound takes from the engine to the listener's ears, read fresh on every call.
-    // 0 when no sound is running. The engine's playhead runs ahead of what is heard by this much.
+    // How long a sound takes from the engine to the listener's ears. 0 when no sound is running. The
+    // engine's playhead runs ahead of what is heard by this much.
+    // Cheap enough for every refresh of the screen, because it is the answer of the last checkDevices().
     double delaySeconds() const;
 
     juce::StringArray deviceNames() const;
     juce::Array<int> bufferSizes() const;
     bool hasLowLatencyMode() const;
 
-    // Counts dropouts, and starts sound again if it has stopped. Runs by itself twice a second.
+    // Counts dropouts, measures the delay, and starts sound again if it has stopped. Runs by itself
+    // twice a second.
     void checkDevices();
 
 private:
@@ -81,6 +83,8 @@ private:
     bool isPlayingOn(const juce::String& deviceName) const;
     void connect();
     void connectIfNeeded();
+    juce::AudioIODevice* playingDevice() const;
+    void measureDelay();
     void countDropouts();
 
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int outputCount,
@@ -96,9 +100,11 @@ private:
     juce::String problem;
     juce::AudioProcessLoadMeasurer load; // JUCE's dropout count, for the device in use.
     RunningTotal dropouts;
+    double delay = 0; // In seconds. Asking the device takes too long to do it at every refresh.
     bool isOpen = false;
     juce::String lastDevice; // The one in use, or the last one that was tried.
     int checksUntilRetry = 0;
+    double sampleRate = 0;           // Of the device in use. Changes only while no sound is running.
     juce::AudioBuffer<float> stereo; // For devices that do not have two outputs.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundOutput)
