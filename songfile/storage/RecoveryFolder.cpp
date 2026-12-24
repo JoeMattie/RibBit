@@ -34,6 +34,14 @@ std::string textOfFacts(const CopyFacts& facts)
     json.text(validText(textOf(facts.original)));
     json.name("keepOriginal");
     json.flag(facts.keepOriginal);
+    if (!facts.protectedFile.empty()) {
+        json.name("protectedFile");
+        json.text(validText(textOf(facts.protectedFile)));
+    }
+    if (facts.originalUnknown) {
+        json.name("originalUnknown");
+        json.flag(true);
+    }
     json.name("songBegan");
     json.whole(static_cast<std::int64_t>(facts.songBegan));
     json.name("written");
@@ -58,6 +66,7 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
     const auto tree = JsonTree::read(text, problem);
     if (!tree)
         return std::nullopt;
+    bool hasProtectedFile = false;
     for (const JsonMember& member : tree->root().members()) {
         if (member.name == "title")
             facts.title = member.value.text().value_or("");
@@ -65,6 +74,12 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
             facts.original = pathOf(member.value.text().value_or(""));
         if (member.name == "keepOriginal")
             facts.keepOriginal = member.value.flag().value_or(false);
+        if (member.name == "protectedFile") {
+            facts.protectedFile = pathOf(member.value.text().value_or(""));
+            hasProtectedFile = true;
+        }
+        if (member.name == "originalUnknown")
+            facts.originalUnknown = member.value.flag().value_or(false);
         if (member.name == "songBegan")
             facts.songBegan = static_cast<std::uint64_t>(wholeNumber(member.value));
         if (member.name == "written")
@@ -72,6 +87,9 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
         if (member.name == "content")
             facts.content = Checksum::fromText(member.value.text().value_or(""));
     }
+    // Facts written before the file that must stay was kept apart have only the suggested file.
+    if (facts.keepOriginal && !hasProtectedFile && !facts.originalUnknown && facts.protectedFile.empty())
+        facts.protectedFile = facts.original;
     return facts;
 }
 
@@ -226,12 +244,14 @@ void RecoveryFolder::removeUpTo(std::uint64_t number)
     }
 }
 
-std::optional<RecoveryCopy> RecoveryFolder::newestCopy(const std::vector<NotedSave>& saves) const
+Result<std::optional<RecoveryCopy>> RecoveryFolder::newestCopy(const std::vector<NotedSave>& saves) const
 {
     const std::lock_guard guard(mutex);
     const auto numbers = numbersOf(Kind::song);
-    if (!numbers || numbers->empty() || *numbers->rbegin() <= newestDropped)
-        return std::nullopt;
+    if (!numbers)
+        return Error{ErrorKind::cannotRead, "The recovery folder could not be read."};
+    if (numbers->empty() || *numbers->rbegin() <= newestDropped)
+        return std::optional<RecoveryCopy>{};
     std::optional<std::uint64_t> whole;
     std::uint64_t upTo = 0; // Spoilt ones that are newer than the whole one go with it.
     std::vector<std::uint64_t> notReadable;
@@ -249,12 +269,13 @@ std::optional<RecoveryCopy> RecoveryFolder::newestCopy(const std::vector<NotedSa
     if (!whole) {
         const std::uint64_t newest = *numbers->rbegin();
         const std::uint64_t chosen = notReadable.empty() ? newest : notReadable.back();
-        return RecoveryCopy{fileOf(Kind::song, chosen), newest, factsOf(chosen, saves), notReadable.empty(), {}};
+        return std::optional<RecoveryCopy>{
+            RecoveryCopy{fileOf(Kind::song, chosen), newest, factsOf(chosen, saves), notReadable.empty(), {}}};
     }
     RecoveryCopy copy{fileOf(Kind::song, *whole), upTo, factsOf(*whole, saves), true, {}};
     for (const std::uint64_t number : notReadable)
         copy.newerNotReadable.push_back(fileOf(Kind::song, number));
-    return copy;
+    return std::optional<RecoveryCopy>{std::move(copy)};
 }
 
 RecoveryFolder::Condition RecoveryFolder::conditionOf(std::uint64_t number) const
@@ -293,7 +314,7 @@ CopyFacts RecoveryFolder::factsOf(std::uint64_t number, const std::vector<NotedS
 {
     auto facts = readFacts(Kind::facts, number);
     if (!facts)
-        return {};
+        return CopyFacts{.keepOriginal = true, .originalUnknown = true};
     std::map<std::uint64_t, NotedSave> saves;
     bool unknownSave = false;
     for (const NotedSave& save : notedSaves) {
@@ -334,11 +355,34 @@ std::optional<CopyFacts> RecoveryFolder::readFacts(Kind kind, std::uint64_t numb
 void RecoveryFolder::removeIfEmpty()
 {
     const std::lock_guard guard(mutex);
-    const auto songs = numbersOf(Kind::song);
-    if (!songs || !songs->empty())
+    std::vector<FileInFolder> files;
+    if (disk.list(folder->path(), files) != DiskResult::done)
         return;
-    removeUpTo(std::numeric_limits<std::uint64_t>::max()); // Unfinished copies, and facts without a copy.
-    removeSavedFiles(std::numeric_limits<std::uint64_t>::max());
+    std::set<std::uint64_t> songs;
+    std::set<std::uint64_t> facts;
+    std::set<std::uint64_t> unfinished;
+    std::set<std::uint64_t> records;
+    for (const FileInFolder& file : files) {
+        if (const auto songNumber = songName.numberIn(file.name))
+            songs.insert(*songNumber);
+        else if (const auto factNumber = factsName.numberIn(file.name))
+            facts.insert(*factNumber);
+        else if (const auto unfinishedNumber = unfinishedName.numberIn(file.name))
+            unfinished.insert(*unfinishedNumber);
+        else if (const auto recordNumber = savedFileName.numberIn(file.name))
+            records.insert(*recordNumber);
+    }
+    if (!songs.empty())
+        return;
+    for (const std::uint64_t number : facts)
+        if (disk.look(fileOf(Kind::song, number)) != Found::nothing)
+            return; // The song is there, or cannot be looked at. Nothing in the folder is touched.
+    for (const std::uint64_t number : unfinished)
+        static_cast<void>(disk.remove(fileOf(Kind::unfinished, number)));
+    for (const std::uint64_t number : facts)
+        static_cast<void>(disk.remove(fileOf(Kind::facts, number)));
+    for (const std::uint64_t number : records)
+        static_cast<void>(disk.remove(fileOf(Kind::savedFile, number)));
     folder->removeIfEmpty();
 }
 

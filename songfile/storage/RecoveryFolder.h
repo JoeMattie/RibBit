@@ -20,9 +20,11 @@ namespace iconsequence {
 /// What is known about a recovery copy without opening it.
 struct CopyFacts {
     std::string title;
-    std::filesystem::path original;    ///< The person's own file. Empty when the song never had one.
-    bool keepOriginal = false;         ///< That file is newer or was damaged, and must stay as it is.
-    std::uint64_t songBegan = 0;       ///< The highest number so far when this song was opened.
+    std::filesystem::path original; ///< The file the song is suggested to go to. Empty when it is not known.
+    bool keepOriginal = false;      ///< That file is newer or was damaged, and must stay as it is.
+    std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
+    bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
+    std::uint64_t songBegan = 0;  ///< The highest number so far when this song was opened.
     std::int64_t secondsSince1970 = 0; ///< When the copy was made.
     /// What was written, so that a spoilt copy can be told. Filled in by write().
     std::optional<Checksum> content = {};
@@ -83,8 +85,8 @@ public:
     bool dropClosedSong(std::uint64_t newestOfSong);
 
     /// The newest copy that can be read and is whole. Without one, the newest that cannot be read just now, or else the
-    /// newest spoilt one.
-    std::optional<RecoveryCopy> newestCopy(const std::vector<NotedSave>& saves = {}) const;
+    /// newest spoilt one. An error when the folder cannot be listed; nothing when there is no copy.
+    Result<std::optional<RecoveryCopy>> newestCopy(const std::vector<NotedSave>& saves = {}) const;
 
     /// Moves a copy from another folder into this one, which is still empty. Says where it is now.
     Result<std::filesystem::path> take(const RecoveryCopy& copy);

@@ -142,9 +142,9 @@ SavedSound renameOwnSound(Disk& disk, FileSaver& saver, const fs::path& folder, 
     // On most drives "Bass" and "bass" are the same file.
     const bool sameName = withSmallLetters(fileNameFor(newName) + std::string(soundFile.ending)) ==
                           withSmallLetters(textOf(sound.file.filename()));
-    const bool sameFile = sameName && disk.isSameFile(folder, sound.file.parent_path());
+    const bool sameFile = sameName && disk.isSameFile(folder, sound.file.parent_path()).value_or(false);
     SavedSound saved = saveOwnSound(disk, saver, folder, renamed, rules, sameFile ? &sound : nullptr);
-    if (saved.sound && !disk.isSameFile(saved.sound->file, sound.file))
+    if (saved.sound && !disk.isSameFile(saved.sound->file, sound.file).value_or(false))
         saved.oldOneStays = sound.report.keepOriginal() || !isGone(disk.removeOurs(sound.file, sound.content));
     return saved;
 }

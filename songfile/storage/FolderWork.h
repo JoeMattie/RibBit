@@ -15,7 +15,9 @@ namespace iconsequence {
 using ResultOfError = DiskResult (*)(int error);
 
 std::filesystem::path withLinksFollowed(const std::filesystem::path& path);
-bool leadToSameFile(const std::filesystem::path& one, const std::filesystem::path& other);
+std::optional<bool> leadToSameFile(const std::filesystem::path& one, const std::filesystem::path& other);
+/// Whether the name leads to another file than the handle: sameFile and markedAsLink are empty when unknown.
+bool nameIsAnotherFile(std::optional<bool> sameFile, std::optional<bool> markedAsLink);
 std::optional<std::uint64_t> freeSpaceIn(const std::filesystem::path& folder);
 DiskResult listFiles(const std::filesystem::path& folder, std::vector<FileInFolder>& files, ResultOfError resultOf);
 DiskResult listFolderNames(const std::filesystem::path& folder, std::vector<std::string>& names, ResultOfError resultOf);

@@ -229,7 +229,7 @@ TEST_CASE("real files: what a name stands for")
     CHECK(disk.read(file, 4, text) == DiskResult::tooBig);
     CHECK(disk.canChange(file));
     CHECK(disk.freeSpace(folder.path).value_or(0) > 0);
-    CHECK(disk.isSameFile(file, folder.path / "." / "One.txt"));
+    CHECK(disk.isSameFile(file, folder.path / "." / "One.txt").value_or(false));
     fs::permissions(file, fs::perms::owner_read);
     CHECK(!disk.canChange(file));
     fs::permissions(file, fs::perms::owner_all);
@@ -266,11 +266,15 @@ TEST_CASE("real files: a file that is being written")
 TEST_CASE("real files: only one of two gets a lock, and the next one after it")
 {
     const TemporaryFolder folder;
-    auto first = realDisk().lock(folder.path / "lock");
+    std::unique_ptr<FolderLock> first;
+    CHECK(realDisk().lock(folder.path / "lock", first) == DiskResult::done);
     CHECK(first);
-    CHECK(!realDisk().lock(folder.path / "lock"));
+    std::unique_ptr<FolderLock> second;
+    CHECK(realDisk().lock(folder.path / "lock", second) == DiskResult::inUse);
+    CHECK(!second);
     first.reset();
-    CHECK(realDisk().lock(folder.path / "lock"));
+    CHECK(realDisk().lock(folder.path / "lock", second) == DiskResult::done);
+    CHECK(second);
 }
 
 TEST_CASE("real files: a song is saved, replaced and opened again, also through a link")

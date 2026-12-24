@@ -34,6 +34,14 @@ public:
     void failFrom(int call, DiskResult result);
     /// Lets every call of one kind fail, such as "rename", for files whose name has this in it.
     void failEvery(const std::string& kind, const std::string& partOfName, DiskResult result);
+    enum class Unreadable { kind, time };
+    /// Makes the kind or the time of names with this part unreadable in the next list call, or in every one.
+    void unreadableOnce(const std::string& partOfName, Unreadable which);
+    void unreadableEverywhere(const std::string& partOfName, Unreadable which);
+    /// Makes lock() at this file fail with this result until repair().
+    void refuseLock(const std::filesystem::path& file, DiskResult result);
+    /// Makes isSameFile() say the two are different until repair().
+    void failComparisons();
     void repair();
     void restart(); ///< The calls are counted from 0 again.
     void killApp() { locks.clear(); } ///< Nobody holds a folder any more.
@@ -74,8 +82,10 @@ public:
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
-    bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override
+    std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override
     {
+        if (comparisonsFail)
+            return std::nullopt;
         return resolved(one) == resolved(other);
     }
     bool isLink(const std::filesystem::path& path) override { return links.contains(path); }
@@ -87,7 +97,7 @@ public:
     DiskResult removeOurs(const std::filesystem::path& path, const Checksum& content) override;
     DiskResult makeFolder(const std::filesystem::path& folder) override;
     DiskResult removeEmptyFolder(const std::filesystem::path& folder) override;
-    std::unique_ptr<FolderLock> lock(const std::filesystem::path& file) override;
+    DiskResult lock(const std::filesystem::path& file, std::unique_ptr<FolderLock>& lock) override;
 
 private:
     friend class FakeNewFile;
@@ -99,6 +109,14 @@ private:
         std::string partOfName; ///< Empty for every file.
         DiskResult result;
     };
+
+    struct UnreadableName {
+        std::string partOfName;
+        Unreadable which;
+        bool once = false;
+    };
+
+    bool isUnreadable(const std::string& name, Unreadable which) const;
 
     /// Counts a call. work says what it does, once nothing fails or stops it. firstHalf is what it leaves when the
     /// app is stopped while it runs.
@@ -116,6 +134,9 @@ private:
     int failCall = 0;
     DiskResult failResult = DiskResult::failed;
     std::vector<Failing> failing;
+    std::vector<UnreadableName> unreadable;
+    std::map<std::filesystem::path, DiskResult> lockRefusals;
+    bool comparisonsFail = false;
     std::set<std::filesystem::path> gone; ///< Drives that failFrom() has taken away.
     std::set<std::filesystem::path> locks;
     int newestIdentity = 0;

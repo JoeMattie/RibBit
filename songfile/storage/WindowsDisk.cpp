@@ -91,11 +91,13 @@ private:
 constexpr DWORD everyoneMayRead = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 constexpr DWORD mostAtOnce = 1 << 20;
 
-/// Links have this mark, but files that a cloud service keeps can have it as well.
-bool isMarkedAsLink(const fs::path& path)
+/// Links have this mark, but files that a cloud service keeps can have it as well. Nothing when it cannot be read.
+std::optional<bool> isMarkedAsLink(const fs::path& path)
 {
     const DWORD facts = ::GetFileAttributesW(longPath(path).c_str()); // Of the link itself, not of what it leads to.
-    return facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_REPARSE_POINT);
+    if (facts == INVALID_FILE_ATTRIBUTES)
+        return std::nullopt;
+    return (facts & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
 }
 
 /// Whether two open handles are the same file, and not one a link to the other. Some network drives cannot say.
@@ -116,7 +118,7 @@ DiskResult isItself(const OpenFile& file, const fs::path& path)
     const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
     if (!named)
         return lastResult();
-    return areSameFile(file, named).value_or(!isMarkedAsLink(path)) ? DiskResult::done : DiskResult::notOurs;
+    return nameIsAnotherFile(areSameFile(file, named), isMarkedAsLink(path)) ? DiskResult::notOurs : DiskResult::done;
 }
 
 DiskResult writeAll(const OpenFile& file, std::string_view contents)
@@ -194,11 +196,15 @@ private:
 
 class WindowsLock final : public FolderLock {
 public:
-    explicit WindowsLock(const fs::path& path) : file(path, GENERIC_READ | GENERIC_WRITE, 0, OPEN_ALWAYS) {}
-    bool isMine() const { return static_cast<bool>(file); }
+    explicit WindowsLock(const fs::path& path)
+        : file(path, GENERIC_READ | GENERIC_WRITE, 0, OPEN_ALWAYS), opened(file ? DiskResult::done : lastResult())
+    {
+    }
+    DiskResult state() const { return opened; }
 
 private:
     OpenFile file;
+    DiskResult opened;
 };
 
 class WindowsDisk final : public Disk {
@@ -256,17 +262,17 @@ public:
 
     bool canRenameSafely(const fs::path&) override { return true; }
     std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return freeSpaceIn(folder); }
-    bool isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }
+    std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }
 
     bool isLink(const fs::path& path) override
     {
         const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
         if (!named)
-            return false;
+            return look(path) != Found::nothing; // Not there is no link. There and unable to be judged is a link.
         const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING);
         if (!followed)
             return true; // A link that leads nowhere is still a link.
-        return !areSameFile(named, followed).value_or(!isMarkedAsLink(path));
+        return nameIsAnotherFile(areSameFile(named, followed), isMarkedAsLink(path));
     }
 
     DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
@@ -332,10 +338,13 @@ public:
         return patience.tryUntilFree(folder, [&] { return resultFrom(::RemoveDirectoryW(longPath(folder).c_str())); });
     }
 
-    std::unique_ptr<FolderLock> lock(const fs::path& file) override
+    DiskResult lock(const fs::path& file, std::unique_ptr<FolderLock>& lock) override
     {
-        auto lock = std::make_unique<WindowsLock>(file);
-        return lock->isMine() ? std::move(lock) : nullptr;
+        auto mine = std::make_unique<WindowsLock>(file);
+        if (mine->state() != DiskResult::done)
+            return mine->state();
+        lock = std::move(mine);
+        return DiskResult::done;
     }
 
 private:

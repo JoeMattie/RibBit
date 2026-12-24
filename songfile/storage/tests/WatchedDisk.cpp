@@ -189,7 +189,7 @@ std::optional<std::uint64_t> WatchedDisk::freeSpace(const fs::path& folder)
     return Call(*calls, "free space of", folder)->freeSpace(folder);
 }
 
-bool WatchedDisk::isSameFile(const fs::path& one, const fs::path& other)
+std::optional<bool> WatchedDisk::isSameFile(const fs::path& one, const fs::path& other)
 {
     return Call(*calls, "compare", one)->isSameFile(one, other);
 }
@@ -242,9 +242,9 @@ DiskResult WatchedDisk::removeEmptyFolder(const fs::path& folder)
     return Call(*calls, "remove folder", folder)->removeEmptyFolder(folder);
 }
 
-std::unique_ptr<FolderLock> WatchedDisk::lock(const fs::path& file)
+DiskResult WatchedDisk::lock(const fs::path& file, std::unique_ptr<FolderLock>& lock)
 {
-    return Call(*calls, "lock", file)->lock(file);
+    return Call(*calls, "lock", file)->lock(file, lock);
 }
 
 } // namespace iconsequence::test

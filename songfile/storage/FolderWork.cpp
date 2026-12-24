@@ -33,10 +33,20 @@ fs::path withLinksFollowed(const fs::path& path)
     return error ? path : folder / path.filename();
 }
 
-bool leadToSameFile(const fs::path& one, const fs::path& other)
+std::optional<bool> leadToSameFile(const fs::path& one, const fs::path& other)
 {
+    if (one == other)
+        return true;
     std::error_code error;
-    return one == other || fs::equivalent(one, other, error);
+    const bool same = fs::equivalent(one, other, error);
+    return error ? std::optional<bool>{} : std::optional<bool>{same};
+}
+
+bool nameIsAnotherFile(std::optional<bool> sameFile, std::optional<bool> markedAsLink)
+{
+    if (sameFile)
+        return !*sameFile;
+    return markedAsLink.value_or(true);
 }
 
 std::optional<std::uint64_t> freeSpaceIn(const fs::path& folder)
@@ -50,13 +60,26 @@ DiskResult listFiles(const fs::path& folder, std::vector<FileInFolder>& files, R
 {
     files.clear();
     return visit(folder, resultOf, [&](const fs::directory_entry& entry) {
-        std::error_code error;
-        if (!entry.is_regular_file(error))
-            return;
-        const auto changed = entry.last_write_time(error);
         std::string name = textOf(entry.path().filename());
-        if (!error && !name.empty())
-            files.push_back({std::move(name), changed});
+        if (name.empty())
+            return;
+        std::error_code kindError;
+        const bool isFile = entry.is_regular_file(kindError);
+        if (kindError) {
+            if (resultOf(kindError.value()) != DiskResult::missing)
+                files.push_back({std::move(name), std::nullopt});
+            return;
+        }
+        if (!isFile)
+            return;
+        std::error_code timeError;
+        const auto changed = entry.last_write_time(timeError);
+        if (timeError) {
+            if (resultOf(timeError.value()) != DiskResult::missing)
+                files.push_back({std::move(name), std::nullopt});
+            return;
+        }
+        files.push_back({std::move(name), changed});
     });
 }
 
@@ -64,9 +87,17 @@ DiskResult listFolderNames(const fs::path& folder, std::vector<std::string>& nam
 {
     names.clear();
     return visit(folder, resultOf, [&](const fs::directory_entry& entry) {
-        std::error_code error;
         std::string name = textOf(entry.path().filename());
-        if (entry.is_directory(error) && !name.empty())
+        if (name.empty())
+            return;
+        std::error_code error;
+        const bool isFolder = entry.is_directory(error);
+        if (error) {
+            if (resultOf(error.value()) != DiskResult::missing)
+                names.push_back(std::move(name));
+            return;
+        }
+        if (isFolder)
             names.push_back(std::move(name));
     });
 }
