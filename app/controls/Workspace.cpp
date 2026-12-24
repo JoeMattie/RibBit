@@ -84,22 +84,6 @@ void Workspace::showPattern(PatternId pattern, std::optional<int> orderIndex)
     listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
 }
 
-Status Workspace::openSong(Song song)
-{
-    // Both before the song is replaced: a damaged song must not end playback, and a new one must not play.
-    if (const auto problem = findProblem(song))
-        return Error{ErrorKind::refused, *problem};
-    if (!stopPlaying())
-        return Error{ErrorKind::refused, "The sound cannot keep up right now, so the song was not opened. Try again."};
-    groupEditsOf(nullptr);
-    if (Status opened = editor.open(std::move(song)); !opened)
-        return opened;
-    currentInstrument = InstrumentNumber{1};
-    placeCursor({}, SlotRect::single({}));
-    backToStart();
-    return Done{};
-}
-
 void Workspace::tapSlot(SlotPosition position)
 {
     const SlotRect slot = SlotRect::single(position);
@@ -509,16 +493,13 @@ void Workspace::startPlaying()
     followPlayback();
 }
 
-bool Workspace::stopPlaying()
+void Workspace::stopPlaying()
 {
-    if (!playing)
-        return true;
-    if (!engine.stop())
-        return false;
+    if (!playing || !engine.stop())
+        return;
     waitingPlayhead = playhead();
     playing = false;
     followPlayback();
-    return true;
 }
 
 Press Workspace::holdNotes(const SlotRect& slots)
