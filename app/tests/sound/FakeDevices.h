@@ -14,6 +14,8 @@ struct FakeComputer {
     double sampleRate = 48000;
     juce::StringArray refusing; // Devices that fail to open.
     int timesOpened = 0;
+    int extraDelayFrames = 0; // On top of the usual two buffers.
+    int timesAskedForDelay = 0;
 };
 
 class FakeDevice final : public juce::AudioIODevice {
@@ -80,7 +82,11 @@ public:
     int getCurrentBitDepth() override { return 32; }
     juce::BigInteger getActiveOutputChannels() const override { return active; }
     juce::BigInteger getActiveInputChannels() const override { return {}; }
-    int getOutputLatencyInSamples() override { return 2 * bufferFrames; }
+    int getOutputLatencyInSamples() override
+    {
+        ++computer.timesAskedForDelay;
+        return 2 * bufferFrames + computer.extraDelayFrames;
+    }
     int getInputLatencyInSamples() override { return 0; }
 
 private:
