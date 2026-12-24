@@ -22,6 +22,8 @@ struct Playhead {
     /// a pattern plays on that was taken out of the song. orderIndex is empty while its place is not in
     /// the playing order.
     PlayPosition position;
+    /// True while a jump waits for this step to end, so what plays next is not what comes next in the song.
+    bool isJumpWaiting = false;
     /// The number of the last command that was carried out before this. See LiveEngine::commandsSent().
     std::uint64_t command = 0;
 

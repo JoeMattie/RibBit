@@ -132,6 +132,29 @@ TEST_CASE("a playhead carries the number of the last command that it shows the e
     CHECK(rig.engine.playhead().command == play + 1);
 }
 
+TEST_CASE("a playhead tells that a jump waits, until the step has ended")
+{
+    const Editor editor;
+    Rig rig(editor);
+    rig.engine.play({firstPattern, 0, 0});
+    rig.loudestOf(1);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    rig.engine.jumpTo({firstPattern, 0, 9});
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().isJumpWaiting);
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 0});
+    rig.loudestOf(6000);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 9});
+
+    rig.engine.jumpTo({firstPattern, 0, 3});
+    rig.engine.stop();
+    rig.loudestOf(1);
+    CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
+}
+
 TEST_CASE("the engine is settled when the playhead shows the effect of every command")
 {
     const Editor editor;

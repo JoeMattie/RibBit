@@ -97,9 +97,9 @@ void Workspace::goToPlace(int place)
     const auto& order = editor.song().order;
     if (!contains({0, static_cast<int>(order.size()) - 1}, place))
         return;
+    showPattern(order[static_cast<std::size_t>(place)], place);
     if (const auto selected = group(); selected && !contains(*selected, place))
         setGroup(std::nullopt);
-    showPattern(order[static_cast<std::size_t>(place)], place);
     if (playing)
         jump([&] { return engine.jumpToPlace(place); });
 }
@@ -232,12 +232,8 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
     if (distance == SlotDistance{})
         return;
     const PatternId pattern = shownPatternId();
-    const SlotPosition target{selectedSlots.track + distance.tracks, selectedSlots.step + distance.steps};
-    const Command drop =
-        action == DragAction::move
-            ? moveSlots(pattern, selectedSlots, distance)
-            : pasteSlots(pattern, target, copySlots(shownPattern(), selectedSlots), {.gaps = Gaps::keep});
-    if (change(drop))
+    if (change(action == DragAction::move ? moveSlots(pattern, selectedSlots, distance)
+                                          : copySlots(pattern, selectedSlots, distance)))
         shiftSelection(distance);
 }
 
@@ -519,29 +515,14 @@ void Workspace::followTo(const Playhead& now)
         followed && (isSamePlace(*followed, now.position) || playsOn(editor.song(), *followed, now.position));
     hasEnteredPattern = hasEnteredPattern || !stays;
     followed = now.position;
-    if (isBeforeJump(now) || dragging)
+    const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
+    if (jumpsFirst || dragging)
         return;
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
     const bool screenLeads = looping && !group() && shownOrderIndex();
     if (std::exchange(hasEnteredPattern, false) && !screenLeads)
         showPattern(now.position.pattern, now.position.orderIndex);
-}
-
-/// Whether playback has yet to jump, as far as the ears can tell. The step that plays when the engine learns of
-/// the jump ends first.
-bool Workspace::isBeforeJump(const Playhead& now)
-{
-    if (!waitingJump)
-        return false;
-    if (now.command < waitingJump->command)
-        return true;
-    if (!waitingJump->lastStepBefore)
-        waitingJump->lastStepBefore = now.position;
-    if (now.position == *waitingJump->lastStepBefore)
-        return true;
-    waitingJump.reset();
-    return false;
 }
 
 PlayPosition Workspace::shownNow() const
@@ -628,7 +609,6 @@ void Workspace::startPlaying()
     playing = true;
     playCommand = engine.commandsSent();
     waitingPlayhead = *firstStep;
-    waitingJump.reset();
     followed.reset();
     hasEnteredPattern = false;
     followPlayback();
@@ -642,7 +622,7 @@ bool Workspace::jump(const std::function<bool()>& askEngine)
         sayEngineIsBehind();
         return false;
     }
-    waitingJump = Jump{engine.commandsSent(), std::nullopt};
+    jumpCommand = engine.commandsSent();
     return true;
 }
 

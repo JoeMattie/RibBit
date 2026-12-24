@@ -4,7 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace iconsequence::test {
@@ -106,14 +109,47 @@ struct Rig {
         deliverChanges();
     }
 
-    void setOrder(const std::vector<PatternId>& order)
+    /// Any edit of the playing order, as from the songs screen.
+    void editOrder(const std::function<void(std::vector<SongPlace>&)>& edit)
     {
-        const Command change{"Order", std::nullopt, [order](Song& song) -> Status {
-                                 song.order = order;
+        const Command change{"Order", std::nullopt, [&edit](Song& song) -> Status {
+                                 edit(song.order);
                                  return Done{};
                              }};
-        REQUIRE(app.editor.apply(change).ok());
+        REQUIRE(app.workspace.change(change));
         deliverChanges();
+    }
+
+    void addPlace(int before, PatternId pattern)
+    {
+        editOrder([&](auto& order) { order.insert(order.begin() + before, pattern); });
+    }
+    void removePlace(int place)
+    {
+        editOrder([&](auto& order) { order.erase(order.begin() + place); });
+    }
+    /// The place comes to stand at `to`, and those in between make room.
+    void movePlace(int from, int to)
+    {
+        editOrder([&](auto& order) {
+            const SongPlace moved = order[static_cast<std::size_t>(from)];
+            order.erase(order.begin() + from);
+            order.insert(order.begin() + to, moved);
+        });
+    }
+
+    /// Another order, in which places that are still there stay the same places.
+    void setOrder(const std::vector<PatternId>& wanted)
+    {
+        editOrder([&](auto& order) {
+            std::vector<SongPlace> left = std::exchange(order, {});
+            for (const PatternId pattern : wanted) {
+                const auto same = std::ranges::find(left, pattern, &SongPlace::pattern);
+                order.push_back(same == left.end() ? SongPlace(pattern) : *same);
+                if (same != left.end())
+                    left.erase(same);
+            }
+        });
     }
 
     struct NoPanels final : PanelHost {

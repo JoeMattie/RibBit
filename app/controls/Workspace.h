@@ -178,17 +178,11 @@ public:
     void removeListener(Listener* listener) { listeners.remove(listener); }
 
 private:
-    struct Jump {
-        std::uint64_t command;
-        std::optional<PlayPosition> lastStepBefore; // Empty until it is heard.
-    };
-
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void followSong();
     void followPlayback();
     void followTo(const Playhead&);
     bool isPlayHeard() const;
-    bool isBeforeJump(const Playhead&);
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownNow() const;
@@ -236,7 +230,7 @@ private:
     bool playing = false;
     std::uint64_t playCommand = 0;        // The last Play. What is heard from before it is out of date.
     PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
-    std::optional<Jump> waitingJump;      // The last one, until the step after it is heard.
+    std::uint64_t jumpCommand = 0;        // The last jump. What is heard from before it does not change the screen.
     std::optional<PlayPosition> followed; // What was heard last, since Play.
     bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;

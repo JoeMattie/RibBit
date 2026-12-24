@@ -78,6 +78,9 @@ public:
     /// song, and the pattern is 0 while the pattern is not.
     const PlayPosition& position() const { return current; }
 
+    /// True while a jump waits for the step that plays now to end.
+    bool isJumpWaiting() const { return waitingJump.has_value(); }
+
     /// True once after a jump could not happen when its time came.
     bool takeRefusedJump();
 

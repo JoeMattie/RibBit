@@ -15,48 +15,70 @@ namespace {
 constexpr int places = 3; // Each has a pattern of its own.
 constexpr int unusedTrack = 6;
 constexpr int breakTrack = 7;
+constexpr int longestPattern = 4;
 constexpr int framesPerStep = 6000; // At 120 beats per minute and 48 kHz.
 constexpr double sampleRate = 48000;
 
 struct Spot {
     int place = 0;
     int step = 0;
+
+    friend bool operator==(const Spot&, const Spot&) = default;
 };
+
+/// What can come next. While Loop is on, these are some of the places only.
+struct Range {
+    bool loops = false;
+    int first = 0;
+    int last = places - 1;
+
+    bool has(int place) const { return place >= first && place <= last; }
+    friend bool operator==(const Range&, const Range&) = default;
+};
+
+constexpr Range wholeSong{};
 
 struct Lengths : std::array<int, places> {
     bool canPlay(Spot spot) const { return spot.step < at(static_cast<std::size_t>(spot.place)); }
 
-    /// Step 1 of the first pattern with any steps, from this place on.
-    std::optional<Spot> beginningFrom(int place) const
+    /// Step 1 of the first pattern with any steps, from this place on and once round.
+    std::optional<Spot> beginningFrom(int place, const Range& range) const
     {
-        for (int tried = 0; tried < places; ++tried)
-            if (const Spot spot{(place + tried) % places, 0}; canPlay(spot))
-                return spot;
+        int next = range.has(place) ? place : range.first;
+        for (int tried = range.first; tried <= range.last; ++tried) {
+            if (canPlay({next, 0}))
+                return Spot{next, 0};
+            next = next == range.last ? range.first : next + 1;
+        }
         return std::nullopt;
     }
 
-    std::optional<Spot> whereToStart(Spot wanted, bool loops) const
+    std::optional<Spot> whereToStart(Spot wanted, const Range& range) const
     {
-        for (const Spot spot : {wanted, Spot{wanted.place, 0}})
-            if (canPlay(spot))
-                return spot;
-        return loops ? std::nullopt : beginningFrom(wanted.place + 1);
+        return range.has(wanted.place) && canPlay(wanted) ? wanted : beginningFrom(wanted.place, range);
     }
 };
 
 struct Order {
-    enum class Kind { play, jump, stop, loop, noise } kind;
+    enum class Kind { play, jumpToStep, jumpToPlace, stop, range, noise } kind;
     Spot spot{};
-    bool loops = false;
+    Range range{};
 };
 
 /// What the engine makes of the orders that it accepted.
 struct ModelEngine {
-    PlayState state = PlayState::stopped;
-    Spot spot;
-    std::uint64_t carriedOut = 0;
+    struct State {
+        PlayState state = PlayState::stopped;
+        Spot spot;
+        bool jumpWaits = false;
+        std::uint64_t carriedOut = 0;
+        bool hasPlayed = false;
+
+        friend bool operator==(const State&, const State&) = default;
+    };
+
+    State now;
     std::uint64_t accepted = 0;
-    bool hasPlayed = false;
 
     bool accept(const Order& order)
     {
@@ -69,53 +91,60 @@ struct ModelEngine {
 
     void process(int frames, const Lengths& lengths)
     {
-        for (; !waiting.empty(); waiting.pop_front(), ++carriedOut)
+        for (; !waiting.empty(); waiting.pop_front(), ++now.carriedOut)
             carryOut(waiting.front(), lengths);
-        for (; state == PlayState::playing && frames > framesLeft; framesLeft = framesPerStep) {
+        for (; now.state == PlayState::playing && frames > framesLeft; framesLeft = framesPerStep) {
             frames -= framesLeft;
             goOn(lengths);
         }
         framesLeft -= frames;
+        now.jumpWaits = jump.has_value();
     }
 
 private:
     void carryOut(const Order& order, const Lengths& lengths)
     {
-        const bool plays = state == PlayState::playing;
+        const bool plays = now.state == PlayState::playing;
+        const bool isJump = order.kind == Order::Kind::jumpToStep || order.kind == Order::Kind::jumpToPlace;
         if (order.kind == Order::Kind::play) {
-            goTo(lengths.whereToStart(order.spot, loops));
+            goTo(lengths.whereToStart(order.spot, range));
             framesLeft = framesPerStep;
             jump.reset();
         } else if (order.kind == Order::Kind::stop && plays) {
-            state = PlayState::stopped;
+            now.state = PlayState::stopped;
             jump.reset();
-        } else if (order.kind == Order::Kind::jump && plays) {
-            jump = order.spot;
-        } else if (order.kind == Order::Kind::loop) {
-            loops = order.loops;
+        } else if (isJump && plays) {
+            jump = order;
+        } else if (order.kind == Order::Kind::range) {
+            range = order.range;
         }
     }
 
     void goOn(const Lengths& lengths)
     {
+        const int nextStep = now.spot.step + 1;
         const auto wanted = std::exchange(jump, std::nullopt);
-        if (wanted && lengths.canPlay(*wanted))
-            return goTo(wanted);
-        if (const Spot next{spot.place, spot.step + 1}; lengths.canPlay(next))
+        if (wanted && wanted->kind == Order::Kind::jumpToPlace) {
+            const Spot sameStep{wanted->spot.place, nextStep};
+            return goTo(lengths.canPlay(sameStep) ? sameStep : lengths.beginningFrom(sameStep.place, range));
+        }
+        if (wanted && lengths.canPlay(wanted->spot))
+            return goTo(wanted->spot);
+        if (const Spot next{now.spot.place, nextStep}; lengths.canPlay(next))
             return goTo(next);
-        goTo(loops ? lengths.whereToStart({spot.place, 0}, true) : lengths.beginningFrom(spot.place + 1));
+        goTo(lengths.beginningFrom(now.spot.place + 1, range));
     }
 
     void goTo(const std::optional<Spot>& next)
     {
-        state = next ? PlayState::playing : PlayState::nothingToPlay;
-        spot = next.value_or(spot);
-        hasPlayed = hasPlayed || next;
+        now.state = next ? PlayState::playing : PlayState::nothingToPlay;
+        now.spot = next.value_or(now.spot);
+        now.hasPlayed = now.hasPlayed || next;
     }
 
     std::deque<Order> waiting;
-    std::optional<Spot> jump;
-    bool loops = false;
+    std::optional<Order> jump;
+    Range range;
     int framesLeft = 0;
 };
 
@@ -126,15 +155,25 @@ struct ModelScreen {
     bool playing = false;
     bool loops = false;
     bool startsAtStep1 = true;
+    bool dragging = false;
     int shown = 0;
+    std::optional<PlaceRange> group;
     int nothingToPlay = 0; // How often each message came.
     int notResponding = 0;
 
-    explicit ModelScreen(Clock::duration wayToTheEars) : delay(wayToTheEars) {}
+    ModelScreen(ModelEngine& engineToAsk, Clock::duration wayToTheEars) : engine(engineToAsk), delay(wayToTheEars) {}
+
+    /// Loop repeats the group, or else the place on screen.
+    Range range() const
+    {
+        if (!loops)
+            return wholeSong;
+        return group ? Range{true, group->first, group->last} : Range{true, shown, shown};
+    }
 
     Spot playhead() const { return hearsLastPlay() && heard.state == PlayState::playing ? heard.spot : waitsAt; }
 
-    void pressPlay(ModelEngine& engine, const Lengths& lengths)
+    void pressPlay(const Lengths& lengths)
     {
         if (playing) {
             const Spot now = playhead();
@@ -142,88 +181,143 @@ struct ModelScreen {
                 return static_cast<void>(++notResponding);
             waitsAt = now;
             playing = false;
-            return;
+            return follow();
         }
         const bool goesOn = !startsAtStep1 && waitsAt.place == shown;
-        const auto start = lengths.whereToStart(goesOn ? waitsAt : Spot{shown, 0}, loops);
+        Spot wanted = goesOn ? waitsAt : Spot{shown, 0};
+        if (!lengths.canPlay(wanted))
+            wanted.step = 0;
+        const auto start = lengths.whereToStart(wanted, range());
         if (!start)
             return static_cast<void>(++nothingToPlay);
-        if (!playFrom(*start, engine))
-            return;
+        if (!sendRange() || !engine.accept({Order::Kind::play, *start}))
+            return static_cast<void>(++notResponding);
         playing = true;
-        placeSeen.reset();
+        lastPlay = engine.accepted;
+        waitsAt = *start;
+        placeHeard.reset();
+        hasEntered = false;
+        follow();
     }
 
-    void pressBackToStart(ModelEngine& engine)
+    void pressBackToStart(const Lengths& lengths)
     {
-        if (playing && !playFrom({}, engine))
-            return;
-        waitsAt = {};
-        shown = 0;
+        const Spot start = playing ? lengths.beginningFrom(0, wholeSong).value_or(Spot{}) : Spot{};
+        lookAt(start.place);
+        if (!playing || jump({Order::Kind::jumpToStep, start}))
+            waitsAt = start;
+        follow();
     }
 
-    void pressLoop(ModelEngine& engine)
+    void pressLoop()
     {
-        if (engine.accept({.kind = Order::Kind::loop, .loops = !loops}))
+        loops = !loops;
+        if (!sendRange()) {
             loops = !loops;
-        else
             ++notResponding;
+        }
     }
 
-    void tap(int step, ModelEngine& engine)
+    void tapStep(int step)
     {
         if (playing)
-            engine.accept({Order::Kind::jump, {shown, step}});
+            jump({Order::Kind::jumpToStep, {shown, step}});
         else
             waitsAt = {shown, step};
+        follow();
     }
 
-    void refresh(const ModelEngine& engine, Clock::time_point now)
+    void tapPlace(int place)
     {
-        onTheWay.push_back({now + delay, engine.state, engine.spot, engine.carriedOut, engine.hasPlayed});
-        for (; !onTheWay.empty() && onTheWay.front().heardAt <= now; onTheWay.pop_front())
-            heard = onTheWay.front();
-        if (!hearsLastPlay())
-            return;
-        if (heard.state == PlayState::playing) {
-            if (std::exchange(placeSeen, heard.spot.place) != heard.spot.place)
-                shown = heard.spot.place;
-            return;
-        }
-        playing = false;
-        if (heard.hasPlayed)
-            waitsAt = heard.spot;
-        ++nothingToPlay;
+        lookAt(place);
+        if (group && !contains(*group, place))
+            select(std::nullopt);
+        if (playing)
+            jump({Order::Kind::jumpToPlace, {place, 0}});
+    }
+
+    void lookAt(int place)
+    {
+        if (std::exchange(shown, place) != place)
+            sendRange();
+    }
+
+    void select(const std::optional<PlaceRange>& wanted)
+    {
+        if (std::exchange(group, wanted) != wanted)
+            sendRange();
+    }
+
+    void drag(bool isDown)
+    {
+        dragging = isDown;
+        follow();
+    }
+
+    void refresh(Clock::time_point now)
+    {
+        onTheWay.push_back({now + delay, engine.now});
+        const ModelEngine::State before = heard;
+        for (; !onTheWay.empty() && onTheWay.front().first <= now; onTheWay.pop_front())
+            heard = onTheWay.front().second;
+        if (heard != before)
+            follow();
     }
 
 private:
-    struct Heard {
-        Clock::time_point heardAt;
-        PlayState state = PlayState::stopped;
-        Spot spot;
-        std::uint64_t carriedOut = 0;
-        bool hasPlayed = false;
-    };
-
     bool hearsLastPlay() const { return playing && heard.carriedOut >= lastPlay; }
 
-    bool playFrom(Spot start, ModelEngine& engine)
+    bool sendRange()
     {
-        if (!engine.accept({Order::Kind::play, start})) {
-            ++notResponding;
-            return false;
-        }
-        lastPlay = engine.accepted;
-        waitsAt = start;
-        return true;
+        if (sent == range())
+            return true;
+        const bool isAccepted = engine.accept({.kind = Order::Kind::range, .range = range()});
+        if (isAccepted)
+            sent = range();
+        return isAccepted;
     }
 
+    bool jump(const Order& order)
+    {
+        const bool isAccepted = sendRange() && engine.accept(order);
+        if (isAccepted)
+            lastJump = engine.accepted;
+        else
+            ++notResponding;
+        return isAccepted;
+    }
+
+    void follow()
+    {
+        sendRange();
+        if (!hearsLastPlay())
+            return;
+        if (heard.state != PlayState::playing) {
+            playing = false;
+            if (heard.hasPlayed)
+                waitsAt = heard.spot;
+            ++nothingToPlay;
+            return;
+        }
+        if (std::exchange(placeHeard, heard.spot.place) != heard.spot.place)
+            hasEntered = true;
+        const bool jumpIsHeard = heard.carriedOut >= lastJump && !heard.jumpWaits;
+        if (dragging || !jumpIsHeard || !std::exchange(hasEntered, false))
+            return;
+        if (!loops || group)
+            lookAt(heard.spot.place);
+    }
+
+    ModelEngine& engine;
     Clock::duration delay;
-    std::deque<Heard> onTheWay;
-    Heard heard;
+    std::deque<std::pair<Clock::time_point, ModelEngine::State>> onTheWay;
+    ModelEngine::State heard;
+    Range sent;
     std::uint64_t lastPlay = 0;
+    std::uint64_t lastJump = 0;
     Spot waitsAt;
-    std::optional<int> placeSeen;
+    std::optional<int> placeHeard;
+    bool hasEntered = false;
 };
 
 struct Messages final : Workspace::Listener {
@@ -257,7 +351,7 @@ class Both {
 public:
     explicit Both(double secondsToTheEars)
         : delay(secondsToTheEars),
-          screen(std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(secondsToTheEars)))
+          screen(model, std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(secondsToTheEars)))
     {
         editor.onChange = [this] {
             engine.setSong(editor.snapshot());
@@ -276,31 +370,49 @@ public:
 
     void pressPlay()
     {
-        screen.pressPlay(model, lengths);
+        screen.pressPlay(lengths);
         workspace.togglePlay();
         check();
     }
     void pressBackToStart()
     {
-        screen.pressBackToStart(model);
+        screen.pressBackToStart(lengths);
         workspace.backToStart();
         check();
     }
     void pressLoop()
     {
-        screen.pressLoop(model);
+        screen.pressLoop();
         workspace.setLooping(!workspace.isLooping());
         check();
     }
-    void tap(int step)
+    void tapStep(int step)
     {
-        screen.tap(step, model);
+        screen.tapStep(step);
         workspace.tapSlot({0, step});
+        check();
+    }
+    void tapPlace(int place)
+    {
+        screen.tapPlace(place);
+        workspace.goToPlace(place);
+        check();
+    }
+    void select(const std::optional<PlaceRange>& wanted)
+    {
+        screen.select(wanted);
+        workspace.setGroup(wanted);
+        check();
+    }
+    void drag(bool isDown)
+    {
+        screen.drag(isDown);
+        workspace.setDragging(isDown);
         check();
     }
     void lookAt(int place)
     {
-        screen.shown = place;
+        screen.lookAt(place);
         workspace.showPattern(idAt(place), place);
         check();
     }
@@ -323,7 +435,7 @@ public:
     /// Leaves room for this many commands. The next block empties the queue.
     void fillQueue(int room)
     {
-        while (model.accepted - model.carriedOut + static_cast<std::uint64_t>(room) < SongPlayer::mostWaiting) {
+        while (model.accepted - model.now.carriedOut + static_cast<std::uint64_t>(room) < SongPlayer::mostWaiting) {
             REQUIRE(model.accept({Order::Kind::noise}));
             REQUIRE(engine.keyUp(unusedTrack));
         }
@@ -341,7 +453,7 @@ public:
     void pass(Clock::duration time) { now += time; }
     void refresh()
     {
-        screen.refresh(model, now);
+        screen.refresh(now);
         if (heard.update(engine.playhead(), now, delay))
             heardChanges.sendSynchronousChangeMessage();
         check();
@@ -355,6 +467,11 @@ public:
         pass(std::chrono::seconds(1));
         refresh();
         CHECK(workspace.isPlaying() == (engine.playhead().state == PlayState::playing));
+        if (!workspace.isPlaying() || !workspace.isLooping())
+            return;
+        process(longestPattern * framesPerStep);
+        const auto looped = workspace.group().value_or(PlaceRange{screen.shown, screen.shown});
+        CHECK((engine.playhead().state != PlayState::playing || contains(looped, enginePlace())));
     }
 
     bool isPlaying() const { return workspace.isPlaying(); }
@@ -370,17 +487,19 @@ private:
         CHECK(workspace.isPlaying() == screen.playing);
         CHECK(workspace.isLooping() == screen.loops);
         CHECK(workspace.shownOrderIndex() == screen.shown);
+        CHECK(workspace.group() == screen.group);
         CHECK(workspace.playhead() == positionOf(screen.playhead()));
         CHECK(messages.nothingToPlay == screen.nothingToPlay);
         CHECK(messages.notResponding == screen.notResponding);
         CHECK(messages.all == messages.nothingToPlay + messages.notResponding);
 
         const Playhead real = engine.playhead();
-        CHECK(real.command == model.carriedOut);
-        CHECK(real.state == model.state);
+        CHECK(real.command == model.now.carriedOut);
+        CHECK(real.state == model.now.state);
+        CHECK(real.isJumpWaiting == model.now.jumpWaits);
         const bool hasPlayed = real.position.pattern != PatternId{};
         if (hasPlayed)
-            CHECK(real.position == positionOf(model.spot));
+            CHECK(real.position == positionOf(model.now.spot));
     }
 
     double delay;
@@ -468,6 +587,8 @@ TEST_CASE("the transport does as the model says, whatever happens in whatever or
     constexpr int actionsPerSession = 200;
     constexpr std::array delays{0.0, 0.01, 0.2, 0.5};
     constexpr std::array blocks{64, 480, 2048, 8192};
+    constexpr std::array<std::optional<PlaceRange>, 4> groups{std::nullopt, PlaceRange{0, 1}, PlaceRange{1, 2},
+                                                              PlaceRange{2, 2}};
 
     for (int session = 0; session < sessions; ++session) {
         std::mt19937 random(static_cast<unsigned>(session));
@@ -481,22 +602,28 @@ TEST_CASE("the transport does as the model says, whatever happens in whatever or
             CAPTURE(session);
             CAPTURE(action);
             const int chosen = upTo(99);
-            if (chosen < 30)
+            if (chosen < 28)
                 both.process(anyOf(blocks));
-            else if (chosen < 60)
+            else if (chosen < 55)
                 both.refresh();
-            else if (chosen < 70)
+            else if (chosen < 63)
                 both.pressPlay();
-            else if (chosen < 75)
+            else if (chosen < 67)
                 both.pressBackToStart();
-            else if (chosen < 80)
+            else if (chosen < 72)
                 both.pressLoop();
-            else if (chosen < 84)
-                both.tap(upTo(5));
-            else if (chosen < 87)
+            else if (chosen < 76)
+                both.tapStep(upTo(longestPattern + 1));
+            else if (chosen < 80)
+                both.tapPlace(upTo(places - 1));
+            else if (chosen < 82)
                 both.lookAt(upTo(places - 1));
+            else if (chosen < 85)
+                both.select(anyOf(groups));
+            else if (chosen < 88)
+                both.drag(upTo(2) == 0);
             else if (chosen < 93)
-                both.setLength(upTo(places - 1), upTo(4));
+                both.setLength(upTo(places - 1), upTo(longestPattern));
             else if (chosen < 95)
                 both.setStartsAtStep1(upTo(1) == 1);
             else if (chosen < 98)
@@ -504,6 +631,7 @@ TEST_CASE("the transport does as the model says, whatever happens in whatever or
             else
                 both.pass(std::chrono::milliseconds(upTo(300)));
         }
+        both.drag(false);
         both.settle();
     }
 }
