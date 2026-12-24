@@ -16,7 +16,7 @@ const InstrumentSound* findSound(std::span<const InstrumentSound> instruments, I
 
 } // namespace
 
-void TrackVoices::prepare(double sampleRate)
+void TrackVoices::prepare(double sampleRate, int)
 {
     for (Voice& voice : voices)
         voice.prepare(sampleRate);
@@ -26,8 +26,8 @@ void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound>
 {
     const InstrumentSound* sound = findSound(instruments, start.note.instrument);
     const auto held = std::ranges::find_if(voices, &Voice::isHeld);
-    if (sound && start.note.glide && held != voices.end())
-        return held->glideTo(start.note, *sound, start.framesPerStep);
+    if (start.note.glide && held != voices.end())
+        return held->glideTo(start.note);
     release();
     if (sound)
         freeVoice().start(start.note, *sound, start.framesPerStep);
@@ -39,7 +39,13 @@ void TrackVoices::release()
         voice.release();
 }
 
-void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments)
+void TrackVoices::cutOff()
+{
+    for (Voice& voice : voices)
+        voice.cutOff();
+}
+
+void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double)
 {
     for (Voice& voice : voices) {
         if (!voice.isActive())

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Identity.h"
 #include "core/model/Instrument.h"
 #include "core/model/Pattern.h"
 #include "core/model/Values.h"
@@ -14,10 +15,31 @@ namespace iconsequence {
 inline constexpr int mostPatterns = 999;
 inline constexpr int mostOrderEntries = 999;
 
+// The longest texts, in characters. See characterCount().
+inline constexpr int longestSongName = 100;
+inline constexpr int longestAuthor = 100;
+inline constexpr int longestComment = 1000;
+
 struct TrackSettings {
     Volume volume{80};
+    bool mute = false; ///< The track is silent.
+    bool solo = false; ///< While any track has this on, the tracks without it are silent.
 
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
+};
+
+/// One place in the playing order. It turns into its pattern, and a pattern into a new place, by itself.
+struct SongPlace {
+    SongPlace(PatternId patternToPlay) : pattern(patternToPlay) {}
+    operator PatternId() const { return pattern; }
+
+    PatternId pattern;
+    /// Stays the same when the place moves or gets another pattern.
+    Identity identity{};
+
+    /// Compares what is saved, so not the identity.
+    friend bool operator==(const SongPlace& one, const SongPlace& other) { return one.pattern == other.pattern; }
+    friend bool operator==(const SongPlace& one, PatternId other) { return one.pattern == other; }
 };
 
 /// Everything that is saved in a project file and covered by undo.
@@ -25,9 +47,12 @@ struct TrackSettings {
 /// Change a song through Editor in core/edit, never directly, or undo will miss the change.
 struct Song {
     std::string name;
+    std::string author;
+    std::string comment; ///< May have several lines.
     Tempo tempo{120};
     Shuffle shuffle{0};
     std::array<TrackSettings, trackCount> tracks{};
+    Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.
     std::vector<Instrument> instruments;
@@ -35,9 +60,9 @@ struct Song {
     std::vector<Pattern> patterns;
 
     /// The patterns in the order they play. A pattern may appear many times, or not at all.
-    std::vector<PatternId> order;
+    std::vector<SongPlace> order;
 
-    /// The id the next new pattern gets.
+    /// An id above every one given out so far.
     PatternId nextPatternId{1};
 
     const Pattern* findPattern(PatternId id) const;
@@ -46,6 +71,9 @@ struct Song {
 
     friend bool operator==(const Song&, const Song&) = default;
 };
+
+/// The playing order as pattern ids only, to compare or to list.
+std::vector<PatternId> patternsInOrder(const Song& song);
 
 /// One empty pattern, played once, and one instrument with default settings.
 Song makeNewSong();

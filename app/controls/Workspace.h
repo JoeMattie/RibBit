@@ -3,12 +3,14 @@
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
 #include "HeldNotes.h"
+#include "PlaceGroup.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
 #include "synth/engine/LiveEngine.h"
 
 #include <optional>
+#include <vector>
 
 namespace iconsequence {
 
@@ -41,6 +43,15 @@ public:
     std::optional<int> shownOrderIndex() const { return shownNow().orderIndex; }
     /// Does nothing when the song has no such pattern. The cursor keeps its place.
     void showPattern(PatternId, std::optional<int> orderIndex);
+
+    // Places in the song's order, counted from 0.
+    /// For a tap on a place: shows its pattern. While the song plays, playback goes there when the step that
+    /// plays now ends, and keeps its place in the pattern. Ends the group, unless the place lies in it.
+    void goToPlace(int place);
+    /// The selected places. Through every edit of the order they stay the same positions.
+    std::optional<PlaceRange> group() const;
+    /// Empty to select none.
+    void setGroup(std::optional<PlaceRange>);
 
     /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
     /// On an Error the open song stays as it was, and so does playback. That also happens when the engine
@@ -138,8 +149,10 @@ public:
     void togglePlay();
     /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
     void backToStart();
-    bool isLooping() const { return playOptions.loopPattern; }
+    bool isLooping() const { return looping; }
     void setLooping(bool);
+    /// What Loop repeats: the group, or else the place on screen. Empty while Loop is off.
+    std::optional<PlaceRange> loopedPlaces() const;
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown().
     PlayPosition playhead() const;
@@ -167,7 +180,10 @@ private:
     void followSong();
     void followPlayback();
     void keepAskingEngine();
+    PlayOptions playOptions() const;
+    bool engineHasPlayOptions() const;
     bool sendPlayOptions();
+    void updatePlayOptions();
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);
     void step(int steps);
@@ -201,8 +217,11 @@ private:
     DragAction chosenDragAction = DragAction::move;
     bool writing = true;
 
-    PlayOptions playOptions;
-    bool owesPlayOptions = false; // The engine had no room for them.
+    std::optional<PlaceRange> selectedGroup; // Counts in knownOrder. An edit can move it, so read group().
+    std::vector<SongPlace> knownOrder;
+
+    bool looping = false;
+    std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
     PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
