@@ -3,6 +3,7 @@
 #include "../synth/OwnPresets.h"
 #include "AppFolders.h"
 #include "BackgroundWork.h"
+#include "OtherFiles.h"
 #include "Question.h"
 #include "songfile/storage/OwnSounds.h"
 
@@ -15,7 +16,7 @@ namespace iconsequence {
 //
 // A change shows in the list at once. The files follow, one after the other, on a thread of their own. The person
 // hears about every file that could not be written or deleted, and the list then shows what is really kept.
-class OwnPresetsOnDisk final : public OwnPresets, private juce::Timer {
+class OwnPresetsOnDisk final : public OwnPresets, public OtherFiles, private juce::Timer {
 public:
     // Asks the person something. There is one thing to do for each answer, or none.
     using Ask = std::function<void(Question, std::vector<std::function<void()>>)>;
@@ -30,6 +31,10 @@ public:
     Status remove(const OwnPresetId&) override;
     bool areKeptForNextTime() const override { return true; }
 
+    // Sounds that could not be written are gone when the app closes, so this asks about them.
+    void finish(std::function<void(bool mayClose)> then) override;
+    bool areFinished() const override;
+
     // For tests, which have to wait for it.
     bool isWorking() const { return background.isRunning(); }
 
@@ -39,16 +44,31 @@ private:
     struct Saved;
 
     void show(const Found&);
+    template <typename Work, typename Then>
+    void changeFiles(Work, Then);
+    void write(const OwnPreset&);
+    void rememberEnd(const OwnPresetId&, const SaveEnd&);
+    std::vector<OwnPreset> onlyInList() const;
     void tell(const std::vector<SaveEnd>& news);
     void tellAboutFilesOf(const SaveEnd&);
     void tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>&);
     const OwnPreset* find(const OwnPresetId&) const;
     void timerCallback() override;
 
+    // A sound whose last save did not end well, or not yet.
+    struct NotSaved {
+        OwnPresetId id;
+        SaveEnd end;
+    };
+
     juce::PropertySet& settings;
     const Ask ask;
     OwnPresetsInMemory list;
+    std::vector<NotSaved> notSaved;
+    std::vector<OwnPreset> agreedToLose;        // Since the last finish().
     std::set<std::filesystem::path> stillTried; // The notes of saves that the person knows are not finished.
+    int changesRunning = 0;
+    bool isFinishing = false;
     bool isRead = false;
     std::unique_ptr<Files> files; // Used on the thread of `background` only.
     BackgroundWork background;    // Goes first, after it has finished everything.

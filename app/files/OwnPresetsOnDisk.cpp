@@ -160,19 +160,36 @@ const OwnPreset* OwnPresetsOnDisk::find(const OwnPresetId& id) const
     return found == all().end() ? nullptr : &*found;
 }
 
+// Work that makes the files follow the list. The app does not close before it is done.
+template <typename Work, typename Then>
+void OwnPresetsOnDisk::changeFiles(Work work, Then then)
+{
+    ++changesRunning;
+    background.run(std::move(work), [this, then = std::move(then)](const auto& answer) {
+        --changesRunning;
+        then(answer);
+    });
+}
+
 Status OwnPresetsOnDisk::save(OwnPreset preset)
 {
     if (!isRead)
         return stillReading();
-    background.run([this, preset] { return files->save(preset); },
-                   [this, id = preset.id()](const Saved& saved) {
-                       const auto& end = saved.sound.end;
-                       if (!end.saved && end.finished)
-                           ask(questions::soundNotSaved(toText(id.name), end.error), {});
-                       tellAboutFilesOf(end);
-                       tell(saved.news);
-                   });
+    write(preset);
     return list.save(std::move(preset));
+}
+
+void OwnPresetsOnDisk::write(const OwnPreset& preset)
+{
+    changeFiles([this, preset] { return files->save(preset); },
+                [this, id = preset.id()](const Saved& saved) {
+                    const auto& end = saved.sound.end;
+                    rememberEnd(id, end);
+                    if (!end.saved && end.finished && !isFinishing) // Or else finish() asks about it.
+                        ask(questions::soundNotSaved(toText(id.name), end.error), {});
+                    tellAboutFilesOf(end);
+                    tell(saved.news);
+                });
 }
 
 Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newName)
@@ -182,19 +199,21 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
     if (auto renamed = list.rename(id, newName); !renamed)
         return renamed;
     const OwnPresetId newId{newName, id.folder};
-    background.run([this, id, renamed = *find(newId)] { return files->rename(id, renamed); },
-                   [this, id, newId](const Saved& saved) {
-                       const auto& end = saved.sound.end;
-                       if (saved.sound.oldOneStays)
-                           ask(questions::oldSoundStays(toText(id.name), toText(newId.name)), {});
-                       tellAboutFilesOf(end);
-                       tell(saved.news);
-                       if (end.saved)
-                           return;
-                       if (find(id) == nullptr && list.rename(newId, id.name))
-                           changes.sendChangeMessage();
-                       ask(questions::soundNotRenamed(toText(id.name), end.error), {});
-                   });
+    changeFiles([this, id, renamed = *find(newId)] { return files->rename(id, renamed); },
+                [this, id, newId](const Saved& saved) {
+                    const auto& end = saved.sound.end;
+                    if (saved.sound.oldOneStays)
+                        ask(questions::oldSoundStays(toText(id.name), toText(newId.name)), {});
+                    tellAboutFilesOf(end);
+                    tell(saved.news);
+                    if (end.saved)
+                        return rememberEnd(id, end);
+                    if (find(id) == nullptr && list.rename(newId, id.name))
+                        changes.sendChangeMessage();
+                    else // Another sound has the old name by now, and will take its file.
+                        rememberEnd(newId, end);
+                    ask(questions::soundNotRenamed(toText(id.name), end.error), {});
+                });
     return Done{};
 }
 
@@ -206,15 +225,68 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
     const auto removed = found != nullptr ? *found : OwnPreset{};
     if (auto isGone = list.remove(id); !isGone)
         return isGone;
-    background.run([this, id] { return files->remove(id); },
-                   [this, removed](const Status& isGone) {
-                       if (isGone)
-                           return;
-                       if (find(removed.id()) == nullptr && list.save(removed))
-                           changes.sendChangeMessage();
-                       ask(questions::soundNotDeleted(toText(removed.sound.name), isGone.error()), {});
-                   });
+    changeFiles([this, id] { return files->remove(id); },
+                [this, removed](const Status& isGone) {
+                    if (isGone)
+                        return;
+                    if (find(removed.id()) == nullptr && list.save(removed))
+                        changes.sendChangeMessage();
+                    ask(questions::soundNotDeleted(toText(removed.sound.name), isGone.error()), {});
+                });
     return Done{};
+}
+
+// Closing the app
+
+void OwnPresetsOnDisk::finish(std::function<void(bool)> then)
+{
+    agreedToLose.clear();
+    isFinishing = true;
+    const auto nothing = [] { return true; }; // Its answer comes after those of all the work before it.
+    background.run(nothing, [this, then = std::move(then)](bool) {
+        isFinishing = false;
+        const auto lost = onlyInList();
+        if (lost.empty())
+            return then(true);
+        const auto tryAgain = [this, then, lost] {
+            for (const auto& preset : lost)
+                write(preset);
+            finish(then);
+        };
+        const auto closeAnyway = [this, then, lost] {
+            agreedToLose = lost;
+            then(true);
+        };
+        juce::StringArray names;
+        for (const auto& preset : lost)
+            names.add(toText(preset.sound.name));
+        ask(questions::soundsWouldBeLost(names, notSaved.back().end.error),
+            {tryAgain, [then] { then(false); }, closeAnyway});
+    });
+}
+
+bool OwnPresetsOnDisk::areFinished() const
+{
+    return changesRunning == 0 &&
+           std::ranges::equal(onlyInList(), agreedToLose, [](const OwnPreset& now, const OwnPreset& then) {
+               return now.folder == then.folder && now.sound == then.sound;
+           });
+}
+
+void OwnPresetsOnDisk::rememberEnd(const OwnPresetId& id, const SaveEnd& end)
+{
+    std::erase_if(notSaved, [&](const NotSaved& other) { return isSamePreset(other.id, id); });
+    if (!end.saved)
+        notSaved.push_back({id, end});
+}
+
+std::vector<OwnPreset> OwnPresetsOnDisk::onlyInList() const
+{
+    std::vector<OwnPreset> found;
+    std::ranges::copy_if(all(), std::back_inserter(found), [this](const OwnPreset& own) {
+        return std::ranges::any_of(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, own.id()); });
+    });
+    return found;
 }
 
 // What saving has left
@@ -228,6 +300,8 @@ void OwnPresetsOnDisk::timerCallback()
 void OwnPresetsOnDisk::tell(const std::vector<SaveEnd>& news)
 {
     for (const auto& end : news) {
+        if (end.saved)
+            std::erase_if(notSaved, [&](const NotSaved& one) { return one.end.note == end.note; });
         if (end.finished)
             stillTried.erase(end.note);
         if (end.finished && end.leftThere.empty())

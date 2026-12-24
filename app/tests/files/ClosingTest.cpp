@@ -1,0 +1,142 @@
+#include "DeskRig.h"
+#include "synth/OwnPresets.h"
+
+using namespace iconsequence;
+using test::DeskRig;
+
+namespace {
+// The app is asked to close while own sounds still have to become files.
+struct ClosingRig : DeskRig {
+    // From now on, no sound can be written: a file is where the folder should be.
+    void blockSounds() { REQUIRE(folders.sounds.create().wasOk()); }
+    void unblockSounds() { REQUIRE(folders.sounds.deleteFile()); }
+
+    void saveSound(const char* name) { REQUIRE(app.ownPresets.save({{.name = name}}).ok()); }
+
+    void close()
+    {
+        desk.close([this] {
+            hasClosed = true;
+            soundFilesThen = folders.sounds.getNumberOfChildFiles(juce::File::findFiles);
+        });
+    }
+
+    bool hasClosed = false;
+    int soundFilesThen = 0;
+};
+} // namespace
+
+TEST_CASE("closing the app stops the song, and waits until every sound is a file")
+{
+    ClosingRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.app.workspace.isPlaying());
+    for (const auto* name : {"Air", "Bass", "Clap"})
+        rig.saveSound(name);
+    rig.close();
+    CHECK_FALSE(rig.app.workspace.isPlaying()); // Before the files, which can take long.
+    rig.settle();
+    CHECK(rig.hasClosed);
+    CHECK(rig.soundFilesThen == 3);
+}
+
+TEST_CASE("a sound that could not become a file is not lost without a question when the app closes")
+{
+    ClosingRig rig;
+    rig.blockSounds();
+    rig.saveSound("Air");
+    SUBCASE("while it is being written") {}
+    SUBCASE("long after the person heard that it failed")
+    {
+        rig.settle();
+        CHECK(rig.asked().contains("was not saved as a file"));
+        rig.answer("OK");
+    }
+    rig.close();
+    rig.settle();
+    CHECK_FALSE(rig.hasClosed);
+    CHECK(rig.asked().contains("Air"));
+    CHECK(rig.asked().contains("not saved as a file"));
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.desk.question()->answers.size() == 3);
+}
+
+TEST_CASE("each answer about a sound that would be lost does what it says")
+{
+    ClosingRig rig;
+    rig.blockSounds();
+    rig.saveSound("Air");
+    rig.saveSound("Bass");
+    rig.close();
+    rig.settle();
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.desk.question()->lines == juce::StringArray{"Air", "Bass"});
+
+    SUBCASE("Try again, and it works")
+    {
+        rig.unblockSounds();
+        rig.answer("Try again");
+        CHECK(rig.hasClosed);
+        CHECK(rig.soundFilesThen == 2);
+    }
+    SUBCASE("Try again, and it fails again")
+    {
+        rig.answer("Try again");
+        CHECK_FALSE(rig.hasClosed);
+        CHECK(rig.desk.question() != nullptr);
+    }
+    SUBCASE("Close anyway")
+    {
+        rig.answer("Close anyway");
+        CHECK(rig.hasClosed);
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK_FALSE(rig.hasClosed);
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.app.ownPresets.all().size() == 2);
+        rig.desk.saveAs(); // The app goes on as before.
+        rig.settle();
+        CHECK(rig.windows->isOpen());
+        rig.windows->cancel();
+        rig.close(); // And asks again the next time.
+        rig.settle();
+        CHECK_FALSE(rig.hasClosed);
+        CHECK(rig.desk.question() != nullptr);
+    }
+}
+
+TEST_CASE("a sound that is saved while the song's last save runs is not lost either")
+{
+    ClosingRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit(133);
+    rig.close();
+    rig.settle();
+    rig.keeper->holdsSavesBack = true;
+    rig.answer("Save");
+    rig.blockSounds();
+    rig.saveSound("Air");
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK_FALSE(rig.hasClosed);
+    REQUIRE(rig.asked().contains("Air"));
+    rig.answer("Close anyway");
+    CHECK(rig.hasClosed);
+}
+
+TEST_CASE("the app closes only after everything that it had to say was read")
+{
+    ClosingRig rig;
+    rig.close();
+    rig.keeper->onTrouble({.kind = KeeperTrouble::Kind::noCopies,
+                           .error = {ErrorKind::cannotWrite, "The disk is full."},
+                           .save = {},
+                           .number = 0});
+    rig.settle();
+    CHECK_FALSE(rig.hasClosed);
+    rig.answer("OK");
+    CHECK(rig.hasClosed);
+}

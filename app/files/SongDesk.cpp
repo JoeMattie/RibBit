@@ -140,6 +140,8 @@ void SongDesk::answer(int index)
     changed();
     if (const auto& then = asked.then.at(static_cast<size_t>(index)))
         then();
+    if (questions.empty() && afterAllAnswers)
+        std::exchange(afterAllAnswers, nullptr)();
     openWaiting();
 }
 
@@ -238,14 +240,36 @@ void SongDesk::close(std::function<void()> then)
     if (!isFree())
         return;
     isBusy = true;
-    closeSong(then);
+    if (workspace.isPlaying())
+        workspace.togglePlay();
+    finishOtherFiles(then);
+}
+
+void SongDesk::finishOtherFiles(const Then& close)
+{
+    if (otherFiles == nullptr)
+        return closeSong(close);
+    otherFiles->finish([this, close](bool mayClose) { mayClose ? closeSong(close) : finish(); });
 }
 
 void SongDesk::closeSong(const Then& close)
 {
     leaveSong([this, close](const Leaving& leaving) {
-        dropCopies(leaving, [this, leaving, close] { isStillAgreed(leaving) ? close() : closeSong(close); });
+        dropCopies(leaving, [this, leaving, close] { closeAtLast(leaving, close); });
     });
+}
+
+// Every step before this one could take a while, and the page could be used meanwhile.
+void SongDesk::closeAtLast(const Leaving& leaving, const Then& close)
+{
+    if (!questions.empty())
+        afterAllAnswers = [this, leaving, close] { closeAtLast(leaving, close); };
+    else if (!isStillAgreed(leaving))
+        closeSong(close);
+    else if (otherFiles != nullptr && !otherFiles->areFinished())
+        finishOtherFiles(close);
+    else
+        close();
 }
 
 void SongDesk::leaveSong(std::function<void(const Leaving&)> then)

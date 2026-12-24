@@ -277,4 +277,16 @@ Question oldSoundStays(const juce::String& oldName, const juce::String& newName)
             "app did not delete it.");
 }
 
+Question soundsWouldBeLost(const juce::StringArray& names, const Error& why)
+{
+    const auto isOne = names.size() == 1;
+    return {.title = isOne ? "The sound " + quoted(names[0]) + " is not saved as a file."
+                           : juce::String{"Some of your own sounds are not saved as files."},
+            .text = toText(why.message) + "\nIf you close the app now, " + (isOne ? "it is" : "they are") +
+                    " lost. Songs keep the sounds they use.",
+            .lines = isOne ? juce::StringArray{} : names,
+            .answers = {{"Try again"}, {"Cancel"}, {"Close anyway", true}},
+            .escape = 1};
+}
+
 } // namespace iconsequence::questions

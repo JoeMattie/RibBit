@@ -32,9 +32,9 @@ private:
     Toggles toggles{*settings};
     Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
     EngineSource engineSource{engine};
-    SoundOutput sound{engineSource};
     SongDesk desk;
     std::unique_ptr<OwnPresets> ownPresets;
+    SoundOutput sound{engineSource}; // Goes first. The files above can take a while, and nothing must sound then.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppModel)
 };

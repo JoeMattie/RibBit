@@ -1,4 +1,5 @@
 #include "DeskRig.h"
+#include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
 
 namespace iconsequence::test {
@@ -87,13 +88,17 @@ void DeskRig::settle()
 {
     constexpr int longestWait = 5000;
     const auto start = juce::Time::getMillisecondCounter();
+    const auto* ownSounds = dynamic_cast<OwnPresetsOnDisk*>(&app.ownPresets);
+    const auto isLookingAtDisk = [&] {
+        return desk.isLookingAtDisk() || (ownSounds != nullptr && ownSounds->isWorking());
+    };
     do {
         keeper->deliver();
         deliverMessages();
-        if (desk.isLookingAtDisk())
+        if (isLookingAtDisk())
             juce::Thread::sleep(1);
         REQUIRE(juce::Time::getMillisecondCounter() - start < longestWait);
-    } while (desk.isLookingAtDisk() || keeper->isWaiting());
+    } while (isLookingAtDisk() || keeper->isWaiting());
 }
 
 float DeskRig::hear(double seconds)

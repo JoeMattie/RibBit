@@ -97,6 +97,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"no-recovery-copies", trouble(KeeperTrouble::Kind::noCopies)},
             {"save-not-finished", trouble(KeeperTrouble::Kind::saveNotFinished)},
             {"files-left-after-saving", questions::filesLeft(endedWell)},
+            {"sound-would-be-lost", questions::soundsWouldBeLost({"Night air"}, becauseFull)},
+            {"sounds-would-be-lost", questions::soundsWouldBeLost({"Night air", "Night bass"}, becauseFull)},
             {"files-left", trouble(KeeperTrouble::Kind::filesLeft)},
             {"save-ended-later", questions::saveEndedLater(endedWell)},
             {"sounds-not-read",

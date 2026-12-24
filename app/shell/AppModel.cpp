@@ -8,12 +8,15 @@ AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles f
       folders(filesToUse.folders),
       desk(editor, workspace, *settings, std::move(filesToUse))
 {
-    if (folders.sounds == juce::File{})
+    if (folders.sounds == juce::File{}) {
         ownPresets = std::make_unique<OwnPresetsInMemory>();
-    else
-        ownPresets = std::make_unique<OwnPresetsOnDisk>(
+    } else {
+        auto onDisk = std::make_unique<OwnPresetsOnDisk>(
             folders, soundRulesOf(controlTable()), *settings,
             [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); });
+        desk.finishBeforeClosing(*onDisk);
+        ownPresets = std::move(onDisk);
+    }
     editor.onChange = [this] {
         engine.setSong(editor.snapshot());
         desk.songChanged();

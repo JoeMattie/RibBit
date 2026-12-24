@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BackgroundWork.h"
+#include "OtherFiles.h"
 #include "Question.h"
 #include "SongFiles.h"
 #include "songfile/storage/SongFile.h"
@@ -53,8 +54,11 @@ public:
     void exportProjectFile();
     void deleteSong(const juce::File&);
 
-    // Asks about unsaved changes and then calls this, unless the person cancels.
+    // Stops the song, finishes the other files, asks about unsaved changes and then calls this, unless the person
+    // cancels. It waits until everything that the app had to say was read.
     void close(std::function<void()> then);
+    // They have to be there for as long as close() can be called.
+    void finishBeforeClosing(OtherFiles& files) { otherFiles = &files; }
 
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const { return background.isRunning(); }
@@ -114,7 +118,9 @@ private:
     void leaveSong(std::function<void(const Leaving&)> then);
     void dropCopies(const Leaving&, const Then& then);
     bool isStillAgreed(const Leaving&);
+    void finishOtherFiles(const Then& close);
     void closeSong(const Then& close);
+    void closeAtLast(const Leaving&, const Then& close);
 
     void saveThen(const ThenIfSaved&);
     void saveAsThen(const ThenIfSaved&);
@@ -142,8 +148,10 @@ private:
     juce::PropertySet& settings;
     const AppFolders folders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
+    OtherFiles* otherFiles = nullptr;
 
     std::deque<Asked> questions;
+    Then afterAllAnswers;
     int questionsAsked = 0;
     bool isBusy = false;         // Between two songs, or closing the app.
     bool isChoosingFile = false; // In one of the system's windows.

@@ -75,6 +75,7 @@ When even that is too small, `openWindow` works the same way and covers everythi
 | `FilesArea`, `SongWindow`, `SongList`, `QuestionBox` | Show what the desk says, and pass on what the person chooses |
 | `SongFiles` | What the desk uses outside the app: folders, disk, the system's file windows and the Recycle Bin |
 | `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
+| `OtherFiles` | What else has to be on the disk before the app closes. `SongDesk` finishes it first and asks about what would be lost |
 
 When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
 
