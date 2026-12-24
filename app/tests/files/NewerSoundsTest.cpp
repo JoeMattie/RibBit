@@ -82,12 +82,12 @@ struct NewerSoundsRig {
         app->settle();
     }
 
-    void saveAs(const juce::String& name)
+    void saveAs(const juce::String& name, const juce::String& button = "Save")
     {
         app->press(page().titleRow(), "Save as");
         test::find<juce::TextEditor>(page().titleRow(), "Name of the sound").setText(name);
-        app->settle(); // Now the button says Save and no longer Replace.
-        app->press(page().titleRow(), "Save");
+        app->settle(); // Now the button says Save, or Replace when a sound has this name.
+        app->press(page().titleRow(), button);
         REQUIRE(openSound() == name);
     }
 
@@ -194,6 +194,33 @@ TEST_CASE("a sound of a later version still says so after it was saved here, als
     check();
     rig.start();
     check();
+}
+
+TEST_CASE("a sound that replaces another one says so when it is of a later version, and only then")
+{
+    NewerSoundsRig rig;
+    const auto check = [&](const juce::String& name, const juce::String& message) {
+        for (int start = 0; start < 2; ++start) {
+            rig.choose(onlyNumber);
+            rig.step("Next sound");
+            REQUIRE(rig.message().isEmpty());
+            rig.choose(name);
+            CHECK(rig.message() == message);
+            rig.start();
+        }
+    };
+    SUBCASE("a newer one in place of one of ours")
+    {
+        rig.choose(fourWaves);
+        rig.saveAs(ours, "Replace");
+        check(ours, newerWords);
+    }
+    SUBCASE("one of ours in place of a newer one")
+    {
+        rig.choose(ours);
+        rig.saveAs(fourWaves, "Replace");
+        check(fourWaves, {});
+    }
 }
 
 TEST_CASE("a sound with nothing new in it is one of this version as soon as it is saved here")
