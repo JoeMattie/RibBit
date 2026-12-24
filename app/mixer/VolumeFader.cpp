@@ -41,9 +41,11 @@ VolumeFader::VolumeFader(Volume usualVolume) : Slider(LinearVertical, NoTextBox)
     show(usualVolume);
 }
 
-void VolumeFader::show(Volume volume)
+void VolumeFader::show(Volume amount)
 {
-    setValue(volume.value(), juce::dontSendNotification);
+    if (amount != volume())
+        isDragOver = true;
+    setValue(amount.value(), juce::dontSendNotification);
 }
 
 void VolumeFader::resized()
@@ -55,14 +57,17 @@ void VolumeFader::resized()
 void VolumeFader::mouseDown(const juce::MouseEvent& event)
 {
     isMoving = false;
+    isDragOver = false;
     slipped = 0;
     Slider::mouseDown(event);
 }
 
 void VolumeFader::mouseDrag(const juce::MouseEvent& event)
 {
+    if (beforeMove)
+        beforeMove();
     const auto moved = event.position.y - event.mouseDownPosition.y;
-    if (!isMoving && std::abs(moved) < tapSlip)
+    if (isDragOver || (!isMoving && std::abs(moved) < tapSlip))
         return;
     if (!std::exchange(isMoving, true))
         slipped = std::copysign(tapSlip, moved); // Begins where it stands, without a jump.

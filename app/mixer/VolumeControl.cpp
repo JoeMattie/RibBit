@@ -22,6 +22,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
         onChange(fader.volume());
     };
     fader.onDragStart = [this] { onGrab(); };
+    fader.beforeMove = [this] { beforeMove(); };
     fader.onDragEnd = [this] { onLetGo(); };
     addAndMakeVisible(fader);
 
@@ -45,10 +46,12 @@ void VolumeControl::show(Volume volume)
     showNumber();
 }
 
+// Another amount closes the field for typing. What stands there was meant for the amount before.
 void VolumeControl::showNumber()
 {
-    if (!number.isBeingEdited())
-        number.setText(fader.getTextFromValue(fader.getValue()), juce::dontSendNotification);
+    const auto amount = fader.getTextFromValue(fader.getValue());
+    if (amount != number.getText())
+        number.setText(amount, juce::dontSendNotification);
 }
 
 void VolumeControl::editNumber()

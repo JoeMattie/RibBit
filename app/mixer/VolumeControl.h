@@ -13,8 +13,9 @@ public:
     void show(Volume);
 
     std::function<void(Volume)> onChange;
-    std::function<void()> onGrab;  // A finger or the mouse took hold of the fader.
-    std::function<void()> onLetGo; // And let go of it.
+    std::function<void()> onGrab;     // A finger or the mouse took hold of the fader.
+    std::function<void()> beforeMove; // It is about to move it. Call show() if the amount changed elsewhere.
+    std::function<void()> onLetGo;    // And let go of it.
 
     void paint(juce::Graphics&) override;
     void resized() override;

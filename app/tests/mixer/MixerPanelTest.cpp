@@ -33,6 +33,13 @@ struct MixerRig : test::Rig {
     int track(int index) const { return app.editor.song().tracks[static_cast<std::size_t>(index)].volume.value(); }
     int master() const { return app.editor.song().masterVolume.value(); }
 
+    std::vector<float> record(int frames)
+    {
+        std::vector<float> left(static_cast<std::size_t>(frames)), right(left.size());
+        app.engine.process(left.data(), right.data(), frames);
+        return left;
+    }
+
     // Each control shows what the song says, in both places.
     void checkThatThePanelShowsTheSong()
     {
@@ -100,6 +107,53 @@ TEST_CASE("one drag is one step to undo, and the fader follows undo and redo")
     rig.app.workspace.redo();
     CHECK(rig.track(2) == second);
     rig.checkThatThePanelShowsTheSong();
+}
+
+TEST_CASE("one drag of the master is one step to undo")
+{
+    MixerRig rig;
+    FaderMouse{rig.fader("Master")}.drag(40.0f);
+    const int dragged = rig.master();
+    CHECK(dragged < 100);
+
+    rig.app.workspace.undo();
+    CHECK(rig.master() == 100);
+    rig.checkThatThePanelShowsTheSong();
+    CHECK_FALSE(rig.app.editor.canUndo());
+    rig.app.workspace.redo();
+    CHECK(rig.master() == dragged);
+    rig.checkThatThePanelShowsTheSong();
+}
+
+TEST_CASE("undo while a fader is held sticks, until the fader is pressed again")
+{
+    for (const juce::String name : {"Track 1", "Master"})
+        for (const bool movesOn : {false, true})
+            for (const bool screenKnows : {false, true}) {
+                CAPTURE(name);
+                CAPTURE(movesOn);
+                CAPTURE(screenKnows);
+                MixerRig rig;
+                auto& fader = rig.fader(name);
+                const Volume usual = fader.volume();
+                FaderMouse mouse{fader};
+                mouse.press(40.0f);
+                mouse.moveTo(80.0f);
+                rig.app.workspace.undo();
+                if (screenKnows)
+                    rig.deliverChanges();
+                if (movesOn)
+                    mouse.moveTo(90.0f);
+                mouse.release();
+                rig.checkThatThePanelShowsTheSong();
+                CHECK(fader.volume() == usual);
+                CHECK_FALSE(rig.app.editor.canUndo());
+                CHECK(rig.app.editor.canRedo());
+
+                mouse.drag(40.0f);
+                CHECK(fader.volume() < usual);
+                rig.checkThatThePanelShowsTheSong();
+            }
 }
 
 TEST_CASE("a double-click is one step to undo")
@@ -290,19 +344,92 @@ TEST_CASE("dragging stays quick in a large song")
     }
     mouse.release();
     const std::chrono::duration<double, std::milli> time = std::chrono::steady_clock::now() - start;
-    MESSAGE("One move of a fader, with 100 patterns and 500 positions: ", time.count() / moves, " ms");
+    MESSAGE("One move of a fader, with 100 patterns and 500 places: ", time.count() / moves, " ms");
     CHECK(time.count() / moves < oneScreenRefresh);
 }
 
-TEST_CASE("another song shows its own volumes")
+namespace {
+Song songWithItsOwnVolumes()
 {
-    MixerRig rig;
     Song song = makeNewSong();
     song.tracks[0].volume = Volume{5};
     song.tracks[7].volume = Volume{100};
     song.masterVolume = Volume{60};
-    REQUIRE(rig.app.editor.open(song).ok());
+    return song;
+}
+} // namespace
+
+TEST_CASE("the panel shows the song that is open, whether it opens before or after the panel")
+{
+    MixerRig rig;
+    REQUIRE(rig.app.workspace.openSong(songWithItsOwnVolumes()).ok());
+    SUBCASE("before")
+    {
+        rig.panel = std::make_unique<MixerPanel>(rig.app);
+    }
+    SUBCASE("after") {}
     rig.checkThatThePanelShowsTheSong();
+    CHECK(rig.number("Track 1").getText() == "5%");
+    CHECK(rig.number("Track 2").getText() == "80%");
+    CHECK(rig.number("Track 8").getText() == "100%");
+    CHECK(rig.number("Master").getText() == "60%");
+}
+
+TEST_CASE("a song that opens while a fader is held keeps its own volumes")
+{
+    MixerRig rig;
+    for (const juce::String name : {"Track 1", "Master"}) {
+        CAPTURE(name);
+        REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
+        rig.deliverChanges();
+        FaderMouse mouse{rig.fader(name)};
+        mouse.press(40.0f);
+        mouse.moveTo(80.0f);
+        REQUIRE(rig.app.workspace.openSong(songWithItsOwnVolumes()).ok());
+        mouse.moveTo(90.0f);
+        mouse.release();
+        CHECK(rig.track(0) == 5);
+        CHECK(rig.master() == 60);
+        CHECK_FALSE(rig.app.editor.canUndo());
+        rig.checkThatThePanelShowsTheSong();
+    }
+}
+
+TEST_CASE("a number that is being typed is dropped when the amount changes elsewhere")
+{
+    MixerRig rig;
+    auto& number = rig.number("Track 1");
+    number.showEditor();
+    REQUIRE(number.getCurrentTextEditor() != nullptr);
+    number.getCurrentTextEditor()->setText("35");
+
+    SUBCASE("another song")
+    {
+        REQUIRE(rig.app.workspace.openSong(songWithItsOwnVolumes()).ok());
+    }
+    SUBCASE("the wheel")
+    {
+        FaderMouse{rig.fader("Track 1")}.turnWheel(-1);
+    }
+    const int changed = rig.track(0);
+    rig.checkThatThePanelShowsTheSong();
+    CHECK_FALSE(number.isBeingEdited());
+    number.hideEditor(false); // What a click elsewhere does.
+    CHECK(rig.track(0) == changed);
+}
+
+TEST_CASE("typing goes on while something else in the song changes")
+{
+    MixerRig rig;
+    auto& number = rig.number("Track 1");
+    number.showEditor();
+    REQUIRE(number.getCurrentTextEditor() != nullptr);
+    number.getCurrentTextEditor()->setText("35");
+    REQUIRE(rig.app.workspace.change(setTrackVolume(1, Volume{10})));
+    rig.deliverChanges();
+    REQUIRE(number.isBeingEdited());
+    number.hideEditor(false);
+    CHECK(rig.track(0) == 35);
 }
 
 TEST_CASE("every control has a name of its own, a tooltip, and room for a finger")
@@ -373,8 +500,48 @@ TEST_CASE("a track's volume is heard at once while the song plays")
     CHECK(loudnessAfter([](MixerRig& rig) { FaderMouse{rig.fader("Track 2")}.drag(500.0f); }) == doctest::Approx(1.0));
 }
 
-// It may fail until the synth engine puts the master volume in the mix.
-TEST_CASE("the master volume is heard at once while the song plays" * doctest::may_fail())
+TEST_CASE("the master volume is heard at once while the song plays")
 {
+    const auto typed = [](const char* amount) {
+        return [amount](MixerRig& rig) { rig.number("Master").setText(amount, juce::sendNotificationSync); };
+    };
+    CHECK(loudnessAfter(typed("100")) == doctest::Approx(1.0));
+    CHECK(loudnessAfter(typed("50")) == doctest::Approx(0.5).epsilon(0.02));
+    CHECK(loudnessAfter(typed("0")) == 0.0f);
     CHECK(loudnessAfter([](MixerRig& rig) { FaderMouse{rig.fader("Master")}.drag(500.0f); }) == 0.0f);
+}
+
+TEST_CASE("a fader that is still held is heard within 20 ms, and in full 2 ms later")
+{
+    constexpr int smoothing = 960; // 20 ms.
+    constexpr int lookAhead = 96;  // The 2 ms by which the limiter delays everything.
+    for (const juce::String name : {"Track 1", "Master"}) {
+        CAPTURE(name);
+        MixerRig moved, untouched;
+        for (auto* rig : {&moved, &untouched}) {
+            rig->put(0, 0, test::noteWith(60));
+            rig->app.workspace.togglePlay();
+            CHECK(rig->run(4000) > 0);
+        }
+        auto& fader = moved.fader(name);
+        const float before = static_cast<float>(fader.volume().value());
+        FaderMouse mouse{fader};
+        mouse.press(40.0f);
+        mouse.moveTo(80.0f);
+        const float share = static_cast<float>(fader.volume().value()) / before;
+        CHECK(share < 0.7f);
+
+        const auto heard = moved.record(4 * smoothing);
+        const auto otherwise = untouched.record(4 * smoothing);
+        constexpr float smallest = 0.0001f;
+        std::size_t firstChange = 0;
+        while (firstChange < heard.size() && std::abs(heard[firstChange] - otherwise[firstChange]) < smallest)
+            ++firstChange;
+        CHECK(firstChange < smoothing);
+        float furthestOff = 0;
+        for (std::size_t frame = smoothing + lookAhead; frame < heard.size(); ++frame)
+            furthestOff = std::max(furthestOff, std::abs(heard[frame] - share * otherwise[frame]));
+        CHECK(furthestOff < smallest);
+        mouse.release();
+    }
 }

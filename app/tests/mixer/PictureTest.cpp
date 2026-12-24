@@ -76,6 +76,8 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
     keepToLookAt(page, "mixer-smallest-window");
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-sharp-screen", 2.0f);
+    page.setSize(1920, 1200);
+    keepToLookAt(page, "mixer-large-window");
 }
 
 TEST_CASE("the status line fits beside the buttons, up to the last word")

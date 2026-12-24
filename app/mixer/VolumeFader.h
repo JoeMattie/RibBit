@@ -12,8 +12,12 @@ public:
 
     Volume volume() const { return Volume::clamped(juce::roundToInt(getValue())); }
 
-    // Shows an amount without calling onValueChange.
+    // Shows an amount without calling onValueChange. Another amount than before ends a drag: undo, or a song that
+    // opens, would otherwise be written over by the hand that still holds the fader.
     void show(Volume);
+
+    // Called before each movement of a drag, for a last call of show().
+    std::function<void()> beforeMove;
 
     // The distance between the lowest and the highest position.
     float travel() const { return static_cast<float>(getHeight()) - capHeight; }
@@ -33,6 +37,7 @@ private:
     double usual;
     float slipped = 0;         // The part of the movement that could still have been a tap.
     bool isMoving = false;     // Since the last press.
+    bool isDragOver = false;   // Until the next press.
     double notYetScrolled = 0; // The part of the wheel's turn that did not add up to a whole percent.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeFader)

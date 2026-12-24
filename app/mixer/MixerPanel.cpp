@@ -49,6 +49,7 @@ void MixerPanel::add(mixer::VolumeControl& control, std::function<Command(Volume
 {
     control.onChange = [this, &control, make = std::move(commandFor)](Volume volume) { change(control, make(volume)); };
     control.onGrab = [this] { grab(); };
+    control.beforeMove = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     control.onLetGo = [this] { letGo(); };
     addAndMakeVisible(control);
 }
