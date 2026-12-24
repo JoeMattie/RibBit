@@ -15,7 +15,10 @@ constexpr double sampleRate = 44100;
 
 /// Eight tracks that all hold the same sound, mixed into memory.
 struct Desk {
-    explicit Desk(int frameCount) : buffers(frameCount), left(frameCount), right(frameCount), frames(frameCount) {}
+    explicit Desk(int frameCount)
+        : buffers(frameCount), silence(frameCount), left(frameCount), right(frameCount), frames(frameCount)
+    {
+    }
 
     /// The mix of eight copies of sound(frame).
     template <typename Sound>
@@ -25,11 +28,12 @@ struct Desk {
         for (const StereoBlock& track : tracks)
             for (int frame = 0; frame < frames; ++frame)
                 track.left[frame] = track.right[frame] = static_cast<float>(sound(frame));
-        return mixer.mix(settings, tracks, {left, right});
+        return mixer.mix(settings, tracks, silence.blocks(frames), {left, right});
     }
 
     Mixer mixer{sampleRate};
     TrackBuffers buffers;
+    TrackBuffers silence;
     std::array<TrackSettings, trackCount> settings{};
     std::vector<float> left;
     std::vector<float> right;

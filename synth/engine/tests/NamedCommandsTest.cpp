@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -108,6 +109,93 @@ TEST_CASE("a range shrinks to the end that is left")
     CHECK(stage.position() == PlayPosition{c, 1, 0}); // The first place of the group.
     stage.run(4 * stepFrames);
     CHECK(stage.position() == PlayPosition{c, 1, 0});
+}
+
+TEST_CASE("a range keeps every place that is left, whether the sound thread saw it before the edit or not")
+{
+    Stage stage({a, b, c, x});
+    stage.engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
+    const auto placesPlayed = [&stage](PatternId from, int place) {
+        stage.engine.play({from, place, 0});
+        std::vector<int> played;
+        for (int pattern = 0; pattern < 4; ++pattern) {
+            stage.run(4 * stepFrames);
+            played.push_back(stage.position().orderIndex.value_or(-1));
+        }
+        return played;
+    };
+    SUBCASE("seen before") { stage.run(100); }
+    SUBCASE("not seen before") {}
+
+    SUBCASE("the first one is deleted")
+    {
+        stage.erasePlace(1);
+        stage.show();
+        CHECK(placesPlayed(c, 1) == std::vector{1, 2, 1, 2});
+    }
+    SUBCASE("the last one is deleted")
+    {
+        stage.erasePlace(3);
+        stage.show();
+        CHECK(placesPlayed(b, 1) == std::vector{1, 2, 1, 2});
+    }
+    SUBCASE("both ends are deleted, one after the other")
+    {
+        stage.erasePlace(1);
+        stage.show();
+        stage.erasePlace(2);
+        stage.show();
+        CHECK(placesPlayed(c, 1) == std::vector{1, 1, 1, 1});
+    }
+    SUBCASE("the middle one moves behind the last")
+    {
+        std::swap(stage.song.order[2], stage.song.order[3]);
+        stage.show();
+        CHECK(placesPlayed(b, 1) == std::vector{1, 2, 3, 1});
+    }
+}
+
+TEST_CASE("play starts at the first place that is left of a range, also when it was pressed just before the deletion")
+{
+    Stage stage({a, b, c, x});
+    const auto loop = [&stage](PlaceRange range) { stage.engine.setOptions({.loopPattern = true, .group = range}); };
+    PlayPosition start{c, 1, 0};
+    SUBCASE("one is deleted")
+    {
+        loop({1, 3});
+        stage.engine.play({a, 0, 0}); // Outside the range, so it starts at the first place of the range.
+        stage.erasePlace(1);
+        stage.show();
+    }
+    SUBCASE("two are deleted, one after the other")
+    {
+        loop({1, 3});
+        stage.engine.play({a, 0, 0});
+        stage.erasePlace(1);
+        stage.show();
+        stage.erasePlace(1);
+        stage.show();
+        start = {x, 1, 0};
+    }
+    SUBCASE("another range follows")
+    {
+        loop({1, 3});
+        stage.engine.play({a, 0, 0});
+        stage.erasePlace(1);
+        stage.show();
+        loop({0, 0});
+    }
+    SUBCASE("play was meant for the range before")
+    {
+        loop({0, 0});
+        stage.engine.play({x, 3, 0});
+        loop({1, 3});
+        stage.erasePlace(1);
+        stage.show();
+        start = {a, 0, 0};
+    }
+    stage.run(100);
+    CHECK(stage.position() == start);
 }
 
 TEST_CASE("play never takes another place with the same pattern")
