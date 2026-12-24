@@ -55,4 +55,30 @@ file(WRITE "${repository}/notes.txt" "not part of the app")
 expect_commit("${answer}" false)
 file(WRITE "${repository}/song.txt" "third")
 expect_commit("${answer}" true)
+commit_file("third")
+
+# JUCE is a submodule. Only an edit to a file that belongs to it counts.
+set(library "${folder}/library")
+file(MAKE_DIRECTORY "${library}")
+execute_process(COMMAND "${git}" init --quiet "${library}" COMMAND_ERROR_IS_FATAL ANY)
+file(WRITE "${library}/code.txt" "as its makers wrote it")
+execute_process(COMMAND "${git}" -C "${library}" add code.txt COMMAND_ERROR_IS_FATAL ANY)
+execute_process(
+    COMMAND "${git}" -C "${library}" -c user.name=Test -c user.email=test@example.org -c commit.gpgsign=false
+        commit --quiet --no-verify -m library
+    COMMAND_ERROR_IS_FATAL ANY)
+run_git(-c protocol.file.allow=always submodule --quiet add "${library}" library)
+run_git(commit --quiet --no-verify -m "Add the library")
+run_git(rev-parse HEAD)
+expect_commit("${answer}" false)
+file(WRITE "${repository}/library/built.txt" "left behind by a build")
+expect_commit("${answer}" false)
+file(WRITE "${repository}/library/code.txt" "edited here")
+expect_commit("${answer}" true)
+file(WRITE "${repository}/library/code.txt" "as its makers wrote it")
+expect_commit("${answer}" false)
+
+# With a broken index git still knows the commit, but not whether anything changed.
+file(WRITE "${repository}/.git/index" "broken")
+expect_commit("${answer}" true)
 file(REMOVE_RECURSE "${folder}")

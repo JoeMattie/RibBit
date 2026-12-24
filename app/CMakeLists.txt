@@ -145,6 +145,9 @@ if(ICONSEQUENCE_BUILD_TESTS)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/PackageTest.cmake")
     set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT 60)
 
+    add_test(NAME app_check_app COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_app_test.py")
+    set_tests_properties(app_check_app PROPERTIES LABELS app TIMEOUT 60)
+
     if(GIT_FOUND)
         add_test(NAME app_build_info COMMAND "${CMAKE_COMMAND}"
             -D "git=${GIT_EXECUTABLE}" -D "folder=${CMAKE_BINARY_DIR}/build-info-test"
