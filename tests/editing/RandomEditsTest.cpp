@@ -62,6 +62,7 @@ private:
         song.instruments.push_back({.name = "Lead", .controls = {}});
         Pattern other;
         other.id = PatternId{2};
+        writeTrack(other, 5, "= = . G2"); // Goes on with the notes at the end of the pattern before.
         writeTrack(other, 6, "C2 . stop D2~ break");
         song.patterns.push_back(other);
         return song;
@@ -79,6 +80,13 @@ private:
     int between(int low, int high) { return low + static_cast<int>(dice() % static_cast<unsigned>(high - low + 1)); }
     bool coin() { return between(0, 1) == 1; }
     SlotPosition anywhere() { return {between(0, 7), between(0, 31)}; }
+    /// Often right after the slot before, so that notes get long tails.
+    SlotPosition whereToType()
+    {
+        const bool goesOn = between(0, 3) > 0 && typedLast.step < 31;
+        typedLast = goesOn ? SlotPosition{typedLast.track, typedLast.step + 1} : anywhere();
+        return typedLast;
+    }
 
     SlotRect anyRect()
     {
@@ -91,12 +99,12 @@ private:
 
     Slot anySlot()
     {
-        const int kind = between(0, 9);
-        if (kind == 0)
+        const int kind = between(0, 19);
+        if (kind < 11)
             return Hold{};
-        if (kind == 1)
+        if (kind == 11)
             return PatternBreak{};
-        if (kind == 2)
+        if (kind < 14)
             return Empty{};
         return Note{Pitch{between(36, 120)}, InstrumentNumber{between(1, 3)}, Velocity{between(1, 127)}, coin()};
     }
@@ -126,7 +134,7 @@ private:
         PaperGrid next = grid;
         const SlotRect rect = anyRect();
         const SlotPosition position = anywhere();
-        switch (between(0, 12)) {
+        switch (between(0, 24)) {
         case 0: {
             copy(rect);
             next.clear(rect);
@@ -181,9 +189,10 @@ private:
             return change(setInstrumentOfNotes(editedPattern, rect, InstrumentNumber{instrument}), next);
         }
         default: {
+            const SlotPosition typed = whereToType();
             const Slot slot = anySlot();
-            next.write(position, slot);
-            return change(setSlot(editedPattern, position, slot), next);
+            next.write(typed, slot);
+            return change(setSlot(editedPattern, typed, slot), next);
         }
         }
     }
@@ -211,6 +220,7 @@ private:
     std::mt19937 dice;
     Editor editor;
     SlotBlock clipboard;
+    SlotPosition typedLast;
     PaperGrid grid;
     Song restAtFirst = restOfSong();
     std::vector<PaperGrid> older;
