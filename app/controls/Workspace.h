@@ -105,7 +105,8 @@ public:
     /// The current instrument, which new notes get.
     InstrumentNumber instrument() const { return currentInstrument; }
     void setInstrument(InstrumentNumber); ///< Silent.
-    /// Lets a sound be heard that was just chosen: this note, on the cursor's track, for half a second.
+    /// Lets a sound be heard that was just chosen: this note, on the cursor's track, for half a second. Silent
+    /// while the song plays, and while something is held on that track, so that a choice never disturbs either.
     void hearChosenSound(const Note&);
 
     // The selected slots
