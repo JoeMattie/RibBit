@@ -13,7 +13,8 @@ public:
     void process(float* left, float* right, int frameCount) noexcept override;
 
 private:
-    void carryOutWaitingCommands();
+    std::optional<PlayPosition> placeToResume();
+    void playUnheard();
 
     LiveEngine& engine;
     double preparedRate = 0;
