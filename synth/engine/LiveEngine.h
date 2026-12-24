@@ -20,7 +20,7 @@ namespace iconsequence {
 /// What the screen shows of playback.
 struct Playhead {
     PlayState state = PlayState::stopped;
-    PlayPosition position; ///< The step that plays now, or that played last.
+    PlayPosition position; ///< The step that plays now, or that played last. Pattern 0 before the first play().
 };
 
 /// The link between the app and the sound card.
