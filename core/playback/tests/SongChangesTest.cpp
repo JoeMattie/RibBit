@@ -64,6 +64,17 @@ struct Session {
         return heard;
     }
 
+    /// The frames on which track 1 is let go.
+    std::vector<int> releases(int steps)
+    {
+        hear(steps);
+        std::vector<int> frames;
+        for (const NoteEvent& event : events)
+            if (event.track == 0 && std::holds_alternative<NoteRelease>(event.action))
+                frames.push_back(event.frame);
+        return frames;
+    }
+
     Pattern& pattern(int number) { return *song.findPattern(numbered(number)); }
     void erasePlace(int place) { song.order.erase(song.order.begin() + place); }
     void insertPlace(int place, int number) { song.order.insert(song.order.begin() + place, numbered(number)); }
@@ -86,12 +97,74 @@ TEST_CASE("an empty slot lets the note go, and a hold lets it go on")
     session.pattern(1).at({0, 2}) = Empty{};
     session.pattern(2).at({0, 0}) = Hold{}; // Goes on with whatever sounds, also from the pattern before.
     session.playFrom(0);
-    session.hear(4);
-    std::vector<int> releases;
-    for (const NoteEvent& event : session.events)
-        if (event.track == 0 && std::holds_alternative<NoteRelease>(event.action))
-            releases.push_back(event.frame);
-    CHECK(releases == std::vector{2 * stepFrames});
+    CHECK(session.releases(4) == std::vector{2 * stepFrames});
+}
+
+TEST_CASE("a pattern break lets the note go, unless the next pattern starts with a hold or a glide note")
+{
+    Session session({1, 2});
+    session.pattern(1) = makePattern(1, 3, 1);
+    session.playFrom(0);
+    SUBCASE("a hold")
+    {
+        session.pattern(2).at({0, 0}) = Hold{};
+        CHECK(session.releases(4).empty());
+    }
+    SUBCASE("a glide note")
+    {
+        session.pattern(2).at({0, 0}) = Note{.glide = true};
+        CHECK(session.releases(4).empty());
+    }
+    SUBCASE("an empty slot")
+    {
+        session.pattern(2).at({0, 0}) = Empty{};
+        CHECK(session.releases(4) == std::vector{3 * stepFrames});
+    }
+}
+
+TEST_CASE("with shuffle, a note ends exactly where the next step starts as played")
+{
+    Session session({1});
+    session.song.shuffle = Shuffle{100}; // Every second step is late by half a step.
+    session.pattern(1) = makePattern(1, 6, 1);
+    session.pattern(1).at({0, 1}) = Empty{};
+    session.pattern(1).at({0, 4}) = Empty{};
+    session.playFrom(0);
+    CHECK(session.releases(6) == std::vector{stepFrames * 3 / 2, 4 * stepFrames});
+}
+
+TEST_CASE("after a jump, the step that it leads to decides whether the note goes on")
+{
+    Session session({1, 2});
+    session.playFrom(0);
+    session.hear(1);
+    Slot& target = session.pattern(2).at({0, 2});
+    const auto eventsOfJump = [&session] {
+        session.sequencer.jumpTo({numbered(2), 1, 2});
+        session.hear(1);
+        std::erase_if(session.events, [](const NoteEvent& event) { return event.track != 0; });
+        return session.events;
+    };
+    SUBCASE("a hold lets it go on")
+    {
+        target = Hold{};
+        CHECK(eventsOfJump().empty());
+    }
+    SUBCASE("an empty slot lets it go")
+    {
+        target = Empty{};
+        const auto events = eventsOfJump();
+        REQUIRE(events.size() == 1);
+        CHECK(std::holds_alternative<NoteRelease>(events[0].action));
+    }
+    SUBCASE("a glide note slides it, so nothing lets it go before")
+    {
+        target = Note{.glide = true};
+        const auto events = eventsOfJump();
+        REQUIRE(events.size() == 1);
+        REQUIRE(std::holds_alternative<NoteStart>(events[0].action));
+        CHECK(std::get<NoteStart>(events[0].action).note.glide);
+    }
 }
 
 TEST_CASE("a deleted place plays to its end, and then comes the one that took its place")
