@@ -49,6 +49,12 @@ Status Editor::apply(const Command& command)
     return Done{};
 }
 
+Status Editor::check(const Command& command) const
+{
+    Song copy = *current;
+    return change(copy, command);
+}
+
 void Editor::beginGroup()
 {
     finishStep();
