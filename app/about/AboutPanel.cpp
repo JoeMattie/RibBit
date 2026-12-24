@@ -6,7 +6,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int buttonWidth = 260;
+constexpr int buttonWidth = 300; // Wide enough for the longest version, below the buttons.
 constexpr int rowHeight = 18;
 constexpr int buildHeight = 20;
 constexpr int textButtons = 1; // The radio group.

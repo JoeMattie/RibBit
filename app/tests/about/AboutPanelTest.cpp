@@ -31,7 +31,8 @@ TEST_CASE("About says which version and commit this is, with room for all of it"
     CHECK(build->getText().contains(", commit "));
 
     const auto longest = describe({"10.10.10-test.99", "1234567890", true});
-    CHECK(juce::GlyphArrangement::getStringWidth(build->getFont(), longest) < static_cast<float>(build->getWidth()));
+    const auto room = build->getBorderSize().subtractedFrom(build->getLocalBounds()).getWidth();
+    CHECK(juce::GlyphArrangement::getStringWidth(build->getFont(), longest) < static_cast<float>(room));
     CHECK(about.getLocalBounds().contains(build->getBounds()));
     for (const auto* other : about.getChildren())
         CHECK((other == build || !other->getBounds().intersects(build->getBounds())));
