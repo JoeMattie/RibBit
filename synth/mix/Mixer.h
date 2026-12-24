@@ -16,7 +16,7 @@ struct Levels {
     float right = 0;
 };
 
-/// Applies the track volumes, adds the tracks together and keeps the sum below full scale. Safe on the
+/// Applies the track volumes, adds the tracks together and keeps the sum at or below -1 dBFS. Safe on the
 /// sound thread.
 class Mixer {
 public:
@@ -24,6 +24,9 @@ public:
 
     /// Replaces what is in `out`. All blocks have the same length.
     Levels mix(const std::array<TrackSettings, trackCount>& settings, const TrackBlocks& tracks, StereoBlock out);
+
+    /// How many samples late everything comes out, because the limiter looks ahead.
+    int delayFrames() const { return limiter.delayFrames(); }
 
 private:
     int gainFrames;

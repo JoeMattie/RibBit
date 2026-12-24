@@ -52,6 +52,7 @@ void LiveEngine::prepare(double sampleRate, int)
     if (player)
         next->carryOnFrom(*player);
     player = std::move(next);
+    framesOfDelay.store(player->delayFrames(), std::memory_order_relaxed);
     publishPlayhead();
 }
 

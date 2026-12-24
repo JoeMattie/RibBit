@@ -2,24 +2,54 @@
 
 #include "synth/mix/StereoBlock.h"
 
+#include <cstdint>
+#include <vector>
+
 namespace iconsequence {
 
-/// Keeps the mix below full scale. It turns the level down at once when a peak would go over, and up
-/// again slowly afterwards. Sound that stays below the ceiling passes through unchanged, and nothing
-/// is ever delayed.
+/// Keeps the mix from getting harsh when loud tracks add up. It looks a little ahead, so that it can turn
+/// the level down smoothly before a peak comes, and up again slowly afterwards. Because of that, all sound
+/// comes out delayFrames() late. Sound that stays below the ceiling is not changed otherwise.
 class Limiter {
 public:
-    static constexpr float ceiling = 0.97f;
+    static constexpr float ceiling = 0.89125f; ///< No sample is ever above it. This is -1 dBFS.
+
+    /// 2 ms in whole samples.
+    static int delayFrames(double sampleRate);
 
     explicit Limiter(double sampleRate);
+
+    int delayFrames() const { return static_cast<int>(window) - 1; }
 
     void process(StereoBlock block);
 
 private:
-    int holdFrames;
-    int holdLeft = 0;
-    float recovery;
-    float peak = ceiling; ///< The peak it makes room for. At the ceiling, the sound passes unchanged.
+    // Gains are whole numbers, so that adding them up for hours loses nothing.
+    using Gain = std::int64_t;
+    static constexpr Gain full = Gain{1} << 30;
+
+    static Gain gainFor(float loudest);
+    Gain lowestInWindow(Gain newest);
+
+    std::size_t window; ///< How many samples it looks at together: the delay, and the newest one.
+    std::uint64_t frame = 0;
+
+    std::vector<float> waitingLeft;
+    std::vector<float> waitingRight;
+
+    /// The gains that may still become the lowest in the window, from low to high.
+    struct Candidate {
+        Gain gain;
+        std::uint64_t frame;
+    };
+    std::vector<Candidate> candidates; ///< Used in a circle.
+    std::uint64_t firstCandidate = 0;
+    std::uint64_t endOfCandidates = 0;
+
+    double recovery;
+    Gain recovering = full;
+    std::vector<Gain> recent; ///< The gains whose average is used, in a circle.
+    Gain sum;
 };
 
 } // namespace iconsequence
