@@ -311,6 +311,74 @@ TEST_CASE("Return and Escape never replace an own sound, and a click on Replace 
     CHECK_FALSE(tuneIn(1));
 }
 
+TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to Really delete? first")
+{
+    TwoOwnSounds rig;
+    test::HiddenWindow window{*rig.page};
+    auto& remove = test::buttonNamed(*rig.page, "Delete");
+    const auto type = [&](int key, juce::ModifierKeys with = {}) {
+        window.getPeer()->handleKeyPress(juce::KeyPress{key, with, 0});
+        test::deliverMessages(); // Without settle(), because the question goes away by itself after a while.
+    };
+    const auto click = [&](juce::int64 time) {
+        window.click(remove, time);
+        test::deliverMessages();
+        REQUIRE(remove.getButtonText() == "Really delete?");
+    };
+    const auto start = juce::Time::currentTimeMillis();
+    bool deletes = false;
+    SUBCASE("Return after a click on Delete")
+    {
+        click(start);
+        type(juce::KeyPress::returnKey);
+    }
+    SUBCASE("Escape after a click on Delete")
+    {
+        click(start);
+        type(juce::KeyPress::escapeKey);
+    }
+    SUBCASE("Return twice, or held down")
+    {
+        remove.grabKeyboardFocus();
+        for (int times = 0; times < 5; ++times)
+            type(juce::KeyPress::returnKey);
+    }
+    SUBCASE("two clicks")
+    {
+        click(start);
+        window.click(remove, start + 1000);
+        deletes = true;
+    }
+    SUBCASE("the keys alone")
+    {
+        remove.grabKeyboardFocus();
+        type(juce::KeyPress::returnKey);
+        REQUIRE(remove.getButtonText() == "Really delete?");
+        type(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier);
+        REQUIRE(remove.hasKeyboardFocus(false));
+        type(juce::KeyPress::returnKey);
+        deletes = true;
+    }
+    rig.settle();
+    CHECK(rig.ownNames() == (deletes ? "B" : "A B"));
+}
+
+TEST_CASE("Really delete? has a warning on it, and Delete before it has none")
+{
+    TwoOwnSounds rig;
+    const auto points = [&](const juce::String& name) {
+        return test::pointsUnlikeUsual(dynamic_cast<juce::TextButton&>(test::buttonNamed(*rig.page, name)));
+    };
+    CHECK(points("Delete") == 0);
+    test::press(*rig.page, "Delete");
+    CHECK(points("Really delete?") > 100);
+    CHECK(points("Rename") == 0);
+    CHECK(points("Show controls") == 0);
+    test::press(*rig.page, "B"); // Takes the question back.
+    rig.settle();
+    CHECK(points("Delete") == 0);
+}
+
 TEST_CASE("Return keeps a sound under a new name")
 {
     TwoOwnSounds rig;

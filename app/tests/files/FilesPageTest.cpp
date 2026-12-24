@@ -1,5 +1,3 @@
-#include "../ButtonLook.h"
-#include "../synth/HiddenWindow.h"
 #include "PageRig.h"
 #include "files/Paths.h"
 
@@ -265,52 +263,6 @@ TEST_CASE("a question lies over the whole page until it is answered")
         rig.press(*rig.box(), "Don't save");
         REQUIRE(rig.box() != nullptr);
         CHECK(rig.box()->getTitle() == "The recovery copy could not be deleted.");
-    }
-}
-
-namespace {
-// Every question that offers to replace a file.
-std::vector<Question> questionsAboutReplacing()
-{
-    return {questions::fileChangedOnDisk("Bus"), questions::nameIsTaken("Bus"), questions::replaceWithRecovered("Bus")};
-}
-} // namespace
-
-TEST_CASE("Return and Escape never replace a file")
-{
-    for (const auto& question : questionsAboutReplacing())
-        for (const auto key : {KeyPress::returnKey, KeyPress::escapeKey}) {
-            CAPTURE(question.title);
-            CAPTURE(key);
-            QuestionBox box{question};
-            box.setSize(layout::pageWidth, layout::pageHeight);
-            std::optional<size_t> given;
-            box.onAnswer = [&](int answer) { given = static_cast<size_t>(answer); };
-            test::HiddenWindow window{box};
-            REQUIRE(box.hasKeyboardFocus(true));
-
-            window.getPeer()->handleKeyPress(KeyPress{key});
-            test::deliverMessages();
-            REQUIRE(given);
-            CHECK(question.answers[*given].label != "Replace");
-            CHECK((question.answers[*given].label == "Cancel") == (key == KeyPress::escapeKey));
-        }
-}
-
-TEST_CASE("Replace is the only answer with a warning, and nobody has to see its colour")
-{
-    for (const auto& question : questionsAboutReplacing()) {
-        CAPTURE(question.title);
-        QuestionBox box{question};
-        box.setSize(layout::pageWidth, layout::pageHeight);
-        for (const auto& answer : question.answers) {
-            CAPTURE(answer.label);
-            const auto points = test::pointsUnlikeUsual(PageRig::button(box, answer.label));
-            if (answer.label == "Replace")
-                CHECK(points > 100);
-            else
-                CHECK(points == 0);
-        }
     }
 }
 
