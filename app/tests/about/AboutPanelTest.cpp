@@ -54,3 +54,51 @@ TEST_CASE("a build is described in one way for people and in another for scripts
     CHECK(file.getFile().loadFileAsString() == "version=1.0.0\ncommit=0123456789\nchanged=yes\n");
     CHECK(save(build, file.getFile().getChildFile("not a folder/build.txt")).failed());
 }
+
+TEST_CASE("saving a build report refuses a folder in its place")
+{
+    juce::TemporaryFile folder{".folder"};
+    REQUIRE(folder.getFile().createDirectory());
+
+    CHECK(save({}, folder.getFile()).failed());
+    CHECK(folder.getFile().isDirectory());
+}
+
+TEST_CASE("saving a build report fails when its folder is missing")
+{
+    const juce::TemporaryFile root{".txt"};
+    const auto report = root.getFile().getChildFile("missing").getChildFile("build.txt");
+
+    CHECK(save({}, report).failed());
+    CHECK(!report.exists());
+}
+
+TEST_CASE("saving a build report keeps the old report when its folder cannot be written")
+{
+    juce::TemporaryFile folder{".folder"};
+    REQUIRE(folder.getFile().createDirectory());
+    const auto report = folder.getFile().getChildFile("build.txt");
+    const Build oldBuild{.version = "0.1.0", .commit = "0123456789"};
+    REQUIRE(save(oldBuild, report).wasOk());
+    const auto oldText = report.loadFileAsString();
+
+    struct RestorePermissions
+    {
+        juce::File folder;
+        ~RestorePermissions() { folder.setReadOnly(false, true); }
+    } restore{folder.getFile()};
+
+    if (!folder.getFile().setReadOnly(true))
+        return;
+
+    const auto probe = folder.getFile().getChildFile("probe.txt");
+    if (probe.create().wasOk())
+    {
+        probe.deleteFile();
+        return;
+    }
+
+    const Build newBuild{.version = "1.0.0", .commit = "abcdef0123", .hasChanges = true};
+    CHECK(save(newBuild, report).failed());
+    CHECK(report.loadFileAsString() == oldText);
+}
