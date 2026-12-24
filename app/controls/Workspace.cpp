@@ -32,22 +32,27 @@ PlayPosition stillShown(const Song& song, const PlayPosition& shown)
 
 } // namespace
 
-Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, juce::ChangeBroadcaster& songChangesToFollow,
+Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, const HeardPlayhead& heardToUse,
+                     juce::ChangeBroadcaster& heardChangesToFollow, juce::ChangeBroadcaster& songChangesToFollow,
                      const Toggles& togglesToUse)
     : editor(editorToUse),
       engine(engineToUse),
+      heard(heardToUse),
+      heardChanges(heardChangesToFollow),
       songChanges(songChangesToFollow),
       toggles(togglesToUse),
       shown(startOfSong(editor.song())),
       waitingPlayhead(shown),
       toldPlayhead(shown)
 {
+    heardChanges.addChangeListener(this);
     songChanges.addChangeListener(this);
 }
 
 Workspace::~Workspace()
 {
     songChanges.removeChangeListener(this);
+    heardChanges.removeChangeListener(this);
 }
 
 const Pattern& Workspace::shownPattern() const
@@ -118,6 +123,12 @@ void Workspace::setMoveMode(bool shouldBeOn)
 {
     if (std::exchange(moveMode, shouldBeOn) != shouldBeOn)
         tellModeChanged();
+}
+
+void Workspace::setDragging(bool isDragging)
+{
+    dragging = isDragging;
+    followPlayback();
 }
 
 void Workspace::moveSelection(SlotDistance wanted)
@@ -263,38 +274,13 @@ void Workspace::setLooping(bool shouldLoop)
 
 PlayPosition Workspace::playhead() const
 {
-    return isPlaying() ? engine.playhead().position : waitingPlayhead;
+    const Playhead& now = heard.heard();
+    return now.state == PlayState::playing && !stopRequested ? now.position : waitingPlayhead;
 }
 
 bool Workspace::isPlayheadShown() const
 {
     return isSamePlace(playhead(), shownNow());
-}
-
-void Workspace::followPlayback()
-{
-    const Playhead now = engine.playhead();
-    const bool engineRuns = now.state == PlayState::playing;
-    const bool endedByItself = toldPlaying && !engineRuns && !stopRequested;
-    if (endedByItself)
-        waitingPlayhead = now.position;
-    if (!engineRuns)
-        stopRequested = false;
-
-    const bool plays = engineRuns && !stopRequested;
-    const PlayPosition position = plays ? now.position : waitingPlayhead;
-    const bool wasPlaying = std::exchange(toldPlaying, plays);
-    const PlayPosition before = std::exchange(toldPlayhead, position);
-
-    // Only when playback enters a pattern, so that another one can be looked at in the meantime.
-    if (plays && (!wasPlaying || !isSamePlace(before, position)))
-        showPattern(position.pattern, position.orderIndex);
-    if (plays != wasPlaying)
-        tellModeChanged();
-    if (position != before)
-        listeners.call([](Listener& listener) { listener.playheadMoved(); });
-    if (endedByItself && now.state == PlayState::nothingToPlay)
-        sayNothingToPlay();
 }
 
 bool Workspace::apply(const Command& command)
@@ -307,11 +293,51 @@ bool Workspace::apply(const Command& command)
     return status.ok();
 }
 
-void Workspace::changeListenerCallback(juce::ChangeBroadcaster*)
+void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
+{
+    if (source == &songChanges)
+        followSong();
+    else
+        followPlayback();
+}
+
+void Workspace::followSong()
 {
     const PlayPosition now = shownNow();
     if (std::exchange(shown, now) != now)
         listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
+}
+
+void Workspace::followPlayback()
+{
+    const bool enginePlays = engine.playhead().state == PlayState::playing;
+    const Playhead now = heard.heard();
+    const bool heardPlays = now.state == PlayState::playing;
+    const bool hasEnded = !enginePlays && !heardPlays;
+
+    const bool endedByItself = hasEnded && toldPlaying && !stopRequested;
+    if (endedByItself)
+        waitingPlayhead = now.position;
+    if (hasEnded) {
+        stopRequested = false;
+        followedPlace.reset();
+    }
+
+    // Only when playback enters a pattern, so that another one can be looked at in the meantime.
+    const bool follows = heardPlays && !stopRequested && !dragging;
+    if (follows && !(followedPlace && isSamePlace(*followedPlace, now.position))) {
+        followedPlace = now.position;
+        showPattern(now.position.pattern, now.position.orderIndex);
+    }
+
+    const bool plays = !stopRequested && (enginePlays || heardPlays);
+    if (std::exchange(toldPlaying, plays) != plays)
+        tellModeChanged();
+    const PlayPosition position = playhead();
+    if (std::exchange(toldPlayhead, position) != position)
+        listeners.call([](Listener& listener) { listener.playheadMoved(); });
+    if (endedByItself && now.state == PlayState::nothingToPlay)
+        sayNothingToPlay();
 }
 
 PlayPosition Workspace::shownNow() const
@@ -381,18 +407,19 @@ void Workspace::startPlaying()
     if (!firstStep)
         return sayNothingToPlay();
     stopRequested = false;
+    followedPlace.reset();
     waitingPlayhead = *firstStep;
     engine.play(*firstStep);
+    followPlayback();
 }
 
 void Workspace::stopPlaying()
 {
-    const Playhead now = engine.playhead();
+    if (!isPlaying())
+        return;
+    waitingPlayhead = playhead();
+    stopRequested = true;
     engine.stop();
-    if (now.state == PlayState::playing) {
-        waitingPlayhead = now.position;
-        stopRequested = true;
-    }
     followPlayback();
 }
 

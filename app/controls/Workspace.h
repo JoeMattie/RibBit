@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
@@ -19,7 +20,8 @@ namespace iconsequence {
 /// Its listeners do not hear about changes to the song itself. AppContext::songChanges tells those.
 class Workspace final : private juce::ChangeListener {
 public:
-    Workspace(Editor&, LiveEngine&, juce::ChangeBroadcaster& songChangesToFollow, const Toggles&);
+    Workspace(Editor&, LiveEngine&, const HeardPlayhead&, juce::ChangeBroadcaster& heardChangesToFollow,
+              juce::ChangeBroadcaster& songChangesToFollow, const Toggles&);
     ~Workspace() override;
 
     // The pattern on screen. Always one that is in the song, also right after an edit.
@@ -51,6 +53,9 @@ public:
     // Move mode. While it is on, dragging the selection moves it.
     bool isMoveMode() const { return moveMode; }
     void setMoveMode(bool);
+    /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go.
+    /// In between, playback does not switch the pattern on screen. It catches up afterwards.
+    void setDragging(bool);
     /// Drops the selection this far away, or as far as the grid allows. While dragging, show it at
     /// limitToGrid(selection(), distance) and call this once at the end.
     void moveSelection(SlotDistance);
@@ -88,25 +93,24 @@ public:
     void redo();
 
     // Playing
+    /// Whether the engine plays. It is a moment ahead of what is heard, as a Play button should be.
     bool isPlaying() const;
     void togglePlay();
     void backToStart();
     bool isLooping() const { return playOptions.loopPattern; }
     void setLooping(bool);
-    /// Where the playhead is drawn: the step that plays now, or where it waits while stopped.
+    /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown().
     PlayPosition playhead() const;
     /// Whether the playhead lies in the pattern on screen, at the same place in the order.
     bool isPlayheadShown() const;
-    /// Looks at the engine and tells the listeners what moved. The controls call it on every screen frame.
-    void followPlayback();
 
     class Listener {
     public:
         virtual ~Listener() = default;
         virtual void shownPatternChanged() {} ///< Another pattern is on screen.
         virtual void selectionChanged() {}    ///< The cursor or the selection.
-        virtual void playheadMoved() {}       ///< At most once for each screen frame.
+        virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, move mode or velocity.
         virtual void messageToShow(const juce::String&) {} ///< Why something did not happen, in plain English.
     };
@@ -115,6 +119,8 @@ public:
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void followSong();
+    void followPlayback();
     PlayPosition shownNow() const;
     bool apply(const Command&);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
@@ -130,6 +136,8 @@ private:
 
     Editor& editor;
     LiveEngine& engine;
+    const HeardPlayhead& heard;
+    juce::ChangeBroadcaster& heardChanges;
     juce::ChangeBroadcaster& songChanges;
     const Toggles& toggles;
 
@@ -143,9 +151,13 @@ private:
     bool writing = true;
 
     PlayOptions playOptions;
-    PlayPosition waitingPlayhead; // Where the playhead is while nothing plays.
-    bool stopRequested = false;   // The engine has yet to act on stop().
-    bool toldPlaying = false;     // What the listeners heard last.
+    PlayPosition waitingPlayhead;              // Where the playhead is while nothing plays.
+    std::optional<PlayPosition> followedPlace; // The pattern that playback last brought on screen.
+    bool stopRequested = false;                // Pressed Stop, but the engine or the ears are not there yet.
+    bool dragging = false;
+
+    // What the listeners were told last.
+    bool toldPlaying = false;
     PlayPosition toldPlayhead;
 
     juce::ListenerList<Listener> listeners;

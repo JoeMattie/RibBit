@@ -38,6 +38,8 @@ END_JUCE_MODULE_DECLARATION
 #include "synth/engine/LiveEngine.h"
 
 #include "grid/HeardPlayhead.h"
+#include "options/Toggles.h"
+#include "controls/Workspace.h"
 #include "look/Look.h"
 #include "sound/SoundSource.h"
 #include "sound/EngineSource.h"
