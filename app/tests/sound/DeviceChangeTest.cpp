@@ -35,14 +35,29 @@ public:
     int framesPlayed = 0;
 };
 
-struct Playing {
-    FakeComputer computer{.bufferSizes = {bufferFrames}, .playsByItself = true};
-    LowTone source;
-    std::unique_ptr<SoundOutput> output =
-        std::make_unique<SoundOutput>(source, std::make_unique<FakeDeviceManager>(computer));
+float largestStepIn(const std::vector<float>& samples)
+{
+    float largest = 0;
+    float before = 0;
+    for (const auto sample : samples)
+        largest = std::max(largest, std::abs(sample - std::exchange(before, sample)));
+    return std::max(largest, std::abs(before)); // Nothing comes after the end.
+}
 
-    explicit Playing(double timesTooSlow = 0)
+struct Playing {
+    FakeComputer computer;
+    LowTone source;
+    FakeDeviceManager* devices = nullptr;
+    std::unique_ptr<SoundOutput> output;
+
+    explicit Playing(double timesTooSlow = 0, bool playsSilentFrames = true)
+        : computer{.bufferSizes = {bufferFrames},
+                   .playsByItself = true,
+                   .playsSilentFrames = playsSilentFrames}
     {
+        auto manager = std::make_unique<FakeDeviceManager>(computer);
+        devices = manager.get();
+        output = std::make_unique<SoundOutput>(source, std::move(manager));
         source.timesTooSlow = timesTooSlow;
         output->open({.device = "Speakers"});
         waitForBlocks(3);
@@ -50,19 +65,11 @@ struct Playing {
 
     void waitForBlocks(int count) const
     {
-        const auto until = source.blocks + count;
-        while (source.blocks < until)
+        const auto until = source.blocks.load() + count;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+        while (source.blocks < until && std::chrono::steady_clock::now() < deadline)
             juce::Thread::sleep(1);
-    }
-
-    // The largest step from one sample to the next. A click is a large one.
-    float largestStep() const
-    {
-        float largest = 0;
-        float before = 0;
-        for (const auto sample : computer.played)
-            largest = std::max(largest, std::abs(sample - std::exchange(before, sample)));
-        return std::max(largest, std::abs(before)); // Nothing comes after the end.
+        REQUIRE(source.blocks >= until);
     }
 };
 
@@ -81,8 +88,10 @@ TEST_CASE("nothing clicks when the device changes or the app closes while a song
     }
     song.output.reset();
 
-    CHECK(song.largestStep() <= largestStepWithoutClick);
-    CHECK(*std::ranges::max_element(song.computer.played) == doctest::Approx(LowTone::loudness).epsilon(0.01));
+    CHECK(largestStepIn(song.computer.playedLeft) <= largestStepWithoutClick);
+    CHECK(largestStepIn(song.computer.playedRight) <= largestStepWithoutClick);
+    CHECK(*std::ranges::max_element(song.computer.playedLeft) == doctest::Approx(LowTone::loudness).epsilon(0.01));
+    CHECK(*std::ranges::max_element(song.computer.playedRight) == doctest::Approx(LowTone::loudness).epsilon(0.01));
 }
 
 TEST_CASE("the device plays the whole fade before it is stopped")
@@ -90,9 +99,42 @@ TEST_CASE("the device plays the whole fade before it is stopped")
     Playing song;
     song.output.reset();
 
-    const auto& played = song.computer.played;
-    const auto lastSound = std::find_if(played.rbegin(), played.rend(), [](float sample) { return sample != 0; });
-    CHECK(std::distance(played.rbegin(), lastSound) >= 2 * bufferFrames); // As much as the device holds.
+    for (const auto* played : {&song.computer.playedLeft, &song.computer.playedRight}) {
+        const auto lastSound = std::find_if(played->rbegin(), played->rend(), [](float sample) { return sample != 0; });
+        CHECK(std::distance(played->rbegin(), lastSound) >= 2 * bufferFrames); // As much as the device holds.
+    }
+}
+
+TEST_CASE("a device that never plays the silence makes the change return at the limit")
+{
+    Playing song{0, false};
+    const auto started = std::chrono::steady_clock::now();
+    song.output->open({.device = "Headphones"});
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+
+    CHECK(song.output->status().device == "Headphones");
+    CHECK(elapsed >= std::chrono::milliseconds{150});
+    CHECK(elapsed < std::chrono::seconds{1});
+}
+
+TEST_CASE("a device that is gone does not make the change wait")
+{
+    for (const bool removed : {true, false}) {
+        CAPTURE(removed);
+        Playing song{0, false};
+        song.computer.outputs = {"Headphones"};
+        if (removed)
+            song.devices->type().scanForDevices();
+        else
+            song.devices->device()->stopByItself();
+
+        const auto started = std::chrono::steady_clock::now();
+        song.output->open({.device = "Headphones"});
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+
+        CHECK(song.output->status().device == "Headphones");
+        CHECK(elapsed < std::chrono::milliseconds{100});
+    }
 }
 
 // Without a pause between two late blocks, whoever wants to stop the device can only get the lock by luck.
@@ -126,7 +168,7 @@ TEST_CASE("the song goes on where it was, because the device plays every block t
     }
     song.output.reset();
 
-    const auto& played = song.computer.played;
+    const auto& played = song.computer.playedLeft;
     int blocksWithSound = 0;
     for (auto block = played.begin(); block != played.end(); block += bufferFrames)
         blocksWithSound += std::any_of(block, block + bufferFrames, [](float sample) { return sample != 0; }) ? 1 : 0;

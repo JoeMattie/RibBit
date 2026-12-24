@@ -266,7 +266,9 @@ void SoundOutput::fadeOut()
     if (device == nullptr || !deviceNames().contains(device->getName()))
         return;
 
-    const auto framesUntilHeard = device->getOutputLatencyInSamples();
+    // JUCE's reported delay on Windows can be shorter than the device's queue. Three blocks more leaves room for it.
+    const auto framesUntilHeard =
+        device->getOutputLatencyInSamples() + 3 * device->getCurrentBufferSizeSamples();
     const auto latest = SoundSource::Clock::now() + std::chrono::milliseconds{longestFadeOutMilliseconds};
     while (silentFrames < framesUntilHeard && SoundSource::Clock::now() < latest)
         juce::Thread::sleep(1);

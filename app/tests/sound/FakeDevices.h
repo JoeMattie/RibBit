@@ -22,7 +22,10 @@ struct FakeComputer {
     // Devices play on a thread of their own, with the shape of JUCE's on Windows: it waits only while the device has
     // two blocks to play. So a thread that is late goes from one block straight to the next.
     bool playsByItself = false;
-    std::vector<float> played; // What those devices got on the left, all in one line. Read it while none plays.
+    // A device thread that stops once a block is silent, like a queue that never plays the rest.
+    bool playsSilentFrames = true;
+    std::vector<float> playedLeft;  // What those devices got on the left, all in one line.
+    std::vector<float> playedRight; // What those devices got on the right, all in one line. Read them while none plays.
 };
 
 class FakeDevice final : public juce::AudioIODevice, private juce::Thread {
@@ -113,11 +116,19 @@ private:
         using Seconds = std::chrono::duration<double>;
         const Seconds blockLasts{bufferFrames / computer.sampleRate};
         Seconds toPlay{0};
+        bool playedSound = false;
         for (auto last = Clock::now(); !threadShouldExit();) {
             if (const juce::ScopedLock lock{playing}; callback != nullptr) {
                 const auto block = playBlock(bufferFrames);
-                computer.played.insert(computer.played.end(), block.getReadPointer(0),
-                                       block.getReadPointer(0) + bufferFrames);
+                computer.playedLeft.insert(computer.playedLeft.end(), block.getReadPointer(0),
+                                           block.getReadPointer(0) + bufferFrames);
+                if (block.getNumChannels() > 1)
+                    computer.playedRight.insert(computer.playedRight.end(), block.getReadPointer(1),
+                                                block.getReadPointer(1) + bufferFrames);
+                const auto magnitude = block.getMagnitude(0, bufferFrames);
+                playedSound = playedSound || magnitude > 0.0f;
+                if (!computer.playsSilentFrames && playedSound && magnitude == 0.0f)
+                    break;
             }
             toPlay += blockLasts;
             do {
