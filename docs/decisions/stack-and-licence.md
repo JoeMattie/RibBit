@@ -10,17 +10,18 @@ Status: **accepted by the owner on 2026-12-23**.
 
 JUCE also offers an open-source licence, the AGPL. We can't use it for the iPad app, because [it conflicts with Apple's terms](#why-apache-20-and-not-the-agpl).
 
-## What the owner has to do
+## JUCE terms: accepted
 
-No payment, form or account is needed for Starter. Downloading or using JUCE [counts as accepting its terms](https://juce.com/legal/juce-9-licence/), so please do steps 1 to 3 **before the grid build starts**.
+**Done on 2026-12-23:** the owner accepted the [JUCE 9 Starter terms](https://juce.com/legal/juce-9-licence/), held by them personally, and confirmed that no paid JUCE plan is in use. Starter has no sign-up step, so this note is our record.
 
-1. **Read the [JUCE 9 licence](https://juce.com/legal/juce-9-licence/).** You must be over 18, or have a guardian agree.
-2. **Choose who holds it: you personally, or a company.** This matters for the money limit below. **Judgement:** personally is simpler, unless a company will publish the app.
-3. **Confirm on the pull request** that you accept JUCE 9 Starter, in whose name, and that you don't already use a paid JUCE plan. One holder [can't mix Starter with a paid plan](https://juce.com/legal/juce-9-licence/) (section 1.13). Starter has no sign-up step, so your comment is our record.
-4. **Send JUCE the [drafted question](#question-to-send-to-juce)** about volunteers. Until they answer, don't merge outside changes to code that uses JUCE.
-5. **Keep a running total of money the app brings in.** Act before it reaches $20,000 in any 12 months.
+JUCE can now be downloaded for the grid build, from its [public GitHub page](https://github.com/juce-framework/JUCE).
 
-The agents can then get JUCE from its [public GitHub page](https://github.com/juce-framework/JUCE), which is where [JUCE's own download page](https://juce.com/download/) points.
+## What the owner still has to do
+
+1. **Send JUCE the [drafted question](#question-to-send-to-juce)** about volunteers. Until they answer, don't merge outside changes to code that uses JUCE.
+2. **Keep a running total of income from using JUCE**, including donations. Act before it reaches $20,000 in any 12 months.
+
+Don't take out a paid JUCE plan for another project without checking first: one holder [can't mix Starter with a paid plan](https://juce.com/legal/juce-9-licence/) (section 1.13).
 
 ## Is there a reason not to choose JUCE?
 
@@ -42,8 +43,8 @@ Facts here come from the [JUCE 9 licence](https://juce.com/legal/juce-9-licence/
 | Topic | What it says |
 |---|---|
 | **Limit** | Up to $20,000, checked every day over the previous 12 months (1.2.1). |
-| **What counts, personal holder** | All money from your use of JUCE: sales, donations, sponsorship, advertising and other indirect income. Other income, such as a salary, does not count. |
-| **What counts, company holder** | Everything the company and its affiliates receive, whether or not JUCE is involved. |
+| **What counts for us (personal holder)** | All money from your use of JUCE: sales, donations, sponsorship, advertising and other indirect income. Other income, such as a salary, does not count. |
+| **What would count for a company** | Everything the company and its affiliates receive, whether or not JUCE is involved. |
 | **Going over** | Buy the right plan or stop developing and distributing at once (1.14). [Indie](https://juce.com/get-juce/) is $40 a month or $800 once, per user, up to $300,000. Pro is $175 a month or $3,500 once. |
 | **Going over and carrying on** | You owe the missed fees plus costs of at least £1,000 (3.6). |
 | **Records** | Keep track of who is licensed and where copies of JUCE are (1.8, 2.5). JUCE can ask for proof within 30 days (10.3). |
