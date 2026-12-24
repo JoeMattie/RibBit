@@ -38,7 +38,7 @@ Question fileIsReadOnly(const juce::String& fileName);
 Question cannotSaveThere(const Error&);
 // Try again, Other place, Cancel
 Question couldNotSave(const juce::String& fileName, const Error&);
-// Replace, Save as, Cancel
+// Save as, Replace, Cancel
 Question replaceWithRecovered(const juce::String& fileName);
 // Save as, Cancel
 Question savingLosesParts();

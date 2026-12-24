@@ -1,4 +1,8 @@
 #include "DeskRig.h"
+#include "DiskWithOthers.h"
+#include "files/OwnPresetsOnDisk.h"
+#include "files/Paths.h"
+#include "files/SynthRules.h"
 #include "synth/OwnPresets.h"
 
 using namespace iconsequence;
@@ -17,11 +21,13 @@ struct ClosingRig : DeskRig {
     {
         desk.close([this] {
             hasClosed = true;
+            ++closeCount;
             soundFilesThen = folders.sounds.getNumberOfChildFiles(juce::File::findFiles);
         });
     }
 
     bool hasClosed = false;
+    int closeCount = 0;
     int soundFilesThen = 0;
 };
 } // namespace
@@ -155,6 +161,124 @@ TEST_CASE("a song that stays open after all, because of a sound, has its recover
     CHECK_FALSE(rig.hasClosed);
     CHECK(rig.keeper->writesCopies);
     CHECK(rig.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("closing the app waits until an export that needs an answer has ended")
+{
+    ClosingRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit(133);
+    rig.desk.save();
+    rig.settle();
+    const auto wanted = rig.folders.exports.getChildFile("Bus.iconseq");
+    DeskRig::putOnDisk(wanted, "An older export");
+    rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
+
+    rig.desk.exportProjectFile();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    rig.windows->choose(wanted, false);
+    rig.close(); // At once, before the export has said that the name is taken.
+    rig.settle();
+
+    CHECK_FALSE(rig.hasClosed);
+    REQUIRE(rig.asked().contains("There already is a file"));
+
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.hasClosed);
+        REQUIRE(rig.keeper->files.contains(pathTo(wanted)));
+        CHECK(rig.keeper->files.at(pathTo(wanted)).song.tempo == Tempo{133});
+    }
+    SUBCASE("Other name, with a new place")
+    {
+        rig.answer("Other name");
+        REQUIRE(rig.windows->isOpen());
+        CHECK_FALSE(rig.hasClosed);
+        const auto other = rig.folders.exports.getChildFile("Other.iconseq");
+        rig.windows->choose(other);
+        rig.settle();
+        CHECK(rig.hasClosed);
+        REQUIRE(rig.keeper->files.contains(pathTo(other)));
+        CHECK(rig.keeper->files.at(pathTo(other)).song.tempo == Tempo{133});
+    }
+    SUBCASE("Other name, and then the file window is closed")
+    {
+        rig.answer("Other name");
+        REQUIRE(rig.windows->isOpen());
+        CHECK_FALSE(rig.hasClosed);
+        rig.windows->cancel();
+        rig.settle();
+        CHECK(rig.hasClosed);
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.hasClosed);
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
+    }
+    CHECK(rig.closeCount == 1);
+}
+
+TEST_CASE("after giving up an own sound that cannot be finished yet, Quit closes with no question coming back")
+{
+    ClosingRig rig;
+    test::DiskWithOthers disk;
+    juce::PropertySet settings;
+    auto own = std::make_unique<OwnPresetsOnDisk>(
+        rig.folders, soundRulesOf(controlTable()), settings,
+        [&rig](Question question, auto then) { rig.desk.ask(std::move(question), std::move(then)); }, disk);
+    const auto settleOwn = [&] {
+        const auto end = juce::Time::getMillisecondCounter() + 5000;
+        do {
+            test::deliverMessages();
+            juce::Thread::sleep(1);
+            REQUIRE(juce::Time::getMillisecondCounter() < end);
+        } while (own->isWorking());
+    };
+    settleOwn();
+    REQUIRE(own->save({{.name = "Air"}}));
+    settleOwn();
+
+    disk.beforeRemoveOurs = [](const auto& path) -> std::optional<DiskResult> {
+        return path.filename().string().find(" backup") != std::string::npos ? std::optional{DiskResult::inUse}
+                                                                                : std::nullopt;
+    };
+    const auto& control = controlTable().front();
+    const OwnPreset changed{Instrument{.name = "Air",
+                                       .isDrum = false,
+                                       .controls = {{std::string{control.id}, toStore(control, control.highest)}}}};
+    REQUIRE(own->save(changed));
+    settleOwn();
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.desk.question()->title.contains("is not finished"));
+
+    disk.beforeRead = [](const auto& path) -> std::optional<DiskResult> {
+        return path.extension() == ".note" ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    rig.answer("Give up");
+    settleOwn();
+    REQUIRE(rig.desk.question() == nullptr);
+
+    rig.desk.finishBeforeClosing(*own);
+    rig.close();
+    settleOwn();
+    rig.settle();
+    CHECK(rig.hasClosed);
+    CHECK(rig.closeCount == 1);
+    CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("closing with no export under way does not wait for one")
+{
+    ClosingRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.close();
+    rig.settle();
+    CHECK(rig.hasClosed);
+    CHECK(rig.closeCount == 1);
 }
 
 TEST_CASE("the app closes only after everything that it had to say was read")

@@ -1297,23 +1297,75 @@ TEST_CASE("after giving up a save the person hears where its files are")
     CHECK(rig.disk.filesIn(desktop).size() == 2);
 }
 
-TEST_CASE("giving up while the app cannot read its own notes: it goes on, and says so again")
+TEST_CASE("giving up while the app cannot read its own notes: it goes on quietly")
 {
     SavedRig rig;
     rig.app->change("B");
     rig.disk.failEvery("remove", " backup", DiskResult::inUse);
     CHECK(!rig.app->save(song).finished);
+    REQUIRE(rig.app->troubles.size() == 1);
     rig.disk.failEvery("read", ".note", DiskResult::notAllowed);
     rig.keeper().giveUp(rig.app->troubles[0].number);
     rig.app->finishAll();
-    REQUIRE(rig.app->troubles.size() == 2);
-    CHECK(rig.app->troubles[1].kind == Kind::saveNotFinished);
-    CHECK(rig.app->troubles[1].number == rig.app->troubles[0].number);
+    CHECK(rig.app->troubles.size() == 1);
+    rig.app->wait(30);
+    CHECK(rig.app->troubles.size() == 1);
 
     rig.disk.repair();
     rig.app->wait(11);
     CHECK(!rig.dot());
     CHECK(rig.disk.filesIn(desktop).size() == 1);
+}
+
+TEST_CASE("giving up a save whose recovery copy cannot be removed goes on quietly")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    REQUIRE(rig.offered() == Names{"B"});
+    rig.disk.failEvery("remove", "copy-", DiskResult::inUse);
+    const auto end = rig.app->save(song);
+    CHECK(end.saved);
+    CHECK(!end.finished);
+    REQUIRE(rig.app->troubles.size() == 1);
+    CHECK(rig.app->troubles[0].kind == Kind::saveNotFinished);
+
+    rig.keeper().giveUp(rig.app->troubles[0].number);
+    rig.app->finishAll();
+    CHECK(rig.app->troubles.size() == 1);
+    rig.app->wait(30);
+    CHECK(rig.app->troubles.size() == 1);
+    CHECK(rig.dot());
+
+    rig.disk.repair();
+    rig.app->wait(11);
+    CHECK(!rig.dot());
+    rig.app.reset();
+    CHECK(rig.disk.filesIn(TestApp::privateFolder).empty());
+    CHECK(songIn(rig.disk, song) == "B");
+}
+
+TEST_CASE("after a new start with the copy still locked, giving up asks once and offers no older copy")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    rig.disk.failEvery("remove", "copy-", DiskResult::inUse);
+    CHECK(!rig.app->save(song).finished);
+    REQUIRE(rig.app->troubles.size() == 1);
+    rig.keeper().giveUp(rig.app->troubles[0].number);
+    rig.app->finishAll();
+    CHECK(rig.app->troubles.size() == 1);
+
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    CHECK(copies.empty());
+    REQUIRE(rig.app->troubles.size() == 1);
+    CHECK(rig.app->troubles[0].kind == Kind::saveNotFinished);
+    rig.keeper().giveUp(rig.app->troubles[0].number);
+    rig.app->finishAll();
+    rig.app->wait(30);
+    CHECK(rig.app->troubles.size() == 1);
 }
 
 TEST_CASE("nothing is left in the app's folder when it closes after everything is saved")

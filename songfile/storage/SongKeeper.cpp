@@ -515,10 +515,8 @@ void FileSongKeeper::givenUp(std::uint64_t save, const std::optional<SaveEnd>& e
     if (found == unfinished.end())
         return; // It has ended after all.
     const Folder from = found->folder;
-    if (!end) {
-        tell({KeeperTrouble::Kind::saveNotFinished, found->end.error, found->end, save});
-        return;
-    }
+    if (!end)
+        return; // It goes on trying quietly, and is not told again while the app runs.
     if (!end->saved)
         neverLearned(found->save);
     unfinished.erase(found);

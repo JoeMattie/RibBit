@@ -1,4 +1,5 @@
 #include "DeskRig.h"
+#include "DiskWithOthers.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
 #include "files/SynthRules.h"
@@ -24,7 +25,7 @@ struct SoundsRig {
         own.reset(); // Finishes its work first.
         own = std::make_unique<OwnPresetsOnDisk>(
             folders, soundRulesOf(controlTable()), settings,
-            [this](Question question, auto then) { asked.emplace_back(std::move(question), std::move(then)); });
+            [this](Question question, auto then) { asked.emplace_back(std::move(question), std::move(then)); }, theDisk);
     }
 
     void settle()
@@ -60,6 +61,7 @@ struct SoundsRig {
     AppFolders folders = disk.appFolders();
     juce::PropertySet settings;
     std::vector<std::pair<Question, std::vector<std::function<void()>>>> asked;
+    test::DiskWithOthers theDisk;
     std::unique_ptr<OwnPresetsOnDisk> own;
 };
 } // namespace
@@ -267,6 +269,109 @@ TEST_CASE("a file that something else has changed is never deleted, and the list
         CHECK(rig.asked[0].first.title.contains("stays"));
     }
     CHECK(file.loadFileAsString() == "Somebody else's work");
+}
+
+TEST_CASE("a renamed own sound keeps changes that could not be saved until they are on the disk")
+{
+    SoundsRig rig;
+    rig.settle();
+    const auto& control = controlTable().front();
+    const OwnPreset first{soundCalled("A", 0.25)};
+    const OwnPreset changed{soundCalled("A", 0.75)};
+    REQUIRE(rig.own->save(first));
+    rig.settle();
+    const auto newFile = rig.folders.sounds.getChildFile("B" + toText(soundFile.ending));
+
+    bool refuseWrites = true;
+    rig.theDisk.beforeRename = [&](const auto&, const auto&) -> std::optional<DiskResult> {
+        return refuseWrites ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    REQUIRE(rig.own->save(changed));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked.back().first.title.contains("was not saved"));
+    rig.asked.clear();
+
+    SUBCASE("the write after the rename works")
+    {
+        refuseWrites = false;
+        REQUIRE(rig.own->rename({"A"}, "B"));
+        rig.settle();
+        CHECK(rig.asked.empty());
+        rig.restart();
+        CHECK(rig.names() == "B");
+        CHECK(rig.own->all()[0].sound.controls.at(std::string{control.id}) == changed.sound.controls.begin()->second);
+    }
+    SUBCASE("the write after the rename fails, so Quit still asks")
+    {
+        bool allowedRename = false;
+        rig.theDisk.beforeRename = [&](const auto&, const auto& to) -> std::optional<DiskResult> {
+            if (!allowedRename && to == pathTo(newFile)) {
+                allowedRename = true;
+                return std::nullopt;
+            }
+            return DiskResult::notAllowed;
+        };
+        REQUIRE(rig.own->rename({"A"}, "B"));
+        rig.settle();
+        CHECK(rig.asked.size() == 1);
+        if (!rig.asked.empty()) {
+            CHECK(rig.asked.back().first.title.contains("B"));
+            CHECK(rig.asked.back().first.title.contains("was not saved"));
+        }
+        rig.asked.clear();
+
+        bool mayClose = false;
+        rig.own->finish([&](bool yes) { mayClose = yes; });
+        rig.settle();
+        CHECK_FALSE(mayClose);
+        CHECK(rig.asked.size() == 1);
+        if (!rig.asked.empty()) {
+            CHECK(rig.asked.back().first.title.contains("not saved as a file"));
+            CHECK(rig.asked.back().first.title.contains("B"));
+        }
+    }
+    SUBCASE("Quit right after the rename waits for the write")
+    {
+        refuseWrites = false;
+        REQUIRE(rig.own->rename({"A"}, "B"));
+        bool mayClose = false;
+        rig.own->finish([&](bool yes) { mayClose = yes; });
+        rig.settle();
+        CHECK(mayClose);
+        CHECK(rig.asked.empty());
+        rig.restart();
+        CHECK(rig.names() == "B");
+        CHECK(rig.own->all()[0].sound.controls.at(std::string{control.id}) == changed.sound.controls.begin()->second);
+    }
+}
+
+TEST_CASE("giving up an own sound that cannot be finished yet goes on quietly")
+{
+    SoundsRig rig;
+    rig.settle();
+    REQUIRE(rig.own->save({soundCalled("Air")}));
+    rig.settle();
+    REQUIRE(rig.asked.empty());
+
+    rig.theDisk.beforeRemoveOurs = [](const auto& path) -> std::optional<DiskResult> {
+        return path.filename().string().find(" backup") != std::string::npos ? std::optional{DiskResult::inUse}
+                                                                                : std::nullopt;
+    };
+    REQUIRE(rig.own->save({soundCalled("Air", 0.75)}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked[0].first.title.contains("is not finished"));
+    auto giveUp = rig.asked[0].second.at(1);
+    rig.asked.clear();
+
+    rig.theDisk.beforeRead = [](const auto& path) -> std::optional<DiskResult> {
+        return path.extension() == ".note" ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    REQUIRE(giveUp);
+    giveUp();
+    rig.settle();
+    CHECK(rig.asked.empty());
 }
 
 TEST_CASE("sound files that do not open are named once, and left alone")

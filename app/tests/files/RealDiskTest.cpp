@@ -314,6 +314,40 @@ TEST_CASE("the app says where unsaved work may be that it cannot read, and says 
 }
 #endif
 
+TEST_CASE("closing waits on the real disk until an export that needs an answer has ended")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto busFile = folders.songs.getChildFile("Bus.iconseq");
+    RealRig rig{folders};
+    rig.saveIn(busFile);
+    rig.edit(133);
+    rig.desk.save();
+    REQUIRE(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
+    const auto wanted = folders.exports.getChildFile("For the band.iconseq");
+    REQUIRE(wanted.getParentDirectory().createDirectory().wasOk());
+    REQUIRE(wanted.replaceWithText("An older export"));
+
+    rig.desk.exportProjectFile();
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(wanted, false);
+    bool hasClosed = false;
+    rig.desk.close([&] { hasClosed = true; });
+    rig.waitForQuestion();
+    CHECK_FALSE(hasClosed);
+    CHECK(rig.desk.question()->title.contains("There already is a file"));
+
+    rig.answer("Other name");
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    CHECK_FALSE(hasClosed);
+    const auto other = folders.exports.getChildFile("Another.iconseq");
+    rig.windows->choose(other);
+    REQUIRE(rig.waitUntil([&] { return hasClosed; }));
+    REQUIRE(other.existsAsFile());
+    CHECK(other.loadFileAsString().contains("133"));
+    CHECK(wanted.loadFileAsString() == "An older export");
+}
+
 // The next test starts this one in a process of its own, and kills it.
 TEST_CASE("the app that gets killed" * doctest::skip())
 {

@@ -136,7 +136,8 @@ public:
     virtual void whenNoSaveRuns(std::function<void()> then) = 0;
     /// After Don't save. When the copies are not gone, the song stays open and its copies go on, until songOpened().
     virtual void dropCopies(std::function<void(bool gone)> then) = 0;
-    /// Stops trying to finish a save. Its files stay where they are, and filesLeft comes to say where that is.
+    /// Stops trying to finish a save. Its files stay where they are, and filesLeft comes to say where that is. When
+    /// it cannot give up yet, the app goes on trying quietly and tells nothing.
     virtual void giveUp(std::uint64_t save) = 0;
     /// The person has seen where the files of this save are, from its answer or from filesLeft. Until you say so, the
     /// next start tells it again. For a save that left no files or is not finished, this does nothing.
