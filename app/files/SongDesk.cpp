@@ -368,8 +368,7 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
 {
     if (isDeleting) // It could be the same file.
         return afterDeleting.push_back([this, place, then, isSaveAs] { saveTo(place, then, isSaveAs); });
-    // If the person has moved on to New or Open by the time an ordinary Save fails, that asks about unsaved changes
-    // anyway.
+    // When an ordinary Save fails after the person has moved on to New or Open, that asks about unsaved changes anyway.
     const auto isPartOfMore = isBusy;
     keeper->save(pathTo(place.file), place.agreed,
                  [this, place, then, isPartOfMore, isSaveAs, song = editor.snapshot()](const SaveEnd& end) {
@@ -384,21 +383,21 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                      const auto isLeaving = isBusy && !isPartOfMore;
                      if (isLeaving && !isSaveAs && keeper->hasUnsavedChanges())
                          return then(nullptr);
-                     auto finish = then;
+                     auto whenAnswered = then;
                      if (isLeaving) {
                          ++failedSavesBeingAnswered;
-                         finish = [this, then](const SongState& saved) {
+                         whenAnswered = [this, then](const SongState& saved) {
+                             then(saved); // Before leaving goes on, which can close the app.
                              if (--failedSavesBeingAnswered == 0 && afterFailedSaves)
                                  std::exchange(afterFailedSaves, nullptr)();
-                             then(saved);
                          };
                      }
-                     askAfterFailedSave(
-                         {.end = end,
-                          .place = place,
-                          .again = [this, then = finish, isSaveAs](const Place& now) { saveTo(now, then, isSaveAs); },
-                          .elsewhere = [this, then = finish] { saveAsThen(then); },
-                          .cancel = [finish] { finish(nullptr); }});
+                     askAfterFailedSave({.end = end,
+                                         .place = place,
+                                         .again = [this, whenAnswered,
+                                                   isSaveAs](const Place& now) { saveTo(now, whenAnswered, isSaveAs); },
+                                         .elsewhere = [this, whenAnswered] { saveAsThen(whenAnswered); },
+                                         .cancel = [whenAnswered] { whenAnswered(nullptr); }});
                  });
 }
 

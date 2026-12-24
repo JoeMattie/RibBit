@@ -300,6 +300,64 @@ TEST_CASE("an unchanged song whose Save as fails on a full drive while leaving a
     });
 }
 
+TEST_CASE("leaving goes on after each way out of a failed Save as, and nothing waits for that later")
+{
+    inEachWay([](Way way) {
+        LeavingRig rig{way};
+        ReadReport report;
+        report.newer = true;
+        report.losesParts = true; // So Save as has one question more.
+        rig.desk.open(rig.addSong("Bus", report));
+        rig.settle();
+        rig.answer("OK");
+        rig.desk.saveAs();
+        rig.answer("Save as");
+        rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
+        rig.windows->choose(rig.song("B"), false);
+        rig.leave();
+        CHECK(rig.asked().contains("There already is a file called"));
+
+        SUBCASE("cancel at once")
+        {
+            rig.answer("Cancel");
+        }
+        SUBCASE("cancel in the question about lost parts")
+        {
+            rig.answer("Other name");
+            CHECK(rig.asked() == "Part of this song cannot be saved.");
+            CHECK_FALSE(rig.hasLeft());
+            rig.answer("Cancel");
+        }
+        SUBCASE("cancel in the system's window")
+        {
+            rig.answer("Other name");
+            rig.answer("Save as");
+            REQUIRE(rig.windows->isOpen());
+            CHECK_FALSE(rig.hasLeft());
+            rig.windows->cancel();
+            rig.settle();
+        }
+        SUBCASE("cancel after the next name is taken too")
+        {
+            rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
+            rig.answer("Other name");
+            rig.answer("Save as");
+            rig.windows->choose(rig.song("C"), false);
+            rig.settle();
+            CHECK(rig.asked().contains("C.iconseq"));
+            CHECK_FALSE(rig.hasLeft());
+            rig.answer("Cancel");
+        }
+        CHECK(rig.hasLeft());
+        CHECK(rig.desk.question() == nullptr);
+        if (way == Way::close)
+            return;
+        rig.desk.open(rig.song("Bus"));
+        rig.settle();
+        CHECK(rig.app.editor.song().name == "Bus");
+    });
+}
+
 TEST_CASE("Save of a changed song that fails while leaving asks only about saving the changes")
 {
     inEachWay([](Way way) {
