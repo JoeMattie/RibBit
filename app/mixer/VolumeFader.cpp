@@ -44,7 +44,7 @@ VolumeFader::VolumeFader(Volume usualVolume) : Slider(LinearVertical, NoTextBox)
 void VolumeFader::show(Volume amount)
 {
     if (amount != volume())
-        isDragOver = true;
+        endDrag();
     setValue(amount.value(), juce::dontSendNotification);
 }
 
@@ -56,6 +56,7 @@ void VolumeFader::resized()
 
 void VolumeFader::mouseDown(const juce::MouseEvent& event)
 {
+    beforeMove();
     isMoving = false;
     isDragOver = false;
     slipped = 0;
@@ -64,8 +65,7 @@ void VolumeFader::mouseDown(const juce::MouseEvent& event)
 
 void VolumeFader::mouseDrag(const juce::MouseEvent& event)
 {
-    if (beforeMove)
-        beforeMove();
+    beforeMove();
     const auto moved = event.position.y - event.mouseDownPosition.y;
     if (isDragOver || (!isMoving && std::abs(moved) < tapSlip))
         return;
@@ -85,11 +85,18 @@ void VolumeFader::mouseWheelMove(const juce::MouseEvent& event, const juce::Mous
 {
     if (event.mods.isAnyMouseButtonDown() || wheel.isInertial)
         return;
+    beforeMove();
     const auto turned = static_cast<double>(wheel.isReversed ? -wheel.deltaY : wheel.deltaY);
     notYetScrolled += turned / wheelNotch * percentPerNotch;
     const auto whole = std::trunc(notYetScrolled);
     notYetScrolled -= whole;
     setValue(getValue() + whole, juce::sendNotificationSync);
+}
+
+bool VolumeFader::keyPressed(const juce::KeyPress& key)
+{
+    beforeMove();
+    return Slider::keyPressed(key);
 }
 
 // Where the middle of the cap is.

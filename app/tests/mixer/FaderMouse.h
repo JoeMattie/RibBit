@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app.h"
+
 #include "mixer/VolumeFader.h"
 
 namespace iconsequence::test {

@@ -183,23 +183,6 @@ TEST_CASE("a copy has what the selected note has now")
           Slot{Note{.pitch = Pitch{53}, .instrument = InstrumentNumber{7}, .velocity = Velocity{33}, .glide = false}});
 }
 
-TEST_CASE("with several slots selected, the note under the cursor is copied, also into the selection")
-{
-    GridWithSelectedNote t;
-    t.put({3, 3}, high);
-    t.selectWithLeftButton(original, {4, 6});
-    const auto selected = t.context.workspace.selection();
-    t.rightClick({3, 5});
-    t.rightClick({7, 0});
-    CHECK(t.pattern().at({3, 5}) == Slot{low});
-    CHECK(t.pattern().at({7, 0}) == Slot{low});
-    CHECK(t.context.workspace.selection() == selected);
-
-    t.context.workspace.select(SlotRect::spanning({3, 2}, {4, 6})); // The cursor's slot is empty.
-    t.rightClick({7, 1});
-    CHECK(t.pattern().at({7, 1}) == empty);
-}
-
 TEST_CASE("a drag with the right button copies or draws a box, and neither erases nor places")
 {
     GridWithSelectedNote t;

@@ -41,9 +41,9 @@ public:
 private:
     // How a press begins, until it moves.
     //   tap, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
-    //   secondPress: on a note that was just clicked. The first movement decides between pitch and tap.
+    //   secondPress: on a note that was just clicked. The first movement decides between pitch and carriedStop.
     // A drag then stays what it is, also when it comes back.
-    enum class PressKind { tap, rightClick, secondPress, selectionBox, block, pitch };
+    enum class PressKind { tap, rightClick, secondPress, selectionBox, block, pitch, carriedStop };
 
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     struct GridPress {
@@ -57,6 +57,7 @@ private:
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
         juce::Time pressed;
+        int clickCounter = 0; // Of the whole app, so that a press on another control between two shows.
         PressKind kind;
 
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
@@ -72,6 +73,8 @@ private:
 
     struct Click {
         PatternId pattern;
+        Identity patternIdentity;
+        int clickCounter = 0;
         SlotPosition slot;
         juce::Time pressed;
         Slot contents; // As the click left it. A note that came there since then was not clicked yet.
@@ -83,17 +86,20 @@ private:
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
-    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
+    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&,
+                          int clickCounter) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
     void decideWhatToDrag(juce::Point<float>);
     void dragPitchTo(juce::Point<float>, bool byOctaves);
     Command changeOfPitch(const GridPress&) const;
+    std::optional<SlotPosition> landingOfStop(const GridPress&) const;
     void eraseOrCopyInto(SlotPosition);
     BoxCorners boxCorners(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
     void savePitch(const GridPress&);
+    void dropStop(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     grid::GridPicture pictureNow() const;

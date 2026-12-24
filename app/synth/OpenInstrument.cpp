@@ -38,6 +38,19 @@ const Instrument* OpenInstrument::sound() const
     return editor.song().findInstrument(number());
 }
 
+std::optional<OpenInstrument::SoundAt> OpenInstrument::soundHere() const
+{
+    const auto* open = sound();
+    if (open == nullptr)
+        return std::nullopt;
+    return SoundAt{number(), open->sound};
+}
+
+bool OpenInstrument::isStillOn(const std::optional<SoundAt>& sound) const
+{
+    return sound && soundHere() == sound;
+}
+
 int OpenInstrument::slotCount() const
 {
     return std::min(instrumentCount() + 1, InstrumentNumber::highest);

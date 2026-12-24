@@ -1,3 +1,4 @@
+#include "HiddenWindow.h"
 #include "SynthRig.h"
 #include "shell/Picture.h"
 
@@ -533,6 +534,271 @@ TEST_CASE("ordinary drags, taps and typed numbers still work")
         rig.settle();
         CHECK_FALSE(tile->isTyping());
         CHECK(rig.valueOf("tune") == 0);
+    }
+}
+
+namespace {
+const Instrument& soundNamed(std::string_view name)
+{
+    const auto& all = builtInPresets();
+    const auto found = std::ranges::find(all, name, [](const Preset& preset) { return preset.sound.name; });
+    REQUIRE(found != all.end());
+    return found->sound;
+}
+
+struct ButtonRig : SynthRig {
+    ButtonRig() : SynthRig(controlTable(), builtInPresets())
+    {
+        instrument.load(soundNamed("Slide Lead"));
+        openPage();
+        settle();
+    }
+
+    juce::Button& button(const juce::String& name) { return test::buttonNamed(*page, name); }
+    juce::ToggleButton& drum() { return dynamic_cast<juce::ToggleButton&>(inTitle("Drum")); }
+    void chooseNextSound() { test::press(page->titleRow(), "Next sound"); }
+};
+
+void pressWithFinger(juce::Component& button)
+{
+    Pointer pointer{button};
+    pointer.press();
+}
+
+void releaseClick(juce::Button& button)
+{
+    button.triggerClick();
+    test::deliverMessages();
+}
+} // namespace
+
+TEST_CASE("a button released after another sound replaced the one it was pressed on does nothing")
+{
+    const auto slideLead = soundNamed("Slide Lead");
+    const auto roundBass = soundNamed("Round Bass");
+    const auto fresh = soundNamed("New Sound");
+
+    const auto checkReplacementStands = [&](ButtonRig& rig) {
+        CHECK(rig.sound() == roundBass);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == slideLead);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == fresh);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    };
+
+    SUBCASE("Wave Sine")
+    {
+        SUBCASE("after the page refreshed")
+        {
+            ButtonRig rig;
+            auto& button = rig.button("Wave Sine");
+            pressWithFinger(button);
+            rig.chooseNextSound();
+            rig.settle();
+            releaseClick(button);
+            CHECK_FALSE(button.getToggleState());
+            CHECK(rig.button("Wave Stair Triangle").getToggleState());
+            checkReplacementStands(rig);
+        }
+        SUBCASE("before the page refreshed")
+        {
+            ButtonRig rig;
+            auto& button = rig.button("Wave Sine");
+            pressWithFinger(button);
+            rig.chooseNextSound();
+            releaseClick(button);
+            CHECK_FALSE(button.getToggleState());
+            CHECK(rig.button("Wave Stair Triangle").getToggleState());
+            checkReplacementStands(rig);
+        }
+        SUBCASE("after an undo brought the sound back during the press")
+        {
+            ButtonRig rig;
+            auto& button = rig.button("Wave Sine");
+            pressWithFinger(button);
+            rig.chooseNextSound();
+            rig.settle();
+            rig.app.workspace.undo();
+            rig.settle();
+            releaseClick(button);
+            auto expected = slideLead;
+            expected.controls["waveform"] = "sine";
+            CHECK(rig.sound() == expected);
+            CHECK(button.getToggleState());
+        }
+    }
+
+    SUBCASE("Chord Fifth")
+    {
+        SUBCASE("after the page refreshed")
+        {
+            ButtonRig rig;
+            auto& button = rig.button("Chord Fifth");
+            pressWithFinger(button);
+            rig.chooseNextSound();
+            rig.settle();
+            releaseClick(button);
+            CHECK_FALSE(button.getToggleState());
+            CHECK(rig.button("Chord Off").getToggleState());
+            checkReplacementStands(rig);
+        }
+        SUBCASE("before the page refreshed")
+        {
+            ButtonRig rig;
+            auto& button = rig.button("Chord Fifth");
+            pressWithFinger(button);
+            rig.chooseNextSound();
+            releaseClick(button);
+            CHECK_FALSE(button.getToggleState());
+            CHECK(rig.button("Chord Off").getToggleState());
+            checkReplacementStands(rig);
+        }
+        SUBCASE("after an undo brought the sound back during the press")
+        {
+            ButtonRig rig;
+            auto& button = rig.button("Chord Fifth");
+            pressWithFinger(button);
+            rig.chooseNextSound();
+            rig.settle();
+            rig.app.workspace.undo();
+            rig.settle();
+            releaseClick(button);
+            auto expected = slideLead;
+            expected.controls["chord"] = "fifth";
+            CHECK(rig.sound() == expected);
+            CHECK(button.getToggleState());
+        }
+    }
+
+    SUBCASE("Drum")
+    {
+        SUBCASE("after the page refreshed")
+        {
+            ButtonRig rig;
+            auto& drum = rig.drum();
+            pressWithFinger(drum);
+            rig.chooseNextSound();
+            rig.settle();
+            releaseClick(drum);
+            CHECK_FALSE(drum.getToggleState());
+            checkReplacementStands(rig);
+        }
+        SUBCASE("before the page refreshed")
+        {
+            ButtonRig rig;
+            auto& drum = rig.drum();
+            pressWithFinger(drum);
+            rig.chooseNextSound();
+            releaseClick(drum);
+            CHECK_FALSE(drum.getToggleState());
+            checkReplacementStands(rig);
+        }
+        SUBCASE("when the new sound is a drum and the page refreshed")
+        {
+            ButtonRig rig;
+            auto& drum = rig.drum();
+            pressWithFinger(drum);
+            rig.instrument.load(soundNamed("Kick"));
+            rig.settle();
+            releaseClick(drum);
+            CHECK(drum.getToggleState());
+            CHECK(rig.sound() == soundNamed("Kick"));
+        }
+        SUBCASE("after an undo brought the sound back during the press")
+        {
+            ButtonRig rig;
+            auto& drum = rig.drum();
+            pressWithFinger(drum);
+            rig.chooseNextSound();
+            rig.settle();
+            rig.app.workspace.undo();
+            rig.settle();
+            releaseClick(drum);
+            auto expected = slideLead;
+            expected.isDrum = true;
+            CHECK(rig.sound() == expected);
+            CHECK(drum.getToggleState());
+        }
+    }
+}
+
+TEST_CASE("a button that is held while another sound comes does nothing when it is let go")
+{
+    for (const auto* name : {"Wave Sine", "Chord Fifth", "Drum"})
+        for (const auto changesInBetween : {false, true}) {
+            CAPTURE(name);
+            CAPTURE(changesInBetween);
+            ButtonRig rig;
+            const auto isInTitle = juce::String{name} == "Drum";
+            auto& button = isInTitle ? rig.drum() : rig.button(name);
+            test::HiddenWindow window{isInTitle ? rig.page->titleRow() : *rig.page};
+            window.press(button, 1'000'000);
+            if (changesInBetween)
+                rig.chooseNextSound();
+            window.release(button, 1'001'000);
+            rig.settle();
+            CHECK((rig.sound() == soundNamed("Round Bass")) == changesInBetween);
+            CHECK(rig.sound() != soundNamed("Slide Lead"));
+        }
+}
+
+TEST_CASE("ordinary button presses and the arrow keys still change the sound")
+{
+    const auto slideLead = soundNamed("Slide Lead");
+
+    SUBCASE("a normal press of Wave Sine")
+    {
+        ButtonRig rig;
+        auto& button = rig.button("Wave Sine");
+        pressWithFinger(button);
+        releaseClick(button);
+        auto expected = slideLead;
+        expected.controls["waveform"] = "sine";
+        CHECK(rig.sound() == expected);
+        CHECK(button.getToggleState());
+    }
+    SUBCASE("a normal press of Drum")
+    {
+        ButtonRig rig;
+        auto& drum = rig.drum();
+        pressWithFinger(drum);
+        releaseClick(drum);
+        auto expected = slideLead;
+        expected.isDrum = true;
+        CHECK(rig.sound() == expected);
+        CHECK(drum.getToggleState());
+    }
+    SUBCASE("Wave Sine pressed with no mouse down")
+    {
+        ButtonRig rig;
+        auto& button = rig.button("Wave Sine");
+        releaseClick(button);
+        auto expected = slideLead;
+        expected.controls["waveform"] = "sine";
+        CHECK(rig.sound() == expected);
+        CHECK(button.getToggleState());
+    }
+    SUBCASE("Drum pressed with no mouse down")
+    {
+        ButtonRig rig;
+        auto& drum = rig.drum();
+        releaseClick(drum);
+        auto expected = slideLead;
+        expected.isDrum = true;
+        CHECK(rig.sound() == expected);
+        CHECK(drum.getToggleState());
+    }
+    SUBCASE("the arrow keys on the chord choices")
+    {
+        ButtonRig rig;
+        CHECK(rig.choices("chord")->keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
+        auto expected = slideLead;
+        expected.controls["chord"] = "fifth";
+        CHECK(rig.sound() == expected);
+        CHECK(rig.button("Chord Fifth").getToggleState());
     }
 }
 

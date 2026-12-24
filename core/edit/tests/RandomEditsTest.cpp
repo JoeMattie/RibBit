@@ -137,7 +137,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 5)
         return removePattern(pattern);
-    switch (dice.between(0, 16)) {
+    switch (dice.between(0, 18)) {
     case 0: return addPattern(anyPlace());
     case 1: return copyPattern(pattern, anyPlace());
     case 2: return removePattern(pattern);
@@ -153,6 +153,8 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 12: return setMasterVolume(Volume{dice.between(0, 100)});
     case 13: return setAuthor("Author " + std::to_string(dice.between(0, 9)));
     case 14: return setComment("Comment " + std::to_string(dice.between(0, 9)));
+    case 15: return setMuted(dice.between(0, trackCount), dice.oneIn(2));
+    case 16: return setSolo(dice.between(0, trackCount), dice.oneIn(2));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }

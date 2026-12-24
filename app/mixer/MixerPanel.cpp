@@ -10,11 +10,6 @@ constexpr int spaceBeforeMaster = 44;
 // The wheel and the arrow keys have no end that anyone hears of. A pause this long is taken for one.
 constexpr int pauseMilliseconds = 500;
 
-Volume usualTrackVolume()
-{
-    return TrackSettings{}.volume;
-}
-
 Volume usualMasterVolume()
 {
     return Song{}.masterVolume;
@@ -22,16 +17,19 @@ Volume usualMasterVolume()
 } // namespace
 
 MixerPanel::MixerPanel(AppContext& contextToUse)
-    : context(contextToUse), master("Master", "Master volume", usualMasterVolume())
+    : context(contextToUse),
+      shownSong(context.editor.song().identity.value),
+      master("Master", "Master volume", usualMasterVolume())
 {
     setTitle("Mixer");
     setFocusContainerType(FocusContainerType::focusContainer);
 
     for (int track = 0; track < trackCount; ++track) {
-        const auto number = juce::String(track + 1);
-        auto* control =
-            tracks.add(new mixer::VolumeControl("Track " + number, "Track " + number + " volume", usualTrackVolume()));
-        add(*control, [track](Volume volume) { return setTrackVolume(track, volume); });
+        const auto settings = [this, track] { return context.editor.song().tracks[static_cast<size_t>(track)]; };
+        auto* strip = tracks.add(new mixer::TrackStrip(track + 1));
+        add(*strip, [track](Volume volume) { return setTrackVolume(track, volume); });
+        strip->onMute = [this, track, settings] { press(setMuted(track, !settings().mute)); };
+        strip->onSolo = [this, track, settings] { press(setSolo(track, !settings().solo)); };
     }
     add(master, [](Volume volume) { return setMasterVolume(volume); });
 
@@ -67,6 +65,13 @@ void MixerPanel::change(mixer::VolumeControl& control, const Command& command)
     context.workspace.change(command, this);
 }
 
+void MixerPanel::press(const Command& command)
+{
+    if (!context.workspace.isDragging()) // While a finger holds the grid, a second one must not change the song.
+        context.workspace.change(command);
+    showSong(); // A screen reader may have switched the button by itself.
+}
+
 void MixerPanel::grab()
 {
     if (heldFaders++ == 0)
@@ -89,8 +94,13 @@ void MixerPanel::endUndoStep()
 void MixerPanel::showSong()
 {
     const auto& song = context.editor.song();
+    if (std::exchange(shownSong, song.identity.value) != song.identity.value) {
+        for (auto* track : tracks)
+            track->forgetInput();
+        master.forgetInput();
+    }
     for (int track = 0; track < trackCount; ++track)
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)].volume);
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)]);
     master.show(song.masterVolume);
 }
 

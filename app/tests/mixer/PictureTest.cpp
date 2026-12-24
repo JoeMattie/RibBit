@@ -70,6 +70,8 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
     type("Track 5", "5");
     type("Track 6", "0");
     type("Master", "90");
+    for (const char* name : {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo"})
+        test::click(page, name);
     test::deliverMessages();
     keepToLookAt(page, "mixer-normal-window");
     page.setSize(768, 480); // The smallest window.

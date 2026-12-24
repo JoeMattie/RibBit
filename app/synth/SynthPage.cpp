@@ -9,6 +9,28 @@ constexpr int gapBetweenGroups = 16;
 constexpr int saveWidth = 84;
 constexpr int drumWidth = 88;
 constexpr int holdWidth = 124;
+
+class DrumButton final : public juce::ToggleButton {
+public:
+    using juce::ToggleButton::ToggleButton;
+
+    std::function<void()> onPress;
+    std::function<void()> onRelease;
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        if (onPress)
+            onPress();
+        juce::ToggleButton::mouseDown(event);
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        juce::ToggleButton::mouseUp(event);
+        if (onRelease)
+            onRelease();
+    }
+};
 } // namespace
 
 class SynthPage::TitleRow final : public juce::Component {
@@ -23,7 +45,16 @@ public:
         };
         previous.onClick = [step] { step(-1); };
         next.onClick = [step] { step(1); };
-        drum.onClick = [this] { instrument.setDrum(drum.getToggleState()); };
+        drum.onPress = [this] { drumSound = instrument.soundHere(); };
+        drum.onRelease = [this] { drumSound.reset(); };
+        drum.onClick = [this] {
+            const auto sound = std::exchange(drumSound, std::nullopt);
+            if (sound && !instrument.isStillOn(sound)) {
+                drum.setToggleState(instrument.isDrum(), juce::dontSendNotification);
+                return;
+            }
+            instrument.setDrum(drum.getToggleState());
+        };
         saveAs.setTooltip("Keeps this sound as a preset of your own, for this song and others");
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         naming.onClose = [this] { showNaming(false); };
@@ -91,20 +122,23 @@ public:
 
 private:
     // Two sounds may have the same name.
-    using NamedSound = std::pair<Identity, std::string>;
+    using NamedSound = std::pair<OpenInstrument::SoundAt, std::string>;
 
     std::optional<NamedSound> openSound() const
     {
-        const auto* sound = instrument.sound();
-        return sound != nullptr ? std::optional{NamedSound{sound->sound, sound->name}} : std::nullopt;
+        const auto sound = instrument.soundHere();
+        if (!sound)
+            return std::nullopt;
+        return NamedSound{*sound, instrument.sound()->name};
     }
 
     OpenInstrument& instrument;
     std::optional<NamedSound> soundToName;
+    std::optional<OpenInstrument::SoundAt> drumSound;
     InstrumentPicker picker;
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     ArrowButton next{"Next sound", ArrowButton::Points::right};
-    juce::ToggleButton drum{"Drum"};
+    DrumButton drum{"Drum"};
     HoldToHearButton hold;
 };
 

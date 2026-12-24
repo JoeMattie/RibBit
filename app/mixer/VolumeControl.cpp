@@ -42,8 +42,17 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
 
 void VolumeControl::show(Volume volume)
 {
+    if (volume != fader.volume())
+        isNumberOutdated = true;
     fader.show(volume);
     showNumber();
+}
+
+void VolumeControl::forgetInput()
+{
+    isNumberOutdated = true;
+    fader.endDrag();
+    number.hideEditor(true);
 }
 
 // Another amount closes the field for typing. What stands there was meant for the amount before.
@@ -70,7 +79,9 @@ void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
     const auto volume = Volume::clamped(typed.getIntValue());
-    if (typed.isNotEmpty() && typed.containsOnly(digits) && volume != fader.volume()) {
+    isNumberOutdated = false;
+    beforeMove(); // The field is closed by now, so only the flag can tell that the amount or the song changed.
+    if (!isNumberOutdated && typed.isNotEmpty() && typed.containsOnly(digits) && volume != fader.volume()) {
         fader.show(volume);
         onType(volume);
     }
@@ -84,8 +95,8 @@ void VolumeControl::paint(juce::Graphics& g)
     g.drawText(getName(), number.getBounds().withY(0).withHeight(labelHeight), juce::Justification::centred, false);
 }
 
-// The row under the fader stays free for the MUTE and SOLO buttons. The master has none, but its fader is as long
-// as the others, so that the same height means the same volume.
+// The master has nothing under its fader, but it is as long as the others, so that the same height means the same
+// volume.
 void VolumeControl::resized()
 {
     auto area = getLocalBounds().withTrimmedBottom(look::size::touchTarget + look::size::gap);

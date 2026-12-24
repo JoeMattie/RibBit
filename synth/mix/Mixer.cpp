@@ -1,5 +1,7 @@
 #include "synth/mix/Mixer.h"
 
+#include "core/playback/SilentTracks.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -50,11 +52,12 @@ Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings,
             gain.moveTo(wanted, gainFrames);
     };
 
+    const std::array<bool, trackCount> isSilent = silentTracks(settings);
     out.clear();
     Levels levels;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];
-        follow(gain, headroom * shareOf(settings[track].volume));
+        follow(gain, isSilent[track] ? 0.0f : headroom * shareOf(settings[track].volume));
         for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
             const float now = gain.next();
             const float left = now * tracks[track].left[frame];
