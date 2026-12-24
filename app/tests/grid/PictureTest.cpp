@@ -31,6 +31,22 @@ TEST_CASE("pictures to check by eye")
     keepToLookAt(drawGrid(GridPicture{.pattern = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
 }
 
+TEST_CASE("pictures of the playhead, the selection and the end of the pattern together")
+{
+    const auto scene = [](const SlotRect& selection, int playhead) {
+        return drawGrid({.pattern = test::busyPattern(),
+                         .cursor = {selection.track, selection.step},
+                         .selection = selection,
+                         .playheadStep = playhead,
+                         .liftedFrom = std::nullopt},
+                        1.5f);
+    };
+    const SlotRect several{.track = 1, .step = 3, .tracks = 4, .steps = 6};
+    keepToLookAt(
+        test::stacked({scene(several, 6), scene(SlotRect::single({5, 16}), 16), scene(SlotRect::single({7, 27}), 27)}),
+        "colours");
+}
+
 TEST_CASE("pictures of a drag: before it, just before letting go, and after")
 {
     const auto keepDrag = [](DragAction action, const SlotRect& selected, SlotPosition from, SlotPosition to,
