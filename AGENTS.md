@@ -18,6 +18,7 @@ ctest --preset dev
 | Find memory errors and undefined behaviour (Mac) | Use the preset `memory-check` in all three commands. |
 | Find threads that share data unsafely (Mac) | Use the preset `thread-check` in all three commands. |
 | Build with the app | `git submodule update --init --depth 1`, then use the preset `app` in all three commands. |
+| Make a build for testers | Follow [docs/test-builds.md](docs/test-builds.md). Every one comes out for Windows and Mac, from the same commit. |
 
 The presets compile with 3 parallel jobs. Do not raise that on the shared Mac.
 
