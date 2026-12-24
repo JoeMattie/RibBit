@@ -411,6 +411,109 @@ TEST_CASE("another instrument ends the drag that was going on")
     CHECK(rig.sound() == test::smallPresets()[0].sound);
 }
 
+TEST_CASE("a sound that replaces the open one ends the input that began on the old one")
+{
+    SynthRig rig;
+    rig.openPage();
+    auto* tile = rig.tile("tune");
+    const auto& low = test::smallPresets()[1].sound;
+    const auto& plain = test::smallPresets()[0].sound;
+
+    SUBCASE("a drag after the page caught up")
+    {
+        Pointer pointer{*tile};
+        pointer.press();
+        rig.instrument.load(low);
+        rig.settle();
+        pointer.releaseAfter(0, -10);
+        CHECK(rig.sound() == low);
+        CHECK(rig.valueOf("tune") == -12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == plain);
+        CHECK(rig.valueOf("tune") == 0);
+    }
+    SUBCASE("a drag released before the page caught up")
+    {
+        Pointer pointer{*tile};
+        pointer.press();
+        rig.instrument.load(low);
+        pointer.releaseAfter(0, -10);
+        rig.settle();
+        CHECK(rig.sound() == low);
+        CHECK(rig.valueOf("tune") == -12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == plain);
+        CHECK(rig.valueOf("tune") == 0);
+    }
+    SUBCASE("a tap waiting for its timer")
+    {
+        Pointer{*tile}.tap();
+        rig.instrument.load(low);
+        test::wait(400);
+        rig.settle();
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.sound() == low);
+        CHECK(rig.valueOf("tune") == -12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == plain);
+    }
+    SUBCASE("a number being typed")
+    {
+        CHECK(tile->keyPressed(juce::KeyPress{'5', {}, '5'}));
+        REQUIRE(tile->isTyping());
+        auto& editor = test::find<juce::TextEditor>(*tile, tile->getTitle());
+        rig.instrument.load(low);
+        editor.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+        CHECK_FALSE(tile->isTyping());
+        CHECK(rig.sound() == low);
+        CHECK(rig.valueOf("tune") == -12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.sound() == plain);
+    }
+}
+
+TEST_CASE("ordinary drags, taps and typed numbers still work")
+{
+    SynthRig rig;
+    rig.openPage();
+    auto* tile = rig.tile("tune");
+
+    SUBCASE("a drag is one undo step")
+    {
+        Pointer pointer{*tile};
+        pointer.press();
+        for (int movement = 0; movement < 4; ++movement) {
+            pointer.moveBy(0, -15);
+            rig.settle();
+        }
+        pointer.release();
+        CHECK(rig.valueOf("tune") == 12);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.valueOf("tune") == 0);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+    SUBCASE("a tap types")
+    {
+        Pointer{*tile}.tap();
+        test::wait(400);
+        CHECK(tile->isTyping());
+    }
+    SUBCASE("a typed number changes the value")
+    {
+        tile->startTyping("5");
+        auto& editor = test::find<juce::TextEditor>(*tile, tile->getTitle());
+        editor.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+        CHECK(rig.valueOf("tune") == 5);
+    }
+}
+
 TEST_CASE("the drum mark changes nothing else")
 {
     SynthRig rig;
