@@ -1,0 +1,156 @@
+#pragma once
+
+#include "../options/Toggles.h"
+#include "core/edit/Editor.h"
+#include "core/edit/Selection.h"
+#include "core/edit/SlotCommands.h"
+#include "synth/engine/LiveEngine.h"
+
+#include <optional>
+
+namespace iconsequence {
+
+/// What the grid, the note tools and the piano keys share, and that is not part of the song: where the
+/// cursor is, what is selected, which pattern is shown, and how the next note will be written.
+///
+/// It draws nothing and holds no editing rules. Each action asks the core to change the song, then puts
+/// the cursor and the selection where they belong. Use it from the screen's thread only.
+///
+/// Its listeners do not hear about changes to the song itself. AppContext::songChanges tells those.
+class Workspace final : private juce::ChangeListener {
+public:
+    Workspace(Editor&, LiveEngine&, juce::ChangeBroadcaster& songChangesToFollow, const Toggles&);
+    ~Workspace() override;
+
+    // The pattern on screen. Always one that is in the song, also right after an edit.
+    PatternId shownPatternId() const { return shownNow().pattern; }
+    const Pattern& shownPattern() const;
+    /// The place in the song's order that is shown. Empty for a pattern shown on its own.
+    std::optional<int> shownOrderIndex() const { return shownNow().orderIndex; }
+    /// Does nothing when the song has no such pattern. The cursor keeps its place.
+    void showPattern(PatternId, std::optional<int> orderIndex);
+
+    /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
+    /// On an Error the open song stays as it was.
+    Status openSong(Song);
+
+    // Cursor and selection. The cursor always lies inside the selection.
+    SlotPosition cursor() const { return cursorPosition; }
+    const SlotRect& selection() const { return selectedSlots; }
+
+    /// A finger or the mouse came down on a slot: puts the cursor there, selects it alone, moves the
+    /// velocity slider to a tapped note's loudness, and follows the "hear" and "moves playhead" toggles.
+    void tapSlot(SlotPosition);
+    /// Selects a rectangle, such as SlotRect::spanning() while dragging. The cursor goes to its top left.
+    void select(const SlotRect&);
+    void selectTrack(); ///< The cursor's whole track. The cursor stays.
+    void selectAll();   ///< The whole pattern. The cursor stays.
+    void stepBack();
+    void stepForward();
+
+    // Move mode. While it is on, dragging the selection moves it.
+    bool isMoveMode() const { return moveMode; }
+    void setMoveMode(bool);
+    /// Drops the selection this far away, or as far as the grid allows. While dragging, show it at
+    /// limitToGrid(selection(), distance) and call this once at the end.
+    void moveSelection(SlotDistance);
+
+    // Notes at the cursor
+    /// Whether playing the piano keys also writes notes. On at first.
+    bool isWriting() const { return writing; }
+    void setWriting(bool);
+    /// Writes a note at the cursor, whether or not writing is on.
+    void enterNote(Pitch);
+    void enterStop();
+    void enterBreak();
+    std::optional<Note> noteAtCursor() const;
+    /// For the next note, and what the slider shows.
+    Velocity velocity() const { return nextVelocity; }
+    /// Also changes the note at the cursor, or every selected note when that toggle is on.
+    /// Wrap a drag in Editor::beginGroup() and endGroup().
+    void setVelocity(Velocity);
+    void setGlideAtCursor(bool);
+    /// The current instrument, which new notes get.
+    InstrumentNumber instrument() const { return currentInstrument; }
+    void setInstrument(InstrumentNumber);
+
+    // The selected slots
+    void clear();
+    void cut();
+    void copy();
+    bool canPaste() const { return clipboard.has_value(); }
+    void paste(); ///< At the cursor, which then moves right by the width of the block.
+    void transpose(int semitones);
+    void rotate(int steps); ///< Right when positive.
+
+    // Undo. Shows the pattern that changed.
+    void undo();
+    void redo();
+
+    // Playing
+    bool isPlaying() const;
+    void togglePlay();
+    void backToStart();
+    bool isLooping() const { return playOptions.loopPattern; }
+    void setLooping(bool);
+    /// Where the playhead is drawn: the step that plays now, or where it waits while stopped.
+    /// Draw it only when isPlayheadShown().
+    PlayPosition playhead() const;
+    /// Whether the playhead lies in the pattern on screen, at the same place in the order.
+    bool isPlayheadShown() const;
+    /// Looks at the engine and tells the listeners what moved. The controls call it on every screen frame.
+    void followPlayback();
+
+    class Listener {
+    public:
+        virtual ~Listener() = default;
+        virtual void shownPatternChanged() {} ///< Another pattern is on screen.
+        virtual void selectionChanged() {}    ///< The cursor or the selection.
+        virtual void playheadMoved() {}       ///< At most once for each screen frame.
+        virtual void modeChanged() {} ///< Any other value above, such as playing, looping, move mode or velocity.
+        virtual void messageToShow(const juce::String&) {} ///< Why something did not happen, in plain English.
+    };
+    void addListener(Listener* listener) { listeners.add(listener); }
+    void removeListener(Listener* listener) { listeners.remove(listener); }
+
+private:
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    PlayPosition shownNow() const;
+    bool apply(const Command&);
+    void placeCursor(SlotPosition, const SlotRect& newSelection);
+    void moveCursorAfterEntry();
+    void stepBy(int steps);
+    void showVelocityOfNoteAtCursor();
+    void showWhatChanged(const std::optional<HistoryStep>&);
+    void movePlayheadTo(int step);
+    void startPlaying();
+    void stopPlaying();
+    void sayNothingToPlay();
+    void tellModeChanged();
+
+    Editor& editor;
+    LiveEngine& engine;
+    juce::ChangeBroadcaster& songChanges;
+    const Toggles& toggles;
+
+    PlayPosition shown; // Always step 0. An edit can take it out of the song, so read shownNow().
+    SlotPosition cursorPosition;
+    SlotRect selectedSlots;
+    std::optional<SlotBlock> clipboard;
+    Velocity nextVelocity{Velocity::highest};
+    InstrumentNumber currentInstrument{1};
+    bool moveMode = false;
+    bool writing = true;
+
+    PlayOptions playOptions;
+    PlayPosition waitingPlayhead; // Where the playhead is while nothing plays.
+    bool stopRequested = false;   // The engine has yet to act on stop().
+    bool toldPlaying = false;     // What the listeners heard last.
+    PlayPosition toldPlayhead;
+
+    juce::ListenerList<Listener> listeners;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Workspace)
+};
+
+} // namespace iconsequence
