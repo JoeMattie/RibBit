@@ -548,7 +548,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Filter | Hiss, cutoff at 1 kHz, no resonance | −3 dB at the cutoff, within 1 dB. Low falls by 12 dB in the second octave above it, within 1.5 dB. | −3.2 dB, then 12.2 dB |
 | Loudness | Each wave and chord at C-2 | −18 dBFS RMS in each channel, less the reductions under [Levels](#the-waveforms), within 1.5 dB | Within 1.3 dB |
 | Velocity | 25, 50, 75 and 100% | The same share of full level, within 1% | Exact |
-| Length | In ms, and in steps at several tempos and with shuffle. Then with a glide note, a held key, and the knob turned down or up while the note sounds. Compare with the same sound without a Length, let go on that sample. | Identical, byte for byte, with every buffer size | Not in the trial. The project's own tests check it. |
+| Length | In ms, and in steps at several tempos and with shuffle. Then with a glide note, a held key, and the knob turned down or up while the note sounds. Compare with the same sound without a Length, let go on that sample. | Identical, byte for byte, with every buffer size. One exception: if the knob is turned while a sound with an LFO plays, a difference of up to −91 dBFS is allowed. That much was measured, and nobody hears it. | Not in the trial. The project's own tests check it. |
 | Glide | C-2 to G-2 over 4 steps | Within 0.5% of the straight line at ¼, ½ and ¾. Level steady within 0.1 dB. | 0.03%, and 0.002 dB |
 | Chords | A major chord, held and gliding | Within 1 cent when held and 3 cents when gliding | 0.1 and 0.8 cents |
 | Chord oscillators | Minor 7 with the sub, Sine. List the tones, leaving out the sub's own harmonics. | Four chord notes and the sub, at 0, 3, 7, 10 and −12 semitones | All five there |

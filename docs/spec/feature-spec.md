@@ -683,24 +683,23 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 **Live recording is not built yet.** Everything in this section is only about recording, also every rule about a note or stop that waits. A note or stop that you put in the grid by hand is written at once.
 
-It is part of the first version, but comes after the first build Louie plays. That old notes stay by default, that a toggle wipes them, and that a new note exactly on an old one replaces it, are **Decided**. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**. As there, letting go of a key writes a stop.
+It is part of the first version, but comes after the first build Louie plays. That old notes stay by default, that a toggle wipes them, that a new note exactly on an old one replaces it, and that letting go of a key writes a stop, as in iSequence, are **Decided**. So are the points marked **Decided** (2026-12-24) below. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**.
 
 **The step that really plays decides.** A key press or release counts for the step playing now or for the next step to start, whichever **starts nearest in time**. Exactly halfway goes to the next one.
 
 > **If it is the next step, the note or stop waits until that step starts, and is then written there, whatever pattern or position it is in.**
 
-So the app never has to guess where the song will go. NEW, LOOP, a deletion, undo or a jump in the meantime need no rules of their own.
+So the app never has to guess where the song will go. NEW, LOOP, a deletion or a jump in the meantime need no rules of their own. [Undo](#live-recording) ends the take.
 
 Words used here:
 
 - A **slot** is one step on one row.
 - A **visit** is one particular time the playhead comes to a slot. In a loop, the same slot has a new visit on every pass. Everything about timing below goes by visits, not by slots.
-- A stop **belongs to** the note that starts the sound it ends. To find that note, go back along the row in the order things play, past empty slots and glides:
-  - If you come to a note without glide, the stop belongs to that note.
-  - If you come to a stop first (in a loop it can be the same one, a pass earlier), or to the start of the song, nothing was sounding. The first glide after that point then starts a sound of its own, so the stop belongs to that glide. If there is no glide, it belongs to nothing.
-  - A sound that has ended by itself, as drums do, counts in the same way. A glide after it starts a sound of its own, so a later stop belongs to that glide, and not to the drum.
+- A stop **belongs to** the note right before it. To find that note, go back along the row in the order things play, past empty slots only:
+  - If you come to a note, with or without glide, the stop belongs to that note.
+  - If you come to a stop first (in a loop it can be the same one, a pass earlier), or to the start of the song, it belongs to nothing.
   - A pattern that comes up several times can give a different answer each time. The stop then belongs to all of the notes found.
-- A **take** runs while three things are on at once: playback, the round record button and the keyboard's REC. Switching off any of them ends the take, as described under [If you end the take first](#live-recording).
+- A **take** runs while three things are on at once: playback, the round record button and the keyboard's REC. Switching off any of them ends the take, as described under [If you end the take first](#live-recording). Undo ends it too.
 - **New** means put there during this take. **Old** means it was there before.
 
 **Starting and stopping**
@@ -708,6 +707,7 @@ Words used here:
 | Topic | What ours does |
 |---|---|
 | Starting | Turn on the round record button, the keyboard's REC and play, in any order. As in iSequence, the keyboard's REC must be on for keys to write anything. |
+| Count-in | **Decided** (2026-12-24): none at first. |
 | Stopping | Press play to stop the music and the take. Press the round record button or REC to end only the take and go on playing. |
 | Which row | A key belongs to the row the cursor is on when you press it, until you let go. Moving the cursor to another row affects only the next key. The cursor follows the playhead along its row. |
 | Which pattern | The one the step belongs to when it plays. The grid follows the song. |
@@ -721,7 +721,7 @@ Words used here:
 | Where it is stored | In the slot of the step it counts for, by the rule above. Shuffled steps count at their shuffled times. Compare with what is coming out of the speakers, so allow for the whole sound delay, from the app and the sound device together. |
 | If something is already there | **Decided:** the new note replaces it, because a slot holds only one thing. With the toggle off, this is the only way an old note is lost. |
 | While the note waits for the next step | You are already hearing it. When the step starts, playback does not start the note again, and does not play what the slot held before. Later visits play the note as normal. |
-| Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots and glides. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. If another note needs the stop, or a glide that starts a sound of its own, it stays. |
+| Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots only. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. **Decided** (2026-12-24): if a glide lies between the replaced note and its stop, the stop stays. At worst it ends the new note early, and you can see it and delete it. |
 | Pressing a second key on the **same** row while holding the first | The new note takes over. The first key is finished: no stop is written for it, now or when you let go of it, and a stop that was waiting is dropped. If both notes wait for the same step, only the later one is written. |
 | Pressing a second key on **another** row while holding the first | Counts as letting go of the first key at that moment, so its stop goes on its own row. Each row waits for its own notes and stops. |
 | Chords | Only one key is held at a time. Spreading a chord over several rows comes later. |
@@ -738,7 +738,7 @@ One rule: **the held note behaves exactly like a note the song itself had starte
 | The end of the pattern | Nothing. It carries on into the next pattern. |
 | Its own slot again, on a later visit | It is a note without glide, so it starts again, as it will on playback. |
 
-**Letting go**
+**Letting go** writes a stop (**Decided**). These are the details:
 
 1. If your note has already been ended by something above, or by a new note on the same row, letting go does nothing. No stop is written. If that happens while a stop is waiting, the stop is dropped.
 2. Otherwise the stop goes to the step the release counts for, but always at least one step after the one where the note is written. So the shortest note is 1 step.
@@ -753,7 +753,7 @@ One rule: **the held note behaves exactly like a note the song itself had starte
 
 You hear what is recorded, so the wait is usually less than one step. If playback jumps to another pattern before the stop is written, the stop goes into the step that plays there.
 
-If the wait comes back to the first glide it looked at, on the same step of the same song position, **and playback has not jumped since**, every slot on the way holds a glide. The stop is then dropped, and the note rings on until something else ends it. After a jump, the first glide it looks at is the new start of the count. That is rare, and you can add a stop by hand.
+**Decided** (2026-12-24): a waiting stop is dropped as soon as it meets **any** glide for the second time, on the same step of the same song position. The note then rings on until something else ends it. A jump starts the count again. So the wait always ends, also when the song never comes back to the first glide, for example because NEW has moved it on to a pattern full of glides. That is rare, and you can add a stop by hand.
 
 **If you end the take first.** Doing that while you hold a key counts as letting go at that moment.
 
@@ -801,12 +801,12 @@ All are at 120 BPM with no shuffle, so a step lasts 125 ms. One row is used, and
 
 If pass 3 replaced step 3 instead, stop 4 would be removed, because it belongs only to note 3. Letting go then writes a new stop where it is needed.
 
-**E. A stop that a glide needs.** The song is A, B, C, B. Step 1 of B is an old glide note, and the last step of C is an old stop. Wiping is off.
+**E. A stop behind a glide.** The song is A, B, C, B. Step 1 of B is an old glide note, and the last step of C is an old stop. Wiping is off.
 
 | Pass | What you play | Result |
 |---|---|---|
-| 1 | A note on the last step of A, held through step 1 of B and let go at step 2 | A stop on step 2 of B. After A, it ends your note. After C nothing is sounding, so the glide on step 1 of B starts a sound of its own, and the same stop ends that. The stop belongs to both. |
-| 2 | A new note on the last step of A | The first note is replaced. The stop on step 2 of B stays, because the glide still needs it. |
+| 1 | A note on the last step of A, held through step 1 of B and let go at step 2 | A stop on step 2 of B. After A, it ends your note. After C nothing is sounding, so the glide on step 1 of B starts a sound of its own, and the same stop ends that. That stop belongs to the glide, the note right before it. |
+| 2 | A new note on the last step of A | The first note is replaced. The stop on step 2 of B stays, because the glide lies between. |
 
 **F. A jump before the stop is written.** Pattern A is playing. Pattern B is empty, and loops once playback is there.
 
@@ -820,6 +820,8 @@ If pass 3 replaced step 3 instead, stop 4 would be removed, because it belongs o
 [Example 3](#jumping-by-tapping-the-grid) under jumping shows a note that waits while you press NEW.
 
 **Undo:** a whole take is one change, up to the last note or stop that was waiting.
+
+**Undo during a take** is **Decided** (2026-12-24): it ends the take and takes all of it back. The music goes on. What was still waiting is dropped, and letting go of a held key writes nothing. The round record button goes off, so that no new take starts at once (**Proposal**).
 
 ### Pattern breaks and the playhead
 
