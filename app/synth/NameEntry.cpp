@@ -1,6 +1,8 @@
 #include "NameEntry.h"
 #include "ToText.h"
 
+#include <utility>
+
 namespace iconsequence {
 
 namespace {
@@ -27,9 +29,11 @@ NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
             beginPress();
     };
     acceptButton.onClick = [this] {
-        const auto mayReplace = pressMayReplace.value_or(toReplace);
+        const auto mayReplace = std::exchange(pressMayReplace, std::nullopt);
+        const auto mayReplaceNow = warningHasWaitedLongEnough() ? toReplace : std::vector<OwnPresetNumber>{};
+        const auto allowed = mayReplace.value_or(mayReplaceNow);
         showWhatNameMeans();
-        if (toReplace.empty() || toReplace == mayReplace)
+        if (toReplace.empty() || toReplace == allowed)
             accept();
     };
     cancelButton.onClick = [this] { onClose(); };
@@ -110,10 +114,15 @@ void NameEntry::mouseUp(const juce::MouseEvent& event)
         isHeldByMouse = false;
 }
 
+bool NameEntry::warningHasWaitedLongEnough() const
+{
+    return !toReplace.empty() &&
+           juce::Time::getMillisecondCounterHiRes() - warningShownSince >= replaceWarningMilliseconds;
+}
+
 void NameEntry::beginPress()
 {
-    const auto shownFor = juce::Time::getMillisecondCounterHiRes() - warningShownSince;
-    pressMayReplace = shownFor >= replaceWarningMilliseconds ? toReplace : std::vector<OwnPresetNumber>{};
+    pressMayReplace = warningHasWaitedLongEnough() ? toReplace : std::vector<OwnPresetNumber>{};
 }
 
 void NameEntry::accept()

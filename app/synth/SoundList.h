@@ -29,6 +29,7 @@ private:
 
     std::optional<OwnPresetId> ownSoundInUse() const;
     void deleteOwn();
+    bool questionHasWaitedLongEnough() const;
     void beginPress();
     // Asks about this one sound only. Choosing another one, or waiting, takes the question back.
     void askBeforeDeleting(std::optional<OwnPresetId>);

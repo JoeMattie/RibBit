@@ -511,6 +511,7 @@ TEST_CASE("from the button to the file, a new sound costs no older one, and the 
         name.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
         settle();
         CHECK(rig.sounds() == "A 0.25, A 2 0.5");
+        juce::Thread::sleep(600); // The warning has to have shown for half a second.
         press("Replace");
         CHECK(rig.sounds() == "A 0.5, A 2 0.5");
     }

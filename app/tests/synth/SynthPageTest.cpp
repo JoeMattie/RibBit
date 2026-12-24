@@ -131,6 +131,7 @@ TEST_CASE("an own sound that arrives while its name is suggested makes the butto
     CHECK(rig.own.all().size() == 1);
     CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5.0);
 
+    test::wait(600);
     test::press(title, "Replace");
     rig.settle();
     CHECK(rig.own.all().size() == 1);
@@ -155,6 +156,7 @@ TEST_CASE("a click on Save writes nothing when the name has been taken a moment 
     CHECK(rig.own.all().size() == 1);
     CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 5.0);
 
+    test::wait(600);
     test::press(title, "Replace");
     rig.settle();
     CHECK(rig.own.all().size() == 1);
@@ -371,6 +373,7 @@ TEST_CASE("deleting an own preset needs two taps and leaves the song alone")
     rig.settle();
     test::press(*rig.page, "Delete");
     CHECK(rig.own.all().size() == 1);
+    test::wait(600);
     test::press(*rig.page, "Really delete?");
     CHECK(rig.own.all().empty());
     CHECK(rig.sound().name == "Mine");
@@ -400,6 +403,26 @@ struct TwoOwnSounds : SynthRig {
     bool isNaming() { return nameField().getParentComponent()->isVisible(); }
 };
 } // namespace
+
+TEST_CASE("a Replace click with no press seen waits for the warning")
+{
+    TwoOwnSounds rig;
+    rig.instrument.set(test::smallTableControl("tune"), 3);
+    rig.settle();
+    test::press(rig.page->titleRow(), "Save as");
+    auto& replace = dynamic_cast<juce::TextButton&>(test::buttonNamed(rig.page->titleRow(), "Replace"));
+    replace.onClick(); // The page did not see a press begin, so the warning has only just shown.
+    rig.settle();
+    CHECK(rig.isNaming());
+    CHECK_FALSE(rig.own.all()[0].sound.controls.contains("tune"));
+
+    test::wait(600);
+    replace.onClick();
+    rig.settle();
+    CHECK_FALSE(rig.isNaming());
+    REQUIRE(rig.own.all()[0].sound.controls.contains("tune"));
+    CHECK(std::get<double>(rig.own.all()[0].sound.controls.at("tune")) == 3.0);
+}
 
 TEST_CASE("a rename to a name that has just been taken does nothing")
 {
@@ -432,6 +455,7 @@ TEST_CASE("agreeing to delete one own sound never deletes another")
 {
     TwoOwnSounds rig;
     test::press(*rig.page, "Delete");
+    test::wait(600);
     test::press(*rig.page, "B");
 
     SUBCASE("chosen a while before")
@@ -447,6 +471,7 @@ TEST_CASE("agreeing to delete one own sound never deletes another")
 
     rig.settle();
     test::press(*rig.page, "Delete");
+    test::wait(600);
     test::press(*rig.page, "Really delete?");
     CHECK(rig.ownNames() == "A");
 }
@@ -503,6 +528,7 @@ TEST_CASE("the list loads an own sound as it was saved last")
     rig.settle();
     test::press(rig.page->titleRow(), "Save as");
     CHECK(rig.nameField().getText() == "A");
+    test::wait(600);
     test::press(rig.page->titleRow(), "Replace");
     rig.settle();
     test::press(*rig.page, "B");
@@ -538,6 +564,7 @@ TEST_CASE("Return and Escape never replace an own sound, and a click on Replace 
     }
     SUBCASE("a click")
     {
+        test::wait(600);
         test::press(rig.page->titleRow(), "Replace");
         replaces = true;
     }
@@ -640,6 +667,46 @@ TEST_CASE("a click on Really delete? more than half a second after asking delete
     window.click(remove, 2000);
     rig.settle();
     CHECK(rig.ownNames() == "B");
+}
+
+TEST_CASE("two quick presses by a screen reader on Delete keep the sound, and a later one deletes")
+{
+    TwoOwnSounds rig;
+    auto& remove = test::buttonNamed(*rig.page, "Delete");
+    const auto pressByScreenReader = [&] {
+        auto handler = static_cast<juce::Component&>(remove).createAccessibilityHandler();
+        REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+        test::deliverMessages();
+    };
+    pressByScreenReader();
+    REQUIRE(remove.getButtonText() == "Really delete?");
+    pressByScreenReader();
+    rig.settle();
+    CHECK(rig.ownNames() == "A B");
+    CHECK(remove.getButtonText() == "Really delete?");
+
+    test::wait(600);
+    pressByScreenReader();
+    rig.settle();
+    CHECK(rig.ownNames() == "B");
+}
+
+TEST_CASE("Return while the mouse is held on Delete keeps the sound")
+{
+    TwoOwnSounds rig;
+    test::HiddenWindow window{*rig.page};
+    auto& remove = test::buttonNamed(*rig.page, "Delete");
+    remove.grabKeyboardFocus();
+    window.press(remove, 1000);
+    REQUIRE(remove.isDown());
+    window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey, {}, 0});
+    test::deliverMessages();
+    REQUIRE(remove.getButtonText() == "Really delete?");
+    window.release(remove, 1100);
+    test::deliverMessages();
+    rig.settle();
+    CHECK(rig.ownNames() == "A B");
+    CHECK(remove.getButtonText() == "Really delete?");
 }
 
 TEST_CASE("Really delete? has a warning on it, and Delete before it has none")

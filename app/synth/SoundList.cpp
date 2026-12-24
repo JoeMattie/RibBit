@@ -152,9 +152,12 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
             beginPress();
     };
     remove.onClick = [this] {
-        if (!soundToDelete)
+        if (!soundToDelete) {
             askBeforeDeleting(ownSoundInUse());
-        else if (pressMayDelete.value_or(true))
+            return;
+        }
+        const auto mayDelete = std::exchange(pressMayDelete, std::nullopt);
+        if (mayDelete.value_or(questionHasWaitedLongEnough()))
             deleteOwn();
     };
     done.setTooltip("Goes back to the controls of this sound");
@@ -222,10 +225,15 @@ void SoundList::mouseUp(const juce::MouseEvent& event)
         isHeldByMouse = false;
 }
 
+bool SoundList::questionHasWaitedLongEnough() const
+{
+    return soundToDelete &&
+           juce::Time::getMillisecondCounterHiRes() - questionShownSince >= deleteWarningMilliseconds;
+}
+
 void SoundList::beginPress()
 {
-    const auto shownFor = juce::Time::getMillisecondCounterHiRes() - questionShownSince;
-    pressMayDelete = soundToDelete && shownFor >= deleteWarningMilliseconds;
+    pressMayDelete = questionHasWaitedLongEnough();
 }
 
 // Deleting a preset is not part of the song, so undo cannot bring it back.
