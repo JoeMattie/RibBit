@@ -27,7 +27,7 @@ public:
 private:
     static constexpr int secondsWithoutDropouts = 5;
 
-    double averageLoad(int secondsAgo) const;
+    double averageLoad(int checks) const;
 
     std::array<Check, secondsWithoutDropouts * checksPerSecond> latest; // The newest first.
     bool isClose = false;

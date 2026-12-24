@@ -22,7 +22,12 @@ void OverloadWatch::update(const Check& newest)
     latest.front() = newest;
 
     const auto load = averageLoad();
-    isClose = isClose ? load >= closeUntil : load >= closeFrom && averageLoad(1) >= closeFrom;
+    const auto twoSecondsOfHistory =
+        std::all_of(latest.begin(), latest.begin() + checksPerSecond * 2,
+                    [](const Check& check) { return check.secondsMade > 0; });
+    isClose = isClose ? load >= closeUntil
+                      : load >= closeFrom && averageLoad(1) >= closeFrom && averageLoad(2) >= closeFrom &&
+                            twoSecondsOfHistory;
 
     const auto dropouts = std::accumulate(latest.begin(), latest.end(), 0,
                                           [](int sum, const Check& check) { return sum + check.dropouts; });
@@ -36,9 +41,9 @@ Overload OverloadWatch::state() const
     return isClose ? Overload::closeToLimit : Overload::none;
 }
 
-double OverloadWatch::averageLoad(int secondsAgo) const
+double OverloadWatch::averageLoad(int checks) const
 {
-    const auto first = latest.begin() + secondsAgo * checksPerSecond;
+    const auto first = latest.begin() + checks;
     double taken = 0;
     double made = 0;
     for (auto check = first; check != first + checksPerSecond; ++check) {

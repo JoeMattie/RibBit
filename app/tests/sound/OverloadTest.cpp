@@ -90,6 +90,23 @@ TEST_CASE("a short peak says nothing")
     }
 }
 
+TEST_CASE("a beat that needs much only now and then does not make the text flicker")
+{
+    Computer computer;
+    for (int beat = 0; beat < 40; ++beat) {
+        CHECK(computer.run(0.5, 0.75) == Overload::none);
+        CHECK(computer.run(0.5, 0.47) == Overload::none);
+        CHECK(computer.run(0.5, 0.47) == Overload::none);
+    }
+}
+
+TEST_CASE("close to the limit needs two full seconds from the start")
+{
+    Computer computer;
+    CHECK(computer.run(1.5, 0.9) == Overload::none);
+    CHECK(computer.run(0.5, 0.9) == Overload::closeToLimit);
+}
+
 TEST_CASE("dropping out comes with the third dropout in five seconds and goes five seconds after the last")
 {
     Computer computer;
