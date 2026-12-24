@@ -1,8 +1,10 @@
 #include "tests/timing/ArrangementPlayer.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
 #include <utility>
+#include <variant>
 
 namespace iconsequence::reference {
 

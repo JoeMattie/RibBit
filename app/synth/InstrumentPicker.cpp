@@ -8,7 +8,7 @@ constexpr int pickerGap = 4;
 constexpr int copyWidth = 68;
 } // namespace
 
-// The number in the colour that the instrument's notes have in the grid. The empty slot has no colour yet.
+// The number in the colour that the border of the instrument's notes has in the grid. The empty slot has no colour yet.
 class InstrumentPicker::NumberBadge final : public juce::Button {
 public:
     explicit NumberBadge(const OpenInstrument& shown) : Button("Instrument"), instrument(shown) {}
@@ -18,10 +18,10 @@ private:
     {
         const auto number = instrument.number().value();
         const auto isEmpty = instrument.isEmptySlot();
-        getLookAndFeel().drawButtonBackground(g, *this, isEmpty ? look::colour::panel : look::instrumentColour(number),
-                                              isHovered, isPressed);
+        const auto background = isEmpty ? look::colour::panel : look::instrumentColour(number);
+        getLookAndFeel().drawButtonBackground(g, *this, background, isHovered, isPressed);
         auto area = getLocalBounds();
-        g.setColour(isEmpty ? look::colour::text : look::textOnInstrument);
+        g.setColour(isEmpty ? look::colour::text : look::textOn(background));
         if (isEmpty) {
             g.setFont(look::font::label());
             g.drawText("new", area.removeFromBottom(16).translated(0, -3), juce::Justification::centred);

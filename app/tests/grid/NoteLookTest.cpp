@@ -1,0 +1,252 @@
+#include "Drawing.h"
+#include "ExamplePatterns.h"
+#include "TestGrid.h"
+#include "grid/SlotMarks.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <vector>
+
+using namespace iconsequence;
+using grid::GridPicture;
+
+namespace {
+constexpr std::array everyScale{1.0f, 0.6f, 2.0f}; // 0.6 is the smallest window, 768 x 480.
+constexpr std::array corners{SlotPosition{0, 0}, SlotPosition{0, 31}, SlotPosition{7, 0}, SlotPosition{7, 31}};
+constexpr SlotPosition middle{3, 9};
+
+const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
+
+// The grid with some room around it, as on the page.
+struct GridOnPage : test::TestGrid {
+    static constexpr int margin = look::size::gap;
+
+    GridOnPage()
+    {
+        openPattern(test::fullPattern());
+        page.setSize(grid.getWidth() + 2 * margin, grid.getHeight() + 2 * margin);
+        grid.setTopLeftPosition(margin, margin);
+        page.addAndMakeVisible(grid);
+        window.setSize(page.getWidth(), page.getHeight());
+        window.addAndMakeVisible(page);
+    }
+
+    juce::Image draw(float scale = 1.0f) { return window.createComponentSnapshot(page.getBounds(), true, scale); }
+    static juce::Rectangle<float> slot(SlotPosition position) { return places.slot(position) + offset; }
+
+    static constexpr juce::Point<float> offset{margin, margin};
+    juce::Component page, window;
+};
+
+// The colours on the way from the middle of one side of the slot, just inside its note, to a point outside.
+std::vector<juce::Colour> outwards(const juce::Image& image, juce::Rectangle<float> slot, juce::Point<int> direction,
+                                   float scale)
+{
+    const auto way = direction.toFloat();
+    const auto edge = slot.getCentre() + way * (slot.getWidth() / 2);
+    const auto start = (edge - way * (grid::noteMargin + 2.5f)) * scale, end = (edge + way * 4.0f) * scale;
+    std::vector<juce::Colour> colours;
+    const auto pixels = juce::roundToInt(start.getDistanceFrom(end));
+    for (int pixel = 0; pixel <= pixels; ++pixel) {
+        const auto point = start + way * static_cast<float>(pixel);
+        colours.push_back(image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y)));
+    }
+    return colours;
+}
+
+int difference(juce::Colour a, juce::Colour b)
+{
+    return std::max({std::abs(a.getRed() - b.getRed()), std::abs(a.getGreen() - b.getGreen()),
+                     std::abs(a.getBlue() - b.getBlue())});
+}
+
+int largestDifference(const juce::Image& a, const juce::Image& b)
+{
+    REQUIRE(a.getBounds() == b.getBounds());
+    int largest = 0;
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+            largest = std::max(largest, difference(a.getPixelAt(x, y), b.getPixelAt(x, y)));
+    return largest;
+}
+
+// The border of the note, then a dark line, then aqua. In the smallest window these are between one and two pixels
+// wide, so there each pixel may have a little of its neighbour.
+void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumber instrument, float scale)
+{
+    const auto border = look::instrumentColour(instrument.value()), aqua = look::colour::active;
+    const auto isNear = [scale](juce::Colour wanted) {
+        return [wanted, scale](juce::Colour colour) { return difference(colour, wanted) <= (scale < 1 ? 60 : 2); };
+    };
+    const auto isDark = [half = std::min(border.getPerceivedBrightness(), aqua.getPerceivedBrightness()) /
+                                2](juce::Colour colour) { return colour.getPerceivedBrightness() < half; };
+    for (const auto direction : {juce::Point{0, -1}, juce::Point{0, 1}, juce::Point{-1, 0}, juce::Point{1, 0}}) {
+        CAPTURE(scale);
+        CAPTURE(position.track);
+        CAPTURE(position.step);
+        CAPTURE(direction.x);
+        CAPTURE(direction.y);
+        const auto colours = outwards(image, GridOnPage::slot(position), direction, scale);
+        const auto borderAt = std::ranges::find_if(colours, isNear(border));
+        const auto darkAt = std::find_if(borderAt, colours.end(), isDark);
+        const auto aquaAt = std::find_if(darkAt, colours.end(), isNear(aqua));
+        CHECK(aquaAt != colours.end());
+    }
+}
+} // namespace
+
+TEST_CASE("a note is filled with the colour of its pitch, and its border has the colour of its instrument")
+{
+    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    for (const auto number : {1, 2, 8, 9, 20, 21})
+        for (const auto pitch : {Pitch::lowest, 77, 78, Pitch::highest})
+            for (const auto track : {0, 5}) { // Any instrument can be on any track.
+                picture.pattern.at({track, 10}) = Note{.pitch = Pitch{pitch}, .instrument = InstrumentNumber{number}};
+                const auto image = test::drawGrid(picture);
+                const auto slot = places.slot({track, 10});
+                const auto at = [&](juce::Point<float> point) {
+                    return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
+                };
+                const auto fill = look::pitchColour(Pitch{pitch}).colour(), border = look::instrumentColour(number);
+                CHECK(difference(at(slot.getTopLeft().translated(6.0f, 6.0f)), fill) <= 2); // Left of the name.
+                CHECK(difference(at({slot.getCentreX(), slot.getY() + 2.0f}), border) <= 2);
+                CHECK(difference(at({slot.getCentreX(), slot.getBottom() - 3.0f}), border) <= 2);
+                CHECK(difference(at({slot.getX() + 2.0f, slot.getCentreY()}), border) <= 2);
+                CHECK(difference(at({slot.getRight() - 3.0f, slot.getCentreY()}), border) <= 2);
+            }
+}
+
+TEST_CASE("the border touches the fill, without a dark line between them")
+{
+    const auto isBetween = [](int value, int one, int other) {
+        return value >= std::min(one, other) - 3 && value <= std::max(one, other) + 3;
+    };
+    GridPicture picture{.pattern = test::fullPattern(), .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    for (const auto scale : everyScale) {
+        const auto image = test::drawGrid(picture, scale);
+        for (int step = 0; step < stepCount; ++step) {
+            CAPTURE(scale);
+            CAPTURE(step);
+            const auto& note = std::get<Note>(picture.pattern.at({5, step}));
+            if (grid::noteName(note.pitch).containsChar('#'))
+                continue; // The other names have a hyphen in the middle, and nothing above it.
+            const auto fill = look::pitchColour(note.pitch).colour();
+            const auto border = look::instrumentColour(note.instrument.value());
+            const auto slot = places.slot({5, step});
+            const auto x = static_cast<int>(slot.getCentreX() * scale);
+            const auto lastY = static_cast<int>((slot.getY() + 8.0f) * scale);
+            for (auto y = static_cast<int>((slot.getY() + 2.5f) * scale); y <= lastY; ++y) {
+                const auto pixel = image.getPixelAt(x, y);
+                CAPTURE(y);
+                CHECK(isBetween(pixel.getRed(), fill.getRed(), border.getRed()));
+                CHECK(isBetween(pixel.getGreen(), fill.getGreen(), border.getGreen()));
+                CHECK(isBetween(pixel.getBlue(), fill.getBlue(), border.getBlue()));
+            }
+        }
+    }
+}
+
+TEST_CASE("a selected note keeps its border, with a dark line around it and an aqua frame outside the slot")
+{
+    GridOnPage t;
+    t.context.toggles.setPlayheadStyle(PlayheadStyle::dash); // The line lies over the frame at the first step.
+    const auto instrumentAt = [&](SlotPosition slot) { return std::get<Note>(t.pattern().at(slot)).instrument; };
+    for (const auto scale : everyScale) {
+        t.context.workspace.select(SlotRect::single(middle));
+        checkFrame(t.draw(scale), middle, instrumentAt(middle), scale);
+        for (const auto corner : corners) {
+            t.context.workspace.select(SlotRect::single(corner));
+            checkFrame(t.draw(scale), corner, instrumentAt(corner), scale);
+        }
+    }
+}
+
+TEST_CASE("a frame that leaves the edge of the grid leaves nothing behind")
+{
+    GridOnPage t;
+    t.context.workspace.select(SlotRect::single(middle));
+    const auto before = t.draw();
+    t.page.setBufferedToImage(true); // Which draws only what asks for it again, like a window.
+    t.draw();
+    for (const auto corner : corners) {
+        t.context.workspace.select(SlotRect::single(corner));
+        t.draw();
+    }
+    t.context.workspace.select(SlotRect::wholePattern());
+    t.draw();
+    t.context.workspace.select(SlotRect::single(middle));
+    CHECK(largestDifference(before, t.draw()) <= 8); // Clipping can round a soft edge slightly differently.
+}
+
+TEST_CASE("on a silent track, only empty slots are hollow, so a stop looks as always in its whole slot")
+{
+    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    picture.pattern.at({2, 1}) = Stop{};
+    picture.pattern.at({2, 5}) = Stop{};
+    const auto plain = test::drawGrid(picture);
+    picture.isSilent[2] = true;
+    const auto silent = test::drawGrid(picture);
+    const auto looksTheSame = [&](int step) {
+        const auto slot = places.slot({2, step}).toNearestInt();
+        return largestDifference(plain.getClippedImage(slot), silent.getClippedImage(slot)) == 0;
+    };
+    for (const auto step : {1, 5})
+        CHECK(looksTheSame(step));
+    for (const auto step : {0, 2, 4, 6})
+        CHECK_FALSE(looksTheSame(step));
+}
+
+TEST_CASE("the sign of a silent track leaves room for the playhead on the first step")
+{
+    constexpr float reachOfTheLine = 2.0f;
+    GridPicture picture{.pattern = {}, .cursor = {7, 9}, .selection = SlotRect::single({7, 9})};
+    const auto plain = test::drawGrid(picture, 2.0f);
+    picture.isSilent[2] = true;
+    const auto silent = test::drawGrid(picture, 2.0f);
+    const auto edge = places.trackLabel(2).removeFromRight(reachOfTheLine) * 2.0f;
+    const auto area = edge.toNearestInt();
+    CHECK(largestDifference(plain.getClippedImage(area), silent.getClippedImage(area)) == 0);
+}
+
+TEST_CASE("pictures of the note colours: a full pattern, a selected note close up, a drag and silent tracks")
+{
+    GridOnPage t;
+    t.context.workspace.select(SlotRect::single({5, 18}));
+    for (const auto& [scale, name] : {std::pair{0.6f, "notes-smallest"}, {1.0f, "notes-usual"}, {2.0f, "notes-sharp"}})
+        test::keepToLookAt(t.draw(scale), name);
+
+    std::vector<juce::Image> closeUps;
+    for (const auto slot : {SlotPosition{5, 18}, SlotPosition{7, 31}, SlotPosition{0, 0}}) {
+        t.context.workspace.select(SlotRect::single(slot));
+        const auto around = GridOnPage::slot(slot).expanded(100.0f, 45.0f).toNearestInt();
+        closeUps.push_back(
+            t.window.createComponentSnapshot(around.constrainedWithin(t.page.getLocalBounds()), true, 4.0f));
+    }
+    test::keepToLookAt(test::stacked(closeUps), "notes-selected-close-up");
+
+    std::vector<juce::Image> drags;
+    t.context.workspace.select({.track = 2, .step = 6, .tracks = 3, .steps = 3});
+    drags.push_back(t.draw(1.5f));
+    for (const auto action : {DragAction::move, DragAction::copy}) {
+        t.context.workspace.setDragAction(action);
+        t.finger.press(t.centreOf({3, 7}));
+        t.finger.dragTo(t.centreOf({4, 17}));
+        drags.push_back(t.draw(1.5f));
+        t.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        t.finger.release();
+    }
+    test::keepToLookAt(test::stacked(drags), "notes-dragged");
+
+    REQUIRE(t.context.workspace.change(setMuted(2, true)));
+    REQUIRE(t.context.workspace.change(setMuted(5, true)));
+    t.settle();
+    std::vector<juce::Image> silent;
+    for (const auto scale : {1.0f, 0.6f})
+        for (const auto cursor : {SlotPosition{2, 0}, SlotPosition{5, 3}}) {
+            t.context.workspace.select(SlotRect::single(cursor));
+            silent.push_back(t.draw(scale));
+        }
+    test::keepToLookAt(test::stacked({silent[0], silent[1]}), "notes-silent-usual");
+    test::keepToLookAt(test::stacked({silent[2], silent[3]}), "notes-silent-smallest");
+}

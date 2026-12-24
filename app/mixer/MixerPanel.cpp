@@ -1,4 +1,5 @@
 #include "MixerPanel.h"
+#include "../look/SilentTrackText.h"
 
 namespace iconsequence {
 
@@ -17,7 +18,9 @@ Volume usualMasterVolume()
 } // namespace
 
 MixerPanel::MixerPanel(AppContext& contextToUse)
-    : context(contextToUse), master("Master", "Master volume", usualMasterVolume())
+    : context(contextToUse),
+      shownSong(context.editor.song().identity.value),
+      master("Master", "Master volume", usualMasterVolume())
 {
     setTitle("Mixer");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -92,8 +95,13 @@ void MixerPanel::endUndoStep()
 void MixerPanel::showSong()
 {
     const auto& song = context.editor.song();
+    if (std::exchange(shownSong, song.identity.value) != song.identity.value) {
+        for (auto* track : tracks)
+            track->forgetInput();
+        master.forgetInput();
+    }
     for (int track = 0; track < trackCount; ++track)
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)]);
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
     master.show(song.masterVolume);
 }
 

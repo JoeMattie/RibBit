@@ -1,16 +1,18 @@
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
+#include "songfile/format/tests/Environment.h"
 #include "songfile/format/tests/TestSongs.h"
 
 #include <doctest/doctest.h>
 
 #include <chrono>
-#include <cstdlib>
 #include <random>
 #include <string>
 
 using namespace iconsequence;
+using test::environmentText;
+using test::fromEnvironment;
 
 namespace {
 
@@ -71,31 +73,8 @@ std::string withWrongValue(std::string text, std::mt19937& random)
     return text.replace(start, end - start, values[std::uniform_int_distribution<std::size_t>(0, values.size() - 1)(random)]);
 }
 
-std::string environmentText(const char* name)
-{
-#ifdef _WIN32
-    // Microsoft's compiler refuses std::getenv.
-    char* found = nullptr;
-    std::size_t size = 0;
-    if (_dupenv_s(&found, &size, name) != 0 || !found)
-        return {};
-    const std::string text(found);
-    std::free(found);
-    return text;
-#else
-    const char* const found = std::getenv(name);
-    return found ? found : "";
-#endif
-}
-
 /// A run of these tests takes about a second. ICONSEQUENCE_DAMAGE_SECONDS makes it longer, and another
 /// ICONSEQUENCE_DAMAGE_START makes it try other files.
-double fromEnvironment(const char* name, double normal)
-{
-    const std::string text = environmentText(name);
-    return text.empty() ? normal : std::atof(text.c_str());
-}
-
 template <typename Damage>
 void damageForAWhile(const std::string& text, Damage damage)
 {

@@ -1,0 +1,32 @@
+#pragma once
+
+#include "songfile/format/SoundRules.h"
+#include "songfile/storage/Disk.h"
+#include "songfile/storage/SongKeeper.h"
+
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <memory>
+
+namespace iconsequence {
+
+/// What a SongKeeper works with. Tests put their own in.
+struct KeeperParts {
+    /// Does what it is given later, one after the other.
+    using Lane = std::function<void(std::function<void()>)>;
+
+    Disk& disk;
+    std::filesystem::path folder;
+    SoundRules rules;
+    Lane saves;
+    Lane copies; ///< Not the same as for saves, because saving to a USB stick can be slow.
+    Lane screen;
+    std::function<std::chrono::milliseconds()> clock; ///< Never goes back.
+    std::function<std::int64_t()> secondsSince1970;
+};
+
+std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts);
+
+} // namespace iconsequence

@@ -3,9 +3,6 @@
 namespace iconsequence::grid {
 
 namespace {
-// Outlines may reach this far outside the slots they surround.
-constexpr float outlineReach = 3.0f;
-
 void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
 {
     areas.add(area.expanded(outlineReach).getSmallestIntegerContainer());
@@ -61,6 +58,12 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
     juce::RectangleList<int> areas;
     addChangedSlots(areas, layout, before.pattern, after.pattern);
     addChangedEnd(areas, layout, before.pattern, after.pattern);
+
+    for (int track = 0; track < trackCount; ++track)
+        if (const auto index = static_cast<size_t>(track); before.isSilent[index] != after.isSilent[index]) {
+            addArea(areas, layout.trackLabel(track));
+            addArea(areas, layout.slots(SlotRect::wholeTrack(track)));
+        }
 
     if (before.cursor != after.cursor)
         for (const auto& cursor : {before.cursor, after.cursor}) {

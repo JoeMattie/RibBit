@@ -10,6 +10,7 @@ iconsequence_app_test(grid SOURCES
     KeysTest.cpp
     LineInSongTest.cpp
     MovingTest.cpp
+    NoteLookTest.cpp
     PictureTest.cpp
     PitchDragTest.cpp
     PlayheadLineTest.cpp
@@ -18,6 +19,7 @@ iconsequence_app_test(grid SOURCES
     RightClickBlockTest.cpp
     RightClickTest.cpp
     SelectingTest.cpp
+    SilentTracksTest.cpp
     TestGrid.cpp
     SLOW
     LineMotionTest.cpp

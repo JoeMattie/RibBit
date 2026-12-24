@@ -1,0 +1,182 @@
+// Every note is in tune, and glides take the right way in the right time.
+// The limits come from "Testing without ears" in docs/spec/synth-proposal.md.
+
+#include "tests/sound/Measuring.h"
+#include "tests/sound/Tape.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+
+using namespace iconsequence;
+
+namespace {
+
+constexpr int c2 = 60;
+constexpr int g2 = 67;
+
+/// A note on step 1 and a glide note on step 3, so that the glide starts on a whole beat's half.
+Song songWithGlide(int beatsPerMinute, double glideSteps)
+{
+    Song song = songWith({sine({{"glide_time", glideSteps}})});
+    song.tempo = Tempo{beatsPerMinute};
+    write(song, {0, 0}, Note{.pitch = Pitch{c2}});
+    write(song, {0, 2}, Note{.pitch = Pitch{g2}, .glide = true});
+    return song;
+}
+
+double stepSeconds(int beatsPerMinute)
+{
+    return 60.0 / beatsPerMinute / 4;
+}
+
+/// Works out from the number of cycles how long a slide from C-2 to G-2 took, if it was a straight line.
+double slideSeconds(const Tape& tape, double slideStart, double from, double to)
+{
+    const double low = hertzOfNote(c2);
+    const double high = hertzOfNote(g2);
+    const double cycles
+        = cyclesBetween(tape.left, from * tape.sampleRate, to * tape.sampleRate);
+    return (low * (slideStart - from) + high * (to - slideStart) - cycles) / ((high - low) / 2);
+}
+
+} // namespace
+
+TEST_CASE("all 85 notes are in tune within half a cent, as a sine and as the starting sound")
+{
+    for (const Settings& settings : {sine(), Settings{}})
+        for (const double sampleRate : {44100.0, 96000.0})
+            for (int note = Pitch::lowest; note <= Pitch::highest; note += sampleRate == 44100 ? 1 : 7) {
+                CAPTURE(sampleRate);
+                CAPTURE(note);
+                Tape tape(songWith({settings}), sampleRate);
+                tape.player.sound(0, Note{.pitch = Pitch{note}});
+                tape.recordSeconds(0.4);
+                const double hertz = hertzIn(tape.part(tape.framesIn(0.05), tape.length()), sampleRate);
+                REQUIRE(hertz > 0);
+                CHECK(std::abs(centsBetween(hertz, hertzOfNote(note))) < 0.5);
+            }
+}
+
+TEST_CASE("notes bring in no tones that do not belong to them, down to 80 dB below the loudest")
+{
+    for (const Settings& settings : {sine(), Settings{}})
+        for (const double sampleRate : {44100.0, 48000.0})
+            for (int note = Pitch::lowest + (sampleRate == 44100 ? 0 : 2); note <= Pitch::highest; note += 4) {
+                CAPTURE(sampleRate);
+                CAPTURE(note);
+                Tape tape(songWith({settings}), sampleRate);
+                tape.player.sound(0, Note{.pitch = Pitch{note}});
+                tape.record(40000);
+                CHECK(strayTones(tape.part(7000, 32768), hertzOfNote(note), sampleRate) < -80);
+            }
+}
+
+TEST_CASE("the octaves have the right names: C-0 is the lowest note and A-2 is 440 Hz")
+{
+    CHECK(Pitch::lowest == 36);
+    CHECK(Pitch::highest == 120);
+    CHECK(hertzOfNote(69) == doctest::Approx(440));
+    CHECK(hertzOfNote(Pitch::lowest) == doctest::Approx(65.406).epsilon(0.0001));
+}
+
+TEST_CASE("a glide goes in a straight line in Hz, at a steady level")
+{
+    Tape tape(songWithGlide(120, 4));
+    tape.player.play(startOfSong(tape.song));
+    tape.recordSeconds(1.2);
+
+    const double start = 2 * stepSeconds(120);
+    const double length = 4 * stepSeconds(120);
+    for (const double share : {0.25, 0.5, 0.75}) {
+        CAPTURE(share);
+        const double middle = start + share * length;
+        const double hertz = hertzIn(tape.part(tape.framesIn(middle - 0.04), tape.framesIn(0.08)), tape.sampleRate);
+        const double wanted = std::lerp(hertzOfNote(c2), hertzOfNote(g2), share);
+        CHECK(std::abs(hertz / wanted - 1) < 0.005);
+        const double level = rmsOf(tape.part(tape.framesIn(middle - 0.04), tape.framesIn(0.08)));
+        const double levelBefore = rmsOf(tape.part(tape.framesIn(start - 0.1), tape.framesIn(0.08)));
+        CHECK(std::abs(decibels(level / levelBefore)) < 0.1);
+    }
+}
+
+TEST_CASE("a glide lasts its number of steps at every tempo, within a millisecond")
+{
+    for (const int beatsPerMinute : {40, 97, 120, 280})
+        for (const double steps : {0.25, 1.0, 4.0, 16.0}) {
+            CAPTURE(beatsPerMinute);
+            CAPTURE(steps);
+            Tape tape(songWithGlide(beatsPerMinute, steps));
+            const double start = 2 * stepSeconds(beatsPerMinute);
+            const double length = steps * stepSeconds(beatsPerMinute);
+            tape.player.play(startOfSong(tape.song));
+            tape.recordSeconds(start + length + 0.1);
+            CHECK(std::abs(slideSeconds(tape, start, start * 0.5, start + length + 0.05) - length) < 0.001);
+        }
+}
+
+TEST_CASE("shuffle moves the notes but does not make a glide longer or shorter")
+{
+    Song song = songWith({sine({{"glide_time", 4.0}})});
+    song.shuffle = Shuffle{50};
+    write(song, {0, 0}, Note{.pitch = Pitch{c2}});
+    write(song, {0, 1}, Note{.pitch = Pitch{g2}, .glide = true});
+    Tape tape(song);
+    tape.player.play(startOfSong(song));
+    tape.recordSeconds(1.0);
+    const double start = 1.25 * stepSeconds(120); // Every second step is late by the shuffle, 50 of 200 ticks.
+    CHECK(std::abs(slideSeconds(tape, start, 0.05, 0.9) - 4 * stepSeconds(120)) < 0.001);
+}
+
+TEST_CASE("a tempo change halfway through a glide makes the rest of it faster")
+{
+    Song song = songWithGlide(120, 8);
+    Tape tape(song);
+    tape.player.play(startOfSong(song));
+    const double start = 2 * stepSeconds(120);
+    tape.recordSeconds(start + 4 * stepSeconds(120));
+    song.tempo = Tempo{240};
+    tape.change(song);
+    tape.recordSeconds(4 * stepSeconds(240) + 0.1);
+
+    // Half of the slide at each tempo. Each half has the average pitch of its own part of the line.
+    const double low = hertzOfNote(c2);
+    const double high = hertzOfNote(g2);
+    const double first = 4 * stepSeconds(120);
+    const double second = 4 * stepSeconds(240);
+    const double slide = (low * 3 + high) / 4 * first + (low + high * 3) / 4 * second;
+    const double wanted = low * (start - 0.1) + slide + high * 0.05;
+    const double cycles = cyclesBetween(
+        tape.left, 0.1 * tape.sampleRate, (start + first + second + 0.05) * tape.sampleRate);
+    CHECK(std::abs(cycles - wanted) < 0.065); // As far as a slide that ends a millisecond early or late.
+}
+
+TEST_CASE("a glide note keeps the sounding instrument, and with nothing held it is a normal note")
+{
+    Song song = songWith({sine({{"glide_time", 1.0}}), {{"glide_time", 16.0}}});
+    const Note first{.pitch = Pitch{c2}};
+    write(song, {0, 0}, first);
+    write(song, {0, 2}, Note{.pitch = Pitch{g2}, .instrument = InstrumentNumber{2}, .glide = true});
+    Tape other(song);
+    other.player.play(startOfSong(song));
+    other.recordSeconds(0.8);
+
+    write(song, {0, 2}, Note{.pitch = Pitch{g2}, .glide = true});
+    Tape same(song);
+    same.player.play(startOfSong(song));
+    same.recordSeconds(0.8);
+    CHECK(other.left == same.left);
+    CHECK(loudestIn(same.left) > 0.1);
+
+    for (const bool glide : {false, true}) {
+        Song alone = songWith({sine()});
+        write(alone, {0, 0}, first);
+        write(alone, {0, 1}, Stop{});
+        write(alone, {0, 4}, Note{.pitch = Pitch{g2}, .glide = glide});
+        Tape tape(alone);
+        tape.player.play(startOfSong(alone));
+        tape.recordSeconds(0.9);
+        const double hertz = hertzIn(tape.part(tape.framesIn(0.51), tape.framesIn(0.05)), tape.sampleRate);
+        CHECK(std::abs(centsBetween(hertz, hertzOfNote(g2))) < 2);
+    }
+}
