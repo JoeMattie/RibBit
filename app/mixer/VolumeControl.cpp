@@ -1,0 +1,91 @@
+#include "VolumeControl.h"
+
+namespace iconsequence::mixer {
+
+namespace {
+constexpr int faderWidth = 52;
+constexpr int labelHeight = 24;
+constexpr auto digits = "0123456789";
+} // namespace
+
+VolumeControl::VolumeControl(const juce::String& label, const juce::String& name, Volume usual) : fader(usual)
+{
+    setName(label);
+    setTitle(label);
+    setFocusContainerType(FocusContainerType::focusContainer);
+
+    const auto usualAmount = juce::String(usual.value()) + "%";
+    fader.setTitle(name);
+    fader.setTooltip(name + ", from 0 to 100%. Double-click to return to " + usualAmount + ".");
+    fader.onValueChange = [this] {
+        showNumber();
+        onChange(fader.volume());
+    };
+    fader.onDragStart = [this] { onGrab(); };
+    fader.onDragEnd = [this] { onLetGo(); };
+    addAndMakeVisible(fader);
+
+    number.setTitle(name + " number");
+    number.setTooltip(name + ". Click to type a number from 0 to 100.");
+    number.setFont(look::font::readout());
+    number.setJustificationType(juce::Justification::centred);
+    number.setColour(juce::Label::backgroundColourId, look::colour::page);
+    number.setColour(juce::Label::outlineColourId, look::colour::outline);
+    number.setColour(juce::Label::textWhenEditingColourId, look::colour::text);
+    number.setEditable(true);
+    number.onEditorShow = [this] { editNumber(); };
+    number.onTextChange = [this] { useTypedNumber(); };
+    addAndMakeVisible(number);
+    showNumber();
+}
+
+void VolumeControl::show(Volume volume)
+{
+    fader.show(volume);
+    showNumber();
+}
+
+void VolumeControl::showNumber()
+{
+    if (!number.isBeingEdited())
+        number.setText(fader.getTextFromValue(fader.getValue()), juce::dontSendNotification);
+}
+
+void VolumeControl::editNumber()
+{
+    constexpr int mostDigits = 3;
+    auto* editor = number.getCurrentTextEditor();
+    editor->setInputRestrictions(mostDigits, digits);
+    editor->setKeyboardType(juce::TextInputTarget::numericKeyboard);
+    editor->setJustification(juce::Justification::centred);
+    editor->setText(juce::String(fader.volume().value()), false);
+    editor->selectAll();
+}
+
+// Anything that is not a number changes nothing.
+void VolumeControl::useTypedNumber()
+{
+    const auto typed = number.getText().trim();
+    if (typed.isNotEmpty() && typed.containsOnly(digits))
+        fader.setValue(typed.getIntValue(), juce::sendNotificationSync);
+    showNumber();
+}
+
+void VolumeControl::paint(juce::Graphics& g)
+{
+    g.setColour(look::colour::text);
+    g.setFont(look::font::heading());
+    g.drawText(getName(), number.getBounds().withY(0).withHeight(labelHeight), juce::Justification::centred, false);
+}
+
+// The row under the fader stays free for the MUTE and SOLO buttons. The master has none, but its fader is as long
+// as the others, so that the same height means the same volume.
+void VolumeControl::resized()
+{
+    auto area = getLocalBounds().withTrimmedBottom(look::size::touchTarget + look::size::gap);
+    fader.setBounds(area.removeFromLeft(faderWidth));
+    area.removeFromLeft(look::size::gap / 2);
+    number.setBounds(area.withTrimmedTop(labelHeight).withHeight(look::size::touchTarget));
+}
+
+} // namespace iconsequence::mixer
