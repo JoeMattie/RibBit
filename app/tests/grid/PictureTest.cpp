@@ -33,22 +33,18 @@ TEST_CASE("pictures to check by eye")
 
 TEST_CASE("pictures of the playhead, the selection and the end of the pattern together")
 {
-    const auto scene = [](const SlotRect& selection, int playhead, PlayheadStyle style) {
+    const auto scene = [](const SlotRect& selection, int playhead) {
         return drawGrid({.pattern = test::busyPattern(),
                          .cursor = {selection.track, selection.step},
                          .selection = selection,
                          .playheadStep = playhead,
-                         .playheadStyle = style,
                          .liftedFrom = std::nullopt},
                         1.5f);
     };
     const SlotRect several{.track = 1, .step = 3, .tracks = 4, .steps = 6};
-    for (const auto style : {PlayheadStyle::box, PlayheadStyle::lineInFrontOfNotes}) {
-        const auto name = style == PlayheadStyle::box ? "colours-box" : "colours-line";
-        keepToLookAt(test::stacked({scene(several, 6, style), scene(SlotRect::single({5, 16}), 16, style),
-                                    scene(SlotRect::single({7, 27}), 27, style)}),
-                     name);
-    }
+    keepToLookAt(
+        test::stacked({scene(several, 6), scene(SlotRect::single({5, 16}), 16), scene(SlotRect::single({7, 27}), 27)}),
+        "colours");
 }
 
 TEST_CASE("pictures of a drag: before it, just before letting go, and after")
