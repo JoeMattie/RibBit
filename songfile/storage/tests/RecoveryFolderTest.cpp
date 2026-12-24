@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <memory>
+#include <optional>
 #include <string>
 
 using namespace iconsequence;
@@ -14,6 +16,8 @@ namespace {
 namespace fs = std::filesystem;
 
 const fs::path all = fs::path("/") / "private" / "Recovery";
+const fs::path song = fs::path("/") / "desktop" / "Song.iconseq";
+const fs::path elsewhere = fs::path("/") / "stick" / "Song.iconseq";
 
 struct Rig {
     Rig()
@@ -24,26 +28,28 @@ struct Rig {
     /// The folder still uses the disk while it closes, when the test's own variables are gone.
     ~Rig() { disk.beforeCall = {}; }
 
-    Status write(std::uint64_t number, const std::string& text)
+    Status write(std::uint64_t number, const std::string& text, const fs::path& original = {})
     {
-        return folder->write(number, text, {.title = "Song " + text, .original = {}, .secondsSince1970 = 5});
+        return folder->write(number, text, {.title = "Song " + text, .original = original, .secondsSince1970 = 5});
     }
 
     FakeDisk disk;
     std::unique_ptr<RecoveryFolder> folder;
 };
 
-/// What the next start offers.
-std::string offeredAfterKilling(FakeDisk disk)
+std::optional<RecoveryCopy> copyAfterKilling(FakeDisk disk)
 {
     disk.beforeCall = {};
     disk.repair();
     disk.killApp();
     auto found = RunFolder::leftBehind(disk, all);
-    if (found.empty())
-        return "";
-    const RecoveryFolder folder(disk, std::move(found[0]));
-    const auto copy = folder.newestCopy();
+    return found.empty() ? std::nullopt : RecoveryFolder(disk, std::move(found[0])).newestCopy();
+}
+
+/// What the next start offers.
+std::string offeredAfterKilling(const FakeDisk& disk)
+{
+    const auto copy = copyAfterKilling(disk);
     return copy ? disk.at(copy->file).value_or("nothing") : "";
 }
 
@@ -126,6 +132,40 @@ TEST_CASE("the copies of a closed song do not hold up those of the next one")
     CHECK(offeredAfterKilling(rig.disk).empty());
 }
 
+TEST_CASE("one call fails once while a copy is dropped: a copy that stays still knows its song's file")
+{
+    for (const bool isClosed : {true, false})
+        for (int call = 1; call <= 12; ++call) { // It takes fewer than that.
+            CAPTURE(isClosed);
+            CAPTURE(call);
+            Rig rig;
+            CHECK(rig.write(1, "A", song));
+            rig.disk.restart();
+            rig.disk.failFrom(call, DiskResult::inUse);
+            rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+                if (rig.disk.calls() == call)
+                    rig.disk.repair();
+            };
+            const bool isGone = isClosed ? rig.folder->dropClosedSong(1) : rig.folder->drop(1);
+            const auto left = copyAfterKilling(rig.disk);
+            CHECK(!(left && isGone));
+            CHECK((!left || left->facts.original == song));
+        }
+}
+
+TEST_CASE("the copy of a closed song that cannot be deleted knows its last file, also after the next song is saved")
+{
+    Rig rig;
+    CHECK(rig.write(2, "A", song)); // While save 1 ran, which put the song in another place.
+    CHECK(rig.folder->saved(1, elsewhere));
+    rig.disk.failEvery("remove", "copy-2", DiskResult::inUse);
+    CHECK(!rig.folder->dropClosedSong(2));
+    CHECK(rig.folder->saved(3, song));
+    const auto left = copyAfterKilling(rig.disk);
+    REQUIRE(left);
+    CHECK(left->facts.original == elsewhere);
+}
+
 TEST_CASE("a copy that is stopped or fails at any call leaves the one before it")
 {
     int calls = 0;
@@ -155,8 +195,49 @@ TEST_CASE("a copy that is stopped or fails at any call leaves the one before it"
             rig.disk.restart();
             rig.disk.failFrom(call, failure);
             const Status written = rig.write(2, "B");
-            CHECK(offeredAfterKilling(rig.disk) == (written ? "B" : "A"));
+            const std::string offered = offeredAfterKilling(rig.disk);
+            CHECK((offered == "B" || (offered == "A" && !written)));
         }
+}
+
+TEST_CASE("a copy that the drive spoils under its final name does not cost the one before it")
+{
+    for (const bool canRemoveIt : {true, false}) {
+        CAPTURE(canRemoveIt);
+        Rig rig;
+        CHECK(rig.write(1, "A"));
+        const fs::path copy = rig.folder->notes().parent_path() / "copy-2.iconseq";
+        rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+            if (rig.disk.has(copy))
+                rig.disk.files[copy].contents = "not what was written";
+        };
+        if (!canRemoveIt)
+            rig.disk.failEvery("remove", "copy-2.iconseq", DiskResult::inUse);
+        CHECK(!rig.write(2, "B"));
+        CHECK(offeredAfterKilling(rig.disk) == "A");
+        rig.disk.repair();
+        rig.disk.beforeCall = {};
+        CHECK(rig.write(3, "C"));
+        CHECK(offeredAfterKilling(rig.disk) == "C");
+    }
+}
+
+TEST_CASE("a copy that cannot be read right after its rename is offered all the same, if it is whole")
+{
+    Rig rig;
+    CHECK(rig.write(1, "A"));
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path.filename() == "copy-2.iconseq")
+            rig.disk.failEvery("read", "copy-2.iconseq", DiskResult::inUse);
+    };
+    static_cast<void>(rig.write(2, "B"));
+    rig.disk.beforeCall = {};
+    CHECK(offeredAfterKilling(rig.disk) == "B");
+    rig.disk.repair();
+    CHECK(rig.write(3, "C"));
+    CHECK(offeredAfterKilling(rig.disk) == "C");
+    CHECK(rig.folder->drop(3));
+    CHECK(offeredAfterKilling(rig.disk).empty());
 }
 
 TEST_CASE("the numbers go on after those in the folder and in its notes")

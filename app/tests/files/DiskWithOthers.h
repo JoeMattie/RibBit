@@ -19,6 +19,7 @@ public:
 
     Path resolved(const Path& path) override { return real.resolved(path); }
     Found look(const Path& path) override { return real.look(path); }
+    bool isLink(const Path& path) override { return real.isLink(path); }
     bool canChange(const Path& path) override { return real.canChange(path); }
     DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override
     {

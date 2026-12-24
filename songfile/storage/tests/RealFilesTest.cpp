@@ -1,4 +1,5 @@
 #include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
 #include "songfile/format/tests/Environment.h"
 #include "songfile/format/tests/TestSongs.h"
 #include "songfile/storage/FileSaver.h"
@@ -341,6 +342,39 @@ TEST_CASE("real files: own sounds in a folder that a link leads to")
     CHECK(!rename("Water").oldOneStays);
     CHECK(namesIn(sounds) == Names{"Water.iconsound"});
     CHECK(readOwnSounds(realDisk(), sounds, synthRules()).value().sounds.at(0).sound.name == "Water");
+}
+
+TEST_CASE("real files: a sound that is a link can be used, but not renamed or deleted")
+{
+    const TemporaryFolder folder;
+    const fs::path sounds = folder.path / "Sounds";
+    const fs::path elsewhere = folder.path / "Elsewhere.iconsound";
+    fs::create_directories(sounds);
+    Instrument sound = makeNewSong().instruments[0];
+    sound.name = "Air";
+    const std::string text = soundToText(sound, synthRules()).value();
+    put(elsewhere, text);
+    std::error_code error;
+    fs::create_symlink(elsewhere, sounds / "Air.iconsound", error);
+    if (error)
+        return; // Windows allows that only to some people.
+    FileSaver saver(realDisk(), folder.path / "private");
+    const auto found = readOwnSounds(realDisk(), sounds, synthRules()).value().sounds;
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].sound.name == "Air");
+
+    const Status removed = removeOwnSound(realDisk(), found[0]);
+    REQUIRE(!removed);
+    CHECK(removed.error().message.find("link") != std::string::npos);
+    for (const char* const name : {"Water", "AIR"}) {
+        CAPTURE(name);
+        const SavedSound renamed = renameOwnSound(realDisk(), saver, sounds, found[0], name, synthRules());
+        CHECK(!renamed.sound);
+        CHECK(renamed.end.error.message.find("link") != std::string::npos);
+    }
+    CHECK(namesIn(sounds) == Names{"Air.iconsound"});
+    CHECK(fs::is_symlink(sounds / "Air.iconsound"));
+    CHECK(textIn(elsewhere) == text);
 }
 
 TEST_CASE("real files: many saves and edits with real threads end with the last song")

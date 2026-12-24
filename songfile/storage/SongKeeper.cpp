@@ -46,6 +46,13 @@ struct OwnFile {
         savedBy = itsFolder ? itsFolder->saves.newestNote() : 0;
     }
 
+    /// The song can be older than the app's folder. Then its first save is the first one in there.
+    void use(const Folder& made)
+    {
+        if (!folder)
+            folder = made.get();
+    }
+
     void learn(const Folder& from, const SaveEnd& end)
     {
         const bool isOfSong = end.saved && end.newestCopy && from.get() == folder && end.number > savedBy;
@@ -120,7 +127,7 @@ public:
     void dropCopies(std::function<void(bool)> then) override;
     void giveUp(std::uint64_t save) override;
     void filesWereShown(const SaveEnd& save) override;
-    void fileWasDeleted(const fs::path& file) override;
+    void fileWasDeleted(const fs::path& file, std::function<void()> then) override;
 
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override;
     void recover(const LeftCopy& copy, std::function<void(Result<ReadSong>)> then) override;
@@ -152,9 +159,11 @@ private:
 
     void readThen(const fs::path& file, std::optional<SongOrigin> origin, std::function<void(Result<ReadSong>)> then);
     void startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then);
+    std::optional<std::vector<SaveEnd>> settle(const Folder& from);
     void saveEnded(const Folder& from, const Save& save, const SaveEnd& end);
     void settled(const Folder& from, const std::vector<SaveEnd>& ends);
     void learn(const Folder& from, const Save& save, const SaveEnd& end);
+    void neverLearned(const Save& save);
     void addUnfinished(const Folder& from, Save save, const SaveEnd& end);
     void settleAgain();
     void givenUp(std::uint64_t save, const std::optional<SaveEnd>& end);
@@ -197,13 +206,15 @@ private:
     std::uint64_t savedBy = 1; ///< The save that made the saved state. Older ones do not matter any more.
     int savesRunning = 0;
     int ownSavesRunning = 0; ///< Without copies to pass on, which do not matter for the dot.
+    int looksRunning = 0;    ///< After a file was deleted.
     std::vector<std::function<void()>> waitingForSaves;
     std::vector<Unfinished> unfinished;
     std::vector<FilesLeft> notShown;
     std::uint64_t newestForGiveUp = 0;
     bool settleRunning = false;
 
-    std::uint64_t newestCopy = 0; ///< The number of the newest one so far, in this folder.
+    std::uint64_t newestCopy = 0; ///< The highest number of a copy or a save so far, in this folder.
+    std::uint64_t songBegan = 0;  ///< That number when the open song was opened.
     SongState copied;             ///< The song in the newest copy, or in the one that is being written.
     std::uint64_t copiedNumber = 0;
     bool copyRunning = false;
@@ -251,7 +262,7 @@ bool FileSongKeeper::haveFolder()
 void FileSongKeeper::useFolder(Folder other)
 {
     folder = std::move(other);
-    newestCopy = folder->copies.newestNumber();
+    songBegan = newestCopy = folder->copies.newestNumber();
     newestOfClosedSong = 0;
 }
 
@@ -314,6 +325,7 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
         newestOfClosedSong = newestCopy;
         dropClosedSong();
     }
+    songBegan = newestCopy;
     parts.saves([this, origin, itsFolder = folder] { own.open(origin, itsFolder); });
     dot = recovered;
     updateBehind();
@@ -353,7 +365,7 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
         forgetCopy();
     ++ownSavesRunning;
     dot = true;
-    startSave({++newestSave, current}, {folder, current, file, agreed, original, newestCopy}, std::move(then));
+    startSave({++newestSave, current}, {folder, current, file, agreed, original, ++newestCopy}, std::move(then));
 }
 
 void FileSongKeeper::saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
@@ -367,21 +379,29 @@ void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<voi
 {
     ++savesRunning;
     parts.saves([this, save = std::move(save), request = std::move(request), then = std::move(then)] {
-        std::vector<SaveEnd> earlier;
-        if (request.folder)
-            earlier = request.folder->saves.settle();
-        for (const SaveEnd& end : earlier)
-            own.learn(request.folder, end);
+        own.use(request.folder);
+        const auto earlier = settle(request.folder);
         const SaveEnd end = saveSong(parts.disk, request, *rules, own);
         own.learn(request.folder, end);
-        post([this, save, from = request.folder, earlier = std::move(earlier), end, then] {
-            settled(from, earlier);
+        post([this, save, from = request.folder, earlier, end, then] {
+            if (earlier)
+                settled(from, *earlier);
             saveEnded(from, save, end);
             then(end);
             tellThoseWaiting();
         });
     });
     changedSomething();
+}
+
+/// For the thread that saves. Nothing comes back when the app cannot look just now.
+std::optional<std::vector<SaveEnd>> FileSongKeeper::settle(const Folder& from)
+{
+    auto ends = from ? from->saves.settle() : std::nullopt;
+    if (ends)
+        for (const SaveEnd& end : *ends)
+            own.learn(from, end);
+    return ends;
 }
 
 void FileSongKeeper::saveEnded(const Folder& from, const Save& save, const SaveEnd& end)
@@ -415,13 +435,21 @@ void FileSongKeeper::learn(const Folder& from, const Save& save, const SaveEnd& 
     next = NextSave::goesAhead;
 }
 
+/// Nobody will ever say how this save ended. So it is not known what the song's own file holds, until a later one is in
+/// its place.
+void FileSongKeeper::neverLearned(const Save& save)
+{
+    if (save.number >= savedBy)
+        saved = nullptr;
+}
+
 void FileSongKeeper::addUnfinished(const Folder& from, Save save, const SaveEnd& end)
 {
     unfinished.push_back({from, end, ++newestForGiveUp, std::move(save)});
     tell({KeeperTrouble::Kind::saveNotFinished, end.error, end, newestForGiveUp});
 }
 
-/// Takes in how the saves of one folder stand.
+/// Takes in how the saves of one folder stand. The note of one that is not among them is gone, and not through us.
 void FileSongKeeper::settled(const Folder& from, const std::vector<SaveEnd>& ends)
 {
     for (Unfinished& save : std::exchange(unfinished, {})) {
@@ -430,8 +458,10 @@ void FileSongKeeper::settled(const Folder& from, const std::vector<SaveEnd>& end
             unfinished.push_back(std::move(save));
             continue;
         }
-        if (end == ends.end())
+        if (end == ends.end()) {
+            neverLearned(save.save);
             continue;
+        }
         learn(from, save.save, *end);
         if (!end->finished)
             unfinished.push_back({from, *end, save.forGiveUp, save.save});
@@ -453,11 +483,9 @@ void FileSongKeeper::settleAgain()
             folders.push_back(save.folder);
     parts.saves([this, folders = std::move(folders)] {
         std::vector<std::pair<Folder, std::vector<SaveEnd>>> all;
-        for (const Folder& from : folders) {
-            all.emplace_back(from, from->saves.settle());
-            for (const SaveEnd& end : all.back().second)
-                own.learn(from, end);
-        }
+        for (const Folder& from : folders)
+            if (auto ends = settle(from))
+                all.emplace_back(from, std::move(*ends));
         post([this, all = std::move(all)] {
             settleRunning = false;
             for (const auto& [from, ends] : all)
@@ -489,6 +517,8 @@ void FileSongKeeper::givenUp(std::uint64_t save, const std::optional<SaveEnd>& e
         tell({KeeperTrouble::Kind::saveNotFinished, found->end.error, found->end, save});
         return;
     }
+    if (!end->saved)
+        neverLearned(found->save);
     unfinished.erase(found);
     if (end->leftThere.empty())
         forget(from, *end);
@@ -515,22 +545,27 @@ void FileSongKeeper::whenNoSaveRuns(std::function<void()> then)
 
 void FileSongKeeper::tellThoseWaiting()
 {
-    // Copies that are just being dropped still hold the dot, although everything is saved.
-    if (savesRunning > 0 || dropRunning)
+    // Copies that are just being dropped still hold the dot, although everything is saved. While the app looks which file
+    // was deleted, there may be no dot yet, although the song's file is gone.
+    if (savesRunning > 0 || dropRunning || looksRunning > 0)
         return;
     for (const auto& then : std::exchange(waitingForSaves, {}))
         then();
 }
 
-void FileSongKeeper::fileWasDeleted(const fs::path& file)
+void FileSongKeeper::fileWasDeleted(const fs::path& file, std::function<void()> then)
 {
-    parts.saves([this, file] {
-        post([this, real = parts.disk.resolved(file)] {
-            if (ownFile.empty() || real != ownFile)
-                return;
-            saved = nullptr;
-            updateBehind();
-            updateDot();
+    ++looksRunning;
+    parts.saves([this, file, then = std::move(then)] {
+        post([this, then, real = parts.disk.resolved(file)] {
+            --looksRunning;
+            if (!ownFile.empty() && real == ownFile) {
+                saved = nullptr;
+                updateBehind();
+                updateDot();
+            }
+            then();
+            tellThoseWaiting();
         });
     });
 }
@@ -605,7 +640,7 @@ void FileSongKeeper::startCopy()
     const bool canWrite = haveFolder();
     copied = current;
     copiedNumber = ++newestCopy;
-    const CopyFacts facts{current->name, ownFile, keepOriginal, parts.secondsSince1970()};
+    const CopyFacts facts{current->name, ownFile, keepOriginal, songBegan, parts.secondsSince1970()};
     parts.copies([this, to = folder, song = current, number = copiedNumber, facts, canWrite] {
         Status written = cannotStart(DiskResult::failed);
         if (canWrite) {

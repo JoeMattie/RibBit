@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace iconsequence {
@@ -19,7 +20,9 @@ public:
     static std::vector<std::unique_ptr<RunFolder>> leftBehind(Disk& disk, const std::filesystem::path& allFolders);
 
     const std::filesystem::path& path() const { return folder; }
-    std::filesystem::path notes() const { return folder / "saves"; } ///< For the notes of one SafeSave.
+    std::filesystem::path notes() const { return notesIn(folder); } ///< For the notes of one SafeSave.
+    /// The same of every other copy of the app, running or killed. Nothing when the app cannot look.
+    std::optional<std::vector<std::filesystem::path>> notesOfOthers() const;
 
     /// Lets go of it and removes it, unless something is in it. Then it must not be used again.
     void removeIfEmpty();
@@ -27,6 +30,7 @@ public:
 private:
     RunFolder(Disk& usedDisk, std::filesystem::path itsPath, std::unique_ptr<FolderLock> itsLock);
     static std::unique_ptr<RunFolder> take(Disk& disk, const std::filesystem::path& folder);
+    static std::filesystem::path notesIn(const std::filesystem::path& folder) { return folder / "saves"; }
 
     Disk& disk;
     std::filesystem::path folder;

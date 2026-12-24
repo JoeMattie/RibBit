@@ -252,6 +252,12 @@ public:
     std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return freeSpaceIn(folder); }
     bool isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }
 
+    bool isLink(const fs::path& path) override
+    {
+        const DWORD facts = ::GetFileAttributesW(longPath(path).c_str()); // Of the link itself, not of what it leads to.
+        return facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_REPARSE_POINT);
+    }
+
     DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
     {
         auto made = std::make_unique<WindowsNewFile>(path);

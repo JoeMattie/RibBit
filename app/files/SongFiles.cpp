@@ -40,7 +40,10 @@ public:
     }
     void giveUp(std::uint64_t) override {}
     void filesWereShown(const SaveEnd&) override {}
-    void fileWasDeleted(const std::filesystem::path&) override {}
+    void fileWasDeleted(const std::filesystem::path&, std::function<void()> then) override
+    {
+        onScreen(std::move(then));
+    }
     void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override
     {
         onScreen([then] { then({}); });

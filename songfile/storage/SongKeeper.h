@@ -127,7 +127,8 @@ public:
     /// For Export project file. It changes neither file() nor the dot, and refuses the open song's own file, too.
     virtual void saveCopy(const SongToExport& song, const std::filesystem::path& file, Agreed agreed,
                           std::function<void(const SaveEnd&)> then) = 0;
-    /// Only when no save runs, the dot says whether to ask before the song is closed.
+    /// Only when no save runs, and after a deleted file has been looked up, the dot says whether to ask before the song
+    /// is closed.
     virtual void whenNoSaveRuns(std::function<void()> then) = 0;
     /// After Don't save. When the copies are not gone, the song stays open and its copies go on, until songOpened().
     virtual void dropCopies(std::function<void(bool gone)> then) = 0;
@@ -136,8 +137,9 @@ public:
     /// The person has seen where the files of this save are, from its answer or from filesLeft. Until you say so, the
     /// next start tells it again. For a save that left no files or is not finished, this does nothing.
     virtual void filesWereShown(const SaveEnd& save) = 0;
-    /// The person has deleted this file in the list. If it is the open song's, the dot comes back.
-    virtual void fileWasDeleted(const std::filesystem::path& file) = 0;
+    /// The person has deleted this file in the list. If it is the open song's, the dot comes back. `then` is called once
+    /// the dot is right, whichever file it was.
+    virtual void fileWasDeleted(const std::filesystem::path& file, std::function<void()> then) = 0;
 
     // After a crash
 

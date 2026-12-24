@@ -29,6 +29,7 @@ const fs::path stick = fs::path("/") / "stick";
 const std::vector<fs::path> places{desktop / "Song.iconseq", stick / "Song.iconseq"};
 const fs::path exported = desktop / "Export.iconseq";
 const std::string theirs = "a file that somebody else made";
+const std::string spoilt = "not what was written";
 
 /// Somebody at work for a while, until the app is killed. What they saw is written down here and not in the app, so
 /// that it can be compared with what the next start finds.
@@ -39,6 +40,8 @@ public:
         disk.folders = {fs::path("/"), desktop, stick, fs::path("/") / "private"};
         disk.put(desktop / "Letter.txt", theirs);
         failing = chance(50);
+        if (failing && chance(20))
+            disk.failEvery("make folder", "", DiskResult::notAllowed); // At first, the app gets no folder of its own.
         start();
         open(newState(), {});
     }
@@ -68,7 +71,7 @@ private:
         timeOfSecond.clear();
         app.emplace(disk);
         app->keeper->onChange = [this] { look(); };
-        disk.beforeCall = [this](const std::string& kind, const fs::path&) { inBetween(kind); };
+        disk.beforeCall = [this](const std::string& kind, const fs::path& path) { inBetween(kind, path); };
     }
 
     std::string newState() { return "state " + std::to_string(++states); }
@@ -76,8 +79,11 @@ private:
     /// Without a dot, everything is in its file.
     void look()
     {
-        if (!app->keeper->hasUnsavedChanges())
-            timeAllWasSafe = time;
+        if (app->keeper->hasUnsavedChanges())
+            return;
+        timeAllWasSafe = time;
+        if (isWorking && !isDeleting)
+            checkDot();
     }
 
     void note(const std::string& what) { story += what + "; "; }
@@ -90,12 +96,26 @@ private:
 
     void hearTroubles()
     {
-        for (const KeeperTrouble& trouble : std::exchange(app->troubles, {}))
+        for (const KeeperTrouble& trouble : std::exchange(app->troubles, {})) {
             hear(trouble.save);
+            if (!isWorking || trouble.number == 0 || !chance(30))
+                continue;
+            note("give up");
+            hasGivenUp = true;
+            app->keeper->giveUp(trouble.number);
+        }
+    }
+
+    /// Nobody has changed the new song yet, so there is nothing to lose.
+    void lookIfUntouched()
+    {
+        if (current == untouched)
+            timeAllWasSafe = time;
     }
 
     void show(const std::string& state)
     {
+        lookIfUntouched();
         current = state;
         ++time;
         if (inFile.contains(state))
@@ -107,6 +127,8 @@ private:
         history = {state};
         position = 0;
         inFile = {state};
+        untouched = state;
+        ownFiles = {origin.file};
         show(state);
         app->keeper->songOpened(songNamed(state), std::move(origin));
     }
@@ -135,16 +157,26 @@ private:
             lastSave[current] = time;
         const fs::path file = asCopy ? exported : places[random() % 2];
         const Agreed agreed = chance(80) ? app->agree(file) : Agreed();
+        const bool mustGetName = !asCopy && isFree(file, agreed);
         std::erase_if(theirExports, [&](const std::string& text) { return checksumOf(text) == agreed; });
         note(std::string(asCopy ? "export " : "save ") + current + " in " + textOf(file.parent_path()));
-        const auto then = [this, asCopy, state = current](const SaveEnd& end) {
+        if (!asCopy)
+            beingSaved.insert(file);
+        const auto then = [this, asCopy, mustGetName, file, state = current](const SaveEnd& end) {
             note(end.saved ? "saved" : "not saved");
+            require(!mustGetName || end.trouble != SaveTrouble::nameIsTaken, "nobody took the name, but the app says so");
             hear(end);
+            if (!asCopy)
+                beingSaved.erase(beingSaved.find(file));
             if (asCopy || (end.finished && !end.saved))
                 return;
-            if (end.saved)
+            if (end.saved) {
                 inFile.clear();
+                untouched.clear();
+                ownFiles.clear();
+            }
             inFile.insert(state); // Or it may turn out later that it is.
+            ownFiles.insert(file);
             if (state == current)
                 timeAllWasSafe = time;
         };
@@ -154,6 +186,50 @@ private:
             app->keeper->save(file, agreed, then);
     }
 
+    /// Whether nothing stands in the way of a save that starts now, if the disk works.
+    bool isFree(const fs::path& file, const Agreed& agreed) const
+    {
+        const auto there = disk.at(file);
+        const bool isAgreed = agreed == (there ? Agreed(checksumOf(*there)) : Agreed());
+        const bool isOwn = app->keeper->file() == file && app->keeper->nextSave() == NextSave::goesAhead;
+        // One that is not finished can still give the file another content.
+        const bool hasNotes = std::ranges::any_of(
+            disk.files, [](const auto& each) { return textOf(each.first.filename()).ends_with(".note"); });
+        return (isAgreed || isOwn) && !hasNotes && !hasGivenUp && !app->keeper->isSaving();
+    }
+
+    /// Without a dot, the person closes the song without a question.
+    void checkDot()
+    {
+        const fs::path file = app->keeper->file();
+        require(app->keeper->hasUnsavedChanges() || file.empty() || songIn(disk, file) == current,
+                "there is no dot, but the file holds another song");
+    }
+
+    void deleteOwnFile()
+    {
+        if (chance(70)) { // Most people do that when everything is saved.
+            save(false);
+            app->finishAll();
+        }
+        const fs::path file = app->keeper->file();
+        if (!disk.has(file) || app->keeper->isSaving())
+            return;
+        note("delete " + textOf(file));
+        if (isLaterThanCopy(file))
+            newestCopy.reset(); // The save dropped it, and now the person has deleted what took its place.
+        disk.takeAway(file);
+        lastHeld.erase(file);
+        inFile.clear();
+        isDeleting = true;
+        app->keeper->fileWasDeleted(file, [this] { checkDot(); });
+        app->keeper->whenNoSaveRuns([this] { checkDot(); });
+        for (int count = upTo(6); count > 0; --count)
+            step(static_cast<Lane>(upTo(3) - 1)); // Each thread goes at its own speed.
+        app->finishAll();
+        isDeleting = false;
+    }
+
     /// Don't save, and then a new song.
     void closeSong()
     {
@@ -161,7 +237,10 @@ private:
         const std::string next = newState();
         bool gone = false;
         copiesAreWanted = false;
-        app->keeper->whenNoSaveRuns([&] { app->keeper->dropCopies([&](bool isGone) { gone = isGone; }); });
+        app->keeper->whenNoSaveRuns([&] {
+            checkDot();
+            app->keeper->dropCopies([&](bool isGone) { gone = isGone; });
+        });
         app->finishAll();
         copiesAreWanted = true;
         if (gone) {
@@ -192,10 +271,37 @@ private:
             disk.repair();
             return;
         }
+        if (chance(50)) {
+            failOneThing();
+            return;
+        }
         const std::vector<DiskResult> ways{DiskResult::full, DiskResult::inUse, DiskResult::notAllowed,
                                            DiskResult::unreachable, DiskResult::failed};
         note("failing");
         disk.failFrom(disk.calls() + upTo(30), ways[random() % ways.size()]);
+    }
+
+    /// Everything else goes on, so that the app gets further than on a disk that is gone.
+    void failOneThing()
+    {
+        const std::vector<std::pair<std::string, std::string>> things{
+            {"list", "saves"}, {"read", ".note"}, {"read", "save-" + std::to_string(upTo(6)) + ".note"},
+            {"read", " backup"}, {"read", "Song.iconseq"}, {"rename", "Song.iconseq"}, {"remove", "copy-"}};
+        const auto& [kind, name] = things[random() % things.size()];
+        note("no " + kind + " of " + name);
+        disk.failEvery(kind, name, DiskResult::inUse);
+    }
+
+    /// The drive says that all is well, but the new copy cannot be read any more.
+    void spoilNewCopy(const std::string& kind, const fs::path& path)
+    {
+        const fs::path copy = std::exchange(newestRenamed, {});
+        if (failing && isWorking && disk.has(copy) && chance(5)) {
+            note("spoil a copy");
+            disk.files[copy].contents = spoilt;
+        }
+        if (kind == "rename" && textOf(path.filename()).starts_with("copy-"))
+            newestRenamed = path;
     }
 
     /// Another program saves a file of its own under the name of our export.
@@ -208,9 +314,20 @@ private:
     }
 
     /// What goes on at the same time as a call to the disk. Only at calls that hold up nobody else.
-    void inBetween(const std::string& kind)
+    void inBetween(const std::string& kind, const fs::path& path)
     {
+        spoilNewCopy(kind, path);
         rememberCopies();
+        rememberPlaces();
+        if (diesBetweenRenames && kind == "rename" && path.extension() == ".iconseq" && !disk.has(path))
+            throw Stopped{};
+        const bool isPlace = std::ranges::find(places, path) != places.end();
+        if (failing && isWorking && kind == "rename" && isPlace && chance(10)) {
+            note("busy after its rename");
+            disk.failEvery("read", "Song.iconseq", DiskResult::inUse); // By a virus scanner, for example.
+        }
+        if (failing && isWorking && chance(3))
+            disk.repair(); // Many troubles are over in a moment.
         const bool isLong = kind == "write" || kind == "flush" || kind == "read back" || kind == "make file";
         if (!isLong || !isWorking || !chance(10))
             return;
@@ -241,12 +358,16 @@ private:
             step(Lane::saves);
         else if (what <= 85)
             step(Lane::copies);
-        else if (what <= 95)
+        else if (what <= 93)
             step(Lane::screen);
-        else if (what <= 97)
+        else if (what <= 96)
             disturb();
-        else if (what <= 98)
+        else if (what <= 97)
+            hearTroubles();
+        else if (what <= 98 && chance(50))
             otherProgramSaves();
+        else if (what <= 98)
+            deleteOwnFile();
         else
             closeSong();
     }
@@ -274,7 +395,7 @@ private:
             if (path.extension() != ".iconseq" || !name.starts_with("copy-"))
                 continue;
             const auto number = std::stoull(name.substr(5));
-            if (number <= newestNumber)
+            if (number <= newestNumber || file.contents == spoilt)
                 continue;
             newestNumber = number;
             if (!copiesAreWanted)
@@ -282,6 +403,13 @@ private:
             newestCopy = songIn(disk, path);
             timeOfCopy = timeWhenCopied(path);
         }
+    }
+
+    void rememberPlaces()
+    {
+        for (const fs::path& place : places)
+            if (const auto held = disk.at(place))
+                lastHeld[place] = *held;
     }
 
     /// When the app took the song for this copy, which is before it could write it.
@@ -308,10 +436,93 @@ private:
         const bool dot = app->keeper->hasUnsavedChanges();
         const fs::path file = app->keeper->file();
         rememberCopies();
+        rememberPlaces();
         hearTroubles();
+        lookIfUntouched();
         const auto copy = dot && timeOfCopy > timeAllWasSafe ? newestCopy : std::nullopt;
+        // The app may not have come to the answer of a save that has its file.
+        ownFiles.insert(beingSaved.begin(), beingSaved.end());
+        beingSaved.clear();
 
-        // Killed: its last moments do not reach the disk.
+        killAndStart();
+        if (failing && chance(30)) {
+            failOneThing();
+            static_cast<void>(app->leftCopies());
+            app->wait(11);
+            hearTroubles();
+            if (chance(50))
+                saveAnotherSong();
+            killAndStart();
+        }
+        left = app->leftCopies();
+        app->wait(11);
+        hearTroubles();
+        app->finishAll();
+
+        std::vector<std::string> offered;
+        for (const LeftCopy& each : left)
+            offered.push_back(disk.at(each.copy) == spoilt ? "a spoilt copy" : songIn(disk, each.copy).value_or(""));
+        require(offered.size() <= 1, "more than one song is offered");
+        for (const LeftCopy& each : left)
+            require(ownFiles.contains(each.original), "a song is offered for " + textOf(each.original) +
+                                                          ", but it has been saved somewhere else since");
+        const auto isInFile = [&](const std::string& state) {
+            return std::ranges::any_of(ownFiles, [&](const fs::path& place) { return songIn(disk, place) == state; });
+        };
+        if (!dot && !isDeleting) {
+            require(offered.empty(), "there was no dot, but a song is offered");
+            require(file.empty() || file == overwritten || songIn(disk, file) == current,
+                    "there was no dot, but the file holds another song");
+        } else if (copy) {
+            for (const std::string& each : offered)
+                note("offered " + each);
+            for (const fs::path& place : places)
+                note(textOf(place) + " holds " + songIn(disk, place).value_or("nothing"));
+            const auto isLater = [this](const fs::path& place) { return isLaterThanCopy(place); };
+            require(offered == std::vector{*copy} || isInFile(*copy) || std::ranges::any_of(places, isLater),
+                    "the newest copy held " + *copy + ", and it is gone");
+        }
+        checkFiles();
+        hasGivenUp = false;
+        isDeleting = false;
+        overwritten.clear();
+        lastHeld.clear();
+    }
+
+    /// Somebody goes on, although the app does not know yet how its earlier saves ended, and is killed again.
+    void saveAnotherSong()
+    {
+        const bool isOnStick = std::ranges::any_of(disk.filesIn(stick), [](const fs::path& path) {
+            return textOf(path.filename()).find(" backup") != std::string::npos;
+        });
+        const fs::path file = places[isOnStick || chance(30) ? 1 : 0]; // Where an earlier save may not be finished.
+        const std::string state = newState();
+        note("save another song, " + state + ", in " + textOf(file.parent_path()));
+        lastSave[state] = time;
+        overwritten = file;
+        copiesAreWanted = false;
+        diesBetweenRenames = chance(50);
+        disk.stopAt(disk.calls() + upTo(100), FakeDisk::Moment::before);
+        try {
+            app->open(state);
+            app->keeper->save(file, app->agree(file), [this](const SaveEnd& end) { hear(end); });
+            app->finishAll();
+        } catch (const Stopped&) {
+        }
+        diesBetweenRenames = false;
+    }
+
+    /// Whether this place holds a song that was saved after the newest copy was made.
+    bool isLaterThanCopy(const fs::path& place) const
+    {
+        const auto held = songIn(disk, place);
+        const auto save = held ? lastSave.find(*held) : lastSave.end();
+        return save != lastSave.end() && save->second >= timeOfCopy;
+    }
+
+    /// Its last moments do not reach the disk.
+    void killAndStart()
+    {
         const auto files = disk.files;
         const auto folders = disk.folders;
         app->keeper->onChange = {};
@@ -323,38 +534,12 @@ private:
         disk.folders = folders;
         disk.killApp();
         start();
-        left = app->leftCopies();
-        app->wait(11);
-        hearTroubles();
-        app->finishAll();
-
-        std::vector<std::string> offered;
-        for (const LeftCopy& each : left)
-            offered.push_back(songIn(disk, each.copy).value_or("a broken file"));
-        require(offered.size() <= 1, "more than one song is offered");
-        const auto isInFile = [&](const std::string& state) {
-            return std::ranges::any_of(places, [&](const fs::path& place) { return songIn(disk, place) == state; });
-        };
-        if (!dot) {
-            require(offered.empty(), "there was no dot, but a song is offered");
-            require(file.empty() || songIn(disk, file) == current, "there was no dot, but the file holds another song");
-        } else if (copy) {
-            for (const std::string& each : offered)
-                note("offered " + each);
-            for (const fs::path& place : places)
-                note(textOf(place) + " holds " + songIn(disk, place).value_or("nothing"));
-            const auto isLater = [&](const fs::path& place) {
-                const auto held = songIn(disk, place);
-                return held && lastSave.contains(*held) && lastSave[*held] >= timeOfCopy;
-            };
-            require(offered == std::vector{*copy} || isInFile(*copy) || std::ranges::any_of(places, isLater),
-                    "the newest copy held " + *copy + ", and it is gone");
-        }
-        checkFiles();
     }
 
     void checkFiles()
     {
+        for (const auto& [place, held] : lastHeld)
+            require(hasGivenUp || disk.at(place) == held, textOf(place) + " does not hold its newest song any more");
         require(disk.at(desktop / "Letter.txt") == theirs, "somebody else's file has changed");
         const auto isThere = [this](const std::string& text) {
             return std::ranges::any_of(disk.files, [&](const auto& each) { return each.second.contents == text; });
@@ -374,6 +559,12 @@ private:
     {
         note("next start");
         newestNumber = 0;
+        if (!left.empty() && disk.at(left[0].copy) == spoilt) { // There was no older one, so nothing can be recovered.
+            note("delete the spoilt copy");
+            app->keeper->deleteCopy(left[0], [this](bool isGone) { require(isGone, "a spoilt copy cannot be deleted"); });
+            app->finishAll();
+            left.clear();
+        }
         if (left.empty()) {
             open(newState(), {});
             return;
@@ -383,6 +574,7 @@ private:
         history = {state};
         position = 0;
         inFile.clear();
+        untouched.clear();
         show(state);
         rememberCopies();
         timeOfCopy = ++time;
@@ -401,6 +593,15 @@ private:
     std::vector<std::string> history;
     int position = 0;
     std::string current;
+    std::string untouched;                   ///< The new song as it was opened. Empty once a file holds it or another.
+    std::set<fs::path> ownFiles;             ///< What the song's own file can be, as far as somebody can know.
+    std::multiset<fs::path> beingSaved;      ///< Where Save has been chosen and no answer has come yet.
+    std::map<fs::path, std::string> lastHeld; ///< The newest content of each of the places.
+    fs::path newestRenamed;                  ///< The copy that got its name in the call before this one.
+    bool hasGivenUp = false;                 ///< Then a file can stay where a save has put it aside.
+    bool isDeleting = false;                 ///< The dot is not right yet.
+    bool diesBetweenRenames = false;         ///< The app is killed when no file has the song's name.
+    fs::path overwritten;                    ///< Another song was saved in this place since the last crash.
     std::map<std::string, int> lastSave;   ///< When somebody chose Save for this state.
     std::map<long long, int> timeOfSecond; ///< The app writes down the second when it makes a copy.
     std::set<fs::path> toldAbout;          ///< Files that the app left, and said so.

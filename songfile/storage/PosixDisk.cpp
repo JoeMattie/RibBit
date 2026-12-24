@@ -305,6 +305,12 @@ public:
     std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return freeSpaceIn(folder); }
     bool isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }
 
+    bool isLink(const fs::path& path) override
+    {
+        const auto facts = factsOfName(path);
+        return facts && S_ISLNK(facts->st_mode);
+    }
+
     DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
     {
         const int opened = ::open(path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666);

@@ -514,7 +514,7 @@ void SongDesk::deleteSong(const juce::File& song)
         background.run([song, move = moveToRecycleBin] { return move(song); },
                        [this, song](bool isGone) {
                            if (isGone)
-                               keeper->fileWasDeleted(pathTo(song));
+                               keeper->fileWasDeleted(pathTo(song), [] {});
                            else
                                ask(questions::couldNotDelete(song.getFileName()), {});
                            lookForSongs();

@@ -2,6 +2,7 @@
 
 #include "core/support/Result.h"
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/NumberedName.h"
 #include "songfile/storage/RunFolder.h"
 
 #include <cstdint>
@@ -21,7 +22,10 @@ struct CopyFacts {
     std::string title;
     std::filesystem::path original;    ///< The person's own file. Empty when the song never had one.
     bool keepOriginal = false;         ///< That file is newer or was damaged, and must stay as it is.
+    std::uint64_t songBegan = 0;       ///< The highest number so far when this song was opened.
     std::int64_t secondsSince1970 = 0; ///< When the copy was made.
+    /// What was written, so that a spoilt copy can be told. Filled in by write().
+    std::optional<Checksum> content = {};
 };
 
 struct RecoveryCopy {
@@ -39,41 +43,59 @@ public:
     RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder);
 
     std::filesystem::path notes() const { return folder->notes(); }
+    std::optional<std::vector<std::filesystem::path>> notesOfOthers() const { return folder->notesOfOthers(); }
 
-    /// The highest number of a copy in this folder, also of those that are only in a note. New ones must be higher.
+    /// The highest number of a copy or a save in this folder, also of those that are only in a note. New ones must be
+    /// higher.
     std::uint64_t newestNumber() const { return newestFound; }
+    /// False when the app could not look for these numbers. Then leave the folder alone until the next start.
+    bool isReadable() const { return couldLook; }
 
-    /// Writes a copy, and once it is complete removes the older ones. One that has been dropped meanwhile, or that a
-    /// newer one has overtaken, never gets its name.
+    /// Writes a copy, and once it has been read back under its final name removes the older ones. One that has been
+    /// dropped meanwhile, or that a newer one has overtaken, never gets its name.
     Status write(std::uint64_t number, std::string_view songText, const CopyFacts& facts);
 
     /// Drops this copy and all older ones, also those that are still being written. Says whether they are gone. If
     /// not, the next start may offer one of them.
     bool drop(std::uint64_t newest);
 
+    /// The song has been saved in this file. Copies and saves are counted together, so this drops all copies from before
+    /// the save. Newer ones of the same song belong to this file from now on, also those that were made before anybody
+    /// knew how the save would end. Says whether all of that is on the disk. Call it again if not.
+    bool saved(std::uint64_t save, const std::filesystem::path& file);
+
     /// The song of the copies up to this number has been closed. drop() does not wait for them any more. Says whether
     /// they are gone. Call it again if not.
     bool dropClosedSong(std::uint64_t newestOfSong);
 
+    /// The newest copy that is whole, or the newest one if none is.
     std::optional<RecoveryCopy> newestCopy() const;
 
     /// Removes the folder when it holds neither a copy nor a note. Then it must not be used again.
     void removeIfEmpty();
 
 private:
-    enum class Kind { song, facts, unfinished };
+    enum class Kind { song, facts, unfinished, savedFile };
 
+    static const NumberedName& nameOf(Kind kind);
     std::optional<std::set<std::uint64_t>> numbersOf(Kind kind) const;
     std::filesystem::path fileOf(Kind kind, std::uint64_t number) const;
+    CopyFacts factsOf(std::uint64_t number) const;
+    std::optional<CopyFacts> readFacts(Kind kind, std::uint64_t number) const;
+    void removeSavedFiles(std::uint64_t before);
     bool canGetItsName(std::uint64_t number) const;
+    DiskResult giveItsName(std::uint64_t number, const Checksum& written);
+    void removeFiles(std::uint64_t number);
+    bool isWhole(std::uint64_t number) const;
     void removeUpTo(std::uint64_t number);
     bool areGone(std::uint64_t after, std::uint64_t upTo) const;
-    DiskResult writeFiles(std::uint64_t number, std::string_view songText, const CopyFacts& facts);
+    DiskResult writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts);
 
     Disk& disk;
     std::unique_ptr<RunFolder> folder;
 
     std::uint64_t newestFound = 0;
+    bool couldLook = true;
 
     mutable std::mutex mutex;
     std::uint64_t newestDropped = 0;

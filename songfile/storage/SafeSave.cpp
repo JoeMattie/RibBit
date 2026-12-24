@@ -18,6 +18,9 @@ namespace fs = std::filesystem;
 constexpr NumberedName noteName{"save-", ".note"};
 constexpr std::size_t longestNote = 1'000'000;
 
+/// More saves than there can be while the app does not close.
+constexpr std::uint64_t farAboveAnyNote = 1'000'000;
+
 /// So much is sent to the drive at once. More of it would make a cancel wait too long on a slow drive.
 constexpr std::uint64_t bytesPerFlush = 4'000'000;
 
@@ -84,11 +87,14 @@ std::optional<SaveProblem> problemWithPlace(Disk& disk, const fs::path& target)
     return std::nullopt;
 }
 
-std::vector<std::uint64_t> notesIn(Disk& disk, const fs::path& folder)
+/// Nothing when the folder may be there, but cannot be read. Another copy of the app that closes takes its folder away.
+std::optional<std::vector<std::uint64_t>> notesIn(Disk& disk, const fs::path& folder)
 {
     std::vector<FileInFolder> files;
     std::vector<std::uint64_t> numbers;
-    static_cast<void>(disk.list(folder, files));
+    if (disk.list(folder, files) != DiskResult::done && disk.look(folder) != Found::nothing &&
+        disk.look(folder.parent_path()) != Found::nothing)
+        return std::nullopt;
     for (const FileInFolder& file : files)
         if (const auto number = noteName.numberIn(file.name))
             numbers.push_back(*number);
@@ -97,10 +103,13 @@ std::vector<std::uint64_t> notesIn(Disk& disk, const fs::path& folder)
 
 } // namespace
 
-std::uint64_t newestCopyInNotes(Disk& disk, const fs::path& folderForNotes)
+std::optional<std::uint64_t> newestCopyInNotes(Disk& disk, const fs::path& folderForNotes)
 {
+    const auto numbers = notesIn(disk, folderForNotes);
+    if (!numbers)
+        return std::nullopt;
     std::uint64_t newest = 0;
-    for (const std::uint64_t number : notesIn(disk, folderForNotes)) {
+    for (const std::uint64_t number : *numbers) {
         std::string text;
         if (disk.read(folderForNotes / pathOf(noteName.with(number)), longestNote, text) == DiskResult::done)
             if (const auto note = noteFromText(text))
@@ -196,6 +205,9 @@ std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)
     auto note = noteFromText(text);
     if (!note)
         return std::nullopt;
+    // The song is in its file, and only the app's own folder does not work.
+    if (note->saved && note->newestCopy && dropCopies && !dropCopies(*note->newestCopy, note->file()))
+        return std::nullopt;
     givenUp.insert(save.number);
     SaveEnd end = notFinished({.number = save.number, .note = std::move(*note)}, DiskResult::failed);
     end.finished = true; // Nothing is tried any more.
@@ -205,8 +217,20 @@ std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)
 
 std::uint64_t SafeSave::newestNote()
 {
-    for (const std::uint64_t number : notesIn(disk, notes))
-        newestNumber = std::max(newestNumber, number);
+    const auto others = otherNotes ? otherNotes() : std::vector<fs::path>{};
+    bool sawAll = others.has_value();
+    auto folders = others.value_or(std::vector<fs::path>{});
+    folders.push_back(notes);
+    for (const fs::path& folder : folders) {
+        const auto numbers = notesIn(disk, folder);
+        sawAll = sawAll && numbers;
+        for (const std::uint64_t number : numbers.value_or(std::vector<std::uint64_t>{}))
+            newestNumber = std::max(newestNumber, number);
+    }
+    // With a number that is too low, an older save could later undo a newer one. But a folder that nobody can read must
+    // not stop every save either.
+    if (!sawAll)
+        newestNumber += farAboveAnyNote;
     return newestNumber;
 }
 
@@ -294,20 +318,26 @@ std::optional<SaveProblem> SafeSave::swap(const SaveNote& note, const MayReplace
         if (auto problem = rename(note.file(), note.backupFile()))
             return problem;
         // Somebody may have been faster than the rename.
-        if (!contentOf(note.backupFile()).is(note.replaced))
+        const Content backup = contentOf(note.backupFile());
+        if (backup.kind == Content::Kind::notReadable)
+            return problemOf(backup.trouble);
+        if (!backup.is(note.replaced))
             return nameTaken(mayReplace);
     }
     return rename(note.temporaryFile(), note.file());
 }
 
-std::vector<SaveEnd> SafeSave::settle()
+std::optional<std::vector<SaveEnd>> SafeSave::settle()
 {
+    auto numbers = notesIn(disk, notes);
+    if (!numbers)
+        return std::nullopt;
     std::vector<SaveEnd> ends;
-    std::vector<std::uint64_t> numbers = notesIn(disk, notes);
-    std::ranges::sort(numbers, std::ranges::greater{});
+    std::ranges::sort(*numbers, std::ranges::greater{});
     // The newest comes first. While one cannot finish, an older one must not give the file an older content back.
     std::set<fs::path> unfinished;
-    for (const std::uint64_t number : numbers) {
+    bool allMustWait = false; // Nobody knows for which file a note is that cannot be read.
+    for (const std::uint64_t number : *numbers) {
         if (givenUp.contains(number))
             continue;
         std::string text;
@@ -317,6 +347,7 @@ std::vector<SaveEnd> SafeSave::settle()
         if (read != DiskResult::done) {
             ends.push_back({.finished = false, .trouble = SaveTrouble::other, .error = cannotStart(read),
                             .note = pathOfNote(number), .number = number});
+            allMustWait = true;
             continue;
         }
         auto note = noteFromText(text);
@@ -325,7 +356,7 @@ std::vector<SaveEnd> SafeSave::settle()
             continue;
         }
         OpenNote open{.number = number, .note = std::move(*note)};
-        const bool mustWait = unfinished.contains(open.note.file());
+        const bool mustWait = allMustWait || unfinished.contains(open.note.file());
         SaveEnd end = mustWait ? notFinished(open, DiskResult::failed) : settle(open);
         if (!end.finished)
             unfinished.insert(open.note.file());
@@ -361,7 +392,7 @@ SaveEnd SafeSave::finishSaved(OpenNote& open)
             return notFinished(open, gone);
     if (const DiskResult gone = removeOurs(open.note.temporaryFile(), open.note.checksum, end); !isGone(gone))
         return notFinished(open, gone);
-    if (open.note.newestCopy && dropCopies && !dropCopies(*open.note.newestCopy)) {
+    if (open.note.newestCopy && dropCopies && !dropCopies(*open.note.newestCopy, open.note.file())) {
         end = notFinished(open, DiskResult::failed);
         end.error.message = "The song is saved, but its recovery copy could not be deleted yet.";
         return end;
@@ -379,6 +410,8 @@ SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
         return notFinished(open, backup.trouble);
     if (note.replaced && backup.kind == Content::Kind::file) {
         const bool nameIsFree = own.kind == Content::Kind::nothing;
+        if (nameIsFree && mayHaveNewerOne(open))
+            return notFinished(open, DiskResult::failed);
         const DiskResult moved = nameIsFree ? disk.rename(note.backupFile(), note.file()) : DiskResult::taken;
         if (moved != DiskResult::done && moved != DiskResult::taken)
             return notFinished(open, moved);
@@ -389,6 +422,35 @@ SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
     if (const DiskResult gone = removeOurs(note.temporaryFile(), note.checksum, end); !isGone(gone))
         return notFinished(open, gone);
     return withoutNote(open, std::move(end));
+}
+
+/// Whether another copy of the app has a later save that has put the same file aside. Then the backup of that one holds
+/// the newer content, and only that one may give the file its name back.
+bool SafeSave::mayHaveNewerOne(const OpenNote& open)
+{
+    const auto folders = otherNotes ? otherNotes() : std::vector<fs::path>{};
+    if (!folders)
+        return true;
+    for (const fs::path& folder : *folders) {
+        const auto numbers = notesIn(disk, folder);
+        if (!numbers)
+            return true;
+        for (const std::uint64_t number : *numbers) {
+            // Two that start at the same moment can get the same number.
+            const bool isNewer = number > open.number || (number == open.number && folder > notes);
+            std::string text;
+            const DiskResult read =
+                isNewer ? disk.read(folder / pathOf(noteName.with(number)), longestNote, text) : DiskResult::missing;
+            if (read == DiskResult::missing)
+                continue;
+            const auto note = read == DiskResult::done ? noteFromText(text) : std::nullopt;
+            if (read != DiskResult::done)
+                return true;
+            if (note && note->file() == open.note.file() && disk.look(note->backupFile()) != Found::nothing)
+                return true;
+        }
+    }
+    return false;
 }
 
 /// The last step. When files stay, the note does too, until the person has been told.

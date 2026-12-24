@@ -5,6 +5,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +50,16 @@ struct Rig {
             while (app->step(Lane::copies) || app->step(Lane::screen)) {
             }
         }
+    }
+    /// As soon as the song's file holds this song, nobody can read it.
+    void blockOnceItHolds(const std::string& name)
+    {
+        disk.beforeCall = [this, name, isBlocked = false](const std::string& kind, const fs::path& path) mutable {
+            if (isBlocked || kind != "look" || path != song || songIn(disk, song) != name)
+                return;
+            isBlocked = true;
+            disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
+        };
     }
     /// The app is gone from one moment to the next, and starts again.
     void killAndStart()
@@ -286,6 +298,166 @@ TEST_CASE("saved, but not finished: undo to the song from before keeps the dot")
     rig.app->change("B");
     rig.app->finishAll();
     CHECK(!rig.dot());
+}
+
+TEST_CASE("the app cannot list its notes once: a save that is not finished is not forgotten")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.blockOnceItHolds("B");
+    CHECK(!rig.app->save(song).finished);
+    rig.app->change("A");
+    rig.disk.failEvery("list", "saves", DiskResult::notAllowed);
+    rig.app->wait(11);
+    CHECK(rig.dot()); // The file holds B.
+
+    rig.disk.repair();
+    rig.app->wait(11);
+    CHECK(rig.dot());
+    CHECK(rig.app->save(song).saved);
+    CHECK(!rig.dot());
+    CHECK(songIn(rig.disk, song) == "A");
+    CHECK(rig.disk.filesIn(desktop).size() == 1);
+}
+
+TEST_CASE("one listing fails while the app starts: the song from before is offered, now or next time, and goes on")
+{
+    for (int failing = 1; failing <= 20; ++failing) {
+        CAPTURE(failing);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.app->wait(8);
+        rig.killAndStart();
+        int lists = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+            if (!kind.starts_with("list"))
+                return;
+            rig.disk.repair();
+            if (++lists == failing)
+                rig.disk.failEvery(kind, "", DiskResult::notAllowed);
+        };
+        auto copies = rig.app->leftCopies();
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        if (copies.empty()) {
+            rig.killAndStart();
+            copies = rig.app->leftCopies();
+        }
+        REQUIRE(copies.size() == 1);
+        rig.app->recover(copies[0]);
+        rig.app->change("C");
+        rig.app->wait(8);
+        CHECK(rig.offered() == Names{"C"});
+    }
+}
+
+TEST_CASE("a save is given up before anybody knows how it ended: no song counts as saved")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.blockOnceItHolds("B");
+    CHECK(!rig.app->save(song).finished);
+    rig.keeper().giveUp(rig.app->troubles[0].number);
+    rig.app->finishAll();
+    CHECK(rig.dot());
+    rig.app->change("A");
+    rig.app->finishAll();
+    CHECK(rig.dot()); // The file holds B.
+}
+
+TEST_CASE("a crash between two renames, after an earlier crash: the song from before that save comes back")
+{
+    // In which order the next start finds the folders of the two runs is up to chance.
+    for (int run = 1; run <= 10; ++run) {
+        CAPTURE(run);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.blockOnceItHolds("B");
+        CHECK(!rig.app->save(song).finished);
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        rig.disk.repair();
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == song)
+                throw test::Stopped{};
+        };
+        rig.app->change("C");
+        CHECK_THROWS_AS(rig.app->save(song, rig.app->agree(song)), test::Stopped);
+        rig.disk.beforeCall = {};
+        REQUIRE(!rig.disk.has(song));
+
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        rig.app->wait(21);
+        CHECK(songIn(rig.disk, song) == "B");
+    }
+}
+
+TEST_CASE("a crash between two renames, and another before the next save puts anything aside: the song comes back at once")
+{
+    for (int run = 1; run <= 10; ++run) {
+        CAPTURE(run);
+        SavedRig rig;
+        const auto killAt = [&rig](const std::string& kindToStop, const std::string& ending) {
+            rig.disk.beforeCall = [kindToStop, ending](const std::string& kind, const fs::path& path) {
+                if (kind == kindToStop && textOf(path.filename()).ends_with(ending))
+                    throw test::Stopped{};
+            };
+        };
+        rig.app->change("B");
+        killAt("rename", "Song.iconseq");
+        CHECK_THROWS_AS(rig.app->save(song), test::Stopped);
+        rig.killAndStart();
+        rig.disk.failEvery("list", "saves", DiskResult::inUse);
+        static_cast<void>(rig.app->leftCopies());
+        rig.disk.repair();
+        rig.app->change("C");
+        killAt("read back", ".saving");
+        CHECK_THROWS_AS(rig.app->save(song), test::Stopped);
+        rig.disk.beforeCall = {};
+        REQUIRE(!rig.disk.has(song));
+
+        rig.killAndStart();
+        static_cast<void>(rig.app->leftCopies());
+        CHECK(songIn(rig.disk, song) == "A");
+    }
+}
+
+TEST_CASE("the app cannot list the notes of any run: saving works all the same")
+{
+    SavedRig rig;
+    rig.killAndStart();
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.disk.failEvery("list", "saves", DiskResult::notAllowed);
+    CHECK(rig.app->save(song).saved);
+    CHECK(!rig.dot());
+    rig.disk.repair();
+    rig.app->change("C");
+    CHECK(rig.app->save(song).saved);
+    CHECK(songIn(rig.disk, song) == "C");
+    CHECK(rig.disk.filesIn(desktop).size() == 1);
+}
+
+TEST_CASE("a recovery copy that is made during Save as belongs to the new file once that is saved")
+{
+    for (const char* const onScreen : {"C", "A"}) {
+        CAPTURE(onScreen);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.keeper().save(onStick, {}, [](const SaveEnd& end) { CHECK(end.saved); });
+        rig.app->change(onScreen);
+        rig.workWithoutSaves(8);
+        rig.app->finishAll();
+        CHECK(rig.keeper().file() == onStick);
+        CHECK(rig.dot());
+
+        rig.killAndStart();
+        const auto copies = rig.app->leftCopies();
+        REQUIRE(copies.size() == 1);
+        CHECK(copies[0].title == onScreen);
+        CHECK(copies[0].original == onStick);
+    }
 }
 
 TEST_CASE("stick gone, then Save as")
@@ -630,18 +802,52 @@ TEST_CASE("the app has no folder of its own: nothing is lost, and it goes on try
     CHECK(!app.keeper->hasUnsavedChanges());
 }
 
+TEST_CASE("the app gets its own folder later: the next saves know the song's file")
+{
+    FakeDisk disk;
+    disk.folders = {fs::path("/"), desktop, fs::path("/") / "private"};
+    disk.failEvery("make folder", "", DiskResult::notAllowed);
+    TestApp app(disk);
+    app.open("New song");
+    app.change("A");
+    disk.repair();
+    CHECK(app.save(song).saved);
+    app.change("B");
+    CHECK(app.save(song).saved);
+    CHECK(songIn(disk, song) == "B");
+    CHECK(app.saveCopy(song, app.agree(song)).error.kind == ErrorKind::refused);
+}
+
 TEST_CASE("the open song's file is deleted in the list: the dot comes back, and Save writes it again")
 {
     SavedRig rig;
     rig.disk.takeAway(song);
-    rig.keeper().fileWasDeleted(desktop / "Something else.iconseq");
+    std::optional<bool> dotInAnswer;
+    const auto then = [&] { dotInAnswer = rig.dot(); };
+    rig.keeper().fileWasDeleted(desktop / "Something else.iconseq", then);
+    CHECK(!dotInAnswer);
     rig.app->finishAll();
-    CHECK(!rig.dot());
-    rig.keeper().fileWasDeleted(song);
+    CHECK(dotInAnswer == false);
+    rig.keeper().fileWasDeleted(song, then);
     rig.app->finishAll();
+    CHECK(dotInAnswer == true);
     CHECK(rig.dot());
     CHECK(rig.app->save(rig.keeper().file()).saved);
     CHECK(!rig.dot());
+}
+
+TEST_CASE("the open song's file is deleted, and the app closes at once: closing waits until the dot is right")
+{
+    SavedRig rig;
+    rig.disk.takeAway(song);
+    rig.keeper().fileWasDeleted(song, [] {});
+    std::optional<bool> dotWhenAsked;
+    rig.keeper().whenNoSaveRuns([&] { dotWhenAsked = rig.dot(); });
+    while (rig.app->step(Lane::screen)) {
+    }
+    CHECK(!dotWhenAsked);
+    rig.app->finishAll();
+    CHECK(dotWhenAsked == true);
 }
 
 TEST_CASE("before another song is opened, saves end and the dot is right")

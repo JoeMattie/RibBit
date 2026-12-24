@@ -104,6 +104,8 @@ public:
     /// For new files in this folder, as far as the system says.
     virtual std::optional<std::uint64_t> freeSpace(const std::filesystem::path& folder) = 0;
     virtual bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) = 0;
+    /// Whether the name itself only leads to a file in another place. On Windows every reparse point counts as that.
+    virtual bool isLink(const std::filesystem::path& path) = 0;
 
     /// When the name is taken, that file stays as it is.
     virtual DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) = 0;

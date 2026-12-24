@@ -77,6 +77,7 @@ public:
     {
         return resolved(one) == resolved(other);
     }
+    bool isLink(const std::filesystem::path& path) override { return links.contains(path); }
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
     DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
     DiskResult flush(const std::filesystem::path& path) override;

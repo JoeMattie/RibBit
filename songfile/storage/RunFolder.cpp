@@ -58,6 +58,19 @@ RunFolder::RunFolder(Disk& usedDisk, fs::path itsPath, std::unique_ptr<FolderLoc
 {
 }
 
+std::optional<std::vector<fs::path>> RunFolder::notesOfOthers() const
+{
+    const fs::path allFolders = folder.parent_path();
+    std::vector<std::string> names;
+    if (disk.listFolders(allFolders, names) != DiskResult::done)
+        return std::nullopt;
+    std::vector<fs::path> others;
+    for (const std::string& name : names)
+        if (const fs::path other = allFolders / pathOf(name); other != folder)
+            others.push_back(notesIn(other));
+    return others;
+}
+
 void RunFolder::removeIfEmpty()
 {
     static_cast<void>(disk.removeEmptyFolder(notes()));

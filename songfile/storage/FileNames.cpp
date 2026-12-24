@@ -11,6 +11,9 @@ namespace {
 
 constexpr int mostCharacters = 100;
 
+/// On some drives a Mac keeps what it knows about "x" in a second file, "._x".
+constexpr std::string_view hiddenOnMac = "._";
+
 bool canBeInName(char letter)
 {
     constexpr std::string_view forbidden = "<>:\"/\\|?*";
@@ -52,6 +55,8 @@ std::string fileNameFor(std::string_view title, std::string_view fallback)
     name = withoutEnd(name);
     if (name.empty())
         name = fallback;
+    if (name.starts_with(hiddenOnMac))
+        name[0] = '-';
     const std::size_t point = std::min(name.find('.'), name.size());
     const std::string_view device = withoutEnd(std::string_view(name).substr(0, point));
     if (isReserved(device))
@@ -61,8 +66,7 @@ std::string fileNameFor(std::string_view title, std::string_view fallback)
 
 bool isNamedLike(const FileKind& kind, std::string_view fileName)
 {
-    // On some drives a Mac keeps what it knows about "x" in a second file, "._x".
-    return withSmallLetters(fileName).ends_with(kind.ending) && !fileName.starts_with("._");
+    return withSmallLetters(fileName).ends_with(kind.ending) && !fileName.starts_with(hiddenOnMac);
 }
 
 } // namespace iconsequence

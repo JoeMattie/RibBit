@@ -33,7 +33,7 @@ struct LeftBehind {
 };
 
 /// Settles the saves of all runs of the app that have ended, and then looks for songs to recover. Folders with
-/// nothing left in them are removed.
+/// nothing left in them are removed, and those that cannot be read just now stay for the next start.
 LeftBehind findLeftBehind(Disk& disk, const std::filesystem::path& allFolders);
 
 } // namespace iconsequence

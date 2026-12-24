@@ -155,14 +155,18 @@ void FakeKeeper::letDropGo()
     later(std::exchange(heldDrop, nullptr));
 }
 
-void FakeKeeper::fileWasDeleted(const std::filesystem::path& path)
+// It has to look at the disk first, so the dot comes a moment later.
+void FakeKeeper::fileWasDeleted(const std::filesystem::path& path, std::function<void()> then)
 {
-    files.erase(path);
-    if (path == origin.file) {
-        saved = nullptr;
-        isDirty = true;
-        changed();
-    }
+    later([this, path, then = std::move(then)] {
+        files.erase(path);
+        if (path == origin.file) {
+            saved = nullptr;
+            isDirty = true;
+            changed();
+        }
+        then();
+    });
 }
 
 void FakeKeeper::findLeftCopies(std::function<void(std::vector<LeftCopy>)> then)

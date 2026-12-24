@@ -225,7 +225,9 @@ TEST_CASE(
         while (!rig.asked.empty())
             rig.answer(0);
         rig.start();
-        CHECK(rig.asked.empty());
+        CHECK(std::ranges::none_of(rig.asked, isAboutFiles));
+        for (const auto& one : rig.asked) // What the other program wrote is no sound.
+            CHECK(one.first.title == questions::soundsNotOpened({"Air"}).title);
         CHECK(juce::File{shown.lines[0]}.loadFileAsString() == rig.before); // Nobody deletes it.
     }
 }
