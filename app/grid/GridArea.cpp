@@ -1,15 +1,16 @@
 #include "GridArea.h"
 #include "GridKeys.h"
+#include "NoteLengthsStandIn.h"
 
 namespace iconsequence {
 
 namespace {
-// What the pattern will be after the drop. The core decides, on a copy that is thrown away.
-Pattern afterDrop(const Pattern& pattern, const Command& drop)
+// What the pattern will be after the release. The core decides, on a copy that is thrown away.
+Pattern afterChange(const Pattern& pattern, const Command& command)
 {
     Song scratch;
     scratch.patterns.push_back(pattern);
-    return drop.change(scratch) ? scratch.patterns.front() : pattern;
+    return command.change(scratch) ? scratch.patterns.front() : pattern;
 }
 
 // These keys and the right button copy, whatever the Move/Copy button says.
@@ -75,6 +76,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || !(event.mods.isLeftButtonDown() || event.mods.isRightButtonDown()))
         return;
     cancelPress(); // In case the last release never arrived.
+    const auto lastClick = std::exchange(click, std::nullopt);
 
     if (const auto track = places.trackLabelAt(event.position))
         return workspace.select(SlotRect::wholeTrack(*track));
@@ -84,15 +86,19 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
         return;
 
     // Only the sound starts now. All else waits until the release shows whether this is a tap or a drag.
+    // The second press on a note takes its tail off the screen at once, but the song also waits for the release.
     press = GridPress{.finger = event.source,
                       .pattern = workspace.shownPatternId(),
                       .selectionBefore = workspace.selection(),
                       .from = *slot,
                       .to = *slot,
                       .start = event.position,
-                      .now = event.position};
+                      .now = event.position,
+                      .pressed = event.eventTime,
+                      .kind = isSecondPress(lastClick, *slot, event) ? PressKind::noteLength : PressKind::tap};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     workspace.hearSlot(*slot);
+    refresh();
 }
 
 void GridArea::mouseDrag(const juce::MouseEvent& event)
@@ -108,12 +114,23 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     dragTo(event.position, event.mods); // The last bit of the way can come with the release alone.
 
     const auto done = *std::exchange(press, std::nullopt);
-    if (!done.isDrag)
+    switch (done.kind) {
+    case PressKind::tap:
         workspace.tapSlot(done.from);
-    else if (done.draws)
+        break;
+    case PressKind::selectionBox:
         drawSelection(done);
-    else
+        break;
+    case PressKind::block:
         drop(done);
+        break;
+    case PressKind::noteLength:
+        setLength(done);
+        break;
+    }
+    const auto mayBeClick = done.kind == PressKind::tap || done.kind == PressKind::noteLength;
+    if (mayBeClick && done.to == done.from)
+        click = Click{done.pattern, done.from, done.pressed};
     workspace.setDragging(false); // Comes last, because it may bring up another pattern.
     refresh();
 }
@@ -126,7 +143,9 @@ void GridArea::mouseMove(const juce::MouseEvent& event)
 
 juce::MouseCursor GridArea::getMouseCursor()
 {
-    if (!press || !press->isDrag || press->draws)
+    if (press && press->kind == PressKind::noteLength)
+        return juce::MouseCursor::LeftRightResizeCursor;
+    if (!press || press->kind != PressKind::block)
         return juce::MouseCursor::NormalCursor;
     return press->action == DragAction::copy ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor;
 }
@@ -136,27 +155,49 @@ bool GridArea::isFollowing(const juce::MouseEvent& event) const
     return press && press->finger == event.source;
 }
 
+bool GridArea::isSecondPress(const std::optional<Click>& lastClick, SlotPosition slot,
+                             const juce::MouseEvent& event) const
+{
+    const auto& held = event.mods;
+    const auto isPlain = held.isLeftButtonDown() && !held.isRightButtonDown() && !held.isAnyModifierKeyDown();
+    const auto doubleClickTime = juce::RelativeTime::milliseconds(juce::MouseEvent::getDoubleClickTimeout());
+    return isPlain && lastClick && lastClick->pattern == workspace.shownPatternId() && lastClick->slot == slot &&
+           event.eventTime - lastClick->pressed <= doubleClickTime &&
+           std::holds_alternative<Note>(workspace.shownPattern().at(slot));
+}
+
+// What cannot be grabbed begins a selection box. A hold mark comes along only with a selection around it, so that
+// a drag never pulls one mark out of a tail by accident. Louie may still want a dragged tail to set the length.
+bool GridArea::canBeGrabbed(SlotPosition position) const
+{
+    const auto& slot = workspace.shownPattern().at(position);
+    const auto& selection = workspace.selection();
+    if (std::holds_alternative<Hold>(slot))
+        return selection.contains(position) && selection != SlotRect::single(position);
+    return !std::holds_alternative<Empty>(slot);
+}
+
 void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
 {
     const auto slot = places.nearestSlot(point);
-    if (slot == press->to && !press->draws) // Only a selection box also changes on the way through a slot.
+    if (slot == press->to &&
+        press->kind != PressKind::selectionBox) // Only a selection box also changes on the way through a slot.
         return;
     press->to = slot;
     press->now = point;
-    if (!press->isDrag)
+    if (press->kind == PressKind::tap)
         beginDrag(held);
+    workspace.letGoOfNotes();
     refresh();
 }
 
 void GridArea::beginDrag(const juce::ModifierKeys& held)
 {
-    const auto isFilled = !std::holds_alternative<Empty>(workspace.shownPattern().at(press->from));
     const auto& selection = workspace.selection();
-    press->isDrag = true;
-    press->draws = !isFilled || held.isShiftDown();
+    const auto grabs = canBeGrabbed(press->from) && !held.isShiftDown();
+    press->kind = grabs ? PressKind::block : PressKind::selectionBox;
     press->grabbed = selection.contains(press->from) ? selection : SlotRect::single(press->from);
     press->action = asksForCopy(held) ? DragAction::copy : workspace.dragAction();
-    workspace.letGoOfNotes();
 }
 
 void GridArea::drawSelection(const GridPress& done)
@@ -174,10 +215,22 @@ void GridArea::drop(const GridPress& done)
     workspace.dropSelection(distance, done.action);
 }
 
+void GridArea::setLength(const GridPress& done)
+{
+    workspace.select(SlotRect::single(done.from));
+    workspace.change(setNoteLength(done.pattern, done.from, done.noteLength()));
+}
+
 // How far the block has come. It stops at the edges of the grid.
 SlotDistance GridArea::GridPress::distance() const
 {
     return limitToGrid(grabbed, {.tracks = to.track - from.track, .steps = to.step - from.step});
+}
+
+// From the note to the step under the pointer.
+int GridArea::GridPress::noteLength() const
+{
+    return std::max(1, to.step - from.step + 1);
 }
 
 void GridArea::cancelPress()
@@ -200,14 +253,21 @@ grid::GridPicture GridArea::pictureNow() const
     if (workspace.isPlayheadShown())
         picture.playheadStep = workspace.playhead().step;
 
-    if (press && press->to != press->from)
+    if (press)
         showWhatTheReleaseWillDo(picture);
     return picture;
 }
 
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
 {
-    if (press->draws) {
+    if (press->kind == PressKind::noteLength) {
+        const auto change = setNoteLength(press->pattern, press->from, press->noteLength());
+        picture.pattern = afterChange(picture.pattern, change);
+        return;
+    }
+    if (press->to == press->from)
+        return; // A tap shows nothing in advance, and a drag that came back changes nothing.
+    if (press->kind == PressKind::selectionBox) {
         picture.selection = places.slotsInBox(press->start, press->now);
         picture.cursor = topLeft(picture.selection);
         picture.selectionBox = places.box(press->start, press->now);
@@ -222,7 +282,7 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
     picture.cursor = topLeft(picture.selection);
     const auto dropped = picture.landsAsCopy ? copySlots(press->pattern, press->grabbed, distance)
                                              : moveSlots(press->pattern, press->grabbed, distance);
-    picture.pattern = afterDrop(picture.pattern, dropped);
+    picture.pattern = afterChange(picture.pattern, dropped);
 }
 
 void GridArea::refresh()
@@ -276,7 +336,7 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     }
     // A drag shows what the release will do, but keys would act on what was there before. So all of them wait,
     // also those that write notes. Only Play may go through.
-    if (press && press->isDrag)
+    if (press && press->kind != PressKind::tap)
         return !key.isKeyCode(juce::KeyPress::spaceKey);
     return grid::handleKey(key, workspace);
 }

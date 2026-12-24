@@ -26,15 +26,16 @@ juce::MouseEvent Finger::eventAt(juce::Point<float> point, bool isDrag, juce::Mo
             Source::defaultTiltY,
             &touched,
             &touched,
-            juce::Time{},
+            time,
             pressedAt,
-            juce::Time{},
+            time,
             1,
             isDrag};
 }
 
-void Finger::press(juce::Point<float> point)
+void Finger::press(juce::Point<float> point, int millisecondsLater)
 {
+    time += juce::RelativeTime::milliseconds(millisecondsLater);
     pressedAt = now = point;
     touched.mouseDown(eventAt(point, false, held));
 }
@@ -94,6 +95,12 @@ void TestGrid::tap(SlotPosition slot)
 {
     finger.press(centreOf(slot));
     finger.release();
+}
+
+void TestGrid::pressTwice(SlotPosition slot)
+{
+    tap(slot);
+    finger.press(centreOf(slot), 200);
 }
 
 void TestGrid::dragToPoint(SlotPosition from, juce::Point<float> to)

@@ -77,7 +77,7 @@ void paintEndOfPattern(juce::Graphics& g, const GridLayout& layout, const GridPi
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition position{track, playedSteps};
             std::holds_alternative<PatternBreak>(picture.pattern.at(position)))
-            drawSlotMark(g, layout.slot(position), PatternBreak{});
+            drawSlotMark(g, layout.slot(position), picture.pattern, position);
 }
 
 // Dark, with stripes, so that it does not depend on seeing the difference in brightness.
@@ -224,7 +224,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     if (picture.playheadStep && picture.playheadStyle == PlayheadStyle::lineBehindNotes)
         paintPlayheadLine(g, layout, *picture.playheadStep);
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        drawSlotMark(g, bounds, picture.pattern.at(position));
+        drawSlotMark(g, bounds, picture.pattern, position);
     });
 
     paintBarLine(g, layout);

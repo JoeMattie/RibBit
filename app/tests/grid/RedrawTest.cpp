@@ -157,6 +157,8 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
                                       with(start, [](auto& p) { p.pattern.at({0, 3}) = PatternBreak{}; }),
                                       with(start, [](auto& p) { p.pattern.at({0, 0}) = PatternBreak{}; }),
                                       with(start, [](auto& p) { p.pattern = Pattern{}; }),
+                                      with(start, [](auto& p) { p.pattern.at({4, 0}) = Empty{}; }), // Dims a tail.
+                                      with(start, [](auto& p) { p.pattern.at({7, 0}) = Note{}; }),  // Colours one.
                                       with(start,
                                            [](auto& p) {
                                                p.liftedFrom = p.selection;
