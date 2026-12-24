@@ -37,7 +37,7 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     for (int index = 0; index < static_cast<int>(question.answers.size()); ++index) {
         const auto& answer = question.answers[static_cast<size_t>(index)];
         auto* button = answers.add(std::make_unique<juce::TextButton>(answer.label));
-        look::setWarning(*button, answer.replacesFile);
+        look::setWarning(*button, answer.losesSomething);
         button->onClick = [this, index] { give(index); };
         addAndMakeVisible(button);
     }

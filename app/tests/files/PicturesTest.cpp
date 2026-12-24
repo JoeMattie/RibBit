@@ -196,7 +196,7 @@ TEST_CASE("every question fits in its box")
             auto& button = PageRig::button(box, answer.label);
             CHECK(button.getHeight() >= look::size::touchTarget);
             const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
-            const auto sign = answer.replacesFile ? look::size::warningSign + look::size::gap : 0;
+            const auto sign = answer.losesSomething ? look::size::warningSign + look::size::gap : 0;
             CHECK(sign + juce::GlyphArrangement::getStringWidthInt(font, answer.label) < button.getWidth());
         }
     }
@@ -236,7 +236,7 @@ TEST_CASE("pictures of the files area")
     for (const auto& [name, question] : everyQuestion()) {
         rig.desk.ask(question, {});
         rig.settle();
-        if (std::ranges::any_of(question.answers, &Question::Answer::replacesFile))
+        if (std::ranges::any_of(question.answers, &Question::Answer::losesSomething))
             rig.saveBothSizes(juce::String{"question-"} + name);
         else
             rig.save(juce::String{"question-"} + name);

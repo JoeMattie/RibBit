@@ -205,6 +205,9 @@ void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
     remove.setTooltip(isAsking ? "Tap again to delete your sound for good"
                                : "Deletes your own sound from this list. Songs that use it keep it.");
+    look::setWarning(remove, isAsking);
+    if (isAsking && remove.hasKeyboardFocus(false))
+        done.grabKeyboardFocus(); // So that Return does not answer when it is held or pressed once more.
     if (isAsking)
         startTimer(1000 * secondsToConfirm);
     else

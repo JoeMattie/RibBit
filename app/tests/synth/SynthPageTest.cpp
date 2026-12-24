@@ -1034,5 +1034,10 @@ TEST_CASE("pictures of the page")
         test::press(title, "Save");
         test::press(title, "Save as");
         save("naming-taken");
+        test::press(title, "Cancel");
+        switchView();
+        save("list-own");
+        test::press(test::find<SynthPage>(view, "Edit instrument"), "Delete");
+        save("list-really-delete");
     }
 }

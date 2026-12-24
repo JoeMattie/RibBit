@@ -8,8 +8,7 @@ namespace iconsequence {
 struct Question {
     struct Answer {
         juce::String label;
-        bool losesSomething = false; // Never the one that a quick press of Return picks.
-        bool replacesFile = false;   // Then it loses something too, and has a warning on it.
+        bool losesSomething = false; // Then it has a warning on it, and a quick press of Return never picks it.
     };
 
     juce::String title;
