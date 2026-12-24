@@ -285,7 +285,7 @@ Our own values, not yet tuned by ear. Anything not listed is at its default. Pla
 | **Clap** | Drum | Clap, Type Band, Cutoff 2 kHz, Decay 400 ms, Sustain 0%, Release 400 ms, Volume +6 dB, Drum on | |
 | **Cymbal** | Drum | Hiss, Type High, Cutoff 5 kHz, Resonance 10%, To cutoff +1 octave, Time 400 ms, Decay 2.5 s, Sustain 0%, Release 1.5 s, Drum on | |
 
-**Using a preset** copies all its settings into the instrument. After that, the two are not connected.
+**Using a preset** copies all its settings into the instrument. After that, the two are not connected. Notes that already sound [finish with the old sound](#what-happens-when).
 
 ## The Drum mark
 
@@ -320,8 +320,9 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Letting go of a slot, button or key** | Lets go of the voice that this same press started, and of no other. If a newer note, a stop or the start command has already ended that voice, nothing happens. So every press needs its own number, and letting go must give that number, not just the track. A STEP can start several voices, and each is checked by itself. | |
 | **Very short presses** | A voice from a tap, STEP or key is held for at least 10 ms, so that one which begins and ends within the same audio block is still heard. A newer note on its track replaces it at once all the same. | |
 | **Piano keys and HOLD TO HEAR** | Play on the cursor's track for as long as you hold them, and behave there like a note in the song: they let go what is held, and the next note or stop of the song ends them. HOLD TO HEAR plays the note under the cursor, or C-2 if there is none. During a take, [Live recording](feature-spec.md#live-recording) says when a key is let go. | |
-| **Several events close together** | Live events take effect at the start of the next audio block, in the order they came. Two events on the same sample are handled one after the other, so the last one wins. A voice that is stopped or replaced on the sample it started makes no sound. [How many voices](#how-many-voices) says what happens to the others. | |
-| **Changing a control while a note sounds** | All voices of that instrument follow, including fading ones. Nothing jumps, however the control was changed. [No sudden jumps](#no-sudden-jumps) gives the time for each control. | |
+| **Several events close together** | Live events take effect at the start of the next audio block, in the order they came. A block can be very short, so there is no shortest time between two events. Two events on the same sample are handled one after the other, so the last one wins. A voice that is stopped or replaced on the sample it started makes no sound. [How many voices](#how-many-voices) says what happens to the others. | |
+| **Changing a control while a note sounds** | All voices that play this sound follow, including fading ones. Undoing the change is heard in the same way. Nothing jumps, and [No sudden jumps](#no-sudden-jumps) gives the time for each control. | |
+| **Putting another sound in the slot** | With SET, or by picking a preset or New Sound in the panel. As in the [feature spec](feature-spec.md#2-ours-tracks-instruments-and-mixing), only notes that start later use the new sound. A voice that already sounds, held or fading, finishes with the old one and all its settings, Release and Glide time included. A glide note starts no voice, so the voice it moves keeps the old sound. Undo of SET works the same way: only later notes get the old sound back. | |
 | **Changing a time while a note sounds** | The new time applies from that moment. The level never jumps. A glide on its way goes on from where it is, at the new speed. | |
 | **Changing Wave or Sub octave while a note sounds** | The old one fades out over 5 ms, they swap, and the new one fades in over 5 ms, both in a straight line. The new one is where it would have been if the note had started with it. | |
 | **Changing Type while a note sounds** | The two filter outputs crossfade over 10 ms, in a straight line. | |
@@ -382,7 +383,8 @@ A sound that changes at once clicks, and most of all on a high note. When Tune g
 | Attack, Decay, Release, Time, Glide, LFO speed, LFO sync, tempo and SLOW | At once, because they are speeds. The level, pitch or place in the cycle goes on from where it is. |
 | Chord and Roll, as settings | From the next note |
 
-- **It does not matter how a control was changed:** by turning it, typing a number, a double-tap back to the default, undo, loading a sound, or automation later on. Each of these only sets the value to move to. None may set the value that is heard.
+- **It does not matter how a control was changed:** by turning it, typing a number, a double-tap back to the default, undo of any of these, or automation later on. Each of these only sets the value to move to. None may set the value that is heard.
+- **Another sound in the slot is not such a change.** A voice follows the controls only while the sound it started with is in the slot. The settings alone do not show whether someone turned a control or used SET, so the app has to tell the synth which one it was.
 - **A new voice starts at the values it is set to.** It is silent at that moment, so there is nothing to smooth.
 - **A new control** needs a row in this table before it is built.
 
@@ -531,7 +533,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Pitch | All 85 notes, Sine | Within 0.5 cent | 0.01 cent |
 | Note start | Every preset at several start times | Identical once shifted by the exact number of samples | Identical |
 | Envelope times | Sine at C-6, times from 1 ms to 2 s | Within 2% or 0.5 ms, whichever is larger | Within 0.11 ms |
-| No clicks | Every control and every event, on low and on high notes. [Measuring clicks](#measuring-clicks) lists what was covered and how. | Below −50 dBFS | −53.1 dBFS at worst, for a chord that starts over a fading one at C-5. Tune by 3 semitones at C-6: −90.7 dBFS. |
+| No clicks | Every control and every event, on low and on high notes. [Measuring clicks](#measuring-clicks) lists what to test and how. It also names [one extreme case](#a-known-limit-extremely-fast-presses) that is not part of this check. | Below −50 dBFS | −53.1 dBFS at worst, for a chord that starts over a fading one at C-5. Tune by 3 semitones at C-6: −90.7 dBFS. |
 | No aliasing | Each wave from Sine to Metal, all 85 notes. Find the loudest tone below 18 kHz that is not a harmonic. | At least 80 dB below the loudest harmonic, or 60 dB for Metal | 96 dB, and 68 dB for Metal |
 | Sample rates | At 8,000, 16,000, 32,000, 44,100, 48,000, 96,000 and 192,000: the default sound on all 85 notes. Then three waves and all filter types, with the cutoff pushed past its limit by the sweep and the LFO, and full Resonance. Then 300 random sounds. | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −2.9 dBFS. |
 | Filter | Hiss, cutoff at 1 kHz, no resonance | −3 dB at the cutoff, within 1 dB. Low falls by 12 dB in the second octave above it, within 1.5 dB. | −3.2 dB, then 12.2 dB |
@@ -544,6 +546,8 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Tempo | Glide, synced LFO and roll at 40, 120 and 280 BPM | Right number of steps, within 1 ms | Within 0.02 ms |
 | Tempo change | Change the tempo halfway through a glide. Hold one note with a synced LFO, change the tempo, then turn SLOW on. | The glide ends where the steps say, within 1 ms. Every LFO cycle starts within 1 sample of its place. | Within 0.02 ms, and within 1 sample |
 | Staying in time | Hold one note for 10,240 steps, which is 320 full patterns, at 40, 97, 120, 133 and 280 BPM, with LFO cycles of 2, 2⅔ and 32 steps | Every cycle starts within 1 sample of 60 ÷ BPM ÷ 4 seconds × steps. The same against the sequencer's own steps. | Within 1 sample. With rounded steps it would be 5,120 samples off at 120 BPM. |
+| Another sound in the slot | On two tracks, let one note be held and one fade, both with instrument 1. Turn a control, and 2 ms later put another preset in that slot with SET. Turn a control of the new sound, then play a third note with instrument 1. Undo the SET, and play a fourth. | The held and the fading note are the same as without the SET, byte for byte. The third note is exactly the new sound, and the fourth exactly the old one. | Passed for all 420 pairs of our presets. If sounding notes followed the SET, all 420 would fail. |
+| A control turned while notes sound | One note held and one fading, both with instrument 1. Turn Volume down to a quarter, then undo that. | 50 ms later, both notes are 12 dB quieter, and after the undo both are back. The fading one keeps fading meanwhile. | Passed |
 | Same every time | Render a song twice, and with buffers of 1, 37, 441, 512 and 4,096 samples | Every byte identical | Identical, also while 300 voices were being taken over |
 | Same after saving | Save, reopen and render the [sound with no default values](#what-to-save-with-a-song) and 300 random ones | Every setting is the same, and every byte of the sound | Identical, with the trial's own reading and writing. The app's is not built yet. |
 | Same on other computers | Compare Windows, Mac, iPad and Android at 44,100 | No sample differs by more than −90 dBFS | Two processor types on one Mac: 9 of 705,600 samples differed, by −175 dBFS at most. Windows not tried. |
@@ -554,7 +558,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Play button | Press it while a song plays and a piano key is down. Then press it again. | The first press stops playback and the take. No voice is cut, none starts, and each held voice fades by its own Release. The second press gives the start command. | Passed. All 8 held voices fell by 6 dB in 100 ms with a Release of 1 s. The trial cannot record, so the take is not tested. |
 | Taps and STEP | Let go after 0, 1, 30 and 100 ms, and after 3 beats. Also STEP with three notes. | Held for 10 ms or until you let go, whichever is later. After 3 beats, the note is still at its full level when you let go. | Passed |
 | Letting go of an old press | Press a note, then replace it on the same track by a key, a tap, a STEP or the start command. Then let go of the first press, also within its first 10 ms. After that, one minute of random presses, let go in any order. | The newer note sounds as if the first press had never been let go, byte for byte. | 27 of 27 cases passed. When letting go gave only the track, 14 of them failed. In the random minute, 1,480 of 2,429 let-goes came after the note had been replaced, and none ended another note. |
-| Over the top frequency | See [Measuring clicks](#measuring-clicks) | Below −50 dBFS in both directions, and below −90 dBFS while above the limit | −73.5 dBFS for Tune, and −66.1 dBFS at worst for everything else. Without the fade, a click of −25 dBFS. |
+| Over the top frequency | See [Measuring clicks](#measuring-clicks) | Below −50 dBFS in both directions, and below −90 dBFS while above the limit | −73.5 dBFS for Tune, and −66.1 dBFS at worst for everything else. Without the fade, a click of −24 dBFS. |
 | Speed | The song from the first voice limit check | At least 4 times faster than real time on the hosted Windows machine | About 15 times, going by processor time |
 | Silence at the end | All 8 tracks sound, with different Releases, one of them the longest. Let go of everything and look at the finished mix, after the mixer. Then the same with one note that an LFO silences for a moment. | The synth says it is finished only once every track is. After that, and the limiter's 2 ms delay, every sample of the mix is exactly zero. A quiet moment does not count as the end. | All tracks added up: finished after 16.67 s, and exactly zero from then on. The note was silent for a moment, came back, and ended after 3.33 s with a Release of 2 s. |
 | Drums | The five drum presets | Each ends by itself without a stop. The kick falls below 60 Hz within 30 ms. The clap has at least three bursts, averaged over many notes. | All passed. The kick took under 20 ms, and the clap had four bursts. |
@@ -566,7 +570,7 @@ A click is a short burst of high sound that nobody asked for. So first use sound
 1. Take Sine with full velocity, Release 100 ms and the rest at default. Its peak is −15 dBFS. **Test it at C-2, C-5 and C-6,** because a low note hides clicks that a high one shows. For chords, Roll and the LFO on Pitch, use notes an octave lower, so that nothing goes above C-6.
 2. Start the note, wait 250 ms, then make one change. Do this 24 times, starting 17 samples later every time, so that the changes fall all over the wave's cycle. Keep the worst result. Then do the same with the change back.
 3. Filter the result with an 8th-order Butterworth high-pass at 8 kHz, once forwards and once backwards. Take the largest sample, from 5 ms before the change on.
-4. **Check the measurement itself:** set the sine to zero right after one of its peaks. That must give −25 dBFS, within 1 dB.
+4. **Check the measurement itself,** always with Sine at C-2 at 48,000 samples per second: set the sine to zero right after one of its peaks. That must give −24.5 dBFS, within 0.5 dB. Another note or sample rate gives another number, so use only this one. It checks the method and does not change the limit, which is −50 dBFS at every note and rate.
 
 With Resonance up, also keep the cutoff no higher than the pitch of the note. Far above it, the filter itself rings above 8 kHz, and that belongs to the sound.
 
@@ -598,7 +602,7 @@ This is what the trial covered. Every row was run at 44,100 and 48,000.
 | | Volume, Pan, Cutoff, Resonance, Type, Attack, Decay, Sustain, Release, To pitch, To cutoff, Time, Chord and Roll. Glide and the tempo during a glide. Cutoff also with full Resonance. | C-2, C-5, C-6 | −54.0 dBFS |
 | | Tune by 1, 3, 7, 12, 24 and 36 semitones, down and back. Also turned back halfway, and moved every 3 ms. | C-2, C-5, C-6 | −70.2 dBFS |
 | | LFO target, shape, speed, sync and amount, for all four shapes on all four targets. The LFO and Roll just running, the LFO on Cutoff also with full Resonance. | C-2, C-5, C-6 | −53.5 dBFS |
-| | 150 times all these controls at once, as when loading a sound, but without an LFO on Pitch or Cutoff. Also 60 times a random one every 4 ms, for 240 ms. | C-2, C-5, C-6 | −62.0 dBFS |
+| | 150 times all these controls at once, but without an LFO on Pitch or Cutoff. Also 60 times a random one every 4 ms, for 240 ms. | C-2, C-5, C-6 | −62.0 dBFS |
 | Crossing the top frequency | Sine, with Tune from 0 to +36 and back | C-6 | −73.5 dBFS |
 | | From about 17 kHz: the LFO at 20 Hz in all four shapes, To pitch, glides of ¼ and 4 steps, Roll, a held chord, and Tune over and back within 2 ms | C-6 | −66.1 dBFS |
 | Three recordings | All 306 changes from one wave to another, all changes of Type with Saw and with Hiss, Sub octave, and Sub from 0 to 100% and back | C-2 | 0.0002 (−74 dBFS) above the louder one |
@@ -607,8 +611,17 @@ This is what the trial covered. Every row was run at 44,100 and 48,000.
 | Tune on other waves | By 1, 3, 7, 12, 24 and 36 semitones up and down, for all 15 waves from Sine to Metal, also over the top frequency | C-2 to C-6, every octave | 0.0025 (−52 dBFS) above the loudest held pitch. At once, 496 of the 10,800 changes failed. The loudness afterwards was right within 0.02 dB, tried for 1 semitone at C-3 to C-5 and for 36 at C-6 and C-7. |
 
 - **Other sample rates:** the Sine rows at C-6 also passed at 32,000, 96,000 and 192,000, with −50.5 dBFS at worst, for the LFO on Cutoff with full Resonance at 192,000.
-- **Presses only 0.1 ms apart** gave −50.2 dBFS, and −48.3 at 32,000. The app cannot get them that close, because live events wait for the next audio block.
 - **Not covered:** changes of Wave between a tone and noise, or between two noises, on notes other than C-2. Noise has no gap to look at. The fade is the same one.
+
+### A known limit: extremely fast presses
+
+**Ten presses about 0.1 ms apart can click.** This is on one track at C-6, with 4 voices already sounding. The starts and fades of so many voices then add up. Nothing in the design rules out such presses. We accept this and add no rule for it, and it is not one of the required tests.
+
+| Sample rate | 32,000 | 44,100 | 48,000 | 96,000 | 192,000 |
+|---|---|---|---|---|---|
+| Worst result, in dBFS | −47.6 | −48.0 | −48.8 | −49.9 | −52.9 |
+
+We tried 20 to 23 spacings up to 1 ms at each rate. Only the one nearest to 0.1 ms went over −50 dBFS, and at 192,000 none did.
 
 These checks cannot say whether a sound is good. Louie should hear the presets as soon as the synth makes sound, the snare, clap and cymbal first.
 
