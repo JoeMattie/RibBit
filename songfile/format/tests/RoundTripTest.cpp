@@ -1,0 +1,150 @@
+#include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
+#include "songfile/format/tests/TestSongs.h"
+
+#include <doctest/doctest.h>
+
+#include <clocale>
+#include <limits>
+#include <random>
+#include <string>
+
+using namespace iconsequence;
+
+namespace {
+
+std::string textOf(const Song& song)
+{
+    const auto text = songToText(song, test::synthRules());
+    REQUIRE(text.ok());
+    return text.value();
+}
+
+OpenedSong opened(std::string_view text)
+{
+    auto result = songFromText(text, test::synthRules());
+    REQUIRE(result.ok());
+    return std::move(result).value();
+}
+
+} // namespace
+
+TEST_CASE("1,000 random songs come back with every value the same")
+{
+    std::mt19937 random(20261223);
+    for (int count = 0; count < 1'000; ++count) {
+        CAPTURE(count);
+        const Song song = test::randomSong(random);
+        REQUIRE(findProblem(song) == std::nullopt);
+        const Song finished = finishedSong(song, test::synthRules());
+        const std::string text = textOf(song);
+        const OpenedSong back = opened(text);
+        REQUIRE(back.song == finished);
+        REQUIRE(back.report.repairs.empty());
+        REQUIRE(textOf(back.song) == text);
+    }
+}
+
+TEST_CASE("only empty patterns that never play are left out")
+{
+    Song song = makeNewSong();
+    song.patterns.push_back({.id = PatternId{2}});
+    song.patterns.push_back({.id = PatternId{3}});
+    song.patterns[2].at({0, 0}) = Hold{};
+    song.patterns.push_back({.id = PatternId{4}});
+    song.order.push_back(PatternId{4});
+
+    const Song back = opened(textOf(song)).song;
+    REQUIRE(back.patterns.size() == 3);
+    CHECK(back.patterns[0].id == PatternId{1});
+    CHECK(back.patterns[1] == song.patterns[2]);
+    CHECK(back.patterns[2].id == PatternId{4});
+    CHECK(back.order == song.order);
+}
+
+TEST_CASE("every setting is written, even when the instrument in the app has none")
+{
+    const Song back = opened(textOf(makeNewSong())).song;
+    CHECK(back.instruments[0].controls.size() == test::synthRules().settings.size());
+    CHECK(back.instruments[0].controls.at("waveform") == ControlValue("square"));
+}
+
+TEST_CASE("the text does not depend on the language of the computer")
+{
+    std::mt19937 random(7);
+    const Song song = test::randomSong(random);
+    const std::string text = textOf(song);
+    for (const char* language : {"de_DE.UTF-8", "German_Germany.1252", "fr_FR.UTF-8"}) {
+        if (!std::setlocale(LC_ALL, language))
+            continue;
+        CHECK(textOf(song) == text);
+        CHECK(opened(text).song == finishedSong(song, test::synthRules()));
+    }
+    std::setlocale(LC_ALL, "C");
+}
+
+TEST_CASE("numbers come back exactly")
+{
+    Song song = makeNewSong();
+    const double tiny = std::numeric_limits<double>::denorm_min();
+    for (const double value : {0.1, 1.0 / 3.0, 20.000000000000004, 99.99999999999999, 1e-300, 100.0, tiny, -tiny}) {
+        CAPTURE(value);
+        song.instruments[0].controls["pan"] = value;
+        CHECK(opened(textOf(song)).song.instruments[0].controls.at("pan") == ControlValue(value));
+    }
+}
+
+TEST_CASE("a song in the app can always be saved, whatever its settings hold")
+{
+    Song song = makeNewSong();
+    song.instruments[0].controls = {
+        {"cutoff", 1e300}, {"tune", 2.5}, {"attack", "not a number"}, {"waveform", 3.0}, {"pan", UnknownValue{"[]"}}};
+    const OpenedSong back = opened(textOf(song));
+    CHECK(back.report.repairs.empty());
+    CHECK(back.song == finishedSong(song, test::synthRules()));
+    CHECK(back.song.instruments[0].controls.at("cutoff") == ControlValue(18'000.0));
+    CHECK(back.song.instruments[0].controls.at("tune") == ControlValue(3.0));
+    CHECK(back.song.instruments[0].controls.at("attack") == ControlValue(1.0));
+    CHECK(back.song.instruments[0].controls.at("waveform") == ControlValue("square"));
+}
+
+TEST_CASE("bytes that are not UTF-8 are replaced, so that the song can still be saved")
+{
+    Song song = makeNewSong();
+    song.name = "a\xff" "b\xc3";
+    song.author = "\xed\xa0\x80"; // half of a UTF-16 pair
+    song.comment = std::string(1'000, '\x80') + "end";
+    song.instruments[0].name = "\xf0\x9f\x8e";
+    const Song back = opened(textOf(song)).song;
+    CHECK(back == finishedSong(song, test::synthRules()));
+    CHECK(back.name == "a\xef\xbf\xbd" "b\xef\xbf\xbd");
+    CHECK(back.author == "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd");
+    CHECK(findProblem(back) == std::nullopt);
+}
+
+TEST_CASE("a song that is not sound is not written")
+{
+    Song song = makeNewSong();
+    song.order.clear();
+    CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
+
+    song = makeNewSong();
+    song.patterns[0].id = song.order[0] = patternWithNumber(mostPatterns);
+    CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
+}
+
+TEST_CASE("sounds come back with every value the same, and keep what a newer app wrote")
+{
+    std::mt19937 random(5);
+    for (int count = 0; count < 200; ++count) {
+        CAPTURE(count);
+        for (const Instrument& sound : test::randomSong(random).instruments) {
+            const auto text = soundToText(sound, test::synthRules());
+            REQUIRE(text.ok());
+            const auto back = soundFromText(text.value(), test::synthRules());
+            REQUIRE(back.ok());
+            REQUIRE(back.value().sound == finishedSound(sound, test::synthRules()));
+            REQUIRE(back.value().report.repairs.empty());
+        }
+    }
+}

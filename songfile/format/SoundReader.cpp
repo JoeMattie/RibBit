@@ -1,0 +1,199 @@
+#include "songfile/format/SoundReader.h"
+
+#include "songfile/format/FileLimits.h"
+#include "songfile/format/FileWriter.h"
+#include "songfile/format/SoundText.h"
+
+#include <limits>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+std::string message(std::string_view start, const FileKind& kind, std::string_view end)
+{
+    return std::string(start) + std::string(kind.noun) + std::string(end);
+}
+
+/// The settings of one sound, and the names of those that were not right.
+class SettingsReader {
+public:
+    SettingsReader(const SoundRules& soundRules, Instrument& instrument) : rules(soundRules), sound(instrument) {}
+
+    /// Whether the unknown settings are within the limit.
+    bool read(JsonValue settings)
+    {
+        for (const JsonMember& member : settings.members())
+            if (!readSetting(member))
+                return false;
+        for (const SettingRule& rule : rules.settings)
+            sound.controls.try_emplace(rule.id, rule.whenMissing);
+        return true;
+    }
+
+    NameList repaired;
+    NameList newer;
+
+private:
+    bool readSetting(const JsonMember& member)
+    {
+        if (member.name.size() > mostUnknownBytes)
+            return false;
+        const std::string id(member.name);
+        if (sound.controls.contains(id)) {
+            repaired.add(member.name);
+            return true;
+        }
+        const SettingRule* rule = rules.find(id);
+        return rule ? readKnown(*rule, member) : readUnknown(id, member);
+    }
+
+    bool readKnown(const SettingRule& rule, const JsonMember& member)
+    {
+        ControlValue value = UnknownValue{};
+        if (const auto number = member.value.number()) {
+            value = *number;
+        } else if (const auto text = member.value.text(); text && !rule.choices.empty()) {
+            if (text->size() > mostUnknownBytes)
+                return false;
+            value = std::string(*text);
+        }
+        const SettingFit fit = makeFit(rule, value);
+        if (fit == SettingFit::changed)
+            repaired.add(member.name);
+        if (fit == SettingFit::unknownChoice) {
+            newer.add(member.name);
+            unknownBytes += leastBytesInSong(rule.id, value);
+        }
+        sound.controls.emplace(rule.id, std::move(value));
+        return unknownBytes <= mostUnknownBytes;
+    }
+
+    bool readUnknown(const std::string& id, const JsonMember& member)
+    {
+        auto json = member.value.compactText(mostUnknownBytes);
+        if (!json)
+            return false;
+        const ControlValue value = UnknownValue{std::move(*json)};
+        newer.add(member.name);
+        unknownBytes += leastBytesInSong(id, value);
+        sound.controls.emplace(id, value);
+        return unknownBytes <= mostUnknownBytes;
+    }
+
+    const SoundRules& rules;
+    Instrument& sound;
+    std::size_t unknownBytes = 0; ///< Never more than FileWriter counts, which has the last word.
+};
+
+} // namespace
+
+Error damagedFile(const FileKind& kind)
+{
+    return {ErrorKind::damagedFile, message("This ", kind, " file is damaged and cannot be opened.")};
+}
+
+Error tooBigToOpen(const FileKind& kind)
+{
+    return {ErrorKind::refused, message("This ", kind, " is too big to open.")};
+}
+
+Error tooBigToSave(const FileKind& kind)
+{
+    return {ErrorKind::refused, message("This ", kind, " is too big to save.")};
+}
+
+std::optional<JsonTree> readTree(std::string_view text, const FileKind& kind, std::optional<Error>& error)
+{
+    JsonProblem problem{};
+    auto tree = JsonTree::read(text, problem);
+    if (!tree)
+        error = problem == JsonProblem::tooBig ? tooBigToOpen(kind) : damagedFile(kind);
+    return tree;
+}
+
+std::optional<Error> readHead(FieldReader& file, const FileKind& kind, FileNotes& notes)
+{
+    if (file.any("format").text() != kind.format)
+        return Error{ErrorKind::notASongFile, message("This is not an iConsequence ", kind, ".")};
+
+    const int version = file.nearest("formatVersion", 0, std::numeric_limits<int>::max()).value_or(0);
+    if (version < 1)
+        return damagedFile(kind);
+    notes.setFileVersion(version);
+    if (file.nearest("oldestReader", 1, version).value_or(version) > formatVersion)
+        return Error{ErrorKind::newerVersion, message("This ", kind, " needs a newer version of iConsequence.")};
+    notes.report.savedBy = file.text("savedBy", 100, "");
+    return std::nullopt;
+}
+
+std::optional<Instrument> readSound(FieldReader& fields, const std::string& part, std::string_view defaultName,
+                                    const SoundRules& rules, FileNotes& notes)
+{
+    Instrument sound;
+    sound.name = fields.text("name", longestInstrumentName, defaultName);
+    sound.isDrum = fields.flag("drum", false);
+    sound.synthVersion = fields.bounded("synthVersion", SynthVersion{1});
+
+    SettingsReader settings(rules, sound);
+    if (!settings.read(fields.object("settings")))
+        return std::nullopt;
+    if (sound.synthVersion > rules.newestSynth)
+        settings.newer.add("synthVersion");
+    if (!settings.repaired.empty())
+        notes.addRepair(part, listOf(settings.repaired));
+    if (!settings.newer.empty())
+        notes.addNewer(part, settings.newer);
+    return sound;
+}
+
+Status findBrokenSetting(const Instrument& sound)
+{
+    for (const auto& [id, value] : sound.controls) {
+        const auto* unknown = std::get_if<UnknownValue>(&value);
+        // One that is over the limit is refused without looking at it.
+        if (unknown && unknown->json.size() <= mostUnknownBytes && !isOneJsonValue(unknown->json))
+            return Error{ErrorKind::refused, "A setting of the sound \"" + sound.name + "\" is damaged and cannot be saved."};
+    }
+    return Done{};
+}
+
+Result<std::string> soundToText(const Instrument& sound, const SoundRules& rules)
+{
+    const Instrument finished = finishedSound(sound, rules);
+    if (const Status whole = findBrokenSetting(finished); !whole)
+        return whole.error();
+    auto text = writeFinishedSound(finished, rules);
+    if (!text)
+        return tooBigToSave(soundFile);
+    return std::move(*text);
+}
+
+Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules)
+{
+    std::optional<Error> error;
+    const auto tree = readTree(text, soundFile, error);
+    if (!tree)
+        return *error;
+    FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "sound"});
+    FileNotes notes;
+    if (const auto refused = readHead(file, soundFile, notes))
+        return *refused;
+    const JsonValue source = file.object("sound");
+    if (!source.exists())
+        return damagedFile(soundFile);
+
+    FieldReader fields(source, {"name", "drum", "synthVersion", "settings"});
+    auto read = readSound(fields, "The sound", "Instrument", rules, notes);
+    if (!read)
+        return tooBigToOpen(soundFile);
+    Instrument sound = finishedSound(std::move(*read), rules);
+    notes.add("The file", file);
+    notes.add("The sound", fields);
+    if (!writeFinishedSound(sound, rules))
+        return tooBigToOpen(soundFile);
+    return OpenedSound{std::move(sound), std::move(notes.report)};
+}
+
+} // namespace iconsequence

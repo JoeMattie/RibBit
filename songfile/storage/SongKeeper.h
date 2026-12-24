@@ -1,0 +1,143 @@
+#pragma once
+
+#include "core/model/Song.h"
+#include "core/support/Result.h"
+#include "songfile/format/ReadReport.h"
+#include "songfile/format/SoundRules.h"
+#include "songfile/storage/SafeSave.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace iconsequence {
+
+struct SongFolder;
+
+/// A song as Editor::snapshot() gives it out. Undo and redo bring back the same one.
+using SongState = std::shared_ptr<const Song>;
+
+/// Where the open song came from. A new song has an empty one.
+struct SongOrigin {
+    std::filesystem::path file;
+    std::optional<Checksum> content;         ///< What was in the file then.
+    bool keepOriginal = false;               ///< The file is newer or was damaged, and must stay as it is.
+    std::shared_ptr<SongFolder> recoveredIn; ///< Where its recovery copy is, for a song that was recovered.
+};
+
+struct ReadSong {
+    Song song;
+    ReadReport report;
+    SongOrigin origin;
+};
+
+/// An unsaved song from a run of the app that did not end well.
+struct LeftCopy {
+    std::string title;
+    std::int64_t secondsSince1970 = 0; ///< When the copy was made.
+    std::filesystem::path original;    ///< The person's own file. Empty when the song never had one.
+    /// When that file was changed last, if it is there.
+    std::optional<std::filesystem::file_time_type> originalSaved;
+
+    std::filesystem::path copy; // The rest is for the SongKeeper.
+    bool keepOriginal = false;
+    std::uint64_t number = 0;
+    std::shared_ptr<SongFolder> folder;
+};
+
+/// What Save has to do for the open song.
+enum class NextSave {
+    goesAhead,     ///< Straight over the song's own file.
+    asksToReplace, ///< Into its own file, once the person has said yes, because the song was recovered.
+    asksForName    ///< It has no file yet, or its file must stay as it is.
+};
+
+enum class Replace {
+    onlyWhatWeKnow, ///< The song's own file, as long as nothing else has changed it. Any other name must be free.
+    whateverIsThere ///< The person has just agreed to replace the file with this name.
+};
+
+/// Something the person should hear about although they did not ask. Each is told once.
+struct KeeperTrouble {
+    enum class Kind {
+        noCopies,        ///< Recovery copies cannot be written. A crash would now lose unsaved work.
+        saveNotFinished, ///< The end of a save is not known, or it could not tidy up. It is tried again and again. This
+                         ///< also comes after a save that has just been answered with finished == false.
+        filesLeft        ///< An earlier save has ended now, and files of it stay next to its own file.
+    };
+
+    Kind kind;
+    Error error;
+    SaveEnd save;             ///< Its leftThere says where the files are. Not for noCopies.
+    std::uint64_t number = 0; ///< For giveUp().
+};
+
+/// Keeps the open song safe while a person works on it: saves it, writes recovery copies, and knows when the dot for
+/// unsaved changes shows. This is "Saving while you keep editing" and "Recovery copies" in
+/// docs/spec/saving-and-export.md.
+///
+/// Use it from the screen's thread only. File work is done on other threads. Each answer comes once, on the screen's
+/// thread, and never before the call that asked for it has returned. onChange can come during a call. Do not destroy
+/// the keeper from inside an answer, onChange or onTrouble.
+///
+/// To open a song: whenNoSaveRuns(), ask when the dot shows, read(), after Don't save dropCopies(), open it in the
+/// editor, songOpened(). So a file that does not open costs nobody their recovery copy.
+class SongKeeper {
+public:
+    virtual ~SongKeeper() = default;
+
+    /// Call it about once a second. This is when recovery copies are written and unfinished saves tried again.
+    virtual void tick() = 0;
+
+    // What the screen shows
+
+    virtual bool hasUnsavedChanges() const = 0; ///< The dot.
+    virtual bool isSaving() const = 0;
+    virtual std::filesystem::path file() const = 0; ///< Of the open song, or empty.
+    virtual NextSave nextSave() const = 0;
+    std::function<void()> onChange; ///< One of these has changed.
+    std::function<void(const KeeperTrouble&)> onTrouble;
+
+    // The open song
+
+    /// After every change, undo and redo.
+    virtual void songChanged(SongState song) = 0;
+    /// Another song has taken its place. Recovery copies of the old song that are still there do not matter for the
+    /// dot of this one, so this is also right after Close anyway. They are removed as soon as that works.
+    virtual void songOpened(SongState song, SongOrigin origin) = 0;
+
+    virtual void read(const std::filesystem::path& file, std::function<void(Result<ReadSong>)> then) = 0;
+    /// Saves the song as it is now. Once it is saved, this is its file.
+    virtual void save(const std::filesystem::path& file, Replace replace, std::function<void(const SaveEnd&)> then) = 0;
+    /// For Export project file. It changes neither file() nor the dot, and refuses the song's own file.
+    virtual void saveCopy(const std::filesystem::path& file, Replace replace,
+                          std::function<void(const SaveEnd&)> then) = 0;
+    /// Only when no save runs, the dot says whether to ask before the song is closed.
+    virtual void whenNoSaveRuns(std::function<void()> then) = 0;
+    /// After Don't save. When the copies are not gone, the song stays open and its copies go on, until songOpened().
+    virtual void dropCopies(std::function<void(bool gone)> then) = 0;
+    /// Stops trying to finish a save. Its files stay where they are.
+    virtual void giveUp(std::uint64_t save) = 0;
+    /// The person has deleted this file in the list. If it is the open song's, the dot comes back.
+    virtual void fileWasDeleted(const std::filesystem::path& file) = 0;
+
+    // After a crash
+
+    /// Looks for songs that earlier runs left behind. Call it once, at the start.
+    virtual void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) = 0;
+    /// Give the origin to songOpened(). The copy stays until the song is saved or dropped.
+    virtual void recover(const LeftCopy& copy, std::function<void(Result<ReadSong>)> then) = 0;
+    virtual void deleteCopy(const LeftCopy& copy, std::function<void(bool gone)> then) = 0;
+};
+
+/// The real one, with two threads of its own. The folder is the app's private one for recovery copies. runOnScreen is
+/// called on any of the three threads. It must do what it is given later on the screen's thread, one after the other,
+/// and never at once. Going away waits until all file work is done.
+std::unique_ptr<SongKeeper> makeSongKeeper(const std::filesystem::path& folder, SoundRules rules,
+                                           std::function<void(std::function<void()>)> runOnScreen);
+
+} // namespace iconsequence

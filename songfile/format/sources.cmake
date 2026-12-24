@@ -1,3 +1,21 @@
 set(sources
-    SongText.cpp)
-set(tests)
+    CleanText.cpp
+    FieldReader.cpp
+    FileNotes.cpp
+    FileWriter.cpp
+    Finish.cpp
+    JsonTree.cpp
+    JsonWriter.cpp
+    SongReader.cpp
+    SoundReader.cpp
+    SoundRules.cpp)
+set(tests
+    tests/DamagedFileTest.cpp
+    tests/Environment.cpp
+    tests/JsonTest.cpp
+    tests/LimitsTest.cpp
+    tests/ReadingRulesTest.cpp
+    tests/RoundTripTest.cpp
+    tests/TestSongs.cpp
+    tests/VersionOneTest.cpp)
+set(libraries yyjson)

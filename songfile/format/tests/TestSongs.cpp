@@ -1,0 +1,242 @@
+#include "songfile/format/tests/TestSongs.h"
+
+#include "songfile/format/FileLimits.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <fstream>
+#include <iterator>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+namespace iconsequence::test {
+
+namespace {
+
+SettingRule number(std::string id, double lowest, double highest, double normal)
+{
+    return {.id = std::move(id), .lowest = lowest, .highest = highest, .startingValue = normal, .whenMissing = normal};
+}
+
+SettingRule whole(std::string id, double lowest, double highest, double normal)
+{
+    SettingRule rule = number(std::move(id), lowest, highest, normal);
+    rule.whole = true;
+    return rule;
+}
+
+SettingRule choice(std::string id, std::vector<std::string> choices, const std::string& normal)
+{
+    return {.id = std::move(id), .choices = std::move(choices), .startingValue = normal, .whenMissing = normal};
+}
+
+class Dice {
+public:
+    explicit Dice(std::mt19937& source) : random(source) {}
+
+    int from(int lowest, int highest) { return std::uniform_int_distribution(lowest, highest)(random); }
+    double between(double lowest, double highest) { return std::uniform_real_distribution(lowest, highest)(random); }
+    bool oneIn(int count) { return from(1, count) == 1; }
+
+    template <typename List>
+    const auto& pick(const List& list)
+    {
+        return list[static_cast<std::size_t>(from(0, static_cast<int>(std::size(list)) - 1))];
+    }
+
+private:
+    std::mt19937& random;
+};
+
+std::string randomText(Dice& dice, int mostCharacters)
+{
+    static const std::vector<std::string> characters{
+        "a", "Z", "0", " ", "\"", "\\", "/", "\n", "\r", "\t", "\x01", "\x1f", "\x7f", "é", "ß", "€", "音", "🎵", "{", "]"};
+    std::string text;
+    for (int count = dice.from(0, mostCharacters); count > 0; --count)
+        text += dice.pick(characters);
+    return text;
+}
+
+ControlValue randomValue(Dice& dice, const SettingRule& rule)
+{
+    if (!rule.choices.empty())
+        return dice.oneIn(20) ? std::string("not_known_yet") : dice.pick(rule.choices);
+    if (rule.whole)
+        return static_cast<double>(dice.from(static_cast<int>(rule.lowest), static_cast<int>(rule.highest)));
+    return dice.between(rule.lowest, rule.highest);
+}
+
+Instrument randomInstrument(Dice& dice)
+{
+    static const std::vector<ControlValue> unknown{UnknownValue{"[1,2.50,null,{\"a\":[]},\"x y\"]"}, UnknownValue{"1e999"},
+                                                   UnknownValue{"true"}, 0.1, "text"};
+    Instrument instrument;
+    instrument.name = randomText(dice, longestInstrumentName);
+    instrument.isDrum = dice.oneIn(4);
+    instrument.synthVersion = SynthVersion(dice.oneIn(10) ? dice.from(2, SynthVersion::highest) : 1);
+    for (const SettingRule& rule : synthRules().settings)
+        if (!dice.oneIn(10))
+            instrument.controls[rule.id] = randomValue(dice, rule);
+    if (dice.oneIn(10))
+        instrument.controls["zz_later"] = dice.pick(unknown);
+    return instrument;
+}
+
+Note randomNote(Dice& dice)
+{
+    return {.pitch = Pitch(dice.from(Pitch::lowest, Pitch::highest)),
+            .instrument = InstrumentNumber(dice.from(InstrumentNumber::lowest, InstrumentNumber::highest)),
+            .velocity = Velocity(dice.from(Velocity::lowest, Velocity::highest)),
+            .glide = dice.oneIn(5)};
+}
+
+Slot randomSlot(Dice& dice, int oneNoteIn)
+{
+    if (dice.oneIn(oneNoteIn))
+        return randomNote(dice);
+    if (dice.oneIn(40))
+        return Hold{};
+    if (dice.oneIn(200))
+        return PatternBreak{};
+    return Empty{};
+}
+
+Pattern randomPattern(Dice& dice, PatternId id)
+{
+    Pattern pattern{.id = id};
+    if (dice.oneIn(6))
+        return pattern;
+    const int oneNoteIn = dice.from(1, 20);
+    for (auto& track : pattern.slots)
+        for (Slot& slot : track)
+            slot = randomSlot(dice, oneNoteIn);
+    return pattern;
+}
+
+} // namespace
+
+const SoundRules& synthRules()
+{
+    static const SoundRules rules{
+        .settings = {
+            choice("waveform",
+                   {"sine", "triangle", "stair_triangle", "saw", "stair_saw", "square", "pulse_25", "pulse_12", "pulse_6",
+                    "bump", "organ", "chime", "voice", "tear", "metal", "crunch", "hiss", "clap"},
+                   "square"),
+            whole("tune", -36, 36, 0),
+            number("sub_level", 0, 100, 0),
+            whole("sub_octave", 1, 2, 1),
+            choice("filter_type", {"low", "band", "high"}, "low"),
+            number("cutoff", 20, 18'000, 18'000),
+            number("resonance", 0, 100, 0),
+            number("attack", 1, 5'000, 1),
+            number("decay", 10, 10'000, 300),
+            number("sustain", 0, 100, 100),
+            number("release", 10, 10'000, 50),
+            choice("lfo_shape", {"sine", "ramp", "square", "random"}, "sine"),
+            number("lfo_hz", 0.05, 20, 5),
+            choice("lfo_steps",
+                   {"32_steps", "16_steps", "12_steps", "8_steps", "6_steps", "4_steps", "3_steps", "2.67_steps",
+                    "2_steps", "1.33_steps", "1_steps", "0.5_steps"},
+                   "4_steps"),
+            choice("lfo_sync", {"off", "on"}, "off"),
+            choice("lfo_target", {"pitch", "cutoff", "volume", "pan"}, "pitch"),
+            number("lfo_amount", -100, 100, 0),
+            number("volume", 0, 2, 1),
+            number("pan", -100, 100, 0),
+            number("glide_time", 0.25, 16, 1),
+            number("sweep_to_pitch", -48, 48, 0),
+            number("sweep_to_cutoff", -8, 8, 0),
+            number("sweep_time", 10, 10'000, 200),
+            choice("chord",
+                   {"off", "fifth", "major", "minor", "sus_2", "sus_4", "diminished", "seventh", "major_7", "minor_7"},
+                   "off"),
+            choice("roll",
+                   {"off", "1_per_step", "2_per_step", "3_per_step", "4_per_step", "6_per_step", "8_per_step"}, "off"),
+        }};
+    return rules;
+}
+
+std::string versionOneFile(std::string_view name)
+{
+    std::ifstream file(std::string(SONGFILE_FORMAT_TESTS "/version1/") + std::string(name), std::ios::binary);
+    REQUIRE(file.is_open());
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+std::string with(std::string text, std::string_view old, std::string_view replacement)
+{
+    const std::size_t position = text.find(old);
+    REQUIRE_MESSAGE(position != std::string::npos, std::string(old));
+    REQUIRE_MESSAGE(text.find(old, position + 1) == std::string::npos, std::string(old));
+    return text.replace(position, old.size(), replacement);
+}
+
+Song randomSong(std::mt19937& random)
+{
+    Dice dice(random);
+    Song song;
+    song.name = randomText(dice, longestSongName);
+    song.author = randomText(dice, longestAuthor);
+    song.comment = randomText(dice, longestComment);
+    song.tempo = Tempo(dice.from(Tempo::lowest, Tempo::highest));
+    song.shuffle = Shuffle(dice.from(Shuffle::lowest, Shuffle::highest));
+    song.masterVolume = Volume(dice.from(Volume::lowest, Volume::highest));
+    for (TrackSettings& track : song.tracks)
+        track = {.volume = Volume(dice.from(0, 100)), .mute = dice.oneIn(20), .solo = dice.oneIn(20)};
+    for (int count = dice.from(1, dice.oneIn(20) ? 99 : 8); count > 0; --count)
+        song.instruments.push_back(randomInstrument(dice));
+
+    std::vector<int> numbers(mostPatterns);
+    std::iota(numbers.begin(), numbers.end(), 0);
+    std::ranges::shuffle(numbers, random);
+    numbers.resize(static_cast<std::size_t>(dice.from(1, dice.oneIn(20) ? mostPatterns : 12)));
+    for (const int number : numbers)
+        song.patterns.push_back(randomPattern(dice, patternWithNumber(number)));
+    for (int count = dice.from(1, dice.oneIn(20) ? mostOrderEntries : 30); count > 0; --count)
+        song.order.push_back(dice.pick(song.patterns).id);
+    return song;
+}
+
+Song largestSong(bool withUnknownSettings)
+{
+    std::mt19937 random(1);
+    Dice dice(random);
+    Song song;
+    song.name = std::string(longestSongName, '\x01');
+    song.author = std::string(longestAuthor, '\x01');
+    song.comment = std::string(longestComment, '\x01');
+    for (int number = 1; number <= InstrumentNumber::highest; ++number) {
+        Instrument instrument{.name = std::string(longestInstrumentName, '\x01'), .controls = {}};
+        if (withUnknownSettings)
+            instrument.controls["x"] = unknownSettingOf(mostUnknownBytes);
+        song.instruments.push_back(std::move(instrument));
+    }
+    for (int count = 0; count < mostPatterns; ++count) {
+        Pattern pattern{.id = patternWithNumber(mostPatterns - 1 - count)};
+        for (auto& track : pattern.slots)
+            for (Slot& slot : track)
+                slot = randomNote(dice);
+        song.patterns.push_back(pattern);
+    }
+    for (std::size_t place = 0; place < mostOrderEntries; ++place)
+        song.order.push_back(song.patterns[place % song.patterns.size()].id);
+    return song;
+}
+
+UnknownValue unknownSettingOf(std::size_t bytes)
+{
+    // A comma, a line break, 8 spaces, "x", a colon, a space and two quotes come on top of the text.
+    constexpr std::size_t around = 1 + 1 + 8 + 3 + 2 + 2;
+    return {'"' + std::string(bytes - around, 'a') + '"'};
+}
+
+std::string nestedLists(int levels)
+{
+    return std::string(static_cast<std::size_t>(levels), '[') + std::string(static_cast<std::size_t>(levels), ']');
+}
+
+} // namespace iconsequence::test

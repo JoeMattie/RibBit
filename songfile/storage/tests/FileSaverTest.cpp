@@ -1,0 +1,152 @@
+#include "songfile/storage/FileSaver.h"
+#include "songfile/storage/tests/FakeDisk.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <memory>
+#include <span>
+#include <string>
+
+using namespace iconsequence;
+using test::FakeDisk;
+using test::Stopped;
+
+namespace {
+
+namespace fs = std::filesystem;
+
+const fs::path exports = fs::path("/") / "exports";
+const fs::path all = fs::path("/") / "private" / "Saves";
+const fs::path target = exports / "Song.wav";
+
+struct Rig {
+    Rig() { disk.folders = {fs::path("/"), exports, fs::path("/") / "private"}; }
+
+    static FileToSave file(const std::string& text)
+    {
+        return {.target = target,
+                .mayReplace = {.whateverIsThere = true},
+                .write = [text](const WriteBytes& write) { return write(std::as_bytes(std::span(text))); }};
+    }
+
+    FakeDisk disk;
+};
+
+} // namespace
+
+TEST_CASE("an export is saved, and the app's folder is empty again afterwards")
+{
+    Rig rig;
+    {
+        FileSaver saver(rig.disk, all);
+        CHECK(saver.settle().empty());
+        CHECK(!saver.whyNot(target, 1));
+        const SaveEnd end = saver.save(Rig::file("sound"));
+        CHECK(end.saved);
+        CHECK(!end.newestCopy);
+        CHECK(saver.settle().empty());
+    }
+    CHECK(rig.disk.at(target) == "sound");
+    CHECK(rig.disk.filesIn(all).empty());
+    CHECK(rig.disk.filesIn(exports).size() == 1);
+}
+
+TEST_CASE("what a crash leaves of an export is settled at the next start, and told once")
+{
+    Rig rig;
+    rig.disk.put(target, "older");
+    int calls = 0;
+    {
+        FakeDisk trial = rig.disk;
+        FileSaver saver(trial, all);
+        CHECK(saver.save(Rig::file("sound")).saved);
+        calls = trial.calls();
+    }
+    for (int call = 1; call <= calls; ++call) {
+        FakeDisk disk = rig.disk;
+        disk.stopAt(call, FakeDisk::Moment::after);
+        {
+            FileSaver saver(disk, all);
+            CHECK_THROWS_AS(static_cast<void>(saver.save(Rig::file("sound"))), Stopped);
+        }
+        disk.restart();
+        {
+            FileSaver next(disk, all);
+            const auto news = next.settle();
+            const auto files = disk.filesIn(exports);
+            CHECK((disk.at(target) == "older" || disk.at(target) == "sound"));
+            CHECK(files.size() == 1 + news.size());
+            for (const SaveEnd& end : news)
+                CHECK(end.leftThere.size() == 1);
+            CHECK(next.settle().empty());
+        }
+        CHECK(disk.filesIn(all).empty());
+    }
+}
+
+TEST_CASE("a save that cannot finish is told once, and again when it has ended")
+{
+    Rig rig;
+    rig.disk.put(target, "older");
+    FileSaver saver(rig.disk, all);
+    rig.disk.failEvery("remove", " backup", DiskResult::inUse);
+    const SaveEnd end = saver.save(Rig::file("sound"));
+    CHECK(end.saved);
+    CHECK(!end.finished);
+    CHECK(saver.settle().empty());
+    rig.disk.repair();
+    const auto news = saver.settle();
+    REQUIRE(news.size() == 1);
+    CHECK(news[0].finished);
+    CHECK(news[0].saved);
+    CHECK(saver.settle().empty());
+    CHECK(rig.disk.filesIn(exports).size() == 1);
+}
+
+TEST_CASE("giving up an export leaves its files where they are")
+{
+    Rig rig;
+    rig.disk.put(target, "older");
+    FileSaver saver(rig.disk, all);
+    rig.disk.failEvery("remove", " backup", DiskResult::inUse);
+    const SaveEnd end = saver.save(Rig::file("sound"));
+    REQUIRE(!end.finished);
+    CHECK(saver.giveUp(end));
+    rig.disk.repair();
+    CHECK(saver.settle().empty());
+    CHECK(rig.disk.filesIn(exports).size() == 2);
+}
+
+TEST_CASE("scratch files go at the next start, but not while their app is running")
+{
+    Rig rig;
+    auto first = std::make_unique<FileSaver>(rig.disk, all);
+    const fs::path scratch = first->scratchFolder() / "export-abc.tmp";
+    rig.disk.put(scratch, "half a song");
+    {
+        FileSaver second(rig.disk, all);
+        CHECK(second.settle().empty());
+        CHECK(second.scratchFolder() != first->scratchFolder());
+        CHECK(rig.disk.has(scratch));
+    }
+    // The first one is killed: it does not tidy up.
+    FakeDisk later = rig.disk;
+    later.killApp();
+    FileSaver next(later, all);
+    CHECK(next.settle().empty());
+    CHECK(later.filesIn(all).empty());
+}
+
+TEST_CASE("without a folder of its own nothing is saved, and it says so")
+{
+    Rig rig;
+    rig.disk.failEvery("make folder", "", DiskResult::notAllowed);
+    FileSaver saver(rig.disk, all);
+    const SaveEnd end = saver.save(Rig::file("sound"));
+    CHECK(!end.saved);
+    CHECK(!end.error.message.empty());
+    CHECK(saver.scratchFolder().empty());
+    rig.disk.repair();
+    CHECK(saver.save(Rig::file("sound")).saved);
+}

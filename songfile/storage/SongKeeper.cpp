@@ -1,0 +1,730 @@
+#include "songfile/storage/SongKeeper.h"
+
+#include "songfile/format/SongText.h"
+#include "songfile/storage/KeeperParts.h"
+#include "songfile/storage/LeftCopies.h"
+#include "songfile/storage/SongFile.h"
+#include "songfile/storage/WorkQueue.h"
+
+#include <algorithm>
+#include <optional>
+#include <span>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+namespace fs = std::filesystem;
+using std::chrono::milliseconds;
+using Folder = std::shared_ptr<SongFolder>;
+
+// Together with the time that a copy takes, this keeps the newest one less than 10 seconds behind.
+constexpr milliseconds copyAfter{5'000};
+constexpr milliseconds retryAfter{10'000};
+
+/// Two states with the same content count as one, so that a knob that is back where it was needs no saving.
+bool isSameSong(const SongState& one, const SongState& other)
+{
+    return one == other || (one && other && *one == *other);
+}
+
+/// What the thread that saves knows about the song's own file. Saves that wait in line need to know what the ones
+/// before them have put there.
+struct OwnFile {
+    fs::path file;
+    std::optional<Checksum> content;
+    const SongFolder* folder = nullptr;
+    std::uint64_t savedBy = 0; ///< The number of the note in that folder. Older ones do not matter any more.
+
+    void open(const SongOrigin& origin, const Folder& itsFolder)
+    {
+        file = origin.file;
+        // Without the content, Save cannot replace the file before the person has agreed.
+        content = origin.keepOriginal ? std::nullopt : origin.content;
+        folder = itsFolder.get();
+        savedBy = itsFolder ? itsFolder->saves.newestNote() : 0;
+    }
+
+    void learn(const Folder& from, const SaveEnd& end)
+    {
+        const bool isOfSong = end.saved && end.newestCopy && from.get() == folder && end.number > savedBy;
+        if (!isOfSong)
+            return;
+        file = end.file;
+        content = end.content;
+        savedBy = end.number;
+    }
+};
+
+/// The parts of a save that do not change while it waits.
+struct SaveRequest {
+    Folder folder;
+    SongState song;
+    fs::path file;
+    Replace replace = Replace::onlyWhatWeKnow;
+    std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
+};
+
+SaveEnd notSaved(const fs::path& file, Error error)
+{
+    return {.file = file, .trouble = SaveTrouble::other, .error = std::move(error)};
+}
+
+SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
+{
+    const bool isOwnFile = !own.file.empty() && disk.isSameFile(request.file, own.file);
+    if (!request.newestCopy && isOwnFile)
+        return notSaved(request.file,
+                        {ErrorKind::refused, "This is the song's own file. Choose another name, or use Save."});
+    if (!request.folder)
+        return notSaved(request.file, cannotStart(DiskResult::failed));
+    const auto text = songToText(*request.song, rules);
+    if (!text)
+        return notSaved(request.file, text.error());
+
+    MayReplace mayReplace{.whateverIsThere = request.replace == Replace::whateverIsThere};
+    if (isOwnFile)
+        mayReplace.only = own.content;
+    const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(text.value()))); };
+    return request.folder->saves.save({.target = request.file,
+                                       .mayReplace = mayReplace,
+                                       .write = write,
+                                       .expectedBytes = 0,
+                                       .shouldCancel = {},
+                                       .newestCopy = request.newestCopy});
+}
+
+class FileSongKeeper final : public SongKeeper {
+public:
+    explicit FileSongKeeper(KeeperParts usedParts);
+    ~FileSongKeeper() override;
+
+    void tick() override;
+
+    bool hasUnsavedChanges() const override { return dot; }
+    bool isSaving() const override { return savesRunning > 0; }
+    fs::path file() const override { return ownFile; }
+    NextSave nextSave() const override { return next; }
+
+    void songChanged(SongState song) override;
+    void songOpened(SongState song, SongOrigin origin) override;
+    void read(const fs::path& file, std::function<void(Result<ReadSong>)> then) override;
+    void save(const fs::path& file, Replace replace, std::function<void(const SaveEnd&)> then) override;
+    void saveCopy(const fs::path& file, Replace replace, std::function<void(const SaveEnd&)> then) override;
+    void whenNoSaveRuns(std::function<void()> then) override;
+    void dropCopies(std::function<void(bool)> then) override;
+    void giveUp(std::uint64_t save) override;
+    void fileWasDeleted(const fs::path& file) override;
+
+    void findLeftCopies(std::function<void(std::vector<LeftCopy>)> then) override;
+    void recover(const LeftCopy& copy, std::function<void(Result<ReadSong>)> then) override;
+    void deleteCopy(const LeftCopy& copy, std::function<void(bool)> then) override;
+
+private:
+    /// Save and Save as get a number, counted from 1. For everything else it is 0.
+    struct Save {
+        std::uint64_t number = 0;
+        SongState song;
+    };
+    struct Unfinished {
+        Folder folder;
+        SaveEnd end;
+        std::uint64_t forGiveUp = 0;
+        Save save;
+    };
+
+    void post(std::function<void()> work);
+    bool haveFolder();
+    void useFolder(Folder other);
+    void removeIfEmpty(const Folder& left);
+
+    void readThen(const fs::path& file, std::optional<SongOrigin> origin, std::function<void(Result<ReadSong>)> then);
+    void startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then);
+    void saveEnded(const Folder& from, const Save& save, const SaveEnd& end);
+    void settled(const Folder& from, const std::vector<SaveEnd>& ends);
+    void learn(const Folder& from, const Save& save, const SaveEnd& end);
+    void addUnfinished(const Folder& from, Save save, const SaveEnd& end);
+    void settleAgain();
+    void tellThoseWaiting();
+
+    bool songNeedsDot() const;
+    void updateDot();
+    void showDot(bool shows);
+    void dropBeforeDotGoes();
+    void dropEnded(const Folder& from, std::uint64_t newest, bool gone);
+    void dropClosedSong();
+
+    void updateBehind();
+    void startCopy();
+    void copyEnded(const Folder& from, std::uint64_t number, const Status& written);
+    void forgetCopy();
+
+    void tell(const KeeperTrouble& trouble);
+    void tellFilesLeft(const Folder& from, const SaveEnd& end);
+    void forget(const Folder& from, const SaveEnd& end);
+    void changedSomething();
+
+    KeeperParts parts;
+    std::shared_ptr<const SoundRules> rules;
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+
+    Folder folder; ///< Empty while it cannot be made.
+    OwnFile own;   ///< Only for the thread that saves.
+
+    SongState current;
+    SongState saved; ///< What the song's own file holds. Empty when that is not known.
+    fs::path ownFile;
+    NextSave next = NextSave::asksForName;
+    bool keepOriginal = false;
+    bool dot = false;
+    bool closing = false; ///< The person does not want the song any more, and its copies are going.
+
+    std::uint64_t newestSave = 0;
+    std::uint64_t savedBy = 1; ///< The save that made the saved state. Older ones do not matter any more.
+    int savesRunning = 0;
+    int ownSavesRunning = 0; ///< Without copies to pass on, which do not matter for the dot.
+    std::vector<std::function<void()>> waitingForSaves;
+    std::vector<Unfinished> unfinished;
+    std::uint64_t newestForGiveUp = 0;
+    bool settleRunning = false;
+
+    std::uint64_t newestCopy = 0; ///< The number of the newest one so far, in this folder.
+    SongState copied;             ///< The song in the newest copy, or in the one that is being written.
+    std::uint64_t copiedNumber = 0;
+    bool copyRunning = false;
+    bool copiesFail = false;
+    std::optional<milliseconds> behindSince; ///< When the newest copy stopped being the song on the screen.
+    bool dropRunning = false;
+    std::uint64_t newestOfClosedSong = 0; ///< Of the copies that are still to go after another song was opened.
+    milliseconds lastRetry{0};
+};
+
+FileSongKeeper::FileSongKeeper(KeeperParts usedParts)
+    : parts(std::move(usedParts)), rules(std::make_shared<const SoundRules>(std::move(parts.rules)))
+{
+    lastRetry = parts.clock();
+    haveFolder();
+}
+
+FileSongKeeper::~FileSongKeeper()
+{
+    // The real lanes finish their work when they go, and until then it still needs this object.
+    parts.saves = nullptr;
+    parts.copies = nullptr;
+    alive.reset();
+    if (folder)
+        folder->copies.removeIfEmpty();
+}
+
+/// Does something on the screen's thread, unless this keeper is gone by then.
+void FileSongKeeper::post(std::function<void()> work)
+{
+    parts.screen([stillThere = std::weak_ptr<bool>(alive), work = std::move(work)] {
+        if (stillThere.lock())
+            work();
+    });
+}
+
+bool FileSongKeeper::haveFolder()
+{
+    if (!folder)
+        if (auto made = RunFolder::make(parts.disk, parts.folder))
+            useFolder(std::make_shared<SongFolder>(parts.disk, std::move(made)));
+    return folder != nullptr;
+}
+
+void FileSongKeeper::useFolder(Folder other)
+{
+    folder = std::move(other);
+    newestCopy = folder->copies.newestNumber();
+    newestOfClosedSong = 0;
+}
+
+void FileSongKeeper::removeIfEmpty(const Folder& left)
+{
+    if (left && left != folder)
+        parts.copies([left] { left->copies.removeIfEmpty(); });
+}
+
+void FileSongKeeper::tick()
+{
+    const milliseconds now = parts.clock();
+    updateBehind();
+    if (behindSince && now - *behindSince >= copyAfter && !copyRunning)
+        startCopy();
+    if (now - lastRetry < retryAfter)
+        return;
+    lastRetry = now;
+    settleAgain();
+    dropClosedSong();
+    updateDot();
+}
+
+// The open song
+
+void FileSongKeeper::songChanged(SongState song)
+{
+    current = std::move(song);
+    closing = false;
+    updateBehind();
+    updateDot();
+}
+
+void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
+{
+    const Folder before = folder;
+    const std::uint64_t newestBefore = newestCopy;
+    forgetCopy();
+    current = std::move(song);
+    closing = false;
+    savedBy = newestSave + 1;
+    ownFile = origin.file;
+    keepOriginal = origin.keepOriginal;
+    const bool recovered = origin.recoveredIn != nullptr;
+    next = ownFile.empty() || keepOriginal ? NextSave::asksForName
+           : recovered                     ? NextSave::asksToReplace
+                                           : NextSave::goesAhead;
+    saved = recovered ? nullptr : current;
+    if (recovered && origin.recoveredIn != before) {
+        useFolder(origin.recoveredIn);
+        copied = current;
+        copiedNumber = newestCopy;
+        if (before)
+            parts.copies([before, newestBefore] {
+                static_cast<void>(before->copies.dropClosedSong(newestBefore));
+                before->copies.removeIfEmpty();
+            });
+    } else {
+        newestOfClosedSong = newestCopy;
+        dropClosedSong();
+    }
+    parts.saves([this, origin, itsFolder = folder] { own.open(origin, itsFolder); });
+    dot = recovered;
+    updateBehind();
+    changedSomething();
+}
+
+void FileSongKeeper::read(const fs::path& file, std::function<void(Result<ReadSong>)> then)
+{
+    readThen(file, std::nullopt, std::move(then));
+}
+
+/// Without an origin, the song comes from this file itself.
+void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> origin,
+                              std::function<void(Result<ReadSong>)> then)
+{
+    parts.saves([this, file, origin = std::move(origin), then = std::move(then)] {
+        const auto opened = openSongFile(parts.disk, file, *rules);
+        post([origin, then, opened] {
+            if (!opened) {
+                then(opened.error());
+                return;
+            }
+            const SongFromFile& song = opened.value();
+            const SongOrigin itself{song.file, song.content, song.report.keepOriginal(), nullptr};
+            then(ReadSong{song.song, song.report, origin.value_or(itself)});
+        });
+    });
+}
+
+// Saving
+
+void FileSongKeeper::save(const fs::path& file, Replace replace, std::function<void(const SaveEnd&)> then)
+{
+    haveFolder();
+    // This save drops the copies so far. Whoever goes back to an older one meanwhile needs a new copy of it.
+    if (!isSameSong(current, copied))
+        forgetCopy();
+    ++ownSavesRunning;
+    dot = true;
+    startSave({++newestSave, current}, {folder, current, file, replace, newestCopy}, std::move(then));
+}
+
+void FileSongKeeper::saveCopy(const fs::path& file, Replace replace, std::function<void(const SaveEnd&)> then)
+{
+    haveFolder();
+    startSave({}, {folder, current, file, replace}, std::move(then));
+}
+
+void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then)
+{
+    ++savesRunning;
+    parts.saves([this, save = std::move(save), request = std::move(request), then = std::move(then)] {
+        std::vector<SaveEnd> earlier;
+        if (request.folder)
+            earlier = request.folder->saves.settle();
+        for (const SaveEnd& end : earlier)
+            own.learn(request.folder, end);
+        const SaveEnd end = saveSong(parts.disk, request, *rules, own);
+        own.learn(request.folder, end);
+        post([this, save, from = request.folder, earlier = std::move(earlier), end, then] {
+            settled(from, earlier);
+            saveEnded(from, save, end);
+            then(end);
+            if (end.finished && !end.leftThere.empty())
+                forget(from, end);
+            tellThoseWaiting();
+        });
+    });
+    changedSomething();
+}
+
+void FileSongKeeper::saveEnded(const Folder& from, const Save& save, const SaveEnd& end)
+{
+    --savesRunning;
+    if (save.number > 0)
+        --ownSavesRunning;
+    learn(from, save, end);
+    if (!end.finished)
+        addUnfinished(from, save, end);
+    updateBehind();
+    updateDot();
+    changedSomething();
+}
+
+/// What a save that has its file means for the open song.
+void FileSongKeeper::learn(const Folder& from, const Save& save, const SaveEnd& end)
+{
+    if (!end.saved)
+        return;
+    if (from == folder && end.newestCopy && copiedNumber <= *end.newestCopy)
+        forgetCopy();
+    if (save.number < savedBy)
+        return;
+    savedBy = save.number;
+    saved = save.song;
+    ownFile = end.file;
+    keepOriginal = false;
+    next = NextSave::goesAhead;
+}
+
+void FileSongKeeper::addUnfinished(const Folder& from, Save save, const SaveEnd& end)
+{
+    unfinished.push_back({from, end, ++newestForGiveUp, std::move(save)});
+    tell({KeeperTrouble::Kind::saveNotFinished, end.error, end, newestForGiveUp});
+}
+
+/// Takes in how the saves of one folder stand. Those that are not among them have been given up.
+void FileSongKeeper::settled(const Folder& from, const std::vector<SaveEnd>& ends)
+{
+    for (Unfinished& save : std::exchange(unfinished, {})) {
+        const auto end = std::ranges::find(ends, save.end.note, &SaveEnd::note);
+        if (save.folder != from) {
+            unfinished.push_back(std::move(save));
+            continue;
+        }
+        if (end == ends.end())
+            continue;
+        learn(from, save.save, *end);
+        if (!end->finished)
+            unfinished.push_back({from, *end, save.forGiveUp, save.save});
+        else if (!end->leftThere.empty())
+            tellFilesLeft(from, *end);
+    }
+    if (std::ranges::find(unfinished, from, &Unfinished::folder) == unfinished.end())
+        removeIfEmpty(from);
+}
+
+void FileSongKeeper::settleAgain()
+{
+    if (settleRunning || unfinished.empty())
+        return;
+    settleRunning = true;
+    std::vector<Folder> folders;
+    for (const Unfinished& save : unfinished)
+        if (std::ranges::find(folders, save.folder) == folders.end())
+            folders.push_back(save.folder);
+    parts.saves([this, folders = std::move(folders)] {
+        std::vector<std::pair<Folder, std::vector<SaveEnd>>> all;
+        for (const Folder& from : folders) {
+            all.emplace_back(from, from->saves.settle());
+            for (const SaveEnd& end : all.back().second)
+                own.learn(from, end);
+        }
+        post([this, all = std::move(all)] {
+            settleRunning = false;
+            for (const auto& [from, ends] : all)
+                settled(from, ends);
+            updateBehind();
+            updateDot();
+            changedSomething();
+        });
+    });
+}
+
+void FileSongKeeper::giveUp(std::uint64_t save)
+{
+    const auto found = std::ranges::find(unfinished, save, &Unfinished::forGiveUp);
+    if (found == unfinished.end())
+        return;
+    parts.saves([this, from = found->folder, end = found->end] {
+        if (!forgetSave(parts.disk, end))
+            return;
+        post([this, from, end] {
+            std::erase_if(unfinished, [&](const Unfinished& other) { return other.end.note == end.note; });
+            removeIfEmpty(from);
+            updateBehind();
+            updateDot();
+        });
+    });
+}
+
+void FileSongKeeper::whenNoSaveRuns(std::function<void()> then)
+{
+    waitingForSaves.push_back(std::move(then));
+    post([this] { tellThoseWaiting(); });
+}
+
+void FileSongKeeper::tellThoseWaiting()
+{
+    // Copies that are just being dropped still hold the dot, although everything is saved.
+    if (savesRunning > 0 || dropRunning)
+        return;
+    for (const auto& then : std::exchange(waitingForSaves, {}))
+        then();
+}
+
+void FileSongKeeper::fileWasDeleted(const fs::path& file)
+{
+    parts.saves([this, file] {
+        post([this, real = parts.disk.resolved(file)] {
+            if (ownFile.empty() || real != ownFile)
+                return;
+            saved = nullptr;
+            updateBehind();
+            updateDot();
+        });
+    });
+}
+
+// The dot
+
+bool FileSongKeeper::songNeedsDot() const
+{
+    // Once a later save is in its place, it does not matter how an earlier one ended.
+    return ownSavesRunning > 0 || !isSameSong(current, saved) ||
+           std::ranges::any_of(unfinished, [this](const Unfinished& save) { return save.save.number >= savedBy; });
+}
+
+void FileSongKeeper::updateDot()
+{
+    if (songNeedsDot())
+        showDot(true);
+    else if (dot)
+        dropBeforeDotGoes();
+}
+
+void FileSongKeeper::showDot(bool shows)
+{
+    if (std::exchange(dot, shows) != shows)
+        changedSomething();
+}
+
+void FileSongKeeper::dropBeforeDotGoes()
+{
+    if (dropRunning)
+        return;
+    forgetCopy();
+    if (!folder) {
+        showDot(false);
+        return;
+    }
+    dropRunning = true;
+    parts.copies([this, from = folder, newest = newestCopy] {
+        const bool gone = from->copies.drop(newest);
+        post([this, from, newest, gone] { dropEnded(from, newest, gone); });
+    });
+}
+
+void FileSongKeeper::dropEnded(const Folder& from, std::uint64_t newest, bool gone)
+{
+    dropRunning = false;
+    // While it ran, the person may have gone on, and there may be a newer copy.
+    const bool thatWasAll = from == folder && newest == newestCopy && !songNeedsDot();
+    if (gone && thatWasAll)
+        showDot(false);
+    else if (gone)
+        updateDot();
+    updateBehind();
+    tellThoseWaiting();
+}
+
+// Recovery copies
+
+void FileSongKeeper::updateBehind()
+{
+    const bool needsCopy = !closing && current && songNeedsDot() && !isSameSong(current, copied);
+    if (!needsCopy)
+        behindSince.reset();
+    else if (!behindSince)
+        behindSince = parts.clock();
+}
+
+void FileSongKeeper::startCopy()
+{
+    copyRunning = true;
+    behindSince.reset();
+    const bool canWrite = haveFolder();
+    copied = current;
+    copiedNumber = ++newestCopy;
+    const CopyFacts facts{current->name, ownFile, keepOriginal, parts.secondsSince1970()};
+    parts.copies([this, to = folder, song = current, number = copiedNumber, facts, canWrite] {
+        Status written = cannotStart(DiskResult::failed);
+        if (canWrite) {
+            const auto text = songToText(*song, *rules);
+            written = text ? to->copies.write(number, text.value(), facts) : Status(text.error());
+        }
+        post([this, to, number, written] { copyEnded(to, number, written); });
+    });
+}
+
+void FileSongKeeper::copyEnded(const Folder& from, std::uint64_t number, const Status& written)
+{
+    copyRunning = false;
+    const bool isWanted = from == folder && number == copiedNumber;
+    if (written) {
+        copiesFail = false;
+    } else if (isWanted) {
+        forgetCopy();
+        if (!std::exchange(copiesFail, true))
+            tell({KeeperTrouble::Kind::noCopies,
+                  {ErrorKind::cannotWrite, "No recovery copy can be written, so a crash would now lose your unsaved work. " +
+                                               written.error().message},
+                  {},
+                  0});
+    }
+    updateBehind();
+}
+
+void FileSongKeeper::forgetCopy()
+{
+    copied = nullptr;
+    copiedNumber = 0;
+}
+
+void FileSongKeeper::dropCopies(std::function<void(bool)> then)
+{
+    closing = true;
+    forgetCopy();
+    updateBehind();
+    parts.copies([this, from = folder, newest = newestCopy, then = std::move(then)] {
+        const bool gone = !from || from->copies.drop(newest);
+        post([this, gone, then] {
+            closing = gone;
+            updateBehind();
+            then(gone);
+        });
+    });
+}
+
+/// Goes on dropping the copies of a song after another one has been opened.
+void FileSongKeeper::dropClosedSong()
+{
+    if (newestOfClosedSong == 0 || !folder)
+        return;
+    parts.copies([this, from = folder, newest = newestOfClosedSong] {
+        if (from->copies.dropClosedSong(newest))
+            post([this, from, newest] {
+                if (from == folder && newest == newestOfClosedSong)
+                    newestOfClosedSong = 0;
+            });
+    });
+}
+
+// After a crash
+
+void FileSongKeeper::findLeftCopies(std::function<void(std::vector<LeftCopy>)> then)
+{
+    parts.saves([this, then = std::move(then)] {
+        post([this, then, left = findLeftBehind(parts.disk, parts.folder)] {
+            for (const EarlierSave& save : left.saves) {
+                if (save.end.finished)
+                    tellFilesLeft(save.folder, save.end);
+                else
+                    addUnfinished(save.folder, {}, save.end);
+            }
+            then(left.copies);
+        });
+    });
+}
+
+void FileSongKeeper::recover(const LeftCopy& copy, std::function<void(Result<ReadSong>)> then)
+{
+    readThen(copy.copy, SongOrigin{copy.original, std::nullopt, copy.keepOriginal, copy.folder}, std::move(then));
+}
+
+void FileSongKeeper::deleteCopy(const LeftCopy& copy, std::function<void(bool)> then)
+{
+    parts.copies([this, copy, then = std::move(then)] {
+        const bool gone = copy.folder->copies.drop(copy.number);
+        if (gone)
+            copy.folder->copies.removeIfEmpty();
+        post([gone, then] { then(gone); });
+    });
+}
+
+/// Tells it a little later, so that what the app does then never meets a half finished change here.
+void FileSongKeeper::tell(const KeeperTrouble& trouble)
+{
+    post([this, trouble] {
+        if (onTrouble)
+            onTrouble(trouble);
+    });
+}
+
+void FileSongKeeper::tellFilesLeft(const Folder& from, const SaveEnd& end)
+{
+    post([this, from, end] {
+        if (!onTrouble)
+            return;
+        onTrouble({KeeperTrouble::Kind::filesLeft, end.error, end, 0});
+        forget(from, end);
+    });
+}
+
+/// The person knows where the files of this save are.
+void FileSongKeeper::forget(const Folder& from, const SaveEnd& end)
+{
+    parts.saves([this, from, end] {
+        if (forgetSave(parts.disk, end))
+            post([this, from] { removeIfEmpty(from); });
+    });
+}
+
+void FileSongKeeper::changedSomething()
+{
+    if (onChange)
+        onChange();
+}
+
+} // namespace
+
+std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts)
+{
+    return std::make_unique<FileSongKeeper>(std::move(parts));
+}
+
+std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules rules,
+                                           std::function<void(std::function<void()>)> runOnScreen)
+{
+    const auto newLane = [] {
+        return [thread = std::make_shared<WorkQueue>()](std::function<void()> work) { thread->add(std::move(work)); };
+    };
+    return makeSongKeeper({.disk = realDisk(),
+                           .folder = folder,
+                           .rules = std::move(rules),
+                           .saves = newLane(),
+                           .copies = newLane(),
+                           .screen = std::move(runOnScreen),
+                           .clock = [] {
+                               const auto now = std::chrono::steady_clock::now().time_since_epoch();
+                               return std::chrono::duration_cast<milliseconds>(now);
+                           },
+                           .secondsSince1970 = [] {
+                               const auto now = std::chrono::system_clock::now().time_since_epoch();
+                               return std::int64_t{std::chrono::duration_cast<std::chrono::seconds>(now).count()};
+                           }});
+}
+
+} // namespace iconsequence
