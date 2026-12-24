@@ -42,8 +42,9 @@ private:
         juce::MouseInputSource finger;
         PatternId pattern;
         SlotRect selectionBefore;
-        SlotRect grabbed; // What a drag takes along.
-        bool draws;       // Whether a drag draws a selection box instead.
+        SlotRect grabbed;  // What a drag takes along.
+        bool draws;        // Whether a drag draws a selection box instead.
+        DragAction action; // Settled at the press. Keys and the button make no difference after that.
         SlotPosition from;
         SlotPosition to;
         bool isDrag = false;

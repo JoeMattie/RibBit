@@ -137,12 +137,29 @@ void paintSelectionEdge(juce::Graphics& g, const GridLayout& layout, const GridP
 {
     const auto selected = layout.slots(picture.selection);
     if (picture.liftedFrom) {
-        drawDashedOutline(g, layout.slots(*picture.liftedFrom).reduced(1.5f), look::colour::outline, 1.5f);
+        const auto source = layout.slots(*picture.liftedFrom).reduced(1.5f);
+        if (picture.landsAsCopy)
+            drawOutline(g, source, look::colour::outline, 1.5f);
+        else
+            drawDashedOutline(g, source, look::colour::outline, 1.5f);
         drawDashedOutline(g, selected.reduced(1.0f), look::colour::text, 3.0f);
         return;
     }
     if (picture.selection != SlotRect::single(picture.cursor))
         drawOutline(g, selected.reduced(1.0f), look::colour::text, 2.0f);
+}
+
+// The sign that computers show for a copy. It does not depend on colour.
+void paintCopySign(juce::Graphics& g, const GridLayout& layout, const SlotRect& landingPlace)
+{
+    const auto sign = copySign(layout, landingPlace);
+    g.setColour(look::colour::page);
+    g.fillEllipse(sign);
+    g.setColour(look::colour::text);
+    g.fillEllipse(sign.reduced(1.5f));
+    g.setColour(look::colour::page);
+    g.fillRect(sign.withSizeKeepingCentre(10.0f, 2.5f));
+    g.fillRect(sign.withSizeKeepingCentre(2.5f, 10.0f));
 }
 
 void paintCursor(juce::Graphics& g, const GridLayout& layout, SlotPosition cursor)
@@ -201,6 +218,8 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
         paintPlayheadInFront(g, layout, picture);
     paintSelectionEdge(g, layout, picture);
     paintCursor(g, layout, picture.cursor);
+    if (picture.landsAsCopy)
+        paintCopySign(g, layout, picture.selection);
 }
 
 } // namespace iconsequence::grid

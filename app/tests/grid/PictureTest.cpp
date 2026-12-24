@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <vector>
+
 using namespace iconsequence;
 using grid::GridPicture;
 using test::drawGrid;
@@ -27,25 +29,37 @@ TEST_CASE("pictures to check by eye")
     picture.playheadStyle = PlayheadStyle::dash;
     keepToLookAt(drawGrid(picture, 2.0f), "busy-dash");
     keepToLookAt(drawGrid(GridPicture{.pattern = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
+}
 
-    // A block being dragged, shown where it will land.
-    picture.playheadStyle = PlayheadStyle::box;
-    picture.liftedFrom = picture.selection;
-    picture.selection.track = 5;
-    picture.selection.step = 18;
-    picture.cursor = {5, 18};
-    keepToLookAt(drawGrid(picture, 2.0f), "moving");
+TEST_CASE("pictures of a drag: before it, just before letting go, and after")
+{
+    const auto keepDrag = [](DragAction action, const SlotRect& selected, SlotPosition from, SlotPosition to,
+                             const juce::String& name) {
+        test::TestGrid t;
+        t.openBusyPattern();
+        t.context.workspace.setDragAction(action);
+        t.context.workspace.select(selected);
+        std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
+        t.finger.press(t.centreOf(from));
+        t.finger.dragTo(t.centreOf(to));
+        images.push_back(drawGrid(t.grid.shownPicture()));
+        t.finger.release();
+        images.push_back(drawGrid(t.grid.shownPicture()));
+        keepToLookAt(test::stacked(images), name);
+    };
+
+    const SlotRect elsewhere = SlotRect::single({7, 12}), block{.track = 4, .step = 6, .tracks = 3, .steps = 3};
+    keepDrag(DragAction::move, elsewhere, {3, 6}, {4, 19}, "drag-one-note-move");
+    keepDrag(DragAction::copy, elsewhere, {3, 6}, {4, 19}, "drag-one-note-copy");
+    keepDrag(DragAction::move, block, {5, 8}, {5, 21}, "drag-selection-move");
+    keepDrag(DragAction::copy, block, {5, 8}, {5, 21}, "drag-selection-copy");
+    keepDrag(DragAction::copy, elsewhere, {2, 4}, {0, 31}, "drag-copy-to-corner");
 }
 
 TEST_CASE("a picture of the whole page with notes")
 {
     test::TestGrid t;
-    auto song = t.context.editor.song();
-    auto busy = test::busyPattern();
-    busy.id = song.order.front();
-    song.patterns.front() = busy;
-    REQUIRE(t.context.editor.open(song).ok());
-    t.settle();
+    t.openBusyPattern();
     t.selectBox({4, 8}, {6, 12});
 
     PageView page{t.model};

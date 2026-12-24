@@ -1,4 +1,5 @@
 #include "TestGrid.h"
+#include "ExamplePatterns.h"
 
 #include <doctest/doctest.h>
 
@@ -64,6 +65,16 @@ TestGrid::TestGrid()
 void TestGrid::put(SlotPosition position, const Slot& slot)
 {
     REQUIRE(context.editor.apply(setSlot(context.workspace.shownPatternId(), position, slot)).ok());
+    settle();
+}
+
+void TestGrid::openBusyPattern()
+{
+    auto song = context.editor.song();
+    auto busy = busyPattern();
+    busy.id = song.order.front();
+    song.patterns.front() = busy;
+    REQUIRE(context.editor.open(song).ok());
     settle();
 }
 

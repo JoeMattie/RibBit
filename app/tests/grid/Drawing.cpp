@@ -38,6 +38,19 @@ void redrawChanges(juce::Image& image, const grid::GridPicture& before, const gr
         drawInto(g, after, scale);
 }
 
+juce::Image stacked(const std::vector<juce::Image>& images)
+{
+    constexpr int gap = 12;
+    const auto bounds = images.front().getBounds();
+    const auto rowHeight = bounds.getHeight() + gap;
+    juce::Image all{juce::Image::RGB, bounds.getWidth(), rowHeight * static_cast<int>(images.size()) - gap, true};
+    juce::Graphics g{all};
+    g.fillAll(juce::Colours::white);
+    for (int row = 0; const auto& image : images)
+        g.drawImageAt(image, 0, rowHeight * row++);
+    return all;
+}
+
 void keepToLookAt(const juce::Image& image, const juce::String& name)
 {
     const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});

@@ -146,10 +146,17 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
                                       with(start, [](auto& p) { p.pattern.at({0, 3}) = PatternBreak{}; }),
                                       with(start, [](auto& p) { p.pattern.at({0, 0}) = PatternBreak{}; }),
                                       with(start, [](auto& p) { p.pattern = Pattern{}; }),
+                                      with(start,
+                                           [](auto& p) {
+                                               p.liftedFrom = p.selection;
+                                               p.selection.step = 26;
+                                               p.cursor.step = 26;
+                                           }),
                                       with(start, [](auto& p) {
                                           p.liftedFrom = p.selection;
-                                          p.selection.step = 26;
-                                          p.cursor.step = 26;
+                                          p.landsAsCopy = true;
+                                          p.selection = {.track = 5, .step = 14, .tracks = 3, .steps = 6};
+                                          p.cursor = {5, 14};
                                       })};
     for (const auto style : everyStyle)
         pictures.push_back(with(start, [&](auto& p) { p.playheadStyle = style; }));

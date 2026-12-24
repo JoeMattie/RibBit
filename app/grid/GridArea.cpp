@@ -12,6 +12,16 @@ Pattern afterDrop(const Pattern& pattern, const Command& drop)
     return drop.change(scratch) ? scratch.patterns.front() : pattern;
 }
 
+// These keys and the right button copy, whatever the Move/Copy button says.
+bool asksForCopy(const juce::ModifierKeys& held)
+{
+#if JUCE_MAC
+    if (held.isAltDown())
+        return true;
+#endif
+    return held.isCtrlDown() || held.isRightButtonDown();
+}
+
 SlotPosition topLeft(const SlotRect& rect)
 {
     return {rect.track, rect.step};
@@ -62,7 +72,7 @@ void GridArea::resized()
 void GridArea::mouseDown(const juce::MouseEvent& event)
 {
     const auto otherFingerIsDown = press && press->finger != event.source && press->finger.isDragging();
-    if (otherFingerIsDown || !event.mods.isLeftButtonDown())
+    if (otherFingerIsDown || !(event.mods.isLeftButtonDown() || event.mods.isRightButtonDown()))
         return;
     cancelPress(); // In case the last release never arrived.
 
@@ -81,6 +91,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                   .selectionBefore = selection,
                   .grabbed = selection.contains(*slot) ? selection : SlotRect::single(*slot),
                   .draws = !isFilled || event.mods.isShiftDown(),
+                  .action = asksForCopy(event.mods) ? DragAction::copy : workspace.dragAction(),
                   .from = *slot,
                   .to = *slot};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
@@ -118,8 +129,9 @@ void GridArea::mouseMove(const juce::MouseEvent& event)
 
 juce::MouseCursor GridArea::getMouseCursor()
 {
-    const auto carries = press && press->isDrag && !press->draws;
-    return carries ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor;
+    if (!press || !press->isDrag || press->draws)
+        return juce::MouseCursor::NormalCursor;
+    return press->action == DragAction::copy ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor;
 }
 
 bool GridArea::isFollowing(const juce::MouseEvent& event) const
@@ -149,7 +161,7 @@ void GridArea::drop(const Press& done)
     if (distance == SlotDistance{})
         return;
     workspace.select(done.grabbed);
-    workspace.dropSelection(distance, DragAction::move);
+    workspace.dropSelection(distance, done.action);
 }
 
 // How far the block has come. It stops at the edges of the grid.
@@ -193,10 +205,13 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
     const auto distance = press->distance();
     if (distance == SlotDistance{})
         return;
-    picture.pattern = afterDrop(picture.pattern, moveSlots(press->pattern, press->grabbed, distance));
+    picture.landsAsCopy = press->action == DragAction::copy;
     picture.liftedFrom = press->grabbed;
     picture.selection = shifted(press->grabbed, distance);
     picture.cursor = topLeft(picture.selection);
+    const auto dropped = picture.landsAsCopy ? copySlots(press->pattern, press->grabbed, distance)
+                                             : moveSlots(press->pattern, press->grabbed, distance);
+    picture.pattern = afterDrop(picture.pattern, dropped);
 }
 
 void GridArea::refresh()
