@@ -4,15 +4,15 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 
 | Folder | What goes there | Size in units |
 |---|---|---|
-| `grid` | 8 tracks by 32 steps, cursor, selection, playhead | 1264 x 328 |
+| `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
 | `controls` | Transport, tempo, shuffle, note tools, undo | 1264 x 104 |
 | `keyboard` | Piano keys | 912 x 140 |
-| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) | 912 x 56 |
-| `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO, and one for the whole song | 1248 x 172 |
+| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 56 |
+| `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song | 1248 x 172 |
 | `options` | Seven toggles and the playhead style, in four columns of two | 344 x 240 |
 | `songs` | Pattern positions in a row, and buttons that add, clone, repeat, delete and group them | 976 x 88 |
 | `files` | Title, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 280 x 88 |
-| `look` | Shared colours, sizes, fonts and button style | |
+| `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
 | `about` | The logo, which version and commit this is, the licences, and the scripts that collect both | |
 | `logo` | The drawings of the frog and the logo, and the icon files made from them. See its [README](logo/README.md) | |
@@ -78,6 +78,8 @@ When even that is too small, `openWindow` works the same way and covers everythi
 | `SongFiles` | What the desk uses outside the app: folders, disk, the system's file windows and the Recycle Bin |
 | `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
 | `OtherFiles` | What else has to be on the disk before the app closes. `SongDesk` finishes it first and asks about what would be lost |
+
+Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and exports start in `Exports`. Recovery copies and settings are in the app's private `PatternSequencer` folder. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot.
 
 When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
 
