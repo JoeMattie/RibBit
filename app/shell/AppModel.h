@@ -12,6 +12,9 @@ public:
     // Starts sound with the settings from last time.
     void openSound();
 
+    // Call once per screen refresh.
+    void refreshHeardPlayhead();
+
     AppContext contextWith(PanelHost&);
 
 private:
@@ -21,6 +24,8 @@ private:
     Editor editor;
     LiveEngine engine;
     juce::ChangeBroadcaster songChanges;
+    HeardPlayhead heard;
+    juce::ChangeBroadcaster heardChanges;
     EngineSource engineSource{engine};
     SoundOutput sound{engineSource};
 

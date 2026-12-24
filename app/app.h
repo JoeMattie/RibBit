@@ -37,6 +37,7 @@ END_JUCE_MODULE_DECLARATION
 #include "core/playback/PlayOrder.h"
 #include "synth/engine/LiveEngine.h"
 
+#include "grid/HeardPlayhead.h"
 #include "look/Look.h"
 #include "sound/SoundSource.h"
 #include "sound/EngineSource.h"

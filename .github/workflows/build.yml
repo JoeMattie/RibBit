@@ -51,8 +51,9 @@ jobs:
       - name: Configure
         run: cmake --preset app-release -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
 
+      # -k 0 carries on after an error, so one paid run reports every problem.
       - name: Build
-        run: cmake --build --preset app-release
+        run: cmake --build --preset app-release -- -k 0
 
       - name: Keep the built JUCE for next time
         if: steps.folder.outputs.cache-hit != 'true'
