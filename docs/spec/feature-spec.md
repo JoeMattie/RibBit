@@ -716,16 +716,16 @@ It is part of the first version, but comes after the first build Louie plays.
 - A new note exactly on an old one replaces it.
 - How long you hold the key sets the length of the note, in whole steps, and at least one.
 
-The rest is **Proposal**. A **take** runs while three things are on at once: playback, the round record button and the keyboard's REC. **Old** means put there before this take.
+The rest is **Proposal**. A **take** runs while three things are on at once: playback, the round record button and the keyboard's REC. **Old** means put there before this take. Only wiping asks whether something is old. What you hear depends only on what is in the grid after wiping, no matter when it was written.
 
 **The rules**
 
 1. **The note is rounded to the nearest step start.** Exactly halfway goes to the next step. Shuffled steps count at their shuffled times.
 2. **What rounds to the next step waits until that step really starts, and is written there,** whatever pattern it is in. So the app never guesses where the song will go, and NEW, LOOP, a deletion or a jump in the meantime need no rules of their own.
 3. **Each later step gets a mark if the key is still down at the middle of that step.** This rounds the end of the note to the nearest step start too.
-4. **The tail ends when the playhead reaches a note that is kept.** The key is then done, and that note plays, or glides, with its own length. In a loop it can be the note you are holding, which then starts again. With wiping on, old notes are not kept: they are deleted first, so the held note goes on.
+4. **The tail ends when the playhead reaches a note that is still there after wiping.** The key is then done, and that note plays, or glides, with its own length. In a loop it can be the note you are holding, which then starts again. With wiping on, an old note is deleted first, so the held note goes on.
 
-**What you hear.** The note sounds as soon as you press the key, and goes on while you hold it. After you let go, the grid decides, as for any other note: the sound lasts at least to the end of the step where the note is written, and then as long as marks follow. If you let go in the first half of a later step, you add no mark there. The sound then ends at once, unless that step already holds an old mark. In that case it goes on to the end of that run of marks, during the take and on later passes alike.
+**What you hear.** The note sounds as soon as you press the key, and goes on while you hold it. After you let go, the grid decides, as for any other note: the sound lasts at least to the end of the step where the note is written, and then as long as marks follow. If you let go in the first half of a later step, you add no mark there. If the step holds no mark after wiping, the sound ends at once. If it does hold one, the sound goes on as long as marks follow, during the take and on later passes alike. It makes no difference when those marks were written.
 
 | Topic | What ours does |
 |---|---|
@@ -734,8 +734,8 @@ The rest is **Proposal**. A **take** runs while three things are on at once: pla
 | What a new note stores | The key's pitch, the current instrument and the velocity slider's value. No glide. You can add that afterwards. |
 | Which row | The row the cursor is on when you press the key, until you let go. The cursor follows the playhead along its row, and the grid follows the song. |
 | A second key while you hold the first | Counts as letting go of the first one. On the same row, the new note also ends its sound. If two notes wait for the same step, only the later one is written. |
-| Old tails | A new note on an old tail ends the old note there, as with [any edit](#how-long-notes-last). |
-| The song goes on to another pattern | The note goes on, and marks are written there from step 1. With wiping off, old marks from step 1 [stay](#how-long-notes-last), so the note lasts at least to the end of that run. |
+| Recording onto a tail | The new note ends the note before it there, and the marks after it go, as with [any edit](#how-long-notes-last). |
+| The song goes on to another pattern | The note goes on, and marks are written there from step 1. Marks that are there from step 1 after wiping [stay](#how-long-notes-last), so the note lasts at least to the end of that run. |
 | Playback jumps into the middle of a pattern | For a note that is already written, the jump counts as letting go of the key, because a new mark there would make the note before it longer. The step you jump to then decides, as in the [playback rule](#how-long-notes-last): an empty slot ends the sound. |
 | Chords | Only one key is held at a time. Spreading a chord over several rows comes later. |
 | Ending the take | Counts as letting go. If you only switch off the round record button or REC, a waiting note is still written when its step starts, and the take stays open until then. If you stop the music, all sound is let go, and a waiting note is written where the song would have gone, by [What plays next](#what-plays-next). If nothing could play next, it is not written. |
@@ -792,14 +792,26 @@ All are at 120 BPM with no shuffle and no sound delay, so a step lasts 125 ms. O
 | 200 | You switch off REC, which counts as letting go. |
 | 250 | Step 3 starts. It is empty, so the note ends. Step 1 holds your note, step 2 its mark, and steps 3 and 4 stay empty. |
 
-**G. Old marks in the next pattern.** Wiping is off. Pattern B plays after A, and has old marks on steps 1 and 2. Step 32 of A starts at 0.
+**G. Marks that are already in the next pattern.** Wiping is off. Pattern B plays after A. Step 32 of A starts at 0. B has old marks on steps 1 and 2.
 
 | Time | What happens |
 |---|---|
 | 10 | You press a key. The note is written on step 32 of A. |
 | 125 | Step 1 of B starts. |
-| 150 | You let go, in the first half of that step. It already holds a mark, so the note goes on. |
+| 150 | You let go, in the first half of that step. It holds a mark, so the note goes on. |
 | 375 | Step 3 of B starts. It is empty, so the note ends. B has not changed, and the note lasts 3 steps on later passes too. |
+
+It is the same if the marks were recorded in this take. Now B is empty at first, and A and B loop as a group. Both passes are one take, and each pass counts from the start of step 32 of A:
+
+| Pass | Time | What happens |
+|---|---|---|
+| 1 | 10 | You press a key. The note is written on step 32 of A. |
+| 1 | 187.5 and 312.5 | The middles of steps 1 and 2 of B. Both get a mark. |
+| 1 | 340 | You let go. The note goes on to the end of step 2. |
+| 1 | 375 | Step 3 of B starts. It is empty, so the note ends. |
+| 2 | 10 | You press a key again. The new note replaces the one on step 32 of A. The marks in B stay. |
+| 2 | 150 | You let go, in the first half of step 1 of B. It holds a mark, so the note goes on. |
+| 2 | 375 | Step 3 of B starts, and the note ends, as it will on later passes. |
 
 ### Pattern breaks and the playhead
 
