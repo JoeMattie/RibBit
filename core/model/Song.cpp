@@ -73,9 +73,9 @@ std::optional<std::string> findProblem(const Song& song)
     if (song.instruments.empty())
         return "A song needs at least one instrument.";
     if (song.patterns.size() > mostPatterns)
-        return "A song can hold 999 patterns at most.";
+        return "A song can have 100 patterns at most.";
     if (song.order.size() > mostOrderEntries)
-        return "A song can play 999 patterns at most.";
+        return "A song can have 500 positions at most.";
     if (song.instruments.size() > InstrumentNumber::highest)
         return "A song can hold 99 instruments at most.";
 
