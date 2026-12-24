@@ -1,4 +1,5 @@
 #include "SynthRig.h"
+#include "songfile/format/FileLimits.h"
 
 using namespace iconsequence;
 using test::SynthRig;
@@ -167,7 +168,7 @@ TEST_CASE("a sound from a newer app is loaded with everything in it, unless the 
     }
     SUBCASE("it does not")
     {
-        newer.controls["sparkle"] = std::string(200'000, 'x');
+        newer.controls["sparkle"] = std::string(mostUnknownBytes, 'x');
         rig.instrument.load(newer);
         CHECK(rig.app.editor.song() == before);
         CHECK_FALSE(rig.app.editor.canUndo());

@@ -6,7 +6,10 @@
 namespace iconsequence {
 
 namespace {
-constexpr int buttonWidth = 300; // Wide enough for the longest version, below the buttons.
+constexpr int columnWidth = 300; // Wide enough for the longest version, below the buttons.
+constexpr int buttonWidth = 190; // The second button in a row gets what is left of the column.
+constexpr int buttonsInRow = 2;
+constexpr int logoHeight = 44;
 constexpr int rowHeight = 18;
 constexpr int buildHeight = 20;
 constexpr int textButtons = 1; // The radio group.
@@ -30,6 +33,8 @@ juce::StringArray rowsOf(const juce::String& text)
 
 AboutPanel::AboutPanel()
 {
+    addAndMakeVisible(logo);
+
     const std::array<std::tuple<const char*, const char*, int>, 3> sources{{
         {"Licence of our code", LicenceData::LICENSE_txt, LicenceData::LICENSE_txtSize},
         {"Notice", LicenceData::NOTICE_txt, LicenceData::NOTICE_txtSize},
@@ -63,11 +68,19 @@ AboutPanel::AboutPanel()
 void AboutPanel::resized()
 {
     auto area = getLocalBounds();
-    auto buttons = area.removeFromLeft(buttonWidth);
-    build.setBounds(buttons.removeFromBottom(buildHeight));
-    for (auto& text : texts) {
-        text.button.setBounds(buttons.removeFromTop(look::size::touchTarget));
-        buttons.removeFromTop(look::size::gap);
+    auto column = area.removeFromLeft(columnWidth);
+    build.setBounds(column.removeFromBottom(buildHeight));
+    logo.setBounds(column.removeFromTop(logoHeight));
+    column.removeFromTop(look::size::gap);
+
+    juce::Rectangle<int> row;
+    for (size_t index = 0; index < texts.size(); ++index) {
+        if (index % buttonsInRow == 0) {
+            row = column.removeFromTop(look::size::touchTarget);
+            column.removeFromTop(look::size::gap);
+        }
+        texts[index].button.setBounds(row.removeFromLeft(buttonWidth));
+        row.removeFromLeft(look::size::gap);
     }
     area.removeFromLeft(look::size::gap);
     list.setBounds(area);

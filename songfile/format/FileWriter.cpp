@@ -56,7 +56,7 @@ void FileWriter::beginFile(const FileKind& kind)
     text("format", kind.format);
     whole("formatVersion", formatVersion);
     whole("oldestReader", oldestReader);
-    text("savedBy", "iConsequence " ICONSEQUENCE_VERSION);
+    text("savedBy", std::string(neutralName) + " " ICONSEQUENCE_VERSION);
 }
 
 std::optional<std::string> FileWriter::finish()

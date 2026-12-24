@@ -179,6 +179,7 @@ def write_library(out, name, licence, address, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--app", required=True, help="The name of the app")
     parser.add_argument("--juce", type=Path, required=True)
     parser.add_argument("--modules", nargs="+", required=True)
     parser.add_argument("--left-out", nargs="*", default=[], help="Parts of these modules that we do not build")
@@ -196,7 +197,7 @@ def main():
 
     out = [
         "THIRD-PARTY NOTICES",
-        "iConsequence contains code made by other people. Their licences and notices follow.",
+        f"{options.app} contains code made by other people. Their licences and notices follow.",
         f"The app is built with JUCE {juce_version}, Copyright (c) Raw Material Software Limited, used under "
         "the JUCE 9 Starter licence.\nhttps://juce.com\n\nJUCE contains the parts below.",
         "\n".join(f"  - {part['name']} ({part['licenseDeclared']})" for part in parts),

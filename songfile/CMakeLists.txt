@@ -1,9 +1,12 @@
+include(ProductName)
 include(Yyjson.cmake)
 
 iconsequence_library(songfile
     FOLDERS format storage
     DEPENDS_ON iconsequence::core)
-target_compile_definitions(iconsequence_songfile PRIVATE ICONSEQUENCE_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(iconsequence_songfile
+    PUBLIC ICONSEQUENCE_PRODUCT_NAME="${ICONSEQUENCE_PRODUCT_NAME}"
+    PRIVATE ICONSEQUENCE_VERSION="${PROJECT_VERSION}")
 
 if(TARGET songfile_tests)
     target_compile_definitions(songfile_tests PRIVATE

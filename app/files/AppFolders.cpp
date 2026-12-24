@@ -1,10 +1,10 @@
 #include "AppFolders.h"
+#include "../synth/ToText.h"
+#include "songfile/format/FileKind.h"
 
 namespace iconsequence {
 
 namespace {
-const juce::String ownFolder = "iConsequence";
-
 juce::File privateData()
 {
 #if JUCE_WINDOWS
@@ -20,12 +20,14 @@ juce::File privateData()
 
 AppFolders AppFolders::ofThisUser()
 {
-    const auto documents = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(ownFolder);
+    const auto documents =
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(ICONSEQUENCE_PRODUCT_NAME);
+    const auto ofTheApp = privateData().getChildFile(toText(neutralName));
     return {.songs = documents.getChildFile("Songs"),
             .exports = documents.getChildFile("Exports"),
             .sounds = documents.getChildFile("Sounds"),
-            .recovery = privateData().getChildFile(ownFolder).getChildFile("Recovery"),
-            .saves = privateData().getChildFile(ownFolder).getChildFile("Saves")};
+            .recovery = ofTheApp.getChildFile("Recovery"),
+            .saves = ofTheApp.getChildFile("Saves")};
 }
 
 } // namespace iconsequence

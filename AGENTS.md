@@ -1,6 +1,6 @@
-# Working on iConsequence
+# Working on RibBit
 
-iConsequence is a pattern sequencer with a built-in synthesizer, for Windows and Mac first, side by side, then iPad and Android. Read [docs/architecture.md](docs/architecture.md) for how the parts fit together and [docs/spec/](docs/spec/) for what they must do.
+RibBit is a pattern sequencer with a built-in synthesizer, for Windows and Mac first, side by side, then iPad and Android. Read [docs/architecture.md](docs/architecture.md) for how the parts fit together and [docs/spec/](docs/spec/) for what they must do.
 
 ## Build and test
 

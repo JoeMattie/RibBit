@@ -27,8 +27,8 @@ using Lane = TestApp::Lane;
 
 const fs::path desktop = fs::path("/") / "desktop";
 const fs::path stick = fs::path("/") / "stick";
-const std::vector<fs::path> places{desktop / "Song.iconseq", stick / "Song.iconseq"};
-const fs::path exported = desktop / "Export.iconseq";
+const std::vector<fs::path> places{desktop / "Song.rib", stick / "Song.rib"};
+const fs::path exported = desktop / "Export.rib";
 const std::string theirs = "a file that somebody else made";
 const std::string spoilt = "not what was written";
 
@@ -291,7 +291,7 @@ private:
     {
         const std::vector<std::pair<std::string, std::string>> things{
             {"list", "saves"}, {"read", ".note"}, {"read", "save-" + std::to_string(upTo(6)) + ".note"},
-            {"read", " backup"}, {"read", "Song.iconseq"}, {"rename", "Song.iconseq"}, {"remove", "copy-"}};
+            {"read", " backup"}, {"read", "Song.rib"}, {"rename", "Song.rib"}, {"remove", "copy-"}};
         const auto& [kind, name] = things[random() % things.size()];
         note("no " + kind + " of " + name);
         disk.failEvery(kind, name, DiskResult::inUse);
@@ -324,12 +324,13 @@ private:
         spoilNewCopy(kind, path);
         rememberCopies();
         rememberPlaces();
-        if (diesBetweenRenames && kind == "rename" && path.extension() == ".iconseq" && !disk.has(path))
+        const bool isSong = path.extension() == ".rib" || path.extension() == ".song"; // A recovery copy, too.
+        if (diesBetweenRenames && kind == "rename" && isSong && !disk.has(path))
             throw Stopped{};
         const bool isPlace = std::ranges::find(places, path) != places.end();
         if (failing && isWorking && kind == "rename" && isPlace && chance(10)) {
             note("busy after its rename");
-            disk.failEvery("read", "Song.iconseq", DiskResult::inUse); // By a virus scanner, for example.
+            disk.failEvery("read", "Song.rib", DiskResult::inUse); // By a virus scanner, for example.
         }
         if (failing && isWorking && chance(3))
             disk.repair(); // Many troubles are over in a moment.
@@ -398,7 +399,7 @@ private:
             newestCopy.reset();
         for (const auto& [path, file] : disk.files) {
             const std::string name = textOf(path.filename());
-            if (path.extension() != ".iconseq" || !name.starts_with("copy-"))
+            if (path.extension() != ".song" || !name.starts_with("copy-"))
                 continue;
             const auto number = std::stoull(name.substr(5));
             if (number <= newestNumber || file.contents == spoilt)

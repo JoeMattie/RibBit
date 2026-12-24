@@ -273,7 +273,8 @@ DiskResult FakeDisk::read(const fs::path& path, std::size_t mostBytes, std::stri
             return DiskResult::unreachable;
         if (!files.contains(path))
             return DiskResult::missing;
-        contents = files[path].contents;
+        contents = files[path].contents.substr(0, mostBytes + 1);
+        bytesRead += contents.size();
         return contents.size() <= mostBytes ? DiskResult::done : DiskResult::tooBig;
     });
 }

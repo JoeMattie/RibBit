@@ -1,6 +1,6 @@
-# iConsequence feature spec
+# RibBit feature spec
 
-iConsequence is a free, open-source pattern sequencer with a built-in synthesizer. It works like the iPad app iSequence HD. This spec describes how iSequence HD behaves, in enough detail to build our version without looking at iSequence again. The tables describe what iSequence does. What **ours** will do is kept apart, under headings that start with "Ours". The last column of each table is where Louie decides.
+RibBit is a free, open-source pattern sequencer with a built-in synthesizer. It works like the iPad app iSequence HD. This spec describes how iSequence HD behaves, in enough detail to build our version without looking at iSequence again. The tables describe what iSequence does. What **ours** will do is kept apart, under headings that start with "Ours". The last column of each table is where Louie decides.
 
 **Settled already (Louie):**
 

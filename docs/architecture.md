@@ -1,4 +1,4 @@
-# How iConsequence fits together
+# How RibBit fits together
 
 Four libraries do the work, and none of them knows about screens or JUCE. The app puts a window and a sound card around them.
 
@@ -47,7 +47,7 @@ tap -> Editor::apply(command) -> new Song -> onChange -> LiveEngine::setSong(sna
 
 **What still sounds after a change.** A note, held or fading, follows the controls of its own sound, the faders of its track and the master, and whether MUTE or SOLO silences its track. When another sound takes the slot, the note keeps the old one to its end. When another song is opened, which `Song::identity` shows, everything that sounds keeps its sound, the faders and the MUTE and SOLO settings of that moment, and the new song starts beside it.
 
-**Trying notes out.** With **Hear tap** on, a note you press in the grid goes to the engine as a key on that note's track; with **Hear tap** off, the press is silent. A new pitch you drag a note to is always heard, also with **Hear tap** off. In either case it sounds at once, also while the song plays, and the song's next note or stop on that track takes the track back; the Length of its sound can also end it. While a note's pitch is dragged, the engine gets a temporary copy of the song with the dragged pitch, so the song plays it at that pitch without changing the open song; the edit is applied only when you let go, as one undo step, and Escape cancels it.
+**Trying notes out.** With **Hear tap** on, a note you press in the grid goes to the engine as a key on that note's track; with **Hear tap** off, the press is silent. A new pitch you drag a note to is heard, also with **Hear tap** off, provided the track is not silent; MUTE or another track's SOLO silences that preview too. In either case it sounds at once, also while the song plays, and the song's next note or stop on that track takes the track back; the Length of its sound can also end it. While a note's pitch is dragged, the engine gets a temporary copy of the song with the dragged pitch, so the song plays it at that pitch without changing the open song; the edit is applied only when you let go, as one undo step, and Escape cancels it.
 
 ## Timing
 
@@ -69,16 +69,20 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 - **When each step plays** goes to the screen as a `StepCrossing` for each step, and another for the rest of the step when a change, such as a new tempo or an edit, alters its way. They go through a queue of their own, so only the sound thread works out tempo and shuffle. `LiveEngine::soundClock()` says which moment a second of sound belongs to, so a gliding playhead can go on between two blocks.
 - Saving and exporting take a snapshot, so they can run on a third thread while the person goes on editing.
 
+**Files and saving.** `SongKeeper` in `songfile/storage` saves the open song safely, writes recovery copies and decides when the dot for unsaved changes shows. `SongDesk` in `app/files` decides what happens next, such as New, Open, Save, Save as and Export project file, and asks the questions; it never does file work on the screen's thread. Songs are `.rib` files and the person's own sounds are `.bit` files, kept in `RibBit` inside their Documents folder. Recovery copies and settings are in the app's private `PatternSequencer` folder. Export project file writes an ordinary copy of the song through `SongKeeper::saveCopy`.
+
 ## Decisions that others rely on
 
 - **A slot holds one thing:** nothing, one note, a stop or a pattern break. `Slot` cannot hold anything else.
 - **Values cannot be out of range.** `Pitch`, `Tempo` and the others check once, when they are made. Use `from()` for data read from a file and `clamped()` for a knob.
 - **Tracks and steps count from 0** in code, and from 1 on screen. Instrument numbers count from 1 in both.
 - **A note has no length of its own.** It rings until the next note or stop on its track, or until its sound dies away, or until the Length of its sound is over (Length is off by default).
+- **MUTE and SOLO decide what sounds.** `silentTracks()` in `core/playback/SilentTracks.h` holds the rule: mute wins over solo, and while any track is on solo the others are silent. The mixer, the grid's silent-track sign and the mixer's sign all go by it.
+- **A note has two colours.** Its fill shows the pitch and its border shows the instrument. The instrument's number in the synth strip has the same colour, and the number stays on every note. A stop that ends a note takes the same colours, joined to the note by a line worked out from the pattern each time it is drawn.
 - **One note event may start several voices.** Nothing outside the synth counts voices.
-- **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`. A new control needs an entry in the `Control` list in `ControlTable.h`, a line in that table in the same order, and code in a voice.
+- **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`; Fine (`fine_tune`) is one of them, in hundredths of a semitone. A new control needs an entry in the `Control` list in `ControlTable.h`, a line in that table in the same order, and code in a voice.
 - **Errors are values.** Work that can fail returns `Result` or `Status`, with a kind for code and a message for the person.
 
 ## Not built yet
 
-Files that start with `STUB` say what they lack. The largest gaps are live recording, the project file, and MIDI export. The app has no export controls yet; the WAV and Windows MP3 writers exist already.
+Files that start with `STUB` say what they lack. The largest gaps are live recording and MIDI export. The app has no export controls yet beyond Export project file; the WAV and Windows MP3 writers exist already.

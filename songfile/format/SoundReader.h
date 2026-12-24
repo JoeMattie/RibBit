@@ -20,6 +20,10 @@ Error damagedFile(const FileKind& kind);
 Error tooBigToOpen(const FileKind& kind);
 Error tooBigToSave(const FileKind& kind);
 
+/// Whether the first bytes of a file already show that it cannot be opened. Other programs use our endings for files that
+/// can be large. Those need not be read to their end.
+std::optional<Error> problemWithBeginning(std::string_view beginning, const FileKind& kind);
+
 /// Takes a text apart. When that fails, error says why.
 std::optional<JsonTree> readTree(std::string_view text, const FileKind& kind, std::optional<Error>& error);
 

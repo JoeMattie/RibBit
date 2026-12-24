@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Logo.h"
+
 namespace iconsequence {
 
 // The large panel that says which build this is, for reports of a problem, and shows the licences of
@@ -23,6 +25,7 @@ private:
     void paintListBoxItem(int row, juce::Graphics&, int width, int height, bool isSelected) override;
     juce::String getNameForRow(int row) override { return shown->rows[row]; }
 
+    Logo logo;
     std::array<Text, 3> texts;
     const Text* shown = &texts.front();
     juce::Label build;

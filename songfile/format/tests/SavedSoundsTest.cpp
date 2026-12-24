@@ -39,7 +39,7 @@ std::string textOf(const Song& song)
 std::string sampleWith(const std::string& entries)
 {
     const std::string patterns = "\"patterns\": [";
-    return with(test::versionOneFile("Sample.iconseq"), patterns, "\"savedSounds\": [" + entries + "], " + patterns);
+    return with(test::versionOneFile("Sample.rib"), patterns, "\"savedSounds\": [" + entries + "], " + patterns);
 }
 
 std::string entry(const std::string& name, const std::string& settings = "")
@@ -59,7 +59,7 @@ std::vector<std::string> namesIn(const Song& song)
 
 TEST_CASE("a song without saved sounds has no field for them, and its text is the same as before there was one")
 {
-    const std::string sample = test::versionOneFile("Sample.iconseq");
+    const std::string sample = test::versionOneFile("Sample.rib");
     for (const std::string& text : {sample, sampleWith("")}) {
         const OpenedSong song = opened(text);
         CHECK(song.song.savedSounds.empty());
@@ -74,12 +74,12 @@ TEST_CASE("a saved sound is read and written as it stands in a sound file")
     const OpenedSong song = opened(text);
     CHECK_FALSE(song.report.keepOriginal());
     REQUIRE(song.song.savedSounds.size() == 1);
-    CHECK(song.song.savedSounds[0] == soundFromText(test::versionOneFile("Sample.iconsound"), rules).value().sound);
+    CHECK(song.song.savedSounds[0] == soundFromText(test::versionOneFile("Sample.bit"), rules).value().sound);
     CHECK(withoutAppVersion(textOf(song.song)) == withoutAppVersion(text));
 
     Song others = song.song;
     others.savedSounds.clear();
-    CHECK(others == opened(test::versionOneFile("Sample.iconseq")).song);
+    CHECK(others == opened(test::versionOneFile("Sample.rib")).song);
 }
 
 TEST_CASE("what a newer app wrote into a saved sound is reported, kept and written back")
@@ -158,6 +158,12 @@ TEST_CASE("a song keeps the first 200 saved sounds of a file")
     const OpenedSong more = opened(sampleWith(entries + "," + entry("\"One more\"") + ",null"));
     CHECK(more.song == all.song);
     CHECK(more.report.repairs.kept() == std::vector<std::string>{"Left out: 2 saved sounds after the first 200"});
+
+    // Those that are left out because of their name do not count.
+    const OpenedSong repaired = opened(sampleWith("null," + entry("5") + "," + entries));
+    CHECK(repaired.song == all.song);
+    CHECK(repaired.report.repairs.kept() ==
+          std::vector<std::string>{"Left out: 2 saved sounds without a name of their own"});
 }
 
 TEST_CASE("a saved sound has the limits of an instrument")
