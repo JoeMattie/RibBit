@@ -11,6 +11,7 @@ using Mods = juce::ModifierKeys;
 
 namespace {
 const Note note{.pitch = Pitch{60}};
+const Mods plain{Mods::leftButtonModifier}, withShift{Mods::leftButtonModifier | Mods::shiftModifier};
 
 // A place in a slot. Across and down go from 0 to 1, so the middle is at 0.5.
 struct Spot {
@@ -77,10 +78,12 @@ TEST_CASE("a box leaves out the slots at its ends unless it covers the middle of
     };
 
     BoxGrid t;
-    for (const auto& [name, from, to, expected] : cases) {
-        CAPTURE(name);
-        CHECK(t.drawBox(from, to) == expected);
-    }
+    for (const auto held : {plain, withShift})
+        for (const auto& [name, from, to, expected] : cases) {
+            CAPTURE(name);
+            t.finger.held = held;
+            CHECK(t.drawBox(from, to) == expected);
+        }
 }
 
 TEST_CASE("a box that covers the middle of no row or no step uses the one where the pointer is now")
@@ -146,15 +149,67 @@ TEST_CASE("the rule holds for a box between any two points, also outside the gri
     }
 }
 
-TEST_CASE("with Shift, a box that starts on a note follows the same rule")
+TEST_CASE("with Shift, a box that starts on a filled slot always selects that slot")
+{
+    const SlotPosition start{3, 10};
+    struct Drag {
+        std::string name;
+        Spot to;
+        SlotRect expected;
+    };
+    // The far end keeps the rule about the middle.
+    const std::vector<Drag> drags{
+        {"right", {{3, 14}, 0.9f}, rect(3, 10, 1, 5)},
+        {"right, short of the middle", {{3, 14}, 0.1f}, rect(3, 10, 1, 4)},
+        {"left", {{3, 6}, 0.1f}, rect(3, 6, 1, 5)},
+        {"left, short of the middle", {{3, 6}, 0.9f}, rect(3, 7, 1, 4)},
+        {"down", {{6, 10}, 0.5f, 0.9f}, rect(3, 10, 4, 1)},
+        {"down, short of the middle", {{6, 10}, 0.5f, 0.1f}, rect(3, 10, 3, 1)},
+        {"up", {{0, 10}, 0.5f, 0.1f}, rect(0, 10, 4, 1)},
+        {"up, short of the middle", {{0, 10}, 0.5f, 0.9f}, rect(1, 10, 3, 1)},
+        {"down and right", {{6, 14}, 0.9f, 0.9f}, rect(3, 10, 4, 5)},
+        {"up and left", {{1, 6}, 0.1f, 0.1f}, rect(1, 6, 3, 5)},
+        {"right, a little into the next row", {{4, 14}, 0.9f, 0.2f}, rect(3, 10, 1, 5)},
+        {"up, a little into the next step", {{0, 11}, 0.2f, 0.1f}, rect(0, 10, 4, 1)},
+    };
+    const std::vector<Spot> presses{{start, 0.1f}, {start, 0.9f}, {start, 0.5f, 0.1f}, {start, 0.5f, 0.9f}};
+
+    for (const Slot& filled : {Slot{note}, Slot{Hold{}}, Slot{PatternBreak{}}}) {
+        CAPTURE(filled.index());
+        BoxGrid t;
+        t.put(start, filled);
+        t.finger.held = withShift;
+        for (const auto& press : presses)
+            for (const auto& [name, to, expected] : drags) {
+                CAPTURE(press.across);
+                CAPTURE(press.down);
+                CAPTURE(name);
+                CHECK(t.drawBox(press, to) == expected);
+            }
+        CHECK(t.pattern().at(start) == filled);
+    }
+}
+
+TEST_CASE("the box that is drawn holds the whole filled slot where it starts, until Escape")
 {
     BoxGrid t;
-    t.put({2, 2}, note);
-    t.finger.held = Mods{Mods::leftButtonModifier | Mods::shiftModifier};
-    CHECK(t.drawBox({{2, 2}, 0.9f, 0.9f}, {{5, 9}, 0.9f, 0.9f}) == rect(3, 3, 3, 7));
-    CHECK(t.drawBox({{2, 2}, 0.1f, 0.1f}, {{5, 9}, 0.9f, 0.9f}) == rect(2, 2, 4, 8));
-    CHECK(t.drawBox({{2, 2}, 0.1f, 0.2f}, {{2, 9}, 0.9f, 0.2f}) == rect(2, 2, 1, 8));
-    CHECK(t.pattern().at({2, 2}) == Slot{note});
+    t.put({3, 10}, note);
+    t.finger.held = withShift;
+    const auto slot = t.grid.slotPlaces().slot({3, 10});
+    const auto before = t.context.workspace.selection();
+
+    t.finger.press(t.at({{3, 10}, 0.9f, 0.9f}));
+    const auto right = t.at({{3, 14}, 0.9f, 0.9f}), upAndLeft = t.at({{1, 6}, 0.1f, 0.1f});
+    t.finger.dragTo(right);
+    CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{slot.getTopLeft(), {right.x, slot.getBottom()}});
+    t.finger.dragTo(upAndLeft);
+    CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{upAndLeft, slot.getBottomRight()});
+
+    t.type(juce::KeyPress{juce::KeyPress::escapeKey});
+    CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+    CHECK(t.grid.shownPicture().selection == before);
+    t.finger.release();
+    CHECK(t.context.workspace.selection() == before);
 }
 
 TEST_CASE("a wobble inside one slot is a tap, even across its middle and with Shift")

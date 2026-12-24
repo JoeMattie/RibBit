@@ -1,3 +1,4 @@
+#include "synth/voices/Envelope.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
@@ -423,6 +424,41 @@ TEST_CASE("a voice cut on the sample it started makes no sound")
     CHECK(peakOf(std::span(played.left).subspan(3000 + 221)) == 0);
     CHECK(clickIn(played.left) < highestClick);
     CHECK(played.isSilent());
+}
+
+TEST_CASE("a note cut during its attack only gets quieter")
+{
+    const InstrumentSound sound({.name = "Test", .isDrum = false, .controls = {{"attack", 1.0}}});
+    PlayedControls controls;
+    controls.prepare(48000);
+    controls.jumpTo(sound);
+    Envelope envelope;
+    envelope.prepare(48000);
+    envelope.start(controls);
+    envelope.beginTick(controls, 32);
+    for (int frame = 0; frame < 32; ++frame)
+        envelope.next();
+    const float beforeCut = envelope.level();
+
+    envelope.cutOff();
+    float highestAfterCut = 0;
+    for (int frame = 0; frame < 240; ++frame) {
+        if (frame % 32 == 0)
+            envelope.beginTick(controls, 32);
+        envelope.next();
+        highestAfterCut = std::max(highestAfterCut, envelope.level());
+    }
+    CHECK(highestAfterCut <= beforeCut);
+    CHECK(envelope.level() == 0.0f);
+    CHECK(envelope.isFinished());
+
+    Recorder recorder({{{"waveform", sineWave}, {"attack", 1}}});
+    recorder.start(noteOf(60));
+    recorder.record(32);
+    recorder.cutOff();
+    recorder.recordSeconds(0.1);
+    CHECK(clickIn(recorder.left) < highestClick);
+    CHECK(recorder.isSilent());
 }
 
 TEST_CASE("the note that is cut off is the one that is heard least")

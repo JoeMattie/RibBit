@@ -62,10 +62,16 @@ Command setInstrumentDrum(InstrumentNumber number, bool isDrum)
     return changeInstrument("Drum mark", number, [isDrum](Instrument& instrument) { instrument.isDrum = isDrum; });
 }
 
-Command setInstrumentControl(InstrumentNumber number, std::string control, double value)
+Command setInstrumentControl(InstrumentNumber number, std::string control, ControlValue value)
 {
     return changeInstrument("Instrument setting", number,
-        [id = std::move(control), value](Instrument& instrument) { instrument.controls[id] = value; });
+        [id = std::move(control), newValue = std::move(value)](
+            Instrument& instrument) { instrument.controls[id] = newValue; });
+}
+
+Command setInstrumentControl(InstrumentNumber number, std::string control, double value)
+{
+    return setInstrumentControl(number, std::move(control), ControlValue{value});
 }
 
 } // namespace iconsequence

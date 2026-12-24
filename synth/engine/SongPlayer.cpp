@@ -129,6 +129,12 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
     }
     sequencer.play(*from, RingingNotes::leaveAlone);
     letSequencerAct(song);
+    if (!command.cuts && sequencer.state() == PlayState::nothingToPlay) {
+        for (int track = 0; track < trackCount; ++track) {
+            events.push_back({0, track, NoteRelease{}});
+            sounded[track] = {};
+        }
+    }
 }
 
 void SongPlayer::carryOut(const StopPlaying&, const Song& song)

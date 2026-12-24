@@ -150,6 +150,22 @@ Command renameSong(std::string name)
             }};
 }
 
+Command setAuthor(std::string author)
+{
+    return {"Author", std::nullopt, [author = std::move(author)](Song& song) -> Status {
+                song.author = author;
+                return Done{};
+            }};
+}
+
+Command setComment(std::string comment)
+{
+    return {"Comment", std::nullopt, [comment = std::move(comment)](Song& song) -> Status {
+                song.comment = comment;
+                return Done{};
+            }};
+}
+
 Command setTempo(Tempo tempo)
 {
     return {"Tempo", std::nullopt, [tempo](Song& song) -> Status {
@@ -172,6 +188,14 @@ Command setTrackVolume(int track, Volume volume)
                 if (track < 0 || track >= trackCount)
                     return refused("There is no such track.");
                 song.tracks.at(track).volume = volume;
+                return Done{};
+            }};
+}
+
+Command setMasterVolume(Volume volume)
+{
+    return {"Master volume", std::nullopt, [volume](Song& song) -> Status {
+                song.masterVolume = volume;
                 return Done{};
             }};
 }
