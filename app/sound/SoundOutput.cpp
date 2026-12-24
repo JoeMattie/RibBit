@@ -111,7 +111,7 @@ double SoundOutput::delaySeconds() const
 void SoundOutput::measureDelay()
 {
     if (auto* device = playingDevice())
-        delay = seconds(device->getOutputLatencyInSamples(), device->getCurrentSampleRate());
+        delay = seconds(device->getOutputLatencyInSamples() + source.delayFrames(), device->getCurrentSampleRate());
 }
 
 juce::AudioIODevice* SoundOutput::playingDevice() const

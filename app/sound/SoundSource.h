@@ -19,6 +19,10 @@ public:
     // `askedFor` is when the device asked for this block. When it gets the block in pieces, each piece counts as
     // asked for later than the one before, by the length of that one.
     virtual void process(float* left, float* right, int frameCount, Clock::time_point askedFor) noexcept = 0;
+
+    // How many samples late the source plays everything, on top of the delay of the device. It may change
+    // with prepare().
+    virtual int delayFrames() const { return 0; }
 };
 
 } // namespace iconsequence
