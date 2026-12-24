@@ -32,12 +32,6 @@ double seconds(int frames, double sampleRate)
 {
     return sampleRate > 0 ? frames / sampleRate : 0.0;
 }
-
-// Most devices do not count their own dropouts and answer -1.
-int dropoutsReportedBy(const juce::AudioIODevice* device)
-{
-    return device != nullptr ? juce::jmax(0, device->getXRunCount()) : 0;
-}
 } // namespace
 
 SoundChoice SoundChoice::load(const juce::PropertySet& settings)
@@ -56,7 +50,12 @@ void SoundChoice::save(juce::PropertySet& settings) const
 void RunningTotal::update(int countNow)
 {
     total += juce::jmax(0, countNow - lastCount);
-    lastCount = countNow;
+    lastCount = juce::jmax(lastCount, countNow);
+}
+
+int combinedDropouts(int bySystem, int byDevice, int lateBlocks)
+{
+    return bySystem >= 0 ? bySystem : juce::jmax(0, byDevice) + lateBlocks;
 }
 
 SoundOutput::SoundOutput(SoundSource& soundSource) : SoundOutput(soundSource, std::make_unique<SystemDevices>()) {}
@@ -97,7 +96,7 @@ SoundStatus SoundOutput::status() const
         status.bufferFrames = device->getCurrentBufferSizeSamples();
         status.bufferMilliseconds = millisecondsPerSecond * seconds(status.bufferFrames, status.sampleRate);
         status.delayMilliseconds = millisecondsPerSecond * delaySeconds();
-        status.dropoutsAreEstimated = device->getXRunCount() < 0;
+        status.dropoutsAreEstimated = systemDropouts() < 0 && device->getXRunCount() < 0;
     }
 
     return status;
@@ -127,9 +126,23 @@ void SoundOutput::resetDropouts()
     dropouts.reset();
 }
 
+int SoundOutput::systemDropouts() const
+{
+#if JUCE_MAC
+    return macDropouts.count();
+#else
+    return -1;
+#endif
+}
+
+int SoundOutput::dropoutsReportedBy(const juce::AudioIODevice* device) const
+{
+    return combinedDropouts(systemDropouts(), device != nullptr ? device->getXRunCount() : -1, load.getXRunCount());
+}
+
 void SoundOutput::countDropouts()
 {
-    dropouts.update(load.getXRunCount() + dropoutsReportedBy(devices->getCurrentAudioDevice()));
+    dropouts.update(dropoutsReportedBy(devices->getCurrentAudioDevice()));
 }
 
 juce::StringArray SoundOutput::deviceNames() const
@@ -230,6 +243,9 @@ void SoundOutput::audioDeviceAboutToStart(juce::AudioIODevice* device)
 {
     sampleRate = device->getCurrentSampleRate();
     load.reset(sampleRate, device->getCurrentBufferSizeSamples());
+#if JUCE_MAC
+    macDropouts.follow();
+#endif
     dropouts.startAgainFrom(dropoutsReportedBy(device));
     source.prepare(sampleRate, device->getCurrentBufferSizeSamples());
 }

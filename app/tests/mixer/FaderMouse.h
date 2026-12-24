@@ -44,13 +44,16 @@ public:
         }
         fader.mouseDoubleClick(event(false));
     }
-    void turnWheel(float notches)
-    {
-        constexpr float notch = 120.0f / 256.0f; // As on Windows.
-        fader.mouseWheelMove(event(false).withNewPosition(now), {0.0f, notch * notches, false, false, false});
-    }
+    void turnWheel(float notches) { turnWheel(notches, false); }
+    void turnWheelInertial(float notches) { turnWheel(notches, true); }
 
 private:
+    void turnWheel(float notches, bool isInertial)
+    {
+        constexpr float notch = 120.0f / 256.0f; // As on Windows.
+        fader.mouseWheelMove(event(false).withNewPosition(now), {0.0f, notch * notches, false, false, isInertial});
+    }
+
     juce::MouseEvent event(bool isDrag) const
     {
         using Source = juce::MouseInputSource;

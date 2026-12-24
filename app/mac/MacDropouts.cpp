@@ -3,7 +3,6 @@
 #include <CoreAudio/CoreAudio.h>
 #include <unistd.h>
 
-#include <algorithm>
 #include <type_traits>
 
 namespace iconsequence {
@@ -56,14 +55,6 @@ bool isMadeByJuce(AudioObjectID device)
     return nameOf(device) == "_JucePrivateAggregateDevice_" + juce::String(static_cast<int>(getpid()));
 }
 
-bool isPlaying(AudioObjectID device)
-{
-    constexpr auto address = wholeObject(kAudioDevicePropertyDeviceIsRunning);
-    UInt32 answer = 0;
-    UInt32 bytes = sizeof(answer);
-    return AudioObjectGetPropertyData(device, &address, 0, nullptr, &bytes, &answer) == noErr && answer != 0;
-}
-
 } // namespace
 
 static_assert(std::is_same_v<AudioObjectID, std::uint32_t>);
@@ -84,8 +75,7 @@ void MacDropouts::follow()
 
 int MacDropouts::count() const
 {
-    // JUCE keeps its device for as long as it has the output, open or not.
-    return std::ranges::any_of(devices, isPlaying) ? total.load() : -1;
+    return devices.empty() ? -1 : total.load();
 }
 
 void MacDropouts::stopFollowing()

@@ -744,13 +744,18 @@ TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat"
     CHECK(rig.run(1000) < silent);
 }
 
-TEST_CASE("pressed notes are silent while the song plays")
+TEST_CASE("while the song plays, a pressed slot is heard, but a step with its button or an arrow key is not")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 30, noteWith(60));
+    rig.put(2, 31, noteWith(60));
     workspace.togglePlay();
     rig.runSteps(1);
-    workspace.hearSlot({2, 30});
+    workspace.select(SlotRect::single({2, 29}));
+    workspace.letGo(workspace.pressStep(1));
+    workspace.stepForward();
     CHECK(rig.run(1000) < silent);
+    workspace.hearSlot({2, 30});
+    CHECK(rig.run(1000) > silent);
 }

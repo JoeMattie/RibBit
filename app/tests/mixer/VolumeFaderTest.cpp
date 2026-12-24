@@ -163,3 +163,13 @@ TEST_CASE("a notch of the wheel is five percent, and small turns add up")
     rig.mouse.turnWheel(-1);
     CHECK(rig.amount() == 95);
 }
+
+TEST_CASE("the wheel ignores the inertial tail after the fingers leave the trackpad")
+{
+    FaderRig rig;
+    for (int event = 0; event < 4; ++event)
+        rig.mouse.turnWheelInertial(-0.1f);
+    CHECK(rig.amount() == 80);
+    rig.mouse.turnWheel(-1);
+    CHECK(rig.amount() == 75);
+}
