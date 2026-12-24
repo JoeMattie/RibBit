@@ -99,6 +99,47 @@ TEST_CASE("the list loads a sound and stays open for another")
     CHECK(areControlsShown());
 }
 
+TEST_CASE("choosing the sound that is there already is no step for Undo, and Redo stays")
+{
+    SynthRig rig;
+    REQUIRE(rig.own.save({.name = "Mine", .isDrum = false, .controls = {{"tune", 5.0}}}).ok());
+    rig.openPage(SynthPage::Shows::sounds);
+    juce::String chosen;
+    SUBCASE("a built-in one")
+    {
+        chosen = "Low";
+    }
+    SUBCASE("one of the person's own")
+    {
+        chosen = "Mine";
+    }
+    const auto choose = [&] {
+        test::press(*rig.page, chosen);
+        rig.settle();
+    };
+    choose();
+    REQUIRE(rig.app.editor.undo());
+    CHECK_FALSE(rig.app.editor.canUndo());
+    REQUIRE(rig.app.editor.redo());
+
+    rig.instrument.set(test::smallTableControl("tune"), 7);
+    REQUIRE(rig.app.editor.undo());
+    rig.settle();
+    const auto before = rig.app.editor.snapshot();
+    choose();
+    CHECK(rig.app.editor.snapshot() == before); // Not even another song with the same contents.
+    REQUIRE(rig.app.editor.canRedo());
+    REQUIRE(rig.app.editor.redo());
+    rig.settle();
+    REQUIRE(rig.valueOf("tune") == 7);
+
+    choose(); // A control was turned, so this brings the sound back.
+    CHECK(rig.shownSoundName() == chosen);
+    CHECK(rig.valueOf("tune") == (chosen == "Mine" ? 5 : -12));
+    REQUIRE(rig.app.editor.undo()); // In one step.
+    CHECK(rig.valueOf("tune") == 7);
+}
+
 TEST_CASE("deleting an own preset needs two taps and leaves the song alone")
 {
     SynthRig rig;

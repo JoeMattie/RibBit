@@ -47,6 +47,7 @@ public:
     // Presets. An instrument belongs to the preset that has its name, for as long as there is one.
     std::optional<PresetList::Entry> preset() const;
     bool differsFromPreset() const;
+    // Does nothing when the instrument has this sound already.
     void load(const Instrument& preset);
     void loadNext(int direction);
     // Keeps the sound as the person's own preset. The instrument takes the new name.
@@ -58,6 +59,7 @@ public:
     const PresetList& presets() const { return allPresets; }
 
 private:
+    bool hasAlready(const Instrument&) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;

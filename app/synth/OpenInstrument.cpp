@@ -137,8 +137,17 @@ bool OpenInstrument::differsFromPreset() const
            });
 }
 
+// Unchanged.
+bool OpenInstrument::hasAlready(const Instrument& chosen) const
+{
+    const auto from = preset();
+    return from && *from->sound == chosen && sound()->name == chosen.name && !differsFromPreset();
+}
+
 void OpenInstrument::load(const Instrument& preset)
 {
+    if (hasAlready(preset)) // Or else there would be an Undo step in which nothing changes.
+        return;
     workspace.change(isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset));
     emptySlotIsOpen = isEmptySlot();
 }
