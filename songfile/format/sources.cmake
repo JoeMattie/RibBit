@@ -13,6 +13,7 @@ set(tests
     tests/DamagedFileTest.cpp
     tests/Environment.cpp
     tests/JsonTest.cpp
+    tests/LaterSoundsTest.cpp
     tests/LimitsTest.cpp
     tests/NoteLengthTest.cpp
     tests/Progress.cpp

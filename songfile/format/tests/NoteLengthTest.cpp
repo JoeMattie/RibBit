@@ -34,7 +34,7 @@ Settings afterSaving(const Instrument& sound)
 Settings opened(const std::string& settings, bool isRepaired)
 {
     const std::string text =
-        R"({"format":"iconsequence-sound","formatVersion":1,"oldestReader":1,"savedBy":"test","sound":{"name":"Air",)"
+        R"({"format":"pattern-sound","formatVersion":1,"oldestReader":1,"savedBy":"test","sound":{"name":"Air",)"
         R"("drum":false,"synthVersion":1,"settings":{)" +
         settings + "}}}";
     const auto sound = soundFromText(text, test::synthRules());

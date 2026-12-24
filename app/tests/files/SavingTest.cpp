@@ -30,7 +30,7 @@ TEST_CASE("the first Save asks for a name and place, and suggests the title")
         CHECK(rig.desk.file() == rig.song("Other name"));
         CHECK_FALSE(rig.desk.hasUnsavedChanges());
         CHECK(savedSong(rig, rig.song("Other name")).name == "Night bus"); // Title and file name are two things.
-        CHECK(rig.ear.message == "Saved Other name.iconseq.");
+        CHECK(rig.ear.message == "Saved Other name.rib.");
     }
     SUBCASE("cancel")
     {
@@ -50,14 +50,14 @@ TEST_CASE("the suggested name is one that a file can have, and is free")
     REQUIRE(rig.app.workspace.change(renameSong("Bus")));
     rig.desk.save();
     rig.settle();
-    CHECK(rig.windows->startedAt.getFileName() == "Bus 2.iconseq");
+    CHECK(rig.windows->startedAt.getFileName() == "Bus 2.rib");
     rig.windows->cancel();
 
     REQUIRE(rig.song("Bus 2").create().wasOk());
     REQUIRE(rig.app.workspace.change(renameSong("Bus 2")));
     rig.desk.save();
     rig.settle();
-    CHECK(rig.windows->startedAt.getFileName() == "Bus 3.iconseq");
+    CHECK(rig.windows->startedAt.getFileName() == "Bus 3.rib");
     rig.windows->cancel();
 
     REQUIRE(rig.app.workspace.change(renameSong("a/b: c?")));
@@ -70,7 +70,7 @@ TEST_CASE("the suggested name is one that a file can have, and is free")
     REQUIRE(rig.app.workspace.change(renameSong("")));
     rig.desk.save();
     rig.settle();
-    CHECK(rig.windows->startedAt.getFileName() == "Untitled song.iconseq");
+    CHECK(rig.windows->startedAt.getFileName() == "Untitled song.rib");
 }
 
 TEST_CASE("after that, Save writes over the same file without asking")
@@ -98,7 +98,7 @@ TEST_CASE("Save as asks for a new name, and work goes on in the new file")
     rig.edit();
     rig.desk.saveAs();
     rig.settle();
-    CHECK(rig.windows->startedAt.getFileName() == "Bus 2.iconseq");
+    CHECK(rig.windows->startedAt.getFileName() == "Bus 2.rib");
     rig.windows->choose(rig.song("Tram"));
     rig.settle();
     CHECK(rig.desk.file() == rig.song("Tram"));
@@ -121,13 +121,13 @@ TEST_CASE("Export project file writes a copy, and nothing changes for the open "
     rig.settle();
     REQUIRE(rig.windows->isOpen());
     CHECK(rig.windows->startedAt.getParentDirectory() == rig.folders.exports);
-    const auto copy = rig.folders.exports.getChildFile("For the band.iconseq");
+    const auto copy = rig.folders.exports.getChildFile("For the band.rib");
     rig.windows->choose(copy);
     rig.settle();
     CHECK(savedSong(rig, copy).tempo == Tempo{133});
     CHECK(rig.desk.file() == rig.song("Bus"));
     CHECK(rig.desk.hasUnsavedChanges());
-    CHECK(rig.ear.message == "Exported For the band.iconseq.");
+    CHECK(rig.ear.message == "Exported For the band.rib.");
 }
 
 TEST_CASE("the last folder is remembered for each kind of file, also for the "
@@ -143,12 +143,12 @@ TEST_CASE("the last folder is remembered for each kind of file, also for the "
 
     rig.desk.saveAs();
     rig.settle();
-    rig.windows->choose(stick.getChildFile("A.iconseq"));
+    rig.windows->choose(stick.getChildFile("A.rib"));
     rig.settle();
     rig.desk.exportProjectFile();
     rig.settle();
     CHECK(rig.windows->startedAt.getParentDirectory() == rig.folders.exports);
-    rig.windows->choose(mail.getChildFile("B.iconseq"));
+    rig.windows->choose(mail.getChildFile("B.rib"));
     rig.settle();
 
     DeskRig next{std::make_unique<juce::PropertySet>(remembered)};
@@ -367,7 +367,7 @@ TEST_CASE("a drive that is not safe is refused, and another place is asked for")
     }();
     isExport ? rig.desk.exportProjectFile() : rig.desk.saveAs();
     rig.settle();
-    rig.windows->choose(rig.disk.folder.getChildFile("Stick/Bus.iconseq"));
+    rig.windows->choose(rig.disk.folder.getChildFile("Stick/Bus.rib"));
     rig.settle();
     CHECK(rig.asked() == "Nothing was saved.");
     CHECK(rig.askedText() == "Because."); // The keeper's own words.
@@ -415,12 +415,12 @@ TEST_CASE("an export that fails says why and leaves the dot alone")
     rig.desk.exportProjectFile();
     rig.settle();
     rig.keeper->nextTroubles = {SaveTrouble::other};
-    rig.windows->choose(rig.folders.exports.getChildFile("A.iconseq"));
+    rig.windows->choose(rig.folders.exports.getChildFile("A.rib"));
     rig.settle();
     CHECK(rig.asked().contains("was not saved"));
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     rig.answer("Try again");
-    CHECK(rig.keeper->files.contains(pathTo(rig.folders.exports.getChildFile("A.iconseq"))));
+    CHECK(rig.keeper->files.contains(pathTo(rig.folders.exports.getChildFile("A.rib"))));
 }
 
 TEST_CASE("an export stays with the song it began with, also when another one is open by the time it is tried again")
@@ -428,7 +428,7 @@ TEST_CASE("an export stays with the song it began with, also when another one is
     DeskRig rig;
     REQUIRE(rig.app.workspace.change(renameSong("Bus")));
     rig.edit(133);
-    const auto wanted = rig.folders.exports.getChildFile("For the band.iconseq");
+    const auto wanted = rig.folders.exports.getChildFile("For the band.rib");
     const auto old = DeskRig::putOnDisk(wanted, "An older export");
     rig.desk.exportProjectFile();
     rig.settle();
@@ -463,8 +463,8 @@ TEST_CASE("an export stays with the song it began with, also when another one is
         rig.answer("Other place");
         REQUIRE(rig.windows->isOpen());
         CHECK(rig.windows->heading.contains("Export"));
-        CHECK(rig.windows->startedAt.getFileName() == "Bus.iconseq"); // Its own title, not that of the open song.
-        const auto other = rig.folders.exports.getChildFile("Other.iconseq");
+        CHECK(rig.windows->startedAt.getFileName() == "Bus.rib"); // Its own title, not that of the open song.
+        const auto other = rig.folders.exports.getChildFile("Other.rib");
         rig.windows->choose(other);
         rig.settle();
         CHECK(savedSong(rig, other).tempo == Tempo{133});
@@ -479,7 +479,7 @@ TEST_CASE("an export has the song as it was when the person asked for it")
     rig.desk.exportProjectFile();
     rig.settle();
     rig.edit(150); // While the system's window is open.
-    const auto copy = rig.folders.exports.getChildFile("For the band.iconseq");
+    const auto copy = rig.folders.exports.getChildFile("For the band.rib");
     rig.windows->choose(copy);
     rig.settle();
     CHECK(savedSong(rig, copy).tempo == Tempo{133});

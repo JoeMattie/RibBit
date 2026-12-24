@@ -1,3 +1,5 @@
+#include "core/edit/Editor.h"
+#include "core/edit/InstrumentCommands.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/Environment.h"
@@ -126,9 +128,10 @@ public:
     template <typename IsDone>
     bool workUntil(IsDone isDone)
     {
+        // The thread check alone needs 20 seconds to save the largest song.
         const auto start = std::chrono::steady_clock::now();
         while (!isDone()) {
-            if (std::chrono::steady_clock::now() - start > std::chrono::seconds(20))
+            if (std::chrono::steady_clock::now() - start > std::chrono::minutes(2))
                 return false;
             work();
             std::this_thread::sleep_for(milliseconds(1));
@@ -238,6 +241,9 @@ TEST_CASE("real files: what a name stands for")
     CHECK(disk.read(folder.path / "nothing" / "One.txt", 10, text) == DiskResult::unreachable);
     CHECK(disk.read(file, 5, text) == DiskResult::done);
     CHECK(disk.read(file, 4, text) == DiskResult::tooBig);
+    CHECK(text == "12345");
+    CHECK(disk.read(file, 1, text) == DiskResult::tooBig);
+    CHECK(text == "12"); // Of a large file, only the beginning is read.
     CHECK(disk.canChange(file));
     CHECK(disk.freeSpace(folder.path).value_or(0) > 0);
     CHECK(disk.isSameFile(file, folder.path / "." / "One.txt").value_or(false));
@@ -293,7 +299,7 @@ TEST_CASE("real files: a song is saved, replaced and opened again, also through 
     const TemporaryFolder folder;
     const fs::path songs = folder.path / "Songs";
     fs::create_directories(songs);
-    const fs::path file = songs / pathOf("Größe 😀.iconseq");
+    const fs::path file = songs / pathOf("Größe 😀.rib");
     {
         RealApp app(folder.path / "private");
         app.keeper->songChanged(songNamed("A"));
@@ -302,7 +308,7 @@ TEST_CASE("real files: a song is saved, replaced and opened again, also through 
         CHECK(app.save(file).saved);
         CHECK(app.workUntil([&] { return !app.keeper->hasUnsavedChanges(); }));
         std::error_code error;
-        const fs::path link = folder.path / "Link.iconseq";
+        const fs::path link = folder.path / "Link.rib";
         fs::create_symlink(file, link, error); // Windows allows that only to some people.
         if (!error) {
             app.keeper->songChanged(songNamed("C"));
@@ -323,17 +329,17 @@ TEST_CASE("real files: a song is saved, replaced and opened again, also through 
 TEST_CASE("real files: the original of a repaired song stays, whatever name leads to it")
 {
     const TemporaryFolder folder;
-    const fs::path original = folder.path / "Song.iconseq";
+    const fs::path original = folder.path / "Song.rib";
     const std::string damaged = test::with(songToText(*songNamed("Damaged"), synthRules()).value(), "\"tempo\": 120",
                                            "\"tempo\": 9999");
     put(original, damaged);
-    std::vector<fs::path> names{original, folder.path / "." / "Song.iconseq"};
+    std::vector<fs::path> names{original, folder.path / "." / "Song.rib"};
     std::error_code error;
-    const fs::path link = folder.path / "Link.iconseq";
+    const fs::path link = folder.path / "Link.rib";
     fs::create_symlink(original, link, error); // Windows allows that only to some people.
     if (!error)
         names.push_back(link);
-    const fs::path otherCase = folder.path / "SONG.iconseq";
+    const fs::path otherCase = folder.path / "SONG.rib";
     if (fs::exists(otherCase)) // Not on every drive.
         names.push_back(otherCase);
     MESSAGE(names.size(), " names lead to the file");
@@ -348,11 +354,66 @@ TEST_CASE("real files: the original of a repaired song stays, whatever name lead
     }
 }
 
+TEST_CASE("real files: a song from a later version, with four oscillators and drawn waves, is changed and saved")
+{
+    const TemporaryFolder folder;
+    const fs::path original = folder.path / "Later.rib";
+    const std::string later = test::laterFile("FourOscillators.rib");
+    put(original, later);
+    Instrument expected = songFromText(later, synthRules()).value().song.instruments[0];
+    expected.controls["cutoff"] = 987.5;
+    const fs::path copy = folder.path / "Copy.rib";
+    {
+        RealApp app(folder.path / "private");
+        const ReadSong song = app.read(original);
+        CHECK(song.report.newer);
+        app.keeper->songOpened(std::make_shared<const Song>(song.song), song.origin);
+        CHECK(app.keeper->nextSave() == NextSave::asksForName);
+        Editor editor(song.song);
+        REQUIRE(editor.apply(setInstrumentControl(InstrumentNumber{1}, "cutoff", 987.5)).ok());
+        app.keeper->songChanged(std::make_shared<const Song>(editor.song()));
+        CHECK(app.save(original, contentNow(realDisk(), original)).error.kind == ErrorKind::refused);
+        CHECK(app.save(copy).saved);
+    }
+    CHECK(textIn(original) == later);
+
+    RealApp nextStart(folder.path / "private");
+    const ReadSong again = nextStart.read(copy);
+    CHECK(again.report.newer);
+    CHECK(again.song.instruments[0] == expected);
+}
+
+TEST_CASE("real files: a sound from a later version, with four oscillators and drawn waves, is changed and saved")
+{
+    const TemporaryFolder folder;
+    const fs::path sounds = folder.path / "Sounds";
+    fs::create_directories(sounds);
+    const std::string later = test::laterFile("FourOscillators.bit");
+    put(sounds / "Four drawn waves.bit", later);
+    WatchedDisk disk;
+    FileSaver saver(disk, folder.path / "private");
+    const OwnSound opened = readOwnSounds(disk, sounds, synthRules()).value().sounds.at(0);
+    CHECK(opened.report.newer);
+    Instrument changed = opened.sound;
+    changed.controls["cutoff"] = 987.5;
+    const SavedSound saved = saveOwnSound(disk, saver, sounds, changed, synthRules(), &opened);
+    REQUIRE(saved.sound);
+    CHECK(saved.sound->file != opened.file);
+    CHECK(textIn(opened.file) == later);
+
+    const auto found = readOwnSounds(disk, sounds, synthRules()).value().sounds;
+    const auto again = std::ranges::find(found, saved.sound->file, &OwnSound::file);
+    REQUIRE(again != found.end());
+    CHECK(again->report.newer);
+    CHECK(again->sound.synthVersion == changed.synthVersion);
+    CHECK(again->sound.controls == changed.controls);
+}
+
 TEST_CASE("real files: the original of a repaired song is deleted, and the song goes on in its new file")
 {
     const TemporaryFolder folder;
-    const fs::path original = folder.path / "Song.iconseq";
-    const fs::path newFile = folder.path / "New.iconseq";
+    const fs::path original = folder.path / "Song.rib";
+    const fs::path newFile = folder.path / "New.rib";
     put(original, test::with(songToText(*songNamed("Damaged"), synthRules()).value(), "\"tempo\": 120",
                              "\"tempo\": 9999"));
     RealApp app(folder.path / "private");
@@ -370,7 +431,7 @@ TEST_CASE("real files: the folder of an earlier run whose lock may not be opened
     const TemporaryFolder folder;
     const fs::path run = folder.path / "private" / "app-1-2";
     const fs::path lock = run / "in-use";
-    const fs::path copy = run / "copy-1.iconseq";
+    const fs::path copy = run / "copy-1.song";
     const std::string text = songToText(*songNamed("Left"), synthRules()).value();
     fs::create_directories(run);
     put(lock, "");
@@ -395,27 +456,23 @@ TEST_CASE("real files: the folder of an earlier run whose lock may not be opened
 TEST_CASE("real files: a name is listed even when the system does not say what it is")
 {
     const TemporaryFolder folder;
-    const fs::path closed = folder.path / "Closed";
     const fs::path listed = folder.path / "Listed";
     const fs::path link = listed / "Link.txt";
-    fs::create_directories(closed);
     fs::create_directories(listed);
-    put(closed / "One.txt", "one");
     std::error_code error;
-    fs::create_symlink(closed / "One.txt", link, error); // Windows allows that only to some people.
     fs::create_symlink(folder.path / "nothing", listed / "Leads nowhere.txt", error);
-    if (error)
+    if (error) {
+        MESSAGE("Left out, because this person may not make links here: ", error.message());
         return;
-    fs::permissions(closed, fs::perms::none);
+    }
+    fs::create_symlink(link, link); // It leads to itself, so there is nothing that the system could say.
     std::error_code unknown;
     static_cast<void>(fs::status(link, unknown));
+    REQUIRE(unknown);
     std::vector<FileInFolder> files;
     std::vector<std::string> folders;
     CHECK(realDisk().list(listed, files) == DiskResult::done);
     CHECK(realDisk().listFolders(listed, folders) == DiskResult::done);
-    fs::permissions(closed, fs::perms::owner_all);
-    if (!unknown)
-        return; // This person may look into every folder.
     REQUIRE(files.size() == 1);
     CHECK(files[0].name == "Link.txt");
     CHECK(!files[0].changed);
@@ -441,9 +498,9 @@ TEST_CASE("real files: own sounds in a folder that a link leads to")
         return renameOwnSound(disk, saver, sounds, found.value().sounds.at(0), name, synthRules());
     };
     CHECK(!rename("AIR").oldOneStays);
-    CHECK(namesIn(sounds) == Names{"Air.iconsound"});
+    CHECK(namesIn(sounds) == Names{"Air.bit"});
     CHECK(!rename("Water").oldOneStays);
-    CHECK(namesIn(sounds) == Names{"Water.iconsound"});
+    CHECK(namesIn(sounds) == Names{"Water.bit"});
     CHECK(readOwnSounds(disk, sounds, synthRules()).value().sounds.at(0).sound.name == "Water");
 }
 
@@ -451,14 +508,14 @@ TEST_CASE("real files: a sound that is a link can be used, but not renamed or de
 {
     const TemporaryFolder folder;
     const fs::path sounds = folder.path / "Sounds";
-    const fs::path elsewhere = folder.path / "Elsewhere.iconsound";
+    const fs::path elsewhere = folder.path / "Elsewhere.bit";
     fs::create_directories(sounds);
     Instrument sound = makeNewSong().instruments[0];
     sound.name = "Air";
     const std::string text = soundToText(sound, synthRules()).value();
     put(elsewhere, text);
     std::error_code error;
-    fs::create_symlink(elsewhere, sounds / "Air.iconsound", error);
+    fs::create_symlink(elsewhere, sounds / "Air.bit", error);
     if (error)
         return; // Windows allows that only to some people.
     WatchedDisk disk;
@@ -471,7 +528,7 @@ TEST_CASE("real files: a sound that is a link can be used, but not renamed or de
     changed.isDrum = true;
     const SavedSound replaced = saveOwnSound(disk, saver, sounds, changed, synthRules(), &found[0]);
     REQUIRE(replaced.sound);
-    CHECK(replaced.sound->file == sounds / "Air.iconsound");
+    CHECK(replaced.sound->file == sounds / "Air.bit");
 
     const Status removed = removeOwnSound(disk, *replaced.sound);
     REQUIRE(!removed);
@@ -482,15 +539,15 @@ TEST_CASE("real files: a sound that is a link can be used, but not renamed or de
         CHECK(!renamed.sound);
         CHECK(renamed.end.error.message.find("link") != std::string::npos);
     }
-    CHECK(namesIn(sounds) == Names{"Air.iconsound"});
-    CHECK(fs::is_symlink(sounds / "Air.iconsound"));
+    CHECK(namesIn(sounds) == Names{"Air.bit"});
+    CHECK(fs::is_symlink(sounds / "Air.bit"));
     CHECK(textIn(elsewhere) == soundToText(changed, synthRules()).value());
 }
 
 TEST_CASE("real files: many saves and edits with real threads end with the last song")
 {
     const TemporaryFolder folder;
-    const fs::path file = folder.path / "Song.iconseq";
+    const fs::path file = folder.path / "Song.rib";
     {
         RealApp app(folder.path / "private", 1'000);
         int ended = 0;
@@ -506,20 +563,25 @@ TEST_CASE("real files: many saves and edits with real threads end with the last 
         CHECK(app.workUntil([&] { return ended == saves && !app.keeper->hasUnsavedChanges(); }));
     }
     CHECK(openSongFile(realDisk(), file, synthRules()).value().song.name == "10");
-    CHECK(namesIn(folder.path) == Names{"Song.iconseq", "private"});
+    CHECK(namesIn(folder.path) == Names{"Song.rib", "private"});
     CHECK(namesIn(folder.path / "private").empty());
 }
 
-TEST_CASE("real files: the largest song is saved in a few seconds")
+TEST_CASE("real files: the largest song is saved and opened in a few seconds")
 {
     const TemporaryFolder folder;
     const auto song = std::make_shared<const Song>(test::largestSong(true));
     RealApp app(folder.path / "private");
     app.keeper->songChanged(song);
+    const fs::path file = folder.path / "Large.rib";
+    using Seconds = std::chrono::duration<double>;
     const auto start = std::chrono::steady_clock::now();
-    CHECK(app.save(folder.path / "Large.iconseq").saved);
-    const std::chrono::duration<double> time = std::chrono::steady_clock::now() - start;
-    MESSAGE("saved ", fs::file_size(folder.path / "Large.iconseq"), " bytes in ", time.count(), " s");
+    CHECK(app.save(file).saved);
+    const auto saved = std::chrono::steady_clock::now();
+    CHECK(openSongFile(realDisk(), file, synthRules()).ok());
+    const auto opened = std::chrono::steady_clock::now();
+    MESSAGE("saved ", fs::file_size(file), " bytes in ", Seconds(saved - start).count(), " s and opened them in ",
+            Seconds(opened - saved).count(), " s");
 }
 
 TEST_CASE("real files: a drive that cannot rename safely")
@@ -533,7 +595,7 @@ TEST_CASE("real files: a drive that cannot rename safely")
     const Names before = namesIn(drive);
     RealApp app(folder.path / "private");
     app.keeper->songChanged(songNamed("A"));
-    CHECK(app.save(drive / "Song.iconseq").trouble == SaveTrouble::driveIsNotSafe);
+    CHECK(app.save(drive / "Song.rib").trouble == SaveTrouble::driveIsNotSafe);
     FileSaver exports(realDisk(), folder.path / "exports");
     CHECK(exports.whyNot(drive / "Song.wav", 1)->trouble == SaveTrouble::driveIsNotSafe);
     const std::string sound = "sound";
@@ -546,14 +608,14 @@ TEST_CASE("real files: a drive that cannot rename safely")
 
 namespace {
 
-/// Starts the app and saves this often to Songs/Song.iconseq. Its fast clock also makes a recovery copy all the time.
+/// Starts the app and saves this often to Songs/Song.rib. Its fast clock also makes a recovery copy all the time.
 void saveOften(const fs::path& folder, int times)
 {
     RealApp app(folder / "private", 1'000);
     for (int number = 1; number <= times; ++number) {
         app.keeper->songChanged(songNamed(std::to_string(number)));
         app.work();
-        app.save(folder / "Songs" / "Song.iconseq");
+        app.save(folder / "Songs" / "Song.rib");
     }
 }
 
@@ -621,7 +683,7 @@ TEST_CASE("crash: a real process is killed at random moments of its saves")
         const TemporaryFolder folder;
         const fs::path songs = folder.path / "Songs";
         fs::create_directories(songs);
-        const fs::path file = songs / "Song.iconseq";
+        const fs::path file = songs / "Song.rib";
         put(songs / "Letter.txt", "theirs");
         const int part = static_cast<int>(random() % 1'000);
         test::killTestCase("to be killed: many saves", folder.path, longest * part / 1'000);
@@ -640,7 +702,7 @@ TEST_CASE("crash: a real process is killed at random moments of its saves")
         else
             ++withoutOwnFile;
         for (const std::string& name : namesIn(songs)) {
-            if (name == "Letter.txt" || name == "Song.iconseq")
+            if (name == "Letter.txt" || name == "Song.rib")
                 continue;
             CHECK(name.ends_with(".saving"));
             REQUIRE(troubles.size() == 1);

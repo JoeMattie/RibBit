@@ -99,12 +99,12 @@ TEST_CASE("songs are listed with the newest first, and nothing else is")
     FakeDisk disk;
     disk.folders = {fs::path("/"), folder};
     CHECK(listSongs(disk, folder / "missing").value().empty());
-    for (const char* name : {"First.iconseq", "Notes.txt", "Second.ICONSEQ", "._First.iconseq", "Third.iconseq"})
+    for (const char* name : {"First.rib", "Notes.txt", "Second.RIB", "._First.rib", "Third.rib"})
         disk.put(folder / name, "");
     const auto songs = listSongs(disk, folder).value();
     REQUIRE(songs.size() == 3);
-    CHECK(songs[0].file == folder / "Third.iconseq");
-    CHECK(songs[2].file == folder / "First.iconseq");
+    CHECK(songs[0].file == folder / "Third.rib");
+    CHECK(songs[2].file == folder / "First.rib");
     disk.failEvery("list", "", DiskResult::notAllowed);
     CHECK(!listSongs(disk, folder));
 }
@@ -113,7 +113,7 @@ TEST_CASE("opening says why a file cannot be read")
 {
     FakeDisk disk;
     disk.folders = {fs::path("/"), folder};
-    const fs::path file = folder / "Song.iconseq";
+    const fs::path file = folder / "Song.rib";
     CHECK(openSongFile(disk, file, synthRules()).error().kind == ErrorKind::fileMissing);
     disk.put(file, songToText(makeNewSong(), synthRules()).value());
     const auto opened = openSongFile(disk, file, synthRules());
@@ -134,7 +134,7 @@ TEST_CASE("own sounds are saved, listed, renamed and deleted")
     const SavedSound bass = rig.save("Bass");
     REQUIRE(bass.sound);
     CHECK(bass.sound->sound == soundNamed("Bass"));
-    CHECK(rig.save("a/b").sound->file == folder / "a-b.iconsound");
+    CHECK(rig.save("a/b").sound->file == folder / "a-b.bit");
     CHECK(rig.names() == Names{"a/b", "Bass"});
     CHECK(rig.sounds()[1].sound == soundNamed("Bass"));
     CHECK(rig.sounds()[1].content == bass.sound->content);
@@ -151,10 +151,10 @@ TEST_CASE("saving a sound again takes the place of the older one, whatever its f
 {
     Rig rig;
     rig.disk.folders.insert(folder);
-    rig.disk.put(folder / "From a friend.iconsound", soundToText(soundNamed("Bass"), synthRules()).value());
+    rig.disk.put(folder / "From a friend.bit", soundToText(soundNamed("Bass"), synthRules()).value());
     const auto before = rig.sounds();
     REQUIRE(before.size() == 1);
-    CHECK(rig.save("Bass", &before[0]).sound->file == folder / "From a friend.iconsound");
+    CHECK(rig.save("Bass", &before[0]).sound->file == folder / "From a friend.bit");
     CHECK(rig.sounds().size() == 1);
 }
 
@@ -163,15 +163,15 @@ TEST_CASE("a sound that is a link stays one after it was replaced")
     Rig rig;
     const fs::path elsewhere = fs::path("/") / "elsewhere";
     rig.disk.folders.insert(elsewhere);
-    const fs::path outside = elsewhere / "Bass.iconsound";
+    const fs::path outside = elsewhere / "Bass.bit";
     const std::string oldText = soundToText(soundNamed("Old"), synthRules()).value();
     rig.disk.put(outside, oldText);
-    rig.disk.links[folder / "Bass.iconsound"] = outside;
-    const OwnSound bass{soundNamed("Old"), {}, folder / "Bass.iconsound", checksumOf(oldText)};
+    rig.disk.links[folder / "Bass.bit"] = outside;
+    const OwnSound bass{soundNamed("Old"), {}, folder / "Bass.bit", checksumOf(oldText)};
 
     const SavedSound saved = rig.save("Bass", &bass);
     REQUIRE(saved.sound);
-    CHECK(saved.sound->file == folder / "Bass.iconsound");
+    CHECK(saved.sound->file == folder / "Bass.bit");
     CHECK(!removeOwnSound(rig.disk, *saved.sound));
     CHECK(!renameOwnSound(rig.disk, rig.saver, folder, *saved.sound, "Kick", synthRules()).sound);
     CHECK(rig.disk.at(outside) == soundToText(soundNamed("Bass"), synthRules()).value());
@@ -191,26 +191,26 @@ TEST_CASE("sound files that we do not fully understand, or that something else c
 {
     Rig rig;
     rig.disk.folders.insert(folder);
-    const fs::path file = folder / "Bass.iconsound";
+    const fs::path file = folder / "Bass.bit";
     const std::string text = soundToText(soundNamed("Bass"), synthRules()).value();
     const std::string newer = test::with(text, "\"formatVersion\": 1", "\"formatVersion\": 2");
     rig.disk.put(file, newer);
     auto sounds = rig.sounds();
     REQUIRE(sounds.size() == 1);
     REQUIRE(sounds[0].report.keepOriginal());
-    CHECK(rig.save("Bass", &sounds[0]).sound->file == folder / "Bass 2.iconsound");
+    CHECK(rig.save("Bass", &sounds[0]).sound->file == folder / "Bass 2.bit");
     CHECK(rig.disk.at(file) == newer);
     CHECK(renameOwnSound(rig.disk, rig.saver, folder, sounds[0], "Kick", synthRules()).oldOneStays);
     CHECK(rig.disk.at(file) == newer);
 
     // The second one with the same name gets a number in the list only.
     CHECK(rig.names() == Names{"Bass", "Bass 2", "Kick"});
-    CHECK(rig.disk.at(folder / "Bass 2.iconsound")->find("\"Bass\"") != std::string::npos);
+    CHECK(rig.disk.at(folder / "Bass 2.bit")->find("\"Bass\"") != std::string::npos);
 
     const SavedSound pad = rig.save("Pad");
     rig.disk.put(pad.sound->file, "theirs");
     CHECK(!removeOwnSound(rig.disk, *pad.sound));
-    CHECK(rig.save("Pad", &*pad.sound).sound->file == folder / "Pad 2.iconsound");
+    CHECK(rig.save("Pad", &*pad.sound).sound->file == folder / "Pad 2.bit");
     CHECK(rig.disk.at(pad.sound->file) == "theirs");
 }
 
@@ -223,7 +223,7 @@ TEST_CASE("another program takes the name of a sound while it is saved: the pers
         if (kind == "rename" && path == bass.sound->file)
             rig.disk.put(path, "theirs");
     };
-    CHECK(rig.save("Bass", &*bass.sound).sound->file == folder / "Bass 2.iconsound");
+    CHECK(rig.save("Bass", &*bass.sound).sound->file == folder / "Bass 2.bit");
     rig.disk.beforeCall = {};
     const auto news = rig.saver.settle();
     REQUIRE(news.size() == 1);
@@ -248,7 +248,7 @@ TEST_CASE("a sound can get the name that one in another folder has")
     const SavedSound bass = rig.save("Bass");
     const SavedSound moved = renameOwnSound(rig.disk, rig.saver, other, *bass.sound, "bass", synthRules());
     REQUIRE(moved.sound);
-    CHECK(moved.sound->file == other / "bass.iconsound");
+    CHECK(moved.sound->file == other / "bass.bit");
     CHECK(!moved.oldOneStays);
     CHECK(rig.names().empty());
 }
@@ -257,11 +257,11 @@ TEST_CASE("a sound file that does not open is named, and the others are there")
 {
     Rig rig;
     rig.save("Bass");
-    rig.disk.put(folder / "Broken.iconsound", "{");
+    rig.disk.put(folder / "Broken.bit", "{");
     const auto found = readOwnSounds(rig.disk, folder, synthRules()).value();
     CHECK(found.sounds.size() == 1);
     REQUIRE(found.notOpened.size() == 1);
-    CHECK(found.notOpened[0].file == folder / "Broken.iconsound");
+    CHECK(found.notOpened[0].file == folder / "Broken.bit");
     CHECK(!found.notOpened[0].error.message.empty());
 }
 

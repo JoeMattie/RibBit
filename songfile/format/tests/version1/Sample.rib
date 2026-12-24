@@ -1,8 +1,8 @@
 {
-  "format": "iconsequence-song",
+  "format": "pattern-song",
   "formatVersion": 1,
   "oldestReader": 1,
-  "savedBy": "iConsequence 0.1.0",
+  "savedBy": "PatternSequencer 0.1.0",
   "song": {
     "title": "Größe \"eins\" 🎵",
     "author": "Test",

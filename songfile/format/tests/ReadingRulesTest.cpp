@@ -32,7 +32,7 @@ std::string eightTracks()
 
 /// Every value here appears once, except mute and solo, so that a test can replace it.
 const std::string plain =
-    R"({"format":"iconsequence-song","formatVersion":1,"oldestReader":1,"savedBy":"test",)"
+    R"({"format":"pattern-song","formatVersion":1,"oldestReader":1,"savedBy":"test",)"
     R"("song":{"title":"Title","author":"Author","comment":"Comment","tempo":133,"shuffle":37},)"
     R"("tracks":[)" +
     eightTracks() +
@@ -482,7 +482,7 @@ TEST_CASE("a newer file opens when it says that this app can read it")
         const auto refused = read(text);
         REQUIRE_FALSE(refused.ok());
         CHECK(refused.error().kind == ErrorKind::newerVersion);
-        CHECK(refused.error().message == "This song needs a newer version of iConsequence.");
+        CHECK(refused.error().message == "This song needs a newer version of " ICONSEQUENCE_PRODUCT_NAME ".");
     }
     CHECK(opened(with(plain, "\"formatVersion\":1", "\"formatVersion\":1e999")).report.newer);
     CHECK(opened(with(plain, "\"oldestReader\":1", "\"oldestReader\":5")).report.repairs.count() == 1);
@@ -490,13 +490,13 @@ TEST_CASE("a newer file opens when it says that this app can read it")
 
 TEST_CASE("a file that is not ours is refused before anything else is looked at")
 {
-    for (const char* text : {"{}", "[]", "5", "{\"format\":1}", "{\"format\":\"iconsequence-sound\",\"sound\":{}}"}) {
+    for (const char* text : {"{}", "[]", "5", "{\"format\":1}", "{\"format\":\"pattern-sound\",\"sound\":{}}"}) {
         const auto refused = read(text);
         REQUIRE_FALSE(refused.ok());
         CHECK(refused.error().kind == ErrorKind::notASongFile);
-        CHECK(refused.error().message == "This is not an iConsequence song.");
+        CHECK(refused.error().message == "This is not a " ICONSEQUENCE_PRODUCT_NAME " song.");
     }
-    CHECK(soundFromText(plain, test::synthRules()).error().message == "This is not an iConsequence sound.");
+    CHECK(soundFromText(plain, test::synthRules()).error().message == "This is not a " ICONSEQUENCE_PRODUCT_NAME " sound.");
 }
 
 TEST_CASE("the person is told what happened")

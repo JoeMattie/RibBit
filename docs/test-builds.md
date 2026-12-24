@@ -50,7 +50,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
    app/mac/make_app.sh --release 0.1.0-test.2
    ```
 
-   This takes a few minutes. It reads the commit from the release, and stops if the tag and the text of the release name different ones. It builds that commit with that version, unpacks its own zip and checks the app in it, and adds the zip to the release. It also keeps a copy in `~/Applications/iConsequence Test Builds`. It does not run the tests again.
+   This takes a few minutes. It reads the commit from the release, and stops if the tag and the text of the release name different ones. It builds that commit with that version, unpacks its own zip and checks the app in it, and adds the zip to the release. It also keeps a copy in `~/Applications/RibBit Test Builds`. It does not run the tests again.
 
    It changes nothing else in the release. If a Mac zip is already there, it stops. Add `--replace` only if you want that one gone: it is deleted before the new one is uploaded. If that upload fails, the release has no Mac zip until you run the command again.
 
@@ -63,7 +63,7 @@ Never move a release's tag, and never delete it to use the version again. Tester
 ## How a tester gets the app
 
 - **Windows:** follow [Test it on Windows](../README.md#test-it-on-windows).
-- **The Mac that made it:** open the copy in `~/Applications/iConsequence Test Builds`, in the folder with the version in its name. Do not download the zip there.
+- **The Mac that made it:** open the copy in `~/Applications/RibBit Test Builds`, in the folder with the version in its name. Do not download the zip there.
 - **Any other Mac:** not yet, for the reason below.
 
 ### Why the Mac zip is not for testers yet
@@ -84,4 +84,4 @@ If the release run is not available, hand out a single run instead:
 
 2. Make the Mac half from the same commit with `git fetch origin` and `app/mac/make_app.sh --keep <commit>`.
 
-3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **iConsequence-Windows**, which is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. From there they follow [Test it on Windows](../README.md#test-it-on-windows) from step 3 on, but **About** shows the commit you sent and only the plain version, such as `0.1.0`.
+3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **RibBit-Windows**, which is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. From there they follow [Test it on Windows](../README.md#test-it-on-windows) from step 3 on, but **About** shows the commit you sent and only the plain version, such as `0.1.0`.

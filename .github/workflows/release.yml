@@ -30,7 +30,7 @@ defaults:
 
 env:
   VERSION: ${{ inputs.version }}
-  ZIP: iConsequence-${{ inputs.version }}-Windows.zip
+  ZIP: RibBit-${{ inputs.version }}-Windows.zip
 
 jobs:
   request:
@@ -71,6 +71,8 @@ jobs:
             refuse "No branch here has a commit $COMMIT."
           git rev-parse --quiet --verify "$COMMIT:.github/actions/windows-app/action.yml" ||
             refuse "Commit $COMMIT is too old: it has no .github/actions/windows-app to build it with."
+          [[ -n $(git ls-tree "$COMMIT" cmake/ProductName.cmake) ]] ||
+            refuse "Commit $COMMIT is too old: the app does not have the name RibBit there."
 
           # GitHub refuses our tag at the end unless some branch has the same workflow files now.
           workflows=$(git rev-parse "$COMMIT:.github/workflows")
@@ -101,8 +103,8 @@ jobs:
       - name: Zip it as one folder
         shell: pwsh
         run: |
-          Rename-Item out/iConsequence "iConsequence-$env:VERSION"
-          Compress-Archive "out/iConsequence-$env:VERSION" $env:ZIP
+          Rename-Item out/RibBit "RibBit-$env:VERSION"
+          Compress-Archive "out/RibBit-$env:VERSION" $env:ZIP
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -114,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Picture-of-the-app-on-Windows
-          path: out/iConsequence-on-Windows.png
+          path: out/RibBit-on-Windows.png
           if-no-files-found: error
           retention-days: 14
 
@@ -145,7 +147,7 @@ jobs:
         run: |
           Expand-Archive $env:ZIP unpacked
           $inside = @(Get-ChildItem unpacked)
-          if ($inside.Count -ne 1 -or $inside[0].Name -ne "iConsequence-$env:VERSION") {
+          if ($inside.Count -ne 1 -or $inside[0].Name -ne "RibBit-$env:VERSION") {
             throw "The zip must hold one folder, but holds: $inside"
           }
           "sha256=$((Get-FileHash $env:ZIP -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_OUTPUT
@@ -153,7 +155,7 @@ jobs:
       - name: Start the app, compare its version and commit, and close it
         env:
           COMMIT: ${{ needs.request.outputs.commit }}
-        run: python source/app/standalone/check_app.py "unpacked/iConsequence-$VERSION" --commit "$COMMIT" --version "$VERSION"
+        run: python source/app/standalone/check_app.py "unpacked/RibBit-$VERSION" --commit "$COMMIT" --version "$VERSION"
 
   # The only job that can change the repository, so nothing from the commit may run in it.
   publish:
@@ -181,7 +183,7 @@ jobs:
         run: |
           printf '%s\n\n---\n\nVersion %s, commit %s\n%s\n' "$NOTES" "$VERSION" "$COMMIT" "$MARK" > text.md
           gh api "$API/releases" -f tag_name="$VERSION" -f target_commitish="$COMMIT" \
-            -f name="iConsequence $VERSION" -F body=@text.md -F draft=true -F prerelease=true \
+            -f name="RibBit $VERSION" -F body=@text.md -F draft=true -F prerelease=true \
             --jq '"id=\(.id)"' >> "$GITHUB_OUTPUT"
 
       - name: Attach the zip and compare it with the one that was checked

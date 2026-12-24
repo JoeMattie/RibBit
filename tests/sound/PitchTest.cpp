@@ -6,7 +6,20 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <string>
+
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define IS_THREAD_CHECK true
+#endif
+#endif
+#ifndef IS_THREAD_CHECK
+#define IS_THREAD_CHECK false
+#endif
 
 using namespace iconsequence;
 
@@ -40,6 +53,27 @@ double slideSeconds(const Tape& tape, double slideStart, double from, double to)
     return (low * (slideStart - from) + high * (to - slideStart) - cycles) / ((high - low) / 2);
 }
 
+/// The thread check is about a hundred times slower and has a time limit, and all of this runs on one thread. So
+/// there, the test of stray tones tries every seventh note.
+constexpr int notesApart = IS_THREAD_CHECK ? 7 : 1;
+
+/// The waves that have a pitch. The other three are noise.
+const std::array<std::string, 15> wavesWithPitch{"sine", "triangle", "stair_triangle", "saw", "stair_saw", "square",
+    "pulse_25", "pulse_12", "pulse_6", "bump", "organ", "chime", "voice", "tear", "metal"};
+
+void checkStrayTones(const std::string& wave, int note, double sampleRate)
+{
+    CAPTURE(wave);
+    CAPTURE(note);
+    CAPTURE(sampleRate);
+    Tape tape(songWith({{{"waveform", wave}}}), sampleRate);
+    tape.player.sound(0, Note{.pitch = Pitch{note}});
+    tape.record(40000);
+    const bool isMetal = wave == "metal"; // Its loop lasts two cycles of the note.
+    const double hertz = hertzOfNote(note) / (isMetal ? 2 : 1);
+    CHECK(strayTones(tape.part(7000, 32768), hertz, sampleRate) < (isMetal ? -60 : -80));
+}
+
 } // namespace
 
 TEST_CASE("all 85 notes are in tune within half a cent, as a sine and as the starting sound")
@@ -58,26 +92,34 @@ TEST_CASE("all 85 notes are in tune within half a cent, as a sine and as the sta
             }
 }
 
+// All waves on all notes at both sample rates are 2,550 sounds, too many for every run. So every run tries all 85
+// notes twice: with Saw, which has every harmonic and so shows a mistake on any note, and with the waves taking
+// turns. Then it tries every wave on the highest note. The next test tries the rest.
 TEST_CASE("notes bring in no tones that do not belong to them, down to 80 dB below the loudest")
 {
-    for (const Settings& settings : {sine(), Settings{}})
-        for (const double sampleRate : {44100.0, 48000.0})
-            for (int note = Pitch::lowest + (sampleRate == 44100 ? 0 : 2); note <= Pitch::highest; note += 4) {
-                CAPTURE(sampleRate);
-                CAPTURE(note);
-                Tape tape(songWith({settings}), sampleRate);
-                tape.player.sound(0, Note{.pitch = Pitch{note}});
-                tape.record(40000);
-                CHECK(strayTones(tape.part(7000, 32768), hertzOfNote(note), sampleRate) < -80);
-            }
+    for (int note = Pitch::lowest; note <= Pitch::highest; note += notesApart) {
+        checkStrayTones("saw", note, 44100);
+        checkStrayTones(wavesWithPitch[static_cast<std::size_t>(note) % wavesWithPitch.size()], note, 48000);
+    }
+    for (const std::string& wave : wavesWithPitch)
+        checkStrayTones(wave, Pitch::highest, 44100);
+}
+
+// Run it by hand after a change to the waves, in a release build: sound_tests --no-skip -tc="every wave*"
+TEST_CASE("every wave brings in no stray tones on any note" * doctest::skip())
+{
+    for (const std::string& wave : wavesWithPitch)
+        for (int note = Pitch::lowest; note <= Pitch::highest; ++note)
+            for (const double sampleRate : {44100.0, 48000.0})
+                checkStrayTones(wave, note, sampleRate);
 }
 
 TEST_CASE("the octaves have the right names: C-0 is the lowest note and A-2 is 440 Hz")
 {
     CHECK(Pitch::lowest == 36);
     CHECK(Pitch::highest == 120);
-    CHECK(hertzOfNote(69) == doctest::Approx(440));
-    CHECK(hertzOfNote(Pitch::lowest) == doctest::Approx(65.406).epsilon(0.0001));
+    CHECK(hertzOfNote(69) == closeTo(440, 1e-9));
+    CHECK(hertzOfNote(Pitch::lowest) == closeTo(65.406, 0.0001));
 }
 
 TEST_CASE("a glide goes in a straight line in Hz, at a steady level")
@@ -149,6 +191,14 @@ TEST_CASE("a tempo change halfway through a glide makes the rest of it faster")
     const double cycles = cyclesBetween(
         tape.left, 0.1 * tape.sampleRate, (start + first + second + 0.05) * tape.sampleRate);
     CHECK(std::abs(cycles - wanted) < 0.065); // As far as a slide that ends a millisecond early or late.
+
+    // It also stays on its line, and does not wait and then jump.
+    for (const double share : {0.25, 0.5, 0.75}) {
+        CAPTURE(share);
+        const double middle = start + first + share * second;
+        const double hertz = hertzIn(tape.part(tape.framesIn(middle - 0.02), tape.framesIn(0.04)), tape.sampleRate);
+        CHECK(std::abs(hertz / std::lerp(low, high, 0.5 + share / 2) - 1) < 0.005);
+    }
 }
 
 TEST_CASE("a glide note keeps the sounding instrument, and with nothing held it is a normal note")
@@ -165,7 +215,7 @@ TEST_CASE("a glide note keeps the sounding instrument, and with nothing held it 
     Tape same(song);
     same.player.play(startOfSong(song));
     same.recordSeconds(0.8);
-    CHECK(other.left == same.left);
+    CHECK(std::ranges::equal(other.left, same.left)); // Without printing 35,000 numbers.
     CHECK(loudestIn(same.left) > 0.1);
 
     for (const bool glide : {false, true}) {
