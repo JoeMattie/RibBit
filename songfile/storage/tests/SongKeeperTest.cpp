@@ -802,6 +802,22 @@ TEST_CASE("the app has no folder of its own: nothing is lost, and it goes on try
     CHECK(!app.keeper->hasUnsavedChanges());
 }
 
+TEST_CASE("the app gets its own folder later: the next saves know the song's file")
+{
+    FakeDisk disk;
+    disk.folders = {fs::path("/"), desktop, fs::path("/") / "private"};
+    disk.failEvery("make folder", "", DiskResult::notAllowed);
+    TestApp app(disk);
+    app.open("New song");
+    app.change("A");
+    disk.repair();
+    CHECK(app.save(song).saved);
+    app.change("B");
+    CHECK(app.save(song).saved);
+    CHECK(songIn(disk, song) == "B");
+    CHECK(app.saveCopy(song, app.agree(song)).error.kind == ErrorKind::refused);
+}
+
 TEST_CASE("the open song's file is deleted in the list: the dot comes back, and Save writes it again")
 {
     SavedRig rig;
