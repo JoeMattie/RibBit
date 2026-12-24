@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <vector>
 
 using namespace iconsequence;
@@ -165,7 +166,7 @@ TEST_CASE("no sample ever goes above -1 dBFS, however loud the tracks")
     CHECK(20 * std::log10(Limiter::ceiling) <= -1.0f);
 }
 
-TEST_CASE("the limiter turns down before a peak and lets go within half a second")
+TEST_CASE("the limiter turns down before a peak and is back to normal 100 ms after it")
 {
     Desk desk(44100);
     const auto quiet = [](int frame) { return 0.1 * toneOf(frame); };
@@ -177,12 +178,10 @@ TEST_CASE("the limiter turns down before a peak and lets go within half a second
     CHECK(std::abs(desk.left[22050 + 80]) < 0.2f * std::abs(untouched[22050 + 80]));
     CHECK(std::abs(desk.left[22050 + 88]) == doctest::Approx(Limiter::ceiling).epsilon(0.001));
     const auto shareAt = [&](int frame) { return desk.left[frame] / untouched[frame]; };
-    CHECK(shareAt(22138 + 4410) == doctest::Approx(1 - std::exp(-1)).epsilon(0.05)); // After 100 ms.
-    CHECK(shareAt(44099) > 0.99f);
-    desk.mix(quiet);
-    desk.mix(quiet);
-    desk.mix(quiet);
-    CHECK(desk.left == untouched);
+    CHECK(shareAt(22138 + 2315) == doctest::Approx(0.525).epsilon(0.01)); // It goes back in a straight line.
+    CHECK(shareAt(22138 + 4300) < 0.99f);
+    const auto backToNormal = [](const std::vector<float>& sound) { return std::span(sound).subspan(22138 + 4410); };
+    CHECK(std::ranges::equal(backToNormal(desk.left), backToNormal(untouched)));
 }
 
 TEST_CASE("the limiter does not bend a steady loud tone")

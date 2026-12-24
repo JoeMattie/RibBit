@@ -23,7 +23,8 @@ Limiter::Limiter(double sampleRate)
     , waitingLeft(window)
     , waitingRight(window)
     , candidates(window)
-    , recovery(1 - std::exp(-1 / (recoverySeconds * sampleRate)))
+    // The average in process() takes one more delay to get there.
+    , recoveryFrames(std::lround(recoverySeconds * sampleRate) - delayFrames(sampleRate))
     , recent(window, full)
     , sum(full * static_cast<Gain>(window))
 {
@@ -39,8 +40,9 @@ void Limiter::process(StereoBlock block)
         float& right = block.right[index];
 
         const Gain lowest = lowestInWindow(gainFor(std::max(std::abs(left), std::abs(right))));
-        const auto rise = static_cast<Gain>(std::ceil(static_cast<double>(full - recovering) * recovery));
         recovering = std::min(lowest, recovering + rise);
+        if (recovering == lowest)
+            rise = (full - lowest + recoveryFrames - 1) / recoveryFrames; // Rounded up, to be back in time.
 
         const std::size_t newest = frame % window;
         sum += recovering - recent[newest];

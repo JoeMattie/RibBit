@@ -8,8 +8,9 @@
 namespace iconsequence {
 
 /// Keeps the mix from getting harsh when loud tracks add up. It looks a little ahead, so that it can turn
-/// the level down smoothly before a peak comes, and up again slowly afterwards. Because of that, all sound
-/// comes out delayFrames() late. Sound that stays below the ceiling is not changed otherwise.
+/// the level down smoothly before a peak comes. 100 ms after the peak, the level is back to normal. Because
+/// it looks ahead, all sound comes out delayFrames() late. Sound that stays below the ceiling is not changed
+/// otherwise.
 class Limiter {
 public:
     static constexpr float ceiling = 0.89125f; ///< No sample is ever above it. This is -1 dBFS.
@@ -46,8 +47,9 @@ private:
     std::uint64_t firstCandidate = 0;
     std::uint64_t endOfCandidates = 0;
 
-    double recovery;
+    Gain recoveryFrames;
     Gain recovering = full;
+    Gain rise = 0; ///< Per sample. It takes recoveryFrames from the last gain that was needed to full.
     std::vector<Gain> recent; ///< The gains whose average is used, in a circle.
     Gain sum;
 };

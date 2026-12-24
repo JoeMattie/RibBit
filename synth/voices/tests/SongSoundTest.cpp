@@ -1,4 +1,5 @@
 #include "synth/engine/SongPlayer.h"
+#include "synth/mix/Limiter.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
@@ -65,11 +66,11 @@ TEST_CASE("one note at full velocity plays 18 dB below full scale")
     CHECK(std::abs(decibels(powerOf(std::span(sound.left).subspan(4410))) + 18) < 0.2);
 }
 
-TEST_CASE("eight loud tracks stay below full scale")
+TEST_CASE("eight loud tracks stay at or below -1 dBFS")
 {
     const Sound sound = playSong(busySong(), 5, 512);
-    CHECK(peakOf(sound.left) <= 0.9701);
-    CHECK(peakOf(sound.right) <= 0.9701);
+    CHECK(peakOf(sound.left) <= static_cast<double>(Limiter::ceiling));
+    CHECK(peakOf(sound.right) <= static_cast<double>(Limiter::ceiling));
     CHECK(powerOf(sound.left) > 0.1);
 }
 
