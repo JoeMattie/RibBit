@@ -153,6 +153,35 @@ TEST_CASE("wherever it is clicked, a right click with several slots selected doe
             }
 }
 
+TEST_CASE("a selection without a note or a stop copies nothing, whatever its size, and makes no undo step")
+{
+    for (const auto& onlyContent : {empty, patternBreak})
+        for (const auto& size : {SlotRect{.tracks = 1, .steps = 1}, SlotRect{.tracks = 1, .steps = 4},
+                                 SlotRect{.tracks = 2, .steps = 4}}) {
+            const SlotRect selected{.track = 4, .step = 10, .tracks = size.tracks, .steps = size.steps};
+            GridWithBlock t{selected};
+            t.put({1, 4}, high); // Within reach of four empty slots that land on step 2.
+            t.put({4, 10}, onlyContent);
+            const auto before = t.pattern();
+            const auto song = t.context.editor.snapshot();
+            t.rightClick({1, 1});
+            CHECK(t.pattern() == before);
+            CHECK(t.context.editor.snapshot() == song);
+            CHECK(t.context.workspace.selection() == selected);
+        }
+}
+
+TEST_CASE("one stop is enough for a block to be copied, with its gaps and END marks")
+{
+    GridWithBlock t{{.track = 4, .step = 10, .tracks = 1, .steps = 4}};
+    t.put({1, 2}, high);
+    t.put({4, 12}, stop);
+    t.put({4, 13}, patternBreak);
+    t.rightClick({1, 1});
+    CHECK(t.blockAt({.track = 1, .step = 1, .tracks = 1, .steps = 4}).slots ==
+          std::vector<Slot>{empty, empty, stop, patternBreak});
+}
+
 TEST_CASE("a right click on a filled slot erases that one slot, however many are selected")
 {
     for (const auto slot : {SlotPosition{2, 5}, SlotPosition{6, 9}}) { // Inside the selection, and outside.
