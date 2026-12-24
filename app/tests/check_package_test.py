@@ -25,14 +25,18 @@ class CheckName(unittest.TestCase):
         self.refuses(b"\x01\0Welcome to iConsequence\0\xff")
         self.refuses(b"\x01\0" + "iConsequence".encode("utf-16-le") + b"\0\0\xff")
         self.refuses(b"The iConsequence contributors\0")
+        self.refuses(b"\0/Help for iConsequence\0")
 
     def test_the_name_of_a_file(self):
-        self.refuses(b"", "iConsequence.exe")
+        for name in "iConsequence.exe", "iconsequence.exe":
+            with self.assertRaises(SystemExit, msg=name):
+                self.check(b"", name)
 
     def test_what_nobody_sees_or_what_has_to_stay(self):
         self.check(b"\0N12iconsequence10AboutPanelE\0.?AVPage@PageView@iconsequence@@\0org.iconsequence.app\0")
         self.check(b"RibBit\nCopyright 2026 Joe Mattie and the iConsequence contributors\r\n\r\n")
         self.check(b"\0/Users/me/iConsequence/build/Main.cpp.o\0D:\\iConsequence\\build\\RibBit.pdb\0")
+        self.check(b"\0\\\\server\\iConsequence\\build\\RibBit.pdb\0")
 
 
 if __name__ == "__main__":

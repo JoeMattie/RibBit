@@ -33,7 +33,7 @@ THIRD_PARTY_PHRASES = [
 # The name before RibBit. In small letters only our code has it, and the identifier org.iconsequence.app.
 OLD_NAME = re.compile("(?!iconsequence)(?i:iconsequence)")
 # The holder of the copyright in NOTICE, and paths on the computer that built the app, which debug builds keep.
-MAY_HAVE_OLD_NAME = re.compile(r"Copyright 2026 Joe Mattie and the iConsequence contributors$|/|[A-Za-z]:\\")
+MAY_HAVE_OLD_NAME = re.compile(r"Copyright 2026 Joe Mattie and the iConsequence contributors$|/[^/]+/|\\\\|[A-Za-z]:\\")
 
 
 def stop(message):
@@ -66,8 +66,9 @@ def texts_in(data):
 
 def check_name(folder):
     for file in sorted(folder.rglob("*")):
-        texts = texts_in(file.read_bytes()) if file.is_file() else ()
-        for text in (file.name, *texts):
+        if "iconsequence" in file.name.lower():
+            stop(f"the file {file.name} still has the old name")
+        for text in texts_in(file.read_bytes()) if file.is_file() else ():
             if OLD_NAME.search(text) and not MAY_HAVE_OLD_NAME.match(text):
                 stop(f"{file.name} still has the old name in '{text}'")
 

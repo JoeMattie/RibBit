@@ -71,6 +71,8 @@ jobs:
             refuse "No branch here has a commit $COMMIT."
           git rev-parse --quiet --verify "$COMMIT:.github/actions/windows-app/action.yml" ||
             refuse "Commit $COMMIT is too old: it has no .github/actions/windows-app to build it with."
+          [[ -n $(git ls-tree "$COMMIT" cmake/ProductName.cmake) ]] ||
+            refuse "Commit $COMMIT is too old: the app does not have the name RibBit there."
 
           # GitHub refuses our tag at the end unless some branch has the same workflow files now.
           workflows=$(git rev-parse "$COMMIT:.github/workflows")

@@ -135,6 +135,8 @@ check_zip() {
 # Builds in a checkout of its own, so that only what is in the commit can get into the app.
 build_commit() {
     local commit=$1 version=${2:-} juce
+    git cat-file -e "$commit:cmake/ProductName.cmake" 2> /dev/null ||
+        fail "commit $commit is too old: the app does not have the name RibBit there"
     juce=$(git rev-parse "$commit:external/JUCE")
     check_juce "$juce"
     mkdir -p build
