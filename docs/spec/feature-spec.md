@@ -7,7 +7,7 @@ iConsequence is a free, open-source pattern sequencer with a built-in synthesize
 - The pattern is one fixed page that never scrolls. A playhead moves across it from left to right.
 - Rows are tracks, not pitches. Each slot holds a note value. All 8 tracks are visible at once.
 - Patterns and pages, not a full music workstation. Simplicity and constraints are the point.
-- Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor and pasting. The answers are in [Ours: the grid](#7-ours-the-grid).
+- Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness and live recording. The answers are in [Ours: the grid](#7-ours-the-grid).
 
 **Status:** the grid section is finished and can be built from. The other sections are being written.
 
@@ -426,9 +426,13 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
-| Editing toggles | A list under OPTS | **A small panel** of nine toggles, listed [below](#toggles-and-edit-buttons). | First version |
+| Editing toggles | A list under OPTS | **A small panel** of ten toggles, listed [below](#toggles-and-edit-buttons). | First version |
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | Wanted, but not yet. | Later |
+| Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
+| Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
+| Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
+| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. See [Live recording](#live-recording). | First version, after the first build Louie plays |
 
 Louie's words:
 
@@ -456,6 +460,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
 | Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step. | Tapping does not affect playback. | Yes |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drums. |
+| Recording live wipes old notes | Off | Old notes on the row are wiped as you record over them. | Old notes stay. | No. Add it with live recording. |
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
@@ -491,7 +496,12 @@ All of these are **Proposal**, for the first version.
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
 | Gaps toggle off | Only slots holding a note, stop or break are pasted. |
-| Moving notes | Gaps never erase, whatever the toggle says, as in iSequence. |
+| Moving notes: gaps | Gaps never erase, whatever the toggle says, as in iSequence. |
+| Moving notes: the other edges | The block stops at the left, top and bottom edges too, just as Louie decided for the right edge. It is the whole selected rectangle that stops, including its empty slots. It can still slide along the edge it is touching. |
+| Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
+| Slider after tapping a note | New notes use the slider's value, so a note typed next gets the tapped note's loudness. Tapping an empty slot, a stop or a break leaves the slider alone. With several slots selected, the slider shows the note under the cursor. |
+| Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
+| Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
 | Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. Only while playback is stopped, so that taps do not disturb a song that is playing. |
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
@@ -503,6 +513,64 @@ All of these are **Proposal**, for the first version.
 | Pattern break | As in [Patterns shorter than 32 steps](#patterns-shorter-than-32-steps): a break on step N gives N − 1 steps on all 8 tracks. With more than one break, the earliest counts. |
 | Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
 
+### Live recording
+
+It is part of the first version, but comes after the first build Louie plays. That old notes stay by default, and that a toggle wipes them, is **Decided**. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**.
+
+Three words used here:
+
+- A **take** runs from when recording and playback are both on until either is switched off.
+- **Old** notes, stops and breaks were there before the take began. Anything recorded during the take is **new**.
+- The **heard** step is the one coming out of the speakers now. Presses are compared with that, so allow for the sound device's delay.
+
+**Starting and stopping**
+
+| Topic | What ours does |
+|---|---|
+| Starting | The round record button arms recording. Play starts it. They can be pressed in either order. |
+| Stopping | Press play to stop both, or press record to go on playing without recording. |
+| Which row | The row the cursor is on. The cursor moves along that row with the playhead. Tapping another row switches to it from the next press. |
+| Which pattern | The one being played. The grid follows the song. LOOP keeps recording in one pattern. |
+| What a new note stores | The key's pitch, the current instrument and the velocity slider's value. No glide. You can add that afterwards. |
+
+**Pressing and letting go**
+
+| Topic | What ours does |
+|---|---|
+| Hearing it | The note sounds at once, when the key is pressed. |
+| Snapping a press | It goes to the step whose start is **nearest** in time. Exactly halfway goes to the later one. Shuffled steps count at their shuffled times. |
+| Press just before a step | It snaps forward to a step that has not played yet. That step must not play the note a second time when the playhead arrives. |
+| Press near the end of the pattern | If the nearest start is that of the next pattern, the note goes on step 1 of that pattern. With LOOP on, that is step 1 of the same one. A pattern ended early by a break works the same way. |
+| Letting go | Writes a stop on the step whose start is nearest to the release. |
+| Very short tap | If that is the note's own step, or an earlier one, the stop goes on the **next** step. So every tap ends, and the shortest note is 1 step. |
+| Next key pressed before the first is let go | The new note ends the old one, as always on one row. Letting go of the first key then writes nothing. |
+| Two presses that snap to the same step | The later one replaces the earlier one. |
+| Several keys at once | One row takes one note, so the last key pressed counts. Spreading a chord over several rows comes later. |
+
+**Holding a note over the end of the pattern**
+
+| Topic | What ours does |
+|---|---|
+| Into the next pattern | The note keeps sounding. The stop is written where you let go, in the pattern then playing. |
+| With LOOP on | The stop lands in the same pattern, near its start. Next time round it ends the note there. |
+| Held for a whole loop or longer | When the playhead reaches the note's own step again, the sound carries on and does not start again. If you let go there, no stop is written. |
+| Playback or recording is stopped while a key is held | Counts as letting go at that moment. |
+
+**Over existing notes**
+
+| Situation | Toggle off: old notes stay (default) | Toggle on: old notes are wiped |
+|---|---|---|
+| Before the first press of the take | Old notes play and stay. | The same. Nothing is wiped until you play something. |
+| After the first press | Old notes play and stay. | From the step of that first note, each old note and stop on the row is removed as the playhead reaches it, and is not heard. This goes on until the take ends, also between your notes. |
+| A press snaps to a slot with an old note or stop | The new note replaces it, because a slot holds only one note. This is the only way an old note is lost. | The same. |
+| An old note comes up while you hold a key | The old note plays and ends yours, just as it will on playback. Letting go then writes nothing. | The old note is wiped and yours goes on. |
+| A stop would land on an old note | No stop is written. The old note ends yours anyway. | The stop replaces it. |
+| Second time round a loop | New notes from earlier rounds count as existing notes, and stay. | New notes from this take stay. Only old ones are wiped. |
+| Other rows | Never changed. | Never changed. |
+| Pattern breaks | Never changed. | Never changed. |
+
+**Undo:** a whole take is one change.
+
 ### Undo
 
 All of this is **Proposal**, for the first version.
@@ -513,7 +581,7 @@ All of this is **Proposal**, for the first version.
 | How far back | The last 100 changes. |
 | What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, move and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. |
-| What counts as one change | One action by the person. A whole drag, one paste or one turn of a knob is one change, however many slots or values it touches. |
+| What counts as one change | One action by the person. A whole drag, one paste, one turn of a knob or one live recording is one change, however many slots or values it touches. |
 | Showing what changed | If the change was in another pattern, the grid switches to that pattern. |
 | During playback | Works without stopping playback. |
 | A new change after undoing | Clears the redo list, as in most programs. |
@@ -535,7 +603,9 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Bounce a selection to a sample | Later (Decided), with the sampler |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
 | Tempo and shuffle | First version |
-| Live recording, metronome, SLOW, and recording chords with POLY | Later. Notes can still be entered while the song plays. |
+| Live recording on one row | First version (Decided), after the first build Louie plays. Until then, notes can still be entered while the song plays. |
+| Metronome and SLOW | First version, together with live recording |
+| Recording a chord over several rows (POLY) | Later |
 | Drum pads | Later, with the sampler |
 | AUTOMATION | Later, with the effects |
 
@@ -566,7 +636,7 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 - Whether GROUP works when clicked by hand.
 - Chords: which tracks they use, and what happens when there are not enough tracks.
 - Holding one key while pressing another, including recorded glides.
-- Whether live recording erases old notes that the playhead passes while a key is held.
+- Whether live recording in iSequence erases old notes that the playhead passes while a key is held. Ours is decided either way.
 - The METRO click, and the sound made by tapping a slot or using STEP. We did not listen to live sound.
 - What "Low latency" changes.
 - The colours for instruments 3 and up, and the highest instrument number.
@@ -592,13 +662,10 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 **How does it behave with real fingers?**
 
 10. When you record a chord, which rows do the notes land on? What happens if you start on the bottom row?
-11. If you record over a part that already has notes, do the old notes stay or get wiped?
 
 **What would you like in ours?**
 
-12. When you tap a note, should the velocity slider jump to that note's loudness? In iSequence it stays where it was.
-13. If you drag notes off the right edge, they are gone. Should they be kept, or come round to the left side?
-14. Is shuffle strong enough at its maximum, and would you like to see a number for it? The same question goes for velocity.
+11. In our live recording, old notes stay. But one slot holds only one note. If you play a new note exactly where an old one is, should the new one replace it? We suggest yes.
 
 [m]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf
 [m6]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=6
