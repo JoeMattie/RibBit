@@ -43,7 +43,7 @@ float Envelope::next()
         current = 0;
         return 0;
     }
-    const bool rising = !released && rise < 1;
+    const bool rising = !released && !cut && rise < 1; // A cut freezes the attack, so the level only falls.
     if (released)
         fade *= fadeFactor;
     else if (rising)
