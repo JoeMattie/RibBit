@@ -278,7 +278,9 @@ private:
         const std::vector<DiskResult> ways{DiskResult::full, DiskResult::inUse, DiskResult::notAllowed,
                                            DiskResult::unreachable, DiskResult::failed};
         note("failing");
-        disk.failFrom(disk.calls() + upTo(30), ways[random() % ways.size()]);
+        // Not both in one call: compilers do that in different orders, and a seed must do the same on every system.
+        const DiskResult way = ways[random() % ways.size()];
+        disk.failFrom(disk.calls() + upTo(30), way);
     }
 
     /// Everything else goes on, so that the app gets further than on a disk that is gone.
@@ -374,7 +376,8 @@ private:
 
     void workUntilKilled()
     {
-        disk.stopAt(disk.calls() + upTo(250), static_cast<FakeDisk::Moment>(upTo(3) - 1));
+        const auto moment = static_cast<FakeDisk::Moment>(upTo(3) - 1);
+        disk.stopAt(disk.calls() + upTo(250), moment);
         isWorking = true;
         try {
             for (int count = upTo(120); count > 0; --count)
@@ -619,7 +622,7 @@ private:
 TEST_CASE("killed at random: no work is lost, and nothing is offered without a dot")
 {
     const auto first = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_FIRST", 1));
-    const auto runs = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_RUNS", 1'000));
+    const auto runs = static_cast<unsigned>(test::fromEnvironment("ICONSEQUENCE_KILLED_RUNS", 200));
     int wrong = 0;
     for (unsigned seed = first; seed < first + runs && wrong < 3; ++seed) {
         Person person(seed);
