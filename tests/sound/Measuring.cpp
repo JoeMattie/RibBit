@@ -113,7 +113,8 @@ double decibels(double ratio)
 
 doctest::Approx closeTo(double wanted, double share)
 {
-    return doctest::Approx(wanted).scale(0).epsilon(share);
+    // Approx takes its share of the larger of the two values. This way it is never more than that of the wanted one.
+    return doctest::Approx(wanted).scale(0).epsilon(share / (1 + share));
 }
 
 double loudestIn(std::span<const float> sound)
