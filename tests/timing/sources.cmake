@@ -9,5 +9,6 @@ set(tests
     OpenBugsTest.cpp
     ReferencePlayer.cpp
     SequencerRun.cpp
+    RingingNotesTest.cpp
     SongFlowTest.cpp
     StepTimingTest.cpp)

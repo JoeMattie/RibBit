@@ -1,31 +1,19 @@
 // Tempo, shuffle and pattern edits while the song plays. A change counts from the start of the next
 // block, and the music goes on from the place it has reached.
 
+#include "tests/timing/Dice.h"
 #include "tests/timing/SequencerRun.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
-#include <random>
 #include <utility>
 #include <vector>
 
 using namespace iconsequence;
 
 namespace {
-
-class Dice {
-public:
-    explicit Dice(unsigned seed) : engine(seed) {}
-
-    // Not std::uniform_int_distribution, whose results differ between standard libraries.
-    int between(int low, int high) { return low + static_cast<int>(engine() % static_cast<unsigned>(high - low + 1)); }
-    bool oneIn(int chances) { return between(1, chances) == 1; }
-
-private:
-    std::mt19937 engine;
-};
 
 Slot randomSlot(Dice& dice)
 {
