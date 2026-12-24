@@ -3,8 +3,10 @@ function(iconsequence_compiler_settings target)
     target_compile_features(${target} PUBLIC cxx_std_20)
     set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
     if(MSVC)
-        # C4458 objects to a parameter that shares its name with a member function.
-        target_compile_options(${target} PRIVATE /W4 /WX /wd4458 /permissive- /utf-8)
+        # C4458 objects to a parameter that shares its name with a member function. C4459 objects to a name in a
+        # template that shares its name with something global where the template is used. -Wshadow on the Mac finds
+        # the real cases.
+        target_compile_options(${target} PRIVATE /W4 /WX /wd4458 /wd4459 /permissive- /utf-8)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion -Werror)
     endif()
