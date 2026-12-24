@@ -37,9 +37,11 @@ Your area's constructor gets an `AppContext`, described in `shell/AppContext.h`.
 | Member | What it is for |
 |---|---|
 | `editor` | The open song. Change it only with `editor.apply(...)`, so that undo works |
-| `engine` | Play, stop, keys and the playhead |
+| `engine` | Play, stop and keys |
+| `heard` | The step that is heard now. Show this one, not the engine's own playhead, which runs ahead of the ears |
+| `heardChanges` | Add yourself as a change listener to redraw when `heard` moves |
 | `songChanges` | Add yourself as a change listener to redraw after an edit, undo, redo or another song |
-| `sound` | The sound device. `sound.delaySeconds()` is how far the engine's playhead runs ahead of what is heard |
+| `sound` | The sound device, its delay and its dropouts |
 | `settings` | Values to remember between runs that are not part of a song |
 | `panels` | Large panels, below |
 

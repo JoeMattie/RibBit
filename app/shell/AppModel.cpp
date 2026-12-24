@@ -20,9 +20,22 @@ void AppModel::openSound()
     sound.addChangeListener(this);
 }
 
+void AppModel::refreshHeardPlayhead()
+{
+    if (heard.update(engine.playhead(), HeardPlayhead::Clock::now(), sound.delaySeconds()))
+        heardChanges.sendSynchronousChangeMessage();
+}
+
 AppContext AppModel::contextWith(PanelHost& panels)
 {
-    return {editor, engine, songChanges, sound, *settings, panels};
+    return {.editor = editor,
+            .engine = engine,
+            .heard = heard,
+            .heardChanges = heardChanges,
+            .songChanges = songChanges,
+            .sound = sound,
+            .settings = *settings,
+            .panels = panels};
 }
 
 void AppModel::changeListenerCallback(juce::ChangeBroadcaster*)
