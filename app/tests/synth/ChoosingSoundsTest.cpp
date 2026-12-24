@@ -26,7 +26,7 @@ struct ChoosingRig : SynthRig {
 
         auto mine = soundCalled("Buzz Bass");
         mine.name = "Mine";
-        REQUIRE(own.save(mine).ok());
+        REQUIRE(own.save({mine}).ok());
         openPage(SynthPage::Shows::sounds);
         settle();
     }

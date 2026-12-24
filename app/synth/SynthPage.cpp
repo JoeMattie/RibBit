@@ -52,14 +52,14 @@ public:
 
     void showNaming(bool isNaming)
     {
-        soundToName = isNaming ? openSoundName() : std::nullopt;
+        soundToName = isNaming ? openSound() : std::nullopt;
         naming.setVisible(isNaming);
         for (auto* component : std::initializer_list<juce::Component*>{&previous, &name, &next, &saveAs, &drum, &hold})
             component->setVisible(!isNaming);
     }
 
     // False once another sound was chosen. The name that is being typed was not meant for that one.
-    bool isNamingOpenSound() const { return soundToName && soundToName == openSoundName(); }
+    bool isNamingOpenSound() const { return soundToName && soundToName == openSound(); }
 
     void resized() override
     {
@@ -90,14 +90,17 @@ public:
     NameEntry naming;
 
 private:
-    std::optional<std::string> openSoundName() const
+    // Two sounds may have the same name.
+    using NamedSound = std::pair<Identity, std::string>;
+
+    std::optional<NamedSound> openSound() const
     {
         const auto* sound = instrument.sound();
-        return sound != nullptr ? std::optional{sound->name} : std::nullopt;
+        return sound != nullptr ? std::optional{NamedSound{sound->sound, sound->name}} : std::nullopt;
     }
 
     OpenInstrument& instrument;
-    std::optional<std::string> soundToName;
+    std::optional<NamedSound> soundToName;
     InstrumentPicker picker;
     ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     ArrowButton next{"Next sound", ArrowButton::Points::right};

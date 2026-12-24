@@ -1,0 +1,256 @@
+#include "SynthRig.h"
+
+// Two folders may each have a sound with the same name, although the app has only one folder so far.
+
+using namespace iconsequence;
+using test::SynthRig;
+
+namespace {
+Instrument bass(double tune)
+{
+    return {.name = "Bass", .isDrum = false, .controls = {{"tune", tune}}};
+}
+
+void collectButtons(juce::Component& parent, const juce::String& text, std::vector<juce::Button*>& found)
+{
+    for (auto* child : parent.getChildren()) {
+        if (auto* button = dynamic_cast<juce::Button*>(child); button != nullptr && button->getButtonText() == text)
+            found.push_back(button);
+        collectButtons(*child, text, found);
+    }
+}
+
+// The list of sounds, with a "Bass" in the folder Soft (tune 1) and another one in the folder Hard (tune 2).
+struct TwoBasses : SynthRig {
+    TwoBasses()
+    {
+        REQUIRE(own.save({bass(1), "Soft"}).ok());
+        REQUIRE(own.save({bass(2), "Hard"}).ok());
+        openPage(SynthPage::Shows::sounds);
+        settle();
+    }
+
+    juce::Button& inList(const std::string& folder)
+    {
+        std::vector<juce::Button*> buttons;
+        for (auto* child : page->getChildren())
+            collectButtons(*child, "Bass", buttons);
+        REQUIRE(buttons.size() == 2);
+        return *buttons[folder == "Soft" ? 0 : 1];
+    }
+
+    void choose(const std::string& folder)
+    {
+        inList(folder).onClick();
+        settle();
+    }
+
+    // As a song that was just opened would have it.
+    void putIntoSong(const Instrument& sound)
+    {
+        REQUIRE(app.editor.apply(replaceInstrument(instrument.number(), sound)).ok());
+        settle();
+    }
+
+    void turnTuneTo(double value)
+    {
+        instrument.set(test::smallTableControl("tune"), value);
+        settle();
+    }
+
+    void undo()
+    {
+        REQUIRE(app.editor.undo());
+        settle();
+    }
+
+    std::string folderInUse() const
+    {
+        const auto preset = instrument.preset();
+        return preset ? preset->folder : "none";
+    }
+
+    // Such as "Bass in Soft 1, Bass in Hard 2".
+    std::string kept() const
+    {
+        juce::StringArray all;
+        for (const auto& [sound, folder] : own.all()) {
+            const auto tune = juce::roundToInt(std::get<double>(sound.controls.at("tune")));
+            all.add(sound.name + " in " + folder + " " + std::to_string(tune));
+        }
+        return all.joinIntoString(", ").toStdString();
+    }
+
+    juce::TextEditor& nameField() { return test::find<juce::TextEditor>(page->titleRow(), "Name of the sound"); }
+};
+} // namespace
+
+TEST_CASE("a name belongs to one sound within its folder only")
+{
+    OwnPresetsInMemory own;
+    REQUIRE(own.save({bass(1), "Soft"}).ok());
+    REQUIRE(own.save({bass(2), "Hard"}).ok());
+    REQUIRE(own.save({bass(3), "Hard"}).ok());
+    REQUIRE(own.all().size() == 2);
+    CHECK(own.all()[0].sound == bass(1));
+    CHECK(own.all()[1].sound == bass(3));
+
+    REQUIRE(own.rename({"bass", "Hard"}, "Lead").ok());
+    CHECK_FALSE(own.remove({"Bass", "Hard"}).ok());
+    REQUIRE(own.remove({"Bass", "Soft"}).ok());
+    REQUIRE(own.all().size() == 1);
+    CHECK(own.all()[0].sound.name == "Lead");
+}
+
+TEST_CASE("of two sounds with one name, the page loads and replaces the one that was chosen")
+{
+    TwoBasses rig;
+    std::string chosen, other, afterwards;
+    SUBCASE("the first")
+    {
+        chosen = "Soft";
+        other = "Hard";
+        afterwards = "Bass in Soft 7, Bass in Hard 2";
+    }
+    SUBCASE("the second")
+    {
+        chosen = "Hard";
+        other = "Soft";
+        afterwards = "Bass in Soft 1, Bass in Hard 7";
+    }
+    rig.choose(chosen);
+    CHECK(rig.valueOf("tune") == (chosen == "Soft" ? 1 : 2));
+    CHECK(rig.shownSoundName() == "Bass");
+    CHECK(rig.inList(chosen).getToggleState());
+    CHECK_FALSE(rig.inList(other).getToggleState());
+
+    rig.turnTuneTo(7);
+    CHECK(rig.shownSoundName() == "Bass (changed)");
+    CHECK(rig.inList(chosen).getToggleState());
+
+    test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.nameField().getText() == "Bass");
+    test::press(rig.page->titleRow(), "Replace");
+    rig.settle();
+    CHECK(rig.kept() == afterwards);
+    CHECK(rig.shownSoundName() == "Bass");
+}
+
+TEST_CASE("of two sounds with one name, the page renames and deletes the one that was chosen")
+{
+    TwoBasses rig;
+    rig.choose("Hard");
+    SUBCASE("renaming")
+    {
+        test::press(*rig.page, "Rename");
+        rig.nameField().setText("Lead");
+        rig.settle();
+        test::press(rig.page->titleRow(), "Rename");
+        CHECK(rig.kept() == "Bass in Soft 1, Lead in Hard 2");
+        CHECK(rig.folderInUse() == "Hard");
+    }
+    SUBCASE("deleting")
+    {
+        test::press(*rig.page, "Delete");
+        test::press(*rig.page, "Really delete?");
+        CHECK(rig.kept() == "Bass in Soft 1");
+        CHECK(rig.folderInUse() == "none"); // The other one is another sound.
+    }
+    SUBCASE("agreeing to delete, after the other one was chosen")
+    {
+        test::press(*rig.page, "Delete");
+        rig.inList("Soft").onClick();
+        test::press(*rig.page, "Really delete?");
+        CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
+    }
+    SUBCASE("a name that was typed, after the other one was chosen")
+    {
+        test::press(*rig.page, "Rename");
+        rig.nameField().setText("Lead");
+        rig.settle();
+        rig.inList("Soft").onClick();
+        test::press(rig.page->titleRow(), "Rename");
+        CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
+    }
+}
+
+TEST_CASE("the arrows visit both sounds with one name, also when they are the same")
+{
+    TwoBasses rig;
+    REQUIRE(rig.own.save({bass(1), "Hard"}).ok());
+    rig.instrument.load(test::smallPresets().back().sound);
+    for (const auto* folder : {"Soft", "Hard"}) {
+        rig.instrument.loadNext(1);
+        CHECK(rig.sound().name == "Bass");
+        CHECK(rig.folderInUse() == folder);
+    }
+    rig.instrument.loadNext(1);
+    CHECK(rig.sound().name == "Plain");
+}
+
+TEST_CASE("a sound in an opened song belongs to the one with the same settings, also when it changes then")
+{
+    TwoBasses rig;
+    rig.putIntoSong(bass(2));
+    CHECK(rig.folderInUse() == "Hard");
+    CHECK(rig.shownSoundName() == "Bass");
+    rig.turnTuneTo(7);
+    CHECK(rig.folderInUse() == "Hard");
+    REQUIRE(rig.instrument.saveAs("Bass").ok());
+    CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");
+}
+
+TEST_CASE("a sound in an opened song that is like neither counts as changed and never replaces one of them")
+{
+    TwoBasses rig;
+    rig.putIntoSong(bass(5));
+    CHECK(rig.folderInUse() == "none");
+    CHECK(rig.shownSoundName() == "Bass (changed)");
+    CHECK_FALSE(rig.inList("Soft").getToggleState());
+    CHECK_FALSE(rig.inList("Hard").getToggleState());
+    CHECK_FALSE(test::buttonNamed(*rig.page, "Delete").isVisible());
+
+    test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.nameField().getText() == "Bass 2");
+    rig.nameField().setText("Bass");
+    rig.settle();
+    test::press(rig.page->titleRow(), "Replace");
+    CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
+    CHECK(rig.nameField().getParentComponent()->isVisible()); // To type another name.
+    rig.nameField().setText("Bass 2");
+    rig.settle();
+    test::press(rig.page->titleRow(), "Save");
+    CHECK(rig.own.all().size() == 3);
+    CHECK(rig.sound().name == "Bass 2");
+}
+
+TEST_CASE("undo brings back which of two sounds with one name it was")
+{
+    TwoBasses rig;
+    rig.choose("Soft");
+    rig.turnTuneTo(5);
+    rig.choose("Hard");
+    SUBCASE("before another one was chosen")
+    {
+        rig.undo();
+        CHECK(rig.valueOf("tune") == 5);
+        CHECK(rig.folderInUse() == "Soft");
+    }
+    SUBCASE("before a control was turned")
+    {
+        rig.turnTuneTo(7);
+        rig.turnTuneTo(8);
+        rig.undo();
+        CHECK(rig.valueOf("tune") == 7);
+        CHECK(rig.folderInUse() == "Hard");
+    }
+    SUBCASE("before it was saved under another name")
+    {
+        rig.turnTuneTo(7);
+        REQUIRE(rig.instrument.saveAs("Lead").ok());
+        CHECK(rig.folderInUse().empty());
+        rig.undo();
+        CHECK(rig.sound().name == "Bass");
+        CHECK(rig.folderInUse() == "Hard");
+    }
+}

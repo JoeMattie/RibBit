@@ -17,7 +17,7 @@ constexpr int secondsToConfirm = 4;
 class SoundList::SoundButton final : public juce::TextButton {
 public:
     SoundButton(SoundList& list, const juce::Viewport& viewport, const PresetList::Entry& entry)
-        : TextButton(toText(entry.sound->name)), sound(*entry.sound)
+        : TextButton(toText(entry.sound->name)), sound(*entry.sound), folder(entry.folder)
     {
         setTooltip(toText(entry.isOwn ? sound.name : entry.purpose)); // A long name does not fit on the button.
         onClick = [this, &list, &viewport] {
@@ -25,16 +25,19 @@ public:
                 return;
             // Copies first, because the button may be gone once the list follows the change.
             const auto chosen = sound;
+            const auto chosenFolder = folder;
             auto& player = list.preview;
-            list.instrument.load(chosen);
+            list.instrument.load(chosen, chosenFolder);
             player.hearChosenSound();
         };
     }
 
-    const Instrument& loads() const { return sound; }
+    bool shows(const PresetList::Entry& entry) const { return sound == *entry.sound && folder == entry.folder; }
+    OwnPresetId id() const { return {sound.name, folder}; }
 
 private:
-    Instrument sound;
+    const Instrument sound;
+    const std::string folder;
 };
 
 // The built-in sounds, or the person's own, in rows that scroll up and down when there are many.
@@ -60,10 +63,10 @@ public:
             placeButtons();
         }
         const auto current = list.instrument.preset();
-        const auto nameInUse = current ? current->sound->name : std::string{};
+        const auto inUse = current ? current->id() : OwnPresetId{};
         for (auto* button : buttons)
-            button->setToggleState(isSameName(nameInUse, button->loads().name), juce::dontSendNotification);
-        if (std::exchange(lastNameInUse, nameInUse) != nameInUse)
+            button->setToggleState(isSamePreset(inUse, button->id()), juce::dontSendNotification);
+        if (!isSamePreset(std::exchange(lastInUse, inUse), inUse))
             showSoundInUse();
     }
 
@@ -116,7 +119,7 @@ private:
         if (static_cast<int>(entries.size()) != buttons.size())
             return false;
         for (int index = 0; index < buttons.size(); ++index)
-            if (*entries[static_cast<size_t>(index)].sound != buttons[index]->loads())
+            if (!buttons[index]->shows(entries[static_cast<size_t>(index)]))
                 return false;
         return true;
     }
@@ -124,7 +127,7 @@ private:
     SoundList& list;
     const juce::String heading;
     const bool holdsOwn;
-    std::string lastNameInUse;
+    OwnPresetId lastInUse;
     juce::Viewport viewport;
     juce::Component content;
     juce::OwnedArray<SoundButton> buttons;
@@ -162,7 +165,7 @@ void SoundList::refresh()
     const auto ownInUse = ownSoundInUse();
     rename.setVisible(ownInUse.has_value());
     remove.setVisible(ownInUse.has_value());
-    if (soundToDelete != ownInUse)
+    if (soundToDelete && !(ownInUse && isSamePreset(*soundToDelete, *ownInUse)))
         askBeforeDeleting(std::nullopt);
     done.setEnabled(!instrument.isEmptySlot());
     heading.setText((instrument.isEmptySlot() ? "Choose a sound for the new instrument " : "Sound for instrument ") +
@@ -188,16 +191,16 @@ void SoundList::resized()
     builtIn->setBounds(area);
 }
 
-std::optional<std::string> SoundList::ownSoundInUse() const
+std::optional<OwnPresetId> SoundList::ownSoundInUse() const
 {
     const auto preset = instrument.preset();
-    return preset && preset->isOwn ? std::optional{preset->sound->name} : std::nullopt;
+    return preset && preset->isOwn ? std::optional{preset->id()} : std::nullopt;
 }
 
 // Deleting a preset is not part of the song, so undo cannot bring it back.
-void SoundList::askBeforeDeleting(std::optional<std::string> name)
+void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
 {
-    soundToDelete = std::move(name);
+    soundToDelete = std::move(id);
     const auto isAsking = soundToDelete.has_value();
     remove.setButtonText(isAsking ? "Really delete?" : "Delete");
     remove.setTooltip(isAsking ? "Tap again to delete your sound for good"
@@ -212,7 +215,8 @@ void SoundList::deleteOwn()
 {
     const auto agreedTo = std::exchange(soundToDelete, std::nullopt);
     askBeforeDeleting(std::nullopt);
-    if (agreedTo && agreedTo == ownSoundInUse())
+    const auto inUse = ownSoundInUse();
+    if (agreedTo && inUse && isSamePreset(*agreedTo, *inUse))
         juce::ignoreUnused(instrument.presets().own().remove(*agreedTo));
     refresh();
 }

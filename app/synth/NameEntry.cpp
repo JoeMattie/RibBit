@@ -55,7 +55,7 @@ void NameEntry::showWhatNameMeans()
     const auto typed = name.getText().trim();
     const auto problem = presets.problemWithName(typed);
     const auto isItsOwn = renamedFrom && typed.equalsIgnoreCase(*renamedFrom);
-    const auto isTaken = !problem && !isItsOwn && presets.find(typed.toStdString()).has_value();
+    const auto isTaken = !problem && !isItsOwn && !presets.allNamed(typed.toStdString()).empty();
     acceptButton.setEnabled(!problem && !(isTaken && renamedFrom));
     acceptButton.setButtonText(renamedFrom ? "Rename" : (isTaken ? "Replace" : "Save"));
     acceptButton.setTooltip(renamedFrom ? "Gives your sound this name" : "Keeps this sound under this name");

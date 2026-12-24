@@ -25,7 +25,7 @@ Instrument ownSound(int index)
 void saveOwnSounds(OwnPresets& own, int count)
 {
     for (int index = 0; index < count; ++index)
-        REQUIRE(own.save(ownSound(index)).ok());
+        REQUIRE(own.save({ownSound(index)}).ok());
 }
 
 std::vector<juce::Viewport*> viewsIn(juce::Component& page)
@@ -131,14 +131,14 @@ TEST_CASE("the first own sounds are in view beside the built-in ones")
     rig.openList();
     CHECK(rig.isInView(builtInPresets().front().sound.name));
     for (int index = 0; index < 3; ++index)
-        CHECK(rig.isInView(rig.own.all()[static_cast<size_t>(index)].name));
+        CHECK(rig.isInView(rig.own.all()[static_cast<size_t>(index)].sound.name));
 }
 
 TEST_CASE("an own sound at the end of a long list can be scrolled to and chosen")
 {
     ListRig rig{60};
     rig.openList();
-    const auto name = rig.own.all().back().name;
+    const auto name = rig.own.all().back().sound.name;
     CHECK_FALSE(rig.isInView(name));
     scrollToTheEnd(*rig.page);
     CHECK(rig.isInView(name));
@@ -155,7 +155,7 @@ TEST_CASE("the list shows the sound that is in use")
     ListRig rig{60};
     SUBCASE("when it opens")
     {
-        rig.instrument.load(rig.own.all()[45]);
+        rig.instrument.load(rig.own.all()[45].sound);
         rig.settle();
         rig.openList();
     }

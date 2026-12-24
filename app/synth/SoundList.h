@@ -25,10 +25,10 @@ private:
     class SoundButton;
     class Shelf;
 
-    std::optional<std::string> ownSoundInUse() const;
+    std::optional<OwnPresetId> ownSoundInUse() const;
     void deleteOwn();
     // Asks about this one sound only. Choosing another one, or waiting, takes the question back.
-    void askBeforeDeleting(std::optional<std::string> name);
+    void askBeforeDeleting(std::optional<OwnPresetId>);
     void timerCallback() override { askBeforeDeleting(std::nullopt); }
 
     OpenInstrument& instrument;
@@ -37,7 +37,7 @@ private:
     juce::TextButton done{"Show controls"};
     juce::TextButton rename{"Rename"};
     juce::TextButton remove;
-    std::optional<std::string> soundToDelete; // While the question is open.
+    std::optional<OwnPresetId> soundToDelete; // While the question is open.
     std::unique_ptr<Shelf> builtIn, own;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundList)
