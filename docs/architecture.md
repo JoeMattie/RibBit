@@ -43,9 +43,11 @@ tap -> Editor::apply(command) -> new Song -> onChange -> LiveEngine::setSong(sna
 
 **Playing it.** `Sequencer` takes a song and a number of samples, and lists the note events due in that stretch. It has no clock, so the same code runs live and in an export. `SongPlayer` joins it to the synth and the mixer. `LiveEngine` wraps that for the app.
 
-**Editing while it plays.** Changed notes and breaks count at once. Everything else waits until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. The sound of an instrument has one too, `Instrument::sound`, which stays when a setting changes, so the synth can tell a turned knob from another sound in the same place. Code that copies a pattern, a place or an instrument to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten.
+**Editing while it plays.** Changed notes, breaks, tempo, shuffle and faders count at once. Edits to the playing order wait until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. The sound of an instrument has one too, `Instrument::sound`, which stays when a setting changes, so the synth can tell a turned knob from another sound in the same place. Code that copies a pattern, a place or an instrument to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten.
 
-**What still sounds after a change.** A note, held or fading, follows the controls of its own sound, and the fader of its track. When another sound takes the slot, the note keeps the old one to its end. When another song is opened, which `Song::identity` shows, everything that sounds keeps its sound and the faders of that moment, and the new song starts beside it.
+**What still sounds after a change.** A note, held or fading, follows the controls of its own sound, and the faders of its track and the master. When another sound takes the slot, the note keeps the old one to its end. When another song is opened, which `Song::identity` shows, everything that sounds keeps its sound and the faders of that moment, and the new song starts beside it.
+
+**Trying notes out.** A note you press in the grid, or a new pitch you drag a note to, goes to the engine as a key on that note's track. So it sounds at once, also while the song plays, and the song's next note or stop on that track takes the track back. While a note's pitch is dragged, the engine gets a temporary copy of the song with the dragged pitch, so the song plays it at that pitch without changing the open song; the edit is applied only when you let go, as one undo step, and Escape cancels it.
 
 ## Timing
 
@@ -72,10 +74,11 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 - **A slot holds one thing:** nothing, one note, a stop or a pattern break. `Slot` cannot hold anything else.
 - **Values cannot be out of range.** `Pitch`, `Tempo` and the others check once, when they are made. Use `from()` for data read from a file and `clamped()` for a knob.
 - **Tracks and steps count from 0** in code, and from 1 on screen. Instrument numbers count from 1 in both.
+- **A note has no length of its own.** It rings until the next note or stop on its track, or until its sound dies away.
 - **One note event may start several voices.** Nothing outside the synth counts voices.
 - **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`. A new control needs an entry in the `Control` list in `ControlTable.h`, a line in that table in the same order, and code in a voice.
 - **Errors are values.** Work that can fail returns `Result` or `Status`, with a kind for code and a message for the person.
 
 ## Not built yet
 
-Files that start with `STUB` say what they lack. The largest gaps are live recording, the project file, and WAV, MP3 and MIDI export.
+Files that start with `STUB` say what they lack. The largest gaps are live recording, the project file, and MIDI export. The app has no export controls yet; the WAV and Windows MP3 writers exist already.
