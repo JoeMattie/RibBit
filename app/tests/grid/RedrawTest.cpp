@@ -256,6 +256,41 @@ TEST_CASE("a step of playback draws no more than the old and the new step again"
         }
 }
 
+// The gliding line redraws strips like these, and on Windows an edge can go missing where only its outer half is
+// redrawn.
+TEST_CASE("drawing any narrow strip again, upright or lying, leaves the picture as it was")
+{
+    auto picture = busyPicture();
+    const auto selected = picture.cursor;
+    picture.selection = SlotRect::single(selected);
+    picture.playheadStep = selected.step + 1;
+    picture.isSilent.fill(true); // Then empty slots are hollow.
+    SUBCASE("around the selected slot") {}
+    SUBCASE("around a block that is being copied")
+    {
+        picture.liftedFrom = SlotRect::single({selected.track, selected.step + 1});
+        picture.landsAsCopy = true;
+    }
+
+    constexpr int narrow = 5;
+    for (const auto scale : {1.0f, 0.6f, 1.25f, 1.5f}) {
+        CAPTURE(scale);
+        const auto whole = test::drawGrid(picture, scale);
+        auto image = whole.createCopy();
+        const auto area = (places.slot(selected).expanded(8.0f) * scale).getSmallestIntegerContainer();
+        const auto differenceIn = [&](juce::Rectangle<int> strip) {
+            test::redraw(image, picture, strip, scale);
+            return largestDifference(image.getClippedImage(strip), whole.getClippedImage(strip));
+        };
+        int largest = 0;
+        for (int x = area.getX(); x <= area.getRight() - narrow; ++x)
+            largest = std::max(largest, differenceIn(area.withX(x).withWidth(narrow)));
+        for (int y = area.getY(); y <= area.getBottom() - narrow; ++y)
+            largest = std::max(largest, differenceIn(area.withY(y).withHeight(narrow)));
+        CHECK(largest <= 8); // Clipping can round a soft edge slightly differently.
+    }
+}
+
 // Only for people to read, because the times depend on the machine. At twice the page's size, like a sharp screen.
 TEST_CASE("how long a full pattern takes to draw")
 {
