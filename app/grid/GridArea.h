@@ -58,8 +58,8 @@ private:
     juce::ChangeBroadcaster& songChanges;
 
     grid::GridLayout places;
-    grid::GridPicture shown;
     std::optional<Drag> drag;
+    grid::GridPicture shown; // After everything that it is made from.
 
     // Keys work wherever the focus is, unless something like a text field wants them first.
     juce::Component::SafePointer<juce::Component> keySource;

@@ -50,6 +50,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
     if (otherFingerIsDown || !event.mods.isLeftButtonDown())
         return;
+    cancelDrag(); // In case the last release never arrived.
 
     if (const auto track = places.trackLabelAt(event.position))
         return workspace.select(SlotRect::wholeTrack(*track));
