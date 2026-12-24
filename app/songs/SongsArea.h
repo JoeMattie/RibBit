@@ -27,6 +27,7 @@ private:
 
     void connect(SongButton&, Action);
     void pressGroup();
+    bool stripIsUpToDate() const;
     void tapPlace(int place);
     std::optional<songs::PlaceRange> firstOfNewGroup() const;
     void setFirstOfNewGroup(std::optional<songs::PlaceRange>);

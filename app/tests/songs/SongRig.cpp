@@ -106,7 +106,8 @@ SongRig::SongRig(const std::vector<int>& numbers) : strip(findStrip(area))
 
 void SongRig::open(const Song& song)
 {
-    REQUIRE(app.workspace.openSong(song).ok());
+    REQUIRE(app.editor.open(song).ok());
+    app.workspace.backToStart();
     deliverChanges();
 }
 

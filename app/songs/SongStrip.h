@@ -34,6 +34,9 @@ public:
 
     void show(const StripState&);
 
+    // The order that the boxes stand for. Check it before you use the places below.
+    const std::vector<PatternId>& order() const { return state.order; }
+
     std::function<void(int place)> onTap;
     std::function<void(int from, int to)> onMove;
 

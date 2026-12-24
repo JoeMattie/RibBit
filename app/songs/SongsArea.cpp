@@ -9,9 +9,14 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     setTitle("Songs");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    strip.onTap = [this](int place) { tapPlace(place); };
+    strip.onTap = [this](int place) {
+        if (stripIsUpToDate())
+            tapPlace(place);
+        refresh();
+    };
     strip.onMove = [this](int from, int to) {
-        arranger.move(from, to);
+        if (stripIsUpToDate())
+            arranger.move(from, to);
         refresh();
     };
     addAndMakeVisible(strip);
@@ -86,7 +91,12 @@ void SongsArea::tapPlace(int place)
     } else {
         setFirstOfNewGroup(songs::PlaceRange{place, place});
     }
-    refresh();
+}
+
+// The strip hears about a change to the song a moment later. Until then, its places can mean other positions.
+bool SongsArea::stripIsUpToDate() const
+{
+    return strip.order() == context.editor.song().order;
 }
 
 std::optional<songs::PlaceRange> SongsArea::firstOfNewGroup() const
