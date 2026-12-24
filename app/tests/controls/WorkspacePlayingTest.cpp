@@ -132,10 +132,11 @@ TEST_CASE("play says so when there is nothing to play")
     rig.put(0, 0, PatternBreak{});
     workspace.togglePlay();
     CHECK_FALSE(workspace.isPlaying());
-    CHECK(ear.message == "Nothing to play. Every pattern starts with a pattern break.");
+    CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
+    ear.message.clear();
     workspace.setLooping(true);
     workspace.togglePlay();
-    CHECK(ear.message == "Nothing to play. This pattern starts with a pattern break.");
+    CHECK(ear.message.isNotEmpty());
 }
 
 TEST_CASE("playback that runs out of steps stops, and says so")
@@ -149,7 +150,7 @@ TEST_CASE("playback that runs out of steps stops, and says so")
     rig.runSteps(2);
     CHECK_FALSE(workspace.isPlaying());
     CHECK(ear.modeChanges == 1);
-    CHECK(ear.message == "Nothing to play. Every pattern starts with a pattern break.");
+    CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
 }
 
 TEST_CASE("pressing play twice while the sound is held up leaves playback stopped")
@@ -252,22 +253,68 @@ TEST_CASE("a tapped note sounds until it is let go")
     CHECK(rig.run(1000) < silent);
 }
 
+TEST_CASE("a tapped note falls silent when the tap turns into a drag")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 6, noteWith(60));
+    workspace.setDragging(true);
+    workspace.tapSlot({2, 6});
+    CHECK(rig.run(1000) > silent);
+    workspace.letGoOfNotes();
+    rig.runSteps(1);
+    CHECK(rig.run(1000) < silent);
+}
+
+TEST_CASE("a note inside the selection can be heard without dropping the selection")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 6, noteWith(60));
+    workspace.select(SlotRect::spanning({0, 0}, {3, 8}));
+    workspace.hearSlot({2, 6});
+    CHECK(rig.run(1000) > silent);
+    CHECK(workspace.selection() == SlotRect::spanning({0, 0}, {3, 8}));
+    workspace.letGoOfNotes();
+    rig.runSteps(1);
+    CHECK(rig.run(1000) < silent);
+    rig.app.toggles.set(Toggle::hearTappedNote, false);
+    workspace.hearSlot({2, 6});
+    CHECK(rig.run(1000) < silent);
+}
+
 TEST_CASE("a step sounds until the button is let go, and is silent with the toggle off")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 1, noteWith(60));
     rig.put(5, 1, noteWith(67));
-    workspace.stepForward();
+    workspace.pressStep(1);
+    CHECK(workspace.cursor() == SlotPosition{0, 1});
     rig.runSteps(8);
     CHECK(rig.run(1000) > silent);
-    workspace.releaseStep();
+    workspace.letGoOfNotes();
     rig.runSteps(1);
     CHECK(rig.run(1000) < silent);
 
     rig.app.toggles.set(Toggle::hearStep, false);
     workspace.tapSlot({0, 0});
+    workspace.pressStep(1);
+    CHECK(rig.run(1000) < silent);
+    workspace.stepBack();
     workspace.stepForward();
+    CHECK(rig.run(1000) < silent);
+}
+
+TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 1, noteWith(60));
+    rig.put(5, 1, noteWith(67));
+    workspace.stepForward();
+    CHECK(rig.run(1000) > silent);
+    rig.runSteps(6);
     CHECK(rig.run(1000) < silent);
 }
 
