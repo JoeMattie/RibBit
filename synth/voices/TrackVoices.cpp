@@ -32,7 +32,7 @@ void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound>
     };
     const auto held = std::ranges::find_if(voices, canGlide);
     if (start.note.glide && held != voices.end())
-        return held->glideTo(start.note);
+        return held->glideTo(start.note, start.stepsLate);
 
     release();
     const InstrumentSound* sound = findSound(instruments, start.note.instrument);
@@ -41,7 +41,7 @@ void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound>
     limitFading();
     // Each slot of the grid has its own noise, which is the same every time.
     const auto seed = static_cast<std::uint64_t>(track * stepCount + start.step);
-    freeVoice(start.framesPerStep).start(start.note, *sound, seed);
+    freeVoice(start.framesPerStep).start(start.note, *sound, seed, start.stepsLate);
 }
 
 void TrackVoices::release()

@@ -2,21 +2,28 @@
 // compare it, byte for byte, with a sound without a length that is let go on that sample.
 
 #include "core/playback/Sequencer.h"
+#include "core/playback/Timing.h"
 #include "synth/engine/SongPlayer.h"
 #include "synth/engine/Synth.h"
 #include "synth/instruments/Presets.h"
+#include "synth/voices/HeldTime.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -108,31 +115,68 @@ Song songWith(const Settings& settings, const std::map<int, Slot>& firstTrack = 
     return song;
 }
 
+/// The song as it is from each of these samples on.
+using Edits = std::map<int, Song>;
+
+Edits atTempos(Song song, const std::map<int, int>& tempos)
+{
+    Edits edits{{0, song}};
+    for (const auto& [frame, tempo] : tempos) {
+        song.tempo = Tempo{tempo};
+        edits.insert_or_assign(frame, song);
+    }
+    return edits;
+}
+
 /// Plays a song without the mixer, lets go of the first track at these samples as well, and says when its notes began.
 struct Played {
     std::vector<float> left;
     std::vector<int> starts;
 };
+Played play(const Edits& edits, int frames, double rate, const std::vector<int>& stops = {})
+{
+    Sequencer sequencer(rate);
+    Synth synth(rate);
+    Played played;
+    sequencer.play(startOfSong(edits.at(0)));
+    for (auto edit = edits.begin(); edit != edits.end() && edit->first < frames; ++edit) {
+        const auto& [from, song] = *edit;
+        const int to = std::next(edit) == edits.end() ? frames : std::min(std::next(edit)->first, frames);
+        std::vector<NoteEvent> events;
+        sequencer.render(song, to - from, events);
+        for (const NoteEvent& event : events)
+            if (std::holds_alternative<NoteStart>(event.action))
+                played.starts.push_back(from + event.frame);
+        for (const int stop : stops)
+            if (stop >= from && stop < to)
+                events.push_back({stop - from, 0, NoteRelease{}});
+        std::ranges::stable_sort(events, {}, &NoteEvent::frame);
+
+        TrackBuffers now(to - from), before(to - from);
+        const TrackBlocks tracks = now.blocks(to - from);
+        const PlayableSong playable(std::make_shared<const Song>(song));
+        synth.render(events, playable.instruments(), framesPerStep(song.tempo, rate), tracks, before.blocks(to - from));
+        played.left.insert(played.left.end(), tracks[0].left.begin(), tracks[0].left.end());
+    }
+    return played;
+}
+
 Played play(const Song& song, int frames, double rate, const std::vector<int>& stops = {})
 {
-    std::vector<NoteEvent> events;
-    Sequencer sequencer(rate);
-    sequencer.play(startOfSong(song));
-    sequencer.render(song, frames, events);
-    Played played;
-    for (const NoteEvent& event : events)
-        if (std::holds_alternative<NoteStart>(event.action))
-            played.starts.push_back(event.frame);
-    for (const int stop : stops)
-        events.push_back({stop, 0, NoteRelease{}});
-    std::ranges::stable_sort(events, {}, &NoteEvent::frame);
+    return play(Edits{{0, song}}, frames, rate, stops);
+}
 
-    TrackBuffers now(frames), before(frames);
-    const TrackBlocks tracks = now.blocks(frames);
-    const PlayableSong playable(std::make_shared<const Song>(song));
-    Synth(rate).render(events, playable.instruments(), framesPerStep(song.tempo, rate), tracks, before.blocks(frames));
-    played.left.assign(tracks[0].left.begin(), tracks[0].left.end());
-    return played;
+/// Any tempo at the start, and often another one after some blocks of 512 samples.
+std::map<int, int> anyTempos(std::mt19937& random, int frames, bool changes)
+{
+    const auto anyTempo = [&] {
+        constexpr unsigned count = Tempo::highest - Tempo::lowest + 1;
+        return Tempo::lowest + static_cast<int>(random() % count);
+    };
+    std::map<int, int> tempos{{0, anyTempo()}};
+    for (int frame = 512; changes && frame < frames; frame += 512 * (1 + static_cast<int>(random() % 8)))
+        tempos[frame] = anyTempo();
+    return tempos;
 }
 
 /// What the player makes of a song, in blocks of this size, from the first sample of step 1.
@@ -172,26 +216,144 @@ TEST_CASE("a length in steps follows the tempo and lets the note go on its sampl
     // The second note stands on an even step, which the shuffle makes late. The length stays that of a plain step.
     struct Example {
         int tempo;
-        const char* steps;
-        int frames;
+        const char* id;
+        double steps;
     };
-    for (const auto& [tempo, steps, length] : {Example{120, "3_steps", 18000}, Example{120, "0.1_steps", 600},
-             Example{200, "3_steps", 10800}, Example{173, "1.3_steps", 5411}}) // 5410.4 samples.
+    for (const auto& [tempo, id, steps] : {Example{120, "3_steps", 3}, Example{120, "0.1_steps", 0.1},
+             Example{200, "3_steps", 3}, Example{173, "1.3_steps", 1.3}})
         for (const int shuffle : {0, 67}) {
             CAPTURE(tempo);
-            CAPTURE(steps);
+            CAPTURE(id);
             CAPTURE(shuffle);
             const std::map<int, Slot> notes{{0, Note{}}, {9, Note{.pitch = Pitch{67}}}};
-            Song song = songWith(inSteps(steps), notes);
+            Song song = songWith(inSteps(id), notes);
             Song plain = songWith(ringing, notes);
             song.tempo = plain.tempo = Tempo{tempo};
             song.shuffle = plain.shuffle = Shuffle{shuffle};
 
-            const Played played = play(song, 90000, 48000);
-            REQUIRE(played.starts.size() == 2);
-            const std::vector<int> ends{played.starts[0] + length, played.starts[1] + length};
-            CHECK(played.left == play(plain, 90000, 48000, ends).left);
+            std::vector<int> ends;
+            for (const int step : {0, 9}) {
+                const auto start = static_cast<double>(stepStartTick(step, song.shuffle));
+                const double end = exactFrame(start + steps * ticksPerStep, song.tempo, 48000);
+                ends.push_back(static_cast<int>(std::lround(end)));
+            }
+            CHECK(play(song, 90000, 48000).left == play(plain, 90000, 48000, ends).left);
         }
+}
+
+TEST_CASE("a length in whole steps sounds like a stop on that step, whatever the tempo does")
+{
+    std::mt19937 random(1);
+    for (int example = 0; example < 24; ++example) {
+        CAPTURE(example);
+        const int length = std::array{1, 2, 4}[static_cast<std::size_t>(example % 3)];
+        const int step = 1 + example % 4;
+        const int shuffle = length == 1 ? 0 : 4 * example; // Only without it, the next step is one plain step away.
+        const double rate = example % 2 == 0 ? 44100 : 48000;
+        constexpr int frames = 60000;
+        const std::map<int, int> tempos = anyTempos(random, frames, example % 4 != 0);
+
+        Song timed = songWith(inSteps((std::to_string(length) + "_steps").c_str()), {{step, Note{}}});
+        Song stopped = songWith(ringing, {{step, Note{}}, {step + length, Stop{}}});
+        timed.shuffle = stopped.shuffle = Shuffle{shuffle};
+        CHECK(play(atTempos(timed, tempos), frames, rate).left == play(atTempos(stopped, tempos), frames, rate).left);
+    }
+}
+
+TEST_CASE("a length in whole steps ends on the sample of the step that is due then, at any tempos")
+{
+    // Without the sound, so that there is time for many.
+    std::mt19937 random(2);
+    int wrong = 0;
+    for (int example = 0; example < 1500; ++example) {
+        const int length = std::array{1, 2, 4}[static_cast<std::size_t>(example % 3)];
+        const InstrumentSound sound(instrumentWith(inSteps((std::to_string(length) + "_steps").c_str())));
+        const double rate = std::array{8000, 44100, 48000, 192000}[random() % 4];
+        const int step = static_cast<int>(random() % 8);
+        Song song = songWith(ringing, {{step, Note{}}, {step + length, Stop{}}});
+        song.shuffle = Shuffle{length == 1 ? 0 : static_cast<int>(random() % 101)};
+        const std::map<int, int> tempos = anyTempos(random, 512 * 800, example % 4 != 0);
+
+        Sequencer sequencer(rate);
+        sequencer.play(startOfSong(song));
+        HeldTime held;
+        held.prepare(rate);
+        std::optional<std::int64_t> end;
+        std::optional<int> stop;
+        bool isHeld = false;
+        std::vector<NoteEvent> events;
+        for (int from = 0; !stop && from < 512 * 4000; from += 512) {
+            if (tempos.contains(from))
+                song.tempo = Tempo{tempos.at(from)};
+            events.clear();
+            sequencer.render(song, 512, events);
+            int heardFrom = 0;
+            for (const NoteEvent& event : events) {
+                if (const auto* note = std::get_if<NoteStart>(&event.action)) {
+                    held.start(note->stepsLate);
+                    isHeld = true;
+                    heardFrom = event.frame;
+                } else {
+                    stop = from + event.frame;
+                }
+            }
+            if (!isHeld)
+                continue;
+            held.setStepLength(framesPerStep(song.tempo, rate));
+            if (const std::int64_t left = held.framesLeft(sound); !end && left < 512 - heardFrom)
+                end = from + heardFrom + left;
+            held.moveOn(512 - heardFrom);
+        }
+        REQUIRE(stop.has_value());
+        wrong += end == *stop ? 0 : 1;
+    }
+    CHECK(wrong == 0);
+}
+
+TEST_CASE("a note that comes late because the shuffle was turned down sounds for its whole length")
+{
+    // Step 2 is due at 9000 with full shuffle, and at 6000 without. 0.1 steps are 600 samples.
+    Song timed = songWith(inSteps("0.1_steps"), {{1, Note{}}});
+    Song plain = songWith(ringing, {{1, Note{}}});
+    timed.shuffle = plain.shuffle = Shuffle{100};
+    Edits edits{{0, timed}, {8000, timed}}, plainEdits{{0, plain}, {8000, plain}};
+    edits.at(8000).shuffle = plainEdits.at(8000).shuffle = Shuffle{0};
+    const Played played = play(edits, 20000, 48000);
+    REQUIRE(played.starts == std::vector{8000});
+    CHECK(played.left == play(plainEdits, 20000, 48000, {8600}).left);
+    CHECK(peakOf(played.left) > 0.05);
+}
+
+TEST_CASE("a glide note right at the end of the length slides, also when the tempo changes during the note")
+{
+    // In a pattern of 16 steps that repeats, the tempo changes during the note, at the start of any block.
+    struct Example {
+        double rate;
+        int from, to;
+        int step;
+        std::size_t round;
+    };
+    for (const auto& [rate, from, to, step, round] :
+        {Example{44100, 95, 80, 9, 0}, Example{48000, 165, 110, 7, 0}, Example{44100, 121, 120, 10, 1}}) {
+        CAPTURE(from);
+        const Note glide{.pitch = Pitch{67}, .instrument = InstrumentNumber{2}, .glide = true};
+        const std::map<int, Slot> notes{{step, Note{}}, {step + 1, glide}, {16, PatternBreak{}}};
+        Song timed = songWith(inSteps("1_steps"), notes);
+        Song stopped = songWith(ringing, notes);
+        stopped.patterns[0].at({0, step + 2}) = Stop{};
+        for (Song* song : {&timed, &stopped}) {
+            song->instruments.push_back(instrumentWith({{"waveform", "square"}, {"attack", 50.0}}));
+            song->tempo = Tempo{from};
+        }
+        const int oneStep = static_cast<int>(framesPerStep(timed.tempo, rate));
+        const int start = play(stopped, 32 * oneStep, rate).starts.at(2 * round);
+        const int frames = start + 5 * oneStep;
+        for (int change = (start / 512 + 1) * 512; change < start + oneStep; change += 512) {
+            CAPTURE(change);
+            const std::vector<float> wanted = play(atTempos(stopped, {{change, to}}), frames, rate).left;
+            CHECK(play(atTempos(timed, {{change, to}}), frames, rate).left == wanted);
+        }
+    }
 }
 
 TEST_CASE("a length sounds the same as a stop in the grid at that place")
@@ -385,8 +547,8 @@ TEST_CASE("a bass with a short length plays a row of notes with a silent gap aft
             CHECK(peakOf(firstNote.first(480)) > 0.03); // Heard within 10 ms.
             CHECK(peakOf(firstNote.subspan(length - 480, 480)) > 0.03);
             CHECK(peakOf(firstNote.subspan(length + 960)) == 0.0); // 45 ms of silence, from 20 ms after the end.
-            for (int note = 1; note < 16; ++note)
-                CHECK(std::ranges::equal(std::span(sound).subspan(note * step, step), firstNote)); // With its full attack.
+            for (int note = 1; note < 16; ++note) // Each has its full attack.
+                CHECK(std::ranges::equal(std::span(sound).subspan(note * step, step), firstNote));
 
             // The end makes no more high sound than the note itself, or than can be heard.
             const std::vector<double> highs = highsOf(firstNote, 8000, 48000);

@@ -15,7 +15,8 @@ public:
 
     void prepare(double newSampleRate) { sampleRate = newSampleRate; }
 
-    void start();
+    /// The steps that have passed already are the part of a step by which rounding has moved the note.
+    void start(double stepsPassed);
 
     /// The length of a step from here on. What was held before counts in the steps of that time.
     void setStepLength(double framesPerStep);

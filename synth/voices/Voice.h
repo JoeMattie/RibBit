@@ -20,11 +20,11 @@ class Voice {
 public:
     void prepare(double newSampleRate);
 
-    /// The same seed gives the same noise.
-    void start(const Note& note, const InstrumentSound& sound, std::uint64_t seed);
+    /// The same seed gives the same noise. For stepsLate, see NoteStart.
+    void start(const Note& note, const InstrumentSound& sound, std::uint64_t seed, double stepsLate = 0);
 
     /// Slides to a new note without starting again. The voice keeps its own instrument, and its time starts again.
-    void glideTo(const Note& note);
+    void glideTo(const Note& note, double stepsLate = 0);
 
     /// Begins the fade-out. A voice that has not been heard yet ends at once.
     void release();

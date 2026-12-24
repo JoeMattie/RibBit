@@ -292,11 +292,12 @@ double Reference::filtered(double in)
 void Reference::letGoWhenTimeIsOver(double framesPerStep)
 {
     constexpr double roundingError = 1e-6; ///< In samples.
+    constexpr double nearest = 0.5 - roundingError;
     const ControlInfo& inMs = controlInfo(Control::lengthMs);
     const double steps =
         controlInfo(Control::lengthSteps).choices[static_cast<std::size_t>(wanted[Control::lengthSteps])].amount;
     const bool isOver = wanted[Control::lengthSync] > 0
-        ? steps > 0 && (steps - heldSteps) * framesPerStep < roundingError
+        ? steps > 0 && (steps - heldSteps) * framesPerStep < nearest
         : !isOff(inMs, wanted[inMs.control]) && wanted[inMs.control] * framesPerMs - heldFrames < roundingError;
     isReleased = isReleased || isOver;
     heldFrames += 1;

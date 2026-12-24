@@ -13,7 +13,7 @@ void Voice::prepare(double newSampleRate)
     held.prepare(newSampleRate);
 }
 
-void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t seed)
+void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t seed, double stepsLate)
 {
     playing = note.instrument;
     settings = sound;
@@ -22,7 +22,7 @@ void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t 
     fader = 1;
     framesLeftInTick = 0;
     output = 0;
-    held.start();
+    held.start(stepsLate);
 
     now.start(note, settings, RandomStream(2 * seed + 1));
     tone.start(now, RandomStream(2 * seed));
@@ -33,11 +33,11 @@ void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t 
     rightGain.jumpTo(right);
 }
 
-void Voice::glideTo(const Note& note)
+void Voice::glideTo(const Note& note, double stepsLate)
 {
     endTick();
     now.glideTo(note);
-    held.start();
+    held.start(stepsLate);
 }
 
 void Voice::release()
