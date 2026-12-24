@@ -1,4 +1,5 @@
 #include "app.h"
+#include "core/edit/SongCommands.h"
 #include "grid/LineMotion.h"
 
 #include <doctest/doctest.h>
@@ -67,6 +68,11 @@ public:
     void change(const Command& command)
     {
         REQUIRE(editor.apply(command).ok());
+        engine.setSong(editor.snapshot());
+    }
+    void undo()
+    {
+        REQUIRE(editor.undo());
         engine.setSong(editor.snapshot());
     }
 
@@ -372,6 +378,42 @@ TEST_CASE("another device with another delay does not make the line jump or go b
     runWithoutJumps(1, 2);
     session.delay = 0.25;
     runWithoutJumps(2, 3);
+}
+
+TEST_CASE("the line does not hop when the place that plays is moved or deleted, also with large blocks")
+{
+    const std::vector<std::vector<std::function<void(Session&)>>> edits{
+        {[](Session& s) { s.change(moveInOrder(0, 1)); }},
+        {[](Session& s) { s.change(moveInOrder(0, 1)); }, [](Session& s) { s.undo(); }},
+        {[](Session& s) { s.change(removeFromOrder(0)); }},
+        {[](Session& s) { s.change(removeFromOrder(0)); }, [](Session& s) { s.undo(); }},
+    };
+    for (std::size_t scenario = 0; scenario < edits.size(); ++scenario)
+        for (const int blockFrames : {32, 256, 2048, 4096})
+            for (const double delay : {0.0, 0.17}) {
+                CAPTURE(scenario);
+                CAPTURE(blockFrames);
+                CAPTURE(delay);
+                Session session{blockFrames, delay};
+                session.play(at(first, 0));
+                session.runTo(0.5);
+                auto before = session.line();
+                auto time = 0.5;
+                const auto runWithoutHops = [&](double until) {
+                    for (; time < until; time += session.refreshTime) {
+                        session.runTo(time);
+                        CAPTURE(time);
+                        CHECK(session.line() >= before);
+                        CHECK((session.line() - before) * stepSeconds <= 1.1 * session.refreshTime);
+                        before = session.line();
+                    }
+                };
+                for (const auto& edit : edits[scenario]) {
+                    edit(session);
+                    runWithoutHops(time + 0.3);
+                }
+                runWithoutHops(1.5);
+            }
 }
 
 TEST_CASE("the line and the grid change patterns together, although the heard step comes from whole blocks")
