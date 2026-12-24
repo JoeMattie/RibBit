@@ -2,46 +2,56 @@
 
 #include "core/playback/SongNames.h"
 
-#include <algorithm>
-
 namespace iconsequence {
 
+std::optional<Identity> identityAt(const std::vector<SongPlace>& order, std::optional<int> place)
+{
+    if (!place || *place < 0 || *place >= static_cast<int>(order.size()))
+        return std::nullopt;
+    return order[static_cast<std::size_t>(*place)].identity;
+}
+
 HeardPlace::HeardPlace(const PlayPosition& heard, const std::vector<SongPlace>& order)
-    : pattern(heard.pattern), numbers{heard.orderIndex}
+    : pattern(heard.pattern), identity(identityAt(order, heard.orderIndex)), numbers{{heard.orderIndex}}
 {
-    if (heard.orderIndex && *heard.orderIndex < static_cast<int>(order.size()))
-        identity = order[static_cast<std::size_t>(*heard.orderIndex)].identity;
 }
 
-void HeardPlace::moveTo(const std::vector<SongPlace>& order)
+void HeardPlace::moveTo(const std::vector<SongPlace>& order, std::uint64_t commandsSent)
 {
-    if (!identity)
-        return;
-    const std::optional<int> number = findPlace(order, *identity);
-    // Back at an earlier number, as after undo, the ones in between are most likely another place by now.
-    numbers.erase(std::ranges::find(numbers, number), numbers.end());
-    numbers.push_back(number);
+    if (identity)
+        numbers.push_back({findPlace(order, *identity), commandsSent + 1});
 }
 
-bool HeardPlace::isStillAt(const PlayPosition& heard)
+bool HeardPlace::isStillAt(const Playhead& heard) const
 {
-    const auto known = std::ranges::find(numbers, heard.orderIndex);
-    if (heard.pattern != pattern || known == numbers.end())
+    if (heard.position.pattern != pattern)
         return false;
-    numbers.erase(numbers.begin(), known);
-    return true;
+    // From the newest one back, because an edit can show a moment before the command that was sent after it.
+    for (auto number = numbers.rbegin(); number != numbers.rend(); ++number) {
+        if (number->index == heard.position.orderIndex)
+            return true;
+        if (number->command <= heard.command)
+            return false;
+    }
+    return false;
+}
+
+bool HeardPlace::isGone() const
+{
+    return identity && !numbers.back().index;
 }
 
 bool HeardPlace::isNowAt(const PlayPosition& position) const
 {
-    return !numbers.empty() && position.pattern == pattern && position.orderIndex == numbers.back();
+    return !numbers.empty() && position.pattern == pattern && position.orderIndex == numbers.back().index;
 }
 
-PlayPosition HeardPlace::withNumberNow(PlayPosition heard) const
+PlayPosition HeardPlace::withNumberNow(const Playhead& heard) const
 {
-    if (heard.pattern == pattern && std::ranges::find(numbers, heard.orderIndex) != numbers.end())
-        heard.orderIndex = numbers.back();
-    return heard;
+    PlayPosition position = heard.position;
+    if (isStillAt(heard))
+        position.orderIndex = numbers.back().index;
+    return position;
 }
 
 } // namespace iconsequence

@@ -46,9 +46,8 @@ PlayPosition stillShown(const Song& song, const PlayPosition& shown)
 /// The same place under its new number. When it is gone, the position stays as it is.
 PlayPosition afterEdit(PlayPosition position, const std::vector<SongPlace>& before, const std::vector<SongPlace>& after)
 {
-    if (!position.orderIndex || *position.orderIndex >= static_cast<int>(before.size()))
-        return position;
-    if (const auto place = findPlace(after, before[static_cast<std::size_t>(*position.orderIndex)].identity))
+    const auto identity = identityAt(before, position.orderIndex);
+    if (const auto place = identity ? findPlace(after, *identity) : std::nullopt)
         position.orderIndex = place;
     return position;
 }
@@ -65,11 +64,11 @@ Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, const HeardPl
       songChanges(songChangesToFollow),
       toggles(togglesToUse),
       shown(startOfSong(editor.song())),
-      waitingPlayhead(shown),
       held(engineToUse),
       toldPlayhead(shown)
 {
     knownOrder = editor.song().order;
+    waitAt(shown);
     heardChanges.addChangeListener(this);
     songChanges.addChangeListener(this);
 }
@@ -375,7 +374,7 @@ void Workspace::backToStart()
     showPattern(start.pattern, start.orderIndex);
     // A jump and not a new start, so that nothing that sounds is cut off.
     if (!playing || jump(start.orderIndex, [&] { return engine.jumpTo(start); }))
-        waitingPlayhead = start;
+        waitAt(start);
     followPlayback();
 }
 
@@ -426,7 +425,7 @@ PlayPosition Workspace::playhead() const
 {
     const Playhead& now = heard.heard();
     const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
-    return isHeard ? followed.withNumberNow(now.position) : waitingPlayhead;
+    return isHeard ? followed.withNumberNow(now) : waitingPlayhead;
 }
 
 /// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
@@ -498,11 +497,14 @@ void Workspace::followSong()
     const bool showsAnother = shown != before;
     const bool isGroupElsewhere = std::exchange(selectedGroup, group()) != selectedGroup;
     if (!areSamePlaces(knownOrder, order)) {
-        waitingPlayhead = afterEdit(waitingPlayhead, knownOrder, order);
+        if (const auto place = waitingPlace ? findPlace(order, *waitingPlace) : std::nullopt)
+            waitingPlayhead.orderIndex = place;
         knownOrder = order;
-        followed.moveTo(order);
-        if (engineOptions && engineOptions->group)
-            engineOptions.reset(); // The engine moves its group along with the edit, but not always as we do.
+        followed.moveTo(order, engine.commandsSent());
+        // Sent again, because `followed` needs a command while the song plays, and because the engine moves its
+        // group along with the edit, but not always as we do.
+        if (playing || (engineOptions && engineOptions->group))
+            engineOptions.reset();
         sendPlayOptions();
     }
     if (showsAnother)
@@ -520,7 +522,7 @@ void Workspace::followPlayback()
     const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
-        waitAt(followed.withNumberNow(now.position));
+        waitAt(followed.withNumberNow(now));
     }
     if (isHeard)
         followTo(now);
@@ -540,7 +542,7 @@ void Workspace::followTo(const Playhead& now)
     // A pattern that was taken out of the song plays on to its end, but there is nothing to show of it.
     if (!editor.song().findPattern(now.position.pattern))
         return;
-    if (!followed.isStillAt(now.position)) {
+    if (!followed.isStillAt(now)) {
         followed = HeardPlace(now.position, editor.song().order);
         hasEnteredPattern = true;
     }
@@ -550,8 +552,10 @@ void Workspace::followTo(const Playhead& now)
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
     const bool screenLeads = looping && !group() && shownOrderIndex();
-    if (std::exchange(hasEnteredPattern, false) && !screenLeads)
-        showPattern(now.position.pattern, now.position.orderIndex);
+    if (!std::exchange(hasEnteredPattern, false) || screenLeads || followed.isGone())
+        return;
+    const PlayPosition entered = followed.withNumberNow(now);
+    showPattern(entered.pattern, entered.orderIndex);
 }
 
 PlayPosition Workspace::shownNow() const
@@ -602,6 +606,7 @@ void Workspace::showVelocityOfNoteAtCursor()
 void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
 {
     groupEditsOf(nullptr);
+    followSong(); // The last edit may be so new that nothing has told of it yet.
     const PlayPosition before = shownNow();
     const bool watched = watchesPlayback();
     const auto change = step();
@@ -623,7 +628,7 @@ void Workspace::movePlayheadTo(int step)
     if (playing)
         jump(wanted.orderIndex, [&] { return engine.jumpTo(wanted); });
     else
-        waitingPlayhead = wanted;
+        waitAt(wanted);
     followPlayback();
 }
 
@@ -637,7 +642,7 @@ void Workspace::startPlaying()
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep))
         return sayEngineIsBehind();
     playing = true;
-    waitingPlayhead = *firstStep;
+    waitAt(*firstStep);
     followed = HeardPlace(*firstStep, editor.song().order);
     hasEnteredPattern = true;
     followPlayback();
@@ -658,9 +663,7 @@ bool Workspace::jump(std::optional<int> place, const std::function<bool()>& askE
 
 void Workspace::rememberGoal(std::optional<int> place)
 {
-    goal.reset();
-    if (place)
-        goal = editor.song().order.at(static_cast<std::size_t>(*place)).identity;
+    goal = identityAt(editor.song().order, place);
 }
 
 /// Says so when playback could not go to a place because an edit took it out of the song just before.
@@ -707,8 +710,10 @@ bool Workspace::stopPlaying()
 /// Leaves the playhead here while nothing plays, unless the song has no such pattern.
 void Workspace::waitAt(const PlayPosition& position)
 {
-    if (editor.song().findPattern(position.pattern))
-        waitingPlayhead = position;
+    if (!editor.song().findPattern(position.pattern))
+        return;
+    waitingPlayhead = position;
+    waitingPlace = identityAt(editor.song().order, position.orderIndex);
 }
 
 Press Workspace::holdNotes(const SlotRect& slots)
