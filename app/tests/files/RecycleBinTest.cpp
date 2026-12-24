@@ -45,6 +45,7 @@ TEST_CASE("a song on another computer stays in its place, because no Recycle Bin
     // The same file, reached through the network. Only an administrator of this computer can.
     const juce::File there{"\\\\localhost\\" + song.file.getFullPathName().replaceFirstOccurrenceOf(":", "$")};
     if (!there.existsAsFile()) {
+        REQUIRE_FALSE(test::isAtGitHub()); // Nobody would see there that this was left out.
         MESSAGE("Not tested, because this computer does not let us in through the network");
         return;
     }

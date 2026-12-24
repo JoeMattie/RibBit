@@ -36,7 +36,7 @@ private:
 
 TEST_CASE("a song is not deleted when recycling is switched off, and the app says so")
 {
-    if (juce::SystemStats::getEnvironmentVariable("GITHUB_ACTIONS", {}).isEmpty()) {
+    if (!test::isAtGitHub()) {
         MESSAGE("Not tested, because it changes a setting of Windows");
         return;
     }
