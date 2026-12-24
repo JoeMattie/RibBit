@@ -1,0 +1,232 @@
+#include "HiddenWindow.h"
+#include "SynthRig.h"
+
+using namespace iconsequence;
+using test::Pointer;
+using test::SynthRig;
+using test::undoStepsIn;
+
+namespace {
+// JUCE counts a new timer from the last round of its timer thread. Without another timer that can be 100 ms ago, and
+// the new one runs out that much too soon.
+struct ShortTimerRounds final : private juce::Timer {
+    ShortTimerRounds() { startTimer(5); }
+    void timerCallback() override {}
+};
+} // namespace
+
+TEST_CASE("a tap types, but the first half of a double tap does not")
+{
+    const ShortTimerRounds exactTimers;
+    SynthRig rig;
+    rig.instrument.load(test::smallPresets()[1].sound); // Tune is -12.
+    rig.openPage();
+    auto* tile = rig.tile("tune");
+    rig.instrument.set(tile->control(), 7);
+
+    Pointer{*tile}.doubleTap();
+    CHECK(rig.valueOf("tune") == -12);
+    test::wait(400);
+    CHECK_FALSE(tile->isTyping());
+
+    const auto tapped = juce::Time::getMillisecondCounter();
+    const auto sinceTap = [&] { return static_cast<int>(juce::Time::getMillisecondCounter() - tapped); };
+    Pointer{*tile}.tap();
+    CHECK_FALSE(tile->isTyping());
+    int openedAfter = 0;
+    while (sinceTap() < 400) {
+        test::wait(5);
+        if (openedAfter == 0 && tile->isTyping())
+            openedAfter = sinceTap();
+    }
+    CHECK(openedAfter >= 250); // Until 280 ms a second tap can still come.
+    CHECK(tile->isTyping());
+}
+
+namespace {
+// Tune is 7 and would go back to -12. The mouse clicks go the whole way through JUCE.
+struct ClickedPage : SynthRig {
+    explicit ClickedPage(double (*systemTime)() = [] { return 500.0; })
+    {
+        instrument.load(test::smallPresets()[1].sound);
+        openPage();
+        window = std::make_unique<test::HiddenWindow>(*page);
+        tune = tile("tune");
+        instrument.set(tune->control(), 7);
+        settle();
+        useSystemDoubleClickTime(systemTime);
+    }
+    ~ClickedPage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
+
+    void clickTuneUntilFieldOpens()
+    {
+        window->click(*tune, start);
+        REQUIRE(test::fieldOpens(*tune));
+    }
+    juce::TextEditor& field() { return test::find<juce::TextEditor>(*tune, tune->getTitle()); }
+
+    static constexpr juce::int64 start = 1'000'000;
+    const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    std::unique_ptr<test::HiddenWindow> window;
+    ControlTile* tune = nullptr;
+};
+} // namespace
+
+TEST_CASE("a slow double click goes back to the preset within the double-click time of the system")
+{
+    struct Case {
+        double (*systemTime)();
+        int waited; // From press to press, in milliseconds.
+        bool goesBack;
+    };
+    constexpr auto usual = [] { return 500.0; };
+    constexpr auto quick = [] { return 250.0; };
+    for (const auto& [systemTime, waited, goesBack] :
+         {Case{usual, 200, true}, Case{usual, 300, true}, Case{usual, 350, true}, Case{usual, 400, true},
+          Case{usual, 480, true}, Case{usual, 600, false}, Case{quick, 200, true}, Case{quick, 350, false},
+          Case{quick, 600, false}}) {
+        CAPTURE(systemTime());
+        CAPTURE(waited);
+        ClickedPage rig{systemTime};
+        if (waited > 280)
+            rig.clickTuneUntilFieldOpens();
+        else
+            rig.window->click(*rig.tune, rig.start);
+        rig.window->click(*rig.tune, rig.start + waited);
+        test::wait(400);
+        CHECK(rig.valueOf("tune") == (goesBack ? -12 : 7));
+        CHECK(rig.tune->isTyping() == !goesBack);
+        CHECK(rig.tune->hasKeyboardFocus(true));
+        CHECK(undoStepsIn(rig.app.editor) == (goesBack ? 3 : 2));
+    }
+}
+
+TEST_CASE("a slow second click beside the open field goes back to the preset too")
+{
+    ClickedPage rig;
+    const juce::Point<int> name{0, -rig.tune->getHeight() / 2 + 8};
+    rig.window->click(*rig.tune, rig.start, name);
+    REQUIRE(test::fieldOpens(*rig.tune));
+    rig.window->click(*rig.tune, rig.start + 350, name);
+    test::wait(400);
+    CHECK(rig.valueOf("tune") == -12);
+    CHECK_FALSE(rig.tune->isTyping());
+}
+
+TEST_CASE("a click into the field after typing is for the field")
+{
+    ClickedPage rig;
+    juce::int64 waited = 200;
+    SUBCASE("typed before the field was open")
+    {
+        rig.window->click(*rig.tune, rig.start);
+        REQUIRE(rig.tune->keyPressed(juce::KeyPress{'5', {}, '5'}));
+    }
+    SUBCASE("typed in the open field")
+    {
+        rig.clickTuneUntilFieldOpens();
+        rig.field().insertTextAtCaret("5");
+        rig.settle();
+        waited = 350;
+    }
+    REQUIRE(rig.tune->isTyping());
+    rig.window->click(*rig.tune, rig.start + waited);
+    test::wait(400);
+    REQUIRE(rig.tune->isTyping());
+    CHECK(rig.field().getText() == "5");
+    CHECK(rig.valueOf("tune") == 7);
+}
+
+TEST_CASE("a click on another control in between ends a double click")
+{
+    ClickedPage rig;
+    int time = 0;
+    for (const auto* id : {"tune", "fade", "tune"})
+        rig.window->click(*rig.tile(id), rig.start + 100 * time++);
+    CHECK(rig.valueOf("tune") == 7);
+    test::wait(400); // The tap on Fade must not close the field of Tune again.
+    CHECK(test::fieldOpens(*rig.tune));
+}
+
+TEST_CASE("a second press that becomes a drag does not go back to the preset")
+{
+    ClickedPage rig;
+    const juce::Point<int> above{0, -60};
+    SUBCASE("before the field opens it turns the control")
+    {
+        rig.window->click(*rig.tune, rig.start);
+        rig.window->press(*rig.tune, rig.start + 100);
+        rig.window->press(*rig.tune, rig.start + 150, above);
+        rig.window->release(*rig.tune, rig.start + 200, above);
+        CHECK(rig.valueOf("tune") > 7);
+    }
+    SUBCASE("in the open field it marks text")
+    {
+        const juce::Point<int> right{20, 0};
+        const juce::Point<int> left{-20, 0};
+        rig.window->click(*rig.tune, rig.start, right);
+        REQUIRE(test::fieldOpens(*rig.tune));
+        rig.window->press(*rig.tune, rig.start + 350, right);
+        CHECK(rig.valueOf("tune") == 7);
+        rig.window->press(*rig.tune, rig.start + 400, left);
+        rig.window->release(*rig.tune, rig.start + 450, left);
+        CHECK(rig.valueOf("tune") == 7);
+        CHECK(rig.tune->isTyping());
+        CHECK_FALSE(rig.field().getHighlightedRegion().isEmpty());
+    }
+    SUBCASE("in the open field when the movement arrives with the release only")
+    {
+        rig.clickTuneUntilFieldOpens();
+        rig.window->press(*rig.tune, rig.start + 350);
+        rig.window->release(*rig.tune, rig.start + 450, above);
+        test::wait(400);
+        CHECK(rig.valueOf("tune") == 7);
+        CHECK(rig.tune->isTyping());
+    }
+}
+
+TEST_CASE("a double click in a field that was open for longer marks a word as usual")
+{
+    ClickedPage rig;
+    rig.clickTuneUntilFieldOpens();
+    rig.window->click(*rig.tune, rig.start + 2000);
+    rig.window->click(*rig.tune, rig.start + 2200);
+    CHECK(rig.tune->isTyping());
+    CHECK(rig.valueOf("tune") == 7);
+    CHECK_FALSE(rig.field().getHighlightedRegion().isEmpty());
+}
+
+TEST_CASE("typing while the second press is held keeps the field and the value")
+{
+    for (const auto& key : {juce::KeyPress{'5', {}, '5'}, juce::KeyPress{juce::KeyPress::leftKey}}) {
+        CAPTURE(key.getKeyCode());
+        ClickedPage rig;
+        rig.window->press(*rig.tune, rig.start);
+        rig.window->release(*rig.tune, rig.start + 80);
+        REQUIRE(test::fieldOpens(*rig.tune));
+
+        rig.window->press(*rig.tune, rig.start + 455);
+        REQUIRE(test::typeKey(rig.field(), key));
+        rig.window->release(*rig.tune, rig.start + 645);
+        rig.settle();
+
+        CHECK(rig.valueOf("tune") == 7);
+        REQUIRE(rig.tune->isTyping());
+        if (key.getTextCharacter() == '5')
+            CHECK(rig.field().getText().contains("5"));
+        else
+            CHECK(rig.field().getText() == "+7 st");
+    }
+}
+
+TEST_CASE("a third quick click after a slow double click changes nothing more")
+{
+    ClickedPage rig;
+    rig.clickTuneUntilFieldOpens();
+    rig.window->click(*rig.tune, rig.start + 350);
+    REQUIRE(rig.valueOf("tune") == -12);
+    rig.window->click(*rig.tune, rig.start + 550);
+    test::wait(400);
+    CHECK(rig.valueOf("tune") == -12);
+    CHECK_FALSE(rig.tune->isTyping());
+}
