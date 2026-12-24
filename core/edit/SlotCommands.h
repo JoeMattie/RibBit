@@ -25,6 +25,7 @@ struct TransposeOptions {
     bool includeDrums = false; ///< When off, notes of instruments marked as drums stay as they are.
 };
 
+/// Fills the clipboard. It changes nothing in the song.
 SlotBlock copySlots(const Pattern& pattern, const SlotRect& rect);
 
 /// Writes one slot, replacing all that was there.
@@ -43,6 +44,9 @@ Command pasteSlots(PatternId pattern, SlotPosition topLeft, SlotBlock block, Pas
 /// Its empty slots never erase the notes they land on.
 /// Apply it once, when the drag ends. One command for each slot of the drag would wipe the notes on the way.
 Command moveSlots(PatternId pattern, const SlotRect& rect, SlotDistance distance);
+
+/// Like moveSlots, but the originals stay. Where the copy lands on its own originals, the copied notes win.
+Command copySlots(PatternId pattern, const SlotRect& rect, SlotDistance distance);
 
 /// Refused, with nothing changed, when any note would leave the range of Pitch.
 Command transposeSlots(PatternId pattern, const SlotRect& rect, int semitones, TransposeOptions options = {});
