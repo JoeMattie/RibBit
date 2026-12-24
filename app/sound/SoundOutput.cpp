@@ -3,7 +3,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int checkEveryMilliseconds = 500;
+constexpr int checkEveryMilliseconds = 1000 / OverloadWatch::checksPerSecond;
 constexpr int checksBetweenRetries = 4;
 constexpr int mostFramesAtOnce = 1024;
 
@@ -89,6 +89,8 @@ SoundStatus SoundOutput::status() const
     SoundStatus status;
     status.problem = problem;
     status.dropouts = dropouts.value();
+    status.overload = overloadWatch.state();
+    status.averageLoad = overloadWatch.averageLoad();
 
     if (auto* device = playingDevice()) {
         status.device = device->getName();
@@ -145,6 +147,15 @@ void SoundOutput::countDropouts()
     dropouts.update(dropoutsReportedBy(devices->getCurrentAudioDevice()));
 }
 
+void SoundOutput::watchOverload()
+{
+    const auto dropoutsBefore = dropouts.value();
+    countDropouts();
+    overloadWatch.update({.secondsTaken = static_cast<double>(nanosecondsTaken.exchange(0)) / 1e9,
+                          .secondsMade = seconds(static_cast<int>(framesMade.exchange(0)), sampleRate),
+                          .dropouts = dropouts.value() - dropoutsBefore});
+}
+
 juce::StringArray SoundOutput::deviceNames() const
 {
     const auto* type = wantedType();
@@ -168,7 +179,7 @@ bool SoundOutput::hasLowLatencyMode() const
 
 void SoundOutput::checkDevices()
 {
-    countDropouts();
+    watchOverload();
     checksUntilRetry = isPlayingOn(wantedDevice()) ? 0 : checksUntilRetry - 1;
     connectIfNeeded();
     measureDelay();
@@ -260,8 +271,16 @@ void SoundOutput::audioDeviceIOCallbackWithContext(const float* const*, int, flo
 {
     const auto askedFor = SoundSource::Clock::now();
     const juce::ScopedNoDenormals noDenormals;
-    const juce::AudioProcessLoadMeasurer::ScopedTimer timer{load, frameCount};
+    play(outputs, outputCount, frameCount, askedFor);
 
+    const std::chrono::nanoseconds taken = SoundSource::Clock::now() - askedFor;
+    load.registerRenderTime(std::chrono::duration<double, std::milli>{taken}.count(), frameCount);
+    nanosecondsTaken += taken.count();
+    framesMade += frameCount;
+}
+
+void SoundOutput::play(float* const* outputs, int outputCount, int frameCount, SoundSource::Clock::time_point askedFor)
+{
     if (outputCount == 2) {
         source.process(outputs[0], outputs[1], frameCount, askedFor);
         return;

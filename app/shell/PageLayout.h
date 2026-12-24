@@ -10,6 +10,9 @@ inline constexpr int pageHeight = 800;
 struct AreaBounds {
     juce::Rectangle<int> files, songs, grid, controls, options, synth, keyboard, soundBar;
 
+    // Where the page says that the computer cannot keep up: in the empty strip above the options, under Play.
+    juce::Rectangle<int> overload;
+
     // Where a large panel opens: over everything below the controls.
     juce::Rectangle<int> largePanel;
 

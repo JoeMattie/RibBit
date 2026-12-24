@@ -1,3 +1,5 @@
+#include "../sound/OverloadLine.h"
+
 namespace iconsequence::layout {
 
 namespace {
@@ -8,6 +10,7 @@ constexpr int synthHeight = 56;
 constexpr int keyboardHeight = 140;
 constexpr int filesWidth = 280;
 constexpr int optionsWidth = 344; // Two columns of five touch-sized toggles
+constexpr int overloadTop = 5;
 } // namespace
 
 AreaBounds areaBounds()
@@ -31,6 +34,7 @@ AreaBounds areaBounds()
     areas.largePanel = page;
 
     areas.options = page.removeFromLeft(optionsWidth);
+    areas.overload = areas.options.withHeight(OverloadLine::height).reduced(gap, 0).translated(0, overloadTop);
     page.removeFromLeft(gap);
 
     areas.synth = takeRow(synthHeight);

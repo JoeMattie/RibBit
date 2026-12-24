@@ -1,7 +1,9 @@
 #include "app.h"
+#include "sound/OverloadLine.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <vector>
 
 using namespace iconsequence;
@@ -11,6 +13,17 @@ std::vector<juce::Rectangle<int>> everyArea()
 {
     const auto a = layout::areaBounds();
     return {a.files, a.songs, a.grid, a.controls, a.options, a.synth, a.keyboard, a.soundBar};
+}
+
+// Everything on the page that draws or can be pressed and holds nothing else.
+void addInnermost(std::vector<juce::Component*>& found, juce::Component& parent)
+{
+    for (auto* child : parent.getChildren()) {
+        if (child->getNumChildComponents() > 0)
+            addInnermost(found, *child);
+        else
+            found.push_back(child);
+    }
 }
 } // namespace
 
@@ -67,4 +80,28 @@ TEST_CASE("a large panel leaves the grid and controls in view")
     CHECK(a.largePanel.contains(a.keyboard));
     CHECK(a.largePanel.contains(a.synth));
     CHECK(a.largePanel.contains(a.options));
+}
+
+TEST_CASE("the line about an overload covers no control, in the smallest window and in others")
+{
+    AppModel model{std::make_unique<juce::PropertySet>()};
+    PageView page{model};
+    std::vector<juce::Component*> parts;
+    addInnermost(parts, page);
+    const auto isLine = [](juce::Component* part) { return dynamic_cast<OverloadLine*>(part) != nullptr; };
+    const auto found = std::ranges::find_if(parts, isLine);
+    REQUIRE(found != parts.end());
+    auto& line = **found;
+    line.setVisible(true);
+
+    for (const juce::Point<int> size : {juce::Point{768, 480}, {1280, 800}, {1000, 900}, {2560, 1080}}) {
+        page.setSize(size.x, size.y);
+        const auto placeOf = [&](juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); };
+        CHECK(page.getLocalBounds().contains(placeOf(line)));
+        for (auto* part : parts) {
+            INFO(part->getTitle());
+            if (part != &line && part->isVisible())
+                CHECK_FALSE(placeOf(line).intersects(placeOf(*part)));
+        }
+    }
 }

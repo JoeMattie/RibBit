@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OverloadWatch.h"
 #include "SoundSource.h"
 
 #if JUCE_MAC
@@ -29,6 +30,8 @@ struct SoundStatus {
     double delayMilliseconds = 0; // From the engine making a sound to the device playing it.
     int dropouts = 0;             // Since the app started or the count was reset.
     bool dropoutsAreEstimated = false;
+    Overload overload = Overload::none;
+    double averageLoad = 0; // Over the last second. 1 when making the sound takes as long as playing it.
 
     bool isRunning() const { return device.isNotEmpty(); }
 };
@@ -81,8 +84,8 @@ public:
     juce::Array<int> bufferSizes() const;
     bool hasLowLatencyMode() const;
 
-    // Counts dropouts, measures the delay, and starts sound again if it has stopped. Runs by itself
-    // twice a second.
+    // Counts dropouts, measures the load and the delay, and starts sound again if it has stopped. Runs by
+    // itself twice a second.
     void checkDevices();
 
 private:
@@ -96,6 +99,8 @@ private:
     int systemDropouts() const;
     int dropoutsReportedBy(const juce::AudioIODevice*) const;
     void countDropouts();
+    void watchOverload();
+    void play(float* const* outputs, int outputCount, int frameCount, SoundSource::Clock::time_point askedFor);
 
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int outputCount,
                                           int frameCount, const juce::AudioIODeviceCallbackContext&) override;
@@ -113,6 +118,10 @@ private:
     MacDropouts macDropouts;
 #endif
     RunningTotal dropouts;
+    OverloadWatch overloadWatch;
+    // The blocks since the last check. The sound thread adds to these.
+    std::atomic<std::int64_t> nanosecondsTaken{0};
+    std::atomic<std::int64_t> framesMade{0};
     double delay = 0; // In seconds. Asking the device takes too long to do it at every refresh.
     bool isOpen = false;
     juce::String lastDevice; // The one in use, or the last one that was tried.
