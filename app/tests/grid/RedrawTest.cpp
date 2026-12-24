@@ -1,5 +1,6 @@
 #include "Drawing.h"
 #include "ExamplePatterns.h"
+#include "TestGrid.h"
 
 #include <doctest/doctest.h>
 
@@ -171,6 +172,51 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
             test::redrawChanges(image, pictures[i], start, scale);
             CHECK(largestDifference(image, test::drawGrid(start, scale)) <= tooSmallToSee);
         }
+}
+
+TEST_CASE("while a box is drawn, even a single slot that it selects lights up")
+{
+    const SlotPosition slot{4, 10};
+    GridPicture picture{.pattern = {},
+                        .cursor = slot,
+                        .selection = SlotRect::single(slot),
+                        .playheadStep = std::nullopt,
+                        .liftedFrom = std::nullopt};
+    const auto middle = places.slot(slot).getCentre().toInt();
+    const auto brightness = [&] { return test::drawGrid(picture).getPixelAt(middle.x, middle.y).getBrightness(); };
+    const auto asCursorOnly = brightness();
+    picture.selectionBox = places.slot(slot).reduced(5.0f);
+    CHECK(brightness() > asCursorOnly + 0.1f);
+}
+
+TEST_CASE("redrawing only what changed keeps up with a selection box from its press to its end")
+{
+    for (const auto scale : {1.0f, 0.6f, 1.5f}) {
+        test::TestGrid t;
+        t.openBusyPattern();
+        t.tap({4, 10}); // The first slot that the box selects, so that at first only the box is new.
+        auto before = t.grid.shownPicture();
+        auto image = test::drawGrid(before, scale);
+        const auto checkRedraw = [&] {
+            CAPTURE(scale);
+            const auto after = t.grid.shownPicture();
+            test::redrawChanges(image, before, after, scale);
+            CHECK(largestDifference(image, test::drawGrid(after, scale)) <= tooSmallToSee);
+            before = after;
+        };
+
+        const auto start = places.slot({4, 9}).getRelativePoint(0.9f, 0.5f);
+        t.finger.press(start);
+        for (const juce::Point<float> way :
+             {juce::Point{10.0f, 0.0f}, juce::Point{12.0f, 3.0f}, juce::Point{90.0f, 60.0f}, juce::Point{95.0f, 60.0f},
+              juce::Point{-300.0f, -150.0f}, juce::Point{2000.0f, 2000.0f}, juce::Point{0.0f, 0.0f},
+              juce::Point{40.0f, 200.0f}}) {
+            t.finger.dragTo(start + way);
+            checkRedraw();
+        }
+        t.finger.release();
+        checkRedraw();
+    }
 }
 
 // Draws at twice the page's size, like a sharp screen or a 4K window.
