@@ -19,9 +19,9 @@ constexpr int slotTrack = 3;
 constexpr int unusedTrack = 6;
 constexpr int breakTrack = 7;
 constexpr int longestPattern = 4;
-constexpr int framesPerStep = 6000; // At 120 beats per minute and 48 kHz.
+constexpr int stepFrames = 6000; // At 120 beats per minute and 48 kHz.
 constexpr double sampleRate = 48000;
-constexpr int longestFade = framesPerStep;        // In frames, after a note is let go.
+constexpr int longestFade = stepFrames;        // In frames, after a note is let go.
 constexpr SlotPosition slotToHold{slotTrack, 10}; // After every pattern break that the test makes.
 
 struct Spot {
@@ -108,7 +108,7 @@ struct ModelEngine {
         const int blockLength = frames;
         for (; !waiting.empty(); waiting.pop_front(), ++now.carriedOut)
             carryOut(waiting.front(), lengths);
-        for (; now.state == PlayState::playing && frames > framesLeft; framesLeft = framesPerStep) {
+        for (; now.state == PlayState::playing && frames > framesLeft; framesLeft = stepFrames) {
             frames -= framesLeft;
             goOn(lengths);
             if (now.state != PlayState::playing)
@@ -135,7 +135,7 @@ private:
             tracks.at(static_cast<std::size_t>(order.track)) = {.sounds = order.kind == Order::Kind::keyDown};
         } else if (order.kind == Order::Kind::play) {
             goTo(lengths.whereToStart(order.spot, range));
-            framesLeft = framesPerStep;
+            framesLeft = stepFrames;
             jump.reset();
         } else if (order.kind == Order::Kind::stop && plays) {
             now.state = PlayState::stopped;
@@ -566,7 +566,7 @@ public:
         CHECK(workspace.isPlaying() == (engine.playhead().state == PlayState::playing));
         sendLateKeyUps();
         for (int block = 0; block < longestPattern; ++block)
-            process(framesPerStep);
+            process(stepFrames);
         const auto looped = workspace.group().value_or(PlaceRange{screen.shown, screen.shown});
         const bool playsOther = engine.playhead().state == PlayState::playing && !contains(looped, enginePlace());
         CHECK_FALSE((workspace.isLooping() && playsOther));
@@ -671,7 +671,7 @@ TEST_CASE("the old end of the song, heard late, does not turn off a new Play")
     both.process(480);
     for (const int place : {0, 1, 2})
         both.setLength(place, 0);
-    both.process(framesPerStep);
+    both.process(stepFrames);
     both.settle();
     REQUIRE_FALSE(both.isPlaying());
 
@@ -680,7 +680,7 @@ TEST_CASE("the old end of the song, heard late, does not turn off a new Play")
     both.process(480);
     both.refresh();
     both.setLength(0, 0);
-    both.process(framesPerStep); // The engine has come to the same end again.
+    both.process(stepFrames); // The engine has come to the same end again.
     both.refresh();
     CHECK(both.isPlaying());
     for (int refresh = 0; refresh < 20 && both.isPlaying(); ++refresh) {
