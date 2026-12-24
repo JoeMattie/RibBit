@@ -63,77 +63,75 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 |---|---|
 | Where songs go | `iConsequence\Songs` in the user's Documents folder. Exports start in `iConsequence\Exports`. Both are made when first needed. Ask the system where Documents is, because it can be moved. The app remembers the last folder used for each kind of file. |
 | Title and file name | Two separate things. The title is stored in the song. It only suggests the first file name. |
-| Unsaved changes | A dot next to the title. Undoing back to the saved state removes it. |
+| Unsaved changes | A dot next to the title. Undoing back to the saved song removes it. |
 | What counts as a change | Everything stored in the project file. Moving the cursor, playing, or changing an app setting does not count. |
 | New, Open or closing the app with unsaved changes | "Save changes to *title*?" with **Save**, **Don't save** and **Cancel**. If saving fails, the song stays open. |
 | Choosing a name that exists | The system's save window asks before replacing it. |
-| The file changed on disk since it was opened | Save says so and offers **Save as** or **Replace**. This protects a song edited in two places. |
+| The file changed on disk since it was opened or saved | Its checksum shows it. Save says so and offers **Save as** or **Replace**. This protects a song edited in two places. |
 | The file is read-only or gone | Read-only: Save becomes Save as. Gone: Save writes it again. |
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails | The song that was open stays open and unchanged. |
 
-### Writing a file safely
+### Six rules that are always true
 
-Used for songs, presets and every export. **The old file is never deleted before a complete new one has its name.**
+Saving and recovery follow from these. Where the details below leave something open, the rules decide.
 
-1. **Note.** In the app's private folder, write down "new file" or "replace", and three names in the target folder: the file's own, a temporary one and a backup. Nothing may have the last two yet. For a song, add the newest [copy number](#after-a-crash) from when it was copied.
+1. **The dot goes last.** No dot means that nothing is unsaved and that the next start offers nothing. So the recovery copies go first, and then the dot. It stays while a save is running. After Don't save, too, the copies go first, and then the song closes.
+2. **While the dot shows,** the newest recovery copy is at most about 10 seconds behind the screen.
+3. **Only complete files count.** A file is written under a temporary name, forced onto the disk, read back and compared. Only then does it get its real name, and only if no other file has that name.
+4. **The old goes only when the new has been read in its place,** or when the user drops it. This holds for the file being replaced and for the recovery copies. After a crash, the app never finishes a save. It only looks whether the save had worked. If not, it puts things back.
+5. **Only our own files are deleted,** and the one that the user agreed to replace. The app knows them by the checksums it wrote down. If a file no longer fits its checksum, somebody changed it. Then it is kept, and the app says where it is.
+6. **If anything fails, nothing more is deleted.** The app says what happened, and tries again later.
+
+### Saving a file
+
+This is the same for songs, presets and every export.
+
+1. **Note.** Write a small file in the app's private folder. It holds the file's own name, two new names next to it for a temporary file and a backup, and the checksum of the file that the user agreed to replace, or "none". For a song, it also holds the newest [copy number](#recovery-copies) from when the song was copied.
 2. **Write** the temporary file.
-3. **Check.** Read a song or preset back and compare it. For an export, make sure that everything was written. Then add "checked" and a checksum of the file to the note.
-4. **Swap.** On Windows call [ReplaceFile][ms-replace] **with the backup name**. On a Mac call `rename`, which swaps in one step. If nothing has the file's own name yet, rename the temporary file without replacing anything.
-5. **Clean up.** For a song, make the copy number in the note [void](#after-a-crash). Delete the backup, then the note.
+3. **Check.** Read it back and compare it. Then add its checksum to the note.
+4. **Swap.** Look again: the own name must still have the file from the note, or still be free. If not, go to step 5, and then ask the user again. Rename the old file to the backup name, and the temporary file to the own name.
+5. **Settle.** Read the file that has the own name now:
 
-Each step must be on the disk before the next one starts (`FlushFileBuffers` on Windows). Only add to the note, never rewrite it.
+| What has the own name | Result | What happens, in this order |
+|---|---|---|
+| The new file, with the checksum from step 3 | **Saved** | "Saved" is added to the note, so that this stays decided. The backup is deleted, and the temporary file if there still is one. The recovery copies up to the number in the note are [dropped](#recovery-copies). The note is deleted. |
+| Another file, or none | **Not saved** | If the name is free, the backup gets it back. If not, the backup stays, and the app says where it is. The temporary file is deleted. The recovery copies stay. The note is deleted. |
+| It cannot be read, or one of these steps fails | **Not finished** | The note and the dot stay. The app says once where the files are. It settles again every 10 seconds, before the next save and at every start. The user can tell it to give up, which deletes only the note. |
 
-**If a step fails, or the app stops and is started again,** the first line that fits decides:
+**Step 5 is one routine for every save:** one that went well, one where a step failed, and one that a crash cut short. At a start, it comes before any recovery copy is offered.
 
-| What is found | What is done |
-|---|---|
-| The folder cannot be read, or a rename or deletion fails | Nothing more is deleted, and **the note stays until a retry works**. The app says where the files are, and tries again before the next save and at every start. The user can tell it to give up, which deletes only the note. |
-| The note does not say "checked", or it says "not saved" | The backup, if there is one, gets the file's own name back, or the next free one if that is taken. The temporary file is deleted. |
-| The file with the own name has the checksum | It is the new file. The temporary file, if still there, is deleted, and step 5 follows. |
-| The temporary file is there, but no backup and no file with the own name | The temporary file gets the name, and step 5 follows. |
-| The temporary file is there, the note says "new file", and the name is taken | **That file is not ours and stays as it is.** The next free name is added to the note as the file's own, the temporary file gets it, and step 5 follows. |
-| Anything else, such as "replace" with the old file still there | The old file stays or comes back: "not saved" is added to the note, and the second line is done. |
+For the builder:
 
-Do not conclude anything from a missing temporary file, because somebody may have deleted it. The checksum decides.
-
-Then the note is deleted. If the new file did not get the name the user chose, the app says so. If there is no new file, the song still counts as unsaved. At a start, all this comes before any recovery copy is offered.
-
-**Do not use JUCE for the swap.** On Windows [it gives no backup name][juce-win], so [error 1176][ms-replace] can lose the old file. On a Mac it may [copy over it][juce-posix].
-
-File work never runs on the sound thread.
+- **Forced onto the disk:** each step is there before the next one starts, with `FlushFileBuffers` on Windows and `F_FULLFSYNC` on a Mac. After the swap, do it once more for the new file. Lines are only added to the note, and an incomplete one does not count.
+- **Names:** the temporary file and the backup get a random part in their names. The backup keeps the file ending, so it can be opened by hand. Until step 3 is done, the temporary file has no checksum and is ours by its name.
+- **Renaming** must fail if the name is taken. On Windows use [MoveFileExW][ms-move] without `MOVEFILE_REPLACE_EXISTING`, and on a Mac `renamex_np` with `RENAME_EXCL`. macOS cannot do that on an ExFAT stick. There, look first and then use `rename`. Never use `std::filesystem::rename`: it replaces the other file, [on Windows too][stl-rename].
+- **Files in use:** a virus scanner may hold a file for a moment. Try for 2 seconds before a rename or a deletion counts as failed.
+- File work never runs on the sound thread.
 
 ### Saving while you keep editing
 
-A save works from a copy of the song, so you can go on editing meanwhile.
-
-- **Every edit gives the song a new state number,** never used twice. Undo and redo bring back the number of that state.
-- **A save remembers the number it copied.** If it succeeds, that is now the saved state. The unsaved dot shows whenever the song has another number.
-- **Saves run one at a time, in order.** Recovery copies do not wait for them, because a save to a USB stick can be slow.
-- **If a save ends and the song on the screen is in another state,** the app asks for a fresh recovery copy at once.
+- **A save works from a copy of the song,** so you can go on editing. Saves run one at a time, in order. Recovery copies do not wait for them, because a save to a USB stick can be slow.
+- **Every edit gives the song a new state number,** never used twice. Undo and redo bring back the number of that state. A save remembers the number it copied. In the moment its note says "saved", that becomes the saved state.
+- **The dot goes** when the saved state is on the screen, no save is waiting, running or not finished, and all recovery copies have been dropped.
 - **New, Open and closing the app** wait for running saves before they look at the dot.
 
-### After a crash
+### Recovery copies
 
 | Topic | What ours does |
 |---|---|
-| Recovery copy | Within 10 seconds of a change, undo and redo included, the app writes a copy of the song in the background. It never touches the user's own file. |
-| Where | The app's private data folder on this computer: `%LOCALAPPDATA%\iConsequence\Recovery` on Windows. Each running copy of the app has its own folder there, for recovery copies and notes about saves, and never touches one that another copy is using. |
-| What | An ordinary song file. Its original location and time are in a file next to it, which stays on this computer and is never part of a song. |
-| Copy number | Each copy is a new file with the next number in its name. It gets that name when it is complete. Then the older ones are deleted. |
-| Void number | One small file holds the newest number that is void. **At a start, that copy and all older ones are ignored,** deleted or not. The number only goes up. |
-| Next start | If a copy is left that is not void, the app shows the newest one's title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. |
-| After Recover | The song opens with the unsaved dot, and the copy stays until it is saved. The app goes on in that folder, with the next number. The first Save asks before replacing the original file. |
-| The copy cannot be written | One clear message, once. Work continues. If it is the void number that cannot be written, the copies are deleted at once instead. |
-
-**When copies become void.** What counts is the newest number given out, even if that copy is still being written.
-
-- **Don't save, Delete at the next start, and undo or redo back to the saved state:** it is made void **before** anything else happens.
-- **Save:** it goes into the save's note, and is made void in step 5. Not earlier, because the work would be lost if the app stopped halfway. A failed save makes nothing void.
-- **While the song on the screen is the one being saved,** each new number goes into that save's note first. The same happens when undo or redo brings that song back.
-
-Only then are the copies deleted. When the app closes with nothing left to recover, it finishes any copy being written and deletes the folder, the small file last.
+| What | An ordinary song file with a number in its name. A small file next to it, written first, holds the original location. It stays on this computer and is never part of a song. |
+| Number | Higher than every number before it in this folder, those in the notes included. |
+| Where | The app's private data folder on this computer: `%LOCALAPPDATA%\iConsequence\Recovery` on Windows. Each running copy of the app has its own folder there, for recovery copies and notes, and never touches one that another copy is using. An empty folder is deleted. |
+| When | In the background, within 10 seconds, whenever the dot shows and the newest copy is not the song on the screen. |
+| Newer ones | Only the newest copy counts. When it has its name, the older ones are deleted. |
+| Dropping the copies up to a number | One operation. From this moment none of them can get its name any more, even if it is still being written. Then those on the disk are deleted, the oldest first. Then the app looks whether they are gone. |
+| When all are dropped | After Don't save, after **Delete** at the next start, and before the [dot goes](#saving-while-you-keep-editing). |
+| Dropping fails | The dot stays, and the app tries again. After Don't save, the song stays open: "The recovery copy could not be deleted." with **Try again**, **Cancel** and **Close anyway**. After Close anyway, the next start offers it again. |
+| Next start | In each folder that is not in use, the notes are settled first. If a copy is left, the app shows its title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. Nothing is asked if the newest copy is exactly the song in its file. Then the copies are deleted, like unfinished ones. |
+| After Recover | The song opens with the dot. The app goes on in that folder. The first Save asks before replacing the original file. |
+| A copy cannot be written | One clear message, once: a crash would now lose unsaved work. Work continues, and the app keeps trying. |
 
 ---
 
@@ -772,15 +770,18 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Preset changed later | Save a song, change the preset it came from, and open the song. It sounds as it did. |
 | Damaged files | The example, cut off at every possible length, never crashes and never replaces the open song. |
 | Random damage | Randomly changed files are opened for 10 minutes with memory checks turned on. No crash, and no memory growth. |
-| A step fails | All file calls go through a small layer that a test can replace. For a first save and for saving over a file, each step fails in turn: full disk, read-only file, failed check, and errors 1175, 1176 and 1177. Each is repeated with the old file already gone, and with every rename and deletion failing until the third start. The note stays until then. The files end up as in the [table](#writing-a-file-safely). |
-| Stopped at each step | The program is killed before, during and after each of the 5 steps, for a first save and for saving over a file, and then again during the restart. After the next start, the files are as in the table and no leftovers remain. |
-| Same files, other note | The note says "checked", the temporary file is there, another file has the own name, and there is no backup. **"New file":** the song gets the next free name. **"Replace":** the temporary file is deleted, and the song counts as unsaved. The other file never changes. |
-| Not our files | After a stop at each step, another program takes the name, changes the file, or deletes the temporary file. Its files stay as they are. A recovery copy is offered unless the song is in a file. |
+| Stopped anywhere | The app is killed before, during and after each step of a save, for a new file and for replacing one, and again while the next start settles it. Then the own name has the whole old file, the whole new one, or nothing if there was none before. Unless it is the new one, the recovery copy is offered. No temporary file, backup or note is left. |
+| A step fails | All file calls go through a small layer that a test can replace. Each call fails in turn: full disk, file in use, no permission, drive gone. It goes on failing until the third start. As long as step 5 cannot finish, the note stays and nothing more is deleted. After that, the result is as above. |
+| Others at work | After each stop, another program takes the name, or changes or deletes the new file, the temporary file or the backup. No file that it changed is deleted. The recovery copy is offered, unless the new file is in place or the note already says "saved". |
+| Temporary file cut short | The first save of a song is stopped right after step 3. Then the temporary file is cut in half, or replaced by another song. The next start leaves it alone, says where it is, and offers the recovery copy. |
 | Late save | A save of state A is held back. The song is edited to B, and a recovery copy of B is written. Then the save ends. The file holds A, the dot shows, and a restart offers B. The next Save writes B, and the dot goes. |
-| Late recovery copy | The copy of B is held back until the copy of C is complete. Then B finishes, and the program is killed. The next start offers C. |
-| Void copy stays void | The copy of B is complete. Then B is saved, undone, or dropped with Don't save. The program is killed **before the copy is deleted**, and in another run after it. Repeat both with a copy that is finished only later. The next start offers nothing. |
-| Stopped during a save | B has a recovery copy and is being saved over a file. Killed before the swap is complete, the next start offers B. Killed after it, the file holds B and nothing is offered. A first save is finished by the restart once its note says "checked". |
-| Undo during a save | While A is being saved, the song is edited to B, B is copied, and undo brings back A. The program is killed right after the swap. The next start offers nothing. |
+| Undo during a save | The file holds A. B is being saved, and undo brings back A. The dot stays. When the save ends, the file holds B, the dot still shows, and a new recovery copy holds A. |
+| Late recovery copy | The copy of B is held back until the copy of C is complete. Then B finishes, and the app is killed. The next start offers C. |
+| Don't save, and deleting fails | One recovery copy is on the disk, and the copy of B is held back just before it gets its name. The user chooses Don't save, and deleting fails. The app says so, and the song stays open. Deleting works again, and Try again closes the song. Now B is let go, and the app is killed. The next start offers nothing. |
+| Undo or Save, and deleting fails | The same, with undo to the saved song and with a save instead of Don't save. The dot stays until the copies are gone. |
+| Saved, but not finished | The file holds A. B is saved, but the backup cannot be deleted. Undo brings back A. The dot stays, also when the backup is gone later, because the file holds B. |
+| Recover, then the drive is back | A save has worked, but at the next start its drive is gone. The user recovers an older copy and edits it, and a new copy is written. The drive comes back, the save is settled, and the app is killed. The next start offers the new copy. |
+| Killed at random | 10,000 random runs of edits, undo, redo, saves and Don't save, with late copies and failing calls, each killed at a random moment. **Without a dot,** nothing is offered, and the file holds the song on the screen. **With a dot,** the newest finished copy is offered, or the file holds that song or a later one. |
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |
@@ -833,7 +834,7 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - The MIDI standard itself needs a login at midi.org, so we used a public copy of its text.
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
-- How Windows swaps files on network drives, USB sticks and folders that OneDrive keeps in sync.
+- How renaming and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync.
 - Whether hosted Windows build machines have the MP3 encoder.
 - Whether another program already uses the file ending `.iconseq`. A quick web search found none.
 
@@ -875,6 +876,5 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 [fl-kb]: https://support.image-line.com/action/knowledgebase?ans=482
 [fl-misc]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/chansettings_misc.htm
 [fl-ppq]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/songsettings_settings.htm
-[ms-replace]: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew#return-value
-[juce-win]: https://github.com/juce-framework/JUCE/blob/master/modules/juce_core/native/juce_Files_windows.cpp
-[juce-posix]: https://github.com/juce-framework/JUCE/blob/master/modules/juce_core/native/juce_SharedCode_posix.h
+[ms-move]: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
+[stl-rename]: https://github.com/microsoft/STL/blob/main/stl/src/filesystem.cpp
