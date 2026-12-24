@@ -68,7 +68,7 @@ public:
     /// they are gone. Call it again if not.
     bool dropClosedSong(std::uint64_t newestOfSong);
 
-    /// The newest copy that is whole, or the newest one if none is.
+    /// The newest copy that is not known to be spoilt, or the newest one if all are.
     std::optional<RecoveryCopy> newestCopy() const;
 
     /// Removes the folder when it holds neither a copy nor a note. Then it must not be used again.
@@ -86,7 +86,7 @@ private:
     bool canGetItsName(std::uint64_t number) const;
     DiskResult giveItsName(std::uint64_t number, const Checksum& written);
     void removeFiles(std::uint64_t number);
-    bool isWhole(std::uint64_t number) const;
+    bool isSpoilt(std::uint64_t number) const;
     void removeUpTo(std::uint64_t number);
     bool areGone(std::uint64_t after, std::uint64_t upTo) const;
     DiskResult writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts);

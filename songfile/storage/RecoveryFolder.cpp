@@ -225,21 +225,21 @@ std::optional<RecoveryCopy> RecoveryFolder::newestCopy() const
     if (!numbers || numbers->empty() || *numbers->rbegin() <= newestDropped)
         return std::nullopt;
     const std::uint64_t newest = *numbers->rbegin();
-    std::uint64_t whole = newest;
+    std::uint64_t chosen = newest;
     for (const std::uint64_t number : *numbers)
-        if (number > newestDropped && isWhole(number))
-            whole = number;
+        if (number > newestDropped && !isSpoilt(number))
+            chosen = number;
     // With the number of the newest one, so that dropping it drops them all.
-    return RecoveryCopy{fileOf(Kind::song, whole), newest, factsOf(whole)};
+    return RecoveryCopy{fileOf(Kind::song, chosen), newest, factsOf(chosen)};
 }
 
-bool RecoveryFolder::isWhole(std::uint64_t number) const
+bool RecoveryFolder::isSpoilt(std::uint64_t number) const
 {
     Checksum onDisk;
     if (disk.checksum(fileOf(Kind::song, number), onDisk) != DiskResult::done)
         return false;
     const auto facts = readFacts(Kind::facts, number);
-    return !facts || !facts->content || onDisk == *facts->content;
+    return facts && facts->content && onDisk != *facts->content;
 }
 
 /// While a save runs, nobody knows whether the song will get another file. So the newest save of this song that began
