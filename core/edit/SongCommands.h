@@ -50,9 +50,16 @@ Command moveInOrder(int fromIndex, int toIndex);
 /// an empty pattern.
 Command setInOrder(int orderIndex, PatternId pattern);
 
-/// These paste a group, which is a copied stretch of the order, from this position on.
+/// Copies a stretch of the order, with the patterns as they are now. Later edits do not change the copy.
+/// Empty when there are no such positions.
+std::vector<Pattern> copyPositions(const Song& song, int orderIndex, int count);
+
+/// Pastes what copyPositions() gave as new patterns, from this position on. A pattern that the group
+/// plays twice becomes one new pattern.
+Command pasteAsCopies(std::vector<Pattern> group, int orderIndex, std::optional<PatternId> nowPlaying = {});
+
+/// Plays the same pattern numbers again, from this position on. A number plays what it holds by then,
+/// also when it was edited or reused after it was copied.
 Command insertGroupInOrder(int orderIndex, std::vector<PatternId> group);
-/// Copies each pattern once, even when the group plays it twice.
-Command copyGroup(std::vector<PatternId> group, int orderIndex, std::optional<PatternId> nowPlaying = {});
 
 } // namespace iconsequence

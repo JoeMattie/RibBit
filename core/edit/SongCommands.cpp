@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 
@@ -42,6 +41,11 @@ bool isPosition(const Song& song, int orderIndex)
     return orderIndex >= 0 && orderIndex < positionCount(song);
 }
 
+bool arePositions(const Song& song, int orderIndex, int count)
+{
+    return isPosition(song, orderIndex) && count >= 1 && count <= positionCount(song) - orderIndex;
+}
+
 bool isNewId(PatternId id)
 {
     return id >= lowestPatternId && id <= highestPatternId;
@@ -73,10 +77,10 @@ bool isFree(const Song& song, PatternId id)
     return *pattern == blank && std::ranges::find(song.order, id) == song.order.end();
 }
 
-std::optional<PatternId> lowestFreeId(const Song& song, const std::set<PatternId>& needed)
+std::optional<PatternId> lowestFreeId(const Song& song, std::optional<PatternId> nowPlaying)
 {
     for (PatternId id = lowestPatternId; isNewId(id); id = after(id))
-        if (!needed.contains(id) && isFree(song, id))
+        if (id != nowPlaying && isFree(song, id))
             return id;
     return std::nullopt;
 }
@@ -106,10 +110,9 @@ Status insertPosition(Song& song, int orderIndex, PatternId id)
 }
 
 /// Gives a pattern a free id and plays it. Do both at once, or the id would still count as free.
-/// It never takes an id that is needed, even when that pattern holds nothing and is not in the order.
-Status addAndPlay(Song& song, int orderIndex, Pattern pattern, const std::set<PatternId>& needed)
+Status addAndPlay(Song& song, int orderIndex, Pattern pattern, std::optional<PatternId> nowPlaying)
 {
-    const auto id = lowestFreeId(song, needed);
+    const auto id = lowestFreeId(song, nowPlaying);
     if (!id)
         return noRoomForPattern();
     pattern.id = *id;
@@ -118,25 +121,16 @@ Status addAndPlay(Song& song, int orderIndex, Pattern pattern, const std::set<Pa
 }
 
 Status copyAndPlay(
-    Song& song, int orderIndex, const std::vector<PatternId>& group, std::optional<PatternId> nowPlaying)
+    Song& song, int orderIndex, const std::vector<Pattern>& group, std::optional<PatternId> nowPlaying)
 {
-    if (!std::ranges::all_of(group, [&](PatternId id) { return song.findPattern(id) != nullptr; }))
-        return missingPattern();
-
-    // A copy must not replace a pattern that is copied later, now or when the group is pasted again.
-    std::set<PatternId> needed(group.begin(), group.end());
-    if (nowPlaying)
-        needed.insert(*nowPlaying);
-
     std::map<PatternId, PatternId> copies;
-    for (const PatternId original : group) {
-        const auto known = copies.find(original);
-        const Status status = known == copies.end()
-            ? addAndPlay(song, orderIndex, *song.findPattern(original), needed)
-            : insertPosition(song, orderIndex, known->second);
+    for (const Pattern& original : group) {
+        const auto known = copies.find(original.id);
+        const Status status = known == copies.end() ? addAndPlay(song, orderIndex, original, nowPlaying)
+                                                    : insertPosition(song, orderIndex, known->second);
         if (!status)
             return status;
-        copies.emplace(original, song.order.at(orderIndex));
+        copies.emplace(original.id, song.order.at(orderIndex));
         ++orderIndex;
     }
     return Done{};
@@ -197,18 +191,16 @@ Command setTrackVolume(int track, Volume volume)
 
 Command addPattern(int orderIndex, std::optional<PatternId> nowPlaying)
 {
-    return {"Add pattern", std::nullopt, [=](Song& song) -> Status {
-                std::set<PatternId> needed;
-                if (nowPlaying)
-                    needed.insert(*nowPlaying);
-                return addAndPlay(song, orderIndex, Pattern{}, needed);
-            }};
+    return {"Add pattern", std::nullopt,
+        [=](Song& song) -> Status { return addAndPlay(song, orderIndex, Pattern{}, nowPlaying); }};
 }
 
 Command copyPattern(PatternId pattern, int orderIndex, std::optional<PatternId> nowPlaying)
 {
-    return {"Copy pattern", std::nullopt,
-        [=](Song& song) -> Status { return copyAndPlay(song, orderIndex, {pattern}, nowPlaying); }};
+    return {"Copy pattern", std::nullopt, [=](Song& song) -> Status {
+                const Pattern* original = song.findPattern(pattern);
+                return original ? addAndPlay(song, orderIndex, *original, nowPlaying) : missingPattern();
+            }};
 }
 
 Command removePattern(PatternId pattern)
@@ -230,7 +222,7 @@ Command insertInOrder(int orderIndex, PatternId pattern)
 Command removeFromOrder(int orderIndex, int count)
 {
     return {"Remove from song", std::nullopt, [=](Song& song) -> Status {
-                if (!isPosition(song, orderIndex) || count < 1 || count > positionCount(song) - orderIndex)
+                if (!arePositions(song, orderIndex, count))
                     return noSuchPosition();
                 const auto first = song.order.begin() + orderIndex;
                 song.order.erase(first, first + count);
@@ -272,6 +264,15 @@ Command setInOrder(int orderIndex, PatternId pattern)
             }};
 }
 
+std::vector<Pattern> copyPositions(const Song& song, int orderIndex, int count)
+{
+    std::vector<Pattern> group;
+    if (arePositions(song, orderIndex, count))
+        for (int index = orderIndex; index < orderIndex + count; ++index)
+            group.push_back(*song.findPattern(song.order.at(index)));
+    return group;
+}
+
 Command insertGroupInOrder(int orderIndex, std::vector<PatternId> group)
 {
     return {"Paste patterns", std::nullopt, [orderIndex, group = std::move(group)](Song& song) -> Status {
@@ -279,7 +280,7 @@ Command insertGroupInOrder(int orderIndex, std::vector<PatternId> group)
             }};
 }
 
-Command copyGroup(std::vector<PatternId> group, int orderIndex, std::optional<PatternId> nowPlaying)
+Command pasteAsCopies(std::vector<Pattern> group, int orderIndex, std::optional<PatternId> nowPlaying)
 {
     return {"Paste copies", std::nullopt, [orderIndex, nowPlaying, group = std::move(group)](Song& song) -> Status {
                 return group.empty() ? emptyGroup() : copyAndPlay(song, orderIndex, group, nowPlaying);
