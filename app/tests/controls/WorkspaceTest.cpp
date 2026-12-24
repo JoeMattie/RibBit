@@ -261,6 +261,21 @@ TEST_CASE("a copied block leaves the first one where it was, and the selection g
     CHECK_FALSE(rig.noteAt(2, 8));
 }
 
+TEST_CASE("after a drop the cursor is at the top left of the selection")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 5, noteWith(60));
+    if (!rig.coreCan(moveSlots(workspace.shownPatternId(), SlotRect::single({2, 5}), {.tracks = 1})))
+        return;
+    workspace.tapSlot({2, 5});
+    workspace.selectTrack(); // The cursor stays on step 6.
+    workspace.dropSelection({.tracks = 1}, DragAction::move);
+    CHECK(rig.noteAt(3, 5));
+    CHECK(workspace.selection() == SlotRect::wholeTrack(3));
+    CHECK(workspace.cursor() == SlotPosition{3, 0});
+}
+
 TEST_CASE("a transpose that does not fit changes nothing and says why")
 {
     Rig rig;

@@ -239,44 +239,34 @@ TEST_CASE("while stopped, a tap places the playhead only with the toggle on")
     CHECK(workspace.playhead().step == 12);
 }
 
-TEST_CASE("a tapped note sounds until it is let go")
+TEST_CASE("a pressed note sounds until the finger lets go or begins to drag, and changes nothing")
 {
-    Rig rig;
-    Workspace& workspace = rig.app.workspace;
-    rig.put(2, 6, noteWith(60));
-    workspace.setDragging(true);
-    workspace.tapSlot({2, 6});
-    rig.runSteps(8); // Longer than a beat.
-    CHECK(rig.run(1000) > silent);
-    workspace.setDragging(false);
-    rig.runSteps(1); // The fade-out.
-    CHECK(rig.run(1000) < silent);
+    for (const bool drags : {false, true}) {
+        Rig rig;
+        Workspace& workspace = rig.app.workspace;
+        rig.put(2, 6, noteWith(60, 90));
+        workspace.select(SlotRect::spanning({0, 0}, {3, 8}));
+        workspace.setDragging(true);
+        workspace.hearSlot({2, 6});
+        rig.runSteps(8); // Longer than a beat.
+        CHECK(rig.run(1000) > silent);
+        CHECK(workspace.selection() == SlotRect::spanning({0, 0}, {3, 8}));
+        CHECK(workspace.velocity() == Velocity(127));
+        if (drags)
+            workspace.letGoOfNotes();
+        else
+            workspace.setDragging(false);
+        rig.runSteps(1); // The fade-out.
+        CHECK(rig.run(1000) < silent);
+    }
 }
 
-TEST_CASE("a tapped note falls silent when the tap turns into a drag")
+TEST_CASE("a pressed note is silent with the toggle off, and the tap itself always is")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 6, noteWith(60));
-    workspace.setDragging(true);
     workspace.tapSlot({2, 6});
-    CHECK(rig.run(1000) > silent);
-    workspace.letGoOfNotes();
-    rig.runSteps(1);
-    CHECK(rig.run(1000) < silent);
-}
-
-TEST_CASE("a note inside the selection can be heard without dropping the selection")
-{
-    Rig rig;
-    Workspace& workspace = rig.app.workspace;
-    rig.put(2, 6, noteWith(60));
-    workspace.select(SlotRect::spanning({0, 0}, {3, 8}));
-    workspace.hearSlot({2, 6});
-    CHECK(rig.run(1000) > silent);
-    CHECK(workspace.selection() == SlotRect::spanning({0, 0}, {3, 8}));
-    workspace.letGoOfNotes();
-    rig.runSteps(1);
     CHECK(rig.run(1000) < silent);
     rig.app.toggles.set(Toggle::hearTappedNote, false);
     workspace.hearSlot({2, 6});
@@ -318,13 +308,13 @@ TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat"
     CHECK(rig.run(1000) < silent);
 }
 
-TEST_CASE("taps and steps are silent while the song plays")
+TEST_CASE("pressed notes are silent while the song plays")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 30, noteWith(60));
     workspace.togglePlay();
     rig.runSteps(1);
-    workspace.tapSlot({2, 30});
+    workspace.hearSlot({2, 30});
     CHECK(rig.run(1000) < silent);
 }

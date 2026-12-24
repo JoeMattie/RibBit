@@ -85,7 +85,6 @@ void Workspace::tapSlot(SlotPosition position)
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOfNoteAtCursor();
-    hearSlot(position);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
 }
@@ -384,7 +383,7 @@ void Workspace::shiftSelection(SlotDistance distance)
     SlotRect shifted = selectedSlots;
     shifted.track += distance.tracks;
     shifted.step += distance.steps;
-    placeCursor({cursorPosition.track + distance.tracks, cursorPosition.step + distance.steps}, shifted);
+    placeCursor({shifted.track, shifted.step}, shifted);
 }
 
 void Workspace::showVelocityOfNoteAtCursor()
