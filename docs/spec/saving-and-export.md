@@ -193,10 +193,10 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | `tracks` | list | exactly 8 | all defaults | In order, track 1 first. Extra ones are dropped. |
 | `master` | object | – | all defaults | |
 | `instruments` | list | 1 to 99 | one starting sound | |
-| `patterns` | list | up to 999 | none | Missing: damaged. More, in the [finished song](#limits): refused. |
-| `order` | list of whole numbers | 1 to 999 entries | none | The pattern number at each position. An entry that is not a valid pattern number is dropped as a repair. Missing, or empty after that: damaged. More than 999: refused. |
+| `patterns` | list | up to 100 | none | Missing: damaged. There are only 100 [numbers](#patterns), so any others are dropped as a repair. |
+| `order` | list of whole numbers | 1 to 500 entries | none | The pattern number at each position. An entry that is not a valid pattern number is dropped as a repair. Missing, or empty after that: damaged. More than 500: refused. |
 
-The app itself may stop at fewer patterns and positions. The feature spec proposes [100 and 500](feature-spec.md#2-ours-patterns-and-songs). The file allows more, so that raising those limits later does not need a new format. A song that already has more still opens, plays and saves. Only adding to it is blocked.
+These limits are those of the [feature spec](feature-spec.md#2-ours-patterns-and-songs), and they are the same in the app and in the file. A later version that allows more must raise `oldestReader`, because this one would drop the added patterns or refuse the song.
 
 ### `song`, `tracks` and `master`
 
@@ -270,11 +270,11 @@ When file and app do not match:
 
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
-| `number` | whole number | 0 to 999,999 | none | The number shown in the song strip. Missing, invalid or used twice: drop the later entry. |
+| `number` | whole number | 0 to 99 | none | The number shown in the song strip, as 00 to 99. Missing, invalid or used twice: drop the later entry. |
 | `cells` | list | up to 256 | empty | Only filled slots. A slot that is not listed is empty. |
 
 - **What to write:** every pattern in `order`, and every pattern that holds anything. A pattern taken out of the song keeps its notes this way.
-- **A number in `order` that is not in `patterns`** is an empty pattern of 32 steps. The reader adds it. That is not damage, but it counts towards the 999.
+- **A number in `order` that is not in `patterns`** is an empty pattern of 32 steps. The reader adds it. That is not damage.
 
 ### `cells[]`
 
@@ -419,8 +419,8 @@ Files may come from strangers. The app must never crash on one, and never run or
 
 | What | At most |
 |---|---|
-| Patterns | 999 |
-| Positions in `order` | 999 |
+| Patterns | 100. The numbers 0 to 99 allow no more. |
+| Positions in `order` | 500 |
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
 | Settings and choices this app does not know, for each instrument | 102,400 bytes. Count how much shorter the song file would be without them. |
 | The whole song | 67,108,864 bytes (64 MB) |
@@ -428,7 +428,7 @@ Files may come from strangers. The app must never crash on one, and never run or
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
 - **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 9,000 zeros that take 99,000 bytes in a preset take 117,000 in a song.
-- **Editing cannot break a limit.** 999 full patterns take about 48 MB, and 99 instruments at most 12 MB more.
+- **Editing cannot break a limit.** 100 full patterns take about 5 MB, and 99 instruments at most 12 MB more. That is far below 64 MB.
 - **Later versions** must keep new settings within these limits, so that older ones can open their songs.
 
 ### Room for later features
@@ -637,7 +637,7 @@ Everything in this section is **Proposal**, for the first version, apart from tw
 
 Playback, audio export and MIDI export must all use the sequencer's own code for the order of steps and their exact times. Breaks, repeats, shuffle and stops are then worked out in one place, and the MIDI file matches the song by design.
 
-Times are counted from the start of the song and rounded only once. iSequence rounds every step down to a whole audio sample. In the longest song at 120 BPM, that would put audio and MIDI more than 0.3 seconds apart.
+Times are counted from the start of the song and rounded only once. iSequence rounds every step down to a whole audio sample. In the longest song at 120 BPM, that would put audio and MIDI almost 0.2 seconds apart.
 
 ### Rules
 
@@ -695,7 +695,7 @@ So Chord and Roll change nothing in the file, and there is no setting for it. MP
 | Format | Standard MIDI file, format 1 |
 | Time unit | 800 ticks a beat, so 200 ticks a step. These are the sequencer's own ticks, so nothing needs rounding. |
 | First track | No notes: song title (`FF 03`), tempo (`FF 51`), 4/4 (`FF 58 04 04 02 18 08`), markers (`FF 06`) |
-| Tempo value | 60,000,000 ÷ BPM, rounded to the nearest whole microsecond. That makes the file drift from the audio by up to half a microsecond a beat: 1.3 ms after 3,000 beats at 140 BPM, and 4 ms at worst, at the end of the longest song. Nobody can hear it, so nothing corrects it. |
+| Tempo value | 60,000,000 ÷ BPM, rounded to the nearest whole microsecond. That makes the file drift from the audio by up to half a microsecond a beat: 1.3 ms after 3,000 beats at 140 BPM, and 2 ms at worst, at the end of the longest song. Nobody can hear it, so nothing corrects it. |
 | Other tracks | Name (`FF 03`), then notes |
 | End | Every track ends with `FF 2F 00`, at the end of the last step |
 | Text | UTF-8 |
@@ -777,10 +777,10 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Same bytes, any language | Saving a song twice gives identical files, also with the computer set to a language that uses decimal commas. |
 | Same sound | Audio made before saving and after opening is identical, sample for sample. |
 | The example in this document | Opens without repairs and gives the MIDI notes in the table above. |
-| Range of each field | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. Velocity 0 becomes 1 and is reported. |
-| Largest song | 999 full patterns and 99 instruments, each with unknown settings at the limit. It opens, saves and opens again. |
+| Range of each field | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. Velocity 0 becomes 1 and is reported. A pattern with the number 100 is dropped and reported, and so is every position that names it. |
+| Largest song | 100 full patterns, 500 positions and 99 instruments, each with unknown settings at the limit. It opens, saves and opens again. |
 | At the limit | Unknown settings of exactly 102,400 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
-| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 999 patterns with notes plus a new number in `order`, 1,000 positions, and 100,000 levels. |
+| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 501 positions, and 100,000 levels. |
 | Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. |
 | Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
 | Mute and solo | For every track, both come back as they were saved. Changing one shows the dot. |
