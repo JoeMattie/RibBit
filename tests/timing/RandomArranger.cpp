@@ -1,5 +1,6 @@
 #include "tests/timing/RandomArranger.h"
 
+#include "core/edit/SongCommands.h"
 #include "tests/timing/ReferencePlayer.h"
 
 #include <algorithm>
@@ -20,13 +21,12 @@ std::string nameOf(PatternId pattern)
 
 } // namespace
 
-RandomArranger::RandomArranger(unsigned seed) : dice(seed), current(makeNewSong())
+RandomArranger::RandomArranger(unsigned seed) : dice(seed)
 {
-    current.tempo = Tempo{between(180, 280)};
-    fill(current.patterns[0]);
+    apply("tempo", setTempo(Tempo{between(180, 280)}));
+    apply("fill", fill(lowestPatternId));
     for (int extra = between(0, 3); extra > 0; --extra)
-        insertPlace(addPattern());
-    past.push_back(current);
+        addFilledPattern(between(0, places()));
 }
 
 int RandomArranger::between(int low, int high)
@@ -36,30 +36,41 @@ int RandomArranger::between(int low, int high)
 
 void RandomArranger::edit()
 {
-    const int kind = between(0, 11);
+    const int place = anyPlace();
+    const int count = between(1, std::min(2, places() - place));
+    const PatternId pattern = anyPattern();
+    const int kind = between(0, 14);
     if (kind == 0 && places() < 9)
-        insertPlace(addPattern());
+        addFilledPattern(place);
     else if (kind == 1 && places() < 9)
-        insertPlace(anyPattern());
-    else if (kind <= 3 && places() > 1)
-        deletePlace();
-    else if (kind == 4)
-        movePlace();
+        apply("clone", copyPattern(pattern, place));
+    else if (kind == 2 && places() < 9)
+        apply("repeat", insertInOrder(place, pattern));
+    else if (kind <= 4 && places() > count)
+        apply("delete " + std::to_string(count), removeFromOrder(place, count));
     else if (kind == 5)
-        changePlace();
+        dragPlace();
     else if (kind == 6)
-        removePattern();
-    else if (kind == 7)
-        changeSlots();
-    else if (kind == 8)
-        changeTiming();
+        apply("choose", setInOrder(place, pattern));
+    else if (kind == 7 && std::ranges::any_of(song().order, [&](const SongPlace& any) { return any != pattern; }))
+        apply("remove", removePattern(pattern));
+    else if (kind == 8 && places() < 9)
+        apply("paste copies", pasteAsCopies(copyPositions(song(), place, count), anyPlace()));
+    else if (kind == 9)
+        apply("change", changeSlots(pattern));
+    else if (kind == 10)
+        apply("tempo", setTempo(Tempo{between(180, 280)}));
+    else if (kind == 11)
+        apply("shuffle", setShuffle(Shuffle{oneIn(2) ? 0 : between(0, 100)}));
     else
-        return undoOrRedo();
-    if (const auto problem = findProblem(current))
-        throw std::logic_error(*problem);
-    past.resize(static_cast<std::size_t>(now) + 1);
-    past.push_back(current);
-    ++now;
+        undoOrRedo();
+}
+
+void RandomArranger::apply(const std::string& what, const Command& command)
+{
+    tell(what);
+    if (const Status status = editor.apply(command); !status)
+        throw std::logic_error(what + ": " + status.error().message);
 }
 
 Act RandomArranger::act()
@@ -84,103 +95,66 @@ Act RandomArranger::actOf(Act::Kind kind)
 
 PatternId RandomArranger::anyPattern()
 {
-    return current.patterns[static_cast<std::size_t>(between(0, static_cast<int>(current.patterns.size()) - 1))].id;
+    return song().patterns[static_cast<std::size_t>(between(0, static_cast<int>(song().patterns.size()) - 1))].id;
 }
 
-/// Gives it the lowest free number, so that numbers of removed patterns come back.
-PatternId RandomArranger::addPattern()
+void RandomArranger::addFilledPattern(int place)
 {
-    std::set<PatternId> used;
-    for (const Pattern& pattern : current.patterns)
-        used.insert(pattern.id);
-    std::uint32_t number = 1;
-    while (used.contains(PatternId{number}))
-        ++number;
-    Pattern pattern;
-    pattern.id = PatternId{number};
-    fill(pattern);
-    current.patterns.push_back(pattern);
-    return pattern.id;
+    editor.beginGroup();
+    apply("new", addPattern(place));
+    apply("fill", fill(song().order[static_cast<std::size_t>(place)]));
+    editor.endGroup();
 }
 
-void RandomArranger::fill(Pattern& pattern)
+Command RandomArranger::fill(PatternId pattern)
 {
     lastTag = lastTag % 127 + 1;
-    for (int step = 0; step < stepCount; ++step)
-        pattern.at({0, step}) = Note{.pitch = Pitch{40 + step}, .velocity = Velocity{lastTag}};
-    pattern.at({7, oneIn(8) ? 0 : between(1, 9)}) = PatternBreak{};
-    if (oneIn(5))
-        pattern.at({3, between(0, 8)}) = Stop{};
+    const Velocity tag{lastTag};
+    const int end = oneIn(8) ? 0 : between(1, 9);
+    return {"Fill", pattern, [=](Song& changed) -> Status {
+                Pattern& filled = *changed.findPattern(pattern);
+                for (int step = 0; step < stepCount; ++step)
+                    filled.at({0, step}) = Note{.pitch = Pitch{40 + step}, .velocity = tag};
+                filled.at({7, end}) = PatternBreak{};
+                return Done{};
+            }};
 }
 
-void RandomArranger::insertPlace(PatternId pattern)
+Command RandomArranger::changeSlots(PatternId pattern)
 {
-    const int index = between(0, places());
-    current.order.insert(current.order.begin() + index, SongPlace(pattern));
-    tell("insert pattern " + nameOf(pattern) + " at " + std::to_string(index));
+    const int end = oneIn(10) ? 0 : between(1, 9);
+    const SlotPosition slot{between(1, 6), between(0, 9)};
+    const Slot content = oneIn(4) ? Slot{Stop{}} : Slot{Note{.pitch = Pitch{between(36, 120)}}};
+    return {"Change", pattern, [=](Song& changed) -> Status {
+                Pattern& changedPattern = *changed.findPattern(pattern);
+                changedPattern.slots[7].fill(Empty{});
+                changedPattern.at({7, end}) = PatternBreak{};
+                changedPattern.at(slot) = content;
+                return Done{};
+            }};
 }
 
-void RandomArranger::deletePlace()
+/// Over one or more places before the button is let go. It is one step for undo.
+void RandomArranger::dragPlace()
 {
-    const int index = anyPlace();
-    current.order.erase(current.order.begin() + index);
-    tell("delete place " + std::to_string(index));
-}
-
-void RandomArranger::movePlace()
-{
-    const int from = anyPlace();
-    const int to = anyPlace();
-    const SongPlace moved = current.order[from];
-    current.order.erase(current.order.begin() + from);
-    current.order.insert(current.order.begin() + to, moved);
-    tell("move place " + std::to_string(from) + " to " + std::to_string(to));
-}
-
-void RandomArranger::changePlace()
-{
-    const int index = anyPlace();
-    current.order[index].pattern = anyPattern();
-    tell("place " + std::to_string(index) + " gets pattern " + nameOf(current.order[index].pattern));
-}
-
-/// Takes a pattern out with all of its places, as undoing NEW does.
-void RandomArranger::removePattern()
-{
-    const PatternId gone = anyPattern();
-    if (std::ranges::all_of(current.order, [&](const SongPlace& place) { return place.pattern == gone; }))
-        return;
-    std::erase_if(current.order, [&](const SongPlace& place) { return place.pattern == gone; });
-    std::erase_if(current.patterns, [&](const Pattern& pattern) { return pattern.id == gone; });
-    tell("remove pattern " + nameOf(gone));
-}
-
-void RandomArranger::changeSlots()
-{
-    Pattern& pattern = *current.findPattern(anyPattern());
-    for (Slot& slot : pattern.slots[7])
-        slot = Empty{};
-    const int step = oneIn(10) ? 0 : between(1, 9);
-    pattern.at({7, step}) = PatternBreak{};
-    pattern.at({between(1, 6), between(0, 9)}) = Note{.pitch = Pitch{between(36, 120)}};
-    tell("pattern " + nameOf(pattern.id) + " now has a break on " + std::to_string(step));
-}
-
-void RandomArranger::changeTiming()
-{
-    current.tempo = Tempo{between(180, 280)};
-    current.shuffle = Shuffle{oneIn(2) ? 0 : between(0, 100)};
-    tell("tempo and shuffle");
+    editor.beginGroup();
+    int at = anyPlace();
+    for (int moves = between(1, 3); moves > 0; --moves) {
+        const int to = anyPlace();
+        apply("move " + std::to_string(at) + " to " + std::to_string(to), moveInOrder(at, to));
+        at = to;
+    }
+    editor.endGroup();
 }
 
 void RandomArranger::undoOrRedo()
 {
-    const int next = now + (oneIn(3) ? 1 : -1);
-    if (next < 0 || next >= static_cast<int>(past.size()))
-        return;
-    tell(next < now ? "undo" : "redo");
-    now = next;
-    current = past[static_cast<std::size_t>(now)];
+    const bool goesBack = !oneIn(3);
+    tell(goesBack ? "undo" : "redo");
+    if (goesBack)
+        editor.undo();
+    else
+        editor.redo();
 }
 
 std::string RandomArranger::story() const
@@ -189,9 +163,9 @@ std::string RandomArranger::story() const
     for (std::size_t index = told.size() > 12 ? told.size() - 12 : 0; index < told.size(); ++index)
         text += "  " + told[index] + "\n";
     text += "  order now:";
-    for (const SongPlace& place : current.order)
+    for (const SongPlace& place : song().order)
         text += " " + nameOf(place.pattern) + "("
-            + std::to_string(reference::stepsBeforeBreak(*current.findPattern(place.pattern))) + ")";
+            + std::to_string(reference::stepsBeforeBreak(*song().findPattern(place.pattern))) + ")";
     return text;
 }
 

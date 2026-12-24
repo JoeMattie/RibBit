@@ -243,34 +243,61 @@ void playsAsTheSpecSays(int sessions, int blocks)
     }
 }
 
-} // namespace
-
-// The group is found by its two ends when the edit comes before the sound thread has seen it.
-TEST_CASE("T8: a looped group keeps the places that are left when its first one is deleted" * doctest::should_fail())
+/// One pattern of one step, at four places.
+Song fourPlacesOfOneStep()
 {
     Song song = makeNewSong();
-    song.patterns[0].at({0, 1}) = PatternBreak{}; // One step, played at four places.
+    song.patterns[0].at({0, 1}) = PatternBreak{};
     song.order = {PatternId{1}, PatternId{1}, PatternId{1}, PatternId{1}};
-    LiveEngine engine;
-    engine.prepare(48000, 512);
-    engine.setSong(std::make_shared<const Song>(song));
-    engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
-    std::vector<float> sound(6000); // One step.
-    SUBCASE("after the sound thread saw the group")
-    {
-        engine.process(sound.data(), sound.data(), 1);
-    }
-    SUBCASE("before that") {}
-    song.order.erase(song.order.begin() + 1);
-    engine.setSong(std::make_shared<const Song>(song));
+    return song;
+}
 
-    engine.play(placeInSong(song, 1));
+std::vector<int> nextFourPlaces(LiveEngine& engine)
+{
+    std::vector<float> sound(6000); // One step.
     std::vector<int> played;
     for (int step = 0; step < 4; ++step) {
         engine.process(sound.data(), sound.data(), 6000);
         played.push_back(engine.playhead().position.orderIndex.value_or(-1));
     }
-    CHECK(played == std::vector{1, 2, 1, 2});
+    return played;
+}
+
+} // namespace
+
+// Open bugs. Each test fails until its bug is fixed. Then doctest reports an error, and the mark has to go.
+
+// The group is found by its two ends when the edit comes before the sound thread has seen it.
+TEST_CASE("T8: a looped group keeps the places that are left when its first one is deleted" * doctest::should_fail())
+{
+    Song song = fourPlacesOfOneStep();
+    LiveEngine engine;
+    engine.prepare(48000, 512);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
+    SUBCASE("after the sound thread saw the group")
+    {
+        float sound = 0;
+        engine.process(&sound, &sound, 1);
+    }
+    SUBCASE("before that") {}
+    song.order.erase(song.order.begin() + 1);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.play(placeInSong(song, 1));
+    CHECK(nextFourPlaces(engine) == std::vector{1, 2, 1, 2});
+}
+
+TEST_CASE("T9: the same when Play was pressed just before the first one is deleted" * doctest::should_fail())
+{
+    Song song = fourPlacesOfOneStep();
+    LiveEngine engine;
+    engine.prepare(48000, 512);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
+    engine.play(placeInSong(song, 0)); // Outside the group, so it starts at the first place of the group.
+    song.order.erase(song.order.begin() + 1);
+    engine.setSong(std::make_shared<const Song>(song));
+    CHECK(nextFourPlaces(engine) == std::vector{1, 2, 1, 2});
 }
 
 TEST_CASE("a waiting jump is refused when its pattern is gone, also when another one has got its number")

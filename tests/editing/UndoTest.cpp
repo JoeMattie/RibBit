@@ -204,8 +204,7 @@ TEST_CASE("each change, undo and redo tells the sound engine once, and old snaps
     CHECK(*before == copy);
 }
 
-TEST_CASE("E1: dragging a position past an equal one is a step of its own, although the song looks the same"
-    * doctest::should_fail())
+TEST_CASE("dragging a position past an equal one is a step of its own, although the song looks the same")
 {
     Song song = makeNewSong();
     song.order = {firstPattern, firstPattern};

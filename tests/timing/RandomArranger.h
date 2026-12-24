@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/model/Song.h"
+#include "core/edit/Editor.h"
 
 #include <random>
 #include <string>
@@ -18,13 +18,13 @@ struct Act {
     int sampleRate = 0;
 };
 
-/// Somebody who changes the playing order and the patterns of a song at random, with undo and redo. Every
+/// Somebody who changes the playing order and the patterns of a song at random, with undo and redo. Every new
 /// pattern has a tag of its own, which is the velocity of all its notes on track 1, and ends early.
 class RandomArranger {
 public:
     explicit RandomArranger(unsigned seed);
 
-    const Song& song() const { return current; }
+    const Song& song() const { return editor.song(); }
     int between(int low, int high);
     bool oneIn(int chances) { return between(1, chances) == 1; }
 
@@ -37,25 +37,20 @@ public:
     std::string story() const;
 
 private:
-    int places() const { return static_cast<int>(current.order.size()); }
+    int places() const { return static_cast<int>(song().order.size()); }
     int anyPlace() { return between(0, places() - 1); }
     PatternId anyPattern();
-    PatternId addPattern();
-    void fill(Pattern& pattern);
-    void insertPlace(PatternId pattern);
-    void deletePlace();
-    void movePlace();
-    void changePlace();
-    void removePattern();
-    void changeSlots();
-    void changeTiming();
+    void apply(const std::string& what, const Command& command);
+    /// Adds a pattern with notes of its own. It is one step for undo.
+    void addFilledPattern(int place);
+    Command fill(PatternId pattern);
+    Command changeSlots(PatternId pattern);
+    void dragPlace();
     void undoOrRedo();
     void tell(const std::string& what) { told.push_back(what); }
 
     std::mt19937 dice;
-    Song current;
-    std::vector<Song> past;
-    int now = 0;
+    Editor editor;
     int lastTag = 0;
     std::vector<std::string> told;
 };
