@@ -22,6 +22,64 @@ std::vector<int> allNumbers(int count)
 }
 
 const std::vector<juce::String> growingButtons{"New pattern", "Clone pattern", "Repeat pattern"};
+
+// A window that takes real mouse events without opening a window on the screen.
+class TestPeer final : public juce::ComponentPeer {
+public:
+    TestPeer(juce::Component& component, int flags) : juce::ComponentPeer(component, flags) {}
+
+    void* getNativeHandle() const override { return nullptr; }
+    void setVisible(bool) override {}
+    void setTitle(const juce::String&) override {}
+    void setBounds(const juce::Rectangle<int>& newBounds, bool) override { bounds = newBounds; }
+    juce::Rectangle<int> getBounds() const override { return bounds; }
+    juce::Point<float> localToGlobal(juce::Point<float> position) override
+    {
+        return position + bounds.getPosition().toFloat();
+    }
+    juce::Point<float> globalToLocal(juce::Point<float> position) override
+    {
+        return position - bounds.getPosition().toFloat();
+    }
+    void setMinimised(bool) override {}
+    bool isMinimised() const override { return false; }
+    bool isShowing() const override { return true; }
+    void setFullScreen(bool) override {}
+    bool isFullScreen() const override { return false; }
+    void setIcon(const juce::Image&) override {}
+    bool contains(juce::Point<int> localPos, bool) const override { return bounds.withZeroOrigin().contains(localPos); }
+    OptionalBorderSize getFrameSizeIfPresent() const override { return {}; }
+    juce::BorderSize<int> getFrameSize() const override { return {}; }
+    bool setAlwaysOnTop(bool) override { return false; }
+    void toFront(bool) override {}
+    void toBehind(juce::ComponentPeer*) override {}
+    bool isFocused() const override { return false; }
+    void grabFocus() override {}
+    void repaint(const juce::Rectangle<int>&) override {}
+    void performAnyPendingRepaintsNow() override {}
+    void setAlpha(float) override {}
+    juce::StringArray getAvailableRenderingEngines() override { return {}; }
+    void textInputRequired(juce::Point<int>, juce::TextInputTarget&) override {}
+
+private:
+    juce::Rectangle<int> bounds;
+};
+
+class TestRoot final : public juce::Component {
+public:
+    juce::ComponentPeer* createNewPeer(const juce::DesktopWindowOptions& options) override
+    {
+        return new TestPeer(*this, options.getStyleFlags());
+    }
+};
+
+struct ArrowEnd {
+    const char* title;
+    int start;
+    const char* original;
+    const char* afterFirst;
+    const char* afterSecond;
+};
 } // namespace
 
 TEST_CASE("NEW adds an empty pattern after this position and moves to it")
@@ -151,6 +209,60 @@ TEST_CASE("a held arrow stops when playback shows another position")
         rig.undo();
         CHECK(rig.order() == "05 05");
         CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
+TEST_CASE("a held arrow stays ended at the end of the pattern numbers until release")
+{
+    const ArrowEnd cases[] = {
+        {"Lower pattern number", 1, "01 05", "00 05", "00 04"},
+        {"Higher pattern number", 98, "98 05", "99 05", "99 06"},
+    };
+    for (const auto& test : cases) {
+        CAPTURE(std::string{test.title});
+        SongRig rig({test.start, 5});
+        auto& arrow = test::find(rig.area, test.title);
+        TestRoot root;
+        const auto point = rig.area.getLocalPoint(&arrow, arrow.getLocalBounds().getCentre()).toFloat();
+        root.setBounds(
+            rig.area.getBounds().withPosition((juce::Desktop::getMousePosition().toFloat() - point).roundToInt()));
+        root.addAndMakeVisible(rig.area);
+        root.setVisible(true);
+        root.addToDesktop(juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresKeyPresses);
+        const auto send = [&](int modifiers) {
+            root.getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, point,
+                                             juce::ModifierKeys(modifiers), 0.0f, 0.0f,
+                                             juce::Time::currentTimeMillis());
+        };
+
+        rig.app.workspace.togglePlay();
+        rig.run(SongRig::framesPerStep / 2);
+        rig.runSteps(stepCount - 1);
+        REQUIRE(rig.shown() == 0);
+        send(0);
+        send(juce::ModifierKeys::leftButtonModifier);
+        CHECK(rig.order() == std::string{test.afterFirst});
+        CHECK_FALSE(arrow.isEnabled());
+
+        rig.runSteps(1);
+        REQUIRE(rig.shown() == 1);
+        CHECK(arrow.isEnabled());
+        REQUIRE(arrow.isMouseButtonDown());
+        juce::Thread::sleep(430); // Long enough for the arrow's repeat timer to fire.
+        juce::Timer::callPendingTimersSynchronously();
+        CHECK(rig.order() == std::string{test.afterFirst});
+
+        send(0);
+        CHECK_FALSE(arrow.isMouseButtonDown());
+        send(juce::ModifierKeys::leftButtonModifier);
+        CHECK(rig.order() == std::string{test.afterSecond});
+        send(0);
+        rig.undo();
+        CHECK(rig.order() == std::string{test.afterFirst});
+        rig.undo();
+        CHECK(rig.order() == std::string{test.original});
+        CHECK_FALSE(rig.app.editor.canUndo());
+        root.removeChildComponent(&rig.area);
     }
 }
 

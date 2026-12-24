@@ -48,6 +48,8 @@ void SongButton::updateTooltip()
 
 void SongButton::mouseUp(const juce::MouseEvent& event)
 {
+    if (onRelease)
+        onRelease();
     if (reasonNot && onRefusedTap && getLocalBounds().toFloat().contains(event.position))
         onRefusedTap(*reasonNot);
     TextButton::mouseUp(event);

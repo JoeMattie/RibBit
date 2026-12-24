@@ -18,6 +18,7 @@ public:
     void allowUnless(const std::optional<juce::String>& reason);
 
     std::function<void(const juce::String& reason)> onRefusedTap;
+    std::function<void()> onRelease;
 
     void mouseUp(const juce::MouseEvent&) override;
 
