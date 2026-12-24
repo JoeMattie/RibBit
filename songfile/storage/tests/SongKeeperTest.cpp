@@ -470,7 +470,7 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     rig.app->openFile(song);
     CHECK(!rig.dot());
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
-    CHECK(rig.app->save(song).trouble == SaveTrouble::nameIsTaken);
+    CHECK(rig.app->save(song).error.kind == ErrorKind::refused);
     CHECK(rig.disk.at(song) == damaged);
 
     // After a crash, too.
@@ -481,6 +481,7 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     REQUIRE(copies.size() == 1);
     rig.app->recover(copies[0]);
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
 
     CHECK(rig.app->save(desktop / "New name.iconseq").saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);

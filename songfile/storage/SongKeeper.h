@@ -111,9 +111,10 @@ public:
     virtual void songOpened(SongState song, SongOrigin origin) = 0;
 
     virtual void read(const std::filesystem::path& file, std::function<void(Result<ReadSong>)> then) = 0;
-    /// Saves the song as it is now. Once it is saved, this is its file.
+    /// Saves the song as it is now. Once it is saved, this is its file. A newer or damaged file that the song came from
+    /// is refused under every name, whatever the person agreed to, with ErrorKind::refused.
     virtual void save(const std::filesystem::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) = 0;
-    /// For Export project file. It changes neither file() nor the dot, and refuses the song's own file.
+    /// For Export project file. It changes neither file() nor the dot, and refuses the song's own file, too.
     virtual void saveCopy(const std::filesystem::path& file, Agreed agreed,
                           std::function<void(const SaveEnd&)> then) = 0;
     /// Only when no save runs, the dot says whether to ask before the song is closed.

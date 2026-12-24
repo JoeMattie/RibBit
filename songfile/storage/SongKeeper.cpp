@@ -63,6 +63,7 @@ struct SaveRequest {
     SongState song;
     fs::path file;
     Agreed agreed = {};
+    fs::path original = {}; ///< The newer or damaged file that the song came from. It must stay as it is.
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
 };
 
@@ -73,6 +74,9 @@ SaveEnd notSaved(const fs::path& file, Error error)
 
 SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
 {
+    if (!request.original.empty() && disk.isSameFile(request.file, request.original))
+        return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not all of it could be "
+                                                           "read. So the file must stay as it is. Choose another name."});
     const bool isOwnFile = !own.file.empty() && disk.isSameFile(request.file, own.file);
     if (!request.newestCopy && isOwnFile)
         return notSaved(request.file,
@@ -173,6 +177,7 @@ private:
     SongState current;
     SongState saved; ///< What the song's own file holds. Empty when that is not known.
     fs::path ownFile;
+    fs::path original; ///< Stays the same after Save as. Empty when the song did not come from a newer or damaged file.
     NextSave next = NextSave::asksForName;
     bool keepOriginal = false;
     bool dot = false;
@@ -279,6 +284,7 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
     savedBy = newestSave + 1;
     ownFile = origin.file;
     keepOriginal = origin.keepOriginal;
+    original = keepOriginal ? origin.file : fs::path();
     const bool recovered = origin.recoveredIn != nullptr;
     next = ownFile.empty() || keepOriginal ? NextSave::asksForName
            : recovered                     ? NextSave::asksToReplace
@@ -336,13 +342,13 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
         forgetCopy();
     ++ownSavesRunning;
     dot = true;
-    startSave({++newestSave, current}, {folder, current, file, agreed, newestCopy}, std::move(then));
+    startSave({++newestSave, current}, {folder, current, file, agreed, original, newestCopy}, std::move(then));
 }
 
 void FileSongKeeper::saveCopy(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then)
 {
     haveFolder();
-    startSave({}, {folder, current, file, agreed}, std::move(then));
+    startSave({}, {folder, current, file, agreed, original}, std::move(then));
 }
 
 void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then)
