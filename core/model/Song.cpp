@@ -1,6 +1,7 @@
 #include "core/model/Song.h"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace iconsequence {
@@ -50,6 +51,11 @@ std::optional<std::string> findProblem(const Song& song)
         return "A song can play 999 patterns at most.";
     if (song.instruments.size() > InstrumentNumber::highest)
         return "A song can hold 99 instruments at most.";
+
+    for (const Instrument& instrument : song.instruments)
+        for (const auto& [control, value] : instrument.controls)
+            if (!std::isfinite(value))
+                return "The instrument setting \"" + control + "\" is not a number.";
 
     std::set<PatternId> ids;
     for (const Pattern& pattern : song.patterns) {

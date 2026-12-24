@@ -197,6 +197,27 @@ TEST_CASE("a jump to a step on or after a break is ignored, and playback goes on
     CHECK(two.sequencer.position().step == 2);
 }
 
+TEST_CASE("a jump into another pattern counts only the break in that pattern")
+{
+    TwoPatterns two;
+    two.song.patterns[0].at({0, 5}) = PatternBreak{};
+    two.song.patterns[1].at({0, 9}) = PatternBreak{};
+    two.play(6100); // Step 2 of the first pattern.
+
+    two.sequencer.jumpTo({TwoPatterns::second, 1, 9}); // On the break of the second pattern.
+    two.play(6000);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 2});
+
+    two.sequencer.jumpTo({TwoPatterns::second, 1, 7}); // After the break of the first, before that of the second.
+    two.play(5800);
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 2});
+    CHECK(two.play(200) == std::vector{18000});
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::second, 1, 7});
+
+    two.play(6000 * 2); // The second pattern ends, and the song goes round to its start.
+    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+}
+
 TEST_CASE("after a jump to a late step, the shuffle stays in place")
 {
     TwoPatterns two;
