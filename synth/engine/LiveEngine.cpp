@@ -143,12 +143,16 @@ std::vector<RecordedSlot> LiveEngine::takeRecorded()
 
 Playhead LiveEngine::playhead() const
 {
-    return unpack(packedPlayhead.load(std::memory_order_acquire));
+    // Read first, so that the state is never older than the number says.
+    const std::uint64_t command = commandsCarriedOut.load(std::memory_order_acquire);
+    Playhead playhead = unpack(packedPlayhead.load(std::memory_order_acquire));
+    playhead.command = command;
+    return playhead;
 }
 
 bool LiveEngine::settled() const
 {
-    return commandsCarriedOut.load(std::memory_order_acquire) == commandsSent;
+    return commandsCarriedOut.load(std::memory_order_acquire) == sentCount;
 }
 
 Levels LiveEngine::takeLevels()
@@ -165,7 +169,7 @@ bool LiveEngine::send(const PlayerCommand& command)
 {
     const bool accepted = commands.push(command);
     if (accepted)
-        ++commandsSent;
+        ++sentCount;
     return accepted;
 }
 
