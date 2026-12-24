@@ -54,7 +54,8 @@ Sound exportSong(const Song& song)
         return Done{};
     };
     const Status status = renderSong(song, {}, receive);
-    REQUIRE_MESSAGE(status.ok(), status.error().message);
+    if (!status.ok())
+        REQUIRE_MESSAGE(status.ok(), status.error().message);
     return sound;
 }
 
