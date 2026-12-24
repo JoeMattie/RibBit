@@ -160,6 +160,18 @@ TEST_CASE("Escape brings the old pitch back")
     CHECK(t.pitch() == 60);
 }
 
+TEST_CASE("the note can disappear while it is dragged, and then the release changes nothing")
+{
+    GridWithTail t;
+    t.pressTwice(start);
+    t.dragTo(1.2f);
+    t.put(start, Empty{}); // As when another finger presses a button.
+    const auto before = t.pattern();
+    t.dragTo(5.2f);
+    t.finger.release();
+    CHECK(t.pattern() == before);
+}
+
 TEST_CASE("while stopped, the new pitch is heard until the note is let go")
 {
     GridWithTail t;

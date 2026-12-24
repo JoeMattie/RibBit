@@ -99,6 +99,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .now = event.position,
                       .pressed = event.eventTime,
                       .kind = kindOfPress(lastClick, *slot, event)};
+    if (press->kind == PressKind::secondPress)
+        press->note = std::get<Note>(workspace.shownPattern().at(*slot));
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     if (press->kind != PressKind::rightClick)
         workspace.hearSlot(*slot);
@@ -229,16 +231,15 @@ void GridArea::decideWhatToChange(juce::Point<float> point)
         return;
     }
     press->kind = PressKind::pitch;
-    press->pitchDrag.emplace(std::get<Note>(workspace.shownPattern().at(press->from)).pitch, press->start.y);
+    press->pitchDrag.emplace(press->note.pitch, press->start.y);
 }
 
 void GridArea::dragPitchTo(juce::Point<float> point, bool byOctaves)
 {
     if (!press->pitchDrag->moveTo(point.y, byOctaves))
         return;
-    auto note = std::get<Note>(workspace.shownPattern().at(press->from));
-    note.pitch = press->pitchDrag->pitch();
-    workspace.hearNote(press->from.track, note);
+    press->note.pitch = press->pitchDrag->pitch();
+    workspace.hearNote(press->from.track, press->note);
 }
 
 // The cursor and the selection stay where they are, so that copies of one note can be placed in a row.

@@ -60,6 +60,8 @@ private:
         SlotRect grabbed{};
         DragAction action = DragAction::move;
 
+        // For the second press. Kept here, because something else may take the note out of the song meanwhile.
+        Note note{};
         std::optional<grid::PitchDrag> pitchDrag{};
 
         SlotDistance distance() const;
