@@ -731,6 +731,19 @@ TEST_CASE("a step sounds until the button is let go, and is silent with the togg
     CHECK(rig.run(1000) < silent);
 }
 
+TEST_CASE("a step with an arrow key, which nobody lets go of, sounds for a beat")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(2, 1, noteWith(60));
+    rig.put(5, 1, noteWith(67));
+    workspace.stepForward();
+    CHECK(rig.run(1000) > silent);
+    rig.waitForTimers(600); // A beat lasts 500 ms.
+    rig.runSteps(1);
+    CHECK(rig.run(1000) < silent);
+}
+
 TEST_CASE("pressed notes are silent while the song plays")
 {
     Rig rig;
