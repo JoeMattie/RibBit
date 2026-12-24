@@ -47,32 +47,43 @@ private:
         double right;
     };
 
-    void beginTick(const InstrumentSound* sound);
+    /// What moves on by itself while the note sounds, worked out once in a tick.
+    struct Moving {
+        PlayedControls controls;
+        Glide glide;
 
-    /// Ends the tick here, before its time, because the notes or the tempo ask for something new.
+        // A change of waveform is hidden by a short dip in the loudness.
+        const WaveTable* wave = nullptr;
+        double dip = 1;
+    };
+
+    void beginTick();
+
+    /// Ends the tick here, before its time, because the notes, the settings or the tempo have changed.
     void endTick();
     int framesInNextTick() const;
-    void followWave(const WaveTable& wanted, int frames);
+    void moveOn(int frames);
+    void moveDip(int frames);
+    double dipPerFrame() const;
+    bool isLeavingWave() const { return now.wave != &settings.wave() && now.dip > 0; }
     double gain() const;
     Gains sideGains() const;
-    double loopsPerSample() const { return glide.hertz() / sampleRate; }
+    double loopsPerSample() const { return now.glide.hertz() / sampleRate; }
 
     double sampleRate = 44100;
     InstrumentNumber playing{1};
     bool active = false;
-    int framesLeftInTick = 0;
+    InstrumentSound settings;
     double stepLength = 0; ///< In samples.
-    double slidePerFrame = 0; ///< The share of a whole glide that one sample is.
 
-    PlayedControls controls;
-    Glide glide;
+    int framesInTick = 0;
+    int framesLeftInTick = 0;
+    double slidePerFrame = 0; ///< The share of a whole glide that one sample is.
+    Moving now;               ///< At the end of the tick.
+    Moving atTickStart;
+
     Envelope envelope;
     Oscillator oscillator;
-
-    // A change of waveform is hidden by a short dip in the loudness.
-    const WaveTable* wave = nullptr;
-    double dip = 1;
-
     Ramp leftGain;
     Ramp rightGain;
 };

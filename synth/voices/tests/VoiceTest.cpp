@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <vector>
 
 using namespace iconsequence;
@@ -219,6 +220,77 @@ TEST_CASE("a glide with nothing held starts like any other note")
     afterStop.start(noteOf(60, true));
     afterStop.record(8000);
     CHECK(std::abs(centsBetween(hertzNear(std::span(afterStop.left).last(4000), 261.6), hertzOf(Pitch{60}))) < 1);
+}
+
+TEST_CASE("a control is followed from the exact sample on, also when the tempo changes")
+{
+    Recorder steady({sine});
+    steady.start(noteOf(60));
+    steady.record(6000);
+    for (int offset = 0; offset < 16; ++offset) {
+        for (const int framesUntilTempo : {0, 1, 5, 20}) {
+            CAPTURE(offset);
+            CAPTURE(framesUntilTempo);
+            Recorder recorder({sine});
+            recorder.start(noteOf(60));
+            const int before = 4000 + offset;
+            recorder.record(before);
+            recorder.set(1, {{"waveform", sineWave}, {"volume", 0}});
+            recorder.record(framesUntilTempo);
+            recorder.framesPerStep = 3 * stepFrames;
+            recorder.record(6000 - before - framesUntilTempo);
+
+            double worst = 0;
+            for (int frame = before; frame < 6000; ++frame) {
+                const double share = std::exp(-(frame + 1 - before) / (0.005 * sampleRate));
+                const double wanted = share * static_cast<double>(steady.left[frame]);
+                worst = std::max(worst, std::abs(wanted - static_cast<double>(recorder.left[frame])));
+            }
+            CHECK(worst < 0.001);
+        }
+    }
+}
+
+TEST_CASE("a change of tempo changes nothing but glides")
+{
+    std::mt19937 random(2); // The same numbers on every computer.
+    const auto pick = [&](int from, int to) { return from + static_cast<int>(random() % static_cast<unsigned>(to - from + 1)); };
+    const auto pickSettings = [&]() -> Settings {
+        return {{"waveform", pick(0, 1) == 0 ? sineWave : squareWave}, {"attack", pick(1, 60)}, {"decay", pick(10, 200)},
+                {"sustain", pick(0, 100)}, {"release", pick(10, 200)}, {"volume", pick(0, 20) / 10.0}, {"pan", pick(-100, 100)}};
+    };
+    for (int round = 0; round < 40; ++round) {
+        CAPTURE(round);
+        const Settings first = pickSettings();
+        Recorder steady({first});
+        Recorder changing({first});
+        for (int event = 0; event < 40; ++event) {
+            const int what = event == 0 ? 0 : pick(0, 5);
+            const Note note = noteOf(pick(36, 96), false, pick(1, 127));
+            const Settings settings = pickSettings();
+            for (Recorder* recorder : {&steady, &changing}) {
+                if (what == 0)
+                    recorder->start(note);
+                else if (what == 1)
+                    recorder->release();
+                else if (what < 4)
+                    recorder->set(1, settings);
+            }
+            if (event == 39) // Whatever still sounds is cut off.
+                for (Recorder* recorder : {&steady, &changing})
+                    recorder->removeInstruments();
+            for (int part = 0; part < 3; ++part) {
+                const int frames = pick(0, 300);
+                steady.record(frames);
+                changing.framesPerStep = pick(2000, 16000);
+                changing.record(frames);
+            }
+        }
+        double worst = 0;
+        for (std::size_t frame = 0; frame < steady.left.size(); ++frame)
+            worst = std::max(worst, std::abs(static_cast<double>(steady.left[frame] - changing.left[frame])));
+        CHECK(worst < 0.0013); // Two moves at once leave this much, because they go in straight lines during a tick.
+    }
 }
 
 TEST_CASE("nothing that happens to a note makes a click")
