@@ -24,9 +24,12 @@ struct PlayOptions {
 /// Step 1 of the first pattern in the order.
 PlayPosition startOfSong(const Song& song);
 
+/// True when the pattern is in the song and the step comes before its first pattern break.
+bool canPlay(const Song& song, const PlayPosition& position);
+
 /// The first step that really plays when playback is asked to start at `wanted`.
-/// A step on or after a pattern break moves on as if the break had just been reached.
-/// Empty when nothing can play, such as a looped pattern with a break on step 1.
+/// A step on or after a pattern break becomes step 1 of the same pattern. A pattern with no steps is
+/// skipped, or ends playback when it is looped. Empty when nothing can play.
 std::optional<PlayPosition> firstPlayable(const Song& song, PlayPosition wanted, PlayOptions options);
 
 /// The step that plays after this one. Empty at the end of a song that does not repeat, and when

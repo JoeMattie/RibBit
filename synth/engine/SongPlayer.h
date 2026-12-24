@@ -36,11 +36,18 @@ public:
     /// Starts at this step. While playing, it moves the playhead there.
     void play(const PlayPosition& from) { sequencer.play(from); }
     void stop() { sequencer.stop(); }
+
+    /// See Sequencer::jumpTo().
+    void jumpTo(const PlayPosition& to) { sequencer.jumpTo(to); }
+
     void setOptions(PlayOptions options) { sequencer.setOptions(options); }
 
     /// Sounds a note outside the pattern, on this track, from the beginning of the next block. It sounds
-    /// until letGo(), until the next note on the track, or for this many steps if a number is given.
+    /// until letGo(), until the song starts or stops a note on the track, or for this many steps if a
+    /// number is given.
     void sound(int track, const Note& note, std::optional<int> steps = std::nullopt);
+
+    /// Lets go of the note that sound() started. Does nothing once the song has taken the track over.
     void letGo(int track);
 
     /// Replaces what is in `out`, which may be of any length.
@@ -54,6 +61,7 @@ private:
     struct SoundedNote {
         std::optional<Note> toStart;
         std::optional<int> steps;
+        bool isHeld = false;
         bool toLetGo = false;
         std::optional<int> framesLeft;
     };

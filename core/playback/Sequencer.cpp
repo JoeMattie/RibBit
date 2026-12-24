@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace iconsequence {
 
@@ -22,7 +23,14 @@ void Sequencer::play(const PlayPosition& from)
     if (playState == PlayState::playing)
         releaseRequested = true;
     startRequest = from;
+    jumpRequest.reset();
     playState = PlayState::playing;
+}
+
+void Sequencer::jumpTo(const PlayPosition& to)
+{
+    if (playState == PlayState::playing)
+        jumpRequest = to;
 }
 
 void Sequencer::stop()
@@ -30,6 +38,7 @@ void Sequencer::stop()
     if (playState != PlayState::playing)
         return;
     startRequest.reset();
+    jumpRequest.reset();
     releaseRequested = true;
     playState = PlayState::stopped;
 }
@@ -85,15 +94,21 @@ void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
 void Sequencer::moveOn(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
     const std::int64_t dueTick = patternStartTick + stepStartTick(current.step + 1, song.shuffle);
-    const auto next = nextPosition(song, current, options);
+    const auto next = takeNextPosition(song);
     if (!next) {
         const bool canPlayAgain = firstPlayable(song, startOfSong(song), {}).has_value();
         return end(canPlayAgain && !options.loopPattern ? PlayState::songEnded : PlayState::nothingToPlay, frame, events);
     }
     if (next->step != current.step + 1)
-        patternStartTick = dueTick;
+        patternStartTick = dueTick - stepStartTick(next->step, song.shuffle);
     current = *next;
     playStep(song, frame, events);
+}
+
+std::optional<PlayPosition> Sequencer::takeNextPosition(const Song& song)
+{
+    const auto wanted = std::exchange(jumpRequest, std::nullopt);
+    return wanted && canPlay(song, *wanted) ? wanted : nextPosition(song, current, options);
 }
 
 void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events) const

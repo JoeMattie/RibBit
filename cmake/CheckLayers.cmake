@@ -1,4 +1,6 @@
 # Fails when a library includes something it must not depend on. Run by "ctest -L layers".
+cmake_minimum_required(VERSION 3.25)
+
 set(core_may_use core)
 set(synth_may_use core synth)
 set(songfile_may_use core songfile)
