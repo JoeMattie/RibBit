@@ -15,10 +15,11 @@
 
 namespace iconsequence {
 
-/// Which file the person agreed to replace. Anything else that has the name stays, and they are asked again.
+/// Which file may be replaced. Anything else that has the name stays, and the person is asked again. A free name needs
+/// neither of these.
 struct MayReplace {
-    bool whateverIsThere = false;      ///< They have just said yes to replacing the file with this name.
-    std::optional<Checksum> only = {}; ///< The song that they opened from there or saved there.
+    std::optional<Checksum> known = {};  ///< The song or sound that they opened from there or saved there.
+    std::optional<Checksum> agreed = {}; ///< What contentNow() found there when they said yes to replacing it.
 };
 
 /// Takes the next part of a new file. Pass its Error on.
@@ -96,6 +97,10 @@ private:
     std::filesystem::path notes;
     std::uint64_t newestNumber = 0;
 };
+
+/// The file with this name as it is now, for MayReplace. Look before you ask the person, or right after the system's own
+/// window has asked. Empty when there is no such file, and also when it cannot be read: then saving says why.
+std::optional<Checksum> contentNow(Disk& disk, const std::filesystem::path& file);
 
 /// Why a file of this size could not be written here, as far as that shows without writing anything. Ask it before
 /// long work.

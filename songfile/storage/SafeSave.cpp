@@ -55,7 +55,7 @@ SaveProblem problemOf(DiskResult reason, std::uint64_t expectedBytes = 0)
 SaveProblem nameTaken(const MayReplace& mayReplace)
 {
     return {SaveTrouble::nameIsTaken,
-            {ErrorKind::cannotWrite, mayReplace.only ? "This file has been changed since you opened or saved it."
+            {ErrorKind::cannotWrite, mayReplace.known ? "This file has been changed since you opened or saved it."
                                                      : "There is already a file with this name."}};
 }
 
@@ -130,6 +130,12 @@ Error cannotStart(DiskResult reason)
     return {ErrorKind::cannotWrite, "The app cannot write in its own folder, which every save needs."};
 }
 
+std::optional<Checksum> contentNow(Disk& disk, const fs::path& file)
+{
+    Checksum content;
+    return disk.checksum(disk.resolved(file), content) == DiskResult::done ? std::optional(content) : std::nullopt;
+}
+
 std::optional<SaveProblem> whyNotSave(Disk& disk, const fs::path& target, std::uint64_t bytes)
 {
     const fs::path real = disk.resolved(target);
@@ -158,8 +164,8 @@ SaveEnd SafeSave::save(const FileToSave& file)
     const Content there = contentOf(target);
     if (there.kind == Content::Kind::notReadable)
         return refused(problemOf(there.trouble));
-    const bool mayUseName = there.kind == Content::Kind::nothing || file.mayReplace.whateverIsThere ||
-                            there.is(file.mayReplace.only);
+    const bool mayUseName = there.kind == Content::Kind::nothing || there.is(file.mayReplace.known) ||
+                            there.is(file.mayReplace.agreed);
     if (!mayUseName)
         return refused(nameTaken(file.mayReplace));
 

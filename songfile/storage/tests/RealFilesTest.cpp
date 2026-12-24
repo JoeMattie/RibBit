@@ -137,10 +137,10 @@ public:
         return true;
     }
 
-    SaveEnd save(const fs::path& file, Replace replace = Replace::onlyWhatWeKnow)
+    SaveEnd save(const fs::path& file, Agreed agreed = {})
     {
         std::optional<SaveEnd> answer;
-        keeper->save(file, replace, [&](const SaveEnd& end) { answer = end; });
+        keeper->save(file, agreed, [&](const SaveEnd& end) { answer = end; });
         REQUIRE(workUntil([&] { return answer.has_value(); }));
         return *answer;
     }
@@ -314,7 +314,7 @@ TEST_CASE("real files: the original of a repaired song stays, whatever name lead
     app.keeper->songOpened(std::make_shared<const Song>(song->song), song->origin);
     for (const fs::path& name : names) {
         CAPTURE(name);
-        CHECK(app.save(name, Replace::whateverIsThere).error.kind == ErrorKind::refused);
+        CHECK(app.save(name, contentNow(realDisk(), name)).error.kind == ErrorKind::refused);
         CHECK(textIn(original) == damaged);
     }
 }
@@ -354,7 +354,7 @@ TEST_CASE("real files: many saves and edits with real threads end with the last 
         for (int number = 1; number <= saves; ++number) {
             app.keeper->songChanged(songNamed(std::to_string(number)));
             app.work();
-            app.keeper->save(file, Replace::onlyWhatWeKnow, [&](const SaveEnd& end) {
+            app.keeper->save(file, {}, [&](const SaveEnd& end) {
                 CHECK(end.saved);
                 ++ended;
             });
@@ -456,7 +456,7 @@ TEST_CASE("crash: a real process is killed at random moments of its saves")
                 app.keeper->songChanged(songNamed(std::to_string(number)));
                 app.work();
                 bool ended = false;
-                app.keeper->save(file, Replace::onlyWhatWeKnow, [&](const SaveEnd&) { ended = true; });
+                app.keeper->save(file, {}, [&](const SaveEnd&) { ended = true; });
                 app.workUntil([&] { return ended; });
             }
         });

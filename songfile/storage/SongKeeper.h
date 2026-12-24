@@ -52,14 +52,14 @@ struct LeftCopy {
 /// What Save has to do for the open song.
 enum class NextSave {
     goesAhead,     ///< Straight over the song's own file.
-    asksToReplace, ///< Into its own file, once the person has said yes, because the song was recovered.
+    asksToReplace, ///< Into its own file, once the person has agreed to that, because the song was recovered.
     asksForName    ///< It has no file yet, or its file must stay as it is.
 };
 
-enum class Replace {
-    onlyWhatWeKnow, ///< The song's own file, as long as nothing else has changed it. Any other name must be free.
-    whateverIsThere ///< The person has just agreed to replace the file with this name.
-};
+/// The file that the person agreed to replace, as contentNow() found it when they did. Empty when they agreed to none:
+/// then the name must be free. If something else has the name when it is the save's turn, that stays, and the save ends
+/// with nameIsTaken. The song's own file needs no agreement, as long as nothing else has changed it.
+using Agreed = std::optional<Checksum>;
 
 /// Something the person should hear about although they did not ask. Each is told once.
 struct KeeperTrouble {
@@ -112,9 +112,9 @@ public:
 
     virtual void read(const std::filesystem::path& file, std::function<void(Result<ReadSong>)> then) = 0;
     /// Saves the song as it is now. Once it is saved, this is its file.
-    virtual void save(const std::filesystem::path& file, Replace replace, std::function<void(const SaveEnd&)> then) = 0;
+    virtual void save(const std::filesystem::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) = 0;
     /// For Export project file. It changes neither file() nor the dot, and refuses the song's own file.
-    virtual void saveCopy(const std::filesystem::path& file, Replace replace,
+    virtual void saveCopy(const std::filesystem::path& file, Agreed agreed,
                           std::function<void(const SaveEnd&)> then) = 0;
     /// Only when no save runs, the dot says whether to ask before the song is closed.
     virtual void whenNoSaveRuns(std::function<void()> then) = 0;

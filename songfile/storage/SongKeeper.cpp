@@ -62,7 +62,7 @@ struct SaveRequest {
     Folder folder;
     SongState song;
     fs::path file;
-    Replace replace = Replace::onlyWhatWeKnow;
+    Agreed agreed = {};
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
 };
 
@@ -83,9 +83,7 @@ SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules
     if (!text)
         return notSaved(request.file, text.error());
 
-    MayReplace mayReplace{.whateverIsThere = request.replace == Replace::whateverIsThere};
-    if (isOwnFile)
-        mayReplace.only = own.content;
+    const MayReplace mayReplace{.known = isOwnFile ? own.content : std::nullopt, .agreed = request.agreed};
     const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(text.value()))); };
     return request.folder->saves.save({.target = request.file,
                                        .mayReplace = mayReplace,
@@ -110,8 +108,8 @@ public:
     void songChanged(SongState song) override;
     void songOpened(SongState song, SongOrigin origin) override;
     void read(const fs::path& file, std::function<void(Result<ReadSong>)> then) override;
-    void save(const fs::path& file, Replace replace, std::function<void(const SaveEnd&)> then) override;
-    void saveCopy(const fs::path& file, Replace replace, std::function<void(const SaveEnd&)> then) override;
+    void save(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) override;
+    void saveCopy(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) override;
     void whenNoSaveRuns(std::function<void()> then) override;
     void dropCopies(std::function<void(bool)> then) override;
     void giveUp(std::uint64_t save) override;
@@ -330,7 +328,7 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
 
 // Saving
 
-void FileSongKeeper::save(const fs::path& file, Replace replace, std::function<void(const SaveEnd&)> then)
+void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then)
 {
     haveFolder();
     // This save drops the copies so far. Whoever goes back to an older one meanwhile needs a new copy of it.
@@ -338,13 +336,13 @@ void FileSongKeeper::save(const fs::path& file, Replace replace, std::function<v
         forgetCopy();
     ++ownSavesRunning;
     dot = true;
-    startSave({++newestSave, current}, {folder, current, file, replace, newestCopy}, std::move(then));
+    startSave({++newestSave, current}, {folder, current, file, agreed, newestCopy}, std::move(then));
 }
 
-void FileSongKeeper::saveCopy(const fs::path& file, Replace replace, std::function<void(const SaveEnd&)> then)
+void FileSongKeeper::saveCopy(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then)
 {
     haveFolder();
-    startSave({}, {folder, current, file, replace}, std::move(then));
+    startSave({}, {folder, current, file, agreed}, std::move(then));
 }
 
 void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then)

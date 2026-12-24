@@ -134,7 +134,7 @@ TEST_CASE("late save: the file holds what was on the screen when Save was chosen
     SavedRig rig;
     rig.app->change("B");
     bool answered = false;
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [&](const SaveEnd& end) { answered = end.saved; });
+    rig.keeper().save(song, {}, [&](const SaveEnd& end) { answered = end.saved; });
     CHECK(rig.keeper().isSaving());
     rig.app->change("C");
     rig.workWithoutSaves(10);
@@ -158,7 +158,7 @@ TEST_CASE("undo to an older copy during a slow save")
     rig.app->change("B");
     rig.app->wait(8);
     rig.app->change("C");
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [](const SaveEnd&) {});
+    rig.keeper().save(song, {}, [](const SaveEnd&) {});
     rig.app->change("B");
     rig.workWithoutSaves(10);
     rig.app->finishAll();
@@ -171,7 +171,7 @@ TEST_CASE("undo during a save")
 {
     SavedRig rig;
     rig.app->change("B");
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [](const SaveEnd&) {});
+    rig.keeper().save(song, {}, [](const SaveEnd&) {});
     rig.app->change("A");
     CHECK(rig.dot());
     rig.app->finishAll();
@@ -186,9 +186,9 @@ TEST_CASE("two saves in a row, the second before the first one has ended")
     SavedRig rig;
     std::vector<bool> saved;
     rig.app->change("B");
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [&](const SaveEnd& end) { saved.push_back(end.saved); });
+    rig.keeper().save(song, {}, [&](const SaveEnd& end) { saved.push_back(end.saved); });
     rig.app->change("C");
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [&](const SaveEnd& end) { saved.push_back(end.saved); });
+    rig.keeper().save(song, {}, [&](const SaveEnd& end) { saved.push_back(end.saved); });
     rig.app->finishAll();
     CHECK(saved == std::vector{true, true});
     CHECK(songIn(rig.disk, song) == "C");
@@ -392,13 +392,13 @@ TEST_CASE("an export changes nothing else")
 
     // One that cannot finish does not touch the dot either.
     rig.disk.failEvery("remove", " backup", DiskResult::inUse);
-    CHECK(!rig.app->saveCopy(copy, Replace::whateverIsThere).finished);
+    CHECK(!rig.app->saveCopy(copy, rig.app->agree(copy)).finished);
     CHECK(rig.offered() == Names{"B"}); // It is in the exported file, but not in the song's own.
     rig.app->change("A");
     rig.app->finishAll();
     CHECK(!rig.dot());
 
-    CHECK(rig.app->saveCopy(song, Replace::whateverIsThere).error.message.find("own file") != std::string::npos);
+    CHECK(rig.app->saveCopy(song, rig.app->agree(song)).error.message.find("own file") != std::string::npos);
     CHECK(songIn(rig.disk, song) == "A");
     CHECK(rig.app->saveCopy(copy).trouble == SaveTrouble::nameIsTaken);
     CHECK(!rig.dot());
@@ -413,7 +413,7 @@ TEST_CASE("the song's own file has been changed by something else")
     CHECK(rig.app->save(song).trouble == SaveTrouble::nameIsTaken);
     CHECK(rig.disk.at(song) == theirs);
     CHECK(rig.dot());
-    CHECK(rig.app->save(song, Replace::whateverIsThere).saved);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
     CHECK(songIn(rig.disk, song) == "B");
     CHECK(!rig.dot());
 }
@@ -432,9 +432,9 @@ TEST_CASE("another program takes the name while a save waits: its file stays")
             SaveEnd end;
             const auto then = [&](const SaveEnd& answer) { end = answer; };
             if (isExport)
-                rig.keeper().saveCopy(other, Replace::whateverIsThere, then);
+                rig.keeper().saveCopy(other, rig.app->agree(other), then);
             else
-                rig.keeper().save(other, Replace::whateverIsThere, then);
+                rig.keeper().save(other, rig.app->agree(other), then);
             rig.disk.put(other, theirs);
             rig.app->finishAll();
             CHECK(end.trouble == SaveTrouble::nameIsTaken);
@@ -499,8 +499,8 @@ TEST_CASE("a newer or repaired file stays, even when the person picks it and agr
     const auto checkItStays = [&] {
         for (const fs::path& name : {song, otherName}) {
             CAPTURE(name);
-            CHECK(rig.app->save(name, Replace::whateverIsThere).error.kind == ErrorKind::refused);
-            CHECK(rig.app->saveCopy(name, Replace::whateverIsThere).error.kind == ErrorKind::refused);
+            CHECK(rig.app->save(name, rig.app->agree(name)).error.kind == ErrorKind::refused);
+            CHECK(rig.app->saveCopy(name, rig.app->agree(name)).error.kind == ErrorKind::refused);
             CHECK(rig.disk.at(song) == damaged);
         }
     };
@@ -510,7 +510,7 @@ TEST_CASE("a newer or repaired file stays, even when the person picks it and agr
 
     // It is the original of that song only.
     rig.app->open("Another song");
-    CHECK(rig.app->save(song, Replace::whateverIsThere).saved);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
 }
 
 TEST_CASE("an export that is tried again writes the song that it was started with")
@@ -545,7 +545,7 @@ TEST_CASE("after a crash the song is offered with what a person needs to choose"
     CHECK(rig.keeper().nextSave() == NextSave::asksToReplace);
     CHECK(rig.app->save(song).trouble == SaveTrouble::nameIsTaken);
     CHECK(songIn(rig.disk, song) == "A");
-    CHECK(rig.app->save(song, Replace::whateverIsThere).saved);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
     CHECK(songIn(rig.disk, song) == "B");
     CHECK(!rig.dot());
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
@@ -644,7 +644,7 @@ TEST_CASE("before another song is opened, saves end and the dot is right")
     SavedRig rig;
     rig.app->change("B");
     rig.app->wait(8);
-    rig.keeper().save(song, Replace::onlyWhatWeKnow, [](const SaveEnd&) {});
+    rig.keeper().save(song, {}, [](const SaveEnd&) {});
     bool asked = false;
     rig.keeper().whenNoSaveRuns([&] {
         asked = true;
