@@ -133,6 +133,26 @@ TEST_CASE("a saved song is the same after the app has closed and started again")
     CHECK(next.desk.question() == nullptr);
 }
 
+TEST_CASE("a song that was saved and opened again is saved into its own file, without a question")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    {
+        RealRig rig{folders};
+        rig.saveIn(file);
+    }
+    RealRig rig{folders};
+    rig.open(file);
+    CHECK(rig.desk.question() == nullptr); // Nothing had to be repaired.
+    rig.edit(133);
+    rig.desk.save();
+    REQUIRE(
+        rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges() || rig.desk.question() || rig.windows->isOpen(); }));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(file.loadFileAsString().contains("133"));
+}
+
 TEST_CASE("a file that something else changed is kept until the person decides")
 {
     const test::TemporaryFolder disk;

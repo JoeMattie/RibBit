@@ -10,6 +10,7 @@ SoundRules soundRulesOf(std::span<const ControlInfo> controls)
                          .lowest = info.lowest,
                          .highest = info.highest,
                          .whole = info.scale == ControlScale::whole,
+                         .canBeOff = info.offAtTop,
                          .choices = {},
                          .startingValue = toStore(info, info.defaultValue),
                          // Every control so far has been there from the start. One that comes later may need a value

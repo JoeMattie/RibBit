@@ -57,7 +57,9 @@ TEST_CASE("the song files know every control of the synth")
         CHECK(rule.highest == info.highest);
         CHECK(rule.choices.size() == info.choices.size());
         CHECK(rule.startingValue == toStore(info, info.defaultValue));
+        CHECK(rule.canBeOff == info.offAtTop);
     }
+    CHECK(findProblem(rules).value_or("") == "");
 }
 
 TEST_CASE("without files the app works, and never has anything to save or ask")
