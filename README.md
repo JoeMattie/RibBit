@@ -18,6 +18,8 @@ The app isn't signed yet, so Windows may stop it with a warning. The warning is 
 
 **Windows 10 is not tested automatically.** GitHub has no Windows 10 machines, so every build is tested on Windows Server 2022, the closest one it has. We also check that the app asks for nothing that Windows 10 lacks, as far as Microsoft documents it. Only a real Windows 10 PC can prove that it runs there, so please [report](../../issues) what you see, with the version and commit from **About**.
 
+[How a build for testers is made](docs/test-builds.md), for Windows and for Mac, has its own page.
+
 If the sound crackles, open **Sound settings** at the bottom of the page and choose a larger buffer. The line at the bottom shows the device, the buffer, the delay and how often the sound dropped out.
 
 ## Build it
