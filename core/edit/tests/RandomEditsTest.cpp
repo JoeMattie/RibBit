@@ -99,7 +99,7 @@ Command anyEdit(Dice& dice)
     if (dice.oneIn(30))
         rect.steps = stepCount + 1;
 
-    switch (dice.between(0, 12)) {
+    switch (dice.between(0, 13)) {
     case 0: return clearSlots(pattern, rect);
     case 1: return cutSlots(pattern, rect);
     case 2: return pasteSlots(pattern, anyPosition(dice), anyBlock(dice), {.gaps = anyGaps(dice)});
@@ -111,6 +111,7 @@ Command anyEdit(Dice& dice)
     case 8: return setInstrumentOfNotes(pattern, rect, InstrumentNumber{dice.between(1, 4)});
     case 9: return setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)});
     case 10: return setShuffle(Shuffle{dice.between(Shuffle::lowest, Shuffle::highest)});
+    case 11: return copySlots(pattern, rect, anyDistance(dice));
     default: return setSlot(pattern, anyPosition(dice), anySlot(dice));
     }
 }
@@ -151,23 +152,25 @@ bool isEmpty(const Slot& slot)
 // The checks below ask of every slot in the grid, "what should be here now?", which is the opposite
 // way round from the commands. A mistake would have to be made twice to go unnoticed.
 
-TEST_CASE("random moves put every slot where it belongs")
+TEST_CASE("random moves and copies put every slot where it belongs")
 {
     Dice dice{1};
-    for (int round = 0; round < 500; ++round) {
+    for (int round = 0; round < 1000; ++round) {
         CAPTURE(round);
         Editor editor{busySong(dice)};
         const Pattern before = editor.song().patterns.at(0);
         const SlotRect rect = anyRect(dice);
         const SlotDistance wanted = anyDistance(dice);
         const SlotDistance moved = limitToGrid(rect, wanted);
-        REQUIRE(editor.apply(moveSlots(before.id, rect, wanted)).ok());
+        const bool copies = dice.oneIn(2);
+        const Command command = copies ? copySlots(before.id, rect, wanted) : moveSlots(before.id, rect, wanted);
+        REQUIRE(editor.apply(command).ok());
 
         const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
             const SlotPosition source{here.track - moved.tracks, here.step - moved.steps};
             if (rect.contains(source) && !isEmpty(before.at(source)))
                 return before.at(source);
-            return rect.contains(here) ? Slot{Empty{}} : before.at(here);
+            return rect.contains(here) && !copies ? Slot{Empty{}} : before.at(here);
         });
         CHECK(editor.song().patterns.at(0) == expected);
     }

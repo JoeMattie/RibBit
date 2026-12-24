@@ -1,0 +1,148 @@
+#include "TestGrid.h"
+#include "ExamplePatterns.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <vector>
+
+namespace iconsequence::test {
+
+namespace {
+constexpr double sampleRate = 44100;
+constexpr int blockFrames = 4096;
+} // namespace
+
+juce::MouseEvent Finger::eventAt(juce::Point<float> point, bool isDrag, juce::ModifierKeys mods) const
+{
+    using Source = juce::MouseInputSource;
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            point,
+            mods,
+            Source::defaultPressure,
+            Source::defaultOrientation,
+            Source::defaultRotation,
+            Source::defaultTiltX,
+            Source::defaultTiltY,
+            &touched,
+            &touched,
+            juce::Time{},
+            pressedAt,
+            juce::Time{},
+            1,
+            isDrag};
+}
+
+void Finger::press(juce::Point<float> point)
+{
+    pressedAt = now = point;
+    touched.mouseDown(eventAt(point, false, held));
+}
+
+void Finger::dragTo(juce::Point<float> point)
+{
+    now = point;
+    touched.mouseDrag(eventAt(point, true, held));
+}
+
+void Finger::releaseAt(juce::Point<float> point)
+{
+    now = point;
+    touched.mouseUp(eventAt(point, point != pressedAt, held));
+}
+
+void Finger::moveWithNothingPressed(juce::Point<float> point)
+{
+    touched.mouseMove(eventAt(point, false, juce::ModifierKeys{}));
+}
+
+TestGrid::TestGrid()
+{
+    context.engine.prepare(sampleRate, blockFrames);
+    grid.setSize(layout::areaBounds().grid.getWidth(), layout::areaBounds().grid.getHeight());
+}
+
+void TestGrid::put(SlotPosition position, const Slot& slot)
+{
+    REQUIRE(context.editor.apply(setSlot(context.workspace.shownPatternId(), position, slot)).ok());
+    settle();
+}
+
+void TestGrid::openBusyPattern()
+{
+    auto song = context.editor.song();
+    auto busy = busyPattern();
+    busy.id = song.order.front();
+    song.patterns.front() = busy;
+    REQUIRE(context.editor.open(song).ok());
+    settle();
+}
+
+PatternId TestGrid::addPattern()
+{
+    auto song = context.editor.song();
+    const auto added = song.nextPatternId;
+    song.patterns.push_back(Pattern{.id = added});
+    song.order.push_back(added);
+    song.nextPatternId = PatternId{static_cast<std::uint32_t>(added) + 1};
+    REQUIRE(context.editor.open(song).ok());
+    settle();
+    return added;
+}
+
+void TestGrid::tap(SlotPosition slot)
+{
+    finger.press(centreOf(slot));
+    finger.release();
+}
+
+void TestGrid::dragToPoint(SlotPosition from, juce::Point<float> to)
+{
+    finger.press(centreOf(from));
+    finger.dragTo(to);
+    finger.release();
+}
+
+void TestGrid::dragHolding(int modifiers, SlotPosition from, SlotPosition to)
+{
+    const auto before = std::exchange(finger.held, juce::ModifierKeys{modifiers});
+    drag(from, to);
+    finger.held = before;
+}
+
+void TestGrid::type(const juce::KeyPress& key)
+{
+    grid.keyPressed(key, &grid);
+    settle();
+}
+
+void TestGrid::playUntilHeard(PatternId pattern)
+{
+    if (!context.workspace.isPlaying())
+        context.workspace.togglePlay();
+    for (int block = 0; block < 1000 && context.heard.heard().position.pattern != pattern; ++block)
+        listen(blockFrames);
+    REQUIRE(context.heard.heard().position.pattern == pattern);
+}
+
+float TestGrid::listen(int frames)
+{
+    std::vector<float> left(static_cast<size_t>(frames)), right(left.size());
+    context.engine.process(left.data(), right.data(), frames);
+    model.refreshHeardPlayhead();
+    const auto loudness = [](float sample) { return std::abs(sample); };
+    return std::abs(*std::ranges::max_element(left, {}, loudness));
+}
+
+bool TestGrid::isSounding()
+{
+    listen(static_cast<int>(sampleRate / 2));
+    return listen(1000) > 0.001f;
+}
+
+void TestGrid::settle()
+{
+    context.songChanges.dispatchPendingMessages();
+}
+
+} // namespace iconsequence::test
