@@ -21,6 +21,9 @@ inline constexpr int longestComment = 1000;
 
 struct TrackSettings {
     Volume volume{80};
+    // Kept from the song file, where a later version of the app may have written them, and not played yet.
+    bool mute = false;
+    bool solo = false;
 
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
 };
