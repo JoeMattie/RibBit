@@ -6,17 +6,19 @@ It is at an early stage: areas marked "Coming later" do nothing yet.
 
 ## What works now
 
-The Windows test build has:
+The Windows test build (0.1.0-test.5) has:
 
 - One pattern, with 8 tracks and 32 steps.
+- 21 built-in sounds, including drums and chord sounds. The Synth page lets you choose a sound, change its controls, and save your own presets for the session.
 - A piano keyboard you can click, and computer keys that play it when **Computer** is on. **Write** puts played notes into the grid.
 - Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. **Track** and **All** select a whole track or the pattern. Undo and redo cover every edit.
+- Right-click a filled slot to erase it, or right-click an empty slot to place a copy of the note at the cursor.
 - Transport controls: **To start**, **Play**, **Stop**, **Loop**, step forward and back, tempo, shuffle and velocity.
 - Switches for **Auto step**, **Gaps erase**, **From start**, **Hear tap**, **Hear step**, **Vel. to all** and **Tap jumps**, plus a **Playhead** style button.
-- One basic synth sound, played through your computer's sound device. The line at the bottom shows the device, the buffer, the delay and how many times the sound dropped out; **Sound settings** chooses the buffer.
+- Sound through your computer's sound device. The line at the bottom shows the device, the buffer, the delay and how many times the sound dropped out; **Sound settings** chooses the buffer.
 - **About**, which shows the version, the commit and the licences.
 
-There is **one sound and one pattern, and no saving**: what you make is gone when you close the app.
+There is **one pattern and no saving**: your song and your own presets are gone when you close the app.
 
 ## What is coming (not built yet)
 
@@ -24,9 +26,8 @@ The screens marked **Coming later** in the window are placeholders:
 
 - **Files**: open and save songs, and export WAV, MP3 or MIDI.
 - **Songs**: more patterns and arranging them into a song.
-- **Synth**: choose and edit sounds and save presets, more instruments, and chords.
 
-Also not built yet: a mixer with a volume for each track and the master, mute and solo; note lengths with hold marks; live recording; and right-click to erase or place notes. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
+Also not built yet: a mixer with a volume for each track and the master, mute and solo; note lengths with hold marks; and live recording. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 
 ## Test it on Windows
 
