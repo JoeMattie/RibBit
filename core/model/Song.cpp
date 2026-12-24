@@ -48,7 +48,8 @@ std::optional<std::string> findProblem(const Instrument& instrument)
 bool haveSameIdentities(const Song& one, const Song& other)
 {
     return std::ranges::equal(one.order, other.order, {}, &SongPlace::identity, &SongPlace::identity)
-        && std::ranges::equal(one.patterns, other.patterns, {}, &Pattern::identity, &Pattern::identity);
+        && std::ranges::equal(one.patterns, other.patterns, {}, &Pattern::identity, &Pattern::identity)
+        && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::sound, &Instrument::sound);
 }
 
 std::vector<PatternId> patternsInOrder(const Song& song)
@@ -90,12 +91,15 @@ std::optional<std::string> findProblem(const Song& song)
     if (characterCount(song.comment) > longestComment)
         return limitReached("The comment of a song", longestComment, "characters");
 
-    for (const Instrument& instrument : song.instruments)
+    std::set<Identity> identities;
+    for (const Instrument& instrument : song.instruments) {
         if (auto problem = findProblem(instrument))
             return problem;
+        if (!identities.insert(instrument.sound).second)
+            return "A copied instrument has not got an identity of its own.";
+    }
 
     std::set<PatternId> ids;
-    std::set<Identity> identities;
     for (const Pattern& pattern : song.patterns) {
         if (!identities.insert(pattern.identity).second)
             return "A copied pattern has not got an identity of its own.";
