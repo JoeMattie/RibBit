@@ -1,5 +1,7 @@
-"""Tests how app/standalone/check_package.py looks for the name that the app had before, without an app."""
+"""Tests what app/standalone/check_package.py says about names and file types, without an app."""
 
+import copy
+import plistlib
 import sys
 import tempfile
 import unittest
@@ -64,6 +66,39 @@ class CheckName(unittest.TestCase):
                      "Sequencer/Synth/iConsequence"):
             with self.subTest(text):
                 self.refuses(text.encode() + b"\0")
+
+
+class CheckFileTypes(unittest.TestCase):
+    def setUp(self):
+        own = (check_package.HERE / "Info.plist.in").read_text(encoding="utf-8")
+        for name, value in {"song_ending": "rib", "sound_ending": "bit", "ICONSEQUENCE_PRODUCT_NAME": "RibBit"}.items():
+            own = own.replace(f"@{name}@", value)
+        self.info = plistlib.loads(own.encode())
+
+    def refuses(self, change):
+        info = copy.deepcopy(self.info)
+        change(info)
+        with self.assertRaises(SystemExit):
+            check_package.check_file_types(info)
+
+    def test_the_files_of_the_app(self):
+        check_package.check_file_types(self.info)
+
+    def test_another_ending(self):
+        for kind in 0, 1:
+            self.refuses(lambda info: info["UTExportedTypeDeclarations"][kind]["UTTypeTagSpecification"].update(
+                {"public.filename-extension": ["iconseq"]}))
+        self.refuses(lambda info: info["UTExportedTypeDeclarations"].pop())
+        self.refuses(lambda info: info.pop("UTExportedTypeDeclarations"))
+
+    def test_taking_over_the_files_of_other_programs(self):
+        self.refuses(lambda info: info["CFBundleDocumentTypes"][0].update(LSHandlerRank="Default"))
+        self.refuses(lambda info: info["CFBundleDocumentTypes"][0].pop("LSHandlerRank"))
+        self.refuses(lambda info: info["CFBundleDocumentTypes"][0].update(CFBundleTypeExtensions=["rib"]))
+        self.refuses(lambda info: info["CFBundleDocumentTypes"].append({"CFBundleTypeExtensions": ["bit"]}))
+
+    def test_an_app_that_opens_no_files(self):
+        self.refuses(lambda info: info.pop("CFBundleDocumentTypes"))
 
 
 if __name__ == "__main__":

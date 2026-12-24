@@ -4,11 +4,12 @@
   check_package.py <folder made by cmake --install>
 
 It stops with an error when the app or one of the licence texts is missing or incomplete, or when anything
-in the folder still has the name that the app had before. In a Windows program it also checks that everything
-it needs from the system is part of every Windows 10 since version 1607, because our hosted builds run on a
-newer Windows and would not notice.
+in the folder still has the name that the app had before. A Mac app also has to describe its files to macOS.
+In a Windows program it also checks that everything it needs from the system is part of every Windows 10
+since version 1607, because our hosted builds run on a newer Windows and would not notice.
 """
 
+import plistlib
 import re
 import struct
 import sys
@@ -80,6 +81,22 @@ def check_name(folder):
         for text in texts_in(without_repository(file.read_bytes())) if file.is_file() else ():
             if text != COPYRIGHT and OLD_NAME.search(text) and OLD_NAME.search(PATH.sub("", text)):
                 stop(f"{file.name} still has the old name in '{text}'")
+
+
+def check_file_types(info):
+    """macOS learns what our files are. It opens only songs with the app, and leaves files with the same ending to the
+    program that has them now."""
+    kinds = (REPOSITORY / "songfile/format/FileKind.h").read_text(encoding="utf-8")
+    expected = {f"org.iconsequence.{kind}": [re.search(rf'FileKind {kind}File\{{"\.([a-z]+)"', kinds)[1]]
+                for kind in ("song", "sound")}
+    described = {each["UTTypeIdentifier"]: each["UTTypeTagSpecification"]["public.filename-extension"]
+                 for each in info.get("UTExportedTypeDeclarations", [])}
+    if described != expected:
+        stop(f"macOS learns {described} from the app, but the endings are {expected}")
+    opened = [(each.get("LSItemContentTypes"), each.get("LSHandlerRank"), each.get("CFBundleTypeExtensions"))
+              for each in info.get("CFBundleDocumentTypes", [])]
+    if opened != [(["org.iconsequence.song"], "Alternate", None)]:
+        stop(f"the app may only open songs, and only as one program of several, not {opened}")
 
 
 class WindowsProgram:
@@ -167,7 +184,9 @@ def main():
     windows_app, mac_app = folder / "RibBit.exe", folder / "RibBit.app"
     if windows_app.is_file():
         check_windows_program(windows_app)
-    elif not (mac_app / "Contents/MacOS/RibBit").is_file():
+    elif (mac_app / "Contents/MacOS/RibBit").is_file():
+        check_file_types(plistlib.loads((mac_app / "Contents/Info.plist").read_bytes()))
+    else:
         stop(f"there is no app in {folder}")
     check_texts(folder)
     check_name(folder)

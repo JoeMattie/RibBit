@@ -16,7 +16,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `sound` | Sound device, sound bar, sound settings | |
 | `about` | Which version and commit this is, the licences, and the scripts that collect both | |
 | `shell` | Window, page layout, command line, what areas share | |
-| `standalone` | The program's starting point, and the check of the finished download | |
+| `standalone` | The program's starting point, the types of its files on a Mac, and the check of the finished download | |
 
 ## Filling an area
 

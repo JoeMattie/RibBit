@@ -67,13 +67,26 @@ add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
 
 if(APPLE)
-    set(mac_settings ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.svg")
+    # What JUCE adds to the Info.plist of the app. With JUCE's own DOCUMENT_EXTENSIONS, the app would become the main
+    # one for every file with these endings, and other programs use them too.
+    set(file_kinds "${PROJECT_SOURCE_DIR}/songfile/format/FileKind.h")
+    foreach(kind song sound)
+        file(STRINGS "${file_kinds}" ending REGEX "FileKind ${kind}File{\"[.][a-z]+\"")
+        string(REGEX REPLACE ".*{\"[.]([a-z]+)\".*" "\\1" ending "${ending}")
+        if(NOT ending MATCHES "^[a-z]+$")
+            message(FATAL_ERROR "Could not find the ending of a ${kind} file in ${file_kinds}")
+        endif()
+        set(${kind}_ending ${ending})
+    endforeach()
+    file(READ standalone/Info.plist.in own_plist)
+    string(CONFIGURE "${own_plist}" own_plist @ONLY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS standalone/Info.plist.in "${file_kinds}")
+    set(mac_settings ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.svg" PLIST_TO_MERGE "${own_plist}")
 endif()
 juce_add_gui_app(iConsequence
     PRODUCT_NAME "${ICONSEQUENCE_PRODUCT_NAME}"
     COMPANY_NAME "${ICONSEQUENCE_PRODUCT_NAME}"
     BUNDLE_ID "org.iconsequence.app"
-    DOCUMENT_EXTENSIONS iconseq # A Mac opens these files with the app. The ending is in songfile/format/FileKind.h.
     VERSION "${PROJECT_VERSION}"
     ${mac_settings})
 target_sources(iConsequence PRIVATE standalone/Main.cpp)
