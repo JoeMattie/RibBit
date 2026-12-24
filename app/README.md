@@ -14,7 +14,8 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `files` | Title, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
-| `about` | Which version and commit this is, the licences, and the scripts that collect both | |
+| `about` | The logo, which version and commit this is, the licences, and the scripts that collect both | |
+| `logo` | The drawings of the frog and the logo, and the icon files made from them. See its [README](logo/README.md) | |
 | `shell` | Window, page layout, command line, what areas share | |
 | `standalone` | The program's starting point, the types of its files on a Mac, and the check of the finished download | |
 

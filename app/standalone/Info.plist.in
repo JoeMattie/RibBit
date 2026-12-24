@@ -1,4 +1,5 @@
 <plist><dict>
+  <key>CFBundleIconFile</key><string>AppIcon.icns</string>
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>

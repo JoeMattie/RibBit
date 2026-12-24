@@ -1,0 +1,3 @@
+// The icon inside the Windows program. Explorer shows the first one, and JUCE looks for a second one for its windows.
+IDI_ICON1 ICON "RibBit.ico"
+IDI_ICON2 ICON "RibBit.ico"
