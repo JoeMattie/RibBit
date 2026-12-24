@@ -504,36 +504,54 @@ One square button switches what dragging does. Each press goes to the next of th
 | Mode | What a drag does |
 |---|---|
 | **Select** (at the start) | Selects a rectangle. |
-| **Move** | Moves the selected notes. |
-| **Copy** | Copies the selected notes. The originals stay where they are. |
+| **Move** | Moves what is selected: notes, stops and breaks. |
+| **Copy** | Copies what is selected, and leaves the original in place. |
 
 **With a mouse, three drags copy in any mode:** Ctrl-drag, Option-drag on a Mac, and right-drag. What counts is the key or button held when the drag starts.
 
-These rules are the same for every way of copying by dragging:
+One rule says what a copy does to the grid:
+
+> **Every filled slot of the original block, whether note, stop or break, replaces whatever is in the slot it lands on. Gaps do nothing.** The whole block is read before anything is written, so a copy that lands partly on its own original follows the same rule.
+
+**Moving follows this rule too,** with one difference: once the block has been read, its original slots are emptied, and then it is written in the new place.
+
+The other details are the same for every way of copying by dragging:
 
 | Topic | Rule |
 |---|---|
 | Starting inside the selection | The whole selection is copied. |
 | Starting on a slot outside the selection | That slot is selected, and only what is in it is copied. Move mode works the same way. |
-| What is copied | Notes with their instrument, velocity and glide, and also stops and breaks. |
-| Landing on other notes | The copy replaces them. |
-| Gaps | Empty slots in the block erase nothing, whatever the toggle for pasted gaps says. |
+| Notes | Keep their instrument, velocity and glide. |
+| Gaps | Do nothing, whatever the toggle for pasted gaps says. |
+| Breaks | A copied, moved or replaced break changes the pattern's length, by the usual rule that the [earliest break counts](#pattern-breaks-and-the-playhead). |
 | Edges | The block stops at all four edges, as when moving, so nothing is lost. |
-| Landing partly on its own source | The copied notes win. The rest of the source stays. |
-| Passing over notes on the way | Leaves them unharmed. Only the place where you let go counts. |
+| Passing over filled slots on the way | Leaves them unharmed. Only the place where you let go counts. |
 | After letting go | The selection is on the copy. |
 | Letting go where the drag started | Nothing changes. |
 | Undo | One copy is one undo step. |
 | The copy made with the Copy button | Is kept. Copying by dragging does not replace it. |
 
-Example, steps 1 to 3 of one track selected and copied 2 steps to the right (`.` is empty):
+**Example 1: notes and a gap.** Steps 1 to 3 of one track are selected and dragged 2 steps to the right (`.` is empty):
 
 ```
+step     1    2    3    4    5
 before   C-2  .    D-2  E-2  F-2
-after    C-2  .    C-2  E-2  D-2
+copied   C-2  .    C-2  E-2  D-2
+moved    .    .    C-2  E-2  D-2
 ```
 
-The copied C-2 lands on step 3, on its own source, and wins over the D-2 there. The gap lands on step 4 and erases nothing, so E-2 stays. The copied D-2 replaces F-2 on step 5.
+The C-2 replaces the D-2 on step 3, and the D-2 replaces the F-2 on step 5. The gap lands on step 4 and does nothing, so E-2 stays.
+
+**Example 2: a stop and a break.** Steps 3 and 4 are selected and dragged 1 step to the right. The break is the only one in the pattern:
+
+```
+step     1    2    3      4      5
+before   C-2  .    stop   break  .
+copied   C-2  .    stop   stop   break
+moved    C-2  .    .      stop   break
+```
+
+In the copy, the original stop stays on step 3, a stop replaces the break on step 4, and the break is now on step 5. Before, 3 steps played. Now 4 steps play, whether copied or moved.
 
 ### Details that follow from those decisions
 
@@ -546,7 +564,7 @@ All of these are **Proposal**, for the first version.
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
 | Gaps toggle off | Only slots holding a note, stop or break are pasted. |
-| Moving notes: gaps | Gaps never erase, whatever the toggle says, as in iSequence. |
+| Moving notes: gaps | Gaps never erase, whatever the toggle says, as in iSequence. The full rule is in [Dragging](#dragging-select-move-or-copy). |
 | Moving notes: the other edges | The block stops at the left, top and bottom edges too, just as Louie decided for the right edge. It is the whole selected rectangle that stops, including its empty slots. It can still slide along the edge it is touching. |
 | Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
 | Slider after tapping a note | New notes use the slider's value, so a note typed next gets the tapped note's loudness. Tapping an empty slot, a stop or a break leaves the slider alone. With several slots selected, the slider shows the note under the cursor. |
