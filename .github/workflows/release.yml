@@ -218,8 +218,8 @@ jobs:
           report() { echo "::error title=Please look at $VERSION::$1"; left=yes; }
 
           for draft in $(our_drafts); do gh api -X DELETE "$API/releases/$draft"; done
-          # Any other tag may be someone else's, and a public release needs its tag.
-          if [[ $MADE_TAG == true ]] && page=$(public_page) && [[ -z $page ]]; then
+          # Any other tag may be someone else's, also one that was moved. A public release needs its tag.
+          if [[ $MADE_TAG == true ]] && page=$(public_page) && [[ -z $page && $(tagged_commit) == "$COMMIT" ]]; then
             gh api -X DELETE "$API/git/refs/tags/$VERSION"
           fi
 
