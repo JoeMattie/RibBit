@@ -530,7 +530,10 @@ Words used here:
 - A **slot** is one step on one row.
 - The **next slot** is the one that plays next on that row. After the last step of a pattern, that is step 1 of the [next playable position](#what-plays-next), whether the song plays through, one pattern loops or a group loops.
 - A **visit** is one particular time the playhead comes to a slot. In a loop, the same slot has a new visit on every pass. Everything about timing below goes by visits, not by slots.
-- A stop **belongs to** the nearest note before it on the row, in the order things play, going back past empty slots and glides.
+- A stop **belongs to** the note that starts the sound it ends. To find that note, go back along the row in the order things play, past empty slots and glides:
+  - If you come to a note without glide, the stop belongs to that note.
+  - If you come to a stop first (in a loop it can be the same one, a pass earlier), or to the start of the song, nothing was sounding. The first glide after that point then starts a sound of its own, so the stop belongs to that glide. If there is no glide, it belongs to nothing.
+  - A pattern that comes up several times can give a different answer each time. The stop then belongs to all of the notes found.
 - A **take** runs while three things are on at once: playback, the round record button and the keyboard's REC. Switching off any of them ends the take, and wiping stops with it.
 - **New** means put there during this take. **Old** means it was there before.
 
@@ -552,7 +555,7 @@ Words used here:
 | Where it is stored | At the visit now playing or the next one, whichever **starts nearest in time**. Exactly halfway goes to the next one. The note is written in that visit's slot. Shuffled steps count at their shuffled times. Compare with what is coming out of the speakers, so allow for the whole sound delay, from the app and the sound device together. |
 | If something is already there | The new note replaces it, because a slot holds only one thing. With the toggle off, this is the only way an old note is lost. |
 | Stored at the next visit | You are already hearing it, so that one visit does not start it again. Later visits play it as normal. If playback jumps elsewhere first, nothing is held back. |
-| Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots and glides. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. If another note needs the stop, it stays. |
+| Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots and glides. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. If another note needs the stop, or a glide that starts a sound of its own, it stays. |
 | Pressing a second key on the **same** row while holding the first | The new note takes over. The first key is finished: no stop is written for it, now or when you let go of it. |
 | Pressing a second key on **another** row while holding the first | Counts as letting go of the first key at that moment, so its stop is written on its own row. Then the new note is stored. |
 | Chords | Only one key is held at a time. Spreading a chord over several rows comes later. |
@@ -582,9 +585,15 @@ One rule: **the held note behaves exactly like a note the song itself had starte
 | A note without glide, or a stop | Writes nothing. That already ends your note on playback. |
 | A glide note | Moves on to the next visit and looks again. A glide would keep your note sounding, so the stop has to come after it. |
 
-**The search goes once round the loop at most.** If it finds no place, for example because every other slot in the loop holds a glide, the stop is dropped. The note then rings on until something else ends it, both now and on playback. That is rare, and you can add a stop by hand.
+**The search goes once round the loop at most.** If it finds no place, for example because every other slot in the loop holds a glide, the stop is dropped. The note then rings on until something else ends it, both now and on playback. A jump ends it too while you are recording, as described below. That is rare, and you can add a stop by hand.
 
 **When the sound ends.** You hear what was recorded. The note goes on until the **visit** found in step 3 begins, where the new stop is, or the note or stop that was already there. If that visit has already begun, because you let go in the first half of a step, the sound ends at once. The same slot on an earlier pass does not count. The wait is usually less than one step. A glide on the way bends the note, just as it will on playback, and does not start a new one.
+
+**If playback jumps first.** The stop may then never be reached, so one rule covers every case:
+
+> **A note you have let go ends at the visit found in step 3, or as soon as playback goes to any step other than the one expected when you let go, whichever comes first.**
+
+It ends just before that other step starts, so a glide there does not bend it. It makes no difference why playback went elsewhere: a tap on the grid or the song strip, a new break, or a change to LOOP or the song. What was recorded stays as it is, and nothing is written in the pattern playback went to. The same goes for a note whose stop was dropped. A key you are **still holding** is not affected: its note carries on through the jump, like any other sounding note.
 
 The slot may belong to the next pattern, even if the current one is still playing. The stop is then written in that next pattern. Ending the take while you hold a key counts as letting go at that moment. If you stopped the music, all sound is let go at once.
 
@@ -603,7 +612,7 @@ Wiping only works forwards. If the first press is stored in the slot now playing
 
 **Worked examples**
 
-All are at 120 BPM with no shuffle, so a step lasts 125 ms. The pattern loops, one row is used, the slots start empty, and there is no sound delay. Times are in milliseconds from the start of the first pass. Tests can use these as they are.
+All are at 120 BPM with no shuffle, so a step lasts 125 ms. One row is used, and there is no sound delay. Unless an example says otherwise, the pattern loops and the slots start empty. Times are in milliseconds from the start of the first pass. Tests can use these as they are.
 
 | | A. One-step loop | B. Two-step loop | C. Held across the loop point |
 |---|---|---|---|
@@ -628,6 +637,22 @@ All are at 120 BPM with no shuffle, so a step lasts 125 ms. The pattern loops, o
 | 3 | A new note on step 1, let go at step 2 | The old note 1 is replaced. The next thing it runs into is note 3, so stop 4 is not its own, and stays. Result: note 1, stop 2, note 3, stop 4. |
 
 If pass 3 replaced step 3 instead, stop 4 would be removed, because it belongs only to note 3. Letting go then writes a new stop where it is needed.
+
+**E. A stop that a glide needs.** The song is A, B, C, B. Step 1 of B is an old glide note, and the last step of C is an old stop. Wiping is off.
+
+| Pass | What you play | Result |
+|---|---|---|
+| 1 | A note on the last step of A, held through step 1 of B and let go at step 2 | A stop on step 2 of B. After A, it ends your note. After C nothing is sounding, so the glide on step 1 of B starts a sound of its own, and the same stop ends that. The stop belongs to both. |
+| 2 | A new note on the last step of A | The first note is replaced. The stop on step 2 of B stays, because the glide still needs it. |
+
+**F. A jump that skips the stop.** Pattern A is playing. Pattern B is empty, and loops once playback is there.
+
+| Time | What happens |
+|---|---|
+| 10 | You press a key. The note is stored on step 1 of A, for the visit at 0. |
+| 60 | You let go. The stop is stored on step 2 of A, for the visit at 125. |
+| 100 | You make playback jump to B. |
+| 125 | B starts instead of step 2 of A, so the note ends now. A keeps its note and its stop. B stays empty. |
 
 **Undo:** a whole take is one change.
 
@@ -663,7 +688,7 @@ This applies while playing, with "Tapping the grid moves the playhead" on. The p
 | When does it jump? | When the step now playing ends. The tapped step comes next, before anything else that was due. |
 | When is the break checked? | At that same moment. If the tapped step is then on or after the break in the pattern on screen, there is no jump, and playback goes on as if you had not tapped. |
 | What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
-| What happens to notes still sounding? | They carry on, as at any change of pattern. |
+| What happens to notes still sounding? | They carry on, as at any change of pattern. The one exception is a note you are recording live and have already let go. It [ends at the jump](#live-recording). |
 | Where does the song go afterwards? | The pattern plays from the tapped step to its end. The song then goes on from that position by the rule in [What plays next](#what-plays-next): to the position after it, or with LOOP on, to the same one again or on through the looping group. If the position is not in the playing order, because a group elsewhere is looping, the first position of that group comes next. |
 
 Example: pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, only the cursor would move, and A would play on to its end.
@@ -860,7 +885,7 @@ This is the only rule for what plays next. Only the starting point differs:
 | Changing the song while it plays | NEW, CLONE, REPEAT, ▲, ▼, DELETE, moving, pasting, LOOP and undo show at once in the strip and grid. For the sound, they count **when the pattern now playing ends**. Until then it plays on, even if it was deleted. This is simpler than iSequence, where a deletion is heard at once. | First version |
 | Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
 | Playhead while another pattern is on screen | Hidden. It shows only when the pattern on screen is the one playing. | First version |
-| Tapping a box while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped pattern. If that pattern has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. | First version |
+| Tapping a box while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped pattern. If that pattern has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding carry on, with the same [exception for live recording](#live-recording) as when tapping the grid. | First version |
 | Tapping a box while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
 | Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
 
