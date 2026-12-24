@@ -432,7 +432,7 @@ TEST_CASE("another program takes the name while a save waits: its file stays")
             SaveEnd end;
             const auto then = [&](const SaveEnd& answer) { end = answer; };
             if (isExport)
-                rig.keeper().saveCopy(other, rig.app->agree(other), then);
+                rig.keeper().saveCopy(rig.keeper().songToExport(), other, rig.app->agree(other), then);
             else
                 rig.keeper().save(other, rig.app->agree(other), then);
             rig.disk.put(other, theirs);
@@ -509,8 +509,11 @@ TEST_CASE("a newer or repaired file stays, even when the person picks it and agr
     CHECK(rig.app->save(desktop / "New name.iconseq").saved);
     checkItStays();
 
-    // It is the original of that song only.
+    // It is the original of that song only, also when that is exported once more.
+    const SongToExport exported = rig.keeper().songToExport();
     rig.app->open("Another song");
+    CHECK(rig.app->saveCopy(exported, otherName, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(song) == damaged);
     CHECK(rig.app->save(song, rig.app->agree(song)).saved);
 }
 
@@ -518,11 +521,12 @@ TEST_CASE("an export that is tried again writes the song that it was started wit
 {
     const fs::path copy = desktop / "For a friend.iconseq";
     SavedRig rig;
+    const SongToExport exported = rig.keeper().songToExport();
     rig.disk.failEvery("make file", ".saving", DiskResult::full);
-    CHECK(!rig.app->saveCopy(copy).saved);
+    CHECK(!rig.app->saveCopy(exported, copy).saved);
     rig.app->open("Another song");
     rig.disk.repair();
-    CHECK(rig.app->saveCopy(copy).saved);
+    CHECK(rig.app->saveCopy(exported, copy).saved);
     CHECK(songIn(rig.disk, copy) == "A");
 }
 

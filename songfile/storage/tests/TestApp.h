@@ -42,6 +42,7 @@ public:
     void openFile(const std::filesystem::path& file);
     SaveEnd save(const std::filesystem::path& file, Agreed agreed = {});
     SaveEnd saveCopy(const std::filesystem::path& file, Agreed agreed = {});
+    SaveEnd saveCopy(const SongToExport& song, const std::filesystem::path& file, Agreed agreed = {});
     /// The person says yes to replacing the file that has this name now.
     Agreed agree(const std::filesystem::path& file) { return contentNow(disk, file); }
     bool dropCopies();

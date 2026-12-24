@@ -61,6 +61,12 @@ enum class NextSave {
 /// with nameIsTaken. The song's own file needs no agreement, as long as nothing else has changed it.
 using Agreed = std::optional<Checksum>;
 
+/// The song as it was when somebody chose to export it.
+struct SongToExport {
+    SongState song;
+    std::filesystem::path original; ///< The newer or damaged file that it came from, if it did. That one stays as it is.
+};
+
 /// Something the person should hear about although they did not ask. Each is told once.
 struct KeeperTrouble {
     enum class Kind {
@@ -114,8 +120,11 @@ public:
     /// Saves the song as it is now. Once it is saved, this is its file. A newer or damaged file that the song came from
     /// is refused under every name, whatever the person agreed to, with ErrorKind::refused.
     virtual void save(const std::filesystem::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) = 0;
-    /// For Export project file. It changes neither file() nor the dot, and refuses the song's own file, too.
-    virtual void saveCopy(const std::filesystem::path& file, Agreed agreed,
+    /// The open song as it is now. Take it when an export starts, and keep it for Try again: by then, another song may be
+    /// open.
+    virtual SongToExport songToExport() const = 0;
+    /// For Export project file. It changes neither file() nor the dot, and refuses the open song's own file, too.
+    virtual void saveCopy(const SongToExport& song, const std::filesystem::path& file, Agreed agreed,
                           std::function<void(const SaveEnd&)> then) = 0;
     /// Only when no save runs, the dot says whether to ask before the song is closed.
     virtual void whenNoSaveRuns(std::function<void()> then) = 0;

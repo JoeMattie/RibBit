@@ -113,7 +113,9 @@ public:
     void songOpened(SongState song, SongOrigin origin) override;
     void read(const fs::path& file, std::function<void(Result<ReadSong>)> then) override;
     void save(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) override;
-    void saveCopy(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) override;
+    SongToExport songToExport() const override { return {current, original}; }
+    void saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
+                  std::function<void(const SaveEnd&)> then) override;
     void whenNoSaveRuns(std::function<void()> then) override;
     void dropCopies(std::function<void(bool)> then) override;
     void giveUp(std::uint64_t save) override;
@@ -345,10 +347,11 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
     startSave({++newestSave, current}, {folder, current, file, agreed, original, newestCopy}, std::move(then));
 }
 
-void FileSongKeeper::saveCopy(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then)
+void FileSongKeeper::saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
+                              std::function<void(const SaveEnd&)> then)
 {
     haveFolder();
-    startSave({}, {folder, current, file, agreed, original}, std::move(then));
+    startSave({}, {folder, song.song, file, agreed, song.original}, std::move(then));
 }
 
 void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then)

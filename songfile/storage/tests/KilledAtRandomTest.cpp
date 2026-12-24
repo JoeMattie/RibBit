@@ -144,7 +144,7 @@ private:
                 timeAllWasSafe = time;
         };
         if (asCopy)
-            app->keeper->saveCopy(file, agreed, then);
+            app->keeper->saveCopy(app->keeper->songToExport(), file, agreed, then);
         else
             app->keeper->save(file, agreed, then);
     }

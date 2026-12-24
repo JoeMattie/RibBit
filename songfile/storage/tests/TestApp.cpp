@@ -111,8 +111,13 @@ SaveEnd TestApp::save(const fs::path& file, Agreed agreed)
 
 SaveEnd TestApp::saveCopy(const fs::path& file, Agreed agreed)
 {
+    return saveCopy(keeper->songToExport(), file, agreed);
+}
+
+SaveEnd TestApp::saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed)
+{
     std::optional<SaveEnd> answer;
-    keeper->saveCopy(file, agreed, [&](const SaveEnd& end) { answer = end; });
+    keeper->saveCopy(song, file, agreed, [&](const SaveEnd& end) { answer = end; });
     finishAll();
     REQUIRE(answer);
     return *answer;
