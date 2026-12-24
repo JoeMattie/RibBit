@@ -1,6 +1,7 @@
 #include "Workspace.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 namespace iconsequence {
@@ -12,12 +13,25 @@ bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
     return a.pattern == b.pattern && a.orderIndex == b.orderIndex;
 }
 
-std::optional<int> firstPlaceInOrder(const Song& song, PatternId pattern)
+/// Where the order has this pattern, as close to a place as possible.
+std::optional<int> placeOf(const Song& song, PatternId pattern, int near)
 {
-    const auto found = std::ranges::find(song.order, pattern);
-    if (found == song.order.end())
-        return std::nullopt;
-    return static_cast<int>(std::distance(song.order.begin(), found));
+    std::optional<int> nearest;
+    for (int place = 0; place < static_cast<int>(song.order.size()); ++place)
+        if (song.order[static_cast<std::size_t>(place)] == pattern)
+            if (!nearest || std::abs(place - near) < std::abs(*nearest - near))
+                nearest = place;
+    return nearest;
+}
+
+/// Whether playback is still in the same run through a pattern, and only the pattern's place in the order has
+/// changed, because of an edit. A pattern that begins does so on step 1.
+bool playsOn(const Song& song, const PlayPosition& before, const PlayPosition& now)
+{
+    if (now.pattern != before.pattern || now.step < before.step)
+        return false;
+    // Twice step 1 is a new run only in a pattern of one step.
+    return now.step > 0 || canPlay(song, {now.pattern, now.orderIndex, 1});
 }
 
 /// What to show after an edit. A place in the order stays the same place, so when its pattern is
@@ -282,13 +296,15 @@ void Workspace::rotate(int steps)
 void Workspace::undo()
 {
     groupEditsOf(nullptr);
-    showWhatChanged(editor.undo());
+    const PlayPosition before = shownNow();
+    showWhatChanged(editor.undo(), before);
 }
 
 void Workspace::redo()
 {
     groupEditsOf(nullptr);
-    showWhatChanged(editor.redo());
+    const PlayPosition before = shownNow();
+    showWhatChanged(editor.redo(), before);
 }
 
 void Workspace::togglePlay()
@@ -333,11 +349,14 @@ bool Workspace::change(const Command& command, HeldSlider slider)
 {
     groupEditsOf(slider);
     const Status status = editor.apply(command);
-    if (!status) {
-        const juce::String message = juce::String::fromUTF8(status.error().message.c_str());
-        listeners.call([&](Listener& listener) { listener.messageToShow(message); });
-    }
+    if (!status)
+        say(juce::String::fromUTF8(status.error().message.c_str()));
     return status.ok();
+}
+
+void Workspace::say(const juce::String& message)
+{
+    listeners.call([&](Listener& listener) { listener.messageToShow(message); });
 }
 
 void Workspace::letGoOfSlider(HeldSlider slider)
@@ -385,10 +404,13 @@ void Workspace::followPlayback()
     }
 
     // Only when playback enters a pattern, so that another one can be looked at in the meantime.
-    const bool entersPattern = !followedPlace || !isSamePlace(*followedPlace, now.position);
-    if (playing && isHeard && !dragging && entersPattern) {
-        followedPlace = now.position;
-        showPattern(now.position.pattern, now.position.orderIndex);
+    if (playing && isHeard) {
+        const bool stays =
+            followed && (isSamePlace(*followed, now.position) || playsOn(editor.song(), *followed, now.position));
+        hasEnteredPattern = hasEnteredPattern || !stays;
+        followed = now.position;
+        if (!dragging && std::exchange(hasEnteredPattern, false))
+            showPattern(now.position.pattern, now.position.orderIndex);
     }
 
     if (std::exchange(toldPlaying, playing) != playing)
@@ -444,10 +466,15 @@ void Workspace::showVelocityOfNoteAtCursor()
         tellModeChanged();
 }
 
-void Workspace::showWhatChanged(const std::optional<HistoryStep>& change)
+void Workspace::showWhatChanged(const std::optional<HistoryStep>& change, const PlayPosition& before)
 {
-    if (change && change->pattern && *change->pattern != shownPatternId())
-        showPattern(*change->pattern, firstPlaceInOrder(editor.song(), *change->pattern));
+    if (!change)
+        return;
+    // After a change of the order alone, the pattern stays on screen, wherever it is now.
+    const PatternId pattern = change->pattern.value_or(before.pattern);
+    const auto place = placeOf(editor.song(), pattern, before.orderIndex.value_or(0));
+    if (pattern != shownPatternId() && (change->pattern || place))
+        showPattern(pattern, place);
     showVelocityOfNoteAtCursor();
 }
 
@@ -476,7 +503,7 @@ void Workspace::startPlaying()
         return;
     playing = true;
     waitingPlayhead = *firstStep;
-    followedPlace.reset();
+    followed.reset();
     followPlayback();
 }
 
@@ -510,8 +537,7 @@ const Note* Workspace::noteAt(SlotPosition position) const
 
 void Workspace::sayNothingToPlay()
 {
-    listeners.call(
-        [](Listener& listener) { listener.messageToShow("Nothing to play. There is a pattern break on step 1."); });
+    say("Nothing to play. There is a pattern break on step 1.");
 }
 
 void Workspace::tellModeChanged()

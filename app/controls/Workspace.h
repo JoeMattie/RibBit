@@ -145,6 +145,9 @@ public:
     /// Whether the playhead lies in the pattern on screen, at the same place in the order.
     bool isPlayheadShown() const;
 
+    /// Shows the person a short message, such as why something did not happen.
+    void say(const juce::String&);
+
     class Listener {
     public:
         virtual ~Listener() = default;
@@ -169,7 +172,7 @@ private:
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     void showVelocityOfNoteAtCursor();
-    void showWhatChanged(const std::optional<HistoryStep>&);
+    void showWhatChanged(const std::optional<HistoryStep>&, const PlayPosition& before);
     void movePlayheadTo(int step);
     void startPlaying();
     bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
@@ -197,8 +200,9 @@ private:
     PlayOptions playOptions;
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
-    PlayPosition waitingPlayhead;              // Where the playhead is while nothing plays.
-    std::optional<PlayPosition> followedPlace; // The pattern that playback last brought on screen.
+    PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
+    std::optional<PlayPosition> followed; // What was heard last, since Play.
+    bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;
 
     HeldNotes held;

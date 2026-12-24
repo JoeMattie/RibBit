@@ -108,6 +108,71 @@ TEST_CASE("another pattern can be looked at while the song plays")
     CHECK_FALSE(workspace.isPlayheadShown());
 }
 
+TEST_CASE("a pattern that is looked at stays on screen when an edit moves the one that plays")
+{
+    for (const int steps : {0, 1, 5}) {
+        for (const std::vector<PatternId>& order : {std::vector{second, first}, std::vector{second}}) {
+            INFO(steps, " steps, then an order of ", order.size());
+            Rig rig;
+            Workspace& workspace = rig.app.workspace;
+            rig.openTwoPatterns();
+            workspace.togglePlay();
+            rig.runSteps(steps);
+            rig.run(100);
+            workspace.showPattern(second, 1);
+            rig.setOrder(order);
+            workspace.showPattern(second, 0);
+            for (int step = 0; step < 3; ++step) {
+                rig.runSteps(1);
+                CHECK(workspace.playhead().pattern == first);
+                CHECK(workspace.shownPatternId() == second);
+            }
+        }
+    }
+}
+
+TEST_CASE("the screen follows a pattern that comes twice in a row, also when it has one step")
+{
+    for (const int steps : {1, 2, 5}) {
+        INFO(steps);
+        Rig rig;
+        rig.openTwoPatterns();
+        rig.put(0, steps, PatternBreak{});
+        rig.setOrder({first, first, second});
+        rig.app.workspace.togglePlay();
+        rig.run(100);
+        CHECK(rig.app.workspace.shownOrderIndex() == 0);
+        rig.runSteps(steps);
+        CHECK(rig.app.workspace.shownOrderIndex() == 1);
+        CHECK(rig.app.workspace.isPlayheadShown());
+        rig.runSteps(steps);
+        CHECK(rig.app.workspace.shownPatternId() == second);
+    }
+}
+
+TEST_CASE("undoing a change of the order keeps the pattern on screen")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    rig.setOrder({second, first});
+    workspace.showPattern(first, 1);
+    workspace.undo();
+    CHECK(workspace.shownPatternId() == first);
+    CHECK(workspace.shownOrderIndex() == 0);
+    workspace.redo();
+    CHECK(workspace.shownPatternId() == first);
+    CHECK(workspace.shownOrderIndex() == 1);
+}
+
+TEST_CASE("anyone can show the person a message")
+{
+    Rig rig;
+    Ear ear(rig.app.workspace);
+    rig.app.workspace.say("Select a group first.");
+    CHECK(ear.message == "Select a group first.");
+}
+
 TEST_CASE("the pattern on screen holds still during a drag, and catches up afterwards")
 {
     Rig rig;

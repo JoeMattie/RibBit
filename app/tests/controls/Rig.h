@@ -84,6 +84,16 @@ struct Rig {
         deliverChanges();
     }
 
+    void setOrder(const std::vector<PatternId>& order)
+    {
+        const Command change{"Order", std::nullopt, [order](Song& song) -> Status {
+                                 song.order = order;
+                                 return Done{};
+                             }};
+        REQUIRE(app.editor.apply(change).ok());
+        deliverChanges();
+    }
+
     struct NoPanels final : PanelHost {
         void openPanel(const juce::String&, std::unique_ptr<juce::Component>) override {}
         void closePanel() override {}
