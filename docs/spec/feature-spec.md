@@ -561,7 +561,7 @@ There are two exceptions:
 - **Moving** leaves behind the marks of the moved note that were not moved with it, silent and dimmed. If the note lands on its own old tail, the marks it passed stay behind, and those after it go.
 - **Rotate** only shifts what is in the selection. It never adds or removes a mark, so pressing it often enough still brings everything back.
 
-An edit never changes marks in another pattern. So a run from step 1 of the next pattern stays when you delete the note before it. The other half of this: **a new note on the last step goes on into such a run**, even if the run belonged to an older note. That differs from Louie's rule that the rest of the old tail goes away, so Louie is being asked. Keep it easy to change. A break on another track does not remove marks either. Marks after it are kept, like the notes there.
+An edit never changes marks in another pattern. So a run from step 1 of the next pattern stays when you delete the note before it. The other half of this: **a new note on the last step goes on into such a run**, even if the run belonged to an older note. A break on another track does not remove marks either. Marks after it are kept, like the notes there.
 
 **The Hold button**
 
