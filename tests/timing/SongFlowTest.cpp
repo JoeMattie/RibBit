@@ -28,7 +28,7 @@ void checkAgainstReference(const Song& song, int orderIndex, PlayOptions options
 
     reference::Player player(44100, {.loopPattern = options.loopPattern, .repeatSong = options.repeatSong});
     std::vector<reference::Expected> expected;
-    player.play(song, orderIndex, 0);
+    player.play(orderIndex, 0);
     player.render(song, static_cast<int>(frames), expected);
     CHECK(run.events == expected);
 }
@@ -251,7 +251,7 @@ TEST_CASE("carrying on plays the stopped step again from its beginning, in exact
 
         reference::Player player(44100, {});
         std::vector<reference::Expected> expected;
-        player.play(song, 0, stoppedAt.step);
+        player.play(0, stoppedAt.step);
         player.render(song, 100000, expected);
         CHECK(run.events == expected);
     }
@@ -268,4 +268,40 @@ TEST_CASE("where Play starts: the toggle, another pattern on screen, and a rewin
     CHECK(choosePlayStart(PlayFrom::whereItStopped, first, stoppedInFirst) == stoppedInFirst);
     CHECK(choosePlayStart(PlayFrom::whereItStopped, second, stoppedInFirst) == second);
     CHECK(choosePlayStart(PlayFrom::whereItStopped, first, std::nullopt) == first);
+}
+
+TEST_CASE("a jump while playing waits until the step now playing ends")
+{
+    const Song song = fullSong(120, 0);
+    SequencerRun run(48000);
+    run.sequencer.play(placeInSong(song, 0));
+    run.block(song, 1000);
+    run.sequencer.jumpTo(placeInSong(song, 0, 8));
+    run.block(song, 12000);
+    CHECK(startsOnTrack(run.events, 0) == std::vector<std::int64_t>{0, 6000, 12000});
+}
+
+TEST_CASE("a jump to a step after the break changes nothing")
+{
+    Song song = fullSong(120, 0);
+    song.patterns[0].at({0, 11}) = PatternBreak{};
+    addTo(song);
+    SequencerRun run(48000);
+    run.sequencer.play(placeInSong(song, 0));
+    run.block(song, 6000 * 2);
+    run.sequencer.jumpTo(placeInSong(song, 0, 19));
+    run.block(song, 6000);
+    CHECK(run.sequencer.position() == placeInSong(song, 0, 2));
+}
+
+TEST_CASE("carrying on from a step that is now after the break starts that pattern again")
+{
+    Song song = fullSong(120, 0);
+    addTo(song);
+    const PlayPosition stoppedAt = placeInSong(song, 0, 10);
+    song.patterns[0].at({0, 4}) = PatternBreak{};
+    SequencerRun run(48000);
+    run.sequencer.play(choosePlayStart(PlayFrom::whereItStopped, placeInSong(song, 0), stoppedAt));
+    run.block(song, 1);
+    CHECK(run.sequencer.position() == placeInSong(song, 0, 0));
 }

@@ -41,60 +41,100 @@ std::int64_t frameAt(std::int64_t steps, int shuffle, int tempo, int sampleRate)
     return (2 * above + below) / (2 * below);
 }
 
-void Player::play(const Song& song, int orderIndex, int step)
+void Player::play(int orderIndex, int step)
 {
+    letGoDue = letGoDue || playing;
     playing = true;
-    startDue = true;
-    place = orderIndex;
-    currentStep = step;
-    frame = 0;
-    music = 0;
-    patternStart = -ticksToStep(step, song.shuffle.value()) * unitsPerTick;
+    start = Place{orderIndex, step};
+    jump.reset();
+}
+
+void Player::jumpTo(int orderIndex, int step)
+{
+    if (playing)
+        jump = Place{orderIndex, step};
+}
+
+void Player::stop()
+{
+    letGoDue = letGoDue || playing;
+    playing = false;
+    start.reset();
+    jump.reset();
 }
 
 void Player::render(const Song& song, int frameCount, std::vector<Expected>& events)
 {
-    const std::int64_t unitsPerFrame = std::int64_t{song.tempo.value()} * 4 * ticksInStep;
-    for (int count = 0; count < frameCount && playing; ++count) {
-        if (startDue)
-            startStep(song, events);
-        startDue = false;
+    if (letGoDue)
+        letGoOfEveryTrack(events);
+    letGoDue = false;
+    if (start)
+        begin(song, events);
 
-        const std::int64_t next = patternStart + ticksToStep(currentStep + 1, song.shuffle.value()) * unitsPerTick;
-        const bool nearerThanTheNextFrame = 2 * (next - music) < unitsPerFrame;
-        if (nearerThanTheNextFrame) {
-            if (2 * (music - next) == unitsPerFrame)
-                halfway.push_back(frame);
-            if (currentStep + 1 >= stepsBeforeBreak(patternAt(song, place)))
-                patternStart = next;
-            moveOn(song);
-            if (playing)
-                startStep(song, events);
-            else
-                letGoOfEveryTrack(events);
-        }
-        music += unitsPerFrame;
-        ++frame;
+    const std::int64_t unitsPerFrame = std::int64_t{song.tempo.value()} * 4 * ticksInStep;
+    const std::int64_t end = frame + frameCount;
+    for (; frame < end && playing; ++frame, music += unitsPerFrame) {
+        const std::int64_t due = patternStart + ticksToStep(current.step + 1, song.shuffle.value()) * unitsPerTick;
+        const bool nearerThanTheNextFrame = 2 * (due - music) < unitsPerFrame;
+        if (!nearerThanTheNextFrame)
+            continue;
+        if (2 * (music - due) == unitsPerFrame)
+            halfway.push_back(frame);
+        endStep(song, due);
+        if (playing)
+            startStep(song, events);
+        else
+            letGoOfEveryTrack(events);
     }
+    frame = end;
 }
 
-void Player::moveOn(const Song& song)
+void Player::begin(const Song& song, std::vector<Expected>& events)
 {
-    if (++currentStep < stepsBeforeBreak(patternAt(song, place)))
-        return;
-    currentStep = 0;
+    current = *start;
+    start.reset();
+    const int steps = stepsBeforeBreak(patternAt(song, current.orderIndex));
+    if (current.step >= steps)
+        current.step = 0;
+    if (steps == 0)
+        goToNextPattern(song);
+    music = 0;
+    patternStart = -ticksToStep(current.step, song.shuffle.value()) * unitsPerTick;
+    if (playing)
+        startStep(song, events);
+    else
+        letGoOfEveryTrack(events);
+}
+
+void Player::endStep(const Song& song, std::int64_t end)
+{
+    const auto isBeforeBreak = [&](Place place) { return place.step < stepsBeforeBreak(patternAt(song, place.orderIndex)); };
+    const Place next{current.orderIndex, current.step + 1};
+    if (jump && isBeforeBreak(*jump))
+        current = *jump;
+    else if (isBeforeBreak(next))
+        current = next;
+    else
+        goToNextPattern(song);
+    jump.reset();
+    patternStart = end - ticksToStep(current.step, song.shuffle.value()) * unitsPerTick;
+}
+
+void Player::goToNextPattern(const Song& song)
+{
+    current.step = 0;
     if (options.loopPattern) {
-        playing = stepsBeforeBreak(patternAt(song, place)) > 0;
+        playing = stepsBeforeBreak(patternAt(song, current.orderIndex)) > 0;
         return;
     }
     const int places = static_cast<int>(song.order.size());
     for (int looked = 0; looked < places; ++looked) {
-        if (++place == places) {
+        if (++current.orderIndex == places) {
             if (!options.repeatSong)
                 break;
-            place = 0;
+            current.orderIndex = 0;
         }
-        if (stepsBeforeBreak(patternAt(song, place)) > 0)
+        if (stepsBeforeBreak(patternAt(song, current.orderIndex)) > 0)
             return;
     }
     playing = false;
@@ -108,9 +148,9 @@ void Player::letGoOfEveryTrack(std::vector<Expected>& events) const
 
 void Player::startStep(const Song& song, std::vector<Expected>& events) const
 {
-    const Pattern& pattern = patternAt(song, place);
+    const Pattern& pattern = patternAt(song, current.orderIndex);
     for (int track = 0; track < trackCount; ++track) {
-        const Slot& slot = pattern.slots[track][currentStep];
+        const Slot& slot = pattern.slots[track][current.step];
         if (std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot))
             events.push_back({frame, track, slot});
     }

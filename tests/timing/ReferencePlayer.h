@@ -3,11 +3,12 @@
 #include "core/model/Song.h"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace iconsequence::reference {
 
-/// A note that should start, or a stop that should let go, counted in frames since playback started.
+/// A note that should start, or a stop that should let go, counted in frames since the start.
 struct Expected {
     std::int64_t frame;
     int track;
@@ -33,7 +34,10 @@ class Player {
 public:
     Player(int sampleRate, Options options) : unitsPerTick(std::int64_t{sampleRate} * 60), options(options) {}
 
-    void play(const Song& song, int orderIndex, int step);
+    /// These three take effect at the next render(), as they do in the real sequencer.
+    void play(int orderIndex, int step);
+    void jumpTo(int orderIndex, int step);
+    void stop();
     void setOptions(Options newOptions) { options = newOptions; }
 
     /// Moves on by this many frames. The song may differ from the last call.
@@ -43,22 +47,28 @@ public:
     const std::vector<std::int64_t>& halfwayFrames() const { return halfway; }
 
     bool isPlaying() const { return playing; }
-    int orderIndex() const { return place; }
-    int step() const { return currentStep; }
 
 private:
+    struct Place {
+        int orderIndex;
+        int step;
+    };
+
+    void begin(const Song& song, std::vector<Expected>& events);
     void startStep(const Song& song, std::vector<Expected>& events) const;
+    void endStep(const Song& song, std::int64_t end);
+    void goToNextPattern(const Song& song);
     void letGoOfEveryTrack(std::vector<Expected>& events) const;
-    void moveOn(const Song& song);
 
     std::int64_t unitsPerTick;
     Options options;
     bool playing = false;
-    bool startDue = false;
-    int place = 0;
-    int currentStep = 0;
-    std::int64_t frame = 0;
-    std::int64_t music = 0;        ///< The place in the music, in units.
+    bool letGoDue = false;
+    std::optional<Place> start;
+    std::optional<Place> jump;
+    Place current{};
+    std::int64_t frame = 0;        ///< Since this player was made.
+    std::int64_t music = 0;        ///< The place in the music since play(), in units.
     std::int64_t patternStart = 0; ///< Where this round of the pattern began, in units.
     std::vector<std::int64_t> halfway;
 };

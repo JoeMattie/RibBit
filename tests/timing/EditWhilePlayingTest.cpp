@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <random>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -30,7 +31,7 @@ Slot randomSlot(Dice& dice)
 {
     const int kind = dice.between(0, 9);
     if (kind < 5)
-        return Note{.pitch = Pitch{dice.between(36, 120)}, .velocity = Velocity{dice.between(0, 127)}, .glide = dice.oneIn(4)};
+        return Note{.pitch = Pitch{dice.between(36, 120)}, .velocity = Velocity{dice.between(1, 127)}, .glide = dice.oneIn(4)};
     if (kind < 7)
         return Stop{};
     return kind == 7 ? Slot{PatternBreak{}} : Slot{Empty{}};
@@ -76,43 +77,85 @@ void forgiveHalfwaySteps(std::vector<reference::Expected>& events, const referen
             ++event.frame;
 }
 
-/// Plays a random song, edits it between blocks, and compares every event with the reference.
+/// The real sequencer and the reference, given the same song and the same commands.
+struct Session {
+    Session(Dice& diceToUse, int sampleRate) : dice(diceToUse), song(randomSong(dice)), run(sampleRate), player(sampleRate, {}) {}
+
+    void playSomewhere()
+    {
+        const auto [place, step] = anywhere();
+        run.sequencer.play(placeInSong(song, place, step));
+        player.play(place, step);
+    }
+
+    void jumpSomewhere()
+    {
+        const auto [place, step] = anywhere();
+        run.sequencer.jumpTo(placeInSong(song, place, step));
+        player.jumpTo(place, step);
+    }
+
+    void stop()
+    {
+        run.sequencer.stop();
+        player.stop();
+    }
+
+    void setLoop(bool loopPattern)
+    {
+        run.sequencer.setOptions({.loopPattern = loopPattern});
+        player.setOptions({.loopPattern = loopPattern});
+    }
+
+    void block(int frames)
+    {
+        run.block(song, frames);
+        player.render(song, frames, expected);
+    }
+
+    std::pair<int, int> anywhere()
+    {
+        const int place = dice.between(0, static_cast<int>(song.order.size()) - 1);
+        return {place, dice.between(0, stepCount - 1)};
+    }
+
+    Dice& dice;
+    Song song;
+    SequencerRun run;
+    reference::Player player;
+    std::vector<reference::Expected> expected;
+};
+
+/// Plays a random song with random edits and commands between blocks, and compares every event.
 void checkRandomSession(unsigned seed, int blocks)
 {
     Dice dice(seed);
-    Song song = randomSong(dice);
-    const int sampleRate = std::array{44100, 48000, 96000}[dice.between(0, 2)];
-    SequencerRun run(sampleRate);
-    reference::Player player(sampleRate, {});
-    std::vector<reference::Expected> expected;
-
-    const int start = dice.between(0, static_cast<int>(song.order.size()) - 1);
-    if (reference::stepsBeforeBreak(*song.findPattern(song.order[start])) == 0)
-        return;
-    run.sequencer.play(placeInSong(song, start));
-    player.play(song, start, 0);
+    Session session(dice, std::array{44100, 48000, 96000}[dice.between(0, 2)]);
+    session.playSomewhere();
     for (int block = 0; block < blocks; ++block) {
         if (dice.oneIn(12))
-            editAtRandom(song, dice);
-        if (dice.oneIn(40)) {
-            const bool loopPattern = dice.oneIn(2);
-            run.sequencer.setOptions({.loopPattern = loopPattern});
-            player.setOptions({.loopPattern = loopPattern});
-        }
-        const int frames = dice.oneIn(3) ? dice.between(1, 2048) : 512;
-        run.block(song, frames);
-        player.render(song, frames, expected);
-        if (player.isPlaying() != (run.sequencer.state() == PlayState::playing)) {
+            editAtRandom(session.song, dice);
+        if (dice.oneIn(40))
+            session.setLoop(dice.oneIn(2));
+        if (dice.oneIn(25))
+            session.jumpSomewhere();
+        if (dice.oneIn(100))
+            session.stop();
+        if (dice.oneIn(session.player.isPlaying() ? 100 : 5))
+            session.playSomewhere();
+        session.block(dice.oneIn(3) ? dice.between(1, 2048) : 512);
+        if (session.player.isPlaying() != (session.run.sequencer.state() == PlayState::playing)) {
             FAIL_CHECK("seed " << seed << ", block " << block << ": only one of the two still plays");
             return;
         }
     }
-    forgiveHalfwaySteps(run.events, player);
-    const auto difference = std::ranges::mismatch(run.events, expected);
-    if (difference.in1 != run.events.end() || difference.in2 != expected.end())
-        FAIL_CHECK("seed " << seed << ", event " << difference.in1 - run.events.begin() << ": started at "
-                   << (difference.in1 == run.events.end() ? -1 : difference.in1->frame) << ", expected "
-                   << (difference.in2 == expected.end() ? -1 : difference.in2->frame));
+    auto& played = session.run.events;
+    forgiveHalfwaySteps(played, session.player);
+    const auto [real, reference] = std::ranges::mismatch(played, session.expected);
+    if (real != played.end() || reference != session.expected.end())
+        FAIL_CHECK("seed " << seed << ", event " << real - played.begin() << ": started at "
+                           << (real == played.end() ? -1 : real->frame) << ", expected "
+                           << (reference == session.expected.end() ? -1 : reference->frame));
 }
 
 } // namespace
@@ -191,7 +234,7 @@ TEST_CASE("a break taken out ahead of the playhead lets the pattern go on")
     CHECK(run.sequencer.position().step == 0);
 }
 
-TEST_CASE("thousands of random edits while playing never move a note from its exact sample")
+TEST_CASE("random edits, jumps, stops and starts never move a note from its exact sample")
 {
     for (unsigned seed = 1; seed <= 400; ++seed)
         checkRandomSession(seed, 600);

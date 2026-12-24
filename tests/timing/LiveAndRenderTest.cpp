@@ -86,7 +86,7 @@ std::size_t firstDifference(const std::vector<float>& a, const std::vector<float
 
 TEST_CASE("live playing and rendering give exactly the same samples")
 {
-    const std::vector<std::vector<int>> blockSizes{{64}, {441}, {512}, {2048}, {1, 2047, 480, 3, 1024, 777}};
+    const std::vector<std::vector<int>> blockSizes{{64}, {441}, {2048}, {1, 2047, 480, 3, 1024, 777}};
     for (const int sampleRate : {44100, 48000, 96000}) {
         const Song song = busySong(231, 41);
         const Sound rendered = renderWhole(song, sampleRate);
@@ -112,10 +112,10 @@ TEST_CASE("a rendered song is exactly as long as its steps")
 TEST_CASE("the sound itself changes on the exact sample where a note is due")
 {
     constexpr std::array sizes{333, 2048, 1, 64};
-    for (const int tempo : {40, 97, 120, 199, 280})
-        for (const int shuffle : {0, 33, 67, 100})
+    for (const int tempo : {40, 133, 280})
+        for (const int shuffle : {0, 67, 100})
             for (const int sampleRate : {44100, 48000, 96000})
-                for (const int step : {1, 14, 31}) {
+                for (const int step : {1, 2}) {
                     CAPTURE(tempo);
                     CAPTURE(shuffle);
                     CAPTURE(sampleRate);

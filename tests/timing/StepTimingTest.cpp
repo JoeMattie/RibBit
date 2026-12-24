@@ -135,7 +135,7 @@ TEST_CASE("playing can start at any step, and that step starts at once")
 
         reference::Player player(48000, {});
         std::vector<reference::Expected> expected;
-        player.play(song, 0, first);
+        player.play(0, first);
         player.render(song, 200000, expected);
         CHECK(expected.front().frame == 0);
         CHECK(run.events == expected);
