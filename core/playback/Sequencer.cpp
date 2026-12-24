@@ -43,16 +43,19 @@ void Sequencer::stop()
     playState = PlayState::stopped;
 }
 
+void Sequencer::carryOutRequests(const Song& song, std::vector<NoteEvent>& events)
+{
+    if (std::exchange(releaseRequested, false))
+        releaseAllTracks(0, events);
+    if (startRequest)
+        begin(song, events);
+}
+
 void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>& events)
 {
     if (frameCount <= 0)
         return;
-    if (releaseRequested)
-        releaseAllTracks(0, events);
-    releaseRequested = false;
-
-    if (startRequest)
-        begin(song, events);
+    carryOutRequests(song, events);
     if (playState != PlayState::playing)
         return;
 
