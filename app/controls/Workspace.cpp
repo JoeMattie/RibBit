@@ -438,7 +438,6 @@ PlayPosition Workspace::playhead() const
     return isHeard ? followed.withNumberNow(now) : waitingPlayhead;
 }
 
-/// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
 bool Workspace::isPlayHeard() const
 {
     return playing && heard.heard().command >= playCommand;

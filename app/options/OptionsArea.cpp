@@ -39,9 +39,8 @@ struct StyleInfo {
 
 // The playhead square steps through these.
 constexpr std::array styles{
+    StyleInfo{PlayheadStyle::line, Icon::playheadLine, "Playhead: line"},
     StyleInfo{PlayheadStyle::box, Icon::playheadBox, "Playhead: box"},
-    StyleInfo{PlayheadStyle::lineBehindNotes, Icon::playheadLineBehind, "Playhead: line behind the notes"},
-    StyleInfo{PlayheadStyle::lineInFrontOfNotes, Icon::playheadLineInFront, "Playhead: line in front of the notes"},
     StyleInfo{PlayheadStyle::dash, Icon::playheadDash, "Playhead: dash above"},
 };
 
@@ -53,7 +52,7 @@ std::size_t indexOf(PlayheadStyle style)
 
 } // namespace
 
-OptionsArea::OptionsArea(AppContext& context) : toggles(context.toggles), playhead(Icon::playheadBox, "", "")
+OptionsArea::OptionsArea(AppContext& context) : toggles(context.toggles), playhead(Icon::playheadLine, "", "")
 {
     setTitle("Options");
     setFocusContainerType(FocusContainerType::focusContainer);

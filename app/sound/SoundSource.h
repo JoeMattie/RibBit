@@ -1,10 +1,14 @@
 #pragma once
 
+#include <chrono>
+
 namespace iconsequence {
 
 // Whatever makes the sound that a SoundOutput plays.
 class SoundSource {
 public:
+    using Clock = std::chrono::steady_clock;
+
     virtual ~SoundSource() = default;
 
     // Called while no sound is running: before the first block, and again after every change of
@@ -12,7 +16,9 @@ public:
     virtual void prepare(double sampleRate, int mostFrames) = 0;
 
     // The sound thread. Must not allocate, lock, wait, read files or log.
-    virtual void process(float* left, float* right, int frameCount) noexcept = 0;
+    // `askedFor` is when the device asked for this block. When it gets the block in pieces, each piece counts as
+    // asked for later than the one before, by the length of that one.
+    virtual void process(float* left, float* right, int frameCount, Clock::time_point askedFor) noexcept = 0;
 };
 
 } // namespace iconsequence
