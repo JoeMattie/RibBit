@@ -35,6 +35,14 @@ float loudestOf(const std::vector<float>& sound, int from = 0)
     return loudest;
 }
 
+/// A jump waits until the step that plays has ended.
+void finishStep(Rig& rig, int framesPlayed)
+{
+    const int step = rig.app.workspace.playhead().step;
+    CHECK(loudestOf(render(rig, Rig::framesPerStep - framesPlayed)) > 0.01f);
+    CHECK(rig.app.workspace.playhead().step == step);
+}
+
 /// A square wave crosses zero twice a cycle, so this tells a gliding voice from a new one at its target.
 double hertzOf(const std::vector<float>& sound, int from, int to)
 {
@@ -106,10 +114,48 @@ TEST_CASE("back to start goes to the first pattern, also while playing")
     rig.runSteps(3);
     CHECK(workspace.playhead().pattern == second);
     workspace.backToStart();
-    rig.run(100);
+    CHECK(workspace.shownPatternId() == first);
+    rig.runSteps(1);
     CHECK(workspace.isPlaying());
     CHECK(workspace.shownPatternId() == first);
     CHECK(workspace.playhead() == PlayPosition{first, 0, 0});
+}
+
+TEST_CASE("back to start while playing does not cut off a key that is held")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    workspace.setWriting(false);
+    workspace.showPattern(second, 1);
+    workspace.togglePlay();
+    rig.runSteps(3);
+    const Press key = workspace.pressKey(Pitch(60));
+    CHECK(rig.run(1000) > silent);
+    workspace.backToStart();
+    for (int step = 0; step < 4; ++step) {
+        rig.runSteps(1);
+        CHECK(rig.run(100) > silent);
+    }
+    CHECK(workspace.playhead().pattern == first);
+    workspace.letGo(key);
+    rig.runSteps(1);
+    CHECK(rig.run(100) < silent);
+}
+
+TEST_CASE("back to start while playing skips a first pattern without steps")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    rig.put(0, 0, PatternBreak{});
+    workspace.togglePlay();
+    rig.runSteps(5);
+    rig.run(100);
+    workspace.backToStart();
+    rig.runSteps(1);
+    CHECK(workspace.playhead() == PlayPosition{second, 1, 0});
+    CHECK(workspace.shownPatternId() == second);
 }
 
 TEST_CASE("back to start while playing lets a voice carry on")
@@ -126,6 +172,7 @@ TEST_CASE("back to start while playing lets a voice carry on")
         REQUIRE(workspace.playhead().step == 5);
 
         workspace.backToStart();
+        finishStep(rig, 500);
         const std::vector<float> sound = render(rig, Rig::framesPerStep);
         CHECK(workspace.playhead().step == 0);
         const double hertz = hertzOf(sound, 1000, 2000);
@@ -134,11 +181,10 @@ TEST_CASE("back to start while playing lets a voice carry on")
         render(rig, 1);
         CHECK(workspace.playhead().step == 1);
     }
-    SUBCASE("onto a hold mark the playing note goes on for as long as there are marks")
+    SUBCASE("onto an empty step the playing note goes on until its track is stopped")
     {
         Rig rig;
-        for (const int step : {0, 1, 2})
-            rig.put(0, step, Hold{});
+        rig.put(0, 3, Stop{});
         rig.put(0, 5, Note{.pitch = Pitch{48}});
         Workspace& workspace = rig.app.workspace;
         workspace.togglePlay();
@@ -147,6 +193,7 @@ TEST_CASE("back to start while playing lets a voice carry on")
         REQUIRE(workspace.playhead().step == 5);
 
         workspace.backToStart();
+        finishStep(rig, 500);
         for (int step = 0; step < 3; ++step) {
             CAPTURE(step);
             CHECK(loudestOf(render(rig, Rig::framesPerStep), 300) > 0.01f);
@@ -199,6 +246,130 @@ TEST_CASE("another pattern can be looked at while the song plays")
     rig.runSteps(2);
     CHECK(workspace.shownPatternId() == second);
     CHECK_FALSE(workspace.isPlayheadShown());
+}
+
+TEST_CASE("a pattern that is looked at stays on screen when an edit moves the one that plays")
+{
+    for (const int steps : {0, 1, 5}) {
+        for (const std::vector<PatternId>& order : {std::vector{second, first}, std::vector{second}}) {
+            INFO(steps, " steps, then an order of ", order.size());
+            Rig rig;
+            Workspace& workspace = rig.app.workspace;
+            rig.openTwoPatterns();
+            workspace.togglePlay();
+            rig.runSteps(steps);
+            rig.run(100);
+            workspace.showPattern(second, 1);
+            rig.setOrder(order);
+            workspace.showPattern(second, 0);
+            for (int step = 0; step < 3; ++step) {
+                rig.runSteps(1);
+                CHECK(workspace.playhead().pattern == first);
+                CHECK(workspace.shownPatternId() == second);
+            }
+        }
+    }
+}
+
+TEST_CASE("the screen follows a pattern that comes twice in a row, also when it has one step")
+{
+    for (const int steps : {1, 2, 5}) {
+        INFO(steps);
+        Rig rig;
+        rig.openTwoPatterns();
+        rig.put(0, steps, PatternBreak{});
+        rig.setOrder({first, first, second});
+        rig.app.workspace.togglePlay();
+        rig.run(100);
+        CHECK(rig.app.workspace.shownOrderIndex() == 0);
+        rig.playStepByStep(steps);
+        CHECK(rig.app.workspace.shownOrderIndex() == 1);
+        CHECK(rig.app.workspace.isPlayheadShown());
+        rig.playStepByStep(steps);
+        CHECK(rig.app.workspace.shownPatternId() == second);
+    }
+}
+
+TEST_CASE("the screen follows a pattern that comes twice in a row when each refresh happens to see its first step")
+{
+    Rig rig;
+    rig.openTwoPatterns();
+    rig.put(0, 2, PatternBreak{});
+    rig.setOrder({first, first, second});
+    REQUIRE(rig.app.editor.apply(setTempo(Tempo(240))).ok());
+    REQUIRE(rig.app.editor.apply(setShuffle(Shuffle(100))).ok());
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    rig.process(2048);
+    rig.run(2048);
+    CHECK(rig.app.workspace.playhead() == PlayPosition{first, 0, 0});
+    rig.run(2048); // The second step was from 4500 to 5999, between two refreshes.
+    CHECK(rig.app.workspace.playhead() == PlayPosition{first, 1, 0});
+    CHECK(rig.app.workspace.shownOrderIndex() == 1);
+    CHECK(rig.app.workspace.isPlayheadShown());
+}
+
+TEST_CASE("an edit that moves the first of two like patterns is not taken for the second one")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    rig.put(0, 4, PatternBreak{});
+    rig.setOrder({first, first, second});
+    workspace.togglePlay();
+    rig.run(100);
+    workspace.showPattern(second, 2);
+    rig.addPlace(0, second);
+    REQUIRE(workspace.shownOrderIndex() == 2); // The same number on screen, which is the second one by now.
+    workspace.showPattern(second, 0);
+    rig.playStepByStep(3);
+    CHECK(workspace.playhead() == PlayPosition{first, 1, 3});
+    CHECK(workspace.shownOrderIndex() == 0);
+    rig.runSteps(1);
+    CHECK(workspace.playhead() == PlayPosition{first, 2, 0});
+    CHECK(workspace.shownOrderIndex() == 2);
+    CHECK(workspace.isPlayheadShown());
+}
+
+TEST_CASE("after undoing a change of the order, the pattern that plays is still watched")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    rig.setOrder({second, first});
+    workspace.showPattern(first, 1);
+    workspace.togglePlay();
+    rig.playStepByStep(2);
+    workspace.undo();
+    CHECK(workspace.shownPatternId() == first);
+    CHECK(workspace.shownOrderIndex() == 0);
+    rig.playStepByStep(2);
+    CHECK(workspace.isPlayheadShown());
+    workspace.redo();
+    CHECK(workspace.shownPatternId() == first);
+    CHECK(workspace.shownOrderIndex() == 1);
+}
+
+TEST_CASE("after undoing a change of the order while stopped, the same place is shown")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    rig.setOrder({second, first});
+    workspace.showPattern(first, 1);
+    workspace.undo();
+    CHECK(workspace.shownPatternId() == second);
+    CHECK(workspace.shownOrderIndex() == 1);
+    workspace.redo();
+    CHECK(workspace.shownPatternId() == first);
+}
+
+TEST_CASE("anyone can show the person a message")
+{
+    Rig rig;
+    Ear ear(rig.app.workspace);
+    rig.app.workspace.say("Select a group first.");
+    CHECK(ear.message == "Select a group first.");
 }
 
 TEST_CASE("the pattern on screen holds still during a drag, and catches up afterwards")
@@ -313,6 +484,54 @@ TEST_CASE("a button that the engine has no room for does nothing, and says so")
     CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
 }
 
+TEST_CASE("when the engine refuses play, held notes sound on until they are let go")
+{
+    for (const int room : {0, 1, 2}) {
+        INFO("Room for ", room);
+        Rig rig;
+        Workspace& workspace = rig.app.workspace;
+        const Ear ear(workspace);
+        rig.put(3, 1, noteWith(60));
+        rig.put(5, 1, noteWith(67));
+
+        const Press press = workspace.pressStep(1);
+        rig.run(1000);
+        rig.fillQueue(room);
+        workspace.togglePlay();
+        CHECK_FALSE(workspace.isPlaying());
+        CHECK(ear.message.startsWith("The sound is not responding"));
+        rig.run(1000);
+        Rig::waitForTimers(); // Nothing may be sent later either.
+        rig.runSteps(8);
+        rig.app.engine.takeLevels();
+        rig.run(1000);
+        const Levels levels = rig.app.engine.takeLevels();
+        CHECK(levels.tracks[3] > silent);
+        CHECK(levels.tracks[5] > silent);
+
+        workspace.letGo(press);
+        rig.runSteps(1);
+        CHECK(rig.run(1000) < silent);
+    }
+}
+
+TEST_CASE("play ends the notes of a held slot and a held step, when the engine has just enough room")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(3, 9, noteWith(60));
+    rig.put(5, 8, noteWith(67));
+    workspace.tapSlot({0, 7});
+    workspace.hearSlot({3, 9});
+    workspace.pressStep(1);
+    CHECK(rig.run(1000) > silent);
+    rig.fillQueue(3);
+    workspace.togglePlay();
+    CHECK(workspace.isPlaying());
+    rig.runSteps(1);
+    CHECK(rig.run(1000) < silent);
+}
+
 TEST_CASE("pressing play twice while the sound is held up leaves playback stopped")
 {
     Rig rig;
@@ -324,6 +543,56 @@ TEST_CASE("pressing play twice while the sound is held up leaves playback stoppe
     rig.runSteps(2);
     CHECK(rig.app.engine.playhead().state == PlayState::stopped);
     CHECK_FALSE(workspace.isPlaying());
+}
+
+TEST_CASE("opening a song just after play leaves playback stopped, even when the sound is held up")
+{
+    Rig rig;
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
+    rig.runSteps(2);
+    CHECK(rig.app.engine.playhead().state == PlayState::stopped);
+    CHECK_FALSE(rig.app.workspace.isPlaying());
+}
+
+TEST_CASE("a song is not opened while the engine refuses to stop, and starts stopped once it is")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    Song other = makeNewSong();
+    other.name = "Other";
+    other.patterns[0].at({0, 2}) = noteWith(72);
+    workspace.togglePlay();
+    rig.runSteps(1);
+
+    rig.fillQueue();
+    CHECK_FALSE(workspace.openSong(other).ok());
+    CHECK(rig.app.editor.song().name != "Other");
+    CHECK(rig.noteAt(0, 0));
+    CHECK(workspace.isPlaying());
+    rig.runSteps(1);
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
+
+    CHECK(workspace.openSong(other).ok());
+    CHECK(rig.app.editor.song().name == "Other");
+    CHECK_FALSE(workspace.isPlaying());
+    rig.runSteps(1); // The old note fades out.
+    CHECK(rig.run(4 * Rig::framesPerStep) < silent);
+    CHECK(rig.app.engine.playhead().state == PlayState::stopped);
+}
+
+TEST_CASE("a damaged song does not end playback")
+{
+    Rig rig;
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    Song damaged = makeNewSong();
+    damaged.order.clear();
+    CHECK_FALSE(rig.app.workspace.openSong(damaged).ok());
+    rig.runSteps(1);
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
 }
 
 TEST_CASE("when the engine refuses stop, playback is still shown as playing")

@@ -141,19 +141,31 @@ ControlsArea::~ControlsArea()
     workspace.removeListener(this);
 }
 
+void ControlsArea::connect(ToolButton& button, std::function<void()> action)
+{
+    button.onClick = std::move(action);
+    addAndMakeVisible(button);
+}
+
+// These do nothing while a finger holds the grid. A second finger would edit what the first one is dragging,
+// or the selection from before it.
+void ControlsArea::connectEdit(ToolButton& button, std::function<void()> action)
+{
+    connect(button, [this, edit = std::move(action)] {
+        if (!workspace.isDragging())
+            edit();
+    });
+}
+
 void ControlsArea::connectPlaying()
 {
-    const auto add = [this](ToolButton& button, std::function<void()> action) {
-        button.onClick = std::move(action);
-        addAndMakeVisible(button);
-    };
-    add(toStart, [this] { workspace.backToStart(); });
-    add(play, [this] { workspace.togglePlay(); });
-    add(loop, [this] { workspace.setLooping(!workspace.isLooping()); });
-    add(undo, [this] { workspace.undo(); });
-    add(redo, [this] { workspace.redo(); });
-    add(slower, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() - 1))); });
-    add(faster, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() + 1))); });
+    connect(toStart, [this] { workspace.backToStart(); });
+    connect(play, [this] { workspace.togglePlay(); });
+    connect(loop, [this] { workspace.setLooping(!workspace.isLooping()); });
+    connectEdit(undo, [this] { workspace.undo(); });
+    connectEdit(redo, [this] { workspace.redo(); });
+    connect(slower, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() - 1))); });
+    connect(faster, [this] { workspace.change(setTempo(Tempo::clamped(tempo.value() + 1))); });
     slower.setRepeatSpeed(400, 60);
     faster.setRepeatSpeed(400, 60);
 }
@@ -164,7 +176,12 @@ void ControlsArea::connectNumbers()
     shuffle.onChange = [this](int value) {
         workspace.change(setShuffle(Shuffle::clamped(value)), shuffle.heldSlider());
     };
-    velocity.onChange = [this](int value) { workspace.setVelocity(Velocity::clamped(value), velocity.heldSlider()); };
+    velocity.onChange = [this](int value) {
+        if (workspace.isDragging())
+            velocity.show(workspace.velocity().value());
+        else
+            workspace.setVelocity(Velocity::clamped(value), velocity.heldSlider());
+    };
     for (auto* number : {&tempo, &shuffle, &velocity}) {
         number->onLetGo = [this, number] { workspace.letGoOfSlider(number); };
         addAndMakeVisible(number);
@@ -173,31 +190,27 @@ void ControlsArea::connectNumbers()
 
 void ControlsArea::connectNoteTools()
 {
-    const auto add = [this](ToolButton& button, std::function<void()> action) {
-        button.onClick = std::move(action);
-        addAndMakeVisible(button);
-    };
-    add(glide, [this] {
+    connectEdit(glide, [this] {
         if (const auto note = workspace.noteAtCursor())
             workspace.setGlideAtCursor(!note->glide);
     });
     connectStepButton(stepBack, -1, stepBackPress);
     connectStepButton(stepForward, 1, stepForwardPress);
-    add(hold, [this] { workspace.enterHold(); });
-    add(patternBreak, [this] { workspace.enterBreak(); });
-    add(clear, [this] { workspace.clear(); });
-    add(cut, [this] { workspace.cut(); });
-    add(copy, [this] { workspace.copy(); });
-    add(paste, [this] { workspace.paste(); });
+    connectEdit(stopNote, [this] { workspace.enterStop(); });
+    connectEdit(patternBreak, [this] { workspace.enterBreak(); });
+    connectEdit(clear, [this] { workspace.clear(); });
+    connectEdit(cut, [this] { workspace.cut(); });
+    connectEdit(copy, [this] { workspace.copy(); });
+    connectEdit(paste, [this] { workspace.paste(); });
     for (const TransposeButton& info : transposeButtons)
-        add(*transposes.add(
-                new ToolButton(withSign(info.semitones), info.label, info.fullName, "Changes the selected notes")),
-            [this, semitones = info.semitones] { workspace.transpose(semitones); });
-    add(rotateLeft, [this] { workspace.rotate(-1); });
-    add(rotateRight, [this] { workspace.rotate(1); });
-    add(selectTrack, [this] { workspace.selectTrack(); });
-    add(selectAll, [this] { workspace.selectAll(); });
-    add(dragAction, [this] {
+        connectEdit(*transposes.add(new ToolButton(withSign(info.semitones), info.label, info.fullName,
+                                                   "Changes the selected notes")),
+                    [this, semitones = info.semitones] { workspace.transpose(semitones); });
+    connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
+    connectEdit(rotateRight, [this] { workspace.rotate(1); });
+    connectEdit(selectTrack, [this] { workspace.selectTrack(); });
+    connectEdit(selectAll, [this] { workspace.selectAll(); });
+    connect(dragAction, [this] {
         workspace.setDragAction(workspace.dragAction() == DragAction::move ? DragAction::copy : DragAction::move);
     });
 }
@@ -206,12 +219,11 @@ void ControlsArea::connectNoteTools()
 void ControlsArea::connectStepButton(ToolButton& button, int steps, Press& press)
 {
     button.setTriggeredOnMouseDown(true);
-    button.onClick = [this, steps, &press] { press = workspace.pressStep(steps); };
     button.onStateChange = [this, &button, &press] {
         if (!button.isDown())
             workspace.letGo(std::exchange(press, Press::none));
     };
-    addAndMakeVisible(button);
+    connectEdit(button, [this, steps, &press] { press = workspace.pressStep(steps); });
 }
 
 void ControlsArea::refresh()
@@ -284,7 +296,7 @@ void ControlsArea::resized()
     for (auto* transpose : transposes)
         transposeGroup.push_back({transpose, 52});
     placeRow(bottom, {{{&stepBack, 56}, {&stepForward, 56}},
-                      {{&hold, 72}, {&patternBreak, 88}, {&clear, button}},
+                      {{&stopNote, 72}, {&patternBreak, 88}, {&clear, button}},
                       {{&cut, 56}, {&copy, 56}, {&paste, 56}},
                       transposeGroup,
                       {{&rotateLeft, button}, {&rotateRight, button}},

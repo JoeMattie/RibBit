@@ -68,6 +68,9 @@
         "decay": 456.25,
         "filter_type": "band",
         "glide_time": 2.75,
+        "length_ms": 1234.5,
+        "length_steps": "0.7_steps",
+        "length_sync": "on",
         "lfo_amount": -37.5,
         "lfo_hz": 3.3,
         "lfo_shape": "random",
@@ -101,6 +104,9 @@
         "decay": 300.0,
         "filter_type": "low",
         "glide_time": 1.0,
+        "length_ms": "off",
+        "length_steps": "off",
+        "length_sync": "off",
         "lfo_amount": 0.0,
         "lfo_hz": 5.0,
         "lfo_shape": "sine",
@@ -148,7 +154,7 @@
         {
           "track": 1,
           "step": 6,
-          "type": "hold"
+          "type": "stop"
         },
         {
           "track": 8,

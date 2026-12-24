@@ -58,11 +58,11 @@ TEST_CASE("a selection box can shrink and turn round, and selects nothing before
 TEST_CASE("an empty slot begins a selection box, also inside a selection")
 {
     TestGrid t;
-    t.put({2, 2}, Hold{});
+    t.put({2, 2}, Stop{});
     t.selectBox({2, 2}, {5, 9});
     t.drag({3, 3}, {4, 4});
     CHECK(t.context.workspace.selection() == SlotRect{.track = 3, .step = 3, .tracks = 2, .steps = 2});
-    CHECK(t.pattern().at({2, 2}) == Slot{Hold{}});
+    CHECK(t.pattern().at({2, 2}) == Slot{Stop{}});
 }
 
 TEST_CASE("with Shift a drag draws a selection box even from a note, whatever else is held")
@@ -143,7 +143,7 @@ TEST_CASE("tapping moves the playhead only when its toggle is on, and dragging n
     CHECK(t.grid.shownPicture().playheadStep == 0);
 
     t.context.toggles.set(Toggle::tapMovesPlayhead, true);
-    t.put({0, 9}, Hold{});
+    t.put({0, 9}, Stop{});
     t.drag({0, 9}, {0, 12}); // A stop that moves, and then a selection box.
     t.drag({3, 9}, {4, 12});
     CHECK(t.grid.shownPicture().playheadStep == 0);

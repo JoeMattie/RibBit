@@ -71,8 +71,8 @@ struct Song {
     friend bool operator==(const Song&, const Song&) = default;
 };
 
-/// True when the two have the same patterns and places in the same order, and not only equal ones. When
-/// two equal patterns change places, only this shows it.
+/// True when the two have the same patterns, places and sounds in the same order, and not only equal ones.
+/// When two equal patterns change places, only this shows it.
 bool haveSameIdentities(const Song& one, const Song& other);
 
 /// The playing order as pattern ids only, to compare or to list.

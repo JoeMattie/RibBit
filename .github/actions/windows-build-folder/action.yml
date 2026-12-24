@@ -3,7 +3,7 @@ description: Finds Microsoft's compiler and brings back JUCE as built last time,
 
 outputs:
   cache-key:
-    description: Names this exact JUCE, compiler and set of build files.
+    description: Names this exact JUCE, its compiler and Windows SDK, and the files with its settings.
     value: ${{ steps.key.outputs.key }}
   cache-hit:
     description: "'true' when JUCE does not need building."
@@ -20,13 +20,16 @@ runs:
           Where-Object { $_ -match '^(Path|INCLUDE|LIB|LIBPATH|VCToolsVersion|WindowsSDKVersion)=' } |
           Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
+    # Only what decides how JUCE is compiled. Any other file in here would make a release, whose build files
+    # differ from those on main, compile JUCE again.
     - name: Name the cache
       id: key
       shell: bash
       run: |
         juce=$(git rev-parse HEAD:external/JUCE)
-        files=$(cat CMakeLists.txt CMakePresets.json cmake/CompilerSettings.cmake app/CMakeLists.txt | sha256sum | cut -c1-16)
-        echo "key=windows-juce-$juce-$VCToolsVersion-$files" >> "$GITHUB_OUTPUT"
+        compiler=$VCToolsVersion-${WindowsSDKVersion%\\}
+        settings=$(cat CMakeLists.txt CMakePresets.json app/juce.cmake | sha256sum | cut -c1-16)
+        echo "key=windows-juce-$juce-$compiler-$settings" >> "$GITHUB_OUTPUT"
 
     # A fresh checkout looks newer than the cached build, which would build JUCE again. Its files
     # only change with the commit named in the key, so a fixed date is safe. Our own files keep

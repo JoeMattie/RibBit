@@ -10,7 +10,7 @@ namespace iconsequence {
 struct RecordedSlot {
     PatternId pattern;
     SlotPosition position;
-    /// A Note for a key press and a Hold for each step it goes on. Empty means that the playhead passed the slot
+    /// A Note for a key press and a Stop for a release. Empty means that the playhead passed the slot
     /// while recording and nothing was played there.
     Slot slot;
 };

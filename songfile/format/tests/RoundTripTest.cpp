@@ -7,6 +7,7 @@
 #include <clocale>
 #include <limits>
 #include <random>
+#include <set>
 #include <string>
 
 using namespace iconsequence;
@@ -45,12 +46,49 @@ TEST_CASE("1,000 random songs come back with every value the same")
     }
 }
 
+TEST_CASE("a song with two instruments of the same sound opens without a problem, and each sound is one of its own")
+{
+    Song song = makeNewSong();
+    Instrument second = song.instruments[0];
+    second.sound = Identity();
+    song.instruments.push_back(second);
+
+    const std::string text = textOf(song);
+    const OpenedSong back = opened(text);
+    CHECK(back.report.repairs.empty());
+    CHECK(findProblem(back.song) == std::nullopt);
+    REQUIRE(back.song.instruments.size() == 2);
+    CHECK(back.song.instruments[0] == back.song.instruments[1]);
+
+    const OpenedSong again = opened(text);
+    CHECK(again.song == back.song);
+    std::set<Identity> sounds;
+    for (const auto& instruments : {song.instruments, back.song.instruments, again.song.instruments})
+        for (const Instrument& instrument : instruments)
+            sounds.insert(instrument.sound);
+    CHECK(sounds.size() == 6);
+}
+
+TEST_CASE("one sound file that is opened twice gives two sounds, which can stand in one song")
+{
+    const auto text = soundToText({.name = "Bass", .controls = {}}, test::synthRules());
+    REQUIRE(text.ok());
+    Song song = makeNewSong();
+    for (int count = 0; count < 2; ++count) {
+        const auto sound = soundFromText(text.value(), test::synthRules());
+        REQUIRE(sound.ok());
+        song.instruments.push_back(sound.value().sound);
+    }
+    CHECK(song.instruments[1] == song.instruments[2]);
+    CHECK(findProblem(song) == std::nullopt);
+}
+
 TEST_CASE("only empty patterns that never play are left out")
 {
     Song song = makeNewSong();
     song.patterns.push_back({.id = PatternId{2}});
     song.patterns.push_back({.id = PatternId{3}});
-    song.patterns[2].at({0, 0}) = Hold{};
+    song.patterns[2].at({0, 0}) = Stop{};
     song.patterns.push_back({.id = PatternId{4}});
     song.order.push_back(PatternId{4});
 

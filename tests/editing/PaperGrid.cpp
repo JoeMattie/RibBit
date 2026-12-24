@@ -18,7 +18,7 @@ PaperGrid::Cell PaperGrid::cellOf(const Slot& slot)
 {
     if (const auto* note = std::get_if<Note>(&slot))
         return {'n', note->pitch.value(), note->instrument.value(), note->velocity.value(), note->glide};
-    if (std::holds_alternative<Hold>(slot))
+    if (std::holds_alternative<Stop>(slot))
         return {.kind = 's'};
     if (std::holds_alternative<PatternBreak>(slot))
         return {.kind = 'b'};
@@ -162,7 +162,7 @@ void writeTrack(Pattern& pattern, int track, const std::string& text)
         if (word == ".")
             slot = Empty{};
         else if (word == "stop")
-            slot = Hold{};
+            slot = Stop{};
         else if (word == "break")
             slot = PatternBreak{};
         else {
@@ -190,7 +190,7 @@ std::string readTrack(const Pattern& pattern, int track, int steps)
             text += ' ';
         if (std::holds_alternative<Empty>(slot))
             text += '.';
-        else if (std::holds_alternative<Hold>(slot))
+        else if (std::holds_alternative<Stop>(slot))
             text += "stop";
         else if (std::holds_alternative<PatternBreak>(slot))
             text += "break";

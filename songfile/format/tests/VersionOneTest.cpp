@@ -13,7 +13,8 @@ namespace {
 
 const std::map<std::string, ControlValue> settingsOfSample{
     {"attack", 12.5},          {"chord", "minor_7"},      {"cutoff", 4321.5},      {"decay", 456.25},
-    {"filter_type", "band"},   {"glide_time", 2.75},      {"lfo_amount", -37.5},   {"lfo_hz", 3.3},
+    {"filter_type", "band"},   {"glide_time", 2.75},      {"length_ms", 1234.5},   {"length_steps", "0.7_steps"},
+    {"length_sync", "on"},     {"lfo_amount", -37.5},     {"lfo_hz", 3.3},
     {"lfo_shape", "random"},   {"lfo_steps", "2.67_steps"}, {"lfo_sync", "on"},    {"lfo_target", "cutoff"},
     {"pan", -30.5},            {"release", 789.5},        {"resonance", 41.5},     {"roll", "3_per_step"},
     {"sub_level", 35.5},       {"sub_octave", 2.0},       {"sustain", 62.5},       {"sweep_time", 345.5},
@@ -74,7 +75,7 @@ TEST_CASE("the song of format version 1 opens without repairs and with every val
     first.at({0, 0}) = Note{.pitch = Pitch{48}, .instrument = InstrumentNumber{1}, .velocity = Velocity{127}};
     first.at({0, 4}) =
         Note{.pitch = Pitch{55}, .instrument = InstrumentNumber{2}, .velocity = Velocity{100}, .glide = true};
-    first.at({0, 5}) = Hold{};
+    first.at({0, 5}) = Stop{};
     first.at({7, 31}) = Note{.pitch = Pitch{120}, .instrument = InstrumentNumber{99}, .velocity = Velocity{1}};
     CHECK(song.patterns[0] == first);
     Pattern second{.id = patternWithNumber(3)};

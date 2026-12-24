@@ -30,7 +30,7 @@ private:
     std::vector<NoteEvent> blockEvents;
 };
 
-/// One Empty for each track, in order. This is all that ending or stopping playback may do.
+/// One Stop for each track, in order. This is all that ending or stopping playback may do.
 std::vector<reference::Expected> everyTrackLetGo(std::int64_t frame);
 
 /// Only the note starts of one track.

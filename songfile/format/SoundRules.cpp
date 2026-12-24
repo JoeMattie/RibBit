@@ -10,6 +10,8 @@ namespace {
 
 SettingFit makeNumberFit(const SettingRule& rule, ControlValue& value)
 {
+    if (rule.canBeOff && value == ControlValue(std::string(settingIsOff)))
+        return SettingFit::fits;
     const double* number = std::get_if<double>(&value);
     if (!number || std::isnan(*number)) {
         value = rule.whenMissing;

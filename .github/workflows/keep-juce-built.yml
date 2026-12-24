@@ -8,9 +8,11 @@ on:
     paths-ignore: ['docs/**', '**/*.md']
   workflow_dispatch:
 
+# A run that has started may finish. Otherwise several merges in a row would stop it each time, and nothing
+# would be stored.
 concurrency:
-  group: keep-juce-built
-  cancel-in-progress: true
+  group: keep-juce-built-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
