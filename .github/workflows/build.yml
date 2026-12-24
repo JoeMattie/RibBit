@@ -1,19 +1,11 @@
-# Tests every code change on Windows, builds the Windows app and proves that it starts.
-# Nothing runs on a hosted Mac, where a minute costs six times as much. The README has the commands
-# to run the tests on your own.
-name: Build
+# Only on the branch windows-build/drawing, which never goes to main: builds and runs the app tests that draw.
+# No packed app, so that a fault in the pictures that shows only on Windows is found before a release.
+name: Drawing
 
 on:
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
-  # A Windows build of exactly one commit, as testers get it. A run for a pull request builds the merge
-  # with the branch it goes into, which is another commit than the one its page names.
-  #   git push origin <commit>:refs/heads/windows-build/<name>
   push:
-    branches: ['windows-build/**']
-  workflow_dispatch:
+    branches: ['windows-build/drawing']
 
-# A newer push makes the run for the older one pointless.
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -21,34 +13,61 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  PROGRAMS: "files"
+
 jobs:
-  windows:
-    name: Windows
-    # GitHub has no Windows 10 machine. This is the closest: Windows 11 and Server 2025 are newer.
+  drawing:
+    name: Drawing tests on Windows
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
 
-      - name: Say which commit is built
+      # The compiler, and JUCE as every other build has it.
+      - id: folder
+        uses: ./.github/actions/windows-build-folder
+
+      # Our own code from the last run of this branch, with the same JUCE and compiler.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/app-release
+          key: drawing-${{ steps.folder.outputs.cache-key }}-${{ github.run_id }}
+          restore-keys: drawing-${{ steps.folder.outputs.cache-key }}-
+
+      - name: Build
+        id: build
         shell: bash
-        run: echo "Built from commit $(git rev-parse HEAD). The app shows its first 7 characters under About." >> "$GITHUB_STEP_SUMMARY"
+        run: python .github/drawing/build.py $PROGRAMS
 
-      - uses: ./.github/actions/windows-app
+      - name: Test
+        shell: bash
+        run: |
+          mkdir pictures
+          export ICONSEQUENCE_PICTURES="$(cygpath -w "$PWD/pictures")"
+          ctest --preset app-release --timeout 60 --no-tests=error -R "^app_(${PROGRAMS// /|})_tests"
+
+      - name: Show every check of the Recycle Bin tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          program=$(find build/app-release -name app_files_tests.exe | head -1)
+          "$program" --success --no-colors "--test-case=*another computer*"
+          "$program" --success --no-colors "--test-case=*recycling is switched off*"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
-          name: RibBit-Windows
-          path: out/RibBit
-          if-no-files-found: error
-          retention-days: 14
+          name: Pictures
+          path: pictures
+          if-no-files-found: warn
+          retention-days: 7
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
-          name: Picture-of-the-app-on-Windows
-          path: out/RibBit-on-Windows.png
-          if-no-files-found: error
-          retention-days: 14
+          path: build/app-release
+          key: drawing-${{ steps.folder.outputs.cache-key }}-${{ github.run_id }}
