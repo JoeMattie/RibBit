@@ -19,6 +19,7 @@ namespace iconsequence {
 enum class Control {
     waveform,
     tune,
+    fineTune,
     subLevel,
     subOctave,
     glideTime,
@@ -79,7 +80,8 @@ struct ControlInfo {
     std::string_view name; ///< Shown to the person.
     std::string_view group; ///< Controls that belong together on screen. They are neighbours in the table.
     std::string_view explanation; ///< What it does, in a sentence for the person.
-    std::string_view unit = {};   ///< "ms", "Hz", "%", "semitones", "octaves", "steps", "gain" or "pan". May be empty.
+    /// "ms", "Hz", "%", "semitones", "cents", "octaves", "steps", "gain" or "pan". May be empty.
+    std::string_view unit = {};
     double lowest = 0;
     double highest = 1;
     double defaultValue = 0;

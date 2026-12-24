@@ -39,6 +39,11 @@ double Reference::shareIn(double ms) const
     return 1 - std::exp(-1 / (ms * framesPerMs));
 }
 
+double Reference::wantedTune() const
+{
+    return wanted[Control::tune] + 0.01 * wanted[Control::fineTune];
+}
+
 void Reference::moveStraight(double& value, double target, double ms) const
 {
     const double step = 1 / (ms * framesPerMs);
@@ -120,7 +125,7 @@ void Reference::moveControls()
         case Control::cutoff: // In octaves.
             value *= std::pow(target / value, share);
             break;
-        default: // Speeds and choices. Tune, the wave, the sub, the type and the amount are smoothed where they act.
+        default: // Speeds and choices. Tune, Fine, the wave, the sub, the type and the amount are smoothed where they act.
             value = target;
         }
     }
@@ -181,13 +186,13 @@ void Reference::moveWave()
     follow(subOctave, subShare, subComesIn, wanted[Control::subOctave]);
 }
 
-/// A pitch is in cycles of the note per sample, with Tune and the roll where they are going.
+/// A pitch is in cycles of the note per sample, with Tune, Fine and the roll where they are going.
 void Reference::moveOscillator(
     Oscillator& oscillator, double pitch, double rollNote, double highest, bool comesIn)
 {
     const double tuneShare = shareIn(5);
     const double rollShare = shareIn(1);
-    const double tune = wanted[Control::tune];
+    const double tune = wantedTune();
     const bool isTooHigh = pitch > highest;
     if (comesIn) {
         oscillator.loudness = isTooHigh ? 0 : 1;
@@ -221,7 +226,7 @@ double Reference::nextTone(double framesPerStep)
 {
     moveWave();
     const double pitchAmount = amounts[static_cast<std::size_t>(LfoTarget::pitch)];
-    const double semitones = wanted[Control::tune] + played[Control::sweepToPitch] * std::pow(0.001, swept)
+    const double semitones = wantedTune() + played[Control::sweepToPitch] * std::pow(0.001, swept)
         + 12 * std::pow(pitchAmount, 3) * lfoForPitch;
     const double typed = std::lerp(hertzFrom, hertzTo, slid) * std::exp2(semitones / 12) / rate;
 
