@@ -19,7 +19,7 @@ JUCE can now be downloaded for the grid build, from its [public GitHub page](htt
 ## What the owner still has to do
 
 1. **Send JUCE the [drafted question](#question-to-send-to-juce)** about volunteers. Until they answer, don't merge outside changes to code that uses JUCE.
-2. **Keep a running total of income from using JUCE**, including donations. Act before it reaches $20,000 in any 12 months.
+2. **Track all revenue and funding from using JUCE**, including donations, as set out in [the money limit](#the-money-limit-what-to-track). Decide what to do before it passes $20,000 in any 12 months.
 
 Don't take out a paid JUCE plan for another project without checking first: one holder [can't mix Starter with a paid plan](https://juce.com/legal/juce-9-licence/) (section 1.13).
 
@@ -28,7 +28,7 @@ Don't take out a paid JUCE plan for another project without checking first: one 
 **No, not for this project as planned: one owner, coding agents and a free app.** The strongest case against it is:
 
 - **Volunteers are the weak spot.** JUCE's terms are written for companies with staff. They don't clearly say how someone who sends a free contribution is covered.
-- **Success could cost money.** Past the limit, the price is per person who works on the JUCE code. If volunteers count, the bill grows with them.
+- **Success could cost money.** Past the limit, the price is per person who works on the JUCE code: [$800 once for one person](#what-passing-the-limit-would-cost). If volunteers count, the bill grows with them.
 - **One company sets the terms.** Starter is permanent for JUCE 9, but [the next major version is not included](https://juce.com/legal/juce-9-licence/) (section 1.15). JUCE can also end the licence if a breach isn't fixed within 14 days, and we would then have to stop distributing the app (sections 8.4 and 8.5).
 - **It can't be handed over.** Your rights under the licence are not transferable (section 11.2), so a new owner would need their own.
 
@@ -42,18 +42,46 @@ Facts here come from the [JUCE 9 licence](https://juce.com/legal/juce-9-licence/
 
 | Topic | What it says |
 |---|---|
-| **Limit** | Up to $20,000, checked every day over the previous 12 months (1.2.1). |
-| **What counts for us (personal holder)** | All money from your use of JUCE: sales, donations, sponsorship, advertising and other indirect income. Other income, such as a salary, does not count. |
+| **Limit** | Up to $20,000, checked every day over the previous 12 months (1.2.1). See [what to track](#the-money-limit-what-to-track). |
+| **What counts for us (personal holder)** | All revenue and funding from your use of JUCE: sales, donations, sponsorship, advertising and other indirect income. Other income, such as a salary, does not count. |
 | **What would count for a company** | Everything the company and its affiliates receive, whether or not JUCE is involved. |
-| **Going over** | Buy the right plan or stop developing and distributing at once (1.14). [Indie](https://juce.com/get-juce/) is $40 a month or $800 once, per user, up to $300,000. Pro is $175 a month or $3,500 once. |
+| **Going over** | Buy the right plan or stop developing and distributing at once (1.14). See [what it would cost](#what-passing-the-limit-would-cost). |
 | **Going over and carrying on** | You owe the missed fees plus costs of at least £1,000 (3.6). |
-| **Records** | Keep track of who is licensed and where copies of JUCE are (1.8, 2.5). JUCE can ask for proof within 30 days (10.3). |
+| **Records** | Keep track of who is licensed and where copies of JUCE are (1.8, 2.5). If JUCE asks for proof, we have 30 days from the request to send the records and a signed statement that they are complete and correct (10.3). |
 | **Publicity** | JUCE may name you as a user. You can opt out by email (10.2). |
 
-**What the app must show.** We found no required JUCE logo, credit or splash screen, and no wording that our own user terms must contain. Three duties remain:
+### The money limit: what to track
+
+The [rules](https://juce.com/legal/juce-9-licence/) are in section 1.2.1. Keep one list with the date, amount and currency of all revenue and funding from the owner's use of JUCE, which today means only this app. Funding counts even if it isn't booked as revenue. Don't subtract costs.
+
+- **Every day, the total covers the last 12 months**, not a calendar year.
+- **Other currencies are converted again every day.** Use that day's US dollar spot rate for the whole 12 months, not the rate on the day the money arrived. If none is published that day, use the latest one before it.
+- **Take every rate from the same recognised source**, such as one central bank.
+
+So the total can pass $20,000 on a day when no money comes in, just because the dollar fell. **Judgement:** while income is zero or tiny, the list is enough. Once it is more than trivial, use a spreadsheet that updates the rates daily, and decide what to do at $15,000 to leave room for currency swings.
+
+### What passing the limit would cost
+
+[Prices](https://juce.com/get-juce/) are per person who works on the JUCE code, before tax (3.5):
+
+| Plan | Income limit | Monthly | Least you can pay monthly | Pay once |
+|---|---|---|---|---|
+| **Indie** | $300,000 | $40 | 1 month, $40 | $800 |
+| **Pro** | None | $175 | 12 months, $2,100 | $3,500 |
+
+**Paying for one month to make a release is not enough.** The subscription must stay active for as long as we develop the app or offer it for download. If it is cancelled, both must stop at once unless we buy the same number of pay-once licences (1.10). Copies people already have keep working (8.5.3).
+
+- **Real cost for one person on Indie:** $480 for every year the app stays available, or $800 once. Paying once is cheaper after 20 months and covers all of JUCE 9, but not JUCE 10. **Judgement:** pay once.
+- **Pro:** stopping early still means paying for all 12 months (8.3), unless we buy the same number of pay-once licences (1.2.2).
+- **More people:** Indie seats can later be cut to the number still needed, but never below one. Pro seats can be cut only when moving to the next major JUCE version (1.10).
+- **If income falls again:** section 1.14 lets a subscriber convert to a plan with a lower limit. We read that as including Starter, but it doesn't say so by name. Ask JUCE before relying on it.
+
+### What the app must show
+
+We found no required JUCE logo, credit or splash screen, and no wording that our own user terms must contain. These duties remain:
 
 - Keep JUCE's copyright notices in its code (2.9).
-- Include the notices of other people's code inside JUCE. JUCE [publishes a list](https://github.com/juce-framework/JUCE/blob/master/JUCE.spdx.json). **Judgement:** an "About" screen is the natural place.
+- Give everyone who receives the app the [licences and notices](#licences-and-notices-inside-the-app) of the code inside it.
 - Don't use JUCE's logo [without its agreement](https://juce.com/legal/juce-icons-and-logos/).
 
 An app aimed at children must also meet children's privacy law (1.16).
@@ -64,7 +92,8 @@ An app aimed at children must also meet children's privacy law (1.16).
 |---|---|---|
 | **Volunteer changing JUCE-free code** | No JUCE licence. Section 1.7 covers code that depends on JUCE. | Fairly sure |
 | **Volunteer changing code that uses JUCE** | **Unclear**, see below. | Not sure |
-| **Someone who forks the project** | They own their version (1.5), so they need their own Starter licence, or can use JUCE under the AGPL. | Fairly sure |
+| **Someone who forks only our source** | No JUCE licence, as long as they don't download or use JUCE. | Fairly sure |
+| **Someone who builds their own version with JUCE** | They own that version (1.5). They need the JUCE plan that fits their own income, or must follow the AGPL. | Fairly sure |
 | **Tester who only runs the app, such as Louie** | No licence. They simply receive the product. | Sure |
 | **Coding agents** | Not mentioned. **Judgement:** they work under the owner's licence, as the owner's tools. | Fairly sure |
 | **Hosted build machines** | No extra licence if used only to build and test (1.7). | Sure |
@@ -103,6 +132,8 @@ Not sent. JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing
 - **NOTICE and README:** "Apache-2.0 covers only the code in this repository. JUCE is not included and is not covered. It is fetched separately from its makers, who offer it under the AGPLv3 or the JUCE licence. Anyone who builds this app must choose one and follow it. Our released apps use JUCE under the JUCE 9 Starter licence."
 - **CONTRIBUTING:** the volunteer rule above.
 
+These files cover the source. People who only get the finished app need [their own copy of the notices](#licences-and-notices-inside-the-app).
+
 **Does publishing our source fit section 2 of the JUCE licence? Yes, in our judgement:**
 
 | Clause | Concern | Why it fits |
@@ -114,7 +145,26 @@ Not sent. JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing
 
 JUCE staff also said in 2024, while JUCE 8's terms were being drafted, that a permissively licensed open-source app on closed platforms such as the App Store [was a use the free tier made possible](https://forum.juce.com/t/juce8-license-and-open-source-projects/60987).
 
-Section 2.3 also means **no GPL code in our releases, and LGPL code only after a check**. JUCE's optional ASIO support is one trap: the bundled files are [GPLv3 or Steinberg's own licence](https://github.com/juce-framework/JUCE/blob/master/JUCE.spdx.json). It is [off by default](https://github.com/juce-framework/JUCE/blob/master/modules/juce_audio_devices/juce_audio_devices.h), we don't need it, and it should stay off.
+**Project rule: no GPL or LGPL code.** Section 2.3 is one more reason for it. JUCE's optional ASIO support is one trap: the bundled files are [GPLv3 or Steinberg's own licence](https://github.com/juce-framework/JUCE/blob/master/JUCE.spdx.json). It is [off by default](https://github.com/juce-framework/JUCE/blob/master/modules/juce_audio_devices/juce_audio_devices.h), we don't need it, and it should stay off.
+
+## Licences and notices inside the app
+
+People who only download the app never see our repository, so the licence texts must travel with the app. This applies from the first Windows build sent to Louie.
+
+| Code in the app | What must be included |
+|---|---|
+| **Ours** | The [Apache-2.0 text and our NOTICE](https://www.apache.org/licenses/LICENSE-2.0.txt) (section 4). Say that they cover our code, not JUCE or the whole app. |
+| **Other people's code inside JUCE** | The licence text and copyright notice of each part we build in, plus its NOTICE if it has one. JUCE's [list](https://github.com/juce-framework/JUCE/blob/master/JUCE.spdx.json) names the parts and licences but doesn't contain the texts. Copy those from each part's folder or source files in our pinned JUCE version. |
+| **JPEG code inside JUCE**, if built in | This [exact sentence](https://github.com/juce-framework/JUCE/blob/master/modules/juce_graphics/image_formats/jpglib/README): "this software is based in part on the work of the Independent JPEG Group". |
+| **Any encoder we add later** | Whoever adds it must collect every licence and notice from the exact version shipped, including those inside its source files. The build must put them in the app. |
+| **Encoders built into Windows, iPad or Android** | Nothing, because we don't ship them. |
+
+**Where they go:**
+
+- **Windows zip:** `LICENSE.txt`, `NOTICE.txt` and `THIRD-PARTY-NOTICES.txt` next to the app.
+- **iPad and Android apps:** the same full texts on an "About > Licences" screen that works offline. A link to our repository is not enough. Android also needs the notices for Oboe, the sound library inside JUCE, and for any library its build tools add.
+
+**Judgement:** build that screen once and show it on Windows too. Each release should have its own list, made from what was really built in, and checked again whenever JUCE or an encoder is updated.
 
 ## Android later
 
@@ -137,12 +187,12 @@ JUCE 9's command-line build (CMake) [still does not support Android](https://git
 | Platform | Recommendation |
 |---|---|
 | **Windows, now** | **The [MP3 encoder built into Windows](https://learn.microsoft.com/en-us/windows/win32/medfound/mp3-audio-encoder)** (Windows 8 and later, up to 320 kbps). We ship no encoder, so there is no extra licence to fit with Apache-2.0 or JUCE. |
-| **iPad and Android, later** | **Try [rusty_mp3](https://docs.rs/crate/rusty_mp3/latest) first.** Its Apache-2.0 licence fits our code, JUCE section 2.3 and the App Store. It was first published in July 2026, so it has little track record, and being written in Rust it adds a second language to the build. Test its sound first. |
+| **iPad and Android, later** | **Try [rusty_mp3](https://docs.rs/crate/rusty_mp3/latest) first.** Its Apache-2.0 licence fits our code, JUCE section 2.3 and the App Store, and the app must [include its notices](#licences-and-notices-inside-the-app). It was first published in July 2026, so it has little track record, and being written in Rust it adds a second language to the build. Test its sound first. |
 | **If that fails** | **M4A (AAC)**, using the encoders in [iPad](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/MultimediaPG/UsingAudio/UsingAudio.html) and [Android](https://developer.android.com/media/platform/supported-formats). |
 
 - **Windows "N" editions** leave out Media Foundation, the Windows component this encoder belongs to, until the user adds Microsoft's free [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n). The app should detect this, explain it and still offer WAV.
 - **Apple and Android have no built-in MP3 encoder** that we could find. Neither [Apple's list](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/MultimediaPG/UsingAudio/UsingAudio.html) (an old page) nor [Android's](https://developer.android.com/media/platform/supported-formats) shows one.
-- **LAME and Shine are not recommended.** Both use the LGPL ([LAME, read from a modified version's repository](https://github.com/marcoarment/flame/blob/main/COPYING); [Shine](https://github.com/toots/shine/blob/master/COPYING)). It requires that users may swap the library and reverse-engineer the app to do so, and it bans extra restrictions. **Judgement:** that sits badly with JUCE's ban on reverse engineering (2.4) even as a separate Windows library, and worse with Apple's terms on iPad.
+- **LAME and Shine are ruled out** by the project's no-GPL, no-LGPL rule. Both use the LGPL ([LAME, read from a modified version's repository](https://github.com/marcoarment/flame/blob/main/COPYING); [Shine](https://github.com/toots/shine/blob/master/COPYING)). This includes shipping them as a separate library or program.
 - **Older permissive option:** a [BSD-licensed encoder from 1998](https://github.com/lieff/mp3-enc-bsd) exists, but we found little sign of current use.
 - **MP3 patents:** the Technicolor and Fraunhofer licensing programme [ended on 23 April 2017](https://www.iis.fraunhofer.de/en/ff/amm/consumer-electronics/mp3.html). That page does not say every patent has expired, though we found no current programme asking for fees.
 - **AAC patents:** a [paid programme still exists](https://www.via-la.com/licensing-programs/aac/) for makers of AAC encoder products. Whether an app using the device's own encoder needs it is unclear. Check before choosing M4A.
