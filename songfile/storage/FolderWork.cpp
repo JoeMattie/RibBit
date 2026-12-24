@@ -39,6 +39,11 @@ bool leadToSameFile(const fs::path& one, const fs::path& other)
     return one == other || fs::equivalent(one, other, error);
 }
 
+bool nameIsAnotherFile(std::optional<bool> sameFile, std::optional<bool> markedAsLink)
+{
+    return !sameFile.value_or(!markedAsLink.value_or(false));
+}
+
 std::optional<std::uint64_t> freeSpaceIn(const fs::path& folder)
 {
     std::error_code error;
