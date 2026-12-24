@@ -87,10 +87,17 @@ public:
     /// place that plays repeats. After an edit, send the song first and then the group again.
     bool setOptions(const PlayOptions& options);
 
-    /// Sounds the note in one slot, or every note in one step, without playing the pattern.
-    /// The notes are let go after a beat. Slots without a note stay silent.
+    /// A slot, or the button of a step, is pressed down or let go. Its notes sound until then, or until
+    /// the song needs their tracks. A press while the song plays does nothing, so that it does not disturb
+    /// the song. Letting go ends only what the same slot or button started. A slot without a note is silent.
+    bool slotDown(PatternId pattern, SlotPosition position);
+    bool slotUp(SlotPosition position);
+    bool stepDown(PatternId pattern, int step);
+    bool stepUp(int step);
+
+    /// The same as slotDown(), but lets go by itself after a beat. It goes away when the grid no longer
+    /// uses it.
     bool soundSlot(PatternId pattern, SlotPosition position);
-    bool soundStep(PatternId pattern, int step);
 
     /// A key of the on-screen keyboard goes down or up. The note sounds on this track at once.
     /// `when` is the moment of the touch. Live recording uses it to find the nearest step.
@@ -119,6 +126,7 @@ public:
     Levels takeLevels();
 
 private:
+    bool sound(PatternId pattern, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void publishPlayhead() noexcept;
     void publishLevels(const Levels& levels) noexcept;
 

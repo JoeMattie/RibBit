@@ -49,13 +49,26 @@ struct SetPlayOptions {
     PlayOptions options;
     std::optional<GroupName> group = {};
 };
+/// What a person holds down to hear a note outside the song.
+struct Touch {
+    enum class Kind { key, slot, stepButton };
+
+    Kind kind = Kind::key;
+    int step = 0; ///< Of the slot or the button.
+
+    friend bool operator==(const Touch&, const Touch&) = default;
+};
+/// Only a key sounds while the song plays.
 struct SoundNote {
     int track;
     Note note;
     std::optional<int> steps;
+    Touch by = {};
 };
+/// Does nothing when something else has started a note on the track since.
 struct LetGoOfNote {
     int track;
+    Touch by = {};
 };
 using PlayerCommand =
     std::variant<PlayFromStep, JumpToStep, JumpToPlace, StopPlaying, SetPlayOptions, SoundNote, LetGoOfNote>;
@@ -125,6 +138,7 @@ private:
     struct SoundedNote {
         Sounding state = Sounding::nothing;
         std::optional<int> framesLeft = {}; ///< Until it is released by itself, from the start of the slice.
+        Touch by = {};
 
         bool isHeldKey() const { return state != Sounding::nothing && !framesLeft; }
     };

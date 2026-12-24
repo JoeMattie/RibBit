@@ -122,21 +122,44 @@ bool LiveEngine::setOptions(const PlayOptions& options)
     return inbox.send(command);
 }
 
-bool LiveEngine::soundSlot(PatternId id, SlotPosition position)
+bool LiveEngine::slotDown(PatternId pattern, SlotPosition position)
+{
+    return sound(pattern, position, {Touch::Kind::slot, position.step});
+}
+
+bool LiveEngine::slotUp(SlotPosition position)
+{
+    return !isInGrid(position) || inbox.send(LetGoOfNote{position.track, {Touch::Kind::slot, position.step}});
+}
+
+bool LiveEngine::stepDown(PatternId pattern, int step)
+{
+    bool allSent = true;
+    for (int track = 0; track < trackCount; ++track)
+        allSent = sound(pattern, {track, step}, {Touch::Kind::stepButton, step}) && allSent;
+    return allSent;
+}
+
+bool LiveEngine::stepUp(int step)
+{
+    bool allSent = true;
+    for (int track = 0; track < trackCount; ++track)
+        allSent = inbox.send(LetGoOfNote{track, {Touch::Kind::stepButton, step}}) && allSent;
+    return allSent;
+}
+
+bool LiveEngine::soundSlot(PatternId pattern, SlotPosition position)
+{
+    return sound(pattern, position, {Touch::Kind::slot, position.step}, stepsPerBeat);
+}
+
+bool LiveEngine::sound(PatternId id, SlotPosition position, Touch by, std::optional<int> steps)
 {
     const Pattern* pattern = songOnScreen ? songOnScreen->findPattern(id) : nullptr;
     if (!pattern || !isInGrid(position))
         return true;
     const auto* note = std::get_if<Note>(&pattern->at(position));
-    return !note || inbox.send(SoundNote{position.track, *note, stepsPerBeat});
-}
-
-bool LiveEngine::soundStep(PatternId pattern, int step)
-{
-    bool allSent = true;
-    for (int track = 0; track < trackCount; ++track)
-        allSent = soundSlot(pattern, {track, step}) && allSent;
-    return allSent;
+    return !note || inbox.send(SoundNote{position.track, *note, steps, by});
 }
 
 bool LiveEngine::keyDown(int track, const Note& note, Clock::time_point)
