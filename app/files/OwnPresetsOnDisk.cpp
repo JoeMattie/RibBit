@@ -274,7 +274,7 @@ private:
             return read.error();
         std::ranges::move(read.value().notOpened, std::back_inserter(found.unreadable));
         for (auto& own : read.value().sounds) {
-            found.sounds.push_back({own.sound, folder});
+            found.sounds.push_back({own.sound, folder, own.report});
             known.insert_or_assign(keyOf(found.sounds.back().id()), std::move(own));
         }
         return Done{};

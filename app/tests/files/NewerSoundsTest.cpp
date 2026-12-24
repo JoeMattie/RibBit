@@ -1,6 +1,7 @@
 #include "PageRig.h"
 #include "files/Paths.h"
 #include "files/SynthRules.h"
+#include "shell/Picture.h"
 #include "synth/SynthPage.h"
 
 #include "songfile/format/SongText.h"
@@ -224,4 +225,37 @@ TEST_CASE("a song says once that a sound in it is newer: when it opens")
     rig.app->settle();
     CHECK(rig.app->ear.message.isEmpty());
     CHECK(rig.message().isEmpty());
+}
+
+// Draws the page after such a sound was loaded, when this names a folder:
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures*"
+TEST_CASE("pictures of a newer sound")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
+    NewerSoundsRig rig;
+    const juce::String manyParts = "Many new parts";
+    const juce::String settings = "\"settings\": {";
+    juce::String newOnes;
+    for (const auto* name : {"bitcrusher_bits", "bitcrusher_rate", "drawn_wave", "echo_amount", "echo_time",
+                             "oscillators", "sequencer_length", "sequencer_steps", "vibrato_delay", "vibrato_depth"})
+        newOnes += "\"" + juce::String{name} + "\": 1, ";
+    rig.put(manyParts, fileWith(manyParts, 2).replace(settings, settings + newOnes));
+    rig.start();
+    for (const auto shows : {SynthPage::Shows::sounds, SynthPage::Shows::controls}) {
+        rig.choose(ours);
+        rig.choose(shows == SynthPage::Shows::sounds ? fourWaves : manyParts);
+        rig.page().show(shows);
+        for (const auto size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
+            rig.app->page().setSize(size.x, size.y);
+            rig.app->settle();
+            const auto name = juce::String{shows == SynthPage::Shows::sounds ? "newer-sound-" : "many-new-parts-"};
+            const auto file = juce::File{folder}.getChildFile(name + juce::String{size.x} + ".png");
+            CHECK(savePicture(rig.app->page(), file).wasOk());
+        }
+    }
 }

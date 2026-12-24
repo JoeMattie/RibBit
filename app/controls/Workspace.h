@@ -177,7 +177,7 @@ public:
     /// Whether the playhead lies in the pattern on screen, at the same place in the order.
     bool isPlayheadShown() const;
 
-    /// Shows the person a short message, such as why something did not happen.
+    /// Shows the person a short message, such as why something did not happen. An empty one takes the last one away.
     void say(const juce::String&);
 
     class Listener {
@@ -187,7 +187,7 @@ public:
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, drag action or velocity.
-        virtual void messageToShow(const juce::String&) {} ///< Why something did not happen, in plain English.
+        virtual void messageToShow(const juce::String&) {} ///< In plain English. Empty when the last one should go.
     };
     void addListener(Listener* listener) { listeners.add(listener); }
     void removeListener(Listener* listener) { listeners.remove(listener); }

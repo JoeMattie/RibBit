@@ -2,6 +2,7 @@
 
 #include "core/model/Instrument.h"
 #include "core/support/Result.h"
+#include "songfile/format/ReadReport.h"
 
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@ bool isSamePreset(const OwnPresetId&, const OwnPresetId&);
 struct OwnPreset {
     Instrument sound;
     std::string folder = {};
+    ReadReport report = {}; // What opening its file says.
 
     OwnPresetId id() const { return {sound.name, folder}; }
 };

@@ -74,9 +74,9 @@ struct TwoBasses : SynthRig {
     std::string kept() const
     {
         juce::StringArray all;
-        for (const auto& [sound, folder] : own.all()) {
-            const auto tune = juce::roundToInt(std::get<double>(sound.controls.at("tune")));
-            all.add(sound.name + " in " + folder + " " + std::to_string(tune));
+        for (const auto& one : own.all()) {
+            const auto tune = juce::roundToInt(std::get<double>(one.sound.controls.at("tune")));
+            all.add(one.sound.name + " in " + one.folder + " " + std::to_string(tune));
         }
         return all.joinIntoString(", ").toStdString();
     }

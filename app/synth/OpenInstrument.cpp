@@ -2,6 +2,7 @@
 #include "../files/SynthRules.h"
 #include "ToText.h"
 #include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
 
 #include <algorithm>
 #include <utility>
@@ -93,6 +94,10 @@ void OpenInstrument::followSong()
     if (isEmptySlot())
         open(emptySlotIsOpen ? slotCount() : instrumentCount());
     emptySlotIsOpen = isEmptySlot();
+    if (toldIsNewer && !isStillOn(toldIsNewer)) {
+        toldIsNewer.reset();
+        workspace.say({});
+    }
 }
 
 double OpenInstrument::value(const ControlInfo& info) const
@@ -201,9 +206,27 @@ void OpenInstrument::load(const Instrument& preset, const std::string& folder)
             const auto changed = change(song);
             return changed ? checkSongFits(song, rules) : changed;
         };
-    if (workspace.change(command))
+    if (workspace.change(command)) {
         rememberFolder(folder);
+        tellIfNewer(preset, folder);
+    }
     emptySlotIsOpen = isEmptySlot();
+}
+
+// With the words that a song has for it. But this goes away by itself, so that going through the list stays quick.
+void OpenInstrument::tellIfNewer(const Instrument& loaded, const std::string& folder)
+{
+    const auto entries = allPresets.allNamed(loaded.name);
+    const auto entry = std::ranges::find_if(entries, [&](const PresetList::Entry& candidate) {
+        return candidate.folder == folder && *candidate.sound == loaded;
+    });
+    if (entry == entries.end() || entry->report == nullptr || !entry->report->newer)
+        return;
+    juce::StringArray words{toText(openingMessage(*entry->report, soundFile))};
+    for (const auto& part : entry->report->newerParts.kept())
+        words.add(toText(part));
+    toldIsNewer = soundHere();
+    workspace.say(words.joinIntoString(" "));
 }
 
 void OpenInstrument::loadNext(int direction)
@@ -259,7 +282,8 @@ Status OpenInstrument::saveAs(const juce::String& name)
     const auto folder = folderToSaveIn(newName);
     if (!folder)
         return Error{ErrorKind::refused, "You have more than one sound with this name. Choose another name."};
-    if (const auto saved = allPresets.own().save({std::move(own), *folder}); !saved)
+    auto report = reportOnceSaved(own, soundRulesOf(allControls));
+    if (const auto saved = allPresets.own().save({std::move(own), *folder, std::move(report)}); !saved)
         return saved;
     workspace.change(renameInstrument(number(), newName));
     rememberFolder(*folder);

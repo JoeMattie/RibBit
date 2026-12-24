@@ -17,9 +17,9 @@ std::vector<PresetList::Entry> PresetList::all() const
 {
     std::vector<Entry> entries;
     for (const auto& preset : builtInPresets)
-        entries.push_back({&preset.sound, preset.purpose, false, {}});
+        entries.push_back({&preset.sound, preset.purpose, false, {}, nullptr});
     for (const auto& own : ownPresets.all())
-        entries.push_back({&own.sound, "Your own sound", true, own.folder});
+        entries.push_back({&own.sound, "Your own sound", true, own.folder, &own.report});
     return entries;
 }
 

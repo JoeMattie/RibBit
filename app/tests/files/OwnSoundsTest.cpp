@@ -157,8 +157,8 @@ struct TwoBassFiles : SoundsRig {
     juce::String kept() const
     {
         juce::StringArray all;
-        for (const auto& [sound, folder] : own->all())
-            all.add(folder + "/" + sound.name);
+        for (const auto& preset : own->all())
+            all.add(preset.folder + "/" + preset.sound.name);
         all.sort(false);
         return all.joinIntoString(", ");
     }
