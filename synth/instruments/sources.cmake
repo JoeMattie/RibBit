@@ -1,5 +1,7 @@
 set(sources
+    Chords.cpp
     ControlTable.cpp
+    Presets.cpp
     Waveforms.cpp
     WaveTable.cpp)
 set(tests

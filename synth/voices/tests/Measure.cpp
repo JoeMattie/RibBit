@@ -29,11 +29,11 @@ double window(std::size_t index, std::size_t size)
 
 constexpr double windowAverage = 0.35875;
 
-std::complex<double> toneAt(std::span<const float> sound, double hertz)
+std::complex<double> toneAt(std::span<const float> sound, double hertz, double rate)
 {
     std::complex<double> sum = 0;
     for (std::size_t index = 0; index < sound.size(); ++index) {
-        const double angle = -2 * pi * hertz * static_cast<double>(index) / sampleRate;
+        const double angle = -2 * pi * hertz * static_cast<double>(index) / rate;
         sum += window(index, sound.size()) * static_cast<double>(sound[index]) * std::polar(1.0, angle);
     }
     return sum * 2.0 / (windowAverage * static_cast<double>(sound.size()));
@@ -41,21 +41,22 @@ std::complex<double> toneAt(std::span<const float> sound, double hertz)
 
 } // namespace
 
-int framesIn(double seconds)
+int framesIn(double seconds, double rate)
 {
-    return static_cast<int>(std::lround(seconds * sampleRate));
+    return static_cast<int>(std::lround(seconds * rate));
 }
 
-Recorder::Recorder(std::vector<Settings> instruments)
+Recorder::Recorder(std::vector<Settings> instruments, double rateToUse)
+    : rate(rateToUse), framesPerStep(rateToUse / 8)
 {
     for (const Settings& settings : instruments)
         sounds.push_back(soundOf(settings));
-    track.prepare(sampleRate, 0);
+    track.prepare(rate, 0);
 }
 
-void Recorder::start(const Note& note)
+void Recorder::start(const Note& note, int step)
 {
-    track.start({note, framesPerStep}, sounds);
+    track.start({note, framesPerStep, step}, sounds);
 }
 
 void Recorder::set(int instrument, const Settings& settings)
@@ -73,8 +74,8 @@ void Recorder::record(int frames)
 
 std::span<const float> Recorder::sound(double fromSeconds, double seconds) const
 {
-    const std::size_t from = std::min(left.size(), static_cast<std::size_t>(fromSeconds * sampleRate));
-    return std::span(left).subspan(from, std::min(left.size() - from, static_cast<std::size_t>(seconds * sampleRate)));
+    const std::size_t from = std::min(left.size(), static_cast<std::size_t>(fromSeconds * rate));
+    return std::span(left).subspan(from, std::min(left.size() - from, static_cast<std::size_t>(seconds * rate)));
 }
 
 double hertzOf(Pitch pitch)
@@ -108,19 +109,19 @@ double powerOf(std::span<const float> sound)
     return std::sqrt(sum / static_cast<double>(sound.size()));
 }
 
-double levelAt(std::span<const float> sound, double hertz)
+double levelAt(std::span<const float> sound, double hertz, double rate)
 {
-    return std::abs(toneAt(sound, hertz));
+    return std::abs(toneAt(sound, hertz, rate));
 }
 
-double hertzNear(std::span<const float> sound, double hertz)
+double hertzNear(std::span<const float> sound, double hertz, double rate)
 {
     // A tone that is slightly sharp turns ahead of the expected one from the first half to the second.
     const std::size_t half = sound.size() / 2;
-    const double seconds = static_cast<double>(half) / sampleRate;
+    const double seconds = static_cast<double>(half) / rate;
     const double expectedTurn = 2 * pi * hertz * seconds;
-    const std::complex<double> first = toneAt(sound.first(half), hertz);
-    const std::complex<double> second = toneAt(sound.subspan(half, half), hertz);
+    const std::complex<double> first = toneAt(sound.first(half), hertz, rate);
+    const std::complex<double> second = toneAt(sound.subspan(half, half), hertz, rate);
     const double turned = std::arg(second * std::conj(first) * std::polar(1.0, -expectedTurn));
     return hertz + turned / (2 * pi * seconds);
 }
@@ -139,28 +140,67 @@ std::vector<double> spectrumOf(std::span<const float> sound)
     return levels;
 }
 
-double clickIn(std::span<const float> sound)
-{
-    constexpr int reach = 100;
-    constexpr double cutoff = 8000 / sampleRate;
-    static const std::vector<double> highPass = [] {
-        std::vector<double> filter(2 * reach + 1);
-        for (int index = -reach; index <= reach; ++index) {
-            const double lowPass = index == 0 ? 2 * cutoff : std::sin(2 * pi * cutoff * index) / (pi * index);
-            const std::size_t place = static_cast<std::size_t>(index + reach);
-            filter[place] = (index == 0 ? 1.0 : 0.0) - lowPass * window(place, filter.size() - 1);
-        }
-        return filter;
-    }();
+namespace {
 
-    double loudest = 0;
-    for (std::size_t start = 0; start + highPass.size() <= sound.size(); ++start) {
-        double sum = 0;
-        for (std::size_t index = 0; index < highPass.size(); ++index)
-            sum += highPass[index] * static_cast<double>(sound[start + index]);
-        loudest = std::max(loudest, std::abs(sum));
+enum class Side { highs, lows };
+
+/// Runs forwards when given iterators, and backwards when given reverse iterators.
+template <typename Iterator>
+void filterOnce(Iterator begin, Iterator end, Side side, double turn, double q)
+{
+    const double alpha = std::sin(turn) / (2 * q);
+    const double cosine = std::cos(turn);
+    const double scale = 1 + alpha;
+    const double middle = side == Side::highs ? -(1 + cosine) / scale : (1 - cosine) / scale;
+    const double outer = std::abs(middle) / 2;
+    double in1 = 0, in2 = 0, out1 = 0, out2 = 0;
+    for (; begin != end; ++begin) {
+        const double in = *begin;
+        const double out =
+            outer * in + middle * in1 + outer * in2 + 2 * cosine / scale * out1 - (1 - alpha) / scale * out2;
+        in2 = in1;
+        in1 = in;
+        out2 = out1;
+        out1 = out;
+        *begin = out;
     }
-    return loudest;
+}
+
+std::vector<double> filtered(std::span<const float> sound, Side side, double hertz, double rate)
+{
+    std::vector<double> result(sound.begin(), sound.end());
+    for (int stage = 0; stage < 4; ++stage) {
+        const double q = 1 / (2 * std::cos(pi * (2 * stage + 1) / 16));
+        filterOnce(result.begin(), result.end(), side, 2 * pi * hertz / rate, q);
+        filterOnce(result.rbegin(), result.rend(), side, 2 * pi * hertz / rate, q);
+    }
+    return result;
+}
+
+} // namespace
+
+std::vector<double> highsOf(std::span<const float> sound, double hertz, double rate)
+{
+    return filtered(sound, Side::highs, hertz, rate);
+}
+
+std::vector<double> lowsOf(std::span<const float> sound, double hertz, double rate)
+{
+    return filtered(sound, Side::lows, hertz, rate);
+}
+
+double peakBetweenEnds(std::span<const double> sound, double rate)
+{
+    const auto end = static_cast<std::size_t>(framesIn(0.005, rate));
+    double peak = 0;
+    for (std::size_t index = end; index + end < sound.size(); ++index)
+        peak = std::max(peak, std::abs(sound[index]));
+    return peak;
+}
+
+double clickIn(std::span<const float> sound, double rate)
+{
+    return peakBetweenEnds(highsOf(sound, 8000, rate), rate);
 }
 
 } // namespace iconsequence::measure

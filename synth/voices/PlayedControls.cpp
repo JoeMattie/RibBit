@@ -1,5 +1,7 @@
 #include "synth/voices/PlayedControls.h"
 
+#include "synth/voices/Smooth.h"
+
 #include <cmath>
 
 namespace iconsequence {
@@ -8,7 +10,19 @@ namespace {
 
 bool wouldClick(Control control)
 {
-    return control == Control::sustain || control == Control::volume || control == Control::pan;
+    switch (control) {
+    case Control::subLevel:
+    case Control::cutoff:
+    case Control::resonance:
+    case Control::sweepToPitch:
+    case Control::sweepToCutoff:
+    case Control::sustain:
+    case Control::volume:
+    case Control::pan:
+        return true;
+    default:
+        return false;
+    }
 }
 
 } // namespace
@@ -32,9 +46,16 @@ void PlayedControls::aimAt(const InstrumentSound& sound)
 void PlayedControls::moveOn(int frames)
 {
     constexpr double followSeconds = 0.005;
-    const double share = 1 - std::exp(-frames / (followSeconds * sampleRate));
-    for (std::size_t index = 0; index < values.size(); ++index)
-        values[index] += share * (wanted[index] - values[index]);
+    const double share = shareOfWay(frames, followSeconds, sampleRate);
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        double& value = values[index];
+        if (value == wanted[index])
+            continue;
+        if (controlInfo(static_cast<Control>(index)).scale == ControlScale::logarithmic)
+            value = std::exp(moved(std::log(value), std::log(wanted[index]), share));
+        else
+            value = moved(value, wanted[index], share);
+    }
 }
 
 } // namespace iconsequence
