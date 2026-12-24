@@ -91,6 +91,20 @@ void place(Pattern& pattern, SlotPosition topLeft, const SlotBlock& block, Gaps 
     }
 }
 
+enum class Originals { remove, keep };
+
+Command dragSlots(std::string label, PatternId id, const SlotRect& rect, SlotDistance distance, Originals originals)
+{
+    return changeRect(std::move(label), id, rect, [=](const Song&, Pattern& pattern) -> Status {
+        const SlotDistance allowed = limitToGrid(rect, distance);
+        const SlotBlock block = copySlots(pattern, rect);
+        if (originals == Originals::remove)
+            empty(pattern, rect);
+        place(pattern, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, Gaps::keep);
+        return Done{};
+    });
+}
+
 bool isDrum(const Song& song, const Note& note)
 {
     const Instrument* instrument = song.findInstrument(note.instrument);
@@ -154,13 +168,12 @@ Command pasteSlots(PatternId id, SlotPosition topLeft, SlotBlock block, PasteOpt
 
 Command moveSlots(PatternId id, const SlotRect& rect, SlotDistance distance)
 {
-    return changeRect("Move", id, rect, [=](const Song&, Pattern& pattern) -> Status {
-        const SlotDistance allowed = limitToGrid(rect, distance);
-        const SlotBlock block = copySlots(pattern, rect);
-        empty(pattern, rect);
-        place(pattern, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, Gaps::keep);
-        return Done{};
-    });
+    return dragSlots("Move", id, rect, distance, Originals::remove);
+}
+
+Command copySlots(PatternId id, const SlotRect& rect, SlotDistance distance)
+{
+    return dragSlots("Copy", id, rect, distance, Originals::keep);
 }
 
 Command transposeSlots(PatternId id, const SlotRect& rect, int semitones, TransposeOptions options)
