@@ -5,6 +5,25 @@
 
 namespace iconsequence {
 
+namespace {
+
+Status change(Song& song, const Command& command)
+{
+    if (const Status status = command.change(song); !status)
+        return status;
+    if (const auto problem = findProblem(song))
+        return Error{ErrorKind::refused, *problem};
+    return Done{};
+}
+
+/// Two equal places that changed places count as a change, because the engine follows the one that plays.
+bool isUnchanged(const Song& before, const Song& after)
+{
+    return before == after && haveSameIdentities(before, after);
+}
+
+} // namespace
+
 Editor::Editor(Song song, EditorOptions editorOptions) : options(editorOptions)
 {
     if (const auto problem = findProblem(song))
@@ -16,11 +35,9 @@ Editor::Editor(Song song, EditorOptions editorOptions) : options(editorOptions)
 Status Editor::apply(const Command& command)
 {
     auto next = std::make_shared<Song>(*current);
-    if (const Status status = command.change(*next); !status)
+    if (const Status status = change(*next, command); !status)
         return status;
-    if (const auto problem = findProblem(*next))
-        return Error{ErrorKind::refused, *problem};
-    if (isSameSong(*next, *current))
+    if (isUnchanged(*current, *next))
         return Done{};
 
     Entry before{current, {command.label, command.pattern}};
@@ -73,18 +90,17 @@ Status Editor::open(Song song)
     return Done{};
 }
 
-/// Two equal places that changed sides leave an equal song, but playback goes on from another one.
-bool Editor::isSameSong(const Song& one, const Song& other)
-{
-    return one == other && haveSameIdentities(one, other);
-}
-
 void Editor::addUndoStep(Entry entry)
 {
     undoSteps.push_back(std::move(entry));
     if (undoSteps.size() > options.mostUndoSteps)
         undoSteps.pop_front();
     redoSteps.clear();
+}
+
+bool Editor::groupChangedSong() const
+{
+    return groupStart && !isUnchanged(*groupStart->song, *current);
 }
 
 /// Turns what the open group did so far into an undo step, if it did anything.

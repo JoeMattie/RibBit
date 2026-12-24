@@ -63,8 +63,7 @@ private:
         HistoryStep step;
     };
 
-    bool groupChangedSong() const { return groupStart && !isSameSong(*groupStart->song, *current); }
-    static bool isSameSong(const Song& one, const Song& other);
+    bool groupChangedSong() const;
     void addUndoStep(Entry entry);
     void finishStep();
     HistoryStep swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to);
