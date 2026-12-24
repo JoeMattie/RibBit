@@ -4,7 +4,7 @@ These parts come **after the first version**. The most urgent section is [What t
 
 This file continues the [feature spec](feature-spec.md) and uses its [labels](feature-spec.md#how-to-read-this).
 
-- **We have not tested any of this in the app.** **Read** means it comes from the maker's manual, the App Store page or one of two public videos, [from 2014][v14] and [from 2022][v22]. The manual describes version 2.1, and the installed app is 3.1.
+- **Most of this has not been tested in the app.** **Observed** marks what was checked in version 3.1, the installed one. **Read** means it comes from the maker's manual, the App Store page or one of two public videos, [from 2014][v14] and [from 2022][v22]. The manual describes the older version 2.1.
 - The rack's five places, A to E, are called **rack slots** here. The manual calls them buses. "Slot" alone still means a square on the grid.
 - **Keep / change / skip** is empty for Louie to fill in.
 
@@ -38,21 +38,27 @@ A new song:   A Filter --> B Delay --> Main
 
 ### The twelve effects
 
-The list is from the [2022 video, 13:00][v22a]. The knobs have marks but no numbers. The manual counts the marks from 0 to 6.
+In the order the app lists them: Filter, Flanger, Delay, Compressor, LO-FI crusher, Ring modulator, Reverb, 3B Equalizer, Live looper, Distortion, Chorus and Trance gate (Observed). The table starts with the ones Louie wants. The knobs have marks but no numbers. The manual counts the marks from 0 to 6.
 
 | Effect | What it does to the sound | Controls | Evidence | Keep / change / skip |
 |---|---|---|---|---|
 | Filter | Makes it darker, or thinner with HPF on. | HPF button; Cutoff: where it starts to cut; Resonance: a boost at that point. Starts with HPF off and both knobs in the middle. | Read, [manual, pp. 29][m29] and [36][m36] | |
-| Delay | Echoes. | L and R: the gap for the left and right side, in **whole steps**, so it always follows the tempo. Feedback: how many echoes, with one at zero. Mix: how loud they are. Cross: on or off, not explained. Starts with L 2, R 3, Cross on and both knobs in the middle. | Read, [manual, pp. 29][m29] and [34–35][m34] | |
+| Delay | Echoes. | L and R: the gap for the left and right side, in **whole steps**, so it always follows the tempo. Feedback: how many echoes, with one at zero. Mix: how loud they are. Cross: swaps the sides of the echoes, see below. Starts with L 2, R 3, Cross on and both knobs in the middle. | Read, [manual, pp. 29][m29] and [34–35][m34]; Cross: Observed | |
 | Reverb | Puts it in a room, from very small to a cathedral. | Room size: how long it rings. Low cut: removes bass from the ringing. Predelay: a short gap before it. Dry and Wet: how loud the original and the reverb are. | Read, [manual, p. 39][m39] | |
 | 3-band EQ | Turns bass, middle and treble up or down. | Low, Mid, High. All three start fully up. | Read, [manual, p. 40][m40] and [2022 video, 14:00][v22f] | |
 | Compressor | Evens out loud and quiet parts. | Threshold: the level where it starts to act. Ratio: how strongly. Attack and Release: how fast it reacts and lets go. Output: level afterwards. A display shows Attack, Release and Ratio. Starts at 0 ms, 60 ms and 1.0 : 1, which does nothing yet. | Read, [manual, p. 38][m38] and [2022 video, 13:08][v22g] | |
-| Distortion | Louder, harsher and noisier. | Not listed | Read, [manual, p. 40][m40] | |
+| Distortion | Louder, harsher and noisier. | Amount: starts near the minimum. Volume: starts about three quarters up, or a little more. | Sound: Read, [manual, p. 40][m40]. Controls: Observed | |
 | Flanger | A slow, hollow swirl. | Delay, Depth, Speed, Feedback, Mix | Read, [manual, p. 38][m38] | |
-| Lo-fi crusher | Rough, like old digital equipment. | Bits, Frequency, Mix | Read, [manual, p. 39][m39] | |
+| LO-FI crusher | Rough, like old digital equipment. | Bits, Frequency, Mix | Read, [manual, p. 39][m39] | |
 | Ring modulator | Metallic, like a bell. | Frequency, Amount, Stereo | Read, [manual, p. 39][m39] | |
 | Live looper | Repeats what just played, in time with the song. | Length, Play, Reverse, Slow (half speed), Mix, Volume | Read, [manual, p. 40][m40] | |
-| Chorus, Trance gate | Not described. Both came after the manual. | Not known | Read, [App Store][as] version notes | |
+| Chorus | Not checked by ear. It came after the manual, which does not describe it. | Depth and Mix: start in the middle. Rate: starts a little past the middle. Delay: starts near the minimum. | Controls: Observed. Came later: Read, [App Store][as] version notes | |
+| Trance gate | The same. | Rate: starts near the minimum. Fill: starts a little below the middle. | As for Chorus | |
+
+**What Cross does** (Observed). We measured two exported WAV files, with a sound only in the left ear, L at 2 steps and R at 3.
+
+- **Cross off:** every echo stayed on the left.
+- **Cross on:** an echo came out on the right 3 steps after the note, at up to about a fifth of the note's level. Later echoes were on both sides.
 
 ### Changing the rack while the song plays
 
@@ -100,7 +106,7 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 |---|---|---|---|
 | Recording | With live record on and the song playing, turning effect knobs writes their values into the pattern. Two knobs can be recorded at once. | Read, [manual, p. 43][m43] | |
 | What can change | Track volume, and effect knobs. The manual names Cutoff, Resonance, Feedback and Dry/Wet. | Volume: Observed in the [grid section](feature-spec.md#automation). Effects: Read, [manual, p. 42][m42] | |
-| How to tell | Knobs that can be automated probably have red names. Those four do, if Dry/Wet means Mix, and so do the EQ's three. HPF and the Compressor's knobs do not. | Guess from the [manual, pp. 29][m29] and [42][m42], and the [2022 video, 14:00][v22f] | |
+| How to tell | Knobs that can be automated probably have red names. Those four do, if Dry/Wet means Mix. So do all the knobs of the EQ, Distortion and Trance gate, and Depth and Mix on the Chorus. HPF, the Compressor's knobs, and Rate and Delay on the Chorus do not. | The colours: Observed (Distortion, Trance gate, Chorus); Read, [manual, p. 29][m29] and [2022 video, 14:00][v22f] (the rest). What red means: Guess, because the display on [p. 42][m42] offers only the filter's two red knobs | |
 | How it is stored | In the pattern: one value for each of the 32 steps, for each knob. This file calls a knob's 32 values its **curve**. Repeated patterns repeat their curves. | Read, [manual, p. 42][m42]; the repeat is a Guess from it | |
 | Whose curve it is | An effect curve belongs to the rack slot, so it changes every track sent there. | Guess: the display lists the rack slots next to the current track | |
 | Automation inertia | One knob on the mixer. At minimum, values change quickly at each step. Turned up, they glide more slowly. | Read, [manual, p. 44][m44] | |
@@ -190,10 +196,10 @@ Only the ones that matter now. If you agree with the suggestion, "yes" is enough
 
 ## Could not confirm
 
-- **Effects:** the controls of Chorus, Trance gate and Distortion; what the Delay's Cross button does; most number ranges, including the longest echo; which position of the EQ knobs leaves the sound unchanged.
+- **Effects:** what Chorus and Trance gate do to the sound, by ear; most number ranges, including the longest echo; which position of the EQ knobs leaves the sound unchanged.
 - **Rack:** the two "not known" rows in [Changing the rack while the song plays](#changing-the-rack-while-the-song-plays); where A, C, D and E can feed; whether swapping an effect clicks or drops out for a moment on the tracks sent there. In the video, only the whole mix could be checked.
-- **Automation:** whether red names really mark the knobs it covers, and what the names look like on the effects we did not see; what happens before a curve's first value, or when you turn a knob that a curve is moving.
-- **Version 3.1:** whether all of this still works in the installed app.
+- **Automation:** whether red names really mark the knobs it covers, and which names are red on the Flanger, LO-FI crusher, Ring modulator, Reverb and Live looper; what happens before a curve's first value, or when you turn a knob that a curve is moving.
+- **Version 3.1:** whether everything not marked Observed still works in the installed app.
 
 [m29]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=29
 [m32]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=32
@@ -214,7 +220,6 @@ Only the ones that matter now. If you agree with the suggestion, "yes" is enough
 [v14a]: https://www.youtube.com/watch?v=2vtiVfpNeTs&t=210s
 [v14b]: https://www.youtube.com/watch?v=2vtiVfpNeTs&t=500s
 [v22]: https://www.youtube.com/watch?v=jv4eD2lLKaA
-[v22a]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=780s
 [v22f]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=838s
 [v22g]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=788s
 [v22h]: https://www.youtube.com/watch?v=jv4eD2lLKaA&t=832s
