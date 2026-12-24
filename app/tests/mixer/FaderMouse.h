@@ -20,6 +20,12 @@ public:
         fader.mouseDrag(event(true));
     }
     void release() { fader.mouseUp(event(true)); }
+    // The last movement comes with the release, without a drag event of its own.
+    void releaseAt(float y)
+    {
+        now.y = y;
+        release();
+    }
 
     // In small moves, as a hand does. Up is negative.
     void drag(float distance)

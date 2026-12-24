@@ -22,6 +22,7 @@ public:
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
@@ -30,7 +31,7 @@ private:
     float heightOf(double amount) const;
 
     double usual;
-    float slipped = 0;         // How far the pointer moved before that counted as a drag.
+    float slipped = 0;         // The part of the movement that could still have been a tap.
     bool isMoving = false;     // Since the last press.
     double notYetScrolled = 0; // The part of the wheel's turn that did not add up to a whole percent.
 

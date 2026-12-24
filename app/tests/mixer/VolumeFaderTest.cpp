@@ -62,6 +62,51 @@ TEST_CASE("the fader moves as far as the hand, wherever it was grabbed")
     }
 }
 
+TEST_CASE("one quick movement counts in full, less the part that could be a tap")
+{
+    FaderRig rig;
+    const auto after = [&](float movedUp) {
+        const float position = 0.5f + (movedUp - 5.0f * (movedUp > 0 ? 1.0f : -1.0f)) / rig.fader.travel();
+        return juce::roundToInt(100.0f * position * position);
+    };
+    for (const float end : {40.0f, 110.0f}) {
+        CAPTURE(end);
+        rig.fader.show(Volume{25}); // Halfway up.
+        rig.mouse.press(80.0f);
+        rig.mouse.moveTo(end);
+        CHECK(rig.amount() == after(80.0f - end));
+        rig.mouse.release();
+        CHECK(rig.amount() == after(80.0f - end));
+    }
+}
+
+TEST_CASE("a movement that only arrives with the release counts too")
+{
+    FaderRig rig;
+    rig.fader.show(Volume{25});
+    rig.mouse.press(80.0f);
+    rig.mouse.moveTo(40.0f);
+    rig.mouse.release();
+    const int expected = rig.amount();
+    REQUIRE(expected > 25);
+
+    rig.fader.show(Volume{25});
+    rig.mouse.press(80.0f);
+    rig.mouse.releaseAt(40.0f);
+    CHECK(rig.amount() == expected);
+
+    rig.fader.show(Volume{25});
+    rig.mouse.press(80.0f);
+    rig.mouse.moveTo(60.0f);
+    rig.mouse.releaseAt(40.0f);
+    CHECK(rig.amount() == expected);
+
+    rig.fader.show(Volume{25});
+    rig.mouse.press(80.0f);
+    rig.mouse.releaseAt(77.0f);
+    CHECK(rig.amount() == 25);
+}
+
 TEST_CASE("a drag past either end stops there")
 {
     FaderRig rig;

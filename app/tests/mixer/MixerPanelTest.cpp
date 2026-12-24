@@ -252,6 +252,20 @@ TEST_CASE("the field for typing starts with the plain number and takes digits on
     CHECK(number.getText() == "64%");
 }
 
+TEST_CASE("a movement that arrives with the release belongs to the same undo step")
+{
+    MixerRig rig;
+    FaderMouse mouse{rig.fader("Track 1")};
+    mouse.press(40.0f);
+    mouse.moveTo(60.0f);
+    mouse.releaseAt(80.0f);
+    rig.checkThatThePanelShowsTheSong();
+    CHECK(rig.track(0) < 80);
+    REQUIRE(rig.app.editor.undo());
+    CHECK(rig.track(0) == 80);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
 TEST_CASE("dragging stays quick in a large song")
 {
     MixerRig rig;

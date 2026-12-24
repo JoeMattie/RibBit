@@ -61,12 +61,19 @@ void VolumeFader::mouseDown(const juce::MouseEvent& event)
 
 void VolumeFader::mouseDrag(const juce::MouseEvent& event)
 {
-    const auto moved = static_cast<float>(event.getOffsetFromDragStart().y);
+    const auto moved = event.position.y - event.mouseDownPosition.y;
     if (!isMoving && std::abs(moved) < tapSlip)
         return;
     if (!std::exchange(isMoving, true))
-        slipped = moved; // Begins where it stands, without a jump.
+        slipped = std::copysign(tapSlip, moved); // Begins where it stands, without a jump.
     Slider::mouseDrag(event.withNewPosition(event.position.translated(0, -slipped)));
+}
+
+// The last movement can arrive with the release alone.
+void VolumeFader::mouseUp(const juce::MouseEvent& event)
+{
+    mouseDrag(event);
+    Slider::mouseUp(event);
 }
 
 void VolumeFader::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
