@@ -17,21 +17,20 @@ NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
     name.onTextChange = [this] { showWhatNameMeans(); };
     name.onReturnKey = [this] {
         showWhatNameMeans(); // The last letter may be so new that nobody has looked at the name yet.
-        if (!replacesOther)
+        if (toReplace.empty())
             accept();
     };
     name.onEscapeKey = [this] { onClose(); };
-    acceptButton.onStateChange = [this] {
-        if (acceptButton.isDown())
-            pressMayReplace = warningHasWaitedLongEnough();
+    acceptButton.addMouseListener(this, false);
+    acceptButton.onStateChange = [this] { // JUCE puts it down for a key too, and once more when the mouse lets go.
+        if (acceptButton.isDown() && !isHeldByMouse)
+            beginPress();
     };
     acceptButton.onClick = [this] {
-        const auto mayReplace = pressMayReplace.value_or(replacesOther);
-        const auto warnedBefore = replacesOther;
+        const auto mayReplace = pressMayReplace.value_or(toReplace);
         showWhatNameMeans();
-        if (replacesOther && !(mayReplace && warnedBefore))
-            return;
-        accept();
+        if (toReplace.empty() || toReplace == mayReplace)
+            accept();
     };
     cancelButton.onClick = [this] { onClose(); };
     cancelButton.setTooltip("Goes back and changes nothing");
@@ -60,6 +59,8 @@ void NameEntry::openForRenaming(const juce::String& oldName, Accept whatToDo)
 void NameEntry::open(const juce::String& suggestion, Accept whatToDo)
 {
     acceptName = std::move(whatToDo);
+    toReplace.clear(); // Nobody has been warned yet since the line is open.
+    pressMayReplace.reset();
     name.setText(suggestion, false);
     showWhatNameMeans();
     if (isShowing())
@@ -73,13 +74,13 @@ void NameEntry::showWhatNameMeans()
     const auto problem = presets.problemWithName(typed);
     const auto isItsOwn = renamedFrom && typed.equalsIgnoreCase(*renamedFrom);
     const auto isTaken = !problem && !isItsOwn && !presets.allNamed(typed.toStdString()).empty();
-    const auto isReplacingOther = isTaken && !renamedFrom;
-    if (isReplacingOther != replacesOther) {
-        replacesOther = isReplacingOther;
-        warningShownSince =
-            replacesOther ? std::optional<double>{juce::Time::getMillisecondCounterHiRes()} : std::nullopt;
+    const auto others =
+        isTaken && !renamedFrom ? presets.ownNamed(typed.toStdString()) : std::vector<OwnPresetNumber>{};
+    if (others != toReplace) { // A warning about another sound is a new one.
+        toReplace = others;
+        warningShownSince = juce::Time::getMillisecondCounterHiRes();
     }
-    look::setWarning(acceptButton, replacesOther);
+    look::setWarning(acceptButton, !toReplace.empty());
     acceptButton.setEnabled(!problem && !(isTaken && renamedFrom));
     acceptButton.setButtonText(renamedFrom ? "Rename" : (isTaken ? "Replace" : "Save"));
     acceptButton.setTooltip(renamedFrom ? "Gives your sound this name" : "Keeps this sound under this name");
@@ -95,17 +96,31 @@ void NameEntry::showWhatNameMeans()
         say({});
 }
 
-bool NameEntry::warningHasWaitedLongEnough() const
+void NameEntry::mouseDown(const juce::MouseEvent& event)
 {
-    return replacesOther && warningShownSince &&
-           juce::Time::getMillisecondCounterHiRes() - *warningShownSince >= replaceWarningMilliseconds;
+    if (event.eventComponent != &acceptButton)
+        return;
+    isHeldByMouse = true;
+    beginPress();
+}
+
+void NameEntry::mouseUp(const juce::MouseEvent& event)
+{
+    if (event.eventComponent == &acceptButton)
+        isHeldByMouse = false;
+}
+
+void NameEntry::beginPress()
+{
+    const auto shownFor = juce::Time::getMillisecondCounterHiRes() - warningShownSince;
+    pressMayReplace = shownFor >= replaceWarningMilliseconds ? toReplace : std::vector<OwnPresetNumber>{};
 }
 
 void NameEntry::accept()
 {
     if (!acceptButton.isEnabled())
         return;
-    if (const auto accepted = acceptName(name.getText().trim()); !accepted)
+    if (const auto accepted = acceptName(name.getText().trim(), toReplace); !accepted)
         say(toText(accepted.error().message));
     else
         onClose();

@@ -166,9 +166,10 @@ struct SoundsWithOthers {
     void replaceAir()
     {
         const auto& control = controlTable().front();
-        REQUIRE(own->save({{.name = "Air",
-                            .isDrum = false,
-                            .controls = {{std::string{control.id}, toStore(control, control.highest)}}}}));
+        REQUIRE(own->replace(own->all()[0].number,
+                             {{.name = "Air",
+                               .isDrum = false,
+                               .controls = {{std::string{control.id}, toStore(control, control.highest)}}}}));
         settle();
     }
 

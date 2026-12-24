@@ -59,12 +59,13 @@ public:
     // the one with the same settings, and without one the instrument belongs to none and counts as changed.
     std::optional<PresetList::Entry> preset() const;
     bool differsFromPreset() const;
-    // Does nothing when the instrument has this sound already.
+    // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
     void load(const Instrument& preset, const std::string& folder = {});
     void loadNext(int direction);
-    // Keeps the sound as the person's own preset. The instrument takes the new name. Refused when several folders
-    // have that name and the instrument belongs to none of them.
-    Status saveAs(const juce::String& name);
+    // Keeps the sound as the person's own preset. The instrument takes the new name. `seen` are the own sounds with
+    // that name when the person agreed to replace one, or none for a new sound. Refused when it is not so any more,
+    // or when several folders have that name and the instrument belongs to none of them.
+    Status saveAs(const juce::String& name, const std::vector<OwnPresetNumber>& seen = {});
     // Renames the person's own preset that this instrument belongs to, and the instrument with it.
     Status renamePreset(const juce::String& name);
 
@@ -73,18 +74,20 @@ public:
 
 private:
     bool hasAlready(const Instrument&, const std::string& folder) const;
-    void rememberFolder(const std::string&);
+    void tellIfNewer(const Instrument& loaded, const std::string& folder);
+    void remember(OwnPresetNumber);
     void rememberPreset();
-    std::optional<std::string> folderToSaveIn(const std::string& name) const;
+    std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;
     Workspace& workspace;
     std::span<const ControlInfo> allControls;
     PresetList& allPresets;
-    // Where the sounds in the song came from, as far as this class put them there. The name is part of the key,
-    // because undo can bring back the one before SAVE AS.
-    std::map<std::pair<Identity, std::string>, std::string> folders;
+    // Which of the person's sounds those in the song came from, as far as this class put them there, or 0 for the
+    // built-in ones. The name is part of the key, because undo can bring back the one before SAVE AS.
+    std::map<std::pair<Identity, std::string>, OwnPresetNumber> cameFrom;
+    std::optional<SoundAt> toldIsNewer; // While it is open, the message about it may stay.
     int turns = 0;
     const juce::Component turnedControls; // Tells the workspace that all turns at one time are one slider.
     bool emptySlotIsOpen; // As the person left it, which tells it apart from an instrument that vanished.

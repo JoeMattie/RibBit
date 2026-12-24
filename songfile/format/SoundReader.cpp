@@ -217,4 +217,11 @@ Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules
     return OpenedSound{std::move(sound), std::move(notes.report)};
 }
 
+ReadReport reportOnceSaved(const Instrument& sound, const SoundRules& rules)
+{
+    const auto text = soundToText(sound, rules);
+    auto opened = text ? soundFromText(text.value(), rules) : Result<OpenedSound>{text.error()};
+    return opened ? std::move(opened.value().report) : ReadReport{};
+}
+
 } // namespace iconsequence

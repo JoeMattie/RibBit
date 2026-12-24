@@ -290,6 +290,13 @@ Question soundNotSaved(const juce::String& name, const Error& error)
                        "\nThe sound stays in the list until the app closes. Save it once more to try again.");
 }
 
+Question soundGotOtherName(const juce::String& name, const juce::String& newName)
+{
+    return message("The new sound is called " + quoted(newName) + ".",
+                   "You already have a sound called " + quoted(name) +
+                       ", and it was not replaced. The instrument in the song is still called " + quoted(name) + ".");
+}
+
 Question soundNotRenamed(const juce::String& name, const Error& error)
 {
     return message("The sound " + quoted(name) + " was not renamed.", reasonForSound(error));

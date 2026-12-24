@@ -38,6 +38,7 @@ private:
     void selectionChanged() override { refresh(); }
     void shownPatternChanged() override { refresh(); }
     void messageToShow(const juce::String&) override;
+    void messageToTakeBack(const juce::String&) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
     AppContext& context;

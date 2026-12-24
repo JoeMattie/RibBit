@@ -11,6 +11,15 @@ Instrument bass(double tune)
     return {.name = "Bass", .isDrum = false, .controls = {{"tune", tune}}};
 }
 
+OwnPresetNumber numberIn(const OwnPresetsInMemory& own, const std::string& folder)
+{
+    for (const auto& preset : own.all())
+        if (preset.folder == folder)
+            return preset.number;
+    FAIL("no sound in this folder");
+    return 0;
+}
+
 void collectButtons(juce::Component& parent, const juce::String& text, std::vector<juce::Button*>& found)
 {
     for (auto* child : parent.getChildren()) {
@@ -74,9 +83,9 @@ struct TwoBasses : SynthRig {
     std::string kept() const
     {
         juce::StringArray all;
-        for (const auto& [sound, folder] : own.all()) {
-            const auto tune = juce::roundToInt(std::get<double>(sound.controls.at("tune")));
-            all.add(sound.name + " in " + folder + " " + std::to_string(tune));
+        for (const auto& preset : own.all()) {
+            const auto tune = juce::roundToInt(std::get<double>(preset.sound.controls.at("tune")));
+            all.add(preset.sound.name + " in " + preset.folder + " " + std::to_string(tune));
         }
         return all.joinIntoString(", ").toStdString();
     }
@@ -90,7 +99,8 @@ TEST_CASE("a name belongs to one sound within its folder only")
     OwnPresetsInMemory own;
     REQUIRE(own.save({bass(1), "Soft"}).ok());
     REQUIRE(own.save({bass(2), "Hard"}).ok());
-    REQUIRE(own.save({bass(3), "Hard"}).ok());
+    CHECK_FALSE(own.save({bass(3), "Hard"}).ok());
+    REQUIRE(own.replace(numberIn(own, "Hard"), {bass(3), "Hard"}).ok());
     REQUIRE(own.all().size() == 2);
     CHECK(own.all()[0].sound == bass(1));
     CHECK(own.all()[1].sound == bass(3));
@@ -177,7 +187,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
 TEST_CASE("the arrows visit both sounds with one name, also when they are the same")
 {
     TwoBasses rig;
-    REQUIRE(rig.own.save({bass(1), "Hard"}).ok());
+    REQUIRE(rig.own.replace(numberIn(rig.own, "Hard"), {bass(1), "Hard"}).ok());
     rig.instrument.load(test::smallPresets().back().sound);
     for (const auto* folder : {"Soft", "Hard"}) {
         rig.instrument.loadNext(1);
@@ -196,7 +206,7 @@ TEST_CASE("a sound in an opened song belongs to the one with the same settings, 
     CHECK(rig.shownSoundName() == "Bass");
     rig.turnTuneTo(7);
     CHECK(rig.folderInUse() == "Hard");
-    REQUIRE(rig.instrument.saveAs("Bass").ok());
+    REQUIRE(rig.instrument.saveAs("Bass", rig.presets.ownNamed("Bass")).ok());
     CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");
 }
 

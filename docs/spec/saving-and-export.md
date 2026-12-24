@@ -400,6 +400,8 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 
 Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
 
+**A new sound never replaces an older one.** If its name turns out to be taken while it is written, it gets the next free one, such as "Bass 2", and the app says so. Only **Replace** changes the file of an older sound, and only of the one that had the name when it was clicked.
+
 ### Newer, older and damaged files
 
 Read in this order, and stop at the first problem:
@@ -424,6 +426,8 @@ Read in this order, and stop at the first problem:
 | Over one of the [limits](#limits) | Refused. | "This song is too big to open." |
 | Cut off, unreadable, only zeros, not valid JSON, or missing a part marked "damaged" above | Refused. | "This song file is damaged and cannot be opened." |
 | Readable, with some wrong values | Opens after repairs. | "Some of this song was damaged and has been repaired." A list shows what changed. |
+
+**A newer sound on its own** gets the same message, with "sound" for "song", but without the list. One of the person's own sounds plays at once, and the message stands beside the controls for a few seconds. Nobody has to close it, so going through the list with the arrows stays quick. It comes once each time that such a sound is loaded, and goes when another sound is open. For a sound inside a song, the message of the song is enough. **Later:** a message about a sound on its own that was damaged and has been repaired. So far it opens without one.
 
 **Protecting the original.** After opening a newer or repaired file, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
 

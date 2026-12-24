@@ -507,6 +507,11 @@ void Workspace::say(const juce::String& message)
     listeners.call([&](Listener& listener) { listener.messageToShow(message); });
 }
 
+void Workspace::takeBack(const juce::String& message)
+{
+    listeners.call([&](Listener& listener) { listener.messageToTakeBack(message); });
+}
+
 void Workspace::letGoOfSlider(HeldSlider slider)
 {
     if (groupedSlider == slider)
