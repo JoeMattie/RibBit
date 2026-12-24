@@ -34,8 +34,8 @@ Status Editor::apply(const Command& command)
     if (*next == *current)
         return Done{};
 
-    Entry before{current, {command.label, command.pattern}};
-    if (!groupOpen)
+    Entry before{current, {takeLabel.value_or(command.label), command.pattern}};
+    if (!groupOpen && !takeLabel)
         addUndoStep(std::move(before));
     else if (!groupStart)
         groupStart = std::move(before);
@@ -51,14 +51,28 @@ Status Editor::check(const Command& command) const
 
 void Editor::beginGroup()
 {
-    finishStep();
+    if (!takeLabel)
+        finishStep();
     groupOpen = true;
 }
 
 void Editor::endGroup()
 {
-    finishStep();
+    if (!takeLabel)
+        finishStep();
     groupOpen = false;
+}
+
+void Editor::beginTake(std::string label)
+{
+    finishStep();
+    takeLabel = std::move(label);
+}
+
+void Editor::endTake()
+{
+    finishStep();
+    takeLabel.reset();
 }
 
 std::optional<HistoryStep> Editor::undo()
@@ -81,6 +95,7 @@ Status Editor::open(Song song)
 {
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
+    endTake();
     endGroup();
     undoSteps.clear();
     redoSteps.clear();

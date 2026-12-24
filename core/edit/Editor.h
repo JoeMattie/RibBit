@@ -43,6 +43,11 @@ public:
     void beginGroup();
     void endGroup();
 
+    /// The same for a take of live recording, which has a name of its own. Groups inside it add no steps,
+    /// so knobs can be turned meanwhile.
+    void beginTake(std::string label);
+    void endTake();
+
     /// These always say what undo() and redo() would do now, also inside a group.
     bool canUndo() const { return options.mostUndoSteps > 0 && (!undoSteps.empty() || groupChangedSong()); }
     bool canRedo() const { return !redoSteps.empty() && !groupChangedSong(); }
@@ -78,7 +83,8 @@ private:
     std::deque<Entry> undoSteps;
     std::deque<Entry> redoSteps;
     bool groupOpen = false;
-    std::optional<Entry> groupStart; ///< From before the first change in the group. Not an undo step yet.
+    std::optional<std::string> takeLabel; ///< Only during a take.
+    std::optional<Entry> groupStart;      ///< From before the first change in the group or take. Not an undo step yet.
 };
 
 } // namespace iconsequence
