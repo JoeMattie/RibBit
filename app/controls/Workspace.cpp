@@ -108,6 +108,11 @@ void Workspace::letGoOfNotes()
     held.letGo(std::exchange(slotPress, Press::none));
 }
 
+void Workspace::soundSlotForABeat(SlotPosition position)
+{
+    held.soundForABeat(beatPreviews, shownPatternId(), position);
+}
+
 void Workspace::step(int steps)
 {
     moveCursorBy(steps);
@@ -115,7 +120,7 @@ void Workspace::step(int steps)
         return;
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
-            held.soundForABeat(beatPreviews, shownPatternId(), slot);
+            soundSlotForABeat(slot);
 }
 
 Press Workspace::pressStep(int steps)

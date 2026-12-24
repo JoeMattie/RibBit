@@ -447,6 +447,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
+| Right click | Not possible | **Erases what is in the slot. On an empty slot, places a copy of the selected note.** See [Right click](#right-click-erase-or-place-a-copy). | First version |
 | Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
@@ -635,6 +636,14 @@ The key or mouse button held when the drag starts decides. If Shift is held toge
 - The same holds for rows and for steps, in all four directions, and at both ends of the drag.
 - The slots light up while you drag, so you see what will be selected before you let go.
 
+**Decided** by Louie, after trying test release 0.1.0-test.2:
+
+> **A drag with Shift that starts on a filled slot always selects that slot.**
+
+- It makes no difference where in the slot you press, or which way you drag. The box that is drawn holds the whole slot, so its row and its step are always selected.
+- Everything that can fill a slot counts like a note here, also a hold mark and the END mark.
+- All other rows and steps keep the rule about the middle. A box that starts on an empty slot does not change, with or without Shift.
+
 **Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something. The box itself is also drawn while you drag, as a thin dashed line.
 
 **What a drop does to the grid**
@@ -695,6 +704,30 @@ moved    .    =    C-2  .    .
 ```
 
 The dropped note is one step long. The mark on step 4 goes, because it would now follow another note. In the copy, the original keeps the mark on step 2. When moving, that mark stays behind, dimmed.
+
+### Right click: erase or place a copy
+
+> **A right click is about the one slot under the pointer. If something is in it, it is erased. If it is empty, a copy of the selected note is put there.**
+
+**Decided** by Louie, for the first version:
+
+- A right click on a note erases it. A right click on an empty slot places the copy. A left click on an empty slot stays as it is.
+- What is copied is **the note that is shown as selected**, never one from before: "it isnt some invisible last thing, it is the shown selected note that is being copied." If the selected slot holds no note, also because it was just erased, a right click on an empty slot does nothing.
+- The copy is exact: the same pitch, instrument, velocity, glide and tail. The tail is cut off at the first note to its right, and at the edge of the pattern. This is the only copy that takes the tail along by itself.
+- The selection stays on the original, so several copies can be placed one after the other.
+
+All of these are **Proposal**, for the first version:
+
+| Topic | Rule |
+|---|---|
+| Several slots selected | The note under the cursor is copied. |
+| Hold marks and breaks | Are erased like a note. Erasing a mark ends the note there. With one of them selected, there is nothing to copy. |
+| A break to the right of the copy | Cuts the tail off, like a note. |
+| What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
+| Hearing it | A placed copy sounds for a beat, also while the song plays, as a typed note would. Erasing makes no sound, and neither does the press itself. |
+| When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
+| Ctrl with a click | On a Mac it is a right click. On Windows it stays a normal click. |
+| Undo | Each click is one undo step. |
 
 ### Details that follow from those decisions
 

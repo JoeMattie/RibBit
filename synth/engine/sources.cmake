@@ -9,4 +9,5 @@ set(tests
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
     tests/NamedCommandsTest.cpp
-    tests/StepTimesTest.cpp)
+    tests/StepTimesTest.cpp
+    tests/UndoInstrumentTest.cpp)
