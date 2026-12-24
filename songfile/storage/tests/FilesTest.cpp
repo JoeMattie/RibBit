@@ -183,6 +183,24 @@ TEST_CASE("sound files that we do not fully understand, or that something else c
     CHECK(rig.disk.at(pad.sound->file) == "theirs");
 }
 
+TEST_CASE("another program takes the name of a sound while it is saved: the person hears where the old one is")
+{
+    Rig rig;
+    const SavedSound bass = rig.save("Bass");
+    const std::string old = rig.disk.at(bass.sound->file).value();
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == bass.sound->file)
+            rig.disk.put(path, "theirs");
+    };
+    CHECK(rig.save("Bass", &*bass.sound).sound->file == folder / "Bass 2.iconsound");
+    rig.disk.beforeCall = {};
+    const auto news = rig.saver.settle();
+    REQUIRE(news.size() == 1);
+    REQUIRE(news[0].leftThere.size() == 1);
+    CHECK(rig.disk.at(news[0].leftThere[0]) == old);
+    CHECK(rig.saver.settle().empty());
+}
+
 TEST_CASE("a sound file that does not open is named, and the others are there")
 {
     Rig rig;
