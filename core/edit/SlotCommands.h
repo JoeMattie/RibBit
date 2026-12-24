@@ -7,7 +7,7 @@
 
 namespace iconsequence {
 
-/// A copied rectangle of slots, with its gaps, stops and breaks. It is what the clipboard holds.
+/// A copied rectangle of slots, with its gaps, holds and breaks. It is what the clipboard holds.
 struct SlotBlock {
     int tracks = 0;
     int steps = 0;
@@ -25,10 +25,14 @@ struct TransposeOptions {
     bool includeDrums = false; ///< When off, notes of instruments marked as drums stay as they are.
 };
 
+// Every command here except rotateSlots() settles the tails of the notes afterwards, so that no note gets
+// longer than was asked for. PatternEdit.h has the rule, and NoteLengths.h sets the length of a note.
+
 /// Fills the clipboard. It changes nothing in the song.
 SlotBlock copySlots(const Pattern& pattern, const SlotRect& rect);
 
 /// Writes one slot, replacing all that was there. A note is refused when the song does not have its instrument.
+/// A note that is written over another keeps its length.
 Command setSlot(PatternId pattern, SlotPosition position, Slot slot);
 
 Command clearSlots(PatternId pattern, const SlotRect& rect);

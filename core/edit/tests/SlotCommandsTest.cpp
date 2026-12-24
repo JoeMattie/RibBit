@@ -76,7 +76,7 @@ TEST_CASE("typing replaces all that was in the slot")
     CHECK(patternIn(editor).at({0, 0}) == Slot{typed});
 }
 
-TEST_CASE("stops, breaks and empty slots can be written over a note")
+TEST_CASE("holds, breaks and empty slots can be written over a note")
 {
     Editor editor = editorWith({"abc"});
     REQUIRE(editor.apply(setSlot(shown, {0, 0}, Hold{})).ok());
@@ -109,7 +109,7 @@ TEST_CASE("clear and cut empty the selection and nothing else")
     }
 }
 
-TEST_CASE("copy keeps gaps, stops and breaks, and leaves the song alone")
+TEST_CASE("copy keeps gaps, holds and breaks, and leaves the song alone")
 {
     const Pattern pattern = drawn(shown, {"abcd", "e.-|"});
     const SlotBlock block = copySlots(pattern, {.track = 0, .step = 1, .tracks = 2, .steps = 3});
@@ -198,7 +198,7 @@ TEST_CASE("move")
         REQUIRE(editor.apply(moveSlots(shown, {.track = 0, .step = 1, .tracks = 1, .steps = 4}, {0, -1})).ok());
         CHECK(corner(editor, 1, 5) == Rows{"ab-|."});
     }
-    SUBCASE("a stop, a break and a note each replace whatever they land on")
+    SUBCASE("a hold, a break and a note each replace whatever they land on")
     {
         Editor editor = editorWith({"-|a", "|a-"});
         REQUIRE(editor.apply(moveSlots(shown, {.track = 0, .step = 0, .tracks = 1, .steps = 3}, {1, 0})).ok());
@@ -262,7 +262,7 @@ TEST_CASE("copy by dragging")
         REQUIRE(editor.apply(copySlots(shown, block, {0, 1})).ok());
         CHECK(corner(editor, 2, 5) == Rows{"aabc.", "ddee."});
     }
-    SUBCASE("a copied stop replaces the break it lands on, and the copied break moves the end of the pattern")
+    SUBCASE("a copied hold replaces the break it lands on, and the copied break moves the end of the pattern")
     {
         Editor editor = editorWith({"..-|"});
         CHECK(playedStepCount(patternIn(editor)) == 3);
