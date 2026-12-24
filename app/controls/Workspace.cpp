@@ -13,16 +13,10 @@ namespace iconsequence {
 namespace {
 
 constexpr double millisecondsPerSecond = 1000;
-constexpr int millisecondsBetweenQuestions = 10;
 
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
     return a.pattern == b.pattern && a.orderIndex == b.orderIndex;
-}
-
-bool isSame(const Playhead& a, const Playhead& b)
-{
-    return a.state == b.state && a.position == b.position;
 }
 
 /// Where the order has this pattern, as close to a place as possible.
@@ -94,7 +88,7 @@ void Workspace::showPattern(PatternId pattern, std::optional<int> orderIndex)
     if (shownNow() == wanted || !editor.song().findPattern(pattern))
         return;
     shown = wanted;
-    updatePlayOptions();
+    sendPlayOptions();
     listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
 }
 
@@ -105,10 +99,9 @@ void Workspace::goToPlace(int place)
         return;
     if (const auto selected = group(); selected && !contains(*selected, place))
         setGroup(std::nullopt);
-    // Shown first, so that Loop already means this place when playback gets there.
     showPattern(order[static_cast<std::size_t>(place)], place);
     if (playing)
-        engine.jumpToPlace(place);
+        jump([&] { return engine.jumpToPlace(place); });
 }
 
 std::optional<PlaceRange> Workspace::group() const
@@ -124,7 +117,7 @@ void Workspace::setGroup(std::optional<PlaceRange> places)
     followSong();
     if (std::exchange(selectedGroup, places) == places)
         return;
-    updatePlayOptions();
+    sendPlayOptions();
     tellModeChanged();
 }
 
@@ -134,7 +127,8 @@ Status Workspace::openSong(Song song)
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
     if (!stopPlaying())
-        return Error{ErrorKind::refused, "The sound cannot keep up right now, so the song was not opened. Try again."};
+        return Error{ErrorKind::refused,
+                     "The sound is not responding right now, so the song was not opened. Try again."};
     groupEditsOf(nullptr);
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
@@ -357,32 +351,33 @@ void Workspace::redo()
 
 void Workspace::togglePlay()
 {
-    if (playing)
-        stopPlaying();
-    else
+    if (!playing)
         startPlaying();
+    else if (!stopPlaying())
+        sayEngineIsBehind();
 }
 
 void Workspace::backToStart()
 {
     PlayPosition start = startOfSong(editor.song());
-    if (playing) {
-        // A jump and not a new start, so that nothing that sounds is cut off.
-        const auto firstStep = firstPlayable(editor.song(), start, {});
-        if (!firstStep || !engine.jumpTo(*firstStep))
-            return;
-        start = *firstStep;
-    }
-    waitingPlayhead = start;
+    if (playing)
+        start = firstPlayable(editor.song(), start, {}).value_or(start);
     showPattern(start.pattern, start.orderIndex);
+    // A jump and not a new start, so that nothing that sounds is cut off.
+    if (!playing || jump([&] { return engine.jumpTo(start); }))
+        waitingPlayhead = start;
     followPlayback();
 }
 
 void Workspace::setLooping(bool shouldLoop)
 {
-    if (std::exchange(looping, shouldLoop) == shouldLoop)
+    if (looping == shouldLoop)
         return;
-    updatePlayOptions();
+    looping = shouldLoop;
+    if (!sendPlayOptions()) {
+        looping = !shouldLoop;
+        return sayEngineIsBehind();
+    }
     tellModeChanged();
 }
 
@@ -401,34 +396,32 @@ PlayOptions Workspace::playOptions() const
     return {.loopPattern = looping, .group = loopedPlaces()};
 }
 
-bool Workspace::engineHasPlayOptions() const
-{
-    const PlayOptions wanted = playOptions();
-    return engineOptions && engineOptions->loopPattern == wanted.loopPattern && engineOptions->group == wanted.group;
-}
-
-/// False while the engine has no room for them.
+/// Call it after anything that playOptions() depends on, and before anything that moves playback. False while
+/// the engine has no room for them. followPlayback() sends them later, because the engine makes room by carrying
+/// out commands, and heardChanges tells that.
 bool Workspace::sendPlayOptions()
 {
-    if (engineHasPlayOptions())
+    const PlayOptions wanted = playOptions();
+    const bool isKnown =
+        engineOptions && engineOptions->loopPattern == wanted.loopPattern && engineOptions->group == wanted.group;
+    if (isKnown)
         return true;
-    if (!engine.setOptions(playOptions()))
+    if (!engine.setOptions(wanted))
         return false;
-    engineOptions = playOptions();
+    engineOptions = wanted;
     return true;
-}
-
-/// Call it after anything that loopedPlaces() depends on.
-void Workspace::updatePlayOptions()
-{
-    sendPlayOptions();
-    keepAskingEngine();
 }
 
 PlayPosition Workspace::playhead() const
 {
     const Playhead& now = heard.heard();
-    return playing && now.state == PlayState::playing ? now.position : waitingPlayhead;
+    return isPlayHeard() && now.state == PlayState::playing ? now.position : waitingPlayhead;
+}
+
+/// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
+bool Workspace::isPlayHeard() const
+{
+    return playing && heard.heard().command >= playCommand;
 }
 
 bool Workspace::isPlayheadShown() const
@@ -484,8 +477,9 @@ void Workspace::followSong()
     const auto& order = editor.song().order;
     if (!std::ranges::equal(knownOrder, order, {}, &SongPlace::identity, &SongPlace::identity)) {
         knownOrder = order;
-        engineOptions.reset(); // The engine moves its group along with the edit, but not always as we do.
-        updatePlayOptions();
+        if (engineOptions && engineOptions->group)
+            engineOptions.reset(); // The engine moves its group along with the edit, but not always as we do.
+        sendPlayOptions();
     }
     if (showsAnother)
         listeners.call([](Listener& listener) { listener.shownPatternChanged(); });
@@ -493,46 +487,18 @@ void Workspace::followSong()
         tellModeChanged();
 }
 
-void Workspace::timerCallback()
-{
-    sendPlayOptions();
-    followPlayback();
-}
-
-/// The heard playhead tells when it changes. It does not tell when the engine has room again, or has carried
-/// out what it was sent, so this asks until nothing is open.
-void Workspace::keepAskingEngine()
-{
-    const bool waitsForPlayback = playing && heard.heard().state != PlayState::playing;
-    if (engineHasPlayOptions() && !waitsForPlayback)
-        stopTimer();
-    else if (!isTimerRunning())
-        startTimer(millisecondsBetweenQuestions);
-}
-
 void Workspace::followPlayback()
 {
+    sendPlayOptions();
     const Playhead now = heard.heard();
-    const bool isHeard = now.state == PlayState::playing;
-
-    // An accepted Play that the engine has yet to carry out, or that is not heard yet, must not look like the end.
-    const bool hasEnded = playing && !isHeard && engine.settled() && isSame(engine.playhead(), now);
+    const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
+    const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
-        waitingPlayhead = now.position;
+        waitAt(now.position);
     }
-    keepAskingEngine();
-
-    // Only when playback enters a pattern, so that another one can be looked at in the meantime.
-    // A pattern that was taken out of the song plays on to its end, but there is nothing to show of it.
-    if (playing && isHeard && editor.song().findPattern(now.position.pattern)) {
-        const bool stays =
-            followed && (isSamePlace(*followed, now.position) || playsOn(editor.song(), *followed, now.position));
-        hasEnteredPattern = hasEnteredPattern || !stays;
-        followed = now.position;
-        if (!dragging && std::exchange(hasEnteredPattern, false))
-            showPattern(now.position.pattern, now.position.orderIndex);
-    }
+    if (isHeard)
+        followTo(now);
 
     if (std::exchange(toldPlaying, playing) != playing)
         tellModeChanged();
@@ -541,6 +507,41 @@ void Workspace::followPlayback()
         listeners.call([](Listener& listener) { listener.playheadMoved(); });
     if (hasEnded && now.state == PlayState::nothingToPlay)
         sayNothingToPlay();
+}
+
+/// Shows a pattern when playback enters it, and only then, so that another one can be looked at in the meantime.
+void Workspace::followTo(const Playhead& now)
+{
+    // A pattern that was taken out of the song plays on to its end, but there is nothing to show of it.
+    if (!editor.song().findPattern(now.position.pattern))
+        return;
+    const bool stays =
+        followed && (isSamePlace(*followed, now.position) || playsOn(editor.song(), *followed, now.position));
+    hasEnteredPattern = hasEnteredPattern || !stays;
+    followed = now.position;
+    if (isBeforeJump(now) || dragging)
+        return;
+    // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
+    // heard a moment late, the two could chase each other round.
+    const bool screenLeads = looping && !group() && shownOrderIndex();
+    if (std::exchange(hasEnteredPattern, false) && !screenLeads)
+        showPattern(now.position.pattern, now.position.orderIndex);
+}
+
+/// Whether playback has yet to jump, as far as the ears can tell. The step that plays when the engine learns of
+/// the jump ends first.
+bool Workspace::isBeforeJump(const Playhead& now)
+{
+    if (!waitingJump)
+        return false;
+    if (now.command < waitingJump->command)
+        return true;
+    if (!waitingJump->lastStepBefore)
+        waitingJump->lastStepBefore = now.position;
+    if (now.position == *waitingJump->lastStepBefore)
+        return true;
+    waitingJump.reset();
+    return false;
 }
 
 PlayPosition Workspace::shownNow() const
@@ -606,7 +607,7 @@ void Workspace::movePlayheadTo(int step)
     PlayPosition wanted = shownNow();
     wanted.step = step;
     if (playing)
-        engine.jumpTo(wanted);
+        jump([&] { return engine.jumpTo(wanted); });
     else
         waitingPlayhead = wanted;
     followPlayback();
@@ -623,11 +624,26 @@ void Workspace::startPlaying()
     held.letGo(std::exchange(stepPress, Press::none));
     held.letGo(beatPreviews);
     if (!sendPlayOptions() || !engine.play(*firstStep))
-        return;
+        return sayEngineIsBehind();
     playing = true;
+    playCommand = engine.commandsSent();
     waitingPlayhead = *firstStep;
+    waitingJump.reset();
     followed.reset();
+    hasEnteredPattern = false;
     followPlayback();
+}
+
+/// Passes a jump on to the engine, or says that it cannot take one now. Show the place first, because it is what
+/// Loop repeats.
+bool Workspace::jump(const std::function<bool()>& askEngine)
+{
+    if (!sendPlayOptions() || !askEngine()) {
+        sayEngineIsBehind();
+        return false;
+    }
+    waitingJump = Jump{engine.commandsSent(), std::nullopt};
+    return true;
 }
 
 bool Workspace::stopPlaying()
@@ -636,10 +652,17 @@ bool Workspace::stopPlaying()
         return true;
     if (!engine.stop())
         return false;
-    waitingPlayhead = playhead();
+    waitAt(playhead());
     playing = false;
     followPlayback();
     return true;
+}
+
+/// Leaves the playhead here while nothing plays, unless the song has no such pattern.
+void Workspace::waitAt(const PlayPosition& position)
+{
+    if (editor.song().findPattern(position.pattern))
+        waitingPlayhead = position;
 }
 
 Press Workspace::holdNotes(const SlotRect& slots)
@@ -661,6 +684,12 @@ const Note* Workspace::noteAt(SlotPosition position) const
 void Workspace::sayNothingToPlay()
 {
     say("Nothing to play. There is a pattern break on step 1.");
+}
+
+/// For something that the engine had no room for.
+void Workspace::sayEngineIsBehind()
+{
+    say("The sound is not responding right now. Try again in a moment.");
 }
 
 void Workspace::tellModeChanged()

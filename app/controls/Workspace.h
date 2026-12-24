@@ -9,6 +9,8 @@
 #include "core/edit/SlotCommands.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -28,9 +30,10 @@ using HeldSlider = const juce::Component*;
 ///
 /// Its listeners do not hear about changes to the song itself. AppContext::songChanges tells those.
 ///
-/// Playback starts, stops and jumps only through here, never straight through the engine, because this
-/// remembers what was asked for while the engine has yet to do it.
-class Workspace final : private juce::ChangeListener, private juce::Timer {
+/// Playback starts, stops and jumps only through here, never straight through the engine, because this knows
+/// which command it is waiting to hear. When the engine has no room for one, playback goes on as it was, and a
+/// message says so.
+class Workspace final : private juce::ChangeListener {
 public:
     Workspace(Editor&, LiveEngine&, const HeardPlayhead&, juce::ChangeBroadcaster& heardChangesToFollow,
               juce::ChangeBroadcaster& songChangesToFollow, const Toggles&);
@@ -175,15 +178,19 @@ public:
     void removeListener(Listener* listener) { listeners.remove(listener); }
 
 private:
+    struct Jump {
+        std::uint64_t command;
+        std::optional<PlayPosition> lastStepBefore; // Empty until it is heard.
+    };
+
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
-    void timerCallback() override;
     void followSong();
     void followPlayback();
-    void keepAskingEngine();
+    void followTo(const Playhead&);
+    bool isPlayHeard() const;
+    bool isBeforeJump(const Playhead&);
     PlayOptions playOptions() const;
-    bool engineHasPlayOptions() const;
     bool sendPlayOptions();
-    void updatePlayOptions();
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);
     void step(int steps);
@@ -196,9 +203,12 @@ private:
     void movePlayheadTo(int step);
     void startPlaying();
     bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
+    bool jump(const std::function<bool()>& askEngine);
+    void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
+    void sayEngineIsBehind();
     void tellModeChanged();
 
     Editor& editor;
@@ -224,7 +234,9 @@ private:
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
+    std::uint64_t playCommand = 0;        // The last Play. What is heard from before it is out of date.
     PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
+    std::optional<Jump> waitingJump;      // The last one, until the step after it is heard.
     std::optional<PlayPosition> followed; // What was heard last, since Play.
     bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;

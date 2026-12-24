@@ -110,6 +110,28 @@ TEST_CASE("a key that is let go late does not stop the song's own note")
     CHECK(rig.loudestOf(480) > 0.01f);
 }
 
+TEST_CASE("a playhead carries the number of the last command that it shows the effect of")
+{
+    const Editor editor;
+    Rig rig(editor);
+    CHECK(rig.engine.playhead().command == 0);
+    rig.engine.keyDown(4, Note{});
+    rig.engine.play({firstPattern, 0, 7});
+    const auto play = rig.engine.commandsSent();
+    CHECK(play == 2);
+    CHECK(rig.engine.playhead().command < play);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().command == play);
+    CHECK(rig.engine.playhead().state == PlayState::playing);
+
+    rig.engine.stop();
+    CHECK(rig.engine.playhead().command == play);
+    rig.engine.prepare(44100, 480); // Another sound device does not count again from the start.
+    CHECK(rig.engine.playhead().command == play);
+    rig.loudestOf(1);
+    CHECK(rig.engine.playhead().command == play + 1);
+}
+
 TEST_CASE("the engine is settled when the playhead shows the effect of every command")
 {
     const Editor editor;
