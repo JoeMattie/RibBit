@@ -506,7 +506,7 @@ after    E-2  C-2  .    D-2
 - **Dragging a note grabs that note at once.** There is no selecting first, and no separate move mode.
 - **One Move/Copy button** decides what a drag does. On **Move**, the note goes to the new slot. On **Copy**, the original stays and a copy is dropped. The button stays as set until it is pressed again.
 
-Everything else in this section is **Proposal**, for the first version. These are our defaults, and Louie may still change them.
+Everything else in this section is **Proposal**, for the first version, unless it says **Decided**. These are our defaults, and Louie may still change them.
 
 **What a drag does**
 
