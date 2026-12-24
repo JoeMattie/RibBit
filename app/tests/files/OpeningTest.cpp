@@ -344,7 +344,7 @@ TEST_CASE("leaving goes on after each way out of a failed Save as, and nothing w
             rig.answer("Save as");
             rig.windows->choose(rig.song("C"), false);
             rig.settle();
-            CHECK(rig.asked().contains("C.iconseq"));
+            CHECK(rig.asked().contains("C.rib"));
             CHECK_FALSE(rig.hasLeft());
             rig.answer("Cancel");
         }
@@ -598,10 +598,10 @@ TEST_CASE("a newer or repaired file says so, and is never saved over")
     rig.desk.save();
     rig.settle();
     REQUIRE(rig.windows->isOpen());
-    CHECK(rig.windows->startedAt.getFileName() == "Tram 2.iconseq");
+    CHECK(rig.windows->startedAt.getFileName() == "Tram 2.rib");
     rig.windows->choose(rig.windows->startedAt);
     rig.settle();
-    CHECK(rig.desk.file().getFileName() == "Tram 2.iconseq");
+    CHECK(rig.desk.file().getFileName() == "Tram 2.rib");
 }
 
 TEST_CASE("a song with parts that cannot be saved says so before the first save")

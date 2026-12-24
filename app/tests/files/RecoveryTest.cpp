@@ -56,7 +56,7 @@ TEST_CASE("Recover opens the song with the dot, and the first Save asks before "
     rig.settle();
     REQUIRE(rig.desk.question() != nullptr);
     const auto& question = *rig.desk.question();
-    CHECK(question.title == "Replace \u201cBus.iconseq\u201d with the recovered song?");
+    CHECK(question.title == "Replace \u201cBus.rib\u201d with the recovered song?");
     CHECK(question.text.contains("newer work"));
     CHECK(question.text.contains("Save as keeps both"));
     CHECK(question.text.contains("Replace throws away what is in the file now"));
@@ -202,23 +202,23 @@ TEST_CASE("the question about a copy says when it was made, and what is known "
     SUBCASE("nobody knows where it came from, but it has been saved since")
     {
         copy.originalUnknown = true;
-        copy.original = pathOf("/Songs/Bus.iconseq");
+        copy.original = pathOf("/Songs/Bus.rib");
         copy.originalSaved = std::filesystem::file_time_type::clock::now();
-        CHECK(questions::recoverSong(copy).text.contains("Bus.iconseq"));
+        CHECK(questions::recoverSong(copy).text.contains("Bus.rib"));
         CHECK_FALSE(questions::recoverSong(copy).text.contains("not known"));
     }
     SUBCASE("saved before")
     {
-        copy.original = pathOf("/Songs/Bus.iconseq");
+        copy.original = pathOf("/Songs/Bus.rib");
         copy.originalSaved = std::filesystem::file_time_type::clock::now() - std::chrono::hours{48};
         const auto twoDaysAgo = juce::Time::getCurrentTime() - juce::RelativeTime::days(2);
         const auto text = questions::recoverSong(copy).text;
-        CHECK(text.contains("Bus.iconseq"));
+        CHECK(text.contains("Bus.rib"));
         CHECK(text.contains(twoDaysAgo.toString(true, false)));
     }
     SUBCASE("the file is gone, or its time cannot be read")
     {
-        copy.original = pathOf("/Songs/Bus.iconseq");
+        copy.original = pathOf("/Songs/Bus.rib");
         CHECK(questions::recoverSong(copy).text.contains("It is not known when its file"));
         CHECK(questions::recoverSong(copy).text.contains("may be gone"));
     }

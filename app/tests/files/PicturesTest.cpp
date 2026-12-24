@@ -25,8 +25,8 @@ AppFolders exampleFolders()
 {
     const juce::File documents{
         juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("no such folder/Documents")};
-    return {.songs = documents.getChildFile("iConsequence/Songs"),
-            .exports = documents.getChildFile("iConsequence/Exports"),
+    return {.songs = documents.getChildFile(ICONSEQUENCE_PRODUCT_NAME "/Songs"),
+            .exports = documents.getChildFile(ICONSEQUENCE_PRODUCT_NAME "/Exports"),
             .sounds = {},
             .recovery = {},
             .saves = {}};
@@ -62,19 +62,19 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
     LeftCopy copy;
     copy.title = "Night bus";
     copy.secondsSince1970 = juce::Time::currentTimeMillis() / 1000 - 600;
-    copy.original = pathOf("/Songs/Night bus.iconseq");
+    copy.original = pathOf("/Songs/Night bus.rib");
     copy.originalSaved = std::filesystem::file_time_type::clock::now() - std::chrono::hours{30};
     LeftCopy unknownCopy;
     unknownCopy.originalUnknown = true;
     SaveEnd end;
-    end.file = pathOf("/Songs/Night bus.iconseq");
-    end.leftThere = {pathOf("/Songs/Night bus backup 4f2a.iconseq")};
+    end.file = pathOf("/Songs/Night bus.rib");
+    end.leftThere = {pathOf("/Songs/Night bus backup 4f2a.rib")};
     auto endedWell = end;
     endedWell.saved = true;
     const auto trouble = [&](KeeperTrouble::Kind kind) {
         return questions::trouble({.kind = kind, .error = becauseFull, .save = end});
     };
-    const juce::String file = "Night bus.iconseq";
+    const juce::String file = "Night bus.rib";
     return {{"save-changes", questions::saveChanges("Night bus")},
             {"copy-stays-behind", questions::copyStaysBehind()},
             {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
@@ -114,7 +114,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"save-ended-later", questions::saveEndedLater(endedWell)},
             {"sounds-not-read",
              questions::soundsNotRead({ErrorKind::cannotRead, "The folder with your own sounds could not be read."})},
-            {"sounds-not-opened", questions::soundsNotOpened({"Bass.iconsound: The file is damaged."})},
+            {"sounds-not-opened", questions::soundsNotOpened({"Bass.bit: The file is damaged."})},
             {"sound-not-saved", questions::soundNotSaved("Deep bass", becauseFull)},
             {"sound-not-renamed", questions::soundNotRenamed("Deep bass", becauseFull)},
             {"sound-not-allowed", questions::soundNotSaved("Deep bass", cannotSave(DiskResult::notAllowed))},

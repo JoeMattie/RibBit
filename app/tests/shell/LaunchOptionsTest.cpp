@@ -26,12 +26,11 @@ TEST_CASE("a song file can be given, among options that others add")
 {
     CHECK_FALSE(LaunchOptions::parse({}).songFile.has_value());
 
-    const auto options =
-        LaunchOptions::parse({"-NSDocumentRevisionsDebugMode", "\"/Songs/Night bus=1.iconseq\"", "/b"});
+    const auto options = LaunchOptions::parse({"-NSDocumentRevisionsDebugMode", "\"/Songs/Night bus=1.rib\"", "/b"});
     CHECK(options.error.isEmpty());
     CHECK_FALSE(options.isCheck());
     REQUIRE(options.songFile.has_value());
-    CHECK(options.songFile->getFileName() == "Night bus=1.iconseq");
+    CHECK(options.songFile->getFileName() == "Night bus=1.rib");
 }
 
 TEST_CASE("a script can ask which build this is, without a window")
