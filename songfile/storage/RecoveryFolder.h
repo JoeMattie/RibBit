@@ -39,6 +39,7 @@ public:
     RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder);
 
     std::filesystem::path notes() const { return folder->notes(); }
+    std::optional<std::vector<std::filesystem::path>> notesOfOthers() const { return folder->notesOfOthers(); }
 
     /// The highest number of a copy in this folder, also of those that are only in a note. New ones must be higher.
     std::uint64_t newestNumber() const { return newestFound; }

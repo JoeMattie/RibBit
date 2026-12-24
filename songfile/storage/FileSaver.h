@@ -50,6 +50,8 @@ private:
     /// What one run of the app has left, or this one.
     struct Run {
         Run(Disk& disk, std::unique_ptr<RunFolder> itsFolder);
+        Run(const Run&) = delete;
+        Run& operator=(const Run&) = delete;
 
         std::unique_ptr<RunFolder> folder;
         SafeSave saves;

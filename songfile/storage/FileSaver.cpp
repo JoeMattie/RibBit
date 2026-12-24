@@ -10,6 +10,7 @@ namespace fs = std::filesystem;
 FileSaver::Run::Run(Disk& disk, std::unique_ptr<RunFolder> itsFolder)
     : folder(std::move(itsFolder)), saves(disk, folder->notes())
 {
+    saves.otherNotes = [this] { return folder->notesOfOthers(); };
 }
 
 FileSaver::FileSaver(Disk& usedDisk, fs::path privateFolder) : disk(usedDisk), allFolders(std::move(privateFolder)) {}

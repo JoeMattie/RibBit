@@ -43,7 +43,7 @@ struct OwnFile {
         // Without the content, Save cannot replace the file before the person has agreed.
         content = origin.keepOriginal ? std::nullopt : origin.content;
         folder = itsFolder.get();
-        savedBy = itsFolder ? itsFolder->saves.newestNote().value_or(0) : 0;
+        savedBy = itsFolder ? itsFolder->saves.newestNote() : 0;
     }
 
     void learn(const Folder& from, const SaveEnd& end)
