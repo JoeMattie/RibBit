@@ -25,7 +25,7 @@ void showItems(juce::ComboBox& menu, const juce::StringArray& texts, int chosenI
 }
 } // namespace
 
-SoundSettings::SoundSettings(SoundOutput& output) : sound(output)
+SoundSettings::SoundSettings(SoundOutput& output) : sound(output), overload(output)
 {
     const auto prepareLabel = [this](juce::Label& label, const juce::String& text) {
         label.setText(text, juce::dontSendNotification);
@@ -64,6 +64,7 @@ SoundSettings::SoundSettings(SoundOutput& output) : sound(output)
     addChildComponent(lowLatency);
     addAndMakeVisible(resetDropouts);
     addAndMakeVisible(status);
+    addChildComponent(overload);
     sound.addChangeListener(this);
     startTimerHz(statusRefreshesPerSecond);
     refresh();
@@ -93,6 +94,7 @@ void SoundSettings::resized()
     auto lastRow = area.removeFromTop(look::size::touchTarget);
     resetDropouts.setBounds(lastRow.removeFromRight(settingsButtonWidth));
     status.setBounds(lastRow);
+    overload.setBounds(area.removeFromTop(OverloadLine::height).withTrimmedLeft(status.getBorderSize().getLeft()));
 }
 
 void SoundSettings::choose(const std::function<void(SoundChoice&)>& change)
