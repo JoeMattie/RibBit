@@ -148,6 +148,20 @@ TEST_CASE("the pitch stops at the lowest and the highest note, and octaves stay 
     }
 }
 
+TEST_CASE("the pitch of a drum changes too, which the transpose buttons leave alone")
+{
+    GridWithTail t;
+    auto song = t.context.editor.song();
+    song.instruments.front().isDrum = true;
+    REQUIRE(t.context.editor.open(song).ok());
+    t.settle();
+    t.pressTwice(start);
+    t.dragTo(3.2f);
+    CHECK(t.shownPitch() == 63);
+    t.finger.release();
+    CHECK(t.pitch() == 63);
+}
+
 TEST_CASE("Escape brings the old pitch back")
 {
     GridWithTail t;
