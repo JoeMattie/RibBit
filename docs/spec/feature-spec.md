@@ -440,7 +440,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
-| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. A full description follows separately, because it comes after the first build. | First version, after the first build Louie plays |
+| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. See [Live recording](#live-recording). | First version, after the first build Louie plays |
 
 Louie's words:
 
@@ -520,6 +520,82 @@ All of these are **Proposal**, for the first version.
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
 | Play from the start is off: after rewind | Play starts at the beginning of the song. |
 | Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
+
+### Live recording
+
+It is part of the first version, but comes after the first build Louie plays. That old notes stay by default, and that a toggle wipes them, is **Decided**. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**.
+
+Words used here:
+
+- A **slot** is one step on one row.
+- The **next slot** is the one that plays next on that row. After the last step of a pattern, that is step 1 of the [next playable position](#what-plays-next), whether the song plays through, one pattern loops or a group loops.
+- A **take** runs from when recording and playback are both on until either is switched off.
+- **New** means put there during this take. **Old** means it was there before.
+
+**Starting and stopping**
+
+| Topic | What ours does |
+|---|---|
+| Starting | The round record button arms recording. Play starts it. They can be pressed in either order. |
+| Stopping | Press play to stop both, or press record to go on playing without recording. |
+| Which row | A key belongs to the row the cursor is on when you press it, until you let go. Moving the cursor to another row affects only the next key. The cursor follows the playhead along its row. |
+| Which pattern | The one that owns the slot being written, even if that pattern starts a moment later. The grid follows the song. |
+| What a new note stores | The key's pitch, the current instrument and the velocity slider's value. No glide. You can add that afterwards. |
+
+**Pressing a key**
+
+| Topic | What ours does |
+|---|---|
+| Hearing it | The note sounds at once. It ends whatever was sounding on the row, as any new note does. |
+| Where it is stored | In the slot now playing or the next slot, whichever **starts nearest in time**. Exactly halfway goes to the next slot. Shuffled steps count at their shuffled times. Compare with what is coming out of the speakers, so allow for the sound device's delay. |
+| If something is already there | The new note replaces it, because a slot holds only one thing. With the toggle off, this is the only way an old note is lost. |
+| Stored in the next slot | You have already heard it, so the playhead does not play it when it moves on to that slot. After that it plays as normal. If playback jumps elsewhere first, nothing is held back. |
+| Two presses in the same slot | The later one replaces the earlier one. |
+| Several keys at once | Only one key is held at a time. Pressing another counts as letting go of the first, on whichever row that was. Spreading a chord over several rows comes later. |
+
+**While you hold the key**
+
+One rule: **the held note behaves exactly like a note the song itself had started.** Whatever the playhead reaches on the row acts on it as usual:
+
+| The playhead reaches | What happens to your note |
+|---|---|
+| A note without glide | Your note ends, and that note plays. |
+| A stop | Your note ends. |
+| A glide note | Your note slides to the new pitch and is still yours. |
+| The end of the pattern | Nothing. It carries on into the next pattern. |
+| Its own slot again, after a whole loop | It is a note without glide, so it starts again, as it will on playback. |
+
+**Letting go**
+
+1. If your note has already been ended by something above, or by a new note on the same row, letting go does nothing. No stop is written.
+2. Otherwise the sound is let go at once, and the app looks for a place for the stop. It starts at the slot whose start is nearest to the release, but never earlier than the slot after the note. So the shortest note is 1 step.
+3. It looks at that slot:
+
+| The slot holds | What the app does |
+|---|---|
+| The note you just played | Writes nothing, so the note is always kept. |
+| Nothing | Writes the stop there. |
+| A note without glide, or a stop | Writes nothing. That already ends your note on playback. |
+| A glide note | Moves on to the next slot and looks again. A glide would keep your note sounding, so the stop has to come after it. |
+
+**The search goes once round the loop at most.** If it finds no place, for example because every other slot in the loop holds a glide, the stop is dropped and the note rings on until something else ends it. That is rare, and you can add a stop by hand.
+
+The slot may belong to the next pattern, even if the current one is still playing. The stop is then written in that next pattern. Stopping playback or recording while you hold a key counts as letting go at that moment.
+
+**The toggle: "Recording live wipes old notes"**
+
+| | Off (default) | On |
+|---|---|---|
+| Before the first press of the take | Old notes play and stay. | The same. |
+| After the first press | Old notes play and stay. | Each time the playhead **reaches** a slot on the row that holds something old, that is deleted before it can sound. This goes on between your notes too, until the take ends. |
+| Which row is wiped | – | The row of the last key you pressed. Moving the cursor changes nothing until you press a key on the new row. Wiping then moves to that row, and the old row is left alone from there on. |
+| New notes and stops | Play and stay, also when a loop comes round again. | The same. Only old ones are wiped. |
+| Placing a stop | As in the table above. | The same, but something old in the slot counts as nothing, so the stop replaces it. |
+| Other rows, and pattern breaks | Never changed. | Never changed. |
+
+Wiping only works forwards. If the first press is stored in the slot now playing, the old note there may already have been heard. It is replaced in the pattern, and its sound ends when yours starts. Nothing is done about what was heard before that.
+
+**Undo:** a whole take is one change.
 
 ### Pattern breaks and the playhead
 
