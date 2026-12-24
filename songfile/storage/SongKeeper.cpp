@@ -46,6 +46,13 @@ struct OwnFile {
         savedBy = itsFolder ? itsFolder->saves.newestNote() : 0;
     }
 
+    /// The song can be older than the app's folder. Then its first save is the first one in there.
+    void use(const Folder& made)
+    {
+        if (!folder)
+            folder = made.get();
+    }
+
     void learn(const Folder& from, const SaveEnd& end)
     {
         const bool isOfSong = end.saved && end.newestCopy && from.get() == folder && end.number > savedBy;
@@ -371,6 +378,7 @@ void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<voi
 {
     ++savesRunning;
     parts.saves([this, save = std::move(save), request = std::move(request), then = std::move(then)] {
+        own.use(request.folder);
         const auto earlier = settle(request.folder);
         const SaveEnd end = saveSong(parts.disk, request, *rules, own);
         own.learn(request.folder, end);
