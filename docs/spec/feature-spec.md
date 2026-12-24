@@ -8,7 +8,7 @@ iConsequence is a free, open-source pattern sequencer with a built-in synthesize
 - Rows are tracks, not pitches. Each slot holds a note value. All 8 tracks are visible at once.
 - Patterns and pages, not a full music workstation. Simplicity and constraints are the point.
 - No samples of any kind. All sounds come from the synth, and drums are ordinary synth presets that you can open and edit. See [synth-proposal.md](synth-proposal.md).
-- Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness and live recording. The answers are in [Ours: the grid](#7-ours-the-grid).
+- Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness, how long notes last and live recording. The answers are in [Ours: the grid](#7-ours-the-grid). Those about MUTE and SOLO, instruments and the master volume are in [Ours: tracks, instruments and mixing](#2-ours-tracks-instruments-and-mixing).
 
 **Status:** all three parts of this file can be built from: the grid, patterns and song arrangement, and tracks, instruments and mixing.
 
@@ -27,7 +27,7 @@ Labels for our own app:
 |---|---|
 | **Decided** | Louie has answered. It needs no further approval. |
 | **Proposal** | Our suggestion for our app. Louie can still change it. |
-| **First version** / **Later** | When we build it. The first version is: the fixed 8 by 32 grid, a synth, multiple patterns, song arrangement, save and load, volume per track, the project file, and MP3, WAV and MIDI export. |
+| **First version** / **Later** | When we build it. The first version is: the fixed 8 by 32 grid, a synth, multiple patterns, song arrangement, save and load, volume, MUTE and SOLO for each track, the project file, and MP3, WAV and MIDI export. |
 
 - **Keep / change / skip** is empty for Louie to fill in.
 - Steps are counted 1 to 32 and tracks 1 to 8, from the top left.
@@ -435,6 +435,10 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
+| How long a note lasts | Until the next note or stop | **One step.** An empty slot after it is silence. Hold marks after it make it longer: three marks make four steps. There is no stop note. See [How long notes last](#how-long-notes-last). | First version |
+| STOP NOTE button | Writes a stop | **A Hold button** in its place, which adds a mark, one step at a time. | First version |
+| Setting the length with the mouse or a finger | Not possible | **Click a note, press it again right away, hold, and drag right.** | First version |
+| Glide | Slides from whatever is still sounding | Needs **two notes that touch**, and glide switched on for the second one. | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
 | Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
@@ -446,7 +450,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
-| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. See [Live recording](#live-recording). | First version, after the first build Louie plays |
+| Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. A new note recorded exactly on an old one replaces it. See [Live recording](#live-recording). | First version, after the first build Louie plays |
 
 Louie's words:
 
@@ -458,6 +462,7 @@ Louie's words:
 - **Cursor and the panel:** "off by default, but with a toggle. im thinking a small toggle panel with several editing option toggles like this."
 - **Paste:** "gaps count as notes by default overwriting, but again can be a toggle."
 - **Dragging:** "i meant a toggle that changed how the basic note drag functions, and it stays that way until toggled back. a drag select box thing is a more advanced feature. i was thinking of how to speed up the writing process where you often quickly need to copy just a few notes, then move them around. i can see just cloning and moving single notes that way being the main used functions in the app"
+- **Moving a note without its tail:** "otherwise there can be problems when you try to paste and it doesnt fit"
 - **The full list of toggles and buttons:** "ok yes those are good"
 - **Drums and samples:** "minibit just has a noise waveform for making drum type sounds. could use something like that, maybe have some default snare, kick, hat, clap, cymbal sounds which are presets on the synth, but then allow user to edit or change the envelope and the synth basically. want to avoid samples completely"
 
@@ -480,7 +485,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
-| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | No. Add it when there is more than one instrument. |
+| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, hold marks and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | No. Add it when there is more than one instrument. |
 | Rotate left | Moves the selection's contents 1 step left. | Yes |
 | Rotate right | Moves the selection's contents 1 step right. | Yes |
 
@@ -488,7 +493,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 
 - **Each track rotates by itself.** Nothing moves to another track.
 - **At the ends:** with rotate right, the slot in the last selected step goes to the first selected step of the same track. With rotate left, the first goes to the last. So nothing is lost, and nothing outside the selection changes.
-- **Everything in a slot moves:** notes with their instrument, velocity and glide, and also stops, breaks and empty slots. If a pattern break moves, the pattern's length changes with it.
+- **Everything in a slot moves:** notes with their instrument, velocity and glide, and also hold marks, breaks and empty slots. Rotating never adds or removes a mark, so a note can become longer or shorter by it. If a pattern break moves, the pattern's length changes with it.
 - **The selection stays where it is,** so pressing again moves the contents another step. After as many presses as the selection has steps, everything is back where it began.
 - **With only one step selected,** the buttons do nothing.
 
@@ -500,6 +505,103 @@ after    E-2  C-2  .    D-2
 ```
 
 **What was under MORE in iSequence is still unknown.** The manual lists four commands (see [MORE menu](#more-menu)), while Louie remembers toggles: "im pretty sure it was exactly these type of toggle buttons that were under the more". Louie will check on an iPad. This does not hold up our app, because ours has no MORE menu.
+
+### How long notes last
+
+Words used here: a **mark** is a hold mark, which fills one slot. The **tail** of a note is the unbroken run of marks right after it.
+
+**Decided** by Louie, for the first version:
+
+- **A note lasts one step.** An empty slot after it is silence. Three marks after it make a note of four steps.
+- **The Hold button** takes the place of STOP NOTE. It adds to the tail one step at a time.
+- **Setting the length by dragging:** click a note, press it again right away, hold, and drag right. The second press clears the old tail, so letting go without dragging leaves a note of one step.
+- **A tail stops at the next note** and can never be dragged into it. A new note on a tail ends the old note there, and the rest of the old tail goes away.
+- **A tail can carry on into the next pattern.**
+- **Moving or copying a note does not take its tail along.** A selection moves or copies exactly the slots in it. To move a note with its tail, select both.
+- **A glide needs two notes that touch,** and glide switched on for the second one.
+- **Live recording** sets the length from how long the key is held, in whole steps, and at least one.
+- **The look:** one normal note block, then a separate, lighter mark in each extra slot, like `[ ] = = =`. It is not one stretched block, and never a copy of the note.
+- **How it is stored:** as marks in slots, not as a length on the note.
+
+Everything else in this section is **Proposal**, for the first version.
+
+**Suggested to Louie, and used until they answer.** Keep these easy to change.
+
+| Topic | Rule |
+|---|---|
+| Dragging a note away from its tail | The marks stay behind. They are silent and drawn dimmed. |
+| Deleting or cutting a note | Removes its tail too. |
+| Changing the pitch, velocity or instrument | Keeps the length. Typing a note on a slot that already holds a note counts as changing it. |
+| Dragging a tail to the edge of the pattern | It stops there. To go further, put a mark on step 1 of the next pattern. |
+| Pattern break | Ends the note, unless the next step to play holds a mark or a glide note on its track. |
+
+**Playback**
+
+> **For each step that plays, on each track: a note starts, a glide note slides the sound that is still going, a mark lets it go on, and an empty slot lets it go.**
+
+- Only the order in which steps play counts. So the rule is the same inside a pattern, at the change to another pattern, and after a jump.
+- If nothing sounds, a mark is silent, and a glide note starts like a normal note. More about glides is in [Glide and instruments](#glide-and-instruments).
+- **A key you hold is not the song.** While the song plays, with or without recording, its note goes on over empty slots and marks until you let go. A note of the song on that track takes over, and a glide note slides the sound, which then belongs to the song. While recording, [ending the take, or a jump into the middle of a pattern](#live-recording), counts as letting go.
+- A note ends exactly where the next step starts as played. So with shuffle, notes on odd and even steps have different lengths, also in the MIDI file.
+- When a sound is let go, its release still fades out after the last step.
+- Example at 120 BPM without shuffle: a note on step 1 with marks on steps 2, 3 and 4 is let go when step 5 starts. That is 0.5 seconds, plus the fade-out.
+
+**What an edit does to tails**
+
+> **A mark that the edit did not write stays only if it still follows the same thing as before. Otherwise it is removed.**
+
+A mark follows the note whose tail it is in. A run of marks from step 1 follows the pattern before. Any other mark follows nothing. A note that is typed on an empty slot or on a mark, moved, copied, pasted or recorded counts as a new note. A note that is only changed counts as the same one.
+
+| Edit | What the rule gives |
+|---|---|
+| A new note on a tail | The old note ends there. The marks after the new note go. |
+| A note dropped just before leftover marks | They go, so the note is one step long. |
+| Copying a note with two of its three marks | Three steps long wherever it lands. |
+| Clearing a mark, or putting a break or an erasing gap on it | The note ends there. The marks after it go. |
+| Moving a mark out of a tail | The same as clearing it. The marks after it go. |
+| Deleting a note, or putting a break on it | Its whole tail goes. |
+| Filling the gap between a note and leftover marks with Hold | The note becomes one step longer. The leftover marks go. |
+
+There are two exceptions:
+
+- **Moving** leaves behind the marks of the moved note that were not moved with it, silent and dimmed. They stay only if they follow nothing after the move. If they would now make another note longer, they go. So if the note lands on its own old tail, the marks it passed stay behind, and those after it go. The same happens when a selection over two tracks moves down one track, and a note lands right in front of marks left on the lower track.
+- **Rotate** only shifts what is in the selection. It never adds or removes a mark, so pressing it often enough still brings everything back.
+
+An edit never changes marks in another pattern. So a run from step 1 of the next pattern stays when you delete the note before it. The other half of this: **a new note on the last step goes on into such a run**, even if the run belonged to an older note. A break on another track does not remove marks either. Marks after it are kept, like the notes there.
+
+**The Hold button**
+
+| The cursor is on | What Hold does |
+|---|---|
+| A note or a mark | Puts a mark in the first free slot after that run of marks. If a note, a break or the edge of the pattern is there, nothing changes, and a message says why. |
+| An empty slot | Puts a mark there. This is how a tail goes on at step 1 of the next pattern. |
+| A break | Nothing changes, and a message says why. |
+
+With "Move the cursor on after each note" on, the cursor then goes to the step after the new mark, and from step 32 to step 1. With it off, the cursor stays, and pressing Hold again adds the next mark.
+
+**Setting the length by dragging**
+
+| Topic | Rule |
+|---|---|
+| Which presses count | The second press on the same note, within the double-click time of the system. Only a plain left press or a finger. With Shift, Ctrl, Option or the right button, it works like any other press. |
+| Without the click before it | A press and drag moves or copies the note at once, as in [Dragging notes](#dragging-notes-move-or-copy). |
+| Length | From the note to the step under the pointer. Only steps count, not rows. It is always at least one step, and stops before a note, a break or the edge. |
+| While you drag | The song stays as it is, and only the screen shows the new length. While the song plays, the old length is heard until you let go. |
+| Letting go | One command makes the change, and it is one undo step. The command gets the pattern, the slot of the note and the number of steps, and itself stops before a note, a break or the edge. The preview on screen uses the same function. |
+| Cancelling | Escape brings the old tail back. So does the pattern going off the screen, as with any other drag. |
+
+**Marks in the other tools**
+
+| Tool | What it does with marks |
+|---|---|
+| Copy, cut and paste | Marks are contents, not gaps. They are pasted whatever the toggle for pasted gaps says. |
+| Transpose, velocity, Set instrument | Skip them. |
+| Rotate | Moves them like the contents of any slot. |
+| Tapping a mark, or reaching it with STEP | Makes no sound for that track. The cursor goes there, and the velocity slider stays where it was. |
+
+**Look:** marks in a tail, and a run from step 1, are drawn as normal marks. Other marks follow no note, and are drawn dimmed.
+
+How marks are saved and exported is in [saving-and-export.md](saving-and-export.md).
 
 ### Dragging notes: move or copy
 
@@ -514,11 +616,11 @@ Everything else in this section is **Proposal**, for the first version, unless i
 
 | You drag | Result |
 |---|---|
-| A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. |
+| A note or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. A note [leaves its tail behind](#how-long-notes-last). If you clicked the note just before, the drag [sets its length](#how-long-notes-last) instead. |
 | A filled slot inside a selection | The whole selection is moved or copied. |
-| An empty slot, also inside a selection | Draws a selection box, in any direction. What it selects is described below. |
+| An empty slot, also inside a selection, or a mark outside one | Draws a selection box, in any direction. What it selects is described below. Louie is being asked whether dragging from a mark should change the length instead. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
-| A filled slot with Ctrl, with Option on a Mac, or with the right button | Always copies, whatever the Move/Copy button says. |
+| A note or a break, or a selection, with Ctrl, with Option on a Mac, or with the right button | Always copies, whatever the Move/Copy button says. |
 
 The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, Shift wins.
 
@@ -537,9 +639,9 @@ The key or mouse button held when the drag starts decides. If Shift is held toge
 
 **What a drop does to the grid**
 
-> **Every filled slot of the original block, whether note, stop or break, replaces whatever is in the slot it lands on. Gaps do nothing.** The whole block is read before anything is written, so a block that lands partly on its own original follows the same rule.
+> **Every filled slot of the original block, whether note, mark or break, replaces whatever is in the slot it lands on. Gaps do nothing.** The whole block is read before anything is written, so a block that lands partly on its own original follows the same rule.
 
-A single note is a block of one slot. Copying and moving differ in one thing: when moving, the original slots are emptied after the block has been read, and before it is written in the new place.
+A single note is a block of one slot. Copying and moving differ in one thing: when moving, the original slots are emptied after the block has been read, and before it is written in the new place. What happens to tails is in [How long notes last](#how-long-notes-last).
 
 **Details**
 
@@ -551,7 +653,7 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 | The song moves on to another pattern before you let go | While a finger or the mouse button is down on the grid, **the grid keeps showing the pattern where you started**. The tap, drop or selection box goes into that pattern, the one on screen, even if another one is sounding. Then the grid catches up with the song. A tap that moves the playhead still [jumps to the slot you tapped](#jumping-by-tapping-the-grid). |
 | The pattern goes off the screen for another reason, such as undo or a key | Only then is the tap, drag or selection box cancelled, and nothing changes: not the notes, the cursor or the selection. A sounding note is let go. The rest of that press does nothing, so press again to start over. |
 | Hearing the note | Pressing a note sounds it, if that toggle is on and playback is stopped. It is let go when the drag begins, or when you let go. |
-| Letting go where the drag started | Nothing changes. |
+| Letting go where the drag started | Nothing changes. Only after the second press that sets a length does the note become one step long. |
 | Notes | Keep their instrument, velocity and glide. |
 | Gaps | Do nothing, whatever the toggle for pasted gaps says. |
 | Breaks | A copied, moved or replaced break changes the pattern's length, by the usual rule that the [earliest break counts](#pattern-breaks-and-the-playhead). |
@@ -572,16 +674,27 @@ moved    .    .    C-2  E-2  D-2
 
 The C-2 replaces the D-2 on step 3, and the D-2 replaces the F-2 on step 5. The gap lands on step 4 and does nothing, so E-2 stays.
 
-**Example 2: a stop and a break.** Steps 3 and 4 are selected and dragged 1 step to the right. The break is the only one in the pattern:
+**Example 2: a mark and a break.** Steps 3 and 4 are selected and dragged 1 step to the right. The break is the only one in the pattern, and `=` is a mark:
 
 ```
-step     1    2    3      4      5
-before   C-2  .    stop   break  .
-copied   C-2  .    stop   stop   break
-moved    C-2  .    .      stop   break
+step     1    2    3    4      5
+before   C-2  =    =    break  .
+copied   C-2  =    =    =      break
+moved    C-2  =    .    =      break
 ```
 
-In the copy, the original stop stays on step 3, a stop replaces the break on step 4, and the break is now on step 5. Before, 3 steps played. Now 4 steps play, whether copied or moved.
+In the copy, a mark replaces the break on step 4, and the break is now on step 5. So the note is one step longer. When moving, step 3 is empty, so the note ends there, and the mark on step 4 is silent and dimmed. Before, 3 steps played. Now 4 steps play, whether copied or moved.
+
+**Example 3: a note without its tail.** The note on step 1 is dragged to step 3:
+
+```
+step     1    2    3    4    5
+before   C-2  =    =    =    .
+copied   C-2  =    C-2  .    .
+moved    .    =    C-2  .    .
+```
+
+The dropped note is one step long. The mark on step 4 goes, because it would now follow another note. In the copy, the original keeps the mark on step 2. When moving, that mark stays behind, dimmed.
 
 ### Details that follow from those decisions
 
@@ -591,11 +704,11 @@ All of these are **Proposal**, for the first version.
 |---|---|
 | Toggle panel | One button by the edit tools opens it. Each square has an icon and a short word. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
-| Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
+| Cursor toggle on: when it moves | After a note and after a mark, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. After a mark, it goes to the step after that mark. |
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
-| Gaps toggle off | Only slots holding a note, stop or break are pasted. |
+| Gaps toggle off | Only slots holding a note, a mark or a break are pasted. |
 | Pasting past an edge | The part that does not fit is left out, as in iSequence. The copy is kept, so nothing is lost. |
-| Slider after tapping or dropping a note | The slider shows the note under the cursor. New notes use the slider's value, so a note typed next gets the tapped or dropped note's loudness. If the cursor lands on an empty slot, a stop or a break, the slider stays where it was. With several slots selected, only the note under the cursor counts. |
+| Slider after tapping or dropping a note | The slider shows the note under the cursor. New notes use the slider's value, so a note typed next gets the tapped or dropped note's loudness. If the cursor lands on an empty slot, a mark or a break, the slider stays where it was. With several slots selected, only the note under the cursor counts. |
 | Velocity number | **1 to 127**, in whole numbers, starting at 127. This is the scale MIDI uses, so the same number appears in Ableton Live or FL Studio. The level is the number divided by 127. |
 | Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
 | Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. A note you start to drag is let go when the drag begins. Only while playback is stopped, so that taps do not disturb a song that is playing. |
@@ -604,145 +717,117 @@ All of these are **Proposal**, for the first version.
 | Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
 | Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends, and the stops. The row number of the cursor is aqua, like the cursor. |
 | Playhead when stopped | Stays visible where it stopped. |
-| Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
+| Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted, so a mark there is silent. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
 | Play from the start is off: after rewind | Play starts at the beginning of the song. |
 | Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
 
 ### Live recording
 
-It is part of the first version, but comes after the first build Louie plays. That old notes stay by default, and that a toggle wipes them, is **Decided**. The rest is **Proposal**. It follows iSequence where we could test it, except that it fixes **B2**.
+It is part of the first version, but comes after the first build Louie plays.
 
-Words used here:
+**Decided** by Louie:
 
-- A **slot** is one step on one row.
-- The **next slot** is the one that plays next on that row. After the last step of a pattern, that is step 1 of the [next playable position](#what-plays-next), whether the song plays through, one pattern loops or a group loops.
-- A **visit** is one particular time the playhead comes to a slot. In a loop, the same slot has a new visit on every pass. Everything about timing below goes by visits, not by slots.
-- A stop **belongs to** the note that starts the sound it ends. To find that note, go back along the row in the order things play, past empty slots and glides:
-  - If you come to a note without glide, the stop belongs to that note.
-  - If you come to a stop first (in a loop it can be the same one, a pass earlier), or to the start of the song, nothing was sounding. The first glide after that point then starts a sound of its own, so the stop belongs to that glide. If there is no glide, it belongs to nothing.
-  - A pattern that comes up several times can give a different answer each time. The stop then belongs to all of the notes found.
-- A **take** runs while three things are on at once: playback, the round record button and the keyboard's REC. Switching off any of them ends the take, and wiping stops with it.
-- **New** means put there during this take. **Old** means it was there before.
+- Old notes stay by default, and a toggle wipes them.
+- A new note exactly on an old one replaces it.
+- How long you hold the key sets the length of the note, in whole steps, and at least one.
 
-**Starting and stopping**
+The rest is **Proposal**. A **take** runs while three things are on at once: playback, the round record button and the keyboard's REC. **Old** means put there before this take. Only wiping asks whether something is old. What you hear depends only on what is in the grid after wiping, no matter when it was written.
+
+**The rules**
+
+1. **The note is rounded to the nearest step start.** Exactly halfway goes to the next step. Shuffled steps count at their shuffled times.
+2. **What rounds to the next step waits until that step really starts, and is written there,** whatever pattern it is in. So the app never guesses where the song will go, and NEW, LOOP, a deletion or a jump in the meantime need no rules of their own.
+3. **Each later step gets a mark if the key is still down at the middle of that step.** This rounds the end of the note to the nearest step start too.
+4. **The tail ends when the playhead reaches a note that is still there after wiping.** The key is then done, and that note plays, or glides, with its own length. In a loop it can be the note you are holding, which then starts again. With wiping on, an old note is deleted first, so the held note goes on.
+
+**What you hear.** The note sounds as soon as you press the key, and goes on while you hold it. After you let go, the grid decides, as for any other note: the sound lasts at least to the end of the step where the note is written, and then as long as marks follow. If you let go in the first half of a later step, you add no mark there. If the step holds no mark after wiping, the sound ends at once. If it does hold one, the sound goes on as long as marks follow, during the take and on later passes alike. It makes no difference when those marks were written.
 
 | Topic | What ours does |
 |---|---|
-| Starting | Turn on the round record button, the keyboard's REC and play, in any order. As in iSequence, the keyboard's REC must be on for keys to write anything. |
-| Stopping | Press play to stop the music and the take. Press the round record button or REC to end only the take and go on playing. |
-| Which row | A key belongs to the row the cursor is on when you press it, until you let go. Moving the cursor to another row affects only the next key. The cursor follows the playhead along its row. |
-| Which pattern | The one that owns the slot being written, even if that pattern starts a moment later. The grid follows the song. |
+| Sound delay | Times are compared with what is coming out of the speakers. So allow for the whole delay, from the app and the sound device together. A sound already on its way to the speakers cannot be taken back. |
+| When the step of a waiting note starts | You are already hearing the note, so playback does not start it again, and does not play what the slot held before. Later passes play it as normal. |
 | What a new note stores | The key's pitch, the current instrument and the velocity slider's value. No glide. You can add that afterwards. |
-
-**Pressing a key**
-
-| Topic | What ours does |
-|---|---|
-| Hearing it | The note sounds at once. It ends whatever was sounding on the row, as any new note does. |
-| Where it is stored | At the visit now playing or the next one, whichever **starts nearest in time**. Exactly halfway goes to the next one. The note is written in that visit's slot. Shuffled steps count at their shuffled times. Compare with what is coming out of the speakers, so allow for the whole sound delay, from the app and the sound device together. |
-| If something is already there | The new note replaces it, because a slot holds only one thing. With the toggle off, this is the only way an old note is lost. |
-| Stored at the next visit | You are already hearing it, so that one visit does not start it again. Later visits play it as normal. If playback jumps elsewhere first, nothing is held back. |
-| Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots and glides. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. If another note needs the stop, or a glide that starts a sound of its own, it stays. |
-| Pressing a second key on the **same** row while holding the first | The new note takes over. The first key is finished: no stop is written for it, now or when you let go of it. |
-| Pressing a second key on **another** row while holding the first | Counts as letting go of the first key at that moment, so its stop is written on its own row. Then the new note is stored. |
+| Which row | The row the cursor is on when you press the key, until you let go. The cursor follows the playhead along its row, and the grid follows the song. |
+| A second key while you hold the first | Counts as letting go of the first one. On the same row, the new note also ends its sound. If two notes wait for the same step, only the later one is written. |
+| Recording onto a tail | The new note ends the note before it there, and the marks after it go, as with [any edit](#how-long-notes-last). |
+| The song goes on to another pattern | The note goes on, and marks are written there from step 1. Marks that are there from step 1 after wiping [stay](#how-long-notes-last), so the note lasts at least to the end of that run. |
+| Playback jumps into the middle of a pattern | For a note that is already written, the jump counts as letting go of the key, because a new mark there would make the note before it longer. The step you jump to then decides, as in the [playback rule](#how-long-notes-last): an empty slot ends the sound. |
 | Chords | Only one key is held at a time. Spreading a chord over several rows comes later. |
-
-**While you hold the key**
-
-One rule: **the held note behaves exactly like a note the song itself had started.** Whatever the playhead reaches on the row acts on it as usual:
-
-| The playhead reaches | What happens to your note |
-|---|---|
-| A note without glide | Your note ends, and that note plays. |
-| A stop | Your note ends. |
-| A glide note | Your note slides to the new pitch and is still yours. |
-| The end of the pattern | Nothing. It carries on into the next pattern. |
-| Its own slot again, on a later visit | It is a note without glide, so it starts again, as it will on playback. |
-
-**Letting go**
-
-1. If your note has already been ended by something above, or by a new note on the same row, letting go does nothing. No stop is written.
-2. Otherwise the app looks for a place for the stop. It starts at the visit whose start is nearest to the release, but never earlier than the visit right after the one where the note was stored. So the shortest note is 1 step.
-3. It looks at that visit's slot:
-
-| The slot holds | What the app does |
-|---|---|
-| The note you just played | Writes nothing, so the note is always kept. |
-| Nothing | Writes the stop there. |
-| A note without glide, or a stop | Writes nothing. That already ends your note on playback. |
-| A glide note | Moves on to the next visit and looks again. A glide would keep your note sounding, so the stop has to come after it. |
-
-**The search goes once round the loop at most.** If it finds no place, for example because every other slot in the loop holds a glide, the stop is dropped. The note then rings on until something else ends it, both now and on playback. A jump ends it too while you are recording, as described below. That is rare, and you can add a stop by hand.
-
-**When the sound ends.** You hear what was recorded. The note goes on until the **visit** found in step 3 begins, where the new stop is, or the note or stop that was already there. If that visit has already begun, because you let go in the first half of a step, the sound ends at once. The same slot on an earlier pass does not count. The wait is usually less than one step. A glide on the way bends the note, just as it will on playback, and does not start a new one.
-
-**If playback jumps first.** The stop may then never be reached, so one rule covers every case:
-
-> **A note you have let go ends at the visit found in step 3, or as soon as playback goes to any step other than the one expected when you let go, whichever comes first.**
-
-It ends just before that other step starts, so a glide there does not bend it. It makes no difference why playback went elsewhere: a tap on the grid or the song strip, a new break, or a change to LOOP or the song. What was recorded stays as it is, and nothing is written in the pattern playback went to. The same goes for a note whose stop was dropped. A key you are **still holding** is not affected: its note carries on through the jump, like any other sounding note.
-
-The slot may belong to the next pattern, even if the current one is still playing. The stop is then written in that next pattern. Ending the take while you hold a key counts as letting go at that moment. If you stopped the music, all sound is let go at once.
+| Ending the take | Counts as letting go. If you only switch off the round record button or REC, a waiting note is still written when its step starts, and the take stays open until then. If you stop the music, all sound is let go, and a waiting note is written where the song would have gone, by [What plays next](#what-plays-next). If nothing could play next, it is not written. |
+| Undo | A whole take is one change. |
 
 **The toggle: "Recording live wipes old notes"**
 
-| | Off (default) | On |
-|---|---|---|
-| Before the first press of the take | Old notes play and stay. | The same. |
-| After the first press | Old notes play and stay. | Each time the playhead **reaches** a slot on the row that holds something old, that is deleted before it can sound. This goes on between your notes too, until the take ends. |
-| Which row is wiped | – | The row of the last key you pressed. Moving the cursor changes nothing until you press a key on the new row. Wiping then moves to that row, and the old row is left alone from there on. |
-| New notes and stops | Play and stay, also when a loop comes round again. | The same. Only old ones are wiped. |
-| Placing a stop | As in the table above. | The same, but something old in the slot counts as nothing, so the stop replaces it. |
-| Other rows, and pattern breaks | Never changed. | Never changed. |
-
-Wiping only works forwards. If the first press is stored in the slot now playing, the old note there may already have been heard. It is replaced in the pattern, and its sound ends when yours starts. Nothing is done about what was heard before that.
+- **Off:** old notes play and stay, except where a new note lands on them.
+- **On:** after the first key press, each old note or mark on the row is deleted when the playhead reaches it, before it can sound and before a held note meets it. The marks right after it in that pattern go at the same moment, by the [rule for edits](#how-long-notes-last). They stay gone if the take ends before the playhead gets to them. Wiping goes on between your notes too, until you end the take. The row is that of the last key you pressed.
+- New notes and marks are never wiped, also when a loop comes round again. Other rows and pattern breaks never change.
 
 **Worked examples**
 
-All are at 120 BPM with no shuffle, so a step lasts 125 ms. One row is used, and there is no sound delay. Unless an example says otherwise, the pattern loops and the slots start empty. Times are in milliseconds from the start of the first pass. Tests can use these as they are.
+All are at 120 BPM with no shuffle and no sound delay, so a step lasts 125 ms. One row is used, and the slots start empty unless the example says otherwise. Times are in milliseconds. Tests can use these as they are.
 
 | | A. One-step loop | B. Two-step loop | C. Held across the loop point |
 |---|---|---|---|
 | Break on | Step 2 | Step 3 | Step 9 |
-| Visits | Step 1 at 0, 125, 250… | Step 1 at 0, 250…, step 2 at 125, 375… | Step 7 at 750, step 8 at 875, step 1 at 1000, step 2 at 1125 |
+| Steps start at | Step 1 at 0, 125, 250… | Step 1 at 0, 250…, step 2 at 125, 375… | Step 7 at 750, step 8 at 875, step 1 at 1000, step 2 at 1125 |
 | Key pressed | 30 | 80 | 760 |
-| Note stored | Step 1, for the visit at 0 | Step 2, for the visit at 125 | Step 7, for the visit at 750 |
+| Note written | Step 1, at once | Step 2, when it starts at 125 | Step 7, at once |
 | Key let go | 90 | 110 | 1150 |
-| Nearest visit to that | Step 1 at 125 | Step 2 at 125 | Step 2 at 1125 |
-| Earliest visit allowed | Step 1 at 125 | Step 1 at 250 | Step 8 at 875 |
-| Stop | None. That slot holds the note itself. | Step 1, for the visit at 250 | Step 2, for the visit at 1125 |
-| Heard during the take | From 30. It starts again at 125, 250 and so on. | From 80 to 250, with no second start at 125 | From 760 to 1150, because the visit at 1125 has already begun |
+| Marks | None | None | Steps 8 and 1. Not step 2, because its middle is at 1187.5. |
+| Heard during the take | From 30. It starts again at 125, 250 and so on. | From 80 to 250, with no second start at 125 | From 760 to 1150 |
 | Heard on the next pass | From 125 to 250, then again on every pass | From 375 to 500 | From 1750 to 2125 |
-| Pattern afterwards | Step 1: note | Step 1: stop. Step 2: note. | Step 2: stop. Step 7: note. |
 
-**D. A stop that two notes have used.** The pattern has 8 steps, with a break on step 9.
-
-| Pass | What you play | Result |
-|---|---|---|
-| 1 | A note on step 1, let go at step 4 | Note 1, stop 4. The stop belongs to note 1. |
-| 2 | A note on step 3, let go at step 4 | Note 1, note 3, stop 4. Nothing new is written, because step 4 already holds a stop. It now belongs to note 3. |
-| 3 | A new note on step 1, let go at step 2 | The old note 1 is replaced. The next thing it runs into is note 3, so stop 4 is not its own, and stays. Result: note 1, stop 2, note 3, stop 4. |
-
-If pass 3 replaced step 3 instead, stop 4 would be removed, because it belongs only to note 3. Letting go then writes a new stop where it is needed.
-
-**E. A stop that a glide needs.** The song is A, B, C, B. Step 1 of B is an old glide note, and the last step of C is an old stop. Wiping is off.
-
-| Pass | What you play | Result |
-|---|---|---|
-| 1 | A note on the last step of A, held through step 1 of B and let go at step 2 | A stop on step 2 of B. After A, it ends your note. After C nothing is sounding, so the glide on step 1 of B starts a sound of its own, and the same stop ends that. The stop belongs to both. |
-| 2 | A new note on the last step of A | The first note is replaced. The stop on step 2 of B stays, because the glide still needs it. |
-
-**F. A jump that skips the stop.** Pattern A is playing. Pattern B is empty, and loops once playback is there.
+**D. NEW while a note waits.** LOOP is on, no group is selected, and step 32 of A starts at 0.
 
 | Time | What happens |
 |---|---|
-| 10 | You press a key. The note is stored on step 1 of A, for the visit at 0. |
-| 60 | You let go. The stop is stored on step 2 of A, for the visit at 125. |
-| 100 | You make playback jump to B. |
-| 125 | B starts instead of step 2 of A, so the note ends now. A keeps its note and its stop. B stays empty. |
+| 80 | You press a key and hear the note. It is nearer to the next step, so it waits. |
+| 90 | You press NEW. The empty pattern B is on screen. |
+| 100 | You let go. |
+| 125 | Step 1 of **B** starts, and the note is written there. A has not changed. |
+| 250 | Step 2 of B starts. It is empty, so the note ends. |
 
-**Undo:** a whole take is one change.
+**E. Held through a jump.** Pattern A is playing, and its step 1 starts at 0. Pattern B is empty.
+
+| Time | What happens |
+|---|---|
+| 10 | You press a key. The note is written on step 1 of A. |
+| 100 | You make playback jump to step 1 of B. |
+| 125 | Step 1 of B starts. You still hold the key, so the note goes on. |
+| 187.5 | The middle of that step. It gets a mark. |
+| 300 | You let go, in the first half of step 2 of B. The note ends, and step 2 stays empty. |
+
+**F. Wiping an old note with a tail.** Wiping is on. Step 2 holds an old note, with marks on steps 3 and 4. Step 1 starts at 0.
+
+| Time | What happens |
+|---|---|
+| 10 | You press a key. The note is written on step 1. |
+| 125 | Step 2 starts. The old note and both its marks are deleted. Your note goes on. |
+| 187.5 | The middle of step 2. It gets a mark. |
+| 200 | You switch off REC, which counts as letting go. |
+| 250 | Step 3 starts. It is empty, so the note ends. Step 1 holds your note, step 2 its mark, and steps 3 and 4 stay empty. |
+
+**G. Marks that are already in the next pattern.** Wiping is off. Pattern B plays after A. Step 32 of A starts at 0. B has old marks on steps 1 and 2.
+
+| Time | What happens |
+|---|---|
+| 10 | You press a key. The note is written on step 32 of A. |
+| 125 | Step 1 of B starts. |
+| 150 | You let go, in the first half of that step. It holds a mark, so the note goes on. |
+| 375 | Step 3 of B starts. It is empty, so the note ends. B has not changed, and the note lasts 3 steps on later passes too. |
+
+It is the same if the marks were recorded in this take. Now B is empty at first, and A and B loop as a group. Both passes are one take, and each pass counts from the start of step 32 of A:
+
+| Pass | Time | What happens |
+|---|---|---|
+| 1 | 10 | You press a key. The note is written on step 32 of A. |
+| 1 | 187.5 and 312.5 | The middles of steps 1 and 2 of B. Both get a mark. |
+| 1 | 340 | You let go. The note goes on to the end of step 2. |
+| 1 | 375 | Step 3 of B starts. It is empty, so the note ends. |
+| 2 | 10 | You press a key again. The new note replaces the one on step 32 of A. The marks in B stay. |
+| 2 | 150 | You let go, in the first half of step 1 of B. It holds a mark, so the note goes on. |
+| 2 | 375 | Step 3 of B starts, and the note ends, as it will on later passes. |
 
 ### Pattern breaks and the playhead
 
@@ -773,17 +858,30 @@ This applies while playing, with "Tapping the grid moves the playhead" on. The p
 
 | Question | Answer |
 |---|---|
-| What does the app remember? | The song position, pattern and step you tapped, as they were when you let go. What the screen shows after that makes no difference. |
+| What does the app remember? | The song position, pattern and step you tapped, as they were when you let go. What the screen shows after that does not change where the jump goes. The app remembers this for the jump and for the pattern it starts, but not for what comes after that pattern. |
 | When does it jump? | When the step that is playing as you let go ends. The tapped step comes next, before anything else that was due. |
 | When is the break checked? | At that same moment, using the earliest break in the **remembered** pattern as it is then. If the tapped step is on or after that break, there is no jump, and playback goes on as if you had not tapped. |
 | What does a break block? | **Only the jump.** The rest of the tap still happens when you let go: the cursor moves, the slot is selected, the velocity slider follows, and the instrument switches if that toggle is on. |
 | What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
-| What happens to notes still sounding? | They carry on, as at any change of pattern. The one exception is a note you are recording live and have already let go. It [ends at the jump](#live-recording). |
-| Where does the song go afterwards? | The pattern plays from the tapped step to its end. The song then goes on from the remembered position by the rule in [What plays next](#what-plays-next): to the position after it, or with LOOP on, to the same one again or on through the looping group. If the position is not in the playing order, because a group elsewhere is looping, the first position of that group comes next. |
+| What happens to notes still sounding? | The tapped step decides, as [any step does](#how-long-notes-last). A mark there lets the sound go on, a glide note slides it, and an empty slot lets it go. For a key you are holding, see [Live recording](#live-recording). |
+| Where does the song go afterwards? | The pattern plays from the tapped step to its end. What follows comes from [What plays next](#what-plays-next), as after any other pattern. With LOOP off, that is the position after the tapped one. With LOOP on and no group, it is the position **on screen at that moment**. With a looping group, it is the next position in the group, or the first one if the tapped position is not in it. |
 
-**Example 1: another pattern on screen.** Pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
+**Example 1: another pattern on screen.** LOOP is off. Pattern A plays and has a break on step 6. You press NEW, so the empty pattern B is on screen. You tap step 8. When the current step of A ends, step 8 of B plays, then steps 9 to 32, and then the position after B. If B had a break on step 8 or earlier, there would be no jump, and A would play on to its end. The cursor would still move to step 8.
 
-**Example 2: the song moves on while you hold.** The song is A, B, C. A has no break, and B has a break on step 6. A plays, and you press step 8 of A. While you hold it, the song moves on to B, but the grid still shows A. You let go while step 2 of B is playing, and the grid catches up and shows B. When step 2 of B ends, step 8 of A plays, then steps 9 to 32, and then B from step 1. The break in B does not block the jump, because the tap was in A.
+**Example 2: the song moves on while you hold.** LOOP is off, and the song is A, B, C. A has no break, and B has a break on step 6. A plays, and you press step 8 of A. While you hold it, the song moves on to B, but the grid still shows A. You let go while step 2 of B is playing, and the grid catches up and shows B. When step 2 of B ends, step 8 of A plays, then steps 9 to 32, and then B from step 1. The break in B does not block the jump, because the tap was in A.
+
+**Example 3: LOOP on.** LOOP is on, no group is selected, and A has no break. You tap step 8 of A. When the current step ends, A plays from step 8. You press NEW while A plays on to its end, so the empty pattern B is on screen. When A ends, B plays from step 1 and loops. If you had not pressed NEW, A would still be on screen, and would loop from step 1.
+
+### SLOW and METRO
+
+All of this is **Proposal**, for the first version, together with live recording.
+
+| Button | What ours does |
+|---|---|
+| SLOW | Every step takes twice as long. |
+| METRO | A click every 4 steps, counted from step 1 of each pattern: steps 1, 5, 9 and so on. |
+
+**Both work in live playback only.** An export always has the normal speed and no click, even if the buttons are on.
 
 ### Glide and instruments
 
@@ -791,12 +889,13 @@ All of this is **Proposal**, for the first version. It follows what we heard in 
 
 | Situation | What ours does |
 |---|---|
-| Glide note while a note is sounding on the track | The sounding note is **not** let go, and no new note starts. It slides to the glide note's pitch. |
+| The next step that plays holds a glide note while a sound is still going on the track, so the two touch | The same inside a pattern, at a change of pattern and after a jump. The sounding note is **not** let go, and no new note starts. It slides to the glide note's pitch. |
 | The glide note has a different instrument | The same. The sound keeps the instrument it started with, and the glide note's instrument is ignored. |
 | Glide time | Taken from the instrument that is sounding. |
 | Velocity | The loudness moves to the glide note's velocity during the slide. |
-| Several glide notes in a row | All of them bend the same sound, which keeps its first instrument. |
-| Nothing is sounding, or the last note has already been let go by a stop | The glide note plays as a normal note, with its own instrument and pitch. |
+| Several glide notes in a row | All of them bend the same sound, which keeps its first instrument, as long as each one touches the next. |
+| Marks after a glide note | The sound goes on at the pitch of that glide note. |
+| Nothing is sounding, for example because the step that played before is empty | The glide note plays as a normal note, with its own instrument and pitch. |
 | The next note without glide | Lets the sound go and starts a new note with its own instrument, as usual. |
 
 ### Undo
@@ -807,7 +906,7 @@ All of this is **Proposal**, for the first version.
 |---|---|
 | Buttons | Undo and redo, always visible. On a computer also Ctrl+Z and Ctrl+Y (Cmd on a Mac). |
 | How far back | The last 100 changes. |
-| What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
+| What it covers | Everything that changes the song: notes, hold marks, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. |
 | What counts as one change | One action by the person. A whole drag, one paste, one turn of a knob or one live recording is one change, however many slots or values it touches. |
 | Showing what changed | If the change was in another pattern, the grid switches to that pattern. |
@@ -822,10 +921,11 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 
 | Grid feature | When |
 |---|---|
-| The 8 by 32 grid, cursor, selecting, notes, stops, pattern breaks, clear | First version |
+| The 8 by 32 grid, cursor, selecting, notes, hold marks, pattern breaks, clear | First version |
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
+| The Hold button, and setting the length by dragging | First version (Decided) |
 | Dragging notes, with the Move/Copy button | First version (Decided) |
 | Rotate left and right | First version (Decided) |
 | Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
@@ -893,7 +993,7 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 |---|---|---|---|
 | TITLE, AUTHOR, COMMENT | Text about the song. | Observed | |
 | Save, New song, Import | Import crashed the app (**Possible bug B9**). | Observed | |
-| Export | All or Selection, then MIDI or WAV. | Observed | |
+| Export | All or Selection, then MIDI or WAV. No setting for how the file ends was seen here or under OPTS. | Observed, with All chosen | |
 | List of saved songs | Tap one to load it. Each has a delete action. | Observed (the list); Read, [manual, p. 53][m53] (loading) | |
 
 ### How a song plays through
@@ -955,16 +1055,18 @@ Playing, looping and skipping all follow the same two steps.
 | LOOP | Group selected? | Playing order |
 |---|---|---|
 | Off | Either | Every position in the song |
-| On | No | The current position only |
+| On | No | The position on screen only |
 | On | Yes | The positions in the group |
 
 **2. The search.** Given a position to start from, look at it first, then at the ones after it in the playing order. After the last, go on from the first. Stop after one full round. The first position whose pattern has at least one step is the **next playable position**. If there is none, nothing can play: playback stops, or does not start, and a message says why. Because each position is looked at once at most, the search always ends.
+
+**With LOOP on and no group selected, the position on screen loops.** (**Proposal**) NEW, CLONE and REPEAT bring a new position to the screen. So the pattern that is playing goes on to its end, and then the new position plays and loops. It makes no difference how the playing pattern was started, for example by a [tap on the grid](#jumping-by-tapping-the-grid).
 
 This is the only rule for what plays next. Only the starting point differs:
 
 | When | The search starts from |
 |---|---|
-| A pattern ends | The position after the one that just played. With a single position looping, that is the same one again. |
+| A pattern ends | With LOOP on and no group selected: the position on screen at that moment. Otherwise: the position after the one that just played. |
 | You press play | The position on screen |
 | You tap a box while playing | The tapped position |
 | The position that was playing has been deleted | The position that took its place, or position 1 if it was the last |
@@ -974,13 +1076,13 @@ This is the only rule for what plays next. Only the starting point differs:
 
 | Topic | What ours does | When |
 |---|---|---|
-| No gaps, and notes carrying over from one pattern to the next | As in iSequence. This includes going back to the start of the song, a group or a single pattern. | First version |
+| No gaps between patterns | As in iSequence. This includes going back to the start of the song, a group or a single pattern. A note carries over only if step 1 of the next pattern holds a mark or a glide note on its track. | First version |
 | Changing the song while it plays | NEW, CLONE, REPEAT, ▲, ▼, DELETE, moving, pasting, LOOP and undo show at once in the strip and grid. For the sound, they count **when the pattern now playing ends**. Until then it plays on, even if it was deleted. This is simpler than iSequence, where a deletion is heard at once. | First version |
 | Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
 | Playhead while another pattern is on screen | Hidden. It shows only when the pattern on screen is the one playing. | First version |
-| Tapping a box while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped pattern. If that pattern has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding carry on, with the same [exception for live recording](#live-recording) as when tapping the grid. | First version |
+| Tapping a box while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped pattern. If that pattern has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding go on only if that step holds a mark or a glide note on their track. | First version |
 | Tapping a box while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
-| Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
+| Pressing stop | Notes still sounding are let go and fade out. | First version |
 
 ---
 
@@ -1063,25 +1165,27 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
 | Colours | Set by instrument number, as in iSequence, but with 8 colours before they repeat. The number is always shown too, so nobody has to rely on colour. | First version |
-| Removing an instrument | Not possible. One that no note uses does no harm. | Later, if Louie wants it |
+| Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
 ### Mixer
 
 | Topic | What ours does | When |
 |---|---|---|
-| Where | A mixer button opens a panel over the lower part of the window. The grid stays visible above it. It holds the 8 track faders and the master. | First version |
+| Where | A mixer button opens a panel over the lower part of the window. The grid stays visible above it. It holds the 8 track faders, with MUTE and SOLO under each, and the master. | First version |
 | Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **80%**, as in iSequence. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
 | Setting it exactly | Double-click or double-tap puts it back to 80%. Tapping the number lets you type one. | First version |
 | Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
 | Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
 | Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |
-| Master volume and export | It **does** count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
+| Master volume and export | **Decided:** it does count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
 | Limiter | Always on, with no button. Eight tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
 | Limiter delay | Looking ahead makes everything come out 2 ms later, rounded to whole samples: 88 at 44,100 a second and 96 at 48,000. That is the same for every sound, so notes stay in time with each other. | First version |
 | Limiter delay in playback | Counted as part of the total sound delay, together with the sound device's. The playhead on screen, and the timing of live recording, both allow for the total. | First version |
 | Limiter delay in export | Removed. Throw away the first 88 samples that come out, and at the end feed in 88 samples of silence to push the last ones through. So step 1 starts at the first sample of the file, nothing at the end is lost, and a loop has exactly the right length. | First version |
-| Mute and solo | A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Saved with the song. | Later. See the question for Louie. |
+| MUTE and SOLO | **Decided:** every track has both, under its fader in the mixer. A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Both are saved with the song. | First version |
+| Seeing which tracks are silent | **Decided:** the grid marks every silent track with a sign, not by colour alone. That includes tracks that are silent because another one is on solo. | First version |
+| Muted tracks and export | **Decided:** they are left out of the file, and the app says which. The details are in [saving-and-export.md](saving-and-export.md). | First version |
 | Level meters | Not in the first version. | Later |
 | Pan for each track | Not included. Pan belongs to the instrument. | Later, if Louie wants it |
 | Effects | Described in [later-features.md](later-features.md). | Later |
@@ -1130,9 +1234,11 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 - What "Low latency" changes.
 - Whether iSequence has a limit on patterns or positions beyond the numbers we reached.
 - The highest instrument number.
-- Whether MUTE or SOLO wins when both are on for one track.
+- Whether MUTE or SOLO wins in iSequence when both are on for one track. In ours, MUTE wins.
 - The keyboard REC button was found switched off once, for no reason we could find. It may have been a stray click of ours.
 - What an HSQ project file holds, and whether one can be imported. We could not make one.
+- Whether there is a setting for a hard cut or a tail at the end of an export. Louie remembers one. We saw none in the installed version 3.1, and every WAV we made was cut hard. The manual does not mention one. We did not look with Selection chosen.
+- What SLOW does to an export.
 - Exporting only part of a song, or copying audio to other apps. Only full-song WAV and MIDI were tried.
 - Whether anything differs on a real iPad.
 
@@ -1141,24 +1247,17 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 **Is it broken, or is it meant to be like that?**
 
 1. On your iPad, what is under MORE below the grid? The manual lists four commands: Set instrument, Rotate left, Rotate right and Bounce selection. You remember editing toggles. For us it does not open at all on a Mac. Ours will have both the toggles and the buttons, so this is only to check that we have not missed anything. Does the GROUP button at the top do anything for you?
-2. When you record live and tap a key very quickly, does the note keep ringing until the next one? Did it always do that?
-3. What does the GLISS button next to POLY do for you? There is another GLISS by the velocity slider, and that one works.
-4. Can you select notes by dragging left or up? For us it only works dragging right and down.
-5. If you stop and then press rewind, does the clock go back to zero? For us it keeps the old time until you press play.
-6. Which kinds of export are broken for you, and which ones matter to you? We see only MIDI and WAV, with no MP3 and no project file. Where were those two? Full-song WAV files came out right for us, except that the last sound is cut off at the end. Is that cut-off normal?
-7. When you export MIDI, are shortened patterns and gliding notes wrong for you too?
-8. After you export, does the SONG window get stuck on the Share page? Does the Import button work for you? For us the app crashed when we pressed it, but we were running it on a Mac.
-9. Which other features on the main screen used to work and no longer do?
+2. What does the GLISS button next to POLY do for you? There is another GLISS by the velocity slider, and that one works.
+3. Can you select notes by dragging left or up? For us it only works dragging right and down.
+4. If you stop and then press rewind, does the clock go back to zero? For us it keeps the old time until you press play.
+5. Which kinds of export are broken for you, and which ones matter to you? We see only MIDI and WAV, with no MP3 and no project file. Where were those two? Full-song WAV files came out right for us, except that the last sound is cut off at the end. You remember a setting for a hard cut or a tail. Where was it? We did not find it.
+6. When you export MIDI, are shortened patterns and gliding notes wrong for you too?
+7. After you export, does the SONG window get stuck on the Share page? Does the Import button work for you? For us the app crashed when we pressed it, but we were running it on a Mac.
+8. Which other features on the main screen used to work and no longer do?
 
 **How does it behave with real fingers?**
 
-10. When you record a chord, which rows do the notes land on? What happens if you start on the bottom row?
-
-**What would you like in ours?**
-
-11. When you record live in ours, old notes stay. But one slot holds only one note. If you play a new note exactly where an old one is, should the new one replace it? We suggest yes.
-12. Do you want MUTE and SOLO buttons for each track in the first version? They are small to build. We have put them down for later, because they were not on your list.
-13. In iSequence, the master volume does not change how loud an exported WAV is. In ours it would, so that the file sounds like the song you hear. Is that what you want?
+9. When you record a chord, which rows do the notes land on? What happens if you start on the bottom row?
 
 [m]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf
 [m6]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=6
