@@ -62,6 +62,10 @@ public:
 
     explicit SongPlayer(double sampleRate, PlayOptions options = {});
 
+    /// Goes on with the song where another player is, for a change of sample rate. See
+    /// Sequencer::carryOnFrom(). Notes that sound now are not taken over.
+    void carryOnFrom(const SongPlayer& old);
+
     void add(const PlayerCommand& command) { waiting.push_back(command); }
 
     /// Starts at this step. While playing, it moves the playhead there.

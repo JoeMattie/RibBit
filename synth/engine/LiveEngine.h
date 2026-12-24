@@ -38,7 +38,9 @@ public:
 
     LiveEngine();
 
-    /// Allocates all memory for playing, and stops playback. Commands that wait are kept for process().
+    /// Allocates all memory for playing. When it is called again, as for a new sample rate, a song that
+    /// plays goes on from the beginning of the current step, and keys that are held down fall silent.
+    /// Commands that wait are kept for process().
     /// `mostFrames` is only a hint: process() takes blocks of any size.
     void prepare(double sampleRate, int mostFrames);
 
