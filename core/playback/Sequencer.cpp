@@ -23,6 +23,8 @@ void Sequencer::carryOnFrom(const Sequencer& old)
     playState = old.playState;
     current = old.current;
     jumpRequest = old.jumpRequest;
+    startRequest.reset();
+    releaseRequested = false;
     if (playState == PlayState::playing)
         startRequest = old.startRequest.value_or(old.current);
 }
