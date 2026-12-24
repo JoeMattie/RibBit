@@ -42,6 +42,7 @@ private:
         juce::MouseInputSource finger;
         PatternId pattern;
         SlotRect selectionBefore;
+        bool isRightClick = false; // Unless it becomes a drag.
         SlotPosition from;
         SlotPosition to;
         juce::Point<float> start; // Exactly, for a selection box.
@@ -59,6 +60,7 @@ private:
     bool isFollowing(const juce::MouseEvent&) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
+    void eraseOrCopyInto(SlotPosition);
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
     void cancelPress();
@@ -74,6 +76,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
     Workspace& workspace;
+    LiveEngine& engine;
     Toggles& toggles;
     juce::ChangeBroadcaster& songChanges;
 
