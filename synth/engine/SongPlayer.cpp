@@ -148,13 +148,16 @@ void SongPlayer::carryOut(const SetPlayOptions& command, const Song& song)
 
 void SongPlayer::carryOut(const SoundNote& command, const Song& song)
 {
+    if (command.by.kind != Touch::Kind::key && sequencer.state() == PlayState::playing)
+        return;
+
     SoundedNote& note = sounded.at(command.track);
     if (note.state == Sounding::shortTap)
         events.push_back({0, command.track, NoteRelease{}});
 
     const double stepFrames = framesPerStep(song.tempo, sampleRate);
     events.push_back({0, command.track, NoteStart{command.note, stepFrames}});
-    note = {.state = Sounding::newNote};
+    note = {.state = Sounding::newNote, .by = command.by};
     if (command.steps)
         note.framesLeft = static_cast<int>(std::lround(*command.steps * stepFrames));
 }
@@ -162,6 +165,8 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
 void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
 {
     SoundedNote& note = sounded.at(command.track);
+    if (note.by != command.by)
+        return;
     if (note.state == Sounding::newNote) {
         note = {Sounding::shortTap, static_cast<int>(std::lround(shortestTapSeconds * sampleRate))};
     } else if (note.state == Sounding::heldNote) {

@@ -12,6 +12,7 @@
 
 namespace iconsequence {
 
+// What an opened song may hold. Editing stops earlier, at 100 patterns and 500 places.
 inline constexpr int mostPatterns = 999;
 inline constexpr int mostOrderEntries = 999;
 

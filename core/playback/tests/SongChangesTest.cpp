@@ -299,6 +299,20 @@ TEST_CASE("a tapped box without such a step starts at step 1 of the next place t
         session.sequencer.jumpToPlace(2);
         CHECK(session.hear(2) == Heard{40, 41});
     }
+    SUBCASE("which is the first in the song, when no other after the tapped one has steps")
+    {
+        session.pattern(3).at({0, 0}) = PatternBreak{};
+        session.pattern(4).at({0, 0}) = PatternBreak{};
+        session.sequencer.jumpToPlace(2);
+        CHECK(session.hear(2) == Heard{10, 11});
+    }
+    SUBCASE("which stays in the group that loops")
+    {
+        session.pattern(4).at({0, 0}) = PatternBreak{};
+        session.sequencer.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
+        session.sequencer.jumpToPlace(3);
+        CHECK(session.hear(2) == Heard{20, 21});
+    }
     SUBCASE("also in the last step of a pattern")
     {
         session.sequencer.jumpTo({numbered(1), 0, 31});
