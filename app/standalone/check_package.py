@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Checks the folder that people download, before anyone gets it.
+
+  check_package.py <folder made by cmake --install>
+
+It stops with an error when the app or one of the licence texts is missing or incomplete. In a Windows
+program it also checks that everything it needs from the system is part of every Windows 10 since
+version 1607, because our hosted builds run on a newer Windows and would not notice.
+"""
+
+import struct
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPOSITORY = HERE.parents[1]
+WINDOWS_LISTS = HERE / "windows10.txt"
+
+# One phrase from the licence of each kind of code inside, and those that a licence asks for word for word.
+THIRD_PARTY_PHRASES = [
+    "used under the JUCE 9 Starter licence",
+    "this software is based in part on the work of the Independent JPEG Group",
+    "The FreeType Project",
+    "Jean-loup Gailly",
+    "HarfBuzz",
+    "libpng",
+    "Xiph.Org",
+]
+
+
+def stop(message):
+    sys.exit(f"Package check: {message}")
+
+
+def words(file):
+    if not file.is_file():
+        stop(f"{file.name} is missing from {file.parent}")
+    return file.read_text(encoding="utf-8").split()
+
+
+def check_texts(folder):
+    for packed, original in {"LICENSE.txt": "LICENSE", "NOTICE.txt": "NOTICE"}.items():
+        if words(folder / packed) != words(REPOSITORY / original):
+            stop(f"{packed} is not the same text as {original}")
+    third_party = " ".join(words(folder / "THIRD-PARTY-NOTICES.txt"))
+    for phrase in THIRD_PARTY_PHRASES:
+        if phrase not in third_party:
+            stop(f"THIRD-PARTY-NOTICES.txt does not contain '{phrase}'")
+
+
+class WindowsProgram:
+    """Just enough of the format of Windows programs to list what one needs from the system."""
+
+    def __init__(self, file):
+        self.data = file.read_bytes()
+        header = self.number(0x3C)
+        if self.data[:2] != b"MZ" or self.data[header : header + 4] != b"PE\0\0":
+            stop(f"{file.name} is not a Windows program")
+        section_count, optional_size = self.number(header + 6, "<H"), self.number(header + 20, "<H")
+        self.optional = header + 24
+        if self.number(self.optional, "<H") != 0x20B:
+            stop(f"{file.name} is not a 64-bit program")
+        first_section = self.optional + optional_size
+        self.sections = [struct.unpack_from("<8xIIII", self.data, first_section + 40 * i) for i in range(section_count)]
+        self.system_version = struct.unpack_from("<HH", self.data, self.optional + 48)
+
+    def number(self, offset, kind="<I"):
+        return struct.unpack_from(kind, self.data, offset)[0]
+
+    def offset(self, address):
+        for _, start, size, position in self.sections:
+            if start <= address < start + size:
+                return address - start + position
+        stop(f"the program refers to the address {address:#x}, which is outside it")
+
+    def text(self, address):
+        start = self.offset(address)
+        return self.data[start : self.data.index(b"\0", start)].decode("ascii")
+
+    def functions(self, table):
+        position = self.offset(table)
+        while entry := self.number(position, "<Q"):
+            yield f"#{entry & 0xFFFF}" if entry >> 63 else self.text((entry & 0x7FFFFFFF) + 2)
+            position += 8
+
+    def needs(self):
+        """Every (system file, function), including those only loaded at their first use."""
+        for directory, entry_size, name_at, table_at in ((1, 20, 12, 0), (13, 32, 4, 16)):
+            address = self.number(self.optional + 112 + 8 * directory)
+            if address == 0:
+                continue
+            entry = self.offset(address)
+            while name := self.number(entry + name_at):
+                for function in self.functions(self.number(entry + table_at)):
+                    yield self.text(name).lower(), function
+                entry += entry_size
+
+
+def windows_lists():
+    """The system files we may use, and the functions in them that not every Windows 10 has."""
+    files, too_new = set(), set()
+    for line in WINDOWS_LISTS.read_text(encoding="utf-8").splitlines():
+        kind, *rest = line.split("#")[0].split() or [None]
+        if kind == "file":
+            files.add(rest[0])
+        elif kind == "too-new":
+            too_new.add((rest[0], rest[1]))
+    return files, too_new
+
+
+def check_windows_program(file):
+    program = WindowsProgram(file)
+    needed = sorted(set(program.needs()))
+    if not needed:
+        stop(f"{file.name} seems to need nothing from Windows, so this check no longer works")
+    allowed, too_new = windows_lists()
+    problems = [f"{name} is not on the list of files that every Windows 10 has"
+                for name in sorted({name for name, _ in needed} - allowed)]
+    problems += [f"{function} in {name} is missing from older versions of Windows 10"
+                 for name, function in needed if (name, function) in too_new]
+    if program.system_version > (10, 0):
+        problems.append(f"it asks for Windows {program.system_version[0]}.{program.system_version[1]}")
+    if problems:
+        stop(f"{file.name} may not start on Windows 10:\n  " + "\n  ".join(problems))
+    print(f"{file.name} needs {len(needed)} functions from {len({n for n, _ in needed})} files, all in Windows 10")
+
+
+def main():
+    if len(sys.argv) != 2:
+        stop("give the folder to check")
+    folder = Path(sys.argv[1])
+    windows_app, mac_app = folder / "iConsequence.exe", folder / "iConsequence.app"
+    if windows_app.is_file():
+        check_windows_program(windows_app)
+    elif not (mac_app / "Contents/MacOS/iConsequence").is_file():
+        stop(f"there is no app in {folder}")
+    check_texts(folder)
+    print(f"{folder} is complete")
+
+
+if __name__ == "__main__":
+    main()

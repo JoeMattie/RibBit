@@ -13,15 +13,16 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `files` | New, open, save, export | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
+| `about` | The licences inside the app, and the script that collects them | |
 | `shell` | Window, page layout, command line, what areas share | |
-| `standalone` | The program's starting point | |
+| `standalone` | The program's starting point, and the check of the finished download | |
 
 ## Filling an area
 
 Work only inside your folder.
 
 1. Replace the placeholder drawing in your `...Area.cpp`. Keep the class name and its constructor.
-2. Add new `.cpp` files to your folder's `..._sources.cpp`. Nothing else needs to know about them.
+2. Add new `.cpp` files to your folder's `..._sources.cpp`. Nothing else needs to know about them. They are compiled as one file, so two of them cannot both have a constant or helper of the same name.
 3. Take every colour, size and font from `look/Look.h`.
 4. Make anything a finger taps at least `look::size::touchTarget` units high and wide where it fits.
 5. Never let colour alone carry a meaning. Add a label, shape or fill.
@@ -87,6 +88,8 @@ iConsequence --open-and-close                    # Opens the real window, then q
 ```
 
 Both exit with 0 when they work and 1 when they do not.
+
+`ctest --preset app -R package` makes the folder that people download and checks it. On Windows it also checks that the app needs nothing that Windows 10 lacks. The lists for that are in `standalone/windows10.txt`. If a new Windows file or function is refused there, look up in Microsoft's documentation when it was added before you allow it.
 
 ## Why the folders are arranged like this
 

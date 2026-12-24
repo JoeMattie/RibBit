@@ -51,9 +51,10 @@ jobs:
       - name: Configure
         run: cmake --preset app-release -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
 
-      # -k 0 carries on after an error, so one paid run reports every problem.
-      - name: Build
-        run: cmake --build --preset app-release -- -k 0
+      # Kept before our own code is built, so that an error there does not waste these minutes.
+      - name: Build JUCE
+        if: steps.folder.outputs.cache-hit != 'true'
+        run: cmake --build --preset app-release --target iconsequence_juce
 
       - name: Keep the built JUCE for next time
         if: steps.folder.outputs.cache-hit != 'true'
@@ -62,11 +63,18 @@ jobs:
           path: build/app-release
           key: ${{ steps.folder.outputs.cache-key }}
 
+      # -k 0 carries on after an error, so one paid run reports every problem.
+      - name: Build
+        run: cmake --build --preset app-release -- -k 0
+
       - name: Test
         run: ctest --preset app-release
 
       - name: Pack
         run: cmake --install build/app-release --component app --prefix out/iConsequence
+
+      - name: Check that the package is complete and fits Windows 10
+        run: python app/standalone/check_package.py out/iConsequence
 
       - name: Start the packed app, close it and draw its picture
         shell: pwsh

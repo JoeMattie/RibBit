@@ -13,6 +13,8 @@ public:
     void process(float* left, float* right, int frameCount) noexcept override;
 
 private:
+    void carryOutWaitingCommands();
+
     LiveEngine& engine;
     double preparedRate = 0;
 };

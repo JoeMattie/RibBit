@@ -1,0 +1,236 @@
+#include "Checks.h"
+
+#include "controls/ControlsArea.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+struct ControlsRig : Rig {
+    ControlsRig()
+    {
+        const auto place = layout::areaBounds().controls;
+        area.setSize(place.getWidth(), place.getHeight());
+    }
+
+    void press(const juce::String& title)
+    {
+        click(area, title);
+        deliverChanges();
+    }
+
+    bool canPress(const juce::String& title) { return find(area, title).isEnabled(); }
+    bool isLit(const juce::String& title) { return find(area, title).getToggleState(); }
+
+    /// Types into the number beside a slider, as a person would.
+    void type(const juce::String& name, const juce::String& text)
+    {
+        find<juce::Label>(area, name + " number").setText(text, juce::sendNotificationSync);
+        deliverChanges();
+    }
+
+    juce::String shown(const juce::String& name) { return find<juce::Label>(area, name + " number").getText(); }
+
+    const Song& song() const { return app.editor.song(); }
+
+    ControlsArea area{app};
+};
+
+} // namespace
+
+TEST_CASE("the controls are named, explained, large enough to tap and do not overlap")
+{
+    ControlsRig rig;
+    checkButtons(rig.area);
+}
+
+TEST_CASE("play lights up and turns into stop")
+{
+    ControlsRig rig;
+    rig.press("Play");
+    CHECK(rig.isLit("Stop"));
+    rig.runSteps(3);
+    rig.press("Stop");
+    CHECK_FALSE(rig.isLit("Play"));
+    rig.press("Back to start");
+    CHECK(rig.app.workspace.playhead().step == 0);
+    rig.press("Loop");
+    CHECK(rig.isLit("Loop"));
+    CHECK(rig.app.workspace.isLooping());
+    rig.press("Loop");
+    CHECK_FALSE(rig.app.workspace.isLooping());
+}
+
+TEST_CASE("tempo stays between 40 and 280, however it is changed")
+{
+    ControlsRig rig;
+    CHECK(rig.shown("Tempo") == "120");
+    rig.press("Faster");
+    CHECK(rig.song().tempo == Tempo(121));
+    rig.press("Slower");
+    CHECK(rig.song().tempo == Tempo(120));
+
+    rig.type("Tempo", "300");
+    CHECK(rig.song().tempo == Tempo(280));
+    CHECK(rig.shown("Tempo") == "280");
+    CHECK_FALSE(rig.canPress("Faster"));
+    rig.type("Tempo", "7");
+    CHECK(rig.song().tempo == Tempo(40));
+    CHECK_FALSE(rig.canPress("Slower"));
+
+    for (const auto* nonsense : {"", "fast", "-90"}) {
+        rig.type("Tempo", nonsense);
+        CHECK(rig.song().tempo == Tempo(40));
+        CHECK(rig.shown("Tempo") == "40");
+    }
+}
+
+TEST_CASE("shuffle stays between 0 and 100")
+{
+    ControlsRig rig;
+    CHECK(rig.shown("Shuffle %") == "0");
+    rig.type("Shuffle %", "67");
+    CHECK(rig.song().shuffle == Shuffle(67));
+    rig.type("Shuffle %", "101");
+    CHECK(rig.song().shuffle == Shuffle(100));
+    rig.type("Shuffle %", "0");
+    CHECK(rig.song().shuffle == Shuffle(0));
+}
+
+TEST_CASE("one drag of a slider is one undo step")
+{
+    ControlsRig rig;
+    auto& slider = find<juce::Slider>(rig.area, "Tempo");
+    slider.onDragStart();
+    for (const int value : {130, 150, 170})
+        slider.setValue(value, juce::sendNotificationSync);
+    slider.onDragEnd();
+    CHECK(rig.song().tempo == Tempo(170));
+    rig.app.workspace.undo();
+    CHECK(rig.song().tempo == Tempo(120));
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("the velocity number follows the tapped note and changes it, from 1 to 127")
+{
+    ControlsRig rig;
+    CHECK(rig.shown("Velocity") == "127");
+    rig.put(0, 2, noteWith(60, 33));
+    rig.app.workspace.tapSlot({0, 2});
+    CHECK(rig.shown("Velocity") == "33");
+    rig.type("Velocity", "0");
+    CHECK(rig.noteAt(0, 2)->velocity == Velocity(1));
+    rig.type("Velocity", "200");
+    CHECK(rig.noteAt(0, 2)->velocity == Velocity(127));
+}
+
+TEST_CASE("undo and redo can be pressed only when there is something to bring back")
+{
+    ControlsRig rig;
+    CHECK_FALSE(rig.canPress("Undo"));
+    CHECK_FALSE(rig.canPress("Redo"));
+    rig.press("Stop note");
+    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
+    rig.press("Undo");
+    CHECK(std::holds_alternative<Empty>(rig.at(0, 0)));
+    CHECK_FALSE(rig.canPress("Undo"));
+    rig.press("Redo");
+    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
+}
+
+TEST_CASE("the slot buttons fill and empty slots")
+{
+    ControlsRig rig;
+    CHECK_FALSE(rig.canPress("Clear"));
+    rig.press("Pattern break");
+    CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 0)));
+    rig.press("Clear");
+    CHECK(std::holds_alternative<Empty>(rig.at(0, 0)));
+    rig.press("Step forward");
+    CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
+    rig.press("Step back");
+    CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+}
+
+TEST_CASE("the selection and clipboard buttons do their jobs")
+{
+    ControlsRig rig;
+    rig.put(0, 0, noteWith(60));
+    CHECK_FALSE(rig.canPress("Paste"));
+    rig.press("Select track");
+    CHECK(rig.app.workspace.selection() == SlotRect::wholeTrack(0));
+    rig.press("Copy");
+    CHECK(rig.noteAt(0, 0));
+    CHECK(rig.canPress("Paste"));
+    rig.press("Select all");
+    CHECK(rig.app.workspace.selection() == SlotRect::wholePattern());
+    rig.press("Cut");
+    CHECK_FALSE(rig.noteAt(0, 0));
+    if (!rig.coreCan(pasteSlots(PatternId{1}, {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+        return;
+    rig.press("Paste");
+    CHECK(rig.noteAt(0, 0));
+}
+
+TEST_CASE("one square button switches dragging between move and copy")
+{
+    ControlsRig rig;
+    auto& button = find(rig.area, "Dragging moves notes");
+    CHECK(button.getWidth() == button.getHeight());
+    CHECK(button.getButtonText() == "Move");
+    rig.press("Dragging moves notes");
+    CHECK(rig.app.workspace.dragAction() == DragAction::copy);
+    CHECK(button.getButtonText() == "Copy");
+    rig.press("Dragging copies notes");
+    CHECK(rig.app.workspace.dragAction() == DragAction::move);
+}
+
+TEST_CASE("the space bar plays and stops, once for each press")
+{
+    ControlsRig rig;
+    WindowKeys& keys = rig.area.windowKeys();
+    bool isHeld = true;
+    keys.isKeyDown = [&](int) { return isHeld; };
+    const juce::KeyPress space(juce::KeyPress::spaceKey, {}, ' ');
+    CHECK(keys.keyPressed(space, nullptr));
+    CHECK(keys.keyPressed(space, nullptr)); // The computer repeats a held key.
+    CHECK(rig.app.workspace.isPlaying());
+    isHeld = false;
+    keys.keyStateChanged(false, nullptr);
+    CHECK(keys.keyPressed(space, nullptr));
+    CHECK_FALSE(rig.app.workspace.isPlaying());
+    CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
+}
+
+TEST_CASE("transpose, rotate and glide change the notes")
+{
+    ControlsRig rig;
+    for (const auto* title : {"Transpose up a semitone", "Rotate left", "Rotate right", "Glide"})
+        CHECK_FALSE(rig.canPress(title));
+    rig.put(0, 0, noteWith(60));
+    rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
+
+    if (rig.coreCan(transposeSlots(PatternId{1}, SlotRect::single({0, 0}), 1))) {
+        rig.press("Transpose up a semitone");
+        CHECK(rig.noteAt(0, 0)->pitch == Pitch(61));
+        rig.press("Transpose up an octave");
+        CHECK(rig.noteAt(0, 0)->pitch == Pitch(73));
+        rig.press("Transpose down a semitone");
+        rig.press("Transpose down an octave");
+        CHECK(rig.noteAt(0, 0)->pitch == Pitch(60));
+    }
+    if (rig.coreCan(rotateSlots(PatternId{1}, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
+        rig.press("Rotate left");
+        CHECK(rig.noteAt(0, 3));
+        rig.press("Rotate right");
+        CHECK(rig.noteAt(0, 0));
+    }
+    if (rig.coreCan(setGlide(PatternId{1}, SlotRect::single({0, 0}), true))) {
+        rig.press("Glide");
+        CHECK(rig.noteAt(0, 0)->glide);
+        CHECK(rig.isLit("Glide"));
+        rig.press("Glide");
+        CHECK_FALSE(rig.noteAt(0, 0)->glide);
+    }
+}

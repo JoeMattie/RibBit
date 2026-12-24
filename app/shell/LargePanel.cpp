@@ -15,8 +15,8 @@ LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Componen
     addAndMakeVisible(closeButton);
     addAndMakeVisible(*content);
 
-    // The panel may delete itself here, so the call has to outlive this button's own click.
-    closeButton.onClick = [this] { juce::MessageManager::callAsync(onClose); };
+    // Closing deletes the button, so it has to wait until the button has finished with this click.
+    closeButton.onClick = [this] { triggerAsyncUpdate(); };
 }
 
 void LargePanel::paint(juce::Graphics& g)
@@ -46,8 +46,14 @@ bool LargePanel::keyPressed(const juce::KeyPress& key)
     if (key != juce::KeyPress::escapeKey)
         return false;
 
-    juce::MessageManager::callAsync(onClose);
+    triggerAsyncUpdate();
     return true;
+}
+
+void LargePanel::handleAsyncUpdate()
+{
+    const auto close = onClose; // A copy, because the original may be deleted while it runs.
+    close();
 }
 
 } // namespace iconsequence

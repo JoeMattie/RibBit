@@ -46,6 +46,11 @@ juce::Font font::readout()
     return options(readoutHeight, juce::Font::bold).withFeatureEnabled(juce::FontFeatureTag{"tnum"});
 }
 
+juce::Font font::fixedWidth()
+{
+    return juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), labelHeight, juce::Font::plain};
+}
+
 juce::Colour instrumentColour(int instrumentNumber)
 {
     // Chosen to stay apart in lightness as well as hue, for colour-blind players.
@@ -103,6 +108,7 @@ AppLookAndFeel::AppLookAndFeel()
     setColour(juce::PopupMenu::textColourId, colour::text);
     setColour(juce::PopupMenu::highlightedBackgroundColourId, colour::active);
     setColour(juce::PopupMenu::highlightedTextColourId, colour::textOnActive);
+    setColour(juce::ScrollBar::thumbColourId, colour::outline);
     setColour(juce::Slider::backgroundColourId, colour::control);
     setColour(juce::Slider::trackColourId, colour::active);
     setColour(juce::Slider::thumbColourId, colour::text);
