@@ -61,6 +61,25 @@ TEST_CASE("a right click erases what is in its slot, and moves neither the curso
         }
 }
 
+TEST_CASE("erasing a mark ends the note there, and erasing the note takes its whole tail away")
+{
+    GridWithSelectedNote t;
+    for (int step = 1; step < 5; ++step)
+        t.put({original.track, original.step + step}, Hold{});
+    const auto before = t.pattern();
+
+    t.rightClick({original.track, original.step + 2});
+    auto shorter = before;
+    for (int step = 2; step < 5; ++step)
+        shorter.at({original.track, original.step + step}) = empty;
+    CHECK(t.pattern() == shorter);
+
+    t.context.workspace.undo();
+    REQUIRE(t.pattern() == before);
+    t.rightClick(original);
+    CHECK(t.pattern() == Pattern{.id = before.id});
+}
+
 TEST_CASE("right clicks on empty slots place exact copies of the selected note, one after the other")
 {
     GridWithSelectedNote t;

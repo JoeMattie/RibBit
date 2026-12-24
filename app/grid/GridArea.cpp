@@ -1,6 +1,6 @@
 #include "GridArea.h"
 #include "GridKeys.h"
-#include "NoteLengthsStandIn.h"
+#include "core/edit/NoteLengths.h"
 
 namespace iconsequence {
 
