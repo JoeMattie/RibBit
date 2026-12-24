@@ -81,7 +81,6 @@ Song busySong(Dice& dice)
     song.instruments.at(1).isDrum = true;
     song.patterns.resize(std::size(patternIds));
     song.order.assign(std::begin(patternIds), std::end(patternIds));
-    song.nextPatternId = PatternId{4};
     for (std::size_t index = 0; index < song.patterns.size(); ++index) {
         song.patterns[index].id = patternIds[index];
         for (auto& track : song.patterns[index].slots)

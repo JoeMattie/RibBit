@@ -78,7 +78,6 @@ TEST_CASE("undo and redo name the pattern that changed, so the grid can show it"
     Pattern second;
     second.id = PatternId{2};
     song.patterns.push_back(second);
-    song.nextPatternId = PatternId{3};
     Editor editor(song);
     apply(editor, setSlot(PatternId{2}, {0, 0}, Note{}));
     apply(editor, setTempo(Tempo{90}));

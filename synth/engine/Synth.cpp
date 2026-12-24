@@ -32,6 +32,8 @@ void Synth::render(std::span<const NoteEvent> events,
             track.start(*start, instruments);
         else if (std::holds_alternative<NoteRelease>(event.action))
             track.release();
+        else if (std::get<NoteCut>(event.action).sparesHeldNote)
+            track.cutOffFading();
         else
             track.cutOff();
     }

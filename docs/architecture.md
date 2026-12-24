@@ -12,7 +12,7 @@ Four libraries do the work, and none of them knows about screens or JUCE. The ap
                core
 ```
 
-An arrow or line downwards means "uses". `ctest -L layers` checks it.
+An arrow or line downwards means "uses". After `cmake --preset dev`, `ctest --preset dev -L layers` checks it.
 
 | Library | Folder | What it does |
 |---|---|---|
@@ -55,6 +55,7 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 |---|---|
 | Screen | Use `Editor`, send songs and commands to `LiveEngine`, read the playhead and levels |
 | Sound | Only `LiveEngine::process()`. It never allocates, locks or waits |
+| Any, while `process()` is not running | Call `LiveEngine::prepare()`. It allocates the memory for playing |
 
 - **Songs go across whole.** `Handover` passes a finished, unchanging song. The screen's thread frees it once the sound thread has moved on to a newer one.
 - **Play, stop and keys** go through a queue and take effect at the start of the next block, in the order they were sent. A block with no samples leaves them waiting. A new sample rate starts the current step again, and the waiting commands follow.
@@ -69,7 +70,7 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 - **Values cannot be out of range.** `Pitch`, `Tempo` and the others check once, when they are made. Use `from()` for data read from a file and `clamped()` for a knob.
 - **Tracks and steps count from 0** in code, and from 1 on screen. Instrument numbers count from 1 in both.
 - **One note event may start several voices.** Nothing outside the synth counts voices.
-- **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`. A new control needs a line there and code in a voice, and nothing else.
+- **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`. A new control needs an entry in the `Control` list in `ControlTable.h`, a line in that table in the same order, and code in a voice.
 - **Errors are values.** Work that can fail returns `Result` or `Status`, with a kind for code and a message for the person.
 
 ## Not built yet

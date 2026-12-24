@@ -1,0 +1,72 @@
+#pragma once
+
+#include <complex>
+#include <cstddef>
+#include <span>
+#include <vector>
+
+namespace iconsequence {
+
+/// The share of one harmonic in a wave: a sine and a cosine of the same frequency, added together.
+struct Harmonic {
+    double sine = 0;
+    double cosine = 0;
+};
+
+/// One loop of a wave, ready to be read at any speed.
+class WaveLayer {
+public:
+    /// Adds up the harmonics. The first one repeats once in a loop, the second one twice, and so on.
+    explicit WaveLayer(std::span<const Harmonic> harmonics);
+
+    void scale(float factor);
+    float peak() const;
+
+    /// Whether all of its sound stays below what the sample rate can carry.
+    bool isSafeAt(double loopsPerSample) const { return loopsPerSample <= highestSpeed; }
+
+    /// `phase` is the place in the loop, from 0 up to but not including 1.
+    float at(double phase) const
+    {
+        const double position = phase * size;
+        const auto index = static_cast<std::size_t>(position);
+        const auto between = static_cast<float>(position - static_cast<double>(index));
+        const float* const around = samples.data() + index;
+        // A cubic curve through the two samples on each side.
+        const float a = around[2] - around[0] / 3 - around[1] / 2 - around[3] / 6;
+        const float b = (around[0] + around[2]) / 2 - around[1];
+        const float c = (around[3] - around[0]) / 6 + (around[1] - around[2]) / 2;
+        return ((c * between + b) * between + a) * between + around[1];
+    }
+
+private:
+    double size;
+    double highestSpeed; ///< In loops per sample.
+    std::vector<float> samples; ///< One sample from the end of the loop, the loop, and two from its start.
+};
+
+/// A waveform that stays in tune on every note.
+///
+/// A digital wave with harmonics above half the sample rate gives harsh, out-of-tune sound. So the wave
+/// is kept in many layers, about three to an octave, and each layer leaves out what is too high for it.
+class WaveTable {
+public:
+    /// Enough for all sound below 20 kHz on the lowest note, even an octave down.
+    static constexpr std::size_t mostHarmonics = 1024;
+
+    /// Scales the wave so that all waves are about equally loud. Harmonics past the last one are ignored.
+    explicit WaveTable(std::span<const Harmonic> harmonics);
+
+    /// The fullest layer that is safe at this pitch, and a little above it, so that it can still fade out
+    /// while the pitch rises. A tone that is too high altogether gets a silent layer.
+    const WaveLayer& layerFor(double loopsPerSample) const;
+
+private:
+    std::vector<WaveLayer> layers;
+};
+
+/// Replaces values[n] with the sum over k of values[k] * e^(2 pi i k n / size), a Fourier transform.
+/// The size must be a power of two.
+void addUpHarmonics(std::span<std::complex<double>> values);
+
+} // namespace iconsequence
