@@ -22,7 +22,8 @@ struct Sound {
     friend bool operator==(const Sound&, const Sound&) = default;
 };
 
-/// Plays the song once in a fresh engine, in blocks of these sizes.
+/// Plays the song once in a fresh engine, in blocks of these sizes. The silence at the start, which comes from
+/// the delay of the limiter, is left out.
 Sound playLive(const Song& song, int frames, const std::function<int()>& nextBlockFrames)
 {
     LiveEngine engine;
@@ -30,6 +31,8 @@ Sound playLive(const Song& song, int frames, const std::function<int()>& nextBlo
     engine.setSong(std::make_shared<const Song>(song));
     engine.setOptions({.repeatSong = false});
     engine.play(startOfSong(song));
+    const int delay = engine.delayFrames();
+    frames += delay;
     const std::vector<float> silence(static_cast<std::size_t>(frames));
     Sound sound{silence, silence};
     for (int start = 0; start < frames;) {
@@ -37,6 +40,8 @@ Sound playLive(const Song& song, int frames, const std::function<int()>& nextBlo
         engine.process(sound.left.data() + start, sound.right.data() + start, count);
         start += count;
     }
+    for (std::vector<float>* side : {&sound.left, &sound.right})
+        side->erase(side->begin(), side->begin() + delay);
     return sound;
 }
 
