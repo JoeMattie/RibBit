@@ -42,9 +42,11 @@ runs:
       shell: pwsh
       run: cmake --build --preset app-release -- -k 0
 
+    # A test that hangs must not use paid minutes. The slowest one needed 18 seconds here so far. A test with a
+    # TIMEOUT of its own keeps that.
     - name: Test
       shell: pwsh
-      run: ctest --preset app-release
+      run: ctest --preset app-release --timeout 60
 
     - name: Pack
       shell: pwsh

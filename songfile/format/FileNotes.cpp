@@ -1,0 +1,92 @@
+#include "songfile/format/FileNotes.h"
+
+#include "songfile/format/CleanText.h"
+#include "songfile/format/FileKind.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace iconsequence {
+
+void ReportLines::add(std::string line)
+{
+    ++total;
+    if (lines.size() < mostKept)
+        lines.push_back(std::move(line));
+}
+
+std::string openingMessage(const ReadReport& report, const FileKind& kind)
+{
+    const std::string noun(kind.noun);
+    std::string message;
+    if (report.newer)
+        message = "This " + noun + " was made with a newer version. Some of it will be missing or sound different.";
+    if (report.newer && !report.repairs.empty())
+        message += '\n';
+    if (!report.repairs.empty())
+        message += "Some of this " + noun + " was damaged and has been repaired.";
+    return message;
+}
+
+std::string listOf(const NameList& names)
+{
+    constexpr std::size_t mostNames = 8;
+    constexpr int longestName = 40;
+    const std::size_t shown = std::min(names.first().size(), mostNames);
+    std::string list;
+    for (std::size_t index = 0; index < shown; ++index) {
+        if (index > 0)
+            list += ", ";
+        list += firstCharacters(names.first()[index], longestName);
+    }
+    if (names.count() > shown)
+        list += " and " + std::to_string(names.count() - shown) + " more";
+    return list;
+}
+
+void FileNotes::setFileVersion(int version)
+{
+    fileIsOlder = version < formatVersion;
+    fileIsNewer = version > formatVersion;
+    report.newer = report.newer || fileIsNewer;
+}
+
+void FileNotes::add(const std::string& part, const FieldReader& fields)
+{
+    if (!fields.repaired().empty())
+        addRepair(part, listOf(fields.repaired()));
+    // Every version writes all the fields it has, so only an older file can lack one without being damaged.
+    if (!fields.missing().empty() && !fileIsOlder)
+        addRepair(part, listOf(fields.missing()) + " missing");
+    addUnknown(part, fields.unknown());
+}
+
+void FileNotes::addUnknown(const std::string& part, const NameList& names)
+{
+    if (names.empty())
+        return;
+    report.losesParts = true;
+    if (fileIsNewer)
+        addNewer(part, names);
+    else
+        addRepair(part, listOf(names) + " not known, and left out");
+}
+
+void FileNotes::addRepair(const std::string& part, std::string_view what)
+{
+    report.repairs.add(part + ": " + std::string(what));
+}
+
+void FileNotes::addNewer(const std::string& part, const NameList& names)
+{
+    report.newer = true;
+    report.newerParts.add(part + ": " + listOf(names));
+}
+
+void FileNotes::addLeftOut(int count, std::string_view one, std::string_view many)
+{
+    if (count > 0)
+        report.repairs.add("Left out: " + std::to_string(count) + " " + std::string(count == 1 ? one : many));
+}
+
+} // namespace iconsequence

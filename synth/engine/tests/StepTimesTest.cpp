@@ -110,6 +110,14 @@ TEST_CASE("the screen is told of every step at the low sample rates of a headset
             }
 }
 
+TEST_CASE("a crossing without any length has a place at every time")
+{
+    const StepCrossing noTimeLeft{.position = {}, .from = 0.5, .start = 2, .end = 2};
+    CHECK(noTimeLeft.placeAt(1) == 0.5);
+    CHECK(noTimeLeft.placeAt(2) == 1);
+    CHECK(noTimeLeft.placeAt(3) == 1);
+}
+
 TEST_CASE("a new tempo in the middle of a step changes only the speed of the rest")
 {
     Rig rig;

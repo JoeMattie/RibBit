@@ -1,0 +1,18 @@
+#pragma once
+
+#include "ToText.h"
+#include "synth/instruments/ControlTable.h"
+
+#include <optional>
+
+namespace iconsequence {
+
+// A control's value the way a musician writes it, such as "300 ms", "1.5 kHz", "-6 dB" or "Major".
+juce::String valueText(const ControlInfo&, double value);
+
+// What somebody meant by typing this, moved into the control's range, or nothing when there is no number
+// in it. A number without a unit gets the unit that `valueNow` is shown in, so that "2" over "1.5 s" is two
+// seconds. When that is out of range it gets the smaller unit, so that "200" is still 200 ms.
+std::optional<double> valueFromText(const ControlInfo&, const juce::String& typed, double valueNow);
+
+} // namespace iconsequence

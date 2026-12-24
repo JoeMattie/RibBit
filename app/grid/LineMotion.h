@@ -24,9 +24,12 @@ public:
     double stepsFromStart(const Playhead& heard) const;
 
 private:
-    using Crossings = std::deque<StepCrossing>;
+    struct Visit : StepCrossing {
+        Clock::time_point onGrid; // When HeardPlayhead gets to it, which is not when it is heard.
+    };
+    using Crossings = std::deque<Visit>;
 
-    void add(StepCrossing);
+    void add(StepCrossing, Clock::time_point onGrid);
     void followClock(const SoundClock&, Clock::time_point now, double delaySeconds);
     Crossings::const_iterator crossingNow(const Playhead& heard) const;
 

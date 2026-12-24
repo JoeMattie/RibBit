@@ -27,25 +27,20 @@ bool isInSameRound(const StepCrossing& a, const StepCrossing& b)
 {
     return a.run == b.run && isInSamePattern(a.position, b.position);
 }
-
-double secondsAway(const StepCrossing& crossing, double time)
-{
-    return std::max({crossing.start - time, time - crossing.end, 0.0});
-}
 } // namespace
 
 void LineMotion::update(LiveEngine& engine, Clock::time_point now, double delaySeconds)
 {
     const auto sound = engine.soundClock();
     while (const auto crossing = engine.nextStepCrossing())
-        add(*crossing);
+        add(*crossing, now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(delaySeconds)));
     if (sound.secondsMade > 0)
         followClock(sound, now, delaySeconds);
     while (crossings.size() > 1 && crossings[1].start < heardUntil - crossingsKeptFor)
         crossings.pop_front();
 }
 
-void LineMotion::add(StepCrossing crossing)
+void LineMotion::add(StepCrossing crossing, Clock::time_point onGrid)
 {
     // When a block is late, the line may have passed the place where the tempo changed. It goes on from where it is.
     const auto isRestOfStep =
@@ -57,7 +52,9 @@ void LineMotion::add(StepCrossing crossing)
             crossing.start = heardUntil;
         }
     }
-    crossings.push_back(crossing);
+    if (!crossings.empty())
+        onGrid = std::max(onGrid, crossings.back().onGrid);
+    crossings.push_back({crossing, onGrid});
 }
 
 void LineMotion::followClock(const SoundClock& sound, Clock::time_point now, double delaySeconds)
@@ -96,14 +93,18 @@ LineMotion::Crossings::const_iterator LineMotion::crossingNow(const Playhead& he
         if (crossing.run <= heard.command)
             run = std::max(run, crossing.run);
 
-    // A short pattern may come round several times in here. `heard` is in the round that plays its step about now.
+    // A short pattern may come round several times in here. `heard` means the visit that is on the grid about now.
+    // When several came in the same block, the grid shows the last.
+    const auto secondsOffGrid = [this](Crossings::const_iterator visit) {
+        const auto next = std::next(visit);
+        const auto left = next == crossings.end() ? lastUpdate : next->onGrid;
+        return std::max({secondsBetween(lastUpdate, visit->onGrid), secondsBetween(left, lastUpdate), 0.0});
+    };
     auto now = crossings.end();
-    for (auto crossing = crossings.begin(); crossing != crossings.end(); ++crossing) {
-        const auto isHeardStep = crossing->run == run && crossing->position == heard.position;
-        const auto isNearest =
-            now == crossings.end() || secondsAway(*crossing, heardUntil) < secondsAway(*now, heardUntil);
-        if (isHeardStep && isNearest)
-            now = crossing;
+    for (auto visit = crossings.begin(); visit != crossings.end(); ++visit) {
+        const auto isHeardStep = visit->run == run && visit->position == heard.position;
+        if (isHeardStep && (now == crossings.end() || secondsOffGrid(visit) <= secondsOffGrid(now)))
+            now = visit;
     }
     if (now == crossings.end())
         return now;

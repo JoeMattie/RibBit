@@ -90,3 +90,88 @@ TEST_CASE("a page that goes away while its panel is closing is not touched again
     app.page.reset();
     deliverMessages();
 }
+
+namespace {
+// Content with a row for the title, which holds a button and a field to type in.
+struct ContentWithRow final : juce::Component, PanelTitleRow {
+    ContentWithRow()
+    {
+        row.addAndMakeVisible(button);
+        row.addAndMakeVisible(field);
+    }
+    juce::Component& titleRow() override { return row; }
+
+    juce::Component row;
+    juce::TextButton button{"Next"};
+    juce::TextEditor field;
+};
+
+juce::Button& closeButtonOf(LargePanel& panel)
+{
+    auto* button = find<juce::TextButton>(panel, [](auto& candidate) { return candidate.getButtonText() == "Close"; });
+    REQUIRE(button != nullptr);
+    return *button;
+}
+} // namespace
+
+TEST_CASE("content can put its own row between the title and the Close button")
+{
+    auto content = std::make_unique<ContentWithRow>();
+    auto& row = content->row;
+    LargePanel panel{"Test", std::move(content)};
+    panel.setBounds(layout::areaBounds().largePanel);
+
+    const auto& close = closeButtonOf(panel);
+    CHECK(row.getParentComponent() == &panel);
+    CHECK(row.isVisible());
+    CHECK(row.getHeight() == look::size::touchTarget);
+    CHECK(row.getY() == close.getY());
+    CHECK(row.getRight() < close.getX());
+    CHECK(row.getX() > 40); // The title stays readable.
+    CHECK(row.getWidth() > 1000);
+}
+
+TEST_CASE("a panel looks the same with and without a row, apart from the row")
+{
+    auto plain = std::make_unique<juce::Component>();
+    auto withRow = std::make_unique<ContentWithRow>();
+    auto& plainContent = *plain;
+    auto& contentWithRow = *withRow;
+    LargePanel plainPanel{"Test", std::move(plain)};
+    LargePanel panelWithRow{"Test", std::move(withRow)};
+    for (auto* panel : {&plainPanel, &panelWithRow})
+        panel->setBounds(layout::areaBounds().largePanel);
+
+    CHECK(plainPanel.getNumChildComponents() == 2); // Only the content and the Close button.
+    CHECK(plainContent.getBounds() == juce::Rectangle{8, 60, 1248, 172});
+    CHECK(contentWithRow.getBounds() == plainContent.getBounds());
+    CHECK(closeButtonOf(panelWithRow).getBounds() == closeButtonOf(plainPanel).getBounds());
+}
+
+TEST_CASE("a panel closes while its row has the focus")
+{
+    int timesClosed = 0;
+    auto content = std::make_unique<ContentWithRow>();
+    auto& focused = content->button;
+    auto panel = std::make_unique<LargePanel>("Test", std::move(content));
+    panel->onClose = [&] {
+        ++timesClosed;
+        panel.reset();
+    };
+
+    SUBCASE("with Escape")
+    {
+        // A window offers a key to what has the focus, then to its parents.
+        juce::Component* component = &focused;
+        while (component != nullptr && !component->keyPressed(escape))
+            component = component->getParentComponent();
+        CHECK(component == panel.get());
+    }
+    SUBCASE("with the button")
+    {
+        closeButtonOf(*panel).triggerClick();
+    }
+    deliverMessages();
+    CHECK(timesClosed == 1);
+    CHECK(panel == nullptr);
+}

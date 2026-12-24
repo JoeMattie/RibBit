@@ -1,9 +1,14 @@
 set(tests
+    ArrangementPlayer.cpp
+    ArrangementTest.cpp
+    ArrangementThreadsTest.cpp
+    RandomArranger.cpp
     EditWhilePlayingTest.cpp
     KeysTest.cpp
     LiveAndRenderTest.cpp
     OpenBugsTest.cpp
     ReferencePlayer.cpp
     SequencerRun.cpp
+    RingingNotesTest.cpp
     SongFlowTest.cpp
     StepTimingTest.cpp)
