@@ -2,6 +2,7 @@
 
 #include "core/edit/Editor.h"
 
+#include <array>
 #include <random>
 #include <string>
 #include <vector>
@@ -22,7 +23,9 @@ struct Act {
 /// pattern has a tag of its own, which is the velocity of all its notes on track 1, and ends early.
 class RandomArranger {
 public:
-    explicit RandomArranger(unsigned seed);
+    using SampleRates = std::array<int, 4>; ///< Of the devices that somebody changes between.
+
+    explicit RandomArranger(unsigned seed, const SampleRates& ratesOfDevices = {8000, 44100, 48000, 96000});
 
     const Song& song() const { return editor.song(); }
     int between(int low, int high);
@@ -30,6 +33,7 @@ public:
 
     /// Makes one change, undo or redo. The song is sound afterwards.
     void edit();
+    void undo();
     Act act();
     Act actOf(Act::Kind kind);
 
@@ -50,6 +54,7 @@ private:
     void tell(const std::string& what) { told.push_back(what); }
 
     std::mt19937 dice;
+    SampleRates sampleRates;
     Editor editor;
     int lastTag = 0;
     std::vector<std::string> told;

@@ -193,10 +193,11 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | `tracks` | list | exactly 8 | all defaults | In order, track 1 first. Extra ones are dropped. |
 | `master` | object | – | all defaults | |
 | `instruments` | list | 1 to 99 | one starting sound | |
+| `savedSounds` | list | up to 200 | empty | [Room for a later feature](#savedsounds). Written only when it holds something, so a file without it is not damaged. |
 | `patterns` | list | up to 100 | none | Missing: damaged. There are only 100 [numbers](#patterns), so any others are dropped as a repair. |
 | `order` | list of whole numbers | 1 to 500 entries | none | The pattern number at each position. An entry that is not a valid pattern number is dropped as a repair. Missing, or empty after that: damaged. More than 500: refused. |
 
-These limits are those of the [feature spec](feature-spec.md#2-ours-patterns-and-songs), and they are the same in the app and in the file. A later version that allows more must raise `oldestReader`, because this one would drop the added patterns or refuse the song.
+Apart from the one for `savedSounds`, these limits are those of the [feature spec](feature-spec.md#2-ours-patterns-and-songs), and they are the same in the app and in the file. A later version that allows more must raise `oldestReader`, because this one would drop the added patterns or refuse the song.
 
 ### `song`, `tracks` and `master`
 
@@ -245,7 +246,7 @@ The controls, their ranges and their defaults belong to the [synth proposal](syn
 
 - **Choices that look like numbers** are still ids: `"4_steps"` for `lfo_steps` and `"3_per_step"` for `roll`. So is on and off: `"on"` for `lfo_sync`.
 - **`tune` and `sub_octave`** are whole numbers, and saved as numbers.
-- **The length of a note** has its place in the file from the start, but no knob and no effect yet. `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
+- **The length of a note** is the [Length control](synth-proposal.md#features-decided-by-louie). `length_ms` is a number from 10 to 10,000, or `"off"`. `length_steps` is a choice: `"0.1_steps"` to `"2_steps"` in tenths, 3, 4, 6, 8, 12, 16 or 32 steps, or `"off"`. `length_sync` is `"off"` or `"on"` and says which of the two counts. Both keep their value when it changes. All three are `"off"` when missing.
 - **Units:** times in milliseconds, but `glide_time` in steps. Frequencies in Hz. Percentages as 0 to 100, or -100 to 100 where they can be negative. `pan` from -100 (left) to 100 (right). `volume` as a multiplier from 0 to 2.
 - **`drum` is not in `settings`.** It changes no sound, so it has its own field next to `name`.
 
@@ -266,6 +267,15 @@ When file and app do not match:
 - **A number newer than the app knows:** it plays the sound by its newest rules, keeps the number when saving, and treats the file as newer.
 
 **Hearing the same song also depends on the synth.** Noise, the LFO and anything random must start from the same fixed point each time a song is played from the start or exported. Otherwise the same file would sound slightly different each time.
+
+### `savedSounds[]`
+
+**Decided** by Louie on 2026-12-24: on the synth page, the open song gets a folder of its own, and Save as there can put a sound into it. **The folder itself comes later.** Until then, nothing in the app shows or changes this list. It has its place in the file from the start, so that an app of today keeps it when it saves a song that was made with a later one.
+
+- **What it holds:** only the versions that a person makes with Save as on the synth page. The sounds that the instruments use are in `instruments` already, with all their settings, and are not repeated here.
+- **Each entry** is what `sound` is in [a sound on its own](#a-sound-on-its-own): `name`, `drum`, `synthVersion` and `settings`, with the same rules and limits as in `instruments[]`. The order of the list stays as it is.
+- **The name tells them apart,** as the number does for instruments. An entry whose name is missing, not a text or used before is dropped as a repair. Capital letters count here, so `Bass` and `bass` are two names, and neither is lost.
+- **200 at most,** and the first 200 stay. That is two versions of every instrument, and the largest song still takes less than two thirds of the 64 MB. A higher number later would have to raise `oldestReader`.
 
 ### `patterns[]`
 
@@ -362,7 +372,7 @@ It plays pattern 00 twice, cut to 11 steps by the break, and then all 32 steps o
 
 ### Writing rules
 
-- Write every field, even at its default. Defaults are for reading older files, not for saving space.
+- Write every field, even at its default. Defaults are for reading older files, not for saving space. The one exception is `savedSounds`, which is left out when it is empty.
 - Keep the order of fields used in this document. Sort instruments and patterns by number, cells by track and then step, and settings by id. The same song then always gives exactly the same file.
 - Replace anything that is not valid UTF-8 with `U+FFFD`, in the copy of the song that is about to be saved.
 - Always use a point as the decimal sign, whatever the computer's language. Write numbers so that reading them gives back exactly the same value.
@@ -422,14 +432,15 @@ Files may come from strangers. The app must never crash on one, and never run or
 |---|---|
 | Patterns | 100. The numbers 0 to 99 allow no more. |
 | Positions in `order` | 500 |
+| Sounds in `savedSounds` | 200 |
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
-| Settings and choices this app does not know, for each instrument | 102,400 bytes. Count how much shorter the song file would be without them. |
+| Settings and choices this app does not know, for each instrument and each saved sound | 102,400 bytes. Count how much shorter the song file would be without them. |
 | The whole song | 67,108,864 bytes (64 MB) |
 
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
 - **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 9,000 zeros that take 99,000 bytes in a preset take 117,000 in a song.
-- **Editing cannot break a limit.** 100 full patterns take about 5 MB, and 99 instruments at most 12 MB more. That is far below 64 MB.
+- **Editing cannot break a limit.** 100 full patterns take about 5 MB, 99 instruments at most 12 MB more, and 200 saved sounds at most 22 MB. That is far below 64 MB.
 - **Later versions** must keep new settings within these limits, so that older ones can open their songs.
 
 ### Room for later features
@@ -779,7 +790,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Same sound | Audio made before saving and after opening is identical, sample for sample. |
 | The example in this document | Opens without repairs and gives the MIDI notes in the table above. |
 | Range of each field | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. Velocity 0 becomes 1 and is reported. A pattern with the number 100 is dropped and reported, and so is every position that names it. |
-| Largest song | 100 full patterns, 500 positions and 99 instruments, each with unknown settings at the limit. It opens, saves and opens again. |
+| Largest song | 100 full patterns, 500 positions, 99 instruments and 200 saved sounds, each sound with unknown settings at the limit. It opens, saves and opens again. |
 | At the limit | Unknown settings of exactly 102,400 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
 | Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 501 positions, and 100,000 levels. |
 | Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. |

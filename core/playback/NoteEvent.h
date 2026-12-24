@@ -18,6 +18,10 @@ struct NoteStart {
     Note note;
     double framesPerStep; ///< The length of a step now, for settings that are counted in steps.
     int step = 0;         ///< The step of the pattern the note stands on, from 0. A key has step 0.
+
+    /// By how much the note is late because it starts on a whole sample, in steps, or early when this is less than 0.
+    /// With it, what counts steps from the note on ends on the same samples as the steps of the grid.
+    double stepsLate = 0;
 };
 
 /// Lets go of whatever this track is playing. Its fade-out begins.

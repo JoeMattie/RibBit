@@ -517,7 +517,7 @@ after    E-2  C-2  .    D-2
 - **A stop can be carried out of a note** (2026-12-24). Click a note, press it again right away, and drag sideways. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note in that slot, the stop replaces it. The note you started from does not change. It is one undo step. Escape, or letting go outside the grid or on the slot where you started, changes nothing.
 - **The first movement decides** between the pitch and a stop.
 
-A Length for each sound comes with its own change. Its rules will be in the [synth design](synth-proposal.md).
+A sound can also end its notes by itself. Its Length knob lets each note go after a set time, in milliseconds or in steps, as a stop there would. It is Off until somebody turns it. The rules are in the [synth design](synth-proposal.md#what-happens-when).
 
 These details are **Proposal**, for the first version:
 

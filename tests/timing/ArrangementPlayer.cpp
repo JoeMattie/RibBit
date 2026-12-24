@@ -79,20 +79,25 @@ void ArrangementPlayer::loopPlace()
 {
     loops = true;
     group.reset();
+    groupIsGone = false;
 }
 
 void ArrangementPlayer::loopGroup(const Song& seen, int first, int last)
 {
     loops = true;
     group = Group{first, last, identitiesOf(seen)};
+    groupIsGone = false;
 }
 
 void ArrangementPlayer::followGroup(const Song& edited)
 {
-    if (group)
-        follow(*group, identitiesOf(edited));
-    if (group && group->last < group->first)
-        group.reset();
+    if (!group)
+        return;
+    Group followed = *group;
+    follow(followed, identitiesOf(edited));
+    groupIsGone = followed.last < followed.first;
+    if (!groupIsGone)
+        group = followed;
 }
 
 void ArrangementPlayer::carryOnAt(int sampleRate)
@@ -160,6 +165,8 @@ void ArrangementPlayer::followEdits(const Song& song)
         jump->isLost = jump->isLost || (std::exchange(jump->isNew, false) && isGone);
     }
     followGroup(song);
+    if (std::exchange(groupIsGone, false))
+        group.reset();
     if (const Pattern* inSong = patternWith(song, playing.identity))
         playing = *inSong;
 }

@@ -107,6 +107,38 @@ TEST_CASE("choices that are amounts are written with their unit")
     CHECK(valueText(test::smallTableControl("chord"), 1) == "Major");
 }
 
+TEST_CASE("a length can be Off, and 10 seconds are not")
+{
+    const auto& inMs = controlInfo(Control::lengthMs);
+    CHECK(valueText(inMs, inMs.highest) == "Off");
+    CHECK(valueText(inMs, 10000) == "10 s");
+    CHECK(valueFromText(inMs, "off", 250) == inMs.highest);
+    CHECK(valueFromText(inMs, "10 s", 250) == 10000);
+    CHECK(valueFromText(inMs, "20 s", 250) == 10000);
+    CHECK(valueFromText(inMs, "250", inMs.highest) == 250);
+    CHECK_FALSE(valueFromText(duration, "off", 300));
+
+    const auto& inSteps = controlInfo(Control::lengthSteps);
+    CHECK(valueText(inSteps, inSteps.highest) == "Off");
+    CHECK(valueText(inSteps, 0) == "0.1 steps");
+    CHECK(valueText(inSteps, 9) == "1 step");
+    CHECK(longValueText(inSteps, 9) == "1 step (1/16)");
+    CHECK(longValueText(inSteps, 19) == "2 steps (1/8)");
+    CHECK(longValueText(inSteps, 21) == "4 steps (1/4)");
+    CHECK(longValueText(inSteps, 10) == "1.1 steps");
+    CHECK(longValueText(inSteps, inSteps.highest) == "Off");
+}
+
+TEST_CASE("a length over 10 seconds or typed over Off falls back to milliseconds")
+{
+    const auto& inMs = controlInfo(Control::lengthMs);
+    CHECK(valueFromText(inMs, "10.5", 1500) == 10.5);
+    CHECK(valueFromText(inMs, "10", inMs.highest) == 10);
+    CHECK(valueFromText(inMs, "60", inMs.highest) == 60);
+    CHECK(valueFromText(inMs, "2 s", inMs.highest) == 2000);
+    CHECK(valueFromText(inMs, "5", inMs.highest) == 10);
+}
+
 TEST_CASE("a unit that the page does not know is written as it stands in the table")
 {
     const auto unheardOf = numberControl("sparks", 0, 10);

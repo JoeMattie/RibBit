@@ -72,6 +72,8 @@ Song finishedSong(Song song, const SoundRules& rules)
     song.comment = finishedText(song.comment, longestComment);
     for (Instrument& instrument : song.instruments)
         instrument = finishedSound(std::move(instrument), rules);
+    for (Instrument& sound : song.savedSounds)
+        sound = finishedSound(std::move(sound), rules);
     finishPatterns(song);
     return song;
 }

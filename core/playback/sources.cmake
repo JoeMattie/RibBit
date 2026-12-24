@@ -5,4 +5,5 @@ set(sources
     SongNames.cpp)
 set(tests
     tests/SequencerTest.cpp
+    tests/SilentTracksTest.cpp
     tests/SongChangesTest.cpp)

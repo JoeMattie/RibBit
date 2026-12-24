@@ -1,0 +1,54 @@
+#pragma once
+
+#include "../controls/Rig.h"
+#include "mixer/MixerPanel.h"
+
+namespace iconsequence::test {
+
+// The mixer without a window, as large as in the app.
+struct MixerRig : Rig {
+    MixerRig()
+    {
+        panel->setSize(1248, 172); // What a large panel gives its content.
+    }
+
+    mixer::VolumeFader& fader(const juce::String& name) { return find<mixer::VolumeFader>(*panel, name + " volume"); }
+    juce::Label& number(const juce::String& name) { return find<juce::Label>(*panel, name + " volume number"); }
+
+    // The track counts from 1, as on screen. The name is "mute" or "solo".
+    juce::TextButton& button(int number, const juce::String& name)
+    {
+        return find<juce::TextButton>(*panel, "Track " + juce::String(number) + " " + name);
+    }
+
+    const TrackSettings& settings(int index) const { return app.editor.song().tracks[static_cast<std::size_t>(index)]; }
+    int track(int index) const { return settings(index).volume.value(); }
+    int master() const { return app.editor.song().masterVolume.value(); }
+
+    std::vector<float> record(int frames)
+    {
+        std::vector<float> left(static_cast<std::size_t>(frames)), right(left.size());
+        app.engine.process(left.data(), right.data(), frames);
+        return left;
+    }
+
+    // Each control shows what the song says, in both places.
+    void checkThatThePanelShowsTheSong()
+    {
+        deliverChanges();
+        for (int index = 0; index < trackCount; ++index) {
+            const auto name = "Track " + juce::String(index + 1);
+            CAPTURE(name);
+            CHECK(fader(name).volume().value() == track(index));
+            CHECK(number(name).getText() == juce::String(track(index)) + "%");
+            CHECK(button(index + 1, "mute").getToggleState() == settings(index).mute);
+            CHECK(button(index + 1, "solo").getToggleState() == settings(index).solo);
+        }
+        CHECK(fader("Master").volume().value() == master());
+        CHECK(number("Master").getText() == juce::String(master()) + "%");
+    }
+
+    std::unique_ptr<MixerPanel> panel = std::make_unique<MixerPanel>(app);
+};
+
+} // namespace iconsequence::test

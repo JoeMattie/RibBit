@@ -1,7 +1,10 @@
 #include "core/playback/Sequencer.h"
+#include "core/playback/Timing.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -104,6 +107,81 @@ TEST_CASE("full shuffle makes every second step late by half a step")
     CHECK(starts[1] == 8269); // 5512.5 x 1.5 = 8268.75
     CHECK(starts[2] == 11025);
     CHECK(starts[3] == 19294); // 11025 + 8268.75 = 19293.75
+}
+
+TEST_CASE("a note says by how much its sample is late or early")
+{
+    // At 97 beats a minute a step is 6819.587 samples, so step 2 is due at 6819.587 and step 3 at 13639.175.
+    Song song = songWithNoteOnEveryStep();
+    song.tempo = Tempo{97};
+    Sequencer sequencer(44100);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    sequencer.render(song, 14000, events);
+    REQUIRE(events.size() == 3);
+    const auto samplesLate = [&](std::size_t index) {
+        const auto& note = std::get<NoteStart>(events[index].action);
+        return note.stepsLate * note.framesPerStep;
+    };
+    CHECK(samplesLate(0) == 0.0);
+    CHECK(events[1].frame == 6820);
+    CHECK(samplesLate(1) == doctest::Approx(40.0 / 97));
+    CHECK(events[2].frame == 13639);
+    CHECK(samplesLate(2) == doctest::Approx(-17.0 / 97));
+}
+
+TEST_CASE("without its lateness, each note is at its exact place in the music, whatever the tempo and the shuffle")
+{
+    // The place is added up here from the length of a step in each block. Some blocks hold several steps, and most do
+    // not begin on one. Half the tempo is also what SLOW does to a step.
+    for (const double rate : {8000.0, 44100.0, 48000.0})
+        for (const int shuffle : {0, 37, 100})
+            for (const int blockFrames : {64, 511, 30000}) {
+                CAPTURE(rate);
+                CAPTURE(shuffle);
+                CAPTURE(blockFrames);
+                Song song = songWithNoteOnEveryStep();
+                song.shuffle = Shuffle{shuffle};
+                Sequencer sequencer(rate);
+                sequencer.play(startOfSong(song));
+                std::vector<NoteEvent> events;
+                double stepsPlayed = 0;
+                double furthest = 0;
+                int step = 0;
+                for (int block = 0; step < 100; ++block) {
+                    song.tempo = Tempo{std::vector{120, 60, 97, 280, 40, 133}[static_cast<std::size_t>(block % 6)]};
+                    events.clear();
+                    sequencer.render(song, blockFrames, events);
+                    const double stepLength = framesPerStep(song.tempo, rate);
+                    for (const NoteEvent& event : events) {
+                        const double place = stepsPlayed + event.frame / stepLength;
+                        const double exact = static_cast<double>(stepStartTick(step++, song.shuffle)) / ticksPerStep;
+                        const double late = std::get<NoteStart>(event.action).stepsLate;
+                        furthest = std::max(furthest, std::abs(place - late - exact));
+                    }
+                    stepsPlayed += blockFrames / stepLength;
+                }
+                CHECK(furthest < 1e-9);
+            }
+}
+
+TEST_CASE("a step that is late because the shuffle was turned down counts from where it starts")
+{
+    // Step 2 is due at 8268.75 with full shuffle, and at 5512.5 without.
+    Song song = songWithNoteOnEveryStep();
+    song.shuffle = Shuffle{100};
+    Sequencer sequencer(44100);
+    sequencer.play(startOfSong(song));
+    std::vector<NoteEvent> events;
+    sequencer.render(song, 7000, events);
+    song.shuffle = Shuffle{0};
+    events.clear();
+    sequencer.render(song, 5000, events);
+    REQUIRE(events.size() == 2);
+    CHECK(events[0].frame == 0);
+    CHECK(std::get<NoteStart>(events[0].action).stepsLate == 0.0);
+    CHECK(events[1].frame == 4025); // Step 3 is on its place again.
+    CHECK(std::get<NoteStart>(events[1].action).stepsLate == 0.0);
 }
 
 TEST_CASE("a break ends the pattern early and the next one starts there")
