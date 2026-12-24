@@ -8,6 +8,8 @@
 #include <doctest/doctest.h>
 
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -201,4 +203,24 @@ TEST_CASE("each change, undo and redo tells the sound engine once, and old snaps
     CHECK(changes == 3);
     CHECK(*sent == editor.song());
     CHECK(*before == copy);
+}
+
+TEST_CASE("dragging a position past an equal one is a step of its own, although the song looks the same")
+{
+    Song song = makeNewSong();
+    song.order = {firstPattern, firstPattern};
+    Editor editor(song);
+    const Identity dragged = editor.song().order[0].identity;
+    editor.beginGroup();
+    apply(editor, {"Move", std::nullopt, [](Song& changed) -> Status {
+                       std::swap(changed.order[0], changed.order[1]);
+                       return Done{};
+                   }});
+    CHECK(editor.canUndo());
+    editor.endGroup();
+    REQUIRE(editor.song().order[1].identity == dragged);
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song().order[0].identity == dragged);
+    REQUIRE(editor.redo().has_value());
+    CHECK(editor.song().order[1].identity == dragged);
 }

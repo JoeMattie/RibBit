@@ -62,32 +62,6 @@ void RandomArranger::edit()
     ++now;
 }
 
-bool RandomArranger::lostGroup() const
-{
-    const auto isLeft
-        = [this](Identity member) { return std::ranges::count(current.order, member, &SongPlace::identity) > 0; };
-    return !group.empty() && std::ranges::none_of(group, isLeft);
-}
-
-void RandomArranger::heardBlock()
-{
-    int first = places();
-    int last = -1;
-    for (int index = 0; index < places(); ++index)
-        if (std::ranges::count(group, current.order[index].identity) > 0) {
-            first = std::min(first, index);
-            last = index;
-        }
-    rememberGroup(first, last);
-}
-
-void RandomArranger::rememberGroup(int first, int last)
-{
-    group.clear();
-    for (int index = first; index <= last; ++index)
-        group.push_back(current.order[index].identity);
-}
-
 Act RandomArranger::act()
 {
     using Kind = Act::Kind;
@@ -99,10 +73,6 @@ Act RandomArranger::act()
 Act RandomArranger::actOf(Act::Kind kind)
 {
     const auto [first, last] = std::minmax({anyPlace(), anyPlace()});
-    if (kind == Act::Kind::loopGroup)
-        rememberGroup(first, last);
-    else if (kind == Act::Kind::loopOff || kind == Act::Kind::loopPlace || kind == Act::Kind::switchRepeat)
-        group.clear();
     const int step = kind == Act::Kind::play && oneIn(2) ? 0 : between(0, 12);
     const int sampleRate = std::array{8000, 44100, 48000, 96000}.at(static_cast<std::size_t>(between(0, 3)));
     constexpr std::array names{"play place", "stop", "jump to place", "tap box", "loop off", "loop the place",

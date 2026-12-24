@@ -19,7 +19,8 @@ public:
 
     explicit ArrangementPlayer(int sampleRate) : unitsPerTick(std::int64_t{sampleRate} * 60) {}
 
-    // `seen` is the song on the screen when somebody did this. The next render() may get a later one.
+    // `seen` is the song on the screen when somebody did this. Call render() after each one, with no frames
+    // if need be. It may get a later song. A place or pattern that is gone by then is refused.
     void play(const Song& seen, int place, int step);
     void jumpToStep(const Song& seen, int place, int step);
     void jumpToBox(const Song& seen, int place);
@@ -40,7 +41,8 @@ public:
     PatternId pattern(const Song& song) const;
     /// Empty while the place that plays is not in the song.
     std::optional<int> place(const Song& song) const;
-    bool takeRefusedJump();
+    /// True once after a jump or a start that could not happen.
+    bool takeRefusal();
 
 private:
     using Order = std::vector<Identity>;
@@ -51,6 +53,8 @@ private:
         Order seenIn;
         std::optional<Identity> standIn = {};
         bool isPastTheEnd = false;
+
+        bool isGone() const { return standIn || isPastTheEnd; }
     };
     /// Reaches from the first to the last of its places that are left, with all that is between them.
     struct Group {
@@ -62,6 +66,8 @@ private:
         Place place;
         Identity pattern;
         std::optional<int> step; ///< Empty for a tap on a box.
+        bool isNew = true;
+        bool isLost = false; ///< What is gone when the first block comes stays refused, also after undo.
     };
 
     /// Plays on from the step that is playing.
@@ -75,9 +81,11 @@ private:
     std::vector<int> playingOrder(const Song& song, int place) const;
     bool startAtNextPlayable(const Song& song, int from);
     void startAt(const Song& song, int place, int step);
-    void begin(const Song& song);
+    /// False when nothing changes.
+    bool begin(const Song& song);
+    bool canHappen(const Jump& wanted, const Song& song) const;
+    void carryOut(const Jump& wanted, const Song& song);
     void endStep(const Song& song);
-    bool tryJump(const Song& song);
     void end(const Song& song);
     void playStep(std::vector<Expected>& events) const;
     void letGoOfEveryTrack(std::vector<Expected>& events) const;
@@ -90,6 +98,7 @@ private:
     bool letGoDue = false;
     bool startsStepAgain = false;
     bool refusedJump = false;
+    bool refusedStart = false;
     std::optional<Jump> start;
     std::optional<Jump> jump;
 

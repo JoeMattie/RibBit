@@ -49,9 +49,8 @@ const Pattern& patternAt(const Song& song, int place)
 void ArrangementPlayer::play(const Song& seen, int place, int step)
 {
     letGoDue = letGoDue || now == State::playing;
-    now = State::playing;
+    refusedStart = false;
     start = Jump{placeIn(seen, place), patternAt(seen, place).identity, step};
-    jump.reset();
 }
 
 void ArrangementPlayer::jumpToStep(const Song& seen, int place, int step)
@@ -68,11 +67,11 @@ void ArrangementPlayer::jumpToBox(const Song& seen, int place)
 
 void ArrangementPlayer::stop()
 {
+    refusedStart = false;
     if (now != State::playing)
         return;
     letGoDue = true;
     now = State::stopped;
-    start.reset();
     jump.reset();
 }
 
@@ -95,9 +94,10 @@ void ArrangementPlayer::carryOnAt(int sampleRate)
     startsStepAgain = now == State::playing;
 }
 
-bool ArrangementPlayer::takeRefusedJump()
+bool ArrangementPlayer::takeRefusal()
 {
-    return std::exchange(refusedJump, false);
+    const bool jumpToo = std::exchange(refusedJump, false);
+    return std::exchange(refusedStart, false) || jumpToo;
 }
 
 PatternId ArrangementPlayer::pattern(const Song& song) const
@@ -117,9 +117,7 @@ void ArrangementPlayer::render(const Song& song, int frameCount, std::vector<Exp
     if (std::exchange(letGoDue, false))
         letGoOfEveryTrack(events);
     const bool startsAgain = std::exchange(startsStepAgain, false) && now == State::playing;
-    if (start)
-        begin(song);
-    else if (!startsAgain)
+    if (!begin(song) && !startsAgain)
         return renderOn(song, frameCount, events);
     music = 0;
     patternStart = -ticksToStep(currentStep, song.shuffle.value()) * unitsPerTick;
@@ -148,8 +146,11 @@ void ArrangementPlayer::followEdits(const Song& song)
     follow(playingPlace, order);
     if (start)
         follow(start->place, order);
-    if (jump)
+    if (jump) {
         follow(jump->place, order);
+        const bool isGone = jump->place.isGone() || (jump->step && !patternWith(song, jump->pattern));
+        jump->isLost = jump->isLost || (std::exchange(jump->isNew, false) && isGone);
+    }
     if (group)
         follow(*group, order);
     if (group && group->last < group->first)
@@ -234,39 +235,65 @@ void ArrangementPlayer::startAt(const Song& song, int place, int step)
     currentStep = step;
 }
 
-void ArrangementPlayer::begin(const Song& song)
+bool ArrangementPlayer::begin(const Song& song)
 {
-    const Jump wanted = *std::exchange(start, std::nullopt);
-    const int place = indexToLookFrom(wanted.place, song);
-    if (!indexIn(identitiesOf(song), wanted.place.own)) {
-        if (!startAtNextPlayable(song, place))
-            now = State::nothingToPlay;
-        return;
-    }
+    const auto wanted = std::exchange(start, std::nullopt);
+    if (!wanted)
+        return false;
+    const Pattern* pattern = patternWith(song, wanted->pattern);
+    refusedStart = wanted->place.isGone() || !pattern;
+    if (refusedStart)
+        return false;
+
+    now = State::playing;
+    jump.reset();
+    const int place = indexToLookFrom(wanted->place, song);
     const std::vector<int> order = playingOrder(song, place);
-    const bool canStartThere
-        = std::ranges::count(order, place) > 0 && *wanted.step < stepsBeforeBreak(patternAt(song, place));
-    if (canStartThere)
-        startAt(song, place, *wanted.step);
-    else if (!startAtNextPlayable(song, place))
+    if (std::ranges::count(order, place) > 0 && stepsBeforeBreak(*pattern) > 0) {
+        startAt(song, place, *wanted->step < stepsBeforeBreak(*pattern) ? *wanted->step : 0);
+        playing = *pattern; // The place may have got another one since.
+    } else if (!startAtNextPlayable(song, place)) {
         now = State::nothingToPlay;
+    }
+    return true;
 }
 
 void ArrangementPlayer::endStep(const Song& song)
 {
-    if (jump && tryJump(song))
-        return;
-    if (now != State::playing)
-        return;
+    if (const auto wanted = std::exchange(jump, std::nullopt)) {
+        if (canHappen(*wanted, song))
+            return carryOut(*wanted, song);
+        refusedJump = true;
+    }
     if (currentStep + 1 < stepsBeforeBreak(playing)) {
         ++currentStep;
         return;
     }
-    const bool isStillThere = place(song).has_value();
     const bool playsSamePlaceAgain = loops && !group;
-    const int from = indexToLookFrom(playingPlace, song) + (isStillThere && !playsSamePlaceAgain ? 1 : 0);
-    if (!startAtNextPlayable(song, from))
+    const bool goesOneOn = !playingPlace.isGone() && !playsSamePlaceAgain;
+    if (!startAtNextPlayable(song, indexToLookFrom(playingPlace, song) + (goesOneOn ? 1 : 0)))
         end(song);
+}
+
+bool ArrangementPlayer::canHappen(const Jump& wanted, const Song& song) const
+{
+    if (wanted.isLost || wanted.place.isGone())
+        return false;
+    const Pattern* pattern = patternWith(song, wanted.pattern);
+    return !wanted.step || (pattern && *wanted.step < stepsBeforeBreak(*pattern));
+}
+
+void ArrangementPlayer::carryOut(const Jump& wanted, const Song& song)
+{
+    const int place = indexToLookFrom(wanted.place, song);
+    if (wanted.step) {
+        startAt(song, place, *wanted.step);
+        playing = *patternWith(song, wanted.pattern);
+    } else if (currentStep + 1 < stepsBeforeBreak(patternAt(song, place))) {
+        startAt(song, place, currentStep + 1);
+    } else if (!startAtNextPlayable(song, place)) {
+        end(song);
+    }
 }
 
 void ArrangementPlayer::end(const Song& song)
@@ -275,30 +302,6 @@ void ArrangementPlayer::end(const Song& song)
     for (int place = 0; place < static_cast<int>(song.order.size()); ++place)
         somethingCanPlay = somethingCanPlay || stepsBeforeBreak(patternAt(song, place)) > 0;
     now = somethingCanPlay && !loops ? State::songEnded : State::nothingToPlay;
-}
-
-/// False when playback goes on in order. For a tap on a box, playback may also end here.
-bool ArrangementPlayer::tryJump(const Song& song)
-{
-    const Jump wanted = *std::exchange(jump, std::nullopt);
-    if (wanted.step) {
-        const Pattern* pattern = patternWith(song, wanted.pattern);
-        refusedJump = refusedJump || !pattern || *wanted.step >= stepsBeforeBreak(*pattern);
-        if (!pattern || *wanted.step >= stepsBeforeBreak(*pattern))
-            return false;
-        playing = *pattern;
-        playingPlace = wanted.place;
-        currentStep = *wanted.step;
-        return true;
-    }
-    const auto place = indexIn(identitiesOf(song), wanted.place.own);
-    if (place && currentStep + 1 < stepsBeforeBreak(patternAt(song, *place))) {
-        startAt(song, *place, currentStep + 1);
-        return true;
-    }
-    if (!startAtNextPlayable(song, indexToLookFrom(wanted.place, song)))
-        end(song);
-    return true;
 }
 
 void ArrangementPlayer::playStep(std::vector<Expected>& events) const

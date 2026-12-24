@@ -88,15 +88,12 @@ public:
     {
         for (int edits = person.oneIn(6) ? person.between(1, 3) : 0; edits > 0; --edits)
             person.edit();
-        if (person.lostGroup())
-            carryOut(person.actOf(Act::Kind::loopOff));
         if (person.oneIn(8))
             carryOut(person.act());
-        if (!isPlaying(player) && person.oneIn(3))
+        else if (!isPlaying(player) && person.oneIn(3))
             carryOut(person.actOf(Act::Kind::play));
         const int frames = person.oneIn(4) ? person.between(1, 200) : person.between(200, 3000);
         run.block(person.song(), frames);
-        person.heardBlock();
         player.render(person.song(), frames, expected);
         return findDifference();
     }
@@ -108,12 +105,12 @@ private:
     {
         const Song& song = person.song();
         tell(player, act, song, repeats);
-        const Identity place = song.order[act.place].identity;
+        player.render(song, 0, expected);
         switch (act.kind) {
-        case Act::Kind::play: return run.sequencer.play(placeInSong(song, act.place, act.step), place);
+        case Act::Kind::play: return run.sequencer.play(placeInSong(song, act.place, act.step));
         case Act::Kind::stop: return run.sequencer.stop();
-        case Act::Kind::jumpToStep: return run.sequencer.jumpTo(placeInSong(song, act.place, act.step), place);
-        case Act::Kind::tapBox: return run.sequencer.jumpToPlace(act.place, place);
+        case Act::Kind::jumpToStep: return run.sequencer.jumpTo(placeInSong(song, act.place, act.step));
+        case Act::Kind::tapBox: return run.sequencer.jumpToPlace(act.place);
         case Act::Kind::changeDevice: return changeDevice(act.sampleRate);
         default: return run.sequencer.setOptions(optionsAfter(act, repeats));
         }
@@ -133,8 +130,8 @@ private:
                 + (wanted == expected.end() ? "nothing more" : nameOf(*wanted));
         run.events.clear();
         expected.clear();
-        if (run.sequencer.takeRefusedJump() != player.takeRefusedJump())
-            return "only one of them refused a jump";
+        if (run.sequencer.takeRefusedJump() != player.takeRefusal())
+            return "only one of them refused a command";
         return differenceInPlayhead(run.sequencer.state(), run.sequencer.position(), player, person.song());
     }
 
@@ -167,10 +164,10 @@ public:
             carryOut(person.actOf(Act::Kind::play));
         const int frames = person.oneIn(4) ? person.between(1, 200) : person.between(200, 3000);
         engine.process(left.data(), right.data(), frames);
-        person.heardBlock();
+        groupWaits = false;
         renderExpected(frames);
-        if (engine.takeRefusedJump() != player.takeRefusedJump())
-            return "only one of them refused a jump";
+        if (engine.takeRefusedJump() != player.takeRefusal())
+            return "only one of them refused a command";
         return differenceInPlayhead(engine.playhead().state, engine.playhead().position, player, person.song());
     }
 
@@ -179,10 +176,10 @@ public:
 private:
     void editAndSend()
     {
+        if (groupWaits) // See "a looped group keeps the places that are left" below.
+            return;
         person.edit();
         sendSong();
-        if (person.lostGroup())
-            carryOut(person.actOf(Act::Kind::loopOff));
     }
 
     void sendSong()
@@ -194,6 +191,7 @@ private:
     void carryOut(const Act& act)
     {
         waiting.push_back([act, seenThen = seen, this] { tell(player, act, *seenThen, repeats); });
+        groupWaits = groupWaits || act.kind == Act::Kind::loopGroup;
         const bool repeatsThen = repeatsOnScreen != (act.kind == Act::Kind::switchRepeat);
         repeatsOnScreen = repeatsThen;
         switch (act.kind) {
@@ -224,6 +222,7 @@ private:
     std::vector<std::function<void()>> waiting;
     bool repeats = true;
     bool repeatsOnScreen = true;
+    bool groupWaits = false;
     std::vector<float> left = std::vector<float>(3000);
     std::vector<float> right = std::vector<float>(3000);
 };
@@ -245,6 +244,55 @@ void playsAsTheSpecSays(int sessions, int blocks)
 }
 
 } // namespace
+
+TEST_CASE("a looped group keeps the places that are left when its first one is deleted")
+{
+    Song song = makeNewSong();
+    song.patterns[0].at({0, 1}) = PatternBreak{}; // One step, played at four places.
+    song.order = {PatternId{1}, PatternId{1}, PatternId{1}, PatternId{1}};
+    LiveEngine engine;
+    engine.prepare(48000, 512);
+    engine.setSong(std::make_shared<const Song>(song));
+    engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 3}});
+    std::vector<float> sound(6000); // One step.
+    SUBCASE("after the sound thread saw the group")
+    {
+        engine.process(sound.data(), sound.data(), 1);
+    }
+    SUBCASE("before that") {}
+    song.order.erase(song.order.begin() + 1);
+    engine.setSong(std::make_shared<const Song>(song));
+
+    engine.play(placeInSong(song, 1));
+    std::vector<int> played;
+    for (int step = 0; step < 4; ++step) {
+        engine.process(sound.data(), sound.data(), 6000);
+        played.push_back(engine.playhead().position.orderIndex.value_or(-1));
+    }
+    CHECK(played == std::vector{1, 2, 1, 2});
+}
+
+TEST_CASE("a waiting jump is refused when its pattern is gone, also when another one has got its number")
+{
+    constexpr PatternId tapped{2};
+    Song song = makeNewSong();
+    addTo(song).at({0, 9}) = Note{};
+    REQUIRE(song.order[1] == tapped);
+    SequencerRun run(48000);
+    run.sequencer.play(placeInSong(song, 0));
+    run.sequencer.jumpTo(placeInSong(song, 1, 9));
+    run.block(song, 480);
+
+    song.order[1].pattern = PatternId{1}; // The place stays.
+    bool isRefused = true;
+    SUBCASE("gone") { std::erase_if(song.patterns, [&](const Pattern& pattern) { return pattern.id == tapped; }); }
+    SUBCASE("replaced") { song.findPattern(tapped)->identity = Identity(); }
+    SUBCASE("only its place plays another one now") { isRefused = false; }
+    REQUIRE_FALSE(findProblem(song).has_value());
+    run.block(song, 6000);
+    CHECK(run.sequencer.takeRefusedJump() == isRefused);
+    CHECK(run.sequencer.position().step == (isRefused ? 1 : 9));
+}
 
 TEST_CASE("random edits of the playing order, undo, jumps and loops always play what the spec names")
 {

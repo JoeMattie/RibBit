@@ -30,10 +30,6 @@ public:
 
     /// Makes one change, undo or redo. The song is sound afterwards.
     void edit();
-    /// Every place of the group that loops was deleted. The app then has to send other options.
-    bool lostGroup() const;
-    /// Call it for every block: from now on, the group has all places from its first to its last one.
-    void heardBlock();
     Act act();
     Act actOf(Act::Kind kind);
 
@@ -54,14 +50,12 @@ private:
     void changeSlots();
     void changeTiming();
     void undoOrRedo();
-    void rememberGroup(int first, int last);
     void tell(const std::string& what) { told.push_back(what); }
 
     std::mt19937 dice;
     Song current;
     std::vector<Song> past;
     int now = 0;
-    std::vector<Identity> group;
     int lastTag = 0;
     std::vector<std::string> told;
 };
