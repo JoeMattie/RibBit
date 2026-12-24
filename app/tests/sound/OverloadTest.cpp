@@ -155,10 +155,11 @@ TEST_CASE("dropouts that are rare, or come while the computer has time to spare,
 TEST_CASE("the load and the dropouts come from the blocks that the device asked for")
 {
     Line rig;
+    rig.computer.bufferSizes = {48000}; // JUCE cuts a block that is longer than this, and each piece has less time.
     auto manager = std::make_unique<FakeDeviceManager>(rig.computer);
     auto& devices = *manager;
     SoundOutput output{rig.source, std::move(manager)};
-    output.open({});
+    output.open({.bufferFrames = 48000});
 
     const auto play = [&](int blocks, int frames) {
         for (int block = 0; block < blocks; ++block)
@@ -210,10 +211,11 @@ TEST_CASE("a dropout just before the buffer changes still counts")
 TEST_CASE("the count is reset after two dropouts, then one more dropout")
 {
     Line rig;
+    rig.computer.bufferSizes = {48000}; // JUCE cuts a block that is longer than this, and each piece has less time.
     auto manager = std::make_unique<FakeDeviceManager>(rig.computer);
     auto& devices = *manager;
     SoundOutput output{rig.source, std::move(manager)};
-    output.open({});
+    output.open({.bufferFrames = 48000});
 
     const auto play = [&](int blocks, int frames) {
         for (int block = 0; block < blocks; ++block)

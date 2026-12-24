@@ -343,7 +343,8 @@ TEST_CASE("the engine learns when the device asked for a block, also when it get
 TEST_CASE("a block that takes too long counts as a dropout")
 {
     Studio studio;
-    studio.output->open({});
+    studio.computer.bufferSizes = {48000}; // JUCE cuts a block that is longer than this, and each piece has less time.
+    studio.output->open({.bufferFrames = 48000});
     studio.devices->device()->playBlock(48000); // A whole second, so a slow computer is not late.
     studio.check();
     CHECK(studio.output->status().dropouts == 0);
