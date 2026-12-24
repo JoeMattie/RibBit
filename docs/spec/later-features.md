@@ -77,11 +77,11 @@ In the order the app lists them: Filter, Flanger, Delay, Compressor, LO-FI crush
 
 - A rack like the one in iSequence, with **EQ, filter, delay, reverb and compressor**, comes in a **later version**.
 - The synth's **LFO is in the first version**, with a switch that locks it to the tempo. See [synth-proposal.md](synth-proposal.md).
-- No bitcrusher for now.
+- The **bitcrusher comes later**. It is not in the first version.
 
 **Proposal**, later
 
-- **Five rack slots, A to E.** Each is empty or holds one of the five effects. The other iSequence effects are not planned.
+- **Five rack slots, A to E.** Each is empty or holds one of the five effects. The other iSequence effects are not planned for the rack.
 - **Sending tracks.** Each track goes to Main or to a rack slot, with several tracks in one if you like.
 - **Chains.** A rack slot feeds Main or any later one, never an earlier one or itself.
 - **Tempo switch.** With it on, the delay's gap is in steps and follows the tempo. With it off, it is in milliseconds. Louie wants the same switch on the reverb, where it would set the gap before the reverb starts.
@@ -131,6 +131,7 @@ All of this is **Proposal**, for the **first version**. It means **room, not cod
 
 - the effects rack and automation, from this file
 - **a small step sequencer inside a sound**, then **drawn waveforms**, in the order Louie has decided
+- a bitcrusher, which is off in every sound saved without one (R2)
 
 The project file's exact layout belongs in [saving-and-export.md](saving-and-export.md), the synth in [synth-proposal.md](synth-proposal.md), and the code's structure in the architecture notes. This is the list all three need to meet. **R1, R3, R6, R8 and R9 matter most.** They cost little now and are painful to change once people have saved songs.
 
@@ -153,7 +154,7 @@ The project file's exact layout belongs in [saving-and-export.md](saving-and-exp
 |---|---|---|
 | **R9** | Mix **by track, not by instrument**. Each track makes its own stereo signal, then volume and mute, then its destination, then the master. Any instrument can play on any track, so every sounding note must know its track. | Effects on one track are impossible without rebuilding the mixer. |
 | **R10** | Send **every setting change the same way**: a timed message to the sound thread, smoothed so it does not click. Keep apart the saved setting, the value it is moving to, and the smoothed value being heard. | Automation needs a second system, or overwrites the user's settings. |
-| **R11** | Tell every sound-making part **where the music is**: step length, place in the pattern, and exactly when the next step starts. That includes shuffle, and **SLOW**, which comes in the first version with live recording and doubles every step. The LFO's tempo switch needs this from the start, also while the song is stopped and you try a sound on the keys. | The LFO, and later echoes and steps inside a sound, drift from the beat. |
+| **R11** | Tell every sound-making part **where the music is**: the plain step length, the place in the pattern, and exactly when the next step starts. Shuffle moves the step starts but not the plain length. **SLOW**, which comes in the first version with live recording, doubles both. A synced LFO counts plain steps, so it needs this from the start, also while the song is stopped and you try a sound on the keys. | The LFO, and later echoes and steps inside a sound, drift from the beat. |
 | **R12** | Let the grid tell a sound only four things: **start, glide, let go, cut off at once**. What happens in between is the sound's own business, so one note on the grid can later play a run of notes. | The step sequencer has to be tangled into the grid's playback. |
 | **R13** | Give each sound a **"this is a drum" mark**, set in the drum presets. The [transpose toggle](feature-spec.md#toggles-and-edit-buttons) needs it, because drums are now ordinary synth sounds. | Transposing a whole pattern spoils its drums. |
 | **R14** | Have the synth **read its waveform as data handed to it**, prepared away from the sound thread and swapped only when complete. | Drawn waveforms need a new synth core, or crackle while you draw. |
