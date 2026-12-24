@@ -24,14 +24,16 @@ void forTouchedSlots(juce::Graphics& g, const GridLayout& layout, Draw draw)
         }
 }
 
-// Every beat starts with its step number, and beats take turns in two shades.
-void paintBeatNumbers(juce::Graphics& g, const GridLayout& layout)
+// Each beat has its first step's number above it. A dash takes the place of the number it is on.
+void paintBeatNumbers(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
+    const auto dashStep = picture.playheadStyle == PlayheadStyle::dash ? picture.playheadStep : std::nullopt;
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::heading());
     for (int step = 0; step < stepCount; step += stepsPerBeat)
-        g.drawText(juce::String{step + 1}, layout.header(step).withTrimmedLeft(3.0f), juce::Justification::centredLeft,
-                   false);
+        if (step != dashStep)
+            g.drawText(juce::String{step + 1}, layout.header(step).withTrimmedLeft(3.0f),
+                       juce::Justification::centredLeft, false);
 }
 
 void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, int currentTrack)
@@ -65,6 +67,17 @@ void paintBarLine(juce::Graphics& g, const GridLayout& layout)
     g.setColour(look::colour::text);
     g.fillRect(juce::Rectangle<float>{edge.getX() - 1.5f, edge.getY(), 3.0f,
                                       edge.getHeight() + layout.allSlots().getHeight()});
+}
+
+// The slots that hold the break, which stay bright so that it is clear what ends the pattern.
+void paintEndOfPattern(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, int playedSteps)
+{
+    if (playedSteps == stepCount)
+        return;
+    for (int track = 0; track < trackCount; ++track)
+        if (const SlotPosition position{track, playedSteps};
+            std::holds_alternative<PatternBreak>(picture.pattern.at(position)))
+            drawSlotMark(g, layout.slot(position), PatternBreak{});
 }
 
 // Dark, with stripes, so that it does not depend on seeing the difference in brightness.
@@ -111,7 +124,16 @@ void drawDashedOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::C
     g.fillPath(dashes);
 }
 
-void paintSelection(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+// Lies under the notes, so that they stay easy to read.
+void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+{
+    if (picture.selection == SlotRect::single(picture.cursor))
+        return;
+    g.setColour(look::colour::text.withAlpha(0.3f));
+    g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
+}
+
+void paintSelectionEdge(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     const auto selected = layout.slots(picture.selection);
     if (picture.liftedFrom) {
@@ -119,11 +141,8 @@ void paintSelection(juce::Graphics& g, const GridLayout& layout, const GridPictu
         drawDashedOutline(g, selected.reduced(1.0f), look::colour::text, 3.0f);
         return;
     }
-    if (picture.selection == SlotRect::single(picture.cursor))
-        return;
-    g.setColour(look::colour::text.withAlpha(0.22f));
-    g.fillRoundedRectangle(selected.reduced(1.0f), 5.0f);
-    drawOutline(g, selected.reduced(1.0f), look::colour::text, 1.5f);
+    if (picture.selection != SlotRect::single(picture.cursor))
+        drawOutline(g, selected.reduced(1.0f), look::colour::text, 2.0f);
 }
 
 void paintCursor(juce::Graphics& g, const GridLayout& layout, SlotPosition cursor)
@@ -163,9 +182,10 @@ void paintPlayheadInFront(juce::Graphics& g, const GridLayout& layout, const Gri
 
 void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
-    paintBeatNumbers(g, layout);
+    paintBeatNumbers(g, layout, picture);
     paintTrackNumbers(g, layout, picture.cursor.track);
     paintEmptySlots(g, layout);
+    paintSelectionTint(g, layout, picture);
 
     if (picture.playheadStep && picture.playheadStyle == PlayheadStyle::lineBehindNotes)
         paintPlayheadLine(g, layout, *picture.playheadStep);
@@ -174,10 +194,12 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     });
 
     paintBarLine(g, layout);
-    paintStepsThatNeverPlay(g, layout, playedStepCount(picture.pattern));
+    const auto playedSteps = playedStepCount(picture.pattern);
+    paintStepsThatNeverPlay(g, layout, playedSteps);
+    paintEndOfPattern(g, layout, picture, playedSteps);
     if (picture.playheadStep)
         paintPlayheadInFront(g, layout, picture);
-    paintSelection(g, layout, picture);
+    paintSelectionEdge(g, layout, picture);
     paintCursor(g, layout, picture.cursor);
 }
 

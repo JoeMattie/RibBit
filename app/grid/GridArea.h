@@ -49,6 +49,7 @@ private:
     void modeChanged() override { refresh(); }
     void togglesChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
+    using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
 
     Workspace& workspace;
