@@ -97,6 +97,29 @@ TEST_CASE("a saved buffer that the device does not offer shows which one is used
     CHECK(open.menu("Buffer").getNumItems() == 4);
 }
 
+TEST_CASE("a saved buffer that makes no sense never stands in for Automatic")
+{
+    juce::PropertySet settings;
+    SUBCASE("1, which is the first item's own number")
+    {
+        settings.setValue("sound.bufferFrames", 1);
+        OpenPanel open{SoundChoice::load(settings)};
+        CHECK(open.menu("Buffer").getNumItems() == 5);
+        CHECK(open.menu("Buffer").getText() == "128 (2.7 ms), nearest to 1");
+
+        open.pick("Buffer", "Automatic");
+        CHECK(open.output.choice().bufferFrames == 0);
+        CHECK(open.output.status().bufferFrames == 480);
+    }
+    SUBCASE("less than nothing")
+    {
+        settings.setValue("sound.bufferFrames", -128);
+        OpenPanel open{SoundChoice::load(settings)};
+        CHECK(open.menu("Buffer").getText() == "Automatic");
+        CHECK(open.output.status().bufferFrames == 480);
+    }
+}
+
 TEST_CASE("the sound line says what plays, how well, or what is wrong")
 {
     CHECK(describe({}) == "Sound is off");

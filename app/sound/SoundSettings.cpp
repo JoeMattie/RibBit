@@ -9,23 +9,19 @@ constexpr int deviceWidth = 440;
 constexpr int bufferWidth = 320;
 constexpr int settingsButtonWidth = 160;
 
-// Menu items count from 1. Buffer sizes use their own size as the number, and none is this small.
-constexpr int firstItem = 1;
-constexpr int firstNamedDevice = firstItem + 1;
-
 // Leaves a menu alone when nothing in it changed, because the person may have it open.
-void showItems(juce::ComboBox& menu, const juce::StringArray& texts, const juce::Array<int>& ids, int chosenId)
+void showItems(juce::ComboBox& menu, const juce::StringArray& texts, int chosenIndex)
 {
     auto isSame = menu.getNumItems() == texts.size();
     for (int item = 0; isSame && item < texts.size(); ++item)
-        isSame = menu.getItemText(item) == texts[item] && menu.getItemId(item) == ids[item];
+        isSame = menu.getItemText(item) == texts[item];
 
     if (!isSame) {
+        menu.hidePopup(); // Or a click could land on another item than the one that was read.
         menu.clear(juce::dontSendNotification);
-        for (int item = 0; item < texts.size(); ++item)
-            menu.addItem(texts[item], ids[item]);
+        menu.addItemList(texts, 1);
     }
-    menu.setSelectedId(chosenId, juce::dontSendNotification);
+    menu.setSelectedItemIndex(chosenIndex, juce::dontSendNotification);
 }
 } // namespace
 
@@ -44,12 +40,12 @@ SoundSettings::SoundSettings(SoundOutput& output) : sound(output)
     status.setFont(look::font::body());
 
     device.onChange = [this] {
-        const auto name = deviceNames[device.getSelectedId() - firstNamedDevice];
+        const auto name = devicesInMenu[device.getSelectedItemIndex()];
         choose([&](SoundChoice& choice) { choice.device = name; });
     };
     buffer.onChange = [this] {
-        const auto id = buffer.getSelectedId();
-        choose([&](SoundChoice& choice) { choice.bufferFrames = id == firstItem ? 0 : id; });
+        const auto frames = buffersInMenu[buffer.getSelectedItemIndex()];
+        choose([&](SoundChoice& choice) { choice.bufferFrames = frames; });
     };
     lowLatency.onClick = [this] {
         // The two modes offer different buffers, so an old choice of buffer would not fit.
@@ -124,17 +120,14 @@ void SoundSettings::showDevices()
 {
     const auto connected = sound.deviceNames();
     const auto& chosen = sound.choice().device;
-    deviceNames = connected;
-    if (chosen.isNotEmpty())
-        deviceNames.addIfNotAlreadyThere(chosen);
+    devicesInMenu = juce::StringArray{juce::String{}};
+    devicesInMenu.addArray(connected);
+    devicesInMenu.addIfNotAlreadyThere(chosen);
 
-    juce::StringArray texts{"System default"};
-    juce::Array<int> ids{firstItem};
-    for (const auto& name : deviceNames) {
-        texts.add(connected.contains(name) ? name : name + " (not connected)");
-        ids.add(firstItem + ids.size());
-    }
-    showItems(device, texts, ids, chosen.isEmpty() ? firstItem : firstNamedDevice + deviceNames.indexOf(chosen));
+    juce::StringArray texts;
+    for (const auto& name : devicesInMenu)
+        texts.add(name.isEmpty() ? "System default" : connected.contains(name) ? name : name + " (not connected)");
+    showItems(device, texts, devicesInMenu.indexOf(chosen));
 }
 
 void SoundSettings::showBufferSizes(const SoundStatus& now)
@@ -143,22 +136,22 @@ void SoundSettings::showBufferSizes(const SoundStatus& now)
         const auto milliseconds = now.sampleRate > 0 ? 1000 * frames / now.sampleRate : 0.0;
         return juce::String(frames) + (milliseconds > 0 ? " (" + juce::String(milliseconds, 1) + " ms)" : "");
     };
-    juce::StringArray texts{"Automatic"};
-    juce::Array<int> ids{firstItem};
     const auto offered = sound.bufferSizes();
     const auto chosen = sound.choice().bufferFrames;
+    juce::StringArray texts{"Automatic"};
+    buffersInMenu = {0};
 
     // The choice may come from another device. The sound then uses the nearest size this one has.
     if (chosen != 0 && !offered.contains(chosen)) {
         texts.add(now.isRunning() ? describeSize(now.bufferFrames) + ", nearest to " + juce::String(chosen)
                                   : describeSize(chosen));
-        ids.add(chosen);
+        buffersInMenu.add(chosen);
     }
     for (const auto frames : offered) {
         texts.add(describeSize(frames));
-        ids.add(frames);
+        buffersInMenu.add(frames);
     }
-    showItems(buffer, texts, ids, chosen == 0 ? firstItem : chosen);
+    showItems(buffer, texts, buffersInMenu.indexOf(chosen));
 }
 
 } // namespace iconsequence
