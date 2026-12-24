@@ -15,6 +15,7 @@ set(sources
 set(tests
     tests/DesignTest.cpp
     tests/DrumTest.cpp
+    tests/FineTuneTest.cpp
     tests/GlideTest.cpp
     tests/LengthTest.cpp
     tests/Measure.cpp

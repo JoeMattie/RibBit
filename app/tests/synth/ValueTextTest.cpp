@@ -23,6 +23,7 @@ const auto duration = numberControl("ms", 1, 10000);
 const auto frequency = numberControl("Hz", 20, 18000);
 const auto percent = numberControl("%", -100, 100);
 const auto semitones = numberControl("semitones", -36, 36, ControlScale::whole);
+const auto cents = numberControl("cents", -100, 100, ControlScale::whole);
 const auto steps = numberControl("steps", 0.25, 16);
 const auto gain = numberControl("gain", 0, 2);
 const auto pan = numberControl("pan", -100, 100);
@@ -45,6 +46,8 @@ const Written examples[] = {
     {&percent, -40, "-40%"},
     {&semitones, 12, "+12 st"},
     {&semitones, -29, "-29 st"},
+    {&cents, 8, "+8 ct"},
+    {&cents, -100, "-100 ct"},
     {&steps, 1, "1 step"},
     {&steps, 0.25, "0.25 steps"},
     {&steps, 2, "2 steps"},
@@ -62,6 +65,26 @@ TEST_CASE("values are written with the units that musicians use")
 {
     for (const auto& example : examples)
         CHECK(valueText(*example.control, example.value) == juce::String{example.text});
+}
+
+TEST_CASE("a value that is rounded to 0 is shown without a minus, and one below it with one")
+{
+    CHECK(valueText(controlInfo(Control::fineTune), -0.0) == "0 ct"); // A drag that comes up from below stops here.
+    CHECK(valueText(controlInfo(Control::tune), -0.0) == "0 st");
+    CHECK(valueText(gain, 0.9999) == "0 dB");
+    CHECK(valueText(gain, 0.98) == "-0.2 dB");
+
+    for (const auto& info : controlTable()) {
+        if (info.lowest >= 0 || info.unit == "pan")
+            continue;
+        CAPTURE(info.id);
+        const auto zero = valueText(info, 0);
+        CHECK(zero.startsWith("0"));
+        for (const auto value : {-0.0, -0.001, -0.0049})
+            CHECK(valueText(info, value) == zero);
+        for (const auto value : {-0.01, -1.0, info.lowest})
+            CHECK(valueText(info, value).startsWith("-"));
+    }
 }
 
 TEST_CASE("a value that is typed as it is shown stays about the same")

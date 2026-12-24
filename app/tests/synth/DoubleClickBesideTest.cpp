@@ -5,14 +5,14 @@ using namespace iconsequence;
 using test::SynthRig;
 
 namespace {
-// The real controls, so that Tune has Sub beside it. Tune is 7 and would go back to 0.
+// The real controls, so that Tune has Fine beside it. Tune is 7 and would go back to 0.
 struct ClickedRealPage : SynthRig {
     ClickedRealPage() : SynthRig(controlTable(), builtInPresets())
     {
         openPage();
         window = std::make_unique<test::HiddenWindow>(*page);
         tune = tile("tune");
-        sub = tile("sub_level");
+        fine = tile("fine_tune");
         instrument.set(tune->control(), 7);
         settle();
         useSystemDoubleClickTime([] { return 500.0; });
@@ -23,7 +23,7 @@ struct ClickedRealPage : SynthRig {
     const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
     std::unique_ptr<test::HiddenWindow> window;
     ControlTile* tune = nullptr;
-    ControlTile* sub = nullptr;
+    ControlTile* fine = nullptr;
 };
 
 // An offset from the middle of one control at the edge it shares with another.
@@ -51,13 +51,13 @@ TEST_CASE("a slow double click does not count when another control was pressed i
     for (const auto source : sources) {
         CAPTURE(source);
         ClickedRealPage rig;
-        const auto onTune = nearSharedEdge(*rig.tune, *rig.sub);
-        const auto onSub = nearSharedEdge(*rig.sub, *rig.tune);
+        const auto onTune = nearSharedEdge(*rig.tune, *rig.fine);
+        const auto onFine = nearSharedEdge(*rig.fine, *rig.tune);
         rig.window->press(*rig.tune, rig.start, {}, source);
         rig.window->release(*rig.tune, rig.start + 80, {}, source);
         test::wait(150);
-        rig.window->press(*rig.sub, rig.start + 290, onSub, source);
-        rig.window->release(*rig.sub, rig.start + 340, onSub, source);
+        rig.window->press(*rig.fine, rig.start + 290, onFine, source);
+        rig.window->release(*rig.fine, rig.start + 340, onFine, source);
         REQUIRE(test::fieldOpens(*rig.tune));
 
         rig.window->press(*rig.tune, rig.start + 515, onTune, source);
@@ -91,9 +91,9 @@ TEST_CASE("a press just beside a control and the next one on it are no double cl
                     button.setBounds(rig.tune->getBounds().withWidth(10).translated(-11, 0));
                 }
                 if (beside == Beside::otherControl) {
-                    onTune = nearSharedEdge(*rig.tune, *rig.sub);
-                    notOnTune = rig.tune->getLocalPoint(rig.sub, rig.sub->getLocalBounds().getCentre() +
-                                                                     nearSharedEdge(*rig.sub, *rig.tune)) -
+                    onTune = nearSharedEdge(*rig.tune, *rig.fine);
+                    notOnTune = rig.tune->getLocalPoint(rig.fine, rig.fine->getLocalBounds().getCentre() +
+                                                                      nearSharedEdge(*rig.fine, *rig.tune)) -
                                 rig.tune->getLocalBounds().getCentre();
                 }
 
@@ -132,26 +132,26 @@ TEST_CASE("quick taps on two controls across the edge they share open both and r
                 CAPTURE(between);
                 CAPTURE(comesBack);
                 ClickedRealPage rig;
-                rig.instrument.set(rig.sub->control(), rig.sub->control().highest / 2);
-                const auto subBefore = rig.valueOf("sub_level");
-                REQUIRE(subBefore != rig.instrument.presetValue(rig.sub->control()));
-                const auto onTune = nearSharedEdge(*rig.tune, *rig.sub);
-                const auto onSub = nearSharedEdge(*rig.sub, *rig.tune);
+                rig.instrument.set(rig.fine->control(), rig.fine->control().highest / 2);
+                const auto fineBefore = rig.valueOf("fine_tune");
+                REQUIRE(fineBefore != rig.instrument.presetValue(rig.fine->control()));
+                const auto onTune = nearSharedEdge(*rig.tune, *rig.fine);
+                const auto onFine = nearSharedEdge(*rig.fine, *rig.tune);
                 const auto isSlow = between > 280; // Then each field is open before the next tap.
 
                 rig.window->click(*rig.tune, rig.start, onTune, source);
                 if (isSlow)
                     CHECK(test::fieldOpens(*rig.tune));
                 CHECK(rig.tune->isTyping() == isSlow);
-                rig.window->click(*rig.sub, rig.start + between, onSub, source);
+                rig.window->click(*rig.fine, rig.start + between, onFine, source);
                 if (isSlow || !comesBack)
-                    CHECK(test::fieldOpens(*rig.sub));
-                CHECK(rig.sub->isTyping() == (isSlow || !comesBack));
+                    CHECK(test::fieldOpens(*rig.fine));
+                CHECK(rig.fine->isTyping() == (isSlow || !comesBack));
                 if (comesBack) {
                     rig.window->click(*rig.tune, rig.start + 2 * between, onTune, source);
                     CHECK(test::fieldOpens(*rig.tune));
                 }
                 CHECK(rig.valueOf("tune") == 7);
-                CHECK(rig.valueOf("sub_level") == subBefore);
+                CHECK(rig.valueOf("fine_tune") == fineBefore);
             }
 }

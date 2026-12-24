@@ -59,6 +59,7 @@ private:
     };
 
     double shareIn(double ms) const;
+    double wantedTune() const; ///< Tune and Fine together, in semitones.
     void moveStraight(double& value, double target, double ms) const;
     void moveControls();
     void moveLfo(double framesPerStep);

@@ -154,3 +154,22 @@ TEST_CASE("stepping through the presets visits all of them and comes round again
     rig.instrument.loadNext(-1);
     CHECK(rig.sound().name == "Mine");
 }
+
+TEST_CASE("a sound from a newer app is loaded with everything in it, unless the song could not be saved then")
+{
+    SynthRig rig;
+    const auto before = rig.app.editor.song();
+    Instrument newer{.name = "Newer", .isDrum = false, .controls = {{"sparkle", std::string(1'000, 'x')}}};
+    SUBCASE("it fits")
+    {
+        rig.instrument.load(newer);
+        CHECK(rig.sound() == newer);
+    }
+    SUBCASE("it does not")
+    {
+        newer.controls["sparkle"] = std::string(200'000, 'x');
+        rig.instrument.load(newer);
+        CHECK(rig.app.editor.song() == before);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}

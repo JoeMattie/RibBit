@@ -38,6 +38,9 @@ public:
     // The middle of the line. Empty while it is hidden.
     std::optional<float> x() const { return shownAt; }
 
+    // What the line lies over, with its dark edges. Empty while it is hidden.
+    juce::Rectangle<int> coveredArea() const;
+
 private:
     std::optional<float> placeNow() const;
     void refresh();

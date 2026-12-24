@@ -43,6 +43,13 @@ void HeldNotes::letGo(Press press)
             sendKeyUp(track);
 }
 
+void HeldNotes::letGoOfAll()
+{
+    for (int track = 0; track < trackCount; ++track)
+        if (at(track).owner != Press::none)
+            sendKeyUp(track);
+}
+
 int HeldNotes::commandsToLetGo(Press press) const
 {
     if (press == Press::none)
