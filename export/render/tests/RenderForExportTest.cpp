@@ -1,5 +1,6 @@
 #include "export/render/RenderForExport.h"
 
+#include "export/render/HeardSong.h"
 #include "export/render/tests/TestSound.h"
 
 #include <doctest/doctest.h>

@@ -76,6 +76,11 @@ private:
     std::fstream stream;
 };
 
+std::uint64_t scratchBytes(std::int64_t frames)
+{
+    return static_cast<std::uint64_t>(frames) * 2 * sizeof(float);
+}
+
 Status stopIfCancelled(const JobControl& job)
 {
     if (!job.cancelled())

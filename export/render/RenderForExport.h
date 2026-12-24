@@ -26,12 +26,8 @@ struct ExportSoundOptions {
     std::optional<PositionRange> positions = {};
 };
 
-/// Why there is nothing to make a file of in this song, or in this part of it. Empty when there is. It is quick, so ask
-/// before the person chooses a name.
-std::optional<Error> whyNothingToExport(const Song& song, std::optional<PositionRange> positions = {});
-
-/// Plays the song into a RenderedSong, with the ending faded as the spec says. This is the slow part of
-/// an export as sound. Then write the file with writeWav() or writeMp3().
+/// Plays the song into a RenderedSong, without its silent tracks and with the ending faded as the spec says. This is the
+/// slow part of an export as sound. Then write the file with writeWav() or writeMp3().
 Result<RenderedSong> renderForExport(const Song& song, const ExportSoundOptions& options, const JobControl& job = {});
 
 /// The most frames that renderForExport() can make of this song, to work out how much space a file needs.

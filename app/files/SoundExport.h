@@ -30,18 +30,21 @@ public:
     bool isRunning() const { return running; }
     double fractionDone() const { return fraction; }
     juce::String fileName() const { return name; }
+    // Which tracks with notes are not in this file, or in the last one. Empty when all of them are.
+    juce::String leftOut() const { return leftOutText; }
 
     // For tests, which have to wait for it.
     bool isWorking() const { return background.isRunning(); }
 
 private:
-    SaveEnd makeFile(const Song&, const std::filesystem::path& target, const Agreed&);
+    // An Error means that there is no file, whatever the place: the person has cancelled, or nothing can be heard.
+    Result<SaveEnd> makeFile(const Song&, const juce::File& target, const Agreed&);
     void tell(const std::vector<SaveEnd>& news);
     void tellAboutFilesOf(const SaveEnd&);
     void timerCallback() override;
 
     bool running = false;
-    juce::String name;
+    juce::String name, leftOutText;
     std::atomic<double> fraction = 0;
     std::atomic<bool> shouldCancel = false;
 

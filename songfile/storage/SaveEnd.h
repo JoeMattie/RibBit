@@ -16,6 +16,7 @@ enum class SaveTrouble {
     nameIsTaken,     ///< Something else has this name, or has changed the song's own file. Save as or replace.
     mayNotBeChanged, ///< The file is read-only. Save as.
     driveIsNotSafe,  ///< This drive cannot rename without the risk of replacing a file. Choose another place.
+    driveIsFull,     ///< Make room there. Or choose another place.
     cancelled,
     other
 };

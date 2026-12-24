@@ -1,0 +1,166 @@
+#include "export/render/HeardSong.h"
+
+#include "export/render/RenderForExport.h"
+#include "export/render/tests/TestSound.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <variant>
+#include <vector>
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+/// Two tracks. Track 2 has a glide, a stop and a break that makes the pattern shorter, and a sound that rings on for a
+/// long time.
+Song twoTracks()
+{
+    Song song = makeNewSong();
+    song.name = "Two tracks";
+    song.instruments.push_back({.name = "Long", .controls = {{"release", 3000.0}}});
+    auto& pattern = song.patterns[0];
+    pattern.at({0, 0}) = Note{};
+    pattern.at({0, 2}) = Stop{};
+    const InstrumentNumber longOne{2};
+    pattern.at({1, 1}) = Note{.pitch = Pitch{50}, .instrument = longOne};
+    pattern.at({1, 3}) = Note{.pitch = Pitch{62}, .instrument = longOne, .glide = true};
+    pattern.at({1, 5}) = Stop{};
+    pattern.at({1, 6}) = Note{.pitch = Pitch{57}, .instrument = longOne};
+    pattern.at({1, 9}) = PatternBreak{};
+    song.order.push_back(pattern.id);
+    return song;
+}
+
+Sound playback(const Song& song, double tailSeconds)
+{
+    Sound sound;
+    const RenderOptions options{.sampleRate = 44100, .longestTailSeconds = tailSeconds};
+    REQUIRE(renderSong(song, options, [&](StereoBlock block) -> Status {
+        sound.add(block);
+        return Done{};
+    }).ok());
+    return sound;
+}
+
+Sound exported(const Song& song)
+{
+    const TemporaryFolder folder;
+    auto rendered = renderForExport(song, {.scratchFolder = folder.path});
+    REQUIRE(rendered.ok());
+    RenderedSong sound = std::move(rendered).value();
+    return playAll(sound);
+}
+
+std::string reason(const Song& song)
+{
+    const auto why = whyNothingToExport(song);
+    return why ? why->message : "";
+}
+
+} // namespace
+
+TEST_CASE("a file has the same samples as playback when a track is silent, and its break still ends the pattern")
+{
+    Song song = twoTracks();
+    SUBCASE("muted") { song.tracks[1].mute = true; }
+    SUBCASE("another track is on solo") { song.tracks[0].solo = true; }
+    SUBCASE("its volume is 0") { song.tracks[1].volume = Volume{0}; }
+    const Sound played = playback(song, 0);
+    const Sound file = exported(song);
+    REQUIRE(played.left.size() == static_cast<std::size_t>(songFrames(song, 44100)));
+    REQUIRE(played.left.size() < 44100 * 3); // Twice 9 steps and not twice 32.
+    REQUIRE(*std::ranges::max_element(played.left) > 0.05f);
+    REQUIRE(file.left.size() >= played.left.size());
+    CHECK(std::equal(played.left.begin(), played.left.end(), file.left.begin()));
+    CHECK(std::equal(played.right.begin(), played.right.end(), file.right.begin()));
+}
+
+TEST_CASE("a silent track adds no silence at the end")
+{
+    Song song = twoTracks();
+    const auto withBoth = exported(song).left.size();
+    Song without = song;
+    for (Slot& slot : without.patterns[0].slots[1])
+        if (!std::holds_alternative<PatternBreak>(slot))
+            slot = Empty{};
+    const auto withoutIt = exported(without).left.size();
+    REQUIRE(withoutIt + 44100 < withBoth); // It rings on for more than a second.
+
+    song.tracks[1].mute = true;
+    CHECK(exported(song).left.size() == withoutIt);
+    song.tracks[1] = {.volume = Volume{0}};
+    CHECK(exported(song).left.size() == withoutIt);
+}
+
+TEST_CASE("only tracks with notes that play are named as left out, with the reason")
+{
+    Song song = twoTracks();
+    song.patterns[0].at({4, 2}) = Note{};
+    song.patterns[0].at({5, 20}) = Note{}; // After the break.
+    song.patterns[0].at({6, 2}) = Stop{};
+    CHECK(leftOutTracks(song).muted.empty());
+    CHECK(leftOutTracks(song).throughSolo.empty());
+
+    song.tracks[1].mute = true;
+    for (const std::size_t track : {5, 6, 7})
+        song.tracks[track].mute = true;
+    CHECK(leftOutTracks(song).muted == std::vector{1});
+    CHECK(leftOutTracks(song).throughSolo.empty());
+
+    song.tracks[0].solo = true;
+    CHECK(leftOutTracks(song).muted == std::vector{1});
+    CHECK(leftOutTracks(song).throughSolo == std::vector{4});
+}
+
+TEST_CASE("a song in which nothing can be heard says why")
+{
+    Song song = twoTracks();
+    CHECK(reason(song).empty());
+    SUBCASE("no notes")
+    {
+        CHECK(reason(makeNewSong()) == "There are no notes to export.");
+    }
+    SUBCASE("only muted tracks")
+    {
+        song.tracks[0].mute = song.tracks[1].mute = true;
+        CHECK(reason(song) == "All tracks with notes are muted, or silent because of SOLO.");
+    }
+    SUBCASE("an empty track is on solo")
+    {
+        song.tracks[7].solo = true;
+        CHECK(reason(song) == "All tracks with notes are muted, or silent because of SOLO.");
+    }
+    SUBCASE("notes without an instrument")
+    {
+        for (auto& track : song.patterns[0].slots)
+            for (Slot& slot : track)
+                if (Note* note = std::get_if<Note>(&slot))
+                    note->instrument = InstrumentNumber{7};
+        CHECK(reason(song) == "The notes have no instrument, so nothing can be heard.");
+    }
+    SUBCASE("volume at 0")
+    {
+        song.tracks[1].mute = true;
+        SUBCASE("of the only track that is left") { song.tracks[0].volume = Volume{0}; }
+        SUBCASE("of the whole song") { song.masterVolume = Volume{0}; }
+        CHECK(reason(song) == "The volume is at 0, so nothing can be heard.");
+    }
+}
+
+TEST_CASE("a song that turns out to be silent makes no file")
+{
+    Song song = shortSong();
+    song.instruments[0].controls = {{"volume", 0.0}};
+    REQUIRE(reason(song).empty());
+    const TemporaryFolder folder;
+    const auto rendered = renderForExport(song, {.scratchFolder = folder.path});
+    REQUIRE_FALSE(rendered.ok());
+    CHECK(rendered.error().kind == ErrorKind::refused);
+    CHECK(rendered.error().message == "Nothing in this song can be heard.");
+    CHECK(folder.fileCount() == 0);
+}

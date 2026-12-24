@@ -1,12 +1,13 @@
 #include "export/render/RenderForExport.h"
 
+#include "export/render/HeardSong.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
 #include <system_error>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace iconsequence {
@@ -63,25 +64,6 @@ private:
     std::vector<float> right;
 };
 
-bool hasNoteThatPlays(const Pattern& pattern)
-{
-    const auto played = static_cast<std::ptrdiff_t>(playedStepCount(pattern));
-    return std::ranges::any_of(pattern.slots, [&](const auto& track) {
-        return std::any_of(track.begin(), track.begin() + played,
-            [](const Slot& slot) { return std::holds_alternative<Note>(slot); });
-    });
-}
-
-bool hasNoteToExport(const Song& song, const PositionRange& range)
-{
-    for (int position = range.first; position <= range.last; ++position) {
-        const Pattern* pattern = song.findPattern(song.order.at(static_cast<std::size_t>(position)));
-        if (pattern && hasNoteThatPlays(*pattern))
-            return true;
-    }
-    return false;
-}
-
 std::optional<Error> findReasonNotToExport(const Song& song, const ExportSoundOptions& options)
 {
     if (auto nothing = whyNothingToExport(song, options.positions))
@@ -89,24 +71,10 @@ std::optional<Error> findReasonNotToExport(const Song& song, const ExportSoundOp
 
     std::error_code problem;
     const auto space = std::filesystem::space(options.scratchFolder, problem);
-    const auto bytesNeeded = static_cast<std::uintmax_t>(mostFramesOf(song, options)) * 2 * sizeof(float);
-    return problem ? std::nullopt : spaceProblem(bytesNeeded, space.available);
+    return problem ? std::nullopt : spaceProblem(scratchBytes(mostFramesOf(song, options)), space.available);
 }
 
 } // namespace
-
-std::optional<Error> whyNothingToExport(const Song& song, std::optional<PositionRange> positions)
-{
-    if (const auto problem = findProblem(song))
-        return Error{ErrorKind::refused, *problem};
-    const int lastInSong = static_cast<int>(song.order.size()) - 1;
-    const PositionRange range = positions.value_or(PositionRange{0, lastInSong});
-    if (range.first < 0 || range.first > range.last || range.last > lastInSong)
-        return Error{ErrorKind::refused, "There is no such position in the song."};
-    if (!hasNoteToExport(song, range))
-        return Error{ErrorKind::refused, "There are no notes to export."};
-    return std::nullopt;
-}
 
 std::int64_t mostFramesOf(const Song& song, const ExportSoundOptions& options)
 {
@@ -137,11 +105,14 @@ Result<RenderedSong> renderForExport(const Song& song, const ExportSoundOptions&
     const double fadeSeconds = options.end == SongEnd::soundsFadeOut ? tailFadeSeconds : cutFadeSeconds;
     FadeAtLimit ending(mostFramesOf(song, options), std::llround(fadeSeconds * options.sampleRate), rendered);
     const RenderOptions renderOptions{options.sampleRate, tailSeconds(options.end), options.positions};
-    const Status played = renderSong(song, renderOptions, [&](StereoBlock block) { return ending.add(block); }, job);
+    const Status played = renderSong(
+        withoutSilentTracks(song), renderOptions, [&](StereoBlock block) { return ending.add(block); }, job);
     if (!played)
         return played.error();
     if (const Status finished = ending.finish(); !finished)
         return finished.error();
+    if (rendered.isSilent()) // Such as an instrument whose own volume is at 0.
+        return Error{ErrorKind::refused, "Nothing in this song can be heard."};
     return rendered;
 }
 

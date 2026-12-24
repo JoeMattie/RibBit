@@ -4,7 +4,8 @@
 
 namespace iconsequence {
 
-// How far the export is, in the middle of the page, with Cancel. The Escape key cancels too.
+// How far the export is, in the middle of the page, with Cancel. The Escape key cancels too. It names the tracks that
+// are left out, so that nobody waits for a file that they do not want.
 //
 // At first the box itself has the focus and not Cancel. So a quick press of Space or Return cancels nothing.
 class ExportBox final : public juce::Component, private juce::Timer {

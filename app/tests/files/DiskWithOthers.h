@@ -23,9 +23,9 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> beforeChecksum;
     std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
     std::function<void(const Path&)> beforeMakeFile;
-    std::optional<std::uint64_t> bytesFree; // Or else the real number.
-    std::optional<int> writesUntilFull;     // Into each new file. Or else it never gets full.
-    bool isSafe = true;                     // Or else it is a drive that cannot rename safely.
+    std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
+    std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
+    bool isSafe = true;                                         // Or else it is a drive that cannot rename safely.
     bool canSeeLinks = true;
 
     Path resolved(const Path& path) override { return real.resolved(path); }
@@ -50,7 +50,7 @@ public:
     bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override
     {
-        return bytesFree ? bytesFree : real.freeSpace(folder);
+        return bytesFree ? std::optional{bytesFree(folder)} : real.freeSpace(folder);
     }
     std::optional<bool> isSameFile(const Path& one, const Path& other) override { return real.isSameFile(one, other); }
     DiskResult makeFile(const Path& path, std::unique_ptr<NewFile>& file) override
