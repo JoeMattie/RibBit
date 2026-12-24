@@ -28,8 +28,8 @@ public:
     void cutOff() { envelope.cutOff(); }
 
     /// Adds this voice to the block. The settings come in again each time, so a knob is heard while a note
-    /// sounds, and so does the length of a step, so a glide follows the tempo. Without settings, because
-    /// the instrument is gone, the voice keeps the last ones.
+    /// is held, and so does the length of a step, so a glide follows the tempo. While it fades out, and
+    /// without settings because the instrument is gone, the voice keeps the last ones.
     void addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep);
 
     bool isActive() const { return active; }

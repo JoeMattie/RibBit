@@ -15,7 +15,7 @@ namespace {
 constexpr int places = 3; // Each has a pattern of its own.
 constexpr int unusedTrack = 6;
 constexpr int breakTrack = 7;
-constexpr int framesPerStep = 6000; // At 120 beats per minute and 48 kHz.
+constexpr int stepFrames = 6000; // At 120 beats per minute and 48 kHz.
 constexpr double sampleRate = 48000;
 
 struct Spot {
@@ -71,7 +71,7 @@ struct ModelEngine {
     {
         for (; !waiting.empty(); waiting.pop_front(), ++carriedOut)
             carryOut(waiting.front(), lengths);
-        for (; state == PlayState::playing && frames > framesLeft; framesLeft = framesPerStep) {
+        for (; state == PlayState::playing && frames > framesLeft; framesLeft = stepFrames) {
             frames -= framesLeft;
             goOn(lengths);
         }
@@ -84,7 +84,7 @@ private:
         const bool plays = state == PlayState::playing;
         if (order.kind == Order::Kind::play) {
             goTo(lengths.whereToStart(order.spot, loops));
-            framesLeft = framesPerStep;
+            framesLeft = stepFrames;
             jump.reset();
         } else if (order.kind == Order::Kind::stop && plays) {
             state = PlayState::stopped;
@@ -248,7 +248,6 @@ Song songOfThree()
         song.patterns.push_back({.id = PatternId{static_cast<std::uint32_t>(number)}});
         song.order.push_back(song.patterns.back().id);
     }
-    song.nextPatternId = PatternId{places + 1};
     return song;
 }
 
@@ -431,7 +430,7 @@ TEST_CASE("the old end of the song, heard late, does not turn off a new Play")
     both.process(480);
     for (const int place : {0, 1, 2})
         both.setLength(place, 0);
-    both.process(framesPerStep);
+    both.process(stepFrames);
     both.settle();
     REQUIRE_FALSE(both.isPlaying());
 
@@ -440,7 +439,7 @@ TEST_CASE("the old end of the song, heard late, does not turn off a new Play")
     both.process(480);
     both.refresh();
     both.setLength(0, 0);
-    both.process(framesPerStep); // The engine has come to the same end again.
+    both.process(stepFrames); // The engine has come to the same end again.
     both.refresh();
     CHECK(both.isPlaying());
     for (int refresh = 0; refresh < 20 && both.isPlaying(); ++refresh) {

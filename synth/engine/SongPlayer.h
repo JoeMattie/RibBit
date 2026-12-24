@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/Sequencer.h"
+#include "core/playback/SongNames.h"
 #include "synth/engine/Synth.h"
 #include "synth/mix/Mixer.h"
 
@@ -28,25 +29,50 @@ private:
 };
 
 /// Something to do at the beginning of the next block. SongPlayer has a function for each.
+///
+/// The song may be edited before that. So a command from the screen also names what it means, and then
+/// the name counts. Without one, places and patterns count in the song that the next block plays.
 struct PlayFromStep {
     PlayPosition from;
+    std::optional<StepName> name = {};
+    bool cuts = true; ///< False while playing, to go on from a step at once without cutting.
 };
 struct JumpToStep {
     PlayPosition to;
+    std::optional<StepName> name = {};
+};
+struct JumpToPlace {
+    int orderIndex;
+    std::optional<Identity> name = {};
 };
 struct StopPlaying {};
 struct SetPlayOptions {
     PlayOptions options;
+    std::optional<GroupName> group = {};
 };
+/// What a person holds down to hear a note outside the song.
+struct Touch {
+    enum class Kind { key, slot, stepButton };
+
+    Kind kind = Kind::key;
+    int step = 0; ///< Of the slot or the button.
+
+    friend bool operator==(const Touch&, const Touch&) = default;
+};
+/// Only a key sounds while the song plays.
 struct SoundNote {
     int track;
     Note note;
     std::optional<int> steps;
+    Touch by = {};
 };
+/// Does nothing when something else has started a note on the track since.
 struct LetGoOfNote {
     int track;
+    Touch by = {};
 };
-using PlayerCommand = std::variant<PlayFromStep, JumpToStep, StopPlaying, SetPlayOptions, SoundNote, LetGoOfNote>;
+using PlayerCommand =
+    std::variant<PlayFromStep, JumpToStep, JumpToPlace, StopPlaying, SetPlayOptions, SoundNote, LetGoOfNote>;
 
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
 /// both use it, so an exported song sounds like the one in the app.
@@ -55,7 +81,8 @@ using PlayerCommand = std::variant<PlayFromStep, JumpToStep, StopPlaying, SetPla
 /// long as no more than mostWaiting commands are given between two blocks.
 ///
 /// Commands wait for the next block that has any samples. There, each one adds its note events to the
-/// block's list, in the order the commands came, and the notes of the song follow.
+/// block's list, in the order the commands came, and the notes of the song follow. When it is told to
+/// start and then to stop or start again at the same moment, only the last one of these is heard.
 class SongPlayer {
 public:
     static constexpr std::size_t mostWaiting = 1024;
@@ -68,14 +95,20 @@ public:
 
     void add(const PlayerCommand& command) { waiting.push_back(command); }
 
-    /// Starts at this step. While playing, it moves the playhead there.
+    /// Starts at this step. Notes that still ring from before are cut off, except the one that sound()
+    /// started without a number of steps, until letGo() comes: a key that is held goes on.
     void play(const PlayPosition& from) { add(PlayFromStep{from}); }
     void stop() { add(StopPlaying{}); }
 
-    /// See Sequencer::jumpTo().
+    /// See Sequencer.
     void jumpTo(const PlayPosition& to) { add(JumpToStep{to}); }
+    void jumpToPlace(int orderIndex) { add(JumpToPlace{orderIndex}); }
 
-    void setOptions(PlayOptions options) { add(SetPlayOptions{options}); }
+    /// True once after a jump could not happen when its time came, or a named play when its place or
+    /// pattern was gone.
+    bool takeRefusal();
+
+    void setOptions(const PlayOptions& options) { add(SetPlayOptions{options}); }
 
     /// Sounds a note outside the pattern, on this track. It sounds until letGo(), until the song starts
     /// or stops a note on the track, or for this many steps if a number is given.
@@ -106,12 +139,16 @@ private:
     struct SoundedNote {
         Sounding state = Sounding::nothing;
         std::optional<int> framesLeft = {}; ///< Until it is released by itself, from the start of the slice.
+        Touch by = {};
+
+        bool isHeldKey() const { return state != Sounding::nothing && !framesLeft; }
     };
 
     void carryOutWaiting(const Song& song);
     void carryOut(const PlayFromStep& command, const Song& song);
     void carryOut(const StopPlaying& command, const Song& song);
     void carryOut(const JumpToStep& command, const Song& song);
+    void carryOut(const JumpToPlace& command, const Song& song);
     void carryOut(const SetPlayOptions& command, const Song& song);
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
@@ -125,6 +162,8 @@ private:
     Mixer mixer;
     TrackBuffers buffers;
     std::vector<PlayerCommand> waiting;
+    bool startOrStopFollows = false; ///< Later in the same list.
+    bool playWasRefused = false;
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
 };

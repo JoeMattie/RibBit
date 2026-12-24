@@ -21,7 +21,14 @@ inline constexpr double largestGapOfTicks = 0.0134;
 
 int framesIn(double seconds);
 
-using Settings = std::map<std::string, double>;
+/// A number, or the id of a choice.
+struct Setting {
+    Setting(double number = 0) : value(number) {}
+    Setting(const char* choice) : value(std::string(choice)) {}
+
+    ControlValue value;
+};
+using Settings = std::map<std::string, Setting>;
 
 /// One track with one or more instruments, recorded in mono from its left side.
 class Recorder {
@@ -30,6 +37,7 @@ public:
 
     void start(const Note& note);
     void release() { track.release(); }
+    void cutOff() { track.cutOff(); }
     void set(int instrument, const Settings& settings);
     void removeInstruments() { sounds.clear(); }
     void removeLastInstrument() { sounds.pop_back(); }
