@@ -29,9 +29,21 @@ END_JUCE_MODULE_DECLARATION
 #include <juce_graphics/juce_graphics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "core/edit/Editor.h"
+#include "core/edit/InstrumentCommands.h"
+#include "core/edit/Selection.h"
+#include "core/edit/SlotCommands.h"
+#include "core/edit/SongCommands.h"
+#include "core/playback/PlayOrder.h"
+#include "synth/engine/LiveEngine.h"
+
 #include "look/Look.h"
+#include "sound/SoundSource.h"
+#include "sound/EngineSource.h"
+#include "sound/SoundOutput.h"
 #include "shell/PanelHost.h"
 #include "shell/AppContext.h"
+#include "shell/AppModel.h"
 #include "shell/PageLayout.h"
 #include "shell/LaunchOptions.h"
 #include "shell/MainWindow.h"

@@ -1,0 +1,18 @@
+#pragma once
+
+namespace iconsequence {
+
+// Whatever makes the sound that a SoundOutput plays.
+class SoundSource {
+public:
+    virtual ~SoundSource() = default;
+
+    // Called while no sound is running: before the first block, and again after every change of
+    // device. A source that was playing should carry on from where it was.
+    virtual void prepare(double sampleRate, int mostFrames) = 0;
+
+    // The sound thread. Must not allocate, lock, wait, read files or log.
+    virtual void process(float* left, float* right, int frameCount) noexcept = 0;
+};
+
+} // namespace iconsequence

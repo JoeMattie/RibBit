@@ -23,13 +23,15 @@ public:
             juce::Process::setDockIconVisible(false);
 
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
-        auto page = std::make_unique<PageView>();
+        model = std::make_unique<AppModel>(options.isCheck() ? std::make_unique<juce::PropertySet>() : userSettings());
+        auto page = std::make_unique<PageView>(*model);
 
         if (options.pictureFile) {
             page->setSize(options.pictureSize.x, options.pictureSize.y);
             return finish(savePicture(*page, *options.pictureFile));
         }
 
+        model->openSound();
         window = std::make_unique<MainWindow>(std::move(page));
         window->setVisible(true);
 
@@ -43,6 +45,7 @@ public:
     {
         stopTimer();
         window.reset();
+        model.reset();
         juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
     }
 
@@ -66,7 +69,20 @@ private:
         quit();
     }
 
+    // Kept in the usual place for each system, and saved a moment after every change.
+    static std::unique_ptr<juce::PropertySet> userSettings()
+    {
+        juce::PropertiesFile::Options options;
+        options.applicationName = JUCE_APPLICATION_NAME_STRING;
+        options.folderName = JUCE_APPLICATION_NAME_STRING;
+        options.filenameSuffix = ".settings";
+        options.osxLibrarySubFolder = "Application Support";
+        options.millisecondsBeforeSaving = 1000;
+        return std::make_unique<juce::PropertiesFile>(options);
+    }
+
     look::AppLookAndFeel lookAndFeel;
+    std::unique_ptr<AppModel> model;
     std::unique_ptr<MainWindow> window;
 };
 

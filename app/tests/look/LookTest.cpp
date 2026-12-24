@@ -17,7 +17,7 @@ double luminance(juce::Colour colour)
 
 double contrast(juce::Colour a, juce::Colour b)
 {
-    const auto [darker, lighter] = std::minmax(luminance(a), luminance(b));
+    const auto [darker, lighter] = std::minmax({luminance(a), luminance(b)});
     return (lighter + 0.05) / (darker + 0.05);
 }
 
