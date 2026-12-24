@@ -13,13 +13,13 @@ function(run_git)
     set(answer "${answer}" PARENT_SCOPE)
 endfunction()
 
-function(expect_commit expected)
+function(expect_commit expected changes)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -D "git=${git}" -D "source=${repository}" -D version=1.2.3 -D "output=${output}"
             -P "${CMAKE_CURRENT_LIST_DIR}/../about/write_build_info.cmake"
         COMMAND_ERROR_IS_FATAL ANY)
     file(READ "${output}" header)
-    foreach(line IN ITEMS "version = \"1.2.3\";" "commit = \"${expected}\";")
+    foreach(line IN ITEMS "version = \"1.2.3\";" "commit = \"${expected}\";" "hasChanges = ${changes};")
         string(FIND "${header}" "${line}" place)
         if(place EQUAL -1)
             message(SEND_ERROR "Expected ${line} in:\n${header}")
@@ -33,26 +33,26 @@ function(commit_file text)
     run_git(commit --quiet --no-verify -m "${text}")
 endfunction()
 
-expect_commit("unknown")
+expect_commit("unknown" false)
 run_git(init --quiet)
-expect_commit("unknown") # Nothing is committed yet.
+expect_commit("unknown" false) # Nothing is committed yet.
 
 foreach(text IN ITEMS first second)
     commit_file("${text}")
-    run_git(rev-parse --short=7 HEAD)
-    expect_commit("${answer}")
+    run_git(rev-parse HEAD)
+    expect_commit("${answer}" false)
 endforeach()
 
 file(TIMESTAMP "${output}" before "%s")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1.1)
-expect_commit("${answer}")
+expect_commit("${answer}" false)
 file(TIMESTAMP "${output}" after "%s")
 if(NOT before STREQUAL after)
     message(SEND_ERROR "The header was written again although nothing changed, which builds the app again")
 endif()
 
 file(WRITE "${repository}/notes.txt" "not part of the app")
-expect_commit("${answer}")
+expect_commit("${answer}" false)
 file(WRITE "${repository}/song.txt" "third")
-expect_commit("${answer} with changes")
+expect_commit("${answer}" true)
 file(REMOVE_RECURSE "${folder}")

@@ -1,6 +1,7 @@
 #include "app.h"
 
 #include "about/AboutPanel.h"
+#include "about/Build.h"
 #include "shell/LargePanel.h"
 
 #include <doctest/doctest.h>
@@ -29,9 +30,23 @@ TEST_CASE("About says which version and commit this is, with room for all of it"
     CHECK(build->getText().startsWith("Version 0."));
     CHECK(build->getText().contains(", commit "));
 
-    const auto longest = juce::String{"Version 10.10.10, commit 1234567 with changes"};
+    const auto longest = describe({"10.10.10-test.99", "1234567890", true});
     CHECK(juce::GlyphArrangement::getStringWidth(build->getFont(), longest) < static_cast<float>(build->getWidth()));
     CHECK(about.getLocalBounds().contains(build->getBounds()));
     for (const auto* other : about.getChildren())
         CHECK((other == build || !other->getBounds().intersects(build->getBounds())));
+}
+
+TEST_CASE("a build is described in one way for people and in another for scripts")
+{
+    const Build build{.version = "0.1.0-test.2", .commit = "0123456789012345678901234567890123456789"};
+    CHECK(describe(build) == "Version 0.1.0-test.2, commit 0123456");
+    CHECK(describe({"0.1.0", "unknown"}) == "Version 0.1.0, commit unknown");
+    CHECK(describe({"0.1.0", "0123456789", true}) == "Version 0.1.0, commit 0123456 with changes");
+
+    const juce::TemporaryFile file{".txt"};
+    REQUIRE(save(build, file.getFile()).wasOk());
+    CHECK(file.getFile().loadFileAsString() ==
+          "version=0.1.0-test.2\ncommit=0123456789012345678901234567890123456789\nchanged=no\n");
+    CHECK(save(build, file.getFile().getChildFile("not a folder/build.txt")).failed());
 }
