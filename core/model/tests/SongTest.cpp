@@ -131,6 +131,34 @@ TEST_CASE("every new pattern and place has its own identity, and a copy keeps it
     CHECK(other == song); // Only what is saved counts.
 }
 
+TEST_CASE("a song keeps up to 200 saved sounds, each under a name of its own")
+{
+    Song song = makeNewSong();
+    CHECK(song.savedSounds.empty());
+    for (int count = 0; count < mostSavedSounds; ++count)
+        song.savedSounds.push_back({.name = "Sound " + std::to_string(count), .controls = {}});
+    CHECK(findProblem(song) == std::nullopt);
+    CHECK(Song(song) == song);
+    CHECK(makeNewSong() != song);
+
+    Song tooMany = song;
+    tooMany.savedSounds.push_back({.name = "One more", .controls = {}});
+    CHECK(findProblem(tooMany) == "A song can have 200 saved sounds at most.");
+    Song sameName = song;
+    sameName.savedSounds[1].name = "Sound 0";
+    CHECK(findProblem(sameName) == "Two saved sounds of a song have the same name.");
+    Song longName = song;
+    longName.savedSounds[1].name = std::string(longestInstrumentName + 1, 'a');
+    CHECK(findProblem(longName).has_value());
+}
+
+TEST_CASE("a saved sound may be a copy of an instrument, because it never plays from the list")
+{
+    Song song = makeNewSong();
+    song.savedSounds = {song.instruments[0]};
+    CHECK(findProblem(song) == std::nullopt);
+}
+
 TEST_CASE("the playing order can be read as pattern ids")
 {
     Song song = makeNewSong();
