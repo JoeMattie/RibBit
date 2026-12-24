@@ -255,6 +255,22 @@ TEST_CASE("a step of playback draws no more than the old and the new step again"
         }
 }
 
+// Only for people to read, because the times depend on the machine. At twice the page's size, like a sharp screen.
+TEST_CASE("how long a full pattern takes to draw")
+{
+    constexpr int rounds = 20;
+    const GridPicture picture{.pattern = test::fullPattern(), .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
+    test::drawGrid(picture, 2.0f); // The first one also loads the font.
+    std::vector<double> times;
+    for (int round = 0; round < rounds; ++round) {
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        test::drawGrid(picture, 2.0f);
+        times.push_back(juce::Time::getMillisecondCounterHiRes() - start);
+    }
+    std::ranges::sort(times);
+    MESSAGE("All 256 notes: ", times.front(), " ms at best, ", times[rounds / 2], " ms usually");
+}
+
 // Draws at twice the page's size, like a sharp screen or a 4K window. The best round counts, because other
 // programs can slow down the rest. The computers at GitHub differ too much for a limit.
 TEST_CASE("drawing keeps up with playback")

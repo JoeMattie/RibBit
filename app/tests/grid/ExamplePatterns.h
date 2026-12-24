@@ -8,4 +8,7 @@ namespace iconsequence::test {
 // and an early end.
 Pattern busyPattern();
 
+// A note in each of the 256 slots: scales over all octaves, repeated notes, and each instrument colour.
+Pattern fullPattern();
+
 } // namespace iconsequence::test
