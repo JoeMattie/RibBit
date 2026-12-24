@@ -404,7 +404,7 @@ A setting of about 2/3 would give a true triplet swing (67 / 33). That figure is
 
 Louie reports that iOS updates broke some features and that they were never fixed. These items looked broken, missing or inconsistent. None should be copied into our app before Louie has answered. That includes how export behaves now.
 
-Simulated touches worked reliably on the other buttons, the grid and the keys, so missed clicks are unlikely unless noted.
+Instant simulated clicks did not register on the grid or keys, so we used short held touches there, which worked every time. Other buttons took both kinds. MORE was tried with both.
 
 | No. | What we saw | What we would expect | Could our setup be the cause? |
 |---|---|---|---|
