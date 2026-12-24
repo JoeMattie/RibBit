@@ -67,6 +67,19 @@ void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds)
     g.fillRoundedRectangle(bounds.toFloat(), size::corner);
 }
 
+void drawSilentSign(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)
+{
+    constexpr float stroke = 2.0f;
+    juce::Path sign;
+    sign.addRectangle(0.0f, 3.5f, 2.0f, 5.0f);
+    sign.addQuadrilateral(2.0f, 3.5f, 6.0f, 0.0f, 6.0f, 12.0f, 2.0f, 8.5f);
+    sign.addLineSegment({8.8f, 3.6f, 13.2f, 8.4f}, stroke);
+    sign.addLineSegment({8.8f, 8.4f, 13.2f, 3.6f}, stroke);
+
+    g.setColour(colour);
+    g.fillPath(sign, juce::RectanglePlacement{}.getTransformToFit(sign.getBounds(), area));
+}
+
 void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,
                      const juce::String& whatGoesHere)
 {

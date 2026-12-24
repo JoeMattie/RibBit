@@ -21,6 +21,9 @@ struct GridPicture {
 
     // The box that is being drawn, exactly from where the press began to where it is now.
     std::optional<juce::Rectangle<float>> selectionBox{};
+
+    // The tracks that MUTE or SOLO silences.
+    std::array<bool, trackCount> isSilent{};
 };
 
 // The areas that look different in the two pictures, so that nothing else has to be drawn again.
