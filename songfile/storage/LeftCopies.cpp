@@ -25,7 +25,7 @@ std::optional<fs::file_time_type> lastChange(Disk& disk, const fs::path& file)
     if (file.empty() || disk.list(file.parent_path(), files) != DiskResult::done)
         return std::nullopt;
     const auto found = std::ranges::find(files, textOf(file.filename()), &FileInFolder::name);
-    return found == files.end() ? std::nullopt : std::optional(found->changed);
+    return found == files.end() ? std::nullopt : found->changed;
 }
 
 struct EarlierRun {
@@ -66,6 +66,8 @@ LeftCopy leftCopyOf(Disk& disk, const RecoveryCopy& copy, const std::shared_ptr<
             .originalSaved = lastChange(disk, copy.facts.original),
             .copy = copy.file,
             .keepOriginal = copy.facts.keepOriginal,
+            .protectedFile = copy.facts.protectedFile,
+            .originalUnknown = copy.facts.originalUnknown,
             .number = copy.number,
             .folder = folder};
 }
@@ -86,7 +88,13 @@ void lookInto(Disk& disk, const EarlierRun& run, LeftBehind& left)
         left.notReadable.push_back(folder->copies.path());
     }
 
-    const auto copy = folder->copies.newestCopy(notedSaves);
+    const auto newest = folder->copies.newestCopy(notedSaves);
+    if (!newest) {
+        if (allIsKnown)
+            left.notReadable.push_back(folder->copies.path());
+        return;
+    }
+    const auto& copy = newest.value();
     if (copy && allIsKnown) {
         left.notReadable.insert(left.notReadable.end(), copy->newerNotReadable.begin(), copy->newerNotReadable.end());
         if (!copy->canBeRead)
@@ -115,7 +123,7 @@ SongFolder::SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder)
 LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
 {
     LeftBehind left;
-    auto folders = RunFolder::leftBehind(disk, allFolders);
+    auto folders = RunFolder::leftBehind(disk, allFolders, &left.notReadable);
     if (!folders) {
         left.notReadable.push_back(allFolders);
         return left;
@@ -134,6 +142,8 @@ Result<LeftCopy> moveToOwnFolder(Disk& disk, const fs::path& allFolders, LeftCop
     const CopyFacts facts{.title = copy.title,
                           .original = copy.original,
                           .keepOriginal = copy.keepOriginal,
+                          .protectedFile = copy.protectedFile,
+                          .originalUnknown = copy.originalUnknown,
                           .secondsSince1970 = copy.secondsSince1970};
     const auto moved = own->copies.take({.file = copy.copy, .number = copy.number, .facts = facts});
     if (!moved) {

@@ -20,6 +20,19 @@ std::string randomName()
     return "app-" + std::to_string(random()) + "-" + std::to_string(random());
 }
 
+/// Whether anything but its lock is in the folder of a run, or may be.
+bool mayHoldWork(Disk& disk, const fs::path& folder, const fs::path& notes)
+{
+    const auto hasFiles = [&](const fs::path& place) {
+        std::vector<FileInFolder> files;
+        const DiskResult listed = disk.list(place, files);
+        if (listed != DiskResult::done)
+            return listed != DiskResult::missing;
+        return std::ranges::any_of(files, [](const FileInFolder& file) { return file.name != lockName; });
+    };
+    return hasFiles(folder) || hasFiles(notes);
+}
+
 } // namespace
 
 std::unique_ptr<RunFolder> RunFolder::make(Disk& disk, const fs::path& allFolders)
@@ -35,23 +48,35 @@ std::unique_ptr<RunFolder> RunFolder::make(Disk& disk, const fs::path& allFolder
     return nullptr;
 }
 
-std::optional<std::vector<std::unique_ptr<RunFolder>>> RunFolder::leftBehind(Disk& disk, const fs::path& allFolders)
+std::optional<std::vector<std::unique_ptr<RunFolder>>> RunFolder::leftBehind(
+    Disk& disk, const fs::path& allFolders, std::vector<fs::path>* notReadable)
 {
     std::vector<std::string> names;
     std::vector<std::unique_ptr<RunFolder>> folders;
     if (disk.listFolders(allFolders, names) != DiskResult::done && disk.look(allFolders) != Found::nothing)
         return std::nullopt;
     std::ranges::sort(names);
-    for (const std::string& name : names)
-        if (auto taken = take(disk, allFolders / pathOf(name)))
+    for (const std::string& name : names) {
+        const fs::path folder = allFolders / pathOf(name);
+        DiskResult result = DiskResult::done;
+        if (auto taken = take(disk, folder, &result))
             folders.push_back(std::move(taken));
+        else if (notReadable && result != DiskResult::inUse && result != DiskResult::missing &&
+                 disk.look(folder) != Found::nothing && mayHoldWork(disk, folder, notesIn(folder)))
+            notReadable->push_back(folder);
+    }
     return folders;
 }
 
-std::unique_ptr<RunFolder> RunFolder::take(Disk& disk, const fs::path& folder)
+std::unique_ptr<RunFolder> RunFolder::take(Disk& disk, const fs::path& folder, DiskResult* result)
 {
-    auto lock = disk.lock(folder / lockName);
-    return lock ? std::unique_ptr<RunFolder>(new RunFolder(disk, folder, std::move(lock))) : nullptr;
+    std::unique_ptr<FolderLock> lock;
+    const DiskResult locked = disk.lock(folder / lockName, lock);
+    if (result)
+        *result = locked;
+    if (locked != DiskResult::done || !lock)
+        return nullptr;
+    return std::unique_ptr<RunFolder>(new RunFolder(disk, folder, std::move(lock)));
 }
 
 RunFolder::RunFolder(Disk& usedDisk, fs::path itsPath, std::unique_ptr<FolderLock> itsLock)

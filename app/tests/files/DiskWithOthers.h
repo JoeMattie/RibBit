@@ -37,7 +37,7 @@ public:
     }
     bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override { return real.freeSpace(folder); }
-    bool isSameFile(const Path& one, const Path& other) override { return real.isSameFile(one, other); }
+    std::optional<bool> isSameFile(const Path& one, const Path& other) override { return real.isSameFile(one, other); }
     DiskResult makeFile(const Path& path, std::unique_ptr<NewFile>& file) override { return real.makeFile(path, file); }
     DiskResult append(const Path& path, std::string_view contents) override { return real.append(path, contents); }
     DiskResult flush(const Path& path) override { return real.flush(path); }
@@ -54,7 +54,7 @@ public:
     }
     DiskResult makeFolder(const Path& folder) override { return real.makeFolder(folder); }
     DiskResult removeEmptyFolder(const Path& folder) override { return real.removeEmptyFolder(folder); }
-    std::unique_ptr<FolderLock> lock(const Path& file) override { return real.lock(file); }
+    DiskResult lock(const Path& file, std::unique_ptr<FolderLock>& lock) override { return real.lock(file, lock); }
 
 private:
     Disk& real = realDisk();

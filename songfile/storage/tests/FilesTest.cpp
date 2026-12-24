@@ -2,6 +2,7 @@
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/TestSongs.h"
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/FolderWork.h"
 #include "songfile/storage/OwnSounds.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/tests/FakeDisk.h"
@@ -80,6 +81,17 @@ TEST_CASE("file names: every title gives a name that Windows accepts")
         faces += "😀";
     CHECK(fileNameFor(faces) == faces.substr(0, 400));
     CHECK(fileNameFor("half \xf0\x9f") == "half \xef\xbf\xbd\xef\xbf\xbd");
+}
+
+TEST_CASE("a name is another file only when the handles or the mark say so, and stays when neither can say")
+{
+    CHECK_FALSE(nameIsAnotherFile(true, false));
+    CHECK_FALSE(nameIsAnotherFile(true, true));
+    CHECK(nameIsAnotherFile(false, false));
+    CHECK(nameIsAnotherFile(false, true));
+    CHECK_FALSE(nameIsAnotherFile(std::nullopt, false));
+    CHECK(nameIsAnotherFile(std::nullopt, true));
+    CHECK(nameIsAnotherFile(std::nullopt, std::nullopt));
 }
 
 TEST_CASE("songs are listed with the newest first, and nothing else is")

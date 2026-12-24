@@ -24,8 +24,10 @@ using SongState = std::shared_ptr<const Song>;
 /// Where the open song came from. A new song has an empty one.
 struct SongOrigin {
     std::filesystem::path file;
-    std::optional<Checksum> content;         ///< What was in the file then.
-    bool keepOriginal = false;               ///< The file is newer or was damaged, and must stay as it is.
+    std::optional<Checksum> content; ///< What was in the file then.
+    bool keepOriginal = false;       ///< The file is newer or was damaged, and must stay as it is.
+    std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
+    bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     std::shared_ptr<SongFolder> recoveredIn; ///< Where its recovery copy is, for a song that was recovered.
 };
 
@@ -40,11 +42,13 @@ struct LeftCopy {
     std::string title;
     std::int64_t secondsSince1970 = 0; ///< When the copy was made.
     std::filesystem::path original;    ///< The person's own file. Empty when the song never had one.
-    /// When that file was changed last, if it is there.
+    /// When that file was changed last. Nothing when it is not there, or when the app cannot read its time just now.
     std::optional<std::filesystem::file_time_type> originalSaved;
 
     std::filesystem::path copy; // The rest is for the SongKeeper.
     bool keepOriginal = false;
+    std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
+    bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool otherWorkStays = false; ///< Something else in its folder cannot be read just now, and must not be touched.
     std::uint64_t number = 0;
     std::shared_ptr<SongFolder> folder;
@@ -66,6 +70,7 @@ using Agreed = std::optional<Checksum>;
 struct SongToExport {
     SongState song;
     std::filesystem::path original; ///< The newer or damaged file that it came from, if it did. That one stays as it is.
+    bool originalUnknown = false;   ///< Nobody knows which file it came from, so no file may be replaced.
 };
 
 /// Something the person should hear about although they did not ask. Each is told once while the app runs.

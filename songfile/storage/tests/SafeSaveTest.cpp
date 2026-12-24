@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -195,12 +196,13 @@ int callsOfSave(bool replaces)
     return rig.disk.calls();
 }
 
-/// Moves the older of the two open notes into another folder, where its number says it is the newest.
-fs::path separateNotesWithMisleadingNumbers(Rig& rig)
+/// Moves one of the two open notes into another folder, where its number says it is the newest.
+fs::path separateNotesWithMisleadingNumbers(Rig& rig, bool laterNoteHasHighNumber = false)
 {
     const fs::path second = fs::path("/") / "private" / "saves-two";
     REQUIRE(rig.disk.makeFolder(second) == DiskResult::done);
-    REQUIRE(rig.disk.rename(notes / "save-1.note", second / "save-1000002.note") == DiskResult::done);
+    const fs::path moved = laterNoteHasHighNumber ? notes / "save-2.note" : notes / "save-1.note";
+    REQUIRE(rig.disk.rename(moved, second / "save-1000002.note") == DiskResult::done);
     return second;
 }
 
@@ -223,6 +225,90 @@ void settleBothTwice(FakeDisk& disk, const fs::path& second, bool otherFirst)
             REQUIRE(settleBeside(disk, notes, second));
             REQUIRE(settleBeside(disk, second, notes));
         }
+}
+
+/// A to B in place with an open note, then B to A stopped between its renames.
+void leaveTwoOpenNotesThatComeBack(Rig& rig)
+{
+    bool isSwapped = false;
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (!isSwapped && kind == "look" && path == target && rig.disk.at(target) == newSong) {
+            isSwapped = true;
+            rig.disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
+        }
+    };
+    CHECK(!rig.save()->finished);
+    REQUIRE(isSwapped);
+    REQUIRE(rig.disk.at(rig.backup()) == oldSong);
+    rig.disk.repair();
+
+    FileToSave back = rig.file();
+    back.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(oldSong))); };
+    rig.disk.beforeCall = [](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path == target)
+            throw Stopped{};
+    };
+    CHECK(!rig.save(back));
+    CHECK(!rig.disk.has(target));
+    rig.disk.beforeCall = {};
+    rig.disk.killApp();
+}
+
+/// Both saves still have their temporary file, or neither has. Either way the two say nothing about the order.
+void giveBothTemporaries(Rig& rig, bool theyAreThere)
+{
+    REQUIRE(!rig.temporary().empty());
+    if (theyAreThere)
+        rig.disk.put(noteFromText(rig.disk.at(notes / "save-1.note").value()).value().temporaryFile(), newSong);
+    else
+        rig.disk.takeAway(rig.temporary());
+}
+
+/// Settles both folders in the chosen order and tells the person where files stay. Nothing when the app was stopped.
+std::optional<std::vector<fs::path>> settleBothAndTellUnlessStopped(Rig& rig, const fs::path& second, bool otherFirst)
+{
+    std::vector<fs::path> left;
+    const auto settleOne = [&](const fs::path& folder, const fs::path& otherFolder) {
+        const auto ends = settleBeside(rig.disk, folder, otherFolder);
+        REQUIRE(ends);
+        for (const SaveEnd& end : *ends) {
+            left.insert(left.end(), end.leftThere.begin(), end.leftThere.end());
+            rig.told(end);
+        }
+    };
+    try {
+        if (otherFirst) {
+            settleOne(second, notes);
+            settleOne(notes, second);
+        } else {
+            settleOne(notes, second);
+            settleOne(second, notes);
+        }
+    } catch (const Stopped&) {
+        return std::nullopt;
+    }
+    return left;
+}
+
+/// Settles both folders in the chosen order and tells the person where files stay.
+std::vector<fs::path> settleBothAndTell(Rig& rig, const fs::path& second, bool otherFirst)
+{
+    const auto left = settleBothAndTellUnlessStopped(rig, second, otherFirst);
+    REQUIRE(left);
+    return *left;
+}
+
+/// How many calls settling both folders in the unknown order takes.
+int callsOfUncertainSettling(bool otherFirst, bool laterNoteHasHighNumber)
+{
+    Rig rig(true);
+    leaveTwoOpenNotesThatComeBack(rig);
+    const fs::path second = separateNotesWithMisleadingNumbers(rig, laterNoteHasHighNumber);
+    REQUIRE(!rig.temporary().empty());
+    rig.disk.takeAway(rig.temporary());
+    rig.disk.restart();
+    static_cast<void>(settleBothAndTell(rig, second, otherFirst));
+    return rig.disk.calls();
 }
 
 } // namespace
@@ -608,29 +694,7 @@ TEST_CASE("two open notes in two folders with misleading numbers and contents th
     for (const bool otherFirst : {false, true}) {
         CAPTURE(otherFirst);
         Rig rig(true);
-        bool isSwapped = false;
-        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
-            if (!isSwapped && kind == "look" && path == target && rig.disk.at(target) == newSong) {
-                isSwapped = true;
-                rig.disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
-            }
-        };
-        CHECK(!rig.save()->finished);
-        REQUIRE(isSwapped);
-        REQUIRE(rig.disk.at(rig.backup()) == oldSong);
-        rig.disk.repair();
-
-        FileToSave back = rig.file();
-        back.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(oldSong))); };
-        rig.disk.beforeCall = [](const std::string& kind, const fs::path& path) {
-            if (kind == "rename" && path == target)
-                throw Stopped{};
-        };
-        CHECK(!rig.save(back));
-        CHECK(!rig.disk.has(target));
-        rig.disk.beforeCall = {};
-        rig.disk.killApp();
-
+        leaveTwoOpenNotesThatComeBack(rig);
         const fs::path second = separateNotesWithMisleadingNumbers(rig);
         settleBothTwice(rig.disk, second, otherFirst);
         CHECK(rig.disk.at(target) == newSong);
@@ -638,6 +702,191 @@ TEST_CASE("two open notes in two folders with misleading numbers and contents th
         CHECK(rig.temporary().empty());
         CHECK(rig.disk.filesIn(notes).empty());
         CHECK(rig.disk.filesIn(second).empty());
+    }
+}
+
+TEST_CASE("two open notes with contents that come back and misleading numbers, temporary files or not: neither backup is deleted")
+{
+    // Each of the two notes gets the high number once.
+    const auto check = [](bool laterNoteHasHighNumber, bool otherFirst, bool withTemporaries) {
+        CAPTURE(laterNoteHasHighNumber);
+        CAPTURE(otherFirst);
+        CAPTURE(withTemporaries);
+        Rig rig(true);
+        leaveTwoOpenNotesThatComeBack(rig);
+        giveBothTemporaries(rig, withTemporaries);
+        const fs::path second = separateNotesWithMisleadingNumbers(rig, laterNoteHasHighNumber);
+
+        std::vector<fs::path> left;
+        for (int round = 0; round < 2; ++round) {
+            const std::vector<fs::path> named = settleBothAndTell(rig, second, otherFirst);
+            left.insert(left.end(), named.begin(), named.end());
+        }
+        const auto own = rig.disk.at(target);
+        REQUIRE(own);
+        CHECK(*own == (laterNoteHasHighNumber ? newSong : oldSong));
+        const std::string otherContent = *own == oldSong ? newSong : oldSong;
+        std::vector<fs::path> others;
+        for (const fs::path& path : rig.disk.filesIn(songs))
+            if (path != target && rig.disk.at(path) == otherContent)
+                others.push_back(path);
+        REQUIRE(others.size() == 1);
+        CHECK(textOf(others[0].filename()).find(" backup 2") != std::string::npos);
+        CHECK(std::ranges::count(left, others[0]) == 1);
+        CHECK(rig.disk.filesIn(songs).size() == 3);
+
+        std::map<fs::path, std::string> before;
+        for (const auto& [path, file] : rig.disk.files)
+            before[path] = file.contents;
+        for (int round = 0; round < 2; ++round) {
+            const std::vector<fs::path> named = settleBothAndTell(rig, second, otherFirst);
+            CHECK(named.empty());
+        }
+        std::map<fs::path, std::string> after;
+        for (const auto& [path, file] : rig.disk.files)
+            after[path] = file.contents;
+        CHECK(after == before);
+    };
+    for (const bool laterNoteHasHighNumber : {false, true})
+        for (const bool otherFirst : {false, true})
+            for (const bool withTemporaries : {false, true})
+                check(laterNoteHasHighNumber, otherFirst, withTemporaries);
+}
+
+TEST_CASE("two open notes with contents that come back, misleading numbers and no temporary file: a kill at any step keeps both backups")
+{
+    for (const bool laterNoteHasHighNumber : {false, true})
+        for (const bool otherFirst : {false, true}) {
+            const int calls = callsOfUncertainSettling(otherFirst, laterNoteHasHighNumber);
+            for (int call = 1; call <= calls; ++call)
+                for (const Moment moment : moments) {
+                    CAPTURE(laterNoteHasHighNumber);
+                    CAPTURE(otherFirst);
+                    CAPTURE(call);
+                    CAPTURE(moment);
+                    Rig rig(true);
+                    leaveTwoOpenNotesThatComeBack(rig);
+                    const fs::path second = separateNotesWithMisleadingNumbers(rig, laterNoteHasHighNumber);
+                    REQUIRE(!rig.temporary().empty());
+                    rig.disk.takeAway(rig.temporary());
+                    rig.disk.restart();
+                    rig.disk.stopAt(call, moment);
+                    bool stopped = false;
+                    for (int round = 0; round < 3; ++round) {
+                        if (settleBothAndTellUnlessStopped(rig, second, otherFirst))
+                            continue;
+                        stopped = true;
+                        rig.disk.restart();
+                        rig.disk.killApp();
+                    }
+                    CHECK(stopped);
+                    const auto own = rig.disk.at(target);
+                    REQUIRE(own);
+                    CHECK(*own == (laterNoteHasHighNumber ? newSong : oldSong));
+                    const std::string otherContent = *own == oldSong ? newSong : oldSong;
+                    std::vector<fs::path> others;
+                    for (const fs::path& path : rig.disk.filesIn(songs))
+                        if (path != target && rig.disk.at(path) == otherContent)
+                            others.push_back(path);
+                    REQUIRE(others.size() == 1);
+                    CHECK(rig.wasReported(others[0]));
+                }
+        }
+}
+
+TEST_CASE("two open notes with contents that come back and no temporary file: a failed keep or look is tried again and deletes neither backup")
+{
+    for (const std::string trouble : {"rename", "look"})
+        for (const bool otherFirst : {false, true}) {
+            CAPTURE(trouble);
+            CAPTURE(otherFirst);
+            Rig rig(true);
+            leaveTwoOpenNotesThatComeBack(rig);
+            const fs::path second = separateNotesWithMisleadingNumbers(rig);
+            REQUIRE(!rig.temporary().empty());
+            rig.disk.takeAway(rig.temporary());
+            bool armed = true;
+            rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+                if (!armed || kind != trouble || textOf(path.filename()).find(" backup 2") == std::string::npos)
+                    return;
+                armed = false;
+                rig.disk.failEvery(kind, " backup 2", DiskResult::inUse);
+            };
+            for (int round = 0; round < 2; ++round)
+                static_cast<void>(settleBothAndTell(rig, second, otherFirst));
+            const auto has = [&](const std::string& text) {
+                return std::ranges::any_of(rig.disk.filesIn(songs), [&](const fs::path& path) {
+                    return rig.disk.at(path) == text;
+                });
+            };
+            CHECK(has(oldSong));
+            CHECK(has(newSong));
+            rig.disk.beforeCall = {};
+            rig.disk.repair();
+            std::vector<fs::path> left;
+            for (int round = 0; round < 2; ++round) {
+                const std::vector<fs::path> named = settleBothAndTell(rig, second, otherFirst);
+                left.insert(left.end(), named.begin(), named.end());
+            }
+            const auto own = rig.disk.at(target);
+            REQUIRE(own);
+            CHECK(*own == oldSong);
+            std::vector<fs::path> others;
+            for (const fs::path& path : rig.disk.filesIn(songs))
+                if (path != target && rig.disk.at(path) == newSong)
+                    others.push_back(path);
+            REQUIRE(others.size() == 1);
+            CHECK(textOf(others[0].filename()).find(" backup 2") != std::string::npos);
+            CHECK(std::ranges::find(left, others[0]) != left.end());
+        }
+}
+
+TEST_CASE("two open notes with contents that come back and a saved first note: the order is known and nothing is left behind")
+{
+    for (const bool otherFirst : {false, true}) {
+        CAPTURE(otherFirst);
+        Rig rig(true);
+        leaveTwoOpenNotesThatComeBack(rig);
+        const fs::path firstNote = notes / "save-1.note";
+        REQUIRE(rig.disk.has(firstNote));
+        rig.disk.put(firstNote, rig.disk.at(firstNote).value() + savedLine());
+        const fs::path second = separateNotesWithMisleadingNumbers(rig);
+        REQUIRE(!rig.temporary().empty());
+        rig.disk.takeAway(rig.temporary());
+        for (int round = 0; round < 2; ++round)
+            static_cast<void>(settleBothAndTell(rig, second, otherFirst));
+        CHECK(rig.disk.at(target) == newSong);
+        CHECK(rig.backup().empty());
+        CHECK(rig.temporary().empty());
+        CHECK(rig.disk.filesIn(notes).empty());
+        CHECK(rig.disk.filesIn(second).empty());
+        CHECK(rig.disk.filesIn(songs).size() == 2);
+    }
+}
+
+TEST_CASE("two open notes in two folders with misleading numbers in a known order: nothing is left behind")
+{
+    for (const bool otherFirst : {false, true}) {
+        CAPTURE(otherFirst);
+        Rig rig(true);
+        rig.leaveTwoOpenNotes();
+        const fs::path second = separateNotesWithMisleadingNumbers(rig);
+        const fs::path temporary = rig.temporary();
+        REQUIRE(!temporary.empty());
+        rig.disk.takeAway(temporary);
+        std::vector<fs::path> left;
+        for (int round = 0; round < 2; ++round) {
+            const std::vector<fs::path> named = settleBothAndTell(rig, second, otherFirst);
+            left.insert(left.end(), named.begin(), named.end());
+        }
+        for (const fs::path& path : left)
+            CHECK(!rig.disk.has(path));
+        CHECK(rig.disk.at(target) == newSong);
+        CHECK(rig.backup().empty());
+        CHECK(rig.temporary().empty());
+        CHECK(rig.disk.filesIn(notes).empty());
+        CHECK(rig.disk.filesIn(second).empty());
+        CHECK(rig.disk.filesIn(songs).size() == 2);
     }
 }
 

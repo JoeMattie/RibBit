@@ -43,7 +43,10 @@ std::optional<RecoveryCopy> copyAfterKilling(FakeDisk disk)
     disk.repair();
     disk.killApp();
     auto found = RunFolder::leftBehind(disk, all).value();
-    return found.empty() ? std::nullopt : RecoveryFolder(disk, std::move(found[0])).newestCopy();
+    if (found.empty())
+        return std::nullopt;
+    const auto newest = RecoveryFolder(disk, std::move(found[0])).newestCopy();
+    return newest && newest.value() ? newest.value() : std::nullopt;
 }
 
 /// What the next start offers.
@@ -60,7 +63,9 @@ TEST_CASE("only the newest recovery copy is kept, with its title and time")
     Rig rig;
     CHECK(rig.write(1, "A"));
     CHECK(rig.write(2, "B"));
-    const auto copy = rig.folder->newestCopy();
+    const auto newest = rig.folder->newestCopy();
+    REQUIRE(newest);
+    const auto copy = newest.value();
     REQUIRE(copy);
     CHECK(copy->number == 2);
     CHECK(copy->facts.title == "Song B");
@@ -238,6 +243,38 @@ TEST_CASE("a copy that cannot be read right after its rename is offered all the 
     CHECK(offeredAfterKilling(rig.disk) == "C");
     CHECK(rig.folder->drop(3));
     CHECK(offeredAfterKilling(rig.disk).empty());
+}
+
+TEST_CASE("a song file missing from one list and back in the next one is not deleted")
+{
+    Rig rig;
+    CHECK(rig.write(4, "A", song));
+    const fs::path folder = rig.folder->path();
+    fs::path copyFile;
+    for (const fs::path& path : rig.disk.filesIn(folder))
+        if (path.extension() == ".iconseq")
+            copyFile = path;
+    REQUIRE(!copyFile.empty());
+    fs::path facts = copyFile;
+    facts.replace_extension(".json");
+    const std::string copyText = rig.disk.at(copyFile).value();
+    bool hidden = false;
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (!hidden && kind == "list" && path == folder) {
+            hidden = true;
+            rig.disk.takeAway(copyFile);
+        } else if (hidden && !rig.disk.has(copyFile)) {
+            rig.disk.put(copyFile, copyText);
+        }
+    };
+    rig.folder->removeIfEmpty();
+    rig.disk.beforeCall = {};
+    CHECK(rig.disk.has(copyFile));
+    CHECK(rig.disk.has(facts));
+    const auto copy = copyAfterKilling(rig.disk);
+    REQUIRE(copy);
+    CHECK(copy->facts.title == "Song A");
+    CHECK(copy->facts.original == song);
 }
 
 TEST_CASE("the numbers go on after those in the folder and in its notes")

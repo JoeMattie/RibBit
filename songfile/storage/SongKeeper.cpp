@@ -41,7 +41,7 @@ struct OwnFile {
     {
         file = origin.file;
         // Without the content, Save cannot replace the file before the person has agreed.
-        content = origin.keepOriginal ? std::nullopt : origin.content;
+        content = origin.keepOriginal || origin.originalUnknown ? std::nullopt : origin.content;
         folder = itsFolder.get();
         savedBy = itsFolder ? itsFolder->saves.newestNote() : 0;
     }
@@ -70,7 +70,8 @@ struct SaveRequest {
     SongState song;
     fs::path file;
     Agreed agreed = {};
-    fs::path original = {}; ///< The newer or damaged file that the song came from. It must stay as it is.
+    fs::path original = {}; ///< The file that must stay, when it is known.
+    bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     std::optional<std::uint64_t> newestCopy = {}; ///< Without it, this is a copy to pass on.
 };
 
@@ -79,29 +80,69 @@ SaveEnd notSaved(const fs::path& file, Error error)
     return {.file = file, .trouble = SaveTrouble::other, .error = std::move(error)};
 }
 
+Error cannotTellOriginal()
+{
+    return {ErrorKind::refused, "The app could not read which file this song came from. So it must not replace a file. "
+                                 "Choose a name that is not taken."};
+}
+
+Error cannotCompare(Found there)
+{
+    if (there == Found::unreachable)
+        return cannotSave(DiskResult::unreachable);
+    return {ErrorKind::refused, "The app cannot tell whether this is a file of this song that must stay as it is. "
+                                "Choose a name that is not taken."};
+}
+
+/// Whether a save under this name would write to the other file. Nothing when both may be there and nobody can say.
+std::optional<bool> leadsTo(Disk& disk, const fs::path& name, const fs::path& other)
+{
+    if (other.empty())
+        return false;
+    if (disk.resolved(name) == disk.resolved(other))
+        return true;
+    const auto same = disk.isSameFile(name, other);
+    if (same || (disk.look(name) != Found::nothing && disk.look(other) != Found::nothing))
+        return same;
+    return false;
+}
+
 SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
 {
-    if (!request.original.empty() && disk.isSameFile(request.file, request.original))
+    const auto isOriginal = leadsTo(disk, request.file, request.original);
+    if (isOriginal.value_or(false))
         return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not all of it could be "
                                                            "read. So the file must stay as it is. Choose another name."});
-    const bool isOwnFile = !own.file.empty() && disk.isSameFile(request.file, own.file);
+    const auto isOwn = leadsTo(disk, request.file, own.file);
+    const bool isOwnFile = isOwn.value_or(false);
     if (!request.newestCopy && isOwnFile)
         return notSaved(request.file,
                         {ErrorKind::refused, "This is the song's own file. Choose another name, or use Save."});
+    // A save has made the song's own file, unless it is the one that the song was opened from.
+    const bool mayBeOriginal = !isOriginal && !(isOwnFile && own.file != request.original);
+    if (mayBeOriginal || (!request.newestCopy && !isOwn))
+        return notSaved(request.file, cannotCompare(disk.look(request.file)));
     if (!request.folder)
         return notSaved(request.file, cannotStart(DiskResult::failed));
     const auto text = songToText(*request.song, rules);
     if (!text)
         return notSaved(request.file, text.error());
 
-    const MayReplace mayReplace{.known = isOwnFile ? own.content : std::nullopt, .agreed = request.agreed};
+    const bool mustNotReplace = request.originalUnknown && !isOwnFile;
+    const MayReplace mayReplace{.known = isOwnFile ? own.content : std::nullopt,
+                                .agreed = mustNotReplace ? Agreed{} : request.agreed};
     const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(text.value()))); };
-    return request.folder->saves.save({.target = request.file,
-                                       .mayReplace = mayReplace,
-                                       .write = write,
-                                       .expectedBytes = 0,
-                                       .shouldCancel = {},
-                                       .newestCopy = request.newestCopy});
+    SaveEnd end = request.folder->saves.save({.target = request.file,
+                                              .mayReplace = mayReplace,
+                                              .write = write,
+                                              .expectedBytes = 0,
+                                              .shouldCancel = {},
+                                              .newestCopy = request.newestCopy});
+    if (mustNotReplace && end.trouble == SaveTrouble::nameIsTaken) {
+        end.trouble = SaveTrouble::other;
+        end.error = cannotTellOriginal();
+    }
+    return end;
 }
 
 class FileSongKeeper final : public SongKeeper {
@@ -120,7 +161,7 @@ public:
     void songOpened(SongState song, SongOrigin origin) override;
     void read(const fs::path& file, std::function<void(Result<ReadSong>)> then) override;
     void save(const fs::path& file, Agreed agreed, std::function<void(const SaveEnd&)> then) override;
-    SongToExport songToExport() const override { return {current, original}; }
+    SongToExport songToExport() const override { return {current, original, originalUnknown}; }
     void saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
                   std::function<void(const SaveEnd&)> then) override;
     void whenNoSaveRuns(std::function<void()> then) override;
@@ -196,9 +237,10 @@ private:
     SongState current;
     SongState saved; ///< What the song's own file holds. Empty when that is not known.
     fs::path ownFile;
-    fs::path original; ///< Stays the same after Save as. Empty when the song did not come from a newer or damaged file.
+    fs::path original; ///< The file that must not be replaced. Stays the same after Save as.
     NextSave next = NextSave::asksForName;
     bool keepOriginal = false;
+    bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
     bool dot = false;
     bool closing = false; ///< The person does not want the song any more, and its copies are going.
 
@@ -306,7 +348,10 @@ void FileSongKeeper::songOpened(SongState song, SongOrigin origin)
     savedBy = newestSave + 1;
     ownFile = origin.file;
     keepOriginal = origin.keepOriginal;
-    original = keepOriginal ? origin.file : fs::path();
+    originalUnknown = origin.originalUnknown;
+    original = origin.protectedFile;
+    if (original.empty() && origin.keepOriginal && !origin.originalUnknown)
+        original = origin.file;
     const bool recovered = origin.recoveredIn != nullptr;
     next = ownFile.empty() || keepOriginal ? NextSave::asksForName
            : recovered                     ? NextSave::asksToReplace
@@ -349,9 +394,17 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
                 return;
             }
             const SongFromFile& song = opened.value();
-            const SongOrigin itself{song.file, song.content, song.report.keepOriginal(), nullptr};
+            const bool keepsOriginal = song.report.keepOriginal();
+            const SongOrigin itself{.file = song.file,
+                                    .content = song.content,
+                                    .keepOriginal = keepsOriginal,
+                                    .protectedFile = keepsOriginal ? song.file : fs::path{},
+                                    .originalUnknown = false,
+                                    .recoveredIn = nullptr};
             SongOrigin chosen = origin.value_or(itself);
-            chosen.keepOriginal = chosen.keepOriginal || song.report.keepOriginal();
+            if (keepsOriginal && !chosen.originalUnknown && chosen.protectedFile.empty() && !chosen.file.empty())
+                chosen.protectedFile = chosen.file;
+            chosen.keepOriginal = chosen.keepOriginal || keepsOriginal;
             then(ReadSong{song.song, song.report, std::move(chosen)});
         });
     });
@@ -367,14 +420,29 @@ void FileSongKeeper::save(const fs::path& file, Agreed agreed, std::function<voi
         forgetCopy();
     ++ownSavesRunning;
     dot = true;
-    startSave({++newestSave, current}, {folder, current, file, agreed, original, ++newestCopy}, std::move(then));
+    startSave({++newestSave, current},
+              {.folder = folder,
+               .song = current,
+               .file = file,
+               .agreed = agreed,
+               .original = original,
+               .originalUnknown = originalUnknown,
+               .newestCopy = ++newestCopy},
+              std::move(then));
 }
 
 void FileSongKeeper::saveCopy(const SongToExport& song, const fs::path& file, Agreed agreed,
                               std::function<void(const SaveEnd&)> then)
 {
     haveFolder();
-    startSave({}, {folder, song.song, file, agreed, song.original}, std::move(then));
+    startSave({},
+              {.folder = folder,
+               .song = song.song,
+               .file = file,
+               .agreed = agreed,
+               .original = song.original,
+               .originalUnknown = song.originalUnknown},
+              std::move(then));
 }
 
 void FileSongKeeper::startSave(Save save, SaveRequest request, std::function<void(const SaveEnd&)> then)
@@ -640,7 +708,13 @@ void FileSongKeeper::startCopy()
     const bool canWrite = haveFolder();
     copied = current;
     copiedNumber = ++newestCopy;
-    const CopyFacts facts{current->name, ownFile, keepOriginal, songBegan, parts.secondsSince1970()};
+    const CopyFacts facts{.title = current->name,
+                          .original = ownFile,
+                          .keepOriginal = keepOriginal,
+                          .protectedFile = original,
+                          .originalUnknown = originalUnknown,
+                          .songBegan = songBegan,
+                          .secondsSince1970 = parts.secondsSince1970()};
     parts.copies([this, to = folder, song = current, number = copiedNumber, facts, canWrite] {
         Status written = cannotStart(DiskResult::failed);
         if (canWrite) {
@@ -731,7 +805,14 @@ void FileSongKeeper::findLeftCopies(std::function<void(std::vector<LeftCopy>)> t
 void FileSongKeeper::recover(const LeftCopy& copy, std::function<void(Result<ReadSong>)> then)
 {
     if (!copy.otherWorkStays) {
-        readThen(copy.copy, SongOrigin{copy.original, std::nullopt, copy.keepOriginal, copy.folder}, std::move(then));
+        readThen(copy.copy,
+                 SongOrigin{.file = copy.original,
+                            .content = std::nullopt,
+                            .keepOriginal = copy.keepOriginal,
+                            .protectedFile = copy.protectedFile,
+                            .originalUnknown = copy.originalUnknown,
+                            .recoveredIn = copy.folder},
+                 std::move(then));
         return;
     }
     parts.saves([this, copy, then = std::move(then)] {

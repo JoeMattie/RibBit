@@ -38,7 +38,7 @@ enum class Found { nothing, file, folder, unreachable };
 
 struct FileInFolder {
     std::string name;
-    std::filesystem::file_time_type changed;
+    std::optional<std::filesystem::file_time_type> changed; ///< Empty when it cannot be read.
 };
 
 /// Tells one content from another. It is no protection against somebody who wants to deceive us.
@@ -103,7 +103,8 @@ public:
     virtual bool canRenameSafely(const std::filesystem::path& folder) = 0;
     /// For new files in this folder, as far as the system says.
     virtual std::optional<std::uint64_t> freeSpace(const std::filesystem::path& folder) = 0;
-    virtual bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) = 0;
+    /// Whether the two names lead to the same file. Empty when the app cannot tell, and also when one is not there.
+    virtual std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) = 0;
     /// Whether the name itself only leads to a file in another place. On Windows every reparse point counts as that.
     virtual bool isLink(const std::filesystem::path& path) = 0;
 
@@ -123,8 +124,8 @@ public:
     virtual DiskResult makeFolder(const std::filesystem::path& folder) = 0; ///< With the folders around it.
     virtual DiskResult removeEmptyFolder(const std::filesystem::path& folder) = 0;
 
-    /// Empty when another running copy of the app has it, or when it cannot be had.
-    virtual std::unique_ptr<FolderLock> lock(const std::filesystem::path& file) = 0;
+    /// Takes the lock at this name. done with lock; inUse when another copy of the app has it; missing when it is gone.
+    virtual DiskResult lock(const std::filesystem::path& file, std::unique_ptr<FolderLock>& lock) = 0;
 };
 
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
