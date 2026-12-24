@@ -8,14 +8,15 @@ iconsequence_app_test(grid SOURCES
     HoldingTest.cpp
     KeysTest.cpp
     LineInSongTest.cpp
-    LineMotionTest.cpp
     MovingTest.cpp
     PictureTest.cpp
     PitchDragTest.cpp
     PlayheadLineTest.cpp
     PlayingTest.cpp
     SecondPressTest.cpp
-    RedrawTest.cpp
     RightClickTest.cpp
     SelectingTest.cpp
-    TestGrid.cpp)
+    TestGrid.cpp
+    SLOW
+    LineMotionTest.cpp
+    RedrawTest.cpp)

@@ -93,16 +93,31 @@ install(FILES ${licence_files} DESTINATION . COMPONENT app)
 
 # Tests for the screens. Each area adds app/tests/<area>/CMakeLists.txt and is found by itself.
 if(ICONSEQUENCE_BUILD_TESTS)
-    # iconsequence_app_test(grid SOURCES GridAreaTest.cpp ...)
+    # iconsequence_app_test(grid SOURCES GridAreaTest.cpp ... SLOW RedrawTest.cpp ...)
     # Makes the program app_grid_tests, run by "ctest -L app". JUCE is ready before the tests start.
+    # Each file under SLOW gets a run of its own, such as app_grid_tests_RedrawTest, so that no run comes near its
+    # time limit on a busy computer. The run app_grid_tests has all the others.
     function(iconsequence_app_test area)
-        cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES")
+        cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;SLOW")
         set(target app_${area}_tests)
-        add_executable(${target} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TestMain.cpp" ${arg_SOURCES})
+        add_executable(${target} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TestMain.cpp" ${arg_SOURCES} ${arg_SLOW})
         target_link_libraries(${target} PRIVATE iconsequence_ui doctest::doctest)
         iconsequence_compiler_settings(${target})
-        add_test(NAME ${target} COMMAND ${target})
-        set_tests_properties(${target} PROPERTIES LABELS app TIMEOUT 60)
+
+        set(all_but_slow "")
+        if(arg_SLOW)
+            list(TRANSFORM arg_SLOW PREPEND "*" OUTPUT_VARIABLE slow_files)
+            list(JOIN slow_files "," slow_files)
+            set(all_but_slow "--source-file-exclude=${slow_files}")
+        endif()
+        add_test(NAME ${target} COMMAND ${target} ${all_but_slow})
+        set(runs ${target})
+        foreach(file IN LISTS arg_SLOW)
+            cmake_path(GET file STEM name)
+            add_test(NAME ${target}_${name} COMMAND ${target} "--source-file=*${file}")
+            list(APPEND runs ${target}_${name})
+        endforeach()
+        set_tests_properties(${runs} PROPERTIES LABELS app TIMEOUT 60)
     endfunction()
 
     # Makes the folder that people download and checks that nothing is missing from it.
