@@ -23,14 +23,29 @@ struct Rig {
     /// Lets this much sound go by, then does what each screen refresh does. Returns the loudest sample.
     float run(int frames)
     {
+        const float loudest = process(frames);
+        model.refreshHeardPlayhead();
+        return loudest;
+    }
+
+    /// Lets this much sound go by between two screen refreshes. Returns the loudest sample.
+    float process(int frames)
+    {
         std::vector<float> left(static_cast<std::size_t>(frames));
         std::vector<float> right(left.size());
         app.engine.process(left.data(), right.data(), frames);
-        model.refreshHeardPlayhead();
         float loudest = 0;
         for (const float sample : left)
             loudest = std::max(loudest, std::abs(sample));
         return loudest;
+    }
+
+    /// Lets timers go off, as the running app does.
+    static void waitForTimers(int milliseconds = 100)
+    {
+        juce::Timer::callPendingTimersSynchronously(); // Or an unanswered timer from before holds up the others.
+        juce::Thread::sleep(milliseconds);
+        juce::Timer::callPendingTimersSynchronously();
     }
 
     /// Fills the engine's queue, as when the sound device has stopped for a while. Leaves room for this many

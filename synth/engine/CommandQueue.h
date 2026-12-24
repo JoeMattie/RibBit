@@ -25,6 +25,18 @@ public:
         return true;
     }
 
+    /// Sending thread. How many values push() will take at least.
+    std::size_t room() const noexcept
+    {
+        return capacity - (written.load(std::memory_order_relaxed) - read.load(std::memory_order_acquire));
+    }
+
+    /// Receiving thread. How many values pop() can give at least.
+    std::size_t waiting() const noexcept
+    {
+        return written.load(std::memory_order_acquire) - read.load(std::memory_order_relaxed);
+    }
+
     /// Receiving thread. Empty when nothing is waiting.
     std::optional<Value> pop() noexcept
     {

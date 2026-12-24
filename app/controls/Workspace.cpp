@@ -3,6 +3,7 @@
 #include "core/playback/Timing.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -96,7 +97,8 @@ Status Workspace::openSong(Song song)
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
     if (!stopPlaying())
-        return Error{ErrorKind::refused, "The sound cannot keep up right now, so the song was not opened. Try again."};
+        return Error{ErrorKind::refused,
+                     "The sound is not responding right now, so the song was not opened. Try again."};
     groupEditsOf(nullptr);
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
@@ -316,10 +318,10 @@ void Workspace::redo()
 
 void Workspace::togglePlay()
 {
-    if (playing)
-        stopPlaying();
-    else
+    if (!playing)
         startPlaying();
+    else if (!stopPlaying())
+        sayEngineIsBehind();
 }
 
 void Workspace::backToStart()
@@ -327,10 +329,9 @@ void Workspace::backToStart()
     PlayPosition start = startOfSong(editor.song());
     if (playing) {
         // A jump and not a new start, so that nothing that sounds is cut off.
-        const auto firstStep = firstPlayable(editor.song(), start, {});
-        if (!firstStep || !engine.jumpTo(*firstStep))
-            return;
-        start = *firstStep;
+        start = firstPlayable(editor.song(), start, {}).value_or(start);
+        if (!engine.jumpTo(start))
+            return sayEngineIsBehind();
     }
     waitingPlayhead = start;
     showPattern(start.pattern, start.orderIndex);
@@ -341,15 +342,24 @@ void Workspace::setLooping(bool shouldLoop)
 {
     if (playOptions.loopPattern == shouldLoop)
         return;
-    playOptions.loopPattern = shouldLoop;
-    engine.setOptions(playOptions);
+    PlayOptions wanted = playOptions;
+    wanted.loopPattern = shouldLoop;
+    if (!engine.setOptions(wanted))
+        return sayEngineIsBehind();
+    playOptions = wanted;
     tellModeChanged();
 }
 
 PlayPosition Workspace::playhead() const
 {
     const Playhead& now = heard.heard();
-    return playing && now.state == PlayState::playing ? now.position : waitingPlayhead;
+    return isPlayHeard() && now.state == PlayState::playing ? now.position : waitingPlayhead;
+}
+
+/// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
+bool Workspace::isPlayHeard() const
+{
+    return playing && heard.heard().command >= playCommand;
 }
 
 bool Workspace::isPlayheadShown() const
@@ -406,17 +416,16 @@ void Workspace::followSong()
 void Workspace::followPlayback()
 {
     const Playhead now = heard.heard();
-    const bool isHeard = now.state == PlayState::playing;
-
-    // An accepted Play that the engine has yet to carry out must not look like the end.
-    const bool hasEnded = playing && !isHeard && engine.settled() && engine.playhead().state != PlayState::playing;
+    const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
+    const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
-        waitingPlayhead = now.position;
+        if (editor.song().findPattern(now.position.pattern)) // There is none when nothing has ever played.
+            waitingPlayhead = now.position;
     }
 
     // Only when playback enters a pattern, so that another one can be looked at in the meantime.
-    if (playing && isHeard) {
+    if (isHeard) {
         const bool stays =
             followed && (isSamePlace(*followed, now.position) || playsOn(editor.song(), *followed, now.position));
         hasEnteredPattern = hasEnteredPattern || !stays;
@@ -510,15 +519,29 @@ void Workspace::startPlaying()
     const auto firstStep = firstPlayable(editor.song(), start, playOptions);
     if (!firstStep)
         return sayNothingToPlay();
-    letGoOfNotes();
-    held.letGo(std::exchange(stepPress, Press::none));
-    held.letGo(beatPreviews);
-    if (!engine.play(*firstStep))
-        return;
+    if (!endPreviewsAndPlay(*firstStep))
+        return sayEngineIsBehind();
     playing = true;
     waitingPlayhead = *firstStep;
     followed.reset();
     followPlayback();
+}
+
+/// Does both or neither. The previews end first, because the song's first note could glide from one.
+bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
+{
+    const std::array previews{slotPress, stepPress, beatPreviews};
+    int commandsNeeded = 1;
+    for (const Press preview : previews)
+        commandsNeeded += held.commandsToLetGo(preview);
+    if (!engine.hasRoomFor(commandsNeeded))
+        return false;
+    for (const Press preview : previews)
+        held.letGo(preview);
+    const bool isAccepted = engine.play(start);
+    if (isAccepted)
+        playCommand = engine.commandsSent();
+    return isAccepted;
 }
 
 bool Workspace::stopPlaying()
@@ -552,6 +575,12 @@ const Note* Workspace::noteAt(SlotPosition position) const
 void Workspace::sayNothingToPlay()
 {
     say("Nothing to play. There is a pattern break on step 1.");
+}
+
+/// For a press of a button that the engine had no room for. It has done nothing.
+void Workspace::sayEngineIsBehind()
+{
+    say("The sound is not responding right now. Try again in a moment.");
 }
 
 void Workspace::tellModeChanged()

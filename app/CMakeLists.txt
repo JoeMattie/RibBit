@@ -60,6 +60,18 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${notices_script}" "${juce_source}/JUCE.spdx.json")
 juce_add_binary_data(iconsequence_licences NAMESPACE LicenceData HEADER_NAME LicenceData.h SOURCES ${licence_files})
 
+# The version and commit that About shows.
+find_package(Git)
+set(build_info_folder "${CMAKE_CURRENT_BINARY_DIR}/build-info")
+set(build_info_command "${CMAKE_COMMAND}"
+    -D "git=${GIT_EXECUTABLE}" -D "source=${PROJECT_SOURCE_DIR}" -D "version=${PROJECT_VERSION}"
+    -D "output=${build_info_folder}/BuildInfo.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/about/write_build_info.cmake")
+add_custom_target(iconsequence_build_info
+    COMMAND ${build_info_command}
+    BYPRODUCTS "${build_info_folder}/BuildInfo.h"
+    COMMENT "Noting the commit"
+    VERBATIM)
+
 # The app module. JUCE finds its files from app.h, exactly as the Projucer would,
 # so nothing here changes when an area gains a file.
 juce_add_module("${CMAKE_CURRENT_SOURCE_DIR}")
@@ -74,6 +86,8 @@ target_link_libraries(iconsequence_ui PUBLIC
     iconsequence::songfile
     iconsequence::export
     PRIVATE iconsequence_licences)
+target_include_directories(iconsequence_ui PRIVATE "${build_info_folder}")
+add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
 
 juce_add_gui_app(iConsequence
@@ -113,6 +127,13 @@ if(ICONSEQUENCE_BUILD_TESTS)
         -D "build=${CMAKE_BINARY_DIR}" -D "configuration=$<CONFIG>" -D "python=${Python3_EXECUTABLE}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/PackageTest.cmake")
     set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT 60)
+
+    if(GIT_FOUND)
+        add_test(NAME app_build_info COMMAND "${CMAKE_COMMAND}"
+            -D "git=${GIT_EXECUTABLE}" -D "folder=${CMAKE_BINARY_DIR}/build-info-test"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/BuildInfoTest.cmake")
+        set_tests_properties(app_build_info PROPERTIES LABELS app TIMEOUT 60)
+    endif()
 
     file(GLOB area_test_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*/CMakeLists.txt")
     foreach(area_test_list IN LISTS area_test_lists)

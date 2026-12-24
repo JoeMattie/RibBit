@@ -26,8 +26,8 @@ using HeldSlider = const juce::Component*;
 ///
 /// Its listeners do not hear about changes to the song itself. AppContext::songChanges tells those.
 ///
-/// Playback starts, stops and jumps only through here, never straight through the engine, because this
-/// remembers what was asked for while the engine has yet to do it.
+/// Playback starts, stops and jumps only through here, never straight through the engine, because this knows
+/// which command it is waiting to hear. What the engine refuses does not change anything here either.
 class Workspace final : private juce::ChangeListener {
 public:
     Workspace(Editor&, LiveEngine&, const HeardPlayhead&, juce::ChangeBroadcaster& heardChangesToFollow,
@@ -165,6 +165,8 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void followSong();
     void followPlayback();
+    bool endPreviewsAndPlay(const PlayPosition&);
+    bool isPlayHeard() const;
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);
     void step(int steps);
@@ -180,6 +182,7 @@ private:
     Press holdNotes(const SlotRect&);
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
+    void sayEngineIsBehind();
     void tellModeChanged();
 
     Editor& editor;
@@ -201,6 +204,7 @@ private:
     PlayOptions playOptions;
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
+    std::uint64_t playCommand = 0;        // The last Play. What is heard from before it is out of date.
     PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
     std::optional<PlayPosition> followed; // What was heard last, since Play.
     bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.

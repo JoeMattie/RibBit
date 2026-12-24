@@ -274,6 +274,121 @@ TEST_CASE("playback that runs out of steps stops, and says so")
     CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
 }
 
+TEST_CASE("the end of the song is noticed although a key was pressed just then, and is told once")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.setWriting(false); // So that the key only sounds and the break stays.
+    workspace.togglePlay();
+    rig.runSteps(1);
+    Ear ear(workspace);
+    rig.put(0, 0, PatternBreak{});
+    rig.process(2 * Rig::framesPerStep);
+    REQUIRE(rig.app.engine.playhead().state == PlayState::nothingToPlay);
+    const Press press = workspace.pressKey(Pitch(60));
+    rig.run(0); // A screen refresh before the engine has got to the key.
+    workspace.letGo(press);
+    rig.run(100);
+    CHECK_FALSE(workspace.isPlaying());
+    CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
+    ear.message.clear();
+    rig.run(100);
+    CHECK(ear.message.isEmpty());
+
+    // The button now means Play again, and not Stop.
+    rig.put(0, 0, Empty{});
+    workspace.togglePlay();
+    rig.run(100);
+    CHECK(workspace.isPlaying());
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
+}
+
+TEST_CASE("a song that ends as soon as it starts does not look as if it plays")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, PatternBreak{});
+    REQUIRE(rig.app.engine.play({PatternId{1}, 0, 0})); // The engine has said once that there is nothing.
+    rig.run(100);
+    REQUIRE(rig.app.heard.heard().state == PlayState::nothingToPlay);
+
+    rig.put(0, 0, Empty{});
+    workspace.togglePlay();
+    rig.put(0, 0, PatternBreak{}); // Before the engine gets to Play. It says the same again.
+    rig.run(100);
+    CHECK_FALSE(workspace.isPlaying());
+}
+
+TEST_CASE("a button that the engine has no room for does nothing, and says so")
+{
+    Rig rig;
+    rig.openTwoPatterns();
+    rig.put(0, 1, PatternBreak{});
+    Workspace& workspace = rig.app.workspace;
+    const Ear ear(workspace);
+    rig.fillQueue();
+    workspace.setLooping(true);
+    CHECK_FALSE(workspace.isLooping());
+    CHECK(ear.message.startsWith("The sound is not responding"));
+    workspace.togglePlay();
+    CHECK_FALSE(workspace.isPlaying());
+
+    rig.run(100);
+    workspace.setLooping(true);
+    workspace.togglePlay();
+    rig.playStepByStep(3);
+    CHECK(workspace.isLooping());
+    CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
+}
+
+TEST_CASE("when the engine refuses play, held notes sound on until they are let go")
+{
+    for (const int room : {0, 1, 2}) {
+        INFO("Room for ", room);
+        Rig rig;
+        Workspace& workspace = rig.app.workspace;
+        const Ear ear(workspace);
+        rig.put(3, 1, noteWith(60));
+        rig.put(5, 1, noteWith(67));
+
+        const Press press = workspace.pressStep(1);
+        rig.run(1000);
+        rig.fillQueue(room);
+        workspace.togglePlay();
+        CHECK_FALSE(workspace.isPlaying());
+        CHECK(ear.message.startsWith("The sound is not responding"));
+        rig.run(1000);
+        Rig::waitForTimers(); // Nothing may be sent later either.
+        rig.runSteps(8);
+        rig.app.engine.takeLevels();
+        rig.run(1000);
+        const Levels levels = rig.app.engine.takeLevels();
+        CHECK(levels.tracks[3] > silent);
+        CHECK(levels.tracks[5] > silent);
+
+        workspace.letGo(press);
+        rig.runSteps(1);
+        CHECK(rig.run(1000) < silent);
+    }
+}
+
+TEST_CASE("play ends the notes of a held slot and a held step, when the engine has just enough room")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(3, 9, noteWith(60));
+    rig.put(5, 8, noteWith(67));
+    workspace.tapSlot({0, 7});
+    workspace.hearSlot({3, 9});
+    workspace.pressStep(1);
+    CHECK(rig.run(1000) > silent);
+    rig.fillQueue(3);
+    workspace.togglePlay();
+    CHECK(workspace.isPlaying());
+    rig.runSteps(1);
+    CHECK(rig.run(1000) < silent);
+}
+
 TEST_CASE("pressing play twice while the sound is held up leaves playback stopped")
 {
     Rig rig;

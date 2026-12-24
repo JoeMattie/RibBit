@@ -1,6 +1,6 @@
 # Helping with iConsequence
 
-**Bug reports and ideas are always welcome.** Open an issue. For a bug, say what you did, what happened, what you expected, and which version of Windows you have. For a sound problem, add the line at the bottom of the app.
+**Bug reports and ideas are always welcome.** Open an issue. For a bug, say what you did, what happened, what you expected, which version of Windows you have, and the version and commit that the app shows under **About**. For a sound problem, add the line at the bottom of the app.
 
 ## Changing code
 
@@ -25,4 +25,4 @@ Your contribution is under [Apache-2.0](LICENSE), like the rest of the code.
 
 ## What the hosted builds do
 
-Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. The Mac tests run only when code outside `app/` changed. These machines cost money while the repository is private, so test on your own computer first.
+Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. Nothing is tested on a Mac there, so if you have one, run the tests on it as the [README](README.md#build-it) shows. The hosted machines cost money while the repository is private, so test on your own computer first.

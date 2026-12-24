@@ -3,4 +3,5 @@ set(sources
     SongPlayer.cpp
     Synth.cpp)
 set(tests
+    tests/CommandOrderTest.cpp
     tests/LiveEngineTest.cpp)

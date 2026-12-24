@@ -1,5 +1,6 @@
 #include "AboutPanel.h"
 
+#include <BuildInfo.h>
 #include <LicenceData.h>
 
 namespace iconsequence {
@@ -7,6 +8,7 @@ namespace iconsequence {
 namespace {
 constexpr int buttonWidth = 260;
 constexpr int rowHeight = 18;
+constexpr int buildHeight = 20;
 constexpr int textButtons = 1; // The radio group.
 constexpr int lettersPerRow = 118;
 
@@ -47,6 +49,11 @@ AboutPanel::AboutPanel()
         addAndMakeVisible(text.button);
     }
 
+    build.setText(juce::String{"Version "} + buildinfo::version + ", commit " + buildinfo::commit,
+                  juce::dontSendNotification);
+    build.setFont(look::font::label());
+    addAndMakeVisible(build);
+
     list.setRowHeight(rowHeight);
     list.setColour(juce::ListBox::backgroundColourId, look::colour::page);
     list.getViewport()->setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
@@ -58,6 +65,7 @@ void AboutPanel::resized()
 {
     auto area = getLocalBounds();
     auto buttons = area.removeFromLeft(buttonWidth);
+    build.setBounds(buttons.removeFromBottom(buildHeight));
     for (auto& text : texts) {
         text.button.setBounds(buttons.removeFromTop(look::size::touchTarget));
         buttons.removeFromTop(look::size::gap);

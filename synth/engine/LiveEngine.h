@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <variant>
 #include <vector>
 
 namespace iconsequence {
@@ -21,6 +20,10 @@ namespace iconsequence {
 struct Playhead {
     PlayState state = PlayState::stopped;
     PlayPosition position; ///< The step that plays now, or that played last. Pattern 0 before the first play().
+    /// Every command up to this number shows in it, and a newer one may too. See LiveEngine::commandsSent().
+    std::uint64_t command = 0;
+
+    friend bool operator==(const Playhead&, const Playhead&) = default;
 };
 
 /// The link between the app and the sound card.
@@ -30,15 +33,18 @@ struct Playhead {
 ///   - process(): the sound thread.
 ///   - everything else: the screen's thread. None of these ever wait for the sound thread.
 ///
-/// Commands take effect at the beginning of the next block. They return false in the rare case that
-/// the sound thread is so far behind that no more fit, and the command is then lost.
+/// Commands take effect at the beginning of the next block, in the order they were sent. They return
+/// false in the rare case that the sound thread is so far behind that no more fit, and the command is
+/// then lost. They wait until there is a song, and a block with no samples leaves them waiting.
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
 
     LiveEngine();
 
-    /// Allocates all memory for playing, and stops playback. Commands that wait are kept for process().
+    /// Allocates all memory for playing. When it is called again, as for a new sample rate, a song that
+    /// plays goes on from the beginning of the current step, and keys that are held down fall silent.
+    /// Commands that wait are kept for process().
     /// `mostFrames` is only a hint: process() takes blocks of any size.
     void prepare(double sampleRate, int mostFrames);
 
@@ -77,49 +83,35 @@ public:
     /// The state, pattern and step always belong together. See settled().
     Playhead playhead() const;
 
+    /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
+    /// lower number may be from before that command, whatever it looks like.
+    std::uint64_t commandsSent() const { return sentCount; }
+
+    /// Whether the next so many commands will all be accepted. For commands that must not be sent by halves.
+    bool hasRoomFor(int commandCount) const { return commands.room() >= static_cast<std::size_t>(commandCount); }
+
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
-    /// Stays false while no sound device calls process().
+    /// Stays false while no sound device asks for sound.
     bool settled() const;
 
     /// The loudest sound since the last call. For meters: call it from one place only.
     Levels takeLevels();
 
 private:
-    struct Play {
-        PlayPosition from;
-    };
-    struct JumpTo {
-        PlayPosition to;
-    };
-    struct StopPlaying {};
-    struct SetOptions {
-        PlayOptions options;
-    };
-    struct SoundNote {
-        int track;
-        Note note;
-        std::optional<int> steps;
-    };
-    struct LetGo {
-        int track;
-    };
-    using Command = std::variant<Play, JumpTo, StopPlaying, SetOptions, SoundNote, LetGo>;
-
-    bool send(const Command& command);
-    void carryOut(const Command& command) noexcept;
+    bool send(const PlayerCommand& command);
     void publishPlayhead() noexcept;
     void publishLevels(const Levels& levels) noexcept;
 
     std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
-    std::uint64_t commandsSent = 0;
+    std::uint64_t sentCount = 0;
 
     // prepare() and process() only.
     std::unique_ptr<SongPlayer> player;
     PlayOptions optionsInUse;
 
     Handover<PlayableSong> songs;
-    CommandQueue<Command, 1024> commands;
+    CommandQueue<PlayerCommand, SongPlayer::mostWaiting> commands;
 
     std::atomic<std::uint64_t> packedPlayhead;
     std::atomic<std::uint64_t> commandsCarriedOut{0};
