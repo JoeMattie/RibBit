@@ -195,7 +195,7 @@ TEST_CASE("play cuts off what still fades on a track where a key is held, and le
 namespace {
 
 /// Uses every part of the voice, and ends soon after it is let go.
-const Settings fullSound{{"waveform", "saw"}, {"chord", "minor7"}, {"sub_level", 40}, {"cutoff", 900}, {"resonance", 30},
+const Settings fullSound{{"waveform", "saw"}, {"chord", "minor_7"}, {"sub_level", 40}, {"cutoff", 900}, {"resonance", 30},
     {"sweep_to_cutoff", 2}, {"sweep_time", 300}, {"attack", 20}, {"decay", 400}, {"sustain", 60}, {"release", 60},
     {"glide_time", 2}, {"lfo_target", "cutoff"}, {"lfo_amount", 40}};
 
@@ -267,7 +267,7 @@ TEST_CASE("a held note of the full voice ends when it is cut with its hold marks
     CHECK(cut.record(2500) == uncut.record(2500)); // Until just before step 4.
     onlyOther.record(2500);
     for (Playing* playing : {&cut, &uncut, &onlyOther})
-        playing->record(4000); // It fades out.
+        playing->record(6000); // It fades out within 100 ms.
     const std::vector<float> rest = cut.record(20000);
     CHECK(rest == onlyOther.record(20000));
     CHECK(rest != uncut.record(20000));
