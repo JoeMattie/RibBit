@@ -199,6 +199,12 @@ TEST_CASE("move")
         REQUIRE(editor.apply(moveSlots(shown, {.track = 0, .step = 1, .tracks = 1, .steps = 4}, {0, -1})).ok());
         CHECK(corner(editor, 1, 5) == Rows{"ab-|."});
     }
+    SUBCASE("a stop, a break and a note each replace whatever they land on")
+    {
+        Editor editor = editorWith({"-|a", "|a-"});
+        REQUIRE(editor.apply(moveSlots(shown, {.track = 0, .step = 0, .tracks = 1, .steps = 3}, {1, 0})).ok());
+        CHECK(corner(editor, 2, 3) == Rows{"...", "-|a"});
+    }
     SUBCASE("notes passed on the way are unharmed")
     {
         Editor editor = editorWith({"azzz."});
@@ -256,6 +262,14 @@ TEST_CASE("copy by dragging")
         const SlotRect block{.track = 0, .step = 0, .tracks = 2, .steps = 3};
         REQUIRE(editor.apply(copySlots(shown, block, {0, 1})).ok());
         CHECK(corner(editor, 2, 5) == Rows{"aabc.", "ddee."});
+    }
+    SUBCASE("a copied stop replaces the break it lands on, and the copied break moves the end of the pattern")
+    {
+        Editor editor = editorWith({"..-|"});
+        CHECK(playedStepCount(patternIn(editor)) == 3);
+        REQUIRE(editor.apply(copySlots(shown, {.track = 0, .step = 2, .tracks = 1, .steps = 2}, {0, 1})).ok());
+        CHECK(corner(editor, 1, 6) == Rows{"..--|."});
+        CHECK(playedStepCount(patternIn(editor)) == 4);
     }
     SUBCASE("a copy to the left can overlap too")
     {
