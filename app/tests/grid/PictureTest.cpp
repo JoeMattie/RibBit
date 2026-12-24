@@ -68,6 +68,22 @@ TEST_CASE("pictures of a drag: before it, just before letting go, and after")
     keepDrag(DragAction::copy, elsewhere, {2, 4}, {0, 31}, "drag-copy-to-corner");
 }
 
+TEST_CASE("pictures of a stop that a right click copies: before it, and after")
+{
+    test::TestGrid t;
+    t.openBusyPattern();
+    t.put({2, 8}, Stop{});
+    t.context.workspace.select(SlotRect::single({2, 8}));
+    std::vector<juce::Image> images{drawGrid(t.grid.shownPicture(), 2.0f)};
+    t.finger.held = juce::ModifierKeys::rightButtonModifier;
+    for (const auto slot : {SlotPosition{5, 11}, SlotPosition{7, 20}}) {
+        t.put(slot, Empty{});
+        t.tap(slot);
+    }
+    images.push_back(drawGrid(t.grid.shownPicture(), 2.0f));
+    keepToLookAt(test::stacked(images), "right-click-stop");
+}
+
 TEST_CASE("pictures of a selection box: just before letting go, and after")
 {
     const auto keepBox = [](juce::Point<float> from, juce::Point<float> to, const juce::String& name) {
