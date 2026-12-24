@@ -1,0 +1,227 @@
+#include "PageRig.h"
+#include "files/Paths.h"
+#include "files/SynthRules.h"
+#include "synth/SynthPage.h"
+
+#include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
+
+using namespace iconsequence;
+using test::PageRig;
+
+namespace {
+
+const juce::String newerWords =
+    "This sound was made with a newer version. Some of it will be missing or sound different.";
+const juce::String fourWaves = "Four drawn waves"; // What the sound in the example file is called.
+const juce::String fourWavesParts = "The sound: drawn_wave, oscillators, waveform, synthVersion";
+const juce::String ours = "Air";
+const juce::String onlyNumber = "Newer number"; // Its file has a higher version number, and nothing else is new.
+
+// What a later version could write.
+std::string exampleFile(const juce::String& name)
+{
+    const auto file = juce::File{SONGFILE_FORMAT_TESTS}.getChildFile("later/" + name);
+    REQUIRE(file.existsAsFile());
+    return file.loadFileAsString().toStdString();
+}
+
+juce::String fileWith(const juce::String& name, int version)
+{
+    const auto text =
+        soundToText({.name = name.toStdString(), .isDrum = false, .controls = {}}, soundRulesOf(controlTable()));
+    REQUIRE(text.ok());
+    const juce::String number = "\"formatVersion\": ";
+    const auto file = juce::String{text.value()};
+    REQUIRE(file.contains(number + "1"));
+    return file.replace(number + "1", number + juce::String{version});
+}
+
+// The whole page and a folder with own sounds, of which a later version has written some.
+struct NewerSoundsRig {
+    NewerSoundsRig()
+    {
+        put("FourOscillators", juce::String{exampleFile("FourOscillators.bit")});
+        put(ours, fileWith(ours, 1));
+        put(onlyNumber, fileWith(onlyNumber, 2));
+        start();
+    }
+
+    void put(const juce::String& file, const juce::String& text) const
+    {
+        test::DeskRig::putOnDisk(folders.sounds.getChildFile(file + toText(soundFile.ending)), text);
+    }
+
+    // As after a new start of the app.
+    void start()
+    {
+        app.reset();
+        app = std::make_unique<PageRig>(folders);
+        app->press(app->window, "Edit");
+        CHECK(song().instruments.size() == 1);
+    }
+
+    SynthPage& page() { return *test::partOf<SynthPage>(app->window); }
+
+    juce::TextButton& inList(const juce::String& sound)
+    {
+        page().show(SynthPage::Shows::sounds);
+        app->settle();
+        return PageRig::button(page(), sound);
+    }
+
+    void choose(const juce::String& sound)
+    {
+        inList(sound).onClick();
+        app->settle();
+    }
+
+    void step(const juce::String& arrow)
+    {
+        test::click(page().titleRow(), arrow);
+        app->settle();
+    }
+
+    void saveAs(const juce::String& name)
+    {
+        app->press(page().titleRow(), "Save as");
+        test::find<juce::TextEditor>(page().titleRow(), "Name of the sound").setText(name);
+        app->settle(); // Now the button says Save and no longer Replace.
+        app->press(page().titleRow(), "Save");
+        REQUIRE(openSound() == name);
+    }
+
+    const Song& song() const { return app->app.editor.song(); }
+    juce::String openSound() const { return toText(song().instruments.front().name); }
+
+    // On the page, and for a screen reader. Nothing has to be closed before the next step.
+    juce::String message()
+    {
+        CHECK(app->box() == nullptr);
+        const auto& shown = test::find<juce::Component>(app->window, "Message");
+        return shown.isVisible() ? shown.getDescription() : juce::String{};
+    }
+
+    test::TemporaryFolder disk;
+    AppFolders folders = disk.appFolders();
+    std::unique_ptr<PageRig> app;
+};
+
+} // namespace
+
+TEST_CASE("a sound of a later version says so when it is loaded, and which parts are missing")
+{
+    NewerSoundsRig rig;
+    SUBCASE("with a click in the list")
+    {
+        rig.choose(fourWaves);
+    }
+    SUBCASE("with the keyboard in the list")
+    {
+        static_cast<juce::Component&>(rig.inList(fourWaves)).keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.app->settle();
+    }
+    SUBCASE("with an arrow")
+    {
+        rig.choose(ours);
+        CHECK(rig.message().isEmpty());
+        rig.step("Next sound");
+    }
+    REQUIRE(rig.openSound() == fourWaves);
+    CHECK(rig.message().startsWith(newerWords));
+    CHECK(rig.message().endsWith(fourWavesParts));
+}
+
+TEST_CASE("going through the list never stops, and the message is always about the sound that is open")
+{
+    NewerSoundsRig rig;
+    rig.choose(ours);
+    CHECK(rig.message().isEmpty());
+    rig.step("Next sound");
+    CHECK(rig.openSound() == fourWaves);
+    CHECK(rig.message().contains(fourWavesParts));
+    rig.step("Next sound");
+    CHECK(rig.openSound() == onlyNumber);
+    CHECK(rig.message() == newerWords);
+    rig.step("Next sound");
+    CHECK(rig.openSound() == toText(builtInPresets().front().sound.name));
+    CHECK(rig.message().isEmpty());
+
+    rig.choose(fourWaves);
+    CHECK(rig.message().isNotEmpty());
+    rig.app->app.workspace.undo();
+    rig.app->settle();
+    CHECK(rig.message().isEmpty());
+}
+
+TEST_CASE("a sound of a later version says so once for each time it is loaded")
+{
+    NewerSoundsRig rig;
+    rig.choose(fourWaves);
+    CHECK(rig.app->ear.message.isNotEmpty());
+
+    rig.app->ear.message.clear();
+    REQUIRE(rig.app->app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "cutoff", 987.5)));
+    rig.app->settle();
+    CHECK(rig.app->ear.message.isEmpty());
+
+    rig.choose(fourWaves); // As it was before the change.
+    CHECK(rig.app->ear.message.isNotEmpty());
+}
+
+TEST_CASE("a sound of a later version still says so after it was saved here, also the next time the app starts")
+{
+    NewerSoundsRig rig;
+    rig.choose(fourWaves);
+    const auto loaded = rig.song().instruments.front().controls;
+    rig.saveAs("Mine");
+    const auto check = [&] {
+        rig.choose(ours);
+        CHECK(rig.message().isEmpty());
+        rig.choose("Mine");
+        CHECK(rig.message().startsWith(newerWords));
+        CHECK(rig.message().endsWith(fourWavesParts));
+        CHECK(rig.song().instruments.front().controls == loaded);
+    };
+    check();
+    rig.start();
+    check();
+}
+
+TEST_CASE("a sound with nothing new in it is one of this version as soon as it is saved here")
+{
+    NewerSoundsRig rig;
+    rig.choose(onlyNumber);
+    CHECK(rig.message() == newerWords);
+    rig.saveAs("Mine");
+    for (int start = 0; start < 2; ++start) {
+        rig.choose(ours);
+        rig.choose("Mine");
+        CHECK(rig.message().isEmpty());
+        rig.start();
+    }
+}
+
+TEST_CASE("a song says once that a sound in it is newer: when it opens")
+{
+    NewerSoundsRig rig;
+    auto opened = songFromText(exampleFile("FourOscillators.rib"), soundRulesOf(controlTable()));
+    REQUIRE(opened.ok());
+    const auto file = rig.app->addSong("Later");
+    rig.app->keeper->files[pathTo(file)] = {opened.value().song, opened.value().report, {}};
+    rig.app->desk.open(file);
+    rig.app->settle();
+    CHECK(rig.app->askedText().startsWith(newerWords.replace("sound was", "song was")));
+    rig.app->answer("OK");
+
+    rig.app->ear.message.clear();
+    rig.page().show(SynthPage::Shows::sounds);
+    rig.app->settle();
+    rig.page().show(SynthPage::Shows::controls);
+    test::click(rig.page().titleRow(), "Next instrument");
+    rig.app->settle();
+    test::click(rig.page().titleRow(), "Previous instrument");
+    rig.app->settle();
+    CHECK(rig.app->ear.message.isEmpty());
+    CHECK(rig.message().isEmpty());
+}
