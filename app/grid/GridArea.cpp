@@ -6,6 +6,8 @@
 namespace iconsequence {
 
 namespace {
+constexpr int millisecondsUntilTheWheelRests = 1000;
+
 // What the pattern will be after the release. The core decides, on a copy that is thrown away.
 Pattern afterChange(const Pattern& pattern, const Command& command)
 {
@@ -64,6 +66,7 @@ GridArea::GridArea(AppContext& context)
 GridArea::~GridArea()
 {
     cancelPress();
+    endWheelRun();
     juce::Desktop::getInstance().removeFocusChangeListener(this);
     if (keySource)
         keySource->removeKeyListener(this);
@@ -96,6 +99,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     if (otherFingerIsDown || !(event.mods.isLeftButtonDown() || event.mods.isRightButtonDown()))
         return;
     cancelPress(); // In case the last release never arrived.
+    endWheelRun();
     const auto lastClick = std::exchange(click, std::nullopt);
 
     if (const auto track = places.trackLabelAt(event.position))
@@ -173,6 +177,36 @@ void GridArea::mouseMove(const juce::MouseEvent& event)
 {
     if (isFollowing(event))
         cancelPress(); // It moves with nothing pressed, so the release was lost.
+    if (wheelRun && places.slotAt(event.position) != wheelRun->slot)
+        endWheelRun();
+}
+
+void GridArea::mouseExit(const juce::MouseEvent&)
+{
+    endWheelRun();
+}
+
+// Each notch changes the song at once, so that whatever saves it or undoes it sees what is on the screen.
+void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details)
+{
+    const auto slot = places.slotAt(event.position);
+    const auto* note = slot ? std::get_if<Note>(&workspace.shownPattern().at(*slot)) : nullptr;
+    if (!note)
+        return Component::mouseWheelMove(event, details);
+    if (press || event.mods.isAnyMouseButtonDown() || details.isInertial)
+        return;
+
+    if (!isWheelIgnored && !isWheelRunOn(*slot)) {
+        endWheelRun();
+        wheelRun = WheelRun{*slot, workspace.shownPattern().identity, editor.snapshot()};
+    }
+    wheelRests.startTimer(millisecondsUntilTheWheelRests);
+    if (isWheelIgnored)
+        return;
+    const auto byOctaves = event.mods.isShiftDown();
+    const auto from = note->pitch, to = grid::movedBy(from, wheelRun->wheel.turn(details, byOctaves), byOctaves);
+    if (to != from)
+        turnPitch(*slot, from, to);
 }
 
 juce::MouseCursor GridArea::getMouseCursor()
@@ -327,6 +361,43 @@ void GridArea::savePitch(const GridPress& done)
     workspace.change(changeOfPitch(done));
 }
 
+void GridArea::turnPitch(SlotPosition slot, Pitch from, Pitch to)
+{
+    workspace.change(transposeSlots(workspace.shownPatternId(), SlotRect::single(slot), to.value() - from.value(),
+                                    {.includeDrums = true}),
+                     this);
+    wheelRun->song = editor.snapshot();
+    workspace.soundSlot(slot);
+    refresh();
+}
+
+bool GridArea::isWheelRunOn(SlotPosition slot) const
+{
+    return wheelRun && wheelRun->slot == slot && wheelRun->patternIdentity == workspace.shownPattern().identity &&
+           wheelRun->song == editor.snapshot();
+}
+
+// Something else has changed the song, so the next notch begins another run. But when the song has gone on to another
+// pattern, the rest of the turn must not change a note there.
+void GridArea::leaveNoteToOthers()
+{
+    const auto isOtherPattern = wheelRun->patternIdentity != workspace.shownPattern().identity;
+    endWheelRun();
+    if (!isOtherPattern)
+        return;
+    isWheelIgnored = true;
+    wheelRests.startTimer(millisecondsUntilTheWheelRests);
+}
+
+void GridArea::endWheelRun()
+{
+    if (!std::exchange(wheelRun, std::nullopt))
+        return;
+    wheelRests.stopTimer();
+    workspace.letGoOfNotes();
+    workspace.letGoOfSlider(this);
+}
+
 // Like anything else that is dropped, the stop is then selected. Writing it first means the selection leaves the
 // velocity slider where it was, because a stop has no loudness.
 void GridArea::dropStop(const GridPress& done)
@@ -450,6 +521,8 @@ void GridArea::shownPatternChanged()
 {
     if (press && press->patternIdentity != workspace.shownPattern().identity)
         cancelPress();
+    if (wheelRun && !isWheelRunOn(wheelRun->slot))
+        leaveNoteToOthers();
     refresh();
 }
 
