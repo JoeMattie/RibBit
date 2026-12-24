@@ -1,3 +1,4 @@
+#include "synth/instruments/Chords.h"
 #include "synth/instruments/ControlTable.h"
 
 #include <doctest/doctest.h>
@@ -37,10 +38,11 @@ TEST_CASE("an instrument's settings are made safe for the sound thread")
 TEST_CASE("a setting of a kind that the control does not have gets its default")
 {
     const InstrumentSound sound(
-        {.name = "Newer", .isDrum = false, .controls = {{"volume", "loud"}, {"pan", UnknownValue{"[1, 2]"}}, {"waveform", "drawn"}}});
+        {.name = "Newer", .isDrum = false, .controls = {{"volume", "loud"}, {"pan", UnknownValue{"[1, 2]"}}, {"waveform", "drawn"}, {"chord", 2.0}}});
     CHECK(sound[Control::volume] == 1.0f);
     CHECK(sound[Control::pan] == 0.0f);
-    CHECK(sound[Control::waveform] == static_cast<float>(Waveform::square));
+    CHECK(sound.choice<Waveform>(Control::waveform) == Waveform::square);
+    CHECK(sound.choice<Chord>(Control::chord) == Chord::off);
 }
 
 TEST_CASE("a setting that is not a number gets its default")
@@ -87,5 +89,22 @@ TEST_CASE("a value is stored in the way that it is read")
         }
     }
     CHECK(toStore(controlInfo(Control::waveform), 5) == ControlValue("square"));
-    CHECK_FALSE(valueFrom(controlInfo(Control::volume), "square").has_value());
+    CHECK(toStore(controlInfo(Control::tune), -11.8) == ControlValue(-12.0));
+    CHECK_FALSE(valueFrom(controlInfo(Control::tune), "square").has_value());
+}
+
+TEST_CASE("the table says what the screen needs to know")
+{
+    std::string_view group;
+    std::set<std::string_view> finished;
+    for (const ControlInfo& info : controlTable()) {
+        CAPTURE(info.id);
+        CHECK_FALSE(info.name.empty());
+        CHECK(info.explanation.ends_with("."));
+        if (info.group != group)
+            CHECK(finished.insert(info.group).second); // The controls of a group are neighbours.
+        group = info.group;
+        if (info.shownWhen)
+            CHECK(controlInfo(info.shownWhen->control).highest >= info.shownWhen->value);
+    }
 }
