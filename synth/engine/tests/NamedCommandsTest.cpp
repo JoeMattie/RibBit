@@ -155,6 +155,49 @@ TEST_CASE("a range keeps every place that is left, whether the sound thread saw 
     }
 }
 
+TEST_CASE("play starts at the first place that is left of a range, also when it was pressed just before the deletion")
+{
+    Stage stage({a, b, c, x});
+    const auto loop = [&stage](PlaceRange range) { stage.engine.setOptions({.loopPattern = true, .group = range}); };
+    PlayPosition start{c, 1, 0};
+    SUBCASE("one is deleted")
+    {
+        loop({1, 3});
+        stage.engine.play({a, 0, 0}); // Outside the range, so it starts at the first place of the range.
+        stage.erasePlace(1);
+        stage.show();
+    }
+    SUBCASE("two are deleted, one after the other")
+    {
+        loop({1, 3});
+        stage.engine.play({a, 0, 0});
+        stage.erasePlace(1);
+        stage.show();
+        stage.erasePlace(1);
+        stage.show();
+        start = {x, 1, 0};
+    }
+    SUBCASE("another range follows")
+    {
+        loop({1, 3});
+        stage.engine.play({a, 0, 0});
+        stage.erasePlace(1);
+        stage.show();
+        loop({0, 0});
+    }
+    SUBCASE("play was meant for the range before")
+    {
+        loop({0, 0});
+        stage.engine.play({x, 3, 0});
+        loop({1, 3});
+        stage.erasePlace(1);
+        stage.show();
+        start = {a, 0, 0};
+    }
+    stage.run(100);
+    CHECK(stage.position() == start);
+}
+
 TEST_CASE("play never takes another place with the same pattern")
 {
     Stage stage({a, b, a, c});

@@ -48,6 +48,7 @@ struct StopPlaying {};
 struct SetPlayOptions {
     PlayOptions options;
     std::optional<GroupName> group = {};
+    bool isSameGroup = false; ///< The group from before, which an edit has given other ends.
 };
 /// What a person holds down to hear a note outside the song.
 struct Touch {
@@ -145,6 +146,7 @@ private:
     };
 
     void carryOutWaiting(const Song& song);
+    void giveGroupsTheirNewestEnds();
     void carryOut(const PlayFromStep& command, const Song& song);
     void carryOut(const StopPlaying& command, const Song& song);
     void carryOut(const JumpToStep& command, const Song& song);

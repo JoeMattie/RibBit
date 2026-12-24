@@ -101,7 +101,7 @@ void LiveEngine::followGroup(const Song& next)
         return; // The old ends are not found either.
     const GroupName now = nameGroup(next, *sentOptions.group);
     if (now != before)
-        inbox.send(SetPlayOptions{sentOptions, now});
+        inbox.send(SetPlayOptions{.options = sentOptions, .group = now, .isSameGroup = true});
 }
 
 bool LiveEngine::play(const PlayPosition& from)
