@@ -97,6 +97,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .pattern = workspace.shownPatternId(),
                       .selectionBefore = workspace.selection(),
                       .from = *slot,
+                      .contents = workspace.shownPattern().at(*slot),
                       .to = *slot,
                       .start = event.position,
                       .now = event.position,
@@ -124,7 +125,7 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     case PressKind::tap:
     case PressKind::secondPress:
         workspace.tapSlot(done.from);
-        click = Click{done.pattern, done.from, done.pressed};
+        click = Click{done.pattern, done.from, done.pressed, workspace.shownPattern().at(done.from)};
         break;
     case PressKind::rightClick:
         if (places.slotAt(event.position) == done.from) // And not outside the grid.
@@ -175,6 +176,7 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
     const auto doubleClickTime = juce::RelativeTime::milliseconds(juce::MouseEvent::getDoubleClickTimeout());
     const auto isSecondPress = isPlain && lastClick && lastClick->pattern == workspace.shownPatternId() &&
                                lastClick->slot == slot && event.eventTime - lastClick->pressed <= doubleClickTime &&
+                               lastClick->contents == workspace.shownPattern().at(slot) &&
                                std::holds_alternative<Note>(workspace.shownPattern().at(slot));
     return isSecondPress ? PressKind::secondPress : PressKind::tap;
 }
@@ -212,13 +214,13 @@ void GridArea::decideWhatToDrag(juce::Point<float> point)
     const auto way = point - press->start;
     if (std::max(std::abs(way.x), std::abs(way.y)) < shaking)
         return;
-    const auto* note = std::get_if<Note>(&workspace.shownPattern().at(press->from));
-    if (!note || std::abs(way.x) >= std::abs(way.y)) {
+    const auto isSameNote = press->contents == workspace.shownPattern().at(press->from);
+    if (!isSameNote || std::abs(way.x) >= std::abs(way.y)) {
         press->kind = PressKind::tap; // As without the click before it.
         return;
     }
     press->kind = PressKind::pitch;
-    press->pitchDrag.emplace(note->pitch, press->start.y);
+    press->pitchDrag.emplace(std::get<Note>(press->contents).pitch, press->start.y);
 }
 
 void GridArea::dragPitchTo(juce::Point<float> point, bool byOctaves)

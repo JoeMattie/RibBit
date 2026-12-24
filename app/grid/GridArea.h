@@ -49,6 +49,7 @@ private:
         PatternId pattern;
         SlotRect selectionBefore;
         SlotPosition from;
+        Slot contents; // Of that slot at the press. A key can put something else there before the first movement.
         SlotPosition to;
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
@@ -70,6 +71,7 @@ private:
         PatternId pattern;
         SlotPosition slot;
         juce::Time pressed;
+        Slot contents; // As the click left it. A note that came there since then was not clicked yet.
     };
 
     // Two opposite corners of a selection box.
