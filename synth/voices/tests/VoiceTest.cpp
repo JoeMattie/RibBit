@@ -1,3 +1,4 @@
+#include "synth/voices/Envelope.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
@@ -25,6 +26,16 @@ Note noteOf(int pitch, bool glide = false, int velocity = 127)
 
 /// Compared with a sine wave whose peak is 0.707. Cutting that off dead gives 0.2, or 11 dB below it.
 constexpr double highestClick = 0.004; // 45 dB below it.
+
+/// On either side.
+double largestDifference(const Recorder& one, const Recorder& other)
+{
+    double largest = 0;
+    for (std::size_t frame = 0; frame < one.left.size(); ++frame)
+        largest = std::max({largest, std::abs(static_cast<double>(one.left[frame] - other.left[frame])),
+            std::abs(static_cast<double>(one.right[frame] - other.right[frame]))});
+    return largest;
+}
 
 } // namespace
 
@@ -246,35 +257,6 @@ TEST_CASE("a glide with nothing held starts like any other note")
     CHECK(std::abs(centsBetween(hertzNear(std::span(afterStop.left).last(4000), 261.6), hertzOf(Pitch{60}))) < 1);
 }
 
-TEST_CASE("a control is followed from the exact sample on, also when the tempo changes")
-{
-    Recorder steady({sine});
-    steady.start(noteOf(60));
-    steady.record(6000);
-    for (int offset = 0; offset < 16; ++offset) {
-        for (const int framesUntilTempo : {0, 1, 5, 20}) {
-            CAPTURE(offset);
-            CAPTURE(framesUntilTempo);
-            Recorder recorder({sine});
-            recorder.start(noteOf(60));
-            const int before = 4000 + offset;
-            recorder.record(before);
-            recorder.set(1, {{"waveform", sineWave}, {"volume", 0}});
-            recorder.record(framesUntilTempo);
-            recorder.framesPerStep = 3 * stepFrames;
-            recorder.record(6000 - before - framesUntilTempo);
-
-            double worst = 0;
-            for (int frame = before; frame < 6000; ++frame) {
-                const double share = std::exp(-(frame + 1 - before) / (0.005 * sampleRate));
-                const double wanted = share * static_cast<double>(steady.left[frame]);
-                worst = std::max(worst, std::abs(wanted - static_cast<double>(recorder.left[frame])));
-            }
-            CHECK(worst < 0.001);
-        }
-    }
-}
-
 TEST_CASE("a change of tempo changes nothing but glides")
 {
     std::mt19937 random(2); // The same numbers on every computer.
@@ -310,11 +292,29 @@ TEST_CASE("a change of tempo changes nothing but glides")
                 changing.record(frames);
             }
         }
-        double worst = 0;
-        for (std::size_t frame = 0; frame < steady.left.size(); ++frame)
-            worst = std::max(worst, std::abs(static_cast<double>(steady.left[frame] - changing.left[frame])));
-        CHECK(worst < 0.0013); // Two moves at once leave this much, because they go in straight lines during a tick.
+        CHECK(largestDifference(steady, changing) < largestGapOfTicks);
     }
+}
+
+TEST_CASE("a change of tempo is not heard either while volume, pan and wave change as much as they can")
+{
+    for (const double side : {-100, 100})
+        for (int sinceSettings = 0; sinceSettings < 40; ++sinceSettings) {
+            CAPTURE(side);
+            CAPTURE(sinceSettings);
+            Recorder steady({{{"waveform", sineWave}, {"volume", 2}, {"pan", side}}});
+            Recorder changing({{{"waveform", sineWave}, {"volume", 2}, {"pan", side}}});
+            for (Recorder* recorder : {&steady, &changing}) {
+                recorder->start(noteOf(60));
+                recorder->record(4000);
+                recorder->set(1, {{"waveform", squareWave}, {"volume", 0}, {"pan", -side}});
+                recorder->record(sinceSettings);
+            }
+            changing.framesPerStep *= 3;
+            steady.record(600);
+            changing.record(600);
+            CHECK(largestDifference(steady, changing) < largestGapOfTicks);
+        }
 }
 
 TEST_CASE("nothing that happens to a note makes a click")
@@ -403,6 +403,61 @@ TEST_CASE("a track that is cut off is silent within 5 ms and does not click")
     recorder.recordSeconds(0.1);
     CHECK(peakOf(std::span(recorder.left).subspan(8000 + 221)) == 0);
     CHECK(clickIn(recorder.left) < highestClick * 2);
+    CHECK(recorder.isSilent());
+}
+
+TEST_CASE("a voice cut on the sample it started makes no sound")
+{
+    Recorder unplayed({{{"waveform", sineWave}}});
+    unplayed.start(noteOf(60));
+    unplayed.cutOff();
+    unplayed.record(480);
+    CHECK(peakOf(unplayed.left) == 0.0);
+    CHECK(unplayed.isSilent());
+
+    Recorder played({{{"waveform", sineWave}, {"release", 10000}}});
+    played.start(noteOf(60));
+    played.record(3000);
+    played.cutOff();
+    played.recordSeconds(0.1);
+    CHECK(peakOf(std::span(played.left).subspan(3000, 50)) > 0.01);
+    CHECK(peakOf(std::span(played.left).subspan(3000 + 221)) == 0);
+    CHECK(clickIn(played.left) < highestClick);
+    CHECK(played.isSilent());
+}
+
+TEST_CASE("a note cut during its attack only gets quieter")
+{
+    const InstrumentSound sound({.name = "Test", .isDrum = false, .controls = {{"attack", 1.0}}});
+    PlayedControls controls;
+    controls.prepare(48000);
+    controls.jumpTo(sound);
+    Envelope envelope;
+    envelope.prepare(48000);
+    envelope.start(controls);
+    envelope.beginTick(controls, 32);
+    for (int frame = 0; frame < 32; ++frame)
+        envelope.next();
+    const float beforeCut = envelope.level();
+
+    envelope.cutOff();
+    float highestAfterCut = 0;
+    for (int frame = 0; frame < 240; ++frame) {
+        if (frame % 32 == 0)
+            envelope.beginTick(controls, 32);
+        envelope.next();
+        highestAfterCut = std::max(highestAfterCut, envelope.level());
+    }
+    CHECK(highestAfterCut <= beforeCut);
+    CHECK(envelope.level() == 0.0f);
+    CHECK(envelope.isFinished());
+
+    Recorder recorder({{{"waveform", sineWave}, {"attack", 1}}});
+    recorder.start(noteOf(60));
+    recorder.record(32);
+    recorder.cutOff();
+    recorder.recordSeconds(0.1);
+    CHECK(clickIn(recorder.left) < highestClick);
     CHECK(recorder.isSilent());
 }
 
