@@ -75,26 +75,30 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 
 ### Writing a file safely
 
-Used for songs, presets, recovery copies and every export. **The old file is never deleted before a complete new one has its name.**
+Used for songs, presets and every export. **The old file is never deleted before a complete new one has its name.**
 
-1. **Note.** In the app's private folder, write down three names in the target folder: the file's own, a temporary one and a backup.
+1. **Note.** In the app's private folder, write down "new file" or "replace", and three names in the target folder: the file's own, a temporary one and a backup. Nothing may have the last two yet. For a song, add the newest [copy number](#after-a-crash) from when it was copied.
 2. **Write** the temporary file.
-3. **Check.** Read a song or preset back and compare it. For an export, make sure that everything was written. Then add "checked" to the note.
+3. **Check.** Read a song or preset back and compare it. For an export, make sure that everything was written. Then add "checked" and a checksum of the file to the note.
 4. **Swap.** On Windows call [ReplaceFile][ms-replace] **with the backup name**. On a Mac call `rename`, which swaps in one step. If nothing has the file's own name yet, rename the temporary file without replacing anything.
-5. **Clean up.** Delete the backup, then the note.
+5. **Clean up.** For a song, make the copy number in the note [void](#after-a-crash). Delete the backup, then the note.
 
 Each step must be on the disk before the next one starts (`FlushFileBuffers` on Windows). Only add to the note, never rewrite it.
 
-**If a step fails, or the app stops and is started again,** the note and the files decide what happens:
+**If a step fails, or the app stops and is started again,** the first line that fits decides:
 
-| How far it got | First save | Saving over a file |
-|---|---|---|
-| The note does not say "checked" | The temporary file is deleted. | The same. The old file was never touched. |
-| "Checked", and a file has the file's own name | If the temporary file is gone, this is the new file. If not, something else took the name, and the new file gets the next free one. | This is the old or the new file, and it stays. The temporary file and the backup are deleted. |
-| "Checked", and nothing has that name | The temporary file gets it. | The backup gets it, and the temporary file is deleted. If there is no backup, the temporary file gets it. |
-| Renaming fails, or the drive is not there | Nothing is deleted. The app says where the files are, and tries again at the next save or start. | The same |
+| What is found | What is done |
+|---|---|
+| The folder cannot be read, or a rename or deletion fails | Nothing more is deleted, and **the note stays until a retry works**. The app says where the files are, and tries again before the next save and at every start. The user can tell it to give up, which deletes only the note. |
+| The note does not say "checked", or it says "not saved" | The backup, if there is one, gets the file's own name back, or the next free one if that is taken. The temporary file is deleted. |
+| The file with the own name has the checksum | It is the new file. The temporary file, if still there, is deleted, and step 5 follows. |
+| The temporary file is there, but no backup and no file with the own name | The temporary file gets the name, and step 5 follows. |
+| The temporary file is there, the note says "new file", and the name is taken | **That file is not ours and stays as it is.** The next free name is added to the note as the file's own, the temporary file gets it, and step 5 follows. |
+| Anything else, such as "replace" with the old file still there | The old file stays or comes back: "not saved" is added to the note, and the second line is done. |
 
-Then the note is deleted. Unless the new file is in place, the app says so, and the song still counts as unsaved. At a start, all this comes before any recovery copy is offered. Notes of another running copy of the app are left alone.
+Do not conclude anything from a missing temporary file, because somebody may have deleted it. The checksum decides.
+
+Then the note is deleted. If the new file did not get the name the user chose, the app says so. If there is no new file, the song still counts as unsaved. At a start, all this comes before any recovery copy is offered.
 
 **Do not use JUCE for the swap.** On Windows [it gives no backup name][juce-win], so [error 1176][ms-replace] can lose the old file. On a Mac it may [copy over it][juce-posix].
 
@@ -106,23 +110,30 @@ A save works from a copy of the song, so you can go on editing meanwhile.
 
 - **Every edit gives the song a new state number,** never used twice. Undo and redo bring back the number of that state.
 - **A save remembers the number it copied.** If it succeeds, that is now the saved state. The unsaved dot shows whenever the song has another number.
-- **There are two queues,** one for saves and one for recovery copies. Each does one job at a time, in order. So a slow save to a USB stick does not hold up the recovery copies.
-- **Deleting the recovery copy is a job in its queue too.** So an older copy can never replace a newer one, or come back after it was deleted. The app asks for it when a save, undo or redo leaves the song in its saved state, and after Don't save.
-- **If a save ends and the song has moved on,** the app asks for a fresh recovery copy at once.
-- **New, Open and closing the app** wait for running saves before they look at the dot, and for the recovery queue before they go on.
+- **Saves run one at a time, in order.** Recovery copies do not wait for them, because a save to a USB stick can be slow.
+- **If a save ends and the song on the screen is in another state,** the app asks for a fresh recovery copy at once.
+- **New, Open and closing the app** wait for running saves before they look at the dot.
 
 ### After a crash
 
 | Topic | What ours does |
 |---|---|
-| Recovery copy | Within 10 seconds of a change, the app writes a copy of the song in the background. It never touches the user's own file. |
-| Where | The app's private data folder on this computer: `%LOCALAPPDATA%\iConsequence\Recovery` on Windows. |
-| What | An ordinary song file, plus a small note with the original location and time. The note stays on this computer and is never part of a song. |
-| When it goes | When nothing is unsaved any more, or after Don't save. See [above](#saving-while-you-keep-editing). |
-| Next start | If a copy is left over, the app shows its title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. |
-| After Recover | The song opens with the unsaved dot, and the copy stays until it is saved. The first Save asks before replacing the original file. |
-| Two copies of the app open | Each marks its own recovery copy as in use, so neither offers the other's. |
-| The copy cannot be written | One clear message, once. Work continues. |
+| Recovery copy | Within 10 seconds of a change, undo and redo included, the app writes a copy of the song in the background. It never touches the user's own file. |
+| Where | The app's private data folder on this computer: `%LOCALAPPDATA%\iConsequence\Recovery` on Windows. Each running copy of the app has its own folder there, for recovery copies and notes about saves, and never touches one that another copy is using. |
+| What | An ordinary song file. Its original location and time are in a file next to it, which stays on this computer and is never part of a song. |
+| Copy number | Each copy is a new file with the next number in its name. It gets that name when it is complete. Then the older ones are deleted. |
+| Void number | One small file holds the newest number that is void. **At a start, that copy and all older ones are ignored,** deleted or not. The number only goes up. |
+| Next start | If a copy is left that is not void, the app shows the newest one's title and time, and when the song's own file was saved, with **Recover**, **Delete** and **Later**. Later keeps it and asks again next time. |
+| After Recover | The song opens with the unsaved dot, and the copy stays until it is saved. The app goes on in that folder, with the next number. The first Save asks before replacing the original file. |
+| The copy cannot be written | One clear message, once. Work continues. If it is the void number that cannot be written, the copies are deleted at once instead. |
+
+**When copies become void.** What counts is the newest number given out, even if that copy is still being written.
+
+- **Don't save, Delete at the next start, and undo or redo back to the saved state:** it is made void **before** anything else happens.
+- **Save:** it goes into the save's note, and is made void in step 5. Not earlier, because the work would be lost if the app stopped halfway. A failed save makes nothing void.
+- **While the song on the screen is the one being saved,** each new number goes into that save's note first. The same happens when undo or redo brings that song back.
+
+Only then are the copies deleted. When the app closes with nothing left to recover, it finishes any copy being written and deletes the folder, the small file last.
 
 ---
 
@@ -139,13 +150,13 @@ It follows rules R1 to R8 of [later features](later-features.md#4-what-the-first
 | Property | Value |
 |---|---|
 | File ending | `.iconseq` |
-| Content | One JSON object, as UTF-8 text. JSON is plain text that programs and people can both read. |
+| Content | One JSON object, as UTF-8 text. JSON is plain text that programs and people can both read. A byte order mark at the start is accepted, but never written. |
 | Size limit | 64 MB, for reading and for writing. A normal song is far below 1 MB. See [Limits](#limits). |
 | Never inside | Undo history, cursor, selection, app settings, file locations, computer or user names. The author's name is there only if typed in. |
 
 The name of the app may still change, so keep the file ending and the `format` text in one place in the code. If they change after Louie has saved songs, the old ones must still open.
 
-The reader and writer belong in the part of the code that does not use JUCE. A JSON library needs a permissive licence and a pinned version. [nlohmann/json](https://github.com/nlohmann/json) 3.12.0 (MIT) fits.
+The reader and writer belong in the part of the code that does not use JUCE. The JSON library must hand over numbers as the text in the file, so that unknown settings are written back unchanged. [yyjson](https://github.com/ibireme/yyjson) 0.13.0 (MIT) can. Older versions have [known security problems](https://github.com/ibireme/yyjson/security/advisories).
 
 ### Reading rules for every field
 
@@ -156,9 +167,10 @@ These apply unless a table says otherwise:
 - **Wrong kind** (text where a number belongs): use the default.
 - **Whole-number field with a fraction:** round it first, then check its range. `120.0` counts as whole.
 - **Text too long:** cut it to the limit.
+- **Same name twice in one object:** the first one counts.
 - **Unknown field:** ignore it, except in `settings`, which has [its own rules](#sound-settings).
 
-A field missing from an older file, or an unknown one in a newer file, is normal. Anything else in this list is a **repair**, and the app tells the user, as described under [Newer, older and damaged files](#newer-older-and-damaged-files).
+A field missing from an older file, or an unknown one in a newer file, is normal. Anything else in this list is a **repair**, also in a file of the app's own version, and the app tells the user, as described under [Newer, older and damaged files](#newer-older-and-damaged-files).
 
 ### Top level
 
@@ -173,7 +185,7 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | `master` | object | – | all defaults | |
 | `instruments` | list | 1 to 99 | one starting sound | |
 | `patterns` | list | up to 999 | none | Missing: damaged. More, in the [finished song](#limits): refused. |
-| `order` | list of whole numbers | 1 to 999 entries | none | The pattern number at each position. An entry that is not a valid pattern number is dropped as a repair. Missing or empty: damaged. More than 999: refused. |
+| `order` | list of whole numbers | 1 to 999 entries | none | The pattern number at each position. An entry that is not a valid pattern number is dropped as a repair. Missing, or empty after that: damaged. More than 999: refused. |
 
 The app itself may stop at fewer patterns and positions. The feature spec proposes [100 and 500](feature-spec.md#2-ours-patterns-and-songs). The file allows more, so that raising those limits later does not need a new format. A song that already has more still opens, plays and saves. Only adding to it is blocked.
 
@@ -192,7 +204,7 @@ The app itself may stop at fewer patterns and positions. The feature spec propos
 - **Shuffle** 100 makes even steps half a step late, as measured in [How shuffle moves notes](feature-spec.md#how-shuffle-moves-notes). `S` in that formula is `shuffle` ÷ 100.
 - **Volume** is how much of the signal gets through: 100 is all of it and 50 is half. It is not a fader position, so a fader can be drawn differently later without changing any song.
 
-The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter that is always on, so nothing is saved for it. Mute and solo come later. They will be `tracks[].mute` and `tracks[].solo`, true or false, and false if missing. Do not write them before the app has them.
+The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter that is always on, so nothing is saved for it. Mute and solo come [later](#room-for-later-features).
 
 ### `instruments[]`
 
@@ -268,7 +280,7 @@ When file and app do not match:
 - **Pitch** is the MIDI note number. 60 is middle C, shown as `C-2`.
 - **Velocity** 127 is full level. The sound is multiplied by `velocity` ÷ 127.
 - **Velocity 0 does not exist** in our songs, as the [feature spec](feature-spec.md#details-that-follow-from-those-decisions) says, and the app never writes it. If a file holds 0 or less, the reader makes it 1 and reports a repair, like any value outside its range. The note keeps its place and still ends the one before it. It is 42 dB quieter than a full note, so almost silent.
-- **Cannot be placed:** a cell without a valid `track`, `step` or `type`, or a note without a `pitch`, is dropped as a repair. If two cells share a slot, the first one stays.
+- **Cannot be placed:** a cell whose `track`, `step` or `type` is missing or not allowed, or a note without a `pitch`, is dropped as a repair. If two cells share a slot, the first one stays.
 - **A number with no instrument behind it:** the note stays, and is silent until that instrument exists.
 - **Break:** it ends the pattern for all 8 tracks. Cells after it are kept in the file but do not play.
 
@@ -334,6 +346,7 @@ It plays pattern 00 twice, cut to 11 steps by the break, and then all 32 steps o
 
 - Write every field, even at its default. Defaults are for reading older files, not for saving space.
 - Keep the order of fields used in this document. Sort instruments and patterns by number, cells by track and then step, and settings by id. The same song then always gives exactly the same file.
+- Replace anything that is not valid UTF-8 with `U+FFFD`, in the copy of the song that is about to be saved.
 - Always use a point as the decimal sign, whatever the computer's language. Write numbers so that reading them gives back exactly the same value.
 - Spaces and line breaks do not matter when reading. Write two spaces of indent.
 
@@ -372,7 +385,7 @@ Read in this order, and stop at the first problem:
 | Newer, and `oldestReader` is newer too | Refused. | "This song needs a newer version of iConsequence." |
 | Not one of our files | Refused. | "This is not an iConsequence song." |
 | Over one of the [limits](#limits) | Refused. | "This song is too big to open." |
-| Cut off, unreadable, or missing a part marked "damaged" above | Refused. | "This song file is damaged and cannot be opened." |
+| Cut off, unreadable, not JSON, or missing a part marked "damaged" above | Refused. | "This song file is damaged and cannot be opened." |
 | Readable, with some wrong values | Opens after repairs. | "Some of this song was damaged and has been repaired." A list shows what changed. |
 
 **Protecting the original.** After opening a newer or repaired file, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
@@ -392,7 +405,7 @@ Files may come from strangers. The app must never crash on one, and never run or
 | Patterns | 999 |
 | Positions in `order` | 999 |
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
-| Settings and choices this app does not know, for each instrument | 102,400 bytes, with their line breaks and indents |
+| Settings and choices this app does not know, for each instrument | 102,400 bytes. Count how much shorter the song file would be without them. |
 | The whole song | 67,108,864 bytes (64 MB) |
 
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
@@ -407,6 +420,7 @@ Planned next are a small step sequencer inside a sound, then drawn waveforms. Ef
 
 | Later feature | How a song would hold it | What an older app does |
 |---|---|---|
+| Mute and solo | `tracks[].mute` and `tracks[].solo`, each `true` or left out. **They belong to version 1 already,** so they need no new `formatVersion`, and leaving them out is not a repair. | Plays the track, and says so as for an unknown setting. **Keeps** both when saving. |
 | Step sequencer inside a sound | A new setting that is a list of steps | Plays the plain note. **Keeps** the steps when saving. |
 | Drawn waveform | `waveform` set to the new choice `drawn`, and a new setting with a list of points | Plays the notes with the default waveform. **Keeps** both when saving. |
 | Any other new control inside a sound, such as a bitcrusher | A new setting | Plays the sound without it. **Keeps** it when saving. |
@@ -478,7 +492,7 @@ The app remembers these choices. They are not part of a song.
 | Which part | The whole song once, from position 1 to the last. LOOP and the playhead make no difference. |
 | Only selected positions | Later. Build the export so that it takes a first and a last position. |
 | Sound | The same path as playback, with everything the mixer does, including the master volume and the limiter. **What you hear is what you get.** |
-| Muted tracks | If the mixer has mute and solo: left out. The window says which: "Tracks 3 and 5 are muted and will be left out." |
+| Muted tracks | **Later,** with MUTE and SOLO: left out. The window says which: "Tracks 3 and 5 are muted and will be left out." |
 | Timing | The sequencer's own. Export has no timing rules of its own. |
 | Start | The first step starts at the first sample. Nothing is sounding before it. The limiter's 2 ms delay is [taken out](feature-spec.md#2-ours-tracks-instruments-and-mixing), so the length is exact too. |
 | Title and author | Written as tags into the MP3 and the WAV. Microsoft's MP3 file writer [adds its own ID3 header](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), so make sure the file ends up with only one. |
@@ -542,7 +556,7 @@ Every message says what happened and what to do. No finished file is ever lost.
 | Problem | What the app says or does |
 |---|---|
 | Nothing to export: no notes, or every position is skipped | "There are no notes to export." |
-| All tracks with notes are muted | "All tracks with notes are muted." |
+| **Later:** all tracks with notes are muted | "All tracks with notes are muted." |
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on this drive. This export needs about 120 MB." |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program | "This file is in use by another program. Close it there, or choose another name." |
@@ -628,7 +642,7 @@ Times are counted from the start of the song and rounded only once. iSequence ro
 | Shuffle | In the position of each note, as played. For straight notes, set shuffle to 0 before exporting. |
 | Velocity | The stored number, 1 to 127. Instrument and track volume do not change it. |
 | Notes held across patterns | One long note. |
-| Muted tracks | As for audio. |
+| Muted tracks | **Later,** as for audio. |
 | Sound and mix | Not written. That includes volume and pan. |
 
 ### Which notes are written
@@ -751,18 +765,22 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Largest song | 999 full patterns and 99 instruments, each with unknown settings at the limit. It opens, saves and opens again. |
 | At the limit | Unknown settings of exactly 102,400 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
 | Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 999 patterns with notes plus a new number in `order`, 1,000 positions, and 100,000 levels. |
-| Later synth features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. |
+| Later features | A file with an unknown control holding a list, an unknown waveform, a newer `synthVersion` and a muted track opens and plays, that track included. All four are reported, and all are still there after saving. |
 | Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
 | Versions | One sample song and preset of every version ever released stay in the tests. They must open and give the same notes, timing and levels as before. |
 | Newer files | A made-up newer file is opened or refused according to `oldestReader`, with the right message. The file is unchanged afterwards. |
 | Preset changed later | Save a song, change the preset it came from, and open the song. It sounds as it did. |
 | Damaged files | The example, cut off at every possible length, never crashes and never replaces the open song. |
 | Random damage | Randomly changed files are opened for 10 minutes with memory checks turned on. No crash, and no memory growth. |
-| A step fails | All file calls go through a small layer that a test can replace. For a first save and for saving over a file, each step fails in turn: full disk, read-only file, failed check, and errors 1175, 1176 and 1177. Each is repeated with the old file already gone, and with every rename failing. The files end up as in the [table](#writing-a-file-safely). |
-| Stopped at each step | The program is killed before, during and after each of the 5 steps, for a first save and for saving over a file. After the next start, the files are as in the table and no leftovers remain. |
-| Late save | A save of state A is held back. The song is edited to B, and a recovery copy of B is written. Then the save ends. The file holds A, the dot shows, and the copy still holds B. The next Save writes B, and dot and copy go. |
-| Late recovery copy | The copy of B is held back, and the song is edited to C. Nothing of C may reach the disk before B is finished. Then both finish, the program is killed, and the next start offers C. |
-| Deleted copy stays deleted | The copy of B is held back. The song goes back to its saved state, by a save, by undo, or with Don't save. Then B finishes and the program is killed. The next start offers nothing. |
+| A step fails | All file calls go through a small layer that a test can replace. For a first save and for saving over a file, each step fails in turn: full disk, read-only file, failed check, and errors 1175, 1176 and 1177. Each is repeated with the old file already gone, and with every rename and deletion failing until the third start. The note stays until then. The files end up as in the [table](#writing-a-file-safely). |
+| Stopped at each step | The program is killed before, during and after each of the 5 steps, for a first save and for saving over a file, and then again during the restart. After the next start, the files are as in the table and no leftovers remain. |
+| Same files, other note | The note says "checked", the temporary file is there, another file has the own name, and there is no backup. **"New file":** the song gets the next free name. **"Replace":** the temporary file is deleted, and the song counts as unsaved. The other file never changes. |
+| Not our files | After a stop at each step, another program takes the name, changes the file, or deletes the temporary file. Its files stay as they are. A recovery copy is offered unless the song is in a file. |
+| Late save | A save of state A is held back. The song is edited to B, and a recovery copy of B is written. Then the save ends. The file holds A, the dot shows, and a restart offers B. The next Save writes B, and the dot goes. |
+| Late recovery copy | The copy of B is held back until the copy of C is complete. Then B finishes, and the program is killed. The next start offers C. |
+| Void copy stays void | The copy of B is complete. Then B is saved, undone, or dropped with Don't save. The program is killed **before the copy is deleted**, and in another run after it. Repeat both with a copy that is finished only later. The next start offers nothing. |
+| Stopped during a save | B has a recovery copy and is being saved over a file. Killed before the swap is complete, the next start offers B. Killed after it, the file holds B and nothing is offered. A first save is finished by the restart once its note says "checked". |
+| Undo during a save | While A is being saved, the song is edited to B, B is copied, and undo brings back A. The program is killed right after the swap. The next start offers nothing. |
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |
@@ -833,16 +851,15 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 
 4. iSequence cuts off sounds that are still ringing at the end. Do you want that, for example for loops? *Suggested: let them fade out, with a setting for the hard cut.*
 5. Should the file sound exactly as loud as in the app, or be made louder automatically? *Suggested: exactly as in the app.*
-6. If a track is muted, should it be left out of the export? *Suggested: yes, for MP3, WAV and MIDI. The app tells you which ones.*
-7. Do you often export only part of a song? *Suggested: whole songs first, parts later.*
-8. Which Windows do you have? In Settings > System > About, does the edition end in "N"? *Suggested: nothing to do unless it does. Then MP3 needs a free extra from Microsoft.*
+6. Do you often export only part of a song? *Suggested: whole songs first, parts later.*
+7. Which Windows do you have? In Settings > System > About, does the edition end in "N"? *Suggested: nothing to do unless it does. Then MP3 needs a free extra from Microsoft.*
 
 **MIDI**
 
-9. If one row uses two instruments, should it become two tracks in Live or FL Studio? *Suggested: yes, so each can have its own sound.*
-10. Should shuffle be built into the notes, or should they sit straight on the grid so that you can add swing yourself? *Suggested: built in, so it matches what you hear.*
-11. For glides, we make the two notes overlap a little, so that a mono synth slides between them. Does that suit the synths you use? *Suggested: yes. Tell us if you see something odd.*
-12. Do iSequence's own MIDI files open in Live and FL Studio for you? What goes wrong? *We found that they are missing a required part, and would like to know if that is the problem you see.*
+8. If one row uses two instruments, should it become two tracks in Live or FL Studio? *Suggested: yes, so each can have its own sound.*
+9. Should shuffle be built into the notes, or should they sit straight on the grid so that you can add swing yourself? *Suggested: built in, so it matches what you hear.*
+10. For glides, we make the two notes overlap a little, so that a mono synth slides between them. Does that suit the synths you use? *Suggested: yes. Tell us if you see something odd.*
+11. Do iSequence's own MIDI files open in Live and FL Studio for you? What goes wrong? *We found that they are missing a required part, and would like to know if that is the problem you see.*
 
 [m13]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=13
 [m41]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=41
