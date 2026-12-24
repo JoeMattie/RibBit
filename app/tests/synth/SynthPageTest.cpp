@@ -1,3 +1,4 @@
+#include "../ButtonLook.h"
 #include "HiddenWindow.h"
 #include "SynthRig.h"
 #include "shell/Picture.h"
@@ -273,6 +274,72 @@ TEST_CASE("the list loads an own sound as it was saved last")
     CHECK(rig.valueOf("tune") == 0);
     test::press(*rig.page, "A");
     CHECK(rig.valueOf("tune") == 3);
+}
+
+TEST_CASE("Return and Escape never replace an own sound, and a click on Replace does")
+{
+    TwoOwnSounds rig;
+    rig.instrument.set(test::smallTableControl("tune"), 3);
+    rig.settle();
+    test::press(rig.page->titleRow(), "Save as");
+    const juce::KeyPress returnKey{juce::KeyPress::returnKey};
+    const auto tuneIn = [&](size_t which) { return rig.own.all()[which].sound.controls.contains("tune"); };
+    bool replaces = false;
+    SUBCASE("Return, with the name that was there")
+    {
+        rig.nameField().keyPressed(returnKey);
+    }
+    SUBCASE("Return right after the last letter")
+    {
+        rig.nameField().setText("C");
+        rig.settle();
+        rig.nameField().setText("B");
+        rig.nameField().keyPressed(returnKey);
+    }
+    SUBCASE("Escape")
+    {
+        CHECK(test::typeKey(rig.nameField(), juce::KeyPress{juce::KeyPress::escapeKey}));
+    }
+    SUBCASE("a click")
+    {
+        test::press(rig.page->titleRow(), "Replace");
+        replaces = true;
+    }
+    rig.settle();
+    CHECK(rig.ownNames() == "A B");
+    CHECK(tuneIn(0) == replaces);
+    CHECK_FALSE(tuneIn(1));
+}
+
+TEST_CASE("Return keeps a sound under a new name")
+{
+    TwoOwnSounds rig;
+    test::press(rig.page->titleRow(), "Save as");
+    rig.nameField().setText("C");
+    rig.nameField().keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+    rig.settle();
+    CHECK(rig.ownNames() == "A B C");
+    CHECK_FALSE(rig.isNaming());
+}
+
+TEST_CASE("only Replace has a warning on it, and nobody has to see its colour")
+{
+    TwoOwnSounds rig;
+    auto& title = rig.page->titleRow();
+    const auto points = [&](const juce::String& name) {
+        rig.settle();
+        return test::pointsUnlikeUsual(dynamic_cast<juce::TextButton&>(test::buttonNamed(title, name)));
+    };
+    test::press(title, "Save as");
+    CHECK(points("Replace") > 100);
+    CHECK(points("Cancel") == 0);
+    rig.nameField().setText("C");
+    CHECK(points("Save") == 0);
+    rig.nameField().setText("B");
+    CHECK(points("Replace") > 100);
+    test::press(title, "Cancel");
+    test::press(*rig.page, "Rename");
+    CHECK(points("Rename") == 0);
 }
 
 TEST_CASE("instruments are chosen, copied and added")
@@ -895,5 +962,9 @@ TEST_CASE("pictures of the page")
         }
         test::press(view, "Save as");
         save("naming");
+        auto& title = test::find<SynthPage>(view, "Edit instrument").titleRow();
+        test::press(title, "Save");
+        test::press(title, "Save as");
+        save("naming-taken");
     }
 }
