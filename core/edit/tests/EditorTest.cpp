@@ -1,8 +1,11 @@
 #include "core/edit/Editor.h"
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
 
 #include <doctest/doctest.h>
+
+#include <limits>
 
 using namespace iconsequence;
 
@@ -71,4 +74,16 @@ TEST_CASE("undoing back to the saved song counts as saved")
     CHECK(editor.hasUnsavedChanges());
     editor.undo();
     CHECK_FALSE(editor.hasUnsavedChanges());
+}
+
+TEST_CASE("an instrument setting that is not a number is refused")
+{
+    Editor editor;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double infinite = std::numeric_limits<double>::infinity();
+    CHECK_FALSE(editor.apply(setInstrumentControl(InstrumentNumber{1}, "volume", nan)).ok());
+    CHECK_FALSE(editor.apply(setInstrumentControl(InstrumentNumber{1}, "volume", infinite)).ok());
+    CHECK_FALSE(editor.apply(addInstrument({.name = "Bad", .isDrum = false, .controls = {{"pan", nan}}})).ok());
+    CHECK_FALSE(editor.canUndo());
+    CHECK(editor.apply(setInstrumentControl(InstrumentNumber{1}, "volume", 50.0)).ok());
 }

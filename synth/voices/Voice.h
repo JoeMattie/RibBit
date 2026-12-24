@@ -19,6 +19,9 @@ public:
     /// Begins the fade-out.
     void release();
 
+    /// Falls silent at once.
+    void end() { active = false; }
+
     /// Adds this voice to the block. The settings come in again each time, so a knob is heard while a note sounds.
     void addTo(StereoBlock out, const InstrumentSound& sound);
 
