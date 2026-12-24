@@ -185,16 +185,20 @@ The mixing section of the feature spec is still being written. If the first vers
 
 ### Sound settings
 
-The controls, their ranges and their defaults belong to the [synth proposal](synth-proposal.md). The file does not depend on that list, as long as every control has these things in one table in the code:
+The controls, their ranges and their defaults belong to the [synth proposal](synth-proposal.md). The file uses the names it gives in `code`, such as `wave` and `glide`. New controls need no change to the format, as long as every control has these things in one table in the code:
 
 | Property | Meaning |
 |---|---|
 | Id | A fixed name, such as `cutoff` or `filter_type`: small letters, digits, `_` and `.`, up to 64 characters. It is never renamed and never reused for something else. The name on screen can change freely. |
-| Kind | A number, true or false, one choice from a list, or later a list of values. |
-| Range | Limits in real units such as Hz, milliseconds, percent or steps, **not** the position of a knob. |
-| Choices | Each has a fixed word, and the file holds that word: `square`, never "waveform 6". |
+| Kind | A number, or one choice from a list. Later also a list of values. |
+| Range | For a number: limits in real units such as Hz, milliseconds, percent or steps, **not** the position of a knob. |
+| Choices | For a choice: a list, where each entry has a fixed id and a name for the screen. The file holds the **id**, as text: `"square"`, never its place in the list. The rules for a control's id apply here too. |
 | Starting value | Used when someone makes a new instrument. |
 | Value when missing | Used when a file does not have this control. It must leave the sound as it was before the control existed. Often it equals the starting value. |
+
+- **On and off** is a choice between `off` and `on`, as for `lfo_sync`.
+- **Whole numbers,** such as `tune`, are saved as numbers.
+- **`drum` is not in `settings`.** The synth proposal lists it with the controls, but it changes no sound, so it has its own field next to `name`.
 
 When file and app do not match:
 
@@ -202,13 +206,13 @@ When file and app do not match:
 |---|---|---|
 | The file lacks a control | Uses the "value when missing". | No. This is normal for an older song. |
 | The file has a control this app does not know | Plays without it, keeps it whatever it holds, and writes it back unchanged. | Yes, as a newer file |
-| A known control has a choice this app does not know | Plays with the "value when missing", but keeps the unknown word and writes it back until the user changes that control. | Yes, as a newer file |
+| A known control has a choice this app does not know | Plays with the "value when missing", but keeps the unknown id and writes it back until the user changes that control. | Yes, as a newer file |
 | The value is outside the range | Uses the nearest allowed value. | Yes, as a repair |
 | The value is of the wrong kind | Uses the "value when missing". | Yes, as a repair |
 
 **Improving the synth later** must not change existing songs. If a better filter is added, make it a new control, whose "value when missing" gives the old one.
 
-**Hearing the same song also depends on the synth.** Noise, and anything else random, must start from the same fixed point each time a song is played from the start or exported. Otherwise two copies of one file would sound slightly different.
+**Hearing the same song also depends on the synth.** Noise, the LFO and anything random must start from the same fixed point each time a song is played from the start or exported. Otherwise the same file would sound slightly different each time.
 
 ### `patterns[]`
 
@@ -347,13 +351,13 @@ Files may come from strangers. The app must never crash on one, and never run or
 
 ### Room for later features
 
-Planned next are a small step sequencer inside a sound, then drawn waveforms. Effects and automation curves come later. None of this is built now. This is how it would fit, and what the first version would make of it:
+Planned next are a small step sequencer inside a sound, then drawn waveforms. Effects, such as echo and reverb, and automation curves are also planned. None of this is built now. This is how it would fit, and what the first version would make of it:
 
 | Later feature | How a song would hold it | What an older app does |
 |---|---|---|
 | Step sequencer inside a sound | A new setting that is a list of steps | Plays the plain note. **Keeps** the steps when saving. |
-| Drawn waveform | `wave` set to the new word `drawn`, and a new setting with a list of points | Plays the notes with the default waveform. **Keeps** both when saving. |
-| LFO, bitcrusher or delay inside a sound | New settings | Plays the sound without them. **Keeps** them when saving. |
+| Drawn waveform | `wave` set to the new choice `drawn`, and a new setting with a list of points | Plays the notes with the default waveform. **Keeps** both when saving. |
+| Any other new control inside a sound, such as a bitcrusher | A new setting | Plays the sound without it. **Keeps** it when saving. |
 | Effect channels A to E | A new top-level part, and a destination for each track. Missing means Main. | Plays without effects. They are **not** in a copy it saves. |
 | Automation curves | A new part of each pattern, next to `cells`: setting names, each with 32 entries. An entry can be `null`, for "no value", which is not the same as 0. | Plays without the movement. They are **not** in a copy it saves. |
 
@@ -375,7 +379,7 @@ The original file is safe in every case, because the first Save asks for a new n
 | R1, version in every file | `formatVersion` and `oldestReader`, in songs and presets. A newer file is announced and never overwritten by accident. |
 | R2, missing means off | The "value when missing" of each control, and the defaults of each field |
 | R3, whole sound in the song | `settings` always holds every control |
-| R4, fixed ids | Words for choices, and instrument and pattern numbers that never shift |
+| R4, fixed ids | Ids for controls and choices, and instrument and pattern numbers that never shift |
 | R5, groups and lists | A setting may hold a list, and an older app keeps one it does not know |
 | R6, permanent names | The table above |
 | R7, real units | Required of every control, and used for tempo, shuffle and volume |
@@ -653,6 +657,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | The example in this document | Opens without repairs and gives the MIDI notes in the table above. |
 | Limits | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. |
 | Later synth features | A file with an unknown control holding a list, and an unknown waveform, opens and plays. Both are reported, and both are still there after saving. |
+| Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
 | Versions | One sample song and preset of every version ever released stay in the tests. They must open and give the same notes, timing and levels as before. |
 | Newer files | A made-up newer file is opened or refused according to `oldestReader`, with the right message. The file is unchanged afterwards. |
 | Preset changed later | Save a song, change the preset it came from, and open the song. It sounds as it did. |
