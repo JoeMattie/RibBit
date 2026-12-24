@@ -255,7 +255,7 @@ void ControlTile::openChoices()
     const auto chosen = instrument.value(info);
     for (size_t choice = 0; choice < info.choices.size(); ++choice) {
         const auto value = static_cast<double>(choice);
-        menu.addItem(static_cast<int>(choice) + 1, valueText(info, value), true, isKnown && value == chosen);
+        menu.addItem(static_cast<int>(choice) + 1, longValueText(info, value), true, isKnown && value == chosen);
     }
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(this).withStandardItemHeight(look::size::touchTarget);

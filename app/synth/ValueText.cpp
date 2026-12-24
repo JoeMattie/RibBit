@@ -26,6 +26,8 @@ constexpr std::array writtenUnits{WrittenUnit{"ms", "ms", 1},       WrittenUnit{
 constexpr std::string_view gainUnit = "gain"; // A multiplier, shown in decibels.
 constexpr std::string_view panUnit = "pan";   // From -100, left, to 100, right.
 
+constexpr auto offText = "Off";
+
 // Three digits are enough to tell two settings apart, and fit on the smallest box.
 juce::String shortNumber(double value)
 {
@@ -82,11 +84,17 @@ juce::String withUnitText(const juce::String& number, const juce::String& unit, 
     return number + " " + (isOneOrLess ? "step" : unit);
 }
 
-juce::String choiceText(const ControlInfo& info, double value)
+const ControlChoice& choiceAt(const ControlInfo& info, double value)
 {
     const auto last = static_cast<double>(info.choices.size() - 1);
-    const auto& choice = info.choices[static_cast<size_t>(std::clamp(std::round(value), 0.0, last))];
-    return withUnitText(toText(choice.name), toText(info.unit), choice.amount);
+    return info.choices[static_cast<size_t>(std::clamp(std::round(value), 0.0, last))];
+}
+
+juce::String choiceText(const ControlInfo& info, double value)
+{
+    const auto& choice = choiceAt(info, value);
+    const auto isAmount = choice.amount > 0; // Unlike "Off" in a list of steps.
+    return withUnitText(toText(choice.name), isAmount ? toText(info.unit) : juce::String{}, choice.amount);
 }
 
 struct TypedNumber {
@@ -125,6 +133,8 @@ juce::String valueText(const ControlInfo& info, double value)
 {
     if (!info.choices.empty())
         return choiceText(info, value);
+    if (isOff(info, value))
+        return offText;
     if (info.unit == gainUnit)
         return gainText(value);
     if (info.unit == panUnit)
@@ -136,12 +146,20 @@ juce::String valueText(const ControlInfo& info, double value)
     return sign + withUnitText(number, unit != nullptr ? unit->text : toText(info.unit), value);
 }
 
+juce::String longValueText(const ControlInfo& info, double value)
+{
+    const auto alsoCalled = info.choices.empty() ? std::string_view{} : choiceAt(info, value).alsoCalled;
+    return valueText(info, value) + (alsoCalled.empty() ? juce::String{} : " (" + toText(alsoCalled) + ")");
+}
+
 std::optional<double> valueFromText(const ControlInfo& info, const juce::String& typed, double valueNow)
 {
     if (info.unit == gainUnit && typed.trim().startsWithIgnoreCase("s"))
         return info.lowest; // "Silent"
     if (info.unit == panUnit && typed.trim().startsWithIgnoreCase("c"))
         return 0.0; // "Centre"
+    if (info.offAbove && typed.trim().startsWithIgnoreCase("o"))
+        return info.highest; // "Off"
 
     const auto parsed = parse(typed);
     if (!parsed || !info.choices.empty())
@@ -154,7 +172,7 @@ std::optional<double> valueFromText(const ControlInfo& info, const juce::String&
         value = panFrom(*parsed);
     else
         value = withUnit(info, *parsed, valueNow);
-    const auto inside = std::clamp(value, info.lowest, info.highest);
+    const auto inside = std::clamp(value, info.lowest, info.offAbove.value_or(info.highest));
     return info.scale == ControlScale::whole ? std::round(inside) : inside;
 }
 
