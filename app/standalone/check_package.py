@@ -3,11 +3,14 @@
 
   check_package.py <folder made by cmake --install>
 
-It stops with an error when the app or one of the licence texts is missing or incomplete. In a Windows
-program it also checks that everything it needs from the system is part of every Windows 10 since
-version 1607, because our hosted builds run on a newer Windows and would not notice.
+It stops with an error when the app or one of the licence texts is missing or incomplete, or when anything
+in the folder still has the name that the app had before. A Mac app also has to describe its files to macOS.
+In a Windows program it also checks that everything it needs from the system is part of every Windows 10
+since version 1607, because our hosted builds run on a newer Windows and would not notice.
 """
 
+import plistlib
+import re
 import struct
 import sys
 from pathlib import Path
@@ -28,6 +31,12 @@ THIRD_PARTY_PHRASES = [
     "YaoYuan",
 ]
 
+# The name before RibBit. In small letters only our code has it, and the identifier org.iconsequence.app.
+OLD_NAME = re.compile("(?!iconsequence)(?i:iconsequence)")
+COPYRIGHT = "Copyright 2026 Joe Mattie and the iConsequence contributors"
+# A path with at least two parts. Debug builds keep those of the computer that made them, also inside longer texts.
+PATH = re.compile(r"""(?:(?<!\w)/|\b[A-Za-z]:[\\/]|\\\\)[^\s/\\"'<>|(),;:*?]+[/\\][^\s"'<>|(),;:*?]*""")
+
 
 def stop(message):
     sys.exit(f"Package check: {message}")
@@ -47,6 +56,47 @@ def check_texts(folder):
     for phrase in THIRD_PARTY_PHRASES:
         if phrase not in third_party:
             stop(f"THIRD-PARTY-NOTICES.txt does not contain '{phrase}'")
+
+
+def texts_in(data):
+    """Everything that reads as text, with one byte for each letter or with two as Windows has it."""
+    for text in re.findall(rb"[ -~]+", data):
+        yield text.decode("ascii")
+    for text in re.findall(rb"(?:[ -~]\0)+", data):
+        yield text.decode("utf-16-le")
+
+
+def without_repository(data):
+    """A path ends at a space, so the folder of the repository goes first. Its name may have spaces and accents."""
+    for folder in {str(REPOSITORY), REPOSITORY.as_posix()}:
+        for coding in "utf-8", "utf-16-le":
+            data = data.replace(folder.encode(coding), "/repository".encode(coding))
+    return data
+
+
+def check_name(folder):
+    for file in sorted(folder.rglob("*")):
+        if "iconsequence" in file.name.lower():
+            stop(f"the file {file.name} still has the old name")
+        for text in texts_in(without_repository(file.read_bytes())) if file.is_file() else ():
+            if text != COPYRIGHT and OLD_NAME.search(text) and OLD_NAME.search(PATH.sub("", text)):
+                stop(f"{file.name} still has the old name in '{text}'")
+
+
+def check_file_types(info):
+    """macOS learns what our files are. It opens only songs with the app, and leaves files with the same ending to the
+    program that has them now."""
+    kinds = (REPOSITORY / "songfile/format/FileKind.h").read_text(encoding="utf-8")
+    expected = {f"org.iconsequence.{kind}": [re.search(rf'FileKind {kind}File\{{"\.([a-z]+)"', kinds)[1]]
+                for kind in ("song", "sound")}
+    described = {each["UTTypeIdentifier"]: each["UTTypeTagSpecification"]["public.filename-extension"]
+                 for each in info.get("UTExportedTypeDeclarations", [])}
+    if described != expected:
+        stop(f"macOS learns {described} from the app, but the endings are {expected}")
+    opened = [(each.get("LSItemContentTypes"), each.get("LSHandlerRank"), each.get("CFBundleTypeExtensions"))
+              for each in info.get("CFBundleDocumentTypes", [])]
+    if opened != [(["org.iconsequence.song"], "Alternate", None)]:
+        stop(f"the app may only open songs, and only as one program of several, not {opened}")
 
 
 class WindowsProgram:
@@ -131,12 +181,15 @@ def main():
     if len(sys.argv) != 2:
         stop("give the folder to check")
     folder = Path(sys.argv[1])
-    windows_app, mac_app = folder / "iConsequence.exe", folder / "iConsequence.app"
+    windows_app, mac_app = folder / "RibBit.exe", folder / "RibBit.app"
     if windows_app.is_file():
         check_windows_program(windows_app)
-    elif not (mac_app / "Contents/MacOS/iConsequence").is_file():
+    elif (mac_app / "Contents/MacOS/RibBit").is_file():
+        check_file_types(plistlib.loads((mac_app / "Contents/Info.plist").read_bytes()))
+    else:
         stop(f"there is no app in {folder}")
     check_texts(folder)
+    check_name(folder)
     print(f"{folder} is complete")
 
 

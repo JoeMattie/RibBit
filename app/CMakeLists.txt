@@ -1,6 +1,7 @@
 # The JUCE app.
 
 include(juce.cmake)
+include(ProductName)
 
 # The licences that travel with the app, both beside it and inside it. The third-party notices are
 # made from the JUCE that is checked out, and the build stops here if any of them cannot be found.
@@ -10,6 +11,7 @@ set(licence_folder "${CMAKE_CURRENT_BINARY_DIR}/licences")
 FetchContent_GetProperties(yyjson SOURCE_DIR yyjson_source)
 execute_process(
     COMMAND "${Python3_EXECUTABLE}" "${notices_script}"
+        --app "${ICONSEQUENCE_PRODUCT_NAME}"
         --juce "${juce_source}"
         --modules ${juce_modules}
         --left-out Oboe "ASIO SDK" # Oboe is for Android only, and ASIO is switched off above.
@@ -65,13 +67,26 @@ add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
 
 if(APPLE)
-    set(mac_settings ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.svg")
+    # What JUCE adds to the Info.plist of the app. With JUCE's own DOCUMENT_EXTENSIONS, the app would become the main
+    # one for every file with these endings, and other programs use them too.
+    set(file_kinds "${PROJECT_SOURCE_DIR}/songfile/format/FileKind.h")
+    foreach(kind song sound)
+        file(STRINGS "${file_kinds}" ending REGEX "FileKind ${kind}File{\"[.][a-z]+\"")
+        string(REGEX REPLACE ".*{\"[.]([a-z]+)\".*" "\\1" ending "${ending}")
+        if(NOT ending MATCHES "^[a-z]+$")
+            message(FATAL_ERROR "Could not find the ending of a ${kind} file in ${file_kinds}")
+        endif()
+        set(${kind}_ending ${ending})
+    endforeach()
+    file(READ standalone/Info.plist.in own_plist)
+    string(CONFIGURE "${own_plist}" own_plist @ONLY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS standalone/Info.plist.in "${file_kinds}")
+    set(mac_settings ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.svg" PLIST_TO_MERGE "${own_plist}")
 endif()
 juce_add_gui_app(iConsequence
-    PRODUCT_NAME "iConsequence"
-    COMPANY_NAME "iConsequence"
+    PRODUCT_NAME "${ICONSEQUENCE_PRODUCT_NAME}"
+    COMPANY_NAME "${ICONSEQUENCE_PRODUCT_NAME}"
     BUNDLE_ID "org.iconsequence.app"
-    DOCUMENT_EXTENSIONS iconseq # A Mac opens these files with the app. The ending is in songfile/format/FileKind.h.
     VERSION "${PROJECT_VERSION}"
     ${mac_settings})
 target_sources(iConsequence PRIVATE standalone/Main.cpp)
@@ -127,8 +142,10 @@ if(ICONSEQUENCE_BUILD_TESTS)
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/PackageTest.cmake")
     set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT 60)
 
-    add_test(NAME app_check_app COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_app_test.py")
-    set_tests_properties(app_check_app PROPERTIES LABELS app TIMEOUT 60)
+    foreach(check IN ITEMS check_app check_package)
+        add_test(NAME app_${check} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/${check}_test.py")
+        set_tests_properties(app_${check} PROPERTIES LABELS app TIMEOUT 60)
+    endforeach()
 
     if(GIT_FOUND)
         add_test(NAME app_build_info COMMAND "${CMAKE_COMMAND}"

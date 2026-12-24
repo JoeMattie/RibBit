@@ -1,0 +1,27 @@
+<plist><dict>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.iconsequence.song</string>
+      <key>UTTypeDescription</key><string>@ICONSEQUENCE_PRODUCT_NAME@ song</string>
+      <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>@song_ending@</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>org.iconsequence.sound</string>
+      <key>UTTypeDescription</key><string>@ICONSEQUENCE_PRODUCT_NAME@ sound</string>
+      <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>@sound_ending@</string></array></dict>
+    </dict>
+  </array>
+  <!-- Only songs. The app finds sounds in its own folder, and cannot open one that a person double-clicks. -->
+  <key>CFBundleDocumentTypes</key>
+  <array><dict>
+    <key>CFBundleTypeName</key><string>@ICONSEQUENCE_PRODUCT_NAME@ song</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key><array><string>org.iconsequence.song</string></array>
+  </dict></array>
+</dict></plist>

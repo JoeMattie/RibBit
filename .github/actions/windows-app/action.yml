@@ -1,7 +1,7 @@
 name: Windows app
 description: >
   Builds and tests the Windows app from the commit that is checked out, with its submodules. Leaves the
-  folder for people in out/iConsequence and a picture of the app in out/iConsequence-on-Windows.png.
+  folder for people in out/RibBit and a picture of the app in out/RibBit-on-Windows.png.
 
 inputs:
   version:
@@ -50,16 +50,16 @@ runs:
 
     - name: Pack
       shell: pwsh
-      run: cmake --install build/app-release --component app --prefix out/iConsequence
+      run: cmake --install build/app-release --component app --prefix out/RibBit
 
     - name: Check that the package is complete and fits Windows 10
       shell: pwsh
-      run: python app/standalone/check_package.py out/iConsequence
+      run: python app/standalone/check_package.py out/RibBit
 
     - name: Start the packed app, close it and draw its picture
       shell: pwsh
       env:
         VERSION: ${{ inputs.version }}
       run: >
-        python app/standalone/check_app.py out/iConsequence --commit "$(git rev-parse HEAD)"
-        "--version=$env:VERSION" --picture out/iConsequence-on-Windows.png
+        python app/standalone/check_app.py out/RibBit --commit "$(git rev-parse HEAD)"
+        "--version=$env:VERSION" --picture out/RibBit-on-Windows.png
