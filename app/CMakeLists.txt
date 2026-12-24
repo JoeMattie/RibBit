@@ -90,12 +90,21 @@ target_include_directories(iconsequence_ui PRIVATE "${build_info_folder}")
 add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
 
+if(APPLE)
+    set(mac_settings ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.svg")
+endif()
 juce_add_gui_app(iConsequence
     PRODUCT_NAME "iConsequence"
     COMPANY_NAME "iConsequence"
     BUNDLE_ID "org.iconsequence.app"
-    VERSION "${PROJECT_VERSION}")
+    VERSION "${PROJECT_VERSION}"
+    ${mac_settings})
 target_sources(iConsequence PRIVATE standalone/Main.cpp)
+if(APPLE)
+    # A Mac app is passed on as one file, so the licences go inside it too.
+    target_sources(iConsequence PRIVATE ${licence_files})
+    set_source_files_properties(${licence_files} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+endif()
 target_link_libraries(iConsequence PRIVATE iconsequence_ui)
 iconsequence_compiler_settings(iConsequence)
 target_compile_definitions(iConsequence PRIVATE

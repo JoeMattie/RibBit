@@ -20,6 +20,10 @@ namespace iconsequence {
 struct Playhead {
     PlayState state = PlayState::stopped;
     PlayPosition position; ///< The step that plays now, or that played last. Pattern 0 before the first play().
+    /// The number of the last command that was carried out before this. See LiveEngine::commandsSent().
+    std::uint64_t command = 0;
+
+    friend bool operator==(const Playhead&, const Playhead&) = default;
 };
 
 /// The link between the app and the sound card.
@@ -79,6 +83,10 @@ public:
     /// The state, pattern and step always belong together. See settled().
     Playhead playhead() const;
 
+    /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
+    /// lower number is from before that command, whatever it looks like.
+    std::uint64_t commandsSent() const { return sentCount; }
+
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
     /// Stays false while no sound device asks for sound.
@@ -93,7 +101,7 @@ private:
     void publishLevels(const Levels& levels) noexcept;
 
     std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
-    std::uint64_t commandsSent = 0;
+    std::uint64_t sentCount = 0;
 
     // prepare() and process() only.
     std::unique_ptr<SongPlayer> player;
