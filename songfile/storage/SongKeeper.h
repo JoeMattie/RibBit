@@ -127,7 +127,8 @@ public:
     /// For Export project file. It changes neither file() nor the dot, and refuses the open song's own file, too.
     virtual void saveCopy(const SongToExport& song, const std::filesystem::path& file, Agreed agreed,
                           std::function<void(const SaveEnd&)> then) = 0;
-    /// Only when no save runs, the dot says whether to ask before the song is closed.
+    /// Only when no save runs, and after a deleted file has been looked up, the dot says whether to ask before the song
+    /// is closed.
     virtual void whenNoSaveRuns(std::function<void()> then) = 0;
     /// After Don't save. When the copies are not gone, the song stays open and its copies go on, until songOpened().
     virtual void dropCopies(std::function<void(bool gone)> then) = 0;

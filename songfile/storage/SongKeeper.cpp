@@ -206,6 +206,7 @@ private:
     std::uint64_t savedBy = 1; ///< The save that made the saved state. Older ones do not matter any more.
     int savesRunning = 0;
     int ownSavesRunning = 0; ///< Without copies to pass on, which do not matter for the dot.
+    int looksRunning = 0;    ///< After a file was deleted.
     std::vector<std::function<void()>> waitingForSaves;
     std::vector<Unfinished> unfinished;
     std::vector<FilesLeft> notShown;
@@ -544,8 +545,9 @@ void FileSongKeeper::whenNoSaveRuns(std::function<void()> then)
 
 void FileSongKeeper::tellThoseWaiting()
 {
-    // Copies that are just being dropped still hold the dot, although everything is saved.
-    if (savesRunning > 0 || dropRunning)
+    // Copies that are just being dropped still hold the dot, although everything is saved. While the app looks which file
+    // was deleted, there may be no dot yet, although the song's file is gone.
+    if (savesRunning > 0 || dropRunning || looksRunning > 0)
         return;
     for (const auto& then : std::exchange(waitingForSaves, {}))
         then();
@@ -553,13 +555,16 @@ void FileSongKeeper::tellThoseWaiting()
 
 void FileSongKeeper::fileWasDeleted(const fs::path& file)
 {
+    ++looksRunning;
     parts.saves([this, file] {
         post([this, real = parts.disk.resolved(file)] {
-            if (ownFile.empty() || real != ownFile)
-                return;
-            saved = nullptr;
-            updateBehind();
-            updateDot();
+            --looksRunning;
+            if (!ownFile.empty() && real == ownFile) {
+                saved = nullptr;
+                updateBehind();
+                updateDot();
+            }
+            tellThoseWaiting();
         });
     });
 }
