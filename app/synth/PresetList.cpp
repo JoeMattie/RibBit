@@ -5,6 +5,10 @@
 
 namespace iconsequence {
 
+namespace {
+constexpr int mostDigitsToCountOn = 9; // The next number then fits an int, whatever the digits are.
+} // namespace
+
 PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : builtInPresets(builtIn), ownPresets(own)
 {
 }
@@ -41,11 +45,13 @@ juce::String PresetList::suggestName(const std::string& name) const
 {
     // Counts on from the number at the end, so that a copy of "Kick 2" becomes "Kick 3".
     const auto text = toText(name).trim();
-    const auto number = text.getTrailingIntValue();
-    const auto stem = (number > 0 ? text.trimCharactersAtEnd("0123456789") : text).trim();
+    const auto withoutDigits = text.trimCharactersAtEnd("0123456789");
+    const auto canCountOn = text.length() - withoutDigits.length() <= mostDigitsToCountOn;
+    const auto number = canCountOn ? text.getTrailingIntValue() : 0;
+    const auto stem = (number > 0 ? withoutDigits : text).trim();
     for (int next = std::max(number, 1) + 1;; ++next) {
         const auto ending = " " + juce::String(next);
-        const auto candidate = stem.substring(0, longestName - ending.length()) + ending;
+        const auto candidate = (stem.substring(0, longestName - ending.length()) + ending).trim();
         if (allNamed(candidate.toStdString()).empty())
             return candidate;
     }
