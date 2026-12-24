@@ -120,10 +120,10 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
         return;
     }
     for (int track = 0; track < trackCount; ++track) {
-        if (sounded[track].isHeldKey())
-            continue;
-        events.push_back({0, track, NoteCut{}});
-        sounded[track] = {};
+        const bool keyIsHeld = sounded[track].isHeldKey();
+        events.push_back({0, track, NoteCut{.sparesHeldNote = keyIsHeld}});
+        if (!keyIsHeld)
+            sounded[track] = {};
     }
     sequencer.play(*from, RingingNotes::leaveAlone);
     letSequencerAct(song);
