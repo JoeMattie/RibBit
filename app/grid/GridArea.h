@@ -28,7 +28,7 @@ public:
     juce::MouseCursor getMouseCursor() override;
     void parentHierarchyChanged() override;
 
-    using juce::Component::keyPressed;
+    bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     void globalFocusChanged(juce::Component* focused) override;
 
@@ -38,24 +38,27 @@ public:
 private:
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     // It is a tap until it reaches another slot, and from then on a drag, also when it comes back.
-    struct Press {
+    struct GridPress {
         juce::MouseInputSource finger;
         PatternId pattern;
         SlotRect selectionBefore;
-        SlotRect grabbed;  // What a drag takes along.
-        bool draws;        // Whether a drag draws a selection box instead.
-        DragAction action; // Settled at the press. Keys and the button make no difference after that.
         SlotPosition from;
         SlotPosition to;
+
+        // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
         bool isDrag = false;
+        bool draws = false; // A selection box, instead of taking something along.
+        SlotRect grabbed{};
+        DragAction action = DragAction::move;
 
         SlotDistance distance() const;
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
-    void dragTo(SlotPosition);
-    void drawSelection(const Press&);
-    void drop(const Press&);
+    void dragTo(SlotPosition, const juce::ModifierKeys& held);
+    void beginDrag(const juce::ModifierKeys& held);
+    void drawSelection(const GridPress&);
+    void drop(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     grid::GridPicture pictureNow() const;
@@ -73,7 +76,7 @@ private:
     juce::ChangeBroadcaster& songChanges;
 
     grid::GridLayout places;
-    std::optional<Press> press;
+    std::optional<GridPress> press;
     grid::GridPicture shown; // After everything that it is made from.
 
     // Keys work wherever the focus is, unless something like a text field wants them first.

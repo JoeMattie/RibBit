@@ -112,7 +112,8 @@ void TestGrid::dragHolding(int modifiers, SlotPosition from, SlotPosition to)
 
 void TestGrid::type(const juce::KeyPress& key)
 {
-    grid.keyPressed(key, &grid);
+    if (!grid.keyPressed(key)) // The order in which JUCE asks while the grid has the focus.
+        grid.keyPressed(key, &grid);
     settle();
 }
 

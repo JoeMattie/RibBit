@@ -203,28 +203,79 @@ TEST_CASE("a block lands where it is let go, also when only the release says whe
     checkOnlyBlockIsAt(t.pattern(), 3, 12);
 }
 
-TEST_CASE("escape puts a dragged block back")
+TEST_CASE("escape puts a dragged block back, also with other keys still held")
 {
-    GridWithBlock t;
-    t.finger.press(t.centreOf({3, 12}));
-    t.finger.dragTo(t.centreOf({0, 0}));
-    t.type(KeyPress{KeyPress::escapeKey});
-    CHECK(t.grid.shownPicture().selection == GridWithBlock::block);
-    t.finger.dragTo(t.centreOf({0, 1}));
-    t.finger.release();
-    CHECK(t.context.workspace.selection() == GridWithBlock::block);
-    checkOnlyBlockIsAt(t.pattern(), 3, 12);
+    using Mods = juce::ModifierKeys;
+    for (const auto held : {static_cast<int>(Mods::noModifiers), static_cast<int>(Mods::shiftModifier),
+                            static_cast<int>(Mods::ctrlModifier), static_cast<int>(Mods::altModifier),
+                            static_cast<int>(Mods::commandModifier), Mods::shiftModifier | Mods::ctrlModifier}) {
+        CAPTURE(held);
+        GridWithBlock t;
+        t.finger.held = Mods{Mods::leftButtonModifier | held};
+        t.finger.press(t.centreOf({3, 12}));
+        t.finger.dragTo(t.centreOf({0, 0}));
+        t.type(KeyPress{KeyPress::escapeKey, Mods{held}, 0});
+        CHECK(t.grid.shownPicture().selection == GridWithBlock::block);
+        CHECK_FALSE(t.grid.shownPicture().liftedFrom.has_value());
+
+        t.finger.dragTo(t.centreOf({0, 1}));
+        t.finger.release();
+        CHECK(t.context.workspace.selection() == GridWithBlock::block);
+        checkOnlyBlockIsAt(t.pattern(), 3, 12);
+    }
 }
 
-TEST_CASE("a key that changes the selection ends the drag, and nothing moves")
+TEST_CASE("keys wait until a drag is over, because it shows what is not there yet")
 {
-    for (const auto& key : {KeyPress{KeyPress::downKey}, KeyPress{KeyPress::rightKey},
-                            KeyPress{'a', juce::ModifierKeys::commandModifier, 0}}) {
+    constexpr auto command = juce::ModifierKeys::commandModifier;
+    for (const auto& key : {KeyPress{KeyPress::deleteKey}, KeyPress{KeyPress::backspaceKey}, KeyPress{'x', command, 0},
+                            KeyPress{'c', command, 0}, KeyPress{'v', command, 0}, KeyPress{'z', command, 0},
+                            KeyPress{'a', command, 0}, KeyPress{KeyPress::downKey}, KeyPress{KeyPress::rightKey}}) {
         CAPTURE(key.getTextDescription());
+        GridWithBlock t;
+        t.context.workspace.selectAll();
+        t.finger.press(t.centreOf({0, 0})); // A new selection box, around nothing.
+        t.finger.dragTo(t.centreOf({1, 1}));
+        t.type(key);
+        checkOnlyBlockIsAt(t.pattern(), 3, 12);
+        CHECK_FALSE(t.context.workspace.canPaste());
+        t.finger.release();
+        CHECK(t.context.workspace.selection() == SlotRect::spanning({0, 0}, {1, 1}));
+
+        t.finger.press(t.centreOf({3, 12})); // A note that is not selected.
+        t.finger.dragTo(t.centreOf({6, 20}));
+        t.type(key);
+        t.finger.release();
+        CHECK(t.pattern().at({6, 20}) == Slot{low});
+        CHECK(t.pattern().at({3, 12}) == empty);
+        CHECK(filledSlots(t.pattern()) == 3);
+    }
+}
+
+TEST_CASE("during a drag no key gets past the grid but the one for Play")
+{
+    GridWithBlock t;
+    const KeyPress noteKey{'a'}, play{KeyPress::spaceKey};
+    CHECK_FALSE(t.grid.keyPressed(noteKey));
+    t.finger.press(t.centreOf({3, 12}));
+    CHECK_FALSE(t.grid.keyPressed(noteKey));
+    t.finger.dragTo(t.centreOf({3, 14}));
+    CHECK(t.grid.keyPressed(noteKey));
+    CHECK_FALSE(t.grid.keyPressed(play));
+    t.finger.release();
+    CHECK_FALSE(t.grid.keyPressed(noteKey));
+}
+
+TEST_CASE("a button that changes the selection ends the drag, and nothing moves")
+{
+    using Button = void (*)(Workspace&);
+    for (const Button button :
+         {Button{[](Workspace& w) { w.stepForward(); }}, Button{[](Workspace& w) { w.selectAll(); }},
+          Button{[](Workspace& w) { w.selectTrack(); }}}) {
         GridWithBlock t;
         t.finger.press(t.centreOf({3, 12}));
         t.finger.dragTo(t.centreOf({3, 14}));
-        t.type(key);
+        button(t.context.workspace);
         const auto selection = t.context.workspace.selection();
         CHECK(selection != GridWithBlock::block);
         CHECK_FALSE(t.grid.shownPicture().liftedFrom.has_value());

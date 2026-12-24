@@ -102,16 +102,56 @@ TEST_CASE("Ctrl, the right button, and Option on a Mac copy whatever the button 
         }
 }
 
-TEST_CASE("the key and the button count as they were when the drag began")
+TEST_CASE("what is held counts when the pointer first reaches another slot, and not before or after")
+{
+    constexpr int withCtrl = left | Mods::ctrlModifier, withShift = left | Mods::shiftModifier;
+    enum class Result { moves, copies, selects };
+    struct Case {
+        int atPress, atFirstSlot, later;
+        Result result;
+    };
+    for (const auto& [atPress, atFirstSlot, later, result] :
+         {Case{left, withCtrl, left, Result::copies}, Case{left, withCtrl, withShift, Result::copies},
+          Case{left, withShift, left, Result::selects}, Case{left, withShift, withCtrl, Result::selects},
+          Case{withCtrl, left, left, Result::moves}, Case{withCtrl, left, withCtrl, Result::moves},
+          Case{withShift, left, left, Result::moves}, Case{withShift, left, withShift, Result::moves}})
+        for (const auto onlyTheReleaseSaysWhere : {false, true}) {
+            CAPTURE(atPress);
+            CAPTURE(atFirstSlot);
+            CAPTURE(later);
+            CAPTURE(onlyTheReleaseSaysWhere);
+            TestGrid t;
+            t.put({2, 2}, low);
+            t.finger.held = Mods{atPress};
+            t.finger.press(t.centreOf({2, 2}));
+            t.finger.held = Mods{atFirstSlot};
+            t.finger.dragTo(t.centreOf({2, 2}) + juce::Point{5.0f, 5.0f}); // Still the same slot.
+            if (!onlyTheReleaseSaysWhere) {
+                t.finger.dragTo(t.centreOf({2, 3}));
+                t.finger.held = Mods{later};
+                t.finger.dragTo(t.centreOf({4, 7}));
+            }
+            t.finger.releaseAt(t.centreOf({5, 9}));
+
+            const auto selects = result == Result::selects;
+            CHECK((t.pattern().at({2, 2}) == Slot{low}) == (result != Result::moves));
+            CHECK((t.pattern().at({5, 9}) == Slot{low}) == !selects);
+            CHECK(t.context.workspace.selection() ==
+                  (selects ? SlotRect::spanning({2, 2}, {5, 9}) : SlotRect::single({5, 9})));
+        }
+}
+
+TEST_CASE("the Move/Copy button also counts when the pointer first reaches another slot")
 {
     TestGrid t;
     t.put({2, 2}, low);
     t.finger.press(t.centreOf({2, 2}));
-    t.finger.held = Mods{left | Mods::ctrlModifier};
     t.context.workspace.setDragAction(DragAction::copy);
+    t.finger.dragTo(t.centreOf({2, 3}));
+    t.context.workspace.setDragAction(DragAction::move);
     t.finger.dragTo(t.centreOf({5, 9}));
     t.finger.release();
-    CHECK(t.pattern().at({2, 2}) == empty);
+    CHECK(t.pattern().at({2, 2}) == Slot{low});
     CHECK(t.pattern().at({5, 9}) == Slot{low});
 }
 

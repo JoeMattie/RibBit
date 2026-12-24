@@ -91,17 +91,6 @@ TEST_CASE("a drag selects up to where it is let go, also when only the release s
     CHECK(t.context.workspace.selection() == SlotRect{.track = 6, .step = 6, .tracks = 1, .steps = 2});
 }
 
-TEST_CASE("a key that changes the selection ends the drag that was selecting")
-{
-    TestGrid t;
-    t.finger.press(t.centreOf({2, 2}));
-    t.finger.dragTo(t.centreOf({2, 3}));
-    t.type(juce::KeyPress{'a', juce::ModifierKeys::commandModifier, 0});
-    t.finger.dragTo(t.centreOf({2, 4}));
-    t.finger.release();
-    CHECK(t.context.workspace.selection() == SlotRect::wholePattern());
-}
-
 TEST_CASE("a drag that leaves the grid selects up to its edge")
 {
     TestGrid t;
