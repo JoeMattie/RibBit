@@ -30,10 +30,10 @@ struct TakenRig : test::SoundsRig {
     {
         theDisk.beforeRename = [](const auto&, const auto&) { return std::optional{DiskResult::notAllowed}; };
     }
-    void refuseToDeleteOnce()
+    void refuseToDeleteAOnce()
     {
-        theDisk.beforeRemoveOurs = [this](const auto&) {
-            return deletes++ == 0 ? std::optional{DiskResult::inUse} : std::nullopt;
+        theDisk.beforeRemoveOurs = [this, file = pathTo(fileCalled("A")).filename()](const auto& path) {
+            return path.filename() == file && deletes++ == 0 ? std::optional{DiskResult::inUse} : std::nullopt;
         };
     }
     void worksAgain()
@@ -120,7 +120,7 @@ TEST_CASE("a new sound never replaces one that was not deleted after all")
         CAPTURE(isDeleted);
         TakenRig rig;
         if (!isDeleted)
-            rig.refuseToDeleteOnce();
+            rig.refuseToDeleteAOnce();
         REQUIRE(rig.own->remove({"A"}));
         rig.saveNew("A", 0.5);
         rig.settle();
@@ -135,7 +135,7 @@ TEST_CASE("a rename never replaces a sound that was not deleted after all")
     TakenRig rig;
     rig.saveNew("X", 0.75);
     rig.settle();
-    rig.refuseToDeleteOnce();
+    rig.refuseToDeleteAOnce();
     REQUIRE(rig.own->remove({"A"}));
     REQUIRE(rig.own->rename({"X"}, "A"));
     SUBCASE("only the rename")
@@ -149,7 +149,7 @@ TEST_CASE("a rename never replaces a sound that was not deleted after all")
     {
         rig.replace("A", 0.5);
         rig.settle();
-        rig.checkNowAndAfterARestart("A 0.25, A 2 0.5");
+        rig.checkNowAndAfterARestart("A 0.25, X 0.5");
     }
 }
 
@@ -279,6 +279,97 @@ TEST_CASE("after Give up of a new sound that met a taken name, both are still th
         CHECK(rig.closes());
         rig.checkNowAndAfterARestart("A 0.25, A 2 0.75");
     }
+}
+
+TEST_CASE("closing does not ask about a sound that is in its file after two changes were refused")
+{
+    TakenRig rig;
+    rig.refuseToWrite();
+    rig.refuseToDeleteAOnce();
+    REQUIRE(rig.own->rename({"A"}, "a"));
+    SUBCASE("the second is a rename")
+    {
+        REQUIRE(rig.own->rename({"a"}, "C"));
+    }
+    SUBCASE("the second is a delete")
+    {
+        REQUIRE(rig.own->remove({"a"}));
+    }
+    rig.settle();
+    CHECK(rig.sounds() == "A 0.25");
+    CHECK(rig.closes());
+    rig.checkNowAndAfterARestart("A 0.25");
+}
+
+TEST_CASE("new settings of a sound whose rename was refused are not lost")
+{
+    TakenRig rig;
+    rig.refuseToWrite();
+    REQUIRE(rig.own->rename({"A"}, "B"));
+    rig.replace("B", 0.75);
+    rig.settle();
+    CHECK(rig.sounds() == "A 0.75");
+    CHECK_FALSE(rig.closes());
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked[0].first.title.contains(juce::String::fromUTF8("“A”")));
+    rig.worksAgain();
+    const auto tryAgain = rig.asked[0].second.at(0);
+    tryAgain();
+    rig.settle();
+    CHECK(rig.mayClose);
+    rig.checkNowAndAfterARestart("A 0.75");
+}
+
+TEST_CASE("new settings that are saved after a refused rename have the new name everywhere")
+{
+    TakenRig rig;
+    std::atomic isFirst{true};
+    rig.theDisk.beforeRename = [&](const auto&, const auto&) {
+        return isFirst.exchange(false) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    REQUIRE(rig.own->rename({"A"}, "B"));
+    rig.replace("B", 0.75);
+    rig.settle();
+    CHECK(rig.closes());
+    rig.checkNowAndAfterARestart("B 0.75");
+}
+
+TEST_CASE("new settings of a sound are not lost when its rename ends late")
+{
+    int renamed = 0, notSaved = 0;
+    for (const auto everythingStops : {false, true})
+        for (int looksThatWork = 0; looksThatWork <= 3; ++looksThatWork) {
+            CAPTURE(everythingStops);
+            CAPTURE(looksThatWork);
+            TakenRig rig;
+            rig.stopAnsweringAbout("B", looksThatWork);
+            std::atomic renames = 0;
+            if (everythingStops)
+                rig.theDisk.beforeRename = [&](const auto&, const auto&) {
+                    return renames++ == 0 ? std::nullopt : std::optional{DiskResult::unreachable};
+                };
+            REQUIRE(rig.own->rename({"A"}, "B"));
+            rig.replace("B", 0.75);
+            rig.settle();
+            if (!rig.hasHeard("is not finished"))
+                continue;
+            const auto isRenamed = !rig.hasHeard("was not renamed"); // Then only the new settings are late.
+            renamed += isRenamed ? 1 : 0;
+            CHECK(rig.sounds() == (isRenamed ? "B 0.75" : "A 0.75"));
+            const auto closes = rig.closes();
+            rig.worksAgain();
+            if (!closes) {
+                ++notSaved;
+                CHECK(rig.asked.back().first.title.contains(juce::String::fromUTF8(isRenamed ? "“B”" : "“A”")));
+                const auto tryAgain = rig.asked.back().second.at(0);
+                tryAgain();
+                rig.settle();
+            }
+            CHECK(rig.closes());
+            rig.checkNowAndAfterARestart(isRenamed ? "B 0.75" : "A 0.75, B 0.25");
+        }
+    CHECK(renamed > 0);
+    CHECK(notSaved > renamed);
 }
 
 TEST_CASE("a new sound is refused when the list has its name, and Replace is not")
