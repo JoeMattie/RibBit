@@ -201,6 +201,15 @@ TEST_CASE("another program takes the name of a sound while it is saved: the pers
     CHECK(rig.saver.settle().empty());
 }
 
+TEST_CASE("a sound whose name begins like a file that a Mac hides is in the list, too")
+{
+    CHECK(fileNameFor("._Bass") == "-_Bass");
+    CHECK(fileNameFor(".Bass") == ".Bass");
+    Rig rig;
+    CHECK(rig.save("._Bass").sound);
+    CHECK(rig.names() == Names{"._Bass"});
+}
+
 TEST_CASE("a sound can get the name that one in another folder has")
 {
     const fs::path other = folder / "Other";
