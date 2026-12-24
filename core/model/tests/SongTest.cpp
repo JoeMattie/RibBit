@@ -102,6 +102,22 @@ TEST_CASE("texts have a longest length, counted in characters")
     CHECK_FALSE(isAllowed([&](Song& song) { song.instruments[0].name = accents(41); }));
 }
 
+TEST_CASE("every new sound has its own identity, which a copy keeps and a comparison ignores")
+{
+    const Instrument one{.name = "Bass"};
+    const Instrument other{.name = "Bass"};
+    CHECK(one.sound != other.sound);
+    CHECK(one == other);
+    CHECK_FALSE(one == Instrument{.name = "Lead"});
+    CHECK_FALSE(one == Instrument{.name = "Bass", .isDrum = true});
+    CHECK_FALSE(one == Instrument{.name = "Bass", .synthVersion = SynthVersion{2}});
+    CHECK_FALSE(one == Instrument{.name = "Bass", .controls = {{"volume", 1.0}}});
+
+    Instrument copy = one;
+    copy.controls["volume"] = 1.0;
+    CHECK(copy.sound == one.sound);
+}
+
 TEST_CASE("every new pattern and place has its own identity, and a copy keeps it")
 {
     const Song song = makeNewSong();
@@ -122,7 +138,7 @@ TEST_CASE("the playing order can be read as pattern ids")
     CHECK(patternsInOrder(song) == std::vector{PatternId{3}, PatternId{1}, PatternId{3}});
 }
 
-TEST_CASE("equal patterns or places that change places are equal, but not the same")
+TEST_CASE("equal patterns, places or sounds that change places are equal, but not the same")
 {
     Song song = makeNewSong();
     song.order = {PatternId{1}, PatternId{1}};
@@ -136,6 +152,11 @@ TEST_CASE("equal patterns or places that change places are equal, but not the sa
     renewed.patterns[0].identity = Identity();
     CHECK(renewed == song);
     CHECK_FALSE(haveSameIdentities(song, renewed));
+
+    Song reloaded = song;
+    reloaded.instruments[0].sound = Identity();
+    CHECK(reloaded == song);
+    CHECK_FALSE(haveSameIdentities(song, reloaded));
 }
 
 TEST_CASE("a copy that did not get its own identity is a problem")
@@ -153,5 +174,10 @@ TEST_CASE("a copy that did not get its own identity is a problem")
     song.patterns.push_back(clone);
     CHECK(findProblem(song) != std::nullopt);
     song.patterns.back().identity = Identity();
+    CHECK(findProblem(song) == std::nullopt);
+
+    song.instruments.push_back(song.instruments[0]);
+    CHECK(findProblem(song) != std::nullopt);
+    song.instruments.back().sound = Identity();
     CHECK(findProblem(song) == std::nullopt);
 }
