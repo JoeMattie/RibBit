@@ -25,6 +25,11 @@ Drawing drawingOf(Icon icon)
     case Icon::loop:
         return {.lines = "M4 12 V10 A4 4 0 0 1 8 6 H19 M16 3 L19 6 L16 9 "
                          "M20 12 V14 A4 4 0 0 1 16 18 H5 M8 21 L5 18 L8 15"};
+    case Icon::record:
+        return {.solid = "M5 12 A7 7 0 1 0 19 12 A7 7 0 1 0 5 12 Z"};
+    case Icon::recordReady:
+        return {.lines = "M4 12 A8 8 0 1 0 20 12 A8 8 0 1 0 4 12 Z",
+                .solid = "M9 12 A3 3 0 1 0 15 12 A3 3 0 1 0 9 12 Z"};
     case Icon::glide:
         return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
     case Icon::undo:
@@ -86,6 +91,9 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M2 5 H22", .solid = "M3 9 H7 V21 H3 Z M10 9 H14 V21 H10 Z M17 9 H21 V21 H17 Z"};
     case Icon::tapJumps:
         return {.lines = "M4 21 V14 M20 21 V14 M4 9 A8.5 7 0 0 1 19 8 M20 3 V9 H14"};
+    case Icon::recordingWipes:
+        return {.lines = "M12 8.5 H21 V15.5 H12 M15 10.5 L18 13.5 M18 10.5 L15 13.5",
+                .solid = "M2 12 A4 4 0 1 0 10 12 A4 4 0 1 0 2 12 Z"};
     case Icon::playheadBox:
         return {.lines = "M6 2 H18 V22 H6 Z", .solid = "M9 5 H15 V11 H9 Z M9 13 H15 V19 H9 Z"};
     case Icon::playheadLineBehind:

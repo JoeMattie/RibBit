@@ -145,6 +145,29 @@ TEST_CASE("a held key stops when the cursor has moved to another track")
     CHECK(rig.run(1000) < silent);
 }
 
+TEST_CASE("a touch counts from when the finger moved, not from when the screen got to it")
+{
+    KeyboardRig rig;
+    std::vector<double> ages;
+    rig.piano().onTouch = [&](int, std::optional<Pitch>, Piano::Moment when) {
+        ages.push_back(std::chrono::duration<double, std::milli>(LiveEngine::Clock::now() - when).count());
+    };
+    const auto touchFrom = [&](int millisecondsAgo) {
+        const auto then = juce::Time::getCurrentTime() - juce::RelativeTime::milliseconds(millisecondsAgo);
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        return juce::MouseEvent(source, {20.0f, 60.0f}, {}, 0, 0, 0, 0, 0, &rig.piano(), &rig.piano(), then,
+                                {20.0f, 60.0f}, then, 1, false);
+    };
+    juce::Component& keys = rig.piano();
+    keys.mouseDown(touchFrom(80));
+    keys.mouseUp(touchFrom(30));
+    keys.mouseDown(touchFrom(-50)); // The computer's clock was set back.
+    REQUIRE(ages.size() == 3);
+    CHECK(ages[0] == doctest::Approx(80).epsilon(0.2));
+    CHECK(ages[1] == doctest::Approx(30).epsilon(0.4));
+    CHECK(ages[2] >= 0);
+}
+
 TEST_CASE("the keyboard's buttons are named, explained, large enough to tap and do not overlap")
 {
     KeyboardRig rig;

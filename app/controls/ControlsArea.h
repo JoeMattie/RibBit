@@ -32,6 +32,7 @@ private:
     void connectNoteTools();
     void connectStepButton(ToolButton&, int steps, Press&);
     void refresh();
+    void refreshRecord();
     void refreshDragAction();
 
     void modeChanged() override { refresh(); }
@@ -44,7 +45,8 @@ private:
     Workspace& workspace;
 
     ToolButton toStart{Icon::toStart, "To start", "Back to start"};
-    ToolButton play{Icon::play, "", ""}; // refresh() names it.
+    ToolButton play{Icon::play, "", ""};     // refresh() names it.
+    ToolButton record{Icon::record, "", ""}; // refresh() names it.
     ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats this pattern"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};

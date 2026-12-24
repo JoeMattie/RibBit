@@ -9,6 +9,8 @@ enum class Icon {
     stop,
     toStart,
     loop,
+    record,
+    recordReady,
     // Editing
     undo,
     redo,
@@ -38,6 +40,7 @@ enum class Icon {
     hearStep,
     velocityToAll,
     tapJumps,
+    recordingWipes,
     playheadBox,
     playheadLineBehind,
     playheadLineInFront,

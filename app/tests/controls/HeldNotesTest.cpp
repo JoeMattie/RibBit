@@ -18,13 +18,6 @@ struct HeldRig : Rig {
         return sounds();
     }
 
-    /// Lets timers go off, as the running app does.
-    static void waitForTimers(int milliseconds = 100)
-    {
-        juce::Thread::sleep(milliseconds);
-        juce::Timer::callPendingTimersSynchronously();
-    }
-
     /// Makes a beat 300 ms long, and waits for longer than that.
     void playAt200() { REQUIRE(app.editor.apply(setTempo(Tempo(200))).ok()); }
     static void waitForABeat() { waitForTimers(400); }

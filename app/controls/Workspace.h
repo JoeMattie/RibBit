@@ -3,6 +3,7 @@
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
 #include "HeldNotes.h"
+#include "LiveRecorder.h"
 #include "core/edit/Editor.h"
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
@@ -28,10 +29,12 @@ using HeldSlider = const juce::Component*;
 ///
 /// Playback starts, stops and jumps only through here, never straight through the engine, because this
 /// remembers what was asked for while the engine has yet to do it.
-class Workspace final : private juce::ChangeListener {
+class Workspace final : private juce::ChangeListener, private Toggles::Listener {
 public:
+    using Moment = HeldNotes::Moment;
+
     Workspace(Editor&, LiveEngine&, const HeardPlayhead&, juce::ChangeBroadcaster& heardChangesToFollow,
-              juce::ChangeBroadcaster& songChangesToFollow, const Toggles&);
+              juce::ChangeBroadcaster& songChangesToFollow, Toggles&);
     ~Workspace() override;
 
     // The pattern on screen. Always one that is in the song, also right after an edit.
@@ -68,13 +71,14 @@ public:
     /// The same for a button that can be held down: the notes sound until letGo().
     Press pressStep(int steps);
 
-    /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(), and writes it while writing
-    /// is on, but never during a drag on the grid.
-    Press pressKey(Pitch);
+    /// A piano key goes down: sounds nextNote() on the cursor's track until letGo(). While writing is on, it also
+    /// writes the note at the cursor, but never during a drag on the grid. While recording, the note goes in at
+    /// the playhead instead, on the step that was nearest to the moment of the touch.
+    Press pressKey(Pitch, Moment when = LiveEngine::Clock::now());
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now.
-    void letGo(Press press) { held.letGo(press); }
+    void letGo(Press press, Moment when = LiveEngine::Clock::now()) { held.letGo(press, when); }
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the pattern on screen. It catches up
@@ -105,8 +109,8 @@ public:
     std::optional<Note> noteAtCursor() const;
     /// For the next note, and what the slider shows.
     Velocity velocity() const { return nextVelocity; }
-    /// Also changes the note at the cursor, or every selected note when that toggle is on.
-    /// See change() about the slider.
+    /// Also changes the note at the cursor, or every selected note when that toggle is on. Not while recording,
+    /// because the cursor then runs over notes that nobody chose. See change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
     void setGlideAtCursor(bool);
     /// The current instrument, which new notes get.
@@ -140,6 +144,15 @@ public:
     void backToStart();
     bool isLooping() const { return playOptions.loopPattern; }
     void setLooping(bool);
+
+    // Live recording
+    /// The round record button. Stays as it is when the song stops.
+    bool isRecordOn() const { return recordOn; }
+    void setRecordOn(bool);
+    /// Whether what is played on the keys goes in at the playhead: the song plays, and both the record button and
+    /// writing are on. The cursor then follows the playhead along its track.
+    bool isRecording() const { return playing && recordOn && writing; }
+
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown().
     PlayPosition playhead() const;
@@ -163,8 +176,11 @@ public:
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void togglesChanged() override;
     void followSong();
     void followPlayback();
+    void followRecording();
+    void showWhatPlays();
     PlayPosition shownNow() const;
     void groupEditsOf(HeldSlider);
     void step(int steps);
@@ -173,6 +189,7 @@ private:
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     void showVelocityOfNoteAtCursor();
+    void goThroughHistory(std::optional<HistoryStep> (Editor::*undoOrRedo)());
     void showWhatChanged(const std::optional<HistoryStep>&, const PlayPosition& before);
     void movePlayheadTo(int step);
     void startPlaying();
@@ -187,7 +204,7 @@ private:
     const HeardPlayhead& heard;
     juce::ChangeBroadcaster& heardChanges;
     juce::ChangeBroadcaster& songChanges;
-    const Toggles& toggles;
+    Toggles& toggles;
 
     PlayPosition shown; // Always step 0. An edit can take it out of the song, so read shownNow().
     SlotPosition cursorPosition;
@@ -205,6 +222,11 @@ private:
     std::optional<PlayPosition> followed; // What was heard last, since Play.
     bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;
+
+    LiveRecorder recorder;
+    bool recordOn = false;
+    Press recordedPress = Press::none; // The last key that was recorded.
+    int recordedTrack = 0;
 
     HeldNotes held;
     Press slotPress = Press::none;

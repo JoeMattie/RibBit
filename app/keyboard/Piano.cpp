@@ -1,12 +1,20 @@
 #include "Piano.h"
 
 #include <algorithm>
+#include <chrono>
 
 namespace iconsequence {
 
 namespace {
 constexpr Pitch firstShownAtStart{48}; // C-1, so that C-2, middle C, begins the right half.
 constexpr int keyNameHeight = 22;
+
+/// When the finger really moved, however long the screen was busy since.
+Piano::Moment timeOf(const juce::MouseEvent& event)
+{
+    const auto age = (juce::Time::getCurrentTime() - event.eventTime).inMilliseconds();
+    return LiveEngine::Clock::now() - std::chrono::milliseconds(std::max<juce::int64>(age, 0));
+}
 } // namespace
 
 Piano::Piano() : first(piano::whiteKeyOf(firstShownAtStart))
@@ -29,7 +37,7 @@ void Piano::showLetters(Pitch from, const juce::String& letters)
     repaint();
 }
 
-void Piano::touch(int finger, std::optional<Pitch> key)
+void Piano::touch(int finger, std::optional<Pitch> key, Moment when)
 {
     const auto held = pressed.find(finger);
     const auto before = held == pressed.end() ? std::nullopt : std::optional(held->second);
@@ -41,18 +49,18 @@ void Piano::touch(int finger, std::optional<Pitch> key)
         pressed.erase(held);
     repaint();
     if (onTouch)
-        onTouch(finger, key);
+        onTouch(finger, key, when);
 }
 
 void Piano::mouseDrag(const juce::MouseEvent& event)
 {
     touch(event.source.getIndex(),
-          piano::keyAt(event.position, first, piano::whiteKeysShown, getLocalBounds().toFloat()));
+          piano::keyAt(event.position, first, piano::whiteKeysShown, getLocalBounds().toFloat()), timeOf(event));
 }
 
 void Piano::mouseUp(const juce::MouseEvent& event)
 {
-    touch(event.source.getIndex(), std::nullopt);
+    touch(event.source.getIndex(), std::nullopt, timeOf(event));
 }
 
 bool Piano::isPressed(Pitch pitch) const

@@ -27,6 +27,8 @@ Icon iconOf(Toggle toggle)
         return Icon::velocityToAll;
     case Toggle::tapMovesPlayhead:
         return Icon::tapJumps;
+    case Toggle::recordingWipes:
+        return Icon::recordingWipes;
     }
     return Icon::clear;
 }

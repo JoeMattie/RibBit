@@ -28,7 +28,7 @@ KeyboardArea::KeyboardArea(AppContext& context) : workspace(context.workspace), 
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    piano.onTouch = [this](int finger, std::optional<Pitch> key) { play(finger, key); };
+    piano.onTouch = [this](int finger, std::optional<Pitch> key, Piano::Moment when) { play(finger, key, when); };
     range.onMove = [this](int key) { showFrom(key); };
     octaveDown.onClick = [this] { showFrom(piano.firstWhiteKey() - piano::whiteKeysPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstWhiteKey() + piano::whiteKeysPerOctave); };
@@ -57,11 +57,11 @@ KeyboardArea::~KeyboardArea()
         workspace.letGo(press);
 }
 
-void KeyboardArea::play(int finger, std::optional<Pitch> key)
+void KeyboardArea::play(int finger, std::optional<Pitch> key, Piano::Moment when)
 {
     // The new key first, so that a slide goes straight from note to note.
-    const Press press = key ? workspace.pressKey(*key) : Press::none;
-    workspace.letGo(std::exchange(presses[finger], press));
+    const Press press = key ? workspace.pressKey(*key, when) : Press::none;
+    workspace.letGo(std::exchange(presses[finger], press), when);
 }
 
 void KeyboardArea::showFrom(int firstWhiteKey)

@@ -32,6 +32,7 @@ TEST_CASE("the toggles start as Louie decided")
     CHECK(toggles.isOn(Toggle::hearStep));
     CHECK_FALSE(toggles.isOn(Toggle::velocityChangesSelection));
     CHECK_FALSE(toggles.isOn(Toggle::tapMovesPlayhead));
+    CHECK_FALSE(toggles.isOn(Toggle::recordingWipes));
     CHECK(toggles.playheadStyle() == PlayheadStyle::box);
     CHECK_FALSE(toggles.computerKeysPlayNotes());
 }

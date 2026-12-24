@@ -25,7 +25,7 @@ public:
     void change(Icon, const juce::String& label, const juce::String& fullName, const juce::String& explanation = {});
 
     /// Shows it lit, and tells screen readers that it can be on or off.
-    void setOn(bool);
+    void setOn(bool, juce::Colour colourWhenOn = look::colour::active);
 
 private:
     void setWords(const juce::String& fullName, const juce::String& explanation);
@@ -33,6 +33,7 @@ private:
 
     std::optional<Icon> icon;
     juce::String letters;
+    juce::Colour fillWhenOn = look::colour::active;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)
 };

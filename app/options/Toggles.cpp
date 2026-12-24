@@ -20,6 +20,8 @@ constexpr std::array table{
                "The velocity slider changes every selected note. Off: only the note at the cursor", false},
     ToggleInfo{Toggle::tapMovesPlayhead, "options.tapMovesPlayhead", "Tap jumps",
                "Tapping the grid moves the playhead to that step", false},
+    ToggleInfo{Toggle::recordingWipes, "options.recordingWipes", "Rec erases",
+               "Recording live erases the old notes that the playhead reaches on that track. Off: they stay", false},
 };
 
 constexpr bool isInListOrder()

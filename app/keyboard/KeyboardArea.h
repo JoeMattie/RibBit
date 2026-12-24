@@ -26,7 +26,7 @@ public:
 
 private:
     void showFrom(int firstWhiteKey);
-    void play(int finger, std::optional<Pitch>);
+    void play(int finger, std::optional<Pitch>, Piano::Moment);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
     void togglesChanged() override;
@@ -41,7 +41,9 @@ private:
     ToolButton computerKeys{Icon::computerKeys, "Computer", "Computer keys",
                             "Letters on the computer's keyboard play the notes marked on the keys. "
                             "Z and X change the octave"};
-    ToolButton write{Icon::write, "Write", "Write notes", "The keys put notes at the cursor. Off: they only play"};
+    ToolButton write{
+        Icon::write, "Write", "Write notes",
+        "The keys put notes in the song: at the cursor, or where it plays while recording. Off: they only play"};
 
     WindowKeys keys{*this};
 

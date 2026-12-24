@@ -161,6 +161,7 @@ void ControlsArea::connectPlaying()
 {
     connect(toStart, [this] { workspace.backToStart(); });
     connect(play, [this] { workspace.togglePlay(); });
+    connect(record, [this] { workspace.setRecordOn(!workspace.isRecordOn()); });
     connect(loop, [this] { workspace.setLooping(!workspace.isLooping()); });
     connectEdit(undo, [this] { workspace.undo(); });
     connectEdit(redo, [this] { workspace.redo(); });
@@ -241,6 +242,7 @@ void ControlsArea::refresh()
         play.change(Icon::play, "Play", "Play", spaceDoesTheSame);
     play.setOn(workspace.isPlaying());
     loop.setOn(workspace.isLooping());
+    refreshRecord();
     refreshDragAction();
 
     const auto note = workspace.noteAtCursor();
@@ -258,6 +260,19 @@ void ControlsArea::refresh()
     clear.setEnabled(std::ranges::any_of(selected, isFilled));
     for (auto* transpose : transposes)
         transpose->setEnabled(std::ranges::any_of(selected, isNote));
+}
+
+void ControlsArea::refreshRecord()
+{
+    if (workspace.isRecording())
+        record.change(Icon::record, "Recording", "Recording", "Press to stop recording. The song plays on");
+    else if (!workspace.isRecordOn())
+        record.change(Icon::record, "Record", "Record", "Notes you play on the keys while the song plays go into it");
+    else if (workspace.isWriting())
+        record.change(Icon::recordReady, "Ready", "Record: ready", "Recording begins when the song plays");
+    else
+        record.change(Icon::recordReady, "Ready", "Record: ready, but Write is off", "Turn on Write to record");
+    record.setOn(workspace.isRecordOn(), workspace.isRecording() ? look::colour::warning : look::colour::active);
 }
 
 void ControlsArea::refreshDragAction()
@@ -286,10 +301,10 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    placeRow(top, {{{&toStart, button}, {&play, 88}, {&loop, button}},
-                   {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
-                   {{&shuffle, 176}},
-                   {{&velocity, 240}, {&glide, button}},
+    placeRow(top, {{{&toStart, button}, {&play, 72}, {&record, 72}, {&loop, button}},
+                   {{&tempo, 180}, {&slower, narrow}, {&faster, narrow}},
+                   {{&shuffle, 160}},
+                   {{&velocity, 220}, {&glide, button}},
                    {{&undo, button}, {&redo, button}}});
 
     Group transposeGroup;

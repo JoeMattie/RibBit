@@ -54,7 +54,7 @@ PlayPosition stillShown(const Song& song, const PlayPosition& shown)
 
 Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, const HeardPlayhead& heardToUse,
                      juce::ChangeBroadcaster& heardChangesToFollow, juce::ChangeBroadcaster& songChangesToFollow,
-                     const Toggles& togglesToUse)
+                     Toggles& togglesToUse)
     : editor(editorToUse),
       engine(engineToUse),
       heard(heardToUse),
@@ -63,15 +63,20 @@ Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, const HeardPl
       toggles(togglesToUse),
       shown(startOfSong(editor.song())),
       waitingPlayhead(shown),
+      recorder(editorToUse, engineToUse),
       held(engineToUse),
       toldPlayhead(shown)
 {
     heardChanges.addChangeListener(this);
     songChanges.addChangeListener(this);
+    toggles.addListener(this);
+    recorder.onProblem = [this](const juce::String& message) { say(message); };
+    togglesChanged();
 }
 
 Workspace::~Workspace()
 {
+    toggles.removeListener(this);
     songChanges.removeChangeListener(this);
     heardChanges.removeChangeListener(this);
 }
@@ -98,6 +103,7 @@ Status Workspace::openSong(Song song)
     if (!stopPlaying())
         return Error{ErrorKind::refused, "The sound cannot keep up right now, so the song was not opened. Try again."};
     groupEditsOf(nullptr);
+    recorder.endNow();
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
     currentInstrument = InstrumentNumber{1};
@@ -152,7 +158,7 @@ void Workspace::step(int steps)
     const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
     for (int track = 0; track < trackCount; ++track)
         if (const Note* note = noteAt({track, cursorPosition.step}))
-            held.sound(beatPreviews, track, *note, std::chrono::milliseconds(std::lround(beat)));
+            held.soundFor(std::chrono::milliseconds(std::lround(beat)), beatPreviews, track, *note);
 }
 
 Press Workspace::pressStep(int steps)
@@ -171,10 +177,19 @@ Press Workspace::pressNote(const Note& note)
     return press;
 }
 
-Press Workspace::pressKey(Pitch pitch)
+Press Workspace::pressKey(Pitch pitch, Moment when)
 {
-    const Press press = pressNote(nextNote(pitch));
-    if (writing && !dragging)
+    const int track = cursorPosition.track;
+    const Press press = held.newPress();
+    if (isRecording()) {
+        // One key is recorded at a time. On its own track a new one takes over, without a stop in between.
+        if (track != std::exchange(recordedTrack, track))
+            held.letGo(recordedPress, when);
+        recordedPress = press;
+        showWhatPlays();
+    }
+    held.sound(press, track, nextNote(pitch), when);
+    if (writing && !isRecording() && !dragging)
         enterNote(pitch);
     return press;
 }
@@ -210,8 +225,20 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
 
 void Workspace::setWriting(bool shouldWrite)
 {
-    if (std::exchange(writing, shouldWrite) != shouldWrite)
-        tellModeChanged();
+    if (std::exchange(writing, shouldWrite) == shouldWrite)
+        return;
+    followRecording();
+    tellModeChanged();
+}
+
+void Workspace::setRecordOn(bool shouldRecord)
+{
+    if (std::exchange(recordOn, shouldRecord) == shouldRecord)
+        return;
+    followRecording();
+    tellModeChanged();
+    if (recordOn && !writing)
+        say("To record what you play, turn on Write as well.");
 }
 
 Note Workspace::nextNote(Pitch pitch) const
@@ -247,7 +274,8 @@ void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
     const bool wholeSelection = toggles.isOn(Toggle::velocityChangesSelection);
     const SlotRect slots = wholeSelection ? selectedSlots : SlotRect::single(cursorPosition);
     nextVelocity = velocity;
-    change(iconsequence::setVelocity(shownPatternId(), slots, velocity), slider);
+    if (!isRecording())
+        change(iconsequence::setVelocity(shownPatternId(), slots, velocity), slider);
     tellModeChanged();
 }
 
@@ -302,16 +330,21 @@ void Workspace::rotate(int steps)
 
 void Workspace::undo()
 {
-    groupEditsOf(nullptr);
-    const PlayPosition before = shownNow();
-    showWhatChanged(editor.undo(), before);
+    goThroughHistory(&Editor::undo);
 }
 
 void Workspace::redo()
 {
+    goThroughHistory(&Editor::redo);
+}
+
+void Workspace::goThroughHistory(std::optional<HistoryStep> (Editor::*undoOrRedo)())
+{
     groupEditsOf(nullptr);
+    recorder.endNow(); // So that undo takes back all that was recorded. If the song still plays, a new take begins.
     const PlayPosition before = shownNow();
-    showWhatChanged(editor.redo(), before);
+    showWhatChanged((editor.*undoOrRedo)(), before);
+    followRecording();
 }
 
 void Workspace::togglePlay()
@@ -343,6 +376,7 @@ void Workspace::setLooping(bool shouldLoop)
         return;
     playOptions.loopPattern = shouldLoop;
     engine.setOptions(playOptions);
+    recorder.setPlayOptions(playOptions);
     tellModeChanged();
 }
 
@@ -396,6 +430,11 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
         followPlayback();
 }
 
+void Workspace::togglesChanged()
+{
+    recorder.setOldNotes(toggles.isOn(Toggle::recordingWipes) ? OldNotes::wipe : OldNotes::keep);
+}
+
 void Workspace::followSong()
 {
     const PlayPosition now = shownNow();
@@ -425,6 +464,8 @@ void Workspace::followPlayback()
             showPattern(now.position.pattern, now.position.orderIndex);
     }
 
+    followRecording();
+
     if (std::exchange(toldPlaying, playing) != playing)
         tellModeChanged();
     const PlayPosition position = playhead();
@@ -432,6 +473,28 @@ void Workspace::followPlayback()
         listeners.call([](Listener& listener) { listener.playheadMoved(); });
     if (hasEnded && now.state == PlayState::nothingToPlay)
         sayNothingToPlay();
+}
+
+void Workspace::followRecording()
+{
+    recorder.setCollecting(recordOn && writing);
+    if (!isRecording())
+        return recorder.end();
+    if (!recorder.isRunning()) {
+        recorder.begin();
+        showWhatPlays();
+    }
+    if (dragging || !isPlayheadShown())
+        return;
+    const SlotPosition here{cursorPosition.track, playhead().step};
+    placeCursor(here, SlotRect::single(here));
+}
+
+void Workspace::showWhatPlays()
+{
+    const PlayPosition now = playhead();
+    if (!dragging)
+        showPattern(now.pattern, now.orderIndex);
 }
 
 PlayPosition Workspace::shownNow() const

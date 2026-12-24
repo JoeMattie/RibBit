@@ -57,6 +57,14 @@ struct Rig {
             runSteps(1);
     }
 
+    /// Lets timers go off, as the running app does.
+    static void waitForTimers(int milliseconds = 100)
+    {
+        juce::Timer::callPendingTimersSynchronously(); // Or an unanswered timer from before holds up the others.
+        juce::Thread::sleep(milliseconds);
+        juce::Timer::callPendingTimersSynchronously();
+    }
+
     /// Delivers the messages about changes to the song, which otherwise arrive a moment later.
     void deliverChanges() { app.songChanges.dispatchPendingMessages(); }
 

@@ -27,8 +27,10 @@ void ToolButton::change(Icon newIcon, const juce::String& label, const juce::Str
     repaint();
 }
 
-void ToolButton::setOn(bool isOn)
+void ToolButton::setOn(bool isOn, juce::Colour colourWhenOn)
 {
+    if (std::exchange(fillWhenOn, colourWhenOn) != colourWhenOn)
+        repaint();
     setToggleable(true);
     setToggleState(isOn, juce::dontSendNotification);
 }
@@ -43,8 +45,7 @@ void ToolButton::setWords(const juce::String& fullName, const juce::String& expl
 void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
     const bool isOn = getToggleState();
-    getLookAndFeel().drawButtonBackground(g, *this, isOn ? look::colour::active : look::colour::control, isHovered,
-                                          isPressed);
+    getLookAndFeel().drawButtonBackground(g, *this, isOn ? fillWhenOn : look::colour::control, isHovered, isPressed);
 
     constexpr float disabledStrength = 0.4f;
     const auto ink = isOn ? look::colour::textOnActive : look::colour::text;

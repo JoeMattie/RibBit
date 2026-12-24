@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/HeldNotes.h"
 #include "PianoLayout.h"
 
 #include <map>
@@ -11,8 +12,10 @@ class Piano final : public juce::Component {
 public:
     Piano();
 
-    /// A finger went to another key, or to none.
-    std::function<void(int finger, std::optional<Pitch>)> onTouch;
+    using Moment = HeldNotes::Moment;
+
+    /// A finger went to another key, or to none, at this moment.
+    std::function<void(int finger, std::optional<Pitch>, Moment)> onTouch;
 
     int firstWhiteKey() const { return first; }
     void setFirstWhiteKey(int);
@@ -21,7 +24,7 @@ public:
     void showLetters(Pitch from, const juce::String& letters);
 
     /// Presses another key with this finger, or none. A finger holds one key at a time.
-    void touch(int finger, std::optional<Pitch>);
+    void touch(int finger, std::optional<Pitch>, Moment when = LiveEngine::Clock::now());
 
     void paint(juce::Graphics&) override;
 

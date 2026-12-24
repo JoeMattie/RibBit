@@ -13,31 +13,37 @@ Press HeldNotes::newPress()
     return Press{++pressCount};
 }
 
-void HeldNotes::sound(Press press, int track, const Note& note, std::optional<std::chrono::milliseconds> atMost)
+void HeldNotes::sound(Press press, int track, const Note& note, Moment when)
 {
-    if (!engine.keyDown(track, note))
-        return;
-    at(track) = {.owner = press};
-    if (atMost) {
-        at(track).endsAt = LiveEngine::Clock::now() + *atMost;
-        startTimer(millisecondsBetweenChecks);
-    }
+    if (engine.keyDown(track, note, when))
+        at(track) = {.owner = press};
 }
 
-void HeldNotes::letGo(Press press)
+void HeldNotes::soundFor(std::chrono::milliseconds length, Press press, int track, const Note& note)
+{
+    const Moment now = LiveEngine::Clock::now();
+    if (!engine.keyDown(track, note, now))
+        return;
+    at(track) = {.owner = press, .endsAt = now + length};
+    startTimer(millisecondsBetweenChecks);
+}
+
+void HeldNotes::letGo(Press press, Moment when)
 {
     if (press == Press::none)
         return;
     for (int track = 0; track < trackCount; ++track)
         if (at(track).owner == press)
-            sendKeyUp(track);
+            sendKeyUp(track, when);
 }
 
-void HeldNotes::sendKeyUp(int track)
+void HeldNotes::sendKeyUp(int track, Moment when)
 {
-    at(track) = {.owesKeyUp = !engine.keyUp(track)};
-    if (at(track).owesKeyUp)
-        startTimer(millisecondsBetweenChecks);
+    at(track) = {};
+    if (engine.keyUp(track, when))
+        return;
+    at(track).owedKeyUp = when;
+    startTimer(millisecondsBetweenChecks);
 }
 
 void HeldNotes::timerCallback()
@@ -46,9 +52,11 @@ void HeldNotes::timerCallback()
     bool mustCheckAgain = false;
     for (int track = 0; track < trackCount; ++track) {
         const Track& waiting = at(track);
-        if (waiting.owesKeyUp || (waiting.endsAt && *waiting.endsAt <= now))
-            sendKeyUp(track);
-        mustCheckAgain = mustCheckAgain || waiting.owesKeyUp || waiting.endsAt;
+        if (waiting.owedKeyUp)
+            sendKeyUp(track, *waiting.owedKeyUp);
+        else if (waiting.endsAt && *waiting.endsAt <= now)
+            sendKeyUp(track, now);
+        mustCheckAgain = mustCheckAgain || waiting.owedKeyUp || waiting.endsAt;
     }
     if (!mustCheckAgain)
         stopTimer();

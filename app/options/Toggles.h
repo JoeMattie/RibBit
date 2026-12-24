@@ -7,8 +7,8 @@ namespace iconsequence {
 /// The editing switches in the small panel, in the order it shows them.
 ///
 /// To add one, add a name here and a row to the table in Toggles.cpp. The panel finds room for it.
-/// Three are still to come, because what they act on does not exist yet: a tapped note switches to its
-/// instrument, transpose also changes drums, and live recording wipes old notes.
+/// Two are still to come, because what they act on does not exist yet: a tapped note switches to its
+/// instrument, and transpose also changes drums.
 enum class Toggle {
     moveCursorAfterNote,
     pastedGapsErase,
@@ -16,7 +16,8 @@ enum class Toggle {
     hearTappedNote,
     hearStep,
     velocityChangesSelection,
-    tapMovesPlayhead
+    tapMovesPlayhead,
+    recordingWipes
 };
 
 struct ToggleInfo {

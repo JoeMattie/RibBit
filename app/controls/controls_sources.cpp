@@ -2,6 +2,7 @@
 #include "ControlsArea.cpp"
 #include "HeldNotes.cpp"
 #include "Icons.cpp"
+#include "LiveRecorder.cpp"
 #include "NumberControl.cpp"
 #include "ToolButton.cpp"
 #include "WindowKeys.cpp"
