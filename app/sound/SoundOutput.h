@@ -2,6 +2,10 @@
 
 #include "SoundSource.h"
 
+#if JUCE_MAC
+#include "../mac/MacDropouts.h"
+#endif
+
 namespace iconsequence {
 
 // What the person chose. The defaults suit almost everyone.
@@ -42,6 +46,10 @@ private:
     int lastCount = 0;
 };
 
+// How often the sound came too late, from whoever can tell. -1 means that the system or the device keeps
+// no count. The system's stands alone, because it has the late blocks in it.
+int combinedDropouts(int bySystem, int byDevice, int lateBlocks);
+
 // Plays a SoundSource on the computer's sound device and keeps it playing: when the device in use
 // disappears it moves to the system's own choice, and it moves back when the chosen one returns.
 //
@@ -64,15 +72,17 @@ public:
     SoundStatus status() const;
     void resetDropouts();
 
-    // How long a sound takes from the engine to the listener's ears, read fresh on every call.
-    // 0 when no sound is running. The engine's playhead runs ahead of what is heard by this much.
+    // How long a sound takes from the engine to the listener's ears. 0 when no sound is running. The
+    // engine's playhead runs ahead of what is heard by this much.
+    // Cheap enough for every refresh of the screen, because it is the answer of the last checkDevices().
     double delaySeconds() const;
 
     juce::StringArray deviceNames() const;
     juce::Array<int> bufferSizes() const;
     bool hasLowLatencyMode() const;
 
-    // Counts dropouts, and starts sound again if it has stopped. Runs by itself twice a second.
+    // Counts dropouts, measures the delay, and starts sound again if it has stopped. Runs by itself
+    // twice a second.
     void checkDevices();
 
 private:
@@ -81,6 +91,10 @@ private:
     bool isPlayingOn(const juce::String& deviceName) const;
     void connect();
     void connectIfNeeded();
+    juce::AudioIODevice* playingDevice() const;
+    void measureDelay();
+    int systemDropouts() const;
+    int dropoutsReportedBy(const juce::AudioIODevice*) const;
     void countDropouts();
 
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int outputCount,
@@ -94,11 +108,16 @@ private:
     std::unique_ptr<juce::AudioDeviceManager> devices;
     SoundChoice chosen;
     juce::String problem;
-    juce::AudioProcessLoadMeasurer load; // JUCE's dropout count, for the device in use.
+    juce::AudioProcessLoadMeasurer load; // Counts late blocks, for the device in use.
+#if JUCE_MAC
+    MacDropouts macDropouts;
+#endif
     RunningTotal dropouts;
+    double delay = 0; // In seconds. Asking the device takes too long to do it at every refresh.
     bool isOpen = false;
     juce::String lastDevice; // The one in use, or the last one that was tried.
     int checksUntilRetry = 0;
+    double sampleRate = 0;           // Of the device in use. Changes only while no sound is running.
     juce::AudioBuffer<float> stereo; // For devices that do not have two outputs.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundOutput)

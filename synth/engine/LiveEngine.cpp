@@ -1,5 +1,7 @@
 #include "synth/engine/LiveEngine.h"
 
+#include "core/playback/PlaceMemory.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -9,6 +11,8 @@ namespace {
 
 static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 static_assert(std::atomic<float>::is_always_lock_free);
+static_assert(std::atomic<double>::is_always_lock_free);
+static_assert(std::atomic<LiveEngine::Clock::rep>::is_always_lock_free);
 
 // A playhead fits in one 64-bit number, so the screen can never read half of an old one and half of a
 // new one: 32 bits for the pattern, 16 for the place in the order, 8 for the step, 1 for a jump that waits
@@ -55,10 +59,11 @@ void LiveEngine::prepare(double sampleRate, int)
     if (player)
         next->carryOnFrom(*player);
     player = std::move(next);
+    stepTimes.prepare(sampleRate);
     publishPlayhead();
 }
 
-void LiveEngine::process(float* left, float* right, int frameCount) noexcept
+void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_point now) noexcept
 {
     const auto length = static_cast<std::size_t>(std::max(frameCount, 0));
     const StereoBlock out{{left, length}, {right, length}};
@@ -69,7 +74,9 @@ void LiveEngine::process(float* left, float* right, int frameCount) noexcept
 
     while (const auto command = inbox.nextCommand())
         player->add(*command);
-    publishLevels(player->render(*song, out));
+    const double secondsBefore = stepTimes.secondsMade();
+    publishLevels(player->render(*song, out, &stepTimes, inbox.commandsTaken()));
+    publishSoundClock(now, secondsBefore);
     publishPlayhead();
     if (player->takeRefusal())
         jumpWasRefused.store(true, std::memory_order_release);
@@ -79,8 +86,27 @@ void LiveEngine::process(float* left, float* right, int frameCount) noexcept
 
 void LiveEngine::setSong(std::shared_ptr<const Song> song)
 {
+    if (songOnScreen)
+        followGroup(*song);
     songOnScreen = song;
     inbox.send(PlayableSong(std::move(song)));
+}
+
+/// The sound thread may miss a song that is replaced soon, and with it which places of the group were left.
+/// So it gets the new ends, and before the song, because it never uses a song without what was sent earlier.
+void LiveEngine::followGroup(const Song& next)
+{
+    PlaceMemory places;
+    places.remember(songOnScreen->order);
+    if (!sentOptions.group || places.isUpToDate(next.order))
+        return;
+    const GroupName before = nameGroup(*songOnScreen, *sentOptions.group);
+    sentOptions.group = places.follow(*sentOptions.group, next.order);
+    if (!sentOptions.group)
+        return; // The old ends are not found either.
+    const GroupName now = nameGroup(next, *sentOptions.group);
+    if (now != before)
+        inbox.send(SetPlayOptions{.options = sentOptions, .group = now, .isSameGroup = true});
 }
 
 bool LiveEngine::play(const PlayPosition& from)
@@ -120,8 +146,11 @@ bool LiveEngine::stop()
 bool LiveEngine::setOptions(const PlayOptions& options)
 {
     SetPlayOptions command{options};
-    if (songOnScreen && options.group)
+    sentOptions = options;
+    if (songOnScreen && options.group) {
         command.group = nameGroup(*songOnScreen, *options.group);
+        sentOptions.group = findGroup(*songOnScreen, *command.group); // Within the playing order.
+    }
     return inbox.send(command);
 }
 
@@ -198,6 +227,13 @@ Playhead LiveEngine::playhead() const
     return playhead;
 }
 
+SoundClock LiveEngine::soundClock() const
+{
+    // Read first, so that every step that starts in this much sound is on its way already.
+    const double made = secondsMade.load(std::memory_order_acquire);
+    return {Clock::time_point(Clock::duration(soundBegan.load(std::memory_order_acquire))), made};
+}
+
 bool LiveEngine::settled() const
 {
     return commandsCarriedOut.load(std::memory_order_acquire) == inbox.commandsSent();
@@ -217,6 +253,13 @@ void LiveEngine::publishPlayhead() noexcept
 {
     const std::uint64_t packed = pack(player->state(), player->position(), player->isJumpWaiting());
     packedPlayhead.store(packed, std::memory_order_release);
+}
+
+void LiveEngine::publishSoundClock(Clock::time_point now, double secondsBefore) noexcept
+{
+    const auto soundBefore = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(secondsBefore));
+    soundBegan.store((now - soundBefore).time_since_epoch().count(), std::memory_order_release);
+    secondsMade.store(stepTimes.secondsMade(), std::memory_order_release);
 }
 
 void LiveEngine::publishLevels(const Levels& levels) noexcept

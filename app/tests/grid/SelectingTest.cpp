@@ -140,15 +140,15 @@ TEST_CASE("tapping moves the playhead only when its toggle is on, and dragging n
 {
     TestGrid t;
     t.tap({0, 9});
-    CHECK(t.grid.shownPicture().playheadStep == 0);
+    CHECK(t.context.workspace.playhead().step == 0);
 
     t.context.toggles.set(Toggle::tapMovesPlayhead, true);
     t.put({0, 9}, Stop{});
     t.drag({0, 9}, {0, 12}); // A stop that moves, and then a selection box.
     t.drag({3, 9}, {4, 12});
-    CHECK(t.grid.shownPicture().playheadStep == 0);
+    CHECK(t.context.workspace.playhead().step == 0);
     t.tap({0, 9});
-    CHECK(t.grid.shownPicture().playheadStep == 9);
+    CHECK(t.context.workspace.playhead().step == 9);
 }
 
 TEST_CASE("while playing, a tap on or after a break does all but the jump")

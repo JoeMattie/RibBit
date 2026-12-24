@@ -428,17 +428,17 @@ This section says what **our app** will do. Everything above it describes iSeque
 
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
-| Playhead look | A short dash above track 1 | **A box around the whole column**, all 8 slots high and one step wide. A setting switches between three styles so that Louie can compare them: the box, a single line down the column, and the dash above. The line can sit behind or in front of the notes, so the list has four choices. The box is the default. | First version |
+| Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 8 rows, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
 | Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is aqua**, and so is the frame of the one selected slot. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
-| How long a note rings | Until the next note or stop on its track | **The same,** decided by Louie, 2026-12-23. There are no hold marks. See [How long notes ring](#how-long-notes-ring). | First version |
-| STOP NOTE button | Writes a stop | **The same,** in the same place (decided by Louie, 2026-12-23). | First version |
+| How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none. See [How long notes ring](#how-long-notes-ring). | First version |
+| STOP NOTE button | Writes a stop | **The same,** in the same place (decided by Louie, 2026-12-24). | First version |
 | Cutting, clearing or undoing a note while it sounds | Not known | **It rings on** until the next note or stop (decided by Louie, 2026-12-23). | First version |
-| Clicking a note, pressing it again right away and dragging | Not possible | **Up or down changes the pitch. Sideways carries a stop** to the slot where you let go (decided by Louie, 2026-12-23). See [How long notes ring](#how-long-notes-ring). | First version |
+| Clicking a note, pressing it again right away and dragging | Not possible | **Up or down changes the pitch** (decided by Louie, 2026-12-23). Carrying a stop sideways comes with its own change. See [How long notes ring](#how-long-notes-ring). | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
 | Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
@@ -455,7 +455,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 
 Louie's words:
 
-- **Playhead:** "i was imagining a vertical box that outlines the entire column of notes, but maybe that is too busy, so a single line down the column on the back or front side of the note maybe is better, or also the single dash above. need to test all 3, but i think start with the full box around the column."
+- **Playhead:** "it needs to just be a vertical line and not be moving per note grid, but just smoothly with the actual tempo so that it exactly aligns to the start of the grid space when those notes play, and it exactly takes the tempo note length to cross it"
 - **Play:** "play from beginning of pattern, but also a simple toggle to change that behavior should be easy"
 - **Undo:** "undo would be very useful, yes"
 - **Pattern length:** "i like the pattern break system, where all patterns are 32 notes, and if you want a shorter pattern you can end it early with the pattern end."
@@ -508,30 +508,27 @@ after    E-2  C-2  .    D-2
 
 ### How long notes ring
 
-**Decided** by Louie, 2026-12-23, for the first version. This replaces an earlier plan with notes of one step and hold marks, which is dropped.
+**Decided** by Louie, for the first version. Stop notes stay for good (2026-12-24). Louie tried notes of one step with hold marks, and they are dropped. The other points are from 2026-12-23.
 
 - **A note rings until the next note or a stop on its track.** A [glide note](#glide-and-instruments) does not end it, but bends it.
 - **The STOP NOTE button** puts a stop at the cursor. A slot holds a note, a stop or a pattern break, or it is empty.
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
-- **A stop can be carried out of a note, and a note's pitch can be dragged.** Click a note, press it again right away, and drag. The first movement decides which of the two it is:
-  - **Up or down** changes the pitch, a semitone for each step, or an octave with Shift.
-  - **Sideways** carries a stop, which you drop on any slot, also on another track. The slot under the pointer shows where it lands. The note you started from never changes. Dropped on a note, the stop replaces it.
-  - Escape changes nothing in either case. Nor does letting go of a stop outside the grid, or on the slot where you started.
-  - The whole drag is one undo step.
+- **A note's pitch can be dragged.** Click a note, press it again right away, and drag up or down. The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step, and Escape brings the old pitch back.
+
+Two more things come with their own changes: carrying a stop out of a note by dragging sideways, and a Length for each sound. The rules for Length will be in the [synth design](synth-proposal.md).
 
 These details are **Proposal**, for the first version:
 
 | Topic | Rule |
 |---|---|
-| Other edits to a note that sounds | Moving it, or replacing it with a break, lets it ring too. No edit ever ends a sound. Only the next note or stop that plays does, or stopping playback. |
-| Which presses count | The second press on the same note, within the double-click time of the system. Only a plain left press or a finger. Shift can be pressed after it, for octaves. |
+| Other edits to a slot whose note sounds | Moving the note, or replacing it with a break, lets it ring too. This is only about slots. Undoing a new instrument takes its sound away, so its notes end at once. What a changed sound does to notes is in the [synth design](synth-proposal.md#what-happens-when). |
+| Which presses count | The second press on the same note, within the double-click time of the system. Only a plain left press or a finger. Shift can be pressed after it, for octaves. Held before it, Shift draws a [selection box](#dragging-notes-move-or-copy) as usual. |
 | Without the click before it, or on a stop or a break | A press and drag moves or copies the slot at once, as in [Dragging notes](#dragging-notes-move-or-copy). |
-| Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. After that, only this kind counts until you let go. A carried stop can then go in any direction. |
+| Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. Up or down changes the pitch, also when the pointer never leaves the slot, so it is no tap and never moves the playhead. Sideways moves or copies the note, as without the click before it. |
 | How far to drag for a semitone | A fifth of a slot, so that the pointer stays near the note. Up is higher. The pitch stops at the lowest and the highest note. |
 | Where a pitch drag ends | The place does not matter, also outside the grid. Only the pitch counts, because a small change ends on the slot where it started. |
 | While you drag | The song stays as it is, and only the screen shows the change. It is made when you let go. |
-| Hearing the pitch | Each new pitch sounds, but only while playback is stopped. |
-| Dropped on a break, or on another stop | The stop replaces the break, so the pattern's length can change. On another stop, nothing changes. |
+| Hearing the pitch | Comes with its own change. |
 | The song moves on, or the pattern goes off the screen | As for [any other drag](#dragging-notes-move-or-copy). |
 
 ### Dragging notes: move or copy
@@ -547,13 +544,13 @@ Everything else in this section is **Proposal**, for the first version, unless i
 
 | You drag | Result |
 |---|---|
-| A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. If you clicked the note just before, the drag [changes its pitch or carries a stop](#how-long-notes-ring) instead. |
+| A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. If you clicked the note just before, a drag up or down [changes its pitch](#how-long-notes-ring) instead. |
 | A filled slot inside a selection | The whole selection is moved or copied. |
 | An empty slot, also inside a selection | Draws a selection box, in any direction. What it selects is described below. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
 | A filled slot with Ctrl, with Option on a Mac, or with the right button | Always copies, whatever the Move/Copy button says. |
 
-The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, Shift wins.
+The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, Shift wins. The one exception is [dragging a pitch](#how-long-notes-ring), where Shift can be pressed later and means octaves.
 
 **What a selection box selects**
 
@@ -587,7 +584,7 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 | Topic | Rule |
 |---|---|
 | Move/Copy button | On Move when the app starts. It sits by the edit tools and shows its state with an icon and a short word. It is not one of the ten toggles. |
-| Drag or tap | It counts as a drag once the pointer reaches another slot, and it stays one even if the pointer comes back. If you let go before that, it was a tap. A tap never moves or copies anything. |
+| Drag or tap | It counts as a drag once the pointer reaches another slot, and it stays one even if the pointer comes back. If you let go before that, it was a tap, unless you [dragged a pitch](#how-long-notes-ring). A tap never moves or copies anything. |
 | What a tap does, and when | **Only the sound of the note starts when you press. Everything else waits until you let go:** moving the cursor, selecting just that slot, setting the velocity slider, switching the instrument and moving the playhead. So a selection is still there to be dragged. A drag never switches the instrument or moves the playhead. After a drop, the cursor is on the dropped note, so the velocity slider shows that note. |
 | The song moves on to another pattern before you let go | While a finger or the mouse button is down on the grid, **the grid keeps showing the pattern where you started**. The tap, drop or selection box goes into that pattern, the one on screen, even if another one is sounding. Then the grid catches up with the song. A tap that moves the playhead still [jumps to the slot you tapped](#jumping-by-tapping-the-grid). |
 | The pattern goes off the screen for another reason, such as undo or a key | Only then is the tap, drag or selection box cancelled, and nothing changes: not the notes, the cursor or the selection. A sounding note is let go. The rest of that press does nothing, so press again to start over. |
@@ -649,9 +646,9 @@ All of these are **Proposal**, for the first version:
 
 ### Details that follow from those decisions
 
-All of these are **Proposal**, for the first version.
+All of these are **Proposal**, for the first version, unless a row says **Decided**.
 
-| Topic | Proposal |
+| Topic | Rule |
 |---|---|
 | Toggle panel | One button by the edit tools opens it. Each square has an icon and a short word. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
@@ -664,10 +661,10 @@ All of these are **Proposal**, for the first version.
 | Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
 | Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. A note you start to drag is let go when the drag begins. Only while playback is stopped, so that taps do not disturb a song that is playing. |
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
-| Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
-| Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
+| Changing the playhead style | **Decided:** the button goes from the line to the box, then to the dash, and back to the line. It takes effect at once, also during playback. The app remembers it. It is not part of a song. |
+| How the line moves | **Decided:** it follows what you hear, so it allows for the sound delay. With shuffle it crosses the long steps more slowly and the short ones faster. A new tempo changes its speed at once, also in the middle of a step. After a pattern break, a loop, a jump or the end of a pattern, it goes on at the left edge of the step that is heard next. It lies in front of the notes. |
 | Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends, and the stops. The row number of the cursor is aqua, like the cursor. |
-| Playhead when stopped | Stays visible where it stopped. |
+| Playhead when stopped | Stays visible where it stopped. The line stands at the left edge of that step. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
 | Play from the start is off: after rewind | Play starts at the beginning of the song. |
@@ -690,6 +687,7 @@ Words used here:
 - A stop **belongs to** the note that starts the sound it ends. To find that note, go back along the row in the order things play, past empty slots and glides:
   - If you come to a note without glide, the stop belongs to that note.
   - If you come to a stop first (in a loop it can be the same one, a pass earlier), or to the start of the song, nothing was sounding. The first glide after that point then starts a sound of its own, so the stop belongs to that glide. If there is no glide, it belongs to nothing.
+  - A sound that has ended by itself, as drums do, counts in the same way. A glide after it starts a sound of its own, so a later stop belongs to that glide, and not to the drum.
   - A pattern that comes up several times can give a different answer each time. The stop then belongs to all of the notes found.
 - A **take** runs while three things are on at once: playback, the round record button and the keyboard's REC. Switching off any of them ends the take, as described under [If you end the take first](#live-recording).
 - **New** means put there during this take. **Old** means it was there before.
@@ -725,7 +723,7 @@ One rule: **the held note behaves exactly like a note the song itself had starte
 |---|---|
 | A note without glide | Your note ends, and that note plays. |
 | A stop | Your note ends. |
-| A glide note | Your note slides to the new pitch and is still yours. |
+| A glide note | Your note slides to the new pitch and is still yours. If its sound has already ended by itself, as drums do, the glide starts a sound of its own, and your note has ended. |
 | The end of the pattern | Nothing. It carries on into the next pattern. |
 | Its own slot again, on a later visit | It is a note without glide, so it starts again, as it will on playback. |
 
@@ -740,16 +738,16 @@ One rule: **the held note behaves exactly like a note the song itself had starte
 | Nothing | Writes the stop there. | Ends. |
 | A stop, or another note without glide | Writes nothing. That already ends your note on playback. | Ends. |
 | The note you just played, on a later visit | Writes nothing, so the note is always kept. | Starts again, as it will on playback. |
-| A glide note | Waits for the next step and looks again. A glide would keep your note sounding, so the stop has to come after it. | Slides, and goes on. |
+| A glide note | Waits for the next step and looks again. A glide would keep your note sounding, so the stop has to come after it. | Slides, and goes on. If its sound had ended by itself, the glide is a new sound, and the stop is dropped. |
 
 You hear what is recorded, so the wait is usually less than one step. If playback jumps to another pattern before the stop is written, the stop goes into the step that plays there.
 
-If the wait comes back to the first glide it looked at, on the same step of the same song position, every slot on the way holds a glide. The stop is then dropped, and the note rings on until something else ends it. That is rare, and you can add a stop by hand.
+If the wait comes back to the first glide it looked at, on the same step of the same song position, **and playback has not jumped since**, every slot on the way holds a glide. The stop is then dropped, and the note rings on until something else ends it. After a jump, the first glide it looks at is the new start of the count. That is rare, and you can add a stop by hand.
 
 **If you end the take first.** Doing that while you hold a key counts as letting go at that moment.
 
 - **The music goes on,** because you only switched off the round record button or REC: wiping stops and new keys write nothing. If a note or stop is still waiting, the take stays open until it is written in the step that plays, or dropped. Old notes now count as they do with the toggle off.
-- **The music stops:** all sound is let go at once, and the take ends at once. What is waiting is written where the song would have gone next, by [What plays next](#what-plays-next). A stop still comes at least one step after its note. The app looks at that one slot only, and writes the stop if the slot is empty. If nothing could play next, nothing is written.
+- **The music stops:** all sound is let go at once, and the take ends at once. What is waiting is written where the song would have gone next, by [What plays next](#what-plays-next). A stop still comes at least one step after its note. The table above decides there too, and a glide passes the stop on to the step after it, so that the note also ends on replay. If nothing could play next, nothing is written.
 
 **The toggle: "Recording live wipes old notes"**
 
@@ -759,7 +757,7 @@ If the wait comes back to the first glide it looked at, on the same step of the 
 | After the first press | Old notes play and stay. | Each time the playhead **reaches** a slot on the row that holds something old, that is deleted before it can sound. This goes on between your notes too, until the take ends. |
 | Which row is wiped | – | The row of the last key you pressed. Moving the cursor changes nothing until you press a key on the new row. Wiping then moves to that row, and the old row is left alone from there on. |
 | New notes and stops | Play and stay, also when a loop comes round again. | The same. Only old ones are wiped. |
-| Placing a stop | As in the table above. | The same, but something old in the slot counts as nothing, so the stop replaces it. |
+| Placing a stop | As in the table above. | The same, but on the row that is being wiped, something old in the slot counts as nothing, so the stop replaces it. On a row you have left, old notes stay, as with the toggle off, also when a stop is still waiting there. |
 | Other rows, and pattern breaks | Never changed. | Never changed. |
 
 Wiping only works forwards. If the first press is stored in the slot now playing, the old note there may already have been heard. It is replaced in the pattern, and its sound ends when yours starts. Nothing is done about what was heard before that. In the same way, a sound that is already on its way to the speakers when you press a key cannot be taken back.
@@ -920,7 +918,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
-| Dragging a note's pitch, and carrying a stop out of a note | First version (Decided) |
+| Dragging a note's pitch | First version (Decided) |
 | Dragging notes, with the Move/Copy button | First version (Decided) |
 | Rotate left and right | First version (Decided) |
 | Set instrument on the selected notes | First version (Decided), once there is more than one instrument |

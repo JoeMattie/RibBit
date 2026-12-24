@@ -8,6 +8,7 @@
 #include <limits>
 #include <ostream>
 #include <set>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -92,6 +93,37 @@ TEST_CASE("a value is stored in the way that it is read")
     CHECK(toStore(controlInfo(Control::waveform), 5) == ControlValue("square"));
     CHECK(toStore(controlInfo(Control::tune), -11.8) == ControlValue(-12.0));
     CHECK_FALSE(valueFrom(controlInfo(Control::tune), "square").has_value());
+}
+
+TEST_CASE("a note's length can be saved in ms and in steps, but every sound has it off, and there is no knob yet")
+{
+    const ControlInfo& ms = controlInfo(Control::lengthMs);
+    CHECK(toStore(ms, 250) == ControlValue(250.0));
+    CHECK(valueFrom(ms, 250.0) == 250);
+    CHECK(toStore(ms, ms.highest) == ControlValue("off"));
+    CHECK(valueFrom(ms, "off") == ms.highest);
+    CHECK_FALSE(valueFrom(ms, "long").has_value());
+    CHECK_FALSE(valueFrom(controlInfo(Control::release), "off").has_value());
+
+    const ControlInfo& steps = controlInfo(Control::lengthSteps);
+    std::vector<double> amounts;
+    for (const ControlChoice& choice : steps.choices)
+        amounts.push_back(choice.amount);
+    CHECK(amounts == std::vector<double>{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4,
+                                         1.5, 1.6, 1.7, 1.8, 1.9, 2, 3, 4, 6, 8, 12, 16, 32, 0});
+    CHECK(toStore(steps, 4) == ControlValue("0.5_steps"));
+
+    for (const Preset& preset : builtInPresets()) {
+        CAPTURE(preset.sound.name);
+        const InstrumentSound sound(preset.sound);
+        CHECK(toStore(controlInfo(Control::lengthSync), sound[Control::lengthSync]) == ControlValue("off"));
+        CHECK(toStore(ms, sound[Control::lengthMs]) == ControlValue("off"));
+        CHECK(toStore(steps, sound[Control::lengthSteps]) == ControlValue("off"));
+    }
+    for (const ControlInfo& info : controlTable()) {
+        CAPTURE(info.id);
+        CHECK(info.hasKnob == !info.id.starts_with("length_"));
+    }
 }
 
 TEST_CASE("the table says what the screen needs to know")

@@ -45,6 +45,8 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     , synth(sampleRateToUse)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
+    , earlierBuffers(longestSlice)
+    , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
@@ -67,28 +69,48 @@ bool SongPlayer::takeRefusal()
     return std::exchange(playWasRefused, false) || jumpWasRefused;
 }
 
-Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
+Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     Levels loudest;
-    for (int start = 0; start < out.frames(); start += longestSlice)
-        keepLoudest(loudest, renderSlice(song, out.part(start, std::min(longestSlice, out.frames() - start))));
+    for (int start = 0; start < out.frames(); start += sliceFrames) {
+        const StereoBlock slice = out.part(start, std::min(sliceFrames, out.frames() - start));
+        keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
+    }
     return loudest;
 }
 
-Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
+Levels SongPlayer::renderSlice(
+    const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     events.clear();
+    noticeOtherSong(song.song());
     carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
+    if (times)
+        times->beforePart(sequencer, song.song(), lastCommand);
     sequencer.render(song.song(), out.frames(), events);
+    if (times)
+        times->afterPart(sequencer, song.song(), out.frames());
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks);
-    return mixer.mix(song.song().tracks, tracks, out);
+    const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
+    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
+    return mixer.mix(song.song().tracks, tracks, earlier, out);
+}
+
+/// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
+void SongPlayer::noticeOtherSong(const Song& song)
+{
+    if (playedSong && *playedSong != song.identity.value) {
+        synth.leaveSong(mixer.faders());
+        mixer.leaveSong();
+    }
+    playedSong = song.identity.value;
 }
 
 void SongPlayer::carryOutWaiting(const Song& song)
 {
+    giveGroupsTheirNewestEnds();
     auto startsAndStops = std::ranges::count_if(waiting, isStartOrStop);
     startOrStopFollows = startsAndStops > 0;
     letSequencerAct(song); // After carryOnFrom(), the step starts again before anything that came later.
@@ -98,6 +120,20 @@ void SongPlayer::carryOutWaiting(const Song& song)
         std::visit([&](const auto& command) { carryOut(command, song); }, waitingCommand);
     }
     waiting.clear();
+}
+
+/// The song already has the edits that changed a group, but a play may stand before the command that tells.
+void SongPlayer::giveGroupsTheirNewestEnds()
+{
+    std::optional<GroupName> newest;
+    for (auto command = waiting.rbegin(); command != waiting.rend(); ++command) {
+        auto* set = std::get_if<SetPlayOptions>(&*command);
+        if (!set)
+            continue;
+        if (newest)
+            set->group = newest;
+        newest = set->isSameGroup ? set->group : std::nullopt;
+    }
 }
 
 void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)

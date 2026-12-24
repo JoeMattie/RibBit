@@ -23,6 +23,8 @@ struct StepName {
 struct GroupName {
     Identity first;
     Identity last;
+
+    friend bool operator==(const GroupName&, const GroupName&) = default;
 };
 
 // Names are given in the song that was seen. What is not in it gets a name that is never found.

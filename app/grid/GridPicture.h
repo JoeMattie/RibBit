@@ -11,7 +11,7 @@ struct GridPicture {
     Pattern pattern;
     SlotPosition cursor;
     SlotRect selection;
-    std::optional<int> playheadStep; // Empty when the playhead is in another pattern.
+    std::optional<int> playheadStep; // Empty when the playhead is in another pattern, or is the line on top.
     PlayheadStyle playheadStyle = PlayheadStyle::box;
 
     // Where a block was before a drag that has not been let go yet. The rest of the picture then

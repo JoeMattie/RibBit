@@ -95,6 +95,9 @@ const std::array<Change, controlCount> changes{{
     {Control::decay, 200, 20},
     {Control::sustain, 90, 20},
     {Control::release, 200, 20},
+    {Control::lengthSync, 0, 1}, // The three for the length are only saved yet, so nothing may change.
+    {Control::lengthMs, 10, 10000},
+    {Control::lengthSteps, 0, 27},
     {Control::chord, 0, 9}, // From the next note.
     {Control::lfoShape, 0, 2, {{Control::lfoTarget, 2}, {Control::lfoAmount, 60}}},
     {Control::lfoSync, 0, 1, {{Control::lfoTarget, 2}, {Control::lfoAmount, 60}}},
@@ -160,8 +163,8 @@ TEST_CASE("every setting takes hold on its exact sample, also when the tempo cha
         REQUIRE(change.control == static_cast<Control>(index));
         CAPTURE(controlInfo(change.control).id);
         const double limit = movesPitch(change.control) ? largestGapWhilePitchMoves : largestGapOfOneMove;
-        // While the note begins, when the glide begins, on its way, and just before the note is let go.
-        for (const int moment : {20, glideAt, glideAt + 257, releaseAt - 100})
+        // While the note begins, when the glide begins, on its way, when the note is let go, and as it fades.
+        for (const int moment : {20, glideAt, glideAt + 257, releaseAt, releaseAt + 300})
             for (const int offset : {0, 1, 7, 15})
                 for (const int framesUntilTempo : {0, 5}) {
                     CAPTURE(moment + offset);

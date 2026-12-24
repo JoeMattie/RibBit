@@ -25,6 +25,7 @@ Command addInstrument(Instrument instrument)
 {
     return {"Add instrument", std::nullopt, [added = std::move(instrument)](Song& song) -> Status {
                 song.instruments.push_back(added);
+                song.instruments.back().sound = Identity(); // It may be a copy of one that the song has.
                 return Done{};
             }};
 }
@@ -32,7 +33,10 @@ Command addInstrument(Instrument instrument)
 Command replaceInstrument(InstrumentNumber number, Instrument instrument)
 {
     return changeInstrument("Change instrument", number,
-        [replacement = std::move(instrument)](Instrument& current) { current = replacement; });
+        [replacement = std::move(instrument)](Instrument& current) {
+            current = replacement;
+            current.sound = Identity();
+        });
 }
 
 Command removeInstrument(InstrumentNumber number)

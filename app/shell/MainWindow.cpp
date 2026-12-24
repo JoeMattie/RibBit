@@ -33,6 +33,8 @@ MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
 
     const auto scale = startingScale();
     centreWithSize(juce::roundToInt(pageWidth * scale), juce::roundToInt(pageHeight * scale));
+
+    useSystemDoubleClickTime();
 }
 
 void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& old,
@@ -51,6 +53,12 @@ void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce
 void MainWindow::closeButtonPressed()
 {
     juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
+}
+
+void MainWindow::activeWindowStatusChanged()
+{
+    DocumentWindow::activeWindowStatusChanged();
+    useSystemDoubleClickTime(); // A person can only change it in another program.
 }
 
 } // namespace iconsequence
