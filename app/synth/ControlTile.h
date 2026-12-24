@@ -46,9 +46,17 @@ private:
     struct Drag {
         juce::MouseInputSource finger;
         juce::Point<float> last;
+        OpenInstrument::SoundAt sound;
+        bool isSecondPress; // Of a double tap.
         bool hasMoved = false;
-        std::optional<OpenInstrument::SoundAt> sound;
     };
+
+    struct Tap {
+        juce::Time pressed;
+        OpenInstrument::SoundAt sound;
+    };
+
+    class NumberField;
 
     // What the tile was drawn with. A drag elsewhere on the page must not draw every tile again.
     struct Shown {
@@ -60,6 +68,9 @@ private:
     };
 
     void tap();
+    bool isSecondPress(juce::Time) const;
+    bool takeSecondPress(const juce::MouseEvent&);
+    bool wasListClosedBySecondPress() const;
     void openChoices();
     void stopTyping(bool keepValue);
     juce::String shownValue() const; // Empty when this version of the app cannot read it.
@@ -67,6 +78,7 @@ private:
     juce::Rectangle<int> valueBounds() const;
     void drawBar(juce::Graphics&, juce::Rectangle<float>) const;
 
+    void textEditorTextChanged(juce::TextEditor&) override { lastTap.reset(); } // The next press is for the field.
     void textEditorReturnKeyPressed(juce::TextEditor&) override { stopTyping(true); }
     void textEditorEscapeKeyPressed(juce::TextEditor&) override { stopTyping(false); }
     void textEditorFocusLost(juce::TextEditor&) override { stopTyping(true); }
@@ -79,7 +91,7 @@ private:
     std::optional<Shown> shown;
     std::unique_ptr<TextField> editor;
     std::optional<OpenInstrument::SoundAt> typingSound;
-    std::optional<OpenInstrument::SoundAt> tapSound;
+    std::optional<Tap> lastTap;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTile)
 };

@@ -523,7 +523,7 @@ TEST_CASE("ordinary drags, taps and typed numbers still work")
     SUBCASE("a typed number counts without Return when the control is pressed again")
     {
         tile->startTyping("5");
-        Pointer{*tile}.press();
+        Pointer{*tile}.press({10, 8}); // On the name of the control, beside the field.
         CHECK_FALSE(tile->isTyping());
         CHECK(rig.valueOf("tune") == 5);
     }

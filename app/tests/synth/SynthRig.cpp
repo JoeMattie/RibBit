@@ -146,41 +146,48 @@ void wait(int milliseconds)
 juce::MouseEvent Pointer::event(juce::ModifierKeys mods) const
 {
     using Source = juce::MouseInputSource;
+    auto* target = pressed != nullptr ? pressed.getComponent() : &touched;
     return {juce::Desktop::getInstance().getMainMouseSource(),
-            now,
+            target->getLocalPoint(&touched, now),
             mods,
             Source::defaultPressure,
             Source::defaultOrientation,
             Source::defaultRotation,
             Source::defaultTiltX,
             Source::defaultTiltY,
-            &touched,
-            &touched,
-            juce::Time{},
-            pressedAt,
-            juce::Time{},
+            target,
+            target,
+            time,
+            target->getLocalPoint(&touched, pressedAt),
+            pressTime,
             clickCount,
             hasMoved};
 }
 
-void Pointer::press(juce::Point<float> point, int clicks)
+void Pointer::press(juce::Point<float> point)
 {
+    const auto doubleClickTime = juce::RelativeTime::milliseconds(juce::MouseEvent::getDoubleClickTimeout());
+    clickCount = time - pressTime < doubleClickTime ? clickCount + 1 : 1;
+    pressTime = time;
     pressedAt = now = point;
-    clickCount = clicks;
     hasMoved = false;
-    touched.mouseDown(event(juce::ModifierKeys::leftButtonModifier));
+    auto* child = touched.getComponentAt(point);
+    pressed = child != nullptr ? child : &touched;
+    pressed->mouseDown(event(juce::ModifierKeys::leftButtonModifier));
 }
 
 void Pointer::moveBy(float right, float down)
 {
     now += {right, down};
     hasMoved = true;
-    touched.mouseDrag(event(juce::ModifierKeys::leftButtonModifier));
+    if (pressed != nullptr)
+        pressed->mouseDrag(event(juce::ModifierKeys::leftButtonModifier));
 }
 
 void Pointer::release()
 {
-    touched.mouseUp(event(juce::ModifierKeys::leftButtonModifier));
+    if (pressed != nullptr)
+        pressed->mouseUp(event(juce::ModifierKeys::leftButtonModifier));
 }
 
 void Pointer::releaseAfter(float right, float down)
@@ -199,8 +206,8 @@ void Pointer::tap()
 void Pointer::doubleTap()
 {
     tap();
-    press(touched.getLocalBounds().toFloat().getCentre(), 2);
-    release();
+    waitAfterPress(100);
+    tap();
 }
 
 void Pointer::turnWheel(float notches)

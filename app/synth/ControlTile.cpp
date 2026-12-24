@@ -20,9 +20,25 @@ constexpr double unitsForSmoothRange = 220;
 constexpr double mostUnitsForOneStep = 24;
 constexpr double fewestUnitsForOneStep = 5;
 
-// Shorter than the time that the system allows for a double click, so that a tap still feels quick.
+// Shorter than the time that most systems allow for a double click, so that a tap still feels quick. A second
+// press can come when the field or the list is open already.
 constexpr int millisecondsUntilTapCounts = 280;
 } // namespace
+
+class ControlTile::NumberField final : public TextField {
+public:
+    explicit NumberField(ControlTile& owner) : TextField(owner.getTitle()), tile(owner) {}
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        if (tile.takeSecondPress(event))
+            return; // This field is deleted by now.
+        TextField::mouseDown(event);
+    }
+
+private:
+    ControlTile& tile;
+};
 
 ControlTile::ControlTile(OpenInstrument& openInstrument, const ControlInfo& control)
     : instrument(openInstrument), info(control), turn(openInstrument, control)
@@ -60,7 +76,6 @@ void ControlTile::letGo()
 {
     stopTimer();
     drag.reset();
-    tapSound.reset();
     turn.end();
     stopTyping(true);
 }
@@ -74,7 +89,7 @@ void ControlTile::mouseDown(const juce::MouseEvent& event)
         return;
     letGo(); // In case the last release never arrived.
     if (const auto sound = instrument.soundHere())
-        drag = Drag{event.source, event.position, false, sound};
+        drag = Drag{event.source, event.position, *sound, isSecondPress(event.eventTime)};
 }
 
 void ControlTile::mouseDrag(const juce::MouseEvent& event)
@@ -101,32 +116,53 @@ void ControlTile::mouseUp(const juce::MouseEvent& event)
     mouseDrag(event); // The last movement can arrive with the release only.
     if (!drag)
         return; // Another sound is open by now.
-    const auto wasTap = !drag->hasMoved;
-    const auto sound = drag->sound;
-    drag.reset();
+    const auto released = *std::exchange(drag, std::nullopt);
     turn.end();
-    if (!wasTap)
+    lastTap.reset();
+    if (released.hasMoved)
         return;
 
-    if (event.getNumberOfClicks() >= 2) {
-        stopTimer();
-        tapSound.reset();
+    lastTap = Tap{event.mouseDownTime, released.sound}; // After a second press as well, for a third one.
+    if (released.isSecondPress)
         backToPreset();
-    } else if (info.choices.size() == 2) {
+    else if (info.choices.size() == 2)
         tap(); // Switching needs no waiting: a second tap still ends at the preset's value.
-    } else {
-        tapSound = sound;
+    else
         startTimer(millisecondsUntilTapCounts);
-    }
 }
 
 void ControlTile::timerCallback()
 {
     stopTimer();
-    const auto sound = std::exchange(tapSound, std::nullopt);
-    if (!instrument.isStillOn(sound))
-        return;
-    tap();
+    if (lastTap && instrument.isStillOn(lastTap->sound))
+        tap();
+}
+
+// JUCE counts presses too, but also those on something else that was here a moment ago.
+bool ControlTile::isSecondPress(juce::Time pressed) const
+{
+    const auto doubleClickTime = juce::RelativeTime::milliseconds(juce::MouseEvent::getDoubleClickTimeout());
+    return lastTap && instrument.isStillOn(lastTap->sound) && pressed > lastTap->pressed &&
+           pressed - lastTap->pressed <= doubleClickTime;
+}
+
+// JUCE does not send on a press that closes the list.
+bool ControlTile::wasListClosedBySecondPress() const
+{
+    const auto mouse = juce::Desktop::getInstance().getMainMouseSource();
+    return isSecondPress(mouse.getLastMouseDownTime()) &&
+           getLocalBounds().toFloat().contains(getLocalPoint(nullptr, mouse.getLastMouseDownPosition()));
+}
+
+// For a press on the open field.
+bool ControlTile::takeSecondPress(const juce::MouseEvent& event)
+{
+    if (!event.mods.isLeftButtonDown() || !isSecondPress(event.eventTime))
+        return false;
+    lastTap->pressed = event.eventTime;
+    stopTyping(false);
+    backToPreset();
+    return true;
 }
 
 void ControlTile::tap()
@@ -198,7 +234,7 @@ void ControlTile::startTyping(const juce::String& firstLetters)
         return;
     letGo();
     typingSound = sound;
-    editor = std::make_unique<TextField>(getTitle());
+    editor = std::make_unique<NumberField>(*this);
     editor->setJustification(juce::Justification::centred);
     editor->setKeyboardType(info.lowest < 0 ? juce::TextInputTarget::textKeyboard // Has a minus.
                                             : juce::TextInputTarget::decimalKeyboard);
@@ -247,9 +283,13 @@ void ControlTile::openChoices()
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(this).withStandardItemHeight(look::size::touchTarget);
     menu.showMenuAsync(options, [tile = SafePointer<ControlTile>{this}, sound = instrument.soundHere()](int item) {
-        if (tile != nullptr && item > 0 && tile->instrument.isStillOn(sound)) {
+        if (tile == nullptr || !tile->instrument.isStillOn(sound))
+            return;
+        if (item > 0) {
             tile->instrument.set(tile->info, item - 1);
             tile->refresh();
+        } else if (tile->wasListClosedBySecondPress()) {
+            tile->backToPreset();
         }
     });
 }

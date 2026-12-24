@@ -3,7 +3,7 @@
 namespace iconsequence {
 
 // A line to type in, in the colours of the app.
-class TextField final : public juce::TextEditor {
+class TextField : public juce::TextEditor {
 public:
     explicit TextField(const juce::String& title)
     {

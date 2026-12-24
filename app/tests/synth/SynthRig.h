@@ -16,12 +16,13 @@ const std::vector<Preset>& smallPresets();
 // Lets real time pass and delivers what comes up in it, such as the end of a short note.
 void wait(int milliseconds);
 
-// The mouse or one finger on a component. It never moves the real mouse.
+// The mouse or one finger on a component. It never moves the real mouse. As in the app, a press goes to the child
+// at that place, and what follows goes there too, until the child is gone.
 class Pointer {
 public:
     explicit Pointer(juce::Component& componentToTouch) : touched(componentToTouch) {}
 
-    void press(juce::Point<float> point, int clicks = 1);
+    void press(juce::Point<float> point);
     void press() { press(touched.getLocalBounds().toFloat().getCentre()); }
     void moveBy(float right, float down);
     void release();
@@ -30,12 +31,17 @@ public:
     void doubleTap();
     void turnWheel(float notches);
 
+    // The next press comes this long after the last one. No real time passes.
+    void waitAfterPress(int milliseconds) { time = pressTime + juce::RelativeTime::milliseconds(milliseconds); }
+
 private:
     juce::MouseEvent event(juce::ModifierKeys) const;
 
     juce::Component& touched;
+    juce::Component::SafePointer<juce::Component> pressed;
     juce::Point<float> pressedAt, now;
-    int clickCount = 1;
+    juce::Time pressTime, time{1'000'000};
+    int clickCount = 0;
     bool hasMoved = false;
 };
 

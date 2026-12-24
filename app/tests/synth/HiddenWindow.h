@@ -25,6 +25,11 @@ public:
     {
         point(target, juce::ModifierKeys::noModifiers, time);
     }
+    void click(const juce::Component& target, juce::int64 time)
+    {
+        press(target, time);
+        release(target, time + 50);
+    }
 
 private:
     void point(const juce::Component& target, juce::ModifierKeys buttons, juce::int64 time)
