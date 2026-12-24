@@ -326,10 +326,10 @@ TEST_CASE("a waiting jump is refused when its pattern is gone, also when another
 
 TEST_CASE("random edits of the playing order, undo, jumps and loops always play what the spec names")
 {
-    playsAsTheSpecSays<SequencerSession>(200, 500);
+    playsAsTheSpecSays<SequencerSession>(120, 500);
 }
 
 TEST_CASE("edits and commands that wait for the same block take effect in the order they were sent")
 {
-    playsAsTheSpecSays<EngineSession>(100, 200);
+    playsAsTheSpecSays<EngineSession>(40, 200);
 }

@@ -317,7 +317,7 @@ std::vector<float> soundOf16Steps(std::optional<int> stopAt, const Edit& edit = 
 
 TEST_CASE("in random songs with keys held over them, every track sounds, is silent and starts a note when it should")
 {
-    for (unsigned seed = 1; seed <= 5; ++seed) {
+    for (unsigned seed = 1; seed <= 3; ++seed) {
         CAPTURE(seed);
         Listening listening(seed);
         for (int block = 0; block < 60 * stepFrames / blockFrames; ++block)

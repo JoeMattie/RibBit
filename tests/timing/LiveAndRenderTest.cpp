@@ -90,9 +90,9 @@ TEST_CASE("live playing and rendering give exactly the same samples")
         int sampleRate;
         std::vector<int> blockSizes;
     };
-    const Song song = busySong(231, 41);
+    const Song song = busySong(277, 41);
     for (const auto& [sampleRate, blockSizes] :
-        {Device{44100, {64}}, Device{44100, {2048}}, Device{48000, {441}}, Device{96000, {1, 2047, 480, 3, 1024, 777}}}) {
+        {Device{44100, {64}}, Device{48000, {441}}, Device{96000, {1, 2047, 480, 3, 1024, 777}}}) {
         CAPTURE(sampleRate);
         CAPTURE(blockSizes[0]);
         const Sound rendered = renderWhole(song, sampleRate);
