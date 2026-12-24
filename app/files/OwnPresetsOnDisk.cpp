@@ -104,6 +104,8 @@ public:
         settleSaver();
         const auto oldKey = keyOf(id);
         const auto newKey = keyOf(renamed.id());
+        lookAgainBeforeChange(oldKey);
+        lookAgainBeforeChange(newKey);
         if (isStillSaving(oldKey) || isStillSaving(newKey)) {
             SavedSound refused{.end = {.trouble = SaveTrouble::other, .error = stillSaving()}};
             return {{std::move(refused), takeNews()}, std::nullopt, {}};
@@ -138,6 +140,7 @@ public:
     {
         settleSaver();
         const auto key = keyOf(id);
+        lookAgainBeforeChange(key);
         if (isStillSaving(key)) // Its file could come back after this, and the sound with it.
             return {stillSaving(), takeNews()};
         const auto old = known.find(key);
@@ -179,7 +182,7 @@ public:
         // The file can be there all the same, and then Delete and Rename have to find it.
         const auto found = waiting.find(left->note);
         if (found != waiting.end() && found->second.number > 0 && !left->saved && left->content)
-            known.try_emplace(found->second.key, soundOf(found->second, *left));
+            lookAfterGiveUp(found->second, *left);
         applyEnd(*left);
         return left;
     }
@@ -195,6 +198,11 @@ private:
         std::uint64_t number = 0;
         bool wasLink = false; // Known through a link when the save started. Its file is not ours to remove.
         bool writesOlderSettings = false; // The list shows newer settings than this save writes.
+    };
+
+    struct AfterGiveUp {
+        WaitingSave save;
+        SaveEnd end;
     };
 
     bool isKnownThroughLink(const OwnSound& sound) const
@@ -227,6 +235,36 @@ private:
             const auto& save = one.second;
             return !save.isSaved && (save.number > 0 ? save.key == key : !file.empty() && save.file == file);
         });
+    }
+
+    void lookAfterGiveUp(const WaitingSave& save, const SaveEnd& end)
+    {
+        Checksum content;
+        const auto result = disk.checksum(end.file, content);
+        if (result != DiskResult::done) {
+            if (result == DiskResult::missing)
+                afterGiveUp.erase(save.key);
+            else
+                afterGiveUp.insert_or_assign(save.key, AfterGiveUp{save, end});
+            return;
+        }
+        afterGiveUp.erase(save.key);
+        if (!end.content || content != *end.content)
+            return;
+        const auto knownNumber = newestKnown.find(save.key);
+        if (knownNumber != newestKnown.end() && save.number <= knownNumber->second)
+            return;
+        known.insert_or_assign(save.key, soundOf(save, end));
+        newestKnown[save.key] = save.number;
+    }
+
+    void lookAgainBeforeChange(const Key& key)
+    {
+        const auto found = afterGiveUp.find(key);
+        if (found == afterGiveUp.end())
+            return;
+        const auto pending = found->second;
+        lookAfterGiveUp(pending.save, pending.end);
     }
 
     // What the person should hear about earlier saves is collected until the next answer.
@@ -316,6 +354,7 @@ private:
     std::map<std::filesystem::path, WaitingSave> waiting; // Unfinished saves, by the note of the SaveEnd.
     std::map<Key, std::uint64_t> newestStarted;
     std::map<Key, std::uint64_t> newestKnown;
+    std::map<Key, AfterGiveUp> afterGiveUp;
     std::vector<SaveEnd> news;
     std::uint64_t nextSaveNumber = 0;
 };

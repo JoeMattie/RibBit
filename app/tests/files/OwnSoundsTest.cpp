@@ -679,25 +679,39 @@ TEST_CASE("a sound whose save has waited since the last run cannot be deleted be
 
 TEST_CASE("after Give up, Delete and Rename still find the file that the save has left")
 {
-    WaitingRig rig{Waiting::newSound};
+    for (const auto waiting : {Waiting::newSound, Waiting::changedSound, Waiting::changedSoundWithoutFile}) {
+        CAPTURE(static_cast<int>(waiting));
+        for (const auto isRename : {false, true}) {
+            CAPTURE(isRename);
+            WaitingRig rig{waiting};
+            rig.giveUp();
+            rig.settle();
+            rig.asked.clear();
+            REQUIRE(rig.fileCalled("A").existsAsFile() == (waiting != Waiting::changedSoundWithoutFile));
+            rig.worksAgain();
+            if (isRename)
+                REQUIRE(rig.own->rename({"A"}, "B"));
+            else
+                REQUIRE(rig.own->remove({"A"}));
+            rig.settle();
+            CHECK(rig.names() == (isRename ? "B" : ""));
+            rig.restart();
+            const auto hasBackup = waiting != Waiting::newSound;
+            CHECK(rig.names() == (hasBackup ? (isRename ? "A, B" : "A") : (isRename ? "B" : "")));
+        }
+    }
+
+    WaitingRig rig{Waiting::changedSound};
     rig.giveUp();
     rig.settle();
-    REQUIRE(rig.fileCalled("A").existsAsFile());
-    juce::String expected;
-    SUBCASE("delete")
-    {
-        REQUIRE(rig.own->remove({"A"}));
-    }
-    SUBCASE("rename")
-    {
-        REQUIRE(rig.own->rename({"A"}, "B"));
-        expected = "B";
-    }
+    rig.asked.clear();
+    REQUIRE(rig.fileCalled("A").replaceWithText("Somebody else's work"));
+    REQUIRE(rig.own->remove({"A"}));
     rig.settle();
-    rig.worksAgain();
-    CHECK(rig.names() == expected);
-    rig.restart();
-    CHECK(rig.names() == expected);
+    CHECK(rig.names() == "A");
+    REQUIRE_FALSE(rig.asked.empty());
+    CHECK(rig.asked.back().first.title.contains("was not deleted"));
+    CHECK(rig.fileCalled("A").loadFileAsString() == "Somebody else's work");
 }
 
 TEST_CASE("when a rename works after all, the list shows what the next start would find")
