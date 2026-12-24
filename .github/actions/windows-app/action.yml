@@ -14,12 +14,14 @@ runs:
     - id: folder
       uses: ./.github/actions/windows-build-folder
 
+    # --fresh, because the stored folder may come from a commit with other settings for our own code. JUCE stays
+    # built: Ninja compiles only the files whose command has changed.
     - name: Configure
       shell: pwsh
       env:
         VERSION: ${{ inputs.version }}
       run: >
-        cmake --preset app-release -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+        cmake --preset app-release --fresh -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
         "-DICONSEQUENCE_BUILD_VERSION=$env:VERSION"
 
     # Kept before our own code is built, so that an error there does not waste these minutes.
