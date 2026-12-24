@@ -49,7 +49,7 @@ TEST_CASE("a song keeps playing when the next device has the same sample rate")
     CHECK(playing.engine.playhead().position.step == before.position.step + 1);
 }
 
-TEST_CASE("a song carries on from the same step when the sample rate changes")
+TEST_CASE("a song carries on with the next step when the sample rate changes")
 {
     Playing playing;
     playing.playSteps(5);
@@ -57,10 +57,15 @@ TEST_CASE("a song carries on from the same step when the sample rate changes")
     REQUIRE(before.position.step == 5);
 
     playing.source.prepare(44100, blockFrames);
-    std::vector<float> left(blockFrames), right(blockFrames);
-    playing.source.process(left.data(), right.data(), blockFrames);
+    playing.playOneBlock();
     CHECK(playing.engine.playhead().state == PlayState::playing);
-    CHECK(playing.engine.playhead().position == before.position);
+    CHECK(playing.engine.playhead().position.step == 6);
+
+    // Some systems start two devices in a row before any sound is asked for.
+    playing.source.prepare(48000, blockFrames);
+    playing.source.prepare(44100, blockFrames);
+    playing.playOneBlock();
+    CHECK(playing.engine.playhead().position.step == 7);
 }
 
 TEST_CASE("a Stop just before the sample rate changes still stops the song")
@@ -79,7 +84,21 @@ TEST_CASE("a jump just before the sample rate changes still lands on its step")
     playing.playSteps(5);
     auto target = playing.engine.playhead().position;
     target.step = 11;
-    playing.engine.play(target);
+
+    SUBCASE("when it starts again from there at once")
+    {
+        playing.engine.play(target);
+    }
+    SUBCASE("when it waits for the step to end")
+    {
+        playing.engine.jumpTo(target);
+    }
+    SUBCASE("when the engine knows of it already")
+    {
+        playing.engine.jumpTo(target);
+        playing.playOneBlock();
+        REQUIRE(playing.engine.playhead().position.step == 5);
+    }
     playing.source.prepare(44100, blockFrames);
     playing.playOneBlock();
     CHECK(playing.engine.playhead().state == PlayState::playing);
