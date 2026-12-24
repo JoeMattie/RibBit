@@ -31,16 +31,6 @@ std::optional<int> placeOf(const Song& song, PatternId pattern, int near)
     return nearest;
 }
 
-/// Whether playback is still in the same run through a pattern, and only the pattern's place in the order has
-/// changed, because of an edit. A pattern that begins does so on step 1.
-bool playsOn(const Song& song, const PlayPosition& before, const PlayPosition& now)
-{
-    if (now.pattern != before.pattern || now.step < before.step)
-        return false;
-    // Twice step 1 is a new run only in a pattern of one step.
-    return now.step > 0 || canPlay(song, {now.pattern, now.orderIndex, 1});
-}
-
 /// What to show after an edit. A place in the order stays the same place, so when its pattern is
 /// removed the next one moves up into view, or the one before it at the end of the song.
 PlayPosition stillShown(const Song& song, const PlayPosition& shown)
@@ -477,6 +467,7 @@ void Workspace::followSong()
     const auto& order = editor.song().order;
     if (!areSamePlaces(knownOrder, order)) {
         knownOrder = order;
+        followed.moveTo(order);
         if (engineOptions && engineOptions->group)
             engineOptions.reset(); // The engine moves its group along with the edit, but not always as we do.
         sendPlayOptions();
@@ -516,10 +507,10 @@ void Workspace::followTo(const Playhead& now)
     // A pattern that was taken out of the song plays on to its end, but there is nothing to show of it.
     if (!editor.song().findPattern(now.position.pattern))
         return;
-    const bool stays =
-        followed && (isSamePlace(*followed, now.position) || playsOn(editor.song(), *followed, now.position));
-    hasEnteredPattern = hasEnteredPattern || !stays;
-    followed = now.position;
+    if (!followed.isStillAt(now.position)) {
+        followed = HeardPlace(now.position, editor.song().order);
+        hasEnteredPattern = true;
+    }
     const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
     if (jumpsFirst || dragging)
         return;
@@ -580,7 +571,7 @@ void Workspace::showWhatChanged(const std::optional<HistoryStep>& change, const 
         return;
     // After a change of the order alone, the same place stays on screen. But someone who watches the pattern
     // that plays goes on watching it, wherever it is now.
-    const bool watchesPlayback = playing && followed && isSamePlace(*followed, before);
+    const bool watchesPlayback = playing && followed.isSeenAt(before);
     const PatternId pattern = change->pattern.value_or(before.pattern);
     const auto place = placeOf(editor.song(), pattern, before.orderIndex.value_or(0));
     if (pattern != shownPatternId() && (change->pattern || (watchesPlayback && place)))
@@ -610,7 +601,7 @@ void Workspace::startPlaying()
         return sayEngineIsBehind();
     playing = true;
     waitingPlayhead = *firstStep;
-    followed.reset();
+    followed = {};
     hasEnteredPattern = false;
     followPlayback();
 }
@@ -689,11 +680,8 @@ Press Workspace::holdNotes(const SlotRect& slots)
         return Press::none;
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
-        if (const Note* note = noteAt({track, slots.step})) {
-            Note tapped = *note;
-            tapped.glide = false; // A tapped note plays as a normal one.
-            held.sound(press, track, tapped);
-        }
+        if (const Note* note = noteAt({track, slots.step}))
+            held.sound(press, track, *note);
     return press;
 }
 

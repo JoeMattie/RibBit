@@ -12,7 +12,10 @@ using namespace iconsequence::test;
 
 namespace {
 
-constexpr int places = 3; // Each has a pattern of its own.
+constexpr int places = 3;
+using Patterns = std::array<std::uint32_t, places>; // What each place plays.
+constexpr Patterns threePatterns{1, 2, 3};
+constexpr Patterns sameTwice{1, 1, 2};
 // The song leaves these tracks alone, so only a press sounds there.
 constexpr int keyTrack = 0;
 constexpr int slotTrack = 3;
@@ -403,15 +406,18 @@ struct Messages final : Workspace::Listener {
     int all = 0;
 };
 
-Song songOfThree()
+Song songOf(const Patterns& patterns)
 {
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
-    for (const int number : {1, 2, 3}) {
-        song.patterns.push_back({.id = PatternId{static_cast<std::uint32_t>(number)}});
-        song.patterns.back().at(slotToHold) = Note{};
-        song.order.push_back(song.patterns.back().id);
+    for (const std::uint32_t number : patterns) {
+        const PatternId id{number};
+        if (!song.findPattern(id)) {
+            song.patterns.push_back({.id = id});
+            song.patterns.back().at(slotToHold) = Note{};
+        }
+        song.order.push_back(id);
     }
     return song;
 }
@@ -419,15 +425,16 @@ Song songOfThree()
 /// The real transport and the model, side by side. Every action goes to both.
 class Both {
 public:
-    explicit Both(double secondsToTheEars)
-        : delay(secondsToTheEars),
+    explicit Both(double secondsToTheEars, const Patterns& patternsToPlay = threePatterns)
+        : patterns(patternsToPlay),
+          delay(secondsToTheEars),
           screen(model, std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(secondsToTheEars)))
     {
         editor.onChange = [this] {
             engine.setSong(editor.snapshot());
             songChanges.sendSynchronousChangeMessage();
         };
-        REQUIRE(editor.open(songOfThree()).ok());
+        REQUIRE(editor.open(songOf(patterns)).ok());
         engine.prepare(sampleRate, 480);
         toggles.set(Toggle::tapMovesPlayhead, true);
         workspace.setWriting(false);
@@ -520,10 +527,12 @@ public:
     }
     void setLength(int place, int steps)
     {
-        int& length = lengths.at(static_cast<std::size_t>(place));
+        const int& length = lengths.at(static_cast<std::size_t>(place));
         if (length < stepCount)
             REQUIRE(editor.apply(setSlot(idAt(place), {breakTrack, length}, Empty{})).ok());
-        length = steps;
+        for (int other = 0; other < places; ++other)
+            if (idAt(other) == idAt(place))
+                lengths.at(static_cast<std::size_t>(other)) = steps;
         if (length < stepCount)
             REQUIRE(editor.apply(setSlot(idAt(place), {breakTrack, length}, PatternBreak{})).ok());
         check();
@@ -600,8 +609,8 @@ private:
         }
     }
 
-    static PatternId idAt(int place) { return PatternId{static_cast<std::uint32_t>(place + 1)}; }
-    static PlayPosition positionOf(Spot spot) { return {idAt(spot.place), spot.place, spot.step}; }
+    PatternId idAt(int place) const { return PatternId{patterns.at(static_cast<std::size_t>(place))}; }
+    PlayPosition positionOf(Spot spot) const { return {idAt(spot.place), spot.place, spot.step}; }
 
     void check() const
     {
@@ -623,6 +632,7 @@ private:
             CHECK(real.position == positionOf(model.now.spot));
     }
 
+    Patterns patterns;
     double delay;
     Clock::time_point now{};
     Lengths lengths{};
@@ -719,7 +729,8 @@ TEST_CASE("the transport does as the model says, whatever happens in whatever or
             return list.at(static_cast<std::size_t>(upTo(static_cast<int>(list.size()) - 1)));
         };
 
-        Both both(anyOf(delays));
+        const double delay = anyOf(delays);
+        Both both(delay, session % 2 == 0 ? threePatterns : sameTwice);
         for (int action = 0; action < actionsPerSession; ++action) {
             CAPTURE(session);
             CAPTURE(action);

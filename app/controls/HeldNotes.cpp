@@ -17,7 +17,9 @@ Press HeldNotes::newPress()
 
 void HeldNotes::sound(Press press, int track, const Note& note, std::optional<std::chrono::milliseconds> atMost)
 {
-    if (!engine.keyDown(track, note))
+    Note alone = note;
+    alone.glide = false; // Only the song glides. A note that is tried out starts at its own pitch.
+    if (!engine.keyDown(track, alone))
         return;
     at(track) = {.owner = press};
     if (atMost) {

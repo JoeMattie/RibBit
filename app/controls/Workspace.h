@@ -2,6 +2,7 @@
 
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
+#include "HeardPlace.h"
 #include "HeldNotes.h"
 #include "PlaceGroup.h"
 #include "core/edit/Editor.h"
@@ -231,12 +232,12 @@ private:
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
-    std::uint64_t playCommand = 0;        // The last Play. What is heard from before it is out of date.
-    PlayPosition waitingPlayhead;         // Where the playhead is while nothing plays.
-    std::uint64_t jumpCommand = 0;        // The last jump. What is heard from before it does not change the screen.
-    std::optional<Identity> goal;         // The place in the order that the last Play or jump went for.
-    std::optional<PlayPosition> followed; // What was heard last, since Play.
-    bool hasEnteredPattern = false;       // Playback has, and it is not on screen yet because of a drag.
+    std::uint64_t playCommand = 0;  // The last Play. What is heard from before it is out of date.
+    PlayPosition waitingPlayhead;   // Where the playhead is while nothing plays.
+    std::uint64_t jumpCommand = 0;  // The last jump. What is heard from before it does not change the screen.
+    std::optional<Identity> goal;   // The place in the order that the last Play or jump went for.
+    HeardPlace followed;            // What was heard last, since Play.
+    bool hasEnteredPattern = false; // Playback has, and it is not on screen yet because of a drag.
     bool dragging = false;
 
     HeldNotes held;

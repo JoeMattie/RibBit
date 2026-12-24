@@ -290,6 +290,47 @@ TEST_CASE("the screen follows a pattern that comes twice in a row, also when it 
     }
 }
 
+TEST_CASE("the screen follows a pattern that comes twice in a row when each refresh happens to see its first step")
+{
+    Rig rig;
+    rig.openTwoPatterns();
+    rig.put(0, 2, PatternBreak{});
+    rig.setOrder({first, first, second});
+    REQUIRE(rig.app.editor.apply(setTempo(Tempo(240))).ok());
+    REQUIRE(rig.app.editor.apply(setShuffle(Shuffle(100))).ok());
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    rig.process(2048);
+    rig.run(2048);
+    CHECK(rig.app.workspace.playhead() == PlayPosition{first, 0, 0});
+    rig.run(2048); // The second step was from 4500 to 5999, between two refreshes.
+    CHECK(rig.app.workspace.playhead() == PlayPosition{first, 1, 0});
+    CHECK(rig.app.workspace.shownOrderIndex() == 1);
+    CHECK(rig.app.workspace.isPlayheadShown());
+}
+
+TEST_CASE("an edit that moves the first of two like patterns is not taken for the second one")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    rig.put(0, 4, PatternBreak{});
+    rig.setOrder({first, first, second});
+    workspace.togglePlay();
+    rig.run(100);
+    workspace.showPattern(second, 2);
+    rig.addPlace(0, second);
+    REQUIRE(workspace.shownOrderIndex() == 2); // The same number on screen, which is the second one by now.
+    workspace.showPattern(second, 0);
+    rig.playStepByStep(3);
+    CHECK(workspace.playhead() == PlayPosition{first, 1, 3});
+    CHECK(workspace.shownOrderIndex() == 0);
+    rig.runSteps(1);
+    CHECK(workspace.playhead() == PlayPosition{first, 2, 0});
+    CHECK(workspace.shownOrderIndex() == 2);
+    CHECK(workspace.isPlayheadShown());
+}
+
 TEST_CASE("after undoing a change of the order, the pattern that plays is still watched")
 {
     Rig rig;
