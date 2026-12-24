@@ -378,7 +378,7 @@ A sound that changes at once clicks, and most of all on a high note. When Tune g
 | Wave and Sub octave | 5 ms out, swap, 5 ms in |
 | Type | A crossfade of 10 ms |
 | An oscillator that crosses the top frequency | [A fade of 5 ms](#crossing-the-top-frequency) |
-| A voice that is cut | A fade of 5 ms, along half a cosine wave, also when [another voice takes its place](#how-many-voices) |
+| A voice that is cut | A fade of 5 ms, also when [another voice takes its place](#how-many-voices). A straight line and half a cosine wave both passed the tests. |
 | Attack, Decay, Release, Time, Glide, LFO speed, LFO sync, tempo and SLOW | At once, because they are speeds. The level, pitch or place in the cycle goes on from where it is. |
 | Chord and Roll, as settings | From the next note |
 
