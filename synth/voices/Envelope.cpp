@@ -21,7 +21,7 @@ double factorFor(double frames)
 
 void Envelope::start(const PlayedControls& controls)
 {
-    released = cut = finished = false;
+    released = cut = finished = hasPlayed = false;
     rise = 0;
     fall = fade = cutLeft = 1;
     current = 0;
@@ -38,6 +38,11 @@ void Envelope::beginTick(const PlayedControls& controls, int frames)
 
 float Envelope::next()
 {
+    if (cut && !hasPlayed) {
+        finished = true;
+        current = 0;
+        return 0;
+    }
     const bool rising = !released && rise < 1;
     if (released)
         fade *= fadeFactor;
@@ -52,6 +57,7 @@ float Envelope::next()
     const double level = rise * (held + (1 - held) * fall) * fade * cutLeft;
     finished = cutLeft == 0 || (!rising && level < silence);
     current = finished ? 0.0f : static_cast<float>(level);
+    hasPlayed = true;
     return current;
 }
 
