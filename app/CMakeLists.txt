@@ -60,11 +60,19 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${notices_script}" "${juce_source}/JUCE.spdx.json")
 juce_add_binary_data(iconsequence_licences NAMESPACE LicenceData HEADER_NAME LicenceData.h SOURCES ${licence_files})
 
-# The version and commit that About shows.
+# The version and commit that About shows, and that scripts read with --build-info.
+set(ICONSEQUENCE_BUILD_VERSION "" CACHE STRING "What a build for testers calls itself, such as 0.1.0-test.2")
+set(build_version "${PROJECT_VERSION}")
+if(ICONSEQUENCE_BUILD_VERSION)
+    set(build_version "${ICONSEQUENCE_BUILD_VERSION}")
+endif()
+if(NOT build_version MATCHES "^[0-9A-Za-z.-]+$")
+    message(FATAL_ERROR "ICONSEQUENCE_BUILD_VERSION may only hold letters, digits, dots and hyphens")
+endif()
 find_package(Git)
 set(build_info_folder "${CMAKE_CURRENT_BINARY_DIR}/build-info")
 set(build_info_command "${CMAKE_COMMAND}"
-    -D "git=${GIT_EXECUTABLE}" -D "source=${PROJECT_SOURCE_DIR}" -D "version=${PROJECT_VERSION}"
+    -D "git=${GIT_EXECUTABLE}" -D "source=${PROJECT_SOURCE_DIR}" -D "version=${build_version}"
     -D "output=${build_info_folder}/BuildInfo.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/about/write_build_info.cmake")
 add_custom_target(iconsequence_build_info
     COMMAND ${build_info_command}
@@ -136,6 +144,9 @@ if(ICONSEQUENCE_BUILD_TESTS)
         -D "build=${CMAKE_BINARY_DIR}" -D "configuration=$<CONFIG>" -D "python=${Python3_EXECUTABLE}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/PackageTest.cmake")
     set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT 60)
+
+    add_test(NAME app_check_app COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_app_test.py")
+    set_tests_properties(app_check_app PROPERTIES LABELS app TIMEOUT 60)
 
     if(GIT_FOUND)
         add_test(NAME app_build_info COMMAND "${CMAKE_COMMAND}"
