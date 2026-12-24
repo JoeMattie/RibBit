@@ -1,0 +1,305 @@
+// The editing rules in sections 2, 4 and 7 of docs/spec/feature-spec.md. Steps and tracks count from 0
+// here and from 1 in the spec.
+
+#include "core/edit/Editor.h"
+#include "core/edit/SlotCommands.h"
+#include "tests/editing/PaperGrid.h"
+
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+using namespace iconsequence;
+
+namespace {
+
+constexpr PatternId firstPattern{1};
+constexpr PatternId secondPattern{2};
+
+/// An editor with two patterns and three instruments, of which number 3 is a drum kit.
+struct Desk {
+    Desk()
+    {
+        Song song = makeNewSong();
+        song.instruments.push_back({.name = "Bass", .controls = {}});
+        song.instruments.push_back({.name = "Drums", .isDrum = true, .controls = {}});
+        Pattern second;
+        second.id = secondPattern;
+        song.patterns.push_back(second);
+        song.order.push_back(secondPattern);
+        song.nextPatternId = PatternId{3};
+        REQUIRE(editor.open(song).ok());
+    }
+
+    void write(int track, const std::string& text)
+    {
+        Song song = editor.song();
+        writeTrack(song.patterns[0], track, text);
+        REQUIRE(editor.open(song).ok());
+    }
+
+    void apply(const Command& command) { REQUIRE(editor.apply(command).ok()); }
+
+    std::string read(int track, int steps = 6) const { return readTrack(editor.song().patterns[0], track, steps); }
+    const Slot& slot(int track, int step) const { return editor.song().patterns[0].at({track, step}); }
+    SlotBlock copy(const SlotRect& rect) const { return copySlots(editor.song().patterns[0], rect); }
+
+    /// Applies a command that must be refused with a message, and checks that nothing changed.
+    void refuses(const Command& command)
+    {
+        const Song before = editor.song();
+        const Status status = editor.apply(command);
+        REQUIRE_FALSE(status.ok());
+        CHECK(status.error().kind == ErrorKind::refused);
+        CHECK_FALSE(status.error().message.empty());
+        CHECK(editor.song() == before);
+        CHECK_FALSE(editor.canUndo());
+    }
+
+    Editor editor;
+};
+
+constexpr SlotRect steps(int track, int first, int count)
+{
+    return {.track = track, .step = first, .tracks = 1, .steps = count};
+}
+
+} // namespace
+
+TEST_CASE("a note replaces whatever was in the slot, with its velocity and glide")
+{
+    Desk desk;
+    const Note loud{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}, .velocity = Velocity{127}, .glide = true};
+    const Note soft{.pitch = Pitch{61}, .instrument = InstrumentNumber{1}, .velocity = Velocity{9}, .glide = false};
+    desk.apply(setSlot(firstPattern, {3, 7}, loud));
+    CHECK(desk.slot(3, 7) == Slot{loud});
+    desk.apply(setSlot(firstPattern, {3, 7}, soft));
+    CHECK(desk.slot(3, 7) == Slot{soft});
+    desk.apply(setSlot(firstPattern, {3, 7}, Stop{}));
+    CHECK(desk.slot(3, 7) == Slot{Stop{}});
+    desk.apply(setSlot(firstPattern, {3, 7}, PatternBreak{}));
+    CHECK(desk.slot(3, 7) == Slot{PatternBreak{}});
+    desk.apply(setSlot(firstPattern, {3, 7}, Empty{}));
+    CHECK(desk.editor.song().patterns[0] == Pattern{.id = firstPattern});
+}
+
+TEST_CASE("the cursor wraps at both ends of its track, also after a paste")
+{
+    CHECK(stepCursor({4, 31}, 1) == SlotPosition{4, 0});
+    CHECK(stepCursor({4, 0}, -1) == SlotPosition{4, 31});
+    CHECK(stepCursor({4, 12}, 1) == SlotPosition{4, 13});
+    CHECK(stepCursor({4, 30}, 3) == SlotPosition{4, 1}); // A 3-wide paste at step 31 leaves it on step 2.
+    CHECK(stepCursor({4, 9}, 32) == SlotPosition{4, 9});
+}
+
+TEST_CASE("a selection can be dragged in any direction")
+{
+    const SlotRect wanted{.track = 2, .step = 5, .tracks = 3, .steps = 7};
+    CHECK(SlotRect::spanning({2, 5}, {4, 11}) == wanted);
+    CHECK(SlotRect::spanning({4, 11}, {2, 5}) == wanted);
+    CHECK(SlotRect::spanning({2, 11}, {4, 5}) == wanted);
+    CHECK(SlotRect::spanning({4, 5}, {2, 11}) == wanted);
+    CHECK(SlotRect::spanning({6, 30}, {99, 99}) == SlotRect{.track = 6, .step = 30, .tracks = 2, .steps = 2});
+    CHECK(SlotRect::wholeTrack(3) == SlotRect{.track = 3, .step = 0, .tracks = 1, .steps = 32});
+    CHECK(SlotRect::wholePattern() == SlotRect{.track = 0, .step = 0, .tracks = 8, .steps = 32});
+}
+
+TEST_CASE("clear and cut empty the selection and nothing else")
+{
+    for (const auto& command : {clearSlots, cutSlots}) {
+        Desk desk;
+        desk.write(0, "C2 D2 stop break E2 F2");
+        desk.write(1, "C2 D2 E2 F2 G2 A2");
+        desk.apply(command(firstPattern, steps(0, 1, 3)));
+        CHECK(desk.read(0) == "C2 . . . E2 F2");
+        CHECK(desk.read(1) == "C2 D2 E2 F2 G2 A2");
+    }
+}
+
+TEST_CASE("paste puts the whole block at the cursor, and its gaps erase by default")
+{
+    Desk desk;
+    desk.write(0, "C2 . stop break D2~ .");
+    desk.write(4, "A3 A3 A3 A3 A3 A3");
+    desk.apply(pasteSlots(firstPattern, {4, 1}, desk.copy(steps(0, 0, 4))));
+    CHECK(desk.read(4) == "A3 C2 . stop break A3");
+}
+
+TEST_CASE("with the gaps toggle off, only notes, stops and breaks are pasted")
+{
+    Desk desk;
+    desk.write(0, "C2 . stop . break D2~");
+    desk.write(4, "A3 A3 A3 A3 A3 A3");
+    desk.apply(pasteSlots(firstPattern, {4, 0}, desk.copy(steps(0, 0, 6)), {.gaps = Gaps::keep}));
+    CHECK(desk.read(4) == "C2 A3 stop A3 break D2~");
+}
+
+TEST_CASE("what is pasted past the right or bottom edge is dropped and does not wrap")
+{
+    Desk desk;
+    desk.write(0, "C2 D2 E2");
+    desk.write(1, "F2 G2 A2");
+    desk.apply(pasteSlots(firstPattern, {7, 30}, desk.copy({.track = 0, .step = 0, .tracks = 2, .steps = 3})));
+    CHECK(desk.slot(7, 30) == Slot{Note{.pitch = Pitch{60}}});
+    CHECK(desk.slot(7, 31) == Slot{Note{.pitch = Pitch{62}}});
+    CHECK(desk.read(7) == ". . . . . .");
+    CHECK(desk.read(0) == "C2 D2 E2 . . .");
+}
+
+TEST_CASE("a block can be pasted into another pattern, and stays the same after the source changes")
+{
+    Desk desk;
+    desk.write(2, "C2 stop D2");
+    const SlotBlock block = desk.copy(steps(2, 0, 3));
+    desk.apply(clearSlots(firstPattern, SlotRect::wholePattern()));
+    desk.apply(pasteSlots(secondPattern, {5, 10}, block));
+    CHECK(desk.editor.song().patterns[0] == Pattern{.id = firstPattern});
+    CHECK(desk.editor.song().patterns[1].at({5, 10}) == Slot{Note{.pitch = Pitch{60}}});
+    CHECK(desk.editor.song().patterns[1].at({5, 11}) == Slot{Stop{}});
+}
+
+TEST_CASE("moved notes replace what they land on, and gaps never erase")
+{
+    Desk desk;
+    desk.write(0, "C2 . D2 . . .");
+    desk.write(3, "A3 A3 A3 A3 A3 A3");
+    desk.apply(moveSlots(firstPattern, steps(0, 0, 3), {.tracks = 3, .steps = 2}));
+    CHECK(desk.read(0) == ". . . . . .");
+    CHECK(desk.read(3) == "A3 A3 C2 A3 D2 A3");
+}
+
+TEST_CASE("a move that overlaps itself keeps every note")
+{
+    Desk desk;
+    desk.write(0, "C2 D2 E2 stop . F2");
+    desk.apply(moveSlots(firstPattern, steps(0, 0, 4), {.steps = 1}));
+    CHECK(desk.read(0) == ". C2 D2 E2 stop F2");
+    desk.apply(moveSlots(firstPattern, steps(0, 1, 4), {.steps = -1}));
+    CHECK(desk.read(0) == "C2 D2 E2 stop . F2");
+}
+
+TEST_CASE("a pattern break that is moved changes the length of the pattern")
+{
+    Desk desk;
+    desk.write(6, ". . . break . .");
+    CHECK(playedStepCount(desk.editor.song().patterns[0]) == 3);
+    desk.apply(moveSlots(firstPattern, steps(6, 3, 1), {.tracks = -6, .steps = 9}));
+    CHECK(playedStepCount(desk.editor.song().patterns[0]) == 12);
+}
+
+TEST_CASE("transpose moves every note and nothing else")
+{
+    Desk desk;
+    desk.write(0, "C2 stop D2~ . break B2");
+    desk.apply(transposeSlots(firstPattern, steps(0, 0, 6), 3));
+    CHECK(desk.read(0) == "D#2 stop F2~ . break D3");
+    desk.apply(transposeSlots(firstPattern, steps(0, 0, 6), -5));
+    CHECK(desk.read(0) == "A#1 stop C2~ . break A2");
+}
+
+TEST_CASE("transpose reaches C-0 and C-7, and one semitone further it changes nothing at all")
+{
+    Desk desk;
+    desk.write(0, "C#0 C2 B6");
+    desk.apply(transposeSlots(firstPattern, steps(0, 0, 3), 1));
+    CHECK(desk.read(0, 3) == "D0 C#2 C7");
+    desk.write(0, "C#0 C2 B6");
+    desk.refuses(transposeSlots(firstPattern, steps(0, 0, 3), 2));
+    desk.refuses(transposeSlots(firstPattern, steps(0, 0, 3), -2));
+    desk.refuses(transposeSlots(firstPattern, SlotRect::wholePattern(), 2000000000));
+    CHECK(desk.read(0, 3) == "C#0 C2 B6");
+}
+
+TEST_CASE("transpose leaves drums alone unless it is asked to include them")
+{
+    Desk desk;
+    desk.apply(setSlot(firstPattern, {0, 0}, Note{.pitch = Pitch{36}, .instrument = InstrumentNumber{3}}));
+    desk.apply(setSlot(firstPattern, {0, 1}, Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}}));
+    desk.apply(transposeSlots(firstPattern, steps(0, 0, 2), -1)); // The drum note at C-0 must not block it.
+    CHECK(desk.read(0, 2) == "C0 B1");
+    CHECK_FALSE(desk.editor.apply(transposeSlots(firstPattern, steps(0, 0, 2), -1, {.includeDrums = true})).ok());
+    CHECK(desk.read(0, 2) == "C0 B1");
+    desk.apply(transposeSlots(firstPattern, steps(0, 0, 2), 1, {.includeDrums = true}));
+    CHECK(desk.read(0, 2) == "C#0 C2");
+}
+
+TEST_CASE("rotate right gives the example in the spec, and rotate left takes it back")
+{
+    Desk desk;
+    desk.write(0, "C2 . D2 E2 G2");
+    desk.apply(rotateSlots(firstPattern, steps(0, 0, 4), 1));
+    CHECK(desk.read(0, 5) == "E2 C2 . D2 G2");
+    desk.apply(rotateSlots(firstPattern, steps(0, 0, 4), -1));
+    CHECK(desk.read(0, 5) == "C2 . D2 E2 G2");
+}
+
+TEST_CASE("each track rotates by itself, with its stops and breaks, and comes round after a full turn")
+{
+    Desk desk;
+    desk.write(2, "C2 stop break D2~ .");
+    desk.write(3, ". . E2 . A3");
+    const SlotRect rect{.track = 2, .step = 0, .tracks = 2, .steps = 5};
+    const Song before = desk.editor.song();
+    desk.apply(rotateSlots(firstPattern, rect, 1));
+    CHECK(desk.read(2, 5) == ". C2 stop break D2~");
+    CHECK(desk.read(3, 5) == "A3 . . E2 .");
+    for (int press = 1; press < 5; ++press)
+        desk.apply(rotateSlots(firstPattern, rect, 1));
+    CHECK(desk.editor.song() == before);
+}
+
+TEST_CASE("rotating a single step does nothing and leaves nothing to undo")
+{
+    Desk desk;
+    desk.write(0, "C2 D2");
+    desk.apply(rotateSlots(firstPattern, steps(0, 0, 1), 1));
+    desk.apply(rotateSlots(firstPattern, steps(0, 0, 1), -1));
+    CHECK(desk.read(0, 2) == "C2 D2");
+    CHECK_FALSE(desk.editor.canUndo());
+}
+
+TEST_CASE("velocity, glide and instrument change only that value, and only in notes")
+{
+    Desk desk;
+    const Note note{.pitch = Pitch{71}, .instrument = InstrumentNumber{1}, .velocity = Velocity{80}, .glide = true};
+    desk.apply(setSlot(firstPattern, {0, 0}, note));
+    desk.apply(setSlot(firstPattern, {0, 1}, Stop{}));
+    desk.apply(setSlot(firstPattern, {0, 2}, PatternBreak{}));
+    desk.apply(setSlot(firstPattern, {0, 4}, note)); // Outside the selection.
+    const SlotRect rect = steps(0, 0, 4);
+    desk.apply(setVelocity(firstPattern, rect, Velocity{5}));
+    CHECK(desk.slot(0, 0) == Slot{Note{Pitch{71}, InstrumentNumber{1}, Velocity{5}, true}});
+    desk.apply(setGlide(firstPattern, rect, false));
+    CHECK(desk.slot(0, 0) == Slot{Note{Pitch{71}, InstrumentNumber{1}, Velocity{5}, false}});
+    desk.apply(setInstrumentOfNotes(firstPattern, rect, InstrumentNumber{2}));
+    CHECK(desk.slot(0, 0) == Slot{Note{Pitch{71}, InstrumentNumber{2}, Velocity{5}, false}});
+    CHECK(desk.slot(0, 1) == Slot{Stop{}});
+    CHECK(desk.slot(0, 2) == Slot{PatternBreak{}});
+    CHECK(desk.slot(0, 3) == Slot{Empty{}});
+    CHECK(desk.slot(0, 4) == Slot{note});
+}
+
+TEST_CASE("an edit of a pattern that is gone, or outside the grid, is refused and changes nothing")
+{
+    Desk desk;
+    desk.write(0, "C2 D2 E2");
+    const SlotBlock block = desk.copy(steps(0, 0, 2));
+    const auto everyEdit = [&](PatternId id, SlotPosition position, const SlotRect& rect) -> std::vector<Command> {
+        return {setSlot(id, position, Note{}), clearSlots(id, rect), cutSlots(id, rect), pasteSlots(id, position, block),
+            moveSlots(id, rect, {.steps = 1}), transposeSlots(id, rect, 1), rotateSlots(id, rect, 1),
+            setVelocity(id, rect, Velocity{3}), setGlide(id, rect, true), setInstrumentOfNotes(id, rect, InstrumentNumber{2})};
+    };
+    for (const Command& command : everyEdit(PatternId{77}, {0, 0}, steps(0, 0, 2)))
+        desk.refuses(command);
+    for (const SlotPosition position : {SlotPosition{-1, 0}, SlotPosition{8, 0}, SlotPosition{0, -1}, SlotPosition{0, 32}})
+        for (const Command& command : everyEdit(firstPattern, position, {.track = position.track, .step = position.step}))
+            desk.refuses(command);
+    for (const SlotRect& rect : {steps(0, 31, 2), steps(0, 0, 0), steps(0, 0, -3), steps(0, 0, 2147483647),
+             SlotRect{.track = 7, .step = 0, .tracks = 2, .steps = 1}})
+        for (const Command& command : everyEdit(PatternId{firstPattern}, {-1, -1}, rect))
+            desk.refuses(command);
+    desk.refuses(pasteSlots(firstPattern, {0, 0}, SlotBlock{}));
+    desk.refuses(pasteSlots(firstPattern, {0, 0}, SlotBlock{.tracks = 2, .steps = 2, .slots = {Slot{}}}));
+    desk.refuses(setInstrumentOfNotes(firstPattern, steps(0, 0, 2), InstrumentNumber{9}));
+}
