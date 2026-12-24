@@ -61,6 +61,8 @@ void Sequencer::carryOutRequests(const Song& song, std::vector<NoteEvent>& event
         releaseAllTracks(0, events);
     if (startRequest)
         begin(song, events);
+    if (playState == PlayState::playing)
+        followTempo(song.tempo);
 }
 
 void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>& events)
@@ -71,15 +73,19 @@ void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>&
     if (playState != PlayState::playing)
         return;
 
-    followTempo(song.tempo);
-    const std::int64_t blockEnd = framesPlayed + frameCount;
     while (playState == PlayState::playing) {
-        const std::int64_t due = frameOfTick(patternStartTick + stepStartTick(current.step + 1, song.shuffle));
-        if (due >= blockEnd)
+        const std::int64_t framesLeft = framesLeftInStep(song);
+        if (framesLeft >= frameCount)
             break;
-        moveOn(song, static_cast<int>(std::max(due, framesPlayed) - framesPlayed), events);
+        moveOn(song, static_cast<int>(framesLeft), events);
     }
-    framesPlayed = blockEnd;
+    framesPlayed += frameCount;
+}
+
+std::int64_t Sequencer::framesLeftInStep(const Song& song) const
+{
+    const std::int64_t due = frameOfTick(patternStartTick + stepStartTick(current.step + 1, song.shuffle));
+    return std::max(due, framesPlayed) - framesPlayed;
 }
 
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
@@ -130,8 +136,9 @@ std::optional<PlayPosition> Sequencer::takeNextPosition(const Song& song)
     return wanted && canPlay(song, *wanted) ? wanted : nextPosition(song, current, options);
 }
 
-void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events) const
+void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
+    ++startedSteps;
     const Pattern* pattern = song.findPattern(current.pattern);
     if (!pattern)
         return;

@@ -12,8 +12,8 @@ using namespace iconsequence;
 using grid::GridPicture;
 
 namespace {
-const std::vector everyStyle{PlayheadStyle::box, PlayheadStyle::lineBehindNotes, PlayheadStyle::lineInFrontOfNotes,
-                             PlayheadStyle::dash};
+// The line is not here, because it is a component of its own. See PlayheadLineTest.cpp.
+const std::vector everyStyle{PlayheadStyle::box, PlayheadStyle::dash};
 
 GridPicture busyPicture()
 {
@@ -67,7 +67,6 @@ TEST_CASE("each playhead style marks the right column in its own way")
 {
     const auto column = places.slots(grid::wholeStep(12)).toNearestInt();
     const auto header = places.header(12).toNearestInt();
-    const auto centreOfNote = places.slot({0, 12}).getCentre().toInt();
     const auto centreOfGap = places.slot({7, 12}).getCentre().toInt();
     auto picture = busyPicture();
 
@@ -83,23 +82,6 @@ TEST_CASE("each playhead style marks the right column in its own way")
         CHECK(column.expanded(2).contains(box));
         CHECK(box.contains(column.reduced(2)));
         CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) != playheadColour);
-    }
-    SUBCASE("line in front of the notes")
-    {
-        const auto image = draw(PlayheadStyle::lineInFrontOfNotes);
-        const auto line = whereThePlayheadIs(image);
-        CHECK(line.getWidth() <= 4);
-        CHECK(line.getHeight() >= column.getHeight() - 2);
-        CHECK(std::abs(line.getCentreX() - column.getCentreX()) <= 1);
-        CHECK(image.getPixelAt(centreOfNote.x, centreOfNote.y) == playheadColour);
-        CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) == playheadColour);
-    }
-    SUBCASE("line behind the notes")
-    {
-        const auto image = draw(PlayheadStyle::lineBehindNotes);
-        CHECK(whereThePlayheadIs(image).getWidth() <= 4);
-        CHECK(image.getPixelAt(centreOfNote.x, centreOfNote.y) != playheadColour);
-        CHECK(image.getPixelAt(centreOfGap.x, centreOfGap.y) == playheadColour);
     }
     SUBCASE("dash")
     {

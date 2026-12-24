@@ -1,7 +1,9 @@
 set(sources
     LiveEngine.cpp
     SongPlayer.cpp
+    StepTimes.cpp
     Synth.cpp)
 set(tests
     tests/CommandOrderTest.cpp
-    tests/LiveEngineTest.cpp)
+    tests/LiveEngineTest.cpp
+    tests/StepTimesTest.cpp)
