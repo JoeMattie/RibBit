@@ -1,5 +1,14 @@
 set(sources
+    Envelope.cpp
+    Glide.cpp
+    Oscillator.cpp
+    PlayedControls.cpp
     TrackVoices.cpp
     Voice.cpp)
 set(tests
-    tests/TrackVoicesTest.cpp)
+    tests/GlideTest.cpp
+    tests/Measure.cpp
+    tests/OscillatorTest.cpp
+    tests/SongSoundTest.cpp
+    tests/TrackVoicesTest.cpp
+    tests/VoiceTest.cpp)

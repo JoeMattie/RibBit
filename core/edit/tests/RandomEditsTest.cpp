@@ -88,7 +88,6 @@ Song busySong(Dice& dice)
     song.instruments.at(1).isDrum = true;
     song.patterns.resize(std::size(patternIds));
     song.order.assign(std::begin(patternIds), std::end(patternIds));
-    song.nextPatternId = PatternId{4};
     for (std::size_t index = 0; index < song.patterns.size(); ++index) {
         song.patterns[index].id = patternIds[index];
         for (auto& track : song.patterns[index].slots)
@@ -134,21 +133,20 @@ Command anySongEdit(Dice& dice, const Song& song)
     // One past the end is a place where a pattern can be added, but not one that plays.
     const auto anyPlace = [&] { return dice.between(0, static_cast<int>(song.order.size())); };
     const std::vector<PatternId> group{pattern, anyPattern(dice, song), pattern};
-    const auto nowPlaying = dice.oneIn(2) ? std::optional{anyPattern(dice, song)} : std::nullopt;
 
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 5)
         return removePattern(pattern);
     switch (dice.between(0, 16)) {
-    case 0: return addPattern(anyPlace(), nowPlaying);
-    case 1: return copyPattern(pattern, anyPlace(), nowPlaying);
+    case 0: return addPattern(anyPlace());
+    case 1: return copyPattern(pattern, anyPlace());
     case 2: return removePattern(pattern);
     case 3: return insertInOrder(anyPlace(), pattern);
     case 4: return removeFromOrder(anyPlace(), dice.between(1, 4));
     case 5: return moveInOrder(anyPlace(), anyPlace());
     case 6: return setInOrder(anyPlace(), PatternId{static_cast<std::uint32_t>(dice.between(0, 101))});
     case 7: return insertGroupInOrder(anyPlace(), group);
-    case 8: return pasteAsCopies(copyPositions(song, anyPlace(), dice.between(1, 3)), anyPlace(), nowPlaying);
+    case 8: return pasteAsCopies(copyPositions(song, anyPlace(), dice.between(1, 3)), anyPlace());
     case 9: return setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)});
     case 10: return setShuffle(Shuffle{dice.between(Shuffle::lowest, Shuffle::highest)});
     case 11: return setTrackVolume(dice.between(0, trackCount), Volume{dice.between(0, 100)});
@@ -217,21 +215,20 @@ bool isEmpty(const Slot& slot)
     return std::holds_alternative<Empty>(slot);
 }
 
-/// A song as another program might have saved it: about 100 patterns, in any order, with gaps between
-/// their numbers and some above 99. Some hold nothing, some never play, and some songs are nearly full.
+/// A song as another program might have saved it: nearly full or full, with the patterns in any order.
+/// Some hold nothing, and some never play.
 Song oddlyNumberedSong(Dice& dice)
 {
-    std::vector<std::uint32_t> ids(115);
+    std::vector<std::uint32_t> ids(mostPatterns);
     std::iota(ids.begin(), ids.end(), 1U);
     for (std::size_t index = ids.size() - 1; index > 0; --index)
         std::swap(ids[index], ids.at(dice.between(0, static_cast<int>(index))));
-    ids.resize(dice.between(94, 102));
-    const int fullness = dice.between(1, 20);
+    ids.resize(dice.oneIn(2) ? mostPatterns : dice.between(mostPatterns - 8, mostPatterns));
+    const int fullness = dice.between(1, 60);
 
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
-    song.nextPatternId = PatternId{116};
     for (const std::uint32_t id : ids) {
         Pattern pattern;
         pattern.id = PatternId{id};
@@ -242,6 +239,12 @@ Song oddlyNumberedSong(Dice& dice)
             song.order.push_back(pattern.id);
     }
     return song;
+}
+
+/// Not only equal: when two equal patterns or places change places, that is a change too.
+bool isSame(const Song& one, const Song& other)
+{
+    return one == other && haveSameIdentities(one, other);
 }
 
 bool holdsNothing(const Pattern& pattern)
@@ -286,11 +289,10 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         CAPTURE(round);
         Editor editor{oddlyNumberedSong(dice)};
         const Song before = editor.song();
-        const auto nowPlaying = dice.oneIn(2) ? std::optional{anyPattern(dice, before)} : std::nullopt;
 
         // What every new position should play.
         std::vector<Pattern> expected{Pattern{}};
-        Command command = addPattern(0, nowPlaying);
+        Command command = addPattern(0);
         if (!dice.oneIn(4)) {
             expected.clear();
             for (int size = dice.between(1, 6); size > 0; --size) {
@@ -298,19 +300,13 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
                 if (dice.oneIn(3))
                     expected.push_back(expected.front());
             }
-            command = pasteAsCopies(expected, 0, nowPlaying);
+            command = pasteAsCopies(expected, 0);
         }
 
         const auto isNeeded = [&](const Pattern& pattern) {
-            return !holdsNothing(pattern) || std::ranges::count(before.order, pattern.id) > 0
-                || pattern.id == nowPlaying;
+            return !holdsNothing(pattern) || std::ranges::count(before.order, pattern.id, &SongPlace::pattern) > 0;
         };
-        const auto canBeReused = [&](const Pattern& pattern) {
-            return pattern.id <= highestPatternId && !isNeeded(pattern);
-        };
-        const int patternCount = static_cast<int>(before.patterns.size());
-        const int room = std::max(0, patternLimit - patternCount)
-            + static_cast<int>(std::ranges::count_if(before.patterns, canBeReused));
+        const int room = mostPatterns - static_cast<int>(std::ranges::count_if(before.patterns, isNeeded));
         std::set<PatternId> originals;
         for (const Pattern& pattern : expected)
             originals.insert(pattern.id);
@@ -324,15 +320,14 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
             continue;
         }
         const Song& after = editor.song();
-        CHECK(after.patterns.size() <= static_cast<std::size_t>(std::max(patternCount, patternLimit)));
+        CHECK(after.patterns.size() <= static_cast<std::size_t>(mostPatterns));
         for (const Pattern& pattern : before.patterns)
             if (isNeeded(pattern))
                 CHECK(*after.findPattern(pattern.id) == pattern);
         for (std::size_t place = 0; place < expected.size(); ++place) {
             const Pattern& added = *after.findPattern(after.order.at(place));
             CHECK(added.slots == expected[place].slots);
-            CHECK(added.id != nowPlaying);
-            CHECK(std::ranges::count(before.order, added.id) == 0);
+            CHECK(std::ranges::count(before.order, added.id, &SongPlace::pattern) == 0);
         }
     }
     CHECK(refusals > 25);
@@ -407,17 +402,17 @@ TEST_CASE("undoing a long run of random edits gives back the first song, and red
         CHECK(songs.size() > edits / 2);
 
         for (std::size_t step = songs.size() - 1; step > 0; --step) {
-            REQUIRE(editor.song() == songs[step]);
+            REQUIRE(isSame(editor.song(), songs[step]));
             REQUIRE(editor.undo().has_value());
         }
-        CHECK(editor.song() == songs.front());
+        CHECK(isSame(editor.song(), songs.front()));
         CHECK_FALSE(editor.canUndo());
 
         for (std::size_t step = 0; step + 1 < songs.size(); ++step) {
-            REQUIRE(editor.song() == songs[step]);
+            REQUIRE(isSame(editor.song(), songs[step]));
             REQUIRE(editor.redo().has_value());
         }
-        CHECK(editor.song() == songs.back());
+        CHECK(isSame(editor.song(), songs.back()));
         CHECK_FALSE(editor.canRedo());
     }
 }
@@ -448,14 +443,14 @@ TEST_CASE("edits, drags, undo and redo in any order keep the history straight")
                         dragSomething(editor, dice);
                     else
                         static_cast<void>(editor.apply(anyEdit(dice, editor.song())));
-                    if (editor.song() != songs[open]) {
+                    if (!isSame(editor.song(), songs[open])) {
                         songs.resize(open + 1);
                         songs.push_back(editor.song());
                         ++open;
                         oldest = std::max(oldest, open - std::min(open, mostUndoSteps));
                     }
                 }
-                REQUIRE(editor.song() == songs[open]);
+                REQUIRE(isSame(editor.song(), songs[open]));
                 REQUIRE(editor.canUndo() == (open > oldest));
                 REQUIRE(editor.canRedo() == (open + 1 < songs.size()));
             }

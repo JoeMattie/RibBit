@@ -12,7 +12,7 @@ Four libraries do the work, and none of them knows about screens or JUCE. The ap
                core
 ```
 
-An arrow or line downwards means "uses". `ctest -L layers` checks it.
+An arrow or line downwards means "uses". After `cmake --preset dev`, `ctest --preset dev -L layers` checks it.
 
 | Library | Folder | What it does |
 |---|---|---|
@@ -43,9 +43,11 @@ tap -> Editor::apply(command) -> new Song -> onChange -> LiveEngine::setSong(sna
 
 **Playing it.** `Sequencer` takes a song and a number of samples, and lists the note events due in that stretch. It has no clock, so the same code runs live and in an export. `SongPlayer` joins it to the synth and the mixer. `LiveEngine` wraps that for the app.
 
+**Editing while it plays.** Changed notes and breaks count at once. Everything else waits until the pattern that plays has ended: until then the sequencer plays its own copy, even if the pattern was deleted or its number was given to another one. It follows its place through edits by `Identity`, which each pattern and each place in the order has. An identity stays through moves and undo and is not saved. Code that copies a pattern or a place to make a second one gives it an `Identity()` of its own, and `findProblem()` refuses a song where that was forgotten.
+
 ## Timing
 
-Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exactly 1 tick and nothing is lost by adding. A step's start is its tick turned into samples and rounded once, to the nearest. It is always worked out from the last tempo change, never from the step before, so rounding errors cannot add up. MIDI export can use the same ticks, at 800 to a beat.
+Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exactly 1 tick and nothing is lost by adding. `MusicClock` counts how far the music has got in whole numbers too, in parts of a tick so small that every tempo moves it on by a whole number of them for each sample. So a step starts on the sample nearest to its exact time, and on the later one when two are as near, however long the song plays and however often the tempo changes. MIDI export can use the same ticks, at 800 to a beat.
 
 ## Two threads
 
@@ -53,9 +55,12 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 |---|---|
 | Screen | Use `Editor`, send songs and commands to `LiveEngine`, read the playhead and levels |
 | Sound | Only `LiveEngine::process()`. It never allocates, locks or waits |
+| Any, while `process()` is not running | Call `LiveEngine::prepare()`. It allocates the memory for playing |
 
 - **Songs go across whole.** `Handover` passes a finished, unchanging song. The screen's thread frees it once the sound thread has moved on to a newer one.
-- **Play, stop and keys** go through a queue and take effect at the start of the next block, in the order they were sent. A block with no samples leaves them waiting. A song sent before Play is always there when Play arrives. A new sample rate starts the current step again, and the waiting commands follow.
+- **Play, stop and keys** go through a queue and take effect at the start of the next block, in the order they were sent. A block with no samples leaves them waiting. A new sample rate starts the current step again, and the waiting commands follow.
+- **Songs and commands keep their order.** They go through one `Inbox`. A song sent before Play is there when Play arrives, and a song that is opened after Stop is never heard before that Stop.
+- **Commands mean what was on screen.** `LiveEngine` gives a command the identities of its place and its pattern, from the song that the screen sent last. An edit in between can move them, but the engine never takes another one instead. What is gone is refused once, and playback goes on in order. See `core/playback/SongNames.h`.
 - **The playhead** is one 64-bit number, so pattern and step always belong together. It is out of date while a command waits. `LiveEngine::settled()` says when it is not.
 - Saving and exporting take a snapshot, so they can run on a third thread while the person goes on editing.
 
@@ -65,9 +70,9 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 - **Values cannot be out of range.** `Pitch`, `Tempo` and the others check once, when they are made. Use `from()` for data read from a file and `clamped()` for a knob.
 - **Tracks and steps count from 0** in code, and from 1 on screen. Instrument numbers count from 1 in both.
 - **One note event may start several voices.** Nothing outside the synth counts voices.
-- **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`. A new control needs a line there and code in a voice, and nothing else.
+- **Instruments store settings by name.** The names, ranges, units and defaults are in `synth/instruments/ControlTable.cpp`. A new control needs an entry in the `Control` list in `ControlTable.h`, a line in that table in the same order, and code in a voice.
 - **Errors are values.** Work that can fail returns `Result` or `Status`, with a kind for code and a message for the person.
 
 ## Not built yet
 
-Files that start with `STUB` say what they lack. The largest gaps are the real synth, live recording, the project file, and WAV, MP3 and MIDI export. Playback works, with a few rare cases still to fix, such as taking a pattern out of the order while it plays.
+Files that start with `STUB` say what they lack. The largest gaps are the real synth, live recording, the project file, and WAV, MP3 and MIDI export.
