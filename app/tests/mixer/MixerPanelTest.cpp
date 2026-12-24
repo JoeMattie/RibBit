@@ -251,6 +251,60 @@ TEST_CASE("turns of the wheel are one step to undo until there is a pause or ano
     }
 }
 
+TEST_CASE("late wheel events after undo leave the volume and redo alone")
+{
+    MixerRig rig;
+    FaderMouse mouse{rig.fader("Track 1")};
+    mouse.turnWheel(-1);
+    REQUIRE(rig.track(0) == 75);
+    rig.app.workspace.undo();
+    REQUIRE(rig.track(0) == 80);
+    for (int event = 0; event < 4; ++event)
+        mouse.turnWheelInertial(-1.0f);
+    CHECK(rig.track(0) == 80);
+    rig.checkThatThePanelShowsTheSong();
+    rig.app.workspace.redo();
+    CHECK(rig.track(0) == 75);
+    rig.checkThatThePanelShowsTheSong();
+}
+
+TEST_CASE("a typed number just before a turn of the wheel is a step of its own")
+{
+    MixerRig rig;
+    auto& number = rig.number("Track 1");
+    FaderMouse mouse{rig.fader("Track 1")};
+    number.setText("35", juce::sendNotificationSync);
+    mouse.turnWheel(1);
+    CHECK(rig.track(0) == 40);
+    rig.app.workspace.undo();
+    CHECK(rig.track(0) == 35);
+    rig.app.workspace.undo();
+    CHECK(rig.track(0) == 80);
+}
+
+TEST_CASE("a turn of the wheel just before a typed number is a step of its own")
+{
+    MixerRig rig;
+    auto& number = rig.number("Track 1");
+    FaderMouse mouse{rig.fader("Track 1")};
+    mouse.turnWheel(-1);
+    CHECK(rig.track(0) == 75);
+    number.setText("35", juce::sendNotificationSync);
+    CHECK(rig.track(0) == 35);
+    rig.app.workspace.undo();
+    CHECK(rig.track(0) == 75);
+    rig.app.workspace.undo();
+    CHECK(rig.track(0) == 80);
+}
+
+TEST_CASE("typing the same number makes no undo step")
+{
+    MixerRig rig;
+    rig.number("Track 1").setText("80", juce::sendNotificationSync);
+    CHECK(rig.track(0) == 80);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
 TEST_CASE("the panel may close while a fader is held")
 {
     MixerRig rig;
