@@ -1,19 +1,12 @@
-# Tests every code change on Windows, builds the Windows app and proves that it starts.
-# Nothing runs on a hosted Mac, where a minute costs six times as much. The README has the commands
-# to run the tests on your own.
+# Only on the branch windows-build/grid-only, which never goes to main: builds and runs the grid tests alone and keeps the
+# pictures that they draw. The newest three commits, one after the other,
+# and each compiles only what differs.
 name: Build
 
 on:
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
-  # A Windows build of exactly one commit, as testers get it. A run for a pull request builds the merge
-  # with the branch it goes into, which is another commit than the one its page names.
-  #   git push origin <commit>:refs/heads/windows-build/<name>
   push:
-    branches: ['windows-build/**']
-  workflow_dispatch:
+    branches: ['windows-build/grid-only']
 
-# A newer push makes the run for the older one pointless.
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -22,33 +15,41 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    name: Windows
-    # GitHub has no Windows 10 machine. This is the closest: Windows 11 and Server 2025 are newer.
+  grid:
+    name: Grid tests on Windows
     runs-on: windows-2022
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          fetch-depth: 3
           persist-credentials: false
 
-      - name: Say which commit is built
-        shell: bash
-        run: echo "Built from commit $(git rev-parse HEAD). The app shows its first 7 characters under About." >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/windows-build-folder
 
-      - uses: ./.github/actions/windows-app
+      - name: Three states of the grid
+        shell: pwsh
+        run: |
+          $n = 2
+          foreach ($state in 'old-drawing', 'repair', 'repair-and-first-slot') {
+            git checkout -q --detach "$($env:GITHUB_SHA)~$n"; $n--
+            git log -1 --format="%H %s"
+            if ($state -eq 'old-drawing') {
+              cmake --preset app-release --fresh -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+            }
+            cmake --build --preset app-release --target app_grid_tests -- -k 0
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            New-Item -ItemType Directory -Force out/$state | Out-Null
+            $env:ICONSEQUENCE_PICTURES = "$PWD/out/$state"
+            & (Get-ChildItem -Recurse build/app-release -Filter app_grid_tests.exe | Select-Object -First 1).FullName *> out/$state/output.txt
+            "$state exit $LASTEXITCODE"
+          }
+          exit 0
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          name: iConsequence-Windows
-          path: out/iConsequence
-          if-no-files-found: error
-          retention-days: 14
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Picture-of-the-app-on-Windows
-          path: out/iConsequence-on-Windows.png
-          if-no-files-found: error
-          retention-days: 14
+          name: grid-pictures
+          path: out
+          retention-days: 7
