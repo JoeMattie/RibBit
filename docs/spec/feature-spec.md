@@ -539,6 +539,8 @@ Everything else in this section is **Proposal**, for the first version.
 
 - Only the order in which steps play counts. So the rule is the same inside a pattern, at the change to another pattern, and after a jump.
 - If nothing sounds, a mark is silent, and a glide note starts like a normal note. More about glides is in [Glide and instruments](#glide-and-instruments).
+- **A key you hold is not the song.** While the song plays, with or without recording, its note goes on over empty slots and marks until you let go. A note of the song on that track takes over, and a glide note slides the sound, which then belongs to the song. While recording, [ending the take, or a jump into the middle of a pattern](#live-recording), counts as letting go.
+- A note ends exactly where the next step starts as played. So with shuffle, notes on odd and even steps have different lengths, also in the MIDI file.
 - When a sound is let go, its release still fades out after the last step.
 - Example at 120 BPM without shuffle: a note on step 1 with marks on steps 2, 3 and 4 is let go when step 5 starts. That is 0.5 seconds, plus the fade-out.
 
@@ -554,12 +556,13 @@ A mark follows the note whose tail it is in. A run of marks from step 1 follows 
 | A note dropped just before leftover marks | They go, so the note is one step long. |
 | Copying a note with two of its three marks | Three steps long wherever it lands. |
 | Clearing a mark, or putting a break or an erasing gap on it | The note ends there. The marks after it go. |
+| Moving a mark out of a tail | The same as clearing it. The marks after it go. |
 | Deleting a note, or putting a break on it | Its whole tail goes. |
 | Filling the gap between a note and leftover marks with Hold | The note becomes one step longer. The leftover marks go. |
 
 There are two exceptions:
 
-- **Moving** leaves behind the marks of the moved note that were not moved with it, silent and dimmed. If the note lands on its own old tail, the marks it passed stay behind, and those after it go.
+- **Moving** leaves behind the marks of the moved note that were not moved with it, silent and dimmed. They stay only if they follow nothing after the move. If they would now make another note longer, they go. So if the note lands on its own old tail, the marks it passed stay behind, and those after it go. The same happens when a selection over two tracks moves down one track, and a note lands right in front of marks left on the lower track.
 - **Rotate** only shifts what is in the selection. It never adds or removes a mark, so pressing it often enough still brings everything back.
 
 An edit never changes marks in another pattern. So a run from step 1 of the next pattern stays when you delete the note before it. The other half of this: **a new note on the last step goes on into such a run**, even if the run belonged to an older note. A break on another track does not remove marks either. Marks after it are kept, like the notes there.
