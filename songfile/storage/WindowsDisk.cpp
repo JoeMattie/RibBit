@@ -91,7 +91,14 @@ private:
 constexpr DWORD everyoneMayRead = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 constexpr DWORD mostAtOnce = 1 << 20;
 
-/// Whether two open handles are the same file, and not one a link to the other. Empty when the system does not say.
+/// Links have this mark, but files that a cloud service keeps can have it as well.
+bool isMarkedAsLink(const fs::path& path)
+{
+    const DWORD facts = ::GetFileAttributesW(longPath(path).c_str()); // Of the link itself, not of what it leads to.
+    return facts != INVALID_FILE_ATTRIBUTES && (facts & FILE_ATTRIBUTE_REPARSE_POINT);
+}
+
+/// Whether two open handles are the same file, and not one a link to the other. Some network drives cannot say.
 std::optional<bool> areSameFile(const OpenFile& one, const OpenFile& other)
 {
     BY_HANDLE_FILE_INFORMATION first{};
@@ -109,10 +116,7 @@ DiskResult isItself(const OpenFile& file, const fs::path& path)
     const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
     if (!named)
         return lastResult();
-    const auto same = areSameFile(file, named);
-    if (!same)
-        return lastResult();
-    return *same ? DiskResult::done : DiskResult::notOurs;
+    return areSameFile(file, named).value_or(!isMarkedAsLink(path)) ? DiskResult::done : DiskResult::notOurs;
 }
 
 DiskResult writeAll(const OpenFile& file, std::string_view contents)
@@ -262,10 +266,7 @@ public:
         const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING);
         if (!followed)
             return true; // A link that leads nowhere is still a link.
-        const auto same = areSameFile(named, followed);
-        if (!same)
-            return false;
-        return !*same;
+        return !areSameFile(named, followed).value_or(!isMarkedAsLink(path));
     }
 
     DiskResult makeFile(const fs::path& path, std::unique_ptr<NewFile>& file) override
