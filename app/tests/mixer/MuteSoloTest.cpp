@@ -101,6 +101,112 @@ TEST_CASE("MUTE and SOLO stand under the fader of each track, their words fit, a
         CHECK(dynamic_cast<const juce::Button*>(child) == nullptr);
 }
 
+namespace {
+// What each track shows and says about being silent, with the sign, its tooltip and the track itself in agreement.
+juce::StringArray signsOf(MixerRig& rig)
+{
+    rig.checkThatThePanelShowsTheSong();
+    juce::StringArray signs;
+    for (int number = 1; number <= trackCount; ++number) {
+        CAPTURE(number);
+        auto& sign = rig.sign(number);
+        const auto text = sign.getTooltip();
+        CHECK(sign.isVisible() == text.isNotEmpty());
+        CHECK(screenReaderViewOf(sign)->getTitle() == text);
+        CHECK(screenReaderViewOf(*sign.getParentComponent())->getDescription() == text);
+        signs.add(text);
+    }
+    return signs;
+}
+
+juce::String throughSolo(int number)
+{
+    return "Track " + juce::String(number) + " is silent because another track is on solo.";
+}
+} // namespace
+
+TEST_CASE("a track that MUTE or SOLO silences has the sign and says why, and a track that is heard has none")
+{
+    MixerRig rig;
+    const auto check = [&rig](const juce::StringArray& expected) {
+        CHECK(signsOf(rig).joinIntoString("|") == expected.joinIntoString("|"));
+    };
+    const juce::StringArray none{"", "", "", "", "", "", "", ""};
+    check(none);
+
+    rig.button(3, "mute").onClick();
+    auto expected = none;
+    expected.set(2, "Track 3 is muted.");
+    check(expected);
+
+    rig.button(5, "solo").onClick();
+    for (const int number : {1, 2, 4, 6, 7, 8})
+        expected.set(number - 1, throughSolo(number));
+    expected.set(2, "Track 3 is muted, and another track is on solo.");
+    check(expected);
+
+    rig.button(6, "solo").onClick(); // It can be heard again.
+    expected.set(5, "");
+    check(expected);
+
+    rig.button(5, "mute").onClick(); // Mute wins over its own solo, and without it the track would be heard.
+    expected.set(4, "Track 5 is muted.");
+    check(expected);
+
+    for (const auto& [number, name] : {std::pair(5, "solo"), {6, "solo"}, {5, "mute"}, {3, "mute"}})
+        rig.button(number, name).onClick();
+    check(none);
+}
+
+TEST_CASE("a fader at 0 gives a track no sign, and the master never has one")
+{
+    MixerRig rig;
+    for (const char* name : {"Track 1", "Master"})
+        FaderMouse{rig.fader(name)}.drag(500.0f);
+    CHECK(rig.track(0) == 0);
+    CHECK(signsOf(rig).joinIntoString("").isEmpty());
+    for (const auto* child : rig.fader("Master").getParentComponent()->getChildren())
+        CHECK(dynamic_cast<const mixer::SilentSign*>(child) == nullptr);
+}
+
+TEST_CASE("the signs follow Undo and Redo, another song, and a panel that opens later")
+{
+    MixerRig rig;
+    rig.button(2, "mute").onClick();
+    rig.button(7, "solo").onClick();
+    const auto both = signsOf(rig);
+    CHECK(both[0] == throughSolo(1));
+    rig.app.workspace.undo();
+    CHECK(signsOf(rig).joinIntoString("") == "Track 2 is muted.");
+    rig.app.workspace.undo();
+    CHECK(signsOf(rig).joinIntoString("").isEmpty());
+    rig.app.workspace.redo();
+    rig.app.workspace.redo();
+    CHECK(signsOf(rig) == both);
+
+    Song other = makeNewSong();
+    other.tracks[3].mute = true;
+    REQUIRE(rig.app.workspace.openSong(other).ok());
+    CHECK(signsOf(rig).joinIntoString("") == "Track 4 is muted.");
+    rig.panel = std::make_unique<MixerPanel>(rig.app);
+    CHECK(rig.sign(4).isVisible());
+    CHECK(signsOf(rig).joinIntoString("") == "Track 4 is muted.");
+}
+
+TEST_CASE("the sign stands beside the fader and covers nothing")
+{
+    MixerRig rig;
+    for (int number = 1; number <= trackCount; ++number) {
+        CAPTURE(number);
+        const auto& sign = rig.sign(number);
+        const auto* strip = sign.getParentComponent();
+        CHECK(strip->getLocalBounds().contains(sign.getBounds()));
+        for (const auto* child : strip->getChildren())
+            if (child != &sign)
+                CHECK_FALSE(child->getBounds().intersects(sign.getBounds()));
+    }
+}
+
 TEST_CASE("a screen reader hears which button it is, for which track, and whether it is on, and can press it")
 {
     MixerRig rig;

@@ -1,4 +1,5 @@
 #include "MixerPanel.h"
+#include "../look/SilentTrackText.h"
 
 namespace iconsequence {
 
@@ -100,7 +101,7 @@ void MixerPanel::showSong()
         master.forgetInput();
     }
     for (int track = 0; track < trackCount; ++track)
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)]);
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
     master.show(song.masterVolume);
 }
 

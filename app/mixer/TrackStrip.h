@@ -4,13 +4,21 @@
 
 namespace iconsequence::mixer {
 
+// Stands beside the fader of a track that MUTE or SOLO silences.
+class SilentSign final : public juce::Component, public juce::SettableTooltipClient {
+public:
+    void paint(juce::Graphics&) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+};
+
 // The strip of one track: its volume, with MUTE and SOLO under the fader.
 class TrackStrip final : public VolumeControl {
 public:
     // The number counts from 1, as on screen.
     explicit TrackStrip(int number);
 
-    void show(const TrackSettings&);
+    // The last one says why MUTE or SOLO silences the track. It is empty while the track can be heard.
+    void show(const TrackSettings&, const juce::String& whySilent);
 
     // A button was pressed. It only lights up or goes out when show() says so.
     std::function<void()> onMute;
@@ -23,6 +31,7 @@ private:
 
     juce::TextButton mute{"MUTE"};
     juce::TextButton solo{"SOLO"};
+    SilentSign silentSign;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TrackStrip)
 };
