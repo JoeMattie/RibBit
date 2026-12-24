@@ -1,5 +1,3 @@
-// STUB: each note uses one voice. When all are busy, the one started longest ago is cut off.
-
 #include "synth/voices/TrackVoices.h"
 
 #include <algorithm>
@@ -24,12 +22,13 @@ void TrackVoices::prepare(double sampleRate)
 
 void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound> instruments)
 {
-    const InstrumentSound* sound = findSound(instruments, start.note.instrument);
     const auto held = std::ranges::find_if(voices, &Voice::isHeld);
-    if (sound && start.note.glide && held != voices.end())
-        return held->glideTo(start.note, *sound, start.framesPerStep);
+    if (start.note.glide && held != voices.end())
+        return held->glideTo(start.note, start.framesPerStep);
+
     release();
-    if (sound)
+    limitFading();
+    if (const InstrumentSound* sound = findSound(instruments, start.note.instrument))
         freeVoice().start(start.note, *sound, start.framesPerStep);
 }
 
@@ -44,10 +43,10 @@ void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instru
     for (Voice& voice : voices) {
         if (!voice.isActive())
             continue;
-        if (const InstrumentSound* sound = findSound(instruments, voice.instrument()))
-            voice.addTo(out, *sound);
-        else
-            voice.end();
+        const InstrumentSound* sound = findSound(instruments, voice.instrument());
+        if (!sound)
+            voice.cutOff();
+        voice.addTo(out, sound ? *sound : plainSound);
     }
 }
 
@@ -56,18 +55,19 @@ bool TrackVoices::isSilent() const
     return std::ranges::none_of(voices, &Voice::isActive);
 }
 
+void TrackVoices::limitFading()
+{
+    while (std::ranges::count_if(voices, &Voice::isFading) > mostFading) {
+        const auto loudness = [](const Voice& voice) { return voice.isFading() ? voice.level() : 2.0f; };
+        std::ranges::min_element(voices, {}, loudness)->cutOff();
+    }
+}
+
 Voice& TrackVoices::freeVoice()
 {
-    for (int tried = 0; tried < voiceCount; ++tried) {
-        Voice& voice = voices[(nextVoice + tried) % voiceCount];
-        if (!voice.isActive()) {
-            nextVoice = (nextVoice + tried + 1) % voiceCount;
-            return voice;
-        }
-    }
-    Voice& oldest = voices[nextVoice];
-    nextVoice = (nextVoice + 1) % voiceCount;
-    return oldest;
+    // The voices being cut off end within 5 ms, so there is a free one unless notes come faster than that.
+    const auto loudness = [](const Voice& voice) { return voice.isActive() ? voice.level() : -1.0f; };
+    return *std::ranges::min_element(voices, {}, loudness);
 }
 
 } // namespace iconsequence
