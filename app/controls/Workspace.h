@@ -43,7 +43,8 @@ public:
     void showPattern(PatternId, std::optional<int> orderIndex);
 
     /// Opens another song and starts afresh: first pattern, cursor at the top left, stopped.
-    /// On an Error the open song stays as it was.
+    /// On an Error the open song stays as it was, and so does playback. That also happens when the engine
+    /// refuses to stop.
     Status openSong(Song);
 
     // Cursor and selection. The cursor always lies inside the selection.
@@ -167,7 +168,7 @@ private:
     void showWhatChanged(const std::optional<HistoryStep>&);
     void movePlayheadTo(int step);
     void startPlaying();
-    void stopPlaying();
+    bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
     Press holdNotes(const SlotRect&);
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
@@ -199,7 +200,8 @@ private:
     HeldNotes held;
     Press slotPress = Press::none;
     Press stepPress = Press::none;
-    HeldSlider groupedSlider = nullptr; // Whose undo group is open.
+    const Press beatPreviews = held.newPress(); // Shared by all steps that sound for a beat.
+    HeldSlider groupedSlider = nullptr;         // Whose undo group is open.
 
     // What the listeners were told last.
     bool toldPlaying = false;

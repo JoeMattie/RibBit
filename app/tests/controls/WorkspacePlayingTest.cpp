@@ -176,14 +176,53 @@ TEST_CASE("opening a song just after play leaves playback stopped, even when the
     CHECK_FALSE(rig.app.workspace.isPlaying());
 }
 
+TEST_CASE("a song is not opened while the engine refuses to stop, and starts stopped once it is")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, noteWith(60));
+    Song other = makeNewSong();
+    other.name = "Other";
+    other.patterns[0].at({0, 2}) = noteWith(72);
+    workspace.togglePlay();
+    rig.runSteps(1);
+
+    rig.fillQueue();
+    CHECK_FALSE(workspace.openSong(other).ok());
+    CHECK(rig.app.editor.song().name != "Other");
+    CHECK(rig.noteAt(0, 0));
+    CHECK(workspace.isPlaying());
+    rig.runSteps(1);
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
+
+    CHECK(workspace.openSong(other).ok());
+    CHECK(rig.app.editor.song().name == "Other");
+    CHECK_FALSE(workspace.isPlaying());
+    rig.runSteps(1); // The old note fades out.
+    CHECK(rig.run(4 * Rig::framesPerStep) < silent);
+    CHECK(rig.app.engine.playhead().state == PlayState::stopped);
+}
+
+TEST_CASE("a damaged song does not end playback")
+{
+    Rig rig;
+    rig.app.workspace.togglePlay();
+    rig.runSteps(1);
+    Song damaged = makeNewSong();
+    damaged.order.clear();
+    CHECK_FALSE(rig.app.workspace.openSong(damaged).ok());
+    rig.runSteps(1);
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
+}
+
 TEST_CASE("when the engine refuses stop, playback is still shown as playing")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     workspace.togglePlay();
     rig.runSteps(1);
-    while (rig.app.engine.keyUp(0)) { // Until no more commands fit.
-    }
+    rig.fillQueue();
     workspace.togglePlay();
     CHECK(workspace.isPlaying());
     rig.runSteps(1);

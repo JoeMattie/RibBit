@@ -33,6 +33,21 @@ struct Rig {
         return loudest;
     }
 
+    /// Fills the engine's queue, as when the sound device has stopped for a while. Leaves room for this many
+    /// commands. run() empties it again.
+    void fillQueue(int roomToLeave = 0)
+    {
+        constexpr int unusedTrack = trackCount - 1;
+        int room = 0;
+        while (app.engine.keyUp(unusedTrack))
+            ++room;
+        if (roomToLeave == 0)
+            return;
+        run(1);
+        for (int command = roomToLeave; command < room; ++command)
+            REQUIRE(app.engine.keyUp(unusedTrack));
+    }
+
     void runSteps(int steps) { run(steps * framesPerStep); }
 
     /// Delivers the messages about changes to the song, which otherwise arrive a moment later.

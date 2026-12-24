@@ -72,10 +72,14 @@ void Workspace::showPattern(PatternId pattern, std::optional<int> orderIndex)
 
 Status Workspace::openSong(Song song)
 {
+    // Both before the song is replaced: a damaged song must not end playback, and a new one must not play.
+    if (const auto problem = findProblem(song))
+        return Error{ErrorKind::refused, *problem};
+    if (!stopPlaying())
+        return Error{ErrorKind::refused, "The sound cannot keep up right now, so the song was not opened. Try again."};
     groupEditsOf(nullptr);
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
-    stopPlaying();
     currentInstrument = InstrumentNumber{1};
     placeCursor({}, SlotRect::single({}));
     backToStart();
@@ -127,7 +131,7 @@ void Workspace::step(int steps)
         return;
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
-            held.soundForABeat(shownPatternId(), slot);
+            held.soundForABeat(beatPreviews, shownPatternId(), slot);
 }
 
 Press Workspace::pressStep(int steps)
@@ -461,6 +465,7 @@ void Workspace::startPlaying()
         return sayNothingToPlay();
     letGoOfNotes();
     held.letGo(std::exchange(stepPress, Press::none));
+    held.letGo(beatPreviews);
     if (!engine.play(*firstStep))
         return;
     playing = true;
@@ -469,13 +474,16 @@ void Workspace::startPlaying()
     followPlayback();
 }
 
-void Workspace::stopPlaying()
+bool Workspace::stopPlaying()
 {
-    if (!playing || !engine.stop())
-        return;
+    if (!playing)
+        return true;
+    if (!engine.stop())
+        return false;
     waitingPlayhead = playhead();
     playing = false;
     followPlayback();
+    return true;
 }
 
 Press Workspace::holdNotes(const SlotRect& slots)
