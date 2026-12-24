@@ -54,7 +54,19 @@ TEST_CASE("Recover opens the song with the dot, and the first Save asks before "
 
     rig.desk.save();
     rig.settle();
-    CHECK(rig.asked().startsWith("Replace"));
+    REQUIRE(rig.desk.question() != nullptr);
+    const auto& question = *rig.desk.question();
+    CHECK(question.title == "Replace \u201cBus.iconseq\u201d with the recovered song?");
+    CHECK(question.text.contains("newer work"));
+    CHECK(question.text.contains("Save as keeps both"));
+    CHECK(question.text.contains("Replace throws away what is in the file now"));
+    REQUIRE(question.answers.size() == 3);
+    CHECK(question.answers[0].label == "Save as");
+    CHECK_FALSE(question.answers[0].losesSomething);
+    CHECK(question.answers[1].label == "Replace");
+    CHECK(question.answers[1].losesSomething);
+    CHECK(question.escape == 2);
+    CHECK(question.answers[static_cast<size_t>(question.escape)].label == "Cancel");
     CHECK(rig.keeper->allSaves.empty());
     SUBCASE("Replace")
     {
