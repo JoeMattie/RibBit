@@ -245,8 +245,7 @@ void GridArea::eraseOrCopyInto(SlotPosition slot)
     const auto pattern = workspace.shownPatternId();
     if (!std::holds_alternative<Empty>(workspace.shownPattern().at(slot)))
         workspace.change(clearSlots(pattern, SlotRect::single(slot)));
-    else if (workspace.noteAtCursor() && workspace.change(copyNoteWithTail(pattern, workspace.cursor(), slot)) &&
-             !workspace.isPlaying())
+    else if (workspace.noteAtCursor() && workspace.change(copyNoteWithTail(pattern, workspace.cursor(), slot)))
         workspace.soundSlotForABeat(slot);
 }
 

@@ -269,7 +269,7 @@ TEST_CASE("Ctrl with a click is a right click on a Mac, and a plain tap elsewher
     CHECK((t.context.workspace.selection() == SlotRect::single(original)) == isRightClick);
 }
 
-TEST_CASE("placing a copy sounds, and erasing is silent from the press on")
+TEST_CASE("placing a copy sounds like typing it, and erasing is silent from the press on")
 {
     for (const auto hearsTaps : {true, false}) { // That toggle is about choosing notes.
         GridWithSelectedNote t;
@@ -317,27 +317,13 @@ TEST_CASE("letting go of a key does not end a copy that sounds for its beat on t
     CHECK_FALSE(t.soundsAfter(5513)); // The fade is over too.
 }
 
-TEST_CASE("a copy that is placed while the song plays is heard when the song gets there, as after a tap")
+TEST_CASE("a copy that is placed while the song plays is heard at once")
 {
     GridWithSelectedNote t;
     t.context.workspace.togglePlay();
     REQUIRE(t.listen(2000) < 0.001f); // The song is still on step 1, before its only note.
     t.rightClick({5, 5});
-    CHECK(t.pattern().at({5, 5}) == Slot{low});
-    CHECK(t.listen(2000) < 0.001f);
-}
-
-TEST_CASE("a copy that is placed while the song plays leaves a held key on the same track alone")
-{
-    GridWithSelectedNote t;
-    auto& workspace = t.context.workspace;
-    workspace.setWriting(false);
-    workspace.togglePlay();
-    const auto key = workspace.pressKey(Pitch{60});
-    t.rightClick({original.track, 20});
     CHECK(t.listen(2000) > 0.001f);
-    workspace.letGo(key);
-    CHECK_FALSE(t.soundsAfter(3000)); // The song is still before its first note.
 }
 
 TEST_CASE("while playing, a right click works in the pattern that was pressed, even if the song has moved on since")

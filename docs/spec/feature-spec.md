@@ -728,7 +728,7 @@ All of these are **Proposal**, for the first version:
 | Hold marks and breaks | Are erased like a note. Erasing a mark ends the note there. With one of them selected, there is nothing to copy. |
 | A break to the right of the copy | Cuts the tail off, like a note. |
 | What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
-| Hearing it | A placed copy sounds for a beat, but only while playback is stopped, as a tapped note does. Erasing makes no sound, and neither does the press itself. |
+| Hearing it | A placed copy sounds for a beat, whatever its length, also while the song plays, as a typed note would. Erasing makes no sound, and neither does the press itself. |
 | When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
 | Ctrl with a click | On a Mac it is a right click. On Windows it stays a normal click. |
 | Undo | Each click is one undo step. |
