@@ -746,6 +746,127 @@ TEST_CASE("when a rename works after all, the list shows what the next start wou
             CHECK(valueOf(preset.sound) == valueOf(soundCalled("", 0.75)));
 }
 
+TEST_CASE("a capital-only rename that ends at once keeps the newest settings")
+{
+    SoundsRig rig;
+    rig.settle();
+    REQUIRE(rig.own->save({soundCalled("A", 0.25)}));
+    rig.settle();
+    rig.theDisk.beforeRename = [](const auto&, const auto&) -> std::optional<DiskResult> {
+        return DiskResult::notAllowed;
+    };
+    REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked[0].first.title.contains("was not saved"));
+    rig.asked.clear();
+    rig.theDisk.beforeRename = nullptr;
+
+    REQUIRE(rig.own->rename({"A"}, "a"));
+    rig.settle();
+    rig.restart();
+    REQUIRE(rig.names() == "a");
+    CHECK(valueOf(rig.own->all()[0].sound) == valueOf(soundCalled("", 0.75)));
+}
+
+TEST_CASE("a late capital-only rename keeps the warning until the newest settings are saved")
+{
+    bool sawLateRename = false;
+    for (int looksThatWork = 0; looksThatWork <= 3; ++looksThatWork) {
+        SoundsRig rig;
+        rig.settle();
+        REQUIRE(rig.own->save({soundCalled("A", 0.25)}));
+        rig.settle();
+        rig.theDisk.beforeRename = [](const auto&, const auto&) -> std::optional<DiskResult> {
+            return DiskResult::notAllowed;
+        };
+        REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
+        rig.settle();
+        REQUIRE(rig.asked.size() == 1);
+        CHECK(rig.asked[0].first.title.contains("was not saved"));
+        rig.asked.clear();
+        rig.theDisk.beforeRename = nullptr;
+        rig.stopAnsweringAbout("A", looksThatWork);
+        REQUIRE(rig.own->rename({"A"}, "a"));
+        rig.settle();
+        if (std::ranges::none_of(rig.asked, [](const auto& one) { return one.first.title.contains("is not finished"); }))
+            continue;
+        sawLateRename = true;
+        rig.asked.clear();
+        rig.answerAgain();
+        REQUIRE(rig.own->save({soundCalled("Z")}));
+        rig.settle();
+        rig.asked.clear();
+
+        std::optional<bool> mayClose;
+        rig.own->finish([&](bool may) { mayClose = may; });
+        rig.settle();
+        CHECK(mayClose == std::nullopt);
+        REQUIRE(rig.asked.size() == 1);
+        CHECK(rig.asked[0].first.title.contains("not saved as a file"));
+        CHECK(rig.asked[0].first.title.contains("a"));
+        auto tryAgain = rig.asked[0].second.at(0);
+        rig.asked.clear();
+        REQUIRE(tryAgain);
+        tryAgain();
+        rig.settle();
+        CHECK(mayClose == true);
+        rig.restart();
+        REQUIRE(rig.names() == "a, Z");
+        const auto a =
+            std::ranges::find_if(rig.own->all(), [](const OwnPreset& preset) { return preset.sound.name == "a"; });
+        REQUIRE(a != rig.own->all().end());
+        CHECK(valueOf(a->sound) == valueOf(soundCalled("", 0.75)));
+    }
+    CHECK(sawLateRename);
+}
+
+TEST_CASE("a late rename to a different name still shows what the next start finds")
+{
+    std::unique_ptr<SoundsRig> found;
+    for (int looksThatWork = 0; looksThatWork <= 3 && found == nullptr; ++looksThatWork) {
+        auto rig = std::make_unique<SoundsRig>();
+        rig->settle();
+        REQUIRE(rig->own->save({soundCalled("A", 0.25)}));
+        rig->settle();
+        rig->theDisk.beforeRename = [](const auto&, const auto&) -> std::optional<DiskResult> {
+            return DiskResult::notAllowed;
+        };
+        REQUIRE(rig->own->save({soundCalled("A", 0.75)}));
+        rig->settle();
+        REQUIRE(rig->asked.size() == 1);
+        CHECK(rig->asked[0].first.title.contains("was not saved"));
+        rig->asked.clear();
+        rig->theDisk.beforeRename = nullptr;
+        rig->stopAnsweringAbout("B", looksThatWork);
+        REQUIRE(rig->own->rename({"A"}, "B"));
+        rig->settle();
+        if (std::ranges::any_of(rig->asked, [](const auto& one) { return one.first.title.contains("is not finished"); }))
+            found = std::move(rig);
+    }
+    REQUIRE(found != nullptr);
+    auto& rig = *found;
+    rig.asked.clear();
+    rig.answerAgain();
+    REQUIRE(rig.own->save({soundCalled("Z")}));
+    rig.settle();
+    rig.asked.clear();
+
+    std::optional<bool> mayClose;
+    rig.own->finish([&](bool may) { mayClose = may; });
+    rig.settle();
+    if (mayClose == std::nullopt) {
+        REQUIRE(rig.asked.size() == 1);
+        auto tryAgain = rig.asked[0].second.at(0);
+        rig.asked.clear();
+        REQUIRE(tryAgain);
+        tryAgain();
+        rig.settle();
+    }
+    rig.restart();
+    CHECK(rig.names() == "A, B, Z");
+}
+
 TEST_CASE("an older save that ends after a newer one leaves no second sound")
 {
     WaitingRig rig{Waiting::changedSound};

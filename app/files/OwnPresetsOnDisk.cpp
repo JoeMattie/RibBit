@@ -117,12 +117,13 @@ public:
             known.erase(earlier);
         const auto number = startSave(newKey);
         const auto wasLink = isKnownThroughLink(old->second);
+        const auto writesOlderSettings = behindList.contains(oldKey);
         auto saved = renameOwnSound(disk, saver, pathOf(id.folder), old->second, renamed.sound.name, rules);
         Instrument asWritten = old->second.sound;
         asWritten.name = renamed.sound.name;
         if (saved.end.saved)
             newestKnown[newKey] = number;
-        waitFor(saved.end, newKey, asWritten, number, wasLink);
+        waitFor(saved.end, newKey, asWritten, number, wasLink, writesOlderSettings);
         if (!saved.end.saved)
             return {remember(id.folder, std::move(saved)), std::nullopt, std::move(asWritten)};
         known.erase(old);
@@ -193,6 +194,7 @@ private:
         Instrument sound;
         std::uint64_t number = 0;
         bool wasLink = false; // Known through a link when the save started. Its file is not ours to remove.
+        bool writesOlderSettings = false; // The list shows newer settings than this save writes.
     };
 
     bool isKnownThroughLink(const OwnSound& sound) const
@@ -208,10 +210,12 @@ private:
         return number;
     }
 
-    void waitFor(const SaveEnd& end, const Key& key, const Instrument& sound, std::uint64_t number, bool wasLink)
+    void waitFor(const SaveEnd& end, const Key& key, const Instrument& sound, std::uint64_t number, bool wasLink,
+                 bool writesOlderSettings = false)
     {
         if (!end.finished && !end.note.empty())
-            waiting.insert_or_assign(end.note, WaitingSave{end.file, end.saved, key, sound, number, wasLink});
+            waiting.insert_or_assign(
+                end.note, WaitingSave{end.file, end.saved, key, sound, number, wasLink, writesOlderSettings});
     }
 
     // Whether nobody knows yet what the file of this sound will hold.
@@ -264,7 +268,7 @@ private:
             if (!disk.isSameFile(now->second.file, end.file).value_or(true))
                 static_cast<void>(disk.removeOurs(end.file, *end.content));
         }
-        if (newestStarted[save.key] == save.number)
+        if (newestStarted[save.key] == save.number && !save.writesOlderSettings)
             behindList.erase(save.key);
     }
 
@@ -411,8 +415,13 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
                         if (!end.finished)
                             lateRenames.insert_or_assign(end.note, OwnPreset{result.asWritten, id.folder});
                         changes.sendChangeMessage();
-                    } else // Another sound has the old name by now, and will take its file.
-                        rememberEnd(newId, end);
+                    } else { // Another sound has the old name by now, and will take its file.
+                        const auto keepsWarning =
+                            isSamePreset(id, newId) &&
+                            std::ranges::any_of(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, id); });
+                        if (!keepsWarning)
+                            rememberEnd(newId, end);
+                    }
                     ask(questions::soundNotRenamed(toText(id.name), end.error), {});
                 });
     return Done{};
