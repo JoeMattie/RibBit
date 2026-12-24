@@ -12,7 +12,8 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `songs` | Patterns, order, track volume | 976 x 88 |
 | `files` | New, open, save, export | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
-| `shell` | Window, page layout, command line | |
+| `sound` | Sound device, sound bar, sound settings | |
+| `shell` | Window, page layout, command line, what areas share | |
 | `standalone` | The program's starting point | |
 
 ## Filling an area
@@ -28,6 +29,21 @@ Work only inside your folder.
 7. Give each control a title with `setTitle`, so screen readers can name it.
 
 If your area needs a different size, ask the owner of `shell`. The sizes are all in `shell/PageLayout.cpp`.
+
+## What an area can use
+
+Your area's constructor gets an `AppContext`, described in `shell/AppContext.h`. Keep the reference: it outlives your area.
+
+| Member | What it is for |
+|---|---|
+| `editor` | The open song. Change it only with `editor.apply(...)`, so that undo works |
+| `engine` | Play, stop, keys and the playhead |
+| `songChanges` | Add yourself as a change listener to redraw after an edit, undo, redo or another song |
+| `sound` | The sound device. `sound.delaySeconds()` is how far the engine's playhead runs ahead of what is heard |
+| `settings` | Values to remember between runs that are not part of a song |
+| `panels` | Large panels, below |
+
+The shell already sends the song to the engine after every change. In a test, `AppModel` gives you a working context without a window or a sound device.
 
 ## Large panels
 
@@ -53,11 +69,12 @@ This makes the program `app_grid_tests`, using doctest. JUCE is ready before the
 
 ```sh
 git submodule update --init --depth 1
-cmake -S app -B build/app -DCMAKE_BUILD_TYPE=Release
-cmake --build build/app --target iConsequence -j3
+cmake --preset app
+cmake --build --preset app
+ctest --preset app
 ```
 
-These two checks open no Dock icon and never take the keyboard focus. On a Mac the program is `iConsequence.app/Contents/MacOS/iConsequence`, inside `build/app/iConsequence_artefacts/Release`.
+These two checks open no Dock icon and never take the keyboard focus. On a Mac the program is `iConsequence.app/Contents/MacOS/iConsequence`, inside `build/app/app/iConsequence_artefacts/Debug`.
 
 ```sh
 iConsequence --picture=page.png                  # Draws the page to a file and exits

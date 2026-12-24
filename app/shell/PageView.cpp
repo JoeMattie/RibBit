@@ -11,7 +11,7 @@ namespace iconsequence {
 
 class PageView::Page final : public juce::Component, public PanelHost {
 public:
-    Page()
+    explicit Page(AppModel& model) : context(model.contextWith(*this))
     {
         const auto bounds = layout::areaBounds();
         place(files, bounds.files);
@@ -41,7 +41,7 @@ private:
         addAndMakeVisible(area);
     }
 
-    AppContext context{*this};
+    AppContext context;
     FilesArea files{context};
     SongsArea songs{context};
     GridArea grid{context};
@@ -52,7 +52,7 @@ private:
     std::unique_ptr<LargePanel> panel;
 };
 
-PageView::PageView() : page(std::make_unique<Page>())
+PageView::PageView(AppModel& model) : page(std::make_unique<Page>(model))
 {
     setOpaque(true);
     addAndMakeVisible(*page);

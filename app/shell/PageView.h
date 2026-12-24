@@ -5,7 +5,7 @@ namespace iconsequence {
 // The one page: every area at its fixed place, scaled as a whole to fit the window.
 class PageView final : public juce::Component {
 public:
-    PageView();
+    explicit PageView(AppModel&);
     ~PageView() override;
 
     void paint(juce::Graphics&) override;
