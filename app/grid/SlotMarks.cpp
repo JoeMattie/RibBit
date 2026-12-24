@@ -26,7 +26,7 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note)
 {
     auto block = slotBounds.reduced(1.0f);
-    g.setColour(look::instrumentColour(note.instrument.value() - 1));
+    g.setColour(look::instrumentColour(note.instrument.value()));
     g.fillRoundedRectangle(block, slotCorner);
 
     block.reduce(3.0f, 2.0f);
