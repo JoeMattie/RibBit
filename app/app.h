@@ -30,6 +30,7 @@ END_JUCE_MODULE_DECLARATION
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "look/Look.h"
+#include "shell/PanelHost.h"
 #include "shell/AppContext.h"
 #include "shell/PageLayout.h"
 #include "shell/LaunchOptions.h"

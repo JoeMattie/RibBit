@@ -6,9 +6,9 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 |---|---|---|
 | `grid` | 8 tracks by 32 steps, cursor, selection, playhead | 1264 x 328 |
 | `controls` | Transport, tempo, shuffle, note tools, undo | 1264 x 104 |
-| `keyboard` | Piano keys | 1024 x 104 |
-| `synth` | Instrument choice and sound settings | 1024 x 92 |
-| `options` | Small panel of toggles | 232 x 204 |
+| `keyboard` | Piano keys | 912 x 140 |
+| `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) | 912 x 56 |
+| `options` | Nine toggles and the playhead style, in two columns of five 44 unit rows | 344 x 240 |
 | `songs` | Patterns, order, track volume | 976 x 88 |
 | `files` | New, open, save, export | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
@@ -28,6 +28,26 @@ Work only inside your folder.
 7. Give each control a title with `setTitle`, so screen readers can name it.
 
 If your area needs a different size, ask the owner of `shell`. The sizes are all in `shell/PageLayout.cpp`.
+
+## Large panels
+
+When an area is too small for something, such as every synth setting, open a large panel:
+
+```cpp
+context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(context));
+```
+
+It covers the keyboard, synth strip, options and sound bar. The grid and all the controls stay visible and usable. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
+
+## Tests
+
+Put an area's tests in `tests/<area>/`, with a `CMakeLists.txt` that says which files they are. It is found by itself, so there is no shared file to edit.
+
+```cmake
+iconsequence_app_test(grid SOURCES GridAreaTest.cpp)
+```
+
+This makes the program `app_grid_tests`, using doctest. JUCE is ready before the first test runs, so tests can create components.
 
 ## Building and checking
 

@@ -5,19 +5,13 @@
 #include "../options/OptionsArea.h"
 #include "../songs/SongsArea.h"
 #include "../synth/SynthArea.h"
+#include "LargePanel.h"
 
 namespace iconsequence {
 
-class PageView::Page final : public juce::Component {
+class PageView::Page final : public juce::Component, public PanelHost {
 public:
-    explicit Page(AppContext& context)
-        : files(context),
-          songs(context),
-          grid(context),
-          controls(context),
-          options(context),
-          synth(context),
-          keyboard(context)
+    Page()
     {
         const auto bounds = layout::areaBounds();
         place(files, bounds.files);
@@ -30,6 +24,16 @@ public:
         setSize(layout::pageWidth, layout::pageHeight);
     }
 
+    void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) override
+    {
+        panel = std::make_unique<LargePanel>(title, std::move(content));
+        panel->onClose = [this] { closePanel(); };
+        place(*panel, layout::areaBounds().largePanel);
+        panel->grabKeyboardFocus();
+    }
+
+    void closePanel() override { panel.reset(); }
+
 private:
     void place(juce::Component& area, juce::Rectangle<int> bounds)
     {
@@ -37,16 +41,18 @@ private:
         addAndMakeVisible(area);
     }
 
-    FilesArea files;
-    SongsArea songs;
-    GridArea grid;
-    ControlsArea controls;
-    OptionsArea options;
-    SynthArea synth;
-    KeyboardArea keyboard;
+    AppContext context{*this};
+    FilesArea files{context};
+    SongsArea songs{context};
+    GridArea grid{context};
+    ControlsArea controls{context};
+    OptionsArea options{context};
+    SynthArea synth{context};
+    KeyboardArea keyboard{context};
+    std::unique_ptr<LargePanel> panel;
 };
 
-PageView::PageView(AppContext& context) : page(std::make_unique<Page>(context))
+PageView::PageView() : page(std::make_unique<Page>())
 {
     setOpaque(true);
     addAndMakeVisible(*page);

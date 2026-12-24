@@ -9,6 +9,9 @@ inline constexpr int pageHeight = 800;
 
 struct AreaBounds {
     juce::Rectangle<int> files, songs, grid, controls, options, synth, keyboard, soundBar;
+
+    // Where a large panel opens: over everything below the controls.
+    juce::Rectangle<int> largePanel;
 };
 
 AreaBounds areaBounds();

@@ -23,7 +23,7 @@ public:
             juce::Process::setDockIconVisible(false);
 
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
-        auto page = std::make_unique<PageView>(context);
+        auto page = std::make_unique<PageView>();
 
         if (options.pictureFile) {
             page->setSize(options.pictureSize.x, options.pictureSize.y);
@@ -67,7 +67,6 @@ private:
     }
 
     look::AppLookAndFeel lookAndFeel;
-    AppContext context;
     std::unique_ptr<MainWindow> window;
 };
 

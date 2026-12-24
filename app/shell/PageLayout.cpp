@@ -4,39 +4,37 @@ namespace {
 constexpr int topHeight = 88;
 constexpr int gridHeight = 328;     // 8 rows of 39 and a 16 high strip for beats and the playhead
 constexpr int controlsHeight = 104; // Two rows of touch-sized buttons
-constexpr int soundBarHeight = look::size::smallControl;
-constexpr int synthHeight = 92;
+constexpr int synthHeight = 56;
+constexpr int keyboardHeight = 140;
 constexpr int filesWidth = 280;
-constexpr int optionsWidth = 232;
+constexpr int optionsWidth = 344; // Two columns of five touch-sized toggles
 } // namespace
 
 AreaBounds areaBounds()
 {
     constexpr int gap = look::size::gap;
     auto page = juce::Rectangle<int>{pageWidth, pageHeight}.reduced(gap);
+    const auto takeRow = [&page](int height) {
+        const auto row = page.removeFromTop(height);
+        page.removeFromTop(gap);
+        return row;
+    };
+
     AreaBounds areas;
+    areas.songs = takeRow(topHeight);
+    areas.files = areas.songs.removeFromLeft(filesWidth);
+    areas.songs.removeFromLeft(gap);
 
-    auto top = page.removeFromTop(topHeight);
-    areas.files = top.removeFromLeft(filesWidth);
-    top.removeFromLeft(gap);
-    areas.songs = top;
-    page.removeFromTop(gap);
-
-    areas.grid = page.removeFromTop(gridHeight);
-    page.removeFromTop(gap);
-
-    areas.controls = page.removeFromTop(controlsHeight);
-    page.removeFromTop(gap);
-
-    areas.soundBar = page.removeFromBottom(soundBarHeight);
-    page.removeFromBottom(gap);
+    areas.grid = takeRow(gridHeight);
+    areas.controls = takeRow(controlsHeight);
+    areas.largePanel = page;
 
     areas.options = page.removeFromLeft(optionsWidth);
     page.removeFromLeft(gap);
 
-    areas.synth = page.removeFromTop(synthHeight);
-    page.removeFromTop(gap);
-    areas.keyboard = page;
+    areas.synth = takeRow(synthHeight);
+    areas.keyboard = takeRow(keyboardHeight);
+    areas.soundBar = page;
     return areas;
 }
 

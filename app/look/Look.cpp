@@ -6,6 +6,10 @@ constexpr float bodyHeight = 16.0f;
 constexpr float headingHeight = 15.0f;
 constexpr float readoutHeight = 18.0f;
 
+// Long labels wrap onto a second line instead of being squeezed until they are hard to read.
+constexpr int mostLabelLines = 2;
+constexpr float neverSquashed = 1.0f;
+
 // Both ship with their system, so there is no font to download or license.
 juce::String systemFontName()
 {
@@ -156,7 +160,7 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
         g.fillRect(area.removeFromBottom(3).reduced(4, 0));
 
     g.setFont(getTextButtonFont(button, button.getHeight()));
-    g.drawFittedText(button.getButtonText(), area, juce::Justification::centred, 2);
+    g.drawFittedText(button.getButtonText(), area, juce::Justification::centred, mostLabelLines, neverSquashed);
 }
 
 void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool isHovered, bool)
@@ -181,7 +185,7 @@ void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& but
         button.findColour(juce::ToggleButton::textColourId).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.6f));
     g.setFont(font::body());
     g.drawFittedText(button.getButtonText(), area.toNearestInt().withTrimmedLeft(size::gap),
-                     juce::Justification::centredLeft, 2);
+                     juce::Justification::centredLeft, mostLabelLines, neverSquashed);
 }
 
 } // namespace iconsequence::look

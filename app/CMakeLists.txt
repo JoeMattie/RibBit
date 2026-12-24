@@ -14,6 +14,7 @@ if(NOT EXISTS "${juce_source}/CMakeLists.txt")
     message(FATAL_ERROR "JUCE is missing. Run: git submodule update --init --depth 1")
 endif()
 
+enable_language(C) # Some of the code inside JUCE is plain C.
 add_subdirectory("${juce_source}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
 
 # JUCE compiled once, apart from our code. It changes only when the submodule or
@@ -73,3 +74,23 @@ target_link_libraries(iConsequence PRIVATE iconsequence_ui iconsequence_app_warn
 target_compile_definitions(iConsequence PRIVATE
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:iConsequence,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:iConsequence,JUCE_VERSION>")
+
+# Tests for the screens. Each area adds app/tests/<area>/CMakeLists.txt and is found by itself.
+if(ICONSEQUENCE_BUILD_TESTS AND TARGET doctest::doctest)
+    # iconsequence_app_test(grid SOURCES GridAreaTest.cpp ...)
+    # Makes the program app_grid_tests, run by "ctest -L app". JUCE is ready before the tests start.
+    function(iconsequence_app_test area)
+        cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES")
+        set(target app_${area}_tests)
+        add_executable(${target} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/TestMain.cpp" ${arg_SOURCES})
+        target_link_libraries(${target} PRIVATE iconsequence_ui iconsequence_app_warnings doctest::doctest)
+        add_test(NAME ${target} COMMAND ${target})
+        set_tests_properties(${target} PROPERTIES LABELS app TIMEOUT 60)
+    endfunction()
+
+    file(GLOB area_test_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*/CMakeLists.txt")
+    foreach(area_test_list IN LISTS area_test_lists)
+        cmake_path(GET area_test_list PARENT_PATH area_test_folder)
+        add_subdirectory("${area_test_folder}")
+    endforeach()
+endif()
