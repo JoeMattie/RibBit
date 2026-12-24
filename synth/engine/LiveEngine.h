@@ -95,8 +95,7 @@ public:
     bool stepDown(PatternId pattern, int step);
     bool stepUp(int step);
 
-    /// The same as slotDown(), but lets go by itself after a beat. It goes away when the grid no longer
-    /// uses it.
+    /// The same as slotDown(), but lets go by itself after a beat. For a note that is placed with a click.
     bool soundSlot(PatternId pattern, SlotPosition position);
 
     /// A key of the on-screen keyboard goes down or up. The note sounds on this track at once.
