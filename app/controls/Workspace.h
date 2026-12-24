@@ -143,6 +143,9 @@ public:
     void copy();
     bool canPaste() const { return clipboard.has_value(); }
     void paste(); ///< At the cursor, which then moves right by the width of the block.
+    /// Places a copy of the selected slots with its top left here, by the rules of paste(). What copy() holds, the
+    /// cursor and the selection stay as they are.
+    void copySelectionTo(SlotPosition topLeft);
     void transpose(int semitones);
     void rotate(int steps); ///< Right when positive.
 
@@ -214,6 +217,7 @@ private:
     void moveCursorAfterEntry();
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
+    bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void showVelocityOfNoteAtCursor();
     void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
