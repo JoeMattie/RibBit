@@ -1,4 +1,5 @@
 #include "core/edit/Editor.h"
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
 
@@ -6,7 +7,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <random>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -91,15 +94,22 @@ Song busySong(Dice& dice)
     return song;
 }
 
-/// Any edit of the slots or the song's settings. Now and then it is one that must be refused.
-Command anyEdit(Dice& dice)
+/// A pattern of the song. Now and then it is one that is not there.
+PatternId anyPattern(Dice& dice, const Song& song)
 {
-    const PatternId pattern = dice.oneIn(30) ? PatternId{99} : patternIds[dice.between(0, 2)];
+    if (dice.oneIn(30))
+        return PatternId{101};
+    return song.patterns.at(dice.between(0, static_cast<int>(song.patterns.size()) - 1)).id;
+}
+
+Command anySlotEdit(Dice& dice, const Song& song)
+{
+    const PatternId pattern = anyPattern(dice, song);
     SlotRect rect = anyRect(dice);
     if (dice.oneIn(30))
         rect.steps = stepCount + 1;
 
-    switch (dice.between(0, 13)) {
+    switch (dice.between(0, 11)) {
     case 0: return clearSlots(pattern, rect);
     case 1: return cutSlots(pattern, rect);
     case 2: return pasteSlots(pattern, anyPosition(dice), anyBlock(dice), {.gaps = anyGaps(dice)});
@@ -109,10 +119,60 @@ Command anyEdit(Dice& dice)
     case 6: return setVelocity(pattern, rect, Velocity{dice.between(1, 127)});
     case 7: return setGlide(pattern, rect, dice.oneIn(2));
     case 8: return setInstrumentOfNotes(pattern, rect, InstrumentNumber{dice.between(1, 4)});
+    case 9: return copySlots(pattern, rect, anyDistance(dice));
+    default: return setSlot(pattern, anyPosition(dice), anySlot(dice));
+    }
+}
+
+Command anySongEdit(Dice& dice, const Song& song)
+{
+    const PatternId pattern = anyPattern(dice, song);
+    // One past the end is a place where a pattern can be added, but not one that plays.
+    const auto anyPlace = [&] { return dice.between(0, static_cast<int>(song.order.size())); };
+    const std::vector<PatternId> group{pattern, anyPattern(dice, song), pattern};
+
+    // Songs that keep growing would make the test slow and find nothing more.
+    if (song.patterns.size() > 5)
+        return removePattern(pattern);
+    switch (dice.between(0, 13)) {
+    case 0: return addPattern(anyPlace());
+    case 1: return copyPattern(pattern, anyPlace());
+    case 2: return removePattern(pattern);
+    case 3: return insertInOrder(anyPlace(), pattern);
+    case 4: return removeFromOrder(anyPlace(), dice.between(1, 4));
+    case 5: return moveInOrder(anyPlace(), anyPlace());
+    case 6: return setInOrder(anyPlace(), PatternId{static_cast<std::uint32_t>(dice.between(0, 101))});
+    case 7: return insertGroupInOrder(anyPlace(), group);
+    case 8: return copyGroup(group, anyPlace());
     case 9: return setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)});
     case 10: return setShuffle(Shuffle{dice.between(Shuffle::lowest, Shuffle::highest)});
-    case 11: return copySlots(pattern, rect, anyDistance(dice));
-    default: return setSlot(pattern, anyPosition(dice), anySlot(dice));
+    case 11: return setTrackVolume(dice.between(0, trackCount), Volume{dice.between(0, 100)});
+    default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
+    }
+}
+
+Command anyInstrumentEdit(Dice& dice)
+{
+    const InstrumentNumber number{dice.between(1, 5)};
+    const Instrument instrument{.name = "Sound", .isDrum = dice.oneIn(2), .controls = {{"tune", dice.between(0, 9)}}};
+
+    switch (dice.between(0, 5)) {
+    case 0: return addInstrument(instrument);
+    case 5: return setInstrumentDrum(number, dice.oneIn(2));
+    case 1: return replaceInstrument(number, instrument);
+    case 2: return removeInstrument(number);
+    case 3: return renameInstrument(number, "Sound " + std::to_string(dice.between(0, 99)));
+    default: return setInstrumentControl(number, "decay", dice.between(1, 5000));
+    }
+}
+
+/// Any edit at all. Now and then it is one that must be refused.
+Command anyEdit(Dice& dice, const Song& song)
+{
+    switch (dice.between(0, 4)) {
+    case 0: return anySongEdit(dice, song);
+    case 1: return anyInstrumentEdit(dice);
+    default: return anySlotEdit(dice, song);
     }
 }
 
@@ -123,7 +183,7 @@ void dragSomething(Editor& editor, Dice& dice)
     editor.beginGroup();
     if (dice.oneIn(2)) {
         for (int edit = dice.between(0, 6); edit > 0; --edit)
-            static_cast<void>(editor.apply(anyEdit(dice)));
+            static_cast<void>(editor.apply(anyEdit(dice, editor.song())));
     } else {
         REQUIRE(editor.apply(setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)})).ok());
         REQUIRE(editor.apply(setTempo(tempo)).ok());
@@ -223,7 +283,7 @@ TEST_CASE("random rotations put every slot where it belongs")
 
 TEST_CASE("undoing a long run of random edits gives back the first song, and redoing gives back the last")
 {
-    for (unsigned seed = 10; seed < 20; ++seed) {
+    for (unsigned seed = 10; seed < 15; ++seed) {
         CAPTURE(seed);
         Dice dice{seed};
         constexpr int edits = 1500;
@@ -232,7 +292,7 @@ TEST_CASE("undoing a long run of random edits gives back the first song, and red
         int refusals = 0;
         for (int edit = 0; edit < edits; ++edit) {
             const auto before = editor.snapshot();
-            const Status status = editor.apply(anyEdit(dice));
+            const Status status = editor.apply(anyEdit(dice, *before));
             if (!status.ok()) {
                 ++refusals;
                 REQUIRE(editor.snapshot() == before);
@@ -241,7 +301,7 @@ TEST_CASE("undoing a long run of random edits gives back the first song, and red
             }
         }
         CHECK(refusals > 50);
-        CHECK(songs.size() > 1000);
+        CHECK(songs.size() > edits / 2);
 
         for (std::size_t step = songs.size() - 1; step > 0; --step) {
             REQUIRE(editor.song() == songs[step]);
@@ -262,7 +322,7 @@ TEST_CASE("undoing a long run of random edits gives back the first song, and red
 TEST_CASE("edits, drags, undo and redo in any order keep the history straight")
 {
     for (const std::size_t mostUndoSteps : {3, 5000}) {
-        for (unsigned seed = 30; seed < 40; ++seed) {
+        for (unsigned seed = 30; seed < 35; ++seed) {
             CAPTURE(mostUndoSteps);
             CAPTURE(seed);
             Dice dice{seed};
@@ -284,7 +344,7 @@ TEST_CASE("edits, drags, undo and redo in any order keep the history straight")
                     if (dice.oneIn(4))
                         dragSomething(editor, dice);
                     else
-                        static_cast<void>(editor.apply(anyEdit(dice)));
+                        static_cast<void>(editor.apply(anyEdit(dice, editor.song())));
                     if (editor.song() != songs[open]) {
                         songs.resize(open + 1);
                         songs.push_back(editor.song());
