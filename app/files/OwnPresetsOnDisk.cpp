@@ -36,7 +36,8 @@ struct OwnPresetsOnDisk::Found {
 
 struct OwnPresetsOnDisk::Saved {
     SavedSound sound;
-    std::vector<SaveEnd> news; // About earlier tries and other files.
+    std::vector<SaveEnd> news;                  // About earlier tries and other files.
+    std::optional<std::string> nameInFile = {}; // After a rename: of the sound with the old name, if it still has one.
 };
 
 // What is on the disk, and every step that touches it.
@@ -108,6 +109,13 @@ public:
         if (saved.end.saved)
             known.erase(old);
         return remember(renamed, std::move(saved), number);
+    }
+
+    // It can have other capitals than the name in the list.
+    std::optional<std::string> nameInFile(const OwnPresetId& id) const
+    {
+        const auto now = known.find(keyOf(id));
+        return now == known.end() ? std::nullopt : std::optional{now->second.sound.name};
     }
 
     Removed remove(const OwnPresetId& id)
@@ -363,6 +371,8 @@ void OwnPresetsOnDisk::write(const OwnPreset& preset)
                         ask(questions::soundNotSaved(toText(id.name), end.error), {});
                     tellAboutFilesOf(end);
                     tell(saved.news);
+                    if (end.saved)
+                        showCapitals(id);
                 });
 }
 
@@ -373,23 +383,33 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
     if (auto renamed = list.rename(id, newName); !renamed)
         return renamed;
     const auto renamed = *find({newName, id.folder});
-    changeFiles([this, id, renamed] { return files->rename(id, renamed); },
-                [this, id, renamed](const Saved& saved) {
-                    const auto& end = saved.sound.end;
-                    if (saved.sound.oldOneStays)
-                        ask(questions::oldSoundStays(toText(id.name), toText(renamed.sound.name)), {});
-                    tellAboutFilesOf(end);
-                    tell(saved.news);
-                    if (end.saved)
-                        return rememberEnd(id, end);
-                    if (find(id) == nullptr && list.rename(renamed.id(), id.name)) {
-                        if (!end.finished)
-                            lateRenames.insert_or_assign(end.note, renamed);
-                        changes.sendChangeMessage();
-                    } else // Another sound has the old name by now, and will take its file.
-                        rememberEnd(renamed.id(), end);
-                    ask(questions::soundNotRenamed(toText(id.name), end.error), {});
-                });
+    const auto onlyCapitals = isSamePreset(id, renamed.id());
+    const auto work = [this, id, renamed] {
+        auto saved = files->rename(id, renamed);
+        saved.nameInFile = files->nameInFile(id);
+        return saved;
+    };
+    changeFiles(work, [this, id, renamed, onlyCapitals](const Saved& saved) {
+        const auto& end = saved.sound.end;
+        if (saved.sound.oldOneStays)
+            ask(questions::oldSoundStays(toText(id.name), toText(renamed.sound.name)), {});
+        tellAboutFilesOf(end);
+        tell(saved.news);
+        if (end.saved) {
+            rememberEnd(id, end);
+            return showCapitals(renamed.id());
+        }
+        if ((onlyCapitals || find(id) == nullptr) && list.rename(renamed.id(), saved.nameInFile.value_or(id.name))) {
+            if (!end.finished) {
+                lateRenames.insert_or_assign(end.note, LateRename{renamed, onlyCapitals});
+                if (onlyCapitals && isNotSaved(id)) // Its new settings are saved when the rename is.
+                    rememberEnd(id, end);
+            }
+            changes.sendChangeMessage();
+        } else // Another sound has the old name by now, and will take its file.
+            rememberEnd(renamed.id(), end);
+        ask(questions::soundNotRenamed(toText(id.name), end.error), {});
+    });
     return Done{};
 }
 
@@ -461,12 +481,16 @@ void OwnPresetsOnDisk::rememberEnd(const OwnPresetId& id, const SaveEnd& end)
         notSaved.push_back({id, end});
 }
 
+bool OwnPresetsOnDisk::isNotSaved(const OwnPresetId& id) const
+{
+    return std::ranges::any_of(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, id); });
+}
+
 std::vector<OwnPreset> OwnPresetsOnDisk::onlyInList() const
 {
     std::vector<OwnPreset> found;
-    std::ranges::copy_if(all(), std::back_inserter(found), [this](const OwnPreset& own) {
-        return std::ranges::any_of(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, own.id()); });
-    });
+    std::ranges::copy_if(all(), std::back_inserter(found),
+                         [this](const OwnPreset& own) { return isNotSaved(own.id()); });
     return found;
 }
 
@@ -491,13 +515,24 @@ void OwnPresetsOnDisk::tell(const std::vector<SaveEnd>& news)
     }
 }
 
+// After a refused rename the list can have other capitals than the change that came next.
+void OwnPresetsOnDisk::showCapitals(const OwnPresetId& inFile)
+{
+    const auto* own = find(inFile);
+    if (own != nullptr && own->sound.name != inFile.name && list.rename(inFile, inFile.name))
+        changes.sendChangeMessage();
+}
+
 // The list has gone back to the old name, and now there is a file with the new one too.
 void OwnPresetsOnDisk::showLateRename(const SaveEnd& end)
 {
     const auto late = lateRenames.find(end.note);
     if (late == lateRenames.end() || (!end.saved && !end.finished))
         return;
-    if (end.saved && find(late->second.id()) == nullptr && list.save(late->second))
+    const auto& [renamed, onlyCapitals] = late->second;
+    if (end.saved && onlyCapitals)
+        showCapitals(renamed.id());
+    else if (end.saved && find(renamed.id()) == nullptr && list.save(renamed))
         changes.sendChangeMessage();
     lateRenames.erase(late);
 }

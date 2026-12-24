@@ -1028,20 +1028,246 @@ TEST_CASE("a late capital-only rename keeps the warning until the newest setting
         rig.own->finish([&](bool may) { mayClose = may; });
         rig.settle();
         CHECK(rig.asked.empty() == (mayClose == true));
-        if (!rig.asked.empty()) { // The rename has failed after all.
+        const auto hasNewName = rig.asked.empty();
+        if (!hasNewName) { // The rename has failed after all.
             const auto tryAgain = rig.asked[0].second.at(0);
             tryAgain();
             rig.settle();
         }
         CHECK(mayClose == true);
         rig.restart();
-        REQUIRE(rig.names() == "a, Z");
-        const auto a =
-            std::ranges::find_if(rig.own->all(), [](const OwnPreset& preset) { return preset.sound.name == "a"; });
-        REQUIRE(a != rig.own->all().end());
-        CHECK(valueOf(a->sound) == valueOf(soundCalled("", 0.75)));
+        REQUIRE(rig.names() == (hasNewName ? "a, Z" : "A, Z"));
+        CHECK(valueOf(rig.own->all()[0].sound) == valueOf(soundCalled("", 0.75)));
     }
     CHECK(sawLateRename);
+}
+
+namespace {
+// "Mine" is in its file with the value 0.25. The list has the same, or newer settings that could not be saved.
+struct CapitalsRig : SoundsRig {
+    explicit CapitalsRig(bool settingsAreSaved)
+    {
+        settle();
+        REQUIRE(own->save({soundCalled("Mine", 0.25)}));
+        settle();
+        if (settingsAreSaved)
+            return;
+        refuse();
+        REQUIRE(own->save({soundCalled("Mine", 0.75)}));
+        settle();
+        REQUIRE(asked.size() == 1);
+        REQUIRE(asked[0].first.title.contains("was not saved"));
+        asked.clear();
+        theDisk.beforeRename = nullptr;
+    }
+
+    void refuse()
+    {
+        theDisk.beforeRename = [](const auto&, const auto&) { return std::optional{DiskResult::notAllowed}; };
+    }
+
+    void worksAgain()
+    {
+        answerAgain();
+        theDisk.beforeRename = nullptr;
+    }
+
+    void rename(const char* newName)
+    {
+        REQUIRE(own->rename({"Mine"}, newName));
+        settle();
+    }
+
+    bool hasAsked(const char* words) const
+    {
+        return std::ranges::any_of(asked, [&](const auto& one) { return one.first.title.contains(words); });
+    }
+
+    // Whether the app closes without a question. Otherwise it has asked about the sound with this name.
+    bool closes(const char* name)
+    {
+        asked.clear();
+        mayClose = std::nullopt;
+        own->finish([this](bool may) { mayClose = may; });
+        settle();
+        if (mayClose == true)
+            return true;
+        REQUIRE_FALSE(asked.empty());
+        CHECK(asked.back().first.title.contains("not saved as a file"));
+        CHECK(asked.back().first.title.contains(name));
+        return false;
+    }
+
+    // The answer to the question that closes() has seen.
+    bool closesAfterTryAgain(const char* name)
+    {
+        const auto tryAgain = asked.back().second.at(0);
+        tryAgain();
+        settle();
+        CHECK(asked.back().first.title.contains(name));
+        return mayClose == true;
+    }
+
+    // The next start has to find what the app showed before.
+    void checkNextStart(const char* name, double value)
+    {
+        CHECK(names() == name);
+        restart();
+        CHECK(names() == name);
+        CHECK(files().size() == 1);
+        REQUIRE(own->all().size() == 1);
+        CHECK(valueOf(own->all()[0].sound) == valueOf(soundCalled("", value)));
+    }
+
+    std::optional<bool> mayClose;
+};
+
+// The app cannot find out whether "Mine" is called "MINE" now, because the drive stops answering on the way.
+struct LateCapitals : CapitalsRig {
+    LateCapitals(bool settingsAreSaved, bool renamesStop, int looksThatWork) : CapitalsRig(settingsAreSaved)
+    {
+        stopAnsweringAbout("Mine", looksThatWork);
+        if (renamesStop)
+            theDisk.beforeRename = [this](const auto&, const auto&) {
+                return renames++ == 0 ? std::nullopt : std::optional{DiskResult::unreachable};
+            };
+        rename("MINE");
+    }
+
+    bool isLate() const { return hasAsked("is not finished"); }
+
+    void giveUp()
+    {
+        for (const auto& [question, then] : std::exchange(asked, {}))
+            if (question.title.contains("is not finished"))
+                then.at(1)();
+        settle();
+    }
+
+    int renames = 0;
+};
+
+template <typename Test>
+void inEachLateWay(Test test)
+{
+    int ways = 0;
+    for (const auto settingsAreSaved : {true, false})
+        for (const auto renamesStop : {false, true})
+            for (int looksThatWork = 0; looksThatWork <= 3; ++looksThatWork) {
+                CAPTURE(settingsAreSaved);
+                CAPTURE(renamesStop);
+                CAPTURE(looksThatWork);
+                LateCapitals rig{settingsAreSaved, renamesStop, looksThatWork};
+                if (!rig.isLate())
+                    continue;
+                ++ways;
+                CHECK(rig.names() == "Mine");
+                test(rig, settingsAreSaved);
+            }
+    CHECK(ways >= 4);
+}
+} // namespace
+
+TEST_CASE("after a refused rename of capitals only, the list and closing go by the file")
+{
+    for (const auto settingsAreSaved : {true, false}) {
+        CAPTURE(settingsAreSaved);
+        CapitalsRig rig{settingsAreSaved};
+        rig.refuse();
+        rig.rename("MINE");
+        CHECK(rig.names() == "Mine");
+        REQUIRE(rig.asked.size() == 1);
+        CHECK(rig.asked[0].first.title.contains("was not renamed"));
+
+        CHECK(rig.closes("Mine") == settingsAreSaved);
+        if (!settingsAreSaved) {
+            CHECK_FALSE(rig.closesAfterTryAgain("Mine")); // It is still refused.
+            rig.worksAgain();
+            CHECK(rig.closesAfterTryAgain("Mine"));
+        }
+        rig.checkNextStart("Mine", settingsAreSaved ? 0.25 : 0.75);
+    }
+}
+
+TEST_CASE("a rename of capitals only that is refused first and then works has the new name everywhere")
+{
+    for (const auto settingsAreSaved : {true, false})
+        for (const auto* second : {"MINE", "Yours"}) {
+            CAPTURE(settingsAreSaved);
+            CAPTURE(second);
+            CapitalsRig rig{settingsAreSaved};
+            rig.refuse();
+            rig.rename("MINE");
+            rig.worksAgain();
+            rig.rename(second);
+            CHECK(rig.closes(second));
+            rig.checkNextStart(second, settingsAreSaved ? 0.25 : 0.75);
+        }
+}
+
+TEST_CASE("the change after a refused rename of capitals only decides, also when it came before the answer")
+{
+    for (const auto isRename : {true, false})
+        for (const auto secondWorks : {true, false}) {
+            CAPTURE(isRename);
+            CAPTURE(secondWorks);
+            CapitalsRig rig{true};
+            std::atomic isFirst{true};
+            rig.theDisk.beforeRename = [&](const auto&, const auto&) {
+                const auto works = !isFirst.exchange(false) && secondWorks;
+                return works ? std::nullopt : std::optional{DiskResult::notAllowed};
+            };
+            REQUIRE(rig.own->rename({"Mine"}, "MINE"));
+            if (isRename)
+                REQUIRE(rig.own->rename({"MINE"}, "mInE"));
+            else
+                REQUIRE(rig.own->save({soundCalled("MINE", 0.75)}));
+            rig.settle();
+            const auto* expected = secondWorks ? (isRename ? "mInE" : "MINE") : "Mine";
+            CHECK(rig.names() == expected);
+            const auto hasNewSettings = !isRename;
+            CHECK(rig.closes(expected) == (secondWorks || !hasNewSettings));
+            rig.worksAgain();
+            if (rig.mayClose != true)
+                CHECK(rig.closesAfterTryAgain(expected));
+            rig.checkNextStart(expected, hasNewSettings ? 0.75 : 0.25);
+        }
+}
+
+TEST_CASE("a rename of capitals only that ends late shows what the next start finds")
+{
+    int renamed = 0, stillOld = 0;
+    inEachLateWay([&](LateCapitals& rig, bool settingsAreSaved) {
+        rig.worksAgain();
+        const auto closes = rig.closes("Mine");
+        const auto* name = rig.names() == "MINE" ? "MINE" : "Mine";
+        ++(rig.names() == "MINE" ? renamed : stillOld);
+        CHECK(closes == (settingsAreSaved || rig.names() == "MINE")); // The new settings came with the new name.
+        if (!closes)
+            CHECK(rig.closesAfterTryAgain("Mine"));
+        rig.checkNextStart(name, settingsAreSaved ? 0.25 : 0.75);
+    });
+    CHECK(renamed > 0);
+    CHECK(stillOld > 0);
+}
+
+TEST_CASE("after Give up of a rename of capitals only, closing asks only about settings that are not saved")
+{
+    inEachLateWay([](LateCapitals& rig, bool settingsAreSaved) {
+        rig.giveUp();
+        CHECK(rig.names() == "Mine");
+        CHECK(rig.closes("Mine") == settingsAreSaved);
+        rig.worksAgain();
+        const auto gotNewName = rig.fileCalled("Mine").loadFileAsString().contains("MINE"); // The app could not see it.
+        if (!settingsAreSaved)
+            CHECK(rig.closesAfterTryAgain("Mine"));
+
+        rig.restart(); // Give up leaves every file, so what the sound was before can be a second one now.
+        REQUIRE_FALSE(rig.own->all().empty());
+        const auto& found = rig.own->all()[0].sound;
+        CHECK(found.name == (gotNewName && settingsAreSaved ? "MINE" : "Mine"));
+        CHECK(valueOf(found) == valueOf(soundCalled("", settingsAreSaved ? 0.25 : 0.75)));
+    });
 }
 
 TEST_CASE("a late rename to a different name still shows what the next start finds")
