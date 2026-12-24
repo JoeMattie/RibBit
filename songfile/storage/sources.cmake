@@ -24,6 +24,7 @@ set(tests
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
     tests/KilledAtRandomTest.cpp
+    tests/KilledProcess.cpp
     tests/PatienceTest.cpp
     tests/RealFilesTest.cpp
     tests/RecoveryFolderTest.cpp
