@@ -139,16 +139,26 @@ void SoundSettings::showDevices()
 
 void SoundSettings::showBufferSizes(const SoundStatus& now)
 {
+    const auto describeSize = [&now](int frames) {
+        const auto milliseconds = now.sampleRate > 0 ? 1000 * frames / now.sampleRate : 0.0;
+        return juce::String(frames) + (milliseconds > 0 ? " (" + juce::String(milliseconds, 1) + " ms)" : "");
+    };
     juce::StringArray texts{"Automatic"};
     juce::Array<int> ids{firstItem};
-    for (const auto frames : sound.bufferSizes()) {
-        texts.add(now.sampleRate > 0
-                      ? juce::String(frames) + " (" + juce::String(1000 * frames / now.sampleRate, 1) + " ms)"
-                      : juce::String(frames));
+    const auto offered = sound.bufferSizes();
+    const auto chosen = sound.choice().bufferFrames;
+
+    // The choice may come from another device. The sound then uses the nearest size this one has.
+    if (chosen != 0 && !offered.contains(chosen)) {
+        texts.add(now.isRunning() ? describeSize(now.bufferFrames) + ", nearest to " + juce::String(chosen)
+                                  : describeSize(chosen));
+        ids.add(chosen);
+    }
+    for (const auto frames : offered) {
+        texts.add(describeSize(frames));
         ids.add(frames);
     }
-    const auto chosen = sound.choice().bufferFrames;
-    showItems(buffer, texts, ids, ids.contains(chosen) ? chosen : firstItem);
+    showItems(buffer, texts, ids, chosen == 0 ? firstItem : chosen);
 }
 
 } // namespace iconsequence
