@@ -5,7 +5,7 @@
 - **[Part 1](#part-1-for-louie)** is for Louie and takes a few minutes.
 - **[Part 2](#part-2-for-builders)** has the exact details: controls, waveforms, presets, behaviour and tests.
 
-Nobody has listened to this design yet.
+Louie has listened to all 21 presets and asked for two changes, a louder clap and a bit more white noise in the snare. Nobody has checked anything else in this design by ear.
 
 ---
 
@@ -259,7 +259,7 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 
 ## The presets
 
-Our own values, not yet tuned by ear. Anything not listed is at its default. Play them at C-2.
+Our own values. Louie has listened to them, and the two that changed since are marked. Anything not listed is at its default. Play them at C-2.
 
 | Name | Purpose | Settings | Keep / change / skip |
 |---|---|---|---|
@@ -526,7 +526,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it is on this page.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it was that day. Clap and Snare have changed since, and the project's own tests check them.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|
