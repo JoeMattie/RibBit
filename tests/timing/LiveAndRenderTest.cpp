@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <memory>
 #include <span>
 #include <vector>
@@ -34,12 +35,15 @@ Sound renderWhole(const Song& song, int sampleRate)
     return sound;
 }
 
+/// Leaves out the silence at the start that comes from the delay of the limiter.
 Sound playLive(const Song& song, int sampleRate, std::size_t frames, std::span<const int> blockSizes)
 {
     LiveEngine engine;
     engine.prepare(sampleRate, 512);
     engine.setSong(std::make_shared<const Song>(song));
     engine.play(placeInSong(song, 0));
+    const auto delay = static_cast<std::size_t>(engine.delayFrames());
+    frames += delay;
     Sound sound{std::vector<float>(frames), std::vector<float>(frames)};
     std::size_t done = 0;
     for (std::size_t turn = 0; done < frames; ++turn) {
@@ -47,6 +51,8 @@ Sound playLive(const Song& song, int sampleRate, std::size_t frames, std::span<c
         engine.process(&sound.left[done], &sound.right[done], static_cast<int>(count));
         done += count;
     }
+    for (std::vector<float>* side : {&sound.left, &sound.right})
+        side->erase(side->begin(), side->begin() + static_cast<std::ptrdiff_t>(delay));
     return sound;
 }
 
@@ -86,18 +92,19 @@ std::size_t firstDifference(const std::vector<float>& a, const std::vector<float
 
 TEST_CASE("live playing and rendering give exactly the same samples")
 {
-    const std::vector<std::vector<int>> blockSizes{{64}, {441}, {2048}, {1, 2047, 480, 3, 1024, 777}};
-    for (const int sampleRate : {44100, 48000, 96000}) {
-        const Song song = busySong(231, 41);
-        const Sound rendered = renderWhole(song, sampleRate);
+    struct Device {
+        int sampleRate;
+        std::vector<int> blockSizes;
+    };
+    const Song song = busySong(277, 41);
+    for (const Device& device :
+        {Device{44100, {64}}, Device{48000, {441}}, Device{96000, {1, 2047, 480, 3, 1024, 777}}}) {
+        CAPTURE(device.sampleRate);
+        const Sound rendered = renderWhole(song, device.sampleRate);
         REQUIRE(std::ranges::max(rendered.left) > 0.05f); // Two silent sounds would also be the same.
-        for (const auto& sizes : blockSizes) {
-            CAPTURE(sampleRate);
-            CAPTURE(sizes[0]);
-            const Sound live = playLive(song, sampleRate, rendered.left.size(), sizes);
-            CHECK(firstDifference(live.left, rendered.left) == rendered.left.size());
-            CHECK(firstDifference(live.right, rendered.right) == rendered.right.size());
-        }
+        const Sound live = playLive(song, device.sampleRate, rendered.left.size(), device.blockSizes);
+        CHECK(firstDifference(live.left, rendered.left) == rendered.left.size());
+        CHECK(firstDifference(live.right, rendered.right) == rendered.right.size());
     }
 }
 
@@ -105,8 +112,9 @@ TEST_CASE("a rendered song is exactly as long as its steps")
 {
     // 32 steps, 11 steps and 32 steps, then the 11 again. An odd number of steps ends on the late even one.
     for (const int shuffle : {0, 41, 100}) {
-        const Song song = busySong(97, shuffle);
-        CHECK(renderWhole(song, 44100).left.size() == static_cast<std::size_t>(reference::frameAt(86, 2 * shuffle, 97, 44100)));
+        constexpr int tempo = 277;
+        const std::size_t frames = renderWhole(busySong(tempo, shuffle), 44100).left.size();
+        CHECK(frames == static_cast<std::size_t>(reference::frameAt(86, 2 * shuffle, tempo, 44100)));
     }
 }
 

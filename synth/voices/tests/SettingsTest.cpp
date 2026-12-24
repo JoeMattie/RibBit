@@ -1,0 +1,176 @@
+#include "synth/voices/tests/Measure.h"
+#include "synth/voices/tests/Reference.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <ostream>
+#include <vector>
+
+using namespace iconsequence;
+using namespace iconsequence::measure;
+
+namespace {
+
+/// Plays the same thing on the real voice and on the reference, and compares both sides.
+class Comparison {
+public:
+    Comparison(const Values& settings, const Note& note)
+        : recorder({settings.settings()}), reference(settings, note, 0)
+    {
+        recorder.start(note);
+    }
+
+    void set(const Values& settings)
+    {
+        recorder.set(1, settings.settings());
+        reference.set(settings);
+    }
+
+    void glideTo(Note note)
+    {
+        note.glide = true;
+        recorder.start(note);
+        reference.glideTo(note);
+    }
+
+    void release()
+    {
+        recorder.release();
+        reference.release();
+    }
+
+    void multiplyStep(double factor) { recorder.framesPerStep *= factor; }
+
+    void play(int frames)
+    {
+        const auto before = static_cast<std::size_t>(recorder.length());
+        recorder.record(frames);
+        for (std::size_t index = before; index < recorder.left.size(); ++index) {
+            const auto [left, right] = reference.next(recorder.framesPerStep);
+            worst = std::max({worst, std::abs(left - static_cast<double>(recorder.left[index])),
+                std::abs(right - static_cast<double>(recorder.right[index]))});
+        }
+    }
+
+    double worstError() const { return worst; }
+
+private:
+    Recorder recorder;
+    Reference reference;
+    double worst = 0;
+};
+
+Note noteOf(int pitch, int velocity = 127)
+{
+    return {.pitch = Pitch{pitch}, .velocity = Velocity{velocity}};
+}
+
+struct Change {
+    Control control;
+    double from;
+    double to;
+    std::map<Control, double> with = {}; ///< Other settings, without which it would not be heard.
+};
+
+/// Every control must be here, in the order of the Control list.
+const std::array<Change, controlCount> changes{{
+    {Control::waveform, 0, 3},
+    {Control::tune, -3, 9},
+    {Control::subLevel, 10, 90},
+    {Control::subOctave, 1, 2, {{Control::subLevel, 80}}},
+    {Control::glideTime, 0.25, 4},
+    {Control::filterType, 0, 2, {{Control::cutoff, 500}}},
+    {Control::cutoff, 200, 4000},
+    {Control::resonance, 5, 95, {{Control::cutoff, 400}}},
+    {Control::sweepToPitch, -12, 12},
+    {Control::sweepToCutoff, -1, 3, {{Control::cutoff, 300}}},
+    {Control::sweepTime, 40, 400, {{Control::sweepToPitch, 7}, {Control::sweepToCutoff, 2}, {Control::cutoff, 500}}},
+    {Control::attack, 100, 5},
+    {Control::decay, 200, 20},
+    {Control::sustain, 90, 20},
+    {Control::release, 200, 20},
+    {Control::lengthSync, 0, 1}, // The three for the length are only saved yet, so nothing may change.
+    {Control::lengthMs, 10, 10000},
+    {Control::lengthSteps, 0, 27},
+    {Control::chord, 0, 9}, // From the next note.
+    {Control::lfoShape, 0, 2, {{Control::lfoTarget, 2}, {Control::lfoAmount, 60}}},
+    {Control::lfoSync, 0, 1, {{Control::lfoTarget, 2}, {Control::lfoAmount, 60}}},
+    {Control::lfoHz, 3, 18, {{Control::lfoTarget, 3}, {Control::lfoAmount, -70}}},
+    {Control::lfoSteps, 1, 11, {{Control::lfoSync, 1}, {Control::lfoTarget, 1}, {Control::lfoAmount, 50}, {Control::cutoff, 600}}},
+    {Control::lfoTarget, 0, 3, {{Control::lfoAmount, 45}, {Control::lfoHz, 12}}},
+    {Control::lfoAmount, -40, 60, {{Control::lfoShape, 1}, {Control::lfoHz, 15}}},
+    {Control::roll, 0, 6, {{Control::chord, 2}}}, // From the next note.
+    {Control::volume, 0.4, 1.8},
+    {Control::pan, -70, 90},
+}};
+
+bool movesPitch(Control control)
+{
+    return control == Control::tune || control == Control::sweepToPitch || control == Control::lfoAmount
+        || control == Control::roll;
+}
+
+constexpr int glideAt = 1200;
+constexpr int releaseAt = 3000;
+
+/// A note that glides and is let go, with one setting changed on the way. The tempo changes a little later.
+double worstErrorOf(const Change& change, double from, double to, int changeAt, int framesUntilTempo)
+{
+    Values settings;
+    for (const auto& [control, value] : std::map<Control, double>{{Control::waveform, 0}, {Control::decay, 80},
+             {Control::sustain, 60}, {Control::release, 60}, {Control::glideTime, 0.5}})
+        settings[control] = value;
+    for (const auto& [control, value] : change.with)
+        settings[control] = value;
+    settings[change.control] = from;
+
+    // The table of a wave that is rich in harmonics changes on the way, so with one the pitch stays.
+    const bool staysOnPitch = change.control == Control::waveform || settings[Control::subLevel] > 0;
+    Comparison comparison(settings, noteOf(60));
+    settings[change.control] = to;
+
+    const int tempoAt = changeAt + framesUntilTempo;
+    std::map<int, std::vector<std::function<void()>>> events;
+    events[changeAt].push_back([&] { comparison.set(settings); });
+    if (!staysOnPitch)
+        events[glideAt].push_back([&] { comparison.glideTo(noteOf(84, 90)); });
+    events[releaseAt].push_back([&] { comparison.release(); });
+    events[tempoAt].push_back([&] { comparison.multiplyStep(2.5); });
+    events[changeAt + 1500];
+
+    int now = 0;
+    for (const auto& [moment, actions] : events) {
+        comparison.play(moment - now);
+        now = moment;
+        for (const auto& act : actions)
+            act();
+    }
+    return comparison.worstError();
+}
+
+} // namespace
+
+TEST_CASE("every setting takes hold on its exact sample, also when the tempo changes")
+{
+    for (std::size_t index = 0; index < changes.size(); ++index) {
+        const Change& change = changes[index];
+        REQUIRE(change.control == static_cast<Control>(index));
+        CAPTURE(controlInfo(change.control).id);
+        const double limit = movesPitch(change.control) ? largestGapWhilePitchMoves : largestGapOfOneMove;
+        // While the note begins, when the glide begins, on its way, when the note is let go, and as it fades.
+        for (const int moment : {20, glideAt, glideAt + 257, releaseAt, releaseAt + 300})
+            for (const int offset : {0, 1, 7, 15})
+                for (const int framesUntilTempo : {0, 5}) {
+                    CAPTURE(moment + offset);
+                    CAPTURE(framesUntilTempo);
+                    CHECK(worstErrorOf(change, change.from, change.to, moment + offset, framesUntilTempo) < limit);
+                    CHECK(worstErrorOf(change, change.to, change.from, moment + offset, framesUntilTempo) < limit);
+                }
+    }
+}

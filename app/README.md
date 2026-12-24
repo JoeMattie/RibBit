@@ -8,9 +8,9 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `controls` | Transport, tempo, shuffle, note tools, undo | 1264 x 104 |
 | `keyboard` | Piano keys | 912 x 140 |
 | `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) | 912 x 56 |
-| `options` | Nine toggles and the playhead style, in two columns of five 44 unit rows | 344 x 240 |
-| `songs` | Patterns, order, track volume | 976 x 88 |
-| `files` | New, open, save, export | 280 x 88 |
+| `options` | Seven toggles and the playhead style, in four columns of two | 344 x 240 |
+| `songs` | Patterns, order, track volume. Still a placeholder | 976 x 88 |
+| `files` | New, open, save, export. Still a placeholder | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
 | `about` | Which version and commit this is, the licences, and the scripts that collect both | |
@@ -60,6 +60,8 @@ context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(contex
 
 It covers the keyboard, synth strip, options and sound bar. The grid and all the controls stay visible and usable. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
 
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns is made 44 units high and as wide as the title leaves free. It belongs to your content. The synth page has its presets and buttons there.
+
 ## Tests
 
 Put an area's tests in `tests/<area>/`, with a `CMakeLists.txt` that says which files they are. It is found by itself, so there is no shared file to edit.
@@ -79,15 +81,18 @@ cmake --build --preset app
 ctest --preset app
 ```
 
-These two checks open no Dock icon and never take the keyboard focus. On a Mac the program is `iConsequence.app/Contents/MacOS/iConsequence`, inside `build/app/app/iConsequence_artefacts/Debug`.
+These checks open no Dock icon and never take the keyboard focus. On a Mac the program is `iConsequence.app/Contents/MacOS/iConsequence`, inside `build/app/app/iConsequence_artefacts/Debug`.
 
 ```sh
 iConsequence --picture=page.png                  # Draws the page to a file and exits
 iConsequence --picture=page.png --size=1920x1200 # The same, larger
 iConsequence --open-and-close                    # Opens the real window, then quits
+iConsequence --build-info=build.txt              # Writes the version and commit to a file and exits
 ```
 
-Both exit with 0 when they work and 1 when they do not.
+Each exits with 0 when it works and 1 when it does not. `python3 app/standalone/check_app.py <folder with the app> --commit <commit> --picture page.png` runs all three on a packed app and checks that it is made from that commit.
+
+A build for testers can carry a version of its own: `cmake --preset app -D ICONSEQUENCE_BUILD_VERSION=0.1.0-test.2`. The hosted Windows build is described once, in `.github/actions/windows-app`.
 
 `ctest --preset app -R package` makes the folder that people download and checks it. On Windows it also checks that the app needs nothing that Windows 10 lacks. The lists for that are in `standalone/windows10.txt`. If a new Windows file or function is refused there, look up in Microsoft's documentation when it was added before you allow it.
 

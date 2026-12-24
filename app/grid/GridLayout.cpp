@@ -2,6 +2,21 @@
 
 namespace iconsequence::grid {
 
+namespace {
+struct Span {
+    int first, count;
+};
+
+// The rows or steps that have their middle between two places, or `otherwise` if there are none.
+Span middlesBetween(float oneEnd, float otherEnd, float slotSize, int otherwise)
+{
+    const auto [low, high] = std::minmax({oneEnd, otherEnd});
+    const auto first = static_cast<int>(std::ceil(low / slotSize - 0.5f));
+    const auto last = static_cast<int>(std::floor(high / slotSize - 0.5f));
+    return first <= last ? Span{first, last - first + 1} : Span{otherwise, 1};
+}
+} // namespace
+
 SlotRect wholeStep(int step)
 {
     return SlotRect::spanning({0, step}, {trackCount - 1, step});
@@ -54,9 +69,31 @@ SlotPosition GridLayout::nearestSlot(juce::Point<float> point) const
 {
     if (body.isEmpty())
         return {};
-    const auto offset = body.getConstrainedPoint(point) - body.getPosition();
+    const auto offset = fromFirstSlot(point);
     return {.track = std::min(static_cast<int>(offset.y / slotHeight), trackCount - 1),
             .step = std::min(static_cast<int>(offset.x / slotWidth), stepCount - 1)};
+}
+
+juce::Rectangle<float> GridLayout::box(juce::Point<float> start, juce::Point<float> now) const
+{
+    return {body.getConstrainedPoint(start), body.getConstrainedPoint(now)};
+}
+
+SlotRect GridLayout::slotsInBox(juce::Point<float> start, juce::Point<float> now) const
+{
+    if (body.isEmpty())
+        return {};
+    const auto from = fromFirstSlot(start), to = fromFirstSlot(now);
+    const auto nearest = nearestSlot(now);
+    const auto rows = middlesBetween(from.y, to.y, slotHeight, nearest.track);
+    const auto steps = middlesBetween(from.x, to.x, slotWidth, nearest.step);
+    return {.track = rows.first, .step = steps.first, .tracks = rows.count, .steps = steps.count};
+}
+
+// How far a point is from the top left corner of all slots. Points outside move to the edge first.
+juce::Point<float> GridLayout::fromFirstSlot(juce::Point<float> point) const
+{
+    return body.getConstrainedPoint(point) - body.getPosition();
 }
 
 } // namespace iconsequence::grid

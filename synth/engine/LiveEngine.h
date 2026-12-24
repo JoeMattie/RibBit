@@ -2,9 +2,9 @@
 
 #include "core/edit/RecordCommands.h"
 #include "core/playback/PlayOrder.h"
-#include "synth/engine/CommandQueue.h"
-#include "synth/engine/Handover.h"
+#include "synth/engine/Inbox.h"
 #include "synth/engine/SongPlayer.h"
+#include "synth/engine/StepTimes.h"
 
 #include <array>
 #include <atomic>
@@ -19,7 +19,25 @@ namespace iconsequence {
 /// What the screen shows of playback.
 struct Playhead {
     PlayState state = PlayState::stopped;
-    PlayPosition position; ///< The step that plays now, or that played last. Pattern 0 before the first play().
+    /// The step that plays now, or that played last. The pattern is 0 before the first play(), and while
+    /// a pattern plays on that was taken out of the song. orderIndex is empty while its place is not in
+    /// the playing order.
+    PlayPosition position;
+    /// True while a jump waits for this step to end, so what plays next is not what comes next in the song.
+    bool isJumpWaiting = false;
+    /// Every command up to this number shows in it, and a newer one may too. See LiveEngine::commandsSent().
+    std::uint64_t command = 0;
+
+    friend bool operator==(const Playhead&, const Playhead&) = default;
+};
+
+/// How the engine's sound goes with the clock. Sound is counted in seconds, from the first that was made.
+struct SoundClock {
+    /// When the sound would have begun if it had always gone on as it does now, going by the last block.
+    /// Without any delay, the sound of second s is heard s seconds after this. It is as exact as the
+    /// moments at which the sound device asks for its blocks.
+    std::chrono::steady_clock::time_point began;
+    double secondsMade = 0;
 };
 
 /// The link between the app and the sound card.
@@ -32,6 +50,10 @@ struct Playhead {
 /// Commands take effect at the beginning of the next block, in the order they were sent. They return
 /// false in the rare case that the sound thread is so far behind that no more fit, and the command is
 /// then lost. They wait until there is a song, and a block with no samples leaves them waiting.
+///
+/// Places and patterns count in the song that was sent last, as the person sees it. When a later edit
+/// moves them, the engine finds them again. It never takes another one instead: what is gone by then is
+/// refused.
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
@@ -45,25 +67,51 @@ public:
     void prepare(double sampleRate, int mostFrames);
 
     /// Fills a block with sound. Never allocates, locks or waits. Silent before the first setSong().
-    void process(float* left, float* right, int frameCount) noexcept;
+    /// `now` is the moment when the sound device asked for it. When what the device asked for comes in
+    /// several blocks, add the length of the ones before.
+    void process(float* left, float* right, int frameCount, Clock::time_point now = Clock::now()) noexcept;
 
     /// Sends the song after every edit. Call it from Editor::onChange with Editor::snapshot().
+    /// To open another song, call stop() first. The new one is then not heard before the stop.
     void setSong(std::shared_ptr<const Song> song);
 
-    /// Starts at this step at once and cuts off notes that still ring from before. See choosePlayStart().
+    /// Starts at this step at once and cuts off notes that still ring from before. A key that is held
+    /// down goes on until the song has a note or a stop on its track. See choosePlayStart().
+    /// If the place or the pattern is deleted before the next block, nothing starts, and
+    /// takeRefusedJump() tells it.
     bool play(const PlayPosition& from);
 
-    /// While playing, lets the step that plays now end and goes on from this one, in time. It changes
-    /// nothing if the step is on or after a pattern break by then, or if playback is stopped.
+    /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
+    /// step is on or after a pattern break, or its place or pattern is gone, playback goes on in order.
+    /// See takeRefusedJump(). Does nothing while stopped.
     bool jumpTo(const PlayPosition& to);
 
-    bool stop();
-    bool setOptions(PlayOptions options);
+    /// While playing, lets the step that plays now end and goes on in the pattern at this place of the
+    /// playing order, with the step that comes next: after step 9 comes step 10. If it has no such step
+    /// to play, step 1 of the next pattern that can play comes instead, looking from this place on.
+    /// If the place is gone by then, playback goes on in order. Does nothing while stopped.
+    bool jumpToPlace(int orderIndex);
 
-    /// Sounds the note in one slot, or every note in one step, without playing the pattern.
-    /// The notes are let go after a beat. Slots without a note stay silent.
+    /// True once after a jump could not happen when its time came. Call it on a timer, from one place only.
+    bool takeRefusedJump();
+
+    bool stop();
+
+    /// The group shrinks when some of its places are deleted. When all are, or while there is none, the
+    /// place that plays repeats. After an edit, send the song first and then the group again.
+    bool setOptions(const PlayOptions& options);
+
+    /// A slot, or the button of a step, is pressed down or let go. Its notes sound until then, or until
+    /// the song needs their tracks. A press while the song plays does nothing, so that it does not disturb
+    /// the song. Letting go ends only what the same slot or button started. A slot without a note is silent.
+    bool slotDown(PatternId pattern, SlotPosition position);
+    bool slotUp(SlotPosition position);
+    bool stepDown(PatternId pattern, int step);
+    bool stepUp(int step);
+
+    /// The same as slotDown(), but lets go by itself after a beat. It goes away when the grid no longer
+    /// uses it.
     bool soundSlot(PatternId pattern, SlotPosition position);
-    bool soundStep(PatternId pattern, int step);
 
     /// A key of the on-screen keyboard goes down or up. The note sounds on this track at once.
     /// `when` is the moment of the touch. Live recording uses it to find the nearest step.
@@ -79,31 +127,51 @@ public:
     /// The state, pattern and step always belong together. See settled().
     Playhead playhead() const;
 
+    /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
+    /// lower number may be from before that command, whatever it looks like.
+    std::uint64_t commandsSent() const { return inbox.commandsSent(); }
+
+    /// Whether the next so many commands will all be accepted. For commands that must not be sent by halves.
+    bool hasRoomFor(int commandCount) const { return inbox.room() >= static_cast<std::size_t>(commandCount); }
+
     /// True once the sound thread has carried out every command that was accepted, so that playhead()
     /// shows their effect. A jump counts as carried out when it is noted, before the step ends.
     /// Stays false while no sound device asks for sound.
     bool settled() const;
 
+    /// The next step that the playhead crosses, in the order they are played, and as soon as it is worked
+    /// out. Empty when there is no new one. Call it from one place only, after soundClock().
+    std::optional<StepCrossing> nextStepCrossing() { return stepTimes.next(); }
+    SoundClock soundClock() const;
+
     /// The loudest sound since the last call. For meters: call it from one place only.
     Levels takeLevels();
 
+    /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
+    /// that the sound card reports. It is 0 before prepare() and changes with the sample rate.
+    int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
+
 private:
-    bool send(const PlayerCommand& command);
+    bool sound(PatternId pattern, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
+    void followGroup(const Song& next);
     void publishPlayhead() noexcept;
+    void publishSoundClock(Clock::time_point now, double secondsBefore) noexcept;
     void publishLevels(const Levels& levels) noexcept;
 
-    std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
-    std::uint64_t commandsSent = 0;
+    // Screen's thread only.
+    std::shared_ptr<const Song> songOnScreen;
+    PlayOptions sentOptions; ///< Its group counts in songOnScreen.
 
-    // prepare() and process() only.
-    std::unique_ptr<SongPlayer> player;
-    PlayOptions optionsInUse;
-
-    Handover<PlayableSong> songs;
-    CommandQueue<PlayerCommand, SongPlayer::mostWaiting> commands;
+    std::unique_ptr<SongPlayer> player; // prepare() and process() only.
+    StepTimes stepTimes;
+    Inbox inbox;
 
     std::atomic<std::uint64_t> packedPlayhead;
     std::atomic<std::uint64_t> commandsCarriedOut{0};
+    std::atomic<int> framesOfDelay{0};
+    std::atomic<Clock::rep> soundBegan{0};
+    std::atomic<double> secondsMade{0};
+    std::atomic<bool> jumpWasRefused{false};
     std::array<std::atomic<float>, trackCount> trackLevels{};
     std::atomic<float> leftLevel{0};
     std::atomic<float> rightLevel{0};

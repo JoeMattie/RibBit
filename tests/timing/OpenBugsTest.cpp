@@ -1,5 +1,4 @@
-// Each test here shows a bug that is not fixed yet, so it is marked should_fail and the suite stays
-// green. Once the bug is fixed, the suite goes red until that mark is taken off.
+// Each test here showed a bug when it was written. All of them are fixed.
 
 #include "tests/timing/SequencerRun.h"
 
@@ -9,7 +8,7 @@
 
 using namespace iconsequence;
 
-TEST_CASE("T4: taking the playing pattern out of the order does not trap playback in it" * doctest::should_fail())
+TEST_CASE("T4: taking the playing pattern out of the order does not trap playback in it")
 {
     Song song = fullSong(120, 0);
     const Pattern& second = addTo(song);
@@ -21,7 +20,7 @@ TEST_CASE("T4: taking the playing pattern out of the order does not trap playbac
     CHECK(run.sequencer.position().pattern == second.id);
 }
 
-TEST_CASE("T6: after a tempo change, a step due exactly between two samples still takes the later one" * doctest::should_fail())
+TEST_CASE("T6: after a tempo change, a step due exactly between two samples still takes the later one")
 {
     Song song = fullSong(100, 0);
     SequencerRun run(44100);
@@ -33,7 +32,7 @@ TEST_CASE("T6: after a tempo change, a step due exactly between two samples stil
     CHECK(startsOnTrack(run.events, 0) == std::vector<std::int64_t>{0, 1536 + 4233});
 }
 
-TEST_CASE("T7: a pattern played outside the order says that there is nothing to play, not that the song ended" * doctest::should_fail())
+TEST_CASE("T7: a pattern played outside the order says that there is nothing to play, not that the song ended")
 {
     Song song = fullSong(120, 0);
     const PatternId shown = addTo(song).id;

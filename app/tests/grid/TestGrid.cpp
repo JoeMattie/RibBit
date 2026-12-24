@@ -26,15 +26,16 @@ juce::MouseEvent Finger::eventAt(juce::Point<float> point, bool isDrag, juce::Mo
             Source::defaultTiltY,
             &touched,
             &touched,
-            juce::Time{},
+            time,
             pressedAt,
-            juce::Time{},
+            time,
             1,
             isDrag};
 }
 
-void Finger::press(juce::Point<float> point)
+void Finger::press(juce::Point<float> point, int millisecondsLater)
 {
+    time += juce::RelativeTime::milliseconds(millisecondsLater);
     pressedAt = now = point;
     touched.mouseDown(eventAt(point, false, held));
 }
@@ -62,6 +63,14 @@ TestGrid::TestGrid()
     grid.setSize(layout::areaBounds().grid.getWidth(), layout::areaBounds().grid.getHeight());
 }
 
+SevenInstrumentGrid::SevenInstrumentGrid()
+{
+    auto song = context.editor.song();
+    song.instruments.resize(7);
+    REQUIRE(context.editor.open(song).ok());
+    settle();
+}
+
 void TestGrid::put(SlotPosition position, const Slot& slot)
 {
     REQUIRE(context.editor.apply(setSlot(context.workspace.shownPatternId(), position, slot)).ok());
@@ -81,10 +90,9 @@ void TestGrid::openBusyPattern()
 PatternId TestGrid::addPattern()
 {
     auto song = context.editor.song();
-    const auto added = song.nextPatternId;
+    const auto added = patternWithNumber(static_cast<int>(song.patterns.size()));
     song.patterns.push_back(Pattern{.id = added});
     song.order.push_back(added);
-    song.nextPatternId = PatternId{static_cast<std::uint32_t>(added) + 1};
     REQUIRE(context.editor.open(song).ok());
     settle();
     return added;
@@ -94,6 +102,12 @@ void TestGrid::tap(SlotPosition slot)
 {
     finger.press(centreOf(slot));
     finger.release();
+}
+
+void TestGrid::pressTwice(SlotPosition slot)
+{
+    tap(slot);
+    finger.press(centreOf(slot), 200);
 }
 
 void TestGrid::dragToPoint(SlotPosition from, juce::Point<float> to)

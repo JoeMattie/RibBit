@@ -16,6 +16,12 @@ using namespace iconsequence;
 
 namespace {
 
+/// The id of the pattern that is shown with this number.
+PatternId numbered(int number)
+{
+    return PatternId{static_cast<std::uint32_t>(lowestPatternId) + static_cast<std::uint32_t>(number)};
+}
+
 /// The song strip as text, such as "00 01 01".
 std::string strip(const Editor& editor)
 {
@@ -33,26 +39,23 @@ Editor playing(const std::vector<int>& numbers)
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
-    for (int number = 0; number <= std::ranges::max(numbers); ++number) {
-        const std::string note(1, static_cast<char>('a' + number % 26));
-        song.patterns.push_back(drawn(patternWithNumber(number), {note}));
-        song.nextPatternId = patternWithNumber(number + 1);
-    }
+    for (int number = 0; number <= std::ranges::max(numbers); ++number)
+        song.patterns.push_back(drawn(numbered(number), {std::string(1, static_cast<char>('a' + number % 26))}));
     for (const int number : numbers)
-        song.order.push_back(patternWithNumber(number));
+        song.order.push_back(numbered(number));
     return Editor{song};
 }
 
 const Pattern& pattern(const Editor& editor, int number)
 {
-    const Pattern* found = editor.song().findPattern(patternWithNumber(number));
+    const Pattern* found = editor.song().findPattern(numbered(number));
     REQUIRE(found);
     return *found;
 }
 
 bool holdsNothing(const Editor& editor, int number)
 {
-    return pattern(editor, number) == drawn(patternWithNumber(number), {});
+    return pattern(editor, number) == drawn(numbered(number), {});
 }
 
 /// Every position of the song, as Copy remembers it.
@@ -117,8 +120,8 @@ TEST_CASE("a new pattern takes over a number only when nothing would be lost")
 TEST_CASE("the patterns stay sorted by number, wherever they play")
 {
     Editor editor = playing({0, 1});
-    REQUIRE(editor.apply(setInOrder(0, patternWithNumber(60))).ok());
-    REQUIRE(editor.apply(setInOrder(1, patternWithNumber(40))).ok());
+    REQUIRE(editor.apply(setInOrder(0, numbered(60))).ok());
+    REQUIRE(editor.apply(setInOrder(1, numbered(40))).ok());
     REQUIRE(editor.apply(addPattern(0)).ok());
     CHECK(strip(editor) == "02 60 40");
     CHECK(std::ranges::is_sorted(editor.song().patterns, {}, &Pattern::id));
@@ -127,10 +130,10 @@ TEST_CASE("the patterns stay sorted by number, wherever they play")
 TEST_CASE("a copy has the same notes and a life of its own")
 {
     Editor editor = playing({0, 1});
-    REQUIRE(editor.apply(copyPattern(patternWithNumber(0), 1)).ok());
+    REQUIRE(editor.apply(copyPattern(numbered(0), 1)).ok());
     CHECK(strip(editor) == "00 02 01");
     CHECK(isCopy(editor, 2, 0));
-    REQUIRE(editor.apply(clearSlots(patternWithNumber(2), SlotRect::wholePattern())).ok());
+    REQUIRE(editor.apply(clearSlots(numbered(2), SlotRect::wholePattern())).ok());
     CHECK(holdsNothing(editor, 2));
     CHECK_FALSE(holdsNothing(editor, 0));
 }
@@ -138,7 +141,7 @@ TEST_CASE("a copy has the same notes and a life of its own")
 TEST_CASE("a pattern can play several times, and an edit is heard at each of them")
 {
     Editor editor = playing({0, 1});
-    REQUIRE(editor.apply(insertInOrder(2, patternWithNumber(1))).ok());
+    REQUIRE(editor.apply(insertInOrder(2, numbered(1))).ok());
     CHECK(strip(editor) == "00 01 01");
     CHECK(editor.song().patterns.size() == 2);
 }
@@ -149,7 +152,7 @@ TEST_CASE("taking a position out keeps the pattern")
     REQUIRE(editor.apply(removeFromOrder(1, 2)).ok());
     CHECK(strip(editor) == "00 03");
     CHECK(editor.song().patterns.size() == 4);
-    REQUIRE(editor.apply(setInOrder(1, patternWithNumber(2))).ok());
+    REQUIRE(editor.apply(setInOrder(1, numbered(2))).ok());
     CHECK(strip(editor) == "00 02");
     CHECK_FALSE(holdsNothing(editor, 2));
 }
@@ -172,21 +175,21 @@ TEST_CASE("the reasons speak of positions, as the screen does")
         return status.error().message;
     };
     CHECK(reason(removeFromOrder(0)) == "A song needs at least one position.");
-    CHECK(reason(removePattern(patternWithNumber(0))) == "A song needs at least one position.");
+    CHECK(reason(removePattern(numbered(0))) == "A song needs at least one position.");
     CHECK(reason(removeFromOrder(1)) == "There is no such position in the song.");
 }
 
 TEST_CASE("removing a pattern removes every place it plays")
 {
     Editor editor = playing({0, 1, 0, 2, 0});
-    REQUIRE(editor.apply(removePattern(patternWithNumber(0))).ok());
+    REQUIRE(editor.apply(removePattern(numbered(0))).ok());
     CHECK(strip(editor) == "01 02");
-    CHECK(editor.song().findPattern(patternWithNumber(0)) == nullptr);
+    CHECK(editor.song().findPattern(numbered(0)) == nullptr);
     editor.undo();
     CHECK(strip(editor) == "00 01 00 02 00");
 
     Editor alone = playing({1, 1});
-    checkRefused(alone, removePattern(patternWithNumber(1)));
+    checkRefused(alone, removePattern(numbered(1)));
 }
 
 TEST_CASE("a moved position ends up where it was dropped, and the others shift")
@@ -214,33 +217,27 @@ TEST_CASE("a moved position ends up where it was dropped, and the others shift")
 TEST_CASE("choosing a number that is not used yet gives an empty pattern")
 {
     Editor editor = playing({0, 1});
-    REQUIRE(editor.apply(setInOrder(1, patternWithNumber(99))).ok());
+    REQUIRE(editor.apply(setInOrder(1, numbered(99))).ok());
     CHECK(strip(editor) == "00 99");
     CHECK(holdsNothing(editor, 99));
-    REQUIRE(editor.apply(setInOrder(1, patternWithNumber(50))).ok());
-    REQUIRE(editor.apply(setInOrder(1, patternWithNumber(1))).ok());
+    REQUIRE(editor.apply(setInOrder(1, numbered(50))).ok());
+    REQUIRE(editor.apply(setInOrder(1, numbered(1))).ok());
     CHECK_FALSE(holdsNothing(editor, 1));
     CHECK(strip(editor) == "00 01");
 }
 
-TEST_CASE("numbers above 99 cannot be chosen, unless the song already has them")
+TEST_CASE("only the numbers from 00 to 99 can be chosen")
 {
     Editor editor = playing({0});
-    checkRefused(editor, setInOrder(0, patternWithNumber(100)));
+    checkRefused(editor, setInOrder(0, numbered(100)));
     checkRefused(editor, setInOrder(0, PatternId{0}));
-
-    Song song = makeNewSong();
-    song.patterns.push_back(drawn(patternWithNumber(500), {"a"}));
-    song.nextPatternId = patternWithNumber(501);
-    Editor opened{song};
-    CHECK(opened.apply(setInOrder(0, patternWithNumber(500))).ok());
+    CHECK(editor.apply(setInOrder(0, numbered(99))).ok());
 }
 
 TEST_CASE("a group can be pasted as the same patterns")
 {
     Editor editor = playing({0, 1, 2});
-    const std::vector<PatternId> group{patternWithNumber(1), patternWithNumber(1), patternWithNumber(2)};
-    REQUIRE(editor.apply(insertGroupInOrder(1, group)).ok());
+    REQUIRE(editor.apply(insertGroupInOrder(1, {numbered(1), numbered(1), numbered(2)})).ok());
     CHECK(strip(editor) == "00 01 01 02 01 02");
     CHECK(editor.song().patterns.size() == 3);
 }
@@ -285,9 +282,9 @@ TEST_CASE("a copied group stays as it was, whatever happens to its patterns")
     pasteAndCheck();
     CHECK(strip(editor) == "00 01 02 03 04");
 
-    REQUIRE(editor.apply(clearSlots(patternWithNumber(0), SlotRect::wholePattern())).ok());
+    REQUIRE(editor.apply(clearSlots(numbered(0), SlotRect::wholePattern())).ok());
     pasteAndCheck();
-    REQUIRE(editor.apply(removePattern(patternWithNumber(0))).ok());
+    REQUIRE(editor.apply(removePattern(numbered(0))).ok());
     pasteAndCheck();
 }
 
@@ -297,7 +294,7 @@ TEST_CASE("a clone that takes a copied number does not end up in the copy")
     REQUIRE(editor.apply(addPattern(1)).ok());
     const std::vector<Pattern> group = copyPositions(editor.song(), 1, 1);
     REQUIRE(editor.apply(removeFromOrder(1)).ok());
-    REQUIRE(editor.apply(copyPattern(patternWithNumber(0), 1)).ok());
+    REQUIRE(editor.apply(copyPattern(numbered(0), 1)).ok());
     CHECK(strip(editor) == "00 01");
     CHECK(isCopy(editor, 1, 0));
 
@@ -323,38 +320,6 @@ TEST_CASE("only positions that exist can be copied")
     CHECK(copyPositions(editor.song(), 0, INT_MIN).empty());
 }
 
-TEST_CASE("a new pattern never takes the number of the one that is playing")
-{
-    // The empty 00 is still playing when its position is switched to 01.
-    Editor editor = playing({0, 1});
-    REQUIRE(editor.apply(clearSlots(patternWithNumber(0), SlotRect::wholePattern())).ok());
-    REQUIRE(editor.apply(setInOrder(0, patternWithNumber(1))).ok());
-    const auto before = editor.snapshot();
-    const PatternId nowPlaying = patternWithNumber(0);
-
-    REQUIRE(editor.apply(copyPattern(patternWithNumber(1), 0, nowPlaying)).ok());
-    CHECK(strip(editor) == "02 01 01");
-    CHECK(holdsNothing(editor, 0));
-    editor = Editor{*before};
-    REQUIRE(editor.apply(pasteAsCopies({pattern(editor, 1)}, 0, nowPlaying)).ok());
-    CHECK(strip(editor) == "02 01 01");
-    CHECK(holdsNothing(editor, 0));
-    editor = Editor{*before};
-    REQUIRE(editor.apply(addPattern(0, nowPlaying)).ok());
-    CHECK(strip(editor) == "02 01 01");
-
-    // It plays on for a moment after it was removed, too.
-    editor = Editor{*before};
-    REQUIRE(editor.apply(removePattern(patternWithNumber(0))).ok());
-    REQUIRE(editor.apply(copyPattern(patternWithNumber(1), 0, nowPlaying)).ok());
-    CHECK(strip(editor) == "02 01 01");
-
-    // Once it has stopped, it is free.
-    editor = Editor{*before};
-    REQUIRE(editor.apply(copyPattern(patternWithNumber(1), 0)).ok());
-    CHECK(strip(editor) == "00 01 01");
-}
-
 TEST_CASE("an empty group cannot be pasted")
 {
     Editor editor;
@@ -364,14 +329,14 @@ TEST_CASE("an empty group cannot be pasted")
 
 TEST_CASE("the song stops growing at 500 positions, and a group fits completely or not at all")
 {
-    Editor editor = playing(std::vector<int>(mostPositions - 1, 0));
-    checkRefused(editor, insertGroupInOrder(0, {patternWithNumber(0), patternWithNumber(0)}));
+    Editor editor = playing(std::vector<int>(mostOrderEntries - 1, 0));
+    checkRefused(editor, insertGroupInOrder(0, {numbered(0), numbered(0)}));
     checkRefused(editor, pasteAsCopies(copyPositions(editor.song(), 0, 2), 0));
-    REQUIRE(editor.apply(insertInOrder(0, patternWithNumber(0))).ok());
-    editor = playing(std::vector<int>(mostPositions, 0));
-    checkRefused(editor, insertInOrder(0, patternWithNumber(0)));
+    REQUIRE(editor.apply(insertInOrder(0, numbered(0))).ok());
+    editor = playing(std::vector<int>(mostOrderEntries, 0));
+    checkRefused(editor, insertInOrder(0, numbered(0)));
     checkRefused(editor, addPattern(0));
-    checkRefused(editor, copyPattern(patternWithNumber(0), 0));
+    checkRefused(editor, copyPattern(numbered(0), 0));
 }
 
 TEST_CASE("when all 100 numbers are in use, only repeating still works")
@@ -385,36 +350,22 @@ TEST_CASE("when all 100 numbers are in use, only repeating still works")
     numbers.push_back(99);
     editor = playing(numbers);
     checkRefused(editor, addPattern(0));
-    checkRefused(editor, copyPattern(patternWithNumber(0), 0));
-    CHECK(editor.apply(insertInOrder(0, patternWithNumber(99))).ok());
+    checkRefused(editor, copyPattern(numbered(0), 0));
+    CHECK(editor.apply(insertInOrder(0, numbered(99))).ok());
 }
 
-TEST_CASE("an opened song with 100 patterns gets no more, whatever their numbers")
+TEST_CASE("in a full song, an empty pattern that does not play makes room")
 {
-    std::vector<int> numbers(99);
+    std::vector<int> numbers(100);
     std::iota(numbers.begin(), numbers.end(), 0);
-    Song song = playing(numbers).song();
-    song.patterns.push_back(drawn(patternWithNumber(500), {"a"}));
-    song.nextPatternId = patternWithNumber(501);
-    Editor editor{song};
-    checkRefused(editor, addPattern(0));
-    checkRefused(editor, copyPattern(patternWithNumber(0), 0));
-    checkRefused(editor, pasteAsCopies(copyPositions(editor.song(), 0, 1), 0));
-    checkRefused(editor, setInOrder(0, patternWithNumber(99)));
-
-    // All that it has can still be played.
-    CHECK(editor.apply(setInOrder(0, patternWithNumber(500))).ok());
-    CHECK(editor.apply(insertInOrder(0, patternWithNumber(98))).ok());
-    CHECK(editor.apply(insertGroupInOrder(0, {patternWithNumber(500), patternWithNumber(0)})).ok());
-
-    // An empty pattern that does not play makes room, although a lower number was never used.
-    std::erase_if(song.patterns, [](const Pattern& other) { return other.id == patternWithNumber(50); });
-    std::erase(song.order, patternWithNumber(50));
-    song.patterns.push_back(drawn(patternWithNumber(99), {}));
-    editor = Editor{song};
-    REQUIRE(editor.apply(addPattern(0)).ok());
-    CHECK(editor.song().order.at(0) == patternWithNumber(99));
+    Editor editor = playing(numbers);
+    REQUIRE(editor.apply(clearSlots(numbered(50), SlotRect::wholePattern())).ok());
+    REQUIRE(editor.apply(removeFromOrder(50)).ok());
+    REQUIRE(editor.apply(copyPattern(numbered(7), 0)).ok());
+    CHECK(editor.song().order.at(0) == numbered(50));
+    CHECK(isCopy(editor, 50, 7));
     CHECK(editor.song().patterns.size() == 100);
+    CHECK_FALSE(editor.check(addPattern(0)).ok());
 }
 
 TEST_CASE("the patterns of an opened song can be in any order")
@@ -422,11 +373,10 @@ TEST_CASE("the patterns of an opened song can be in any order")
     Song song = makeNewSong();
     song.patterns = {drawn(PatternId{3}, {"c"}), drawn(PatternId{1}, {"a"})};
     song.order = {PatternId{3}, PatternId{1}};
-    song.nextPatternId = PatternId{4};
     Editor editor{song};
     REQUIRE(editor.apply(addPattern(2)).ok());
     REQUIRE(editor.apply(copyPattern(PatternId{3}, 3)).ok());
-    CHECK(editor.song().order == std::vector{PatternId{3}, PatternId{1}, PatternId{2}, PatternId{4}});
+    CHECK(patternsInOrder(editor.song()) == std::vector{PatternId{3}, PatternId{1}, PatternId{2}, PatternId{4}});
 
     // The old ones stay where they were, and a new one goes in front of the first higher number.
     std::vector<PatternId> stored;
@@ -440,12 +390,12 @@ TEST_CASE("the patterns of an opened song can be in any order")
 TEST_CASE("places and patterns that do not exist are refused")
 {
     Editor editor = playing({0, 1});
-    const PatternId gone = patternWithNumber(77);
+    const PatternId gone = numbered(77);
     for (const int place : {-1, 3, INT_MAX, INT_MIN}) {
         checkRefused(editor, addPattern(place));
-        checkRefused(editor, copyPattern(patternWithNumber(0), place));
-        checkRefused(editor, insertInOrder(place, patternWithNumber(0)));
-        checkRefused(editor, insertGroupInOrder(place, {patternWithNumber(0)}));
+        checkRefused(editor, copyPattern(numbered(0), place));
+        checkRefused(editor, insertInOrder(place, numbered(0)));
+        checkRefused(editor, insertGroupInOrder(place, {numbered(0)}));
         checkRefused(editor, pasteAsCopies(copyAll(editor), place));
     }
     for (const int count : {-1, 0, 3, INT_MAX, INT_MIN})
@@ -454,12 +404,12 @@ TEST_CASE("places and patterns that do not exist are refused")
         checkRefused(editor, removeFromOrder(place));
         checkRefused(editor, moveInOrder(place, 0));
         checkRefused(editor, moveInOrder(0, place));
-        checkRefused(editor, setInOrder(place, patternWithNumber(0)));
+        checkRefused(editor, setInOrder(place, numbered(0)));
     }
     checkRefused(editor, removePattern(gone));
     checkRefused(editor, copyPattern(gone, 0));
     checkRefused(editor, insertInOrder(0, gone));
-    checkRefused(editor, insertGroupInOrder(0, {patternWithNumber(0), gone}));
+    checkRefused(editor, insertGroupInOrder(0, {numbered(0), gone}));
 }
 
 TEST_CASE("asking whether a change is allowed changes nothing")

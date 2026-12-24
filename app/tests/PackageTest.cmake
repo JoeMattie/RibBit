@@ -17,4 +17,12 @@ foreach(file IN ITEMS LICENSE.txt NOTICE.txt THIRD-PARTY-NOTICES.txt)
     endif()
     file(RENAME "${package}/taken-away" "${package}/${file}")
 endforeach()
+
+# The packed app says which commit it is made from, and another commit is refused.
+execute_process(
+    COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/../standalone/check_app.py" "${package}" --commit another
+    RESULT_VARIABLE result OUTPUT_QUIET ERROR_VARIABLE problem)
+if(result EQUAL 0 OR NOT problem MATCHES "it is made from commit [0-9a-z]+, not from another")
+    message(FATAL_ERROR "The check of the app did not notice another commit: ${problem}")
+endif()
 file(REMOVE_RECURSE "${package}")

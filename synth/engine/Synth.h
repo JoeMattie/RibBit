@@ -15,12 +15,17 @@ class Synth {
 public:
     explicit Synth(double sampleRate);
 
-    /// Replaces what is in `out`. Events must be in time order and lie inside the block.
+    /// Replaces what is in `out` and in `earlier`. Events must be in time order and lie inside the block.
     /// `framesPerStep` is the length of a step now, also while stopped, for sounds that follow the tempo.
+    /// `earlier` gets what still sounds from before leaveSong(), with the faders it had then.
     void render(std::span<const NoteEvent> events,
         std::span<const InstrumentSound> instruments,
         double framesPerStep,
-        const TrackBlocks& out);
+        const TrackBlocks& out,
+        const TrackBlocks& earlier);
+
+    /// Another song is opened. What sounds now rings on with these faders, and follows nothing any more.
+    void leaveSong(const std::array<float, trackCount>& faders);
 
     /// True once every note has faded out.
     bool isSilent() const;

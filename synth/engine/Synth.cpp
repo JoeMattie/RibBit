@@ -13,16 +13,20 @@ Synth::Synth(double sampleRate)
 void Synth::render(std::span<const NoteEvent> events,
     std::span<const InstrumentSound> instruments,
     double framesPerStep,
-    const TrackBlocks& out)
+    const TrackBlocks& out,
+    const TrackBlocks& earlier)
 {
-    for (const StereoBlock& block : out)
-        block.clear();
+    for (const TrackBlocks* blocks : {&out, &earlier})
+        for (const StereoBlock& block : *blocks)
+            block.clear();
 
     int rendered = 0;
     const auto renderUntil = [&](int end) {
-        if (end > rendered)
-            for (std::size_t track = 0; track < tracks.size(); ++track)
-                tracks[track].addTo(out[track].part(rendered, end - rendered), instruments, framesPerStep);
+        const int frames = end - rendered;
+        for (std::size_t track = 0; frames > 0 && track < tracks.size(); ++track) {
+            tracks[track].addTo(out[track].part(rendered, frames), instruments, framesPerStep);
+            tracks[track].addEarlierSongTo(earlier[track].part(rendered, frames));
+        }
         rendered = end;
     };
     for (const NoteEvent& event : events) {
@@ -32,10 +36,18 @@ void Synth::render(std::span<const NoteEvent> events,
             track.start(*start, instruments);
         else if (std::holds_alternative<NoteRelease>(event.action))
             track.release();
+        else if (std::get<NoteCut>(event.action).sparesHeldNote)
+            track.cutOffFading();
         else
             track.cutOff();
     }
     renderUntil(out[0].frames());
+}
+
+void Synth::leaveSong(const std::array<float, trackCount>& faders)
+{
+    for (std::size_t track = 0; track < tracks.size(); ++track)
+        tracks[track].leaveSong(faders[track]);
 }
 
 bool Synth::isSilent() const

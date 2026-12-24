@@ -8,6 +8,8 @@ JUCE version that is checked out and gathers, for each part inside the JUCE modu
   - its licence, notice, author and patent files, in full and at any depth
   - every notice inside its source files, because some parts contain code from yet other projects
 
+The libraries that do not come with JUCE are named one by one, with --library.
+
 It stops with an error rather than leave anything out. CMake runs it on every configure.
 """
 
@@ -168,11 +170,20 @@ def write_part(out, part, juce, folders):
         out.append(("\n\n" + "- " * 20 + "\n\n").join(notices))
 
 
+def write_library(out, name, licence, address, folder):
+    out.append("=" * 100)
+    out.append(f"{name}\nLicence: {licence}\nFrom: {address}")
+    out.append("--- LICENSE " + "-" * 60)
+    out.append(read(Path(folder) / "LICENSE").strip("\n"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--juce", type=Path, required=True)
     parser.add_argument("--modules", nargs="+", required=True)
     parser.add_argument("--left-out", nargs="*", default=[], help="Parts of these modules that we do not build")
+    parser.add_argument("--library", nargs=4, action="append", default=[],
+                        metavar=("NAME", "LICENCE", "ADDRESS", "FOLDER"), help="One that does not come with JUCE")
     parser.add_argument("--output", type=Path, required=True)
     options = parser.parse_args()
 
@@ -189,7 +200,11 @@ def main():
         f"The app is built with JUCE {juce_version}, Copyright (c) Raw Material Software Limited, used under "
         "the JUCE 9 Starter licence.\nhttps://juce.com\n\nJUCE contains the parts below.",
         "\n".join(f"  - {part['name']} ({part['licenseDeclared']})" for part in parts),
+        "The app also contains:",
+        "\n".join(f"  - {name} ({licence})" for name, licence, _, _ in options.library),
     ]
+    for library in options.library:
+        write_library(out, *library)
     for part in parts:
         write_part(out, part, options.juce, folders)
 

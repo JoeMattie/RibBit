@@ -11,13 +11,16 @@ struct GridPicture {
     Pattern pattern;
     SlotPosition cursor;
     SlotRect selection;
-    std::optional<int> playheadStep; // Empty when the playhead is in another pattern.
+    std::optional<int> playheadStep; // Empty when the playhead is in another pattern, or is the line on top.
     PlayheadStyle playheadStyle = PlayheadStyle::box;
 
     // Where a block was before a drag that has not been let go yet. The rest of the picture then
     // shows how things will be after letting go.
     std::optional<SlotRect> liftedFrom;
     bool landsAsCopy = false; // Whether the block also stays where it was. A plus sign says so.
+
+    // The box that is being drawn, exactly from where the press began to where it is now.
+    std::optional<juce::Rectangle<float>> selectionBox{};
 };
 
 // The areas that look different in the two pictures, so that nothing else has to be drawn again.

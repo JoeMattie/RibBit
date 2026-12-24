@@ -11,7 +11,7 @@ class Finger {
 public:
     explicit Finger(juce::Component& componentToTouch) : touched(componentToTouch) {}
 
-    void press(juce::Point<float> point);
+    void press(juce::Point<float> point, int millisecondsLater = 1000); // Later than the press before it.
     void dragTo(juce::Point<float> point);
     void release() { releaseAt(now); }
     void releaseAt(juce::Point<float> point);
@@ -24,6 +24,7 @@ private:
 
     juce::Component& touched;
     juce::Point<float> pressedAt, now;
+    juce::Time time;
 };
 
 // A grid with everything behind it, but no window and no sound device.
@@ -38,6 +39,7 @@ public:
     juce::Point<float> centreOf(SlotPosition slot) const { return grid.slotPlaces().slot(slot).getCentre(); }
 
     void tap(SlotPosition);
+    void pressTwice(SlotPosition); // As fast as a double click, and still down after it.
     void dragToPoint(SlotPosition from, juce::Point<float> to);
     void drag(SlotPosition from, SlotPosition to) { dragToPoint(from, centreOf(to)); }
     void dragHolding(int modifiers, SlotPosition from, SlotPosition to);
@@ -67,6 +69,11 @@ public:
     AppContext context{model.contextWith(*this)};
     GridArea grid{context};
     Finger finger{grid};
+};
+
+// The song has seven instruments. It may refuse a note with any other.
+struct SevenInstrumentGrid : TestGrid {
+    SevenInstrumentGrid();
 };
 
 } // namespace iconsequence::test

@@ -1,0 +1,65 @@
+name: Windows app
+description: >
+  Builds and tests the Windows app from the commit that is checked out, with its submodules. Leaves the
+  folder for people in out/iConsequence and a picture of the app in out/iConsequence-on-Windows.png.
+
+inputs:
+  version:
+    description: What the app calls itself, such as 0.1.0-test.2. Empty means the project's own version.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - id: folder
+      uses: ./.github/actions/windows-build-folder
+
+    # --fresh, because the stored folder may come from a commit with other settings for our own code. JUCE stays
+    # built: Ninja compiles only the files whose command has changed.
+    - name: Configure
+      shell: pwsh
+      env:
+        VERSION: ${{ inputs.version }}
+      run: >
+        cmake --preset app-release --fresh -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+        "-DICONSEQUENCE_BUILD_VERSION=$env:VERSION"
+
+    # Kept before our own code is built, so that an error there does not waste these minutes.
+    - name: Build JUCE
+      if: steps.folder.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: cmake --build --preset app-release --target iconsequence_juce
+
+    - name: Keep the built JUCE for next time
+      if: steps.folder.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/app-release
+        key: ${{ steps.folder.outputs.cache-key }}
+
+    # -k 0 carries on after an error, so one paid run reports every problem.
+    - name: Build
+      shell: pwsh
+      run: cmake --build --preset app-release -- -k 0
+
+    # A test that hangs must not use paid minutes. The slowest one needed 18 seconds here so far. A test with a
+    # TIMEOUT of its own keeps that.
+    - name: Test
+      shell: pwsh
+      run: ctest --preset app-release --timeout 60
+
+    - name: Pack
+      shell: pwsh
+      run: cmake --install build/app-release --component app --prefix out/iConsequence
+
+    - name: Check that the package is complete and fits Windows 10
+      shell: pwsh
+      run: python app/standalone/check_package.py out/iConsequence
+
+    - name: Start the packed app, close it and draw its picture
+      shell: pwsh
+      env:
+        VERSION: ${{ inputs.version }}
+      run: >
+        python app/standalone/check_app.py out/iConsequence --commit "$(git rev-parse HEAD)"
+        "--version=$env:VERSION" --picture out/iConsequence-on-Windows.png

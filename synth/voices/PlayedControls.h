@@ -1,0 +1,39 @@
+#pragma once
+
+#include "synth/instruments/ControlTable.h"
+
+#include <array>
+#include <cstddef>
+
+namespace iconsequence {
+
+/// The control values that a voice plays with now. Where a jump would click, they follow the instrument's
+/// settings smoothly. Each oscillator does that by itself for Tune.
+class PlayedControls {
+public:
+    void prepare(double newSampleRate) { sampleRate = newSampleRate; }
+
+    void jumpTo(const InstrumentSound& sound);
+
+    /// Takes in new settings. Times, speeds and choices apply at once, and the others begin to move there.
+    void aimAt(const InstrumentSound& sound);
+
+    /// Moves on by this many samples. A changed value is 99% there after 25 ms.
+    void moveOn(int frames);
+
+    double operator[](Control control) const { return values[static_cast<std::size_t>(control)]; }
+
+    /// The choice of a list, as one of the lists in Choices.h, Waveforms.h and Chords.h.
+    template <typename Choice>
+    Choice choice(Control control) const
+    {
+        return static_cast<Choice>(static_cast<int>((*this)[control]));
+    }
+
+private:
+    double sampleRate = 44100;
+    std::array<double, controlCount> values{};
+    std::array<double, controlCount> wanted{};
+};
+
+} // namespace iconsequence

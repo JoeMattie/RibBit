@@ -272,11 +272,10 @@ TEST_CASE("dragging stays quick in a large song")
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
-    for (int number = 0; number < patternLimit; ++number)
+    for (int number = 0; number < mostPatterns; ++number)
         song.patterns.push_back({.id = patternWithNumber(number)});
-    for (int place = 0; place < mostPositions; ++place)
-        song.order.push_back(patternWithNumber(place % patternLimit));
-    song.nextPatternId = patternWithNumber(patternLimit);
+    for (int place = 0; place < mostOrderEntries; ++place)
+        song.order.push_back(patternWithNumber(place % mostPatterns));
     REQUIRE(rig.app.editor.open(song).ok());
     rig.deliverChanges();
 

@@ -22,13 +22,25 @@ TEST_CASE("pictures to check by eye")
     keepToLookAt(drawGrid(picture, 2.0f), "busy-box");
     keepToLookAt(drawGrid(picture, 1.0f), "busy-box-100");
     keepToLookAt(drawGrid(picture, 0.6f), "busy-box-smallest");
-    picture.playheadStyle = PlayheadStyle::lineBehindNotes;
-    keepToLookAt(drawGrid(picture, 2.0f), "busy-line-behind");
-    picture.playheadStyle = PlayheadStyle::lineInFrontOfNotes;
-    keepToLookAt(drawGrid(picture, 2.0f), "busy-line-in-front");
     picture.playheadStyle = PlayheadStyle::dash;
     keepToLookAt(drawGrid(picture, 2.0f), "busy-dash");
     keepToLookAt(drawGrid(GridPicture{.pattern = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
+}
+
+TEST_CASE("pictures of the playhead, the selection and the end of the pattern together")
+{
+    const auto scene = [](const SlotRect& selection, int playhead) {
+        return drawGrid({.pattern = test::busyPattern(),
+                         .cursor = {selection.track, selection.step},
+                         .selection = selection,
+                         .playheadStep = playhead,
+                         .liftedFrom = std::nullopt},
+                        1.5f);
+    };
+    const SlotRect several{.track = 1, .step = 3, .tracks = 4, .steps = 6};
+    keepToLookAt(
+        test::stacked({scene(several, 6), scene(SlotRect::single({5, 16}), 16), scene(SlotRect::single({7, 27}), 27)}),
+        "colours");
 }
 
 TEST_CASE("pictures of a drag: before it, just before letting go, and after")
@@ -54,6 +66,60 @@ TEST_CASE("pictures of a drag: before it, just before letting go, and after")
     keepDrag(DragAction::move, block, {5, 8}, {5, 21}, "drag-selection-move");
     keepDrag(DragAction::copy, block, {5, 8}, {5, 21}, "drag-selection-copy");
     keepDrag(DragAction::copy, elsewhere, {2, 4}, {0, 31}, "drag-copy-to-corner");
+}
+
+TEST_CASE("pictures of a stop that a right click copies: before it, and after")
+{
+    test::TestGrid t;
+    t.openBusyPattern();
+    const auto places = {SlotPosition{5, 11}, SlotPosition{7, 20}};
+    for (const auto place : places)
+        t.put(place, Empty{});
+    t.put({2, 8}, Stop{});
+    t.context.workspace.select(SlotRect::single({2, 8}));
+    std::vector<juce::Image> images{drawGrid(t.grid.shownPicture(), 2.0f)};
+    t.finger.held = juce::ModifierKeys::rightButtonModifier;
+    for (const auto place : places)
+        t.tap(place);
+    images.push_back(drawGrid(t.grid.shownPicture(), 2.0f));
+    keepToLookAt(test::stacked(images), "right-click-stop");
+}
+
+TEST_CASE("pictures of a pitch that is dragged: before it, just before letting go, and after")
+{
+    constexpr SlotPosition note{5, 8};
+    test::TestGrid t;
+    t.openBusyPattern();
+    t.pressTwice(note);
+    std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
+    t.finger.dragTo(t.centreOf(note) - juce::Point{0.0f, 33.0f});
+    images.push_back(drawGrid(t.grid.shownPicture()));
+    t.finger.release();
+    images.push_back(drawGrid(t.grid.shownPicture()));
+    keepToLookAt(test::stacked(images), "drag-pitch");
+}
+
+TEST_CASE("pictures of a selection box: just before letting go, and after")
+{
+    const auto keepBox = [](juce::Point<float> from, juce::Point<float> to, const juce::String& name) {
+        test::TestGrid t;
+        t.openBusyPattern();
+        t.finger.press(from);
+        t.finger.dragTo(to);
+        std::vector<juce::Image> images{drawGrid(t.grid.shownPicture(), 2.0f)};
+        t.finger.release();
+        images.push_back(drawGrid(t.grid.shownPicture(), 2.0f));
+        keepToLookAt(test::stacked(images), name);
+    };
+
+    const test::TestGrid t;
+    const auto at = [&](SlotPosition slot, float across, float down) {
+        return t.grid.slotPlaces().slot(slot).getRelativePoint(across, down);
+    };
+    keepBox(at({7, 18}, 0.3f, 0.25f), at({4, 7}, 0.7f, 0.2f), "box-near-half");
+    keepBox(at({7, 18}, 0.7f, 0.75f), at({4, 7}, 0.3f, 0.2f), "box-far-half");
+    keepBox(at({6, 7}, 0.3f, 0.2f), at({6, 19}, 0.7f, 0.35f), "box-flat");
+    keepBox(at({1, 9}, 0.2f, 0.3f), at({6, 9}, 0.35f, 0.7f), "box-flat-down");
 }
 
 TEST_CASE("a picture of the whole page with notes")

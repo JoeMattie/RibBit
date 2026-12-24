@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Identity.h"
 #include "core/model/Values.h"
 
 #include <array>
@@ -52,6 +53,8 @@ constexpr bool isInGrid(SlotPosition position)
 
 struct Pattern {
     PatternId id{};
+    /// Tells the pattern from another one that gets the same id later. A pattern that is edited keeps it.
+    Identity identity{};
     std::array<std::array<Slot, stepCount>, trackCount> slots{};
 
     /// Throws std::out_of_range when the position is outside the grid.
@@ -64,7 +67,11 @@ struct Pattern {
         return slots.at(static_cast<std::size_t>(position.track)).at(static_cast<std::size_t>(position.step));
     }
 
-    friend bool operator==(const Pattern&, const Pattern&) = default;
+    /// Compares what is saved, so not the identity.
+    friend bool operator==(const Pattern& one, const Pattern& other)
+    {
+        return one.id == other.id && one.slots == other.slots;
+    }
 };
 
 /// How many steps play before the first pattern break, from 0 to 32.

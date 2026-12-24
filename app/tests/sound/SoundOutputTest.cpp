@@ -1,4 +1,5 @@
 #include "FakeDevices.h"
+#include "grid/LineMotion.h"
 
 #include <doctest/doctest.h>
 
@@ -15,7 +16,7 @@ public:
         ++timesPrepared;
     }
 
-    void process(float* left, float* right, int frameCount) noexcept override
+    void process(float* left, float* right, int frameCount, Clock::time_point) noexcept override
     {
         if (millisecondsPerBlock > 0)
             juce::Thread::sleep(millisecondsPerBlock);
@@ -25,7 +26,10 @@ public:
         }
     }
 
+    int delayFrames() const override { return framesLate; }
+
     double sampleRate = 0;
+    int framesLate = 0;
     int timesPrepared = 0;
     int framesPlayed = 0;
     int millisecondsPerBlock = 0;
@@ -221,6 +225,83 @@ TEST_CASE("the status gives the buffer and the delay in milliseconds")
     CHECK(status.dropoutsAreEstimated);
 }
 
+TEST_CASE("the delay follows the device without asking it every time")
+{
+    Studio studio;
+    studio.output->open({.bufferFrames = 480});
+    studio.computer.timesAskedForDelay = 0;
+    for (int refresh = 0; refresh < 60; ++refresh)
+        CHECK(studio.output->delaySeconds() == doctest::Approx(0.020));
+    CHECK(studio.computer.timesAskedForDelay == 0);
+
+    studio.computer.extraDelayFrames = 4800;
+    studio.check();
+    CHECK(studio.output->delaySeconds() == doctest::Approx(0.120));
+
+    studio.computer.extraDelayFrames = 9600;
+    studio.devicesChanged();
+    CHECK(studio.output->delaySeconds() == doctest::Approx(0.220));
+
+    studio.output->open({.bufferFrames = 128});
+    CHECK(studio.output->delaySeconds() == doctest::Approx(9856.0 / 48000));
+}
+
+TEST_CASE("the delay counts how late the source plays too")
+{
+    Studio studio;
+    studio.source.framesLate = 96;
+    studio.output->open({.bufferFrames = 480});
+    CHECK(studio.output->delaySeconds() == doctest::Approx(0.022));
+    CHECK(studio.output->status().delayMilliseconds == doctest::Approx(22));
+
+    studio.source.framesLate = 0;
+    studio.check();
+    CHECK(studio.output->delaySeconds() == doctest::Approx(0.020));
+
+    LiveEngine engine;
+    EngineSource engineSource{engine};
+    engineSource.prepare(48000, 480);
+    CHECK(engineSource.delayFrames() == 96); // The limiter looks 2 ms ahead.
+}
+
+TEST_CASE("the line reaches a step at the moment when its note is heard")
+{
+    for (const double rate : {44100.0, 48000.0}) {
+        CAPTURE(rate);
+        Editor editor;
+        auto song = editor.song();
+        song.patterns[0].at({0, 1}) = Note{};
+        REQUIRE(editor.open(song).ok());
+        LiveEngine engine;
+        engine.setSong(editor.snapshot());
+        EngineSource source{engine};
+
+        FakeComputer computer;
+        computer.sampleRate = rate;
+        auto manager = std::make_unique<FakeDeviceManager>(computer);
+        auto& devices = *manager;
+        SoundOutput output{source, std::move(manager)};
+        output.open({.bufferFrames = 480});
+        const auto start = startOfSong(song);
+        engine.play(start);
+        const auto block = devices.device()->playBlock(static_cast<int>(rate / 4)); // The first two steps.
+
+        int firstOfNote = 0;
+        while (firstOfNote < block.getNumSamples() - 1 && juce::exactlyEqual(block.getSample(0, firstOfNote), 0.0f))
+            ++firstOfNote;
+        const std::chrono::duration<double> untilHeard{(devices.device()->getOutputLatencyInSamples() + firstOfNote) /
+                                                       rate};
+        const auto heardAt =
+            engine.soundClock().began + std::chrono::duration_cast<LineMotion::Clock::duration>(untilHeard);
+
+        LineMotion line;
+        line.update(engine, heardAt, output.delaySeconds());
+        const auto steps =
+            line.stepsFromStart({.state = PlayState::playing, .position = start, .command = engine.commandsSent()});
+        CHECK(std::abs(steps - 1) < 0.002); // A quarter of a millisecond. The limiter alone makes 2 ms.
+    }
+}
+
 TEST_CASE("one output gets both sides mixed, in blocks of any size")
 {
     Studio studio;
@@ -230,6 +311,33 @@ TEST_CASE("one output gets both sides mixed, in blocks of any size")
     const auto block = studio.devices->device()->playBlock(3000);
     for (const int frame : {0, 1023, 1024, 2999})
         CHECK(block.getSample(0, frame) == doctest::Approx((frame + 0.5) / 2));
+}
+
+TEST_CASE("the engine learns when the device asked for a block, also when it gets the block in pieces")
+{
+    for (const int outputChannels : {1, 2}) {
+        CAPTURE(outputChannels);
+        FakeComputer computer;
+        computer.outputChannels = outputChannels;
+        computer.bufferSizes = {4096}; // JUCE cuts up what is longer than this.
+        Editor editor;
+        LiveEngine engine;
+        engine.setSong(editor.snapshot());
+        EngineSource source{engine};
+        auto manager = std::make_unique<FakeDeviceManager>(computer);
+        auto& devices = *manager;
+        SoundOutput output{source, std::move(manager)};
+        output.open({.bufferFrames = 4096});
+        REQUIRE(output.status().bufferFrames == 4096);
+
+        const auto before = LiveEngine::Clock::now();
+        devices.device()->playBlock(4096);
+        const auto after = LiveEngine::Clock::now();
+        const auto clock = engine.soundClock();
+        CHECK(clock.secondsMade == doctest::Approx(4096 / computer.sampleRate));
+        CHECK((clock.began >= before - std::chrono::microseconds{1}));
+        CHECK((clock.began <= after));
+    }
 }
 
 TEST_CASE("a block that takes too long counts as a dropout")

@@ -22,6 +22,16 @@ void keepLoudest(Levels& loudest, const Levels& levels)
     loudest.right = std::max(loudest.right, levels.right);
 }
 
+bool isStartOrStop(const PlayerCommand& command)
+{
+    return std::holds_alternative<PlayFromStep>(command) || std::holds_alternative<StopPlaying>(command);
+}
+
+bool isNoteStart(const NoteEvent& event)
+{
+    return std::holds_alternative<NoteStart>(event.action);
+}
+
 } // namespace
 
 PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay)
@@ -35,6 +45,8 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     , synth(sampleRateToUse)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
+    , earlierBuffers(longestSlice)
+    , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
     sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
@@ -51,41 +63,93 @@ void SongPlayer::carryOnFrom(const SongPlayer& old)
     waiting = old.waiting;
 }
 
-Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
+bool SongPlayer::takeRefusal()
+{
+    const bool jumpWasRefused = sequencer.takeRefusedJump();
+    return std::exchange(playWasRefused, false) || jumpWasRefused;
+}
+
+Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     Levels loudest;
-    for (int start = 0; start < out.frames(); start += longestSlice)
-        keepLoudest(loudest, renderSlice(song, out.part(start, std::min(longestSlice, out.frames() - start))));
+    for (int start = 0; start < out.frames(); start += sliceFrames) {
+        const StereoBlock slice = out.part(start, std::min(sliceFrames, out.frames() - start));
+        keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
+    }
     return loudest;
 }
 
-Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
+Levels SongPlayer::renderSlice(
+    const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
 {
     events.clear();
+    noticeOtherSong(song.song());
     carryOutWaiting(song.song());
     const std::size_t firstSongEvent = events.size();
+    if (times)
+        times->beforePart(sequencer, song.song(), lastCommand);
     sequencer.render(song.song(), out.frames(), events);
+    if (times)
+        times->afterPart(sequencer, song.song(), out.frames());
     releaseSounded(firstSongEvent, out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks);
-    return mixer.mix(song.song().tracks, tracks, out);
+    const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
+    synth.render(events, song.instruments(), framesPerStep(song.song().tempo, sampleRate), tracks, earlier);
+    return mixer.mix(song.song().tracks, song.song().masterVolume, tracks, earlier, out);
+}
+
+/// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
+void SongPlayer::noticeOtherSong(const Song& song)
+{
+    if (playedSong && *playedSong != song.identity.value) {
+        synth.leaveSong(mixer.faders());
+        mixer.leaveSong();
+    }
+    playedSong = song.identity.value;
 }
 
 void SongPlayer::carryOutWaiting(const Song& song)
 {
+    giveGroupsTheirNewestEnds();
+    auto startsAndStops = std::ranges::count_if(waiting, isStartOrStop);
+    startOrStopFollows = startsAndStops > 0;
     letSequencerAct(song); // After carryOnFrom(), the step starts again before anything that came later.
-    for (const PlayerCommand& waitingCommand : waiting)
+    for (const PlayerCommand& waitingCommand : waiting) {
+        if (isStartOrStop(waitingCommand))
+            startOrStopFollows = --startsAndStops > 0;
         std::visit([&](const auto& command) { carryOut(command, song); }, waitingCommand);
+    }
     waiting.clear();
+}
+
+/// The song already has the edits that changed a group, but a play may stand before the command that tells.
+void SongPlayer::giveGroupsTheirNewestEnds()
+{
+    std::optional<GroupName> newest;
+    for (auto command = waiting.rbegin(); command != waiting.rend(); ++command) {
+        auto* set = std::get_if<SetPlayOptions>(&*command);
+        if (!set)
+            continue;
+        if (newest)
+            set->group = newest;
+        newest = set->isSameGroup ? set->group : std::nullopt;
+    }
 }
 
 void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
 {
-    for (int track = 0; track < trackCount; ++track) {
-        events.push_back({0, track, NoteCut{}});
-        sounded[track] = {};
+    const auto from = command.name ? findStep(song, *command.name) : command.from;
+    if (!from) {
+        playWasRefused = !startOrStopFollows;
+        return;
     }
-    sequencer.play(command.from);
+    for (int track = 0; track < trackCount; ++track) {
+        const bool keyIsHeld = sounded[track].isHeldKey();
+        events.push_back({0, track, NoteCut{.sparesHeldNote = keyIsHeld}});
+        if (!keyIsHeld)
+            sounded[track] = {};
+    }
+    sequencer.play(*from, RingingNotes::leaveAlone);
     letSequencerAct(song);
 }
 
@@ -95,25 +159,41 @@ void SongPlayer::carryOut(const StopPlaying&, const Song& song)
     letSequencerAct(song);
 }
 
-void SongPlayer::carryOut(const JumpToStep& command, const Song&)
+// A jump to something that is gone still waits for its time, and is refused then.
+void SongPlayer::carryOut(const JumpToStep& command, const Song& song)
 {
-    sequencer.jumpTo(command.to);
+    constexpr PlayPosition nowhere;
+    const auto to = command.name ? findStep(song, *command.name) : command.to;
+    sequencer.jumpTo(to.value_or(nowhere));
 }
 
-void SongPlayer::carryOut(const SetPlayOptions& command, const Song&)
+void SongPlayer::carryOut(const JumpToPlace& command, const Song& song)
 {
-    sequencer.setOptions(command.options);
+    constexpr int nowhere = -1;
+    const auto place = command.name ? findPlace(song.order, *command.name) : command.orderIndex;
+    sequencer.jumpToPlace(place.value_or(nowhere));
+}
+
+void SongPlayer::carryOut(const SetPlayOptions& command, const Song& song)
+{
+    PlayOptions options = command.options;
+    if (command.group)
+        options.group = findGroup(song, *command.group);
+    sequencer.setOptions(options);
 }
 
 void SongPlayer::carryOut(const SoundNote& command, const Song& song)
 {
+    if (command.by.kind != Touch::Kind::key && sequencer.state() == PlayState::playing)
+        return;
+
     SoundedNote& note = sounded.at(command.track);
     if (note.state == Sounding::shortTap)
         events.push_back({0, command.track, NoteRelease{}});
 
     const double stepFrames = framesPerStep(song.tempo, sampleRate);
     events.push_back({0, command.track, NoteStart{command.note, stepFrames}});
-    note = {.state = Sounding::newNote};
+    note = {.state = Sounding::newNote, .by = command.by};
     if (command.steps)
         note.framesLeft = static_cast<int>(std::lround(*command.steps * stepFrames));
 }
@@ -121,6 +201,8 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
 void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
 {
     SoundedNote& note = sounded.at(command.track);
+    if (note.by != command.by)
+        return;
     if (note.state == Sounding::newNote) {
         note = {Sounding::shortTap, static_cast<int>(std::lround(shortestTapSeconds * sampleRate))};
     } else if (note.state == Sounding::heldNote) {
@@ -134,6 +216,12 @@ void SongPlayer::letSequencerAct(const Song& song)
     const std::size_t firstSongEvent = events.size();
     sequencer.carryOutRequests(song, events);
     releaseSounded(firstSongEvent, 0);
+    // What starts and stops at the same moment must not click. It may also have been meant for the song
+    // before this one: Play, then Stop, then another song.
+    if (startOrStopFollows) {
+        const auto added = events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent);
+        events.erase(std::remove_if(added, events.end(), isNoteStart), events.end());
+    }
 }
 
 /// Releases sounded notes whose time is up, and forgets those on tracks that the song has taken over.

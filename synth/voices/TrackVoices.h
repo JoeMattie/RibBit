@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/NoteEvent.h"
+#include "synth/voices/Leftovers.h"
 #include "synth/voices/Voice.h"
 
 #include <array>
@@ -11,9 +12,8 @@ namespace iconsequence {
 /// The voices of one track. A new note lets the old one go, and the old one fades out while the new one starts.
 class TrackVoices {
 public:
-    /// `track` counts from 0. With NoteStart::step it tells slots apart, so a sound with a random part,
-    /// such as noise, can start the same way each time a slot plays.
-    void prepare(double sampleRate, int track);
+    /// `trackNumber` counts from 0. With NoteStart::step, it gives each slot of the grid its own noise.
+    void prepare(double newSampleRate, int trackNumber);
 
     /// `instruments` is indexed from instrument number 1. A note for a missing instrument is silent.
     void start(const NoteStart& start, std::span<const InstrumentSound> instruments);
@@ -22,18 +22,40 @@ public:
     /// Silences the track within 5 ms.
     void cutOff();
 
+    /// The same, but the note that is held goes on.
+    void cutOffFading();
+
     /// `framesPerStep` is the length of a step now. It changes with the tempo, also while a note sounds.
-    /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good.
+    /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good, within 5 ms.
     void addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep);
 
+    /// Another song is opened. What sounds now rings on as it is, with the track's fader of now, and no glide
+    /// note takes it over. From here on it comes from addEarlierSongTo(). Everything else works as before.
+    void leaveSong(float fader);
+
+    /// Adds what still sounds from songs that were open before. The faders are already in it.
+    void addEarlierSongTo(StereoBlock out);
+
+    /// Whether everything has ended. A sound that is only quiet for a moment has not.
     bool isSilent() const;
 
-private:
-    Voice& freeVoice();
+    int activeVoices() const;
 
-    static constexpr int voiceCount = 8;
+private:
+    void limitFading();
+    Voice& freeVoice(double framesPerStep);
+
+    /// Notes with a long release pile up. More than this many would be hard to tell apart, so the quietest
+    /// is cut off to make room for a new one.
+    static constexpr int mostWholeVoices = 4;
+
+    /// One more, so that the one that is cut off can end without a click.
+    static constexpr int voiceCount = 5;
+
     std::array<Voice, voiceCount> voices;
-    int nextVoice = 0;
+    int track = 0;
+    Leftovers leftovers; ///< Notes can come faster than voices can end.
+    Leftovers earlierLeftovers;
 };
 
 } // namespace iconsequence
