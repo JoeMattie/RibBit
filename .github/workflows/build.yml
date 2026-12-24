@@ -1,0 +1,108 @@
+# Tests every code change on Windows, builds the Windows app and proves that it starts.
+# The Mac tests run only when code shared by every screen changed, because a Mac minute costs six
+# times as much. The app itself is built and checked on the owner's Mac.
+name: Build
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+# A newer push makes the run for the older one pointless.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  windows:
+    name: Windows
+    # GitHub has no Windows 10 machine. This is the closest: Windows 11 and Server 2025 are newer.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    outputs:
+      shared-code-changed: ${{ steps.changes.outputs.shared }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: See whether shared code changed
+        id: changes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          shared=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            gh api --paginate "$FILES" --jq '.[].filename' > changed.txt
+            grep -qE '^(core|synth|songfile|export|tests|cmake|\.github)/|^CMake' changed.txt || shared=false
+          fi
+          echo "shared=$shared" >> "$GITHUB_OUTPUT"
+
+      - id: folder
+        uses: ./.github/actions/windows-build-folder
+
+      - name: Configure
+        run: cmake --preset app-release -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+
+      - name: Build
+        run: cmake --build --preset app-release
+
+      - name: Keep the built JUCE for next time
+        if: steps.folder.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/app-release
+          key: ${{ steps.folder.outputs.cache-key }}
+
+      - name: Test
+        run: ctest --preset app-release
+
+      - name: Pack
+        run: cmake --install build/app-release --component app --prefix out/iConsequence
+
+      - name: Start the packed app, close it and draw its picture
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          foreach ($check in '--open-and-close', '--picture=out\iConsequence-on-Windows.png') {
+            $app = Start-Process out\iConsequence\iConsequence.exe $check -PassThru -Wait
+            if ($app.ExitCode -ne 0) { throw "iConsequence $check ended with code $($app.ExitCode)" }
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iConsequence-Windows
+          path: out/iConsequence
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Picture-of-the-app-on-Windows
+          path: out/iConsequence-on-Windows.png
+          if-no-files-found: error
+          retention-days: 14
+
+  mac:
+    name: Mac tests
+    needs: windows
+    if: needs.windows.outputs.shared-code-changed == 'true'
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and run the tests, without the app or JUCE
+        run: |
+          cmake --preset release
+          cmake --build --preset release
+          ctest --preset release

@@ -9,7 +9,7 @@ SongsArea::SongsArea(AppContext&)
 
 void SongsArea::paint(juce::Graphics& g)
 {
-    look::drawPlaceholder(g, getLocalBounds(), "Songs", "Patterns, order and track volume");
+    look::drawPlaceholder(g, getLocalBounds(), "Songs", "Coming later");
 }
 
 } // namespace iconsequence
