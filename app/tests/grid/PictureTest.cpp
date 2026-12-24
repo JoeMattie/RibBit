@@ -31,6 +31,22 @@ TEST_CASE("pictures to check by eye")
     keepToLookAt(drawGrid(GridPicture{.pattern = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
 }
 
+TEST_CASE("pictures of the playhead, the selection and the end of the pattern together")
+{
+    const auto scene = [](const SlotRect& selection, int playhead) {
+        return drawGrid({.pattern = test::busyPattern(),
+                         .cursor = {selection.track, selection.step},
+                         .selection = selection,
+                         .playheadStep = playhead,
+                         .liftedFrom = std::nullopt},
+                        1.5f);
+    };
+    const SlotRect several{.track = 1, .step = 3, .tracks = 4, .steps = 6};
+    keepToLookAt(
+        test::stacked({scene(several, 6), scene(SlotRect::single({5, 16}), 16), scene(SlotRect::single({7, 27}), 27)}),
+        "colours");
+}
+
 TEST_CASE("pictures of a drag: before it, just before letting go, and after")
 {
     const auto keepDrag = [](DragAction action, const SlotRect& selected, SlotPosition from, SlotPosition to,
@@ -54,6 +70,29 @@ TEST_CASE("pictures of a drag: before it, just before letting go, and after")
     keepDrag(DragAction::move, block, {5, 8}, {5, 21}, "drag-selection-move");
     keepDrag(DragAction::copy, block, {5, 8}, {5, 21}, "drag-selection-copy");
     keepDrag(DragAction::copy, elsewhere, {2, 4}, {0, 31}, "drag-copy-to-corner");
+}
+
+TEST_CASE("pictures of a selection box: just before letting go, and after")
+{
+    const auto keepBox = [](juce::Point<float> from, juce::Point<float> to, const juce::String& name) {
+        test::TestGrid t;
+        t.openBusyPattern();
+        t.finger.press(from);
+        t.finger.dragTo(to);
+        std::vector<juce::Image> images{drawGrid(t.grid.shownPicture(), 2.0f)};
+        t.finger.release();
+        images.push_back(drawGrid(t.grid.shownPicture(), 2.0f));
+        keepToLookAt(test::stacked(images), name);
+    };
+
+    const test::TestGrid t;
+    const auto at = [&](SlotPosition slot, float across, float down) {
+        return t.grid.slotPlaces().slot(slot).getRelativePoint(across, down);
+    };
+    keepBox(at({7, 18}, 0.3f, 0.25f), at({4, 7}, 0.7f, 0.2f), "box-near-half");
+    keepBox(at({7, 18}, 0.7f, 0.75f), at({4, 7}, 0.3f, 0.2f), "box-far-half");
+    keepBox(at({6, 7}, 0.3f, 0.2f), at({6, 19}, 0.7f, 0.35f), "box-flat");
+    keepBox(at({1, 9}, 0.2f, 0.3f), at({6, 9}, 0.35f, 0.7f), "box-flat-down");
 }
 
 TEST_CASE("a picture of the whole page with notes")

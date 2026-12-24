@@ -429,6 +429,8 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
 | Playhead look | A short dash above track 1 | **A box around the whole column**, all 8 slots high and one step wide. A setting switches between three styles so that Louie can compare them: the box, a single line down the column, and the dash above. The line can sit behind or in front of the notes, so the list has four choices. The box is the default. | First version |
+| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is aqua**, and so is the frame of the one selected slot. | First version |
+| Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
@@ -608,7 +610,7 @@ How marks are saved and exported is in [saving-and-export.md](saving-and-export.
 - **Dragging a note grabs that note at once.** There is no selecting first, and no separate move mode.
 - **One Move/Copy button** decides what a drag does. On **Move**, the note goes to the new slot. On **Copy**, the original stays and a copy is dropped. The button stays as set until it is pressed again.
 
-Everything else in this section is **Proposal**, for the first version. These are our defaults, and Louie may still change them.
+Everything else in this section is **Proposal**, for the first version, unless it says **Decided**. These are our defaults, and Louie may still change them.
 
 **What a drag does**
 
@@ -616,11 +618,24 @@ Everything else in this section is **Proposal**, for the first version. These ar
 |---|---|
 | A note or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. A note [leaves its tail behind](#how-long-notes-last). If you clicked the note just before, the drag [sets its length](#how-long-notes-last) instead. |
 | A filled slot inside a selection | The whole selection is moved or copied. |
-| An empty slot, also inside a selection, or a mark outside one | Draws a selection box, in any direction. Louie is being asked whether dragging from a mark should change the length instead. |
+| An empty slot, also inside a selection, or a mark outside one | Draws a selection box, in any direction. What it selects is described below. Louie is being asked whether dragging from a mark should change the length instead. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
 | A note or a break, or a selection, with Ctrl, with Option on a Mac, or with the right button | Always copies, whatever the Move/Copy button says. |
 
 The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, Shift wins.
+
+**What a selection box selects**
+
+**Decided** by Louie, for the first version:
+
+> **A row or a step is selected only if the box covers the middle of it.**
+
+- The box is the exact rectangle between the point where you pressed and the point where the pointer is now. It ends at the edge of the grid if the pointer goes further.
+- So it matters in which half of a slot you start. A drag from a note moves that note, so a box around notes often starts on an empty slot beside them. Start in the half nearest the notes, and that empty row or step is left out. Start in the far half, and it is included.
+- The same holds for rows and for steps, in all four directions, and at both ends of the drag.
+- The slots light up while you drag, so you see what will be selected before you let go.
+
+**Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something. The box itself is also drawn while you drag, as a thin dashed line.
 
 **What a drop does to the grid**
 
@@ -700,6 +715,7 @@ All of these are **Proposal**, for the first version.
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
+| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends. The row number of the cursor is aqua, like the cursor. |
 | Playhead when stopped | Stays visible where it stopped. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted, so a mark there is silent. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |

@@ -15,7 +15,18 @@ const Note high{.pitch = Pitch{72}};
 const Slot empty{Empty{}};
 constexpr int left = Mods::leftButtonModifier;
 
-struct CopyingGrid : TestGrid {
+// The song has every instrument that the notes here use. A song may refuse a note with any other.
+struct SevenInstrumentGrid : TestGrid {
+    SevenInstrumentGrid()
+    {
+        auto song = context.editor.song();
+        song.instruments.resize(7);
+        REQUIRE(context.editor.open(song).ok());
+        settle();
+    }
+};
+
+struct CopyingGrid : SevenInstrumentGrid {
     CopyingGrid() { context.workspace.setDragAction(DragAction::copy); }
 
     // One track from its first step, to compare with the examples in the spec.
@@ -93,7 +104,7 @@ TEST_CASE("Ctrl, the right button, and Option on a Mac copy whatever the button 
           Case{"Option or Alt", left | Mods::altModifier, optionCopies}, Case{"nothing", left, false}})
         for (const auto button : {DragAction::move, DragAction::copy}) {
             CAPTURE(held);
-            TestGrid t;
+            SevenInstrumentGrid t;
             t.context.workspace.setDragAction(button);
             t.put({2, 2}, low);
             t.dragHolding(modifiers, {2, 2}, {5, 9});
@@ -120,7 +131,7 @@ TEST_CASE("what is held counts when the pointer first reaches another slot, and 
             CAPTURE(atFirstSlot);
             CAPTURE(later);
             CAPTURE(onlyTheReleaseSaysWhere);
-            TestGrid t;
+            SevenInstrumentGrid t;
             t.put({2, 2}, low);
             t.finger.held = Mods{atPress};
             t.finger.press(t.centreOf({2, 2}));
@@ -143,7 +154,7 @@ TEST_CASE("what is held counts when the pointer first reaches another slot, and 
 
 TEST_CASE("the Move/Copy button also counts when the pointer first reaches another slot")
 {
-    TestGrid t;
+    SevenInstrumentGrid t;
     t.put({2, 2}, low);
     t.finger.press(t.centreOf({2, 2}));
     t.context.workspace.setDragAction(DragAction::copy);
@@ -157,7 +168,7 @@ TEST_CASE("the Move/Copy button also counts when the pointer first reaches anoth
 
 TEST_CASE("a tap with the right button is a tap, and an empty slot begins a selection box")
 {
-    TestGrid t;
+    SevenInstrumentGrid t;
     t.put({2, 2}, low);
     t.finger.held = Mods{Mods::rightButtonModifier};
     t.tap({2, 2});
