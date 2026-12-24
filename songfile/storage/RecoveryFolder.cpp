@@ -34,6 +34,14 @@ std::string textOfFacts(const CopyFacts& facts)
     json.text(validText(textOf(facts.original)));
     json.name("keepOriginal");
     json.flag(facts.keepOriginal);
+    if (!facts.protectedFile.empty()) {
+        json.name("protectedFile");
+        json.text(validText(textOf(facts.protectedFile)));
+    }
+    if (facts.originalUnknown) {
+        json.name("originalUnknown");
+        json.flag(true);
+    }
     json.name("songBegan");
     json.whole(static_cast<std::int64_t>(facts.songBegan));
     json.name("written");
@@ -58,6 +66,7 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
     const auto tree = JsonTree::read(text, problem);
     if (!tree)
         return std::nullopt;
+    bool hasProtectedFile = false;
     for (const JsonMember& member : tree->root().members()) {
         if (member.name == "title")
             facts.title = member.value.text().value_or("");
@@ -65,6 +74,12 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
             facts.original = pathOf(member.value.text().value_or(""));
         if (member.name == "keepOriginal")
             facts.keepOriginal = member.value.flag().value_or(false);
+        if (member.name == "protectedFile") {
+            facts.protectedFile = pathOf(member.value.text().value_or(""));
+            hasProtectedFile = true;
+        }
+        if (member.name == "originalUnknown")
+            facts.originalUnknown = member.value.flag().value_or(false);
         if (member.name == "songBegan")
             facts.songBegan = static_cast<std::uint64_t>(wholeNumber(member.value));
         if (member.name == "written")
@@ -72,6 +87,9 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
         if (member.name == "content")
             facts.content = Checksum::fromText(member.value.text().value_or(""));
     }
+    // Facts written before the file that must stay was kept apart have only the suggested file.
+    if (facts.keepOriginal && !hasProtectedFile && !facts.originalUnknown && facts.protectedFile.empty())
+        facts.protectedFile = facts.original;
     return facts;
 }
 
@@ -293,7 +311,7 @@ CopyFacts RecoveryFolder::factsOf(std::uint64_t number, const std::vector<NotedS
 {
     auto facts = readFacts(Kind::facts, number);
     if (!facts)
-        return {};
+        return CopyFacts{.keepOriginal = true, .originalUnknown = true};
     std::map<std::uint64_t, NotedSave> saves;
     bool unknownSave = false;
     for (const NotedSave& save : notedSaves) {

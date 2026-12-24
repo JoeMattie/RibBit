@@ -20,9 +20,11 @@ namespace iconsequence {
 /// What is known about a recovery copy without opening it.
 struct CopyFacts {
     std::string title;
-    std::filesystem::path original;    ///< The person's own file. Empty when the song never had one.
-    bool keepOriginal = false;         ///< That file is newer or was damaged, and must stay as it is.
-    std::uint64_t songBegan = 0;       ///< The highest number so far when this song was opened.
+    std::filesystem::path original; ///< The file the song is suggested to go to. Empty when it is not known.
+    bool keepOriginal = false;      ///< That file is newer or was damaged, and must stay as it is.
+    std::filesystem::path protectedFile; ///< The file that must not be replaced, when it is known.
+    bool originalUnknown = false; ///< Nobody knows which file the song came from, so no file may be replaced.
+    std::uint64_t songBegan = 0;  ///< The highest number so far when this song was opened.
     std::int64_t secondsSince1970 = 0; ///< When the copy was made.
     /// What was written, so that a spoilt copy can be told. Filled in by write().
     std::optional<Checksum> content = {};

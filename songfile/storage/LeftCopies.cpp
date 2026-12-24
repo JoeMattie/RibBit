@@ -66,6 +66,8 @@ LeftCopy leftCopyOf(Disk& disk, const RecoveryCopy& copy, const std::shared_ptr<
             .originalSaved = lastChange(disk, copy.facts.original),
             .copy = copy.file,
             .keepOriginal = copy.facts.keepOriginal,
+            .protectedFile = copy.facts.protectedFile,
+            .originalUnknown = copy.facts.originalUnknown,
             .number = copy.number,
             .folder = folder};
 }
@@ -134,6 +136,8 @@ Result<LeftCopy> moveToOwnFolder(Disk& disk, const fs::path& allFolders, LeftCop
     const CopyFacts facts{.title = copy.title,
                           .original = copy.original,
                           .keepOriginal = copy.keepOriginal,
+                          .protectedFile = copy.protectedFile,
+                          .originalUnknown = copy.originalUnknown,
                           .secondsSince1970 = copy.secondsSince1970};
     const auto moved = own->copies.take({.file = copy.copy, .number = copy.number, .facts = facts});
     if (!moved) {
