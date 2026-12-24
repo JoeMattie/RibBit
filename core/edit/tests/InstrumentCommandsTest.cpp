@@ -105,6 +105,19 @@ TEST_CASE("an instrument that is replaced or added is a new sound, and one that 
     CHECK(editor.song().instruments.back().sound != loaded);
 }
 
+TEST_CASE("an instrument that is replaced by an equal one is a new sound too, with an undo step")
+{
+    const InstrumentNumber second{2};
+    Editor editor = withThreeInstruments();
+    const Identity first = editor.song().findInstrument(second)->sound;
+    REQUIRE(editor.apply(replaceInstrument(second, *editor.song().findInstrument(second))).ok());
+    CHECK(editor.song() == withThreeInstruments().song());
+    CHECK(editor.song().findInstrument(second)->sound != first);
+    REQUIRE(editor.canUndo());
+    editor.undo();
+    CHECK(editor.song().findInstrument(second)->sound == first);
+}
+
 TEST_CASE("the drum mark can be set on its own, and undone on its own")
 {
     Editor editor = withThreeInstruments();
