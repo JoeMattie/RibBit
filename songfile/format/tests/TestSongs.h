@@ -17,7 +17,7 @@ const SoundRules& synthRules();
 /// A file in songfile/format/tests/version1, written by hand.
 std::string versionOneFile(std::string_view name);
 
-/// Sample.iconseq with a list of one saved sound: the one in Sample.bit, as it stands there.
+/// Sample.rib with a list of one saved sound: the one in Sample.bit, as it stands there.
 std::string songWithSavedSound();
 
 /// The writer puts its own version number into the file. The samples stay as they are when that goes up.

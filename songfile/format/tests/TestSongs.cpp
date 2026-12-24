@@ -193,7 +193,7 @@ std::string songWithSavedSound()
     for (std::size_t line = sound.find('\n'); line != std::string::npos; line = sound.find('\n', line + 1))
         sound.insert(line + 1, "  ");
     const std::string patterns = "  \"patterns\": [";
-    return with(versionOneFile("Sample.iconseq"), patterns,
+    return with(versionOneFile("Sample.rib"), patterns,
                 "  \"savedSounds\": [\n    " + sound + "\n  ],\n" + patterns);
 }
 
