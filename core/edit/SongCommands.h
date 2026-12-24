@@ -2,25 +2,17 @@
 
 #include "core/edit/Command.h"
 
-#include <optional>
 #include <string>
 #include <vector>
 
 namespace iconsequence {
 
-/// New patterns get an id in this range, so two digits are enough to show any of them.
-inline constexpr PatternId lowestPatternId{1};
-inline constexpr PatternId highestPatternId{100};
+/// New patterns get an id from lowestPatternId to this one, so two digits are enough to show any of them.
+inline constexpr PatternId highestPatternId = patternWithNumber(99);
 
 /// How many patterns and positions a song can grow to. A song file may hold more, and all of it still plays.
 inline constexpr int patternLimit = 100;
 inline constexpr int mostPositions = 500;
-
-/// The number that the person sees for a pattern: 00 for the first.
-constexpr int shownNumber(PatternId pattern)
-{
-    return static_cast<int>(pattern) - static_cast<int>(lowestPatternId);
-}
 
 Command renameSong(std::string name);
 Command setTempo(Tempo tempo);
@@ -29,13 +21,10 @@ Command setTrackVolume(int track, Volume volume);
 
 /// Adds an empty pattern and plays it at this position in the order. It gets the lowest id that is not
 /// played and holds nothing. Afterwards song().order[orderIndex] is that id.
-///
-/// While the song plays, pass the pattern that sounds now, here and wherever nowPlaying is asked for.
-/// It may have left the order already, and the new notes would be heard at once if they took its id.
-Command addPattern(int orderIndex, std::optional<PatternId> nowPlaying = {});
+Command addPattern(int orderIndex);
 
 /// Adds a copy of a pattern, with an id chosen in the same way, and plays it at this position in the order.
-Command copyPattern(PatternId pattern, int orderIndex, std::optional<PatternId> nowPlaying = {});
+Command copyPattern(PatternId pattern, int orderIndex);
 
 /// Removes a pattern and every position that plays it. Refused when nothing would be left to play.
 Command removePattern(PatternId pattern);
@@ -56,7 +45,7 @@ std::vector<Pattern> copyPositions(const Song& song, int orderIndex, int count);
 
 /// Pastes what copyPositions() gave as new patterns, from this position on. A pattern that the group
 /// plays twice becomes one new pattern.
-Command pasteAsCopies(std::vector<Pattern> group, int orderIndex, std::optional<PatternId> nowPlaying = {});
+Command pasteAsCopies(std::vector<Pattern> group, int orderIndex);
 
 /// Plays the same pattern numbers again, from this position on. A number plays what it holds by then,
 /// also when it was edited or reused after it was copied.

@@ -74,13 +74,13 @@ bool isFree(const Song& song, PatternId id)
         return hasRoomForPattern(song);
     Pattern blank;
     blank.id = id;
-    return *pattern == blank && std::ranges::find(song.order, id) == song.order.end();
+    return *pattern == blank && std::ranges::find(song.order, id, &SongPlace::pattern) == song.order.end();
 }
 
-std::optional<PatternId> lowestFreeId(const Song& song, std::optional<PatternId> nowPlaying)
+std::optional<PatternId> lowestFreeId(const Song& song)
 {
     for (PatternId id = lowestPatternId; isNewId(id); id = after(id))
-        if (id != nowPlaying && isFree(song, id))
+        if (isFree(song, id))
             return id;
     return std::nullopt;
 }
@@ -110,23 +110,23 @@ Status insertPosition(Song& song, int orderIndex, PatternId id)
 }
 
 /// Gives a pattern a free id and plays it. Do both at once, or the id would still count as free.
-Status addAndPlay(Song& song, int orderIndex, Pattern pattern, std::optional<PatternId> nowPlaying)
+Status addAndPlay(Song& song, int orderIndex, Pattern pattern)
 {
-    const auto id = lowestFreeId(song, nowPlaying);
+    const auto id = lowestFreeId(song);
     if (!id)
         return noRoomForPattern();
     pattern.id = *id;
+    pattern.identity = Identity();
     store(song, std::move(pattern));
     return insertPosition(song, orderIndex, *id);
 }
 
-Status copyAndPlay(
-    Song& song, int orderIndex, const std::vector<Pattern>& group, std::optional<PatternId> nowPlaying)
+Status copyAndPlay(Song& song, int orderIndex, const std::vector<Pattern>& group)
 {
     std::map<PatternId, PatternId> copies;
     for (const Pattern& original : group) {
         const auto known = copies.find(original.id);
-        const Status status = known == copies.end() ? addAndPlay(song, orderIndex, original, nowPlaying)
+        const Status status = known == copies.end() ? addAndPlay(song, orderIndex, original)
                                                     : insertPosition(song, orderIndex, known->second);
         if (!status)
             return status;
@@ -189,17 +189,17 @@ Command setTrackVolume(int track, Volume volume)
             }};
 }
 
-Command addPattern(int orderIndex, std::optional<PatternId> nowPlaying)
+Command addPattern(int orderIndex)
 {
     return {"Add pattern", std::nullopt,
-        [=](Song& song) -> Status { return addAndPlay(song, orderIndex, Pattern{}, nowPlaying); }};
+        [=](Song& song) -> Status { return addAndPlay(song, orderIndex, Pattern{}); }};
 }
 
-Command copyPattern(PatternId pattern, int orderIndex, std::optional<PatternId> nowPlaying)
+Command copyPattern(PatternId pattern, int orderIndex)
 {
     return {"Copy pattern", std::nullopt, [=](Song& song) -> Status {
                 const Pattern* original = song.findPattern(pattern);
-                return original ? addAndPlay(song, orderIndex, *original, nowPlaying) : missingPattern();
+                return original ? addAndPlay(song, orderIndex, *original) : missingPattern();
             }};
 }
 
@@ -259,7 +259,7 @@ Command setInOrder(int orderIndex, PatternId pattern)
                     blank.id = pattern;
                     store(song, std::move(blank));
                 }
-                song.order.at(orderIndex) = pattern;
+                song.order.at(orderIndex).pattern = pattern;
                 return Done{};
             }};
 }
@@ -280,10 +280,10 @@ Command insertGroupInOrder(int orderIndex, std::vector<PatternId> group)
             }};
 }
 
-Command pasteAsCopies(std::vector<Pattern> group, int orderIndex, std::optional<PatternId> nowPlaying)
+Command pasteAsCopies(std::vector<Pattern> group, int orderIndex)
 {
-    return {"Paste copies", std::nullopt, [orderIndex, nowPlaying, group = std::move(group)](Song& song) -> Status {
-                return group.empty() ? emptyGroup() : copyAndPlay(song, orderIndex, group, nowPlaying);
+    return {"Paste copies", std::nullopt, [orderIndex, group = std::move(group)](Song& song) -> Status {
+                return group.empty() ? emptyGroup() : copyAndPlay(song, orderIndex, group);
             }};
 }
 
