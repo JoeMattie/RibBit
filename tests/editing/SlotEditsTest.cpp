@@ -159,24 +159,101 @@ TEST_CASE("a block can be pasted into another pattern, and stays the same after 
     CHECK(desk.editor.song().patterns[1].at({5, 11}) == Slot{Stop{}});
 }
 
-TEST_CASE("moved notes replace what they land on, and gaps never erase")
+TEST_CASE("dragging notes and a gap gives example 1 in the spec, moved and copied")
 {
-    Desk desk;
-    desk.write(0, "C2 . D2 . . .");
-    desk.write(3, "A3 A3 A3 A3 A3 A3");
-    desk.apply(moveSlots(firstPattern, steps(0, 0, 3), {.tracks = 3, .steps = 2}));
-    CHECK(desk.read(0) == ". . . . . .");
-    CHECK(desk.read(3) == "A3 A3 C2 A3 D2 A3");
+    Desk moved;
+    moved.write(0, "C2 . D2 E2 F2");
+    moved.apply(moveSlots(firstPattern, steps(0, 0, 3), {.steps = 2}));
+    CHECK(moved.read(0, 5) == ". . C2 E2 D2");
+
+    Desk copied;
+    copied.write(0, "C2 . D2 E2 F2");
+    copied.apply(copySlots(firstPattern, steps(0, 0, 3), {.steps = 2}));
+    CHECK(copied.read(0, 5) == "C2 . C2 E2 D2");
 }
 
-TEST_CASE("a move that overlaps itself keeps every note")
+TEST_CASE("dragging a stop and a break gives example 2 in the spec, and 4 steps play")
 {
+    Desk moved;
+    moved.write(0, "C2 . stop break .");
+    moved.apply(moveSlots(firstPattern, steps(0, 2, 2), {.steps = 1}));
+    CHECK(moved.read(0, 5) == "C2 . . stop break");
+    CHECK(playedStepCount(moved.editor.song().patterns[0]) == 4);
+
+    Desk copied;
+    copied.write(0, "C2 . stop break .");
+    copied.apply(copySlots(firstPattern, steps(0, 2, 2), {.steps = 1}));
+    CHECK(copied.read(0, 5) == "C2 . stop stop break");
+    CHECK(playedStepCount(copied.editor.song().patterns[0]) == 4);
+}
+
+TEST_CASE("a note that is moved or copied keeps its instrument, velocity and glide")
+{
+    const Note note{Pitch{71}, InstrumentNumber{2}, Velocity{33}, true};
     Desk desk;
-    desk.write(0, "C2 D2 E2 stop . F2");
-    desk.apply(moveSlots(firstPattern, steps(0, 0, 4), {.steps = 1}));
-    CHECK(desk.read(0) == ". C2 D2 E2 stop F2");
-    desk.apply(moveSlots(firstPattern, steps(0, 1, 4), {.steps = -1}));
-    CHECK(desk.read(0) == "C2 D2 E2 stop . F2");
+    desk.apply(setSlot(firstPattern, {1, 4}, note));
+    desk.apply(copySlots(firstPattern, SlotRect::single({1, 4}), {.tracks = 3, .steps = -2}));
+    CHECK(desk.slot(1, 4) == Slot{note});
+    CHECK(desk.slot(4, 2) == Slot{note});
+    desk.apply(moveSlots(firstPattern, SlotRect::single({1, 4}), {.tracks = -1, .steps = 9}));
+    CHECK(desk.slot(1, 4) == Slot{Empty{}});
+    CHECK(desk.slot(0, 13) == Slot{note});
+}
+
+TEST_CASE("a dragged block stops at all four edges, with its empty slots, and slides along them")
+{
+    // Two tracks by three steps. Only two opposite corners hold notes, so gaps lie on every edge.
+    constexpr SlotRect block{.track = 3, .step = 10, .tracks = 2, .steps = 3};
+    struct Drag {
+        SlotDistance distance;
+        SlotPosition topLeft;
+    };
+    const std::vector<Drag> drags{
+        {{.steps = 99}, {3, 29}},
+        {{.steps = -99}, {3, 0}},
+        {{.tracks = 99}, {6, 10}},
+        {{.tracks = -99}, {0, 10}},
+        {{.tracks = 2, .steps = 20}, {5, 29}}, // One step past the right edge.
+        {{.tracks = 4, .steps = -4}, {6, 6}},  // One track past the bottom edge.
+        {{.tracks = -99, .steps = 99}, {0, 29}},
+        {{.tracks = 99, .steps = -99}, {6, 0}},
+    };
+    const Slot upper = Note{.pitch = Pitch{50}};
+    const Slot lower = Note{.pitch = Pitch{70}};
+    for (const bool copies : {false, true})
+        for (const auto& [distance, topLeft] : drags) {
+            CAPTURE(copies);
+            CAPTURE(topLeft.track);
+            CAPTURE(topLeft.step);
+            Desk desk;
+            desk.apply(setSlot(firstPattern, {3, 12}, upper));
+            desk.apply(setSlot(firstPattern, {4, 10}, lower));
+
+            Pattern expected{.id = firstPattern};
+            if (copies)
+                expected = desk.editor.song().patterns[0];
+            expected.at({topLeft.track, topLeft.step + 2}) = upper;
+            expected.at({topLeft.track + 1, topLeft.step}) = lower;
+
+            const SlotDistance allowed = limitToGrid(block, distance);
+            CHECK(allowed == SlotDistance{topLeft.track - 3, topLeft.step - 10});
+            desk.apply(copies ? copySlots(firstPattern, block, distance) : moveSlots(firstPattern, block, distance));
+            CHECK(desk.editor.song().patterns[0] == expected);
+        }
+}
+
+TEST_CASE("a block already at an edge stays put when it is dragged further, and leaves nothing to undo")
+{
+    const SlotRect all = SlotRect::wholePattern();
+    for (const SlotRect& block : {all, SlotRect{.track = 0, .step = 30, .tracks = 1, .steps = 2}})
+        for (const bool copies : {false, true}) {
+            Desk desk;
+            desk.write(0, "C2 D2 E2");
+            const SlotDistance distance{.tracks = -1, .steps = 1};
+            desk.apply(copies ? copySlots(firstPattern, block, distance) : moveSlots(firstPattern, block, distance));
+            CHECK(desk.read(0, 3) == "C2 D2 E2");
+            CHECK_FALSE(desk.editor.canUndo());
+        }
 }
 
 TEST_CASE("a pattern break that is moved changes the length of the pattern")
@@ -287,7 +364,7 @@ TEST_CASE("an edit of a pattern that is gone, or outside the grid, is refused an
     const SlotBlock block = desk.copy(steps(0, 0, 2));
     const auto everyEdit = [&](PatternId id, SlotPosition position, const SlotRect& rect) -> std::vector<Command> {
         return {setSlot(id, position, Note{}), clearSlots(id, rect), cutSlots(id, rect), pasteSlots(id, position, block),
-            moveSlots(id, rect, {.steps = 1}), transposeSlots(id, rect, 1), rotateSlots(id, rect, 1),
+            moveSlots(id, rect, {.steps = 1}), copySlots(id, rect, {.steps = 1}), transposeSlots(id, rect, 1), rotateSlots(id, rect, 1),
             setVelocity(id, rect, Velocity{3}), setGlide(id, rect, true), setInstrumentOfNotes(id, rect, InstrumentNumber{2})};
     };
     for (const Command& command : everyEdit(PatternId{77}, {0, 0}, steps(0, 0, 2)))
@@ -302,15 +379,4 @@ TEST_CASE("an edit of a pattern that is gone, or outside the grid, is refused an
     desk.refuses(pasteSlots(firstPattern, {0, 0}, SlotBlock{}));
     desk.refuses(pasteSlots(firstPattern, {0, 0}, SlotBlock{.tracks = 2, .steps = 2, .slots = {Slot{}}}));
     desk.refuses(setInstrumentOfNotes(firstPattern, steps(0, 0, 2), InstrumentNumber{9}));
-}
-
-// Open question E1. In iSequence, notes dragged past the right edge are lost when you let go, and
-// section 7 of the spec does not change that. Ours stops the block at the edge instead.
-TEST_CASE("E1: notes moved past the right edge are lost, and the others go where they were dragged" * doctest::should_fail())
-{
-    Desk desk;
-    desk.write(0, "C2 D2 E2");
-    desk.apply(moveSlots(firstPattern, steps(0, 0, 3), {.tracks = 1, .steps = 30}));
-    CHECK(desk.slot(1, 30) == Slot{Note{.pitch = Pitch{60}}});
-    CHECK(desk.slot(1, 31) == Slot{Note{.pitch = Pitch{62}}});
 }

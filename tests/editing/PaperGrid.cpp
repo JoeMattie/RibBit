@@ -68,14 +68,27 @@ void PaperGrid::paste(SlotPosition topLeft, const SlotBlock& block, bool gapsEra
         }
 }
 
-void PaperGrid::move(const SlotRect& rect, int tracksDown, int stepsRight)
+void PaperGrid::drag(const SlotRect& rect, int tracksDown, int stepsRight, bool copies)
 {
+    SlotRect now = rect;
+    for (; tracksDown > 0 && now.track + now.tracks < 8; --tracksDown)
+        ++now.track;
+    for (; tracksDown < 0 && now.track > 0; ++tracksDown)
+        --now.track;
+    for (; stepsRight > 0 && now.step + now.steps < 32; --stepsRight)
+        ++now.step;
+    for (; stepsRight < 0 && now.step > 0; ++stepsRight)
+        --now.step;
+
     const PaperGrid before = *this;
-    clear(rect);
-    for (int track = rect.track; track < rect.track + rect.tracks; ++track)
-        for (int step = rect.step; step < rect.step + rect.steps; ++step)
-            if (before.cells[track][step].kind != ' ')
-                cells.at(track + tracksDown).at(step + stepsRight) = before.cells[track][step];
+    if (!copies)
+        clear(rect);
+    for (int track = 0; track < rect.tracks; ++track)
+        for (int step = 0; step < rect.steps; ++step) {
+            const Cell& cell = before.cells[rect.track + track][rect.step + step];
+            if (cell.kind != ' ')
+                cells[now.track + track][now.step + step] = cell;
+        }
 }
 
 bool PaperGrid::transpose(const SlotRect& rect, int semitones, int instrumentToLeaveAlone)

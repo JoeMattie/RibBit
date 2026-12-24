@@ -17,6 +17,9 @@ namespace {
 constexpr PatternId editedPattern{1};
 constexpr int drumKit = 2;
 
+using DragCommand = Command (*)(PatternId, const SlotRect&, SlotDistance);
+constexpr DragCommand copyByDragging = copySlots;
+
 /// One person at work: the real editor, and the same grid and undo list on paper.
 class Session {
 public:
@@ -137,10 +140,10 @@ private:
                 pasteSlots(editedPattern, position, clipboard, {.gaps = gapsErase ? Gaps::erase : Gaps::keep}), next);
         }
         case 4: {
-            const SlotDistance distance{between(-rect.track, 8 - rect.track - rect.tracks),
-                between(-rect.step, 32 - rect.step - rect.steps)};
-            next.move(rect, distance.tracks, distance.steps);
-            return change(moveSlots(editedPattern, rect, distance), next);
+            const SlotDistance distance{between(-9, 9), between(-40, 40)}; // Often past an edge.
+            const bool copies = coin();
+            next.drag(rect, distance.tracks, distance.steps, copies);
+            return change((copies ? copyByDragging : moveSlots)(editedPattern, rect, distance), next);
         }
         case 5: {
             const int semitones = between(-5, 5);

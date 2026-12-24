@@ -19,8 +19,8 @@ public:
     void write(SlotPosition position, const Slot& slot);
     void clear(const SlotRect& rect);
     void paste(SlotPosition topLeft, const SlotBlock& block, bool gapsErase);
-    /// The block must stay on the grid.
-    void move(const SlotRect& rect, int tracksDown, int stepsRight);
+    /// The block goes one slot at a time and stops at the edges. A copy leaves the originals.
+    void drag(const SlotRect& rect, int tracksDown, int stepsRight, bool copies);
     /// False, with nothing changed, when a note would leave C-0 to C-7.
     bool transpose(const SlotRect& rect, int semitones, int instrumentToLeaveAlone = 0);
     void rotateRight(const SlotRect& rect);
