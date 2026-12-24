@@ -1,5 +1,6 @@
 #include "Workspace.h"
 
+#include "core/edit/NoteLengths.h"
 #include "core/playback/Timing.h"
 
 #include <algorithm>
@@ -193,13 +194,14 @@ Note Workspace::nextNote(Pitch pitch) const
 void Workspace::enterNote(Pitch pitch)
 {
     if (change(setSlot(shownPatternId(), cursorPosition, nextNote(pitch))))
-        moveCursorAfterEntry();
+        moveCursorOnFrom(cursorPosition);
 }
 
 void Workspace::enterHold()
 {
-    if (change(setSlot(shownPatternId(), cursorPosition, Hold{})))
-        moveCursorAfterEntry();
+    const auto place = placeForHold(shownPattern(), cursorPosition);
+    if (change(addHold(shownPatternId(), cursorPosition))) // Refused, with a message, when there is no place.
+        moveCursorOnFrom(place.value());
 }
 
 void Workspace::enterBreak()
@@ -414,11 +416,11 @@ void Workspace::placeCursor(SlotPosition position, const SlotRect& newSelection)
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
 }
 
-void Workspace::moveCursorAfterEntry()
+void Workspace::moveCursorOnFrom(SlotPosition written)
 {
     if (!toggles.isOn(Toggle::moveCursorAfterNote))
         return;
-    const SlotPosition next = stepCursor(cursorPosition, 1);
+    const SlotPosition next = stepCursor(written, 1);
     placeCursor(next, SlotRect::single(next));
 }
 

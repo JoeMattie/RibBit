@@ -254,6 +254,38 @@ TEST_CASE("the space bar plays and stops, once for each press")
     CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
 }
 
+TEST_CASE("the = key does what the Hold button does, once for each press")
+{
+    ControlsRig rig;
+    WindowKeys& keys = rig.area.windowKeys();
+    bool isHeld = true;
+    keys.isKeyDown = [&](int) { return isHeld; };
+    const auto letGo = [&] {
+        isHeld = false;
+        keys.keyStateChanged(false, nullptr);
+        isHeld = true;
+    };
+    const auto isMark = [&](int step) { return std::holds_alternative<Hold>(rig.at(0, step)); };
+    rig.put(0, 0, noteWith(60));
+
+    const juce::KeyPress equals('=', {}, '=');
+    CHECK(keys.keyPressed(equals, nullptr));
+    CHECK(keys.keyPressed(equals, nullptr)); // The computer repeats a held key.
+    CHECK(isMark(1));
+    CHECK_FALSE(isMark(2));
+    letGo();
+
+    const juce::KeyPress shiftedEquals('0', juce::ModifierKeys::shiftModifier, '='); // As on German keyboards.
+    CHECK(keys.keyPressed(shiftedEquals, nullptr));
+    CHECK(isMark(2));
+    letGo();
+
+    for (const auto modifier :
+         {juce::ModifierKeys::commandModifier, juce::ModifierKeys::ctrlModifier, juce::ModifierKeys::altModifier})
+        CHECK_FALSE(keys.keyPressed(juce::KeyPress('=', modifier, '='), nullptr));
+    CHECK_FALSE(isMark(3));
+}
+
 TEST_CASE("transpose, rotate and glide change the notes")
 {
     ControlsRig rig;

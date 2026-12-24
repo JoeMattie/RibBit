@@ -93,6 +93,8 @@ public:
     Note nextNote(Pitch) const;
     /// Writes nextNote() at the cursor, whether or not writing is on.
     void enterNote(Pitch);
+    /// Makes the note at the cursor, or the one whose tail the cursor is on, one step longer. On an empty slot it
+    /// writes a hold mark there. When there is no room, a message says why.
     void enterHold();
     void enterBreak();
     std::optional<Note> noteAtCursor() const;
@@ -161,7 +163,8 @@ private:
     void groupEditsOf(HeldSlider);
     void step(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
-    void moveCursorAfterEntry();
+    /// With the toggle for it on, puts the cursor on the step after the one that was just written.
+    void moveCursorOnFrom(SlotPosition written);
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     void showVelocityOfNoteAtCursor();

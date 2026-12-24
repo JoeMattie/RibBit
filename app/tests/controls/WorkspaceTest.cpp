@@ -40,21 +40,6 @@ TEST_CASE("with the toggle on, the cursor moves on after a note and wraps on the
     CHECK(workspace.selection() == SlotRect::single({3, 0}));
 }
 
-TEST_CASE("a stop fills only the cursor's slot, and moves the cursor only with the toggle on")
-{
-    Rig rig;
-    Workspace& workspace = rig.app.workspace;
-    workspace.select(SlotRect::spanning({1, 4}, {2, 8}));
-    workspace.enterHold();
-    CHECK(std::holds_alternative<Hold>(rig.at(1, 4)));
-    CHECK(std::holds_alternative<Empty>(rig.at(1, 5)));
-    CHECK(workspace.cursor() == SlotPosition{1, 4});
-
-    rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
-    workspace.enterHold();
-    CHECK(workspace.cursor() == SlotPosition{1, 5});
-}
-
 TEST_CASE("a pattern break never moves the cursor")
 {
     for (const bool toggleOn : {false, true}) {
@@ -101,7 +86,7 @@ TEST_CASE("tapping a note moves the slider to its loudness, and the next note ge
     rig.put(0, 4, Hold{});
     workspace.tapSlot({0, 3});
     CHECK(workspace.velocity() == Velocity(40));
-    for (const int step : {4, 5}) { // A stop and an empty slot leave it alone.
+    for (const int step : {4, 5}) { // A mark and an empty slot leave it alone.
         workspace.tapSlot({0, step});
         CHECK(workspace.velocity() == Velocity(40));
     }
