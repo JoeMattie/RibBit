@@ -96,6 +96,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"copy-not-deleted", questions::copyNotDeleted()},
             {"no-recovery-copies", trouble(KeeperTrouble::Kind::noCopies)},
             {"save-not-finished", trouble(KeeperTrouble::Kind::saveNotFinished)},
+            {"files-left-after-saving", questions::filesLeft(endedWell)},
             {"files-left", trouble(KeeperTrouble::Kind::filesLeft)},
             {"save-ended-later", questions::saveEndedLater(endedWell)},
             {"sounds-not-read",

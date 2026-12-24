@@ -55,7 +55,10 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
 {
     keeper->onChange = [this] { changed(); };
     keeper->onTrouble = [this](const KeeperTrouble& trouble) {
-        ask(questions::trouble(trouble), {{}, [this, save = trouble.number] { keeper->giveUp(save); }});
+        if (trouble.kind == KeeperTrouble::Kind::filesLeft)
+            showFilesLeft(trouble.save);
+        else
+            ask(questions::trouble(trouble), {{}, [this, save = trouble.number] { keeper->giveUp(save); }});
     };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
@@ -333,8 +336,9 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then)
                          rememberFolder(songFolderSetting, place.file);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          lookForSongs();
-                         return then(song);
+                         return showFilesLeft(end, [then, song] { then(song); });
                      }
+                     showFilesLeft(end);
                      const auto cancel = [then] { then(nullptr); };
                      if (isBusy && !isPartOfMore)
                          return cancel();
@@ -364,6 +368,7 @@ void SongDesk::choosePlaceFor(const Export& copy)
 void SongDesk::exportTo(const Place& place, const Export& copy)
 {
     keeper->saveCopy(copy.song, pathTo(place.file), place.agreed, [this, place, copy](const SaveEnd& end) {
+        showFilesLeft(end);
         if (end.saved) {
             rememberFolder(exportFolderSetting, place.file);
             workspace.say("Exported " + place.file.getFileName() + ".");
@@ -404,6 +409,18 @@ void SongDesk::askAfterFailedSave(const FailedSave& failed)
         return ask(questions::couldNotSave(name, failed.end.error),
                    {[failed] { failed.again(failed.place); }, failed.elsewhere, failed.cancel});
     }
+}
+
+void SongDesk::showFilesLeft(const SaveEnd& end, const Then& then)
+{
+    if (end.finished && !end.leftThere.empty())
+        ask(questions::filesLeft(end), {[this, end, then] {
+                keeper->filesWereShown(end);
+                if (then)
+                    then();
+            }});
+    else if (then)
+        then();
 }
 
 void SongDesk::warnAboutLostParts(const Then& goOn, const Then& cancel)

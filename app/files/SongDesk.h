@@ -122,6 +122,8 @@ private:
     void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);
     void askAfterFailedSave(const FailedSave&);
+    // Tells the person which files a save has left, and only then lets the keeper forget them.
+    void showFilesLeft(const SaveEnd&, const Then& then = {});
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
     // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.

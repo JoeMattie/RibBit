@@ -29,11 +29,19 @@ struct OwnPresetsOnDisk::Found {
     std::optional<Error> error;
 };
 
+struct OwnPresetsOnDisk::Saved {
+    SavedSound sound;
+    std::vector<SaveEnd> news; // About earlier tries and other files.
+};
+
 // What is on the disk, and every step that touches it.
 class OwnPresetsOnDisk::Files {
 public:
-    Files(const AppFolders& folders, SoundRules soundRules)
-        : allSounds(pathTo(folders.sounds)), rules(std::move(soundRules)), saver(disk, pathTo(folders.saves))
+    Files(Disk& usedDisk, const AppFolders& folders, SoundRules soundRules)
+        : disk(usedDisk),
+          allSounds(pathTo(folders.sounds)),
+          rules(std::move(soundRules)),
+          saver(disk, pathTo(folders.saves))
     {
     }
 
@@ -54,7 +62,7 @@ public:
         return found;
     }
 
-    SavedSound save(const OwnPreset& preset)
+    Saved save(const OwnPreset& preset)
     {
         const auto old = known.find(keyOf(preset.id()));
         const auto* inPlaceOf = old == known.end() ? nullptr : &old->second;
@@ -62,7 +70,7 @@ public:
                         saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf));
     }
 
-    SavedSound rename(const OwnPresetId& id, const OwnPreset& renamed)
+    Saved rename(const OwnPresetId& id, const OwnPreset& renamed)
     {
         const auto old = known.find(keyOf(id));
         if (old == known.end()) // It could not be saved before.
@@ -85,7 +93,8 @@ public:
     }
 
     std::vector<SaveEnd> settle() { return saver.settle(); }
-    void giveUp(const SaveEnd& save) { static_cast<void>(saver.giveUp(save)); } // If it fails, it is asked again.
+    std::optional<SaveEnd> giveUp(const SaveEnd& save) { return saver.giveUp(save); }
+    void filesWereShown(const SaveEnd& save) { saver.filesWereShown(save); }
 
 private:
     std::filesystem::path pathOf(const std::string& folder) const
@@ -106,14 +115,16 @@ private:
         return Done{};
     }
 
-    SavedSound remember(const std::string& folder, SavedSound saved)
+    Saved remember(const std::string& folder, SavedSound saved)
     {
         if (saved.sound)
             known.insert_or_assign(keyOf({saved.sound->sound.name, folder}), *saved.sound);
-        return saved;
+        // A save that is not finished is told first, and tried again later.
+        auto news = saved.end.finished ? saver.settle() : std::vector<SaveEnd>{};
+        return {std::move(saved), std::move(news)};
     }
 
-    Disk& disk = realDisk();
+    Disk& disk;
     const std::filesystem::path allSounds;
     const SoundRules rules;
     FileSaver saver;
@@ -121,8 +132,8 @@ private:
 };
 
 OwnPresetsOnDisk::OwnPresetsOnDisk(const AppFolders& folders, SoundRules rules, juce::PropertySet& appSettings,
-                                   Ask askPerson)
-    : settings(appSettings), ask(std::move(askPerson)), files(std::make_unique<Files>(folders, std::move(rules)))
+                                   Ask askPerson, Disk& disk)
+    : settings(appSettings), ask(std::move(askPerson)), files(std::make_unique<Files>(disk, folders, std::move(rules)))
 {
     constexpr int millisecondsBetweenTries = 10'000;
     startTimer(millisecondsBetweenTries);
@@ -154,9 +165,12 @@ Status OwnPresetsOnDisk::save(OwnPreset preset)
     if (!isRead)
         return stillReading();
     background.run([this, preset] { return files->save(preset); },
-                   [this, name = preset.sound.name](const SavedSound& saved) {
-                       if (!saved.end.saved)
-                           ask(questions::soundNotSaved(toText(name), saved.end.error), {});
+                   [this, id = preset.id()](const Saved& saved) {
+                       const auto& end = saved.sound.end;
+                       if (!end.saved && end.finished)
+                           ask(questions::soundNotSaved(toText(id.name), end.error), {});
+                       tellAboutFilesOf(end);
+                       tell(saved.news);
                    });
     return list.save(std::move(preset));
 }
@@ -169,14 +183,17 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
         return renamed;
     const OwnPresetId newId{newName, id.folder};
     background.run([this, id, renamed = *find(newId)] { return files->rename(id, renamed); },
-                   [this, id, newId](const SavedSound& saved) {
-                       if (saved.oldOneStays)
+                   [this, id, newId](const Saved& saved) {
+                       const auto& end = saved.sound.end;
+                       if (saved.sound.oldOneStays)
                            ask(questions::oldSoundStays(toText(id.name), toText(newId.name)), {});
-                       if (saved.end.saved)
+                       tellAboutFilesOf(end);
+                       tell(saved.news);
+                       if (end.saved)
                            return;
                        if (find(id) == nullptr && list.rename(newId, id.name))
                            changes.sendChangeMessage();
-                       ask(questions::soundNotRenamed(toText(id.name), saved.end.error), {});
+                       ask(questions::soundNotRenamed(toText(id.name), end.error), {});
                    });
     return Done{};
 }
@@ -200,6 +217,8 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
     return Done{};
 }
 
+// What saving has left
+
 void OwnPresetsOnDisk::timerCallback()
 {
     if (!background.isRunning()) // A slow drive must not collect a queue of these.
@@ -209,16 +228,35 @@ void OwnPresetsOnDisk::timerCallback()
 void OwnPresetsOnDisk::tell(const std::vector<SaveEnd>& news)
 {
     for (const auto& end : news) {
-        const auto giveUp = [this, end] {
-            background.run([this, end] { return files->giveUp(end), true; }, [](bool) {});
-        };
-        if (!end.finished)
-            ask(questions::trouble({.kind = KeeperTrouble::Kind::saveNotFinished, .error = end.error, .save = end}),
-                {{}, giveUp});
-        else if (!end.leftThere.empty())
-            ask(questions::trouble({.kind = KeeperTrouble::Kind::filesLeft, .error = end.error, .save = end}), {});
-        else
+        if (end.finished)
+            stillTried.erase(end.note);
+        if (end.finished && end.leftThere.empty())
             ask(questions::saveEndedLater(end), {});
+        else
+            tellAboutFilesOf(end);
+    }
+}
+
+void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)
+{
+    const auto giveUp = [this, end] {
+        background.run([this, end] { return files->giveUp(end); },
+                       [this, end](const std::optional<SaveEnd>& left) {
+                           if (left)
+                               tellAboutFilesOf(*left);
+                           else if (stillTried.contains(end.note)) // And not one that has ended by itself meanwhile.
+                               tellAboutFilesOf(end);
+                       });
+    };
+    const auto wereShown = [this, end] {
+        background.run([this, end] { return files->filesWereShown(end), true; }, [](bool) {});
+    };
+    if (!end.finished) {
+        stillTried.insert(end.note);
+        ask(questions::trouble({.kind = KeeperTrouble::Kind::saveNotFinished, .error = end.error, .save = end}),
+            {{}, giveUp});
+    } else if (!end.leftThere.empty()) {
+        ask(questions::filesLeft(end), {wereShown});
     }
 }
 

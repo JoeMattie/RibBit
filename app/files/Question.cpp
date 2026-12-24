@@ -219,10 +219,18 @@ Question trouble(const KeeperTrouble& trouble)
                 .answers = {{"Keep trying"}, {"Give up", true}},
                 .escape = 0};
     case KeeperTrouble::Kind::filesLeft:
-        return message("Files from saving " + fileName + " are still there.",
-                       reason + "\nThe app did not delete them, because it cannot tell that nobody needs them.", files);
+        return filesLeft(trouble.save);
     }
     return message("Something went wrong with a file.", reason);
+}
+
+Question filesLeft(const SaveEnd& end)
+{
+    juce::StringArray text{toText(end.error.message), // Empty when the save itself worked.
+                           "The app did not delete them, because it cannot tell that nobody needs them."};
+    text.removeEmptyStrings();
+    return message("Files from saving " + quoted(nameOf(end.file)) + " are still there.", text.joinIntoString("\n"),
+                   namesOf(end.leftThere));
 }
 
 Question saveEndedLater(const SaveEnd& end)

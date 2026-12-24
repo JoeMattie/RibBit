@@ -63,6 +63,8 @@ Question copyNotDeleted();
 
 // OK, and for a save that is not finished: Keep trying, Give up
 Question trouble(const KeeperTrouble&);
+// OK. For files that a save has left. Once it was read, tell the SongKeeper or the FileSaver.
+Question filesLeft(const SaveEnd&);
 // OK. For a save that was not finished when the person heard about it.
 Question saveEndedLater(const SaveEnd&);
 

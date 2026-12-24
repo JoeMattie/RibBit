@@ -1,0 +1,54 @@
+#pragma once
+
+#include "songfile/storage/Disk.h"
+
+#include <filesystem>
+#include <functional>
+#include <optional>
+
+namespace iconsequence::test {
+
+// The real disk, on which another program can do something right before one of the app's renames, or on which
+// renaming fails.
+class DiskWithOthers final : public Disk {
+    using Path = std::filesystem::path;
+
+public:
+    // Called on the thread that saves. An answer takes the place of the rename.
+    std::function<std::optional<DiskResult>(const Path& from, const Path& to)> beforeRename;
+
+    Path resolved(const Path& path) override { return real.resolved(path); }
+    Found look(const Path& path) override { return real.look(path); }
+    bool canChange(const Path& path) override { return real.canChange(path); }
+    DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override
+    {
+        return real.read(path, mostBytes, contents);
+    }
+    DiskResult checksum(const Path& path, Checksum& result) override { return real.checksum(path, result); }
+    DiskResult list(const Path& folder, std::vector<FileInFolder>& files) override { return real.list(folder, files); }
+    DiskResult listFolders(const Path& folder, std::vector<std::string>& names) override
+    {
+        return real.listFolders(folder, names);
+    }
+    bool canRenameSafely(const Path& folder) override { return real.canRenameSafely(folder); }
+    std::optional<std::uint64_t> freeSpace(const Path& folder) override { return real.freeSpace(folder); }
+    bool isSameFile(const Path& one, const Path& other) override { return real.isSameFile(one, other); }
+    DiskResult makeFile(const Path& path, std::unique_ptr<NewFile>& file) override { return real.makeFile(path, file); }
+    DiskResult append(const Path& path, std::string_view contents) override { return real.append(path, contents); }
+    DiskResult flush(const Path& path) override { return real.flush(path); }
+    DiskResult rename(const Path& from, const Path& to) override
+    {
+        const auto answer = beforeRename ? beforeRename(from, to) : std::nullopt;
+        return answer ? *answer : real.rename(from, to);
+    }
+    DiskResult remove(const Path& path) override { return real.remove(path); }
+    DiskResult removeOurs(const Path& path, const Checksum& content) override { return real.removeOurs(path, content); }
+    DiskResult makeFolder(const Path& folder) override { return real.makeFolder(folder); }
+    DiskResult removeEmptyFolder(const Path& folder) override { return real.removeEmptyFolder(folder); }
+    std::unique_ptr<FolderLock> lock(const Path& file) override { return real.lock(file); }
+
+private:
+    Disk& real = realDisk();
+};
+
+} // namespace iconsequence::test
