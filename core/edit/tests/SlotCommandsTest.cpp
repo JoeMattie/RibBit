@@ -207,7 +207,7 @@ TEST_CASE("move")
     }
 }
 
-TEST_CASE("a moved block stops at each edge and loses nothing")
+TEST_CASE("a moved or copied block stops at each edge and loses nothing")
 {
     const SlotRect block{.track = 3, .step = 10, .tracks = 2, .steps = 3};
     const std::string gap(10, '.');
@@ -228,12 +228,46 @@ TEST_CASE("a moved block stops at each edge and loses nothing")
         {{-1, 99}, {2, 29}},
     };
     for (const Edge& edge : edges) {
-        Editor editor = editorWith(start);
-        REQUIRE(editor.apply(moveSlots(shown, block, edge.wanted)).ok());
-        const SlotRect landed{edge.topLeft.track, edge.topLeft.step, block.tracks, block.steps};
-        CHECK(textOf(patternIn(editor), landed) == Rows{"a.b", "-|c"});
-        REQUIRE(editor.undo().has_value());
-        CHECK(patternIn(editor) == drawn(shown, start));
+        for (const Command& command : {moveSlots(shown, block, edge.wanted), copySlots(shown, block, edge.wanted)}) {
+            Editor editor = editorWith(start);
+            REQUIRE(editor.apply(command).ok());
+            const SlotRect landed{edge.topLeft.track, edge.topLeft.step, block.tracks, block.steps};
+            CHECK(textOf(patternIn(editor), landed) == Rows{"a.b", "-|c"});
+            REQUIRE(editor.undo().has_value());
+            CHECK(patternIn(editor) == drawn(shown, start));
+        }
+    }
+}
+
+TEST_CASE("copy by dragging")
+{
+    SUBCASE("the originals stay, the copy replaces what it lands on, and gaps erase nothing")
+    {
+        Editor editor = editorWith({"a.-|", "zzzz"});
+        REQUIRE(editor.apply(copySlots(shown, {.track = 0, .step = 0, .tracks = 1, .steps = 4}, {1, 0})).ok());
+        CHECK(corner(editor, 2, 4) == Rows{"a.-|", "az-|"});
+        CHECK(editor.undo()->label == "Copy");
+        CHECK(corner(editor, 2, 4) == Rows{"a.-|", "zzzz"});
+        CHECK_FALSE(editor.canUndo());
+    }
+    SUBCASE("a copy that lands partly on its originals wins, and is made from them as they were")
+    {
+        Editor editor = editorWith({"abc..", "d.e.."});
+        const SlotRect block{.track = 0, .step = 0, .tracks = 2, .steps = 3};
+        REQUIRE(editor.apply(copySlots(shown, block, {0, 1})).ok());
+        CHECK(corner(editor, 2, 5) == Rows{"aabc.", "ddee."});
+    }
+    SUBCASE("a copy to the left can overlap too")
+    {
+        Editor editor = editorWith({"..abc"});
+        REQUIRE(editor.apply(copySlots(shown, {.track = 0, .step = 2, .tracks = 1, .steps = 3}, {0, -1})).ok());
+        CHECK(corner(editor, 1, 5) == Rows{".abcc"});
+    }
+    SUBCASE("a copy that goes nowhere leaves nothing to undo")
+    {
+        Editor editor = editorWith({"ab"});
+        checkChangesNothing(editor, copySlots(shown, {.track = 0, .step = 0, .tracks = 1, .steps = 2}, {0, 0}));
+        checkChangesNothing(editor, copySlots(shown, SlotRect::wholePattern(), {3, 5}));
     }
 }
 
@@ -427,6 +461,7 @@ TEST_CASE("every slot edit refuses a selection outside the grid and a pattern th
             clearSlots(pattern, rect),
             cutSlots(pattern, rect),
             moveSlots(pattern, rect, {0, 1}),
+            copySlots(pattern, rect, {0, 1}),
             transposeSlots(pattern, rect, 1),
             rotateSlots(pattern, rect, 1),
             setVelocity(pattern, rect, Velocity{1}),
