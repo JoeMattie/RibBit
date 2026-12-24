@@ -51,8 +51,7 @@ private:
     void turnWheel(float notches, bool isInertial)
     {
         constexpr float notch = 120.0f / 256.0f; // As on Windows.
-        fader.mouseWheelMove(
-            event(false).withNewPosition(now), {0.0f, notch * notches, false, false, isInertial});
+        fader.mouseWheelMove(event(false).withNewPosition(now), {0.0f, notch * notches, false, false, isInertial});
     }
 
     juce::MouseEvent event(bool isDrag) const

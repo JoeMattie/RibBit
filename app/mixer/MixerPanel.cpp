@@ -47,7 +47,9 @@ MixerPanel::~MixerPanel()
 
 void MixerPanel::add(mixer::VolumeControl& control, std::function<Command(Volume)> commandFor)
 {
-    control.onChange = [this, &control, make = std::move(commandFor)](Volume volume) { change(control, make(volume)); };
+    control.onChange = [this, &control, commandFor](Volume volume) { change(control, commandFor(volume)); };
+    // A step to undo of its own, also right after the wheel or while another fader is held.
+    control.onType = [this, commandFor](Volume volume) { context.workspace.change(commandFor(volume)); };
     control.onGrab = [this] { grab(); };
     control.beforeMove = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     control.onLetGo = [this] { letGo(); };

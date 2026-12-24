@@ -297,11 +297,45 @@ TEST_CASE("a turn of the wheel just before a typed number is a step of its own")
     CHECK(rig.track(0) == 80);
 }
 
-TEST_CASE("typing the same number makes no undo step")
+TEST_CASE("a number that is typed while another fader is held is a step of its own")
 {
     MixerRig rig;
+    FaderMouse mouse{rig.fader("Track 2")};
+    mouse.press(40.0f);
+    mouse.moveTo(60.0f);
+    const int first = rig.track(1);
+    REQUIRE(first < 80);
+    rig.number("Track 1").setText("35", juce::sendNotificationSync);
+    mouse.moveTo(80.0f);
+    mouse.release();
+    CHECK(rig.track(0) == 35);
+    CHECK(rig.track(1) < first);
+
+    rig.app.workspace.undo();
+    CHECK(rig.track(1) == first);
+    CHECK(rig.track(0) == 35);
+    rig.app.workspace.undo();
+    CHECK(rig.track(1) == first);
+    CHECK(rig.track(0) == 80);
+    rig.app.workspace.undo();
+    CHECK(rig.track(1) == 80);
+    CHECK_FALSE(rig.app.editor.canUndo());
+    rig.checkThatThePanelShowsTheSong();
+}
+
+TEST_CASE("typing the same number makes no undo step, and does not split the drag of another fader")
+{
+    MixerRig rig;
+    FaderMouse mouse{rig.fader("Track 2")};
+    mouse.press(40.0f);
+    mouse.moveTo(60.0f);
     rig.number("Track 1").setText("80", juce::sendNotificationSync);
     CHECK(rig.track(0) == 80);
+    CHECK(rig.number("Track 1").getText() == "80%");
+    mouse.moveTo(80.0f);
+    mouse.release();
+    rig.app.workspace.undo();
+    CHECK(rig.track(1) == 80);
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 

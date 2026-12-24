@@ -69,10 +69,10 @@ void VolumeControl::editNumber()
 void VolumeControl::useTypedNumber()
 {
     const auto typed = number.getText().trim();
-    if (typed.isNotEmpty() && typed.containsOnly(digits)) {
-        onGrab();
-        fader.setValue(typed.getIntValue(), juce::sendNotificationSync);
-        onLetGo();
+    const auto volume = Volume::clamped(typed.getIntValue());
+    if (typed.isNotEmpty() && typed.containsOnly(digits) && volume != fader.volume()) {
+        fader.show(volume);
+        onType(volume);
     }
     showNumber();
 }
