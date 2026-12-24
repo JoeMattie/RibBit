@@ -49,8 +49,8 @@ TEST_CASE("a right click erases what is in its slot, and moves neither the curso
         for (const auto slot : {SlotPosition{3, 4}, SlotPosition{6, 20}}) { // Inside the selection, and outside.
             GridWithSelectedNote t;
             t.context.toggles.set(Toggle::tapMovesPlayhead, true);
-            t.put(slot, erased);
             t.put({3, 3}, high);
+            t.put(slot, erased); // Later, because a new note would take the mark after it away.
             t.context.workspace.select(several);
             const auto before = t.pattern();
 
