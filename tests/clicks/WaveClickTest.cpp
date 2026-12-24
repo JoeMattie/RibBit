@@ -161,6 +161,7 @@ TEST_CASE("no change from one wave to another clicks, among all of them" * docte
 namespace {
 
 /// How loud a wave is above 8 kHz at every Tune from the lowest to the highest, in steps of an eighth of a semitone.
+/// Tune moves in whole semitones, so the steps in between are set with Fine.
 struct LoudnessByTune {
     int lowest;
     std::vector<double> loudness;
@@ -168,10 +169,16 @@ struct LoudnessByTune {
     LoudnessByTune(const std::string& wave, int pitch, int lowestTune, int highestTune) : lowest(lowestTune)
     {
         for (int eighth = 8 * lowestTune; eighth <= 8 * highestTune; ++eighth) {
-            const Turn held{"tune", eighth / 8.0, eighth / 8.0, {{"waveform", wave}}};
+            const double semitones = eighth / 8.0;
+            const int tune = static_cast<int>(std::floor(semitones));
+            const int fine = static_cast<int>(std::lround((semitones - tune) * 100));
+            const Turn held{"tune", double(tune), double(tune), {{"waveform", wave}, {"fine_tune", double(fine)}}};
             // From 50 to 300 ms, because a low note has too few cycles in 50 ms to show its loudest sample.
             loudness.push_back(loudestAbove8kHz(recordTurn(held, held.from, held.to, pitch, 0, 0.06), 2205, 13230));
         }
+        const std::size_t zero = static_cast<std::size_t>(8 * (0 - lowest));
+        CHECK(loudness.size() > zero + 4);
+        CHECK(loudness.at(zero) != loudness.at(zero + 4)); // Half a semitone is not the same as none.
     }
 
     double loudestBetween(int one, int other) const
@@ -196,8 +203,7 @@ double levelAfterwards(const std::vector<float>& sound)
 
 /// On its way, the pitch passes notes that can be brighter than both ends. So it is compared with all of them. Each
 /// run makes the change 17 samples later, so at another place in the wave.
-void checkTune(const std::string& wave, int pitch, const LoudnessByTune& held, int from, int to, int runs = 1,
-    double mostAboveThem = limitAsLevel)
+void checkTune(const std::string& wave, int pitch, const LoudnessByTune& held, int from, int to, int runs = 1)
 {
     CAPTURE(wave);
     CAPTURE(pitch);
@@ -209,7 +215,7 @@ void checkTune(const std::string& wave, int pitch, const LoudnessByTune& held, i
         const std::vector<float> turned = recordTurn(turn, turn.from, turn.to, pitch, 17 * run, 0.06);
         loudest = std::max(loudest, loudestAfterIt(turned, 17 * run));
     }
-    CHECK(loudest < held.loudestBetween(from, to) + mostAboveThem);
+    CHECK(loudest < held.loudestBetween(from, to) + limitAsLevel);
 
     const double level = levelAfterwards(recordTurn(turn, turn.from, turn.to, pitch));
     const double wanted = levelAfterwards(recordTurn(turn, turn.to, turn.to, pitch));
@@ -224,50 +230,35 @@ void checkTune(const std::string& wave, int pitch, const LoudnessByTune& held, i
 TEST_CASE("Tune does not click on bright waves either, and then has the loudness of the new note")
 {
     for (const std::string wave : {"saw", "pulse_6", "metal"}) {
-        const LoudnessByTune held(wave, 108, -3, 0);
+        const LoudnessByTune held(wave, 108, -3, 1);
         checkTune(wave, 108, held, 0, -3);
         checkTune(wave, 108, held, -3, 0);
     }
 }
 
-// Two faults that are open. The mark says that the test fails today. Whoever repairs one takes its mark off, and its
-// line out of isOpenFault().
-TEST_CASE("S4: Tune from 0 to +7 does not click on Pulse 12 at C-3" * doctest::should_fail())
+TEST_CASE("Tune from 0 to +7 does not click on Pulse 12 at C-3")
 {
-    // It gets 0.0051 above the loudest held note, 15 ms after the change. A perfect slide gets 0.0003 above it.
+    // Measured 0.000398 below the loudest held note, at 4 places in the wave.
     checkTune("pulse_12", 72, LoudnessByTune("pulse_12", 72, 0, 7), 0, 7, 4);
 }
 
-TEST_CASE("S5: Tune from 0 to +12 does not click on Saw at C-3" * doctest::should_fail())
+TEST_CASE("Tune from 0 to +12 does not click on Saw at C-3")
 {
-    // It gets 0.0033 above the loudest held note, 1 ms after the change, because Oscillator::chooseLayer() lets the old
-    // layer go at once in a fast rise. When it fades, that is 0.0012.
+    // Measured 0.001908 above the loudest held note, at 4 places in the wave.
     checkTune("saw", 72, LoudnessByTune("saw", 72, 0, 12), 0, 12, 4);
 }
 
 namespace {
 
-bool isOpenFault(const std::string& wave, int pitch, int from, int to)
-{
-    const bool isS4 = wave == "pulse_12" && pitch == 72 && from == 0 && to == 7;
-    const bool isS5 = wave == "saw" && pitch + from == 72 && pitch + to == 84;
-    return isS4 || isS5;
-}
-
 void checkTuneOn(std::size_t firstWave, std::size_t lastWave)
 {
     for (std::size_t wave = firstWave; wave <= lastWave; ++wave)
         for (const int pitch : {60, 72, 84, 96, 108}) { // C-2 to C-6.
-            // On high notes, the pitch of the two saws passes the 8 kHz edge of the filter. A perfect slide of pure
-            // sines then already measures 0.003 to 0.0045 above the held notes. The synth reaches 0.0032.
-            const bool passesTheEdge = pitch >= 96 && (waves[wave] == "saw" || waves[wave] == "stair_saw");
-            const double most = passesTheEdge ? 0.004 : limitAsLevel;
             const LoudnessByTune held(waves[wave], pitch, -36, 36);
             for (const int semitones : {1, 3, 7, 12, 24, 36})
                 for (const int there : {semitones, -semitones})
                     for (const auto& [from, to] : {std::pair(0, there), std::pair(there, 0)})
-                        if (!isOpenFault(waves[wave], pitch, from, to))
-                            checkTune(waves[wave], pitch, held, from, to, 24, most);
+                        checkTune(waves[wave], pitch, held, from, to, 24);
         }
 }
 
