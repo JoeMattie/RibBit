@@ -3,9 +3,9 @@
 
   check_package.py <folder made by cmake --install>
 
-It stops with an error when the app or one of the licence texts is missing or incomplete, or when anything
-in the folder still has the name that the app had before. A Mac app also has to describe its files to macOS.
-In a Windows program it also checks that everything it needs from the system is part of every Windows 10
+It stops with an error when the app, its icon or one of the licence texts is missing or incomplete, or when
+anything in the folder still has the name that the app had before. A Mac app also has to describe its files to
+macOS. In a Windows program it also checks that everything it needs from the system is part of every Windows 10
 since version 1607, because our hosted builds run on a newer Windows and would not notice.
 """
 
@@ -18,6 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[1]
 WINDOWS_LISTS = HERE / "windows10.txt"
+LOGO = REPOSITORY / "app/logo"
 
 # One phrase from the licence of each kind of code inside, and those that a licence asks for word for word.
 THIRD_PARTY_PHRASES = [
@@ -100,7 +101,7 @@ def check_file_types(info):
 
 
 class WindowsProgram:
-    """Just enough of the format of Windows programs to list what one needs from the system."""
+    """Just enough of the format of Windows programs to list what one needs from the system, and to read its icon."""
 
     def __init__(self, file):
         self.data = file.read_bytes()
@@ -146,6 +147,24 @@ class WindowsProgram:
                     yield self.text(name).lower(), function
                 entry += entry_size
 
+    def resources(self, wanted):
+        """The (name, data) of every resource of this kind. The tables are nested: kind, name, language."""
+        address = self.number(self.optional + 112 + 8 * 2)
+        if address == 0:
+            return
+        root = self.offset(address)
+
+        def entries(table):
+            table = root + (table & 0x7FFFFFFF)
+            for i in range(self.number(table + 12, "<H") + self.number(table + 14, "<H")):
+                yield struct.unpack_from("<II", self.data, table + 16 + 8 * i)
+
+        for kind, names in entries(0):
+            for name, languages in entries(names) if kind == wanted else ():
+                for _, place in entries(languages):
+                    start = self.offset(self.number(root + place))
+                    yield name, self.data[start : start + self.number(root + place + 4)]
+
 
 def windows_lists():
     """The system files we may use, and the functions in them that not every Windows 10 has."""
@@ -177,6 +196,26 @@ def check_windows_program(file):
     print(f"{file.name} needs {len(needed)} functions from {len({n for n, _ in needed})} files, all in Windows 10")
 
 
+def check_windows_icon(program):
+    """Explorer and the taskbar show the first icon in a program, and JUCE takes the second for its windows."""
+    icon = (LOGO / "RibBit.ico").read_bytes()
+    entries = struct.iter_unpack("<8xII", icon[6 : 6 + 16 * struct.unpack_from("<H", icon, 4)[0]])
+    ours = [icon[start : start + size] for size, start in entries]
+    images = dict(program.resources(3))
+    found = [[images.get(number) for number, in struct.iter_unpack("<12xH", sizes[6:])]
+             for _, sizes in program.resources(14)]
+    if found != [ours, ours]:
+        stop("the program does not hold the icon RibBit.ico twice, with all its sizes")
+    print(f"The icon is there in {len(ours)} sizes")
+
+
+def check_mac_icon(info, resources):
+    name = info.get("CFBundleIconFile", "")
+    icon = resources / name
+    if not icon.is_file() or icon.read_bytes() != (LOGO / "AppIcon.icns").read_bytes():
+        stop(f"the icon of the app is '{name}', which is not our AppIcon.icns")
+
+
 def main():
     if len(sys.argv) != 2:
         stop("give the folder to check")
@@ -184,8 +223,11 @@ def main():
     windows_app, mac_app = folder / "RibBit.exe", folder / "RibBit.app"
     if windows_app.is_file():
         check_windows_program(windows_app)
+        check_windows_icon(WindowsProgram(windows_app))
     elif (mac_app / "Contents/MacOS/RibBit").is_file():
-        check_file_types(plistlib.loads((mac_app / "Contents/Info.plist").read_bytes()))
+        info = plistlib.loads((mac_app / "Contents/Info.plist").read_bytes())
+        check_file_types(info)
+        check_mac_icon(info, mac_app / "Contents/Resources")
     else:
         stop(f"there is no app in {folder}")
     check_texts(folder)

@@ -27,6 +27,9 @@ set(licence_files
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${notices_script}" "${juce_source}/JUCE.spdx.json")
 juce_add_binary_data(iconsequence_licences NAMESPACE LicenceData HEADER_NAME LicenceData.h SOURCES ${licence_files})
+juce_add_binary_data(iconsequence_logo NAMESPACE LogoData HEADER_NAME LogoData.h SOURCES
+    logo/ribbit-logo-on-dark.svg
+    logo/ribbit-logo-slots-on-dark.svg)
 
 # The version and commit that About shows, and that scripts read with --build-info.
 set(ICONSEQUENCE_BUILD_VERSION "" CACHE STRING "What a build for testers calls itself, such as 0.1.0-test.2")
@@ -61,7 +64,7 @@ target_link_libraries(iconsequence_ui PUBLIC
     iconsequence::synth
     iconsequence::songfile
     iconsequence::export
-    PRIVATE iconsequence_licences)
+    PRIVATE iconsequence_licences iconsequence_logo)
 target_include_directories(iconsequence_ui PRIVATE "${build_info_folder}")
 add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
@@ -81,8 +84,10 @@ if(APPLE)
     file(READ standalone/Info.plist.in own_plist)
     string(CONFIGURE "${own_plist}" own_plist @ONLY)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS standalone/Info.plist.in "${file_kinds}")
-    set(mac_settings ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/mac/icon.svg" PLIST_TO_MERGE "${own_plist}")
+    set(mac_settings PLIST_TO_MERGE "${own_plist}")
 endif()
+# JUCE makes icon files by scaling one or two pictures, which blurs the small sizes. So JUCE gets no picture, and the
+# app brings its own files. logo/make_icons.py draws them.
 juce_add_gui_app(iConsequence
     PRODUCT_NAME "${ICONSEQUENCE_PRODUCT_NAME}"
     COMPANY_NAME "${ICONSEQUENCE_PRODUCT_NAME}"
@@ -92,8 +97,14 @@ juce_add_gui_app(iConsequence
 target_sources(iConsequence PRIVATE standalone/Main.cpp)
 if(APPLE)
     # A Mac app is passed on as one file, so the licences go inside it too.
-    target_sources(iConsequence PRIVATE ${licence_files})
-    set_source_files_properties(${licence_files} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set(mac_resources ${licence_files} logo/AppIcon.icns)
+    target_sources(iConsequence PRIVATE ${mac_resources})
+    set_source_files_properties(${mac_resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+elseif(WIN32)
+    # On its own, because Microsoft's resource compiler does not know the settings for C++.
+    add_library(iconsequence_icon OBJECT logo/icon.rc)
+    set_source_files_properties(logo/icon.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/logo/RibBit.ico")
+    target_link_libraries(iConsequence PRIVATE iconsequence_icon)
 endif()
 target_link_libraries(iConsequence PRIVATE iconsequence_ui)
 iconsequence_compiler_settings(iConsequence)
