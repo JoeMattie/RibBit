@@ -148,7 +148,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 5: return moveInOrder(anyPlace(), anyPlace());
     case 6: return setInOrder(anyPlace(), PatternId{static_cast<std::uint32_t>(dice.between(0, 101))});
     case 7: return insertGroupInOrder(anyPlace(), group);
-    case 8: return copyGroup(group, anyPlace(), nowPlaying);
+    case 8: return pasteAsCopies(copyPositions(song, anyPlace(), dice.between(1, 3)), anyPlace(), nowPlaying);
     case 9: return setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)});
     case 10: return setShuffle(Shuffle{dice.between(Shuffle::lowest, Shuffle::highest)});
     case 11: return setTrackVolume(dice.between(0, trackCount), Volume{dice.between(0, 100)});
@@ -286,20 +286,22 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         const Song before = editor.song();
         const auto nowPlaying = dice.oneIn(2) ? std::optional{anyPattern(dice, before)} : std::nullopt;
 
-        // The original of every new position, or nothing for a new pattern.
-        std::vector<std::optional<PatternId>> originals{std::nullopt};
+        // What every new position should play.
+        std::vector<Pattern> expected{Pattern{}};
         Command command = addPattern(0, nowPlaying);
         if (!dice.oneIn(4)) {
-            std::vector<PatternId> group;
-            for (int size = dice.between(1, 6); size > 0; --size)
-                group.push_back(before.patterns.at(dice.between(0, static_cast<int>(before.patterns.size()) - 1)).id);
-            originals.assign(group.begin(), group.end());
-            command = copyGroup(group, 0, nowPlaying);
+            expected.clear();
+            for (int size = dice.between(1, 6); size > 0; --size) {
+                expected.push_back(before.patterns.at(dice.between(0, static_cast<int>(before.patterns.size()) - 1)));
+                if (dice.oneIn(3))
+                    expected.push_back(expected.front());
+            }
+            command = pasteAsCopies(expected, 0, nowPlaying);
         }
 
         const auto isNeeded = [&](const Pattern& pattern) {
             return !holdsNothing(pattern) || std::ranges::count(before.order, pattern.id) > 0
-                || pattern.id == nowPlaying || std::ranges::count(originals, std::optional{pattern.id}) > 0;
+                || pattern.id == nowPlaying;
         };
         const auto canBeReused = [&](const Pattern& pattern) {
             return pattern.id <= highestPatternId && !isNeeded(pattern);
@@ -307,7 +309,10 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         const int patternCount = static_cast<int>(before.patterns.size());
         const int room = std::max(0, patternLimit - patternCount)
             + static_cast<int>(std::ranges::count_if(before.patterns, canBeReused));
-        const int wanted = static_cast<int>(std::set(originals.begin(), originals.end()).size());
+        std::set<PatternId> originals;
+        for (const Pattern& pattern : expected)
+            originals.insert(pattern.id);
+        const int wanted = static_cast<int>(originals.size());
 
         const bool done = editor.apply(command).ok();
         CHECK(done == (wanted <= room));
@@ -321,12 +326,11 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         for (const Pattern& pattern : before.patterns)
             if (isNeeded(pattern))
                 CHECK(*after.findPattern(pattern.id) == pattern);
-        for (std::size_t place = 0; place < originals.size(); ++place) {
+        for (std::size_t place = 0; place < expected.size(); ++place) {
             const Pattern& added = *after.findPattern(after.order.at(place));
-            const auto original = originals[place];
-            CHECK(added.slots == (original ? before.findPattern(*original)->slots : Pattern{}.slots));
-            CHECK(added.id != original);
+            CHECK(added.slots == expected[place].slots);
             CHECK(added.id != nowPlaying);
+            CHECK(std::ranges::count(before.order, added.id) == 0);
         }
     }
     CHECK(refusals > 25);
