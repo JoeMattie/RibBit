@@ -50,6 +50,8 @@ public:
     std::uint64_t newestNumber() const { return newestFound; }
     /// False when the app could not look for these numbers. Then leave the folder alone until the next start.
     bool isReadable() const { return couldLook; }
+    /// Looks again for the highest numbers, also in the notes. Says whether all of them could be read.
+    bool look();
 
     /// Writes a copy, and once it has been read back under its final name removes the older ones. One that has been
     /// dropped meanwhile, or that a newer one has overtaken, never gets its name.

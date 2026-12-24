@@ -111,9 +111,13 @@ std::optional<std::uint64_t> newestCopyInNotes(Disk& disk, const fs::path& folde
     std::uint64_t newest = 0;
     for (const std::uint64_t number : *numbers) {
         std::string text;
-        if (disk.read(folderForNotes / pathOf(noteName.with(number)), longestNote, text) == DiskResult::done)
-            if (const auto note = noteFromText(text))
-                newest = std::max(newest, note->newestCopy.value_or(0));
+        const DiskResult read = disk.read(folderForNotes / pathOf(noteName.with(number)), longestNote, text);
+        if (read == DiskResult::missing)
+            continue;
+        if (read != DiskResult::done)
+            return std::nullopt;
+        if (const auto note = noteFromText(text))
+            newest = std::max(newest, note->newestCopy.value_or(0));
     }
     return newest;
 }

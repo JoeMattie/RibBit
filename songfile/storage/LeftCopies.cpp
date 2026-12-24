@@ -71,7 +71,7 @@ LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
 {
     LeftBehind left;
     for (const auto& [folder, ends] : settleAll(disk, allFolders)) {
-        if (!ends || !folder->copies.isReadable())
+        if (!ends || !(folder->copies.isReadable() || folder->copies.look()))
             continue; // Nothing in it changes, and the next start looks again.
         for (const SaveEnd& end : *ends)
             if (!isOver(end))

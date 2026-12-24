@@ -79,18 +79,25 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
 RecoveryFolder::RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder)
     : disk(usedDisk), folder(std::move(itsFolder))
 {
+    static_cast<void>(look());
+}
+
+bool RecoveryFolder::look()
+{
+    couldLook = true;
     for (const Kind kind : {Kind::song, Kind::facts, Kind::unfinished, Kind::savedFile}) {
         const auto numbers = numbersOf(kind);
         const std::uint64_t newest = numbers && !numbers->empty() ? *numbers->rbegin() : 0;
         couldLook = couldLook && numbers;
         newestFound = std::max(newestFound, newest);
         if (kind == Kind::song)
-            newestComplete = newest;
+            newestComplete = std::max(newestComplete, newest);
     }
     // A save that is settled later must not drop a copy that is made from now on.
     const auto newestInNotes = newestCopyInNotes(disk, notes());
     couldLook = couldLook && newestInNotes;
     newestFound = std::max(newestFound, newestInNotes.value_or(0));
+    return couldLook;
 }
 
 Status RecoveryFolder::write(std::uint64_t number, std::string_view songText, const CopyFacts& facts)
