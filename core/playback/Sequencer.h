@@ -37,6 +37,10 @@ public:
 
     void setOptions(PlayOptions newOptions) { options = newOptions; }
 
+    /// Carries out play() and stop() now, at the beginning of the next block. render() does it too, so
+    /// call this only when something else has to come after them.
+    void carryOutRequests(const Song& song, std::vector<NoteEvent>& events);
+
     /// Moves on by one block of any size and adds its events to the end of the list, in time order.
     /// The song may differ from the last call: edits, tempo and shuffle take effect as they come.
     /// Nothing is allocated when the list has room for mostEvents().
