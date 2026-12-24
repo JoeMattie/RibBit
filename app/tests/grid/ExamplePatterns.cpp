@@ -24,7 +24,7 @@ Pattern busyPattern()
         put(track, 0, 60 + (track - 4) * 4, 80);
         pattern.at({track, 6}) = Stop{};
         put(track, 8, 65 + (track - 4) * 4, 64);
-        put(track, 12, 67 + (track - 4) * 4, 0, true);
+        put(track, 12, 67 + (track - 4) * 4, Velocity::lowest, true);
         pattern.at({track, 15}) = Stop{};
         put(track, 16, 69 + (track - 4) * 3, 100);
     }

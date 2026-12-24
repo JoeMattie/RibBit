@@ -39,21 +39,13 @@ struct BlockToMove : TestGrid {
     }
 };
 
-// These tests start to run by themselves when the core can move slots.
-bool coreCannotMoveYet()
-{
-    Song song = makeNewSong();
-    const auto status = moveSlots(song.order.front(), SlotRect::single({}), {.tracks = 1}).change(song);
-    return !status && status.error().kind == ErrorKind::notBuiltYet;
-}
-
 SlotRect blockAt(int track, int step)
 {
     return {.track = track, .step = step, .tracks = 2, .steps = 3};
 }
 } // namespace
 
-TEST_CASE("a dragged block shows where it will land, and only lands when let go" * doctest::skip(coreCannotMoveYet()))
+TEST_CASE("a dragged block shows where it will land, and only lands when let go")
 {
     BlockToMove t;
     t.finger.press(t.centreOf({4, 13}));
@@ -74,7 +66,7 @@ TEST_CASE("a dragged block shows where it will land, and only lands when let go"
     t.checkBlockIsAt(t.pattern(), 3, 12);
 }
 
-TEST_CASE("a dragged block stops at every edge, so nothing is lost" * doctest::skip(coreCannotMoveYet()))
+TEST_CASE("a dragged block stops at every edge, so nothing is lost")
 {
     struct Case {
         std::string direction;
@@ -107,7 +99,7 @@ TEST_CASE("a block slides along an edge it is touching")
     CHECK(t.grid.shownPicture().selection == blockAt(6, 29));
 }
 
-TEST_CASE("dragging from outside the selection moves the touched slot instead" * doctest::skip(coreCannotMoveYet()))
+TEST_CASE("dragging from outside the selection moves the touched slot instead")
 {
     BlockToMove t;
     t.put({0, 0}, high);
@@ -118,7 +110,7 @@ TEST_CASE("dragging from outside the selection moves the touched slot instead" *
     CHECK(t.pattern().at({3, 12}) == Slot{low});
 }
 
-TEST_CASE("a moved block replaces notes, and its gaps erase nothing" * doctest::skip(coreCannotMoveYet()))
+TEST_CASE("a moved block replaces notes, and its gaps erase nothing")
 {
     BlockToMove t;
     const Note underNote{.pitch = Pitch{50}}, underGap{.pitch = Pitch{52}}, onTheWay{.pitch = Pitch{53}};
@@ -155,17 +147,10 @@ TEST_CASE("a tap on the selection in move mode changes nothing")
     t.checkBlockIsAt(t.pattern(), 3, 12);
 }
 
-TEST_CASE("a block lands in the pattern it came from when playback moves on during the drag" *
-          doctest::skip(coreCannotMoveYet()))
+TEST_CASE("a block lands in the pattern it came from when playback moves on during the drag")
 {
     BlockToMove t;
-    auto song = t.context.editor.song();
-    song.patterns.push_back(Pattern{.id = song.nextPatternId});
-    song.order.push_back(song.nextPatternId);
-    song.nextPatternId = PatternId{static_cast<std::uint32_t>(song.nextPatternId) + 1};
-    REQUIRE(t.context.editor.open(song).ok());
-    t.settle();
-    const auto first = song.order[0], second = song.order[1];
+    const auto first = t.context.workspace.shownPatternId(), second = t.addPattern();
 
     t.finger.press(t.centreOf({3, 12}));
     t.finger.dragTo(t.centreOf({3, 13}));
@@ -177,4 +162,40 @@ TEST_CASE("a block lands in the pattern it came from when playback moves on duri
     t.checkBlockIsAt(*t.context.editor.song().findPattern(first), 3, 15);
     CHECK(t.context.workspace.shownPatternId() == second);
     CHECK(t.grid.shownPicture().pattern.id == second);
+}
+
+TEST_CASE("a block lands where it is let go, also when only the release says where")
+{
+    BlockToMove t;
+    t.finger.press(t.centreOf({3, 12}));
+    t.finger.dragTo(t.centreOf({3, 14}));
+    t.finger.releaseAt(t.centreOf({5, 16}));
+    CHECK(t.context.workspace.selection() == blockAt(5, 16));
+    t.checkBlockIsAt(t.pattern(), 5, 16);
+
+    t.finger.press(t.centreOf({5, 16}));
+    t.finger.releaseAt(t.centreOf({3, 12}));
+    t.checkBlockIsAt(t.pattern(), 3, 12);
+}
+
+TEST_CASE("a key that changes the selection ends the drag, and nothing moves")
+{
+    const auto command = juce::ModifierKeys::commandModifier;
+    for (const auto& key : {juce::KeyPress{juce::KeyPress::downKey}, juce::KeyPress{juce::KeyPress::rightKey},
+                            juce::KeyPress{'a', command, 0}}) {
+        CAPTURE(key.getTextDescription());
+        BlockToMove t;
+        t.finger.press(t.centreOf({3, 12}));
+        t.finger.dragTo(t.centreOf({3, 14}));
+        t.type(key);
+        const auto selection = t.context.workspace.selection();
+        CHECK(selection != BlockToMove::block);
+        CHECK_FALSE(t.grid.shownPicture().liftedFrom.has_value());
+
+        t.finger.dragTo(t.centreOf({3, 16}));
+        t.finger.release();
+        CHECK(t.context.workspace.selection() == selection);
+        CHECK(t.grid.shownPicture().selection == selection);
+        t.checkBlockIsAt(t.pattern(), 3, 12);
+    }
 }

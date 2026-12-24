@@ -52,6 +52,30 @@ TEST_CASE("a drag can shrink and turn round before it ends")
     CHECK(t.context.workspace.selection() == SlotRect{.track = 3, .step = 15, .tracks = 2, .steps = 2});
 }
 
+TEST_CASE("a drag selects up to where it is let go, also when only the release says where")
+{
+    TestGrid t;
+    t.finger.press(t.centreOf({2, 2}));
+    t.finger.dragTo(t.centreOf({2, 3}));
+    t.finger.releaseAt(t.centreOf({4, 5}));
+    CHECK(t.context.workspace.selection() == SlotRect{.track = 2, .step = 2, .tracks = 3, .steps = 4});
+
+    t.finger.press(t.centreOf({6, 6}));
+    t.finger.releaseAt(t.centreOf({6, 7}));
+    CHECK(t.context.workspace.selection() == SlotRect{.track = 6, .step = 6, .tracks = 1, .steps = 2});
+}
+
+TEST_CASE("a key that changes the selection ends the drag that was selecting")
+{
+    TestGrid t;
+    t.finger.press(t.centreOf({2, 2}));
+    t.finger.dragTo(t.centreOf({2, 3}));
+    t.type(juce::KeyPress{'a', juce::ModifierKeys::commandModifier, 0});
+    t.finger.dragTo(t.centreOf({2, 4}));
+    t.finger.release();
+    CHECK(t.context.workspace.selection() == SlotRect::wholePattern());
+}
+
 TEST_CASE("a drag that leaves the grid selects up to its edge")
 {
     TestGrid t;

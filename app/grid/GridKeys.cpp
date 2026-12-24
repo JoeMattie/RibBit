@@ -49,4 +49,15 @@ bool handleKey(const juce::KeyPress& key, Workspace& workspace)
     return false;
 }
 
+bool isStepKey(const juce::KeyPress& key)
+{
+    return key == juce::KeyPress{juce::KeyPress::leftKey} || key == juce::KeyPress{juce::KeyPress::rightKey};
+}
+
+bool isStepKeyDown()
+{
+    return juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::leftKey) ||
+           juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::rightKey);
+}
+
 } // namespace iconsequence::grid

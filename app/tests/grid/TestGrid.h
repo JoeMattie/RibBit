@@ -6,16 +6,20 @@
 namespace iconsequence::test {
 
 // Presses, drags and lets go, as the mouse or one finger would.
+// JUCE may report the last movement with the release alone, so that can be tested too.
 class Finger {
 public:
     explicit Finger(juce::Component& componentToTouch) : touched(componentToTouch) {}
 
     void press(juce::Point<float> point);
     void dragTo(juce::Point<float> point);
-    void release();
+    void release() { releaseAt(now); }
+    void releaseAt(juce::Point<float> point);
+    void moveWithNothingPressed(juce::Point<float> point);
 
 private:
-    juce::MouseEvent eventAt(juce::Point<float> point, bool isDrag) const;
+    juce::MouseEvent eventAt(juce::Point<float> point, bool isDrag,
+                             juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier) const;
 
     juce::Component& touched;
     juce::Point<float> pressedAt, now;
@@ -27,6 +31,7 @@ public:
     TestGrid();
 
     void put(SlotPosition, const Slot&);
+    PatternId addPattern(); // An empty one, at the end of the song.
     const Pattern& pattern() const { return context.workspace.shownPattern(); }
     juce::Point<float> centreOf(SlotPosition slot) const { return grid.slotPlaces().slot(slot).getCentre(); }
 
@@ -34,6 +39,11 @@ public:
     void dragToPoint(SlotPosition from, juce::Point<float> to);
     void drag(SlotPosition from, SlotPosition to) { dragToPoint(from, centreOf(to)); }
     void type(const juce::KeyPress&);
+
+    // Lets this much sound go by, without a sound device, and returns the loudest sample.
+    float listen(int frames);
+    // Half a second, which is longer than any fade-out, and then whether anything can still be heard.
+    bool isSounding();
 
     // Plays from the start of the song, without a sound device, until this pattern is heard.
     void playUntilHeard(PatternId);
