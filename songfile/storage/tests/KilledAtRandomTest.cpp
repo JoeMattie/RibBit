@@ -106,8 +106,16 @@ private:
         }
     }
 
+    /// Nobody has changed the new song yet, so there is nothing to lose.
+    void lookIfUntouched()
+    {
+        if (current == untouched)
+            timeAllWasSafe = time;
+    }
+
     void show(const std::string& state)
     {
+        lookIfUntouched();
         current = state;
         ++time;
         if (inFile.contains(state))
@@ -119,6 +127,7 @@ private:
         history = {state};
         position = 0;
         inFile = {state};
+        untouched = state;
         ownFiles = {origin.file};
         show(state);
         app->keeper->songOpened(songNamed(state), std::move(origin));
@@ -163,6 +172,7 @@ private:
                 return;
             if (end.saved) {
                 inFile.clear();
+                untouched.clear();
                 ownFiles.clear();
             }
             inFile.insert(state); // Or it may turn out later that it is.
@@ -428,6 +438,7 @@ private:
         rememberCopies();
         rememberPlaces();
         hearTroubles();
+        lookIfUntouched();
         const auto copy = dot && timeOfCopy > timeAllWasSafe ? newestCopy : std::nullopt;
         // The app may not have come to the answer of a save that has its file.
         ownFiles.insert(beingSaved.begin(), beingSaved.end());
@@ -563,6 +574,7 @@ private:
         history = {state};
         position = 0;
         inFile.clear();
+        untouched.clear();
         show(state);
         rememberCopies();
         timeOfCopy = ++time;
@@ -581,6 +593,7 @@ private:
     std::vector<std::string> history;
     int position = 0;
     std::string current;
+    std::string untouched;                   ///< The new song as it was opened. Empty once a file holds it or another.
     std::set<fs::path> ownFiles;             ///< What the song's own file can be, as far as somebody can know.
     std::multiset<fs::path> beingSaved;      ///< Where Save has been chosen and no answer has come yet.
     std::map<fs::path, std::string> lastHeld; ///< The newest content of each of the places.
