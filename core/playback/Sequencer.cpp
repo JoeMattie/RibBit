@@ -261,7 +261,7 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
         const Slot& slot = playingPattern.at({track, current.step});
         if (const auto* note = std::get_if<Note>(&slot))
             events.push_back({frame, track, NoteStart{*note, framesPerStep(song.tempo, sampleRate), current.step}});
-        else if (std::holds_alternative<Stop>(slot))
+        else if (std::holds_alternative<Empty>(slot))
             events.push_back({frame, track, NoteRelease{}});
     }
 }

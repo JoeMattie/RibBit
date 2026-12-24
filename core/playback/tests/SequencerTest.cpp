@@ -70,7 +70,7 @@ TEST_CASE("a tempo change is heard from where the music has got to")
     song.tempo = Tempo{60};
     events.clear();
     sequencer.render(song, 6001, events); // Half a step of 12000 samples is left.
-    REQUIRE(events.size() == 1);
+    REQUIRE(events.size() == trackCount); // The note on track 1, and the empty slots of the others.
     CHECK(events[0].frame == 6000);
     CHECK(std::get<NoteStart>(events[0].action).framesPerStep == 12000.0);
 }

@@ -538,10 +538,37 @@ TEST_CASE("a note does not come back when its instrument is undone and redone")
     CHECK(rig.loudestOf(4800) == 0.0f);
 }
 
+TEST_CASE("a note lasts one step, and each hold after it makes it one step longer")
+{
+    Song song = makeNewSong();
+    Pattern& pattern = song.patterns[0];
+    pattern.at({0, 0}) = Note{};
+    pattern.at({1, 0}) = Note{};
+    pattern.at({1, 1}) = Hold{};
+    pattern.at({1, 2}) = Hold{};
+    pattern.at({2, 1}) = Hold{}; // Nothing sounds there.
+    Rig rig{Editor()};
+    rig.engine.setSong(std::make_shared<const Song>(song));
+    rig.engine.play({firstPattern, 0, 0});
+    std::vector<std::vector<bool>> sounds(3);
+    for (int step = 0; step < 5; ++step) {
+        rig.loudestOf(5000); // The fade-out of the step before is over by then.
+        rig.engine.takeLevels();
+        rig.loudestOf(1000);
+        const Levels levels = rig.engine.takeLevels();
+        for (std::size_t track = 0; track < sounds.size(); ++track)
+            sounds[track].push_back(levels.tracks[track] > 0.0f);
+    }
+    CHECK(sounds[0] == std::vector{true, false, false, false, false});
+    CHECK(sounds[1] == std::vector{true, true, true, false, false});
+    CHECK(sounds[2] == std::vector{false, false, false, false, false});
+}
+
 TEST_CASE("play cuts off what still rings from before")
 {
     Editor editor;
     REQUIRE(editor.apply(setSlot(firstPattern, {3, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(firstPattern, {3, 1}, Hold{})).ok());
     Rig rig(editor);
     rig.engine.play({firstPattern, 0, 0});
     CHECK(rig.loudestOf(4800) > 0.01f);

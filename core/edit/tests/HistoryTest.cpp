@@ -101,12 +101,12 @@ Command smallChange(unsigned choice)
 {
     const PatternId pattern{1};
     switch (choice % 6) {
-    case 0: return setSlot(pattern, {0, 0}, Stop{});
+    case 0: return setSlot(pattern, {0, 0}, Hold{});
     case 1: return setSlot(pattern, {0, 0}, Empty{});
     case 2: return setTempo(Tempo{120});
     case 3: return setTempo(Tempo{121});
     case 4: return clearSlots(pattern, SlotRect::wholePattern());
-    default: return setSlot(pattern, {0, stepCount}, Stop{});
+    default: return setSlot(pattern, {0, stepCount}, Hold{});
     }
 }
 

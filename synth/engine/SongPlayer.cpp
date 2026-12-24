@@ -32,6 +32,18 @@ bool isNoteStart(const NoteEvent& event)
     return std::holds_alternative<NoteStart>(event.action);
 }
 
+auto noteStartOn(int track)
+{
+    return [track](const NoteEvent& event) { return event.track == track && isNoteStart(event); };
+}
+
+auto releaseOn(int track)
+{
+    return [track](const NoteEvent& event) {
+        return event.track == track && std::holds_alternative<NoteRelease>(event.action);
+    };
+}
+
 } // namespace
 
 PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay)
@@ -119,6 +131,8 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
 
 void SongPlayer::carryOut(const StopPlaying&, const Song& song)
 {
+    if (sequencer.state() == PlayState::playing)
+        sounded.fill({}); // Stop ends the keys too.
     sequencer.stop();
     letSequencerAct(song);
 }
@@ -188,7 +202,8 @@ void SongPlayer::letSequencerAct(const Song& song)
     }
 }
 
-/// Releases sounded notes whose time is up, and forgets those on tracks that the song has taken over.
+/// Releases sounded notes whose time is up, and forgets those on tracks where the song starts a note.
+/// Until then, the empty slots of the song leave them alone.
 void SongPlayer::releaseSounded(std::size_t firstSongEvent, int frameCount)
 {
     for (int track = 0; track < trackCount; ++track) {
@@ -196,10 +211,11 @@ void SongPlayer::releaseSounded(std::size_t firstSongEvent, int frameCount)
         if (note.state == Sounding::nothing)
             continue;
 
-        const std::ranges::subrange songEvents(
-            events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
-        const auto takeover = std::ranges::find(songEvents, track, &NoteEvent::track);
-        const bool isTakenOver = takeover != songEvents.end();
+        const auto songStart = events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent);
+        const auto oldTakeover = std::find_if(songStart, events.end(), noteStartOn(track));
+        const auto takeover = events.erase(std::remove_if(songStart, oldTakeover, releaseOn(track)), oldTakeover);
+        const std::ranges::subrange songEvents(songStart, events.end());
+        const bool isTakenOver = takeover != events.end();
         const int end = isTakenOver ? takeover->frame : frameCount;
 
         const bool timeIsUp = note.framesLeft && *note.framesLeft < end;

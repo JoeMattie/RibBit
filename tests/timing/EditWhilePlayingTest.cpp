@@ -33,7 +33,7 @@ Slot randomSlot(Dice& dice)
     if (kind < 5)
         return Note{.pitch = Pitch{dice.between(36, 120)}, .velocity = Velocity{dice.between(1, 127)}, .glide = dice.oneIn(4)};
     if (kind < 7)
-        return Stop{};
+        return Hold{};
     return kind == 7 ? Slot{PatternBreak{}} : Slot{Empty{}};
 }
 

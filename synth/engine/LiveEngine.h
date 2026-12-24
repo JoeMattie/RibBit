@@ -58,7 +58,7 @@ public:
     void setSong(std::shared_ptr<const Song> song);
 
     /// Starts at this step at once and cuts off notes that still ring from before. A key that is held
-    /// down goes on until the song has a note or a stop on its track. See choosePlayStart().
+    /// down goes on until the song has a note on its track. See choosePlayStart().
     /// If the place or the pattern is deleted before the next block, nothing starts, and
     /// takeRefusedJump() tells it.
     bool play(const PlayPosition& from);
