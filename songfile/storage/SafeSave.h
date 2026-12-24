@@ -56,7 +56,8 @@ public:
     SaveEnd save(const FileToSave& file);
 
     /// Leaves an unfinished save alone from now on, and says which files of it are there. The note stays until
-    /// forgetSave(). Nothing comes back when the note cannot be read: then it goes on trying.
+    /// forgetSave(). Nothing comes back when it cannot give up yet, because the note cannot be read or the recovery
+    /// copies cannot be dropped: then it goes on trying, without asking the person again while the app runs.
     std::optional<SaveEnd> giveUp(const SaveEnd& save);
 
     /// The number of the newest note so far, in the folders of others too. When the app cannot look into one of them, a

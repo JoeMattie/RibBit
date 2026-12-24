@@ -8,7 +8,6 @@
 #include "songfile/storage/OwnSounds.h"
 
 #include <filesystem>
-#include <set>
 
 namespace iconsequence {
 
@@ -65,8 +64,7 @@ private:
     const Ask ask;
     OwnPresetsInMemory list;
     std::vector<NotSaved> notSaved;
-    std::vector<OwnPreset> agreedToLose;        // Since the last finish().
-    std::set<std::filesystem::path> stillTried; // The notes of saves that the person knows are not finished.
+    std::vector<OwnPreset> agreedToLose; // Since the last finish().
     int changesRunning = 0;
     bool isFinishing = false;
     bool isRead = false;

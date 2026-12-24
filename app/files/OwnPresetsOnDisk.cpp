@@ -327,8 +327,6 @@ void OwnPresetsOnDisk::tell(const std::vector<SaveEnd>& news)
     for (const auto& end : news) {
         if (end.saved)
             std::erase_if(notSaved, [&](const NotSaved& one) { return one.end.note == end.note; });
-        if (end.finished)
-            stillTried.erase(end.note);
         if (end.finished && end.leftThere.empty())
             ask(questions::saveEndedLater(end), {});
         else
@@ -340,18 +338,15 @@ void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)
 {
     const auto giveUp = [this, end] {
         background.run([this, end] { return files->giveUp(end); },
-                       [this, end](const std::optional<SaveEnd>& left) {
+                       [this](const std::optional<SaveEnd>& left) {
                            if (left)
                                tellAboutFilesOf(*left);
-                           else if (stillTried.contains(end.note)) // And not one that has ended by itself meanwhile.
-                               tellAboutFilesOf(end);
                        });
     };
     const auto wereShown = [this, end] {
         background.run([this, end] { return files->filesWereShown(end), true; }, [](bool) {});
     };
     if (!end.finished) {
-        stillTried.insert(end.note);
         ask(questions::trouble({.kind = KeeperTrouble::Kind::saveNotFinished, .error = end.error, .save = end}),
             {{}, giveUp});
     } else if (!end.leftThere.empty()) {
