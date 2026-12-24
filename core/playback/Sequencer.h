@@ -25,6 +25,10 @@ class Sequencer {
 public:
     explicit Sequencer(double sampleRateToUse = 44100.0) : sampleRate(sampleRateToUse) {}
 
+    /// Goes on where another sequencer is, for a change of sample rate. A step that plays starts again,
+    /// and a jump that waits for its end still comes. The options are not taken over.
+    void carryOnFrom(const Sequencer& old);
+
     /// Starts at this step at the beginning of the next block. While playing, it starts again from there.
     void play(const PlayPosition& from);
 

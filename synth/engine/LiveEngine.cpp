@@ -48,8 +48,10 @@ LiveEngine::LiveEngine() : packedPlayhead(pack(PlayState::stopped, {})) {}
 
 void LiveEngine::prepare(double sampleRate, int)
 {
-    player = std::make_unique<SongPlayer>(sampleRate);
-    player->setOptions(optionsInUse);
+    auto next = std::make_unique<SongPlayer>(sampleRate, optionsInUse);
+    if (player)
+        next->carryOnFrom(*player);
+    player = std::move(next);
     publishPlayhead();
 }
 
