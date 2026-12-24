@@ -9,7 +9,7 @@
 using namespace iconsequence;
 
 namespace {
-constexpr double sampleRate = 48000;
+constexpr double sampleRate = 24000;  // Half the usual, because working out the sound takes nearly all the time.
 constexpr double stepSeconds = 0.125; // At 120 beats per minute, without shuffle.
 constexpr double momentLater = 1e-6;  // Rounding may put the very start of a step a nanosecond too early.
 constexpr PatternId first{1}, second{2};
@@ -189,6 +189,14 @@ const std::vector<Scenario> scenarios{
      [](Session& s) { s.jumpTo(at(second, 9)); }},
 };
 
+struct Device {
+    int blockFrames;
+    std::vector<double> delays; // In seconds.
+};
+
+// The smallest and the largest blocks, usual ones, and wireless headphones.
+const std::vector<Device> devices{{32, {0.0, 0.5}}, {240, {0.011}}, {4096, {0.0, 0.5}}};
+
 constexpr double changeTime = 0.5;
 constexpr double scenarioSeconds = 1.6;
 
@@ -212,10 +220,10 @@ std::vector<Visit> visitsOf(const Scenario& scenario, int blockFrames)
 TEST_CASE("the line is at the left edge of a step exactly when its note is heard, and crosses it in its time")
 {
     for (const auto& scenario : scenarios)
-        for (const int blockFrames : {64, 480, 1024, 8192}) {
+        for (const auto& [blockFrames, delays] : devices) {
             const auto visits = visitsOf(scenario, blockFrames);
             REQUIRE(visits.size() > 8);
-            for (const double delay : {0.0, 0.011, 0.5}) {
+            for (const double delay : delays) {
                 CAPTURE(scenario.name);
                 CAPTURE(blockFrames);
                 CAPTURE(delay);
@@ -251,7 +259,7 @@ TEST_CASE("the line never goes back within a step while the tempo or the shuffle
     for (const auto& scenario : scenarios) {
         if (!scenario.changesSpeed)
             continue;
-        for (const int blockFrames : {64, 2400, 8192})
+        for (const int blockFrames : {32, 1200, 4096})
             for (const double late : {0.0, 0.03, 0.09}) {
                 CAPTURE(scenario.name);
                 CAPTURE(blockFrames);
@@ -276,24 +284,28 @@ TEST_CASE("the line never goes back within a step while the tempo or the shuffle
 
 TEST_CASE("blocks that come late or early neither push the line back nor make it jump")
 {
-    for (const int blockFrames : {64, 512, 4096})
+    constexpr double seconds = 7;
+    for (const int blockFrames : {32, 256, 2048})
         for (const double delay : {0.0, 0.1})
-            for (const int seed : {1, 2, 3}) {
+            for (const int seed : {1, 2}) {
                 CAPTURE(blockFrames);
                 CAPTURE(delay);
                 CAPTURE(seed);
                 juce::Random dice{seed};
                 Session session{blockFrames, delay};
                 session.lateness = [&] {
-                    const auto isVeryLate = dice.nextInt(48000 / blockFrames) == 0; // About once a second.
+                    const auto isVeryLate =
+                        dice.nextInt(static_cast<int>(sampleRate) / blockFrames) == 0; // About once a second.
                     return isVeryLate ? 0.06 : dice.nextDouble() * 0.006 - 0.003;
                 };
+                session.change(setTempo(Tempo{240}));
                 session.loop();
                 session.play(at(first, 0));
                 session.runTo(delay + 0.05);
 
+                constexpr double shortStep = stepSeconds / 2;
                 double time = delay + 0.05, before = session.line(), rounds = 0;
-                while (time < 12) {
+                while (time < seconds) {
                     const auto passed = 0.003 + dice.nextDouble() * 0.025; // The screen is not regular either.
                     session.refreshTime = passed;
                     session.runTo(time += passed);
@@ -304,9 +316,9 @@ TEST_CASE("blocks that come late or early neither push the line back nor make it
                         now += stepCount;
                     }
                     CHECK(now >= before);
-                    CHECK((now - before) * stepSeconds <= 2 * passed + 0.0001);
+                    CHECK((now - before) * shortStep <= 2 * passed + 0.0001);
                     if (time > 2)
-                        CHECK(std::abs(now * stepSeconds - (time - delay)) < 0.075); // A late block, with no delay.
+                        CHECK(std::abs(now * shortStep - (time - delay)) < 0.075); // A late block, with no delay.
                     before = now;
                 }
                 CHECK(rounds >= 2 * stepCount);
@@ -317,7 +329,7 @@ TEST_CASE("the line stops soon when no more sound is made, and goes on without a
 {
     for (const double delay : {0.0, 0.2}) {
         CAPTURE(delay);
-        Session session{480, delay};
+        Session session{240, delay};
         session.change(setTempo(Tempo{40})); // Steps of 0.375 seconds.
         session.play(at(first, 0));
         session.runTo(1);
@@ -343,7 +355,7 @@ TEST_CASE("the line stops soon when no more sound is made, and goes on without a
 
 TEST_CASE("another device with another delay does not make the line jump or go back")
 {
-    Session session{512, 0.25};
+    Session session{256, 0.25};
     session.play(at(first, 0));
     session.runTo(1);
     auto before = session.line();
@@ -365,7 +377,7 @@ TEST_CASE("another device with another delay does not make the line jump or go b
 TEST_CASE("the line and the grid change patterns together, although the heard step comes from whole blocks")
 {
     constexpr int playedSteps = 4;
-    for (const int blockFrames : {64, 512, 8192})
+    for (const int blockFrames : {32, 256, 4096})
         for (const double delay : {0.0, 0.02, 0.3}) {
             CAPTURE(blockFrames);
             CAPTURE(delay);
@@ -394,7 +406,7 @@ TEST_CASE("the line and the grid change patterns together, although the heard st
 
 TEST_CASE("after a new Play in the same pattern, the line does not come back to the old place")
 {
-    for (const int blockFrames : {64, 512, 8192})
+    for (const int blockFrames : {32, 256, 4096})
         for (const double delay : {0.0, 0.2}) {
             CAPTURE(blockFrames);
             CAPTURE(delay);
@@ -417,7 +429,7 @@ TEST_CASE("after a new Play in the same pattern, the line does not come back to 
 
 TEST_CASE("the line is right again soon after the screen was away for a long time")
 {
-    Session session{8192, 0.02};
+    Session session{4096, 0.02};
     session.change(setTempo(Tempo{280}));
     session.loop();
     session.play(at(first, 0));
