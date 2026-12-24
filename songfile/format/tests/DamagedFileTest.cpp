@@ -152,7 +152,7 @@ TEST_CASE("a small file cannot make a huge song")
     std::string settings;
     while (patterns.size() < 1'500'000)
         patterns += "{\"number\":" + std::to_string(patterns.size() % 999'983) +
-                    ",\"cells\":[{\"track\":1,\"step\":1,\"type\":\"hold\"}]},";
+                    ",\"cells\":[{\"track\":1,\"step\":1,\"type\":\"stop\"}]},";
     while (cells.size() < 1'500'000)
         cells += "{},";
     while (settings.size() < 1'500'000)

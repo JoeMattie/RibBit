@@ -50,7 +50,7 @@ TEST_CASE("only empty patterns that never play are left out")
     Song song = makeNewSong();
     song.patterns.push_back({.id = PatternId{2}});
     song.patterns.push_back({.id = PatternId{3}});
-    song.patterns[2].at({0, 0}) = Hold{};
+    song.patterns[2].at({0, 0}) = Stop{};
     song.patterns.push_back({.id = PatternId{4}});
     song.order.push_back(PatternId{4});
 

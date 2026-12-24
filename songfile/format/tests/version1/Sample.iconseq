@@ -148,7 +148,7 @@
         {
           "track": 1,
           "step": 6,
-          "type": "hold"
+          "type": "stop"
         },
         {
           "track": 8,
