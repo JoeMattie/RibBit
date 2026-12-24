@@ -56,6 +56,8 @@ TEST_CASE("every control in the real table is on the page and changes its own se
     SynthRig rig{controlTable(), builtInPresets()};
     rig.openPage();
     for (const auto& info : controlTable()) {
+        if (!info.hasKnob)
+            continue;
         CAPTURE(info.id);
         if (info.shownWhen) {
             rig.instrument.set(controlInfo(info.shownWhen->control), info.shownWhen->value);
@@ -67,6 +69,21 @@ TEST_CASE("every control in the real table is on the page and changes its own se
         const auto value = rig.instrument.value(info);
         CHECK(value >= info.lowest);
         CHECK(value <= info.highest);
+    }
+}
+
+TEST_CASE("a control that does nothing yet has no knob on the page")
+{
+    SynthRig rig{controlTable(), builtInPresets()};
+    rig.openPage();
+    for (const auto sync : {0, 1}) { // Each of the two lengths depends on it.
+        rig.instrument.set(controlInfo(Control::lengthSync), sync);
+        rig.settle();
+        for (const std::string id : {"length_sync", "length_ms", "length_steps"}) {
+            CAPTURE(id);
+            CHECK(rig.tile(id) == nullptr);
+            CHECK(rig.choices(id) == nullptr);
+        }
     }
 }
 
