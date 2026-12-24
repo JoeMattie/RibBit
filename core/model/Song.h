@@ -72,6 +72,9 @@ struct Song {
     friend bool operator==(const Song&, const Song&) = default;
 };
 
+/// The playing order as pattern ids only, to compare or to list.
+std::vector<PatternId> patternsInOrder(const Song& song);
+
 /// One empty pattern, played once, and one instrument with default settings.
 Song makeNewSong();
 

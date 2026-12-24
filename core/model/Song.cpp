@@ -40,6 +40,11 @@ std::optional<std::string> findProblem(const Instrument& instrument)
 
 } // namespace
 
+std::vector<PatternId> patternsInOrder(const Song& song)
+{
+    return {song.order.begin(), song.order.end()};
+}
+
 Song makeNewSong()
 {
     Song song;

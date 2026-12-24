@@ -4,6 +4,7 @@
 
 #include <limits>
 #include <string>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -83,6 +84,13 @@ TEST_CASE("every new pattern and place has its own identity, and a copy keeps it
     CHECK(other.order[0].identity != song.order[0].identity);
     CHECK(other.patterns[0].identity != song.patterns[0].identity);
     CHECK(other == song); // Only what is saved counts.
+}
+
+TEST_CASE("the playing order can be read as pattern ids")
+{
+    Song song = makeNewSong();
+    song.order = {PatternId{3}, PatternId{1}, PatternId{3}};
+    CHECK(patternsInOrder(song) == std::vector{PatternId{3}, PatternId{1}, PatternId{3}});
 }
 
 TEST_CASE("a copy that did not get its own identity is a problem")
