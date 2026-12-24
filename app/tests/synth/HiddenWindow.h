@@ -16,22 +16,29 @@ public:
         addToDesktop(0);
     }
 
-    // In the middle of the component, at this time in milliseconds.
-    void press(const juce::Component& target, juce::int64 time)
+    // This far from the middle of the component, at this time in milliseconds.
+    void press(const juce::Component& target, juce::int64 time, juce::Point<int> offset = {})
     {
-        point(target, juce::ModifierKeys::leftButtonModifier, time);
+        point(target, juce::ModifierKeys::leftButtonModifier, time, offset);
     }
-    void release(const juce::Component& target, juce::int64 time)
+    void release(const juce::Component& target, juce::int64 time, juce::Point<int> offset = {})
     {
-        point(target, juce::ModifierKeys::noModifiers, time);
+        point(target, juce::ModifierKeys::noModifiers, time, offset);
+    }
+    void click(const juce::Component& target, juce::int64 time, juce::Point<int> offset = {})
+    {
+        press(target, time, offset);
+        release(target, time + 50, offset);
     }
 
 private:
-    void point(const juce::Component& target, juce::ModifierKeys buttons, juce::int64 time)
+    void point(const juce::Component& target, juce::ModifierKeys buttons, juce::int64 time, juce::Point<int> offset)
     {
-        const auto place = getLocalPoint(&target, target.getLocalBounds().getCentre());
-        // JUCE also asks where the real mouse is. So the window lies where that is over the same place.
-        corner = juce::Desktop::getMousePosition() - place;
+        const auto place = getLocalPoint(&target, target.getLocalBounds().getCentre() + offset);
+        // JUCE also asks where the real mouse is. So the window lies where that is over the first place. It stays
+        // there, because JUCE counts two clicks as one double click only at the same place of the screen.
+        if (!std::exchange(isPlaced, true))
+            corner = juce::Desktop::getMousePosition() - place;
         getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, place.toFloat(), buttons,
                                     juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
                                     time);
@@ -79,6 +86,7 @@ private:
     }
 
     juce::Point<int> corner;
+    bool isPlaced = false;
 };
 
 } // namespace iconsequence::test
