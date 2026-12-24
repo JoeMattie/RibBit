@@ -348,6 +348,49 @@ TEST_CASE("closing waits on the real disk until an export that needs an answer h
     CHECK(wanted.loadFileAsString() == "An older export");
 }
 
+TEST_CASE("a recovered song replaces no file while nobody knows which one it came from")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto file = folders.songs.getChildFile("Bus.iconseq");
+    const auto facts = [&] { return folders.recovery.findChildFiles(juce::File::findFiles, true, "copy-*.json"); };
+    {
+        RealRig rig{folders};
+        rig.saveIn(file);
+        rig.edit(133);
+        REQUIRE(rig.waitUntil([&] { return !songFilesIn(folders.recovery).isEmpty() && !facts().isEmpty(); }));
+    } // Without closing, as in a crash.
+    for (const auto& one : facts())
+        REQUIRE(one.deleteFile());
+    const auto before = file.loadFileAsString();
+
+    RealRig rig{folders};
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title == "Recover an unsaved song?");
+    CHECK(rig.desk.question()->text.contains("It is not known where it was saved."));
+    rig.answer("Recover");
+    REQUIRE(rig.waitUntil([&] { return rig.tempo() == Tempo{133}; }));
+
+    rig.desk.save();
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(file); // And yes to replacing it, in the system's window.
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title == "Nothing was saved.");
+    CHECK(rig.desk.question()->text.contains("which file this song came from"));
+    CHECK(file.loadFileAsString() == before);
+
+    rig.answer("Other place");
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    const auto other = folders.songs.getChildFile("Bus 2.iconseq");
+    rig.windows->choose(other);
+    REQUIRE(rig.waitUntil([&] { return rig.desk.file() == other && !rig.desk.hasUnsavedChanges(); }));
+    rig.edit(150);
+    rig.desk.save(); // Straight into the new file, which is the song's own now.
+    REQUIRE(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
+    CHECK(other.loadFileAsString().contains("150"));
+    CHECK(file.loadFileAsString() == before);
+}
+
 // The next test starts this one in a process of its own, and kills it.
 TEST_CASE("the app that gets killed" * doctest::skip())
 {

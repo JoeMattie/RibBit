@@ -64,6 +64,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
     copy.secondsSince1970 = juce::Time::currentTimeMillis() / 1000 - 600;
     copy.original = pathOf("/Songs/Night bus.iconseq");
     copy.originalSaved = std::filesystem::file_time_type::clock::now() - std::chrono::hours{30};
+    LeftCopy unknownCopy;
+    unknownCopy.originalUnknown = true;
     SaveEnd end;
     end.file = pathOf("/Songs/Night bus.iconseq");
     end.leftThere = {pathOf("/Songs/Night bus backup 4f2a.iconseq")};
@@ -92,6 +94,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"delete-open-song", questions::deleteSong(file, true)},
             {"could-not-delete", questions::couldNotDelete(file)},
             {"recover", questions::recoverSong(copy)},
+            {"recover-unknown", questions::recoverSong(unknownCopy)},
             {"could-not-recover",
              questions::couldNotRecover("Night bus", {ErrorKind::damagedFile, "The file is damaged."})},
             {"copy-not-deleted", questions::copyNotDeleted()},

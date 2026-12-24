@@ -18,6 +18,12 @@ juce::String quoted(const juce::String& text)
     return juce::String::charToString(opening) + text + juce::String::charToString(closing);
 }
 
+// The title of a recovered song is empty when the app cannot read what was written down with the copy.
+juce::String quotedOrTheSong(const juce::String& title)
+{
+    return title.trim().isEmpty() ? juce::String{"The song"} : quoted(title);
+}
+
 juce::String nameOf(const std::filesystem::path& path)
 {
     return fileOf(path).getFileName();
@@ -168,7 +174,7 @@ Question openedWithReport(const juce::String& fileName, const ReadReport& report
     addLines(lines, report.newerParts);
     addLines(lines, report.repairs);
     return message(
-        quoted(fileName) + " is open, but not everything is as it was.",
+        quotedOrTheSong(fileName) + " is open, but not everything is as it was.",
         toText(openingMessage(report, songFile)) + "\nThe file stays as it is. Save will ask for a new name.", lines);
 }
 
@@ -190,17 +196,22 @@ Question couldNotDelete(const juce::String& fileName)
 
 Question recoverSong(const LeftCopy& copy)
 {
-    const auto madeAt = dayAndTime(juce::Time{copy.secondsSince1970 * 1000});
+    const auto title = toText(copy.title).trim();
+    const auto made = copy.secondsSince1970 == 0
+                          ? juce::String{"There is a copy, but it is not known from when."}
+                          : "There is a copy from " + dayAndTime(juce::Time{copy.secondsSince1970 * 1000}) + ".";
     juce::String file;
-    if (copy.original.empty())
-        file = "It was never saved as a file.";
+    if (copy.original.empty() && copy.originalUnknown)
+        file = "It is not known where it was saved. Save will ask for a new name.";
+    else if (copy.original.empty()) // It never had a file, or the app does not know which one is its own by now.
+        file = "The app does not know of a file with this song. Save will ask for a name.";
     else if (copy.originalSaved)
         file = "Its file " + quoted(nameOf(copy.original)) + " was saved on " +
                dayAndTime(timeOf(*copy.originalSaved)) + ".";
     else
-        file = "Its file " + quoted(nameOf(copy.original)) + " is not there.";
-    return {.title = "Recover " + quoted(toText(copy.title)) + "?",
-            .text = "The app stopped before this song was saved. There is a copy from " + madeAt + ".\n" + file,
+        file = "It is not known when its file " + quoted(nameOf(copy.original)) + " was last saved. It may be gone.";
+    return {.title = title.isEmpty() ? juce::String{"Recover an unsaved song?"} : "Recover " + quoted(title) + "?",
+            .text = "The app stopped before this song was saved. " + made + "\n" + file,
             .lines = {},
             .answers = {{"Recover"}, {"Delete", true}, {"Later"}},
             .escape = 2};
@@ -208,7 +219,7 @@ Question recoverSong(const LeftCopy& copy)
 
 Question couldNotRecover(const juce::String& title, const Error& error)
 {
-    return message(quoted(title) + " could not be recovered.",
+    return message(quotedOrTheSong(title) + " could not be recovered.",
                    toText(error.message) + "\nThe copy is kept, and the app offers it again next time.");
 }
 

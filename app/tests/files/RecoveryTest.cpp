@@ -186,9 +186,26 @@ TEST_CASE("the question about a copy says when it was made, and what is known "
     LeftCopy copy;
     copy.title = "Bus";
     copy.secondsSince1970 = 1'782'000'000;
-    SUBCASE("never saved")
+    SUBCASE("no file is known")
     {
-        CHECK(questions::recoverSong(copy).text.contains("never saved"));
+        const auto text = questions::recoverSong(copy).text;
+        CHECK(text.contains("The app does not know of a file with this song."));
+        CHECK_FALSE(text.contains("never saved")); // This also comes when the app has lost track of the file.
+    }
+    SUBCASE("nobody knows where it was saved")
+    {
+        copy.originalUnknown = true;
+        const auto text = questions::recoverSong(copy).text;
+        CHECK(text.contains("It is not known where it was saved."));
+        CHECK_FALSE(text.contains("does not know of a file"));
+    }
+    SUBCASE("nobody knows where it came from, but it has been saved since")
+    {
+        copy.originalUnknown = true;
+        copy.original = pathOf("/Songs/Bus.iconseq");
+        copy.originalSaved = std::filesystem::file_time_type::clock::now();
+        CHECK(questions::recoverSong(copy).text.contains("Bus.iconseq"));
+        CHECK_FALSE(questions::recoverSong(copy).text.contains("not known"));
     }
     SUBCASE("saved before")
     {
@@ -199,12 +216,29 @@ TEST_CASE("the question about a copy says when it was made, and what is known "
         CHECK(text.contains("Bus.iconseq"));
         CHECK(text.contains(twoDaysAgo.toString(true, false)));
     }
-    SUBCASE("the file is gone")
+    SUBCASE("the file is gone, or its time cannot be read")
     {
         copy.original = pathOf("/Songs/Bus.iconseq");
-        CHECK(questions::recoverSong(copy).text.contains("is not there"));
+        CHECK(questions::recoverSong(copy).text.contains("It is not known when its file"));
+        CHECK(questions::recoverSong(copy).text.contains("may be gone"));
     }
     CHECK(questions::recoverSong(copy).text.contains(juce::Time{1'782'000'000'000}.toString(true, true, false)));
+}
+
+TEST_CASE("a copy about which nothing can be read is offered without an empty title or a made-up time")
+{
+    LeftCopy copy;
+    copy.originalUnknown = true;
+    const auto question = questions::recoverSong(copy);
+    CHECK(question.title == "Recover an unsaved song?");
+    CHECK(question.text.contains("not known from when"));
+    CHECK_FALSE(question.text.contains(juce::Time{0}.toString(true, false)));
+
+    ReadReport repaired;
+    repaired.repairs.add("Track 3, volume: 140 is too high. It is 100 now.");
+    CHECK(questions::openedWithReport("", repaired).title.startsWith("The song is open"));
+    CHECK(questions::couldNotRecover("", {ErrorKind::damagedFile, "Because."}).title ==
+          "The song could not be recovered.");
 }
 
 TEST_CASE("the keeper gets its ticks, so that recovery copies are written")
