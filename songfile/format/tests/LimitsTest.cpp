@@ -158,7 +158,7 @@ TEST_CASE("a pattern with a number above the highest is left out, and so is ever
     REQUIRE(song.ok());
     CHECK(song.value().song == songFromText(text, rules).value().song);
     CHECK(song.value().report.repairs.kept() ==
-          std::vector<std::string>{"Left out: 2 places in the order that named no pattern",
+          std::vector<std::string>{"Left out: 2 positions that named no pattern",
                                    "Left out: 1 pattern without a valid number of its own"});
 }
 

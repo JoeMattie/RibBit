@@ -15,7 +15,6 @@ namespace iconsequence {
 
 namespace {
 
-/// So there are only as many numbers as a song can have patterns.
 constexpr int highestPatternNumber = mostPatterns - 1;
 
 std::string patternName(int number)
@@ -95,7 +94,7 @@ bool SongReader::readOrder(JsonValue list)
         if (song.order.size() > mostOrderEntries)
             return false;
     }
-    notes.addLeftOut(leftOut, "place in the order that named no pattern", "places in the order that named no pattern");
+    notes.addLeftOut(leftOut, "position that named no pattern", "positions that named no pattern");
     return true;
 }
 
@@ -293,10 +292,6 @@ Result<std::string> songToText(const Song& song, const SoundRules& rules)
     if (auto problem = findProblem(song))
         return Error{ErrorKind::refused, std::move(*problem)};
     const Song finished = finishedSong(song, rules);
-    const int lowest = shownNumber(finished.patterns.front().id);
-    const int highest = shownNumber(finished.patterns.back().id);
-    if (lowest < 0 || highest > highestPatternNumber)
-        return Error{ErrorKind::refused, "A pattern has a number that a song file cannot hold."};
     for (const Instrument& instrument : finished.instruments)
         if (const Status whole = findBrokenSetting(instrument); !whole)
             return whole.error();

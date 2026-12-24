@@ -196,7 +196,6 @@ Song randomSong(std::mt19937& random)
     numbers.resize(static_cast<std::size_t>(dice.from(1, dice.oneIn(20) ? mostPatterns : 12)));
     for (const int number : numbers)
         song.patterns.push_back(randomPattern(dice, patternWithNumber(number)));
-    song.nextPatternId = patternWithNumber(std::ranges::max(numbers) + 1);
     for (int count = dice.from(1, dice.oneIn(20) ? mostOrderEntries : 30); count > 0; --count)
         song.order.push_back(dice.pick(song.patterns).id);
     return song;
@@ -225,7 +224,6 @@ Song largestSong(bool withUnknownSettings)
     }
     for (std::size_t place = 0; place < mostOrderEntries; ++place)
         song.order.push_back(song.patterns[place % song.patterns.size()].id);
-    song.nextPatternId = patternWithNumber(mostPatterns);
     return song;
 }
 

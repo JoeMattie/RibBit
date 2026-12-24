@@ -83,7 +83,6 @@ TEST_CASE("the song of format version 1 opens without repairs and with every val
     CHECK(song.patterns[2] == Pattern{.id = patternWithNumber(12)});
     CHECK(patternsInOrder(song) ==
           std::vector{patternWithNumber(0), patternWithNumber(0), patternWithNumber(3), patternWithNumber(12)});
-    CHECK(song.nextPatternId == patternWithNumber(13));
 }
 
 TEST_CASE("the sound of format version 1 opens without repairs and with every value")

@@ -53,7 +53,6 @@ TEST_CASE("only empty patterns that never play are left out")
     song.patterns[2].at({0, 0}) = Hold{};
     song.patterns.push_back({.id = PatternId{4}});
     song.order.push_back(PatternId{4});
-    song.nextPatternId = PatternId{5};
 
     const Song back = opened(textOf(song)).song;
     REQUIRE(back.patterns.size() == 3);
@@ -131,7 +130,6 @@ TEST_CASE("a song that is not sound is not written")
 
     song = makeNewSong();
     song.patterns[0].id = song.order[0] = patternWithNumber(mostPatterns);
-    song.nextPatternId = patternWithNumber(mostPatterns + 1);
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
 }
 
