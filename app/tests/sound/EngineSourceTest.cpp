@@ -21,6 +21,12 @@ struct Playing {
         engine.play(startOfSong(editor.song()));
     }
 
+    void playOneBlock()
+    {
+        std::vector<float> left(blockFrames), right(blockFrames);
+        source.process(left.data(), right.data(), blockFrames);
+    }
+
     void playSteps(int count)
     {
         std::vector<float> left(blockFrames), right(blockFrames);
@@ -55,6 +61,43 @@ TEST_CASE("a song carries on from the same step when the sample rate changes")
     playing.source.process(left.data(), right.data(), blockFrames);
     CHECK(playing.engine.playhead().state == PlayState::playing);
     CHECK(playing.engine.playhead().position == before.position);
+}
+
+TEST_CASE("a Stop just before the sample rate changes still stops the song")
+{
+    Playing playing;
+    playing.playSteps(5);
+    playing.engine.stop();
+    playing.source.prepare(44100, blockFrames);
+    playing.playOneBlock();
+    CHECK(playing.engine.playhead().state == PlayState::stopped);
+}
+
+TEST_CASE("a jump just before the sample rate changes still lands on its step")
+{
+    Playing playing;
+    playing.playSteps(5);
+    auto target = playing.engine.playhead().position;
+    target.step = 11;
+    playing.engine.play(target);
+    playing.source.prepare(44100, blockFrames);
+    playing.playOneBlock();
+    CHECK(playing.engine.playhead().state == PlayState::playing);
+    CHECK(playing.engine.playhead().position == target);
+}
+
+TEST_CASE("Play pressed before there is any sound device starts the song with the first one")
+{
+    Editor editor;
+    LiveEngine engine;
+    EngineSource source{engine};
+    engine.setSong(editor.snapshot());
+    engine.play(startOfSong(editor.song()));
+    source.prepare(48000, blockFrames);
+
+    std::vector<float> left(blockFrames), right(blockFrames);
+    source.process(left.data(), right.data(), blockFrames);
+    CHECK(engine.playhead().state == PlayState::playing);
 }
 
 TEST_CASE("a stopped song stays stopped when the device changes")

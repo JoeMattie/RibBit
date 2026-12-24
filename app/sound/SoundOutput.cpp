@@ -32,6 +32,12 @@ double seconds(int frames, double sampleRate)
 {
     return sampleRate > 0 ? frames / sampleRate : 0.0;
 }
+
+// Most devices do not count their own dropouts and answer -1.
+int dropoutsReportedBy(const juce::AudioIODevice* device)
+{
+    return device != nullptr ? juce::jmax(0, device->getXRunCount()) : 0;
+}
 } // namespace
 
 SoundChoice SoundChoice::load(const juce::PropertySet& settings)
@@ -48,7 +54,7 @@ void SoundChoice::save(juce::PropertySet& settings) const
 
 void RunningTotal::update(int countNow)
 {
-    total += countNow >= lastCount ? countNow - lastCount : countNow;
+    total += juce::jmax(0, countNow - lastCount);
     lastCount = countNow;
 }
 
@@ -106,8 +112,13 @@ double SoundOutput::delaySeconds() const
 
 void SoundOutput::resetDropouts()
 {
-    dropouts.update(devices->getXRunCount());
+    countDropouts();
     dropouts.reset();
+}
+
+void SoundOutput::countDropouts()
+{
+    dropouts.update(load.getXRunCount() + dropoutsReportedBy(devices->getCurrentAudioDevice()));
 }
 
 juce::StringArray SoundOutput::deviceNames() const
@@ -133,7 +144,22 @@ bool SoundOutput::hasLowLatencyMode() const
 
 void SoundOutput::checkDevices()
 {
-    if (isOpen && !isPlayingOn(wantedDevice()))
+    countDropouts();
+    checksUntilRetry = isPlayingOn(wantedDevice()) ? 0 : checksUntilRetry - 1;
+    connectIfNeeded();
+}
+
+void SoundOutput::connectIfNeeded()
+{
+    const auto wanted = wantedDevice();
+    if (isPlayingOn(wanted)) {
+        lastDevice = wanted;
+        return;
+    }
+
+    // Another device is tried at once. The same one has to wait, or a busy device would be opened
+    // again and again without a pause.
+    if (isOpen && (wanted != lastDevice || checksUntilRetry <= 0))
         connect();
 }
 
@@ -163,6 +189,7 @@ void SoundOutput::connect()
 {
     checksUntilRetry = checksBetweenRetries;
     const auto name = wantedDevice();
+    lastDevice = name;
 
     if (name.isEmpty()) {
         devices->closeAudioDevice();
@@ -190,13 +217,21 @@ void SoundOutput::connect()
 
 void SoundOutput::audioDeviceAboutToStart(juce::AudioIODevice* device)
 {
+    load.reset(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+    dropouts.startAgainFrom(dropoutsReportedBy(device));
     source.prepare(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+}
+
+void SoundOutput::audioDeviceStopped()
+{
+    countDropouts(); // The next device starts its count again.
 }
 
 void SoundOutput::audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int outputCount,
                                                    int frameCount, const juce::AudioIODeviceCallbackContext&)
 {
     const juce::ScopedNoDenormals noDenormals;
+    const juce::AudioProcessLoadMeasurer::ScopedTimer timer{load, frameCount};
 
     if (outputCount == 2) {
         source.process(outputs[0], outputs[1], frameCount);
@@ -226,26 +261,8 @@ void SoundOutput::audioDeviceIOCallbackWithContext(const float* const*, int, flo
 
 void SoundOutput::changeListenerCallback(juce::ChangeBroadcaster*)
 {
-    // JUCE also reports the changes made by connect(), so a device that just failed to open is left
-    // alone here. The timer tries it again.
-    if (problem.isEmpty() || !deviceNames().isEmpty())
-        if (problem.isEmpty() || wantedDevice() != devices->getAudioDeviceSetup().outputDeviceName)
-            checkDevices();
-
+    connectIfNeeded();
     sendChangeMessage();
-}
-
-void SoundOutput::timerCallback()
-{
-    dropouts.update(devices->getXRunCount());
-
-    if (isPlayingOn(wantedDevice())) {
-        checksUntilRetry = checksBetweenRetries;
-        return;
-    }
-
-    if (--checksUntilRetry <= 0)
-        connect();
 }
 
 } // namespace iconsequence

@@ -46,6 +46,11 @@ juce::Font font::readout()
     return options(readoutHeight, juce::Font::bold).withFeatureEnabled(juce::FontFeatureTag{"tnum"});
 }
 
+juce::Font font::fixedWidth()
+{
+    return juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), labelHeight, juce::Font::plain};
+}
+
 juce::Colour instrumentColour(int instrumentNumber)
 {
     // Chosen to stay apart in lightness as well as hue, for colour-blind players.

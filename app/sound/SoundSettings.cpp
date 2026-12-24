@@ -1,0 +1,153 @@
+#include "SoundSettings.h"
+#include "SoundBar.h"
+
+namespace iconsequence {
+
+namespace {
+constexpr int labelHeight = 20;
+constexpr int deviceWidth = 440;
+constexpr int bufferWidth = 240;
+constexpr int settingsButtonWidth = 160;
+
+// Menu items count from 1. Buffer sizes use their own size as the number, and none is this small.
+constexpr int firstItem = 1;
+constexpr int firstNamedDevice = firstItem + 1;
+
+// Leaves a menu alone when nothing in it changed, because the person may have it open.
+void showItems(juce::ComboBox& menu, const juce::StringArray& texts, const juce::Array<int>& ids, int chosenId)
+{
+    auto isSame = menu.getNumItems() == texts.size();
+    for (int item = 0; isSame && item < texts.size(); ++item)
+        isSame = menu.getItemText(item) == texts[item] && menu.getItemId(item) == ids[item];
+
+    if (!isSame) {
+        menu.clear(juce::dontSendNotification);
+        for (int item = 0; item < texts.size(); ++item)
+            menu.addItem(texts[item], ids[item]);
+    }
+    menu.setSelectedId(chosenId, juce::dontSendNotification);
+}
+} // namespace
+
+SoundSettings::SoundSettings(SoundOutput& output) : sound(output)
+{
+    const auto prepareLabel = [this](juce::Label& label, const juce::String& text) {
+        label.setText(text, juce::dontSendNotification);
+        label.setFont(look::font::label());
+        label.setColour(juce::Label::textColourId, look::colour::textQuiet);
+        addAndMakeVisible(label);
+    };
+    prepareLabel(deviceLabel, "Play through");
+    prepareLabel(bufferLabel, "Buffer: smaller answers faster, larger is safer");
+    device.setTitle("Play through");
+    buffer.setTitle("Buffer");
+    status.setFont(look::font::body());
+
+    device.onChange = [this] {
+        const auto name = deviceNames[device.getSelectedId() - firstNamedDevice];
+        choose([&](SoundChoice& choice) { choice.device = name; });
+    };
+    buffer.onChange = [this] {
+        const auto id = buffer.getSelectedId();
+        choose([&](SoundChoice& choice) { choice.bufferFrames = id == firstItem ? 0 : id; });
+    };
+    lowLatency.onClick = [this] {
+        // The two modes offer different buffers, so an old choice of buffer would not fit.
+        choose([&](SoundChoice& choice) {
+            choice.lowLatency = lowLatency.getToggleState();
+            choice.bufferFrames = 0;
+        });
+    };
+    resetDropouts.onClick = [this] {
+        sound.resetDropouts();
+        refresh();
+    };
+
+    addAndMakeVisible(device);
+    addAndMakeVisible(buffer);
+    addChildComponent(lowLatency);
+    addAndMakeVisible(resetDropouts);
+    addAndMakeVisible(status);
+    sound.addChangeListener(this);
+    startTimerHz(statusRefreshesPerSecond);
+    refresh();
+}
+
+SoundSettings::~SoundSettings()
+{
+    sound.removeChangeListener(this);
+}
+
+void SoundSettings::resized()
+{
+    auto area = getLocalBounds().reduced(look::size::gap, 0);
+    auto labels = area.removeFromTop(labelHeight);
+    auto controls = area.removeFromTop(look::size::touchTarget);
+    for (auto [label, menu, width] :
+         {std::tuple{&deviceLabel, &device, deviceWidth}, {&bufferLabel, &buffer, bufferWidth}}) {
+        label->setBounds(labels.removeFromLeft(juce::jmax(width, 320)));
+        menu->setBounds(controls.removeFromLeft(juce::jmax(width, 320)));
+        labels.removeFromLeft(look::size::gap);
+        controls.removeFromLeft(look::size::gap);
+    }
+    lowLatency.setBounds(controls.removeFromLeft(settingsButtonWidth));
+
+    area.removeFromTop(2 * look::size::gap);
+    auto lastRow = area.removeFromTop(look::size::touchTarget);
+    resetDropouts.setBounds(lastRow.removeFromRight(settingsButtonWidth));
+    status.setBounds(lastRow);
+}
+
+void SoundSettings::choose(const std::function<void(SoundChoice&)>& change)
+{
+    auto choice = sound.choice();
+    change(choice);
+    sound.open(choice);
+    refresh();
+}
+
+void SoundSettings::refresh()
+{
+    const auto now = sound.status();
+    showDevices();
+    showBufferSizes(now);
+    lowLatency.setVisible(sound.hasLowLatencyMode());
+    lowLatency.setToggleState(sound.choice().lowLatency, juce::dontSendNotification);
+
+    const auto needsAttention = now.problem.isNotEmpty() || now.dropouts > 0;
+    status.setColour(juce::Label::textColourId, needsAttention ? look::colour::warning : look::colour::text);
+    status.setText(describe(now), juce::dontSendNotification);
+}
+
+void SoundSettings::showDevices()
+{
+    const auto connected = sound.deviceNames();
+    const auto& chosen = sound.choice().device;
+    deviceNames = connected;
+    if (chosen.isNotEmpty())
+        deviceNames.addIfNotAlreadyThere(chosen);
+
+    juce::StringArray texts{"System default"};
+    juce::Array<int> ids{firstItem};
+    for (const auto& name : deviceNames) {
+        texts.add(connected.contains(name) ? name : name + " (not connected)");
+        ids.add(firstItem + ids.size());
+    }
+    showItems(device, texts, ids, chosen.isEmpty() ? firstItem : firstNamedDevice + deviceNames.indexOf(chosen));
+}
+
+void SoundSettings::showBufferSizes(const SoundStatus& now)
+{
+    juce::StringArray texts{"Automatic"};
+    juce::Array<int> ids{firstItem};
+    for (const auto frames : sound.bufferSizes()) {
+        texts.add(now.sampleRate > 0
+                      ? juce::String(frames) + " (" + juce::String(1000 * frames / now.sampleRate, 1) + " ms)"
+                      : juce::String(frames));
+        ids.add(frames);
+    }
+    const auto chosen = sound.choice().bufferFrames;
+    showItems(buffer, texts, ids, ids.contains(chosen) ? chosen : firstItem);
+}
+
+} // namespace iconsequence

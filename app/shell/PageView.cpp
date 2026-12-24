@@ -4,6 +4,7 @@
 #include "../keyboard/KeyboardArea.h"
 #include "../options/OptionsArea.h"
 #include "../songs/SongsArea.h"
+#include "../sound/SoundBar.h"
 #include "../synth/SynthArea.h"
 #include "LargePanel.h"
 
@@ -22,6 +23,7 @@ public:
         place(options, bounds.options);
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
+        place(soundBar, bounds.soundBar);
         setSize(layout::pageWidth, layout::pageHeight);
     }
 
@@ -50,6 +52,7 @@ private:
     OptionsArea options{context};
     SynthArea synth{context};
     KeyboardArea keyboard{context};
+    SoundBar soundBar{context};
     std::unique_ptr<LargePanel> panel;
     juce::VBlankAttachment everyRefresh;
     juce::TooltipWindow tooltips{this};

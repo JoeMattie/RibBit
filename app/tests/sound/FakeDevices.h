@@ -35,6 +35,9 @@ public:
 
     void stopByItself() { callback = nullptr; }
 
+    int ownDropouts = -1; // What the device counts itself. -1 when it does not, like most.
+    int getXRunCount() const noexcept override { return ownDropouts; }
+
     juce::StringArray getOutputChannelNames() override
     {
         juce::StringArray names;

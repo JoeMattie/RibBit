@@ -29,10 +29,11 @@ struct SoundStatus {
     bool isRunning() const { return device.isNotEmpty(); }
 };
 
-// Adds up a count that starts again from zero whenever the device is reopened.
+// Adds up a count that starts again with every device.
 class RunningTotal {
 public:
     void update(int countNow);
+    void startAgainFrom(int countNow) { lastCount = countNow; }
     void reset() { total = 0; }
     int value() const { return total; }
 
@@ -71,7 +72,7 @@ public:
     juce::Array<int> bufferSizes() const;
     bool hasLowLatencyMode() const;
 
-    // Looks at the devices again. Runs by itself on every device change and twice a second.
+    // Counts dropouts, and starts sound again if it has stopped. Runs by itself twice a second.
     void checkDevices();
 
 private:
@@ -79,20 +80,24 @@ private:
     juce::String wantedDevice() const;
     bool isPlayingOn(const juce::String& deviceName) const;
     void connect();
+    void connectIfNeeded();
+    void countDropouts();
 
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int outputCount,
                                           int frameCount, const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart(juce::AudioIODevice*) override;
-    void audioDeviceStopped() override {}
+    void audioDeviceStopped() override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
-    void timerCallback() override;
+    void timerCallback() override { checkDevices(); }
 
     SoundSource& source;
     std::unique_ptr<juce::AudioDeviceManager> devices;
     SoundChoice chosen;
     juce::String problem;
+    juce::AudioProcessLoadMeasurer load; // JUCE's dropout count, for the device in use.
     RunningTotal dropouts;
     bool isOpen = false;
+    juce::String lastDevice; // The one in use, or the last one that was tried.
     int checksUntilRetry = 0;
     juce::AudioBuffer<float> stereo; // For devices that do not have two outputs.
 

@@ -34,10 +34,11 @@ inline constexpr float focusRing = 2.5f;
 } // namespace size
 
 namespace font {
-juce::Font label();   // Small labels and units
-juce::Font body();    // Buttons and most text
-juce::Font heading(); // Area titles
-juce::Font readout(); // Numbers that must be read quickly. Digits do not jump about.
+juce::Font label();      // Small labels and units
+juce::Font body();       // Buttons and most text
+juce::Font heading();    // Area titles
+juce::Font readout();    // Numbers that must be read quickly. Digits do not jump about.
+juce::Font fixedWidth(); // Licence texts, whose columns only line up when all letters are equally wide.
 } // namespace font
 
 inline constexpr int numInstrumentColours = 8;

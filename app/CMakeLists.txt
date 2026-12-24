@@ -10,16 +10,18 @@ add_subdirectory("${juce_source}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
 
 # JUCE compiled once, apart from our code. It changes only when the submodule or
 # these settings do, so builds and the hosted cache can reuse it.
+set(juce_modules
+    juce_audio_basics
+    juce_audio_devices
+    juce_audio_formats
+    juce_core
+    juce_data_structures
+    juce_events
+    juce_graphics
+    juce_gui_basics)
 add_library(iconsequence_juce STATIC)
-target_link_libraries(iconsequence_juce PRIVATE
-    juce::juce_audio_basics
-    juce::juce_audio_devices
-    juce::juce_audio_formats
-    juce::juce_core
-    juce::juce_data_structures
-    juce::juce_events
-    juce::juce_graphics
-    juce::juce_gui_basics)
+list(TRANSFORM juce_modules PREPEND juce:: OUTPUT_VARIABLE juce_module_targets)
+target_link_libraries(iconsequence_juce PRIVATE ${juce_module_targets})
 target_compile_features(iconsequence_juce PUBLIC cxx_std_20)
 target_compile_definitions(iconsequence_juce
     PUBLIC
@@ -36,6 +38,28 @@ target_compile_definitions(iconsequence_juce
 target_include_directories(iconsequence_juce SYSTEM INTERFACE
     $<TARGET_PROPERTY:iconsequence_juce,INCLUDE_DIRECTORIES>)
 
+# The licences that travel with the app, both beside it and inside it. The third-party notices are
+# made from the JUCE that is checked out, and the build stops here if any of them cannot be found.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(notices_script "${CMAKE_CURRENT_SOURCE_DIR}/about/third_party_notices.py")
+set(licence_folder "${CMAKE_CURRENT_BINARY_DIR}/licences")
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${notices_script}"
+        --juce "${juce_source}"
+        --modules ${juce_modules}
+        --left-out Oboe "ASIO SDK" # Oboe is for Android only, and ASIO is switched off above.
+        --output "${licence_folder}/THIRD-PARTY-NOTICES.txt"
+    COMMAND_ERROR_IS_FATAL ANY)
+configure_file("${PROJECT_SOURCE_DIR}/LICENSE" "${licence_folder}/LICENSE.txt" COPYONLY)
+configure_file("${PROJECT_SOURCE_DIR}/NOTICE" "${licence_folder}/NOTICE.txt" COPYONLY)
+set(licence_files
+    "${licence_folder}/LICENSE.txt"
+    "${licence_folder}/NOTICE.txt"
+    "${licence_folder}/THIRD-PARTY-NOTICES.txt")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${notices_script}" "${juce_source}/JUCE.spdx.json")
+juce_add_binary_data(iconsequence_licences NAMESPACE LicenceData HEADER_NAME LicenceData.h SOURCES ${licence_files})
+
 # The app module. JUCE finds its files from app.h, exactly as the Projucer would,
 # so nothing here changes when an area gains a file.
 juce_add_module("${CMAKE_CURRENT_SOURCE_DIR}")
@@ -48,8 +72,8 @@ target_link_libraries(iconsequence_ui PUBLIC
     iconsequence::core
     iconsequence::synth
     iconsequence::songfile
-    iconsequence::export)
-
+    iconsequence::export
+    PRIVATE iconsequence_licences)
 iconsequence_compiler_settings(iconsequence_ui)
 
 juce_add_gui_app(iConsequence
@@ -68,8 +92,7 @@ target_compile_definitions(iConsequence PRIVATE
 install(TARGETS iConsequence
     BUNDLE DESTINATION . COMPONENT app
     RUNTIME DESTINATION . COMPONENT app)
-install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION . RENAME LICENSE.txt COMPONENT app)
-install(FILES "${PROJECT_SOURCE_DIR}/NOTICE" DESTINATION . RENAME NOTICE.txt COMPONENT app)
+install(FILES ${licence_files} DESTINATION . COMPONENT app)
 
 # Tests for the screens. Each area adds app/tests/<area>/CMakeLists.txt and is found by itself.
 if(ICONSEQUENCE_BUILD_TESTS)
