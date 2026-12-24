@@ -167,19 +167,21 @@ TEST_CASE("text in another encoding is refused")
 
 TEST_CASE("a small file cannot make a huge song")
 {
-    // These try to make many times more patterns, slots and settings than a song can hold.
+    // These try to give a song many times more patterns, slots and settings than it can hold.
     std::string patterns;
     std::string cells;
     std::string settings;
     while (patterns.size() < 1'500'000)
         patterns += "{\"number\":" + std::to_string(patterns.size() % 999'983) +
-                    ",\"cells\":[{\"track\":1,\"step\":1,\"type\":\"stop\"}]},";
+                    ",\"cells\":[{\"track\":1,\"step\":1,\"type\":\"hold\"}]},";
     while (cells.size() < 1'500'000)
         cells += "{},";
     while (settings.size() < 1'500'000)
         settings += "\"a" + std::to_string(settings.size()) + "\":0,";
     const std::string text = test::versionOneFile("Sample.iconseq");
-    CHECK_FALSE(songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + patterns), rules).ok());
+    const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + patterns), rules);
+    REQUIRE(song.ok());
+    CHECK(song.value().song.patterns.size() <= mostPatterns);
     CHECK_FALSE(songFromText(test::with(text, "\"attack\": 12.5,", settings), rules).ok());
     const auto repaired = songFromText(test::with(text, "\"number\": 3,\n      \"cells\": [",
                                                   "\"number\": 3,\n      \"cells\": [" + cells), rules);
@@ -189,13 +191,17 @@ TEST_CASE("a small file cannot make a huge song")
 
 TEST_CASE("a long list of repairs is counted, but only the first ones are kept")
 {
-    std::string many;
-    for (int number = 100; number < 1'000; ++number)
-        many += "{\"number\":" + std::to_string(number) + ",\"cells\":0},";
+    std::string cells;
+    for (int track = 1; track <= trackCount; ++track)
+        for (int step = 1; step <= stepCount; ++step)
+            cells += "{\"track\":" + std::to_string(track) + ",\"step\":" + std::to_string(step) +
+                     R"(,"type":"note","pitch":48,"instrument":1,"velocity":0,"glide":false},)";
     const std::string text = test::versionOneFile("Sample.iconseq");
-    const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + many), rules);
+    // The cells that the file has already come after these, in slots that are taken. They get one line together.
+    const auto song = songFromText(test::with(text, "\"number\": 0,\n      \"cells\": [",
+                                              "\"number\": 0,\n      \"cells\": [" + cells), rules);
     REQUIRE(song.ok());
-    CHECK(song.value().report.repairs.count() == 900);
+    CHECK(song.value().report.repairs.count() == trackCount * stepCount + 1);
     CHECK(song.value().report.repairs.kept().size() == ReportLines::mostKept);
 }
 

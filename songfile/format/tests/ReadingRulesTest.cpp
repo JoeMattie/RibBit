@@ -243,9 +243,11 @@ TEST_CASE("the first of two cells in one slot stays")
 TEST_CASE("patterns and instruments without a number of their own are left out")
 {
     const std::string cells = R"("cells":[{"track":1,"step":1,"type":"hold"}]})";
-    for (const char* number : {R"("number":0,)", R"("number":-1,)", R"("number":1000000,)", R"("number":"4",)", ""}) {
+    const std::string tooHigh = "\"number\":" + std::to_string(mostPatterns) + ',';
+    for (const std::string& number : {std::string(R"("number":0,)"), std::string(R"("number":-1,)"), tooHigh,
+                                      std::string(R"("number":"4",)"), std::string()}) {
         CAPTURE(number);
-        const OpenedSong song = opened(with(plain, "}]}],\"order\"", "}]},{" + (number + cells) + "],\"order\""));
+        const OpenedSong song = opened(with(plain, "}]}],\"order\"", "}]},{" + number + cells + "],\"order\""));
         CHECK(song.song.patterns.size() == 1);
         CHECK(onlyNote(song.song).pitch == Pitch{48});
         CHECK(song.report.repairs.count() == 1);
@@ -280,7 +282,8 @@ TEST_CASE("a pattern that only the order names is empty, and that is no damage")
 
 TEST_CASE("places in the order that name no pattern are left out")
 {
-    const OpenedSong song = opened(with(plain, "\"order\":[0,0]", "\"order\":[-1,1000000,null,\"0\",0,1e999]"));
+    const std::string order = "\"order\":[-1," + std::to_string(mostPatterns) + ",null,\"0\",0,1e999]";
+    const OpenedSong song = opened(with(plain, "\"order\":[0,0]", order));
     CHECK(patternsInOrder(song.song) == std::vector{patternWithNumber(0)});
     CHECK(song.report.repairs.count() == 1);
 }

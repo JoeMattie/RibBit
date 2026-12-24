@@ -27,8 +27,8 @@ public:
     /// Adds fields that this app does not have. They are lost when the song is saved.
     void addUnknown(const std::string& part, const NameList& names);
 
-    /// "2 patterns had no number of their own and were left out." Says nothing when the count is 0.
-    void addLeftOut(int count, std::string_view one, std::string_view many, std::string_view why);
+    /// "Left out: 2 patterns without a valid number of their own". Says nothing when the count is 0.
+    void addLeftOut(int count, std::string_view one, std::string_view many);
 
 private:
     bool fileIsOlder = false;

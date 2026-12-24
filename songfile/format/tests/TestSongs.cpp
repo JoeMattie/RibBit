@@ -4,9 +4,12 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <numeric>
 #include <utility>
+#include <vector>
 
 namespace iconsequence::test {
 
@@ -187,13 +190,13 @@ Song randomSong(std::mt19937& random)
     for (int count = dice.from(1, dice.oneIn(20) ? 99 : 8); count > 0; --count)
         song.instruments.push_back(randomInstrument(dice));
 
-    int number = dice.from(0, 5);
-    for (int count = dice.from(1, dice.oneIn(100) ? 200 : 12); count > 0; --count) {
+    std::vector<int> numbers(mostPatterns);
+    std::iota(numbers.begin(), numbers.end(), 0);
+    std::ranges::shuffle(numbers, random);
+    numbers.resize(static_cast<std::size_t>(dice.from(1, dice.oneIn(20) ? mostPatterns : 12)));
+    for (const int number : numbers)
         song.patterns.push_back(randomPattern(dice, patternWithNumber(number)));
-        number += dice.from(1, 3);
-    }
-    song.nextPatternId = patternWithNumber(number);
-    std::ranges::shuffle(song.patterns, random);
+    song.nextPatternId = patternWithNumber(std::ranges::max(numbers) + 1);
     for (int count = dice.from(1, dice.oneIn(20) ? mostOrderEntries : 30); count > 0; --count)
         song.order.push_back(dice.pick(song.patterns).id);
     return song;
@@ -214,14 +217,15 @@ Song largestSong(bool withUnknownSettings)
         song.instruments.push_back(std::move(instrument));
     }
     for (int count = 0; count < mostPatterns; ++count) {
-        Pattern pattern{.id = patternWithNumber(999'999 - count)};
+        Pattern pattern{.id = patternWithNumber(mostPatterns - 1 - count)};
         for (auto& track : pattern.slots)
             for (Slot& slot : track)
                 slot = randomNote(dice);
-        song.order.push_back(pattern.id);
         song.patterns.push_back(pattern);
     }
-    song.nextPatternId = patternWithNumber(1'000'000);
+    for (std::size_t place = 0; place < mostOrderEntries; ++place)
+        song.order.push_back(song.patterns[place % song.patterns.size()].id);
+    song.nextPatternId = patternWithNumber(mostPatterns);
     return song;
 }
 

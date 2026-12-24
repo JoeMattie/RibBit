@@ -130,8 +130,8 @@ TEST_CASE("a song that is not sound is not written")
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
 
     song = makeNewSong();
-    song.patterns[0].id = song.order[0] = patternWithNumber(1'000'000);
-    song.nextPatternId = patternWithNumber(1'000'001);
+    song.patterns[0].id = song.order[0] = patternWithNumber(mostPatterns);
+    song.nextPatternId = patternWithNumber(mostPatterns + 1);
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
 }
 

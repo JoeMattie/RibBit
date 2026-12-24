@@ -83,10 +83,10 @@ void FileNotes::addNewer(const std::string& part, const NameList& names)
     report.newerParts.add(part + ": " + listOf(names));
 }
 
-void FileNotes::addLeftOut(int count, std::string_view one, std::string_view many, std::string_view why)
+void FileNotes::addLeftOut(int count, std::string_view one, std::string_view many)
 {
     if (count > 0)
-        report.repairs.add(std::to_string(count) + " " + std::string(count == 1 ? one : many) + " " + std::string(why));
+        report.repairs.add("Left out: " + std::to_string(count) + " " + std::string(count == 1 ? one : many));
 }
 
 } // namespace iconsequence
