@@ -6,8 +6,8 @@ namespace iconsequence {
 
 Synth::Synth(double sampleRate)
 {
-    for (TrackVoices& track : tracks)
-        track.prepare(sampleRate);
+    for (int number = 0; number < trackCount; ++number)
+        tracks[number].prepare(sampleRate, number);
 }
 
 void Synth::render(std::span<const NoteEvent> events,
@@ -30,8 +30,12 @@ void Synth::render(std::span<const NoteEvent> events,
         TrackVoices& track = tracks[event.track];
         if (const auto* start = std::get_if<NoteStart>(&event.action))
             track.start(*start, instruments);
-        else
+        else if (std::holds_alternative<NoteRelease>(event.action))
             track.release();
+        else if (std::get<NoteCut>(event.action).sparesHeldNote)
+            track.cutOffFading();
+        else
+            track.cutOff();
     }
     renderUntil(out[0].frames());
 }

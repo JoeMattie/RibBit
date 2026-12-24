@@ -49,6 +49,11 @@ public:
         engine.play(from);
         sequencer.play(from);
     }
+    void goOnFrom(const PlayPosition& from)
+    {
+        engine.goOnFrom(from);
+        sequencer.play(from);
+    }
     void stop()
     {
         engine.stop();
@@ -404,27 +409,28 @@ TEST_CASE("the line and the grid change patterns together, although the heard st
         }
 }
 
-TEST_CASE("after a new Play in the same pattern, the line does not come back to the old place")
+TEST_CASE("after a new Play or Back to start in the same pattern, the line does not come back to the old place")
 {
-    for (const int blockFrames : {32, 256, 4096})
-        for (const double delay : {0.0, 0.2}) {
-            CAPTURE(blockFrames);
-            CAPTURE(delay);
-            Session session{blockFrames, delay};
-            session.play(at(first, 0));
-            session.runTo(1);
-            session.play(at(first, 0));
-            const auto play = session.engine.commandsSent();
-            int refreshes = 0;
-            for (double time = 1; time < 1.7; time += session.refreshTime) {
-                session.runTo(time);
-                if (session.heard.heard().command < play)
-                    continue;
-                ++refreshes;
-                CHECK(session.line() < (time - delay - 1) / stepSeconds + 0.1);
+    for (const auto again : {&Session::play, &Session::goOnFrom})
+        for (const int blockFrames : {32, 256, 4096})
+            for (const double delay : {0.0, 0.2}) {
+                CAPTURE(blockFrames);
+                CAPTURE(delay);
+                Session session{blockFrames, delay};
+                session.play(at(first, 0));
+                session.runTo(1);
+                (session.*again)(at(first, 0));
+                const auto newRun = session.engine.commandsSent();
+                int refreshes = 0;
+                for (double time = 1; time < 1.7; time += session.refreshTime) {
+                    session.runTo(time);
+                    if (session.heard.heard().command < newRun)
+                        continue;
+                    ++refreshes;
+                    CHECK(session.line() < (time - delay - 1) / stepSeconds + 0.1);
+                }
+                CHECK(refreshes > 20);
             }
-            CHECK(refreshes > 20);
-        }
 }
 
 TEST_CASE("the line is right again soon after the screen was away for a long time")

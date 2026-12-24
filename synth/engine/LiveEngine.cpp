@@ -50,7 +50,7 @@ LiveEngine::LiveEngine() : packedPlayhead(pack(PlayState::stopped, {})) {}
 
 void LiveEngine::prepare(double sampleRate, int)
 {
-    auto next = std::make_unique<SongPlayer>(sampleRate, optionsInUse);
+    auto next = std::make_unique<SongPlayer>(sampleRate);
     if (player)
         next->carryOnFrom(*player);
     player = std::move(next);
@@ -62,78 +62,132 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
 {
     const auto length = static_cast<std::size_t>(std::max(frameCount, 0));
     const StereoBlock out{{left, length}, {right, length}};
-    // Counted before the song is fetched. A song that was sent before a command is then always in place for it.
-    const std::size_t commandCount = commands.waiting();
-    const PlayableSong* song = songs.newest();
+    inbox.countCommands();
+    const PlayableSong* song = inbox.newestSong();
     if (!player || !song || length == 0)
         return out.clear();
 
-    for (std::size_t taken = 0; taken < commandCount; ++taken) {
-        const auto command = commands.pop();
-        if (const auto* change = std::get_if<SetPlayOptions>(&*command))
-            optionsInUse = change->options;
+    while (const auto command = inbox.nextCommand())
         player->add(*command);
-    }
-    const std::uint64_t lastCommand = commandsCarriedOut.load(std::memory_order_relaxed) + commandCount;
     const double secondsBefore = stepTimes.secondsMade();
-    publishLevels(player->render(*song, out, &stepTimes, lastCommand));
+    publishLevels(player->render(*song, out, &stepTimes, inbox.commandsTaken()));
     publishSoundClock(now, secondsBefore);
     publishPlayhead();
+    if (player->takeRefusal())
+        jumpWasRefused.store(true, std::memory_order_release);
     // Last, so that whoever sees the count also sees the playhead that belongs to it.
-    commandsCarriedOut.store(lastCommand, std::memory_order_release);
+    commandsCarriedOut.store(inbox.commandsTaken(), std::memory_order_release);
 }
 
 void LiveEngine::setSong(std::shared_ptr<const Song> song)
 {
     songOnScreen = song;
-    songs.publish(PlayableSong(std::move(song)));
+    inbox.send(PlayableSong(std::move(song)));
 }
 
 bool LiveEngine::play(const PlayPosition& from)
 {
-    return send(PlayFromStep{from});
+    PlayFromStep command{from};
+    if (songOnScreen)
+        command.name = nameStep(*songOnScreen, from);
+    return inbox.send(command);
+}
+
+bool LiveEngine::goOnFrom(const PlayPosition& from)
+{
+    PlayFromStep command{from};
+    command.cuts = false;
+    if (songOnScreen)
+        command.name = nameStep(*songOnScreen, from);
+    return inbox.send(command);
 }
 
 bool LiveEngine::jumpTo(const PlayPosition& to)
 {
-    return send(JumpToStep{to});
+    JumpToStep command{to};
+    if (songOnScreen)
+        command.name = nameStep(*songOnScreen, to);
+    return inbox.send(command);
+}
+
+bool LiveEngine::jumpToPlace(int orderIndex)
+{
+    JumpToPlace command{orderIndex};
+    if (songOnScreen)
+        command.name = namePlace(*songOnScreen, orderIndex);
+    return inbox.send(command);
+}
+
+bool LiveEngine::takeRefusedJump()
+{
+    return jumpWasRefused.exchange(false, std::memory_order_acquire);
 }
 
 bool LiveEngine::stop()
 {
-    return send(StopPlaying{});
+    return inbox.send(StopPlaying{});
 }
 
-bool LiveEngine::setOptions(PlayOptions options)
+bool LiveEngine::setOptions(const PlayOptions& options)
 {
-    return send(SetPlayOptions{options});
+    SetPlayOptions command{options};
+    if (songOnScreen && options.group)
+        command.group = nameGroup(*songOnScreen, *options.group);
+    return inbox.send(command);
 }
 
-bool LiveEngine::soundSlot(PatternId id, SlotPosition position)
+bool LiveEngine::slotDown(PatternId pattern, SlotPosition position)
+{
+    return sound(pattern, position, {Touch::Kind::slot, position.step});
+}
+
+bool LiveEngine::slotUp(SlotPosition position)
+{
+    return !isInGrid(position) || inbox.send(LetGoOfNote{position.track, {Touch::Kind::slot, position.step}});
+}
+
+bool LiveEngine::stepDown(PatternId pattern, int step)
+{
+    bool allSent = true;
+    for (int track = 0; track < trackCount; ++track)
+        allSent = sound(pattern, {track, step}, {Touch::Kind::stepButton, step}) && allSent;
+    return allSent;
+}
+
+bool LiveEngine::stepUp(int step)
+{
+    bool allSent = true;
+    for (int track = 0; track < trackCount; ++track)
+        allSent = inbox.send(LetGoOfNote{track, {Touch::Kind::stepButton, step}}) && allSent;
+    return allSent;
+}
+
+bool LiveEngine::soundSlot(PatternId pattern, SlotPosition position)
+{
+    return sound(pattern, position, {Touch::Kind::slot, position.step}, stepsPerBeat);
+}
+
+bool LiveEngine::sound(PatternId id, SlotPosition position, Touch by, std::optional<int> steps)
 {
     const Pattern* pattern = songOnScreen ? songOnScreen->findPattern(id) : nullptr;
     if (!pattern || !isInGrid(position))
         return true;
     const auto* note = std::get_if<Note>(&pattern->at(position));
-    return !note || send(SoundNote{position.track, *note, stepsPerBeat});
-}
-
-bool LiveEngine::soundStep(PatternId pattern, int step)
-{
-    bool allSent = true;
-    for (int track = 0; track < trackCount; ++track)
-        allSent = soundSlot(pattern, {track, step}) && allSent;
-    return allSent;
+    if (!note)
+        return true;
+    Note tapped = *note;
+    tapped.glide = false; // A tapped note plays as a normal one.
+    return inbox.send(SoundNote{position.track, tapped, steps, by});
 }
 
 bool LiveEngine::keyDown(int track, const Note& note, Clock::time_point)
 {
-    return send(SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt});
+    return inbox.send(SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt});
 }
 
 bool LiveEngine::keyUp(int track, Clock::time_point)
 {
-    return send(LetGoOfNote{std::clamp(track, 0, trackCount - 1)});
+    return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1)});
 }
 
 bool LiveEngine::setRecording(bool)
@@ -164,7 +218,7 @@ SoundClock LiveEngine::soundClock() const
 
 bool LiveEngine::settled() const
 {
-    return commandsCarriedOut.load(std::memory_order_acquire) == sentCount;
+    return commandsCarriedOut.load(std::memory_order_acquire) == inbox.commandsSent();
 }
 
 Levels LiveEngine::takeLevels()
@@ -175,14 +229,6 @@ Levels LiveEngine::takeLevels()
     levels.left = leftLevel.exchange(0, std::memory_order_relaxed);
     levels.right = rightLevel.exchange(0, std::memory_order_relaxed);
     return levels;
-}
-
-bool LiveEngine::send(const PlayerCommand& command)
-{
-    const bool accepted = commands.push(command);
-    if (accepted)
-        ++sentCount;
-    return accepted;
 }
 
 void LiveEngine::publishPlayhead() noexcept

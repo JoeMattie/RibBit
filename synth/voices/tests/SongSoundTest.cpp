@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -96,5 +97,95 @@ TEST_CASE("a song sounds the same whenever it starts, to the last bit")
         const Sound later = playSong(busySong(), 0.3, 512, framesBefore);
         CHECK(later.left == whole.left);
         CHECK(later.right == whole.right);
+    }
+}
+
+namespace {
+
+constexpr int longestCut = 221; // 5 ms.
+
+/// Plays one song after another with the same player, and keeps the left side.
+class Playing {
+public:
+    explicit Playing(const Song& song) { change(song); }
+
+    void change(const Song& song) { playable = std::make_unique<PlayableSong>(std::make_shared<const Song>(song)); }
+
+    std::vector<float> record(int frames)
+    {
+        std::vector<float> left(static_cast<std::size_t>(frames));
+        std::vector<float> right(left.size());
+        player.render(*playable, {left, right});
+        return left;
+    }
+
+    SongPlayer player{sampleRate};
+
+private:
+    std::unique_ptr<PlayableSong> playable;
+};
+
+Song songWith(const Instrument& instrument)
+{
+    Song song = makeNewSong();
+    song.instruments[0] = instrument;
+    return song;
+}
+
+} // namespace
+
+TEST_CASE("a note that fades out keeps its sound when another song is opened")
+{
+    const Song silent = songWith({.name = "Silent", .controls = {{"volume", 0.0}}});
+    const Song loud = songWith({.name = "Loud", .controls = {{"waveform", "sine"}, {"volume", 2.0}, {"release", 900.0}}});
+    for (const auto& [first, second] : {std::pair(silent, loud), std::pair(loud, silent)})
+        for (const int sinceStop : {0, 1, 500}) {
+            CAPTURE(first.instruments[0].name);
+            CAPTURE(sinceStop);
+            Playing undisturbed(first);
+            Playing changed(first);
+            for (Playing* playing : {&undisturbed, &changed}) {
+                playing->player.sound(0, Note{});
+                playing->record(4000);
+                playing->player.letGo(0);
+                playing->record(sinceStop);
+            }
+            changed.change(second);
+            CHECK(changed.record(20000) == undisturbed.record(20000));
+        }
+}
+
+TEST_CASE("a glide note is heard when the instrument of the held note is removed at the same moment")
+{
+    Song song = makeNewSong();
+    song.instruments.push_back(song.instruments[0]);
+    Playing playing(song);
+    playing.player.sound(0, Note{.instrument = InstrumentNumber{2}});
+    playing.record(4000);
+    song.instruments.pop_back();
+    playing.change(song);
+    playing.player.sound(0, Note{.glide = true});
+    playing.record(4000);
+    CHECK(peakOf(playing.record(4000)) > 0.01);
+}
+
+TEST_CASE("play cuts off what still fades on a track where a key is held, and leaves the key's note alone")
+{
+    Song song = songWith({.name = "Loud", .controls = {{"release", 10000.0}}});
+    song.instruments.push_back({.name = "Held", .controls = {{"waveform", "sine"}, {"volume", 0.0}}});
+    for (const bool keyIsHeard : {false, true}) {
+        CAPTURE(keyIsHeard);
+        song.instruments[1].controls["volume"] = keyIsHeard ? 1.0 : 0.0;
+        Playing playing(song);
+        playing.player.sound(0, Note{});
+        playing.record(4000);
+        playing.player.sound(0, Note{.instrument = InstrumentNumber{2}});
+        playing.player.play(startOfSong(song));
+        playing.record(longestCut);
+
+        Playing keyOnly(song);
+        keyOnly.player.sound(0, Note{.instrument = InstrumentNumber{2}});
+        keyOnly.record(longestCut);
+        CHECK(playing.record(8000) == keyOnly.record(8000));
     }
 }

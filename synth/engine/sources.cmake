@@ -1,9 +1,12 @@
 set(sources
+    Inbox.cpp
     LiveEngine.cpp
     SongPlayer.cpp
     StepTimes.cpp
     Synth.cpp)
 set(tests
     tests/CommandOrderTest.cpp
+    tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
+    tests/NamedCommandsTest.cpp
     tests/StepTimesTest.cpp)

@@ -88,7 +88,6 @@ public:
             song.patterns.push_back(pattern);
             song.order.push_back(pattern.id);
         }
-        song.nextPatternId = PatternId{5};
         REQUIRE_FALSE(findProblem(song));
         return song;
     }
@@ -102,13 +101,14 @@ public:
     Request command()
     {
         const int track = below(3); // Few tracks, so that commands meet on the same one.
-        switch (below(6)) {
+        switch (below(7)) {
         case 0: return play(position());
         case 1: return stop();
         case 2: return jumpTo(position());
         case 3: return keyDown(track, note());
         case 4: return keyUp(track);
-        default: return setOptions({below(2) == 0, below(2) == 0});
+        case 5: return jumpToPlace(below(4));
+        default: return setOptions(options());
         }
     }
 
@@ -132,6 +132,20 @@ public:
     static Request jumpTo(const PlayPosition& to)
     {
         return {"jumpTo", [to](LiveEngine& engine) { return engine.jumpTo(to); }};
+    }
+
+    static Request jumpToPlace(int place)
+    {
+        return {"jumpToPlace", [place](LiveEngine& engine) { return engine.jumpToPlace(place); }};
+    }
+
+    PlayOptions options()
+    {
+        PlayOptions options{below(2) == 0, below(2) == 0};
+        const int first = below(4);
+        if (below(2) == 0)
+            options.group = PlaceRange{first, first + below(4 - first)};
+        return options;
     }
 
     static Request keyDown(int track, const Note& note)
@@ -196,6 +210,17 @@ TEST_CASE("a key pressed after stop sounds, and stop silences a key pressed befo
     player.engine.stop();
     player.play(4800); // The fade-out.
     CHECK(player.loudestOf(480) == 0.0f);
+}
+
+TEST_CASE("play cuts off a key that went down and up just before it")
+{
+    Player player;
+    player.engine.setSong(std::make_shared<const Song>(makeNewSong()));
+    player.engine.keyDown(0, Note{});
+    player.engine.keyUp(0);
+    player.engine.play({emptyPattern, 0, 0});
+    player.play(240); // 5 ms.
+    CHECK(player.loudestOf(4800) == 0.0f);
 }
 
 TEST_CASE("play is not settled before the playhead shows it, also after an empty callback")
@@ -363,6 +388,7 @@ TEST_CASE("commands that change nothing leave every sample as it was")
                 if (isStopped && !changesSomething) {
                     harmless.push_back(Dice::stop());
                     harmless.push_back(Dice::jumpTo(dice.position()));
+                    harmless.push_back(Dice::jumpToPlace(dice.below(4)));
                 }
                 const int chosen = dice.below(static_cast<int>(harmless.size()));
                 harmless[static_cast<std::size_t>(chosen)].send(disturbed.engine);
