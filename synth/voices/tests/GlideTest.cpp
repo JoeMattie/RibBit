@@ -28,7 +28,7 @@ Note noteOf(int pitch, bool glide, int velocity)
 class GlideCheck {
 public:
     GlideCheck(double glideSteps, int beatsPerMinute)
-        : recorder({{{"waveform", 0}, {"glide_time", glideSteps}}})
+        : recorder({{{"waveform", "sine"}, {"glide_time", glideSteps}}})
         , steps(glideSteps)
     {
         setTempo(beatsPerMinute);
@@ -36,6 +36,12 @@ public:
     }
 
     void setTempo(int beatsPerMinute) { recorder.framesPerStep = stepAt(beatsPerMinute); }
+
+    void setGlideSteps(double glideSteps)
+    {
+        recorder.set(1, {{"waveform", "sine"}, {"glide_time", glideSteps}});
+        steps = glideSteps;
+    }
 
     void glideTo(int pitch, int velocity)
     {
@@ -91,6 +97,17 @@ TEST_CASE("a glide begins and ends on its exact sample, wherever the note is in 
         check.record(2000);
         CHECK(check.worstError() < allowed);
     }
+}
+
+TEST_CASE("a new glide time holds from the exact sample a glide begins")
+{
+    // At 44,100 samples a second and 120 beats a minute, 4 steps are 22,050 samples. A glide time
+    // that came in one tick late would end it at 21,810.
+    GlideCheck check(0.25, 120);
+    check.setGlideSteps(4);
+    check.glideTo(84, 127);
+    check.record(22050 + 1000);
+    CHECK(check.worstError() < allowed);
 }
 
 TEST_CASE("a glide follows a change of tempo from the exact sample on")
