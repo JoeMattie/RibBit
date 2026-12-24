@@ -105,13 +105,13 @@ cmake --build --preset app
 ctest --preset app
 ```
 
-These checks open no Dock icon and never take the keyboard focus. On a Mac the program is `iConsequence.app/Contents/MacOS/iConsequence`, inside `build/app/app/iConsequence_artefacts/Debug`.
+These checks open no Dock icon and never take the keyboard focus. On a Mac the program is `RibBit.app/Contents/MacOS/RibBit`, inside `build/app/app/iConsequence_artefacts/Debug`.
 
 ```sh
-iConsequence --picture=page.png                  # Draws the page to a file and exits
-iConsequence --picture=page.png --size=1920x1200 # The same, larger
-iConsequence --open-and-close                    # Opens the real window, then quits
-iConsequence --build-info=build.txt              # Writes the version and commit to a file and exits
+RibBit --picture=page.png                  # Draws the page to a file and exits
+RibBit --picture=page.png --size=1920x1200 # The same, larger
+RibBit --open-and-close                    # Opens the real window, then quits
+RibBit --build-info=build.txt              # Writes the version and commit to a file and exits
 ```
 
 Each exits with 0 when it works and 1 when it does not. `python3 app/standalone/check_app.py <folder with the app> --commit <commit> --picture page.png` runs all three on a packed app and checks that it is made from that commit.

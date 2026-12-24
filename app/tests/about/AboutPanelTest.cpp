@@ -79,6 +79,31 @@ TEST_CASE("About says which version and commit this is, with room for all of it"
         CHECK((other == build || !other->getBounds().intersects(build->getBounds())));
 }
 
+TEST_CASE("the texts in About call the app RibBit")
+{
+    AboutPanel about;
+    juce::ListBox* list = nullptr;
+    for (auto* child : about.getChildren())
+        if (auto* found = dynamic_cast<juce::ListBox*>(child))
+            list = found;
+    REQUIRE(list != nullptr);
+
+    const auto textOf = [&](const juce::String& title) {
+        for (auto* child : about.getChildren())
+            if (auto* button = dynamic_cast<juce::TextButton*>(child);
+                button != nullptr && button->getButtonText() == title)
+                button->setToggleState(true, juce::sendNotificationSync);
+        juce::StringArray rows;
+        for (int row = 0; row < list->getListBoxModel()->getNumRows(); ++row)
+            rows.add(list->getListBoxModel()->getNameForRow(row));
+        return rows;
+    };
+    const auto notice = textOf("Notice");
+    CHECK(notice[0] == "RibBit");
+    CHECK(notice.contains("This product includes software developed for the RibBit project."));
+    CHECK(textOf("Other people's code").joinIntoString("\n").contains("RibBit contains code made by other people."));
+}
+
 TEST_CASE("a build is described in one way for people and in another for scripts")
 {
     const Build build{.version = "0.1.0-test.2", .commit = "0123456789012345678901234567890123456789"};

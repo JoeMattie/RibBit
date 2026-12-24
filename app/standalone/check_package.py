@@ -3,11 +3,13 @@
 
   check_package.py <folder made by cmake --install>
 
-It stops with an error when the app or one of the licence texts is missing or incomplete. In a Windows
-program it also checks that everything it needs from the system is part of every Windows 10 since
-version 1607, because our hosted builds run on a newer Windows and would not notice.
+It stops with an error when the app or one of the licence texts is missing or incomplete, or when anything
+in the folder still has the name that the app had before. In a Windows program it also checks that everything
+it needs from the system is part of every Windows 10 since version 1607, because our hosted builds run on a
+newer Windows and would not notice.
 """
 
+import re
 import struct
 import sys
 from pathlib import Path
@@ -28,6 +30,11 @@ THIRD_PARTY_PHRASES = [
     "YaoYuan",
 ]
 
+# The name before RibBit. In small letters only our code has it, and the identifier org.iconsequence.app.
+OLD_NAME = re.compile("(?!iconsequence)(?i:iconsequence)")
+# The holder of the copyright in NOTICE, and paths on the computer that built the app, which debug builds keep.
+MAY_HAVE_OLD_NAME = re.compile(r"Copyright 2026 Joe Mattie and the iConsequence contributors$|/|[A-Za-z]:\\")
+
 
 def stop(message):
     sys.exit(f"Package check: {message}")
@@ -47,6 +54,22 @@ def check_texts(folder):
     for phrase in THIRD_PARTY_PHRASES:
         if phrase not in third_party:
             stop(f"THIRD-PARTY-NOTICES.txt does not contain '{phrase}'")
+
+
+def texts_in(data):
+    """Everything that reads as text, with one byte for each letter or with two as Windows has it."""
+    for text in re.findall(rb"[ -~]+", data):
+        yield text.decode("ascii")
+    for text in re.findall(rb"(?:[ -~]\0)+", data):
+        yield text.decode("utf-16-le")
+
+
+def check_name(folder):
+    for file in sorted(folder.rglob("*")):
+        texts = texts_in(file.read_bytes()) if file.is_file() else ()
+        for text in (file.name, *texts):
+            if OLD_NAME.search(text) and not MAY_HAVE_OLD_NAME.match(text):
+                stop(f"{file.name} still has the old name in '{text}'")
 
 
 class WindowsProgram:
@@ -131,12 +154,13 @@ def main():
     if len(sys.argv) != 2:
         stop("give the folder to check")
     folder = Path(sys.argv[1])
-    windows_app, mac_app = folder / "iConsequence.exe", folder / "iConsequence.app"
+    windows_app, mac_app = folder / "RibBit.exe", folder / "RibBit.app"
     if windows_app.is_file():
         check_windows_program(windows_app)
-    elif not (mac_app / "Contents/MacOS/iConsequence").is_file():
+    elif not (mac_app / "Contents/MacOS/RibBit").is_file():
         stop(f"there is no app in {folder}")
     check_texts(folder)
+    check_name(folder)
     print(f"{folder} is complete")
 
 

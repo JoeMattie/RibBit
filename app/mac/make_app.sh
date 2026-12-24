@@ -1,9 +1,9 @@
 #!/bin/bash
-# Makes iConsequence.app for Macs with Apple silicon, signs it for use on this Mac, and checks it.
+# Makes RibBit.app for Macs with Apple silicon, signs it for use on this Mac, and checks it.
 #
-#   app/mac/make_app.sh                   makes build/mac/iConsequence.app from the files as they are now
+#   app/mac/make_app.sh                   makes build/mac/RibBit.app from the files as they are now
 #   app/mac/make_app.sh --keep [commit]   makes a copy from this commit alone, or from the newest one, in a
-#                                         new folder in ~/Applications/iConsequence Test Builds
+#                                         new folder in ~/Applications/RibBit Test Builds
 #   app/mac/make_app.sh --release <version> [--replace]
 #                                         makes such a copy for a release that is on GitHub, from the commit of
 #                                         that release, and adds it there as a zip. A Mac zip that is already
@@ -13,7 +13,7 @@
 set -eu -o pipefail
 
 repository=$(cd "$(dirname "$0")/../.." && pwd)
-test_builds="$HOME/Applications/iConsequence Test Builds"
+test_builds="$HOME/Applications/RibBit Test Builds"
 
 # The folders that this run made and has to delete when it ends. They start empty, because the shell that
 # started the script may have variables with the same names.
@@ -44,7 +44,7 @@ git -C external/JUCE checkout $needed"
 # Works on the current folder. Without a version, the app shows the one of the project.
 make_app() {
     local made=$PWD/build/mac
-    local app=$made/iConsequence.app
+    local app=$made/RibBit.app
     cmake --preset app-release -DCMAKE_OSX_ARCHITECTURES=arm64 "-DICONSEQUENCE_BUILD_VERSION=${1:-}"
     cmake --build --preset app-release --target iConsequence
     rm -rf "$made"
@@ -57,13 +57,13 @@ make_app() {
 check_app() {
     local made=$1 contents=$2
     python3 app/standalone/check_package.py "$made"
-    codesign --verify --strict "$made/iConsequence.app"
-    [[ $(lipo -archs "$contents/MacOS/iConsequence") == arm64 ]] || fail "the app is not for Apple silicon alone"
+    codesign --verify --strict "$made/RibBit.app"
+    [[ $(lipo -archs "$contents/MacOS/RibBit") == arm64 ]] || fail "the app is not for Apple silicon alone"
     for file in AppIcon.icns LICENSE.txt NOTICE.txt THIRD-PARTY-NOTICES.txt; do
         [[ -s $contents/Resources/$file ]] || fail "$file is missing inside the app"
     done
     # Draws the page without opening a window, so nothing appears on the screen.
-    "$contents/MacOS/iConsequence" "--picture=$made/picture.png" || fail "the app does not start"
+    "$contents/MacOS/RibBit" "--picture=$made/picture.png" || fail "the app does not start"
 }
 
 keep_copy() {
@@ -73,12 +73,12 @@ keep_copy() {
     folder="$test_builds/${began% *} ${commit:0:7}"
     [[ ! -e $folder ]] || fail "$folder is already there, and is never replaced"
     build_commit "$commit"
-    save_copy "$folder" "$commit" "iConsequence $commit, built $began"
+    save_copy "$folder" "$commit" "RibBit $commit, built $began"
 }
 
 # Changes nothing in the release except its Mac zip.
 release_app() {
-    local version=$1 replace=${2:-} name=iConsequence-$1-Mac.zip release commit there began zip
+    local version=$1 replace=${2:-} name=RibBit-$1-Mac.zip release commit there began zip
     release=$(read_release "$version")
     commit=${release#* }
     there=$(checksum_on_github "$version" "$name")
@@ -88,7 +88,7 @@ release_app() {
     build_commit "$commit" "$version"
 
     zip=$checkout/build/$name
-    ditto -c -k --norsrc --noextattr --noacl --keepParent "$checkout/build/mac/iConsequence.app" "$zip"
+    ditto -c -k --norsrc --noextattr --noacl --keepParent "$checkout/build/mac/RibBit.app" "$zip"
     check_zip "$zip" "$version" "$commit"
     [[ $(read_release "$version") == "$release" ]] ||
         fail "release $version changed during the build, so nothing was added to it"
@@ -97,7 +97,7 @@ release_app() {
     [[ $there == "sha256:$(shasum -a 256 "$zip" | cut -d ' ' -f 1)" ]] ||
         fail "the $name on GitHub is not the file that was checked. Run this again with --replace"
     echo "Added $name to release $version"
-    save_copy "$test_builds/${began/:/.} $version" "$commit" "iConsequence $version, commit $commit, built $began"
+    save_copy "$test_builds/${began/:/.} $version" "$commit" "RibBit $version, commit $commit, built $began"
 }
 
 # Prints the id and the commit of a published test release. A tag can be moved, so it must agree with the
@@ -125,8 +125,8 @@ checksum_on_github() {
 check_zip() {
     local zip=$1 version=$2 commit=$3 unpacked=$checkout/build/unpacked
     ditto -x -k "$zip" "$unpacked"
-    codesign --verify --strict "$unpacked/iConsequence.app"
-    "$unpacked/iConsequence.app/Contents/MacOS/iConsequence" "--build-info=$unpacked/build.txt" ||
+    codesign --verify --strict "$unpacked/RibBit.app"
+    "$unpacked/RibBit.app/Contents/MacOS/RibBit" "--build-info=$unpacked/build.txt" ||
         fail "the app cannot say which build it is"
     [[ $(< "$unpacked/build.txt") == "version=$version"$'\n'"commit=$commit"$'\n'"changed=no" ]] ||
         fail "the app is not version $version from commit $commit. It says: $(< "$unpacked/build.txt")"
@@ -156,8 +156,8 @@ save_copy() {
     mkdir -p "$test_builds"
     unfinished=$(mktemp -d "$test_builds/.unfinished.XXXXXX")
     chmod 755 "$unfinished"
-    ditto "$checkout/build/mac/iConsequence.app" "$unfinished/iConsequence.app"
-    cp "$checkout/build/mac/picture.png" "$unfinished/iConsequence-on-Mac.png"
+    ditto "$checkout/build/mac/RibBit.app" "$unfinished/RibBit.app"
+    cp "$checkout/build/mac/picture.png" "$unfinished/RibBit-on-Mac.png"
     { echo "$title"; echo; list_commits "$commit"; } > "$unfinished/What is in this build.txt"
     # Unlike mv, this fails when the folder has appeared in the meantime.
     python3 -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$unfinished" "$folder" ||
