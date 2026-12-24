@@ -1,4 +1,5 @@
 #include "GridPicture.h"
+#include "StopLines.h"
 
 namespace iconsequence::grid {
 
@@ -15,6 +16,22 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
         for (int step = 0; step < stepCount; ++step)
             if (before.at({track, step}) != after.at({track, step}))
                 addArea(areas, layout.slot({track, step}));
+}
+
+// One note can change how all slots up to its stop look.
+void addChangedLines(juce::RectangleList<int>& areas, const GridLayout& layout, const Pattern& before,
+                     const Pattern& after)
+{
+    if (before.slots == after.slots)
+        return;
+    const auto linesBefore = stopLines(before), linesAfter = stopLines(after);
+    const auto addThoseMissingIn = [&](const std::vector<StopLine>& others, const std::vector<StopLine>& lines) {
+        for (const auto& line : lines)
+            if (std::ranges::find(others, line) == others.end())
+                addArea(areas, layout.slots(SlotRect::spanning(line.from, line.to)));
+    };
+    addThoseMissingIn(linesAfter, linesBefore);
+    addThoseMissingIn(linesBefore, linesAfter);
 }
 
 // Moving the end of the pattern dims or brightens every step in between.
@@ -57,6 +74,7 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
 {
     juce::RectangleList<int> areas;
     addChangedSlots(areas, layout, before.pattern, after.pattern);
+    addChangedLines(areas, layout, before.pattern, after.pattern);
     addChangedEnd(areas, layout, before.pattern, after.pattern);
 
     for (int track = 0; track < trackCount; ++track)

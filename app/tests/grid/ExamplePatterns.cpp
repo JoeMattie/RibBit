@@ -59,4 +59,23 @@ Pattern fullPattern()
     return pattern;
 }
 
+Pattern patternWithManyStops()
+{
+    constexpr std::array<int, trackCount> lengths{6, 1, 3, 2, 15, 4, 1, 7}; // From the note to its stop.
+    Pattern pattern{.id = PatternId{1}};
+    for (int track = 0; track < trackCount; ++track) {
+        const auto length = lengths[static_cast<size_t>(track)];
+        for (int step = 0; step + length < stepCount; step += length + 1) {
+            pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + 9 * track + step / 2},
+                                             .instrument = InstrumentNumber{track + 1},
+                                             .glide = step % 5 == 3};
+            pattern.at({track, step + length}) = Stop{};
+        }
+    }
+    pattern.at({5, 0}) = Empty{};
+    pattern.at({3, 5}) = Empty{};
+    pattern.at({7, 29}) = PatternBreak{};
+    return pattern;
+}
+
 } // namespace iconsequence::test

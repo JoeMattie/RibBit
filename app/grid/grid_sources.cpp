@@ -9,3 +9,4 @@
 #include "PitchDrag.cpp"
 #include "PlayheadLine.cpp"
 #include "SlotMarks.cpp"
+#include "StopLines.cpp"

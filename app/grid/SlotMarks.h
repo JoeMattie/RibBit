@@ -15,8 +15,20 @@ juce::String noteName(Pitch);
 // told apart without colour:
 //   note   a filled block with its name, instrument number, a loudness bar and a rising curve if it glides. The
 //          fill has the colour of the pitch, and the border the colour of the instrument.
-//   stop   a small square, as on a stop button
+//   stop   a small square, as on a stop button, in a grey block
 //   break  a thick bar on the left, where the pattern ends, and the word END
 void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&);
+
+struct BlockColours {
+    juce::Colour fill, border;
+};
+BlockColours noteColours(Pitch, InstrumentNumber);
+
+// A stop that ends a note has the colours of that note.
+void drawStop(juce::Graphics&, juce::Rectangle<float> slotBounds, const BlockColours& note);
+
+// From the block in one slot to the block in the other, and a little under both. Draw the blocks after it.
+void drawStopLine(juce::Graphics&, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,
+                  const BlockColours& note);
 
 } // namespace iconsequence::grid
