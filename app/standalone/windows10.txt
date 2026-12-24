@@ -1,0 +1,98 @@
+# What the Windows app may need from the system. Read by check_package.py.
+#
+# "file" lines name system files that are part of every edition of Windows 10. Media Foundation is not
+# among them, because the N editions leave it out: load it while the app runs and do without if it is missing.
+# Microsoft's separate runtime (vcruntime140.dll, msvcp140.dll) must never be here.
+#
+# "too-new" lines name functions that came after version 1607, the oldest Windows 10 that JUCE
+# supports, with the build that brought them. They were made from Microsoft's own description of Windows, as published
+# at github.com/marlersoft/win32json (MIT licence), commit 071df4995290b72320010ecfc2fca51946b5c6b4.
+# Microsoft does not say for every function when it came, so this list cannot be complete.
+
+file advapi32.dll
+file api-ms-win-shcore-scaling-l1-1-1.dll # GetDpiForMonitor and others, since Windows 8.1
+file avrt.dll
+file bcrypt.dll
+file cfgmgr32.dll
+file comctl32.dll
+file comdlg32.dll
+file crypt32.dll
+file d2d1.dll
+file d3d11.dll
+file dcomp.dll
+file dwmapi.dll
+file dwrite.dll
+file dxgi.dll
+file gdi32.dll
+file imm32.dll
+file iphlpapi.dll
+file kernel32.dll
+file msimg32.dll
+file ntdll.dll
+file ole32.dll
+file oleaut32.dll
+file opengl32.dll
+file powrprof.dll
+file propsys.dll
+file psapi.dll
+file rpcrt4.dll
+file secur32.dll
+file setupapi.dll
+file shcore.dll
+file shell32.dll
+file shlwapi.dll
+file user32.dll
+file userenv.dll
+file usp10.dll
+file uxtheme.dll
+file version.dll
+file wininet.dll
+file winmm.dll
+file winspool.drv
+file ws2_32.dll
+
+too-new advapi32.dll QueryTraceProcessingHandle # 16299
+too-new dwmapi.dll DwmGetUnmetTabRequirements # 17134
+too-new dxgi.dll DXGIDeclareAdapterRemovalSupport # 17134
+too-new iphlpapi.dll GetIfEntry2Ex # 15063
+too-new iphlpapi.dll GetNetworkConnectivityHint # 19041
+too-new iphlpapi.dll GetNetworkConnectivityHintForInterface # 19041
+too-new iphlpapi.dll GetTcpStatisticsEx2 # 16299
+too-new iphlpapi.dll GetUdpStatisticsEx2 # 16299
+too-new iphlpapi.dll NotifyNetworkConnectivityHintChange # 19041
+too-new kernel32.dll EnumSystemGeoNames # 16299
+too-new kernel32.dll GetGeoInfoEx # 16299
+too-new kernel32.dll GetUserDefaultGeoName # 16299
+too-new kernel32.dll IsWow64GuestMachineSupported # 16299
+too-new kernel32.dll ReadDirectoryChangesExW # 16299
+too-new kernel32.dll SetUserGeoName # 16299
+too-new kernel32.dll WerRegisterAdditionalProcess # 15063
+too-new kernel32.dll WerRegisterAppLocalDump # 16299
+too-new kernel32.dll WerRegisterCustomMetadata # 15063
+too-new kernel32.dll WerRegisterExcludedMemoryBlock # 15063
+too-new kernel32.dll WerUnregisterAdditionalProcess # 15063
+too-new kernel32.dll WerUnregisterAppLocalDump # 16299
+too-new kernel32.dll WerUnregisterCustomMetadata # 15063
+too-new kernel32.dll WerUnregisterExcludedMemoryBlock # 15063
+too-new powrprof.dll PowerRegisterForEffectivePowerModeNotifications # 17763
+too-new powrprof.dll PowerUnregisterFromEffectivePowerModeNotifications # 17763
+too-new user32.dll CreateSyntheticPointerDevice # 17763
+too-new user32.dll DestroySyntheticPointerDevice # 17763
+too-new user32.dll GetDialogControlDpiChangeBehavior # 15063
+too-new user32.dll GetDialogDpiChangeBehavior # 15063
+too-new user32.dll GetDpiFromDpiAwarenessContext # 17134
+too-new user32.dll GetSystemDpiForProcess # 17134
+too-new user32.dll GetThreadDpiHostingBehavior # 17134
+too-new user32.dll GetWindowDpiHostingBehavior # 17134
+too-new user32.dll InjectSyntheticPointerInput # 17763
+too-new user32.dll SetDialogControlDpiChangeBehavior # 15063
+too-new user32.dll SetDialogDpiChangeBehavior # 15063
+too-new user32.dll SetProcessDpiAwarenessContext # 15063
+too-new user32.dll SetThreadDpiHostingBehavior # 17134
+too-new uxtheme.dll OpenThemeDataForDpi # 15063
+
+# Added by hand, because the description above gives no version for them.
+too-new kernel32.dll ClosePseudoConsole # 17763
+too-new kernel32.dll CreatePseudoConsole # 17763
+too-new kernel32.dll GetTempPath2A # 20348
+too-new kernel32.dll GetTempPath2W # 20348

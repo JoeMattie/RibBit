@@ -1,0 +1,29 @@
+# Writes which version and commit the app is made from. It runs in every build, because a new commit
+# changes no file that the build watches. The header stays untouched while it says the same.
+execute_process(
+    COMMAND "${git}" -C "${source}" rev-parse HEAD
+    OUTPUT_VARIABLE commit RESULT_VARIABLE result
+    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+
+if(result EQUAL 0)
+    string(SUBSTRING "${commit}" 0 7 commit) # As short as GitHub shows it.
+    execute_process(
+        COMMAND "${git}" --no-optional-locks -C "${source}"
+            status --porcelain --untracked-files=no --ignore-submodules=dirty
+        OUTPUT_VARIABLE changes)
+    if(changes)
+        string(APPEND commit " with changes")
+    endif()
+else()
+    set(commit "unknown") # The source is not a git checkout, or there is no git.
+endif()
+
+file(WRITE "${output}.new" "#pragma once
+
+// Made by app/about/write_build_info.cmake.
+namespace iconsequence::buildinfo {
+inline constexpr const char* version = \"${version}\";
+inline constexpr const char* commit = \"${commit}\";
+} // namespace iconsequence::buildinfo
+")
+file(COPY_FILE "${output}.new" "${output}" ONLY_IF_DIFFERENT)

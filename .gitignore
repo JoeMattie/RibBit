@@ -1,0 +1,14 @@
+# Build output. JUCE itself is a submodule and is never committed.
+/build*/
+/out/
+/.vs/
+/.vscode/
+/.idea/
+/.cache/
+CMakeUserPresets.json
+compile_commands.json
+
+.DS_Store
+Thumbs.db
+*.swp
+__pycache__/
