@@ -112,7 +112,7 @@ struct ModelEngine {
             frames -= framesLeft;
             goOn(lengths);
             if (now.state != PlayState::playing)
-                letGoOfAll();
+                letGoOfAll(blockLength - frames);
         }
         framesLeft -= frames;
         now.jumpWaits = jump.has_value();
@@ -121,10 +121,11 @@ struct ModelEngine {
     }
 
 private:
-    void letGoOfAll()
+    /// The block's whole length is added at its end, so what happens later in it starts below zero.
+    void letGoOfAll(int framesIntoBlock)
     {
         for (Track& track : tracks)
-            track = {};
+            track = {.steadyFor = -framesIntoBlock};
     }
 
     void carryOut(const Order& order, const Lengths& lengths)
@@ -140,7 +141,7 @@ private:
         } else if (order.kind == Order::Kind::stop && plays) {
             now.state = PlayState::stopped;
             jump.reset();
-            letGoOfAll();
+            letGoOfAll(0);
         } else if (isJump && plays) {
             jump = order;
         } else if (order.kind == Order::Kind::range) {
@@ -564,7 +565,8 @@ public:
         refresh();
         CHECK(workspace.isPlaying() == (engine.playhead().state == PlayState::playing));
         sendLateKeyUps();
-        for (int block = 0; block < longestPattern; ++block)
+        constexpr int stepBeforeAJump = 1;
+        for (int block = 0; block < stepBeforeAJump + longestPattern; ++block) // Loop lets a pattern play to its end.
             process(stepFrames);
         const auto looped = workspace.group().value_or(PlaceRange{screen.shown, screen.shown});
         const bool playsOther = engine.playhead().state == PlayState::playing && !contains(looped, enginePlace());
