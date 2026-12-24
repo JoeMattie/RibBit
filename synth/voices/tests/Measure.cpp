@@ -5,6 +5,7 @@
 #include <cmath>
 #include <complex>
 #include <numbers>
+#include <stdexcept>
 
 namespace iconsequence::measure {
 
@@ -15,8 +16,13 @@ using std::numbers::pi;
 InstrumentSound soundOf(const Settings& settings)
 {
     Instrument instrument;
-    for (const auto& [id, setting] : settings)
+    for (const auto& [id, setting] : settings) {
+        // The synth skips what it does not know, so a slip in a test would go unnoticed.
+        const auto control = findControl(id);
+        if (!control || !valueFrom(controlInfo(*control), setting.value))
+            throw std::invalid_argument("The synth has no such setting: " + id);
         instrument.controls[id] = setting.value;
+    }
     return InstrumentSound(instrument);
 }
 
