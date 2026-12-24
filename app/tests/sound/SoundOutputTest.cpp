@@ -7,6 +7,8 @@ using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
+constexpr int afterFade = 240; // Each device starts with 5 ms of it.
+
 // Counts up on the left and holds 0.5 on the right, so a gap or a repeat in the sound would show.
 class CountingSource final : public SoundSource {
 public:
@@ -96,14 +98,14 @@ TEST_CASE("unplugging the headphones carries on through the speakers without los
     studio.devicesChanged();
 
     CHECK(studio.playingOn() == "Speakers");
-    CHECK(studio.devices->device()->playBlock(480).getSample(0, 0) == 480.0f);
+    CHECK(studio.devices->device()->playBlock(480).getSample(0, afterFade) == 480.0f + afterFade);
 
     SUBCASE("plugging them back in returns to them")
     {
         studio.computer.outputs = {"Speakers", "Headphones"};
         studio.devicesChanged();
         CHECK(studio.playingOn() == "Headphones");
-        CHECK(studio.devices->device()->playBlock(480).getSample(0, 0) == 960.0f);
+        CHECK(studio.devices->device()->playBlock(480).getSample(0, afterFade) == 960.0f + afterFade);
     }
 }
 
@@ -309,7 +311,7 @@ TEST_CASE("one output gets both sides mixed, in blocks of any size")
     studio.output->open({});
 
     const auto block = studio.devices->device()->playBlock(3000);
-    for (const int frame : {0, 1023, 1024, 2999})
+    for (const int frame : {afterFade, 1023, 1024, 2999})
         CHECK(block.getSample(0, frame) == doctest::Approx((frame + 0.5) / 2));
 }
 

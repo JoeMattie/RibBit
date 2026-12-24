@@ -2,6 +2,8 @@
 
 #include "app.h"
 
+#include <algorithm>
+#include <chrono>
 #include <vector>
 
 namespace iconsequence::test {
@@ -17,13 +19,19 @@ struct FakeComputer {
     int timesOpened = 0;
     int extraDelayFrames = 0; // On top of the usual two buffers.
     int timesAskedForDelay = 0;
+    // Devices play on a thread of their own, with the shape of JUCE's on Windows: it waits only while the device has
+    // two blocks to play. So a thread that is late goes from one block straight to the next.
+    bool playsByItself = false;
+    std::vector<float> played; // What those devices got on the left, all in one line. Read it while none plays.
 };
 
-class FakeDevice final : public juce::AudioIODevice {
+class FakeDevice final : public juce::AudioIODevice, private juce::Thread {
 public:
-    FakeDevice(const juce::String& deviceName, FakeComputer& owner) : AudioIODevice(deviceName, "Fake"), computer(owner)
+    FakeDevice(const juce::String& deviceName, FakeComputer& owner)
+        : AudioIODevice(deviceName, "Fake"), Thread(deviceName), computer(owner)
     {
     }
+    ~FakeDevice() override { stopThread(-1); }
 
     // Plays one block, as the sound thread would, and returns it.
     juce::AudioBuffer<float> playBlock(int frames)
@@ -70,10 +78,18 @@ public:
     {
         newCallback->audioDeviceAboutToStart(this);
         callback = newCallback;
+        if (computer.playsByItself)
+            startThread();
     }
     void stop() override
     {
-        if (auto* stopped = std::exchange(callback, nullptr))
+        juce::AudioIODeviceCallback* stopped = nullptr;
+        {
+            const juce::ScopedLock lock{playing};
+            stopped = std::exchange(callback, nullptr);
+        }
+        stopThread(-1);
+        if (stopped != nullptr)
             stopped->audioDeviceStopped();
     }
     bool isPlaying() override { return callback != nullptr; }
@@ -91,7 +107,29 @@ public:
     int getInputLatencyInSamples() override { return 0; }
 
 private:
+    void run() override
+    {
+        using Clock = std::chrono::steady_clock;
+        using Seconds = std::chrono::duration<double>;
+        const Seconds blockLasts{bufferFrames / computer.sampleRate};
+        Seconds toPlay{0};
+        for (auto last = Clock::now(); !threadShouldExit();) {
+            if (const juce::ScopedLock lock{playing}; callback != nullptr) {
+                const auto block = playBlock(bufferFrames);
+                computer.played.insert(computer.played.end(), block.getReadPointer(0),
+                                       block.getReadPointer(0) + bufferFrames);
+            }
+            toPlay += blockLasts;
+            do {
+                const auto now = Clock::now();
+                toPlay = std::max(Seconds{toPlay - (now - last)}, Seconds{0});
+                last = now;
+            } while (toPlay > blockLasts && !wait(1));
+        }
+    }
+
     FakeComputer& computer;
+    juce::CriticalSection playing;
     juce::AudioIODeviceCallback* callback = nullptr;
     juce::BigInteger active;
     int bufferFrames = 0;

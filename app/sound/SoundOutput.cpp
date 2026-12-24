@@ -6,6 +6,8 @@ namespace {
 constexpr int checkEveryMilliseconds = 1000 / OverloadWatch::checksPerSecond;
 constexpr int checksBetweenRetries = 4;
 constexpr int mostFramesAtOnce = 1024;
+constexpr double fadeSeconds = 0.005;
+constexpr int longestFadeOutMilliseconds = 200;
 
 constexpr auto deviceKey = "sound.device";
 constexpr auto bufferKey = "sound.bufferFrames";
@@ -71,6 +73,7 @@ SoundOutput::~SoundOutput()
 {
     stopTimer();
     devices->removeChangeListener(this);
+    fadeOut();
     devices->removeAudioCallback(this);
     devices->closeAudioDevice();
 }
@@ -226,6 +229,8 @@ void SoundOutput::connect()
     checksUntilRetry = checksBetweenRetries;
     const auto name = wantedDevice();
     lastDevice = name;
+    fadeOut();
+    const juce::ScopeGuard fadeIn{[this] { isChangingDevice = false; }};
 
     if (name.isEmpty()) {
         devices->closeAudioDevice();
@@ -251,9 +256,27 @@ void SoundOutput::connect()
     sendChangeMessage();
 }
 
+// Waits until the listener has heard the end of the fade, or it would be cut off with the device.
+void SoundOutput::fadeOut()
+{
+    silentFrames = 0;
+    isChangingDevice = true;
+
+    auto* device = playingDevice();
+    if (device == nullptr || !deviceNames().contains(device->getName()))
+        return;
+
+    const auto framesUntilHeard = device->getOutputLatencyInSamples();
+    const auto latest = SoundSource::Clock::now() + std::chrono::milliseconds{longestFadeOutMilliseconds};
+    while (silentFrames < framesUntilHeard && SoundSource::Clock::now() < latest)
+        juce::Thread::sleep(1);
+}
+
 void SoundOutput::audioDeviceAboutToStart(juce::AudioIODevice* device)
 {
     sampleRate = device->getCurrentSampleRate();
+    volume.reset(sampleRate, fadeSeconds);
+    volume.setCurrentAndTargetValue(0);
     load.reset(sampleRate, device->getCurrentBufferSizeSamples());
 #if JUCE_MAC
     macDropouts.follow();
@@ -272,7 +295,17 @@ void SoundOutput::audioDeviceIOCallbackWithContext(const float* const*, int, flo
 {
     const auto askedFor = SoundSource::Clock::now();
     const juce::ScopedNoDenormals noDenormals;
-    play(outputs, outputCount, frameCount, askedFor);
+    const bool isChanging = isChangingDevice;
+    volume.setTargetValue(isChanging ? 0.0f : 1.0f);
+
+    if (isChanging && !volume.isSmoothing()) {
+        for (int output = 0; output < outputCount; ++output)
+            juce::FloatVectorOperations::clear(outputs[output], frameCount);
+        silentFrames += frameCount;
+    } else {
+        play(outputs, outputCount, frameCount, askedFor);
+        applyVolume(outputs, outputCount, frameCount);
+    }
 
     const std::chrono::nanoseconds taken = SoundSource::Clock::now() - askedFor;
     load.registerRenderTime(std::chrono::duration<double, std::milli>{taken}.count(), frameCount);
@@ -307,6 +340,18 @@ void SoundOutput::play(float* const* outputs, int outputCount, int frameCount, S
         }
 
         done += count;
+    }
+}
+
+void SoundOutput::applyVolume(float* const* outputs, int outputCount, int frameCount)
+{
+    if (!volume.isSmoothing())
+        return;
+
+    for (int frame = 0; frame < frameCount; ++frame) {
+        const auto gain = volume.getNextValue();
+        for (int output = 0; output < outputCount; ++output)
+            outputs[output][frame] *= gain;
     }
 }
 
