@@ -8,6 +8,7 @@ set(tests
     tests/CommandOrderTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
+    tests/MuteSoloTest.cpp
     tests/NamedCommandsTest.cpp
     tests/StepTimesTest.cpp
     tests/UndoInstrumentTest.cpp)
