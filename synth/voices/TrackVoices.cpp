@@ -23,7 +23,10 @@ void TrackVoices::prepare(double sampleRate)
 
 void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound> instruments)
 {
-    const auto held = std::ranges::find_if(voices, &Voice::isHeld);
+    const auto canGlide = [&](const Voice& voice) {
+        return voice.isHeld() && findSound(instruments, voice.instrument());
+    };
+    const auto held = std::ranges::find_if(voices, canGlide);
     if (start.note.glide && held != voices.end())
         return held->glideTo(start.note);
 

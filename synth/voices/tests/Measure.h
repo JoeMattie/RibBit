@@ -28,6 +28,7 @@ public:
     void release() { track.release(); }
     void set(int instrument, const Settings& settings);
     void removeInstruments() { sounds.clear(); }
+    void removeLastInstrument() { sounds.pop_back(); }
 
     /// Adds this much sound to the recording.
     void record(int frames);

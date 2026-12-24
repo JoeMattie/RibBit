@@ -47,7 +47,10 @@ private:
         double right;
     };
 
-    void beginTick(const InstrumentSound* sound, double framesPerStep);
+    void beginTick(const InstrumentSound* sound);
+
+    /// Ends the tick here, before its time, because the notes or the tempo ask for something new.
+    void endTick();
     int framesInNextTick() const;
     void followWave(const WaveTable& wanted, int frames);
     double gain() const;
@@ -58,6 +61,7 @@ private:
     InstrumentNumber playing{1};
     bool active = false;
     int framesLeftInTick = 0;
+    double stepLength = 0; ///< In samples.
     double slidePerFrame = 0; ///< The share of a whole glide that one sample is.
 
     PlayedControls controls;

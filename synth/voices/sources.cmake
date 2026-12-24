@@ -6,6 +6,7 @@ set(sources
     TrackVoices.cpp
     Voice.cpp)
 set(tests
+    tests/GlideTest.cpp
     tests/Measure.cpp
     tests/OscillatorTest.cpp
     tests/SongSoundTest.cpp

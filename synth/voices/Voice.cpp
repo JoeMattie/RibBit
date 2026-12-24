@@ -32,17 +32,19 @@ void Voice::start(const Note& note, const InstrumentSound& sound)
 
 void Voice::glideTo(const Note& note)
 {
-    // The tick ends here, so take back the part of it that has not been heard.
-    glide.move(-framesLeftInTick * slidePerFrame);
-    framesLeftInTick = 0;
+    endTick();
     glide.slideTo(note);
 }
 
 void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep)
 {
+    if (stepLength != framesPerStep)
+        endTick();
+    stepLength = framesPerStep;
+
     for (int frame = 0; frame < out.frames() && active; ++frame) {
         if (framesLeftInTick == 0)
-            beginTick(sound, framesPerStep);
+            beginTick(sound);
         --framesLeftInTick;
 
         const float sample = oscillator.next() * envelope.next();
@@ -52,9 +54,15 @@ void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPe
     }
 }
 
-void Voice::beginTick(const InstrumentSound* sound, double framesPerStep)
+void Voice::endTick()
 {
-    slidePerFrame = 1 / (controls[Control::glideTime] * framesPerStep);
+    glide.move(-framesLeftInTick * slidePerFrame); // Takes back the part that has not been heard.
+    framesLeftInTick = 0;
+}
+
+void Voice::beginTick(const InstrumentSound* sound)
+{
+    slidePerFrame = 1 / (controls[Control::glideTime] * stepLength);
     const int frames = framesLeftInTick = framesInNextTick();
     if (sound) {
         controls.follow(*sound, frames);
@@ -73,9 +81,10 @@ int Voice::framesInNextTick() const
 {
     if (glide.left() <= 0)
         return longestTick;
+    // A glide that ends between two samples gets a tick of one sample there.
     constexpr double roundingError = 1e-6;
-    const double framesLeft = std::ceil(glide.left() / slidePerFrame - roundingError);
-    return static_cast<int>(std::clamp(framesLeft, 1.0, static_cast<double>(longestTick)));
+    const double wholeFramesLeft = std::floor(glide.left() / slidePerFrame + roundingError);
+    return static_cast<int>(std::clamp(wholeFramesLeft, 1.0, static_cast<double>(longestTick)));
 }
 
 void Voice::followWave(const WaveTable& wanted, int frames)

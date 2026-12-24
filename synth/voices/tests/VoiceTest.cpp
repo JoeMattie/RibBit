@@ -1,4 +1,3 @@
-#include "core/playback/Timing.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
@@ -6,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 #include <vector>
 
 using namespace iconsequence;
@@ -160,55 +158,6 @@ TEST_CASE("letting go is heard on its exact sample, wherever the note is in its 
     }
 }
 
-TEST_CASE("a glide begins and ends on its exact sample, wherever the note is in its tick")
-{
-    // The whole wave is worked out by hand, so a late glide shows.
-    const double framesPerStep = iconsequence::framesPerStep(Tempo{249}, sampleRate);
-    const double slideFrames = framesPerStep / 4; // 664.2, so the glide ends halfway through a tick.
-    for (int offset = 0; offset < 16; ++offset) {
-        CAPTURE(offset);
-        Recorder recorder({{{"waveform", sineWave}, {"glide_time", 0.25}}});
-        recorder.framesPerStep = framesPerStep;
-        recorder.start(noteOf(60));
-        const int before = 2625 + offset;
-        recorder.record(before);
-        recorder.start(noteOf(108, true, 64));
-        recorder.record(2000);
-
-        double phase = 0;
-        double worst = 0;
-        for (int frame = 0; frame < recorder.length(); ++frame) {
-            const double slid = std::clamp((frame + 1 - before) / slideFrames, 0.0, 1.0);
-            phase += std::lerp(hertzOf(Pitch{60}), hertzOf(Pitch{108}), slid) / sampleRate;
-            const double loudness = std::lerp(1.0, 64 / 127.0, slid) * std::min(1.0, (frame + 1) / 44.1);
-            const double wanted = std::sqrt(0.5) * loudness * std::sin(2 * std::numbers::pi * phase);
-            worst = std::max(worst, std::abs(wanted - static_cast<double>(recorder.left[frame])));
-        }
-        CHECK(worst < 0.003);
-    }
-}
-
-TEST_CASE("a glide follows a change of tempo on the way")
-{
-    Recorder recorder({{{"waveform", sineWave}, {"glide_time", 16}}});
-    recorder.start(noteOf(84));
-    recorder.recordSeconds(0.1);
-    recorder.start(noteOf(96, true));
-    recorder.record(static_cast<int>(8 * stepFrames));
-    recorder.framesPerStep = 2 * stepFrames; // Half the speed.
-    recorder.record(static_cast<int>(8 * 2 * stepFrames) + 10000);
-
-    const double low = hertzOf(Pitch{84});
-    const auto hertzAfterSteps = [&](double slowSteps, double share) {
-        const double seconds = 0.1 + (8 + 2 * slowSteps) * stepFrames / sampleRate;
-        return hertzNear(recorder.sound(seconds - 0.02, 0.04), low * (1 + share));
-    };
-    CHECK(hertzAfterSteps(0, 0.5) == doctest::Approx(1.5 * low).epsilon(0.005));
-    CHECK(hertzAfterSteps(4, 0.75) == doctest::Approx(1.75 * low).epsilon(0.0005));
-    CHECK(hertzAfterSteps(7, 0.9375) == doctest::Approx(1.9375 * low).epsilon(0.0005));
-    CHECK(hertzNear(std::span(recorder.left).last(8000), 2 * low) == doctest::Approx(2 * low).epsilon(0.0001));
-}
-
 TEST_CASE("a glide during a glide starts from where the pitch has got to")
 {
     Recorder recorder({{{"waveform", sineWave}, {"glide_time", 8}}});
@@ -360,6 +309,27 @@ TEST_CASE("the note that is cut off is the one that is heard least")
         recorder.record(5512);
     }
     CHECK(powerOf(std::span(recorder.left).last(2000)) > 0.1);
+}
+
+TEST_CASE("a glide note after its sound's instrument is removed starts like any other note")
+{
+    // The second instrument is taken away while its note is held, just before the glide note or a sample earlier.
+    for (const int framesBetween : {0, 1}) {
+        CAPTURE(framesBetween);
+        Recorder recorder({sine, sine});
+        Note other = noteOf(60);
+        other.instrument = InstrumentNumber{2};
+        recorder.start(other);
+        recorder.record(4000);
+        recorder.removeLastInstrument();
+        if (framesBetween > 0)
+            recorder.record(framesBetween);
+        recorder.start(noteOf(72, true));
+        recorder.recordSeconds(0.3);
+        const std::span<const float> end = std::span(recorder.left).last(8000);
+        CHECK(powerOf(end) == doctest::Approx(0.5).epsilon(0.01));
+        CHECK(std::abs(centsBetween(hertzNear(end, hertzOf(Pitch{72})), hertzOf(Pitch{72}))) < 0.1);
+    }
 }
 
 TEST_CASE("a silent instrument stays silent when it is removed")
