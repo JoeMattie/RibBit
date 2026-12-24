@@ -101,6 +101,26 @@ TEST_CASE("the first movement decides between pitch and length for the whole dra
     CHECK(t.pitch() == 62);
 }
 
+TEST_CASE("when something else transposes the note during the drag, the release saves the pitch that is shown")
+{
+    for (const int pitch : {60, 90}) // An octave and a half above the second one is out of range.
+        for (const float up : {3.2f, 7.2f}) {
+            CAPTURE(pitch);
+            CAPTURE(up);
+            GridWithTail t{pitch};
+            t.context.workspace.select(SlotRect::single(start));
+            t.pressTwice(start);
+            t.dragTo(2.2f);
+            t.context.workspace.transpose(12);
+            t.settle();
+            CHECK(t.shownPitch() == t.pitch() + 2);
+            t.dragTo(up);
+            const auto shown = t.shownPitch();
+            t.finger.release();
+            CHECK(t.pitch() == shown);
+        }
+}
+
 TEST_CASE("a pitch that is dragged back to where it was adds nothing to undo")
 {
     GridWithTail t;

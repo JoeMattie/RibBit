@@ -75,6 +75,7 @@ private:
         PatternId pattern;
         SlotPosition slot;
         juce::Time pressed;
+        Slot contents; // As the click left it. A note that was pasted there since then was not clicked yet.
     };
 
     // Two opposite corners of a selection box.

@@ -220,6 +220,33 @@ TEST_CASE("the second press counts only in the pattern of the first")
     CHECK(t.grid.shownPicture().pattern.at({5, 9}) == Slot{note}); // So it moves.
 }
 
+TEST_CASE("a quick click on a note that was just pasted leaves it as it is")
+{
+    GridWithTail t;
+    constexpr SlotPosition target{6, 20};
+    auto& workspace = t.context.workspace;
+    workspace.select(SlotRect::spanning(start, {start.track, start.step + 2}));
+    workspace.copy();
+    t.finger.press(t.centreOf(target)); // On the empty slot, to say where to paste.
+    t.finger.release();
+    workspace.paste();
+    const auto pasted = t.pattern();
+    REQUIRE(pasted.at(target) == Slot{note});
+
+    t.finger.press(t.centreOf(target), 200);
+    SUBCASE("a click changes nothing")
+    {
+        t.finger.release();
+        CHECK(t.pattern() == pasted);
+    }
+    SUBCASE("a drag moves the note")
+    {
+        t.finger.dragTo(t.centreOf({7, 25}));
+        t.finger.release();
+        CHECK(t.pattern().at({7, 25}) == Slot{note});
+    }
+}
+
 TEST_CASE("escape and a change of pattern bring the old tail back")
 {
     const std::vector<std::function<void(GridWithTail&)>> ends{

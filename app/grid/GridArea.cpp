@@ -142,7 +142,7 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         break;
     }
     if (done.kind == PressKind::tap || done.kind == PressKind::secondPress)
-        click = Click{done.pattern, done.from, done.pressed};
+        click = Click{done.pattern, done.from, done.pressed, workspace.shownPattern().at(done.from)};
     workspace.setDragging(false); // Comes last, because it may bring up another pattern.
     refresh();
 }
@@ -180,6 +180,7 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
     const auto doubleClickTime = juce::RelativeTime::milliseconds(juce::MouseEvent::getDoubleClickTimeout());
     const auto isSecondPress = isPlain && lastClick && lastClick->pattern == workspace.shownPatternId() &&
                                lastClick->slot == slot && event.eventTime - lastClick->pressed <= doubleClickTime &&
+                               lastClick->contents == workspace.shownPattern().at(slot) &&
                                std::holds_alternative<Note>(workspace.shownPattern().at(slot));
     return isSecondPress ? PressKind::secondPress : PressKind::tap;
 }
