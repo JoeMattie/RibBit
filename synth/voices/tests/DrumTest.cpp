@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <numeric>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -45,7 +47,49 @@ double averageBetween(const std::vector<double>& power, double fromSeconds, doub
     return std::accumulate(first, last, 0.0) / static_cast<double>(last - first);
 }
 
+/// The frames where the wave goes through zero.
+std::vector<int> crossingsOf(std::span<const float> sound)
+{
+    std::vector<int> crossings;
+    for (std::size_t frame = 1; frame < sound.size(); ++frame)
+        if ((sound[frame - 1] < 0) != (sound[frame] < 0))
+            crossings.push_back(static_cast<int>(frame));
+    return crossings;
+}
+
 } // namespace
+
+TEST_CASE("every drum ends by itself, also when the key stays down")
+{
+    int drums = 0;
+    for (const Preset& preset : builtInPresets()) {
+        if (!preset.sound.isDrum)
+            continue;
+        CAPTURE(preset.sound.name);
+        ++drums;
+        Recorder recorder({settingsOf(preset.sound.name)});
+        recorder.start(Note{});
+        recorder.recordSeconds(5);
+        CHECK(recorder.isSilent());
+        CHECK(peakOf(recorder.sound(0, 0.1)) > 0.05);
+        CHECK(peakOf(recorder.sound(4.9)) == 0);
+    }
+    CHECK(drums == 5);
+}
+
+TEST_CASE("the kick starts high and falls below 60 Hz within 30 ms")
+{
+    Recorder recorder({settingsOf("Kick")});
+    recorder.start(Note{});
+    recorder.recordSeconds(0.25);
+    const std::vector<int> crossings = crossingsOf(recorder.left);
+    REQUIRE(crossings.size() > 5);
+    const auto framesOfHalfWave = [](double hertz) { return sampleRate / hertz / 2; };
+    CHECK(crossings.front() < framesOfHalfWave(150));
+    for (std::size_t index = 1; index < crossings.size(); ++index)
+        if (crossings[index - 1] >= framesIn(0.03))
+            CHECK(crossings[index] - crossings[index - 1] > framesOfHalfWave(60));
+}
 
 TEST_CASE("the clap is about as loud as the snare")
 {
