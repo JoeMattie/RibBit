@@ -286,6 +286,39 @@ TEST_CASE("real files: a song is saved, replaced and opened again, also through 
     CHECK(namesIn(songs).size() == 1);
 }
 
+TEST_CASE("real files: the original of a repaired song stays, whatever name leads to it")
+{
+    const TemporaryFolder folder;
+    const fs::path original = folder.path / "Song.iconseq";
+    const std::string damaged = test::with(songToText(*songNamed("Damaged"), synthRules()).value(), "\"tempo\": 120",
+                                           "\"tempo\": 9999");
+    put(original, damaged);
+    std::vector<fs::path> names{original, folder.path / "." / "Song.iconseq"};
+    std::error_code error;
+    const fs::path link = folder.path / "Link.iconseq";
+    fs::create_symlink(original, link, error); // Windows allows that only to some people.
+    if (!error)
+        names.push_back(link);
+    const fs::path otherCase = folder.path / "SONG.iconseq";
+    if (fs::exists(otherCase)) // Not on every drive.
+        names.push_back(otherCase);
+    MESSAGE(names.size(), " names lead to the file");
+
+    RealApp app(folder.path / "private");
+    std::optional<ReadSong> song;
+    app.keeper->read(original, [&](Result<ReadSong> read) {
+        REQUIRE(read);
+        song = std::move(read).value();
+    });
+    REQUIRE(app.workUntil([&] { return song.has_value(); }));
+    app.keeper->songOpened(std::make_shared<const Song>(song->song), song->origin);
+    for (const fs::path& name : names) {
+        CAPTURE(name);
+        CHECK(app.save(name, Replace::whateverIsThere).error.kind == ErrorKind::refused);
+        CHECK(textIn(original) == damaged);
+    }
+}
+
 TEST_CASE("real files: own sounds in a folder that a link leads to")
 {
     const TemporaryFolder folder;

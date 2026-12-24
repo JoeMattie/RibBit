@@ -7,6 +7,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <vector>
 
 using namespace iconsequence;
 using test::FakeDisk;
@@ -116,6 +117,31 @@ TEST_CASE("giving up an export leaves its files where they are")
     rig.disk.repair();
     CHECK(saver.settle().empty());
     CHECK(rig.disk.filesIn(exports).size() == 2);
+}
+
+TEST_CASE("files left behind by an export are told at every start until the person has seen where they are")
+{
+    Rig rig;
+    rig.disk.put(target, "older");
+    std::vector<fs::path> left;
+    {
+        FileSaver saver(rig.disk, all);
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "rename" && path == target)
+                rig.disk.put(target, "from another program");
+        };
+        left = saver.save(Rig::file("sound")).leftThere;
+        rig.disk.beforeCall = {};
+        REQUIRE(left.size() == 1);
+        CHECK(saver.settle().empty()); // The caller has just heard it.
+    }
+    for (int start = 1; start <= 2; ++start) {
+        FileSaver next(rig.disk, all);
+        const auto news = next.settle();
+        REQUIRE(news.size() == 1);
+        CHECK(news[0].leftThere == left);
+        CHECK(next.settle().empty());
+    }
 }
 
 TEST_CASE("scratch files go at the next start, but not while their app is running")
