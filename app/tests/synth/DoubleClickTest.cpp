@@ -6,8 +6,18 @@ using test::Pointer;
 using test::SynthRig;
 using test::undoStepsIn;
 
+namespace {
+// JUCE counts a new timer from the last round of its timer thread. Without another timer that can be 100 ms ago, and
+// the new one runs out that much too soon.
+struct ShortTimerRounds final : private juce::Timer {
+    ShortTimerRounds() { startTimer(5); }
+    void timerCallback() override {}
+};
+} // namespace
+
 TEST_CASE("a tap types, but the first half of a double tap does not")
 {
+    const ShortTimerRounds exactTimers;
     SynthRig rig;
     rig.instrument.load(test::smallPresets()[1].sound); // Tune is -12.
     rig.openPage();
@@ -19,9 +29,17 @@ TEST_CASE("a tap types, but the first half of a double tap does not")
     test::wait(400);
     CHECK_FALSE(tile->isTyping());
 
+    const auto tapped = juce::Time::getMillisecondCounter();
+    const auto sinceTap = [&] { return static_cast<int>(juce::Time::getMillisecondCounter() - tapped); };
     Pointer{*tile}.tap();
     CHECK_FALSE(tile->isTyping());
-    test::wait(400);
+    int openedAfter = 0;
+    while (sinceTap() < 400) {
+        test::wait(5);
+        if (openedAfter == 0 && tile->isTyping())
+            openedAfter = sinceTap();
+    }
+    CHECK(openedAfter >= 250); // Until 280 ms a second tap can still come.
     CHECK(tile->isTyping());
 }
 
@@ -126,6 +144,7 @@ TEST_CASE("a click on another control in between ends a double click")
     for (const auto* id : {"tune", "fade", "tune"})
         rig.window->click(*rig.tile(id), rig.start + 100 * time++);
     CHECK(rig.valueOf("tune") == 7);
+    test::wait(400); // The tap on Fade must not close the field of Tune again.
     CHECK(test::fieldOpens(*rig.tune));
 }
 
