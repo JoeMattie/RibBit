@@ -34,6 +34,15 @@ struct RecoveryCopy {
     CopyFacts facts;
 };
 
+/// What one save note says that can move a recovery copy to another file.
+struct NotedSave {
+    /// SaveEnd::newestCopy. Nothing for a copy, or a note that could not be read.
+    std::optional<std::uint64_t> copyNumber;
+    std::filesystem::path file; ///< The file the save wrote. Empty when its note could not be read.
+    bool saved = false;
+    bool finished = true;
+};
+
 /// The recovery copies of the song in one running copy of the app, and the notes about its saves.
 /// This is "Recovery copies" in docs/spec/saving-and-export.md. Any thread may use it.
 ///
@@ -50,6 +59,8 @@ public:
     std::uint64_t newestNumber() const { return newestFound; }
     /// False when the app could not look for these numbers. Then leave the folder alone until the next start.
     bool isReadable() const { return couldLook; }
+    /// Looks again for the highest numbers, also in the notes. Says whether all of them could be read.
+    bool look();
 
     /// Writes a copy, and once it has been read back under its final name removes the older ones. One that has been
     /// dropped meanwhile, or that a newer one has overtaken, never gets its name.
@@ -68,8 +79,8 @@ public:
     /// they are gone. Call it again if not.
     bool dropClosedSong(std::uint64_t newestOfSong);
 
-    /// The newest copy that is whole, or the newest one if none is.
-    std::optional<RecoveryCopy> newestCopy() const;
+    /// The newest copy that is not known to be spoilt, or the newest one if all are.
+    std::optional<RecoveryCopy> newestCopy(const std::vector<NotedSave>& saves = {}) const;
 
     /// Removes the folder when it holds neither a copy nor a note. Then it must not be used again.
     void removeIfEmpty();
@@ -80,13 +91,13 @@ private:
     static const NumberedName& nameOf(Kind kind);
     std::optional<std::set<std::uint64_t>> numbersOf(Kind kind) const;
     std::filesystem::path fileOf(Kind kind, std::uint64_t number) const;
-    CopyFacts factsOf(std::uint64_t number) const;
+    CopyFacts factsOf(std::uint64_t number, const std::vector<NotedSave>& saves) const;
     std::optional<CopyFacts> readFacts(Kind kind, std::uint64_t number) const;
     void removeSavedFiles(std::uint64_t before);
     bool canGetItsName(std::uint64_t number) const;
     DiskResult giveItsName(std::uint64_t number, const Checksum& written);
     void removeFiles(std::uint64_t number);
-    bool isWhole(std::uint64_t number) const;
+    bool isSpoilt(std::uint64_t number) const;
     void removeUpTo(std::uint64_t number);
     bool areGone(std::uint64_t after, std::uint64_t upTo) const;
     DiskResult writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts);

@@ -257,4 +257,8 @@ TEST_CASE("the numbers go on after those in the folder and in its notes")
     left = RunFolder::leftBehind(rig.disk, all);
     REQUIRE(left.size() == 1);
     CHECK(RecoveryFolder(rig.disk, std::move(left[0])).newestNumber() == 9);
+    rig.disk.failEvery("read", ".note", DiskResult::inUse);
+    left = RunFolder::leftBehind(rig.disk, all);
+    REQUIRE(left.size() == 1);
+    CHECK(!RecoveryFolder(rig.disk, std::move(left[0])).isReadable());
 }

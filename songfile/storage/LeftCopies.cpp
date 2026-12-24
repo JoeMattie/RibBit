@@ -71,13 +71,17 @@ LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
 {
     LeftBehind left;
     for (const auto& [folder, ends] : settleAll(disk, allFolders)) {
-        if (!ends || !folder->copies.isReadable())
+        if (!ends || !(folder->copies.isReadable() || folder->copies.look()))
             continue; // Nothing in it changes, and the next start looks again.
-        for (const SaveEnd& end : *ends)
+        std::vector<NotedSave> notedSaves;
+        for (const SaveEnd& end : *ends) {
+            notedSaves.push_back(
+                {.copyNumber = end.newestCopy, .file = end.file, .saved = end.saved, .finished = end.finished});
             if (!isOver(end))
                 left.saves.push_back({folder, end});
+        }
 
-        const auto copy = folder->copies.newestCopy();
+        const auto copy = folder->copies.newestCopy(notedSaves);
         if (copy && !isSaved(disk, *copy)) {
             left.copies.push_back({.title = copy->facts.title,
                                    .secondsSince1970 = copy->facts.secondsSince1970,

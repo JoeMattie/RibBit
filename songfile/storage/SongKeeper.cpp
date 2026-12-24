@@ -350,7 +350,9 @@ void FileSongKeeper::readThen(const fs::path& file, std::optional<SongOrigin> or
             }
             const SongFromFile& song = opened.value();
             const SongOrigin itself{song.file, song.content, song.report.keepOriginal(), nullptr};
-            then(ReadSong{song.song, song.report, origin.value_or(itself)});
+            SongOrigin chosen = origin.value_or(itself);
+            chosen.keepOriginal = chosen.keepOriginal || song.report.keepOriginal();
+            then(ReadSong{song.song, song.report, std::move(chosen)});
         });
     });
 }

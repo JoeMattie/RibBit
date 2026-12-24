@@ -351,6 +351,47 @@ TEST_CASE("one listing fails while the app starts: the song from before is offer
     }
 }
 
+TEST_CASE("the newest copy cannot be read once at a start: it is offered then or next time, and never deleted")
+{
+    for (int failing = 1; failing <= 6; ++failing) {
+        CAPTURE(failing);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.app->wait(8);
+        std::optional<std::string> copyOfB;
+        for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+            if (path.extension() == ".iconseq")
+                copyOfB = rig.disk.at(path);
+        REQUIRE(copyOfB);
+        rig.disk.failEvery("remove", "copy-", DiskResult::inUse);
+        rig.app->change("C");
+        rig.app->wait(8);
+        rig.disk.put(song, *copyOfB);
+        rig.killAndStart();
+        rig.disk.repair();
+
+        int reads = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            const std::string name = textOf(path.filename());
+            if (kind != "read" || !name.starts_with("copy-") || !name.ends_with(".iconseq"))
+                return;
+            rig.disk.repair();
+            if (++reads == failing)
+                rig.disk.failEvery("read", name, DiskResult::inUse);
+        };
+        auto copies = rig.app->leftCopies();
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        if (copies.empty()) {
+            rig.killAndStart();
+            copies = rig.app->leftCopies();
+        }
+        REQUIRE(copies.size() == 1);
+        CHECK(copies[0].title == "C");
+        CHECK(rig.offered() == Names{"C"});
+    }
+}
+
 TEST_CASE("a save is given up before anybody knows how it ended: no song counts as saved")
 {
     SavedRig rig;
@@ -490,6 +531,39 @@ TEST_CASE("a recovery copy that is made during Save as belongs to the new file o
     }
 }
 
+TEST_CASE("Save as worked, and its record cannot be written at the next start: the copy belongs to the new file all the same")
+{
+    for (const char* const onScreen : {"C", "A"})
+        for (const bool driveGone : {false, true}) {
+            CAPTURE(onScreen);
+            CAPTURE(driveGone);
+            SavedRig rig;
+            rig.app->change("B");
+            rig.keeper().save(onStick, {}, [](const SaveEnd&) {});
+            rig.app->change(onScreen);
+            rig.workWithoutSaves(8);
+            bool stopped = false;
+            rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+                if (!stopped && rig.disk.has(onStick)) {
+                    stopped = true;
+                    throw test::Stopped{};
+                }
+            };
+            CHECK_THROWS_AS(rig.app->step(Lane::saves), test::Stopped);
+            rig.disk.beforeCall = {};
+            rig.killAndStart();
+            if (driveGone)
+                rig.disk.removedDrives.insert(stick);
+            else
+                rig.disk.failEvery("make file", "saved-", DiskResult::full);
+            const auto copies = rig.app->leftCopies();
+            rig.disk.repair();
+            REQUIRE(copies.size() == 1);
+            CHECK(copies[0].title == onScreen);
+            CHECK(copies[0].original == (driveGone ? fs::path{} : onStick));
+        }
+}
+
 TEST_CASE("stick gone, then Save as")
 {
     Rig rig;
@@ -578,6 +652,57 @@ TEST_CASE("recover, then the drive is back")
     CHECK(songIn(rig.disk, onStick) == "A");
     CHECK(rig.offered() == Names{"B"});
     CHECK(rig.dot());
+}
+
+TEST_CASE("a note cannot be read once at a start: work after Recover is not dropped when the drive is back")
+{
+    for (int failing = 1; failing <= 6; ++failing) {
+        CAPTURE(failing);
+        Rig rig;
+        rig.app->change("A");
+        rig.app->wait(8);
+        bool gone = false;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (!gone && kind == "look" && path == onStick && rig.disk.has(onStick)) {
+                gone = true;
+                rig.disk.removedDrives.insert(stick);
+            }
+        };
+        CHECK(!rig.app->save(onStick).finished);
+        rig.killAndStart();
+        rig.disk.beforeCall = {};
+
+        int notes = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            const std::string name = textOf(path.filename());
+            if (kind != "read" || name.find(".note") == std::string::npos)
+                return;
+            rig.disk.repair();
+            if (++notes == failing)
+                rig.disk.failEvery("read", name, DiskResult::inUse);
+        };
+        auto copies = rig.app->leftCopies();
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        if (copies.empty()) {
+            rig.killAndStart();
+            copies = rig.app->leftCopies();
+        }
+        REQUIRE(copies.size() == 1);
+        rig.app->recover(copies[0]);
+        rig.app->change("B");
+        rig.app->wait(8);
+        std::vector<fs::path> copyOfB;
+        for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+            if (path.extension() == ".iconseq")
+                copyOfB.push_back(path);
+        REQUIRE(copyOfB.size() == 1);
+        rig.disk.removedDrives.clear();
+        rig.app->wait(11);
+        CHECK(rig.disk.has(copyOfB[0]));
+        CHECK(rig.offered() == Names{"B"});
+        CHECK(songIn(rig.disk, onStick) == "A");
+    }
 }
 
 TEST_CASE("an export changes nothing else")
@@ -688,6 +813,71 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     CHECK(rig.app->save(desktop / "New name.iconseq").saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
     CHECK(rig.disk.at(song) == damaged);
+}
+
+TEST_CASE("a recovery copy with a field that this version does not know, its note without the flag: after recovering, a save to the original is refused in the same way as for a newer song that was opened normally")
+{
+    Rig rig;
+    rig.disk.put(song, songToText(*songNamed("A"), test::synthRules()).value());
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    fs::path copy;
+    for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+        if (path.extension() == ".iconseq")
+            copy = path;
+    REQUIRE(!copy.empty());
+    rig.disk.put(copy, test::with(rig.disk.at(copy).value(), "\"order\":", R"("later":1,"order":)"));
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    CHECK_FALSE(copies[0].keepOriginal);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(songIn(rig.disk, song) == "A");
+}
+
+TEST_CASE("the flag in the note is true and the copy loses nothing: still protected")
+{
+    Rig rig;
+    rig.disk.put(song, songToText(*songNamed("A"), test::synthRules()).value());
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    fs::path copy;
+    for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
+        if (path.extension() == ".iconseq")
+            copy = path;
+    REQUIRE(!copy.empty());
+    fs::path facts = copy;
+    facts.replace_extension(".json");
+    rig.disk.put(facts, test::with(rig.disk.at(facts).value(), "\"keepOriginal\": false", "\"keepOriginal\": true"));
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    CHECK(copies[0].keepOriginal);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(songIn(rig.disk, song) == "A");
+}
+
+TEST_CASE("neither: Save writes to the original as before")
+{
+    Rig rig;
+    rig.disk.put(song, songToText(*songNamed("A"), test::synthRules()).value());
+    rig.app->openFile(song);
+    rig.app->change("B");
+    rig.app->wait(8);
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    CHECK_FALSE(copies[0].keepOriginal);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksToReplace);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
+    CHECK(songIn(rig.disk, song) == "B");
 }
 
 TEST_CASE("a newer or repaired file stays, even when the person picks it and agrees to replace it")
