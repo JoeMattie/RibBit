@@ -20,8 +20,8 @@ using Moment = FakeDisk::Moment;
 
 const fs::path songs = fs::path("/") / "songs";
 const fs::path notes = fs::path("/") / "private" / "saves";
-const fs::path target = songs / "Song.iconseq";
-const fs::path other = songs / "Other.iconseq";
+const fs::path target = songs / "Song.rib";
+const fs::path other = songs / "Other.rib";
 
 const std::string oldSong = "the old song, which is complete";
 const std::string newSong = "the new song, which is complete too";
@@ -160,7 +160,7 @@ struct Rig {
         disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
             if (!isSwapped && kind == "look" && path == target && disk.at(target) == newSong) {
                 isSwapped = true;
-                disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
+                disk.failEvery("read", "Song.rib", DiskResult::inUse);
             }
         };
         CHECK(!save()->finished);
@@ -255,12 +255,12 @@ TEST_CASE("nothing is written where a file cannot go")
         return end->trouble;
     };
     CHECK(troubleOf(songs) == SaveTrouble::other);
-    CHECK(troubleOf(fs::path("/") / "missing" / "Song.iconseq") == SaveTrouble::other);
+    CHECK(troubleOf(fs::path("/") / "missing" / "Song.rib") == SaveTrouble::other);
     rig.disk.readOnly.insert(target);
     CHECK(troubleOf(target) == SaveTrouble::mayNotBeChanged);
     rig.disk.drivesThatCannotRename.insert(songs);
     CHECK(troubleOf(target) == SaveTrouble::driveIsNotSafe);
-    CHECK(troubleOf(songs / "New.iconseq") == SaveTrouble::driveIsNotSafe);
+    CHECK(troubleOf(songs / "New.rib") == SaveTrouble::driveIsNotSafe);
 
     CHECK(rig.disk.filesIn(songs).size() == 2);
     CHECK(rig.disk.filesIn(notes).empty());
@@ -393,8 +393,8 @@ TEST_CASE("name taken at the last moment: a file that appears right before a ren
         std::string renameTo;
         bool takesNewName;
     };
-    for (const Case& each : {Case{true, backupName, false}, Case{true, backupName, true}, Case{true, "Song.iconseq", true},
-                             Case{false, "Song.iconseq", true}}) {
+    for (const Case& each : {Case{true, backupName, false}, Case{true, backupName, true}, Case{true, "Song.rib", true},
+                             Case{false, "Song.rib", true}}) {
         Rig rig(each.replaces);
         fs::path theirs;
         rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
@@ -508,7 +508,7 @@ TEST_CASE("two open notes for one file: the older one waits, so that it cannot b
 {
     Rig rig(true);
     rig.leaveTwoOpenNotes();
-    rig.disk.failEvery("rename", "Song.iconseq", DiskResult::inUse);
+    rig.disk.failEvery("rename", "Song.rib", DiskResult::inUse);
     const auto ends = rig.start();
     REQUIRE(ends->size() == 2);
     CHECK((*ends)[0].number == 2);
@@ -568,7 +568,7 @@ TEST_CASE("the backup cannot be read right after its rename: that is a problem o
 TEST_CASE("giving up a save deletes only its note")
 {
     Rig rig(true);
-    rig.disk.failEvery("rename", "Song.iconseq", DiskResult::inUse);
+    rig.disk.failEvery("rename", "Song.rib", DiskResult::inUse);
     const auto end = rig.save();
     REQUIRE(!end->finished);
     CHECK(end->leftThere.size() == 2);
@@ -592,7 +592,7 @@ TEST_CASE("a save that is not for the open song drops no recovery copies")
 TEST_CASE("a note that cannot be read stays, and the person hears about it")
 {
     Rig rig(true);
-    rig.disk.failEvery("rename", "Song.iconseq", DiskResult::inUse);
+    rig.disk.failEvery("rename", "Song.rib", DiskResult::inUse);
     CHECK(!rig.save()->finished);
     rig.disk.repair();
     rig.disk.failEvery("read", ".note", DiskResult::notAllowed);
@@ -611,7 +611,7 @@ TEST_CASE("names with any letters get short names for the two files next to them
     for (int count = 0; count < 60; ++count)
         name += "😀";
     FileToSave file = rig.file();
-    file.target = songs / pathOf(name + ".iconseq");
+    file.target = songs / pathOf(name + ".rib");
     rig.disk.beforeCall = [&](const std::string&, const fs::path& path) {
         CHECK(textOf(path.filename()).size() <= 255);
     };

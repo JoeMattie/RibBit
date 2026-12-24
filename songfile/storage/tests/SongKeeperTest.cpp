@@ -25,8 +25,8 @@ using Names = std::vector<std::string>;
 
 const fs::path desktop = fs::path("/") / "desktop";
 const fs::path stick = fs::path("/") / "stick";
-const fs::path song = desktop / "Song.iconseq";
-const fs::path onStick = stick / "Song.iconseq";
+const fs::path song = desktop / "Song.rib";
+const fs::path onStick = stick / "Song.rib";
 
 struct Rig {
     Rig()
@@ -58,7 +58,7 @@ struct Rig {
             if (isBlocked || kind != "look" || path != song || songIn(disk, song) != name)
                 return;
             isBlocked = true;
-            disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
+            disk.failEvery("read", "Song.rib", DiskResult::inUse);
         };
     }
     /// The app is gone from one moment to the next, and starts again.
@@ -128,7 +128,7 @@ TEST_CASE("recovery copies are at most 10 seconds behind while a person works wi
         CHECK(std::stoi(offered[0]) >= second - 10);
     }
     const auto files = rig.disk.filesIn(TestApp::privateFolder);
-    CHECK(std::ranges::count_if(files, [](const fs::path& file) { return file.extension() == ".iconseq"; }) == 1);
+    CHECK(std::ranges::count_if(files, [](const fs::path& file) { return file.extension() == ".song"; }) == 1);
 }
 
 TEST_CASE("no copy is written while nothing changes")
@@ -405,7 +405,7 @@ TEST_CASE("a crash between two renames, and another before the next save puts an
             };
         };
         rig.app->change("B");
-        killAt("rename", "Song.iconseq");
+        killAt("rename", "Song.rib");
         CHECK_THROWS_AS(rig.app->save(song), test::Stopped);
         rig.killAndStart();
         rig.disk.failEvery("list", "saves", DiskResult::inUse);
@@ -552,7 +552,7 @@ TEST_CASE("recover, then the drive is back")
 
 TEST_CASE("an export changes nothing else")
 {
-    const fs::path copy = desktop / "For a friend.iconseq";
+    const fs::path copy = desktop / "For a friend.rib";
     SavedRig rig;
     rig.app->change("B");
     rig.app->wait(8);
@@ -592,7 +592,7 @@ TEST_CASE("the song's own file has been changed by something else")
 
 TEST_CASE("another program takes the name while a save waits: its file stays")
 {
-    const fs::path other = desktop / "Other.iconseq";
+    const fs::path other = desktop / "Other.rib";
     const std::string theirs = "from another program";
     for (const bool wasFree : {true, false})
         for (const bool isExport : {true, false}) {
@@ -626,7 +626,7 @@ TEST_CASE("Save after opening a file replaces it, and Save as leaves it alone")
     CHECK(songIn(rig.disk, song) == "B");
 
     rig.app->change("C");
-    const fs::path other = desktop / "Other.iconseq";
+    const fs::path other = desktop / "Other.rib";
     CHECK(rig.app->save(other).saved);
     CHECK(songIn(rig.disk, song) == "B");
     CHECK(songIn(rig.disk, other) == "C");
@@ -655,14 +655,14 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
     CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
 
-    CHECK(rig.app->save(desktop / "New name.iconseq").saved);
+    CHECK(rig.app->save(desktop / "New name.rib").saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
     CHECK(rig.disk.at(song) == damaged);
 }
 
 TEST_CASE("a newer or repaired file stays, even when the person picks it and agrees to replace it")
 {
-    const fs::path otherName = stick / "Link to song.iconseq";
+    const fs::path otherName = stick / "Link to song.rib";
     Rig rig;
     const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
                                            "\"tempo\": 120", "\"tempo\": 9999");
@@ -678,7 +678,7 @@ TEST_CASE("a newer or repaired file stays, even when the person picks it and agr
         }
     };
     checkItStays();
-    CHECK(rig.app->save(desktop / "New name.iconseq").saved);
+    CHECK(rig.app->save(desktop / "New name.rib").saved);
     checkItStays();
 
     // It is the original of that song only, also when that is exported once more.
@@ -691,7 +691,7 @@ TEST_CASE("a newer or repaired file stays, even when the person picks it and agr
 
 TEST_CASE("an export that is tried again writes the song that it was started with")
 {
-    const fs::path copy = desktop / "For a friend.iconseq";
+    const fs::path copy = desktop / "For a friend.rib";
     SavedRig rig;
     const SongToExport exported = rig.keeper().songToExport();
     rig.disk.failEvery("make file", ".saving", DiskResult::full);
@@ -824,7 +824,7 @@ TEST_CASE("the open song's file is deleted in the list: the dot comes back, and 
     rig.disk.takeAway(song);
     std::optional<bool> dotInAnswer;
     const auto then = [&] { dotInAnswer = rig.dot(); };
-    rig.keeper().fileWasDeleted(desktop / "Something else.iconseq", then);
+    rig.keeper().fileWasDeleted(desktop / "Something else.rib", then);
     CHECK(!dotInAnswer);
     rig.app->finishAll();
     CHECK(dotInAnswer == false);

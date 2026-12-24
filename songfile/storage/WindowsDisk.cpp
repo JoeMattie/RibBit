@@ -110,12 +110,12 @@ DiskResult flushToDisk(const OpenFile& file)
 }
 
 template <typename Take>
-DiskResult readAll(const OpenFile& file, Take take)
+DiskResult readAll(const OpenFile& file, Take take, std::size_t wantedAtOnce = mostAtOnce)
 {
-    std::string buffer(mostAtOnce, '\0');
+    std::string buffer(std::min<std::size_t>(wantedAtOnce, mostAtOnce), '\0');
     while (true) {
         DWORD count = 0;
-        if (!::ReadFile(file.get(), buffer.data(), mostAtOnce, &count, nullptr))
+        if (!::ReadFile(file.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr))
             return lastResult();
         if (count == 0 || !take(std::string_view(buffer.data(), count)))
             return DiskResult::done;
@@ -123,10 +123,10 @@ DiskResult readAll(const OpenFile& file, Take take)
 }
 
 template <typename Take>
-DiskResult readFile(const fs::path& path, Take take)
+DiskResult readFile(const fs::path& path, Take take, std::size_t wantedAtOnce = mostAtOnce)
 {
     const OpenFile file(path, GENERIC_READ, everyoneMayRead, OPEN_EXISTING);
-    return file ? readAll(file, take) : lastResult();
+    return file ? readAll(file, take, wantedAtOnce) : lastResult();
 }
 
 DiskResult removeOpen(const OpenFile& file)
@@ -201,10 +201,11 @@ public:
     DiskResult read(const fs::path& path, std::size_t mostBytes, std::string& contents) override
     {
         contents.clear();
-        const DiskResult result = readFile(path, [&](std::string_view part) {
+        const auto add = [&](std::string_view part) {
             contents += part;
             return contents.size() <= mostBytes;
-        });
+        };
+        const DiskResult result = readFile(path, add, mostBytes + 1);
         return result == DiskResult::done && contents.size() > mostBytes ? DiskResult::tooBig : result;
     }
 

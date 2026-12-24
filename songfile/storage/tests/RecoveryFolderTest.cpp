@@ -16,8 +16,8 @@ namespace {
 namespace fs = std::filesystem;
 
 const fs::path all = fs::path("/") / "private" / "Recovery";
-const fs::path song = fs::path("/") / "desktop" / "Song.iconseq";
-const fs::path elsewhere = fs::path("/") / "stick" / "Song.iconseq";
+const fs::path song = fs::path("/") / "desktop" / "Song.rib";
+const fs::path elsewhere = fs::path("/") / "stick" / "Song.rib";
 
 struct Rig {
     Rig()
@@ -206,13 +206,13 @@ TEST_CASE("a copy that the drive spoils under its final name does not cost the o
         CAPTURE(canRemoveIt);
         Rig rig;
         CHECK(rig.write(1, "A"));
-        const fs::path copy = rig.folder->notes().parent_path() / "copy-2.iconseq";
+        const fs::path copy = rig.folder->notes().parent_path() / "copy-2.song";
         rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
             if (rig.disk.has(copy))
                 rig.disk.files[copy].contents = "not what was written";
         };
         if (!canRemoveIt)
-            rig.disk.failEvery("remove", "copy-2.iconseq", DiskResult::inUse);
+            rig.disk.failEvery("remove", "copy-2.song", DiskResult::inUse);
         CHECK(!rig.write(2, "B"));
         CHECK(offeredAfterKilling(rig.disk) == "A");
         rig.disk.repair();
@@ -227,8 +227,8 @@ TEST_CASE("a copy that cannot be read right after its rename is offered all the 
     Rig rig;
     CHECK(rig.write(1, "A"));
     rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
-        if (kind == "rename" && path.filename() == "copy-2.iconseq")
-            rig.disk.failEvery("read", "copy-2.iconseq", DiskResult::inUse);
+        if (kind == "rename" && path.filename() == "copy-2.song")
+            rig.disk.failEvery("read", "copy-2.song", DiskResult::inUse);
     };
     static_cast<void>(rig.write(2, "B"));
     rig.disk.beforeCall = {};

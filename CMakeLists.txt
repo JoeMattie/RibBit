@@ -4,6 +4,9 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "Oldest macOS the build runs o
 
 project(iConsequence VERSION 0.1.0 LANGUAGES CXX)
 
+# The name that people see. Only this line changes it.
+set(ICONSEQUENCE_PRODUCT_NAME "iConsequence")
+
 # Links the Windows runtime into the program, so nobody has to install it. Every library must match.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 

@@ -1,7 +1,6 @@
 #include "songfile/storage/RecoveryFolder.h"
 
 #include "songfile/format/CleanText.h"
-#include "songfile/format/FileKind.h"
 #include "songfile/format/JsonTree.h"
 #include "songfile/format/JsonWriter.h"
 #include "songfile/storage/SafeSave.h"
@@ -16,7 +15,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr NumberedName songName{"copy-", songFile.ending};
+// None of these may change once a release has saved songs, or nobody hears of the unsaved work that an older version left.
+constexpr NumberedName songName{"copy-", ".song"};
 constexpr NumberedName factsName{"copy-", ".json"};
 constexpr NumberedName unfinishedName{"copy-", ".unfinished"};
 /// Says in which file a save has put the song. It counts for the copies with higher numbers.

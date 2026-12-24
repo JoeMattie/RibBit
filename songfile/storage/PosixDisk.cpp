@@ -12,6 +12,7 @@
 #endif
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -107,12 +108,14 @@ DiskResult writeAll(int file, std::string_view contents)
     return DiskResult::done;
 }
 
+constexpr std::size_t mostAtOnce = 65'536;
+
 template <typename Take>
-DiskResult readAll(int file, Take take)
+DiskResult readAll(int file, Take take, std::size_t wantedAtOnce = mostAtOnce)
 {
-    std::array<char, 65'536> buffer{};
+    std::array<char, mostAtOnce> buffer{};
     while (true) {
-        const ssize_t count = ::read(file, buffer.data(), buffer.size());
+        const ssize_t count = ::read(file, buffer.data(), std::min(buffer.size(), wantedAtOnce));
         if (count < 0 && errno == EINTR)
             continue;
         if (count < 0)
@@ -123,10 +126,10 @@ DiskResult readAll(int file, Take take)
 }
 
 template <typename Take>
-DiskResult readFile(const fs::path& path, Take take)
+DiskResult readFile(const fs::path& path, Take take, std::size_t wantedAtOnce = mostAtOnce)
 {
     const OpenFile file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));
-    return file ? readAll(file.get(), take) : resultFor(path, errno);
+    return file ? readAll(file.get(), take, wantedAtOnce) : resultFor(path, errno);
 }
 
 DiskResult renameWithoutReplacing(const fs::path& from, const fs::path& to)
@@ -267,10 +270,11 @@ public:
     DiskResult read(const fs::path& path, std::size_t mostBytes, std::string& contents) override
     {
         contents.clear();
-        const DiskResult result = readFile(path, [&](std::string_view part) {
+        const auto add = [&](std::string_view part) {
             contents += part;
             return contents.size() <= mostBytes;
-        });
+        };
+        const DiskResult result = readFile(path, add, mostBytes + 1);
         return result == DiskResult::done && contents.size() > mostBytes ? DiskResult::tooBig : result;
     }
 
