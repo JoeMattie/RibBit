@@ -8,7 +8,7 @@ namespace {
 
 constexpr std::array table{
     ToggleInfo{Toggle::moveCursorAfterNote, "options.moveCursorAfterNote", "Auto step",
-               "Move the cursor one step on after each note or stop you enter", false},
+               "Move the cursor on after each note or hold mark you enter", false},
     ToggleInfo{Toggle::pastedGapsErase, "options.pastedGapsErase", "Gaps erase",
                "Gaps in what you paste erase the notes underneath", true},
     ToggleInfo{Toggle::playFromPatternStart, "options.playFromPatternStart", "From start",
