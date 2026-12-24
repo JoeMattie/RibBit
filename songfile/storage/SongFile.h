@@ -1,20 +1,37 @@
 #pragma once
 
 #include "core/model/Song.h"
-#include "core/support/JobControl.h"
 #include "core/support/Result.h"
+#include "songfile/format/FileKind.h"
+#include "songfile/format/ReadReport.h"
+#include "songfile/format/SoundRules.h"
+#include "songfile/storage/Disk.h"
 
 #include <filesystem>
-#include <string_view>
+#include <string>
+#include <vector>
 
 namespace iconsequence {
 
-/// The ending of our project files.
-inline constexpr std::string_view songFileExtension = ".iconseq";
+struct SongFromFile {
+    Song song;
+    ReadReport report;
+    std::filesystem::path file;
+    Checksum content; ///< When the file has another one later, something else has changed it.
+};
 
-/// Writes the whole song, or fails and leaves any older file at this path as it was.
-Status saveSong(const Song& song, const std::filesystem::path& path, const JobControl& job = {});
+/// Never changes the file. An Error says why the song could not be opened. Use another thread than the screen's.
+Result<SongFromFile> openSongFile(Disk& disk, const std::filesystem::path& file, const SoundRules& rules);
 
-Result<Song> loadSong(const std::filesystem::path& path, const JobControl& job = {});
+struct SongInFolder {
+    std::filesystem::path file;
+    std::filesystem::file_time_type changed;
+};
+
+/// The newest first. A folder that is not there has no songs. Use another thread than the screen's.
+Result<std::vector<SongInFolder>> listSongs(Disk& disk, const std::filesystem::path& folder);
+
+/// Reads a file of ours, but not one that is too big.
+Result<std::string> readWholeFile(Disk& disk, const std::filesystem::path& file, const FileKind& kind);
 
 } // namespace iconsequence

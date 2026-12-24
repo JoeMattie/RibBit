@@ -1,0 +1,530 @@
+#include "songfile/storage/SafeSave.h"
+
+#include "songfile/format/CleanText.h"
+#include "songfile/storage/NumberedName.h"
+
+#include <algorithm>
+#include <memory>
+#include <random>
+#include <set>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr NumberedName noteName{"save-", ".note"};
+constexpr std::size_t longestNote = 1'000'000;
+
+/// More saves than there can be while the app does not close.
+constexpr std::uint64_t farAboveAnyNote = 1'000'000;
+
+/// So much is sent to the drive at once. More of it would make a cancel wait too long on a slow drive.
+constexpr std::uint64_t bytesPerFlush = 4'000'000;
+
+std::string randomLetters()
+{
+    std::random_device random;
+    std::string letters;
+    for (int count = 0; count < 8; ++count)
+        letters += static_cast<char>('a' + random() % 26);
+    return letters;
+}
+
+SaveNote noteFor(const fs::path& target)
+{
+    // A name can have 255 letters, and these are longer than the file's own.
+    const std::string start = std::string(firstCharacters(textOf(target.stem()), 50)) + " " + randomLetters();
+    SaveNote note;
+    note.folder = target.parent_path();
+    note.name = textOf(target.filename());
+    note.temporary = start + ".saving";
+    note.backup = start + " backup" + textOf(target.extension());
+    return note;
+}
+
+SaveProblem problemOf(DiskResult reason, std::uint64_t expectedBytes = 0)
+{
+    if (reason != DiskResult::full || expectedBytes == 0)
+        return {SaveTrouble::other, cannotSave(reason)};
+    const std::uint64_t megabytes = std::max<std::uint64_t>(1, (expectedBytes + 500'000) / 1'000'000);
+    return {SaveTrouble::other,
+            {ErrorKind::cannotWrite, "Not enough space on this drive. This export needs about " +
+                                         std::to_string(megabytes) + " MB."}};
+}
+
+SaveProblem nameTaken(const MayReplace& mayReplace)
+{
+    return {SaveTrouble::nameIsTaken,
+            {ErrorKind::cannotWrite, mayReplace.known ? "This file has been changed since you opened or saved it."
+                                                     : "There is already a file with this name."}};
+}
+
+SaveProblem wasCancelled()
+{
+    return {SaveTrouble::cancelled, {ErrorKind::cancelled, "Saving was cancelled."}};
+}
+
+std::optional<SaveProblem> problemWithPlace(Disk& disk, const fs::path& target)
+{
+    const auto because = [](SaveTrouble trouble, const char* message) {
+        return SaveProblem{trouble, {ErrorKind::cannotWrite, message}};
+    };
+    if (pathOf(textOf(target)) != target || target.filename().empty())
+        return because(SaveTrouble::other, "A file cannot have this name. Choose another one.");
+    const Found there = disk.look(target);
+    if (there == Found::unreachable)
+        return problemOf(DiskResult::unreachable);
+    if (there == Found::folder)
+        return because(SaveTrouble::other, "A folder has this name. Choose another one.");
+    if (!disk.canRenameSafely(target.parent_path()))
+        return because(SaveTrouble::driveIsNotSafe, "Files cannot be saved safely on this drive. Save somewhere else, "
+                                                    "then copy the finished file here in Finder.");
+    if (there == Found::file && !disk.canChange(target))
+        return because(SaveTrouble::mayNotBeChanged, "This file may not be changed. Choose another name.");
+    return std::nullopt;
+}
+
+/// Nothing when the folder may be there, but cannot be read. Another copy of the app that closes takes its folder away.
+std::optional<std::vector<std::uint64_t>> notesIn(Disk& disk, const fs::path& folder)
+{
+    std::vector<FileInFolder> files;
+    std::vector<std::uint64_t> numbers;
+    if (disk.list(folder, files) != DiskResult::done && disk.look(folder) != Found::nothing &&
+        disk.look(folder.parent_path()) != Found::nothing)
+        return std::nullopt;
+    for (const FileInFolder& file : files)
+        if (const auto number = noteName.numberIn(file.name))
+            numbers.push_back(*number);
+    return numbers;
+}
+
+} // namespace
+
+std::optional<std::uint64_t> newestCopyInNotes(Disk& disk, const fs::path& folderForNotes)
+{
+    const auto numbers = notesIn(disk, folderForNotes);
+    if (!numbers)
+        return std::nullopt;
+    std::uint64_t newest = 0;
+    for (const std::uint64_t number : *numbers) {
+        std::string text;
+        if (disk.read(folderForNotes / pathOf(noteName.with(number)), longestNote, text) == DiskResult::done)
+            if (const auto note = noteFromText(text))
+                newest = std::max(newest, note->newestCopy.value_or(0));
+    }
+    return newest;
+}
+
+Error cannotSave(DiskResult reason)
+{
+    const auto because = [](const char* message) { return Error{ErrorKind::cannotWrite, message}; };
+    switch (reason) {
+    case DiskResult::notAllowed: return because("Saving here is not allowed. Choose another folder or name.");
+    case DiskResult::inUse: return because("This file is in use by another program. Close it there, or choose another name.");
+    case DiskResult::full: return because("There is not enough space on this drive.");
+    case DiskResult::missing:
+    case DiskResult::unreachable: return because("The folder cannot be found. Its drive may have been taken out.");
+    case DiskResult::tooBig: return because("The file is too big for this drive.");
+    default: return because("The file could not be written.");
+    }
+}
+
+Error cannotStart(DiskResult reason)
+{
+    if (reason == DiskResult::full)
+        return {ErrorKind::cannotWrite, "There is no space left on the drive with your user folder, which every save needs."};
+    return {ErrorKind::cannotWrite, "The app cannot write in its own folder, which every save needs."};
+}
+
+std::optional<Checksum> contentNow(Disk& disk, const fs::path& file)
+{
+    Checksum content;
+    return disk.checksum(disk.resolved(file), content) == DiskResult::done ? std::optional(content) : std::nullopt;
+}
+
+std::optional<SaveProblem> whyNotSave(Disk& disk, const fs::path& target, std::uint64_t bytes)
+{
+    const fs::path real = disk.resolved(target);
+    if (auto problem = problemWithPlace(disk, real))
+        return problem;
+    const auto space = disk.freeSpace(real.parent_path());
+    return space && *space < bytes ? std::optional(problemOf(DiskResult::full, bytes)) : std::nullopt;
+}
+
+Status forgetSave(Disk& disk, const SaveEnd& save)
+{
+    const DiskResult gone = save.note.empty() ? DiskResult::done : disk.remove(save.note);
+    return isGone(gone) ? Status(Done{}) : Status(cannotStart(gone));
+}
+
+SafeSave::SafeSave(Disk& usedDisk, fs::path folderForNotes) : disk(usedDisk), notes(std::move(folderForNotes)) {}
+
+SaveEnd SafeSave::save(const FileToSave& file)
+{
+    const fs::path target = disk.resolved(file.target);
+    const auto refused = [&](SaveProblem problem) {
+        return SaveEnd{.file = target, .trouble = problem.trouble, .error = std::move(problem.error)};
+    };
+    if (auto problem = problemWithPlace(disk, target))
+        return refused(std::move(*problem));
+    const Content there = contentOf(target);
+    if (there.kind == Content::Kind::notReadable)
+        return refused(problemOf(there.trouble));
+    const bool mayUseName = there.kind == Content::Kind::nothing || there.is(file.mayReplace.known) ||
+                            there.is(file.mayReplace.agreed);
+    if (!mayUseName)
+        return refused(nameTaken(file.mayReplace));
+
+    OpenNote open{.number = 0, .note = noteFor(target)};
+    open.note.newestCopy = file.newestCopy;
+    if (there.kind == Content::Kind::file)
+        open.note.replaced = there.checksum;
+    if (const DiskResult started = start(open); started != DiskResult::done)
+        return refused({SaveTrouble::other, cannotStart(started)});
+
+    auto problem = write(file, open);
+    if (!problem)
+        problem = swap(open.note, file.mayReplace);
+    // Whatever happened, the files now say how it ended, just as they would after a restart.
+    SaveEnd end = settle(open);
+    if (!end.saved && problem) {
+        end.trouble = problem->trouble;
+        end.error = std::move(problem->error);
+    }
+    return end;
+}
+
+std::optional<SaveEnd> SafeSave::giveUp(const SaveEnd& save)
+{
+    std::string text;
+    if (disk.read(save.note, longestNote, text) != DiskResult::done)
+        return std::nullopt;
+    auto note = noteFromText(text);
+    if (!note)
+        return std::nullopt;
+    // The song is in its file, and only the app's own folder does not work.
+    if (note->saved && note->newestCopy && dropCopies && !dropCopies(*note->newestCopy, note->file()))
+        return std::nullopt;
+    givenUp.insert(save.number);
+    SaveEnd end = notFinished({.number = save.number, .note = std::move(*note)}, DiskResult::failed);
+    end.finished = true; // Nothing is tried any more.
+    end.error = save.error;
+    return end;
+}
+
+std::uint64_t SafeSave::newestNote()
+{
+    const auto others = otherNotes ? otherNotes() : std::vector<fs::path>{};
+    bool sawAll = others.has_value();
+    auto folders = others.value_or(std::vector<fs::path>{});
+    folders.push_back(notes);
+    for (const fs::path& folder : folders) {
+        const auto numbers = notesIn(disk, folder);
+        sawAll = sawAll && numbers;
+        for (const std::uint64_t number : numbers.value_or(std::vector<std::uint64_t>{}))
+            newestNumber = std::max(newestNumber, number);
+    }
+    // With a number that is too low, an older save could later undo a newer one. But a folder that nobody can read must
+    // not stop every save either.
+    if (!sawAll)
+        newestNumber += farAboveAnyNote;
+    return newestNumber;
+}
+
+/// Writes the note. Until it is on the disk, the folder of the file is not touched.
+DiskResult SafeSave::start(OpenNote& open)
+{
+    if (const DiskResult made = disk.makeFolder(notes); made != DiskResult::done)
+        return made;
+    open.number = newestNumber = newestNote() + 1;
+    return writeNewFile(disk, pathOfNote(open.number), firstLine(open.note));
+}
+
+/// Writes the temporary file. Unless it is complete and in the note, it goes again while it is still open: later
+/// nothing would show that it is ours.
+std::optional<SaveProblem> SafeSave::write(const FileToSave& file, OpenNote& open)
+{
+    std::unique_ptr<NewFile> temporary;
+    if (const DiskResult made = disk.makeFile(open.note.temporaryFile(), temporary); made != DiskResult::done)
+        return problemOf(made, file.expectedBytes);
+    auto problem = writeAndCheck(file, open, *temporary);
+    // When it cannot be removed, it is found again when the save is settled.
+    if (problem)
+        static_cast<void>(temporary->discard());
+    return problem;
+}
+
+std::optional<SaveProblem> SafeSave::writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary)
+{
+    const auto cancelled = [&] { return file.shouldCancel && file.shouldCancel(); };
+    Checksum wanted;
+    std::uint64_t flushed = 0;
+    std::optional<SaveProblem> problem;
+    const Status written = file.write([&](std::span<const std::byte> bytes) -> Status {
+        const std::string_view part(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        DiskResult result = temporary.write(part);
+        wanted.add(part);
+        if (result == DiskResult::done && wanted.size - flushed >= bytesPerFlush) {
+            result = temporary.flush();
+            flushed = wanted.size;
+        }
+        if (!problem && result != DiskResult::done)
+            problem = problemOf(result, file.expectedBytes);
+        if (!problem && cancelled())
+            problem = wasCancelled();
+        return problem ? Status(problem->error) : Status(Done{});
+    });
+    if (problem)
+        return problem;
+    if (!written)
+        return SaveProblem{written.error().kind == ErrorKind::cancelled ? SaveTrouble::cancelled : SaveTrouble::other,
+                           written.error()};
+
+    Checksum onDisk;
+    DiskResult result = temporary.flush();
+    if (result == DiskResult::done)
+        result = temporary.readBack(onDisk, [&] { return !cancelled(); });
+    if (result != DiskResult::done)
+        return problemOf(result, file.expectedBytes);
+    if (cancelled())
+        return wasCancelled();
+    if (onDisk != wanted)
+        return SaveProblem{SaveTrouble::other,
+                           {ErrorKind::cannotWrite, "The drive did not keep the file as it was written."}};
+    if (const DiskResult noted = disk.append(pathOfNote(open.number), checkedLine(wanted)); noted != DiskResult::done)
+        return SaveProblem{SaveTrouble::other, cannotStart(noted)};
+    open.note.checksum = wanted;
+    return std::nullopt;
+}
+
+std::optional<SaveProblem> SafeSave::swap(const SaveNote& note, const MayReplace& mayReplace)
+{
+    const auto rename = [&](const fs::path& from, const fs::path& to) -> MaybeProblem {
+        const DiskResult moved = disk.rename(from, to);
+        if (moved == DiskResult::done)
+            return std::nullopt;
+        return moved == DiskResult::taken ? nameTaken(mayReplace) : problemOf(moved);
+    };
+    const Content there = contentOf(note.file());
+    if (there.kind == Content::Kind::notReadable)
+        return problemOf(there.trouble);
+    // When the old file is gone by now, the name is free, and nothing is lost by using it.
+    if (there.kind != Content::Kind::nothing) {
+        if (!there.is(note.replaced))
+            return nameTaken(mayReplace);
+        if (auto problem = rename(note.file(), note.backupFile()))
+            return problem;
+        // Somebody may have been faster than the rename.
+        const Content backup = contentOf(note.backupFile());
+        if (backup.kind == Content::Kind::notReadable)
+            return problemOf(backup.trouble);
+        if (!backup.is(note.replaced))
+            return nameTaken(mayReplace);
+    }
+    return rename(note.temporaryFile(), note.file());
+}
+
+std::optional<std::vector<SaveEnd>> SafeSave::settle()
+{
+    auto numbers = notesIn(disk, notes);
+    if (!numbers)
+        return std::nullopt;
+    std::vector<SaveEnd> ends;
+    std::ranges::sort(*numbers, std::ranges::greater{});
+    // The newest comes first. While one cannot finish, an older one must not give the file an older content back.
+    std::set<fs::path> unfinished;
+    bool allMustWait = false; // Nobody knows for which file a note is that cannot be read.
+    for (const std::uint64_t number : *numbers) {
+        if (givenUp.contains(number))
+            continue;
+        std::string text;
+        const DiskResult read = disk.read(pathOfNote(number), longestNote, text);
+        if (read == DiskResult::missing)
+            continue;
+        if (read != DiskResult::done) {
+            ends.push_back({.finished = false, .trouble = SaveTrouble::other, .error = cannotStart(read),
+                            .note = pathOfNote(number), .number = number});
+            allMustWait = true;
+            continue;
+        }
+        auto note = noteFromText(text);
+        if (!note) {
+            static_cast<void>(disk.remove(pathOfNote(number)));
+            continue;
+        }
+        OpenNote open{.number = number, .note = std::move(*note)};
+        const bool mustWait = allMustWait || unfinished.contains(open.note.file());
+        SaveEnd end = mustWait ? notFinished(open, DiskResult::failed) : settle(open);
+        if (!end.finished)
+            unfinished.insert(open.note.file());
+        ends.push_back(std::move(end));
+    }
+    return ends;
+}
+
+SaveEnd SafeSave::settle(OpenNote& open)
+{
+    if (open.note.saved)
+        return finishSaved(open);
+    const Content own = contentOf(open.note.file());
+    if (own.kind == Content::Kind::notReadable)
+        return notFinished(open, own.trouble);
+    return open.note.checksum && own.is(open.note.checksum) ? finishSaved(open) : takeBack(open, own);
+}
+
+/// The new file has its name. What is left of the old one and of the save goes.
+SaveEnd SafeSave::finishSaved(OpenNote& open)
+{
+    if (!open.note.saved) {
+        DiskResult result = disk.flush(open.note.file());
+        if (result == DiskResult::done)
+            result = disk.append(pathOfNote(open.number), savedLine());
+        if (result != DiskResult::done)
+            return notFinished(open, result);
+        open.note.saved = true;
+    }
+    SaveEnd end = endOf(open);
+    if (open.note.replaced)
+        if (const DiskResult gone = removeOurs(open.note.backupFile(), open.note.replaced, end); !isGone(gone))
+            return notFinished(open, gone);
+    if (const DiskResult gone = removeOurs(open.note.temporaryFile(), open.note.checksum, end); !isGone(gone))
+        return notFinished(open, gone);
+    if (open.note.newestCopy && dropCopies && !dropCopies(*open.note.newestCopy, open.note.file())) {
+        end = notFinished(open, DiskResult::failed);
+        end.error.message = "The song is saved, but its recovery copy could not be deleted yet.";
+        return end;
+    }
+    return withoutNote(open, std::move(end));
+}
+
+/// The new file does not have its name. The old one gets it back, unless something else has it now.
+SaveEnd SafeSave::takeBack(const OpenNote& open, const Content& own)
+{
+    const SaveNote& note = open.note;
+    SaveEnd end = endOf(open);
+    const Content backup = contentOf(note.backupFile());
+    if (note.replaced && backup.kind == Content::Kind::notReadable)
+        return notFinished(open, backup.trouble);
+    if (note.replaced && backup.kind == Content::Kind::file) {
+        const bool nameIsFree = own.kind == Content::Kind::nothing;
+        if (nameIsFree && mayHaveNewerOne(open))
+            return notFinished(open, DiskResult::failed);
+        const DiskResult moved = nameIsFree ? disk.rename(note.backupFile(), note.file()) : DiskResult::taken;
+        if (moved != DiskResult::done && moved != DiskResult::taken)
+            return notFinished(open, moved);
+        // While the old file is in its place, something else with the backup's name is none of our business.
+        if (moved == DiskResult::taken && (backup.is(note.replaced) || !own.is(note.replaced)))
+            end.leftThere.push_back(note.backupFile());
+    }
+    if (const DiskResult gone = removeOurs(note.temporaryFile(), note.checksum, end); !isGone(gone))
+        return notFinished(open, gone);
+    return withoutNote(open, std::move(end));
+}
+
+/// Whether another copy of the app has a later save that has put the same file aside. Then the backup of that one holds
+/// the newer content, and only that one may give the file its name back.
+bool SafeSave::mayHaveNewerOne(const OpenNote& open)
+{
+    const auto folders = otherNotes ? otherNotes() : std::vector<fs::path>{};
+    if (!folders)
+        return true;
+    for (const fs::path& folder : *folders) {
+        const auto numbers = notesIn(disk, folder);
+        if (!numbers)
+            return true;
+        for (const std::uint64_t number : *numbers) {
+            // Two that start at the same moment can get the same number.
+            const bool isNewer = number > open.number || (number == open.number && folder > notes);
+            std::string text;
+            const DiskResult read =
+                isNewer ? disk.read(folder / pathOf(noteName.with(number)), longestNote, text) : DiskResult::missing;
+            if (read == DiskResult::missing)
+                continue;
+            const auto note = read == DiskResult::done ? noteFromText(text) : std::nullopt;
+            if (read != DiskResult::done)
+                return true;
+            if (note && note->file() == open.note.file() && disk.look(note->backupFile()) != Found::nothing)
+                return true;
+        }
+    }
+    return false;
+}
+
+/// The last step. When files stay, the note does too, until the person has been told.
+SaveEnd SafeSave::withoutNote(const OpenNote& open, SaveEnd end)
+{
+    const DiskResult gone = end.leftThere.empty() ? disk.remove(pathOfNote(open.number)) : DiskResult::done;
+    return isGone(gone) ? end : notFinished(open, gone);
+}
+
+SaveEnd SafeSave::endOf(const OpenNote& open) const
+{
+    SaveEnd end;
+    end.saved = open.note.saved;
+    end.file = open.note.file();
+    end.trouble = end.saved ? SaveTrouble::none : SaveTrouble::other;
+    if (!end.saved)
+        end.error.message = "The app was stopped before the file was saved.";
+    end.content = open.note.checksum;
+    end.note = pathOfNote(open.number);
+    end.number = open.number;
+    end.newestCopy = open.note.newestCopy;
+    return end;
+}
+
+SaveEnd SafeSave::notFinished(const OpenNote& open, DiskResult reason)
+{
+    SaveEnd end = endOf(open);
+    end.finished = false;
+    end.error = cannotSave(reason);
+    end.error.message = end.saved
+                            ? "The file is saved, but what is left of the old one could not be deleted yet."
+                            : "It is not known yet whether the file was saved. " + end.error.message;
+    for (const fs::path& path : {open.note.temporaryFile(), open.note.backupFile()})
+        if (disk.look(path) != Found::nothing)
+            end.leftThere.push_back(path);
+    return end;
+}
+
+fs::path SafeSave::pathOfNote(std::uint64_t number) const
+{
+    return notes / pathOf(noteName.with(number));
+}
+
+SafeSave::Content SafeSave::contentOf(const fs::path& path)
+{
+    using Kind = Content::Kind;
+    switch (disk.look(path)) {
+    case Found::nothing: return {.kind = Kind::nothing};
+    case Found::folder: return {.kind = Kind::somethingElse};
+    case Found::unreachable: return {.kind = Kind::notReadable, .trouble = DiskResult::unreachable};
+    case Found::file: break;
+    }
+    Content content{.kind = Kind::file};
+    content.trouble = disk.checksum(path, content.checksum);
+    if (content.trouble == DiskResult::missing)
+        content.kind = Kind::nothing;
+    else if (content.trouble != DiskResult::done)
+        content.kind = Kind::notReadable;
+    return content;
+}
+
+/// Removes a file that this save wrote or was allowed to replace. If its content does not show that, it stays.
+DiskResult SafeSave::removeOurs(const fs::path& path, const std::optional<Checksum>& content, SaveEnd& end)
+{
+    const Found there = disk.look(path);
+    if (there == Found::nothing)
+        return DiskResult::done;
+    if (there == Found::unreachable)
+        return DiskResult::unreachable;
+    const DiskResult removed = content && there == Found::file ? disk.removeOurs(path, *content) : DiskResult::notOurs;
+    if (removed != DiskResult::notOurs)
+        return removed;
+    end.leftThere.push_back(path);
+    return DiskResult::done;
+}
+
+} // namespace iconsequence
