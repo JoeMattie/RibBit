@@ -280,7 +280,7 @@ void Workspace::togglePlay()
 void Workspace::backToStart()
 {
     const PlayPosition start = startOfSong(editor.song());
-    if (playing && !playFrom(start))
+    if (playing && !goOnFrom(start))
         return sayEngineIsBehind();
     waitingPlayhead = start;
     showPattern(start.pattern, start.orderIndex);
@@ -469,6 +469,14 @@ void Workspace::startPlaying()
 bool Workspace::playFrom(const PlayPosition& start)
 {
     const bool isAccepted = engine.play(start);
+    if (isAccepted)
+        playCommand = engine.commandsSent();
+    return isAccepted;
+}
+
+bool Workspace::goOnFrom(const PlayPosition& start)
+{
+    const bool isAccepted = engine.goOnFrom(start);
     if (isAccepted)
         playCommand = engine.commandsSent();
     return isAccepted;
