@@ -57,7 +57,7 @@ TEST_CASE("undo covers the song's tempo, shuffle, volumes, name and instruments"
     const Song before = editor.song();
     const std::vector<Command> changes{setTempo(Tempo{90}), setShuffle(Shuffle{40}), setTrackVolume(3, Volume{10}),
         renameSong("Other"), addInstrument({.name = "Second", .controls = {}}),
-        setInstrumentControl(InstrumentNumber{1}, "volume", 12)};
+        setInstrumentControl(InstrumentNumber{1}, "volume", 12.0)};
     for (const Command& change : changes) {
         apply(editor, change);
         const Song after = editor.song();

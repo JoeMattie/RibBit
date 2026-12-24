@@ -116,6 +116,9 @@ AppLookAndFeel::AppLookAndFeel()
     setColour(juce::Slider::textBoxOutlineColourId, colour::outline);
     setColour(juce::Slider::rotarySliderFillColourId, colour::active);
     setColour(juce::Slider::rotarySliderOutlineColourId, colour::outline);
+    // JUCE halves the highlight while the field does not have the focus. Light text is readable on both.
+    setColour(juce::TextEditor::highlightColourId, colour::active.withAlpha(0.35f));
+    setColour(juce::TextEditor::highlightedTextColourId, colour::text);
     setColour(juce::TooltipWindow::backgroundColourId, colour::control);
     setColour(juce::TooltipWindow::textColourId, colour::text);
     setColour(juce::TooltipWindow::outlineColourId, colour::outline);
