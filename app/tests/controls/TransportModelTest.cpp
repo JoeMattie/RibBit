@@ -248,7 +248,6 @@ Song songOfThree()
         song.patterns.push_back({.id = PatternId{static_cast<std::uint32_t>(number)}});
         song.order.push_back(song.patterns.back().id);
     }
-    song.nextPatternId = PatternId{places + 1};
     return song;
 }
 
