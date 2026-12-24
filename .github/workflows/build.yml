@@ -6,7 +6,8 @@ name: Build
 on:
   pull_request:
     paths-ignore: ['docs/**', '**/*.md']
-  # A Windows build of any one commit, without a pull request:
+  # A Windows build of exactly one commit, as testers get it. A run for a pull request builds the merge
+  # with the branch it goes into, which is another commit than the one its page names.
   #   git push origin <commit>:refs/heads/windows-build/<name>
   push:
     branches: ['windows-build/**']
@@ -31,6 +32,10 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+
+      - name: Say which commit is built
+        shell: bash
+        run: echo "Built from commit $(git rev-parse HEAD). The app shows its first 7 characters under About." >> "$GITHUB_STEP_SUMMARY"
 
       - id: folder
         uses: ./.github/actions/windows-build-folder
