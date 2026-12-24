@@ -6,7 +6,7 @@
 #include <vector>
 
 using namespace iconsequence;
-using test::TestGrid;
+using test::SevenInstrumentGrid;
 using Mods = juce::ModifierKeys;
 
 namespace {
@@ -15,7 +15,7 @@ const Note high{.pitch = Pitch{72}};
 const Slot empty{Empty{}};
 constexpr int left = Mods::leftButtonModifier;
 
-struct CopyingGrid : TestGrid {
+struct CopyingGrid : SevenInstrumentGrid {
     CopyingGrid() { context.workspace.setDragAction(DragAction::copy); }
 
     // One track from its first step, to compare with the examples in the spec.
@@ -31,7 +31,7 @@ struct CopyingGrid : TestGrid {
 
 TEST_CASE("with the button on Copy, one drag copies a note, a stop or a break that was not selected")
 {
-    for (const auto& dragged : {Slot{low}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto& dragged : {Slot{low}, Slot{Hold{}}, Slot{PatternBreak{}}}) {
         CopyingGrid t;
         t.put({6, 20}, dragged);
         t.finger.press(t.centreOf({6, 20}));
@@ -93,7 +93,7 @@ TEST_CASE("Ctrl, the right button, and Option on a Mac copy whatever the button 
           Case{"Option or Alt", left | Mods::altModifier, optionCopies}, Case{"nothing", left, false}})
         for (const auto button : {DragAction::move, DragAction::copy}) {
             CAPTURE(held);
-            TestGrid t;
+            SevenInstrumentGrid t;
             t.context.workspace.setDragAction(button);
             t.put({2, 2}, low);
             t.dragHolding(modifiers, {2, 2}, {5, 9});
@@ -120,7 +120,7 @@ TEST_CASE("what is held counts when the pointer first reaches another slot, and 
             CAPTURE(atFirstSlot);
             CAPTURE(later);
             CAPTURE(onlyTheReleaseSaysWhere);
-            TestGrid t;
+            SevenInstrumentGrid t;
             t.put({2, 2}, low);
             t.finger.held = Mods{atPress};
             t.finger.press(t.centreOf({2, 2}));
@@ -143,7 +143,7 @@ TEST_CASE("what is held counts when the pointer first reaches another slot, and 
 
 TEST_CASE("the Move/Copy button also counts when the pointer first reaches another slot")
 {
-    TestGrid t;
+    SevenInstrumentGrid t;
     t.put({2, 2}, low);
     t.finger.press(t.centreOf({2, 2}));
     t.context.workspace.setDragAction(DragAction::copy);
@@ -153,17 +153,6 @@ TEST_CASE("the Move/Copy button also counts when the pointer first reaches anoth
     t.finger.release();
     CHECK(t.pattern().at({2, 2}) == Slot{low});
     CHECK(t.pattern().at({5, 9}) == Slot{low});
-}
-
-TEST_CASE("a tap with the right button is a tap, and an empty slot begins a selection box")
-{
-    TestGrid t;
-    t.put({2, 2}, low);
-    t.finger.held = Mods{Mods::rightButtonModifier};
-    t.tap({2, 2});
-    CHECK(t.context.workspace.selection() == SlotRect::single({2, 2}));
-    t.drag({4, 4}, {5, 5});
-    CHECK(t.context.workspace.selection() == SlotRect::spanning({4, 4}, {5, 5}));
 }
 
 TEST_CASE("copying a selection onto part of itself, as in the first example of the spec")
@@ -187,7 +176,7 @@ TEST_CASE("copying a selection onto part of itself, as in the first example of t
 TEST_CASE("copying a stop and a break, as in the second example of the spec")
 {
     CopyingGrid t;
-    const Slot c{Note{.pitch = Pitch{60}}}, stop{Stop{}}, end{PatternBreak{}};
+    const Slot c{Note{.pitch = Pitch{60}}}, stop{Hold{}}, end{PatternBreak{}};
     t.put({0, 0}, c);
     t.put({0, 2}, stop);
     t.put({0, 3}, end);

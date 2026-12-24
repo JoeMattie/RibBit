@@ -4,7 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace iconsequence::test {
@@ -23,14 +26,29 @@ struct Rig {
     /// Lets this much sound go by, then does what each screen refresh does. Returns the loudest sample.
     float run(int frames)
     {
+        const float loudest = process(frames);
+        model.refreshHeardPlayhead();
+        return loudest;
+    }
+
+    /// Lets this much sound go by between two screen refreshes. Returns the loudest sample.
+    float process(int frames)
+    {
         std::vector<float> left(static_cast<std::size_t>(frames));
         std::vector<float> right(left.size());
         app.engine.process(left.data(), right.data(), frames);
-        model.refreshHeardPlayhead();
         float loudest = 0;
         for (const float sample : left)
             loudest = std::max(loudest, std::abs(sample));
         return loudest;
+    }
+
+    /// Lets timers go off, as the running app does.
+    static void waitForTimers(int milliseconds = 100)
+    {
+        juce::Timer::callPendingTimersSynchronously(); // Or an unanswered timer from before holds up the others.
+        juce::Thread::sleep(milliseconds);
+        juce::Timer::callPendingTimersSynchronously();
     }
 
     /// Fills the engine's queue, as when the sound device has stopped for a while. Leaves room for this many
@@ -86,19 +104,51 @@ struct Rig {
         Song song = makeNewSong();
         song.patterns.push_back({.id = PatternId{2}});
         song.order.push_back(PatternId{2});
-        song.nextPatternId = PatternId{3};
         REQUIRE(app.workspace.openSong(song).ok());
         deliverChanges();
     }
 
-    void setOrder(const std::vector<PatternId>& order)
+    /// Any edit of the playing order, as from the songs screen.
+    void editOrder(const std::function<void(std::vector<SongPlace>&)>& edit)
     {
-        const Command change{"Order", std::nullopt, [order](Song& song) -> Status {
-                                 song.order = order;
+        const Command change{"Order", std::nullopt, [&edit](Song& song) -> Status {
+                                 edit(song.order);
                                  return Done{};
                              }};
-        REQUIRE(app.editor.apply(change).ok());
+        REQUIRE(app.workspace.change(change));
         deliverChanges();
+    }
+
+    void addPlace(int before, PatternId pattern)
+    {
+        editOrder([&](auto& order) { order.insert(order.begin() + before, pattern); });
+    }
+    void removePlace(int place)
+    {
+        editOrder([&](auto& order) { order.erase(order.begin() + place); });
+    }
+    /// The place comes to stand at `to`, and those in between make room.
+    void movePlace(int from, int to)
+    {
+        editOrder([&](auto& order) {
+            const SongPlace moved = order[static_cast<std::size_t>(from)];
+            order.erase(order.begin() + from);
+            order.insert(order.begin() + to, moved);
+        });
+    }
+
+    /// Another order, in which places that are still there stay the same places.
+    void setOrder(const std::vector<PatternId>& wanted)
+    {
+        editOrder([&](auto& order) {
+            std::vector<SongPlace> left = std::exchange(order, {});
+            for (const PatternId pattern : wanted) {
+                const auto same = std::ranges::find(left, pattern, &SongPlace::pattern);
+                order.push_back(same == left.end() ? SongPlace(pattern) : *same);
+                if (same != left.end())
+                    left.erase(same);
+            }
+        });
     }
 
     struct NoPanels final : PanelHost {

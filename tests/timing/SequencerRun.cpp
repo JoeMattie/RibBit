@@ -16,7 +16,7 @@ void SequencerRun::block(const Song& song, int frameCount)
             FAIL("event at frame " << event.frame << " of a block of " << frameCount << ", after one at " << earliest);
         earliest = event.frame;
         const auto* start = std::get_if<NoteStart>(&event.action);
-        events.push_back({framesDone + event.frame, event.track, start ? Slot{start->note} : Slot{Stop{}}});
+        events.push_back({framesDone + event.frame, event.track, start ? Slot{start->note} : Slot{Empty{}}});
     }
     framesDone += frameCount;
 }
@@ -32,7 +32,7 @@ std::vector<reference::Expected> everyTrackLetGo(std::int64_t frame)
 {
     std::vector<reference::Expected> events;
     for (int track = 0; track < trackCount; ++track)
-        events.push_back({frame, track, Stop{}});
+        events.push_back({frame, track, Empty{}});
     return events;
 }
 
@@ -67,8 +67,7 @@ Song fullSong(int tempo, int shuffle)
 Pattern& addTo(Song& song)
 {
     Pattern pattern;
-    pattern.id = song.nextPatternId;
-    song.nextPatternId = PatternId{static_cast<std::uint32_t>(song.nextPatternId) + 1};
+    pattern.id = patternWithNumber(static_cast<int>(song.patterns.size()));
     song.order.push_back(pattern.id);
     return song.patterns.emplace_back(pattern);
 }

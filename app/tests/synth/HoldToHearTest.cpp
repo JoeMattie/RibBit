@@ -148,6 +148,20 @@ TEST_CASE("hold to hear writes nothing, and never ends the note of a key that wa
     CHECK_FALSE(rig.isStillSounding());
 }
 
+TEST_CASE("a held note sounds on when the song starts to play")
+{
+    HoldRig rig;
+    Pointer pointer{rig.button()};
+    pointer.press();
+    REQUIRE(rig.isHeard());
+    rig.app.workspace.togglePlay();
+    rig.playStepByStep(4);
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(rig.isHeard());
+    pointer.release();
+    CHECK_FALSE(rig.isStillSounding()); // The song itself is empty.
+}
+
 TEST_CASE("a control that is changed while a note is held is heard at once")
 {
     HoldRig rig;

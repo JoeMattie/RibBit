@@ -40,7 +40,7 @@ void Glide::slideTo(const Note& note)
 
 int Glide::framesUntilEnd() const
 {
-    return progress() < 1 ? slide.wholeFramesUntil(1) : longestTick;
+    return isSliding && slide.now() < 1 ? slide.wholeFramesUntil(1) : longestTick;
 }
 
 double Glide::progress() const

@@ -1,4 +1,5 @@
 iconsequence_app_test(grid SOURCES
+    BoxSelectionTest.cpp
     CopyingTest.cpp
     Drawing.cpp
     ExamplePatterns.cpp
@@ -9,5 +10,6 @@ iconsequence_app_test(grid SOURCES
     MovingTest.cpp
     PictureTest.cpp
     RedrawTest.cpp
+    RightClickTest.cpp
     SelectingTest.cpp
     TestGrid.cpp)

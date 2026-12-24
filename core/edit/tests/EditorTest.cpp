@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <limits>
+#include <utility>
 
 using namespace iconsequence;
 
@@ -59,7 +60,7 @@ TEST_CASE("a change that fails halfway leaves the song and the history alone")
     Editor editor;
     const Command halfway{"Halfway", firstPattern, [](Song& song) -> Status {
                               song.name = "Half changed";
-                              song.patterns.at(0).at({0, 0}) = Stop{};
+                              song.patterns.at(0).at({0, 0}) = Hold{};
                               return Error{ErrorKind::refused, "No."};
                           }};
     CHECK_FALSE(editor.apply(halfway).ok());
@@ -172,7 +173,7 @@ TEST_CASE("a drag that comes back to where it began leaves a saved song saved")
     Editor editor;
     const SlotPosition position{.track = 0, .step = 0};
     editor.beginGroup();
-    REQUIRE(editor.apply(setSlot(firstPattern, position, Stop{})).ok());
+    REQUIRE(editor.apply(setSlot(firstPattern, position, Hold{})).ok());
     CHECK(editor.hasUnsavedChanges());
     REQUIRE(editor.apply(setSlot(firstPattern, position, Empty{})).ok());
     SUBCASE("saved before the drag") {}
@@ -226,4 +227,28 @@ TEST_CASE("an instrument setting that is not a number is refused")
     CHECK_FALSE(editor.apply(addInstrument({.name = "Bad", .isDrum = false, .controls = {{"pan", nan}}})).ok());
     CHECK_FALSE(editor.canUndo());
     CHECK(editor.apply(setInstrumentControl(InstrumentNumber{1}, "volume", 50.0)).ok());
+}
+
+TEST_CASE("moving a place past an equal one is a change with an undo step of its own")
+{
+    Song song = makeNewSong();
+    song.order = {firstPattern, firstPattern};
+    Editor editor(song);
+    const Identity first = editor.song().order[0].identity;
+    const Command move{"Move", std::nullopt, [](Song& changed) -> Status {
+                           std::swap(changed.order[0], changed.order[1]);
+                           return Done{};
+                       }};
+    SUBCASE("at once") { REQUIRE(editor.apply(move).ok()); }
+    SUBCASE("in a drag")
+    {
+        editor.beginGroup();
+        REQUIRE(editor.apply(move).ok());
+        CHECK(editor.canUndo());
+        editor.endGroup();
+    }
+    CHECK(editor.song().order[1].identity == first); // So the engine knows where the place that plays is now.
+    CHECK_FALSE(editor.hasUnsavedChanges());         // The file would be the same.
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song().order[0].identity == first);
 }

@@ -79,8 +79,8 @@ TEST_CASE("typing replaces all that was in the slot")
 TEST_CASE("stops, breaks and empty slots can be written over a note")
 {
     Editor editor = editorWith({"abc"});
-    REQUIRE(editor.apply(setSlot(shown, {0, 0}, Stop{})).ok());
-    CHECK(editor.undo()->label == "Stop note");
+    REQUIRE(editor.apply(setSlot(shown, {0, 0}, Hold{})).ok());
+    CHECK(editor.undo()->label == "Hold");
     editor.redo();
     REQUIRE(editor.apply(setSlot(shown, {0, 1}, PatternBreak{})).ok());
     CHECK(editor.undo()->label == "Pattern break");
@@ -95,9 +95,9 @@ TEST_CASE("every corner of the grid can be written, and nothing beyond it")
 {
     Editor editor;
     for (const SlotPosition position : {SlotPosition{0, 0}, {0, 31}, {7, 0}, {7, 31}})
-        CHECK(editor.apply(setSlot(shown, position, Stop{})).ok());
+        CHECK(editor.apply(setSlot(shown, position, Hold{})).ok());
     for (const SlotPosition position : {SlotPosition{-1, 0}, {0, -1}, {8, 0}, {0, 32}})
-        checkRefused(editor, setSlot(shown, position, Stop{}));
+        checkRefused(editor, setSlot(shown, position, Hold{}));
 }
 
 TEST_CASE("clear and cut empty the selection and nothing else")
@@ -172,7 +172,6 @@ TEST_CASE("a block copied from one pattern can be pasted into another")
     Song song = makeNewSong();
     song.patterns.at(0) = drawn(shown, {"ab"});
     song.patterns.push_back(drawn(PatternId{2}, {"zz"}));
-    song.nextPatternId = PatternId{3};
     Editor editor{song};
     const SlotBlock block = copySlots(patternIn(editor), {.track = 0, .step = 0, .tracks = 1, .steps = 2});
     REQUIRE(editor.apply(pasteSlots(PatternId{2}, {0, 1}, block)).ok());
@@ -514,6 +513,6 @@ TEST_CASE("every slot edit refuses a selection outside the grid and a pattern th
     const PatternId gone{77};
     for (const Command& command : everyEdit(gone, SlotRect::wholePattern()))
         checkRefused(editor, command);
-    checkRefused(editor, setSlot(gone, {0, 0}, Stop{}));
+    checkRefused(editor, setSlot(gone, {0, 0}, Hold{}));
     checkRefused(editor, pasteSlots(gone, {0, 0}, copySlots(patternIn(editor), SlotRect::wholePattern())));
 }

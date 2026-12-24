@@ -1,6 +1,5 @@
 #include "synth/voices/Filter.h"
 
-#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -22,7 +21,7 @@ Filter::Settings Filter::settingsFor(double cutoffHertz, double resonance) const
     return {std::tan(std::numbers::pi * cutoffHertz / sampleRate), 1 / q, std::sqrt(flatQ / q)};
 }
 
-void Filter::start(FilterType type, double cutoffHertz, double resonance)
+void Filter::start(std::span<const double> typeShares, double cutoffHertz, double resonance)
 {
     first = second = 0;
     const Settings settings = settingsFor(cutoffHertz, resonance);
@@ -30,23 +29,17 @@ void Filter::start(FilterType type, double cutoffHertz, double resonance)
     damping.jumpTo(settings.damping);
     inputGain.jumpTo(settings.inputGain);
     for (std::size_t index = 0; index < shares.size(); ++index)
-        shares[index].jumpTo(index == static_cast<std::size_t>(type) ? 1 : 0);
+        shares[index].jumpTo(typeShares[index]);
 }
 
-void Filter::beginTick(FilterType type, double cutoffHertz, double resonance, int frames)
+void Filter::beginTick(std::span<const double> typeShares, double cutoffHertz, double resonance, int frames)
 {
     const Settings settings = settingsFor(cutoffHertz, resonance);
     tuning.moveTo(settings.tuning, frames);
     damping.moveTo(settings.damping, frames);
     inputGain.moveTo(settings.inputGain, frames);
-
-    constexpr double changeSeconds = 0.01;
-    const double step = frames / (changeSeconds * sampleRate);
-    for (std::size_t index = 0; index < shares.size(); ++index) {
-        const double wanted = index == static_cast<std::size_t>(type) ? 1 : 0;
-        const double now = shares[index].now();
-        shares[index].moveTo(std::clamp(wanted, now - step, now + step), frames);
-    }
+    for (std::size_t index = 0; index < shares.size(); ++index)
+        shares[index].moveTo(typeShares[index], frames);
 
     // Numbers close to 0 take the processor much longer.
     constexpr double nothing = 1e-20;
