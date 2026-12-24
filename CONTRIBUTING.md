@@ -25,4 +25,4 @@ Your contribution is under [Apache-2.0](LICENSE), like the rest of the code.
 
 ## What the hosted builds do
 
-Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. The Mac tests run only when code outside `app/` changed. These machines cost money while the repository is private, so test on your own computer first.
+Each pull request that changes code is built and tested on Windows, and the finished app can be downloaded from its run. Nothing is tested on a Mac there, so if you have one, run the tests on it as the [README](README.md#build-it) shows. The hosted machines cost money while the repository is private, so test on your own computer first.

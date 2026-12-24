@@ -30,7 +30,15 @@ cmake --build --preset app
 ctest --preset app
 ```
 
-Everything except the screens and the sound device also builds without JUCE, with the preset `dev`. [AGENTS.md](AGENTS.md) has more commands, [docs/architecture.md](docs/architecture.md) explains how the parts fit together, and [app/README.md](app/README.md) covers the screens.
+Everything except the screens and the sound device also builds and runs its tests without JUCE:
+
+```sh
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+```
+
+The hosted builds test on Windows only, so please run these on a Mac if you have one. The preset `dev` does the same as a Debug build. [AGENTS.md](AGENTS.md) has more commands, [docs/architecture.md](docs/architecture.md) explains how the parts fit together, and [app/README.md](app/README.md) covers the screens.
 
 ## Licence
 

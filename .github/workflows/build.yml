@@ -1,6 +1,6 @@
 # Tests every code change on Windows, builds the Windows app and proves that it starts.
-# The Mac tests run only when code shared by every screen changed, because a Mac minute costs six
-# times as much. The app itself is built and checked on the owner's Mac.
+# Nothing runs on a hosted Mac, where a minute costs six times as much. The README has the commands
+# to run the tests on your own.
 name: Build
 
 on:
@@ -19,7 +19,6 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   windows:
@@ -27,27 +26,11 @@ jobs:
     # GitHub has no Windows 10 machine. This is the closest: Windows 11 and Server 2025 are newer.
     runs-on: windows-2022
     timeout-minutes: 30
-    outputs:
-      shared-code-changed: ${{ steps.changes.outputs.shared }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
-
-      - name: See whether shared code changed
-        id: changes
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
-        run: |
-          shared=false # Outside a pull request, only a Windows build is wanted.
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            gh api --paginate "$FILES" --jq '.[].filename' > changed.txt
-            ! grep -qE '^(core|synth|songfile|export|tests|cmake|\.github)/|^CMake' changed.txt || shared=true
-          fi
-          echo "shared=$shared" >> "$GITHUB_OUTPUT"
 
       - id: folder
         uses: ./.github/actions/windows-build-folder
@@ -102,20 +85,3 @@ jobs:
           path: out/iConsequence-on-Windows.png
           if-no-files-found: error
           retention-days: 14
-
-  mac:
-    name: Mac tests
-    needs: windows
-    if: needs.windows.outputs.shared-code-changed == 'true'
-    runs-on: macos-26
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Build and run the tests, without the app or JUCE
-        run: |
-          cmake --preset release
-          cmake --build --preset release
-          ctest --preset release
