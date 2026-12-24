@@ -1,4 +1,5 @@
 #include "app.h"
+#include "synth/TextField.h"
 
 #include <doctest/doctest.h>
 
@@ -35,6 +36,19 @@ TEST_CASE("text is easy to read on every surface")
         CHECK(contrast(warning, surface) >= easyToRead);
     }
     CHECK(contrast(textOnActive, active) >= easyToRead);
+}
+
+TEST_CASE("selected text is easy to read, also while another window has the focus")
+{
+    look::AppLookAndFeel appLook;
+    TextField field{"Name"};
+    field.setLookAndFeel(&appLook);
+    const auto highlight = field.findColour(juce::TextEditor::highlightColourId);
+    for (const float strength : {1.0f, 0.5f}) { // JUCE halves it without the focus.
+        const auto behind = look::colour::page.overlaidWith(highlight.withMultipliedAlpha(strength));
+        CHECK(contrast(field.findColour(juce::TextEditor::highlightedTextColourId), behind) >= easyToRead);
+    }
+    field.setLookAndFeel(nullptr);
 }
 
 TEST_CASE("controls stand out from the panel behind them")
