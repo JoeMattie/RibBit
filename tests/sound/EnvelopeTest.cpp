@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 using namespace iconsequence;
@@ -160,7 +161,7 @@ TEST_CASE("a sound ends in exact silence, and the player knows when, also with e
     const int end = tape.length();
 
     // The longest release is 2 seconds for 60 dB, and a sound ends 100 dB down.
-    CHECK(end > tape.framesIn(0.2 + 2.0 * 90 / 60));
+    REQUIRE(end > tape.framesIn(0.2 + 2.0 * 90 / 60));
     CHECK(end < tape.framesIn(0.2 + 2.0 * 110 / 60));
     CHECK(loudestIn(tape.part(end - 44100, 441)) > 0);
     tape.recordSeconds(1);

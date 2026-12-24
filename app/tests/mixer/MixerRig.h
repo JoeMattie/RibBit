@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/Rig.h"
+#include "core/playback/SilentTracks.h"
 #include "mixer/MixerPanel.h"
 
 namespace iconsequence::test {
@@ -19,6 +20,16 @@ struct MixerRig : Rig {
     juce::TextButton& button(int number, const juce::String& name)
     {
         return find<juce::TextButton>(*panel, "Track " + juce::String(number) + " " + name);
+    }
+
+    // The sign for a silent track, whether or not it can be seen. The track counts from 1.
+    mixer::SilentSign& sign(int number)
+    {
+        for (auto* child : fader("Track " + juce::String(number)).getParentComponent()->getChildren())
+            if (auto* sign = dynamic_cast<mixer::SilentSign*>(child))
+                return *sign;
+        FAIL("Track ", number, " has no sign");
+        std::abort();
     }
 
     const TrackSettings& settings(int index) const { return app.editor.song().tracks[static_cast<std::size_t>(index)]; }
@@ -43,6 +54,8 @@ struct MixerRig : Rig {
             CHECK(number(name).getText() == juce::String(track(index)) + "%");
             CHECK(button(index + 1, "mute").getToggleState() == settings(index).mute);
             CHECK(button(index + 1, "solo").getToggleState() == settings(index).solo);
+            CHECK(sign(index + 1).isVisible() ==
+                  silentTracks(app.editor.song().tracks)[static_cast<std::size_t>(index)]);
         }
         CHECK(fader("Master").volume().value() == master());
         CHECK(number("Master").getText() == juce::String(master()) + "%");
