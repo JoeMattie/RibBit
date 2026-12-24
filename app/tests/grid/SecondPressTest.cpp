@@ -1,5 +1,7 @@
 #include "TestGrid.h"
 
+#include "core/edit/SongCommands.h"
+
 #include <doctest/doctest.h>
 
 #include <functional>
@@ -131,6 +133,24 @@ TEST_CASE("the second press counts only in the pattern of the first")
     t.playUntilHeard(second);
     t.finger.release(); // Now the grid catches up with the song.
     REQUIRE(t.context.workspace.shownPatternId() == second);
+    t.finger.press(t.centreOf(clicked), 200);
+    CHECK_FALSE(t.dragsPitch());
+}
+
+TEST_CASE("a new pattern with the same number after Undo and CLONE is no pair")
+{
+    GridWithNote t;
+    const auto first = t.context.workspace.shownPatternId();
+    const auto clone = patternWithNumber(1);
+    REQUIRE(t.context.workspace.change(copyPattern(first, 1)));
+    t.context.workspace.showPattern(clone, 1);
+    t.tap(clicked);
+
+    t.context.workspace.undo();
+    REQUIRE(t.context.workspace.shownPatternId() == first);
+    REQUIRE(t.context.workspace.change(copyPattern(first, 1)));
+    t.context.workspace.showPattern(clone, 1);
+
     t.finger.press(t.centreOf(clicked), 200);
     CHECK_FALSE(t.dragsPitch());
 }

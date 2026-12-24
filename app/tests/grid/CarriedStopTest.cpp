@@ -1,3 +1,4 @@
+#include "HiddenWindow.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
@@ -59,6 +60,50 @@ TEST_CASE("after the second press, a movement sideways carries a stop, which lan
             t.context.workspace.undo();
             CHECK(t.pattern() == before);
         }
+}
+
+TEST_CASE("a click on another control between the two presses ends the pair, so the drag copies the note")
+{
+    test::TestGrid t;
+    t.put(origin, note);
+    juce::Component board;
+    juce::TextButton copyButton{"Move"};
+    copyButton.onClick = [&] { t.context.workspace.setDragAction(DragAction::copy); };
+    board.setSize(t.grid.getWidth() + 100, t.grid.getHeight());
+    board.addAndMakeVisible(t.grid);
+    board.addAndMakeVisible(copyButton);
+    t.grid.setBounds(0, 0, t.grid.getWidth(), t.grid.getHeight());
+    copyButton.setBounds(t.grid.getWidth() + 10, 10, 80, 30);
+    test::HiddenWindow window{board};
+
+    constexpr juce::int64 start = 1'000'000;
+    constexpr SlotPosition target{origin.track, origin.step + 2};
+    window.clickAt(t.grid, t.centreOf(origin), start);
+    window.clickAt(copyButton, copyButton.getLocalBounds().getCentre().toFloat(), start + 100);
+    CHECK(t.context.workspace.dragAction() == DragAction::copy);
+    window.pressAt(t.grid, t.centreOf(origin), start + 200);
+    window.dragTo(t.grid, t.centreOf(target), start + 220);
+    window.releaseAt(t.grid, t.centreOf(target), start + 240);
+
+    CHECK(t.pattern().at(origin) == Slot{note});
+    CHECK(t.pattern().at(target) == Slot{note});
+}
+
+TEST_CASE("dropping a stop on a softer note leaves the loudness of the next note alone")
+{
+    GridWithNote t;
+    constexpr SlotPosition target{5, 12};
+    t.put(target, Note{.pitch = Pitch{72}, .velocity = Velocity{20}});
+    t.carryStopTo(target);
+    t.finger.release();
+    CHECK(t.pattern().at(target) == Slot{Stop{}});
+    CHECK(t.context.workspace.selection() == SlotRect::single(target));
+    CHECK(t.context.workspace.velocity() == Velocity{90});
+
+    constexpr SlotPosition empty{6, 20};
+    t.tap(empty);
+    t.context.workspace.enterNote(Pitch{60});
+    CHECK(std::get<Note>(t.pattern().at(empty)).velocity == Velocity{90});
 }
 
 TEST_CASE("the slot under the pointer shows where the stop will land")
