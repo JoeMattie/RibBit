@@ -6,6 +6,8 @@
 
 namespace iconsequence {
 
+inline constexpr double longestBelievableDelay = 2.0; // Seconds. Some drivers report nonsense.
+
 // The step that is heard now, for anything that shows playback.
 //
 // The engine works out sound some time before the sound device plays it. That is around 10 ms for a good

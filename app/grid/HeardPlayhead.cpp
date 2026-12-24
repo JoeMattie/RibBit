@@ -2,10 +2,6 @@
 
 namespace iconsequence {
 
-namespace {
-constexpr double longestBelievableDelay = 2.0; // Some drivers report nonsense.
-} // namespace
-
 bool HeardPlayhead::update(const Playhead& workedOut, Clock::time_point now, double deviceDelaySeconds)
 {
     if (workedOut != (waiting.empty() ? current : waiting.back().playhead)) {
