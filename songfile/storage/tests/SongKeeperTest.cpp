@@ -25,8 +25,8 @@ using Names = std::vector<std::string>;
 
 const fs::path desktop = fs::path("/") / "desktop";
 const fs::path stick = fs::path("/") / "stick";
-const fs::path song = desktop / "Song.iconseq";
-const fs::path onStick = stick / "Song.iconseq";
+const fs::path song = desktop / "Song.rib";
+const fs::path onStick = stick / "Song.rib";
 
 struct Rig {
     Rig()
@@ -45,7 +45,7 @@ struct Rig {
     std::vector<fs::path> copies() const
     {
         auto files = disk.filesIn(TestApp::privateFolder);
-        std::erase_if(files, [](const fs::path& file) { return file.extension() != ".iconseq"; });
+        std::erase_if(files, [](const fs::path& file) { return file.extension() != ".song"; });
         return files;
     }
     /// The places that the person has heard of, because there may be unsaved work that the app cannot read.
@@ -74,7 +74,7 @@ struct Rig {
             if (isBlocked || kind != "look" || path != song || songIn(disk, song) != name)
                 return;
             isBlocked = true;
-            disk.failEvery("read", "Song.iconseq", DiskResult::inUse);
+            disk.failEvery("read", "Song.rib", DiskResult::inUse);
         };
     }
     /// The app is gone from one moment to the next, and starts again.
@@ -164,7 +164,7 @@ TEST_CASE("recovery copies are at most 10 seconds behind while a person works wi
         CHECK(std::stoi(offered[0]) >= second - 10);
     }
     const auto files = rig.disk.filesIn(TestApp::privateFolder);
-    CHECK(std::ranges::count_if(files, [](const fs::path& file) { return file.extension() == ".iconseq"; }) == 1);
+    CHECK(std::ranges::count_if(files, [](const fs::path& file) { return file.extension() == ".song"; }) == 1);
 }
 
 TEST_CASE("no copy is written while nothing changes")
@@ -396,7 +396,7 @@ TEST_CASE("the newest copy cannot be read once at a start: it is offered then or
         rig.app->wait(8);
         std::optional<std::string> copyOfB;
         for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
-            if (path.extension() == ".iconseq")
+            if (path.extension() == ".song")
                 copyOfB = rig.disk.at(path);
         REQUIRE(copyOfB);
         rig.disk.failEvery("remove", "copy-", DiskResult::inUse);
@@ -409,7 +409,7 @@ TEST_CASE("the newest copy cannot be read once at a start: it is offered then or
         int reads = 0;
         rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
             const std::string name = textOf(path.filename());
-            if (kind != "read" || !name.starts_with("copy-") || !name.ends_with(".iconseq"))
+            if (kind != "read" || !name.starts_with("copy-") || !name.ends_with(".song"))
                 return;
             rig.disk.repair();
             if (++reads == failing)
@@ -632,7 +632,7 @@ TEST_CASE("a folder whose lock is refused is told at each start, and its song is
 
 TEST_CASE("a folder whose lock is refused is told while anything but the lock is in it")
 {
-    for (const char* left : {"", "copy-1.iconseq", "copy-1.json"}) {
+    for (const char* left : {"", "copy-1.song", "copy-1.json"}) {
         CAPTURE(left);
         Rig rig;
         const fs::path runFolder = TestApp::privateFolder / "app-1-2";
@@ -652,7 +652,7 @@ TEST_CASE("a save stopped between its renames with a refused lock is told, and t
     SavedRig rig;
     rig.app->change("B");
     rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
-        if (kind == "rename" && textOf(path.filename()).ends_with("Song.iconseq"))
+        if (kind == "rename" && textOf(path.filename()).ends_with("Song.rib"))
             throw test::Stopped{};
     };
     CHECK_THROWS_AS(rig.app->save(song), test::Stopped);
@@ -792,7 +792,7 @@ TEST_CASE("a crash between two renames, and another before the next save puts an
             };
         };
         rig.app->change("B");
-        killAt("rename", "Song.iconseq");
+        killAt("rename", "Song.rib");
         CHECK_THROWS_AS(rig.app->save(song), test::Stopped);
         rig.killAndStart();
         rig.disk.failEvery("list", "saves", DiskResult::inUse);
@@ -1010,7 +1010,7 @@ TEST_CASE("a note cannot be read once at a start: work after Recover is not drop
         rig.app->wait(8);
         std::vector<fs::path> copyOfB;
         for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
-            if (path.extension() == ".iconseq")
+            if (path.extension() == ".song")
                 copyOfB.push_back(path);
         REQUIRE(copyOfB.size() == 1);
         rig.disk.removedDrives.clear();
@@ -1023,7 +1023,7 @@ TEST_CASE("a note cannot be read once at a start: work after Recover is not drop
 
 TEST_CASE("an export changes nothing else")
 {
-    const fs::path copy = desktop / "For a friend.iconseq";
+    const fs::path copy = desktop / "For a friend.rib";
     SavedRig rig;
     rig.app->change("B");
     rig.app->wait(8);
@@ -1063,7 +1063,7 @@ TEST_CASE("the song's own file has been changed by something else")
 
 TEST_CASE("another program takes the name while a save waits: its file stays")
 {
-    const fs::path other = desktop / "Other.iconseq";
+    const fs::path other = desktop / "Other.rib";
     const std::string theirs = "from another program";
     for (const bool wasFree : {true, false})
         for (const bool isExport : {true, false}) {
@@ -1097,7 +1097,7 @@ TEST_CASE("Save after opening a file replaces it, and Save as leaves it alone")
     CHECK(songIn(rig.disk, song) == "B");
 
     rig.app->change("C");
-    const fs::path other = desktop / "Other.iconseq";
+    const fs::path other = desktop / "Other.rib";
     CHECK(rig.app->save(other).saved);
     CHECK(songIn(rig.disk, song) == "B");
     CHECK(songIn(rig.disk, other) == "C");
@@ -1126,7 +1126,7 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
     CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
 
-    CHECK(rig.app->save(desktop / "New name.iconseq").saved);
+    CHECK(rig.app->save(desktop / "New name.rib").saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
     CHECK(rig.disk.at(song) == damaged);
 }
@@ -1221,7 +1221,7 @@ TEST_CASE("facts that cannot be read: an existing file is refused, a free name w
     REQUIRE(onDisk.size() == 1);
     fs::path facts = onDisk[0];
     facts.replace_extension(".json");
-    const fs::path other = desktop / "Other.iconseq";
+    const fs::path other = desktop / "Other.rib";
     const std::string theirs = songToText(*songNamed("Other"), test::synthRules()).value();
     rig.disk.put(other, theirs);
     rig.killAndStart();
@@ -1241,7 +1241,7 @@ TEST_CASE("facts that cannot be read: an existing file is refused, a free name w
     CHECK(exported.error.kind == ErrorKind::refused);
     CHECK(exported.error.message == refusal);
     CHECK(rig.disk.at(other) == theirs);
-    const fs::path free = desktop / "Free.iconseq";
+    const fs::path free = desktop / "Free.rib";
     CHECK(rig.app->save(free).saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
     CHECK(songIn(rig.disk, free) == "B");
@@ -1273,7 +1273,7 @@ TEST_CASE("a repaired song saved under a new name stays protected against its or
                                            "\"tempo\": 120", "\"tempo\": 9999");
     rig.disk.put(song, damaged);
     rig.app->openFile(song);
-    const fs::path newName = desktop / "New name.iconseq";
+    const fs::path newName = desktop / "New name.rib";
     rig.app->change("B");
     CHECK(rig.app->save(newName).saved);
     rig.app->change("C");
@@ -1293,7 +1293,7 @@ TEST_CASE("Save as to a link that leads to the protected file is refused when th
     const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
                                            "\"tempo\": 120", "\"tempo\": 9999");
     rig.disk.put(song, damaged);
-    const fs::path link = desktop / "Link.iconseq";
+    const fs::path link = desktop / "Link.rib";
     rig.disk.links[link] = song;
     rig.app->openFile(song);
     rig.disk.failComparisons();
@@ -1310,7 +1310,7 @@ TEST_CASE("the protected original is gone: the song goes on in its new file")
         const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
                                                "\"tempo\": 120", "\"tempo\": 9999");
         const std::string theirs = songToText(*songNamed("Other"), test::synthRules()).value();
-        const fs::path other = desktop / "Other.iconseq";
+        const fs::path other = desktop / "Other.rib";
         rig.disk.put(onStick, damaged);
         rig.disk.put(other, theirs);
         rig.app->openFile(onStick);
@@ -1330,20 +1330,20 @@ TEST_CASE("the protected original is gone: the song goes on in its new file")
         CHECK(end.saved == !driveIsGone);
         CHECK((end.error.kind == ErrorKind::refused) == driveIsGone);
         CHECK((rig.disk.at(other) == theirs) == driveIsGone);
-        CHECK(rig.app->save(desktop / "Free.iconseq").saved);
+        CHECK(rig.app->save(desktop / "Free.rib").saved);
     }
 }
 
 TEST_CASE("a copy to pass on does not replace the song's own file when the comparison fails")
 {
     SavedRig rig;
-    const fs::path other = desktop / "Other.iconseq";
+    const fs::path other = desktop / "Other.rib";
     rig.disk.put(other, *rig.disk.at(song));
     rig.app->change("B");
     rig.disk.failComparisons();
     CHECK(rig.app->saveCopy(other, rig.app->agree(other)).error.kind == ErrorKind::refused);
     CHECK(songIn(rig.disk, other) == "A");
-    CHECK(rig.app->saveCopy(desktop / "Free.iconseq").saved);
+    CHECK(rig.app->saveCopy(desktop / "Free.rib").saved);
 }
 
 TEST_CASE("a free name can be saved while the comparison fails")
@@ -1354,7 +1354,7 @@ TEST_CASE("a free name can be saved while the comparison fails")
     rig.disk.put(song, damaged);
     rig.app->openFile(song);
     rig.disk.failComparisons();
-    const fs::path free = desktop / "Free.iconseq";
+    const fs::path free = desktop / "Free.rib";
     CHECK(rig.app->save(free).saved);
     CHECK(songIn(rig.disk, free) == "Damaged");
     CHECK(rig.disk.at(song) == damaged);
@@ -1369,7 +1369,7 @@ TEST_CASE("a recovery copy with a field that this version does not know, its not
     rig.app->wait(8);
     fs::path copy;
     for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
-        if (path.extension() == ".iconseq")
+        if (path.extension() == ".song")
             copy = path;
     REQUIRE(!copy.empty());
     rig.disk.put(copy, test::with(rig.disk.at(copy).value(), "\"order\":", R"("later":1,"order":)"));
@@ -1392,7 +1392,7 @@ TEST_CASE("the flag in the note is true and the copy loses nothing: still protec
     rig.app->wait(8);
     fs::path copy;
     for (const fs::path& path : rig.disk.filesIn(TestApp::privateFolder))
-        if (path.extension() == ".iconseq")
+        if (path.extension() == ".song")
             copy = path;
     REQUIRE(!copy.empty());
     fs::path facts = copy;
@@ -1427,7 +1427,7 @@ TEST_CASE("neither: Save writes to the original as before")
 
 TEST_CASE("a newer or repaired file stays, even when the person picks it and agrees to replace it")
 {
-    const fs::path otherName = stick / "Link to song.iconseq";
+    const fs::path otherName = stick / "Link to song.rib";
     Rig rig;
     const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
                                            "\"tempo\": 120", "\"tempo\": 9999");
@@ -1443,7 +1443,7 @@ TEST_CASE("a newer or repaired file stays, even when the person picks it and agr
         }
     };
     checkItStays();
-    CHECK(rig.app->save(desktop / "New name.iconseq").saved);
+    CHECK(rig.app->save(desktop / "New name.rib").saved);
     checkItStays();
 
     // It is the original of that song only, also when that is exported once more.
@@ -1456,7 +1456,7 @@ TEST_CASE("a newer or repaired file stays, even when the person picks it and agr
 
 TEST_CASE("an export that is tried again writes the song that it was started with")
 {
-    const fs::path copy = desktop / "For a friend.iconseq";
+    const fs::path copy = desktop / "For a friend.rib";
     SavedRig rig;
     const SongToExport exported = rig.keeper().songToExport();
     rig.disk.failEvery("make file", ".saving", DiskResult::full);
@@ -1586,7 +1586,7 @@ TEST_CASE("the open song's file is deleted in the list: the dot comes back, and 
     rig.disk.takeAway(song);
     std::optional<bool> dotInAnswer;
     const auto then = [&] { dotInAnswer = rig.dot(); };
-    rig.keeper().fileWasDeleted(desktop / "Something else.iconseq", then);
+    rig.keeper().fileWasDeleted(desktop / "Something else.rib", then);
     CHECK(!dotInAnswer);
     rig.app->finishAll();
     CHECK(dotInAnswer == false);

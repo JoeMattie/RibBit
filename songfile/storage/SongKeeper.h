@@ -41,7 +41,9 @@ struct ReadSong {
 struct LeftCopy {
     std::string title;
     std::int64_t secondsSince1970 = 0; ///< When the copy was made.
-    std::filesystem::path original;    ///< The person's own file. Empty when the song never had one.
+    /// The file that the song is suggested to go to. Empty when the song never had one, or when the app does not know
+    /// which one it is now.
+    std::filesystem::path original;
     /// When that file was changed last. Nothing when it is not there, or when the app cannot read its time just now.
     std::optional<std::filesystem::file_time_type> originalSaved;
 

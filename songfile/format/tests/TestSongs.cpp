@@ -186,14 +186,14 @@ std::string versionOneFile(std::string_view name)
 std::string songWithSavedSound()
 {
     // From the bracket that opens the sound to the one that closes it, two spaces further to the right.
-    const std::string file = versionOneFile("Sample.iconsound");
+    const std::string file = versionOneFile("Sample.bit");
     const std::string field = "\"sound\": ";
     const std::size_t start = file.find(field) + field.size();
     std::string sound = file.substr(start, file.find("\n  }") + 4 - start);
     for (std::size_t line = sound.find('\n'); line != std::string::npos; line = sound.find('\n', line + 1))
         sound.insert(line + 1, "  ");
     const std::string patterns = "  \"patterns\": [";
-    return with(versionOneFile("Sample.iconseq"), patterns,
+    return with(versionOneFile("Sample.rib"), patterns,
                 "  \"savedSounds\": [\n    " + sound + "\n  ],\n" + patterns);
 }
 

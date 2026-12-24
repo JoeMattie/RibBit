@@ -1,6 +1,8 @@
 #include "../app.h"
 
 #include "../about/Build.h"
+#include "../synth/ToText.h"
+#include "songfile/format/FileKind.h"
 
 #include <iostream>
 
@@ -80,8 +82,8 @@ private:
     static std::unique_ptr<juce::PropertySet> userSettings()
     {
         juce::PropertiesFile::Options options;
-        options.applicationName = JUCE_APPLICATION_NAME_STRING;
-        options.folderName = JUCE_APPLICATION_NAME_STRING;
+        options.applicationName = toText(neutralName);
+        options.folderName = toText(neutralName);
         options.filenameSuffix = ".settings";
         options.osxLibrarySubFolder = "Application Support";
         options.millisecondsBeforeSaving = 1000;
