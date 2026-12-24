@@ -1,5 +1,6 @@
 #include "Workspace.h"
 
+#include "core/playback/SongNames.h"
 #include "core/playback/Timing.h"
 
 #include <algorithm>
@@ -40,6 +41,16 @@ PlayPosition stillShown(const Song& song, const PlayPosition& shown)
         return song.findPattern(shown.pattern) ? shown : startOfSong(song);
     const int place = std::clamp(*shown.orderIndex, 0, static_cast<int>(song.order.size()) - 1);
     return {song.order.at(static_cast<std::size_t>(place)), place, 0};
+}
+
+/// The same place under its new number. When it is gone, the position stays as it is.
+PlayPosition afterEdit(PlayPosition position, const std::vector<SongPlace>& before, const std::vector<SongPlace>& after)
+{
+    if (!position.orderIndex || *position.orderIndex >= static_cast<int>(before.size()))
+        return position;
+    if (const auto place = findPlace(after, before[static_cast<std::size_t>(*position.orderIndex)].identity))
+        position.orderIndex = place;
+    return position;
 }
 
 } // namespace
@@ -340,18 +351,12 @@ void Workspace::rotate(int steps)
 
 void Workspace::undo()
 {
-    groupEditsOf(nullptr);
-    const PlayPosition before = shownNow();
-    showWhatChanged(editor.undo(), before);
-    followSong();
+    goThroughHistory([this] { return editor.undo(); });
 }
 
 void Workspace::redo()
 {
-    groupEditsOf(nullptr);
-    const PlayPosition before = shownNow();
-    showWhatChanged(editor.redo(), before);
-    followSong();
+    goThroughHistory([this] { return editor.redo(); });
 }
 
 void Workspace::togglePlay()
@@ -420,7 +425,8 @@ bool Workspace::sendPlayOptions()
 PlayPosition Workspace::playhead() const
 {
     const Playhead& now = heard.heard();
-    return isPlayHeard() && now.state == PlayState::playing ? now.position : waitingPlayhead;
+    const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
+    return isHeard ? followed.withNumberNow(now.position) : waitingPlayhead;
 }
 
 /// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
@@ -432,6 +438,12 @@ bool Workspace::isPlayHeard() const
 bool Workspace::isPlayheadShown() const
 {
     return isSamePlace(playhead(), shownNow());
+}
+
+/// Whether the place that plays is on screen, and not another one that somebody looks at meanwhile.
+bool Workspace::watchesPlayback() const
+{
+    return playing && followed.isNowAt(shown);
 }
 
 bool Workspace::change(const Command& command, HeldSlider slider)
@@ -474,13 +486,19 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
         followPlayback();
 }
 
+/// After an edit of the order, the place that plays stays on screen, wherever it is now. Otherwise the screen
+/// stays at its number.
 void Workspace::followSong()
 {
-    const PlayPosition now = shownNow();
-    const bool showsAnother = std::exchange(shown, now) != now;
-    const bool isGroupElsewhere = std::exchange(selectedGroup, group()) != selectedGroup;
     const auto& order = editor.song().order;
+    const PlayPosition before = shown;
+    if (watchesPlayback())
+        shown = afterEdit(shown, knownOrder, order);
+    shown = shownNow();
+    const bool showsAnother = shown != before;
+    const bool isGroupElsewhere = std::exchange(selectedGroup, group()) != selectedGroup;
     if (!areSamePlaces(knownOrder, order)) {
+        waitingPlayhead = afterEdit(waitingPlayhead, knownOrder, order);
         knownOrder = order;
         followed.moveTo(order);
         if (engineOptions && engineOptions->group)
@@ -502,7 +520,7 @@ void Workspace::followPlayback()
     const bool hasEnded = isPlayHeard() && !isHeard;
     if (hasEnded) {
         playing = false;
-        waitAt(now.position);
+        waitAt(followed.withNumberNow(now.position));
     }
     if (isHeard)
         followTo(now);
@@ -580,16 +598,20 @@ void Workspace::showVelocityOfNoteAtCursor()
         tellModeChanged();
 }
 
-void Workspace::showWhatChanged(const std::optional<HistoryStep>& change, const PlayPosition& before)
+/// Undoes or redoes something, and shows it.
+void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>()>& step)
 {
+    groupEditsOf(nullptr);
+    const PlayPosition before = shownNow();
+    const bool watched = watchesPlayback();
+    const auto change = step();
+    followSong();
     if (!change)
         return;
-    // After a change of the order alone, the same place stays on screen. But someone who watches the pattern
-    // that plays goes on watching it, wherever it is now.
-    const bool watchesPlayback = playing && followed.isSeenAt(before);
+    // Someone who watched a place that is gone now goes on watching its pattern, if the song has it elsewhere.
     const PatternId pattern = change->pattern.value_or(before.pattern);
     const auto place = placeOf(editor.song(), pattern, before.orderIndex.value_or(0));
-    if (pattern != shownPatternId() && (change->pattern || (watchesPlayback && place)))
+    if (pattern != shownPatternId() && (change->pattern || (watched && place)))
         showPattern(pattern, place);
     showVelocityOfNoteAtCursor();
 }
@@ -616,8 +638,8 @@ void Workspace::startPlaying()
         return sayEngineIsBehind();
     playing = true;
     waitingPlayhead = *firstStep;
-    followed = {};
-    hasEnteredPattern = false;
+    followed = HeardPlace(*firstStep, editor.song().order);
+    hasEnteredPattern = true;
     followPlayback();
 }
 

@@ -1,5 +1,7 @@
 #include "HeardPlace.h"
 
+#include "core/playback/SongNames.h"
+
 #include <algorithm>
 
 namespace iconsequence {
@@ -15,12 +17,10 @@ void HeardPlace::moveTo(const std::vector<SongPlace>& order)
 {
     if (!identity)
         return;
-    const auto found = std::ranges::find(order, *identity, &SongPlace::identity);
-    std::optional<int> number;
-    if (found != order.end())
-        number = static_cast<int>(found - order.begin());
-    if (number != numbers.back())
-        numbers.push_back(number);
+    const std::optional<int> number = findPlace(order, *identity);
+    // Back at an earlier number, as after undo, the ones in between are most likely another place by now.
+    numbers.erase(std::ranges::find(numbers, number), numbers.end());
+    numbers.push_back(number);
 }
 
 bool HeardPlace::isStillAt(const PlayPosition& heard)
@@ -32,9 +32,16 @@ bool HeardPlace::isStillAt(const PlayPosition& heard)
     return true;
 }
 
-bool HeardPlace::isSeenAt(const PlayPosition& position) const
+bool HeardPlace::isNowAt(const PlayPosition& position) const
 {
-    return !numbers.empty() && position.pattern == pattern && position.orderIndex == numbers.front();
+    return !numbers.empty() && position.pattern == pattern && position.orderIndex == numbers.back();
+}
+
+PlayPosition HeardPlace::withNumberNow(PlayPosition heard) const
+{
+    if (heard.pattern == pattern && std::ranges::find(numbers, heard.orderIndex) != numbers.end())
+        heard.orderIndex = numbers.back();
+    return heard;
 }
 
 } // namespace iconsequence
