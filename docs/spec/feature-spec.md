@@ -533,7 +533,8 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 | Move/Copy button | On Move when the app starts. It sits by the edit tools and shows its state with an icon and a short word. It is not one of the ten toggles. |
 | Drag or tap | It counts as a drag once the pointer reaches another slot, and it stays one even if the pointer comes back. If you let go before that, it was a tap. A tap never moves or copies anything. |
 | What a tap does, and when | **Only the sound of the note starts when you press. Everything else waits until you let go:** moving the cursor, selecting just that slot, setting the velocity slider, switching the instrument and moving the playhead. So a drag never does any of these as a tap would, and a selection is still there to be dragged. |
-| The grid shows another pattern before you let go | The tap or drag is cancelled, and nothing changes: not the notes, the cursor or the selection. This also goes for drawing a selection box. It can happen while the song plays, because the grid follows the music. A sounding note is let go. The rest of that press does nothing, so press again to start over. If the next position holds the same pattern, nothing is cancelled. |
+| The song moves on to another pattern before you let go | While a finger or the mouse button is down on the grid, **the grid keeps showing the pattern where you started**. The tap, drop or selection box goes into that pattern, the one on screen, even if another one is sounding. Then the grid catches up with the song. |
+| The pattern goes off the screen for another reason, such as undo or a key | Only then is the tap, drag or selection box cancelled, and nothing changes: not the notes, the cursor or the selection. A sounding note is let go. The rest of that press does nothing, so press again to start over. |
 | Hearing the note | Pressing a note sounds it, if that toggle is on and playback is stopped. It is let go when the drag begins, or when you let go. |
 | Letting go where the drag started | Nothing changes. |
 | Notes | Keep their instrument, velocity and glide. |
@@ -617,7 +618,7 @@ The app checks this each time a step ends, using the pattern as it is at that mo
 
 ### Jumping by tapping the grid
 
-This applies while playing, with "Tapping the grid moves the playhead" on. The pattern on screen may differ from the one you hear, for example just after NEW. **A tap always means the pattern on screen**, at the position highlighted in the song strip. A break in the pattern you hear plays no part. The tap counts when you let go, so a drag never causes a jump.
+This applies while playing, with "Tapping the grid moves the playhead" on. The pattern on screen may differ from the one you hear, for example just after NEW, or when the song moves on while you hold a slot. **A tap always means the pattern on screen**, at the position highlighted in the song strip. A break in the pattern you hear plays no part. The tap counts when you let go, so a drag never causes a jump.
 
 | Question | Answer |
 |---|---|
