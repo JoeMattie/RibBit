@@ -121,13 +121,13 @@ TEST_CASE("Export project file writes a copy, and nothing changes for the open "
     rig.settle();
     REQUIRE(rig.windows->isOpen());
     CHECK(rig.windows->startedAt.getParentDirectory() == rig.folders.exports);
-    const auto copy = rig.folders.exports.getChildFile("For Louie.iconseq");
+    const auto copy = rig.folders.exports.getChildFile("For the band.iconseq");
     rig.windows->choose(copy);
     rig.settle();
     CHECK(savedSong(rig, copy).tempo == Tempo{133});
     CHECK(rig.desk.file() == rig.song("Bus"));
     CHECK(rig.desk.hasUnsavedChanges());
-    CHECK(rig.ear.message == "Exported For Louie.iconseq.");
+    CHECK(rig.ear.message == "Exported For the band.iconseq.");
 }
 
 TEST_CASE("the last folder is remembered for each kind of file, also for the "
@@ -421,6 +421,68 @@ TEST_CASE("an export that fails says why and leaves the dot alone")
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     rig.answer("Try again");
     CHECK(rig.keeper->files.contains(pathTo(rig.folders.exports.getChildFile("A.iconseq"))));
+}
+
+TEST_CASE("an export stays with the song it began with, also when another one is open by the time it is tried again")
+{
+    DeskRig rig;
+    REQUIRE(rig.app.workspace.change(renameSong("Bus")));
+    rig.edit(133);
+    const auto wanted = rig.folders.exports.getChildFile("For the band.iconseq");
+    const auto old = DeskRig::putOnDisk(wanted, "An older export");
+    rig.desk.exportProjectFile();
+    rig.settle();
+    rig.keeper->holdsSavesBack = true;
+    rig.windows->choose(wanted, false);
+    rig.settle();
+    rig.desk.newSong();
+    rig.settle();
+    rig.answer("Don't save");
+    REQUIRE(rig.app.editor.song() == makeNewSong());
+    rig.keeper->holdsSavesBack = false;
+
+    SUBCASE("Try again")
+    {
+        rig.keeper->endSaveBadly(SaveTrouble::other);
+        rig.settle();
+        rig.answer("Try again");
+        CHECK(savedSong(rig, wanted).tempo == Tempo{133});
+    }
+    SUBCASE("Replace")
+    {
+        rig.keeper->endSaveBadly(SaveTrouble::nameIsTaken);
+        rig.settle();
+        rig.answer("Replace");
+        CHECK(rig.keeper->allSaves.back().agreed == old);
+        CHECK(savedSong(rig, wanted).tempo == Tempo{133});
+    }
+    SUBCASE("Other place")
+    {
+        rig.keeper->endSaveBadly(SaveTrouble::other);
+        rig.settle();
+        rig.answer("Other place");
+        REQUIRE(rig.windows->isOpen());
+        CHECK(rig.windows->heading.contains("Export"));
+        CHECK(rig.windows->startedAt.getFileName() == "Bus.iconseq"); // Its own title, not that of the open song.
+        const auto other = rig.folders.exports.getChildFile("Other.iconseq");
+        rig.windows->choose(other);
+        rig.settle();
+        CHECK(savedSong(rig, other).tempo == Tempo{133});
+    }
+    CHECK(rig.app.editor.song() == makeNewSong());
+}
+
+TEST_CASE("an export has the song as it was when the person asked for it")
+{
+    DeskRig rig;
+    rig.edit(133);
+    rig.desk.exportProjectFile();
+    rig.settle();
+    rig.edit(150); // While the system's window is open.
+    const auto copy = rig.folders.exports.getChildFile("For the band.iconseq");
+    rig.windows->choose(copy);
+    rig.settle();
+    CHECK(savedSong(rig, copy).tempo == Tempo{133});
 }
 
 TEST_CASE("the song's own file cannot be chosen for an export")

@@ -296,7 +296,7 @@ void SongDesk::saveAsThen(const ThenIfSaved& then)
     const auto cancel = [then] { then(nullptr); };
     warnAboutLostParts(
         [this, then, cancel] {
-            const NameToSuggest name{"Save the song as", songFolderSetting, folders.songs, file()};
+            const NameToSuggest name{"Save the song as", songFolderSetting, folders.songs, title(), file()};
             chooseName(name, [this, then, cancel](const std::optional<Place>& chosen) {
                 chosen ? saveTo(*chosen, then) : cancel();
             });
@@ -330,22 +330,22 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then)
 
 void SongDesk::exportProjectFile()
 {
-    if (!isFree())
-        return;
-    warnAboutLostParts(
-        [this] {
-            const NameToSuggest name{"Export a project file", exportFolderSetting, folders.exports, {}};
-            chooseName(name, [this](const std::optional<Place>& chosen) {
-                if (chosen)
-                    exportTo(*chosen);
-            });
-        },
-        {});
+    if (isFree())
+        warnAboutLostParts([this, copy = Export{keeper->songToExport(), title()}] { choosePlaceFor(copy); }, {});
 }
 
-void SongDesk::exportTo(const Place& place)
+void SongDesk::choosePlaceFor(const Export& copy)
 {
-    keeper->saveCopy(keeper->songToExport(), pathTo(place.file), place.agreed, [this, place](const SaveEnd& end) {
+    const NameToSuggest name{"Export a project file", exportFolderSetting, folders.exports, copy.title, {}};
+    chooseName(name, [this, copy](const std::optional<Place>& chosen) {
+        if (chosen)
+            exportTo(*chosen, copy);
+    });
+}
+
+void SongDesk::exportTo(const Place& place, const Export& copy)
+{
+    keeper->saveCopy(copy.song, pathTo(place.file), place.agreed, [this, place, copy](const SaveEnd& end) {
         if (end.saved) {
             rememberFolder(exportFolderSetting, place.file);
             workspace.say("Exported " + place.file.getFileName() + ".");
@@ -353,8 +353,8 @@ void SongDesk::exportTo(const Place& place)
         }
         askAfterFailedSave({.end = end,
                             .place = place,
-                            .again = [this](const Place& now) { exportTo(now); },
-                            .elsewhere = [this] { exportProjectFile(); },
+                            .again = [this, copy](const Place& now) { exportTo(now, copy); },
+                            .elsewhere = [this, copy] { choosePlaceFor(copy); },
                             .cancel = [] {}});
     });
 }
@@ -399,7 +399,7 @@ void SongDesk::warnAboutLostParts(const Then& goOn, const Then& cancel)
 void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then)
 {
     isChoosingFile = true;
-    const auto fromTitle = toText(fileNameFor(title().toStdString()) + std::string{songFile.ending});
+    const auto fromTitle = toText(fileNameFor(name.title.toStdString()) + std::string{songFile.ending});
     background.run(
         [name, fromTitle, last = lastFolder(name.folderSetting)] {
             const auto wanted = name.besides != juce::File{} && name.besides.getParentDirectory().isDirectory()

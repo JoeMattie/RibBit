@@ -91,9 +91,15 @@ private:
         juce::String heading;
         juce::String folderSetting;
         juce::File usualFolder;
+        juce::String title;
         juce::File besides; // A new name for a copy of this one. Empty to use the title.
     };
     enum class Leaving { nothingUnsaved, withoutSaving };
+    // The song as it was when they asked for the export. By the time it is written, another one can be open.
+    struct Export {
+        SongToExport song;
+        juce::String title;
+    };
 
     bool isFree() const;
     void finish();
@@ -107,7 +113,8 @@ private:
     void saveThen(const ThenIfSaved&);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&);
-    void exportTo(const Place&);
+    void choosePlaceFor(const Export&);
+    void exportTo(const Place&, const Export&);
     void askAfterFailedSave(const FailedSave&);
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
