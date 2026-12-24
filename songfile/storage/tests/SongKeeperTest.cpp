@@ -439,6 +439,27 @@ TEST_CASE("the app cannot list the notes of any run: saving works all the same")
     CHECK(rig.disk.filesIn(desktop).size() == 1);
 }
 
+TEST_CASE("a recovery copy that is made during Save as belongs to the new file once that is saved")
+{
+    for (const char* const onScreen : {"C", "A"}) {
+        CAPTURE(onScreen);
+        SavedRig rig;
+        rig.app->change("B");
+        rig.keeper().save(onStick, {}, [](const SaveEnd& end) { CHECK(end.saved); });
+        rig.app->change(onScreen);
+        rig.workWithoutSaves(8);
+        rig.app->finishAll();
+        CHECK(rig.keeper().file() == onStick);
+        CHECK(rig.dot());
+
+        rig.killAndStart();
+        const auto copies = rig.app->leftCopies();
+        REQUIRE(copies.size() == 1);
+        CHECK(copies[0].title == onScreen);
+        CHECK(copies[0].original == onStick);
+    }
+}
+
 TEST_CASE("stick gone, then Save as")
 {
     Rig rig;
