@@ -21,10 +21,25 @@ struct Playing {
         engine.play(startOfSong(editor.song()));
     }
 
-    void playOneBlock()
+    bool isPlaying() const { return engine.playhead().state == PlayState::playing; }
+    int step() const { return engine.playhead().position.step; }
+
+    PlayPosition at(int step) const
     {
-        std::vector<float> left(blockFrames), right(blockFrames);
-        source.process(left.data(), right.data(), blockFrames);
+        auto position = engine.playhead().position;
+        position.step = step;
+        return position;
+    }
+
+    void playOneBlock() { playFrames(blockFrames); }
+
+    // A step takes an eighth of a second at the first tempo of a new song.
+    void playPartOfStep(double steps) { playFrames(static_cast<int>(steps * 44100 / 8)); }
+
+    void playFrames(int count)
+    {
+        std::vector<float> left(static_cast<size_t>(count)), right(static_cast<size_t>(count));
+        source.process(left.data(), right.data(), count);
     }
 
     void playSteps(int count)
@@ -49,23 +64,23 @@ TEST_CASE("a song keeps playing when the next device has the same sample rate")
     CHECK(playing.engine.playhead().position.step == before.position.step + 1);
 }
 
-TEST_CASE("a song carries on with the next step when the sample rate changes")
+TEST_CASE("a song carries on from the same step when the sample rate changes")
 {
     Playing playing;
     playing.playSteps(5);
-    const auto before = playing.engine.playhead();
-    REQUIRE(before.position.step == 5);
+    REQUIRE(playing.step() == 5);
 
     playing.source.prepare(44100, blockFrames);
     playing.playOneBlock();
-    CHECK(playing.engine.playhead().state == PlayState::playing);
-    CHECK(playing.engine.playhead().position.step == 6);
+    CHECK(playing.isPlaying());
+    CHECK(playing.step() == 5);
 
     // Some systems start two devices in a row before any sound is asked for.
     playing.source.prepare(48000, blockFrames);
     playing.source.prepare(44100, blockFrames);
     playing.playOneBlock();
-    CHECK(playing.engine.playhead().position.step == 7);
+    CHECK(playing.isPlaying());
+    CHECK(playing.step() == 5);
 }
 
 TEST_CASE("a Stop just before the sample rate changes still stops the song")
@@ -82,8 +97,7 @@ TEST_CASE("a jump just before the sample rate changes still lands on its step")
 {
     Playing playing;
     playing.playSteps(5);
-    auto target = playing.engine.playhead().position;
-    target.step = 11;
+    const auto target = playing.at(11);
 
     SUBCASE("when it starts again from there at once")
     {
@@ -97,12 +111,49 @@ TEST_CASE("a jump just before the sample rate changes still lands on its step")
     {
         playing.engine.jumpTo(target);
         playing.playOneBlock();
-        REQUIRE(playing.engine.playhead().position.step == 5);
+        REQUIRE(playing.step() == 5);
     }
     playing.source.prepare(44100, blockFrames);
-    playing.playOneBlock();
-    CHECK(playing.engine.playhead().state == PlayState::playing);
-    CHECK(playing.engine.playhead().position == target);
+    playing.playPartOfStep(1.5);
+    CHECK(playing.isPlaying());
+    CHECK(playing.step() >= 11);
+    CHECK(playing.step() <= 12);
+}
+
+// The two cases where the playhead shows the same step before and after.
+TEST_CASE("going back to the start on the first step is not skipped when the sample rate changes")
+{
+    Playing playing;
+    playing.playPartOfStep(0.8);
+    REQUIRE(playing.step() == 0);
+    playing.engine.play(playing.at(0));
+
+    playing.source.prepare(44100, blockFrames);
+    playing.playPartOfStep(0.8); // The whole first step is heard again.
+    CHECK(playing.isPlaying());
+    CHECK(playing.step() == 0);
+    playing.playPartOfStep(0.4);
+    CHECK(playing.step() == 1);
+}
+
+TEST_CASE("a jump to the step that plays now is not skipped when the sample rate changes")
+{
+    Playing playing;
+    playing.playSteps(5);
+    playing.engine.jumpTo(playing.at(5));
+
+    SUBCASE("while it waits in the queue") {}
+    SUBCASE("while it waits for the step to end")
+    {
+        playing.playOneBlock();
+        REQUIRE(playing.step() == 5);
+    }
+    playing.source.prepare(44100, blockFrames);
+    playing.playPartOfStep(1.5); // The step ends, and the jump plays it once more.
+    CHECK(playing.isPlaying());
+    CHECK(playing.step() == 5);
+    playing.playPartOfStep(0.8);
+    CHECK(playing.step() == 6);
 }
 
 TEST_CASE("Play pressed before there is any sound device starts the song with the first one")
