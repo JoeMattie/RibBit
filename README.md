@@ -6,15 +6,17 @@ It is at an early stage: areas marked "Coming later" do nothing yet.
 
 ## Test it on Windows
 
-There is no public download yet. A maintainer chooses one build for testers and sends each of them a link to that exact run, with the commit it was made from. Such a run always belongs to a branch whose name starts with `windows-build/`. You need 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
+Builds for testers are on the [Releases](../../releases) page. You need a GitHub account that can see this repository, and 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
 
-1. Open the link you were sent, and check that the page names a `windows-build/` branch and the same commit. Don't take a build from another run: many of them hold unfinished or unreviewed work under the same name.
-2. Under **Artifacts**, download **iConsequence-Windows**. You need a GitHub account that can see this repository. Each build is deleted after 14 days.
+1. Open the release you were sent. Its text says what is new, what is missing and what is known to be wrong.
+2. Under **Assets**, download the zip whose name ends in **Windows.zip**.
 3. Right-click the zip and choose **Extract All**. Don't start the app from inside the zip.
 4. Open the new folder and start **iConsequence**.
-5. Choose **About** at the bottom right, and check that it shows the commit you were sent.
+5. Choose **About** at the bottom right, and check that it shows the same version and commit as the release.
 
-The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours is the build you were sent, delete it and ask the maintainer.
+The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from the release you were sent, delete it and ask the maintainer.
+
+The zip for Mac is not for testers yet. By default, macOS does not simply open a downloaded app that isn't signed and notarized. [Builds for testers](docs/test-builds.md) explains this, and how a release is made.
 
 **Windows 10 is not tested automatically.** GitHub has no Windows 10 machines, so every build is tested on Windows Server 2022, the closest one it has. We also check that the app asks for nothing that Windows 10 lacks, as far as Microsoft documents it. Only a real Windows 10 PC can prove that it runs there, so please [report](../../issues) what you see, with the version and commit from **About**.
 
