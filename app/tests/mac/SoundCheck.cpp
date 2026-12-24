@@ -1,6 +1,7 @@
 // Plays a full song through this Mac's sound device, in silence, and reports what the device was given.
 //
 //   mac_sound_check [--seconds=<number>] [--buffer=<frames>] [--device=<name> | --unplug] [--overload]
+//   mac_sound_check --last-moment [--buffer=<frames>] [--device=<name>]
 //
 // It uses the app's own engine and SoundOutput. What the engine makes is measured and then replaced by
 // silence, so nothing is heard. It ends with 1 when a sound was late, missing or in the wrong place.
@@ -10,6 +11,9 @@
 //              program can see.
 //   --overload Makes one block take twice the time it lasts, just before the end and before each change of
 //              device. The check then ends with 0 only when every count shows exactly one dropout there.
+//   --last-moment
+//              Changes the buffer, and then the device, right after a dropout, before the app has read
+//              its count again. The check then ends with 0 only when the app has all of them, once.
 
 #include "SoundCheckResult.h"
 #include "app.h"
@@ -44,6 +48,7 @@ struct Options {
     double seconds = 60;
     bool unplug = false;
     bool overload = false;
+    bool lastMoment = false;
 };
 
 // Track 1 plays short notes with silence between them, which are easy to find in the output. The other
@@ -118,9 +123,11 @@ public:
         findStarts(left, frameCount);
         juce::FloatVectorOperations::clear(left, frameCount);
         juce::FloatVectorOperations::clear(right, frameCount);
-        if (overloadNext.exchange(false))
-            while (secondsNow() - began < 2 * blockSeconds) {
+        if (overloadNext.exchange(false)) {
+            while (secondsNow() - began < overloadLength * blockSeconds) {
             }
+            ++overloadsMade;
+        }
 
         const auto load = (secondsNow() - began) / blockSeconds;
         busiest = std::max(busiest.load(), load);
@@ -141,6 +148,8 @@ public:
     }
 
     std::atomic<bool> overloadNext{false};
+    std::atomic<double> overloadLength{2}; // In blocks.
+    std::atomic<int> overloadsMade{0};
     std::atomic<double> rate{0};
     std::atomic<double> busiest{0};
     std::atomic<double> totalLoad{0};
@@ -322,7 +331,9 @@ public:
 
         const auto processorBefore = processorSeconds();
         const auto began = secondsNow();
-        const bool isGood = options.unplug ? runWhileUnplugging() : runFor(options.seconds);
+        const bool isGood = options.lastMoment ? runLastMoments()
+                            : options.unplug   ? runWhileUnplugging()
+                                               : runFor(options.seconds);
         const auto share = 100 * (processorSeconds() - processorBefore) / (secondsNow() - began);
         std::cout << "Processor: " << juce::String(share, 2) << "% of one core, busiest block "
                   << juce::String(100 * listener.busiest, 1) << "% of its time, average "
@@ -344,6 +355,67 @@ private:
         std::cout << "-- plugging them back in\n";
         isGood = headphones.plugIn() && isGood;
         return waitForSound(true) && runFor(part) && isGood;
+    }
+
+    bool runLastMoments()
+    {
+        const auto device = output.status().device;
+        const auto buffer = output.status().bufferFrames;
+        const SoundChoice now{.device = device, .bufferFrames = buffer};
+
+        std::cout << "-- changing the buffer\n";
+        const bool isGood = runLastMoments(now, {.device = device, .bufferFrames = 2 * buffer});
+
+        std::cout << "-- changing the device\n";
+        if (!headphones.plugIn())
+            return complain("could not make the pretend headphones");
+        wait(0.5); // Until JUCE has noticed them.
+        return runLastMoments(now, {.device = PretendHeadphones::name, .bufferFrames = buffer}) && isGood;
+    }
+
+    // A block that is ready only just in time is a dropout for macOS alone. The app reads its count twice a
+    // second, so after 0.1 seconds it has not read the new one yet.
+    bool runLastMoments(const SoundChoice& now, const SoundChoice& other)
+    {
+        bool isGood = true;
+        for (const double length : {2.0, 0.9995})
+            for (const double secondsBefore : {0.7, 0.1})
+                isGood = changeAfterDropouts(now, other, length, secondsBefore) && isGood;
+        return isGood;
+    }
+
+    bool changeAfterDropouts(const SoundChoice& now, const SoundChoice& other, double length, double secondsBefore)
+    {
+        constexpr int changes = 6;
+        int byMacOS = 0;
+        output.checkDevices();
+        const auto before = output.status().dropouts;
+        for (int change = 0; change < changes; ++change) {
+            macDropouts.follow();
+            wait(secondsBefore);
+            makeDropout(length);
+            const auto& next = change % 2 == 0 ? other : now;
+            output.open(next);
+            if (output.status().device != next.device)
+                return complain("the sound did not move to " + next.device);
+            byMacOS += macDropouts.count();
+        }
+        output.checkDevices();
+        const auto byApp = output.status().dropouts - before;
+        std::cout << changes << " blocks of " << length << " times their length, " << secondsBefore
+                  << " s after a change: " << byMacOS << " dropouts counted by macOS, " << byApp << " by the app\n";
+        return byMacOS > 0 && byApp == byMacOS;
+    }
+
+    // The app cannot read its count in the meantime, because this keeps its thread busy.
+    void makeDropout(double length)
+    {
+        const auto made = listener.overloadsMade.load();
+        listener.overloadLength = length;
+        listener.overloadNext = true;
+        while (listener.overloadsMade == made)
+            juce::Thread::sleep(1);
+        juce::Thread::sleep(50); // macOS reports it a little later, and not at all once the sound has stopped.
     }
 
     // Gives the app time to notice a change of device, as it would while a person listens.
@@ -407,7 +479,7 @@ private:
                   << " s. Notes so far: " << phase.notes.found << " of " << phase.notes.expected << ", worst start "
                   << phase.notes.worstError << " frames from its place\n"
                   << "Dropouts: " << phase.dropoutsMade << " on purpose, " << phase.dropoutsByMacOS
-                  << " counted by macOS, " << phase.dropoutsByApp << " by the app's estimate, " << phase.lateBlocks
+                  << " counted by macOS, " << phase.dropoutsByApp << " by the app, " << phase.lateBlocks
                   << " blocks took too long\n";
     }
 
@@ -449,10 +521,14 @@ std::optional<Options> readOptions(const juce::StringArray& arguments)
             options.unplug = true;
         else if (argument == "--overload")
             options.overload = true;
+        else if (argument == "--last-moment")
+            options.lastMoment = true;
         else
             return std::nullopt;
     }
     if (options.unplug && options.device.isNotEmpty()) // It would play on past the pretend headphones.
+        return std::nullopt;
+    if (options.lastMoment && (options.unplug || options.overload))
         return std::nullopt;
     return options;
 }

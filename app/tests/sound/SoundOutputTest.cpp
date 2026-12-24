@@ -397,6 +397,14 @@ TEST_CASE("a device's own dropouts are added to the late blocks")
     CHECK(studio.output->status().dropouts == 6);
 }
 
+TEST_CASE("the system's own count of dropouts stands in for every other count")
+{
+    CHECK(combinedDropouts(-1, -1, 4) == 4);
+    CHECK(combinedDropouts(-1, 3, 4) == 7);
+    CHECK(combinedDropouts(0, 3, 4) == 0);
+    CHECK(combinedDropouts(5, -1, 4) == 5);
+}
+
 TEST_CASE("the choice of device is remembered")
 {
     juce::PropertySet settings;
