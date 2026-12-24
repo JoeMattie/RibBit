@@ -208,15 +208,15 @@ void SongPlayer::letSequencerAct(const Song& song)
 /// the empty slots of the song leave them alone.
 void SongPlayer::releaseSounded(std::size_t firstSongEvent, int frameCount)
 {
+    // Asked for again each time, because taking events out ends the use of an earlier answer.
+    const auto songStart = [&] { return events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent); };
     for (int track = 0; track < trackCount; ++track) {
         SoundedNote& note = sounded[track];
         if (note.state == Sounding::nothing)
             continue;
 
-        const auto songStart = events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent);
-        const auto oldTakeover = std::find_if(songStart, events.end(), takeoverOf(track));
-        const auto takeover = events.erase(std::remove_if(songStart, oldTakeover, releaseOn(track)), oldTakeover);
-        const std::ranges::subrange songEvents(songStart, events.end());
+        const auto oldTakeover = std::find_if(songStart(), events.end(), takeoverOf(track));
+        const auto takeover = events.erase(std::remove_if(songStart(), oldTakeover, releaseOn(track)), oldTakeover);
         const bool isTakenOver = takeover != events.end();
         const int end = isTakenOver ? takeover->frame : frameCount;
 
@@ -224,7 +224,7 @@ void SongPlayer::releaseSounded(std::size_t firstSongEvent, int frameCount)
         // The song's note must not glide from a tap that was let go.
         if (timeIsUp || (isTakenOver && note.state == Sounding::shortTap)) {
             const int frame = std::min(*note.framesLeft, end);
-            const auto place = std::ranges::lower_bound(songEvents, frame, {}, &NoteEvent::frame);
+            const auto place = std::ranges::lower_bound(songStart(), events.end(), frame, {}, &NoteEvent::frame);
             events.insert(place, {frame, track, NoteRelease{}});
         }
         if (timeIsUp || isTakenOver) {

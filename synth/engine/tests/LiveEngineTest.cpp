@@ -804,6 +804,33 @@ TEST_CASE("a key that is held ends with the song's notes when playing ends by it
     CHECK(rig.loudestOf(480) == 0.0f); // The key is still down.
 }
 
+TEST_CASE("a tap ends at its own time when its track has an empty slot just before")
+{
+    Song song = makeNewSong();
+    for (int track = 1; track < trackCount; ++track) {
+        song.patterns[0].at({track, 0}) = Note{};
+        song.patterns[0].at({track, 1}) = Hold{};
+    }
+    Rig rig{Editor()};
+    constexpr int block = 512;
+    rig.engine.prepare(48000.0, block);
+    rig.engine.setSong(std::make_shared<const Song>(song));
+    rig.engine.play({firstPattern, 0, 0});
+    for (int count = 0; count < 11; ++count)
+        rig.loudestOf(block);
+    rig.engine.keyDown(0, Note{});
+    rig.engine.keyUp(0);
+    rig.engine.takeLevels();
+    rig.loudestOf(block); // The step changes at sample 368, and the tap ends at 480.
+    CHECK(rig.engine.takeLevels().tracks[0] > 0.01f);
+    rig.loudestOf(8 * block); // The fade-out. The other tracks are held until sample 12,000.
+    rig.engine.takeLevels();
+    rig.loudestOf(block);
+    const Levels levels = rig.engine.takeLevels();
+    CHECK(levels.tracks[0] == 0.0f);
+    CHECK(levels.tracks[1] > 0.01f);
+}
+
 TEST_CASE("play leaves a key alone that is held down, until the song needs its track")
 {
     Editor editor;
