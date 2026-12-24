@@ -39,7 +39,7 @@ public:
     void start(const Note& note, int step = 0);
     void release() { track.release(); }
     void cutOff() { track.cutOff(); }
-    void set(int instrument, const Settings& settings);
+    void set(int instrument, const Settings& settings); ///< Turns its knobs. It stays the same sound.
     void removeInstruments() { sounds.clear(); }
     void removeLastInstrument() { sounds.pop_back(); }
 

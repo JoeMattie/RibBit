@@ -29,6 +29,13 @@ public:
     /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good, within 5 ms.
     void addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep);
 
+    /// Another song is opened. What sounds now rings on as it is, with the track's fader of now, and no glide
+    /// note takes it over. From here on it comes from addEarlierSongTo(). Everything else works as before.
+    void leaveSong(float fader);
+
+    /// Adds what still sounds from songs that were open before. The faders are already in it.
+    void addEarlierSongTo(StereoBlock out);
+
     /// Whether everything has ended. A sound that is only quiet for a moment has not.
     bool isSilent() const;
 
@@ -48,6 +55,7 @@ private:
     std::array<Voice, voiceCount> voices;
     int track = 0;
     Leftovers leftovers; ///< Notes can come faster than voices can end.
+    Leftovers earlierLeftovers;
 };
 
 } // namespace iconsequence

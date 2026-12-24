@@ -296,7 +296,7 @@ ControlValue toStore(const ControlInfo& info, double value)
     return std::string(info.choices[static_cast<std::size_t>(usable)].id);
 }
 
-InstrumentSound::InstrumentSound(const Instrument& instrument)
+InstrumentSound::InstrumentSound(const Instrument& instrument) : sound(instrument.sound)
 {
     for (std::size_t index = 0; index < table.size(); ++index)
         values[index] = static_cast<float>(table[index].defaultValue);
