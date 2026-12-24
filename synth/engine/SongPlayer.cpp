@@ -29,35 +29,46 @@ PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay)
 {
 }
 
-SongPlayer::SongPlayer(double sampleRateToUse)
+SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
     : sampleRate(sampleRateToUse)
     , sequencer(sampleRateToUse)
     , synth(sampleRateToUse)
     , mixer(sampleRateToUse)
     , buffers(longestSlice)
 {
+    sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
-    events.reserve(Sequencer::mostEvents(longestSlice, sampleRate) + trackCount); // Each track may let one note go.
+    // On each track, a command may release a tap, let the song's note go and start another one.
+    constexpr std::size_t mostEventsOfCommands = mostWaiting * 3 * trackCount;
+    constexpr std::size_t mostReleases = trackCount;
+    events.reserve(mostEventsOfCommands + Sequencer::mostEvents(longestSlice, sampleRate) + mostReleases);
 }
 
 Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
 {
-    if (out.frames() > 0)
-        carryOutWaiting(song);
     Levels loudest;
     for (int start = 0; start < out.frames(); start += longestSlice)
         keepLoudest(loudest, renderSlice(song, out.part(start, std::min(longestSlice, out.frames() - start))));
     return loudest;
 }
 
-void SongPlayer::carryOutWaiting(const PlayableSong& song)
+Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
 {
     const double stepFrames = framesPerStep(song.song().tempo, sampleRate);
-    for (const PlayerCommand& waitingCommand : waiting) {
-        std::visit([&](const auto& command) { carryOut(command, song.song()); }, waitingCommand);
-        synth.render(events, song.instruments(), stepFrames, buffers.blocks(0));
-        events.clear();
-    }
+    events.clear();
+    carryOutWaiting(song.song());
+    const std::size_t firstSongEvent = events.size();
+    sequencer.render(song.song(), out.frames(), events);
+    releaseSounded(firstSongEvent, out.frames());
+    const TrackBlocks tracks = buffers.blocks(out.frames());
+    synth.render(events, song.instruments(), stepFrames, tracks);
+    return mixer.mix(song.song().tracks, tracks, out);
+}
+
+void SongPlayer::carryOutWaiting(const Song& song)
+{
+    for (const PlayerCommand& waitingCommand : waiting)
+        std::visit([&](const auto& command) { carryOut(command, song); }, waitingCommand);
     waiting.clear();
 }
 
@@ -85,10 +96,13 @@ void SongPlayer::carryOut(const SetPlayOptions& command, const Song&)
 
 void SongPlayer::carryOut(const SoundNote& command, const Song& song)
 {
+    SoundedNote& note = sounded.at(command.track);
+    if (note.state == Sounding::shortTap)
+        events.push_back({0, command.track, NoteRelease{}});
+
     const double stepFrames = framesPerStep(song.tempo, sampleRate);
     events.push_back({0, command.track, NoteStart{command.note, stepFrames}});
-    SoundedNote& note = sounded.at(command.track);
-    note = {.isHeld = true, .isNew = true, .framesLeft = {}};
+    note = {.state = Sounding::newNote};
     if (command.steps)
         note.framesLeft = static_cast<int>(std::lround(*command.steps * stepFrames));
 }
@@ -96,45 +110,50 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
 void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
 {
     SoundedNote& note = sounded.at(command.track);
-    if (note.isHeld)
-        note.framesLeft = note.isNew ? static_cast<int>(std::lround(shortestTapSeconds * sampleRate)) : 0;
+    if (note.state == Sounding::newNote) {
+        note = {Sounding::shortTap, static_cast<int>(std::lround(shortestTapSeconds * sampleRate))};
+    } else if (note.state == Sounding::heldNote) {
+        events.push_back({0, command.track, NoteRelease{}});
+        note = {};
+    }
 }
 
 void SongPlayer::letSequencerAct(const Song& song)
 {
+    const std::size_t firstSongEvent = events.size();
     sequencer.carryOutRequests(song, events);
-    for (const NoteEvent& event : events)
-        sounded[event.track] = {}; // The song has taken the track over.
+    releaseSounded(firstSongEvent, 0);
 }
 
-Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
-{
-    const double stepFrames = framesPerStep(song.song().tempo, sampleRate);
-    events.clear();
-    sequencer.render(song.song(), out.frames(), events);
-    followSounded(out.frames());
-    const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), stepFrames, tracks);
-    return mixer.mix(song.song().tracks, tracks, out);
-}
-
-void SongPlayer::followSounded(int frameCount)
+/// Releases sounded notes whose time is up, and forgets those on tracks that the song has taken over.
+void SongPlayer::releaseSounded(std::size_t firstSongEvent, int frameCount)
 {
     for (int track = 0; track < trackCount; ++track) {
         SoundedNote& note = sounded[track];
-        const auto takeover = std::ranges::find(events, track, &NoteEvent::track);
-        const int heldUntil = takeover == events.end() ? frameCount : takeover->frame;
+        if (note.state == Sounding::nothing)
+            continue;
 
-        if (note.framesLeft && *note.framesLeft < heldUntil) {
-            const auto place = std::ranges::lower_bound(events, *note.framesLeft, {}, &NoteEvent::frame);
-            events.insert(place, {*note.framesLeft, track, NoteRelease{}});
-            note = {};
-        } else if (takeover != events.end()) {
-            note = {}; // The song has taken the track over.
-        } else if (note.framesLeft) {
-            *note.framesLeft -= frameCount;
+        const std::ranges::subrange songEvents(
+            events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
+        const auto takeover = std::ranges::find(songEvents, track, &NoteEvent::track);
+        const bool isTakenOver = takeover != songEvents.end();
+        const int end = isTakenOver ? takeover->frame : frameCount;
+
+        const bool timeIsUp = note.framesLeft && *note.framesLeft < end;
+        // The song's note must not glide from a tap that was let go.
+        if (timeIsUp || (isTakenOver && note.state == Sounding::shortTap)) {
+            const int frame = std::min(*note.framesLeft, end);
+            const auto place = std::ranges::lower_bound(songEvents, frame, {}, &NoteEvent::frame);
+            events.insert(place, {frame, track, NoteRelease{}});
         }
-        note.isNew = false;
+        if (timeIsUp || isTakenOver) {
+            note = {};
+        } else if (frameCount > 0) {
+            if (note.framesLeft)
+                *note.framesLeft -= frameCount;
+            if (note.state == Sounding::newNote)
+                note.state = Sounding::heldNote;
+        }
     }
 }
 
