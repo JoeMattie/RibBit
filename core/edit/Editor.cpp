@@ -23,36 +23,40 @@ Status Editor::apply(const Command& command)
     if (*next == *current)
         return Done{};
 
-    if (!groupHasStep) {
-        undoSteps.push_back({current, {command.label, command.pattern}});
-        if (undoSteps.size() > options.mostUndoSteps)
-            undoSteps.pop_front();
-        groupHasStep = groupOpen;
-    }
-    redoSteps.clear();
+    Entry before{current, {command.label, command.pattern}};
+    if (!groupOpen)
+        addUndoStep(std::move(before));
+    else if (!groupStart)
+        groupStart = std::move(before);
     replaceSong(std::move(next));
     return Done{};
 }
 
 void Editor::beginGroup()
 {
+    finishStep();
     groupOpen = true;
-    groupHasStep = false;
 }
 
 void Editor::endGroup()
 {
+    finishStep();
     groupOpen = false;
-    groupHasStep = false;
 }
 
 std::optional<HistoryStep> Editor::undo()
 {
+    if (!canUndo())
+        return std::nullopt;
+    finishStep();
     return swapWithHistory(undoSteps, redoSteps);
 }
 
 std::optional<HistoryStep> Editor::redo()
 {
+    if (!canRedo())
+        return std::nullopt;
+    finishStep();
     return swapWithHistory(redoSteps, undoSteps);
 }
 
@@ -69,11 +73,24 @@ Status Editor::open(Song song)
     return Done{};
 }
 
-std::optional<HistoryStep> Editor::swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to)
+void Editor::addUndoStep(Entry entry)
 {
-    endGroup();
-    if (from.empty())
-        return std::nullopt;
+    undoSteps.push_back(std::move(entry));
+    if (undoSteps.size() > options.mostUndoSteps)
+        undoSteps.pop_front();
+    redoSteps.clear();
+}
+
+/// Turns what the open group did so far into an undo step, if it did anything.
+void Editor::finishStep()
+{
+    if (groupChangedSong())
+        addUndoStep(std::move(*groupStart));
+    groupStart.reset();
+}
+
+HistoryStep Editor::swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to)
+{
     Entry entry = std::move(from.back());
     from.pop_back();
     to.push_back({current, entry.step});
