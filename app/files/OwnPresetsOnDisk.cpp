@@ -37,6 +37,10 @@ struct OwnPresetsOnDisk::Saved {
 // What is on the disk, and every step that touches it.
 class OwnPresetsOnDisk::Files {
 public:
+    struct Renamed {
+        Saved renamed;
+        std::optional<Saved> written; // The sound as the list shows it, when that was still to be written.
+    };
     Files(Disk& usedDisk, const AppFolders& folders, SoundRules soundRules)
         : disk(usedDisk),
           allSounds(pathTo(folders.sounds)),
@@ -70,15 +74,20 @@ public:
                         saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf));
     }
 
-    Saved rename(const OwnPresetId& id, const OwnPreset& renamed)
+    Renamed rename(const OwnPresetId& id, const OwnPreset& renamed, bool writeAsShown)
     {
         const auto old = known.find(keyOf(id));
         if (old == known.end()) // It could not be saved before.
-            return save(renamed);
+            return {save(renamed), std::nullopt};
         auto saved = renameOwnSound(disk, saver, pathOf(id.folder), old->second, renamed.sound.name, rules);
-        if (saved.end.saved)
-            known.erase(old);
-        return remember(id.folder, std::move(saved));
+        if (!saved.end.saved)
+            return {remember(id.folder, std::move(saved)), std::nullopt};
+        known.erase(old);
+        auto ended = remember(id.folder, std::move(saved));
+        if (!writeAsShown)
+            return {std::move(ended), std::nullopt};
+        auto written = save(renamed);
+        return {std::move(ended), std::move(written)};
     }
 
     Status remove(const OwnPresetId& id)
@@ -199,15 +208,31 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
     if (auto renamed = list.rename(id, newName); !renamed)
         return renamed;
     const OwnPresetId newId{newName, id.folder};
-    changeFiles([this, id, renamed = *find(newId)] { return files->rename(id, renamed); },
-                [this, id, newId](const Saved& saved) {
-                    const auto& end = saved.sound.end;
-                    if (saved.sound.oldOneStays)
+    const auto wasNotSaved =
+        std::ranges::any_of(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, id); });
+    changeFiles([this, id, renamed = *find(newId), wasNotSaved] { return files->rename(id, renamed, wasNotSaved); },
+                [this, id, newId, wasNotSaved](const auto& result) {
+                    const auto& renamed = result.renamed;
+                    const auto& end = renamed.sound.end;
+                    if (renamed.sound.oldOneStays)
                         ask(questions::oldSoundStays(toText(id.name), toText(newId.name)), {});
                     tellAboutFilesOf(end);
-                    tell(saved.news);
-                    if (end.saved)
-                        return rememberEnd(id, end);
+                    tell(renamed.news);
+                    if (end.saved) {
+                        if (!wasNotSaved || !result.written)
+                            return rememberEnd(id, end);
+                        const auto& written = *result.written;
+                        const auto& writeEnd = written.sound.end;
+                        // The old warning belongs to the new id until the settings on the list are on the disk.
+                        std::erase_if(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, id); });
+                        if (!writeEnd.saved)
+                            notSaved.push_back({newId, writeEnd});
+                        if (!writeEnd.saved && writeEnd.finished && !isFinishing)
+                            ask(questions::soundNotSaved(toText(newId.name), writeEnd.error), {});
+                        tellAboutFilesOf(writeEnd);
+                        tell(written.news);
+                        return;
+                    }
                     if (find(id) == nullptr && list.rename(newId, id.name))
                         changes.sendChangeMessage();
                     else // Another sound has the old name by now, and will take its file.
