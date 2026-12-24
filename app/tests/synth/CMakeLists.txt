@@ -2,6 +2,7 @@ iconsequence_app_test(synth SOURCES
     ChoosingSoundsTest.cpp
     ControlLayoutTest.cpp
     ControlsTest.cpp
+    FineTuneTest.cpp
     HoldToHearTest.cpp
     OwnPresetsTest.cpp
     SameNameTest.cpp

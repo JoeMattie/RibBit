@@ -17,10 +17,10 @@ struct WrittenUnit {
     double size;
 };
 
-constexpr std::array writtenUnits{WrittenUnit{"ms", "ms", 1},       WrittenUnit{"ms", "s", 1000},
-                                  WrittenUnit{"Hz", "Hz", 1},       WrittenUnit{"Hz", "kHz", 1000},
-                                  WrittenUnit{"%", "%", 1},         WrittenUnit{"semitones", "st", 1},
-                                  WrittenUnit{"octaves", "oct", 1}, WrittenUnit{"steps", "steps", 1}};
+constexpr std::array writtenUnits{
+    WrittenUnit{"ms", "ms", 1},     WrittenUnit{"ms", "s", 1000},     WrittenUnit{"Hz", "Hz", 1},
+    WrittenUnit{"Hz", "kHz", 1000}, WrittenUnit{"%", "%", 1},         WrittenUnit{"semitones", "st", 1},
+    WrittenUnit{"cents", "ct", 1},  WrittenUnit{"octaves", "oct", 1}, WrittenUnit{"steps", "steps", 1}};
 
 // Units whose numbers are not shown as they are stored.
 constexpr std::string_view gainUnit = "gain"; // A multiplier, shown in decibels.
