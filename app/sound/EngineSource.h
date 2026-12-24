@@ -10,7 +10,7 @@ public:
     explicit EngineSource(LiveEngine& liveEngine) : engine(liveEngine) {}
 
     void prepare(double sampleRate, int mostFrames) override;
-    void process(float* left, float* right, int frameCount) noexcept override;
+    void process(float* left, float* right, int frameCount, Clock::time_point askedFor) noexcept override;
 
 private:
     LiveEngine& engine;

@@ -15,7 +15,7 @@ public:
         ++timesPrepared;
     }
 
-    void process(float* left, float* right, int frameCount) noexcept override
+    void process(float* left, float* right, int frameCount, Clock::time_point) noexcept override
     {
         if (millisecondsPerBlock > 0)
             juce::Thread::sleep(millisecondsPerBlock);
@@ -251,6 +251,33 @@ TEST_CASE("one output gets both sides mixed, in blocks of any size")
     const auto block = studio.devices->device()->playBlock(3000);
     for (const int frame : {0, 1023, 1024, 2999})
         CHECK(block.getSample(0, frame) == doctest::Approx((frame + 0.5) / 2));
+}
+
+TEST_CASE("the engine learns when the device asked for a block, also when it gets the block in pieces")
+{
+    for (const int outputChannels : {1, 2}) {
+        CAPTURE(outputChannels);
+        FakeComputer computer;
+        computer.outputChannels = outputChannels;
+        computer.bufferSizes = {4096}; // JUCE cuts up what is longer than this.
+        Editor editor;
+        LiveEngine engine;
+        engine.setSong(editor.snapshot());
+        EngineSource source{engine};
+        auto manager = std::make_unique<FakeDeviceManager>(computer);
+        auto& devices = *manager;
+        SoundOutput output{source, std::move(manager)};
+        output.open({.bufferFrames = 4096});
+        REQUIRE(output.status().bufferFrames == 4096);
+
+        const auto before = LiveEngine::Clock::now();
+        devices.device()->playBlock(4096);
+        const auto after = LiveEngine::Clock::now();
+        const auto clock = engine.soundClock();
+        CHECK(clock.secondsMade == doctest::Approx(4096 / computer.sampleRate));
+        CHECK((clock.began >= before - std::chrono::microseconds{1}));
+        CHECK((clock.began <= after));
+    }
 }
 
 TEST_CASE("a block that takes too long counts as a dropout")

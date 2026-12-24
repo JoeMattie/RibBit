@@ -101,6 +101,7 @@ private:
     bool isOpen = false;
     juce::String lastDevice; // The one in use, or the last one that was tried.
     int checksUntilRetry = 0;
+    double sampleRate = 0;           // Of the device in use. Changes only while no sound is running.
     juce::AudioBuffer<float> stereo; // For devices that do not have two outputs.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundOutput)

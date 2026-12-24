@@ -2,6 +2,7 @@
 
 #include "core/playback/Sequencer.h"
 #include "core/playback/SongNames.h"
+#include "synth/engine/StepTimes.h"
 #include "synth/engine/Synth.h"
 #include "synth/mix/Mixer.h"
 
@@ -121,7 +122,9 @@ public:
     void letGo(int track) { add(LetGoOfNote{track}); }
 
     /// Replaces what is in `out`, which may be of any length.
-    Levels render(const PlayableSong& song, StereoBlock out);
+    /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
+    Levels render(
+        const PlayableSong& song, StereoBlock out, StepTimes* times = nullptr, std::uint64_t lastCommand = 0);
 
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
@@ -156,7 +159,7 @@ private:
     void carryOut(const LetGoOfNote& command, const Song& song);
     void letSequencerAct(const Song& song);
     void noticeOtherSong(const Song& song);
-    Levels renderSlice(const PlayableSong& song, StereoBlock out);
+    Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
 
     double sampleRate;
@@ -166,6 +169,7 @@ private:
     TrackBuffers buffers;
     TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
     std::optional<Identity> playedSong;
+    int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.
     std::vector<PlayerCommand> waiting;
     bool startOrStopFollows = false; ///< Later in the same list.
     bool playWasRefused = false;
