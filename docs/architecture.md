@@ -39,7 +39,7 @@ tap -> Editor::apply(command) -> new Song -> onChange -> LiveEngine::setSong(sna
 
 **Changing the song.** `Editor` holds the open song and is the only way to change it. A command is a label and a function that changes a copy. When it succeeds and the result passes `findProblem()`, the copy becomes the song and the old one goes on the undo list. Undo therefore covers every command without code of its own. Everything between `beginGroup()` and `endGroup()` is one undo step, for a drag or a turn of a knob.
 
-**Options stay out of the song.** The app's toggles, such as whether pasted gaps erase, are passed to each command.
+**Options stay out of the song.** The app's toggles, such as whether pasted gaps erase, are passed to the commands that use them.
 
 **Playing it.** `Sequencer` takes a song and a number of samples, and lists the note events due in that stretch. It has no clock, so the same code runs live and in an export. `SongPlayer` joins it to the synth and the mixer. `LiveEngine` wraps that for the app.
 
