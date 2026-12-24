@@ -158,6 +158,23 @@ TEST_CASE("a screen reader steps the length down from Off to 10 seconds, and bac
     CHECK(value->getCurrentValueAsString() == "Off");
 }
 
+TEST_CASE("one key press leaves Off, also with Shift for small steps")
+{
+    SynthRig rig{controlTable(), builtInPresets()};
+    rig.openPage();
+    auto* tile = rig.tile("length_ms");
+    REQUIRE(tile != nullptr);
+    for (const auto shift : {false, true}) {
+        CAPTURE(shift);
+        rig.instrument.set(controlInfo(Control::lengthMs), controlInfo(Control::lengthMs).highest);
+        const auto modifiers = shift ? juce::ModifierKeys::shiftModifier : juce::ModifierKeys::noModifiers;
+        CHECK(tile->keyPressed(juce::KeyPress{juce::KeyPress::downKey, modifiers, 0}));
+        CHECK(rig.valueOf("length_ms") > 9000);
+        CHECK(rig.valueOf("length_ms") < 10000);
+        test::wait(400); // The next press is a new turn.
+    }
+}
+
 TEST_CASE("a control that is added to the table appears without new code")
 {
     std::vector<ControlInfo> table{test::smallTable().begin(), test::smallTable().end()};
