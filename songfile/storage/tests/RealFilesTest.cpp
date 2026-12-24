@@ -229,7 +229,7 @@ TEST_CASE("real files: what a name stands for")
     CHECK(disk.read(file, 4, text) == DiskResult::tooBig);
     CHECK(disk.canChange(file));
     CHECK(disk.freeSpace(folder.path).value_or(0) > 0);
-    CHECK(disk.isSameFile(file, folder.path / "." / "One.txt"));
+    CHECK(disk.isSameFile(file, folder.path / "." / "One.txt").value_or(false));
     fs::permissions(file, fs::perms::owner_read);
     CHECK(!disk.canChange(file));
     fs::permissions(file, fs::perms::owner_all);

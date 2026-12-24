@@ -82,9 +82,11 @@ public:
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path&) override { return space; }
-    bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override
+    std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override
     {
-        return !comparisonsFail && resolved(one) == resolved(other);
+        if (comparisonsFail)
+            return std::nullopt;
+        return resolved(one) == resolved(other);
     }
     bool isLink(const std::filesystem::path& path) override { return links.contains(path); }
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;

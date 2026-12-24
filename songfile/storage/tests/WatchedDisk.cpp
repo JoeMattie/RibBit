@@ -189,7 +189,7 @@ std::optional<std::uint64_t> WatchedDisk::freeSpace(const fs::path& folder)
     return Call(*calls, "free space of", folder)->freeSpace(folder);
 }
 
-bool WatchedDisk::isSameFile(const fs::path& one, const fs::path& other)
+std::optional<bool> WatchedDisk::isSameFile(const fs::path& one, const fs::path& other)
 {
     return Call(*calls, "compare", one)->isSameFile(one, other);
 }

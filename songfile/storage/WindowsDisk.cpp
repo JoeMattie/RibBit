@@ -262,7 +262,7 @@ public:
 
     bool canRenameSafely(const fs::path&) override { return true; }
     std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return freeSpaceIn(folder); }
-    bool isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }
+    std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }
 
     bool isLink(const fs::path& path) override
     {

@@ -80,12 +80,24 @@ SaveEnd notSaved(const fs::path& file, Error error)
     return {.file = file, .trouble = SaveTrouble::other, .error = std::move(error)};
 }
 
+Error cannotTellOriginal()
+{
+    return {ErrorKind::refused, "The app could not read which file this song came from. So it must not replace a file. "
+                                 "Choose a name that is not taken."};
+}
+
 SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
 {
-    if (!request.original.empty() && disk.isSameFile(request.file, request.original))
+    const std::optional<bool> sameProtected =
+        request.original.empty() ? std::optional<bool>{false} : disk.isSameFile(request.file, request.original);
+    const bool targetIsProtected =
+        !request.original.empty() && disk.resolved(request.file) == disk.resolved(request.original);
+    if (sameProtected.value_or(false) || targetIsProtected)
         return notSaved(request.file, {ErrorKind::refused, "The song was opened from this file, and not all of it could be "
                                                            "read. So the file must stay as it is. Choose another name."});
-    const bool isOwnFile = !own.file.empty() && disk.isSameFile(request.file, own.file);
+    if (!request.original.empty() && !sameProtected && disk.look(disk.resolved(request.file)) != Found::nothing)
+        return notSaved(request.file, cannotTellOriginal());
+    const bool isOwnFile = !own.file.empty() && disk.isSameFile(request.file, own.file).value_or(false);
     if (!request.newestCopy && isOwnFile)
         return notSaved(request.file,
                         {ErrorKind::refused, "This is the song's own file. Choose another name, or use Save."});
@@ -107,8 +119,7 @@ SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules
                                               .newestCopy = request.newestCopy});
     if (mustNotReplace && end.trouble == SaveTrouble::nameIsTaken) {
         end.trouble = SaveTrouble::other;
-        end.error = {ErrorKind::refused, "The app could not read which file this song came from. So it must not replace a "
-                                           "file. Choose a name that is not taken."};
+        end.error = cannotTellOriginal();
     }
     return end;
 }

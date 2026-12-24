@@ -33,10 +33,13 @@ fs::path withLinksFollowed(const fs::path& path)
     return error ? path : folder / path.filename();
 }
 
-bool leadToSameFile(const fs::path& one, const fs::path& other)
+std::optional<bool> leadToSameFile(const fs::path& one, const fs::path& other)
 {
+    if (one == other)
+        return true;
     std::error_code error;
-    return one == other || fs::equivalent(one, other, error);
+    const bool same = fs::equivalent(one, other, error);
+    return error ? std::optional<bool>{} : std::optional<bool>{same};
 }
 
 bool nameIsAnotherFile(std::optional<bool> sameFile, std::optional<bool> markedAsLink)

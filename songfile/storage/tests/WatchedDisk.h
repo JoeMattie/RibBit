@@ -23,7 +23,7 @@ public:
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) override;
     bool canRenameSafely(const std::filesystem::path& folder) override;
     std::optional<std::uint64_t> freeSpace(const std::filesystem::path& folder) override;
-    bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override;
+    std::optional<bool> isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override;
     bool isLink(const std::filesystem::path& path) override;
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
     DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
