@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Pattern.h"
+#include "synth/voices/Progress.h"
 
 namespace iconsequence {
 
@@ -13,21 +14,25 @@ public:
     /// Starts from wherever the last slide has got to.
     void slideTo(const Note& note);
 
-    /// Moves on, or back, by a share of the whole slide, where 1 is all of it.
-    void move(double share) { progress += share; }
+    /// The share of the whole slide that a sample is.
+    void setSpeed(double perSample) { slide.setSpeed(perSample); }
+    void move(int frames) { slide.move(frames); }
 
-    /// The share of the slide that is still to come. 0 or less when it is over.
-    double left() const { return 1 - progress; }
+    /// How long the next tick may be so that the slide still ends on its exact sample.
+    int framesUntilEnd() const;
 
     double hertz() const;
     double loudness() const; ///< From 0 to 1.
 
 private:
+    double progress() const;
+
     double hertzFrom = 0;
     double hertzTo = 0;
     double loudnessFrom = 0;
     double loudnessTo = 0;
-    double progress = 1; ///< Goes on past 1, so that it can always be moved back.
+    bool isSliding = false;
+    Progress slide; ///< Goes on past 1.
 };
 
 } // namespace iconsequence

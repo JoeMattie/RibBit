@@ -427,14 +427,12 @@ TEST_CASE("a voice cut on the sample it started makes no sound")
 
 TEST_CASE("the note that is cut off is the one that is heard least")
 {
-    // The second instrument is silent. Its notes fade at the same speed, but there is nothing to hear.
-    Recorder recorder({{{"waveform", sineWave}, {"release", 10000}}, {{"volume", 0}, {"release", 10000}}});
+    // All of them fade at the same speed, and the first one is the oldest.
+    Recorder recorder({{{"waveform", sineWave}, {"release", 10000}}});
     recorder.start(noteOf(60));
     recorder.record(4000);
-    Note silent = noteOf(60);
-    silent.instrument = InstrumentNumber{2};
     for (int note = 0; note < 8; ++note) {
-        recorder.start(silent);
+        recorder.start(noteOf(60, false, 1));
         recorder.record(5512);
     }
     CHECK(powerOf(std::span(recorder.left).last(2000)) > 0.1);
