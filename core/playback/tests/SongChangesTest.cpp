@@ -45,7 +45,6 @@ struct Session {
         song.patterns.clear();
         for (int number = 1; number <= 5; ++number)
             song.patterns.push_back(makePattern(number, 4, number));
-        song.nextPatternId = numbered(6);
         song.order.clear();
         for (const int number : order)
             song.order.push_back(numbered(number));

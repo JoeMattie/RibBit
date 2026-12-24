@@ -7,8 +7,9 @@
 
 namespace iconsequence {
 
-/// New patterns get an id from lowestPatternId to this one, so two digits are enough to show any of them.
-inline constexpr PatternId highestPatternId = patternWithNumber(99);
+// These take songs in which findProblem() finds nothing, as Editor holds them. Patterns have ids from
+// lowestPatternId to this one, so two digits are enough to show any of them.
+inline constexpr PatternId highestPatternId = patternWithNumber(mostPatterns - 1);
 
 Command renameSong(std::string name);
 Command setTempo(Tempo tempo);
@@ -31,8 +32,7 @@ Command insertInOrder(int orderIndex, PatternId pattern);
 Command removeFromOrder(int orderIndex, int count = 1);
 /// The others shift, so that afterwards the moved one stands at toIndex.
 Command moveInOrder(int fromIndex, int toIndex);
-/// Plays another pattern at this position. An id in the range above that is not in the song yet becomes
-/// an empty pattern.
+/// Plays another pattern at this position. An id that is not in the song yet becomes an empty pattern.
 Command setInOrder(int orderIndex, PatternId pattern);
 
 /// Copies a stretch of the order, with the patterns as they are now. Later edits do not change the copy.

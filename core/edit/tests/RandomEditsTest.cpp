@@ -88,7 +88,6 @@ Song busySong(Dice& dice)
     song.instruments.at(1).isDrum = true;
     song.patterns.resize(std::size(patternIds));
     song.order.assign(std::begin(patternIds), std::end(patternIds));
-    song.nextPatternId = PatternId{4};
     for (std::size_t index = 0; index < song.patterns.size(); ++index) {
         song.patterns[index].id = patternIds[index];
         for (auto& track : song.patterns[index].slots)
@@ -211,11 +210,11 @@ bool isEmpty(const Slot& slot)
     return std::holds_alternative<Empty>(slot);
 }
 
-/// A song as another program might have saved it: about 100 patterns, in any order, with gaps between
-/// their numbers and some above 99. Some hold nothing, some never play, and some songs are nearly full.
+/// A song as another program might have saved it: nearly full or full, with the patterns in any order.
+/// Some hold nothing, and some never play.
 Song oddlyNumberedSong(Dice& dice)
 {
-    std::vector<std::uint32_t> ids(mostPatterns + 15);
+    std::vector<std::uint32_t> ids(mostPatterns);
     std::iota(ids.begin(), ids.end(), 1U);
     for (std::size_t index = ids.size() - 1; index > 0; --index)
         std::swap(ids[index], ids.at(dice.between(0, static_cast<int>(index))));
@@ -225,7 +224,6 @@ Song oddlyNumberedSong(Dice& dice)
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
-    song.nextPatternId = PatternId{mostPatterns + 16};
     for (const std::uint32_t id : ids) {
         Pattern pattern;
         pattern.id = PatternId{id};
@@ -303,12 +301,7 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         const auto isNeeded = [&](const Pattern& pattern) {
             return !holdsNothing(pattern) || std::ranges::count(before.order, pattern.id, &SongPlace::pattern) > 0;
         };
-        const auto canBeReused = [&](const Pattern& pattern) {
-            return pattern.id <= highestPatternId && !isNeeded(pattern);
-        };
-        const int patternCount = static_cast<int>(before.patterns.size());
-        const int room = mostPatterns - patternCount
-            + static_cast<int>(std::ranges::count_if(before.patterns, canBeReused));
+        const int room = mostPatterns - static_cast<int>(std::ranges::count_if(before.patterns, isNeeded));
         std::set<PatternId> originals;
         for (const Pattern& pattern : expected)
             originals.insert(pattern.id);
