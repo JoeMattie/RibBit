@@ -7,19 +7,18 @@ namespace iconsequence {
 namespace {
 
 constexpr std::array table{
-    ToggleInfo{Toggle::moveCursorAfterNote, "options.moveCursorAfterNote", "Step on after note",
+    ToggleInfo{Toggle::moveCursorAfterNote, "options.moveCursorAfterNote", "Auto step",
                "Move the cursor one step on after each note or stop you enter", false},
-    ToggleInfo{Toggle::pastedGapsErase, "options.pastedGapsErase", "Paste gaps too",
+    ToggleInfo{Toggle::pastedGapsErase, "options.pastedGapsErase", "Gaps erase",
                "Gaps in what you paste erase the notes underneath", true},
-    ToggleInfo{Toggle::playFromPatternStart, "options.playFromPatternStart", "Play from start",
+    ToggleInfo{Toggle::playFromPatternStart, "options.playFromPatternStart", "From start",
                "Play starts at the beginning of the pattern. Off: it carries on from where it stopped", true},
-    ToggleInfo{Toggle::hearTappedNote, "options.hearTappedNote", "Hear tapped note", "Hear a note when you tap it",
-               true},
-    ToggleInfo{Toggle::hearStep, "options.hearStep", "Hear each step",
+    ToggleInfo{Toggle::hearTappedNote, "options.hearTappedNote", "Hear tap", "Hear a note when you tap it", true},
+    ToggleInfo{Toggle::hearStep, "options.hearStep", "Hear step",
                "Hear every note in the step when you move with the Step buttons", true},
-    ToggleInfo{Toggle::velocityChangesSelection, "options.velocityChangesSelection", "Velocity to all",
+    ToggleInfo{Toggle::velocityChangesSelection, "options.velocityChangesSelection", "Vel. to all",
                "The velocity slider changes every selected note. Off: only the note at the cursor", false},
-    ToggleInfo{Toggle::tapMovesPlayhead, "options.tapMovesPlayhead", "Tap to jump",
+    ToggleInfo{Toggle::tapMovesPlayhead, "options.tapMovesPlayhead", "Tap jumps",
                "Tapping the grid moves the playhead to that step", false},
 };
 
