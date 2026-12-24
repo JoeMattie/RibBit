@@ -146,15 +146,22 @@ void Workspace::letGoOfNotes()
     held.letGo(std::exchange(slotPress, Press::none));
 }
 
+void Workspace::soundSlotForABeat(SlotPosition position)
+{
+    const Note* note = noteAt(position);
+    if (!note)
+        return;
+    const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
+    held.sound(beatPreviews, position.track, *note, std::chrono::milliseconds(std::lround(beat)));
+}
+
 void Workspace::step(int steps)
 {
     moveCursorBy(steps);
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
-    const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
     for (int track = 0; track < trackCount; ++track)
-        if (const Note* note = noteAt({track, cursorPosition.step}))
-            held.sound(beatPreviews, track, *note, std::chrono::milliseconds(std::lround(beat)));
+        soundSlotForABeat({track, cursorPosition.step});
 }
 
 Press Workspace::pressStep(int steps)

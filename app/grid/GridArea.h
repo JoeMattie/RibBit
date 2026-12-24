@@ -85,7 +85,6 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
     Workspace& workspace;
-    LiveEngine& engine;
     Toggles& toggles;
     juce::ChangeBroadcaster& songChanges;
 
