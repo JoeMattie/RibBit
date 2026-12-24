@@ -6,12 +6,12 @@ It is at an early stage: areas marked "Coming later" do nothing yet.
 
 ## What works now
 
-The Windows test build (0.1.0-test.5) has:
+The 0.1.0-test.5 Windows test build (a candidate until it is published on the Releases page) has:
 
 - One pattern, with 8 tracks and 32 steps.
 - 21 built-in sounds, including drums and chord sounds. The Synth page lets you choose a sound, change its controls, and save your own presets for the session.
 - A piano keyboard you can click, and computer keys that play it when **Computer** is on. **Write** puts played notes into the grid.
-- Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. **Track** and **All** select a whole track or the pattern. Undo and redo cover every edit.
+- Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. **Track** and **All** select a whole track or the pattern. Undo and redo cover the last 100 song changes, but not preset management: they cannot bring back a preset that was replaced or deleted.
 - Right-click a filled slot to erase it, or right-click an empty slot to place a copy of the note at the cursor.
 - Transport controls: **To start**, **Play**, **Stop**, **Loop**, step forward and back, tempo, shuffle and velocity.
 - Switches for **Auto step**, **Gaps erase**, **From start**, **Hear tap**, **Hear step**, **Vel. to all** and **Tap jumps**, plus a **Playhead** style button.
@@ -31,7 +31,7 @@ Also not built yet: a mixer with a volume for each track and the master, mute an
 
 ## Test it on Windows
 
-Builds for testers are on the [Releases](../../releases) page. You need a GitHub account that can see this repository, and 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
+Builds for testers are on the [Releases](../../releases) page. The 0.1.0-test.5 Windows build described above is a candidate until it is published there; until then, the newest release there is older and does not have the 21 sounds or the Synth page. You need a GitHub account that can see this repository, and 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
 
 1. Open the release you were sent. Its text says what is new, what is missing and what is known to be wrong.
 2. Under **Assets**, download the zip whose name ends in **Windows.zip**.
@@ -51,7 +51,11 @@ If the sound crackles, open **Sound settings** at the bottom of the page and cho
 
 You need CMake 3.25 or later, a C++20 compiler and Python 3.
 
+`main` does not have the 0.1.0-test.5 synth page or right-click editing yet. Check out the 0.1.0-test.5 candidate commit first, then build:
+
 ```sh
+git fetch origin
+git checkout 1cbf1f2
 git submodule update --init --depth 1
 cmake --preset app
 cmake --build --preset app
