@@ -1,4 +1,5 @@
 #include "TestGrid.h"
+#include "grid/GridKeys.h"
 
 #include <doctest/doctest.h>
 
@@ -72,4 +73,20 @@ TEST_CASE("keys that belong to others are left alone")
     for (const auto& key : {KeyPress{'z'}, KeyPress{'a'}, KeyPress{KeyPress::spaceKey}, KeyPress{KeyPress::escapeKey},
                             KeyPress{KeyPress::tabKey}, withCommand('s')})
         CHECK_FALSE(grid::handleKey(key, t.context.workspace));
+}
+
+TEST_CASE("keys reach the grid when something else on the page was used last")
+{
+    TestGrid t;
+    juce::Component window; // Never shown, so it takes no focus from anyone.
+    window.setSize(1280, 800);
+    window.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    window.addAndMakeVisible(t.grid);
+
+    REQUIRE(window.getPeer() != nullptr);
+    CHECK(window.getPeer()->handleKeyPress(KeyPress{KeyPress::rightKey}));
+    CHECK(t.context.workspace.cursor() == SlotPosition{0, 1});
+
+    window.removeChildComponent(&t.grid);
+    CHECK_FALSE(window.getPeer()->handleKeyPress(KeyPress{KeyPress::rightKey}));
 }

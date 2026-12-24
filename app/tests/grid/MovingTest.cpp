@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <string>
+
 using namespace iconsequence;
 using test::TestGrid;
 
@@ -32,7 +34,8 @@ struct BlockToMove : TestGrid {
 
     static size_t emptySlots(const Pattern& pattern)
     {
-        return static_cast<size_t>(std::ranges::count(copySlots(pattern, SlotRect::wholePattern()).slots, Slot{Empty{}}));
+        return static_cast<size_t>(
+            std::ranges::count(copySlots(pattern, SlotRect::wholePattern()).slots, Slot{Empty{}}));
     }
 };
 
@@ -66,15 +69,15 @@ TEST_CASE("a dragged block shows where it will land, and only lands when let go"
 TEST_CASE("a dragged block stops at every edge, so nothing is lost")
 {
     struct Case {
-        const char* direction;
+        std::string direction;
         juce::Point<float> to;
         int track, step;
     };
     const auto middle = TestGrid{}.centreOf({3, 12});
     for (const auto& [direction, to, track, step] :
-         {Case{"left", {-900, middle.y}, 3, 0}, Case{"right", {9000, middle.y}, 3, 29}, Case{"up", {middle.x, -900}, 0, 12},
-          Case{"down", {middle.x, 9000}, 6, 12}, Case{"top left", {-900, -900}, 0, 0},
-          Case{"bottom right", {9000, 9000}, 6, 29}}) {
+         {Case{"left", {-900, middle.y}, 3, 0}, Case{"right", {9000, middle.y}, 3, 29},
+          Case{"up", {middle.x, -900}, 0, 12}, Case{"down", {middle.x, 9000}, 6, 12},
+          Case{"top left", {-900, -900}, 0, 0}, Case{"bottom right", {9000, 9000}, 6, 29}}) {
         CAPTURE(direction);
         BlockToMove t;
         t.finger.press(t.centreOf({3, 12}));
@@ -142,4 +145,27 @@ TEST_CASE("a tap on the selection in move mode changes nothing")
     t.tap({4, 13});
     CHECK(t.context.workspace.selection() == BlockToMove::block);
     t.checkBlockIsAt(t.pattern(), 3, 12);
+}
+
+TEST_CASE("a block lands in the pattern it came from when playback moves on during the drag")
+{
+    BlockToMove t;
+    auto song = t.context.editor.song();
+    song.patterns.push_back(Pattern{.id = song.nextPatternId});
+    song.order.push_back(song.nextPatternId);
+    song.nextPatternId = PatternId{static_cast<std::uint32_t>(song.nextPatternId) + 1};
+    REQUIRE(t.context.editor.open(song).ok());
+    t.settle();
+    const auto first = song.order[0], second = song.order[1];
+
+    t.finger.press(t.centreOf({3, 12}));
+    t.finger.dragTo(t.centreOf({3, 13}));
+    t.playUntilHeard(second);
+    CHECK(t.context.workspace.shownPatternId() == first);
+    t.finger.dragTo(t.centreOf({3, 15}));
+    t.finger.release();
+
+    t.checkBlockIsAt(*t.context.editor.song().findPattern(first), 3, 15);
+    CHECK(t.context.workspace.shownPatternId() == second);
+    CHECK(t.grid.shownPicture().pattern.id == second);
 }

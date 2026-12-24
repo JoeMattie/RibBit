@@ -26,6 +26,9 @@ public:
     juce::MouseCursor getMouseCursor() override;
     void parentHierarchyChanged() override;
 
+    using juce::Component::keyPressed;
+    bool keyPressed(const juce::KeyPress&, juce::Component*) override;
+
     const grid::GridLayout& slotPlaces() const { return places; }
     const grid::GridPicture& shownPicture() const { return shown; }
 
@@ -39,7 +42,7 @@ private:
     };
 
     SlotDistance dragDistance() const;
-    void endDrag();
+    void cancelDrag();
     grid::GridPicture pictureNow() const;
     void refresh();
 
@@ -49,8 +52,6 @@ private:
     void modeChanged() override { refresh(); }
     void togglesChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
-    using juce::Component::keyPressed;
-    bool keyPressed(const juce::KeyPress&, juce::Component*) override;
 
     Workspace& workspace;
     Toggles& toggles;

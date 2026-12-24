@@ -47,7 +47,8 @@ void GridArea::resized()
 
 void GridArea::mouseDown(const juce::MouseEvent& event)
 {
-    if (drag || !event.mods.isLeftButtonDown())
+    const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
+    if (otherFingerIsDown || !event.mods.isLeftButtonDown())
         return;
 
     if (const auto track = places.trackLabelAt(event.position))
@@ -57,6 +58,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     if (!slot)
         return;
 
+    workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     const auto grabsSelection = workspace.isMoveMode() && workspace.selection().contains(*slot);
     if (!grabsSelection)
         workspace.tapSlot(*slot);
@@ -84,10 +86,11 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     if (!drag || drag->finger != event.source)
         return;
 
+    // The block lands first. Ending the drag may bring up another pattern.
     const auto distance = dragDistance();
-    endDrag();
-    if (distance != SlotDistance{})
-        workspace.moveSelection(distance);
+    drag.reset();
+    workspace.moveSelection(distance);
+    workspace.setDragging(false);
     refresh();
 }
 
@@ -105,9 +108,12 @@ SlotDistance GridArea::dragDistance() const
                        {.tracks = drag->to.track - drag->from.track, .steps = drag->to.step - drag->from.step});
 }
 
-void GridArea::endDrag()
+void GridArea::cancelDrag()
 {
+    if (!drag)
+        return;
     drag.reset();
+    workspace.setDragging(false);
 }
 
 grid::GridPicture GridArea::pictureNow() const
@@ -142,7 +148,7 @@ void GridArea::refresh()
 
 void GridArea::shownPatternChanged()
 {
-    endDrag(); // The block being dragged is in the other pattern.
+    cancelDrag(); // The block being dragged is in the other pattern.
     refresh();
 }
 
@@ -160,7 +166,7 @@ void GridArea::parentHierarchyChanged()
 bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
 {
     if (key == juce::KeyPress::escapeKey && drag) {
-        endDrag();
+        cancelDrag();
         refresh();
         return true;
     }

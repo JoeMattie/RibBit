@@ -24,8 +24,8 @@ struct WindowSize {
     int width, height;
 };
 // The smallest window, common sizes, a shape that leaves empty borders, and a 4K screen.
-const std::vector windowSizes{WindowSize{768, 480},   WindowSize{1024, 640},  WindowSize{1280, 800},
-                              WindowSize{1366, 768},  WindowSize{1600, 1000}, WindowSize{1920, 1080},
+const std::vector windowSizes{WindowSize{768, 480},  WindowSize{1024, 640},  WindowSize{1280, 800},
+                              WindowSize{1366, 768}, WindowSize{1600, 1000}, WindowSize{1920, 1080},
                               WindowSize{3840, 2160}};
 } // namespace
 
@@ -35,11 +35,12 @@ TEST_CASE("every slot is in view, and a tap on it finds it, at every window size
     PageView window{model};
     auto* area = findGrid(window);
     REQUIRE(area != nullptr);
+    window.setVisible(true); // Without a desktop window, so nothing appears.
 
     for (const auto [width, height] : windowSizes) {
         CAPTURE(width);
         window.setSize(width, height);
-        const auto scale = juce::jmin(width / 1280.0f, height / 800.0f);
+        const auto scale = static_cast<float>(juce::jmin(width / 1280.0, height / 800.0));
 
         for (int track = 0; track < trackCount; ++track)
             for (int step = 0; step < stepCount; ++step) {

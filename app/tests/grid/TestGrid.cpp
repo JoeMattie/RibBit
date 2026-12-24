@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <vector>
+
 namespace iconsequence::test {
 
 juce::MouseEvent Finger::eventAt(juce::Point<float> point, bool isDrag) const
@@ -58,7 +60,7 @@ void TestGrid::tap(SlotPosition slot)
     finger.release();
 }
 
-void TestGrid::drag(SlotPosition from, juce::Point<float> to)
+void TestGrid::dragToPoint(SlotPosition from, juce::Point<float> to)
 {
     finger.press(centreOf(from));
     finger.dragTo(to);
@@ -67,8 +69,21 @@ void TestGrid::drag(SlotPosition from, juce::Point<float> to)
 
 void TestGrid::type(const juce::KeyPress& key)
 {
-    static_cast<juce::KeyListener&>(grid).keyPressed(key, &grid);
+    grid.keyPressed(key, &grid);
     settle();
+}
+
+void TestGrid::playUntilHeard(PatternId pattern)
+{
+    constexpr int blockFrames = 4096;
+    std::vector<float> left(blockFrames), right(blockFrames);
+    context.engine.prepare(44100, blockFrames);
+    context.engine.play(startOfSong(context.editor.song()));
+    for (int block = 0; block < 1000 && context.heard.heard().position.pattern != pattern; ++block) {
+        context.engine.process(left.data(), right.data(), blockFrames);
+        model.refreshHeardPlayhead();
+    }
+    REQUIRE(context.heard.heard().position.pattern == pattern);
 }
 
 void TestGrid::settle()

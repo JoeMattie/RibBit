@@ -31,9 +31,12 @@ public:
     juce::Point<float> centreOf(SlotPosition slot) const { return grid.slotPlaces().slot(slot).getCentre(); }
 
     void tap(SlotPosition);
-    void drag(SlotPosition from, juce::Point<float> to);
-    void drag(SlotPosition from, SlotPosition to) { drag(from, centreOf(to)); }
+    void dragToPoint(SlotPosition from, juce::Point<float> to);
+    void drag(SlotPosition from, SlotPosition to) { dragToPoint(from, centreOf(to)); }
     void type(const juce::KeyPress&);
+
+    // Plays from the start of the song, without a sound device, until this pattern is heard.
+    void playUntilHeard(PatternId);
 
     // Delivers the change messages that the app would get from its message loop.
     void settle();

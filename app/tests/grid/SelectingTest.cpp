@@ -55,9 +55,9 @@ TEST_CASE("a drag can shrink and turn round before it ends")
 TEST_CASE("a drag that leaves the grid selects up to its edge")
 {
     TestGrid t;
-    t.drag({3, 10}, juce::Point<float>{-400, -400});
+    t.dragToPoint({3, 10}, {-400, -400});
     CHECK(t.context.workspace.selection() == SlotRect{.track = 0, .step = 0, .tracks = 4, .steps = 11});
-    t.drag({3, 10}, juce::Point<float>{9000, 9000});
+    t.dragToPoint({3, 10}, {9000, 9000});
     CHECK(t.context.workspace.selection() == SlotRect{.track = 3, .step = 10, .tracks = 5, .steps = 22});
 }
 
