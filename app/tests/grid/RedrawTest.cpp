@@ -140,8 +140,9 @@ TEST_CASE("marks, the cursor and the selection are clearly darker than the white
 
 TEST_CASE("the cursor, the edge of the selection and the box of a drag are aqua")
 {
+    constexpr float scale = 2.0f; // Or the thin dashes of the box fill no pixel completely.
     const auto isAquaIn = [](const juce::Image& image, juce::Rectangle<float> area) {
-        const auto pixels = area.toNearestInt();
+        const auto pixels = (area * scale).toNearestInt();
         for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
             for (int x = pixels.getX(); x < pixels.getRight(); ++x)
                 if (image.getPixelAt(x, y) == look::colour::active)
@@ -150,7 +151,7 @@ TEST_CASE("the cursor, the edge of the selection and the box of a drag are aqua"
     };
     auto picture = GridPicture{.pattern = {}, .cursor = {2, 3}, .selection = {2, 3, 3, 5}};
     const auto lastSlot = places.slot({4, 7}), emptySlot = places.slot({6, 20});
-    auto image = test::drawGrid(picture);
+    auto image = test::drawGrid(picture, scale);
     CHECK(isAquaIn(image, places.slot({2, 3})));
     CHECK(isAquaIn(image, places.trackLabel(2)));
     CHECK(isAquaIn(image, lastSlot.withTrimmedLeft(30.0f)));
@@ -158,7 +159,7 @@ TEST_CASE("the cursor, the edge of the selection and the box of a drag are aqua"
     CHECK_FALSE(isAquaIn(image, emptySlot));
 
     picture.selectionBox = emptySlot.reduced(10.0f);
-    image = test::drawGrid(picture);
+    image = test::drawGrid(picture, scale);
     CHECK(isAquaIn(image, emptySlot));
 }
 

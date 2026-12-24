@@ -295,16 +295,23 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
         t.context.workspace.select(SlotRect::spanning(anySlot(), anySlot()));
 
         const auto from = anySlot();
-        if (dice.nextBool())
+        const auto isSecondPress = dice.nextBool();
+        if (isSecondPress)
             t.tap(from);
         t.finger.press(t.centreOf(from), 200);
+        auto hasMoved = false;
+        const auto dragTo = [&](juce::Point<float> point) {
+            hasMoved = hasMoved || point != t.centreOf(from);
+            t.finger.dragTo(point);
+        };
         if (dice.nextBool()) // Up or down first, for the pitch.
-            t.finger.dragTo(t.centreOf(from) + juce::Point{0.0f, dice.nextBool() ? 20.0f : -20.0f});
+            dragTo(t.centreOf(from) + juce::Point{0.0f, dice.nextBool() ? 20.0f : -20.0f});
         for (int moves = dice.nextInt(4); moves > 0; --moves)
-            t.finger.dragTo(t.centreOf(anySlot()));
+            dragTo(t.centreOf(anySlot()));
         const auto shown = t.grid.shownPicture();
         t.finger.release();
         CAPTURE(round);
-        CHECK(t.pattern() == shown.pattern);
+        if (hasMoved || !isSecondPress) // Without a movement, only the release of a second press takes the tail off.
+            CHECK(t.pattern() == shown.pattern);
     }
 }
