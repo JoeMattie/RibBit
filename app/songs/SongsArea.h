@@ -9,17 +9,13 @@ namespace iconsequence {
 struct AppContext;
 
 // The song as a row of positions, and the buttons that arrange them.
-class SongsArea final : public juce::Component,
-                        private Workspace::Listener,
-                        private juce::ChangeListener,
-                        private juce::Timer {
+class SongsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit SongsArea(AppContext&);
     ~SongsArea() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
-    void mouseDown(const juce::MouseEvent&) override;
 
 private:
     using Action = songs::Action;
@@ -27,12 +23,11 @@ private:
 
     void connect(SongButton&, Action);
     void pressGroup();
-    bool stripIsUpToDate() const;
+    bool canUseStrip() const;
     void tapPlace(int place);
     std::optional<songs::PlaceRange> firstOfNewGroup() const;
     void setFirstOfNewGroup(std::optional<songs::PlaceRange>);
     void followOrder();
-    void say(const juce::String&);
 
     void refresh();
     void refreshButtons();
@@ -44,7 +39,6 @@ private:
     void playheadMoved() override { refreshStrip(); }
     void modeChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
-    void timerCallback() override;
 
     AppContext& context;
     Workspace& workspace;
@@ -70,7 +64,6 @@ private:
     SongButton pasteRepeats{"Paste (repeat)", "Paste group as repeats",
                             "Adds the copied positions after this one, with the same patterns."};
     std::vector<std::pair<Action, SongButton*>> actionButtons;
-    juce::Label message;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongsArea)
 };

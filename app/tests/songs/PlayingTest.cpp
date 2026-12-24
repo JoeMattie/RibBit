@@ -229,9 +229,7 @@ TEST_CASE("NEW can be used again when the last free number stops playing")
     CHECK_FALSE(rig.isGreyedOut("New pattern"));
 }
 
-// The next three show faults outside this folder. They may fail until those are fixed.
-
-// The engine repeats a pattern that has left the order. The independent tests call this T4.
+// It may fail until the engine stops repeating a pattern that has left the order. The independent tests call this T4.
 TEST_CASE("after the position that played was deleted, the one that took its place plays" * doctest::may_fail())
 {
     PlayingRig rig({0, 1, 2});
@@ -240,8 +238,7 @@ TEST_CASE("after the position that played was deleted, the one that took its pla
     CHECK(rig.heard() == PlayPosition{numbered(1), 0, 0});
 }
 
-// Workspace takes a playing pattern whose place has changed for one that has just begun, and shows it.
-TEST_CASE("after the position that plays was deleted, the next one stays on screen" * doctest::may_fail())
+TEST_CASE("after the position that plays was deleted, the next one stays on screen")
 {
     PlayingRig rig({0, 1, 2});
     rig.press("Delete");
@@ -249,7 +246,7 @@ TEST_CASE("after the position that plays was deleted, the next one stays on scre
     CHECK(rig.app.workspace.shownPatternId() == numbered(1));
 }
 
-TEST_CASE("a new pattern stays on screen when a drag shifts the position that plays" * doctest::may_fail())
+TEST_CASE("a new pattern stays on screen when a drag shifts the position that plays")
 {
     PlayingRig rig({0, 1, 2});
     rig.press("New pattern");

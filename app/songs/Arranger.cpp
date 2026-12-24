@@ -44,7 +44,7 @@ void Arranger::perform(Action action, HeldSlider heldButton)
     if (const auto planned = plan(action))
         carryOut(planned.value(), heldButton);
     else
-        places.say(wordsOf(planned.error()));
+        workspace.say(wordsOf(planned.error()));
 }
 
 void Arranger::rememberGroup()

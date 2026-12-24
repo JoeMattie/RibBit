@@ -95,12 +95,6 @@ TEST_CASE("pictures to check by eye")
         rig.tap(2);
         keepToLookAt(rig.area, "choosing-the-last");
     }
-    SUBCASE("a reason why not")
-    {
-        SongRig rig;
-        test::find<songs::SongButton>(rig.area, "Delete").onRefusedTap("A song needs at least one position.");
-        keepToLookAt(rig.area, "reason");
-    }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
 

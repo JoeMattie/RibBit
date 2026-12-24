@@ -10,12 +10,12 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     setFocusContainerType(FocusContainerType::focusContainer);
 
     strip.onTap = [this](int place) {
-        if (stripIsUpToDate())
+        if (canUseStrip())
             tapPlace(place);
         refresh();
     };
     strip.onMove = [this](int from, int to) {
-        if (stripIsUpToDate())
+        if (canUseStrip())
             arranger.move(from, to);
         refresh();
     };
@@ -39,13 +39,6 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     group.setToggleable(true);
     addAndMakeVisible(group);
 
-    places.onMessage = [this](const juce::String& text) { say(text); };
-    message.setColour(juce::Label::backgroundColourId, look::colour::panel);
-    message.setColour(juce::Label::outlineColourId, look::colour::warning);
-    message.setFont(look::font::body());
-    message.addMouseListener(this, false);
-    addChildComponent(message);
-
     workspace.addListener(this);
     context.songChanges.addChangeListener(this);
     refresh();
@@ -60,14 +53,15 @@ SongsArea::~SongsArea()
 void SongsArea::connect(SongButton& button, Action action)
 {
     button.onClick = [this, action, &button] {
-        arranger.perform(action, button.isDown() ? &button : nullptr);
+        if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
+            arranger.perform(action, button.isDown() ? &button : nullptr);
         refresh();
     };
     button.onStateChange = [this, &button] {
         if (!button.isDown())
             workspace.letGoOfSlider(&button);
     };
-    button.onRefusedTap = [this](const juce::String& reason) { say(reason); };
+    button.onRefusedTap = [this](const juce::String& reason) { workspace.say(reason); };
     actionButtons.emplace_back(action, &button);
     addAndMakeVisible(button);
 }
@@ -94,9 +88,9 @@ void SongsArea::tapPlace(int place)
 }
 
 // The strip hears about a change to the song a moment later. Until then, its places can mean other positions.
-bool SongsArea::stripIsUpToDate() const
+bool SongsArea::canUseStrip() const
 {
-    return strip.order() == context.editor.song().order;
+    return !workspace.isDragging() && strip.order() == context.editor.song().order;
 }
 
 std::optional<songs::PlaceRange> SongsArea::firstOfNewGroup() const
@@ -114,27 +108,6 @@ void SongsArea::followOrder()
 {
     places.setGroup(places.group());
     setFirstOfNewGroup(firstOfNewGroup());
-}
-
-void SongsArea::say(const juce::String& text)
-{
-    constexpr int shownMilliseconds = 5000;
-    message.setText(text, juce::dontSendNotification);
-    message.setVisible(true);
-    startTimer(shownMilliseconds);
-}
-
-// A tap on the message puts it away, so that it never keeps a button from being used.
-void SongsArea::mouseDown(const juce::MouseEvent& event)
-{
-    if (event.eventComponent == &message)
-        timerCallback();
-}
-
-void SongsArea::timerCallback()
-{
-    stopTimer();
-    message.setVisible(false);
 }
 
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
@@ -222,7 +195,6 @@ void SongsArea::resized()
 {
     auto area = getLocalBounds().reduced(look::size::gap, 0);
     strip.setBounds(area.removeFromTop(look::size::touchTarget));
-    message.setBounds(area);
 
     constexpr int gapInGroup = 4;
     constexpr int gapBetweenGroups = 32;

@@ -414,10 +414,39 @@ TEST_CASE("tapping a greyed out button says why, for fingers, which get no toolt
 {
     SongRig rig;
     auto& button = test::find<songs::SongButton>(rig.area, "Delete");
-    juce::String said;
-    button.onRefusedTap = [&](const juce::String& reason) { said = reason; };
+    struct Messages final : Workspace::Listener {
+        void messageToShow(const juce::String& text) override { last = text; }
+        juce::String last;
+    } said;
+    rig.app.workspace.addListener(&said);
     const auto middle = button.getLocalBounds().getCentre().toFloat();
     button.mouseUp({juce::Desktop::getInstance().getMainMouseSource(), middle, juce::ModifierKeys::leftButtonModifier,
                     0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &button, &button, juce::Time{}, middle, juce::Time{}, 1, false});
-    CHECK(said.contains("needs at least one"));
+    CHECK(said.last.contains("needs at least one"));
+    rig.app.workspace.removeListener(&said);
+}
+
+TEST_CASE("nothing here changes the song or the screen while a finger holds the grid")
+{
+    SongRig rig({0, 1, 2});
+    rig.app.workspace.setDragging(true);
+
+    SUBCASE("a button")
+    {
+        rig.press("New pattern");
+    }
+    SUBCASE("a tap")
+    {
+        rig.tap(2);
+    }
+    SUBCASE("a drag")
+    {
+        rig.drag(0, 2);
+    }
+    CHECK(rig.order() == "00 01 02");
+    CHECK(rig.shown() == 0);
+
+    rig.app.workspace.setDragging(false);
+    rig.tap(2);
+    CHECK(rig.shown() == 2);
 }
