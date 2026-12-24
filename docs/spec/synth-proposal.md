@@ -4,26 +4,26 @@
 
 # The controls
 
-The panel covers the lower part of the window, about 1264 by 300 units, with the grid visible above it. It has 16 controls, plus Volume, Pan and Glide.
+The panel covers the lower part of the window, about 1264 by 300 units, with the grid visible above it. It has 21 controls, plus Volume, Pan and Glide.
 
 ```
 |<-------------------------------- 1264 units --------------------------------->|
 +-------------------------------------------------------------------------------+
 | < PRESET NAME >    SAVE AS    HOLD TO HEAR    DRUM [ ]                  CLOSE |  36
 +------------------+------------+-------------------+----------------+----------+
-| WAVE             | SOUND      | FILTER            | ENVELOPE       |          |
-|                  | Tune       | Type              | Attack   Decay | kept     | 132
-| 18 buttons,      | Sub        | Cutoff            | Sustain        | free for |
-| 6 across         |            | Resonance         | Release        | LFO and  |
-| and 3 down       +------------+-------------------+----------------+ Crush    |
-|                  | Sub octave | SWEEP             | Chord    Roll  |          |
-|                  | Glide      | To pitch          | Volume   Pan   |          | 132
+| WAVE             | SOUND      | FILTER            | ENVELOPE       | LFO      |
+|                  | Tune       | Type              | Attack   Decay | Shape    | 132
+| 18 buttons,      | Sub        | Cutoff            | Sustain        | Speed    |
+| 6 across         |            | Resonance         | Release        | Sync     |
+| and 3 down       +------------+-------------------+----------------+          |
+|                  | Sub octave | SWEEP             | Chord    Roll  | Target   |
+|                  | Glide      | To pitch          | Volume   Pan   | Amount   | 132
 |                  |            | To cutoff   Time  |                |          |
 +------------------+------------+-------------------+----------------+----------+
         328             152              228               304           228
 ```
 
-Each control gets a cell 76 wide and 132 high, in two rows. The five blocks and the four gaps of 6 between them add up to 1264. This shows sizes and grouping, not the visual design.
+Each control gets a cell 76 wide and 132 high, in two rows, with one cell to spare under the LFO. The five blocks and the four gaps of 6 between them add up to 1264. This shows sizes and grouping, not the visual design.
 
 **How controls respond.** `k` is the control's position, from 0 to 1.
 
@@ -52,11 +52,26 @@ Knobs show real values, such as Hz, ms or semitones. Double-tap or double-click 
 | **Decay** `decay` | Time to fall from full loudness to Sustain. | 10 ms to 10 s | 300 ms | Log | |
 | **Sustain** `sustain` | Loudness while the note is held. At 0% the note ends by itself, as drums do. | 0 to 100% | 100% | Linear | |
 | **Release** `release` | Fade-out time after a note is let go. | 10 ms to 10 s | 50 ms | Log | |
+| **LFO shape** `lfo_shape` | How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in random steps. | Sine, Ramp, Square, Random | Sine | List | |
+| **LFO speed**, sync off `lfo_hz` | How fast it moves. | 0.05 to 20 Hz | 5 Hz | Log | |
+| **LFO speed**, sync on `lfo_steps` | Length of one cycle. The same knob, with its own remembered value. | 32, 16, 12, 8, 6, 4, 3, 2⅔, 2, 1⅓, 1 or ½ steps | 4 steps (one beat) | List | |
+| **LFO sync** `lfo_sync` | Makes the speed follow the tempo of the song. | Off, On | Off | List | |
+| **LFO target** `lfo_target` | What it moves. | Pitch, Cutoff, Volume, Pan | Pitch | List | |
+| **LFO amount** `lfo_amount` | How far it moves it. Negative turns the shape upside down. | −100 to +100% | 0% | Linear | |
 | **Volume** `volume` | Loudness of the instrument. | Silent to +6 dB. Saved as a multiplier from 0 to 2. | 0 dB (1.0) | Squared | |
 | **Pan** `pan` | Left or right. | 100% left to 100% right | Centre | Linear | |
 | **Glide** `glide` | How long a glide note takes to slide. | ¼ to 16 steps | 1 step | Log | |
 
 What is decided is that these features are in the first version. The exact ranges, defaults and responses are our proposal.
+
+At 100%, the LFO moves its target this far:
+
+| Target | At 100% | In between |
+|---|---|---|
+| Pitch | 12 semitones each way | Cubed, so 25% is a gentle vibrato of about 0.2 semitones |
+| Cutoff | 4 octaves each way | Linear |
+| Volume | Down to silence and back. It never gets louder than without the LFO. | Linear |
+| Pan | Fully left to fully right, from the Pan setting | Linear |
 
 ## Build now: our proposal
 
@@ -69,19 +84,9 @@ What is decided is that these features are in the first version. The exact range
 | **Roll** `roll` | Plays the chord's notes in turn, very fast, not together. | Off, or 1, 2, 3, 4, 6 or 8 notes per step | Off | List | |
 | **Drum** `drum` | Marks the sound as a drum. It changes no sound. | Off, On | Off | List | |
 
-## Still open: leave room, do not build
+## Not part of the synth: echo and reverb
 
-Louie is being asked. Our suggestion is LFO and Crush in the first version, and Delay later. With the defaults here, none of them changes a sound that was made without them.
-
-| Control | What it does | Range and unit | Default | Response | Keep / change / skip |
-|---|---|---|---|---|---|
-| **LFO shape** `lfo_shape` | How it moves by itself: smoothly, falling, switching or in random steps. | Sine, Ramp, Square, Random | Sine | List | |
-| **LFO speed** `lfo_hz` | How fast. A small switch, `lfo_lock`, locks it to the tempo and counts steps instead, saved as `lfo_steps`. | 0.05 to 100 Hz, or 32 to ½ steps | 5 Hz, or 4 steps | Log, or list | |
-| **LFO target** `lfo_target` | What it moves. | Pitch, Cutoff, Volume, Pan | Pitch | List | |
-| **LFO amount** `lfo_amount` | How far. | −100 to +100% | 0% | Linear | |
-| **Crush bits** `crush_bits` | Fewer bits sound rougher. | 16 to 1 bits | 16 (off) | List | |
-| **Crush rate** `crush_rate` | A lower rate sounds duller and more metallic. | 48 kHz to 500 Hz | 48 kHz (off) | Log | |
-| **Delay** | Echo. | Not designed yet | Off | | |
+Louie wants both, each with a switch to sync to the tempo. We plan them for the **effects rack**, where any sound can use them, not for this panel. Louie is being asked where they belong and when the rack is built, so do not build either yet. The synth's output needs no change for them.
 
 # The waveforms
 
@@ -119,4 +124,3 @@ Louie is being asked. Our suggestion is LFO and Crush in the first version, and 
 - **Sine to Metal, and the sub, avoid it.** Build each wave from its harmonics only, as tables that leave out every harmonic too high for the note. The steps in Stair Triangle, Stair Saw and Metal still sound rough, but stay in tune.
 - **Crunch keeps it on purpose.** It jumps on whole samples, and on noise the extra roughness is part of the sound.
 - **Hiss and Clap have none,** because every sample is already random.
-- **For deliberate roughness on any wave,** there is Crush, if Louie wants it.
