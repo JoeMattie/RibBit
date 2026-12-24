@@ -4,6 +4,30 @@ A free pattern sequencer with a built-in synthesizer. Windows first, then iPad a
 
 It is at an early stage: areas marked "Coming later" do nothing yet.
 
+## What works now
+
+The Windows test build has:
+
+- One pattern, with 8 tracks and 32 steps.
+- A piano keyboard you can click, and computer keys that play it when **Computer** is on. **Write** puts played notes into the grid.
+- Note tools to cut, copy, paste, clear, add a stop or a pattern break, transpose by a semitone or an octave, and rotate. Drag notes to move or copy them, or drag across empty grid space to select a box. **Track** and **All** select a whole track or the pattern. Undo and redo cover every edit.
+- Transport controls: **To start**, **Play**, **Stop**, **Loop**, step forward and back, tempo, shuffle and velocity.
+- Switches for **Auto step**, **Gaps erase**, **From start**, **Hear tap**, **Hear step**, **Vel. to all** and **Tap jumps**, plus a **Playhead** style button.
+- One synth sound, played through your computer's sound device. The line at the bottom shows the device, the buffer, the delay and how many times the sound dropped out; **Sound settings** chooses the buffer.
+- **About**, which shows the version, the commit and the licences.
+
+There is **one sound and one pattern, and no saving**: what you make is gone when you close the app.
+
+## What is coming (not built yet)
+
+The screens marked **Coming later** in the window are placeholders:
+
+- **Files**: open and save songs, and export WAV, MP3 or MIDI.
+- **Songs**: more patterns and arranging them into a song, with a volume for each track and the master.
+- **Synth**: choose and edit sounds and save presets, more instruments, and chords.
+
+Also not built yet: note lengths with hold marks, live recording, mute and solo, and right-click to erase or place notes. Further ahead are an effects rack and automation. The [feature spec](docs/spec/feature-spec.md) describes what the first version must do; [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
+
 ## Test it on Windows
 
 Builds for testers are on the [Releases](../../releases) page. You need a GitHub account that can see this repository, and 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install.
@@ -41,7 +65,15 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-The hosted builds test on Windows only, so please run these on a Mac if you have one. The preset `dev` does the same as a Debug build. [AGENTS.md](AGENTS.md) has more commands, [docs/architecture.md](docs/architecture.md) explains how the parts fit together, and [app/README.md](app/README.md) covers the screens.
+On a Mac with Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to make and open the Mac app. The hosted builds test on Windows only, so please run the tests on a Mac if you have one. The preset `dev` does the same as a Debug build. [AGENTS.md](AGENTS.md) has more commands, including the `memory-check` and `thread-check` presets, [docs/architecture.md](docs/architecture.md) explains how the parts fit together, and [app/README.md](app/README.md) covers the screens.
+
+## Where to read more
+
+- [Feature spec](docs/spec/feature-spec.md): what iConsequence must do.
+- [Architecture](docs/architecture.md): how the parts fit together.
+- [Stack and licence decision](docs/decisions/stack-and-licence.md): why JUCE and Apache-2.0.
+- [Builds for testers](docs/test-builds.md): how a release is cut for Windows and Mac.
+- [Contributing](CONTRIBUTING.md): how to help, and the rules for changes.
 
 ## Licence
 
