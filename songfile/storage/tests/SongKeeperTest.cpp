@@ -1022,6 +1022,162 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
     CHECK(rig.disk.at(song) == damaged);
 }
 
+TEST_CASE("a repaired song whose list of saved files cannot be read still keeps its original unchanged")
+{
+    for (int failing = 1; failing <= 8; ++failing) {
+        CAPTURE(failing);
+        Rig rig;
+        const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
+                                               "\"tempo\": 120", "\"tempo\": 9999");
+        rig.disk.put(song, damaged);
+        rig.app->openFile(song);
+        rig.app->change("Changed");
+        rig.app->wait(8);
+        const auto onDisk = rig.copies();
+        REQUIRE(onDisk.size() == 1);
+        const fs::path runFolder = onDisk[0].parent_path();
+        rig.killAndStart();
+        int lists = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& folder) {
+            if (kind != "list" || folder != runFolder)
+                return;
+            rig.disk.repair();
+            if (++lists == failing)
+                rig.disk.failEvery("list", textOf(folder.filename()), DiskResult::notAllowed);
+        };
+        auto copies = rig.app->leftCopies();
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        if (copies.empty()) {
+            rig.killAndStart();
+            copies = rig.app->leftCopies();
+        }
+        REQUIRE(copies.size() == 1);
+        rig.app->recover(copies[0]);
+        CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+        CHECK(rig.disk.at(song) == damaged);
+    }
+}
+
+TEST_CASE("a repaired song whose list of saved files could not be read stays protected after a second crash")
+{
+    for (int failing = 1; failing <= 8; ++failing) {
+        CAPTURE(failing);
+        Rig rig;
+        const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
+                                               "\"tempo\": 120", "\"tempo\": 9999");
+        rig.disk.put(song, damaged);
+        rig.app->openFile(song);
+        rig.app->change("Changed");
+        rig.app->wait(8);
+        const auto onDisk = rig.copies();
+        REQUIRE(onDisk.size() == 1);
+        const fs::path runFolder = onDisk[0].parent_path();
+        rig.killAndStart();
+        int lists = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& folder) {
+            if (kind != "list" || folder != runFolder)
+                return;
+            rig.disk.repair();
+            if (++lists == failing)
+                rig.disk.failEvery("list", textOf(folder.filename()), DiskResult::notAllowed);
+        };
+        auto copies = rig.app->leftCopies();
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        if (copies.empty()) {
+            rig.killAndStart();
+            copies = rig.app->leftCopies();
+        }
+        REQUIRE(copies.size() == 1);
+        rig.app->recover(copies[0]);
+        copies.clear();
+        rig.app->change("Second");
+        rig.app->wait(8);
+        rig.killAndStart();
+        const auto next = rig.app->leftCopies();
+        REQUIRE(next.size() == 1);
+        rig.app->recover(next[0]);
+        CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+        CHECK(rig.disk.at(song) == damaged);
+    }
+}
+
+TEST_CASE("facts that cannot be read: an existing file is refused, a free name works, and Save after that works without a question")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    const auto onDisk = rig.copies();
+    REQUIRE(onDisk.size() == 1);
+    fs::path facts = onDisk[0];
+    facts.replace_extension(".json");
+    const fs::path other = desktop / "Other.iconseq";
+    const std::string theirs = songToText(*songNamed("Other"), test::synthRules()).value();
+    rig.disk.put(other, theirs);
+    rig.killAndStart();
+    rig.disk.failEvery("read", textOf(facts.filename()), DiskResult::notAllowed);
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    rig.disk.repair();
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksForName);
+    const std::string refusal =
+        "The app could not read which file this song came from. So it must not replace a file. Choose a name that is not taken.";
+    const SaveEnd replaced = rig.app->save(other, rig.app->agree(other));
+    CHECK(replaced.error.kind == ErrorKind::refused);
+    CHECK(replaced.error.message == refusal);
+    CHECK(rig.disk.at(other) == theirs);
+    const SaveEnd exported = rig.app->saveCopy(rig.keeper().songToExport(), other, rig.app->agree(other));
+    CHECK(exported.error.kind == ErrorKind::refused);
+    CHECK(exported.error.message == refusal);
+    CHECK(rig.disk.at(other) == theirs);
+    const fs::path free = desktop / "Free.iconseq";
+    CHECK(rig.app->save(free).saved);
+    CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
+    CHECK(songIn(rig.disk, free) == "B");
+    rig.app->change("C");
+    CHECK(rig.app->save(free).saved);
+    CHECK(songIn(rig.disk, free) == "C");
+}
+
+TEST_CASE("recovery with readable facts goes on as today with its suggested file")
+{
+    SavedRig rig;
+    rig.app->change("B");
+    rig.app->wait(8);
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    CHECK(copies[0].title == "B");
+    CHECK(copies[0].original == song);
+    rig.app->recover(copies[0]);
+    CHECK(rig.keeper().nextSave() == NextSave::asksToReplace);
+    CHECK(rig.app->save(song, rig.app->agree(song)).saved);
+    CHECK(songIn(rig.disk, song) == "B");
+}
+
+TEST_CASE("a repaired song saved under a new name stays protected against its original after a crash")
+{
+    Rig rig;
+    const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
+                                           "\"tempo\": 120", "\"tempo\": 9999");
+    rig.disk.put(song, damaged);
+    rig.app->openFile(song);
+    const fs::path newName = desktop / "New name.iconseq";
+    rig.app->change("B");
+    CHECK(rig.app->save(newName).saved);
+    rig.app->change("C");
+    rig.app->wait(8);
+    rig.killAndStart();
+    const auto copies = rig.app->leftCopies();
+    REQUIRE(copies.size() == 1);
+    CHECK(copies[0].original == newName);
+    rig.app->recover(copies[0]);
+    CHECK(rig.app->save(song, rig.app->agree(song)).error.kind == ErrorKind::refused);
+    CHECK(rig.disk.at(song) == damaged);
+}
+
 TEST_CASE("a recovery copy with a field that this version does not know, its note without the flag: after recovering, a save to the original is refused in the same way as for a newer song that was opened normally")
 {
     Rig rig;
