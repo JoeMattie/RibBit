@@ -200,6 +200,27 @@ TEST_CASE("a drag ends when the order changes under it")
     CHECK(rig.order() == "00 01 02 03");
 }
 
+TEST_CASE("a drag ends when undo swaps two equal patterns under it")
+{
+    for (const bool deliverBeforeRelease : {true, false}) {
+        CAPTURE(deliverBeforeRelease);
+        SongRig rig({0, 0, 1});
+        rig.drag(0, 1);
+        rig.selectGroup(1, 1);
+        rig.mouse.press(rig.middleOf(1));
+        rig.mouse.dragTo(rig.middleOf(2));
+        rig.app.workspace.undo();
+        if (deliverBeforeRelease)
+            rig.deliverChanges();
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(rig.order() == "00 00 01");
+        CHECK(rig.boxesInView() == "00 00 01");
+        CHECK(rig.app.editor.canRedo());
+        CHECK(test::find(rig.area, "Group").getButtonText() == "GROUP 1 to 1");
+    }
+}
+
 // The strip hears about a change a moment after it was made.
 TEST_CASE("a gesture that ends on a song that has just changed does nothing")
 {
