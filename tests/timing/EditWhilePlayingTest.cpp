@@ -151,11 +151,11 @@ void checkRandomSession(unsigned seed, int blocks)
     }
     auto& played = session.run.events;
     forgiveHalfwaySteps(played, session.player);
-    const auto [real, reference] = std::ranges::mismatch(played, session.expected);
-    if (real != played.end() || reference != session.expected.end())
+    const auto [real, expected] = std::ranges::mismatch(played, session.expected);
+    if (real != played.end() || expected != session.expected.end())
         FAIL_CHECK("seed " << seed << ", event " << real - played.begin() << ": started at "
                            << (real == played.end() ? -1 : real->frame) << ", expected "
-                           << (reference == session.expected.end() ? -1 : reference->frame));
+                           << (expected == session.expected.end() ? -1 : expected->frame));
 }
 
 } // namespace

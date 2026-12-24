@@ -90,6 +90,7 @@ TEST_CASE("live playing and rendering give exactly the same samples")
     for (const int sampleRate : {44100, 48000, 96000}) {
         const Song song = busySong(231, 41);
         const Sound rendered = renderWhole(song, sampleRate);
+        REQUIRE(std::ranges::max(rendered.left) > 0.05f); // Two silent sounds would also be the same.
         for (const auto& sizes : blockSizes) {
             CAPTURE(sampleRate);
             CAPTURE(sizes[0]);

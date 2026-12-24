@@ -32,7 +32,7 @@ struct Options {
 /// A step starts on the frame nearest to its exact time, and on the later one when two are as near.
 class Player {
 public:
-    Player(int sampleRate, Options options) : unitsPerTick(std::int64_t{sampleRate} * 60), options(options) {}
+    Player(int sampleRate, Options firstOptions) : unitsPerTick(std::int64_t{sampleRate} * 60), options(firstOptions) {}
 
     /// These three take effect at the next render(), as they do in the real sequencer.
     void play(int orderIndex, int step);

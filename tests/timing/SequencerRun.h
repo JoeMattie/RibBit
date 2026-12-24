@@ -30,10 +30,14 @@ private:
     std::vector<NoteEvent> blockEvents;
 };
 
+/// One Stop for each track, in order. This is all that ending or stopping playback may do.
+std::vector<reference::Expected> everyTrackLetGo(std::int64_t frame);
+
 /// Only the note starts of one track.
 std::vector<std::int64_t> startsOnTrack(std::span<const reference::Expected> events, int track);
 
-/// Every slot of the pattern holds a note. The pitch says which step it is, from 40 up.
+/// Every slot of the pattern holds a note that occurs nowhere else in the song: the pitch says which
+/// step it is, the instrument which track and the velocity which pattern.
 void fillWithNotes(Pattern& pattern);
 
 /// One pattern full of notes, played in a loop.

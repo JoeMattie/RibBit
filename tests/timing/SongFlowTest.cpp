@@ -62,17 +62,22 @@ TEST_CASE("a break on step N of any track leaves N - 1 steps, and the next patte
                 putBreak(song.patterns[0], breakStep, track);
                 fillWithNotes(addTo(song));
 
+                std::vector<reference::Expected> expected;
+                const auto expectStep = [&](std::int64_t frame, int pattern, int step) {
+                    for (int each = 0; each < trackCount; ++each)
+                        expected.push_back({frame, each, song.patterns[pattern].at({each, step})});
+                };
+                // At this rate a step is 6000 frames, and 1% of shuffle makes an even step 30 frames late.
+                const auto frameOfStep = [&](int step) { return step * 6000 + (step % 2 == 1 ? 30 * shuffle : 0); };
+                for (int step = 0; step < breakStep; ++step)
+                    expectStep(frameOfStep(step), 0, step);
+                for (int step = 0; step < stepCount; ++step)
+                    expectStep(frameOfStep(breakStep) + frameOfStep(step), 1, step);
+
                 SequencerRun run(48000);
                 run.sequencer.play(placeInSong(song, 0));
-                run.frames(song, 6000 * 40, unevenBlocks);
-                const auto starts = startsOnTrack(run.events, (track + 1) % trackCount);
-
-                // After an odd number of steps the next pattern starts where the late even step was due.
-                const int delay = breakStep % 2 == 1 ? shuffle : 0;
-                const std::int64_t nextPattern = reference::frameAt(breakStep, delay, 120, 48000);
-                REQUIRE(starts.size() > static_cast<std::size_t>(breakStep) + 1);
-                CHECK(starts[breakStep] == nextPattern);
-                CHECK(starts[breakStep + 1] == nextPattern + 6000 + 30 * shuffle);
+                run.frames(song, frameOfStep(breakStep) + frameOfStep(stepCount - 1) + 1, unevenBlocks);
+                CHECK(run.events == expected);
             }
 }
 
@@ -161,7 +166,7 @@ TEST_CASE("with nothing to play, playback ends at once and lets go of every trac
                 run.sequencer.play(placeInSong(song, start));
                 run.frames(song, 10000, unevenBlocks);
                 CHECK(run.sequencer.state() == PlayState::nothingToPlay);
-                CHECK(startsOnTrack(run.events, 0).empty());
+                CHECK(run.events == everyTrackLetGo(0));
             }
 }
 
@@ -173,6 +178,7 @@ TEST_CASE("LOOP on a pattern with no steps does not start, although other patter
     run.sequencer.play(placeInSong(song, 1));
     run.block(song, 512);
     CHECK(run.sequencer.state() == PlayState::nothingToPlay);
+    CHECK(run.events == everyTrackLetGo(0));
 }
 
 TEST_CASE("when an edit leaves nothing to play, the step plays to its end and then everything is let go")
@@ -190,9 +196,7 @@ TEST_CASE("when an edit leaves nothing to play, the step plays to its end and th
         CHECK(run.events.empty());
         run.frames(song, 20000, unevenBlocks);
         CHECK(run.sequencer.state() == PlayState::nothingToPlay);
-        REQUIRE(run.events.size() == trackCount);
-        for (int track = 0; track < trackCount; ++track)
-            CHECK(run.events[track] == reference::Expected{6000 * 4, track, Stop{}});
+        CHECK(run.events == everyTrackLetGo(6000 * 4));
     }
 }
 
@@ -224,9 +228,7 @@ TEST_CASE("stop lets go of every track and starts nothing more")
     run.events.clear();
     run.sequencer.stop();
     run.frames(song, 50000, unevenBlocks);
-    CHECK(run.events.size() == trackCount);
-    for (const reference::Expected& event : run.events)
-        CHECK(event == reference::Expected{50000, event.track, Stop{}});
+    CHECK(run.events == everyTrackLetGo(50000));
     CHECK(run.sequencer.position() == stoppedAt);
 }
 
@@ -276,9 +278,14 @@ TEST_CASE("a jump while playing waits until the step now playing ends")
     SequencerRun run(48000);
     run.sequencer.play(placeInSong(song, 0));
     run.block(song, 1000);
+    run.events.clear();
     run.sequencer.jumpTo(placeInSong(song, 0, 8));
     run.block(song, 12000);
-    CHECK(startsOnTrack(run.events, 0) == std::vector<std::int64_t>{0, 6000, 12000});
+    std::vector<reference::Expected> expected;
+    for (const int step : {8, 9})
+        for (int track = 0; track < trackCount; ++track)
+            expected.push_back({6000 * (step - 7), track, song.patterns[0].at({track, step})});
+    CHECK(run.events == expected);
 }
 
 TEST_CASE("a jump to a step after the break changes nothing")

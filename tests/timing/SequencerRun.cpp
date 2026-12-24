@@ -28,6 +28,14 @@ void SequencerRun::frames(const Song& song, std::int64_t frameCount, std::span<c
         block(song, static_cast<int>(std::min<std::int64_t>(blockSizes[turn % blockSizes.size()], end - framesDone)));
 }
 
+std::vector<reference::Expected> everyTrackLetGo(std::int64_t frame)
+{
+    std::vector<reference::Expected> events;
+    for (int track = 0; track < trackCount; ++track)
+        events.push_back({frame, track, Stop{}});
+    return events;
+}
+
 std::vector<std::int64_t> startsOnTrack(std::span<const reference::Expected> events, int track)
 {
     std::vector<std::int64_t> frames;
@@ -41,7 +49,10 @@ void fillWithNotes(Pattern& pattern)
 {
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
-            pattern.at({track, step}) = Note{.pitch = Pitch{40 + step}, .instrument = InstrumentNumber{track + 1}};
+            pattern.at({track, step}) = Note{
+                .pitch = Pitch{40 + step},
+                .instrument = InstrumentNumber{track + 1},
+                .velocity = Velocity{static_cast<int>(pattern.id)}};
 }
 
 Song fullSong(int tempo, int shuffle)
