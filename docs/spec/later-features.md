@@ -14,7 +14,7 @@ This file continues the [feature spec](feature-spec.md) and uses its [labels](fe
 
 ```
 track 1-8 (volume, mute, solo) --> Main, or one rack slot
-rack slot A-E                  --> Main, or a later rack slot
+rack slot A-E                  --> Main, or a later rack slot (D not checked)
 Main                           --> master volume --> limiter --> speakers
 
 A new song:   A Filter --> B Delay --> Main
@@ -116,10 +116,10 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 **Proposal**, later. Keep one value per step, stored in the pattern, with the smoothing knob saved in the song. Three things stay apart:
 
 1. **The knob's saved setting.** Curves never change it.
-2. **The target for each step.** This is the value drawn on that step. If there is none, it is the last value drawn before it, counting through the song's positions from the start and leaving out steps after a pattern break. If there is none at all, it is the knob's saved setting. LOOP, jumps and playing from the middle never change a target.
+2. **The target for each step.** This is the value drawn on that step. If there is none, it is the last value drawn before it, counting through the song's positions from the start. Values on or after a [pattern's break](feature-spec.md#pattern-breaks-and-the-playhead) are ignored. The break that counts is the earliest one on any of the 8 tracks, so a pattern that is skipped because it breaks on step 1 gives no value at all. If no value is found, it is the knob's saved setting. LOOP, jumps and playing from the middle never change a target.
 3. **The value you hear.** It moves towards the target at the speed of the smoothing knob. When play or an export starts, it begins exactly on the target. After a jump or a loop restart it glides from where it is, as between any two steps, so nothing clicks.
 
-*Example:* the first pattern sets a track's volume to 20%, and you delete the curve in the second pattern. The second pattern then plays at 20%, because the first still supplies a value. Delete that one too, and both play at the knob's saved setting.
+*Example:* the first pattern sets a track's volume to 20%, and you delete the curve in the second pattern. The second pattern then plays at 20%, because the first still supplies a value. Put a skipped pattern between them, with 0% drawn on it, and the last one still plays at 20%. Delete the first pattern's curve too, and both play at the knob's saved setting.
 
 ## 3. No samples
 
@@ -158,7 +158,7 @@ The project file's exact layout belongs in [saving-and-export.md](saving-and-exp
 | **R12** | Let the grid tell a sound only four things: **start, glide, let go, cut off at once**. What happens in between is the sound's own business, so one note on the grid can later play a run of notes. | The step sequencer has to be tangled into the grid's playback. |
 | **R13** | Give each sound a **"this is a drum" mark**, set in the drum presets. The [transpose toggle](feature-spec.md#toggles-and-edit-buttons) needs it, because drums are now ordinary synth sounds. | Transposing a whole pattern spoils its drums. |
 | **R14** | Have the synth **read its waveform as data handed to it**, prepared away from the sound thread and swapped only when complete. | Drawn waveforms need a new synth core, or crackle while you draw. |
-| **R15** | At the end of an export, let every note go and **carry on until the sound has really died away**, with a time limit. Do not work it out from the synth's release time. | Echoes and reverb are cut off at the end. |
+| **R15** | When an export lets the last sounds fade out, let every held note go and **carry on until nothing has anything left to play**, up to the [longest tail](saving-and-export.md#length). Do not listen for silence. The engine asks: the synth says when no voice is left, and later each effect says when it has nothing left to play, counting echoes that are still to come. An export that stops exactly at the last step keeps its exact length, for loops. | An echo that comes after a short gap is cut off, or a loop comes out too long. |
 | **R16** | Make undo able to cover **any named setting, any list and any part of a pattern**. One drag is one change. | Undo has gaps for curves, steps and waveforms. |
 
 ### On the screen
@@ -172,6 +172,7 @@ The project file's exact layout belongs in [saving-and-export.md](saving-and-exp
 2. **Play one instrument on two tracks and turn one track down to zero.** Only the other may be heard. This proves R9.
 3. **Save a song, change the preset it was made from, and open the song again.** It must sound as it did. This proves R3.
 4. **Open a file with a higher version number.** The app must explain, not crash, and the file must be unchanged afterwards.
+5. **Later, when echoes arrive: export a short hit on the last step** at 120 BPM, without shuffle, through a four-step delay. With the fade-out, the echo that starts 375 ms after the end of the song must be in the file. With the exact stop, the file must be exactly as long as the song. This proves R15.
 
 ## 5. iPad and Android: what changes on touch screens
 
