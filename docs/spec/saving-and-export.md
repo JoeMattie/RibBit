@@ -69,7 +69,7 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | Choosing a name that exists | The system's save window asks before replacing it. |
 | The file changed on disk since it was opened or saved | Its checksum shows it. Save says so and offers **Save as** or **Replace**. This protects a song edited in two places. |
 | The file is read-only or gone | Read-only: Save becomes Save as. Gone: Save writes it again. |
-| The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. It says so before it starts, and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." |
+| The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. It says so before it starts, and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." For an own sound, nobody can choose a place, so the message says that a song keeps the sounds it uses. |
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails | The song that was open stays open and unchanged. |
