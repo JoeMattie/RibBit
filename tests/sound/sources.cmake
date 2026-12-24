@@ -4,5 +4,7 @@ set(tests
     Tape.cpp
     EnvelopeTest.cpp
     LevelTest.cpp
+    MovingControlsTest.cpp
     PitchTest.cpp
-    SampleRateTest.cpp)
+    SampleRateTest.cpp
+    SoundingNotesTest.cpp)

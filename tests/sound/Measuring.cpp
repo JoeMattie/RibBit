@@ -207,6 +207,13 @@ std::vector<double> above8kHz(std::span<const float> sound, double sampleRate)
     return rest;
 }
 
+std::vector<double> below8kHz(std::span<const float> sound, double sampleRate)
+{
+    std::vector<double> rest(sound.begin(), sound.end());
+    runThroughBothWays(rest, Keeps::low, 8000, sampleRate);
+    return rest;
+}
+
 std::vector<double> levelsNear(std::span<const float> sound, double hertz, double width, double sampleRate)
 {
     // Turning the sound backwards at this frequency moves the part around it down to 0 Hz.
