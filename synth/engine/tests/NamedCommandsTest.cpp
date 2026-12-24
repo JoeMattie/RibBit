@@ -36,7 +36,6 @@ struct Stage {
         engine.prepare(48000, 512);
         song = makeNewSong();
         song.patterns = {shortPattern(a), shortPattern(b), shortPattern(c), shortPattern(x)};
-        song.nextPatternId = PatternId{5};
         song.order.assign(order.begin(), order.end());
         show();
     }

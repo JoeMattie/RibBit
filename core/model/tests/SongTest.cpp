@@ -55,22 +55,29 @@ TEST_CASE("a song keeps settings from a newer app, but no number that is not fin
 TEST_CASE("a song holds up to 100 patterns and 500 positions")
 {
     Song song = makeNewSong();
-    const auto addPattern = [&song] {
-        song.patterns.push_back({.id = song.nextPatternId});
-        song.nextPatternId = patternWithNumber(shownNumber(song.nextPatternId) + 1);
-    };
-    while (song.patterns.size() < 100)
-        addPattern();
+    for (int number = 1; number < 100; ++number)
+        song.patterns.push_back({.id = patternWithNumber(number)});
     while (song.order.size() < 500)
         song.order.push_back(PatternId{1});
     CHECK(findProblem(song) == std::nullopt);
-    CHECK(shownNumber(song.patterns.back().id) == 99);
 
     Song longer = song;
     longer.order.push_back(PatternId{1});
     CHECK(findProblem(longer) == "A song can have 500 positions at most.");
-    addPattern();
+    song.patterns.push_back({.id = patternWithNumber(100)});
     CHECK(findProblem(song) == "A song can have 100 patterns at most.");
+}
+
+TEST_CASE("patterns have numbers from 0 to 99, in any order and with gaps")
+{
+    Song song = makeNewSong();
+    song.patterns.push_back({.id = patternWithNumber(99)});
+    song.patterns.push_back({.id = patternWithNumber(40)});
+    CHECK(findProblem(song) == std::nullopt);
+    song.patterns.back().id = patternWithNumber(100);
+    CHECK(findProblem(song) == "A pattern must have a number from 0 to 99.");
+    song.patterns.back().id = PatternId{}; // Below 0.
+    CHECK(findProblem(song) == "A pattern must have a number from 0 to 99.");
 }
 
 TEST_CASE("texts have a longest length, counted in characters")
@@ -143,7 +150,6 @@ TEST_CASE("a copy that did not get its own identity is a problem")
 
     Pattern clone = song.patterns[0];
     clone.id = PatternId{2};
-    song.nextPatternId = PatternId{3};
     song.patterns.push_back(clone);
     CHECK(findProblem(song) != std::nullopt);
     song.patterns.back().identity = Identity();
