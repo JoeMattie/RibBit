@@ -152,6 +152,7 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void followSong();
     void followPlayback();
+    bool endPreviewsAndPlay(const PlayPosition&);
     bool playFrom(const PlayPosition&);
     bool isPlayHeard() const;
     PlayPosition shownNow() const;

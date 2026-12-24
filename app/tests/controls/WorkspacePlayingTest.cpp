@@ -220,6 +220,54 @@ TEST_CASE("a button that the engine has no room for does nothing, and says so")
     CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
 }
 
+TEST_CASE("when the engine refuses play, held notes sound on until they are let go")
+{
+    for (const int room : {0, 1, 2}) {
+        INFO("Room for ", room);
+        Rig rig;
+        Workspace& workspace = rig.app.workspace;
+        const Ear ear(workspace);
+        rig.put(3, 1, noteWith(60));
+        rig.put(5, 1, noteWith(67));
+
+        const Press press = workspace.pressStep(1);
+        rig.run(1000);
+        rig.fillQueue(room);
+        workspace.togglePlay();
+        CHECK_FALSE(workspace.isPlaying());
+        CHECK(ear.message.startsWith("The sound is not responding"));
+        rig.run(1000);
+        Rig::waitForTimers(); // Nothing may be sent later either.
+        rig.runSteps(8);
+        rig.app.engine.takeLevels();
+        rig.run(1000);
+        const Levels levels = rig.app.engine.takeLevels();
+        CHECK(levels.tracks[3] > silent);
+        CHECK(levels.tracks[5] > silent);
+
+        workspace.letGo(press);
+        rig.runSteps(1);
+        CHECK(rig.run(1000) < silent);
+    }
+}
+
+TEST_CASE("play ends the notes of a held slot and a held step, when the engine has just enough room")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(3, 9, noteWith(60));
+    rig.put(5, 8, noteWith(67));
+    workspace.tapSlot({0, 7});
+    workspace.hearSlot({3, 9});
+    workspace.pressStep(1);
+    CHECK(rig.run(1000) > silent);
+    rig.fillQueue(3);
+    workspace.togglePlay();
+    CHECK(workspace.isPlaying());
+    rig.runSteps(1);
+    CHECK(rig.run(1000) < silent);
+}
+
 TEST_CASE("pressing play twice while the sound is held up leaves playback stopped")
 {
     Rig rig;

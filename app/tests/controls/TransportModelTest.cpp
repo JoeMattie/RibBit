@@ -13,10 +13,15 @@ using namespace iconsequence::test;
 namespace {
 
 constexpr int places = 3; // Each has a pattern of its own.
+// The song leaves these tracks alone, so only a press sounds there.
+constexpr int keyTrack = 0;
+constexpr int slotTrack = 3;
 constexpr int unusedTrack = 6;
 constexpr int breakTrack = 7;
 constexpr int framesPerStep = 6000; // At 120 beats per minute and 48 kHz.
 constexpr double sampleRate = 48000;
+constexpr int longestFade = framesPerStep;        // In frames, after a note is let go.
+constexpr SlotPosition slotToHold{slotTrack, 10}; // After every pattern break that the test makes.
 
 struct Spot {
     int place = 0;
@@ -45,9 +50,10 @@ struct Lengths : std::array<int, places> {
 };
 
 struct Order {
-    enum class Kind { play, jump, stop, loop, noise } kind;
+    enum class Kind { play, jump, stop, loop, keyDown, keyUp, noise } kind;
     Spot spot{};
     bool loops = false;
+    int track = 0;
 };
 
 /// What the engine makes of the orders that it accepted.
@@ -58,9 +64,17 @@ struct ModelEngine {
     std::uint64_t accepted = 0;
     bool hasPlayed = false;
 
+    struct Track {
+        bool sounds = false;
+        int steadyFor = 0; // In frames, since the last press or release at the latest.
+    };
+    std::array<Track, trackCount> tracks{};
+
+    std::size_t room() const { return SongPlayer::mostWaiting - waiting.size(); }
+
     bool accept(const Order& order)
     {
-        if (waiting.size() == SongPlayer::mostWaiting)
+        if (room() == 0)
             return false;
         waiting.push_back(order);
         ++accepted;
@@ -69,6 +83,7 @@ struct ModelEngine {
 
     void process(int frames, const Lengths& lengths)
     {
+        const int blockLength = frames;
         for (; !waiting.empty(); waiting.pop_front(), ++carriedOut)
             carryOut(waiting.front(), lengths);
         for (; state == PlayState::playing && frames > framesLeft; framesLeft = framesPerStep) {
@@ -76,19 +91,32 @@ struct ModelEngine {
             goOn(lengths);
         }
         framesLeft -= frames;
+        for (Track& track : tracks)
+            track.steadyFor += blockLength;
     }
 
 private:
+    void letGoOfAll()
+    {
+        for (Track& track : tracks)
+            track = {};
+    }
+
     void carryOut(const Order& order, const Lengths& lengths)
     {
         const bool plays = state == PlayState::playing;
-        if (order.kind == Order::Kind::play) {
+        if (order.kind == Order::Kind::keyDown || order.kind == Order::Kind::keyUp) {
+            tracks.at(static_cast<std::size_t>(order.track)) = {.sounds = order.kind == Order::Kind::keyDown};
+        } else if (order.kind == Order::Kind::play) {
+            if (plays)
+                letGoOfAll();
             goTo(lengths.whereToStart(order.spot, loops));
             framesLeft = framesPerStep;
             jump.reset();
         } else if (order.kind == Order::Kind::stop && plays) {
             state = PlayState::stopped;
             jump.reset();
+            letGoOfAll();
         } else if (order.kind == Order::Kind::jump && plays) {
             jump = order.spot;
         } else if (order.kind == Order::Kind::loop) {
@@ -109,6 +137,8 @@ private:
     void goTo(const std::optional<Spot>& next)
     {
         state = next ? PlayState::playing : PlayState::nothingToPlay;
+        if (!next)
+            letGoOfAll();
         spot = next.value_or(spot);
         hasPlayed = hasPlayed || next;
     }
@@ -117,6 +147,33 @@ private:
     std::optional<Spot> jump;
     bool loops = false;
     int framesLeft = 0;
+};
+
+/// A finger or the mouse that holds down a note.
+struct ModelPress {
+    int track;
+    bool isHeld = false;
+    bool owesKeyUp = false;
+
+    bool hold(ModelEngine& engine)
+    {
+        const bool isAccepted = engine.accept({.kind = Order::Kind::keyDown, .track = track});
+        if (isAccepted)
+            *this = {.track = track, .isHeld = true};
+        return isAccepted;
+    }
+
+    void letGo(ModelEngine& engine)
+    {
+        if (isHeld)
+            *this = {.track = track, .owesKeyUp = !engine.accept({.kind = Order::Kind::keyUp, .track = track})};
+    }
+
+    void sendLateKeyUp(ModelEngine& engine)
+    {
+        if (owesKeyUp)
+            owesKeyUp = !engine.accept({.kind = Order::Kind::keyUp, .track = track});
+    }
 };
 
 using Clock = HeardPlayhead::Clock;
@@ -129,6 +186,8 @@ struct ModelScreen {
     int shown = 0;
     int nothingToPlay = 0; // How often each message came.
     int notResponding = 0;
+    ModelPress key{keyTrack};
+    ModelPress slot{slotTrack};
 
     explicit ModelScreen(Clock::duration wayToTheEars) : delay(wayToTheEars) {}
 
@@ -148,8 +207,12 @@ struct ModelScreen {
         const auto start = lengths.whereToStart(goesOn ? waitsAt : Spot{shown, 0}, loops);
         if (!start)
             return static_cast<void>(++nothingToPlay);
-        if (!playFrom(*start, engine))
-            return;
+        // All or nothing: a refused Play leaves the slot sounding.
+        const std::size_t needed = slot.isHeld ? 2 : 1;
+        if (engine.room() < needed)
+            return static_cast<void>(++notResponding);
+        slot.letGo(engine);
+        playFrom(*start, engine);
         playing = true;
         placeSeen.reset();
     }
@@ -168,6 +231,12 @@ struct ModelScreen {
             loops = !loops;
         else
             ++notResponding;
+    }
+
+    void pressSlot(ModelEngine& engine)
+    {
+        if (playing || !slot.hold(engine))
+            slot.letGo(engine);
     }
 
     void tap(int step, ModelEngine& engine)
@@ -246,6 +315,7 @@ Song songOfThree()
     song.order.clear();
     for (const int number : {1, 2, 3}) {
         song.patterns.push_back({.id = PatternId{static_cast<std::uint32_t>(number)}});
+        song.patterns.back().at(slotToHold) = Note{};
         song.order.push_back(song.patterns.back().id);
     }
     song.nextPatternId = PatternId{places + 1};
@@ -266,6 +336,7 @@ public:
         REQUIRE(editor.open(songOfThree()).ok());
         engine.prepare(sampleRate, 480);
         toggles.set(Toggle::tapMovesPlayhead, true);
+        workspace.setWriting(false);
         workspace.addListener(&messages);
         lengths = {stepCount, stepCount, stepCount};
         for (int place = 0; place < places; ++place)
@@ -296,6 +367,31 @@ public:
     {
         screen.tap(step, model);
         workspace.tapSlot({0, step});
+        check();
+    }
+    void pressSlot()
+    {
+        screen.pressSlot(model);
+        workspace.hearSlot(slotToHold);
+        check();
+    }
+    void letGoOfSlot()
+    {
+        screen.slot.letGo(model);
+        workspace.letGoOfNotes();
+        check();
+    }
+    void pressKey()
+    {
+        letGoOfKey();
+        screen.key.hold(model);
+        pianoPress = workspace.pressKey(Pitch(60));
+        check();
+    }
+    void letGoOfKey()
+    {
+        screen.key.letGo(model);
+        workspace.letGo(pianoPress);
         check();
     }
     void lookAt(int place)
@@ -335,6 +431,7 @@ public:
         std::vector<float> left(static_cast<std::size_t>(frames));
         std::vector<float> right(left.size());
         engine.process(left.data(), right.data(), frames);
+        checkSound(frames);
         pass(std::chrono::nanoseconds(static_cast<std::int64_t>(frames * 1e9 / sampleRate)));
         check();
     }
@@ -355,6 +452,19 @@ public:
         pass(std::chrono::seconds(1));
         refresh();
         CHECK(workspace.isPlaying() == (engine.playhead().state == PlayState::playing));
+        sendLateKeyUps();
+        for (int block = 0; block < 3; ++block)
+            process(longestFade);
+    }
+
+    /// A note that is let go while the queue is full ends a moment later. Call it when the queue is empty.
+    void sendLateKeyUps()
+    {
+        for (ModelPress* press : {&screen.key, &screen.slot})
+            press->sendLateKeyUp(model);
+        for (int tries = 0; tries < 50 && engine.commandsSent() < model.accepted; ++tries)
+            Rig::waitForTimers(20);
+        check();
     }
 
     bool isPlaying() const { return workspace.isPlaying(); }
@@ -362,6 +472,18 @@ public:
     int enginePlace() const { return engine.playhead().position.orderIndex.value_or(-1); }
 
 private:
+    void checkSound(int newFrames)
+    {
+        const Levels levels = engine.takeLevels();
+        for (const int track : {keyTrack, slotTrack}) {
+            const auto& wanted = model.tracks.at(static_cast<std::size_t>(track));
+            if (wanted.steadyFor <= longestFade + newFrames)
+                continue;
+            CAPTURE(track);
+            CHECK((levels.tracks.at(static_cast<std::size_t>(track)) > 0.0001f) == wanted.sounds);
+        }
+    }
+
     static PatternId idAt(int place) { return PatternId{static_cast<std::uint32_t>(place + 1)}; }
     static PlayPosition positionOf(Spot spot) { return {idAt(spot.place), spot.place, spot.step}; }
 
@@ -398,6 +520,7 @@ private:
     Toggles toggles{settings};
     Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
     Messages messages;
+    Press pianoPress = Press::none;
 };
 
 } // namespace
@@ -481,26 +604,34 @@ TEST_CASE("the transport does as the model says, whatever happens in whatever or
             CAPTURE(session);
             CAPTURE(action);
             const int chosen = upTo(99);
-            if (chosen < 30)
+            if (chosen < 28)
                 both.process(anyOf(blocks));
-            else if (chosen < 60)
+            else if (chosen < 54)
                 both.refresh();
-            else if (chosen < 70)
+            else if (chosen < 64)
                 both.pressPlay();
-            else if (chosen < 75)
+            else if (chosen < 68)
                 both.pressBackToStart();
-            else if (chosen < 80)
+            else if (chosen < 72)
                 both.pressLoop();
-            else if (chosen < 84)
+            else if (chosen < 75)
                 both.tap(upTo(5));
-            else if (chosen < 87)
+            else if (chosen < 80)
+                both.pressSlot();
+            else if (chosen < 81)
+                both.letGoOfSlot();
+            else if (chosen < 83)
+                both.pressKey();
+            else if (chosen < 84)
+                both.letGoOfKey();
+            else if (chosen < 86)
                 both.lookAt(upTo(places - 1));
-            else if (chosen < 93)
+            else if (chosen < 92)
                 both.setLength(upTo(places - 1), upTo(4));
-            else if (chosen < 95)
+            else if (chosen < 94)
                 both.setStartsAtStep1(upTo(1) == 1);
             else if (chosen < 98)
-                both.fillQueue(upTo(2));
+                both.fillQueue(upTo(3));
             else
                 both.pass(std::chrono::milliseconds(upTo(300)));
         }

@@ -1,5 +1,7 @@
 #include "HeldNotes.h"
 
+#include <algorithm>
+
 namespace iconsequence {
 
 HeldNotes::HeldNotes(LiveEngine& engineToUse) : engine(engineToUse) {}
@@ -28,6 +30,13 @@ void HeldNotes::letGo(Press press)
     for (int track = 0; track < trackCount; ++track)
         if (at(track).owner == press)
             sendKeyUp(track);
+}
+
+int HeldNotes::commandsToLetGo(Press press) const
+{
+    if (press == Press::none)
+        return 0;
+    return static_cast<int>(std::ranges::count(tracks, press, &Track::owner));
 }
 
 void HeldNotes::sendKeyUp(int track)

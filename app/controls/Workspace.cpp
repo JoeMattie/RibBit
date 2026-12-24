@@ -1,6 +1,7 @@
 #include "Workspace.h"
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 namespace iconsequence {
@@ -455,15 +456,26 @@ void Workspace::startPlaying()
     const auto firstStep = firstPlayable(editor.song(), start, playOptions);
     if (!firstStep)
         return sayNothingToPlay();
-    letGoOfNotes();
-    held.letGo(std::exchange(stepPress, Press::none));
-    held.letGo(beatPreviews);
-    if (!playFrom(*firstStep))
+    if (!endPreviewsAndPlay(*firstStep))
         return sayEngineIsBehind();
     playing = true;
     waitingPlayhead = *firstStep;
     followedPlace.reset();
     followPlayback();
+}
+
+/// Does both or neither. The previews end first, because the song's first note could glide from one.
+bool Workspace::endPreviewsAndPlay(const PlayPosition& start)
+{
+    const std::array previews{slotPress, stepPress, beatPreviews};
+    int commandsNeeded = 1;
+    for (const Press preview : previews)
+        commandsNeeded += held.commandsToLetGo(preview);
+    if (!engine.hasRoomFor(commandsNeeded))
+        return false;
+    for (const Press preview : previews)
+        held.letGo(preview);
+    return playFrom(start);
 }
 
 bool Workspace::playFrom(const PlayPosition& start)
