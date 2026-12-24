@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <memory>
+#include <optional>
 #include <string>
 
 using namespace iconsequence;
@@ -14,6 +16,8 @@ namespace {
 namespace fs = std::filesystem;
 
 const fs::path all = fs::path("/") / "private" / "Recovery";
+const fs::path song = fs::path("/") / "desktop" / "Song.iconseq";
+const fs::path elsewhere = fs::path("/") / "stick" / "Song.iconseq";
 
 struct Rig {
     Rig()
@@ -24,26 +28,28 @@ struct Rig {
     /// The folder still uses the disk while it closes, when the test's own variables are gone.
     ~Rig() { disk.beforeCall = {}; }
 
-    Status write(std::uint64_t number, const std::string& text)
+    Status write(std::uint64_t number, const std::string& text, const fs::path& original = {})
     {
-        return folder->write(number, text, {.title = "Song " + text, .original = {}, .secondsSince1970 = 5});
+        return folder->write(number, text, {.title = "Song " + text, .original = original, .secondsSince1970 = 5});
     }
 
     FakeDisk disk;
     std::unique_ptr<RecoveryFolder> folder;
 };
 
-/// What the next start offers.
-std::string offeredAfterKilling(FakeDisk disk)
+std::optional<RecoveryCopy> copyAfterKilling(FakeDisk disk)
 {
     disk.beforeCall = {};
     disk.repair();
     disk.killApp();
     auto found = RunFolder::leftBehind(disk, all);
-    if (found.empty())
-        return "";
-    const RecoveryFolder folder(disk, std::move(found[0]));
-    const auto copy = folder.newestCopy();
+    return found.empty() ? std::nullopt : RecoveryFolder(disk, std::move(found[0])).newestCopy();
+}
+
+/// What the next start offers.
+std::string offeredAfterKilling(const FakeDisk& disk)
+{
+    const auto copy = copyAfterKilling(disk);
     return copy ? disk.at(copy->file).value_or("nothing") : "";
 }
 
@@ -124,6 +130,40 @@ TEST_CASE("the copies of a closed song do not hold up those of the next one")
     rig.disk.repair();
     CHECK(rig.folder->dropClosedSong(1));
     CHECK(offeredAfterKilling(rig.disk).empty());
+}
+
+TEST_CASE("one call fails once while a copy is dropped: a copy that stays still knows its song's file")
+{
+    for (const bool isClosed : {true, false})
+        for (int call = 1; call <= 12; ++call) { // It takes fewer than that.
+            CAPTURE(isClosed);
+            CAPTURE(call);
+            Rig rig;
+            CHECK(rig.write(1, "A", song));
+            rig.disk.restart();
+            rig.disk.failFrom(call, DiskResult::inUse);
+            rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+                if (rig.disk.calls() == call)
+                    rig.disk.repair();
+            };
+            const bool isGone = isClosed ? rig.folder->dropClosedSong(1) : rig.folder->drop(1);
+            const auto left = copyAfterKilling(rig.disk);
+            CHECK(!(left && isGone));
+            CHECK((!left || left->facts.original == song));
+        }
+}
+
+TEST_CASE("the copy of a closed song that cannot be deleted knows its last file, also after the next song is saved")
+{
+    Rig rig;
+    CHECK(rig.write(2, "A", song)); // While save 1 ran, which put the song in another place.
+    CHECK(rig.folder->saved(1, elsewhere));
+    rig.disk.failEvery("remove", "copy-2", DiskResult::inUse);
+    CHECK(!rig.folder->dropClosedSong(2));
+    CHECK(rig.folder->saved(3, song));
+    const auto left = copyAfterKilling(rig.disk);
+    REQUIRE(left);
+    CHECK(left->facts.original == elsewhere);
 }
 
 TEST_CASE("a copy that is stopped or fails at any call leaves the one before it")
