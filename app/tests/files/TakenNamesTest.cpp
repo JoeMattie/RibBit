@@ -1,4 +1,6 @@
+#include "PageRig.h"
 #include "SoundsRig.h"
+#include "synth/SynthPage.h"
 
 using namespace iconsequence;
 using test::soundCalled;
@@ -388,4 +390,63 @@ TEST_CASE("a new sound is refused when the list has its name, and Replace is not
     rig.settle();
     rig.checkNowAndAfterARestart("A 0.5");
     CHECK(rig.files().size() == 1);
+}
+
+TEST_CASE("from the button to the file, a new sound costs no older one, and the next Save as asks about that one")
+{
+    TakenRig rig;
+    {
+        test::Rig app;
+        auto song = makeNewSong();
+        song.instruments = {soundCalled("X", 0.5)};
+        REQUIRE(app.app.workspace.openSong(song).ok());
+        PresetList presets{builtInPresets(), *rig.own};
+        OpenInstrument instrument{app.app, controlTable(), presets};
+        SynthPage page{app.app, instrument, SynthPage::Shows::controls};
+        page.setSize(1248, 172);
+        auto& title = page.titleRow();
+        title.setSize(1040, look::size::touchTarget);
+        const auto settle = [&] {
+            app.deliverChanges();
+            rig.settle();
+        };
+        const auto press = [&](const char* button) {
+            test::PageRig::button(title, button).onClick();
+            settle();
+        };
+        auto& name = *test::partOf<juce::TextEditor>(title);
+
+        press("Save as");
+        name.setText("A");
+        settle();
+        test::PageRig::button(title, "Replace"); // The list has the old one, so the name is not free yet.
+        juce::WaitableEvent mayAnswer;
+        rig.theDisk.beforeRename = [&, file = pathTo(rig.fileCalled("B")).filename()](const auto&, const auto& to) {
+            if (to.filename() != file)
+                return std::optional<DiskResult>{};
+            mayAnswer.wait(5000);
+            return std::optional{DiskResult::notAllowed};
+        };
+        REQUIRE(rig.own->rename({"A"}, "B"));
+        for (const auto* typed : {"B", "A"}) {
+            name.setText(typed);
+            test::deliverMessages();
+        }
+        test::PageRig::button(title, "Save").onClick(); // The name is free, until the drive has refused.
+        mayAnswer.signal();
+        settle();
+        CHECK(rig.sounds() == "A 0.25, A 2 0.5");
+        CHECK(rig.hasHeard("A 2"));
+        CHECK(instrument.sound()->name == "A"); // Its name belongs to the song.
+
+        press("Save as");
+        CHECK(name.getText() == "A");
+        test::PageRig::button(title, "Replace");
+        name.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        settle();
+        CHECK(rig.sounds() == "A 0.25, A 2 0.5");
+        press("Replace");
+        CHECK(rig.sounds() == "A 0.5, A 2 0.5");
+    }
+    rig.checkNowAndAfterARestart("A 0.5, A 2 0.5");
 }

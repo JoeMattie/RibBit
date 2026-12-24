@@ -112,6 +112,25 @@ TEST_CASE("loading a preset copies it, and saving as leaves the original alone")
     CHECK(rig.sound().name == "My low one");
 }
 
+TEST_CASE("a sound takes the place of another one only when that is the one that was seen")
+{
+    SynthRig rig;
+    REQUIRE(rig.own.save({named("Mine", 3)}).ok());
+    const auto seen = rig.presets.ownNamed("mine");
+    REQUIRE(seen.size() == 1);
+    CHECK_FALSE(rig.instrument.saveAs("Mine").ok()); // As a new one.
+
+    REQUIRE(rig.own.remove({"Mine"}).ok());
+    CHECK_FALSE(rig.instrument.saveAs("Mine", seen).ok());
+    REQUIRE(rig.own.save({named("Mine", 5)}).ok());
+    CHECK_FALSE(rig.instrument.saveAs("Mine", seen).ok()); // The same name, and another sound.
+    CHECK(rig.own.all()[0].sound == named("Mine", 5));
+
+    REQUIRE(rig.instrument.saveAs("Mine", rig.presets.ownNamed("Mine")).ok());
+    REQUIRE(rig.own.all().size() == 1);
+    CHECK(rig.own.all()[0].sound == rig.sound());
+}
+
 TEST_CASE("a song keeps its sound when the person's own preset is deleted or renamed elsewhere")
 {
     SynthRig rig;

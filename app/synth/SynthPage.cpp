@@ -235,10 +235,10 @@ void SynthPage::startSavingAs()
     const auto name = sound->name;
     const auto preset = instrument.preset();
     const auto suggestion = preset && preset->isOwn ? toText(sound->name) : instrument.presets().suggestName(name);
-    title->naming.openForSaving(suggestion, [this](const juce::String& chosen) -> Status {
+    title->naming.openForSaving(suggestion, [this](const juce::String& chosen, const auto& toReplace) -> Status {
         if (!title->isNamingOpenSound())
             return Done{};
-        const auto saved = instrument.saveAs(chosen, instrument.presets().ownNamed(chosen.trim().toStdString()));
+        const auto saved = instrument.saveAs(chosen, toReplace);
         refresh();
         return saved;
     });
@@ -253,7 +253,7 @@ void SynthPage::startRenaming()
         return;
     title->showNaming(true);
     const auto name = toText(sound->name);
-    title->naming.openForRenaming(name, [this](const juce::String& chosen) -> Status {
+    title->naming.openForRenaming(name, [this](const juce::String& chosen, const auto&) -> Status {
         if (!title->isNamingOpenSound())
             return Done{};
         const auto renamed = instrument.renamePreset(chosen);

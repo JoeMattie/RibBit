@@ -16,16 +16,15 @@ NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
     name.onTextChange = [this] { showWhatNameMeans(); };
     name.onReturnKey = [this] {
         showWhatNameMeans(); // The last letter may be so new that nobody has looked at the name yet.
-        if (!replacesOther)
+        if (toReplace.empty())
             accept();
     };
     name.onEscapeKey = [this] { onClose(); };
     acceptButton.onClick = [this] {
-        const auto warnedBefore = replacesOther;
+        const auto warnedAbout = toReplace;
         showWhatNameMeans();
-        if (replacesOther && !warnedBefore)
-            return;
-        accept();
+        if (toReplace.empty() || toReplace == warnedAbout)
+            accept();
     };
     cancelButton.onClick = [this] { onClose(); };
     cancelButton.setTooltip("Goes back and changes nothing");
@@ -67,8 +66,8 @@ void NameEntry::showWhatNameMeans()
     const auto problem = presets.problemWithName(typed);
     const auto isItsOwn = renamedFrom && typed.equalsIgnoreCase(*renamedFrom);
     const auto isTaken = !problem && !isItsOwn && !presets.allNamed(typed.toStdString()).empty();
-    replacesOther = isTaken && !renamedFrom;
-    look::setWarning(acceptButton, replacesOther);
+    toReplace = isTaken && !renamedFrom ? presets.ownNamed(typed.toStdString()) : std::vector<OwnPresetNumber>{};
+    look::setWarning(acceptButton, !toReplace.empty());
     acceptButton.setEnabled(!problem && !(isTaken && renamedFrom));
     acceptButton.setButtonText(renamedFrom ? "Rename" : (isTaken ? "Replace" : "Save"));
     acceptButton.setTooltip(renamedFrom ? "Gives your sound this name" : "Keeps this sound under this name");
@@ -88,7 +87,7 @@ void NameEntry::accept()
 {
     if (!acceptButton.isEnabled())
         return;
-    if (const auto accepted = acceptName(name.getText().trim()); !accepted)
+    if (const auto accepted = acceptName(name.getText().trim(), toReplace); !accepted)
         say(toText(accepted.error().message));
     else
         onClose();
