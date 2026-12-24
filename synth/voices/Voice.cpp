@@ -17,6 +17,8 @@ void Voice::start(const Note& note, const InstrumentSound& sound, std::uint64_t 
     playing = note.instrument;
     settings = sound;
     active = true;
+    leftSong = false;
+    fader = 1;
     framesLeftInTick = 0;
     output = 0;
 
@@ -47,25 +49,35 @@ void Voice::cutOff()
     envelope.cutOff();
 }
 
-void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep)
+void Voice::follow(const InstrumentSound* inSlot, double framesPerStep)
 {
-    // The settings do not say whether a knob was turned or another song was opened, and the end of a note
-    // must not change to an instrument of the new song.
-    const bool settingsChange = isHeld() && sound && *sound != settings;
+    if (leftSong)
+        return;
+    const bool settingsChange = inSlot && inSlot->identity() == settings.identity() && *inSlot != settings;
     if (settingsChange || stepLength != framesPerStep)
         endTick();
     if (settingsChange)
-        settings = *sound;
+        settings = *inSlot;
     stepLength = framesPerStep;
+}
 
+void Voice::leaveSong(float faderOfTrack)
+{
+    if (!leftSong)
+        fader = faderOfTrack;
+    leftSong = true;
+}
+
+void Voice::addTo(StereoBlock out)
+{
     for (int frame = 0; frame < out.frames() && active; ++frame) {
         if (framesLeftInTick == 0)
             beginTick();
         --framesLeftInTick;
 
         const double sample = filter.next(static_cast<double>(tone.next())) * static_cast<double>(envelope.next());
-        const auto left = static_cast<float>(sample * leftGain.next());
-        const auto right = static_cast<float>(sample * rightGain.next());
+        const float left = fader * static_cast<float>(sample * leftGain.next());
+        const float right = fader * static_cast<float>(sample * rightGain.next());
         out.left[frame] += left;
         out.right[frame] += right;
         output = std::abs(left) + std::abs(right);

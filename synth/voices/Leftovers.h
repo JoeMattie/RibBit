@@ -16,7 +16,7 @@ public:
     /// Where to add an end that begins now. It must not be longer than the block.
     StereoBlock roomForAnother();
 
-    void addTo(StereoBlock out);
+    void addTo(StereoBlock out, float gain = 1);
 
     bool isEmpty() const { return framesLeft == 0; }
 

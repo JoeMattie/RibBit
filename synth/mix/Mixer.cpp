@@ -29,7 +29,17 @@ float loudestIn(std::span<const float> samples)
 
 Mixer::Mixer(double sampleRate) : gainFrames(static_cast<int>(gainSeconds * sampleRate)), limiter(sampleRate) {}
 
-Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings, const TrackBlocks& tracks, StereoBlock out)
+std::array<float, trackCount> Mixer::faders() const
+{
+    std::array<float, trackCount> now{};
+    std::ranges::transform(gains, now.begin(), &SmoothGain::now);
+    return now;
+}
+
+Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings,
+    const TrackBlocks& tracks,
+    const TrackBlocks& earlier,
+    StereoBlock out)
 {
     out.clear();
     Levels levels;
@@ -42,8 +52,8 @@ Levels Mixer::mix(const std::array<TrackSettings, trackCount>& settings, const T
             gain.moveTo(wanted, gainFrames);
         for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
             const float now = gain.next();
-            const float left = now * tracks[track].left[frame];
-            const float right = now * tracks[track].right[frame];
+            const float left = now * tracks[track].left[frame] + earlier[track].left[frame];
+            const float right = now * tracks[track].right[frame] + earlier[track].right[frame];
             out.left[frame] += left;
             out.right[frame] += right;
             levels.tracks[track] = std::max({levels.tracks[track], std::abs(left), std::abs(right)});
