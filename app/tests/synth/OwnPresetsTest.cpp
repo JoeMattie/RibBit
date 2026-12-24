@@ -21,7 +21,8 @@ TEST_CASE("own presets are listed by name, and names ignore the case of letters"
     CHECK(own.all()[0].sound.name == "bass 9");
     CHECK(own.all()[1].sound.name == "Bass 10");
 
-    REQUIRE(own.save({named("ZAP", 7)}).ok());
+    CHECK_FALSE(own.save({named("ZAP", 7)}).ok());
+    REQUIRE(own.replace(own.all()[2].number, {named("ZAP", 7)}).ok());
     CHECK(own.all().size() == 3);
     CHECK(own.all()[2].sound == named("ZAP", 7));
 

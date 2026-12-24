@@ -235,18 +235,16 @@ void OpenInstrument::rememberPreset()
 }
 
 // Nothing when it is not clear which of several sounds with this name to replace.
-std::optional<std::string> OpenInstrument::folderToSaveIn(const std::string& name) const
+std::optional<PresetList::Entry> OpenInstrument::soundToReplace(const std::string& name) const
 {
     const auto sameName = allPresets.allNamed(name);
-    if (sameName.empty())
-        return std::string{};
     if (sameName.size() == 1)
-        return sameName.front().folder;
+        return sameName.front();
     const auto from = preset();
-    return from && isSameName(from->sound->name, name) ? std::optional{from->folder} : std::nullopt;
+    return from && isSameName(from->sound->name, name) ? from : std::nullopt;
 }
 
-Status OpenInstrument::saveAs(const juce::String& name)
+Status OpenInstrument::saveAs(const juce::String& name, const std::vector<OwnPresetNumber>& seen)
 {
     if (const auto problem = allPresets.problemWithName(name))
         return Error{ErrorKind::refused, problem->toStdString()};
@@ -256,13 +254,22 @@ Status OpenInstrument::saveAs(const juce::String& name)
     auto own = *sound();
     own.name = name.trim().toStdString();
     const auto newName = own.name;
-    const auto folder = folderToSaveIn(newName);
-    if (!folder)
-        return Error{ErrorKind::refused, "You have more than one sound with this name. Choose another name."};
-    if (const auto saved = allPresets.own().save({std::move(own), *folder}); !saved)
-        return saved;
+    if (allPresets.ownNamed(newName) != seen)
+        return Error{ErrorKind::refused, "Your sounds have changed just now. Look at the name again."};
+    std::string folder;
+    if (seen.empty()) {
+        if (const auto saved = allPresets.own().save({std::move(own)}); !saved)
+            return saved;
+    } else {
+        const auto old = soundToReplace(newName);
+        if (!old)
+            return Error{ErrorKind::refused, "You have more than one sound with this name. Choose another name."};
+        folder = old->folder;
+        if (const auto saved = allPresets.own().replace(old->number, {std::move(own), folder}); !saved)
+            return saved;
+    }
     workspace.change(renameInstrument(number(), newName));
-    rememberFolder(*folder);
+    rememberFolder(folder);
     return Done{};
 }
 

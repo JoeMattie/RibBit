@@ -22,6 +22,15 @@ inline auto valueOf(const Instrument& sound)
     return sound.controls.at(std::string{controlTable().front().id});
 }
 
+// Puts this one in place of the one with its name.
+inline Status replaceOwn(OwnPresets& own, const OwnPreset& preset)
+{
+    const auto old =
+        std::ranges::find_if(own.all(), [&](const auto& one) { return isSamePreset(one.id(), preset.id()); });
+    REQUIRE(old != own.all().end());
+    return own.replace(old->number, preset);
+}
+
 // The person's sounds in a folder that is there for one test. The app can close and start again.
 struct SoundsRig {
     SoundsRig() { start(); }
@@ -50,6 +59,8 @@ struct SoundsRig {
         start();
         settle();
     }
+
+    Status replace(const OwnPreset& preset) { return replaceOwn(*own, preset); }
 
     juce::String names() const
     {

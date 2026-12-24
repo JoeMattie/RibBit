@@ -74,9 +74,9 @@ struct TwoBasses : SynthRig {
     std::string kept() const
     {
         juce::StringArray all;
-        for (const auto& [sound, folder] : own.all()) {
-            const auto tune = juce::roundToInt(std::get<double>(sound.controls.at("tune")));
-            all.add(sound.name + " in " + folder + " " + std::to_string(tune));
+        for (const auto& preset : own.all()) {
+            const auto tune = juce::roundToInt(std::get<double>(preset.sound.controls.at("tune")));
+            all.add(preset.sound.name + " in " + preset.folder + " " + std::to_string(tune));
         }
         return all.joinIntoString(", ").toStdString();
     }
@@ -196,7 +196,7 @@ TEST_CASE("a sound in an opened song belongs to the one with the same settings, 
     CHECK(rig.shownSoundName() == "Bass");
     rig.turnTuneTo(7);
     CHECK(rig.folderInUse() == "Hard");
-    REQUIRE(rig.instrument.saveAs("Bass").ok());
+    REQUIRE(rig.instrument.saveAs("Bass", rig.presets.ownNamed("Bass")).ok());
     CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 7");
 }
 

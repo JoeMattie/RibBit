@@ -9,6 +9,7 @@
 
 #include <filesystem>
 #include <map>
+#include <set>
 
 namespace iconsequence {
 
@@ -27,6 +28,7 @@ public:
     const std::vector<OwnPreset>& all() const override { return list.all(); }
     // These are refused until the list has been read, which takes a moment after the start.
     Status save(OwnPreset) override;
+    Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
     bool areKeptForNextTime() const override { return true; }
@@ -45,28 +47,28 @@ private:
 
     void show(const Found&);
     template <typename Work, typename Then>
-    void changeFiles(Work, Then);
+    void changeFiles(OwnPresetNumber, Work, Then);
     void write(const OwnPreset&);
-    void rememberEnd(const OwnPresetId&, const SaveEnd&);
-    bool isNotSaved(const OwnPresetId&) const;
+    void rememberEnd(OwnPresetNumber, const SaveEnd&);
+    bool isNotSaved(OwnPresetNumber) const;
+    OwnPresetNumber numberForLateRename(const OwnPreset& renamed);
     std::vector<OwnPreset> onlyInList() const;
     void tell(const std::vector<SaveEnd>& news);
-    void showCapitals(const OwnPresetId& inFile);
+    void showName(OwnPresetNumber, const std::string& onDisk);
     void showLateRename(const SaveEnd&);
     void tellAboutFilesOf(const SaveEnd&);
     void tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>&);
-    const OwnPreset* find(const OwnPresetId&) const;
     void timerCallback() override;
 
     // A sound whose last save did not end well, or not yet.
     struct NotSaved {
-        OwnPresetId id;
+        OwnPresetNumber sound;
         SaveEnd end;
     };
 
     struct LateRename {
         OwnPreset renamed;
-        bool onlyCapitals; // Then the file has the new name in place of the old one.
+        OwnPresetNumber from; // The same number when only the capitals change, because that stays one file.
     };
 
     juce::PropertySet& settings;
@@ -75,7 +77,7 @@ private:
     std::vector<NotSaved> notSaved;
     std::map<std::filesystem::path, LateRename> lateRenames; // By the note of a save that can still end well.
     std::vector<OwnPreset> agreedToLose;                     // Since the last finish().
-    int changesRunning = 0;
+    std::multiset<OwnPresetNumber> changesRunning;           // Of these sounds.
     bool isFinishing = false;
     bool isRead = false;
     std::unique_ptr<Files> files; // Used on the thread of `background` only.

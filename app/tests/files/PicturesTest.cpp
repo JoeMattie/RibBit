@@ -116,6 +116,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
              questions::soundsNotRead({ErrorKind::cannotRead, "The folder with your own sounds could not be read."})},
             {"sounds-not-opened", questions::soundsNotOpened({"Bass.bit: The file is damaged."})},
             {"sound-not-saved", questions::soundNotSaved("Deep bass", becauseFull)},
+            {"sound-got-other-name", questions::soundGotOtherName("Deep bass", "Deep bass 2")},
             {"sound-not-renamed", questions::soundNotRenamed("Deep bass", becauseFull)},
             {"sound-not-allowed", questions::soundNotSaved("Deep bass", cannotSave(DiskResult::notAllowed))},
             {"sound-not-deleted",

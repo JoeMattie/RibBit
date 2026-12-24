@@ -62,9 +62,10 @@ public:
     // Does nothing when the instrument has this sound already.
     void load(const Instrument& preset, const std::string& folder = {});
     void loadNext(int direction);
-    // Keeps the sound as the person's own preset. The instrument takes the new name. Refused when several folders
-    // have that name and the instrument belongs to none of them.
-    Status saveAs(const juce::String& name);
+    // Keeps the sound as the person's own preset. The instrument takes the new name. `seen` are the own sounds with
+    // that name when the person agreed to replace one, or none for a new sound. Refused when it is not so any more,
+    // or when several folders have that name and the instrument belongs to none of them.
+    Status saveAs(const juce::String& name, const std::vector<OwnPresetNumber>& seen = {});
     // Renames the person's own preset that this instrument belongs to, and the instrument with it.
     Status renamePreset(const juce::String& name);
 
@@ -75,7 +76,7 @@ private:
     bool hasAlready(const Instrument&, const std::string& folder) const;
     void rememberFolder(const std::string&);
     void rememberPreset();
-    std::optional<std::string> folderToSaveIn(const std::string& name) const;
+    std::optional<PresetList::Entry> soundToReplace(const std::string& name) const;
     int instrumentCount() const { return static_cast<int>(editor.song().instruments.size()); }
 
     const Editor& editor;

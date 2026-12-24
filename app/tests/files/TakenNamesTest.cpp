@@ -17,7 +17,7 @@ struct TakenRig : test::SoundsRig {
     }
 
     void saveNew(const char* name, double value) { REQUIRE(own->save({soundCalled(name, value)})); }
-    void replace(const char* name, double value) { REQUIRE(own->save({soundCalled(name, value)})); }
+    void replace(const char* name, double value) { REQUIRE(SoundsRig::replace({soundCalled(name, value)})); }
 
     // The app may not give any file this name, or not write at all.
     void refuseTheName(const char* name)

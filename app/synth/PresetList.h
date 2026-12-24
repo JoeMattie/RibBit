@@ -16,7 +16,8 @@ public:
         const Instrument* sound; // Never null. Good until the person's own presets change.
         std::string_view purpose;
         bool isOwn;
-        std::string folder; // Of the person's own ones.
+        std::string folder;         // Of the person's own ones.
+        OwnPresetNumber number = 0; // Of these too.
 
         OwnPresetId id() const { return {sound->name, folder}; }
     };
@@ -24,6 +25,8 @@ public:
     std::vector<Entry> all() const;
     // More than one when several of the person's folders have a sound with this name.
     std::vector<Entry> allNamed(const std::string& name) const;
+    // Which of the person's own sounds have this name.
+    std::vector<OwnPresetNumber> ownNamed(const std::string& name) const;
 
     // Says why the person cannot give a sound this name, or nothing when they can. Built-in presets never
     // change, so their names are taken. The person's own may be used again, which replaces that preset.

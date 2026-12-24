@@ -400,6 +400,8 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 
 Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
 
+**A new sound never replaces an older one.** If its name turns out to be taken while it is written, it gets the next free one, such as "Bass 2", and the app says so. Only **Replace** changes the file of an older sound, and only of the one that had the name when it was clicked.
+
 ### Newer, older and damaged files
 
 Read in this order, and stop at the first problem:

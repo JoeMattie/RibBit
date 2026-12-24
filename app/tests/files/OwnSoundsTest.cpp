@@ -23,7 +23,7 @@ TEST_CASE("own sounds are still there the next time the app starts")
 
     SUBCASE("saving again replaces the file")
     {
-        REQUIRE(rig.own->save({soundCalled("Deep bass", 0.75)}));
+        REQUIRE(rig.replace({soundCalled("Deep bass", 0.75)}));
         rig.settle();
         CHECK(rig.files().size() == 2);
         rig.restart();
@@ -77,8 +77,8 @@ struct TwoBassFiles : SoundsRig {
     juce::String kept() const
     {
         juce::StringArray all;
-        for (const auto& [sound, folder] : own->all())
-            all.add(folder + "/" + sound.name);
+        for (const auto& preset : own->all())
+            all.add(preset.folder + "/" + preset.sound.name);
         all.sort(false);
         return all.joinIntoString(", ");
     }
@@ -93,7 +93,7 @@ void changeOneOfTwo(bool startsAgain)
     juce::String expected;
     SUBCASE("replaced")
     {
-        REQUIRE(rig.own->save({soundCalled("Bass", 0.9), "Hard"}));
+        REQUIRE(rig.replace({soundCalled("Bass", 0.9), "Hard"}));
         rig.settle();
         CHECK(rig.hard.loadFileAsString() != rig.hardBefore);
         expected = "Hard/Bass, Soft/Bass";
@@ -167,7 +167,7 @@ TEST_CASE("a sound that cannot be written stays in the list, and the person hear
     REQUIRE(rig.folders.sounds.deleteFile()); // Now it can work.
     SUBCASE("saving once more")
     {
-        REQUIRE(rig.own->save({soundCalled("Air")}));
+        REQUIRE(rig.replace({soundCalled("Air")}));
     }
     SUBCASE("renaming")
     {
@@ -224,7 +224,7 @@ TEST_CASE("a renamed own sound keeps changes that could not be saved until they 
     rig.theDisk.beforeRename = [&](const auto&, const auto&) -> std::optional<DiskResult> {
         return refuseWrites ? std::optional{DiskResult::notAllowed} : std::nullopt;
     };
-    REQUIRE(rig.own->save(changed));
+    REQUIRE(rig.replace(changed));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     CHECK(rig.asked.back().first.title.contains("was not saved"));
@@ -273,7 +273,7 @@ TEST_CASE("a renamed own sound keeps changes that could not be saved until they 
     SUBCASE("the save was still running when the sound got its new name")
     {
         refuseWrites = false;
-        REQUIRE(rig.own->save(first));
+        REQUIRE(rig.replace(first));
         rig.settle();
         juce::WaitableEvent isRenamed;
         std::atomic hasFailed{false};
@@ -283,7 +283,7 @@ TEST_CASE("a renamed own sound keeps changes that could not be saved until they 
             isRenamed.wait(5000);
             return DiskResult::notAllowed;
         };
-        REQUIRE(rig.own->save(changed));
+        REQUIRE(rig.replace(changed));
         REQUIRE(rig.own->rename({"A"}, "B"));
         isRenamed.signal();
         rig.settle();
@@ -342,7 +342,7 @@ TEST_CASE("a sound whose late save ends well is renamed with its newest settings
     rig.settle();
     const auto aFile = rig.fileCalled("A");
     rig.stopAnsweringAbout("A", 2);
-    REQUIRE(rig.own->save(changed));
+    REQUIRE(rig.replace(changed));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     CHECK(rig.asked.back().first.title.contains("is not finished"));
@@ -374,7 +374,7 @@ TEST_CASE("a sound whose late save replaces it is known with the new checksum")
     rig.settle();
     const auto aFile = rig.fileCalled("A");
     rig.stopAnsweringAbout("A", 2);
-    REQUIRE(rig.own->save(changed));
+    REQUIRE(rig.replace(changed));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     CHECK(rig.asked.back().first.title.contains("is not finished"));
@@ -396,7 +396,7 @@ TEST_CASE("a sound whose late save replaces it is known with the new checksum")
     SUBCASE("Save again replaces the same file")
     {
         const OwnPreset newest{soundCalled("A", 0.5)};
-        REQUIRE(rig.own->save(newest));
+        REQUIRE(rig.replace(newest));
         rig.settle();
         rig.restart();
         CHECK(rig.names() == "A, Z");
@@ -422,7 +422,7 @@ TEST_CASE("an older save that ends late keeps the newer save's place and a warni
     REQUIRE(rig.own->save(first));
     rig.settle();
     rig.stopAnsweringAbout("A", 2);
-    REQUIRE(rig.own->save(older));
+    REQUIRE(rig.replace(older));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     rig.asked.clear();
@@ -430,7 +430,7 @@ TEST_CASE("an older save that ends late keeps the newer save's place and a warni
     rig.answerAgain();
     SUBCASE("a newer save that worked keeps its place in known")
     {
-        REQUIRE(rig.own->save(newer));
+        REQUIRE(rig.replace(newer));
         rig.settle();
         rig.asked.clear();
         REQUIRE(rig.own->remove({"A"}));
@@ -444,7 +444,7 @@ TEST_CASE("an older save that ends late keeps the newer save's place and a warni
         rig.theDisk.beforeRename = [&](const auto&, const auto&) -> std::optional<DiskResult> {
             return refuseWrites ? std::optional{DiskResult::notAllowed} : std::nullopt;
         };
-        REQUIRE(rig.own->save(newer));
+        REQUIRE(rig.replace(newer));
         rig.settle();
         CHECK(
             std::ranges::any_of(rig.asked, [](const auto& one) { return one.first.title.contains("was not saved"); }));
@@ -484,7 +484,8 @@ struct WaitingRig : SoundsRig {
             theDisk.beforeRename = [this](const auto&, const auto&) {
                 return renames++ == 0 ? std::nullopt : std::optional{DiskResult::unreachable};
             };
-        REQUIRE(own->save({soundCalled("A", 0.75)}));
+        const OwnPreset changed{soundCalled("A", 0.75)};
+        REQUIRE((waiting == Waiting::newSound ? own->save(changed) : replace(changed)));
         settle();
         REQUIRE(asked.size() == 1);
         REQUIRE(asked[0].first.title.contains("is not finished"));
@@ -624,10 +625,10 @@ TEST_CASE("when a save of the last run ends, a newer sound with the same name in
     rig.settle();
     const auto fromElsewhere = rig.folders.sounds.getSiblingFile("Other B");
     REQUIRE(rig.fileCalled("B").copyFileTo(fromElsewhere));
-    REQUIRE(rig.own->save({soundCalled("B", 0.25)}));
+    REQUIRE(rig.replace({soundCalled("B", 0.25)}));
     rig.settle();
     REQUIRE(fromElsewhere.copyFileTo(rig.fileCalled("B"))); // Another program has changed it.
-    REQUIRE(rig.own->save({soundCalled("B", 0.75)}));
+    REQUIRE(rig.replace({soundCalled("B", 0.75)}));
     rig.settle();
     REQUIRE(rig.fileCalled("B 2").existsAsFile());
 
@@ -646,7 +647,7 @@ TEST_CASE("when a save of the last run changed nothing, Delete of what it was be
     REQUIRE(rig.own->save({soundCalled("A")}));
     rig.settle();
     rig.stopAnsweringAbout("A", 2);
-    REQUIRE(rig.own->save({soundCalled("A")}));
+    REQUIRE(rig.replace({soundCalled("A")}));
     rig.settle();
     rig.restart();
     REQUIRE(rig.names() == "A, A 2");
@@ -726,7 +727,7 @@ TEST_CASE("Delete finds the sound that a save of the last run has put back into 
     rig.theDisk.beforeRename = [&](const auto&, const auto&) {
         return renames++ == 0 ? std::nullopt : std::optional{DiskResult::unreachable};
     };
-    REQUIRE(rig.own->save({soundCalled("A", 0.75), "Soft"}));
+    REQUIRE(rig.replace({soundCalled("A", 0.75), "Soft"}));
     rig.settle();
     rig.restart();
     REQUIRE(rig.names() == "A");
@@ -783,7 +784,7 @@ TEST_CASE("after Give up, Save replaces the file that the save has left")
         rig.giveUp();
         rig.settle();
         rig.worksAgain();
-        REQUIRE(rig.own->save({soundCalled("A", 0.5)}));
+        REQUIRE(rig.replace({soundCalled("A", 0.5)}));
         rig.settle();
         CHECK(rig.fileCalled("A").existsAsFile());
         CHECK_FALSE(rig.fileCalled("A 2").existsAsFile());
@@ -888,7 +889,7 @@ TEST_CASE("a capital-only rename that ends at once keeps the newest settings")
     rig.theDisk.beforeRename = [](const auto&, const auto&) -> std::optional<DiskResult> {
         return DiskResult::notAllowed;
     };
-    REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
+    REQUIRE(rig.replace({soundCalled("A", 0.75)}));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     CHECK(rig.asked[0].first.title.contains("was not saved"));
@@ -913,7 +914,7 @@ TEST_CASE("a late capital-only rename keeps the warning until the newest setting
         rig.theDisk.beforeRename = [](const auto&, const auto&) -> std::optional<DiskResult> {
             return DiskResult::notAllowed;
         };
-        REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
+        REQUIRE(rig.replace({soundCalled("A", 0.75)}));
         rig.settle();
         REQUIRE(rig.asked.size() == 1);
         CHECK(rig.asked[0].first.title.contains("was not saved"));
@@ -968,7 +969,7 @@ struct CapitalsRig : SoundsRig {
         if (settingsAreSaved)
             return;
         refuse();
-        REQUIRE(own->save({soundCalled("Mine", 0.75)}));
+        REQUIRE(replace({soundCalled("Mine", 0.75)}));
         settle();
         REQUIRE(asked.size() == 1);
         REQUIRE(asked[0].first.title.contains("was not saved"));
@@ -1136,7 +1137,7 @@ TEST_CASE("the change after a refused rename of capitals only decides, also when
             if (isRename)
                 REQUIRE(rig.own->rename({"MINE"}, "mInE"));
             else
-                REQUIRE(rig.own->save({soundCalled("MINE", 0.75)}));
+                REQUIRE(rig.replace({soundCalled("MINE", 0.75)}));
             rig.settle();
             const auto* expected = secondWorks ? (isRename ? "mInE" : "MINE") : "Mine";
             CHECK(rig.names() == expected);
@@ -1196,7 +1197,7 @@ TEST_CASE("a late rename to a different name still shows what the next start fin
         rig->theDisk.beforeRename = [](const auto&, const auto&) -> std::optional<DiskResult> {
             return DiskResult::notAllowed;
         };
-        REQUIRE(rig->own->save({soundCalled("A", 0.75)}));
+        REQUIRE(rig->replace({soundCalled("A", 0.75)}));
         rig->settle();
         REQUIRE(rig->asked.size() == 1);
         CHECK(rig->asked[0].first.title.contains("was not saved"));
@@ -1239,19 +1240,19 @@ TEST_CASE("a late rename keeps the newest settings when another sound takes the 
     REQUIRE(rig.own->save({soundCalled("A", 0.25)}));
     rig.settle();
     rig.theDisk.beforeRename = [](const auto&, const auto&) { return std::optional{DiskResult::notAllowed}; };
-    REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
+    REQUIRE(rig.replace({soundCalled("A", 0.75)}));
     rig.settle();
     rig.theDisk.beforeRename = nullptr;
     rig.stopAnsweringAbout("B", 0);
     REQUIRE(rig.own->rename({"A"}, "B"));
     REQUIRE(rig.own->save({soundCalled("A", 0.5)}));
     rig.settle();
-    CHECK(rig.names() == "A, B");
+    CHECK(rig.names() == "A, A 2"); // The new one does not take the file of the old one.
     REQUIRE(
         std::ranges::any_of(rig.asked, [](const auto& one) { return one.first.title.contains("is not finished"); }));
 
     rig.answerAgain();
-    juce::String expected = "A, B, Z";
+    juce::String expected = "A, A 2, B, Z";
     SUBCASE("until Quit")
     {
         REQUIRE(rig.own->save({soundCalled("Z")}));
@@ -1259,6 +1260,11 @@ TEST_CASE("a late rename keeps the newest settings when another sound takes the 
         std::optional<bool> mayClose;
         rig.asked.clear();
         rig.own->finish([&](bool may) { mayClose = may; });
+        rig.settle();
+        CHECK(mayClose == std::nullopt); // The old one still has its old settings in its own file.
+        REQUIRE(rig.asked.size() == 1);
+        const auto tryAgain = rig.asked[0].second.at(0);
+        tryAgain();
         rig.settle();
         CHECK(mayClose == true);
     }
@@ -1268,12 +1274,12 @@ TEST_CASE("a late rename keeps the newest settings when another sound takes the 
         rig.settle();
         REQUIRE(rig.own->rename({"B"}, "C"));
         rig.settle();
-        expected = "A, C, Z";
+        expected = "A, A 2, C, Z";
     }
     rig.restart();
     REQUIRE(rig.names() == expected);
-    CHECK(valueOf(rig.own->all()[0].sound) == valueOf(soundCalled("", 0.5)));
-    CHECK(valueOf(rig.own->all()[1].sound) == valueOf(soundCalled("", 0.75)));
+    CHECK(valueOf(rig.own->all()[1].sound) == valueOf(soundCalled("", 0.5)));
+    CHECK(valueOf(rig.own->all()[2].sound) == valueOf(soundCalled("", 0.75)));
 }
 
 TEST_CASE("an older save ends after a newer one, and both stay")
@@ -1283,7 +1289,7 @@ TEST_CASE("an older save ends after a newer one, and both stay")
     rig.theDisk.beforeRead = [](const auto& path) -> std::optional<DiskResult> { // So the older one goes on waiting.
         return path.extension() == ".note" ? std::optional{DiskResult::inUse} : std::nullopt;
     };
-    REQUIRE(rig.own->save({soundCalled("A", 0.5)}));
+    REQUIRE(rig.replace({soundCalled("A", 0.5)}));
     rig.settle();
     CHECK(rig.fileCalled("A 2").existsAsFile());
     rig.theDisk.beforeRead = nullptr;
@@ -1310,7 +1316,7 @@ TEST_CASE("a sound that is a link stays one when its save ends late, so Delete d
     REQUIRE(rig.names() == "A");
 
     rig.stopAnsweringAbout("A", 2);
-    REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
+    REQUIRE(rig.replace({soundCalled("A", 0.75)}));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     REQUIRE(rig.asked[0].first.title.contains("is not finished"));
@@ -1348,7 +1354,7 @@ TEST_CASE("an older save that ends late does not delete a file reached through a
 
     rig.theDisk.canSeeLinks = canSeeLinks;
     rig.stopAnsweringAbout("A", 2);
-    REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
+    REQUIRE(rig.replace({soundCalled("A", 0.75)}));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     REQUIRE(rig.asked[0].first.title.contains("is not finished"));
@@ -1358,7 +1364,7 @@ TEST_CASE("an older save that ends late does not delete a file reached through a
     rig.theDisk.beforeRead = [](const auto& path) -> std::optional<DiskResult> { // So the older one goes on waiting.
         return path.extension() == ".note" ? std::optional{DiskResult::inUse} : std::nullopt;
     };
-    REQUIRE(rig.own->save({soundCalled("A", 0.5)}));
+    REQUIRE(rig.replace({soundCalled("A", 0.5)}));
     rig.settle();
     CHECK(rig.fileCalled("A 2").existsAsFile());
     rig.theDisk.beforeRead = nullptr;
@@ -1423,7 +1429,7 @@ TEST_CASE("a failed delete keeps a sound that is still behind the list")
     rig.theDisk.beforeRename = [&](const auto&, const auto&) -> std::optional<DiskResult> {
         return refuseWrites ? std::optional{DiskResult::notAllowed} : std::nullopt;
     };
-    REQUIRE(rig.own->save(changed));
+    REQUIRE(rig.replace(changed));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     CHECK(rig.asked.back().first.title.contains("was not saved"));
@@ -1507,7 +1513,7 @@ TEST_CASE("giving up an own sound that cannot be finished yet goes on quietly")
         return path.filename().string().find(" backup") != std::string::npos ? std::optional{DiskResult::inUse}
                                                                              : std::nullopt;
     };
-    REQUIRE(rig.own->save({soundCalled("Air", 0.75)}));
+    REQUIRE(rig.replace({soundCalled("Air", 0.75)}));
     rig.settle();
     REQUIRE(rig.asked.size() == 1);
     CHECK(rig.asked[0].first.title.contains("is not finished"));

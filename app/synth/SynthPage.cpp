@@ -225,7 +225,7 @@ void SynthPage::startSavingAs()
     title->naming.openForSaving(suggestion, [this](const juce::String& chosen) -> Status {
         if (!title->isNamingOpenSound())
             return Done{};
-        const auto saved = instrument.saveAs(chosen);
+        const auto saved = instrument.saveAs(chosen, instrument.presets().ownNamed(chosen.trim().toStdString()));
         refresh();
         return saved;
     });
