@@ -538,6 +538,33 @@ TEST_CASE("two open notes for one file, and only the newer one cannot be read: t
     CHECK(rig.disk.filesIn(songs).size() == 2);
 }
 
+TEST_CASE("the backup cannot be read right after its rename: that is a problem of the disk, and nobody took the name")
+{
+    for (const bool staysBlocked : {true, false}) {
+        CAPTURE(staysBlocked);
+        Rig rig(true);
+        int reads = 0;
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind != "read" || textOf(path.filename()).find(" backup") == std::string::npos)
+                return;
+            rig.disk.repair();
+            if (++reads == 1 || staysBlocked)
+                rig.disk.failEvery("read", " backup", DiskResult::inUse);
+        };
+        const auto end = rig.save();
+        REQUIRE(end);
+        CHECK(!end->saved);
+        CHECK(end->finished == !staysBlocked);
+        CHECK(end->trouble == SaveTrouble::other);
+        CHECK(end->error.message == cannotSave(DiskResult::inUse).message);
+        rig.disk.beforeCall = {};
+        rig.disk.repair();
+        rig.startAgain();
+        CHECK(rig.disk.at(target) == oldSong);
+        rig.checkSettled();
+    }
+}
+
 TEST_CASE("giving up a save deletes only its note")
 {
     Rig rig(true);
