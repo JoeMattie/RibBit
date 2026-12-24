@@ -819,9 +819,9 @@ If pass 3 replaced step 3 instead, stop 4 would be removed, because it belongs o
 
 [Example 3](#jumping-by-tapping-the-grid) under jumping shows a note that waits while you press NEW.
 
-**Undo:** a whole take is one change, up to the last note or stop that was waiting.
+**Undo and Redo: Decided** (2026-12-24). A take and everything you change by hand during it, for example the tempo, is one step for both. The take counts up to the last note or stop that was waiting.
 
-**Undo during a take** is **Decided** (2026-12-24): it ends the take and takes all of it back. The music goes on. What was still waiting is dropped, and letting go of a held key writes nothing. The round record button goes off, so that no new take starts at once (**Proposal**).
+**Undo during a take** is **Decided** (2026-12-24): it ends the take and takes all of it back, with your changes by hand. The music goes on. What was still waiting is dropped, and letting go of a held key writes nothing. The round record button goes off, so that no new take starts at once.
 
 ### Pattern breaks and the playhead
 
@@ -914,7 +914,7 @@ All of this is **Proposal**, for the first version.
 | How far back | The last 100 changes. |
 | What it covers | Everything that changes the song: notes, stops, breaks, velocity, glide, clear, cut, paste, moving or copying by dragging, and transpose; adding, copying, reordering and deleting patterns; instruments and synth settings; volume and the rest of the mix; tempo and shuffle. |
 | What it leaves out | Things that are not part of the song: the cursor, the selection, play and stop, and app settings. Saving and exporting cannot be undone. |
-| What counts as one change | One action by the person. A whole drag, one paste, one turn of a knob or one live recording is one change, however many slots or values it touches. |
+| What counts as one change | One action by the person. A whole drag, one paste or one turn of a knob is one change, however many slots or values it touches. So is one [live recording](#live-recording), together with everything changed by hand during it (**Decided**, 2026-12-24). |
 | Showing what changed | If the change was in another pattern, the grid switches to that pattern. |
 | During playback | Works without stopping playback. |
 | A new change after undoing | Clears the redo list, as in most programs. |
