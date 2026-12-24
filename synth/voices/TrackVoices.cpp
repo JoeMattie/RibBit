@@ -21,13 +21,14 @@ void TrackVoices::prepare(double newSampleRate, int trackNumber)
     track = trackNumber;
     for (Voice& voice : voices)
         voice.prepare(newSampleRate);
-    leftovers.prepare(Envelope::longestCut(newSampleRate));
+    for (Leftovers* ends : {&leftovers, &earlierLeftovers})
+        ends->prepare(Envelope::longestCut(newSampleRate));
 }
 
 void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound> instruments)
 {
     const auto canGlide = [&](const Voice& voice) {
-        return voice.isHeld() && findSound(instruments, voice.instrument());
+        return voice.isHeld() && !voice.hasLeftSong() && findSound(instruments, voice.instrument());
     };
     const auto held = std::ranges::find_if(voices, canGlide);
     if (start.note.glide && held != voices.end())
@@ -65,19 +66,36 @@ void TrackVoices::cutOffFading()
 void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep)
 {
     for (Voice& voice : voices) {
-        if (!voice.isActive())
+        if (!voice.isActive() || voice.hasLeftSong())
             continue;
         const InstrumentSound* sound = findSound(instruments, voice.instrument());
         if (!sound)
             voice.cutOff();
-        voice.addTo(out, sound, framesPerStep);
+        voice.follow(sound, framesPerStep);
+        voice.addTo(out);
     }
     leftovers.addTo(out);
 }
 
+void TrackVoices::leaveSong(float fader)
+{
+    for (Voice& voice : voices)
+        voice.leaveSong(fader);
+    if (!leftovers.isEmpty())
+        leftovers.addTo(earlierLeftovers.roomForAnother(), fader);
+}
+
+void TrackVoices::addEarlierSongTo(StereoBlock out)
+{
+    for (Voice& voice : voices)
+        if (voice.isActive() && voice.hasLeftSong())
+            voice.addTo(out);
+    earlierLeftovers.addTo(out);
+}
+
 bool TrackVoices::isSilent() const
 {
-    return activeVoices() == 0 && leftovers.isEmpty();
+    return activeVoices() == 0 && leftovers.isEmpty() && earlierLeftovers.isEmpty();
 }
 
 int TrackVoices::activeVoices() const
@@ -104,7 +122,8 @@ Voice& TrackVoices::freeVoice(double framesPerStep)
         return voice.isCut() ? voice.lastOutput() : std::numeric_limits<float>::max();
     };
     Voice& voice = *std::ranges::min_element(voices, {}, heard);
-    voice.addTo(leftovers.roomForAnother(), nullptr, framesPerStep);
+    voice.follow(nullptr, framesPerStep);
+    voice.addTo((voice.hasLeftSong() ? earlierLeftovers : leftovers).roomForAnother());
     return voice;
 }
 

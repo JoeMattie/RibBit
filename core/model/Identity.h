@@ -21,4 +21,11 @@ private:
     std::uint64_t number;
 };
 
+/// An Identity that a comparison ignores, for a struct whose other members all count.
+struct UncomparedIdentity {
+    Identity value{};
+
+    friend bool operator==(const UncomparedIdentity&, const UncomparedIdentity&) { return true; }
+};
+
 } // namespace iconsequence

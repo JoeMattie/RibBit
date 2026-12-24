@@ -63,6 +63,9 @@ struct Song {
     /// The patterns in the order they play. A pattern may appear many times, or not at all.
     std::vector<SongPlace> order;
 
+    /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
+    UncomparedIdentity identity{};
+
     const Pattern* findPattern(PatternId id) const;
     Pattern* findPattern(PatternId id);
     const Instrument* findInstrument(InstrumentNumber number) const;
