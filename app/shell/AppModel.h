@@ -26,6 +26,8 @@ private:
     juce::ChangeBroadcaster songChanges;
     HeardPlayhead heard;
     juce::ChangeBroadcaster heardChanges;
+    Toggles toggles{*settings};
+    Workspace workspace{editor, engine, heard, heardChanges, songChanges, toggles};
     EngineSource engineSource{engine};
     SoundOutput sound{engineSource};
 

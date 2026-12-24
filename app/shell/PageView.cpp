@@ -52,6 +52,7 @@ private:
     KeyboardArea keyboard{context};
     std::unique_ptr<LargePanel> panel;
     juce::VBlankAttachment everyRefresh;
+    juce::TooltipWindow tooltips{this};
 };
 
 PageView::PageView(AppModel& model) : page(std::make_unique<Page>(model))

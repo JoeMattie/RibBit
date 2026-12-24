@@ -41,6 +41,8 @@ Your area's constructor gets an `AppContext`, described in `shell/AppContext.h`.
 | `heard` | The step that is heard now. Show this one, not the engine's own playhead, which runs ahead of the ears |
 | `heardChanges` | Add yourself as a change listener to redraw when `heard` moves |
 | `songChanges` | Add yourself as a change listener to redraw after an edit, undo, redo or another song |
+| `workspace` | The cursor, selection, shown pattern and transport. Shared by the grid, controls and keys |
+| `toggles` | The switches in the options area |
 | `sound` | The sound device, its delay and its dropouts |
 | `settings` | Values to remember between runs that are not part of a song |
 | `panels` | Large panels, below |

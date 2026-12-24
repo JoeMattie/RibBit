@@ -33,6 +33,8 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .heard = heard,
             .heardChanges = heardChanges,
             .songChanges = songChanges,
+            .workspace = workspace,
+            .toggles = toggles,
             .sound = sound,
             .settings = *settings,
             .panels = panels};

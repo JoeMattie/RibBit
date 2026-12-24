@@ -25,6 +25,12 @@ struct AppContext {
     // undo, redo or another song. Several quick changes may arrive as one message.
     juce::ChangeBroadcaster& songChanges;
 
+    // The cursor, selection, shown pattern and transport, shared by the grid, controls and keys.
+    Workspace& workspace;
+
+    // How the person likes the app to work: the switches in the options area.
+    Toggles& toggles;
+
     // The sound device, its buffer, dropouts and delay.
     SoundOutput& sound;
 
