@@ -305,7 +305,7 @@ TEST_CASE("a finger holds a box for a moment to pick it up")
 
 TEST_CASE("a long song makes only the boxes that are in view")
 {
-    SongRig rig(longSong(mostPositions));
+    SongRig rig(longSong(mostOrderEntries));
     CHECK(boxesMade(rig.area) <= 22);
     CHECK(rig.boxInView(0) != nullptr);
     CHECK(rig.boxInView(100) == nullptr);

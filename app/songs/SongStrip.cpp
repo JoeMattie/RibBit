@@ -271,7 +271,7 @@ BoxFace SongStrip::faceAt(int place) const
     face.isGap = isDragging && place == held->to;
 
     const auto mark = [&](const std::optional<PlaceRange>& range, BoxFace::Span span) {
-        if (!range || !range->contains(place))
+        if (!range || !iconsequence::contains(*range, place))
             return;
         face.span = span;
         face.spanStarts = place == range->first;

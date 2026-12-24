@@ -1,6 +1,10 @@
 #pragma once
 
-#include "SongPlaces.h"
+#include "../controls/Workspace.h"
+
+namespace iconsequence {
+struct AppContext;
+}
 
 namespace iconsequence::songs {
 
@@ -21,7 +25,7 @@ enum class Action {
 // that the person expects to be on.
 class Arranger final {
 public:
-    Arranger(AppContext&, SongPlaces&);
+    explicit Arranger(AppContext&);
 
     // Why this cannot be done now, in words for the person. Empty when it can.
     std::optional<juce::String> whyNot(Action) const;
@@ -39,19 +43,17 @@ private:
     // One change to the song and what comes with it.
     struct Plan {
         Command command;
-        std::optional<PlaceRange> group; // What is selected afterwards
-        int shownPlace;                  // What is on screen afterwards
+        int shownPlace; // What is on screen afterwards
     };
 
     Result<Plan> plan(Action) const;
     Plan planToAdd(Command, int place, int count) const;
     Plan planToRemove(const PlaceRange&) const;
-    void carryOut(const Plan&, HeldSlider heldButton = nullptr);
+    bool carryOut(const Plan&, HeldSlider heldButton = nullptr);
     void rememberGroup();
 
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
-    SongPlaces& places;
     std::vector<Pattern> copied; // As they were when Copy was pressed
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Arranger)

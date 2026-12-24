@@ -91,7 +91,6 @@ Song songPlaying(const std::vector<int>& numbers)
         Pattern pattern{.id = numbered(number)};
         pattern.at({0, 0}) = Note{.pitch = Pitch{36 + number % 80}};
         song.patterns.push_back(pattern);
-        song.nextPatternId = numbered(number + 1);
     }
     for (const int number : numbers)
         song.order.push_back(numbered(number));

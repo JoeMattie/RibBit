@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Arranger.h"
-#include "SongPlaces.h"
 #include "SongStrip.h"
 
 namespace iconsequence {
@@ -25,15 +24,14 @@ private:
     void pressGroup();
     bool canUseStrip() const;
     void tapPlace(int place);
-    std::optional<songs::PlaceRange> firstOfNewGroup() const;
-    void setFirstOfNewGroup(std::optional<songs::PlaceRange>);
-    void followOrder();
+    std::optional<int> firstOfNewGroup() const;
 
     void refresh();
     void refreshButtons();
     void refreshGroupButton();
     void refreshStrip();
     songs::StripState stripState() const;
+    std::optional<int> playingPlace() const;
 
     void shownPatternChanged() override { refresh(); }
     void playheadMoved() override { refreshStrip(); }
@@ -42,12 +40,11 @@ private:
 
     AppContext& context;
     Workspace& workspace;
-    songs::SongPlaces places{context};
-    songs::Arranger arranger{context, places};
+    songs::Arranger arranger{context};
 
     // GROUP asks for the first position and then for the last. Nothing is selected until both are known.
     bool isChoosingGroup = false;
-    songs::FollowedPlaces chosenFirst;
+    std::optional<Identity> chosenFirst;
 
     songs::SongStrip strip;
     SongButton addNew{"NEW", "New pattern", "Adds an empty pattern after this position."};

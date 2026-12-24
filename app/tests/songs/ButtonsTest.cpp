@@ -160,7 +160,7 @@ TEST_CASE("arranging the song while a slider is held is a step of its own to und
 
 TEST_CASE("at 500 positions nothing more can be added, and the buttons say why")
 {
-    SongRig rig(std::vector<int>(mostPositions - 1, 0));
+    SongRig rig(std::vector<int>(mostOrderEntries - 1, 0));
     for (const auto& button : growingButtons)
         CHECK_FALSE(rig.isGreyedOut(button));
     rig.press("Repeat pattern");
@@ -330,7 +330,7 @@ TEST_CASE("a group that does not fit is not pasted at all")
 {
     SUBCASE("too many positions")
     {
-        SongRig rig(std::vector<int>(mostPositions - 1, 0));
+        SongRig rig(std::vector<int>(mostOrderEntries - 1, 0));
         rig.selectGroup(0, 1);
         rig.press("Copy group");
         CHECK(rig.isGreyedOut("Paste group as repeats"));
@@ -435,6 +435,32 @@ TEST_CASE("a group comes back to its positions through undo, however alike the p
         }
     }
     CHECK(tried > 30);
+}
+
+TEST_CASE("a position dragged past the edge of its group leaves it, and one dragged in from beside it joins")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    auto& group = test::find(rig.area, "Group");
+    rig.selectGroup(1, 3);
+
+    SUBCASE("out to the left")
+    {
+        rig.drag(1, 0);
+        CHECK(rig.order() == "01 00 02 03 04");
+        CHECK(group.getButtonText() == "GROUP 3 to 4");
+    }
+    SUBCASE("in from the left, which gives the same order")
+    {
+        rig.drag(0, 1);
+        CHECK(rig.order() == "01 00 02 03 04");
+        CHECK(group.getButtonText() == "GROUP 1 to 4");
+    }
+    SUBCASE("out to the right")
+    {
+        rig.drag(3, 4);
+        CHECK(rig.order() == "00 01 02 04 03");
+        CHECK(group.getButtonText() == "GROUP 2 to 3");
+    }
 }
 
 TEST_CASE("another song starts without a group, and without what was copied")

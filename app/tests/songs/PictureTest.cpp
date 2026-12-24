@@ -25,7 +25,7 @@ void keepToLookAt(juce::Component& component, const juce::String& name, float sc
 std::vector<int> longSong()
 {
     std::vector<int> numbers;
-    for (int place = 0; place < mostPositions; ++place)
+    for (int place = 0; place < mostOrderEntries; ++place)
         numbers.push_back(place / 4 % 100);
     return numbers;
 }
@@ -76,8 +76,8 @@ TEST_CASE("pictures to check by eye")
         rig.strip.show({.order = patternsInOrder(rig.app.editor.song()),
                         .shownPlace = 4,
                         .playing = songs::StripState::Playing{.place = 4, .soFar = 0.6f},
-                        .group = songs::PlaceRange{3, 5},
-                        .looped = songs::PlaceRange{3, 5}});
+                        .group = PlaceRange{3, 5},
+                        .looped = PlaceRange{3, 5}});
         keepToLookAt(rig.area, "looped-group");
     }
     SUBCASE("a box being dragged")

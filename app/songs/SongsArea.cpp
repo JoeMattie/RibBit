@@ -1,6 +1,7 @@
 #include "SongsArea.h"
 
 #include "core/edit/SongCommands.h"
+#include "core/playback/SongNames.h"
 
 namespace iconsequence {
 
@@ -68,22 +69,22 @@ void SongsArea::connect(SongButton& button, Action action)
 
 void SongsArea::pressGroup()
 {
-    isChoosingGroup = !isChoosingGroup && !places.group();
-    setFirstOfNewGroup(std::nullopt);
-    places.setGroup(std::nullopt);
+    isChoosingGroup = !isChoosingGroup && !workspace.group();
+    chosenFirst.reset();
+    workspace.setGroup(std::nullopt);
     refresh();
 }
 
 void SongsArea::tapPlace(int place)
 {
     if (!isChoosingGroup) {
-        places.goToPlace(place);
+        workspace.goToPlace(place);
     } else if (const auto first = firstOfNewGroup()) {
         isChoosingGroup = false;
-        setFirstOfNewGroup(std::nullopt);
-        places.setGroup(songs::PlaceRange::between(first->first, place));
+        chosenFirst.reset();
+        workspace.setGroup(PlaceRange{std::min(*first, place), std::max(*first, place)});
     } else {
-        setFirstOfNewGroup(songs::PlaceRange{place, place});
+        chosenFirst = namePlace(context.editor.song(), place);
     }
 }
 
@@ -93,21 +94,9 @@ bool SongsArea::canUseStrip() const
     return !workspace.isDragging() && strip.order() == patternsInOrder(context.editor.song());
 }
 
-std::optional<songs::PlaceRange> SongsArea::firstOfNewGroup() const
+std::optional<int> SongsArea::firstOfNewGroup() const
 {
-    return chosenFirst.in(context.editor.song());
-}
-
-void SongsArea::setFirstOfNewGroup(std::optional<songs::PlaceRange> place)
-{
-    chosenFirst = {place, songs::positionsOf(context.editor.song())};
-}
-
-// Following one change at a time is exact. Several at once would have to be guessed.
-void SongsArea::followOrder()
-{
-    places.setGroup(places.group());
-    setFirstOfNewGroup(firstOfNewGroup());
+    return chosenFirst ? findPlace(context.editor.song().order, *chosenFirst) : std::nullopt;
 }
 
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
@@ -118,7 +107,6 @@ void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 
 void SongsArea::refresh()
 {
-    followOrder();
     refreshButtons();
     refreshGroupButton();
     refreshStrip();
@@ -126,9 +114,9 @@ void SongsArea::refresh()
 
 void SongsArea::refreshButtons()
 {
-    remove.setButtonText(places.group() ? "DELETE GROUP" : "DELETE");
-    remove.explain(places.group() ? "Takes the selected positions out of the song. The patterns keep their notes."
-                                  : "Takes this position out of the song. The pattern keeps its notes.");
+    remove.setButtonText(workspace.group() ? "DELETE GROUP" : "DELETE");
+    remove.explain(workspace.group() ? "Takes the selected positions out of the song. The patterns keep their notes."
+                                     : "Takes this position out of the song. The pattern keeps its notes.");
 
     const int number = shownNumber(workspace.shownPatternId());
     numberDown.setButtonText(songs::patternName(number - 1));
@@ -146,7 +134,7 @@ void SongsArea::refreshButtons()
 
 void SongsArea::refreshGroupButton()
 {
-    const auto selected = places.group();
+    const auto selected = workspace.group();
     group.setToggleState(isChoosingGroup || selected, juce::dontSendNotification);
     if (firstOfNewGroup()) {
         group.setButtonText("Tap the last one");
@@ -175,15 +163,29 @@ songs::StripState SongsArea::stripState() const
     songs::StripState state{.order = patternsInOrder(song),
                             .shownPlace = workspace.shownOrderIndex(),
                             .playing = std::nullopt,
-                            .group = firstOfNewGroup() ? firstOfNewGroup() : places.group(),
-                            .looped = places.looped()};
-    if (const auto place = places.playingPlace()) {
+                            .group = workspace.group(),
+                            .looped = workspace.loopedPlaces()};
+    if (const auto first = firstOfNewGroup())
+        state.group = PlaceRange{*first, *first};
+    if (const auto place = playingPlace()) {
         const auto playhead = workspace.playhead();
         const int steps = std::max(playedStepCount(*song.findPattern(playhead.pattern)), playhead.step + 1);
         const auto soFar = static_cast<float>(playhead.step + 1) / static_cast<float>(steps);
         state.playing = {.place = *place, .soFar = soFar};
     }
     return state;
+}
+
+// The place that is heard now. Empty when nothing plays, or when what plays is no longer in the song.
+std::optional<int> SongsArea::playingPlace() const
+{
+    const auto playhead = workspace.playhead();
+    const auto& order = context.editor.song().order;
+    if (!workspace.isPlaying() || !playhead.orderIndex || *playhead.orderIndex >= std::ssize(order))
+        return std::nullopt;
+    // The order may have changed a moment ago. The engine finds the place again at its next step.
+    const bool isStillThere = order[static_cast<size_t>(*playhead.orderIndex)] == playhead.pattern;
+    return isStillThere ? playhead.orderIndex : std::nullopt;
 }
 
 void SongsArea::paint(juce::Graphics& g)
