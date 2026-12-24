@@ -94,6 +94,40 @@ TEST_CASE("an empty slot lets the note go, and a hold lets it go on")
     CHECK(releases == std::vector{2 * stepFrames});
 }
 
+TEST_CASE("after a jump, the step that it leads to decides whether the note goes on")
+{
+    Session session({1, 2});
+    session.playFrom(0);
+    session.hear(1);
+    Slot& target = session.pattern(2).at({0, 2});
+    const auto eventsOfJump = [&session] {
+        session.sequencer.jumpTo({numbered(2), 1, 2});
+        session.hear(1);
+        std::erase_if(session.events, [](const NoteEvent& event) { return event.track != 0; });
+        return session.events;
+    };
+    SUBCASE("a hold lets it go on")
+    {
+        target = Hold{};
+        CHECK(eventsOfJump().empty());
+    }
+    SUBCASE("an empty slot lets it go")
+    {
+        target = Empty{};
+        const auto events = eventsOfJump();
+        REQUIRE(events.size() == 1);
+        CHECK(std::holds_alternative<NoteRelease>(events[0].action));
+    }
+    SUBCASE("a glide note slides it, so nothing lets it go before")
+    {
+        target = Note{.glide = true};
+        const auto events = eventsOfJump();
+        REQUIRE(events.size() == 1);
+        REQUIRE(std::holds_alternative<NoteStart>(events[0].action));
+        CHECK(std::get<NoteStart>(events[0].action).note.glide);
+    }
+}
+
 TEST_CASE("a deleted place plays to its end, and then comes the one that took its place")
 {
     Session session({1, 2, 3});
