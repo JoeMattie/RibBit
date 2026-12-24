@@ -110,7 +110,6 @@ public:
         if (!media.isReady() || !findEncoder())
             return noEncoder();
         const bool isSetUp = setOutput(kilobitsPerSecond) && setInput()
-            && SUCCEEDED(encoder->GetOutputStreamInfo(0, &outputInfo))
             && SUCCEEDED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0))
             && SUCCEEDED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0));
         if (!isSetUp)
@@ -247,9 +246,13 @@ private:
     {
         constexpr DWORD bringsItsOwn = MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES;
         while (true) {
+            // Asked every time, because the size is 0 until the encoder has input, and then depends on how much it has.
+            MFT_OUTPUT_STREAM_INFO needed{};
+            if (FAILED(encoder->GetOutputStreamInfo(0, &needed)))
+                return encoderFailed();
             ComPtr<IMFSample> sample;
-            if ((outputInfo.dwFlags & bringsItsOwn) == 0) {
-                sample = makeSample(outputInfo.cbSize);
+            if ((needed.dwFlags & bringsItsOwn) == 0) {
+                sample = makeSample(needed.cbSize);
                 if (!sample)
                     return encoderFailed();
             }
@@ -289,7 +292,6 @@ private:
     ComForThread com;
     MediaFoundation media;
     ComPtr<IMFTransform> encoder;
-    MFT_OUTPUT_STREAM_INFO outputInfo{};
     std::int64_t framesTaken = 0;
 };
 
