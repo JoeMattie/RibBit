@@ -794,6 +794,49 @@ TEST_CASE("a sound that is a link stays one when its save ends late, so Delete d
     CHECK(std::ranges::any_of(rig.asked, [](const auto& one) { return one.first.text.contains("is a link"); }));
 }
 
+TEST_CASE("an older save that ends late does not delete a file reached through a link")
+{
+    SoundsRig rig;
+    rig.settle();
+    REQUIRE(rig.own->save({soundCalled("A", 0.25)}));
+    rig.settle();
+    const auto aFile = rig.fileCalled("A");
+    const auto elsewhere = rig.folders.sounds.getSiblingFile("Elsewhere").getChildFile(aFile.getFileName());
+    REQUIRE(elsewhere.getParentDirectory().createDirectory().wasOk());
+    REQUIRE(aFile.moveFileTo(elsewhere));
+    if (!elsewhere.createSymbolicLink(aFile, false))
+        return; // Windows allows it only to some people.
+    rig.restart();
+    REQUIRE(rig.names() == "A");
+
+    rig.stopAnsweringAbout("A", 2);
+    REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    REQUIRE(rig.asked[0].first.title.contains("is not finished"));
+    rig.asked.clear();
+
+    rig.answerAgain();
+    rig.theDisk.beforeRead = [](const auto& path) -> std::optional<DiskResult> { // So the older one goes on waiting.
+        return path.extension() == ".note" ? std::optional{DiskResult::inUse} : std::nullopt;
+    };
+    REQUIRE(rig.own->save({soundCalled("A", 0.5)}));
+    rig.settle();
+    CHECK(rig.fileCalled("A 2").existsAsFile());
+    rig.theDisk.beforeRead = nullptr;
+    REQUIRE(rig.own->save({soundCalled("Z")}));
+    rig.settle();
+    rig.asked.clear();
+
+    CHECK(aFile.isSymbolicLink());
+    CHECK(elsewhere.existsAsFile());
+    CHECK(rig.fileCalled("A 2").existsAsFile());
+    rig.restart();
+    CHECK(rig.names() == "A, A 2, Z");
+    CHECK(valueOf(rig.own->all()[0].sound) == valueOf(soundCalled("", 0.75)));
+    CHECK(valueOf(rig.own->all()[1].sound) == valueOf(soundCalled("", 0.5)));
+}
+
 TEST_CASE("closing tries a sound that waits once more, and does not touch a slow drive for anything else")
 {
     WaitingRig rig{Waiting::changedSound};

@@ -87,6 +87,7 @@ public:
         const auto number = startSave(key);
         const auto old = known.find(key);
         const auto* inPlaceOf = old == known.end() ? nullptr : &old->second;
+        const auto wasLink = old != known.end() && isKnownThroughLink(old->second);
         auto saved = saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf);
         if (saved.end.saved) {
             behindList.erase(key);
@@ -94,7 +95,7 @@ public:
         } else {
             behindList.insert(key);
         }
-        waitFor(saved.end, key, preset.sound, number);
+        waitFor(saved.end, key, preset.sound, number, wasLink);
         return remember(preset.folder, std::move(saved));
     }
 
@@ -115,12 +116,13 @@ public:
             earlier != known.end() && earlier->second.file != old->second.file && removeOwnSound(disk, earlier->second))
             known.erase(earlier);
         const auto number = startSave(newKey);
+        const auto wasLink = isKnownThroughLink(old->second);
         auto saved = renameOwnSound(disk, saver, pathOf(id.folder), old->second, renamed.sound.name, rules);
         Instrument asWritten = old->second.sound;
         asWritten.name = renamed.sound.name;
         if (saved.end.saved)
             newestKnown[newKey] = number;
-        waitFor(saved.end, newKey, asWritten, number);
+        waitFor(saved.end, newKey, asWritten, number, wasLink);
         if (!saved.end.saved)
             return {remember(id.folder, std::move(saved)), std::nullopt, std::move(asWritten)};
         known.erase(old);
@@ -190,7 +192,14 @@ private:
         Key key;
         Instrument sound;
         std::uint64_t number = 0;
+        bool wasLink = false; // Known through a link when the save started. Its file is not ours to remove.
     };
+
+    bool isKnownThroughLink(const OwnSound& sound) const
+    {
+        return disk.resolved(sound.file) !=
+               disk.resolved(sound.file.parent_path()) / sound.file.filename();
+    }
 
     std::uint64_t startSave(const Key& key)
     {
@@ -199,10 +208,10 @@ private:
         return number;
     }
 
-    void waitFor(const SaveEnd& end, const Key& key, const Instrument& sound, std::uint64_t number)
+    void waitFor(const SaveEnd& end, const Key& key, const Instrument& sound, std::uint64_t number, bool wasLink)
     {
         if (!end.finished && !end.note.empty())
-            waiting.insert_or_assign(end.note, WaitingSave{end.file, end.saved, key, sound, number});
+            waiting.insert_or_assign(end.note, WaitingSave{end.file, end.saved, key, sound, number, wasLink});
     }
 
     // Whether nobody knows yet what the file of this sound will hold.
@@ -249,7 +258,8 @@ private:
         if (newest == newestKnown.end() || save.number > newest->second) {
             known.insert_or_assign(save.key, soundOf(save, end));
             newestKnown[save.key] = save.number;
-        } else if (const auto now = known.find(save.key); save.number < newest->second && now != known.end()) {
+        } else if (const auto now = known.find(save.key);
+                   !save.wasLink && save.number < newest->second && now != known.end()) {
             // The newer save had to take another file, so this one would be a second sound after the next start.
             if (!disk.isSameFile(now->second.file, end.file).value_or(true))
                 static_cast<void>(disk.removeOurs(end.file, *end.content));
