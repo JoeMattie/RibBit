@@ -78,4 +78,4 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 
 ## Not built yet
 
-Files that start with `STUB` say what they lack. The largest gaps are the real synth, live recording, the project file, and WAV, MP3 and MIDI export.
+Files that start with `STUB` say what they lack. The largest gaps are live recording, the project file, and WAV, MP3 and MIDI export.
