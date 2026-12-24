@@ -1,5 +1,7 @@
 # The logo and the icon
 
+The frog and the letters were drawn for this project, square by square, and are not taken from anywhere else.
+
 The drawings are final. Do not redraw, recolour or change them, and put nothing behind them but one plain colour: clean, no noise.
 
 | File | Use it for |
