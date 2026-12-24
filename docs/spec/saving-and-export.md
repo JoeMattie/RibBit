@@ -454,17 +454,22 @@ Over a limit, the app refuses, and nothing changes: not the open song, its undo 
 
 ### Room for later features
 
-Planned next are a small step sequencer inside a sound, then drawn waveforms. Effects, such as echo and reverb, and automation curves are also planned. None of this is built now. This is how it would fit, and what the first version would make of it:
+Planned next are a small step sequencer inside a sound, then drawn waveforms and up to four oscillators in a sound. Effects, such as echo and reverb, and automation curves are also planned. None of this is built now. This is how it would fit, and what the first version would make of it:
 
 | Later feature | How a song would hold it | What an older app does |
 |---|---|---|
 | Step sequencer inside a sound | A new setting that is a list of steps | Plays the plain note. **Keeps** the steps when saving. |
-| Drawn waveform | `waveform` set to the new choice `drawn`, and a new setting with a list of points | Plays the notes with the default waveform. **Keeps** both when saving. |
+| Drawn waveform | `waveform` set to the new choice `drawn`, and a new setting with a list of points: at most 1,024 for each wave, and none longer than 8 characters, such as `-0.12345` | Plays the notes with the default waveform. **Keeps** both when saving. |
+| Oscillators 2 to 4 | The settings of today stay oscillator 1. One new setting is a list of up to three objects. Each has settings of its own, a drawn waveform with its points among them. Missing means off. | Plays oscillator 1 alone. **Keeps** the others when saving. |
 | Any other new control inside a sound, such as a bitcrusher | A new setting | Plays the sound without it. **Keeps** it when saving. |
 | Effect channels A to E | A new top-level part, and a destination for each track. Missing means Main. | Plays without effects. They are **not** in a copy it saves. |
 | Automation curves | A new part of each pattern, next to `cells`: setting names, each with 32 entries. An entry can be `null`, for "no value", which is not the same as 0. | Plays without the movement. They are **not** in a copy it saves. |
 
 The original file is safe in every case, because the first Save asks for a new name. When effects or curves would be missing from the copy, the app says so before saving. A song that only uses newer sounds, saved in an older app, sounds right again in the newer one.
+
+**Four drawn waves just fit.** An older app refuses a sound with more than [102,400 bytes](#limits) that it does not know. Four waves of 1,024 points, each 8 characters long, leave 5,064 bytes of that, even when each new oscillator has every setting that a sound has today. All other new settings, such as the steps of the sequencer, must fit into the rest. With points of 10 characters, the waves alone are too much, so the app that writes them must round them. The tests hold [a song and a sound](../../songfile/format/tests/later/README.md) of this kind. The names in them, such as `oscillators`, are not decided.
+
+**`chord` and `roll` stay in the table of settings for good.** When the Chord section leaves the panel, the synth goes on playing both for saved sounds that have them.
 
 **Permanent names.** Curves will need to point at a setting. Every setting therefore has one full name, made from its place in the file, and it never changes:
 
@@ -802,7 +807,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Largest song | 100 full patterns, 500 positions, 99 instruments and 200 saved sounds, each sound with unknown settings at the limit. It opens, saves and opens again. |
 | At the limit | Unknown settings of exactly 102,400 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
 | Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 9,000 zeros. In a song: 501 positions, and 100,000 levels. |
-| Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. |
+| Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. The same goes for a song and a sound with four oscillators, each with a drawn wave of 1,024 points, also after another setting of the sound was changed. |
 | Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
 | Mute and solo | For every track, both come back as they were saved. Changing one shows the dot. |
 | Versions | One sample song and preset of every version ever released stay in the tests. They must open and give the same notes, timing and levels as before. |

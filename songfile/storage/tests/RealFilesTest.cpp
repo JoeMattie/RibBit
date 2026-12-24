@@ -1,3 +1,5 @@
+#include "core/edit/Editor.h"
+#include "core/edit/InstrumentCommands.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/Environment.h"
@@ -349,6 +351,61 @@ TEST_CASE("real files: the original of a repaired song stays, whatever name lead
         CHECK(app.save(name, contentNow(realDisk(), name)).error.kind == ErrorKind::refused);
         CHECK(textIn(original) == damaged);
     }
+}
+
+TEST_CASE("real files: a song from a later version, with four oscillators and drawn waves, is changed and saved")
+{
+    const TemporaryFolder folder;
+    const fs::path original = folder.path / "Later.rib";
+    const std::string later = test::laterFile("FourOscillators.rib");
+    put(original, later);
+    Instrument expected = songFromText(later, synthRules()).value().song.instruments[0];
+    expected.controls["cutoff"] = 987.5;
+    const fs::path copy = folder.path / "Copy.rib";
+    {
+        RealApp app(folder.path / "private");
+        const ReadSong song = app.read(original);
+        CHECK(song.report.newer);
+        app.keeper->songOpened(std::make_shared<const Song>(song.song), song.origin);
+        CHECK(app.keeper->nextSave() == NextSave::asksForName);
+        Editor editor(song.song);
+        REQUIRE(editor.apply(setInstrumentControl(InstrumentNumber{1}, "cutoff", 987.5)).ok());
+        app.keeper->songChanged(std::make_shared<const Song>(editor.song()));
+        CHECK(app.save(original, contentNow(realDisk(), original)).error.kind == ErrorKind::refused);
+        CHECK(app.save(copy).saved);
+    }
+    CHECK(textIn(original) == later);
+
+    RealApp nextStart(folder.path / "private");
+    const ReadSong again = nextStart.read(copy);
+    CHECK(again.report.newer);
+    CHECK(again.song.instruments[0] == expected);
+}
+
+TEST_CASE("real files: a sound from a later version, with four oscillators and drawn waves, is changed and saved")
+{
+    const TemporaryFolder folder;
+    const fs::path sounds = folder.path / "Sounds";
+    fs::create_directories(sounds);
+    const std::string later = test::laterFile("FourOscillators.bit");
+    put(sounds / "Four drawn waves.bit", later);
+    WatchedDisk disk;
+    FileSaver saver(disk, folder.path / "private");
+    const OwnSound opened = readOwnSounds(disk, sounds, synthRules()).value().sounds.at(0);
+    CHECK(opened.report.newer);
+    Instrument changed = opened.sound;
+    changed.controls["cutoff"] = 987.5;
+    const SavedSound saved = saveOwnSound(disk, saver, sounds, changed, synthRules(), &opened);
+    REQUIRE(saved.sound);
+    CHECK(saved.sound->file != opened.file);
+    CHECK(textIn(opened.file) == later);
+
+    const auto found = readOwnSounds(disk, sounds, synthRules()).value().sounds;
+    const auto again = std::ranges::find(found, saved.sound->file, &OwnSound::file);
+    REQUIRE(again != found.end());
+    CHECK(again->report.newer);
+    CHECK(again->sound.synthVersion == changed.synthVersion);
+    CHECK(again->sound.controls == changed.controls);
 }
 
 TEST_CASE("real files: the original of a repaired song is deleted, and the song goes on in its new file")

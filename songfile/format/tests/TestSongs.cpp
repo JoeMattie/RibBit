@@ -124,6 +124,13 @@ Pattern randomPattern(Dice& dice, PatternId id)
     return pattern;
 }
 
+std::string testFile(const std::string& name)
+{
+    std::ifstream file(SONGFILE_FORMAT_TESTS "/" + name, std::ios::binary);
+    REQUIRE(file.is_open());
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
 } // namespace
 
 const SoundRules& synthRules()
@@ -178,9 +185,12 @@ const SoundRules& synthRules()
 
 std::string versionOneFile(std::string_view name)
 {
-    std::ifstream file(std::string(SONGFILE_FORMAT_TESTS "/version1/") + std::string(name), std::ios::binary);
-    REQUIRE(file.is_open());
-    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    return testFile("version1/" + std::string(name));
+}
+
+std::string laterFile(std::string_view name)
+{
+    return testFile("later/" + std::string(name));
 }
 
 std::string songWithSavedSound()
