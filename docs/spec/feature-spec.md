@@ -420,13 +420,15 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
 | Playhead look | A short dash above track 1 | **A box around the whole column**, all 8 slots high and one step wide. A setting switches between three styles so that Louie can compare them: the box, a single line down the column, and the dash above. The box is the default. | First version |
-| Where play starts | Step 1 of the pattern on screen | The same by default. A simple on/off toggle makes play **carry on from where it stopped** instead. | First version |
+| Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
-| Editing toggles | An OPTS list | **A small panel** holding three toggles: cursor moves on, pasted gaps overwrite, and play carries on. | First version |
+| Editing toggles | A list under OPTS | **A small panel** of nine toggles, listed [below](#toggles-and-edit-buttons). | First version |
+| Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
+| Bounce a selection to a sample | In the MORE menu, according to the manual | Wanted, but not yet. | Later |
 
 Louie's words:
 
@@ -437,8 +439,46 @@ Louie's words:
 - **One note per row:** "no chords in a single note. defeats the simple that makes it so elegant. if they really want to make chords with a single note they can make a synth patch that makes chords. so one note per row."
 - **Cursor and the panel:** "off by default, but with a toggle. im thinking a small toggle panel with several editing option toggles like this."
 - **Paste:** "gaps count as notes by default overwriting, but again can be a toggle."
+- **The full list of toggles and buttons:** "ok yes those are good"
 
-**Not settled: the MORE menu.** The manual lists four commands there (see [MORE menu](#more-menu)). Louie remembers something else: "im pretty sure it was exactly these type of toggle buttons that were under the more". Louie will check on an iPad. Until then, build the toggle panel, which is decided, and do not build a menu called MORE.
+### Toggles and edit buttons
+
+The toggles, their defaults and the buttons are **Decided**, for the first version. The app shows them in this order.
+
+| Toggle | Default | When on | When off | In the first grid build? |
+|---|---|---|---|---|
+| Move the cursor on after each note | Off | The cursor moves 1 step right after a note is typed. | It stays put. | Yes |
+| Pasted gaps erase what is underneath | On | Empty slots in the copied block empty the slots they land on. | Empty slots in the block change nothing. | Yes |
+| Play from the start of the pattern | On | Play starts at step 1 of the pattern on screen. | Play carries on from where it stopped. | Yes |
+| Hear a note when you tap it | On | Tapping a slot with a note plays that note. | Tapping is silent. | Yes |
+| Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
+| Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. | The current instrument stays. | No. Add it when there is more than one instrument. |
+| Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
+| Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step. | Tapping does not affect playback. | Yes |
+| Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drums. |
+
+| Button | What it does | In the first grid build? |
+|---|---|---|
+| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. | No. Add it when there is more than one instrument. |
+| Rotate left | Moves the selection's contents 1 step left. | Yes |
+| Rotate right | Moves the selection's contents 1 step right. | Yes |
+
+**How rotate works.** That there are two rotate buttons is decided. These details are **Proposal**, because Louie has not been asked about them.
+
+- **Each track rotates by itself.** Nothing moves to another track.
+- **At the ends:** with rotate right, the slot in the last selected step goes to the first selected step of the same track. With rotate left, the first goes to the last. So nothing is lost, and nothing outside the selection changes.
+- **Everything in a slot moves:** notes with their instrument, velocity and glide, and also stops, breaks and empty slots. If a pattern break moves, the pattern's length changes with it.
+- **The selection stays where it is,** so pressing again moves the contents another step. After as many presses as the selection has steps, everything is back where it began.
+- **With only one step selected,** the buttons do nothing.
+
+Example, rotate right on steps 1 to 4 of one track (`.` is empty):
+
+```
+before   C-2  .    D-2  E-2
+after    E-2  C-2  .    D-2
+```
+
+**What was under MORE in iSequence is still unknown.** The manual lists four commands (see [MORE menu](#more-menu)), while Louie remembers toggles: "im pretty sure it was exactly these type of toggle buttons that were under the more". Louie will check on an iPad. This does not hold up our app, because ours has no MORE menu.
 
 ### Details that follow from those decisions
 
@@ -447,17 +487,19 @@ All of these are **Proposal**, for the first version.
 | Topic | Proposal |
 |---|---|
 | Toggle panel | One button by the edit tools opens it. Each toggle works at once, also during playback. The panel stays open until closed, and does not cover the grid. |
-| Toggles at first start | Cursor moves on: **off**. Pasted gaps overwrite: **on**. Play carries on: **off**. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
-| Cursor moves on: when | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
+| Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
-| Pasted gaps overwrite: off | Only slots holding a note, stop or break are pasted. Moving notes always works this way, as in iSequence. |
+| Gaps toggle off | Only slots holding a note, stop or break are pasted. |
+| Moving notes | Gaps never erase, whatever the toggle says, as in iSequence. |
+| Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. Only while playback is stopped, so that taps do not disturb a song that is playing. |
+| Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so offer both. That makes four choices in the list: box, line behind, line in front, dash. |
 | Playhead when stopped | Stays visible where it stopped. |
-| Play toggle on: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
-| Play toggle on: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
-| Play toggle on: after rewind | Play starts at the beginning of the song. |
+| Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
+| Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
+| Play from the start is off: after rewind | Play starts at the beginning of the song. |
 | Pattern break | As in [Patterns shorter than 32 steps](#patterns-shorter-than-32-steps): a break on step N gives N − 1 steps on all 8 tracks. With more than one break, the earliest counts. |
 | Steps after the break | Keep their notes and show them dimmed, so that it is clear they will not play. Removing the break brings them back. |
 
@@ -480,7 +522,7 @@ All of this is **Proposal**, for the first version.
 
 ### What goes in the first version
 
-This split is **Proposal**, except the items in the first version's own list.
+This split is **Proposal**, except the items marked Decided and those in the first version's own list.
 
 | Grid feature | When |
 |---|---|
@@ -488,9 +530,9 @@ This split is **Proposal**, except the items in the first version's own list.
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose, move | First version |
-| Set instrument on the selected notes (in the manual's MORE menu) | First version, because a song uses several instruments. Place it with the edit tools. |
-| Rotate left and right (in the manual's MORE menu) | Later |
-| Bounce selection (in the manual's MORE menu) | Later, with the sampler |
+| Rotate left and right | First version (Decided) |
+| Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
+| Bounce a selection to a sample | Later (Decided), with the sampler |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
 | Tempo and shuffle | First version |
 | Live recording, metronome, SLOW, and recording chords with POLY | Later. Notes can still be entered while the song plays. |
@@ -537,7 +579,7 @@ Instant simulated clicks did not register on the grid or keys, so we used short 
 
 **Is it broken, or is it meant to be like that?**
 
-1. On your iPad, what is under MORE below the grid? The manual lists four commands: Set instrument, Rotate left, Rotate right and Bounce selection. You remember editing toggles. For us it does not open at all on a Mac. You said you will check once your iPad is working. Does the GROUP button at the top do anything for you?
+1. On your iPad, what is under MORE below the grid? The manual lists four commands: Set instrument, Rotate left, Rotate right and Bounce selection. You remember editing toggles. For us it does not open at all on a Mac. Ours will have both the toggles and the buttons, so this is only to check that we have not missed anything. Does the GROUP button at the top do anything for you?
 2. When you record live and tap a key very quickly, does the note keep ringing until the next one? Did it always do that?
 3. What does the GLISS button next to POLY do for you? There is another GLISS by the velocity slider, and that one works.
 4. Can you select notes by dragging left or up? For us it only works dragging right and down.
