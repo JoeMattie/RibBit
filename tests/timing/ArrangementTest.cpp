@@ -1,0 +1,257 @@
+// The playing order changes while the song plays: places come, go, move and get other patterns, with undo,
+// jumps and loops. Every note must still start on its exact sample, from the pattern the spec names.
+
+#include "synth/engine/LiveEngine.h"
+#include "tests/timing/ArrangementPlayer.h"
+#include "tests/timing/RandomArranger.h"
+#include "tests/timing/SequencerRun.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace iconsequence;
+using reference::ArrangementPlayer;
+
+namespace {
+
+constexpr int firstSampleRate = 44100;
+
+bool isPlaying(const ArrangementPlayer& player)
+{
+    return player.state() == ArrangementPlayer::State::playing;
+}
+
+void tell(ArrangementPlayer& player, const Act& act, const Song& seen, bool& repeats)
+{
+    switch (act.kind) {
+    case Act::Kind::play: return player.play(seen, act.place, act.step);
+    case Act::Kind::stop: return player.stop();
+    case Act::Kind::jumpToStep: return player.jumpToStep(seen, act.place, act.step);
+    case Act::Kind::tapBox: return player.jumpToBox(seen, act.place);
+    case Act::Kind::loopOff: return player.loopNothing();
+    case Act::Kind::loopPlace: return player.loopPlace();
+    case Act::Kind::loopGroup: return player.loopGroup(seen, act.place, act.lastPlace);
+    case Act::Kind::changeDevice: return player.carryOnAt(act.sampleRate);
+    case Act::Kind::switchRepeat:
+        repeats = !repeats;
+        player.setRepeats(repeats);
+        player.loopNothing();
+    }
+}
+
+PlayOptions optionsAfter(const Act& act, bool repeats)
+{
+    if (act.kind == Act::Kind::loopGroup)
+        return {.loopPattern = true, .repeatSong = repeats, .group = PlaceRange{act.place, act.lastPlace}};
+    return {.loopPattern = act.kind == Act::Kind::loopPlace, .repeatSong = repeats};
+}
+
+std::string nameOf(const PlayPosition& position)
+{
+    return "place " + std::to_string(position.orderIndex.value_or(-1)) + ", pattern "
+        + std::to_string(static_cast<unsigned>(position.pattern)) + ", step " + std::to_string(position.step);
+}
+
+std::string nameOf(const reference::Expected& event)
+{
+    const std::string where = " on track " + std::to_string(event.track) + " at " + std::to_string(event.frame);
+    const auto* note = std::get_if<Note>(&event.slot);
+    if (!note)
+        return "a stop" + where;
+    return "step " + std::to_string(note->pitch.value() - 40) + " of tag " + std::to_string(note->velocity.value())
+        + where;
+}
+
+std::string differenceInPlayhead(
+    PlayState state, const PlayPosition& shown, const ArrangementPlayer& player, const Song& song)
+{
+    if (static_cast<int>(state) != static_cast<int>(player.state()))
+        return "the state is " + std::to_string(static_cast<int>(state)) + ", not "
+            + std::to_string(static_cast<int>(player.state()));
+    const PlayPosition wanted{player.pattern(song), player.place(song), player.step()};
+    return shown == wanted ? "" : "the playhead shows " + nameOf(shown) + ", not " + nameOf(wanted);
+}
+
+/// Drives the sequencer. Nothing is edited between a command and the next block.
+class SequencerSession {
+public:
+    explicit SequencerSession(unsigned seed) : person(seed), run(firstSampleRate), player(firstSampleRate) {}
+
+    /// The first difference from the spec, or nothing.
+    std::string playBlock()
+    {
+        for (int edits = person.oneIn(6) ? person.between(1, 3) : 0; edits > 0; --edits)
+            person.edit();
+        if (person.lostGroup())
+            carryOut(person.actOf(Act::Kind::loopOff));
+        if (person.oneIn(8))
+            carryOut(person.act());
+        if (!isPlaying(player) && person.oneIn(3))
+            carryOut(person.actOf(Act::Kind::play));
+        const int frames = person.oneIn(4) ? person.between(1, 200) : person.between(200, 3000);
+        run.block(person.song(), frames);
+        person.heardBlock();
+        player.render(person.song(), frames, expected);
+        return findDifference();
+    }
+
+    std::string story() const { return person.story(); }
+
+private:
+    void carryOut(const Act& act)
+    {
+        const Song& song = person.song();
+        tell(player, act, song, repeats);
+        const Identity place = song.order[act.place].identity;
+        switch (act.kind) {
+        case Act::Kind::play: return run.sequencer.play(placeInSong(song, act.place, act.step), place);
+        case Act::Kind::stop: return run.sequencer.stop();
+        case Act::Kind::jumpToStep: return run.sequencer.jumpTo(placeInSong(song, act.place, act.step), place);
+        case Act::Kind::tapBox: return run.sequencer.jumpToPlace(act.place, place);
+        case Act::Kind::changeDevice: return changeDevice(act.sampleRate);
+        default: return run.sequencer.setOptions(optionsAfter(act, repeats));
+        }
+    }
+
+    void changeDevice(int sampleRate)
+    {
+        const Sequencer old = std::exchange(run.sequencer, Sequencer(sampleRate));
+        run.sequencer.carryOnFrom(old);
+    }
+
+    std::string findDifference()
+    {
+        const auto [real, wanted] = std::ranges::mismatch(run.events, expected);
+        if (real != run.events.end() || wanted != expected.end())
+            return "the player gives " + (real == run.events.end() ? "nothing more" : nameOf(*real)) + ", but the spec "
+                + (wanted == expected.end() ? "nothing more" : nameOf(*wanted));
+        run.events.clear();
+        expected.clear();
+        if (run.sequencer.takeRefusedJump() != player.takeRefusedJump())
+            return "only one of them refused a jump";
+        return differenceInPlayhead(run.sequencer.state(), run.sequencer.position(), player, person.song());
+    }
+
+    RandomArranger person;
+    SequencerRun run;
+    ArrangementPlayer player;
+    bool repeats = true;
+    std::vector<reference::Expected> expected;
+};
+
+/// Drives the engine as the app does. Several edits and commands may come before the sound thread looks,
+/// and they must take effect in the order they were sent, each at the place that was on the screen.
+class EngineSession {
+public:
+    explicit EngineSession(unsigned seed) : person(seed), player(firstSampleRate)
+    {
+        engine.prepare(firstSampleRate, 512);
+        sendSong();
+    }
+
+    std::string playBlock()
+    {
+        for (int things = person.oneIn(3) ? person.between(1, 5) : 0; things > 0; --things) {
+            if (person.oneIn(2))
+                carryOut(person.act());
+            else
+                editAndSend();
+        }
+        if (!isPlaying(player) && waiting.empty() && person.oneIn(3))
+            carryOut(person.actOf(Act::Kind::play));
+        const int frames = person.oneIn(4) ? person.between(1, 200) : person.between(200, 3000);
+        engine.process(left.data(), right.data(), frames);
+        person.heardBlock();
+        renderExpected(frames);
+        if (engine.takeRefusedJump() != player.takeRefusedJump())
+            return "only one of them refused a jump";
+        return differenceInPlayhead(engine.playhead().state, engine.playhead().position, player, person.song());
+    }
+
+    std::string story() const { return person.story(); }
+
+private:
+    void editAndSend()
+    {
+        person.edit();
+        sendSong();
+        if (person.lostGroup())
+            carryOut(person.actOf(Act::Kind::loopOff));
+    }
+
+    void sendSong()
+    {
+        seen = std::make_shared<const Song>(person.song());
+        engine.setSong(seen);
+    }
+
+    void carryOut(const Act& act)
+    {
+        waiting.push_back([act, seenThen = seen, this] { tell(player, act, *seenThen, repeats); });
+        const bool repeatsThen = repeatsOnScreen != (act.kind == Act::Kind::switchRepeat);
+        repeatsOnScreen = repeatsThen;
+        switch (act.kind) {
+        case Act::Kind::play: CHECK(engine.play(placeInSong(*seen, act.place, act.step))); break;
+        case Act::Kind::stop: CHECK(engine.stop()); break;
+        case Act::Kind::jumpToStep: CHECK(engine.jumpTo(placeInSong(*seen, act.place, act.step))); break;
+        case Act::Kind::tapBox: CHECK(engine.jumpToPlace(act.place)); break;
+        case Act::Kind::changeDevice: engine.prepare(act.sampleRate, 512); break;
+        default: CHECK(engine.setOptions(optionsAfter(act, repeatsThen)));
+        }
+    }
+
+    void renderExpected(int frames)
+    {
+        std::vector<reference::Expected> events; // They cannot be seen from outside the engine.
+        player.render(*seen, 0, events);
+        for (const auto& carryOutNow : std::exchange(waiting, {})) {
+            carryOutNow();
+            player.render(*seen, 0, events);
+        }
+        player.render(*seen, frames, events);
+    }
+
+    RandomArranger person;
+    LiveEngine engine;
+    ArrangementPlayer player;
+    std::shared_ptr<const Song> seen;
+    std::vector<std::function<void()>> waiting;
+    bool repeats = true;
+    bool repeatsOnScreen = true;
+    std::vector<float> left = std::vector<float>(3000);
+    std::vector<float> right = std::vector<float>(3000);
+};
+
+template <typename Session>
+void playsAsTheSpecSays(int sessions, int blocks)
+{
+    int failures = 0;
+    for (int seed = 1; seed <= sessions && failures < 5; ++seed) {
+        Session session(static_cast<unsigned>(seed));
+        std::string difference;
+        for (int block = 0; block < blocks && difference.empty(); ++block)
+            difference = session.playBlock();
+        if (difference.empty())
+            continue;
+        ++failures;
+        FAIL_CHECK("seed " << seed << ": " << difference << "\n" << session.story());
+    }
+}
+
+} // namespace
+
+TEST_CASE("random edits of the playing order, undo, jumps and loops always play what the spec names")
+{
+    playsAsTheSpecSays<SequencerSession>(300, 500);
+}
+
+TEST_CASE("edits and commands that wait for the same block take effect in the order they were sent")
+{
+    playsAsTheSpecSays<EngineSession>(100, 200);
+}

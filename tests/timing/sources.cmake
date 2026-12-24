@@ -1,4 +1,7 @@
 set(tests
+    ArrangementPlayer.cpp
+    ArrangementTest.cpp
+    RandomArranger.cpp
     EditWhilePlayingTest.cpp
     KeysTest.cpp
     LiveAndRenderTest.cpp
