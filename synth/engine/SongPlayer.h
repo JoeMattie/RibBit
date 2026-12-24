@@ -35,7 +35,6 @@ private:
 struct PlayFromStep {
     PlayPosition from;
     std::optional<StepName> name = {};
-    bool cuts = true; ///< False while playing, to go on from a step at once without cutting.
 };
 struct JumpToStep {
     PlayPosition to;
@@ -126,6 +125,7 @@ public:
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
     const PlayPosition& position() const { return sequencer.position(); }
+    bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
     bool isSilent() const { return synth.isSilent(); }
 
     /// How many samples late everything comes out, because the limiter looks ahead. This many are still to

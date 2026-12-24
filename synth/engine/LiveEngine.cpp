@@ -11,23 +11,26 @@ static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 static_assert(std::atomic<float>::is_always_lock_free);
 
 // A playhead fits in one 64-bit number, so the screen can never read half of an old one and half of a
-// new one: 32 bits for the pattern, 16 for the place in the order, 8 for the step and 8 for the state.
+// new one: 32 bits for the pattern, 16 for the place in the order, 8 for the step, 1 for a jump that waits
+// and 7 for the state.
 constexpr std::uint64_t notInOrder = 0xffff;
 static_assert(mostOrderEntries < notInOrder);
 
-std::uint64_t pack(PlayState state, const PlayPosition& position)
+std::uint64_t pack(PlayState state, const PlayPosition& position, bool isJumpWaiting = false)
 {
     const std::uint64_t orderIndex =
         position.orderIndex ? static_cast<std::uint64_t>(*position.orderIndex) : notInOrder;
     return static_cast<std::uint64_t>(position.pattern) << 32 | orderIndex << 16
-        | static_cast<std::uint64_t>(position.step) << 8 | static_cast<std::uint64_t>(state);
+        | static_cast<std::uint64_t>(position.step) << 8 | static_cast<std::uint64_t>(isJumpWaiting) << 7
+        | static_cast<std::uint64_t>(state);
 }
 
 Playhead unpack(std::uint64_t packed)
 {
     const std::uint64_t orderIndex = packed >> 16 & 0xffff;
     Playhead playhead;
-    playhead.state = static_cast<PlayState>(packed & 0xff);
+    playhead.state = static_cast<PlayState>(packed & 0x7f);
+    playhead.isJumpWaiting = (packed >> 7 & 1) != 0;
     playhead.position.pattern = static_cast<PatternId>(packed >> 32);
     if (orderIndex != notInOrder)
         playhead.position.orderIndex = static_cast<int>(orderIndex);
@@ -84,15 +87,6 @@ void LiveEngine::setSong(std::shared_ptr<const Song> song)
 bool LiveEngine::play(const PlayPosition& from)
 {
     PlayFromStep command{from};
-    if (songOnScreen)
-        command.name = nameStep(*songOnScreen, from);
-    return inbox.send(command);
-}
-
-bool LiveEngine::goOnFrom(const PlayPosition& from)
-{
-    PlayFromStep command{from};
-    command.cuts = false;
     if (songOnScreen)
         command.name = nameStep(*songOnScreen, from);
     return inbox.send(command);
@@ -222,7 +216,8 @@ Levels LiveEngine::takeLevels()
 
 void LiveEngine::publishPlayhead() noexcept
 {
-    packedPlayhead.store(pack(player->state(), player->position()), std::memory_order_release);
+    const std::uint64_t packed = pack(player->state(), player->position(), player->isJumpWaiting());
+    packedPlayhead.store(packed, std::memory_order_release);
 }
 
 void LiveEngine::publishLevels(const Levels& levels) noexcept
