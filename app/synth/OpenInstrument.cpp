@@ -169,8 +169,19 @@ bool OpenInstrument::differsFromPreset() const
            });
 }
 
+// Unchanged, and from this folder.
+bool OpenInstrument::hasAlready(const Instrument& chosen, const std::string& folder) const
+{
+    const auto from = preset();
+    return from && *from->sound == chosen && from->folder == folder && sound()->name == chosen.name &&
+           !differsFromPreset();
+}
+
 void OpenInstrument::load(const Instrument& preset, const std::string& folder)
 {
+    if (hasAlready(preset, folder)) // Or else there would be an Undo step in which nothing changes.
+        return;
+
     auto command = isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset);
     if (hasUnknownSetting(preset, allControls)) // Only those can make a song too big to be saved.
         command.change = [change = command.change, rules = soundRulesOf(allControls)](Song& song) -> Status {

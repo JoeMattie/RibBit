@@ -49,6 +49,7 @@ public:
     // the one with the same settings, and without one the instrument belongs to none and counts as changed.
     std::optional<PresetList::Entry> preset() const;
     bool differsFromPreset() const;
+    // Does nothing when the instrument has this sound already.
     void load(const Instrument& preset, const std::string& folder = {});
     void loadNext(int direction);
     // Keeps the sound as the person's own preset. The instrument takes the new name. Refused when several folders
@@ -61,6 +62,7 @@ public:
     const PresetList& presets() const { return allPresets; }
 
 private:
+    bool hasAlready(const Instrument&, const std::string& folder) const;
     void rememberFolder(const std::string&);
     void rememberPreset();
     std::optional<std::string> folderToSaveIn(const std::string& name) const;
