@@ -2,8 +2,6 @@
 #include "Paths.h"
 #include "songfile/format/SoundText.h"
 
-#include <set>
-
 namespace iconsequence {
 
 namespace {
@@ -44,11 +42,6 @@ struct OwnPresetsOnDisk::Saved {
 // What is on the disk, and every step that touches it.
 class OwnPresetsOnDisk::Files {
 public:
-    struct Renamed {
-        Saved renamed;
-        std::optional<Saved> written; // The sound as the list shows it, when that was still to be written.
-        Instrument asWritten;         // What the file with the new name holds, now or when its save has ended.
-    };
     struct Removed {
         Status isGone;
         std::vector<SaveEnd> news;
@@ -84,70 +77,50 @@ public:
     {
         settleSaver(); // An earlier save of this sound can end now, and then its file is the one to replace.
         const auto key = keyOf(preset.id());
-        const auto number = startSave(key);
+        lookAfterGiveUp(key);
         const auto old = known.find(key);
         const auto* inPlaceOf = old == known.end() ? nullptr : &old->second;
-        const auto wasLink = old != known.end() && isKnownThroughLink(old->second);
+        const auto isLink = inPlaceOf != nullptr && disk.isLink(inPlaceOf->file);
+        const auto number = ++newestSave;
         auto saved = saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf);
-        if (saved.end.saved) {
-            behindList.erase(key);
-            newestKnown[key] = number;
-        } else {
-            behindList.insert(key);
-        }
-        waitFor(saved.end, key, preset.sound, number, wasLink);
-        return remember(preset.folder, std::move(saved));
+        return remember(preset, std::move(saved), number, isLink);
     }
 
-    Renamed rename(const OwnPresetId& id, const OwnPreset& renamed)
+    Saved rename(const OwnPresetId& id, const OwnPreset& renamed)
     {
         settleSaver();
         const auto oldKey = keyOf(id);
         const auto newKey = keyOf(renamed.id());
-        lookAgainBeforeChange(oldKey);
-        lookAgainBeforeChange(newKey);
-        if (isStillSaving(oldKey) || isStillSaving(newKey)) {
-            SavedSound refused{.end = {.trouble = SaveTrouble::other, .error = stillSaving()}};
-            return {{std::move(refused), takeNews()}, std::nullopt, {}};
-        }
+        lookAfterGiveUp(oldKey);
+        lookAfterGiveUp(newKey);
+        if (isStillSaving(oldKey) || isStillSaving(newKey))
+            return {{.end = {.trouble = SaveTrouble::other, .error = stillSaving()}}, takeNews()};
         const auto old = known.find(oldKey);
         if (old == known.end()) // It could not be saved before.
-            return {save(renamed), std::nullopt, renamed.sound};
+            return save(renamed);
         // The list has no other sound with this name, so this is from an earlier try that looked failed.
         if (const auto earlier = known.find(newKey);
             earlier != known.end() && earlier->second.file != old->second.file && removeOwnSound(disk, earlier->second))
             known.erase(earlier);
-        const auto number = startSave(newKey);
-        const auto wasLink = isKnownThroughLink(old->second);
-        const auto writesOlderSettings = behindList.contains(oldKey);
-        auto saved = renameOwnSound(disk, saver, pathOf(id.folder), old->second, renamed.sound.name, rules);
-        Instrument asWritten = old->second.sound;
-        asWritten.name = renamed.sound.name;
+        auto sound = old->second;
+        sound.sound = renamed.sound; // When its last save has failed, the list shows something newer than the file.
+        const auto number = ++newestSave;
+        auto saved = renameOwnSound(disk, saver, pathOf(id.folder), sound, renamed.sound.name, rules);
         if (saved.end.saved)
-            newestKnown[newKey] = number;
-        waitFor(saved.end, newKey, asWritten, number, wasLink, writesOlderSettings);
-        if (!saved.end.saved)
-            return {remember(id.folder, std::move(saved)), std::nullopt, std::move(asWritten)};
-        known.erase(old);
-        auto ended = remember(id.folder, std::move(saved));
-        if (behindList.erase(oldKey) == 0)
-            return {std::move(ended), std::nullopt, std::move(asWritten)};
-        auto written = save(renamed);
-        return {std::move(ended), std::move(written), std::move(asWritten)};
+            known.erase(old);
+        return remember(renamed, std::move(saved), number);
     }
 
     Removed remove(const OwnPresetId& id)
     {
         settleSaver();
         const auto key = keyOf(id);
-        lookAgainBeforeChange(key);
+        lookAfterGiveUp(key);
         if (isStillSaving(key)) // Its file could come back after this, and the sound with it.
             return {stillSaving(), takeNews()};
         const auto old = known.find(key);
-        if (old == known.end()) {
-            behindList.erase(key);
+        if (old == known.end())
             return {Done{}, takeNews()};
-        }
         if (auto removed = removeOwnSound(disk, old->second); !removed)
             return {std::move(removed), takeNews()};
         // Nobody needs to hear any more that it is saved now.
@@ -155,7 +128,6 @@ public:
             return end.finished && end.leftThere.empty() && end.file == file;
         });
         known.erase(old);
-        behindList.erase(key);
         return {Done{}, takeNews()};
     }
 
@@ -169,7 +141,7 @@ public:
     // must not hold up the person for them.
     std::vector<SaveEnd> settleOwn()
     {
-        if (std::ranges::any_of(waiting, [](const auto& one) { return one.second.number > 0 && !one.second.isSaved; }))
+        if (std::ranges::any_of(waiting, [](const auto& one) { return one.second.number > 0 && one.second.isOpen(); }))
             settleSaver();
         return takeNews();
     }
@@ -179,52 +151,27 @@ public:
         auto left = saver.giveUp(save);
         if (!left)
             return left;
-        // The file can be there all the same, and then Delete and Rename have to find it.
         const auto found = waiting.find(left->note);
         if (found != waiting.end() && found->second.number > 0 && !left->saved && left->content)
-            lookAfterGiveUp(found->second, *left);
-        applyEnd(*left);
+            found->second.end = *left; // The file can be there all the same, see lookAfterGiveUp().
+        else
+            applyEnd(*left);
         return left;
     }
     void filesWereShown(const SaveEnd& save) { saver.filesWereShown(save); }
 
 private:
-    // A save that is not finished. One of an earlier run of the app has only the file.
+    // A save that is not finished, or that the person gave up. One of an earlier run of the app has only the end.
     struct WaitingSave {
-        std::filesystem::path file;
-        bool isSaved = false; // Then only what is left of the old file still has to go.
+        SaveEnd end;
         Key key;
         Instrument sound;
-        std::uint64_t number = 0;
-        bool wasLink = false; // Known through a link when the save started. Its file is not ours to remove.
-        bool writesOlderSettings = false; // The list shows newer settings than this save writes.
+        std::uint64_t number = 0; // From 1 for the saves of this run.
+        bool isLink = false;      // Then the file is in another place, and not ours to delete.
+
+        // Once it is saved, only what is left of the old file still has to go. After Give up nobody goes on with it.
+        bool isOpen() const { return !end.saved && !end.finished; }
     };
-
-    struct AfterGiveUp {
-        WaitingSave save;
-        SaveEnd end;
-    };
-
-    bool isKnownThroughLink(const OwnSound& sound) const
-    {
-        return disk.resolved(sound.file) !=
-               disk.resolved(sound.file.parent_path()) / sound.file.filename();
-    }
-
-    std::uint64_t startSave(const Key& key)
-    {
-        const auto number = ++nextSaveNumber;
-        newestStarted[key] = number;
-        return number;
-    }
-
-    void waitFor(const SaveEnd& end, const Key& key, const Instrument& sound, std::uint64_t number, bool wasLink,
-                 bool writesOlderSettings = false)
-    {
-        if (!end.finished && !end.note.empty())
-            waiting.insert_or_assign(
-                end.note, WaitingSave{end.file, end.saved, key, sound, number, wasLink, writesOlderSettings});
-    }
 
     // Whether nobody knows yet what the file of this sound will hold.
     bool isStillSaving(const Key& key) const
@@ -233,38 +180,27 @@ private:
         const auto file = now == known.end() ? std::filesystem::path{} : disk.resolved(now->second.file);
         return std::ranges::any_of(waiting, [&](const auto& one) {
             const auto& save = one.second;
-            return !save.isSaved && (save.number > 0 ? save.key == key : !file.empty() && save.file == file);
+            return save.isOpen() && (save.number > 0 ? save.key == key : !file.empty() && save.end.file == file);
         });
     }
 
-    void lookAfterGiveUp(const WaitingSave& save, const SaveEnd& end)
+    // The file of a save that the person gave up can be there or not. So look before each change of the sound, until
+    // the drive has answered once.
+    void lookAfterGiveUp(const Key& key)
     {
-        Checksum content;
-        const auto result = disk.checksum(end.file, content);
-        if (result != DiskResult::done) {
-            if (result == DiskResult::missing)
-                afterGiveUp.erase(save.key);
-            else
-                afterGiveUp.insert_or_assign(save.key, AfterGiveUp{save, end});
-            return;
-        }
-        afterGiveUp.erase(save.key);
-        if (!end.content || content != *end.content)
-            return;
-        const auto knownNumber = newestKnown.find(save.key);
-        if (knownNumber != newestKnown.end() && save.number <= knownNumber->second)
-            return;
-        known.insert_or_assign(save.key, soundOf(save, end));
-        newestKnown[save.key] = save.number;
-    }
-
-    void lookAgainBeforeChange(const Key& key)
-    {
-        const auto found = afterGiveUp.find(key);
-        if (found == afterGiveUp.end())
-            return;
-        const auto pending = found->second;
-        lookAfterGiveUp(pending.save, pending.end);
+        std::erase_if(waiting, [&](const auto& one) {
+            const auto& save = one.second;
+            if (save.key != key || !save.end.finished)
+                return false;
+            Checksum content;
+            const auto result = disk.checksum(save.end.file, content);
+            if (result == DiskResult::done && content == save.end.content)
+                hasBeenSaved(save);
+            const auto hasAnswered = result == DiskResult::done || result == DiskResult::missing;
+            if (!hasAnswered)
+                known.try_emplace(key, soundOf(save)); // Or else Delete would do nothing and say that it is gone.
+            return hasAnswered;
+        });
     }
 
     // What the person should hear about earlier saves is collected until the next answer.
@@ -283,71 +219,53 @@ private:
         const auto found = waiting.find(end.note);
         if (found == waiting.end()) {
             if (!end.finished)
-                waiting.emplace(end.note, WaitingSave{.file = end.file, .isSaved = end.saved});
+                waiting.emplace(end.note, WaitingSave{.end = end});
             return;
         }
         auto& save = found->second;
-        const auto isFromEarlierRun = save.number == 0;
-        if (end.saved && end.content && save.number > 0)
-            hasBeenSaved(save, end);
-        save.isSaved = end.saved;
-        if (end.finished) {
-            const auto file = end.file.empty() ? save.file : end.file;
+        save.end = end;
+        if (save.number == 0 && end.finished && !end.saved)
+            findPutBack(end.file);
+        if (save.number > 0 && end.saved && end.content)
+            hasBeenSaved(save);
+        if (end.finished)
             waiting.erase(found);
-            if (isFromEarlierRun && !file.empty())
-                refreshFolder(file.parent_path());
-        }
     }
 
-    void hasBeenSaved(const WaitingSave& save, const SaveEnd& end)
+    void hasBeenSaved(const WaitingSave& save)
     {
         const auto newest = newestKnown.find(save.key);
         if (newest == newestKnown.end() || save.number > newest->second) {
-            known.insert_or_assign(save.key, soundOf(save, end));
+            known.insert_or_assign(save.key, soundOf(save));
             newestKnown[save.key] = save.number;
         } else if (const auto now = known.find(save.key);
-                   !save.wasLink && save.number < newest->second && now != known.end()) {
+                   save.number < newest->second && now != known.end() && !save.isLink) {
             // The newer save had to take another file, so this one would be a second sound after the next start.
-            if (!disk.isSameFile(now->second.file, end.file).value_or(true))
-                static_cast<void>(disk.removeOurs(end.file, *end.content));
+            if (!disk.isSameFile(now->second.file, save.end.file).value_or(true))
+                static_cast<void>(disk.removeOurs(save.end.file, *save.end.content));
         }
-        if (newestStarted[save.key] == save.number && !save.writesOlderSettings)
-            behindList.erase(save.key);
     }
 
-    OwnSound soundOf(const WaitingSave& save, const SaveEnd& end) const
+    OwnSound soundOf(const WaitingSave& save) const
     {
         // The sound can be known by a link to this file. Delete and Rename have to see that link.
         const auto now = known.find(save.key);
-        const auto isSameFile = now != known.end() && disk.resolved(now->second.file) == end.file;
-        return {finishedSound(save.sound, rules), {}, isSameFile ? now->second.file : end.file, *end.content};
+        const auto isSameFile = now != known.end() && disk.resolved(now->second.file) == save.end.file;
+        return {finishedSound(save.sound, rules), {}, isSameFile ? now->second.file : save.end.file, *save.end.content};
     }
 
-    std::string folderOf(const std::filesystem::path& folder) const
+    // A save of the last run had put the old file aside, and now it has its name back. When the sounds were read in
+    // between, the sound is known by the file that is gone.
+    void findPutBack(const std::filesystem::path& file)
     {
-        const auto resolved = disk.resolved(folder);
-        return resolved == disk.resolved(allSounds) ? std::string{} : textOf(resolved.filename());
-    }
-
-    void refreshFolder(const std::filesystem::path& folder)
-    {
-        const auto name = folderOf(folder);
-        Found found;
-        if (!read(name, found))
-            return;
-        std::set<Key> onDisk;
-        for (const auto& preset : found.sounds)
-            onDisk.insert(keyOf(preset.id()));
-        for (auto it = known.begin(); it != known.end();) {
-            const bool isWaiting = std::ranges::any_of(waiting, [&](const auto& one) {
-                return one.second.number > 0 && one.second.key == it->first;
-            });
-            if (it->first.first == name && !onDisk.contains(it->first) && !behindList.contains(it->first) &&
-                !afterGiveUp.contains(it->first) && !isWaiting)
-                it = known.erase(it);
-            else
-                ++it;
-        }
+        const auto content = contentNow(disk, file);
+        const auto found = std::ranges::find_if(known, [&](const auto& one) {
+            const auto& own = one.second;
+            return own.content == content && disk.resolved(own.file.parent_path()) == file.parent_path() &&
+                   disk.look(own.file) == iconsequence::Found::nothing;
+        });
+        if (found != known.end())
+            found->second.file = file;
     }
 
     std::filesystem::path pathOf(const std::string& folder) const
@@ -368,12 +286,17 @@ private:
         return Done{};
     }
 
-    Saved remember(const std::string& folder, SavedSound saved)
+    Saved remember(const OwnPreset& preset, SavedSound saved, std::uint64_t number, bool isLink = false)
     {
-        if (saved.sound)
-            known.insert_or_assign(keyOf({saved.sound->sound.name, folder}), *saved.sound);
+        const auto key = keyOf(preset.id());
+        if (saved.sound) {
+            known.insert_or_assign(key, *saved.sound);
+            newestKnown[key] = number;
+        }
         if (saved.end.finished) // Or else it is told first, and tried again later.
             settleSaver();
+        else if (!saved.end.note.empty())
+            waiting.insert_or_assign(saved.end.note, WaitingSave{saved.end, key, preset.sound, number, isLink});
         return {std::move(saved), takeNews()};
     }
 
@@ -382,13 +305,10 @@ private:
     const SoundRules rules;
     FileSaver saver;
     std::map<Key, OwnSound> known;
-    std::set<Key> behindList; // Their last save failed, so the list shows something newer than the file.
-    std::map<std::filesystem::path, WaitingSave> waiting; // Unfinished saves, by the note of the SaveEnd.
-    std::map<Key, std::uint64_t> newestStarted;
-    std::map<Key, std::uint64_t> newestKnown;
-    std::map<Key, AfterGiveUp> afterGiveUp;
+    std::map<std::filesystem::path, WaitingSave> waiting; // By the note of the SaveEnd.
+    std::uint64_t newestSave = 0;
+    std::map<Key, std::uint64_t> newestKnown; // The save that `known` is from.
     std::vector<SaveEnd> news;
-    std::uint64_t nextSaveNumber = 0;
 };
 
 OwnPresetsOnDisk::OwnPresetsOnDisk(const AppFolders& folders, SoundRules rules, juce::PropertySet& appSettings,
@@ -458,41 +378,22 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
         return stillReading();
     if (auto renamed = list.rename(id, newName); !renamed)
         return renamed;
-    const OwnPresetId newId{newName, id.folder};
-    changeFiles([this, id, renamed = *find(newId)] { return files->rename(id, renamed); },
-                [this, id, newId](const auto& result) {
-                    const auto& renamed = result.renamed;
-                    const auto& end = renamed.sound.end;
-                    if (renamed.sound.oldOneStays)
-                        ask(questions::oldSoundStays(toText(id.name), toText(newId.name)), {});
+    const auto renamed = *find({newName, id.folder});
+    changeFiles([this, id, renamed] { return files->rename(id, renamed); },
+                [this, id, renamed](const Saved& saved) {
+                    const auto& end = saved.sound.end;
+                    if (saved.sound.oldOneStays)
+                        ask(questions::oldSoundStays(toText(id.name), toText(renamed.sound.name)), {});
                     tellAboutFilesOf(end);
-                    tell(renamed.news);
-                    if (end.saved) {
-                        if (!result.written)
-                            return rememberEnd(id, end);
-                        const auto& written = *result.written;
-                        const auto& writeEnd = written.sound.end;
-                        // The old warning belongs to the new id until the settings on the list are on the disk.
-                        std::erase_if(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, id); });
-                        if (!writeEnd.saved)
-                            notSaved.push_back({newId, writeEnd});
-                        if (!writeEnd.saved && writeEnd.finished && !isFinishing)
-                            ask(questions::soundNotSaved(toText(newId.name), writeEnd.error), {});
-                        tellAboutFilesOf(writeEnd);
-                        tell(written.news);
-                        return;
-                    }
-                    if (find(id) == nullptr && list.rename(newId, id.name)) {
+                    tell(saved.news);
+                    if (end.saved)
+                        return rememberEnd(id, end);
+                    if (find(id) == nullptr && list.rename(renamed.id(), id.name)) {
                         if (!end.finished)
-                            lateRenames.insert_or_assign(end.note, OwnPreset{result.asWritten, id.folder});
+                            lateRenames.insert_or_assign(end.note, renamed);
                         changes.sendChangeMessage();
-                    } else { // Another sound has the old name by now, and will take its file.
-                        const auto keepsWarning =
-                            isSamePreset(id, newId) &&
-                            std::ranges::any_of(notSaved, [&](const NotSaved& one) { return isSamePreset(one.id, id); });
-                        if (!keepsWarning)
-                            rememberEnd(newId, end);
-                    }
+                    } else // Another sound has the old name by now, and will take its file.
+                        rememberEnd(renamed.id(), end);
                     ask(questions::soundNotRenamed(toText(id.name), end.error), {});
                 });
     return Done{};
