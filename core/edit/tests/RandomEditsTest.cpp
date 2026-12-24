@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <random>
 #include <vector>
@@ -102,7 +103,7 @@ Command anyEdit(Dice& dice)
     case 0: return clearSlots(pattern, rect);
     case 1: return cutSlots(pattern, rect);
     case 2: return pasteSlots(pattern, anyPosition(dice), anyBlock(dice), {.gaps = anyGaps(dice)});
-    case 3: return moveSlots(pattern, rect, anyDistance(dice), {.gaps = anyGaps(dice)});
+    case 3: return moveSlots(pattern, rect, anyDistance(dice));
     case 4: return transposeSlots(pattern, rect, dice.between(-5, 5), {.includeDrums = dice.oneIn(2)});
     case 5: return rotateSlots(pattern, rect, dice.between(-40, 40));
     case 6: return setVelocity(pattern, rect, Velocity{dice.between(1, 127)});
@@ -112,6 +113,21 @@ Command anyEdit(Dice& dice)
     case 10: return setShuffle(Shuffle{dice.between(Shuffle::lowest, Shuffle::highest)});
     default: return setSlot(pattern, anyPosition(dice), anySlot(dice));
     }
+}
+
+/// Several edits in one undo step. Some drags end where they began.
+void dragSomething(Editor& editor, Dice& dice)
+{
+    const Tempo tempo = editor.song().tempo;
+    editor.beginGroup();
+    if (dice.oneIn(2)) {
+        for (int edit = dice.between(0, 6); edit > 0; --edit)
+            static_cast<void>(editor.apply(anyEdit(dice)));
+    } else {
+        REQUIRE(editor.apply(setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)})).ok());
+        REQUIRE(editor.apply(setTempo(tempo)).ok());
+    }
+    editor.endGroup();
 }
 
 /// The pattern that an edit should give, when slotAfter says what each of its slots should then hold.
@@ -145,12 +161,11 @@ TEST_CASE("random moves put every slot where it belongs")
         const SlotRect rect = anyRect(dice);
         const SlotDistance wanted = anyDistance(dice);
         const SlotDistance moved = limitToGrid(rect, wanted);
-        const Gaps gaps = anyGaps(dice);
-        REQUIRE(editor.apply(moveSlots(before.id, rect, wanted, {.gaps = gaps})).ok());
+        REQUIRE(editor.apply(moveSlots(before.id, rect, wanted)).ok());
 
         const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
             const SlotPosition source{here.track - moved.tracks, here.step - moved.steps};
-            if (rect.contains(source) && (gaps == Gaps::erase || !isEmpty(before.at(source))))
+            if (rect.contains(source) && !isEmpty(before.at(source)))
                 return before.at(source);
             return rect.contains(here) ? Slot{Empty{}} : before.at(here);
         });
@@ -243,45 +258,41 @@ TEST_CASE("undoing a long run of random edits gives back the first song, and red
 
 TEST_CASE("edits, drags, undo and redo in any order keep the history straight")
 {
-    for (unsigned seed = 30; seed < 40; ++seed) {
-        CAPTURE(seed);
-        Dice dice{seed};
-        Editor editor{busySong(dice), {.mostUndoSteps = 5000}};
+    for (const std::size_t mostUndoSteps : {3, 5000}) {
+        for (unsigned seed = 30; seed < 40; ++seed) {
+            CAPTURE(mostUndoSteps);
+            CAPTURE(seed);
+            Dice dice{seed};
+            Editor editor{busySong(dice), {.mostUndoSteps = mostUndoSteps}};
 
-        // The history as it should be: every song so far, and which of them is open.
-        std::vector<Song> songs{editor.song()};
-        std::size_t open = 0;
-        for (int turn = 0; turn < 1500; ++turn) {
-            if (dice.oneIn(4)) {
-                REQUIRE(editor.undo().has_value() == (open > 0));
-                open -= open > 0 ? 1 : 0;
-            } else if (dice.oneIn(4)) {
-                const bool canRedo = open + 1 < songs.size();
-                REQUIRE(editor.redo().has_value() == canRedo);
-                open += canRedo ? 1 : 0;
-            } else {
-                const bool drag = dice.oneIn(4);
-                if (drag)
-                    editor.beginGroup();
-                bool changed = false;
-                for (int edit = drag ? dice.between(0, 6) : 1; edit > 0; --edit) {
-                    const auto before = editor.snapshot();
-                    const Status status = editor.apply(anyEdit(dice));
-                    changed = changed || editor.snapshot() != before;
-                    REQUIRE((status.ok() || editor.snapshot() == before));
+            // The history as it should be: every song so far, which of them is open, and how far back undo reaches.
+            std::vector<Song> songs{editor.song()};
+            std::size_t open = 0;
+            std::size_t oldest = 0;
+            for (int turn = 0; turn < 1500; ++turn) {
+                if (dice.oneIn(4)) {
+                    REQUIRE(editor.undo().has_value() == (open > oldest));
+                    open -= open > oldest ? 1 : 0;
+                } else if (dice.oneIn(4)) {
+                    const bool canRedo = open + 1 < songs.size();
+                    REQUIRE(editor.redo().has_value() == canRedo);
+                    open += canRedo ? 1 : 0;
+                } else {
+                    if (dice.oneIn(4))
+                        dragSomething(editor, dice);
+                    else
+                        static_cast<void>(editor.apply(anyEdit(dice)));
+                    if (editor.song() != songs[open]) {
+                        songs.resize(open + 1);
+                        songs.push_back(editor.song());
+                        ++open;
+                        oldest = std::max(oldest, open - std::min(open, mostUndoSteps));
+                    }
                 }
-                if (drag)
-                    editor.endGroup();
-                if (changed)
-                    songs.resize(open + 1);
-                if (editor.song() != songs[open]) {
-                    songs.push_back(editor.song());
-                    ++open;
-                }
+                REQUIRE(editor.song() == songs[open]);
+                REQUIRE(editor.canUndo() == (open > oldest));
+                REQUIRE(editor.canRedo() == (open + 1 < songs.size()));
             }
-            REQUIRE(editor.song() == songs[open]);
-            REQUIRE(editor.canUndo() == (open > 0));
-            REQUIRE(editor.canRedo() == (open + 1 < songs.size()));
         }
     }
 }

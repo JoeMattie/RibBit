@@ -35,11 +35,12 @@ public:
     Status apply(const Command& command);
 
     /// Everything applied between these two is undone in one go: a whole drag, or one turn of a knob.
+    /// When the song ends up as it began, undo and redo stay as they were.
     void beginGroup();
     void endGroup();
 
-    bool canUndo() const { return !undoSteps.empty(); }
-    bool canRedo() const { return !redoSteps.empty(); }
+    bool canUndo() const { return !undoSteps.empty() || groupChangedSong(); }
+    bool canRedo() const { return !redoSteps.empty() && !groupChangedSong(); }
     std::optional<HistoryStep> undo();
     std::optional<HistoryStep> redo();
 
@@ -59,6 +60,8 @@ private:
         HistoryStep step;
     };
 
+    bool groupChangedSong() const { return groupStart && *groupStart->song != *current; }
+    void addUndoStep(Entry entry);
     std::optional<HistoryStep> swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to);
     void replaceSong(std::shared_ptr<const Song> next);
 
@@ -68,7 +71,7 @@ private:
     std::deque<Entry> undoSteps;
     std::deque<Entry> redoSteps;
     bool groupOpen = false;
-    bool groupHasStep = false;
+    std::optional<Entry> groupStart; ///< From before the first change in the group. Not an undo step yet.
 };
 
 } // namespace iconsequence

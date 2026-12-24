@@ -190,13 +190,6 @@ TEST_CASE("move")
         REQUIRE(editor.apply(moveSlots(shown, {.track = 0, .step = 0, .tracks = 1, .steps = 3}, {1, 1})).ok());
         CHECK(corner(editor, 2, 4) == Rows{"....", "zazb"});
     }
-    SUBCASE("gaps can be told to erase")
-    {
-        Editor editor = editorWith({"a.b.", "zzzz"});
-        const SlotRect block{.track = 0, .step = 0, .tracks = 1, .steps = 3};
-        REQUIRE(editor.apply(moveSlots(shown, block, {1, 1}, {.gaps = Gaps::erase})).ok());
-        CHECK(corner(editor, 2, 4) == Rows{"....", "za.b"});
-    }
     SUBCASE("a block can overlap the place it came from")
     {
         Editor editor = editorWith({"ab-|z"});

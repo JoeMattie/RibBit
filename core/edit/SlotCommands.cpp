@@ -152,13 +152,13 @@ Command pasteSlots(PatternId id, SlotPosition topLeft, SlotBlock block, PasteOpt
         });
 }
 
-Command moveSlots(PatternId id, const SlotRect& rect, SlotDistance distance, MoveOptions options)
+Command moveSlots(PatternId id, const SlotRect& rect, SlotDistance distance)
 {
     return changeRect("Move", id, rect, [=](const Song&, Pattern& pattern) -> Status {
         const SlotDistance allowed = limitToGrid(rect, distance);
         const SlotBlock block = copySlots(pattern, rect);
         empty(pattern, rect);
-        place(pattern, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, options.gaps);
+        place(pattern, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, Gaps::keep);
         return Done{};
     });
 }

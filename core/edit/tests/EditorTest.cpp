@@ -104,6 +104,53 @@ TEST_CASE("a drag that comes back to where it began leaves nothing to undo")
     CHECK(editor.song().tempo == Tempo{120});
 }
 
+TEST_CASE("a drag that comes back to where it began keeps the oldest undo step")
+{
+    Editor editor{makeNewSong(), {.mostUndoSteps = 1}};
+    REQUIRE(editor.apply(setTempo(Tempo{130})).ok());
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    REQUIRE(editor.apply(setTempo(Tempo{130})).ok());
+    editor.endGroup();
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song().tempo == Tempo{120});
+}
+
+TEST_CASE("a drag that comes back to where it began keeps what can be redone")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setTempo(Tempo{90})).ok());
+    editor.undo();
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    CHECK_FALSE(editor.canRedo());
+    REQUIRE(editor.apply(setTempo(Tempo{120})).ok());
+    CHECK(editor.canRedo());
+    editor.endGroup();
+    REQUIRE(editor.redo().has_value());
+    CHECK(editor.song().tempo == Tempo{90});
+}
+
+TEST_CASE("the undo and redo buttons are right in the middle of a drag")
+{
+    Editor editor;
+    bool couldUndo = false;
+    editor.onChange = [&] { couldUndo = editor.canUndo(); };
+    editor.beginGroup();
+    REQUIRE(editor.apply(setTempo(Tempo{140})).ok());
+    CHECK(couldUndo);
+    REQUIRE(editor.apply(setTempo(Tempo{120})).ok());
+    CHECK_FALSE(couldUndo);
+    REQUIRE(editor.apply(setTempo(Tempo{150})).ok());
+    CHECK(couldUndo);
+
+    // Undo takes back the drag so far and ends it.
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song().tempo == Tempo{120});
+    CHECK_FALSE(editor.canUndo());
+    CHECK(editor.canRedo());
+}
+
 TEST_CASE("only the last 100 changes can be undone")
 {
     Editor editor;
