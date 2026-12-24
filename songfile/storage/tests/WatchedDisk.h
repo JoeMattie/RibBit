@@ -33,7 +33,7 @@ public:
     DiskResult removeOurs(const std::filesystem::path& path, const Checksum& content) override;
     DiskResult makeFolder(const std::filesystem::path& folder) override;
     DiskResult removeEmptyFolder(const std::filesystem::path& folder) override;
-    std::unique_ptr<FolderLock> lock(const std::filesystem::path& file) override;
+    DiskResult lock(const std::filesystem::path& file, std::unique_ptr<FolderLock>& lock) override;
 
 private:
     const std::unique_ptr<Calls> calls;

@@ -117,7 +117,7 @@ SongFolder::SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder)
 LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
 {
     LeftBehind left;
-    auto folders = RunFolder::leftBehind(disk, allFolders);
+    auto folders = RunFolder::leftBehind(disk, allFolders, &left.notReadable);
     if (!folders) {
         left.notReadable.push_back(allFolders);
         return left;

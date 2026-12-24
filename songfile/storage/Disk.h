@@ -123,8 +123,8 @@ public:
     virtual DiskResult makeFolder(const std::filesystem::path& folder) = 0; ///< With the folders around it.
     virtual DiskResult removeEmptyFolder(const std::filesystem::path& folder) = 0;
 
-    /// Empty when another running copy of the app has it, or when it cannot be had.
-    virtual std::unique_ptr<FolderLock> lock(const std::filesystem::path& file) = 0;
+    /// Takes the lock at this name. done with lock; inUse when another copy of the app has it; missing when it is gone.
+    virtual DiskResult lock(const std::filesystem::path& file, std::unique_ptr<FolderLock>& lock) = 0;
 };
 
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.

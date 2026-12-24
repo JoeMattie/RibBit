@@ -196,11 +196,15 @@ private:
 
 class WindowsLock final : public FolderLock {
 public:
-    explicit WindowsLock(const fs::path& path) : file(path, GENERIC_READ | GENERIC_WRITE, 0, OPEN_ALWAYS) {}
-    bool isMine() const { return static_cast<bool>(file); }
+    explicit WindowsLock(const fs::path& path)
+        : file(path, GENERIC_READ | GENERIC_WRITE, 0, OPEN_ALWAYS), opened(file ? DiskResult::done : lastResult())
+    {
+    }
+    DiskResult state() const { return opened; }
 
 private:
     OpenFile file;
+    DiskResult opened;
 };
 
 class WindowsDisk final : public Disk {
@@ -334,10 +338,13 @@ public:
         return patience.tryUntilFree(folder, [&] { return resultFrom(::RemoveDirectoryW(longPath(folder).c_str())); });
     }
 
-    std::unique_ptr<FolderLock> lock(const fs::path& file) override
+    DiskResult lock(const fs::path& file, std::unique_ptr<FolderLock>& lock) override
     {
-        auto lock = std::make_unique<WindowsLock>(file);
-        return lock->isMine() ? std::move(lock) : nullptr;
+        auto mine = std::make_unique<WindowsLock>(file);
+        if (mine->state() != DiskResult::done)
+            return mine->state();
+        lock = std::move(mine);
+        return DiskResult::done;
     }
 
 private:

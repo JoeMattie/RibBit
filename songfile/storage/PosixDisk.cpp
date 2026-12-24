@@ -25,6 +25,8 @@ namespace fs = std::filesystem;
 
 DiskResult resultOf(int error)
 {
+    if (error == EAGAIN || error == EWOULDBLOCK)
+        return DiskResult::inUse;
     switch (error) {
     case ENOENT: return DiskResult::missing;
     case ENOTDIR:
@@ -379,13 +381,16 @@ public:
         return ::rmdir(folder.c_str()) == 0 ? DiskResult::done : resultFor(folder, errno);
     }
 
-    std::unique_ptr<FolderLock> lock(const fs::path& file) override
+    DiskResult lock(const fs::path& file, std::unique_ptr<FolderLock>& lock) override
     {
         const int opened = ::open(file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0666);
         if (opened < 0)
-            return nullptr;
-        auto lock = std::make_unique<PosixLock>(opened);
-        return ::flock(opened, LOCK_EX | LOCK_NB) == 0 ? std::move(lock) : nullptr;
+            return resultOf(errno);
+        auto mine = std::make_unique<PosixLock>(opened);
+        if (::flock(opened, LOCK_EX | LOCK_NB) != 0)
+            return resultOf(errno);
+        lock = std::move(mine);
+        return DiskResult::done;
     }
 };
 

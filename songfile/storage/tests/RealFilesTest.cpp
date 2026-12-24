@@ -266,11 +266,15 @@ TEST_CASE("real files: a file that is being written")
 TEST_CASE("real files: only one of two gets a lock, and the next one after it")
 {
     const TemporaryFolder folder;
-    auto first = realDisk().lock(folder.path / "lock");
+    std::unique_ptr<FolderLock> first;
+    CHECK(realDisk().lock(folder.path / "lock", first) == DiskResult::done);
     CHECK(first);
-    CHECK(!realDisk().lock(folder.path / "lock"));
+    std::unique_ptr<FolderLock> second;
+    CHECK(realDisk().lock(folder.path / "lock", second) == DiskResult::inUse);
+    CHECK(!second);
     first.reset();
-    CHECK(realDisk().lock(folder.path / "lock"));
+    CHECK(realDisk().lock(folder.path / "lock", second) == DiskResult::done);
+    CHECK(second);
 }
 
 TEST_CASE("real files: a song is saved, replaced and opened again, also through a link")

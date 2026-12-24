@@ -400,20 +400,19 @@ DiskResult FakeDisk::removeEmptyFolder(const fs::path& folder)
     });
 }
 
-std::unique_ptr<FolderLock> FakeDisk::lock(const fs::path& file)
+DiskResult FakeDisk::lock(const fs::path& file, std::unique_ptr<FolderLock>& lock)
 {
-    std::unique_ptr<FolderLock> mine;
-    static_cast<void>(call("lock", file, [&] {
+    lock.reset();
+    return call("lock", file, [&] {
         if (const auto refused = lockRefusals.find(file); refused != lockRefusals.end())
             return refused->second;
         if (!isReachable(file.parent_path()) || locks.contains(file))
             return DiskResult::inUse;
         if (!files.contains(file))
             put(file, "");
-        mine = std::make_unique<FakeLock>(*this, file);
+        lock = std::make_unique<FakeLock>(*this, file);
         return DiskResult::done;
-    }));
-    return mine;
+    });
 }
 
 } // namespace iconsequence::test
