@@ -152,15 +152,25 @@ void SynthPage::show(Shows view)
 void SynthPage::refresh()
 {
     instrument.followSong();
-    if (std::exchange(numberOnPage, instrument.number()) != instrument.number()) {
+    const auto number = instrument.number();
+    const auto* openSound = instrument.sound();
+    const auto soundNow = openSound == nullptr ? std::optional<Identity>{}
+                                               : std::optional<Identity>{openSound->sound};
+    const auto numberChanged = std::exchange(numberOnPage, number) != number;
+    const auto soundChanged = std::exchange(soundOnPage, soundNow) != soundNow;
+    if (numberChanged) {
         controls.letGo();
         title->showNaming(false);
         isChoosingForNew = false;
+    } else if (soundChanged) {
+        controls.letGo();
     }
     // An empty slot has nothing to change yet, so there is only a sound to choose. The list then stays open to
     // try others.
     isChoosingForNew = isChoosingForNew || instrument.isEmptySlot();
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew;
+    if (showsSounds)
+        controls.letGo();
     controls.setVisible(!showsSounds);
     sounds.setVisible(showsSounds);
     title->refresh(showsSounds);
