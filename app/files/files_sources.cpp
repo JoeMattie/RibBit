@@ -1,2 +1,12 @@
 // Every .cpp in this folder is listed here and nowhere else.
+#include "AppFolders.cpp"
+#include "FileWindows.cpp"
 #include "FilesArea.cpp"
+#include "OwnPresetsOnDisk.cpp"
+#include "Question.cpp"
+#include "QuestionBox.cpp"
+#include "SongDesk.cpp"
+#include "SongFiles.cpp"
+#include "SongList.cpp"
+#include "SongWindow.cpp"
+#include "SynthRules.cpp"

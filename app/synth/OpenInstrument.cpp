@@ -1,5 +1,7 @@
 #include "OpenInstrument.h"
+#include "../files/SynthRules.h"
 #include "ToText.h"
+#include "songfile/format/SongText.h"
 
 #include <algorithm>
 #include <utility>
@@ -15,6 +17,13 @@ std::optional<double> readableValue(const Instrument* sound, const ControlInfo& 
         return info.defaultValue;
     const auto stored = sound->controls.find(std::string{info.id});
     return stored == sound->controls.end() ? info.defaultValue : valueFrom(info, stored->second);
+}
+
+bool hasUnknownSetting(const Instrument& sound, std::span<const ControlInfo> controls)
+{
+    return std::ranges::any_of(sound.controls, [&](const auto& setting) {
+        return std::ranges::find(controls, setting.first, &ControlInfo::id) == controls.end();
+    });
 }
 
 } // namespace
@@ -185,7 +194,14 @@ void OpenInstrument::load(const Instrument& preset, const std::string& folder)
 {
     if (hasAlready(preset, folder)) // Or else there would be an Undo step in which nothing changes.
         return;
-    if (workspace.change(isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset)))
+
+    auto command = isEmptySlot() ? addInstrument(preset) : replaceInstrument(number(), preset);
+    if (hasUnknownSetting(preset, allControls)) // Only those can make a song too big to be saved.
+        command.change = [change = command.change, rules = soundRulesOf(allControls)](Song& song) -> Status {
+            const auto changed = change(song);
+            return changed ? checkSongFits(song, rules) : changed;
+        };
+    if (workspace.change(command))
         rememberFolder(folder);
     emptySlotIsOpen = isEmptySlot();
 }

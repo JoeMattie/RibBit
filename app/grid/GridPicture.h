@@ -38,4 +38,8 @@ juce::Rectangle<float> copySign(const GridLayout&, const SlotRect& landingPlace)
 // Draws whatever touches the clip region of the Graphics.
 void paintGrid(juce::Graphics&, const GridLayout&, const GridPicture&);
 
+// The playhead line lies on top of the grid and covers the side of a frame at the same step. This draws the bright part
+// of the frames over it again, and leaves the rest of the line in sight beside them.
+void paintFramesOverLine(juce::Graphics&, const GridLayout&, const GridPicture&, juce::Rectangle<int> line);
+
 } // namespace iconsequence::grid

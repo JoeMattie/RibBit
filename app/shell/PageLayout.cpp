@@ -25,6 +25,7 @@ AreaBounds areaBounds()
     areas.files = areas.songs.removeFromLeft(filesWidth);
     areas.songs.removeFromLeft(gap);
 
+    areas.window = page;
     areas.grid = takeRow(gridHeight);
     areas.controls = takeRow(controlsHeight);
     areas.largePanel = page;

@@ -48,6 +48,17 @@ TEST_CASE("areas have the sizes their builders were promised")
     CHECK(a.soundBar.getHeight() == 28);
 }
 
+TEST_CASE("a window covers everything below the top row")
+{
+    const auto a = layout::areaBounds();
+    CHECK(a.window.getWidth() == 1264);
+    CHECK(a.window.getHeight() == 688);
+    CHECK_FALSE(a.window.intersects(a.files));
+    CHECK_FALSE(a.window.intersects(a.songs));
+    for (const auto& area : {a.grid, a.controls, a.options, a.synth, a.keyboard, a.soundBar, a.largePanel})
+        CHECK(a.window.contains(area));
+}
+
 TEST_CASE("a large panel leaves the grid and controls in view")
 {
     const auto a = layout::areaBounds();

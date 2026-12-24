@@ -1,0 +1,88 @@
+#include "DeskRig.h"
+#include "files/Paths.h"
+
+using namespace iconsequence;
+using test::DeskRig;
+
+namespace {
+constexpr float silent = 0.0001f;
+
+// Something sounds while the song is stopped, and nothing is written.
+struct Sounding : DeskRig {
+    Sounding()
+    {
+        addSong("Tram");
+        saveOpenSongAs("Bus");
+        app.workspace.setWriting(false);
+        hear(0.01);
+    }
+
+    void pressKey(int pitch)
+    {
+        press = app.workspace.pressKey(Pitch{pitch});
+        REQUIRE(hear(0.5) > silent);
+        REQUIRE_FALSE(desk.hasUnsavedChanges());
+    }
+
+    // Whether anything sounds once everything that was let go has faded.
+    bool soundsOn()
+    {
+        hear(3);
+        return hear(0.5) > silent;
+    }
+
+    Press press = Press::none;
+};
+} // namespace
+
+TEST_CASE("nothing that is held sounds on into another song")
+{
+    Sounding rig;
+    auto& workspace = rig.app.workspace;
+    SUBCASE("a piano key")
+    {
+        rig.pressKey(60);
+    }
+    SUBCASE("two keys, on two tracks")
+    {
+        rig.pressKey(60);
+        workspace.select(SlotRect::single({1, 0}));
+        rig.pressKey(64);
+    }
+    SUBCASE("a sound that is tried out")
+    {
+        rig.press = workspace.pressNote(workspace.nextNote(Pitch{60}));
+    }
+    REQUIRE(rig.soundsOn());
+    rig.desk.open(rig.song("Tram"));
+    rig.settle();
+    REQUIRE(rig.app.editor.song().name == "Tram");
+    CHECK_FALSE(rig.soundsOn());
+
+    // The finger is still down. When it comes up, that ends nothing in the new song.
+    const auto next = workspace.pressKey(Pitch{67});
+    workspace.letGo(rig.press);
+    CHECK(rig.soundsOn());
+    workspace.letGo(next);
+    CHECK_FALSE(rig.soundsOn());
+}
+
+TEST_CASE("a song that could not be opened ends nothing that is held")
+{
+    Sounding rig;
+    rig.pressKey(60);
+    SUBCASE("the file is not there")
+    {
+        rig.desk.open(rig.song("Not there"));
+    }
+    SUBCASE("the song has a fault")
+    {
+        auto broken = test::songCalled("Broken");
+        broken.order.clear();
+        rig.keeper->files.insert_or_assign(pathTo(rig.song("Broken")), ReadSong{broken, {}, {}});
+        rig.desk.open(rig.song("Broken"));
+    }
+    rig.settle();
+    CHECK(rig.asked().contains("was not opened"));
+    CHECK(rig.soundsOn());
+}

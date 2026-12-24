@@ -16,6 +16,15 @@ bool isOddBeat(int step)
     return (step / stepsPerBeat) % 2 != 0;
 }
 
+// JUCE's drawRoundedRectangle leaves the edge out on Windows when only its outer half has to be drawn again, as beside
+// the gliding line.
+void drawRoundedEdge(juce::Graphics& g, juce::Rectangle<float> middleOfEdge, float corner, float thickness)
+{
+    juce::Path path;
+    path.addRoundedRectangle(middleOfEdge, corner);
+    g.strokePath(path, juce::PathStrokeType{thickness});
+}
+
 // Runs for every slot that has to be drawn now, which is only a few of them during playback.
 template <typename Draw>
 void forTouchedSlots(juce::Graphics& g, const GridLayout& layout, Draw draw)
@@ -74,7 +83,7 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
         const auto isEmpty = std::holds_alternative<Empty>(picture.pattern.at(position));
         if (isEmpty && picture.isSilent[static_cast<size_t>(position.track)]) {
             g.setColour(isOdd ? look::colour::divider : look::colour::outline.withAlpha(0.7f));
-            g.drawRoundedRectangle(bounds.reduced(1.0f + edge / 2), 4.0f, edge);
+            drawRoundedEdge(g, bounds.reduced(1.0f + edge / 2), 4.0f, edge);
         } else {
             g.setColour(isOdd ? dark : bright);
             g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
@@ -134,28 +143,38 @@ void paintStepsThatNeverPlay(juce::Graphics& g, const GridLayout& layout, int pl
 void drawOutline(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour colour, float thickness)
 {
     g.setColour(look::colour::page);
-    g.drawRoundedRectangle(bounds, 5.0f, thickness + 2.0f);
+    drawRoundedEdge(g, bounds, 5.0f, thickness + 2.0f);
     g.setColour(colour);
-    g.drawRoundedRectangle(bounds, 5.0f, thickness);
+    drawRoundedEdge(g, bounds, 5.0f, thickness);
 }
 
 enum class FrameEdge { solid, dashed };
 
 // Lies outside the slots, so that the borders of their notes stay in sight. A thin dark line keeps it apart from them,
 // because a border can have nearly the same colour.
-void drawFrameAround(juce::Graphics& g, juce::Rectangle<float> slots, juce::Colour colour, FrameEdge edge)
-{
-    constexpr float dark = 1.25f, bright = 2.75f, both = dark + bright;
-    static_assert(both - noteMargin <= outlineReach);
-    const auto notes = slots.reduced(noteMargin);
-    g.setColour(look::colour::page);
-    g.drawRoundedRectangle(notes.expanded(both / 2), noteCorner + both / 2, both);
+struct Frame {
+    SlotRect slots;
+    juce::Colour colour;
+    FrameEdge edge;
 
-    const auto line = notes.expanded(dark + bright / 2);
-    constexpr float corner = noteCorner + dark + bright / 2;
-    g.setColour(colour);
-    if (edge == FrameEdge::solid)
-        return g.drawRoundedRectangle(line, corner, bright);
+    static constexpr float dark = 1.25f, bright = 2.75f;
+};
+
+void drawDarkPart(juce::Graphics& g, const GridLayout& layout, const Frame& frame)
+{
+    constexpr float both = Frame::dark + Frame::bright;
+    static_assert(both - noteMargin <= outlineReach);
+    g.setColour(look::colour::page);
+    drawRoundedEdge(g, layout.slots(frame.slots).reduced(noteMargin).expanded(both / 2), noteCorner + both / 2, both);
+}
+
+void drawBrightPart(juce::Graphics& g, const GridLayout& layout, const Frame& frame)
+{
+    constexpr float bright = Frame::bright, middle = Frame::dark + bright / 2, corner = noteCorner + middle;
+    const auto line = layout.slots(frame.slots).reduced(noteMargin).expanded(middle);
+    g.setColour(frame.colour);
+    if (frame.edge == FrameEdge::solid)
+        return drawRoundedEdge(g, line, corner, bright);
 
     juce::Path path, dashes;
     path.addRoundedRectangle(line, corner);
@@ -174,17 +193,18 @@ void paintSelectionTint(juce::Graphics& g, const GridLayout& layout, const GridP
     g.fillRoundedRectangle(layout.slots(picture.selection).reduced(1.0f), 5.0f);
 }
 
-void paintSelectionEdge(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+// Around the selected slots, around the cursor on top of them, and around the place that a dragged block leaves.
+std::vector<Frame> framesIn(const GridPicture& picture)
 {
-    const auto selected = layout.slots(picture.selection);
-    if (picture.liftedFrom) {
-        drawFrameAround(g, layout.slots(*picture.liftedFrom), look::colour::outline,
-                        picture.landsAsCopy ? FrameEdge::solid : FrameEdge::dashed);
-        drawFrameAround(g, selected, selectionColour, FrameEdge::dashed);
-        return;
-    }
-    if (picture.selection != SlotRect::single(picture.cursor))
-        drawFrameAround(g, selected, selectionColour, FrameEdge::solid);
+    std::vector<Frame> frames;
+    if (picture.liftedFrom)
+        frames.push_back(
+            {*picture.liftedFrom, look::colour::outline, picture.landsAsCopy ? FrameEdge::solid : FrameEdge::dashed});
+    if (picture.liftedFrom || picture.selection != SlotRect::single(picture.cursor))
+        frames.push_back(
+            {picture.selection, selectionColour, picture.liftedFrom ? FrameEdge::dashed : FrameEdge::solid});
+    frames.push_back({SlotRect::single(picture.cursor), selectionColour, FrameEdge::solid});
+    return frames;
 }
 
 // Thin, so that it does not look like the edge of the selected slots. Bright dashes on a dark line show on any
@@ -214,11 +234,6 @@ void paintCopySign(juce::Graphics& g, const GridLayout& layout, const SlotRect& 
     g.setColour(look::colour::page);
     g.fillRect(sign.withSizeKeepingCentre(10.0f, 2.5f));
     g.fillRect(sign.withSizeKeepingCentre(2.5f, 10.0f));
-}
-
-void paintCursor(juce::Graphics& g, const GridLayout& layout, SlotPosition cursor)
-{
-    drawFrameAround(g, layout.slot(cursor), selectionColour, FrameEdge::solid);
 }
 
 // The box and the dash mark a whole step. The line glides, so it is a component of its own on top of the grid.
@@ -252,13 +267,26 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintEndOfPattern(g, layout, picture, playedSteps);
     if (picture.playheadStep)
         paintPlayhead(g, layout, picture);
-    paintSelectionEdge(g, layout, picture);
-    paintCursor(g, layout, picture.cursor);
+    for (const auto& frame : framesIn(picture)) {
+        drawDarkPart(g, layout, frame);
+        drawBrightPart(g, layout, frame);
+    }
     paintTrackNumbers(g, layout, picture); // Over the frames, which reach into this column at the first step.
     if (picture.landsAsCopy)
         paintCopySign(g, layout, picture.selection);
     if (picture.selectionBox)
         paintSelectionBox(g, *picture.selectionBox);
+}
+
+void paintFramesOverLine(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture,
+                         juce::Rectangle<int> line)
+{
+    const juce::Graphics::ScopedSaveState state{g};
+    if (line.isEmpty() || !g.reduceClipRegion(line))
+        return;
+    for (const auto& frame : framesIn(picture))
+        if (g.clipRegionIntersects(layout.slots(frame.slots).expanded(outlineReach).getSmallestIntegerContainer()))
+            drawBrightPart(g, layout, frame);
 }
 
 } // namespace iconsequence::grid
