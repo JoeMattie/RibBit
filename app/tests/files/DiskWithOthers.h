@@ -14,9 +14,10 @@ class DiskWithOthers final : public Disk {
     using Path = std::filesystem::path;
 
 public:
-    // Called on the thread that saves. An answer takes the place of the rename, the read or the removal.
+    // Called on the thread that saves. An answer takes the place of what the app wanted to do.
     std::function<std::optional<DiskResult>(const Path& from, const Path& to)> beforeRename;
     std::function<std::optional<DiskResult>(const Path&)> beforeRead;
+    std::function<std::optional<DiskResult>(const Path&)> beforeChecksum;
     std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
     bool isSafe = true; // Or else it is a drive that cannot rename safely.
 
@@ -29,7 +30,11 @@ public:
         const auto answer = beforeRead ? beforeRead(path) : std::nullopt;
         return answer ? *answer : real.read(path, mostBytes, contents);
     }
-    DiskResult checksum(const Path& path, Checksum& result) override { return real.checksum(path, result); }
+    DiskResult checksum(const Path& path, Checksum& result) override
+    {
+        const auto answer = beforeChecksum ? beforeChecksum(path) : std::nullopt;
+        return answer ? *answer : real.checksum(path, result);
+    }
     DiskResult list(const Path& folder, std::vector<FileInFolder>& files) override { return real.list(folder, files); }
     DiskResult listFolders(const Path& folder, std::vector<std::string>& names) override
     {

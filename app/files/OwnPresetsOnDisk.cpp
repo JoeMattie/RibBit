@@ -1,5 +1,6 @@
 #include "OwnPresetsOnDisk.h"
 #include "Paths.h"
+#include "songfile/format/SoundText.h"
 
 #include <map>
 #include <set>
@@ -54,7 +55,7 @@ public:
     Found read()
     {
         Found found;
-        found.news = saver.settle(); // First, because a save that a crash cut short can still give a file its name.
+        found.news = settleSaver(); // First, because a save that a crash cut short can still give a file its name.
         if (const auto wasRead = read({}, found); !wasRead) {
             found.error = wasRead.error();
             return found;
@@ -71,27 +72,41 @@ public:
     Saved save(const OwnPreset& preset)
     {
         const auto key = keyOf(preset.id());
+        const auto number = startSave(key);
         const auto old = known.find(key);
         const auto* inPlaceOf = old == known.end() ? nullptr : &old->second;
         auto saved = saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf);
-        if (saved.end.saved)
+        if (saved.end.saved) {
             behindList.erase(key);
-        else
+            newestKnown[key] = number;
+        } else {
             behindList.insert(key);
+        }
+        if (!saved.end.finished && !saved.end.note.empty())
+            waiting.insert_or_assign(saved.end.note, WaitingSave{preset.sound, key, number});
         return remember(preset.folder, std::move(saved));
     }
 
     Renamed rename(const OwnPresetId& id, const OwnPreset& renamed)
     {
-        const auto old = known.find(keyOf(id));
+        const auto oldKey = keyOf(id);
+        const auto old = known.find(oldKey);
         if (old == known.end()) // It could not be saved before.
             return {save(renamed), std::nullopt};
+        const auto newKey = keyOf(renamed.id());
+        const auto number = startSave(newKey);
         auto saved = renameOwnSound(disk, saver, pathOf(id.folder), old->second, renamed.sound.name, rules);
+        Instrument renamedSound = old->second.sound;
+        renamedSound.name = renamed.sound.name;
+        if (saved.end.saved)
+            newestKnown[newKey] = number;
+        if (!saved.end.finished && !saved.end.note.empty())
+            waiting.insert_or_assign(saved.end.note, WaitingSave{std::move(renamedSound), newKey, number});
         if (!saved.end.saved)
             return {remember(id.folder, std::move(saved)), std::nullopt};
         known.erase(old);
         auto ended = remember(id.folder, std::move(saved));
-        if (behindList.erase(keyOf(id)) == 0)
+        if (behindList.erase(oldKey) == 0)
             return {std::move(ended), std::nullopt};
         auto written = save(renamed);
         return {std::move(ended), std::move(written)};
@@ -113,11 +128,58 @@ public:
         return removed;
     }
 
-    std::vector<SaveEnd> settle() { return saver.settle(); }
-    std::optional<SaveEnd> giveUp(const SaveEnd& save) { return saver.giveUp(save); }
+    std::vector<SaveEnd> settle() { return settleSaver(); }
+    std::optional<SaveEnd> giveUp(const SaveEnd& save)
+    {
+        auto left = saver.giveUp(save);
+        if (left)
+            applyEnd(*left);
+        return left;
+    }
     void filesWereShown(const SaveEnd& save) { saver.filesWereShown(save); }
 
 private:
+    struct WaitingSave {
+        Instrument sound;
+        Key key;
+        std::uint64_t number = 0;
+    };
+
+    std::uint64_t startSave(const Key& key)
+    {
+        const auto number = ++nextSaveNumber;
+        newestStarted[key] = number;
+        return number;
+    }
+
+    std::vector<SaveEnd> settleSaver()
+    {
+        auto news = saver.settle();
+        for (const auto& end : news)
+            applyEnd(end);
+        return news;
+    }
+
+    void applyEnd(const SaveEnd& end)
+    {
+        const auto found = waiting.find(end.note);
+        if (found == waiting.end())
+            return;
+        const auto saved = found->second;
+        if (end.saved && end.content) {
+            const auto knownNumber = newestKnown.find(saved.key);
+            if (knownNumber == newestKnown.end() || saved.number > knownNumber->second) {
+                known.insert_or_assign(saved.key,
+                                       OwnSound{finishedSound(saved.sound, rules), {}, end.file, *end.content});
+                newestKnown[saved.key] = saved.number;
+            }
+            const auto started = newestStarted.find(saved.key);
+            if (started != newestStarted.end() && started->second == saved.number)
+                behindList.erase(saved.key);
+        }
+        if (end.finished)
+            waiting.erase(found);
+    }
     std::filesystem::path pathOf(const std::string& folder) const
     {
         return folder.empty() ? allSounds : allSounds / iconsequence::pathOf(folder);
@@ -141,7 +203,7 @@ private:
         if (saved.sound)
             known.insert_or_assign(keyOf({saved.sound->sound.name, folder}), *saved.sound);
         // A save that is not finished is told first, and tried again later.
-        auto news = saved.end.finished ? saver.settle() : std::vector<SaveEnd>{};
+        auto news = saved.end.finished ? settleSaver() : std::vector<SaveEnd>{};
         return {std::move(saved), std::move(news)};
     }
 
@@ -151,6 +213,10 @@ private:
     FileSaver saver;
     std::map<Key, OwnSound> known;
     std::set<Key> behindList; // Their last save failed, so the list shows something newer than the file.
+    std::map<std::filesystem::path, WaitingSave> waiting; // Unfinished saves, by the note of the SaveEnd.
+    std::map<Key, std::uint64_t> newestStarted;
+    std::map<Key, std::uint64_t> newestKnown;
+    std::uint64_t nextSaveNumber = 0;
 };
 
 OwnPresetsOnDisk::OwnPresetsOnDisk(const AppFolders& folders, SoundRules rules, juce::PropertySet& appSettings,
@@ -280,27 +346,28 @@ void OwnPresetsOnDisk::finish(std::function<void(bool)> then)
 {
     agreedToLose.clear();
     isFinishing = true;
-    const auto nothing = [] { return true; }; // Its answer comes after those of all the work before it.
-    background.run(nothing, [this, then = std::move(then)](bool) {
-        isFinishing = false;
-        const auto lost = onlyInList();
-        if (lost.empty())
-            return then(true);
-        const auto tryAgain = [this, then, lost] {
-            for (const auto& preset : lost)
-                write(preset);
-            finish(then);
-        };
-        const auto closeAnyway = [this, then, lost] {
-            agreedToLose = lost;
-            then(true);
-        };
-        juce::StringArray names;
-        for (const auto& preset : lost)
-            names.add(toText(preset.sound.name));
-        ask(questions::soundsWouldBeLost(names, notSaved.back().end.error),
-            {tryAgain, [then] { then(false); }, closeAnyway});
-    });
+    background.run([this] { return files->settle(); },
+                   [this, then = std::move(then)](const std::vector<SaveEnd>& news) {
+                       isFinishing = false;
+                       tell(news);
+                       const auto lost = onlyInList();
+                       if (lost.empty())
+                           return then(true);
+                       const auto tryAgain = [this, then, lost] {
+                           for (const auto& preset : lost)
+                               write(preset);
+                           finish(then);
+                       };
+                       const auto closeAnyway = [this, then, lost] {
+                           agreedToLose = lost;
+                           then(true);
+                       };
+                       juce::StringArray names;
+                       for (const auto& preset : lost)
+                           names.add(toText(preset.sound.name));
+                       ask(questions::soundsWouldBeLost(names, notSaved.back().end.error),
+                           {tryAgain, [then] { then(false); }, closeAnyway});
+                   });
 }
 
 bool OwnPresetsOnDisk::areFinished() const
