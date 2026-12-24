@@ -126,11 +126,15 @@ public:
 
     const Wave& wave() const { return *waveToPlay; }
 
+    /// Stays the same when a setting changes, and not when another sound is put in the slot.
+    Identity identity() const { return sound; }
+
     friend bool operator==(const InstrumentSound&, const InstrumentSound&) = default;
 
 private:
     std::array<float, controlCount> values{};
     const Wave* waveToPlay;
+    Identity sound;
 };
 
 } // namespace iconsequence

@@ -149,11 +149,14 @@ public:
 
 private:
     bool sound(PatternId pattern, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
+    void followGroup(const Song& next);
     void publishPlayhead() noexcept;
     void publishSoundClock(Clock::time_point now, double secondsBefore) noexcept;
     void publishLevels(const Levels& levels) noexcept;
 
-    std::shared_ptr<const Song> songOnScreen; // Screen's thread only.
+    // Screen's thread only.
+    std::shared_ptr<const Song> songOnScreen;
+    PlayOptions sentOptions; ///< Its group counts in songOnScreen.
 
     std::unique_ptr<SongPlayer> player; // prepare() and process() only.
     StepTimes stepTimes;

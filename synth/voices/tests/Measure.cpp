@@ -5,6 +5,7 @@
 #include <cmath>
 #include <complex>
 #include <numbers>
+#include <stdexcept>
 
 namespace iconsequence::measure {
 
@@ -12,11 +13,17 @@ namespace {
 
 using std::numbers::pi;
 
-InstrumentSound soundOf(const Settings& settings)
+InstrumentSound soundOf(const Settings& settings, Identity sound = {})
 {
     Instrument instrument;
-    for (const auto& [id, setting] : settings)
+    instrument.sound = sound;
+    for (const auto& [id, setting] : settings) {
+        // The synth skips what it does not know, so a slip in a test would go unnoticed.
+        const auto control = findControl(id);
+        if (!control || !valueFrom(controlInfo(*control), setting.value))
+            throw std::invalid_argument("The synth has no such setting: " + id);
         instrument.controls[id] = setting.value;
+    }
     return InstrumentSound(instrument);
 }
 
@@ -61,7 +68,8 @@ void Recorder::start(const Note& note, int step)
 
 void Recorder::set(int instrument, const Settings& settings)
 {
-    sounds.at(static_cast<std::size_t>(instrument - 1)) = soundOf(settings);
+    InstrumentSound& sound = sounds.at(static_cast<std::size_t>(instrument - 1));
+    sound = soundOf(settings, sound.identity());
 }
 
 void Recorder::record(int frames)

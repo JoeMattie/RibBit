@@ -31,13 +31,13 @@ StereoBlock Leftovers::roomForAnother()
     return waiting();
 }
 
-void Leftovers::addTo(StereoBlock out)
+void Leftovers::addTo(StereoBlock out, float gain)
 {
     const int count = std::min(framesLeft, out.frames());
     const StereoBlock next = waiting().part(0, count);
     for (int frame = 0; frame < count; ++frame) {
-        out.left[frame] += next.left[frame];
-        out.right[frame] += next.right[frame];
+        out.left[frame] += gain * next.left[frame];
+        out.right[frame] += gain * next.right[frame];
     }
     framesLeft -= count;
 }
