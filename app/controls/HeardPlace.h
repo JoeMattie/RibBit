@@ -23,8 +23,11 @@ public:
     /// Whether this is still the same place. Its numbers from before this one are not heard again.
     bool isStillAt(const PlayPosition& heard);
 
-    /// Whether it was heard here last.
-    bool isSeenAt(const PlayPosition&) const;
+    /// Whether the place has this pattern and number after the last edit.
+    bool isNowAt(const PlayPosition&) const;
+
+    /// What is heard, with the number that the place has after the last edit. Another place stays as it is.
+    PlayPosition withNumberNow(PlayPosition heard) const;
 
 private:
     PatternId pattern{};

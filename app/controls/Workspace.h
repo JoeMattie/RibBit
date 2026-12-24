@@ -190,6 +190,7 @@ private:
     void followTo(const Playhead&);
     bool endPreviewsAndPlay(const PlayPosition&);
     bool isPlayHeard() const;
+    bool watchesPlayback() const;
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownNow() const;
@@ -200,7 +201,7 @@ private:
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     void showVelocityOfNoteAtCursor();
-    void showWhatChanged(const std::optional<HistoryStep>&, const PlayPosition& before);
+    void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
     bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
