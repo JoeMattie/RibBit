@@ -153,6 +153,7 @@ private:
     void carryOut(const SoundNote& command, const Song& song);
     void carryOut(const LetGoOfNote& command, const Song& song);
     void letSequencerAct(const Song& song);
+    void noticeOtherSong(const Song& song);
     Levels renderSlice(const PlayableSong& song, StereoBlock out);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
 
@@ -161,6 +162,8 @@ private:
     Synth synth;
     Mixer mixer;
     TrackBuffers buffers;
+    TrackBuffers earlierBuffers; ///< For what still sounds of a song that was open before.
+    std::optional<Identity> playedSong;
     std::vector<PlayerCommand> waiting;
     bool startOrStopFollows = false; ///< Later in the same list.
     bool playWasRefused = false;

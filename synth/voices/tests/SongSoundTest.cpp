@@ -185,23 +185,42 @@ TEST_CASE("a note that fades out keeps the fader of its own song when another on
         startNote(undisturbed, Moment::fading);
         startNote(changed, Moment::fading);
         changed.player.stop();
-        for (const Song& next : {longNoteAt(Volume{second}), longNoteAt(Volume{50}), firstSong}) {
+        Song withoutSounds = longNoteAt(Volume{50});
+        withoutSounds.instruments.clear();
+        for (const Song& next : {longNoteAt(Volume{second}), withoutSounds, firstSong}) {
             changed.change(next);
             CHECK(changed.record(8000) == undisturbed.record(8000));
         }
     }
 }
 
-TEST_CASE("the first note of a song that is opened has the new fader at once, whatever still fades")
+TEST_CASE("the ends of notes that came too fast keep the fader of their own song too")
+{
+    const Song silent = longNoteAt(Volume{0});
+    Playing playing(silent);
+    for (int note = 0; note < 12; ++note) {
+        playing.player.sound(0, Note{.pitch = Pitch{40 + note}});
+        playing.record(20);
+    }
+    playing.change(longNoteAt(Volume{100}));
+    CHECK(peakOf(playing.record(8000)) == 0.0);
+}
+
+TEST_CASE("the first note of a song that is opened has the new fader at once, and does not glide from the old song")
 {
     const Song silent = longNoteAt(Volume{0}), loud = longNoteAt(Volume{80});
-    Playing afterSilent(silent);
-    startNote(afterSilent, Moment::fading);
-    afterSilent.change(loud);
-    Playing alone(loud);
-    for (Playing* playing : {&afterSilent, &alone})
-        playing->player.sound(0, Note{.pitch = Pitch{72}});
-    CHECK(afterSilent.record(8000) == alone.record(8000));
+    for (const Moment moment : {Moment::held, Moment::fading})
+        for (const bool glides : {false, true}) {
+            CAPTURE(static_cast<int>(moment));
+            CAPTURE(glides);
+            Playing afterSilent(silent);
+            startNote(afterSilent, moment);
+            afterSilent.change(loud);
+            Playing alone(loud);
+            for (Playing* playing : {&afterSilent, &alone})
+                playing->player.sound(0, Note{.pitch = Pitch{72}, .glide = glides});
+            CHECK(afterSilent.record(8000) == alone.record(8000));
+        }
 }
 
 TEST_CASE("a note that fades out follows the fader of its own song")
