@@ -428,7 +428,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
-| Playhead look | A short dash above track 1 | **A box around the whole column**, all 8 slots high and one step wide. A setting switches between three styles so that Louie can compare them: the box, a single line down the column, and the dash above. The line can sit behind or in front of the notes, so the list has four choices. The box is the default. | First version |
+| Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 8 rows, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
 | Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is aqua**, and so is the frame of the one selected slot. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
@@ -455,7 +455,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 
 Louie's words:
 
-- **Playhead:** "i was imagining a vertical box that outlines the entire column of notes, but maybe that is too busy, so a single line down the column on the back or front side of the note maybe is better, or also the single dash above. need to test all 3, but i think start with the full box around the column."
+- **Playhead:** "it needs to just be a vertical line and not be moving per note grid, but just smoothly with the actual tempo so that it exactly aligns to the start of the grid space when those notes play, and it exactly takes the tempo note length to cross it"
 - **Play:** "play from beginning of pattern, but also a simple toggle to change that behavior should be easy"
 - **Undo:** "undo would be very useful, yes"
 - **Pattern length:** "i like the pattern break system, where all patterns are 32 notes, and if you want a shorter pattern you can end it early with the pattern end."
@@ -746,10 +746,10 @@ All of these are **Proposal**, for the first version.
 | Shuffle number | **0 to 100%**, in whole numbers, starting at 0. It is `S` in [How shuffle moves notes](#how-shuffle-moves-notes) times 100, so 100% makes even steps half a step late, and 67% gives a triplet swing. |
 | Hearing a tapped note or a step | The notes sound for as long as the slot or button is held. A note you start to drag is let go when the drag begins. Only while playback is stopped, so that taps do not disturb a song that is playing. |
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
-| Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
-| Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
+| Changing the playhead style | **Decided:** the button goes from the line to the box, then to the dash, and back to the line. It takes effect at once, also during playback. The app remembers it. It is not part of a song. |
+| How the line moves | **Decided:** it follows what you hear, so it allows for the sound delay. With shuffle it crosses the long steps more slowly and the short ones faster. A new tempo changes its speed at once, also in the middle of a step. After a pattern break, a loop, a jump or the end of a pattern, it goes on at the left edge of the step that is heard next. It lies in front of the notes. |
 | Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends. The row number of the cursor is aqua, like the cursor. |
-| Playhead when stopped | Stays visible where it stopped. |
+| Playhead when stopped | Stays visible where it stopped. The line stands at the left edge of that step. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted, so a mark there is silent. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
 | Play from the start is off: after rewind | Play starts at the beginning of the song. |

@@ -3,6 +3,7 @@
 #include "../controls/Workspace.h"
 #include "GridPicture.h"
 #include "PitchDrag.h"
+#include "PlayheadLine.h"
 
 namespace iconsequence {
 
@@ -35,6 +36,7 @@ public:
 
     const grid::GridLayout& slotPlaces() const { return places; }
     const grid::GridPicture& shownPicture() const { return shown; }
+    PlayheadLine& playheadLine() { return line; }
 
 private:
     // How a press begins, until it moves.
@@ -111,6 +113,7 @@ private:
     std::optional<GridPress> press;
     std::optional<Click> click; // The last press, if it was let go on the slot where it began.
     grid::GridPicture shown;    // After everything that it is made from.
+    PlayheadLine line;
 
     // Keys work wherever the focus is, unless something like a text field wants them first.
     juce::Component::SafePointer<juce::Component> keySource;

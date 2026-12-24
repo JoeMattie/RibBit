@@ -64,6 +64,7 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 - **Songs and commands keep their order.** They go through one `Inbox`. A song sent before Play is there when Play arrives, and a song that is opened after Stop is never heard before that Stop.
 - **Commands mean what was on screen.** `LiveEngine` gives a command the identities of its place and its pattern, from the song that the screen sent last. An edit in between can move them, but the engine never takes another one instead. What is gone is refused once, and playback goes on in order. See `core/playback/SongNames.h`.
 - **The playhead** is one 64-bit number, so pattern and step always belong together. It is out of date while a command waits. `LiveEngine::settled()` says when it is not.
+- **When each step plays** goes to the screen as one `StepCrossing` per step, through a queue of its own, so only the sound thread works out tempo and shuffle. `LiveEngine::soundClock()` says which moment a second of sound belongs to, so a gliding playhead can go on between two blocks.
 - Saving and exporting take a snapshot, so they can run on a third thread while the person goes on editing.
 
 ## Decisions that others rely on
