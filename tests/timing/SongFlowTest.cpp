@@ -100,7 +100,7 @@ TEST_CASE("a song plays its order, with repeats and short patterns, and starts a
     putBreak(second, 1, 7);
     Pattern& third = addTo(song);
     third.at({2, 0}) = Note{.pitch = Pitch{99}};
-    third.at({2, 9}) = Stop{};
+    third.at({2, 9}) = Hold{};
     song.order = {PatternId{1}, PatternId{2}, PatternId{1}, PatternId{1}, PatternId{3}, PatternId{2}};
 
     for (int start = 0; start < 6; ++start) {

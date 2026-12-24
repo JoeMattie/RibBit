@@ -155,7 +155,7 @@ TEST_CASE("two sliders held at once, and undo during a drag, keep their steps ap
 
     rig.drag("Shuffle %", {70, 80});
     rig.letGoOf("Shuffle %");
-    rig.press("Stop note");
+    rig.press("Hold");
     rig.app.workspace.undo();
     CHECK(rig.song().shuffle == Shuffle(80));
     rig.app.workspace.undo();
@@ -181,13 +181,13 @@ TEST_CASE("undo and redo can be pressed only when there is something to bring ba
     ControlsRig rig;
     CHECK_FALSE(rig.canPress("Undo"));
     CHECK_FALSE(rig.canPress("Redo"));
-    rig.press("Stop note");
-    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
+    rig.press("Hold");
+    CHECK(std::holds_alternative<Hold>(rig.at(0, 0)));
     rig.press("Undo");
     CHECK(std::holds_alternative<Empty>(rig.at(0, 0)));
     CHECK_FALSE(rig.canPress("Undo"));
     rig.press("Redo");
-    CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
+    CHECK(std::holds_alternative<Hold>(rig.at(0, 0)));
 }
 
 TEST_CASE("the slot buttons fill and empty slots")

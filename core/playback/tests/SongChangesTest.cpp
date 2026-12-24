@@ -79,6 +79,22 @@ using Heard = std::vector<int>;
 
 } // namespace
 
+TEST_CASE("an empty slot lets the note go, and a hold lets it go on")
+{
+    Session session({1, 2});
+    session.pattern(1) = makePattern(1, 3, 1);
+    session.pattern(1).at({0, 1}) = Hold{};
+    session.pattern(1).at({0, 2}) = Empty{};
+    session.pattern(2).at({0, 0}) = Hold{}; // Goes on with whatever sounds, also from the pattern before.
+    session.playFrom(0);
+    session.hear(4);
+    std::vector<int> releases;
+    for (const NoteEvent& event : session.events)
+        if (event.track == 0 && std::holds_alternative<NoteRelease>(event.action))
+            releases.push_back(event.frame);
+    CHECK(releases == std::vector{2 * stepFrames});
+}
+
 TEST_CASE("a deleted place plays to its end, and then comes the one that took its place")
 {
     Session session({1, 2, 3});

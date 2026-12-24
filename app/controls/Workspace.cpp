@@ -21,7 +21,7 @@ bool isSame(const Playhead& a, const Playhead& b)
 
 std::optional<int> firstPlaceInOrder(const Song& song, PatternId pattern)
 {
-    const auto found = std::ranges::find(song.order, pattern);
+    const auto found = std::ranges::find(song.order, pattern, &SongPlace::pattern);
     if (found == song.order.end())
         return std::nullopt;
     return static_cast<int>(std::distance(song.order.begin(), found));
@@ -189,9 +189,9 @@ void Workspace::enterNote(Pitch pitch)
         moveCursorAfterEntry();
 }
 
-void Workspace::enterStop()
+void Workspace::enterHold()
 {
-    if (change(setSlot(shownPatternId(), cursorPosition, Stop{})))
+    if (change(setSlot(shownPatternId(), cursorPosition, Hold{})))
         moveCursorAfterEntry();
 }
 
