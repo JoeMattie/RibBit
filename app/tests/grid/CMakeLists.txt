@@ -10,6 +10,7 @@ iconsequence_app_test(grid SOURCES
     LineMotionTest.cpp
     MovingTest.cpp
     PictureTest.cpp
+    PlayheadLineTest.cpp
     RedrawTest.cpp
     SelectingTest.cpp
     TestGrid.cpp)

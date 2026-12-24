@@ -179,31 +179,19 @@ void paintCursor(juce::Graphics& g, const GridLayout& layout, SlotPosition curso
     drawOutline(g, layout.slot(cursor).reduced(1.5f), selectionColour, 3.0f);
 }
 
-void paintPlayheadLine(juce::Graphics& g, const GridLayout& layout, int step)
-{
-    const auto column = layout.slots(wholeStep(step));
-    const auto line = column.withSizeKeepingCentre(playheadThickness, column.getHeight());
-    g.setColour(look::colour::page);
-    g.fillRect(line.expanded(1.0f, 0));
-    g.setColour(playheadColour);
-    g.fillRect(line);
-}
-
-void paintPlayheadInFront(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+// The box and the dash mark a whole step. The line glides, so it is a component of its own on top of the grid.
+void paintPlayhead(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     const auto step = *picture.playheadStep;
     switch (picture.playheadStyle) {
+    case PlayheadStyle::line:
+        break;
     case PlayheadStyle::box:
         drawOutline(g, layout.slots(wholeStep(step)).reduced(0.5f), playheadColour, playheadThickness);
-        break;
-    case PlayheadStyle::lineInFrontOfNotes:
-        paintPlayheadLine(g, layout, step);
         break;
     case PlayheadStyle::dash:
         g.setColour(playheadColour);
         g.fillRoundedRectangle(layout.header(step).reduced(1.0f, 4.5f), 3.0f);
-        break;
-    case PlayheadStyle::lineBehindNotes:
         break;
     }
 }
@@ -216,8 +204,6 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintEmptySlots(g, layout);
     paintSelectionTint(g, layout, picture);
 
-    if (picture.playheadStep && picture.playheadStyle == PlayheadStyle::lineBehindNotes)
-        paintPlayheadLine(g, layout, *picture.playheadStep);
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         drawSlotMark(g, bounds, picture.pattern.at(position));
     });
@@ -226,7 +212,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintStepsThatNeverPlay(g, layout, playedSteps);
     paintEndOfPattern(g, layout, picture, playedSteps);
     if (picture.playheadStep)
-        paintPlayheadInFront(g, layout, picture);
+        paintPlayhead(g, layout, picture);
     paintSelectionEdge(g, layout, picture);
     paintCursor(g, layout, picture.cursor);
     if (picture.landsAsCopy)

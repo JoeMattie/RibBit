@@ -1,0 +1,79 @@
+#include "PlayheadLine.h"
+
+namespace iconsequence {
+
+namespace {
+constexpr float lineThickness = 2.0f;
+constexpr float darkEdge = 1.0f; // On both sides, so that the line shows on any colour of note.
+
+juce::Rectangle<float> lineAt(float x, juce::Rectangle<float> slots)
+{
+    return slots.withWidth(lineThickness).withX(x - lineThickness / 2);
+}
+} // namespace
+
+PlayheadLine::PlayheadLine(AppContext& context)
+    : engine(context.engine),
+      heard(context.heard),
+      workspace(context.workspace),
+      toggles(context.toggles),
+      everyRefresh(this, [this, &sound = context.sound] { follow(LineMotion::Clock::now(), sound.delaySeconds()); })
+{
+    setInterceptsMouseClicks(false, false);
+    setAccessible(false);
+    workspace.addListener(this);
+    toggles.addListener(this);
+}
+
+PlayheadLine::~PlayheadLine()
+{
+    toggles.removeListener(this);
+    workspace.removeListener(this);
+}
+
+void PlayheadLine::paint(juce::Graphics& g)
+{
+    if (!shownAt)
+        return;
+    const auto line = lineAt(*shownAt, slots);
+    g.setColour(look::colour::page);
+    g.fillRect(line.expanded(darkEdge, 0));
+    g.setColour(look::colour::focus);
+    g.fillRect(line);
+}
+
+void PlayheadLine::resized()
+{
+    slots = grid::GridLayout{getLocalBounds()}.allSlots();
+    shownAt = placeNow();
+    repaint();
+}
+
+void PlayheadLine::follow(LineMotion::Clock::time_point now, double deviceDelaySeconds)
+{
+    motion.update(engine, now, deviceDelaySeconds); // Also while hidden, so that it is right when it comes back.
+    refresh();
+}
+
+std::optional<float> PlayheadLine::placeNow() const
+{
+    if (toggles.playheadStyle() != PlayheadStyle::line || !workspace.isPlayheadShown())
+        return std::nullopt;
+    const auto playhead = workspace.playhead();
+    const auto& now = heard.heard();
+    const auto isMoving = workspace.isPlaying() && now.state == PlayState::playing && now.position == playhead;
+    const auto steps = isMoving ? motion.stepsFromStart(now) : playhead.step;
+    return slots.getX() + static_cast<float>(steps / stepCount) * slots.getWidth();
+}
+
+void PlayheadLine::refresh()
+{
+    const auto before = std::exchange(shownAt, placeNow());
+    if (before == shownAt)
+        return;
+    for (const auto& place : {before, shownAt})
+        if (place)
+            repaint(lineAt(*place, slots).expanded(darkEdge, 0).getSmallestIntegerContainer());
+}
+
+} // namespace iconsequence
