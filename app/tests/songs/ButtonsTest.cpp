@@ -1,3 +1,4 @@
+#include "../Messages.h"
 #include "SongRig.h"
 
 #include "core/edit/SongCommands.h"
@@ -80,6 +81,27 @@ struct ArrowEnd {
     const char* afterFirst;
     const char* afterSecond;
 };
+
+// The last step of an arrow, which then switches itself off, and a step at the next position.
+const ArrowEnd arrowEnds[] = {
+    {"Lower pattern number", 1, "01 05", "00 05", "00 04"},
+    {"Higher pattern number", 98, "98 05", "99 05", "99 06"},
+};
+
+void pressReturn(SongRig& rig, const juce::String& title)
+{
+    juce::Component& button = test::find(rig.area, title);
+    REQUIRE(button.keyPressed(juce::KeyPress{juce::KeyPress::returnKey}));
+    test::deliverMessages();
+    rig.deliverChanges();
+}
+
+void pressWithScreenReader(SongRig& rig, const juce::String& title)
+{
+    test::find(rig.area, title).triggerClick(); // What JUCE does for one.
+    test::deliverMessages();
+    rig.deliverChanges();
+}
 } // namespace
 
 TEST_CASE("NEW adds an empty pattern after this position and moves to it")
@@ -214,11 +236,7 @@ TEST_CASE("a held arrow stops when playback shows another position")
 
 TEST_CASE("a held arrow stays ended at the end of the pattern numbers until release")
 {
-    const ArrowEnd cases[] = {
-        {"Lower pattern number", 1, "01 05", "00 05", "00 04"},
-        {"Higher pattern number", 98, "98 05", "99 05", "99 06"},
-    };
-    for (const auto& test : cases) {
+    for (const auto& test : arrowEnds) {
         CAPTURE(std::string{test.title});
         SongRig rig({test.start, 5});
         auto& arrow = test::find(rig.area, test.title);
@@ -264,6 +282,70 @@ TEST_CASE("a held arrow stays ended at the end of the pattern numbers until rele
         CHECK_FALSE(rig.app.editor.canUndo());
         root.removeChildComponent(&rig.area);
     }
+}
+
+TEST_CASE("Return works again on a button that switched itself off and came back by Undo")
+{
+    struct Case {
+        const char* title;
+        std::vector<int> song;
+        const char* before;
+        const char* after;
+    };
+    const Case cases[] = {
+        {"Delete", {0, 1}, "00 01", "01"},
+        {"Lower pattern number", {1}, "01", "00"},
+        {"Higher pattern number", {98}, "98", "99"},
+    };
+    for (const auto& test : cases) {
+        for (const auto press : {pressReturn, pressWithScreenReader}) {
+            CAPTURE(std::string{test.title});
+            SongRig rig(test.song);
+            for (int round = 0; round < 3; ++round) {
+                CAPTURE(round);
+                press(rig, test.title);
+                CHECK(rig.order() == std::string{test.after});
+                CHECK(rig.isGreyedOut(test.title));
+                rig.undo();
+                CHECK(rig.order() == std::string{test.before});
+            }
+        }
+    }
+}
+
+TEST_CASE("Return on an arrow at 00 or 99 changes the next position once playback has moved on")
+{
+    for (const auto& test : arrowEnds) {
+        for (const auto press : {pressReturn, pressWithScreenReader}) {
+            CAPTURE(std::string{test.title});
+            SongRig rig({test.start, 5});
+            rig.app.workspace.togglePlay();
+            rig.run(SongRig::framesPerStep / 2);
+            rig.runSteps(stepCount - 1);
+            press(rig, test.title);
+            CHECK(rig.order() == std::string{test.afterFirst});
+            CHECK(rig.isGreyedOut(test.title));
+
+            rig.runSteps(1);
+            REQUIRE(rig.shown() == 1);
+            press(rig, test.title);
+            CHECK(rig.order() == std::string{test.afterSecond});
+            rig.undo();
+            CHECK(rig.order() == std::string{test.afterFirst});
+            rig.undo();
+            CHECK(rig.order() == std::string{test.original});
+        }
+    }
+}
+
+TEST_CASE("pressing Return twice on an arrow is two steps to undo")
+{
+    SongRig rig({5});
+    pressReturn(rig, "Higher pattern number");
+    pressReturn(rig, "Higher pattern number");
+    CHECK(rig.order() == "07");
+    rig.undo();
+    CHECK(rig.order() == "06");
 }
 
 TEST_CASE("pressing an arrow twice is two steps to undo")
