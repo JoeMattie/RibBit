@@ -249,7 +249,7 @@ TEST_CASE("after giving up an own sound that cannot be finished yet, Quit closes
     const auto& control = controlTable().front();
     const OwnPreset changed{Instrument{
         .name = "Air", .isDrum = false, .controls = {{std::string{control.id}, toStore(control, control.highest)}}}};
-    REQUIRE(own->save(changed));
+    REQUIRE(own->replace(own->all()[0].number, changed));
     settleOwn();
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.desk.question()->title.contains("is not finished"));

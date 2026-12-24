@@ -116,6 +116,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
              questions::soundsNotRead({ErrorKind::cannotRead, "The folder with your own sounds could not be read."})},
             {"sounds-not-opened", questions::soundsNotOpened({"Bass.bit: The file is damaged."})},
             {"sound-not-saved", questions::soundNotSaved("Deep bass", becauseFull)},
+            {"sound-got-other-name", questions::soundGotOtherName("Deep bass", "Deep bass 2")},
             {"sound-not-renamed", questions::soundNotRenamed("Deep bass", becauseFull)},
             {"sound-not-allowed", questions::soundNotSaved("Deep bass", cannotSave(DiskResult::notAllowed))},
             {"sound-not-deleted",
@@ -150,7 +151,8 @@ TEST_CASE("every question fits in its box")
             auto& button = PageRig::button(box, answer.label);
             CHECK(button.getHeight() >= look::size::touchTarget);
             const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
-            CHECK(juce::GlyphArrangement::getStringWidthInt(font, answer.label) < button.getWidth());
+            const auto sign = answer.replacesFile ? look::size::warningSign + look::size::gap : 0;
+            CHECK(sign + juce::GlyphArrangement::getStringWidthInt(font, answer.label) < button.getWidth());
         }
     }
 }
@@ -189,7 +191,10 @@ TEST_CASE("pictures of the files area")
     for (const auto& [name, question] : everyQuestion()) {
         rig.desk.ask(question, {});
         rig.settle();
-        rig.save(juce::String{"question-"} + name);
+        if (std::ranges::any_of(question.answers, &Question::Answer::replacesFile))
+            rig.saveBothSizes(juce::String{"question-"} + name);
+        else
+            rig.save(juce::String{"question-"} + name);
         rig.desk.answer(question.escape);
         rig.settle();
     }

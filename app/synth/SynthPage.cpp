@@ -89,6 +89,12 @@ public:
             component->setVisible(!isNaming);
     }
 
+    void ownPresetsChanged()
+    {
+        if (naming.isVisible())
+            naming.ownPresetsChanged();
+    }
+
     // False once another sound was chosen. The name that is being typed was not meant for that one.
     bool isNamingOpenSound() const { return soundToName && soundToName == openSound(); }
 
@@ -185,6 +191,13 @@ void SynthPage::show(Shows view)
     refresh();
 }
 
+void SynthPage::changeListenerCallback(juce::ChangeBroadcaster* source)
+{
+    if (source == &instrument.presets().own().changes)
+        title->ownPresetsChanged();
+    refresh();
+}
+
 void SynthPage::refresh()
 {
     instrument.followSong();
@@ -222,10 +235,10 @@ void SynthPage::startSavingAs()
     const auto name = sound->name;
     const auto preset = instrument.preset();
     const auto suggestion = preset && preset->isOwn ? toText(sound->name) : instrument.presets().suggestName(name);
-    title->naming.openForSaving(suggestion, [this](const juce::String& chosen) -> Status {
+    title->naming.openForSaving(suggestion, [this](const juce::String& chosen, const auto& toReplace) -> Status {
         if (!title->isNamingOpenSound())
             return Done{};
-        const auto saved = instrument.saveAs(chosen);
+        const auto saved = instrument.saveAs(chosen, toReplace);
         refresh();
         return saved;
     });
@@ -240,7 +253,7 @@ void SynthPage::startRenaming()
         return;
     title->showNaming(true);
     const auto name = toText(sound->name);
-    title->naming.openForRenaming(name, [this](const juce::String& chosen) -> Status {
+    title->naming.openForRenaming(name, [this](const juce::String& chosen, const auto&) -> Status {
         if (!title->isNamingOpenSound())
             return Done{};
         const auto renamed = instrument.renamePreset(chosen);

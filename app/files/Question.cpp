@@ -97,7 +97,7 @@ Question fileChangedOnDisk(const juce::String& fileName)
             .text = "The file is not the one that you opened or saved here last. Save as keeps both. Replace throws "
                     "away what is in the file now.",
             .lines = {},
-            .answers = {{"Save as"}, {"Replace", true}, {"Cancel"}},
+            .answers = {{"Save as"}, {"Replace", true, true}, {"Cancel"}},
             .escape = 2};
 }
 
@@ -106,7 +106,7 @@ Question nameIsTaken(const juce::String& fileName)
     return {.title = "There already is a file called " + quoted(fileName) + ".",
             .text = "Replace throws away what is in that file now.",
             .lines = {},
-            .answers = {{"Replace", true}, {"Other name"}, {"Cancel"}},
+            .answers = {{"Replace", true, true}, {"Other name"}, {"Cancel"}},
             .escape = 2};
 }
 
@@ -143,7 +143,7 @@ Question replaceWithRecovered(const juce::String& fileName)
             .text = "The file can hold newer work than the recovered song, for example from another computer. Save as "
                     "keeps both. Replace throws away what is in the file now.",
             .lines = {},
-            .answers = {{"Save as"}, {"Replace", true}, {"Cancel"}},
+            .answers = {{"Save as"}, {"Replace", true, true}, {"Cancel"}},
             .escape = 2};
 }
 
@@ -288,6 +288,13 @@ Question soundNotSaved(const juce::String& name, const Error& error)
     return message("The sound " + quoted(name) + " was not saved as a file.",
                    reasonForSound(error) +
                        "\nThe sound stays in the list until the app closes. Save it once more to try again.");
+}
+
+Question soundGotOtherName(const juce::String& name, const juce::String& newName)
+{
+    return message("The new sound is called " + quoted(newName) + ".",
+                   "You already have a sound called " + quoted(name) +
+                       ", and it was not replaced. The instrument in the song is still called " + quoted(name) + ".");
 }
 
 Question soundNotRenamed(const juce::String& name, const Error& error)

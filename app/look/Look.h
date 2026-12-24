@@ -33,6 +33,7 @@ namespace size {
 inline constexpr int gap = 8;
 inline constexpr int touchTarget = 44;  // Smallest height and width for anything tapped
 inline constexpr int smallControl = 28; // Mouse-first controls only, such as the sound bar
+inline constexpr int warningSign = 16;  // On a button, a gap before its words
 inline constexpr float corner = 6.0f;
 inline constexpr float outline = 1.5f;
 inline constexpr float focusRing = 2.5f;
@@ -71,6 +72,11 @@ void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);
 // A loudspeaker with a cross beside it, for a track that MUTE or SOLO silences. As large as fits in the middle of
 // the area, and always a little wider than high. Needs about 8 x 7 pixels to be readable.
 void drawSilentSign(juce::Graphics&, juce::Rectangle<float> area, juce::Colour);
+
+// For a button that throws somebody's work away, such as Replace. It gets a warning sign before its words, and its
+// words and its edge get the warning colour. So nobody takes it for the safe one beside it, also without seeing
+// colours.
+void setWarning(juce::Button&, bool isOn);
 
 // Marks an area nobody has built yet.
 void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::String& title,
