@@ -160,6 +160,46 @@ TEST_CASE("a copy that is stopped or fails at any call leaves the one before it"
         }
 }
 
+TEST_CASE("a copy that the drive spoils under its final name does not cost the one before it")
+{
+    for (const bool canRemoveIt : {true, false}) {
+        CAPTURE(canRemoveIt);
+        Rig rig;
+        CHECK(rig.write(1, "A"));
+        const fs::path copy = rig.folder->notes().parent_path() / "copy-2.iconseq";
+        rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+            if (rig.disk.has(copy))
+                rig.disk.files[copy].contents = "not what was written";
+        };
+        if (!canRemoveIt)
+            rig.disk.failEvery("remove", "copy-2.iconseq", DiskResult::inUse);
+        CHECK(!rig.write(2, "B"));
+        CHECK(offeredAfterKilling(rig.disk) == "A");
+        rig.disk.repair();
+        rig.disk.beforeCall = {};
+        CHECK(rig.write(3, "C"));
+        CHECK(offeredAfterKilling(rig.disk) == "C");
+    }
+}
+
+TEST_CASE("a copy that cannot be read right after its rename is offered all the same, if it is whole")
+{
+    Rig rig;
+    CHECK(rig.write(1, "A"));
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "rename" && path.filename() == "copy-2.iconseq")
+            rig.disk.failEvery("read", "copy-2.iconseq", DiskResult::inUse);
+    };
+    static_cast<void>(rig.write(2, "B"));
+    rig.disk.beforeCall = {};
+    CHECK(offeredAfterKilling(rig.disk) == "B");
+    rig.disk.repair();
+    CHECK(rig.write(3, "C"));
+    CHECK(offeredAfterKilling(rig.disk) == "C");
+    CHECK(rig.folder->drop(3));
+    CHECK(offeredAfterKilling(rig.disk).empty());
+}
+
 TEST_CASE("the numbers go on after those in the folder and in its notes")
 {
     Rig rig;
