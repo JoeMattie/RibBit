@@ -158,6 +158,12 @@ TEST_CASE("a song keeps the first 200 saved sounds of a file")
     const OpenedSong more = opened(sampleWith(entries + "," + entry("\"One more\"") + ",null"));
     CHECK(more.song == all.song);
     CHECK(more.report.repairs.kept() == std::vector<std::string>{"Left out: 2 saved sounds after the first 200"});
+
+    // Those that are left out because of their name do not count.
+    const OpenedSong repaired = opened(sampleWith("null," + entry("5") + "," + entries));
+    CHECK(repaired.song == all.song);
+    CHECK(repaired.report.repairs.kept() ==
+          std::vector<std::string>{"Left out: 2 saved sounds without a name of their own"});
 }
 
 TEST_CASE("a saved sound has the limits of an instrument")
