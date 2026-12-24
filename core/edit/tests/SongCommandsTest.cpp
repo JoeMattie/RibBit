@@ -327,38 +327,6 @@ TEST_CASE("only positions that exist can be copied")
     CHECK(copyPositions(editor.song(), 0, INT_MIN).empty());
 }
 
-TEST_CASE("a new pattern never takes the number of the one that is playing")
-{
-    // The empty 00 is still playing when its position is switched to 01.
-    Editor editor = playing({0, 1});
-    REQUIRE(editor.apply(clearSlots(numbered(0), SlotRect::wholePattern())).ok());
-    REQUIRE(editor.apply(setInOrder(0, numbered(1))).ok());
-    const auto before = editor.snapshot();
-    const PatternId nowPlaying = numbered(0);
-
-    REQUIRE(editor.apply(copyPattern(numbered(1), 0, nowPlaying)).ok());
-    CHECK(strip(editor) == "02 01 01");
-    CHECK(holdsNothing(editor, 0));
-    editor = Editor{*before};
-    REQUIRE(editor.apply(pasteAsCopies({pattern(editor, 1)}, 0, nowPlaying)).ok());
-    CHECK(strip(editor) == "02 01 01");
-    CHECK(holdsNothing(editor, 0));
-    editor = Editor{*before};
-    REQUIRE(editor.apply(addPattern(0, nowPlaying)).ok());
-    CHECK(strip(editor) == "02 01 01");
-
-    // It plays on for a moment after it was removed, too.
-    editor = Editor{*before};
-    REQUIRE(editor.apply(removePattern(numbered(0))).ok());
-    REQUIRE(editor.apply(copyPattern(numbered(1), 0, nowPlaying)).ok());
-    CHECK(strip(editor) == "02 01 01");
-
-    // Once it has stopped, it is free.
-    editor = Editor{*before};
-    REQUIRE(editor.apply(copyPattern(numbered(1), 0)).ok());
-    CHECK(strip(editor) == "00 01 01");
-}
-
 TEST_CASE("an empty group cannot be pasted")
 {
     Editor editor;
@@ -430,7 +398,7 @@ TEST_CASE("the patterns of an opened song can be in any order")
     Editor editor{song};
     REQUIRE(editor.apply(addPattern(2)).ok());
     REQUIRE(editor.apply(copyPattern(PatternId{3}, 3)).ok());
-    CHECK(editor.song().order == std::vector{PatternId{3}, PatternId{1}, PatternId{2}, PatternId{4}});
+    CHECK(patternsInOrder(editor.song()) == std::vector{PatternId{3}, PatternId{1}, PatternId{2}, PatternId{4}});
 
     // The old ones stay where they were, and a new one goes in front of the first higher number.
     std::vector<PatternId> stored;

@@ -61,7 +61,7 @@ TEST_CASE("an instrument can be renamed, replaced and adjusted without touching 
     REQUIRE(editor.apply(setInstrumentControl(second, "decay", 80.5)).ok());
     REQUIRE(editor.apply(setInstrumentControl(second, "tune", -12)).ok());
     CHECK(editor.song().findInstrument(second)->controls
-        == std::map<std::string, double>{{"decay", 80.5}, {"tune", -12.0}});
+        == std::map<std::string, ControlValue>{{"decay", 80.5}, {"tune", -12.0}});
     REQUIRE(editor.apply(replaceInstrument(second, bass)).ok());
     CHECK(*editor.song().findInstrument(second) == bass);
 

@@ -134,21 +134,20 @@ Command anySongEdit(Dice& dice, const Song& song)
     // One past the end is a place where a pattern can be added, but not one that plays.
     const auto anyPlace = [&] { return dice.between(0, static_cast<int>(song.order.size())); };
     const std::vector<PatternId> group{pattern, anyPattern(dice, song), pattern};
-    const auto nowPlaying = dice.oneIn(2) ? std::optional{anyPattern(dice, song)} : std::nullopt;
 
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 5)
         return removePattern(pattern);
     switch (dice.between(0, 13)) {
-    case 0: return addPattern(anyPlace(), nowPlaying);
-    case 1: return copyPattern(pattern, anyPlace(), nowPlaying);
+    case 0: return addPattern(anyPlace());
+    case 1: return copyPattern(pattern, anyPlace());
     case 2: return removePattern(pattern);
     case 3: return insertInOrder(anyPlace(), pattern);
     case 4: return removeFromOrder(anyPlace(), dice.between(1, 4));
     case 5: return moveInOrder(anyPlace(), anyPlace());
     case 6: return setInOrder(anyPlace(), PatternId{static_cast<std::uint32_t>(dice.between(0, 101))});
     case 7: return insertGroupInOrder(anyPlace(), group);
-    case 8: return pasteAsCopies(copyPositions(song, anyPlace(), dice.between(1, 3)), anyPlace(), nowPlaying);
+    case 8: return pasteAsCopies(copyPositions(song, anyPlace(), dice.between(1, 3)), anyPlace());
     case 9: return setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)});
     case 10: return setShuffle(Shuffle{dice.between(Shuffle::lowest, Shuffle::highest)});
     case 11: return setTrackVolume(dice.between(0, trackCount), Volume{dice.between(0, 100)});
@@ -159,7 +158,7 @@ Command anySongEdit(Dice& dice, const Song& song)
 Command anyInstrumentEdit(Dice& dice)
 {
     const InstrumentNumber number{dice.between(1, 5)};
-    const Instrument instrument{.name = "Sound", .isDrum = dice.oneIn(2), .controls = {{"tune", dice.between(0, 9)}}};
+    const Instrument instrument{.name = "Sound", .isDrum = dice.oneIn(2), .controls = {{"tune", static_cast<double>(dice.between(0, 9))}}};
 
     switch (dice.between(0, 5)) {
     case 0: return addInstrument(instrument);
@@ -281,11 +280,10 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         CAPTURE(round);
         Editor editor{oddlyNumberedSong(dice)};
         const Song before = editor.song();
-        const auto nowPlaying = dice.oneIn(2) ? std::optional{anyPattern(dice, before)} : std::nullopt;
 
         // What every new position should play.
         std::vector<Pattern> expected{Pattern{}};
-        Command command = addPattern(0, nowPlaying);
+        Command command = addPattern(0);
         if (!dice.oneIn(4)) {
             expected.clear();
             for (int size = dice.between(1, 6); size > 0; --size) {
@@ -293,12 +291,11 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
                 if (dice.oneIn(3))
                     expected.push_back(expected.front());
             }
-            command = pasteAsCopies(expected, 0, nowPlaying);
+            command = pasteAsCopies(expected, 0);
         }
 
         const auto isNeeded = [&](const Pattern& pattern) {
-            return !holdsNothing(pattern) || std::ranges::count(before.order, pattern.id) > 0
-                || pattern.id == nowPlaying;
+            return !holdsNothing(pattern) || std::ranges::count(before.order, pattern.id, &SongPlace::pattern) > 0;
         };
         const auto canBeReused = [&](const Pattern& pattern) {
             return pattern.id <= highestPatternId && !isNeeded(pattern);
@@ -326,8 +323,7 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         for (std::size_t place = 0; place < expected.size(); ++place) {
             const Pattern& added = *after.findPattern(after.order.at(place));
             CHECK(added.slots == expected[place].slots);
-            CHECK(added.id != nowPlaying);
-            CHECK(std::ranges::count(before.order, added.id) == 0);
+            CHECK(std::ranges::count(before.order, added.id, &SongPlace::pattern) == 0);
         }
     }
     CHECK(refusals > 25);
