@@ -9,22 +9,23 @@ namespace iconsequence {
 void Voice::prepare(double newSampleRate)
 {
     sampleRate = newSampleRate;
-    controls.prepare(sampleRate);
+    now.controls.prepare(sampleRate);
     envelope.prepare(sampleRate);
 }
 
 void Voice::start(const Note& note, const InstrumentSound& sound)
 {
     playing = note.instrument;
+    settings = sound;
     active = true;
     framesLeftInTick = 0;
-    wave = &sound.wave();
-    dip = 1;
 
-    controls.jumpTo(sound);
-    glide.jumpTo(note);
-    envelope.start(controls);
-    oscillator.start(*wave, loopsPerSample());
+    now.controls.jumpTo(settings);
+    now.glide.jumpTo(note);
+    now.wave = &settings.wave();
+    now.dip = 1;
+    envelope.start(now.controls);
+    oscillator.start(*now.wave, loopsPerSample());
     const auto [left, right] = sideGains();
     leftGain.jumpTo(left);
     rightGain.jumpTo(right);
@@ -33,18 +34,21 @@ void Voice::start(const Note& note, const InstrumentSound& sound)
 void Voice::glideTo(const Note& note)
 {
     endTick();
-    glide.slideTo(note);
+    now.glide.slideTo(note);
 }
 
 void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep)
 {
-    if (stepLength != framesPerStep)
+    const bool settingsChange = sound && *sound != settings;
+    if (settingsChange || stepLength != framesPerStep)
         endTick();
+    if (settingsChange)
+        settings = *sound;
     stepLength = framesPerStep;
 
     for (int frame = 0; frame < out.frames() && active; ++frame) {
         if (framesLeftInTick == 0)
-            beginTick(sound);
+            beginTick();
         --framesLeftInTick;
 
         const float sample = oscillator.next() * envelope.next();
@@ -56,59 +60,79 @@ void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPe
 
 void Voice::endTick()
 {
-    glide.move(-framesLeftInTick * slidePerFrame); // Takes back the part that has not been heard.
+    if (framesLeftInTick == 0)
+        return;
+    // Everything goes back to the start of the tick, and moves on only by what has been heard since.
+    now = atTickStart;
+    moveOn(framesInTick - framesLeftInTick);
     framesLeftInTick = 0;
 }
 
-void Voice::beginTick(const InstrumentSound* sound)
+void Voice::beginTick()
 {
-    slidePerFrame = 1 / (controls[Control::glideTime] * stepLength);
-    const int frames = framesLeftInTick = framesInNextTick();
-    if (sound) {
-        controls.follow(*sound, frames);
-        followWave(sound->wave(), frames);
-    }
-    glide.move(frames * slidePerFrame);
+    slidePerFrame = 1 / (now.controls[Control::glideTime] * stepLength);
+    const int frames = framesInTick = framesLeftInTick = framesInNextTick();
+    atTickStart = now;
+    moveOn(frames);
 
-    envelope.beginTick(controls, frames);
-    oscillator.beginTick(*wave, loopsPerSample(), frames);
+    envelope.beginTick(now.controls, frames);
+    oscillator.beginTick(*now.wave, loopsPerSample(), frames);
     const auto [left, right] = sideGains();
     leftGain.moveTo(left, frames);
     rightGain.moveTo(right, frames);
 }
 
-int Voice::framesInNextTick() const
+void Voice::moveOn(int frames)
 {
-    if (glide.left() <= 0)
-        return longestTick;
-    // A glide that ends between two samples gets a tick of one sample there.
-    constexpr double roundingError = 1e-6;
-    const double wholeFramesLeft = std::floor(glide.left() / slidePerFrame + roundingError);
-    return static_cast<int>(std::clamp(wholeFramesLeft, 1.0, static_cast<double>(longestTick)));
+    now.controls.follow(settings, frames);
+    now.glide.move(frames * slidePerFrame);
+    moveDip(frames);
 }
 
-void Voice::followWave(const WaveTable& wanted, int frames)
+int Voice::framesInNextTick() const
+{
+    // What ends between two samples gets a tick of one sample there. The wave changes when the dip is over.
+    double frames = longestTick;
+    const auto endOnTime = [&frames](double left, double perFrame) {
+        constexpr double roundingError = 1e-6;
+        if (left > 0)
+            frames = std::min(frames, std::floor(left / perFrame + roundingError));
+    };
+    endOnTime(now.glide.left(), slidePerFrame);
+    endOnTime(isLeavingWave() ? now.dip : 1 - now.dip, dipPerFrame());
+    return static_cast<int>(std::max(1.0, frames));
+}
+
+double Voice::dipPerFrame() const
 {
     constexpr double dipSeconds = 0.005;
-    const double step = frames / (dipSeconds * sampleRate);
-    if (wave == &wanted)
-        dip = std::min(1.0, dip + step);
-    else if (dip > 0)
-        dip = std::max(0.0, dip - step);
-    else
-        wave = &wanted;
+    return 1 / (dipSeconds * sampleRate);
+}
+
+void Voice::moveDip(int frames)
+{
+    if (now.dip == 0)
+        now.wave = &settings.wave();
+    now.dip += frames * (isLeavingWave() ? -dipPerFrame() : dipPerFrame());
+
+    // A trace that is left by rounding would cost another sample.
+    constexpr double roundingError = 1e-9;
+    if (now.dip < roundingError)
+        now.dip = 0;
+    if (now.dip > 1 - roundingError)
+        now.dip = 1;
 }
 
 double Voice::gain() const
 {
-    return glide.loudness() * controls[Control::volume] * dip;
+    return now.glide.loudness() * now.controls[Control::volume] * now.dip;
 }
 
 Voice::Gains Voice::sideGains() const
 {
     using std::numbers::pi;
     // Equal power, so a sound is as loud at the sides as in the middle. In the middle both gains are 1.
-    const double angle = (controls[Control::pan] / 100 + 1) * pi / 4;
+    const double angle = (now.controls[Control::pan] / 100 + 1) * pi / 4;
     const double atSides = std::numbers::sqrt2 * gain();
     return {atSides * std::cos(angle), atSides * std::cos(pi / 2 - angle)};
 }

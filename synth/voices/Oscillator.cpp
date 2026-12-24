@@ -9,6 +9,7 @@ void Oscillator::start(const WaveTable& table, double loopsPerSample)
 {
     phase = 0;
     speed.jumpTo(loopsPerSample);
+    tableInUse = &table;
     layer = layerBefore = &table.layerFor(loopsPerSample);
     shareOfBefore.jumpTo(0);
 }
@@ -16,6 +17,11 @@ void Oscillator::start(const WaveTable& table, double loopsPerSample)
 void Oscillator::beginTick(const WaveTable& table, double loopsPerSample, int frames)
 {
     const double fastest = std::max(speed.now(), loopsPerSample);
+    if (tableInUse != &table) {
+        tableInUse = &table;
+        layer = layerBefore = &table.layerFor(fastest);
+        shareOfBefore.jumpTo(0);
+    }
     constexpr double almostNothing = 1e-6;
     const bool isStillFading = shareOfBefore.now() > almostNothing; // The last tick was a short one.
     if (!isStillFading || !layer->isSafeAt(fastest)) {

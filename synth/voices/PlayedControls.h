@@ -6,8 +6,8 @@
 
 namespace iconsequence {
 
-/// The control values that a voice plays with now. They follow the instrument's settings smoothly,
-/// because a jump would click. Choices have nothing in between, so read those from the InstrumentSound.
+/// The control values that a voice plays with now. Where a jump would click, they follow the instrument's
+/// settings smoothly. Times apply at once.
 class PlayedControls {
 public:
     void prepare(double newSampleRate) { sampleRate = newSampleRate; }
