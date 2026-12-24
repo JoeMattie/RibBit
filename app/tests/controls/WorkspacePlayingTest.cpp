@@ -69,10 +69,48 @@ TEST_CASE("back to start goes to the first pattern, also while playing")
     rig.runSteps(3);
     CHECK(workspace.playhead().pattern == second);
     workspace.backToStart();
-    rig.run(100);
+    CHECK(workspace.shownPatternId() == first);
+    rig.runSteps(1);
     CHECK(workspace.isPlaying());
     CHECK(workspace.shownPatternId() == first);
     CHECK(workspace.playhead() == PlayPosition{first, 0, 0});
+}
+
+TEST_CASE("back to start while playing does not cut off a key that is held")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    workspace.setWriting(false);
+    workspace.showPattern(second, 1);
+    workspace.togglePlay();
+    rig.runSteps(3);
+    const Press key = workspace.pressKey(Pitch(60));
+    CHECK(rig.run(1000) > silent);
+    workspace.backToStart();
+    for (int step = 0; step < 4; ++step) {
+        rig.runSteps(1);
+        CHECK(rig.run(100) > silent);
+    }
+    CHECK(workspace.playhead().pattern == first);
+    workspace.letGo(key);
+    rig.runSteps(1);
+    CHECK(rig.run(100) < silent);
+}
+
+TEST_CASE("back to start while playing skips a first pattern without steps")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.openTwoPatterns();
+    rig.put(0, 0, PatternBreak{});
+    workspace.togglePlay();
+    rig.runSteps(5);
+    workspace.backToStart();
+    rig.runSteps(1);
+    rig.run(100);
+    CHECK(workspace.playhead() == PlayPosition{second, 1, 0});
+    CHECK(workspace.shownPatternId() == second);
 }
 
 TEST_CASE("the screen follows the song into the next pattern, and loop stays in one")

@@ -136,6 +136,7 @@ public:
     /// Whether the song plays, or will as soon as the engine gets to it.
     bool isPlaying() const { return playing; }
     void togglePlay();
+    /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
     void backToStart();
     bool isLooping() const { return playOptions.loopPattern; }
     void setLooping(bool);

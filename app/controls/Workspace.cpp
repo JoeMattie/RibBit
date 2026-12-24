@@ -318,7 +318,9 @@ void Workspace::togglePlay()
 void Workspace::backToStart()
 {
     const PlayPosition start = startOfSong(editor.song());
-    if (playing && !engine.play(start))
+    // A jump and not a new start, so that nothing that sounds is cut off.
+    const auto firstStep = firstPlayable(editor.song(), start, {});
+    if (playing && (!firstStep || !engine.jumpTo(*firstStep)))
         return;
     waitingPlayhead = start;
     showPattern(start.pattern, start.orderIndex);
