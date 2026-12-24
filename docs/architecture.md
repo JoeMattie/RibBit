@@ -55,7 +55,7 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 | Sound | Only `LiveEngine::process()`. It never allocates, locks or waits |
 
 - **Songs go across whole.** `Handover` passes a finished, unchanging song. The screen's thread frees it once the sound thread has moved on to a newer one.
-- **Play, stop and keys** go through a queue and take effect at the start of the next block. A song sent before Play is always there when Play arrives.
+- **Play, stop and keys** go through a queue and take effect at the start of the next block, in the order they were sent. A block with no samples leaves them waiting. A song sent before Play is always there when Play arrives. A new sample rate starts the current step again, and the waiting commands follow.
 - **The playhead** is one 64-bit number, so pattern and step always belong together. It is out of date while a command waits. `LiveEngine::settled()` says when it is not.
 - Saving and exporting take a snapshot, so they can run on a third thread while the person goes on editing.
 

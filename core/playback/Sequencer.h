@@ -25,6 +25,10 @@ class Sequencer {
 public:
     explicit Sequencer(double sampleRateToUse = 44100.0) : sampleRate(sampleRateToUse) {}
 
+    /// Goes on where another sequencer is, for a change of sample rate. A step that plays starts again,
+    /// and a jump that waits for its end still comes. The options are not taken over.
+    void carryOnFrom(const Sequencer& old);
+
     /// Starts at this step at the beginning of the next block. While playing, it starts again from there.
     void play(const PlayPosition& from);
 
@@ -36,6 +40,10 @@ public:
     void stop();
 
     void setOptions(PlayOptions newOptions) { options = newOptions; }
+
+    /// Carries out play() and stop() now, at the beginning of the next block. render() does it too, so
+    /// call this only when something else has to come after them.
+    void carryOutRequests(const Song& song, std::vector<NoteEvent>& events);
 
     /// Moves on by one block of any size and adds its events to the end of the list, in time order.
     /// The song may differ from the last call: edits, tempo and shuffle take effect as they come.

@@ -274,6 +274,105 @@ TEST_CASE("playback that runs out of steps stops, and says so")
     CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
 }
 
+TEST_CASE("the end of the song is noticed although a key was pressed just then, and is told once")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.setWriting(false); // So that the key only sounds and the break stays.
+    workspace.togglePlay();
+    rig.runSteps(1);
+    Ear ear(workspace);
+    rig.put(0, 0, PatternBreak{});
+    rig.process(2 * Rig::framesPerStep);
+    REQUIRE(rig.app.engine.playhead().state == PlayState::nothingToPlay);
+    const Press press = workspace.pressKey(Pitch(60));
+    rig.run(0); // A screen refresh before the engine has got to the key.
+    CHECK(workspace.isPlaying());
+
+    workspace.letGo(press);
+    rig.run(100);
+    Rig::waitForTimers();
+    CHECK_FALSE(workspace.isPlaying());
+    CHECK(ear.message == "Nothing to play. There is a pattern break on step 1.");
+    ear.message.clear();
+    rig.run(100);
+    Rig::waitForTimers();
+    CHECK(ear.message.isEmpty());
+
+    // The button now means Play again, and not Stop.
+    rig.put(0, 0, Empty{});
+    workspace.togglePlay();
+    rig.run(100);
+    CHECK(workspace.isPlaying());
+    CHECK(rig.app.engine.playhead().state == PlayState::playing);
+}
+
+TEST_CASE("a song that ends as soon as it starts does not look as if it plays")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    rig.put(0, 0, PatternBreak{});
+    REQUIRE(rig.app.engine.play({PatternId{1}, 0, 0})); // The engine has said once that there is nothing.
+    rig.run(100);
+    REQUIRE(rig.app.heard.heard().state == PlayState::nothingToPlay);
+
+    rig.put(0, 0, Empty{});
+    workspace.togglePlay();
+    rig.put(0, 0, PatternBreak{}); // Before the engine gets to Play. It says the same again.
+    rig.run(100);
+    Rig::waitForTimers();
+    CHECK_FALSE(workspace.isPlaying());
+}
+
+TEST_CASE("loop that the engine had no room for reaches it later")
+{
+    Rig rig;
+    rig.openTwoPatterns();
+    rig.put(0, 1, PatternBreak{});
+    Workspace& workspace = rig.app.workspace;
+    rig.fillQueue();
+    workspace.setLooping(true);
+    CHECK(workspace.isLooping());
+    rig.run(100);
+
+    SUBCASE("before Play")
+    {
+        workspace.togglePlay();
+        rig.playStepByStep(3);
+        CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
+    }
+    SUBCASE("by itself, and after changing one's mind")
+    {
+        workspace.setLooping(false);
+        rig.fillQueue();
+        workspace.setLooping(true);
+        workspace.setLooping(false);
+        workspace.setLooping(true);
+        rig.run(100);
+        Rig::waitForTimers();
+        REQUIRE(rig.app.engine.play({PatternId{1}, 0, 0}));
+        rig.playStepByStep(3);
+        CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
+    }
+}
+
+TEST_CASE("loop that was refused during playback takes effect while the song plays")
+{
+    Rig rig;
+    rig.openTwoPatterns();
+    rig.put(0, 4, PatternBreak{});
+    Workspace& workspace = rig.app.workspace;
+    workspace.togglePlay();
+    rig.runSteps(1);
+    rig.fillQueue();
+    workspace.setLooping(true);
+    rig.run(100);
+    Rig::waitForTimers();
+    rig.playStepByStep(6);
+    CHECK(workspace.isLooping());
+    CHECK(rig.app.engine.playhead().position.pattern == PatternId{1});
+}
+
 TEST_CASE("pressing play twice while the sound is held up leaves playback stopped")
 {
     Rig rig;
