@@ -13,7 +13,7 @@
 namespace iconsequence {
 
 // The same for editing and for song files.
-inline constexpr int mostPatterns = 100;
+inline constexpr int mostPatterns = 100; ///< Their numbers go from 0 to one less.
 inline constexpr int mostOrderEntries = 500;
 
 // The longest texts, in characters. See characterCount().
@@ -62,9 +62,6 @@ struct Song {
 
     /// The patterns in the order they play. A pattern may appear many times, or not at all.
     std::vector<SongPlace> order;
-
-    /// An id above every one given out so far.
-    PatternId nextPatternId{1};
 
     const Pattern* findPattern(PatternId id) const;
     Pattern* findPattern(PatternId id);

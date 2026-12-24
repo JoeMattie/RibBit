@@ -31,7 +31,6 @@ struct Desk {
         second.id = secondPattern;
         song.patterns.push_back(second);
         song.order.push_back(secondPattern);
-        song.nextPatternId = PatternId{3};
         REQUIRE(editor.open(song).ok());
     }
 

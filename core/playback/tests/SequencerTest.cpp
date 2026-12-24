@@ -169,7 +169,6 @@ struct TwoPatterns {
         song.patterns[1].id = second;
         song.patterns[1].identity = Identity();
         song.order = {first, second};
-        song.nextPatternId = PatternId{3};
         sequencer.play({first, 0, 0});
     }
 

@@ -10,7 +10,7 @@ Command setShuffle(Shuffle shuffle);
 Command setTrackVolume(int track, Volume volume);
 
 /// Adds an empty pattern and plays it at this place in the order.
-/// Its id is what song().nextPatternId was before the command.
+/// It gets the lowest number that is free.
 Command addPattern(int orderIndex);
 
 /// Adds a copy of a pattern, with its own id, and plays it at this place in the order.

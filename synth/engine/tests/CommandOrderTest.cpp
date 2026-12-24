@@ -88,7 +88,6 @@ public:
             song.patterns.push_back(pattern);
             song.order.push_back(pattern.id);
         }
-        song.nextPatternId = PatternId{5};
         REQUIRE_FALSE(findProblem(song));
         return song;
     }
