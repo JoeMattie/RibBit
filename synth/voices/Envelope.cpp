@@ -19,6 +19,11 @@ double factorFor(double frames)
 
 } // namespace
 
+int Envelope::longestCut(double sampleRate)
+{
+    return static_cast<int>(std::ceil(cutMs * sampleRate / 1000)) + 1;
+}
+
 void Envelope::start(const PlayedControls& controls)
 {
     released = cut = finished = false;
@@ -38,7 +43,7 @@ void Envelope::beginTick(const PlayedControls& controls, int frames)
 
 float Envelope::next()
 {
-    const bool rising = !released && rise < 1;
+    const bool rising = !released && !cut && rise < 1; // A cut freezes the attack, so the level only falls.
     if (released)
         fade *= fadeFactor;
     else if (rising)

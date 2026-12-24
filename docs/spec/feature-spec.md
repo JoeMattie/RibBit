@@ -429,6 +429,8 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
 | Playhead look | A short dash above track 1 | **A box around the whole column**, all 8 slots high and one step wide. A setting switches between three styles so that Louie can compare them: the box, a single line down the column, and the dash above. The line can sit behind or in front of the notes, so the list has four choices. The box is the default. | First version |
+| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is aqua**, and so is the frame of the one selected slot. | First version |
+| Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
@@ -445,6 +447,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
+| Right click | Not possible | **Erases what is in the slot. On an empty slot, places a copy of the selected note.** See [Right click](#right-click-erase-or-place-a-copy). | First version |
 | Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
@@ -608,7 +611,7 @@ How marks are saved and exported is in [saving-and-export.md](saving-and-export.
 - **Dragging a note grabs that note at once.** There is no selecting first, and no separate move mode.
 - **One Move/Copy button** decides what a drag does. On **Move**, the note goes to the new slot. On **Copy**, the original stays and a copy is dropped. The button stays as set until it is pressed again.
 
-Everything else in this section is **Proposal**, for the first version. These are our defaults, and Louie may still change them.
+Everything else in this section is **Proposal**, for the first version, unless it says **Decided**. These are our defaults, and Louie may still change them.
 
 **What a drag does**
 
@@ -616,11 +619,32 @@ Everything else in this section is **Proposal**, for the first version. These ar
 |---|---|
 | A note or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. A note [leaves its tail behind](#how-long-notes-last). If you clicked the note just before, the drag [sets its length](#how-long-notes-last) instead. |
 | A filled slot inside a selection | The whole selection is moved or copied. |
-| An empty slot, also inside a selection, or a mark outside one | Draws a selection box, in any direction. Louie is being asked whether dragging from a mark should change the length instead. |
+| An empty slot, also inside a selection, or a mark outside one | Draws a selection box, in any direction. What it selects is described below. Louie is being asked whether dragging from a mark should change the length instead. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
 | A note or a break, or a selection, with Ctrl, with Option on a Mac, or with the right button | Always copies, whatever the Move/Copy button says. |
 
 The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, Shift wins.
+
+**What a selection box selects**
+
+**Decided** by Louie, for the first version:
+
+> **A row or a step is selected only if the box covers the middle of it.**
+
+- The box is the exact rectangle between the point where you pressed and the point where the pointer is now. It ends at the edge of the grid if the pointer goes further.
+- So it matters in which half of a slot you start. A drag from a note moves that note, so a box around notes often starts on an empty slot beside them. Start in the half nearest the notes, and that empty row or step is left out. Start in the far half, and it is included.
+- The same holds for rows and for steps, in all four directions, and at both ends of the drag.
+- The slots light up while you drag, so you see what will be selected before you let go.
+
+**Decided** by Louie, after trying test release 0.1.0-test.2:
+
+> **A drag with Shift that starts on a filled slot always selects that slot.**
+
+- It makes no difference where in the slot you press, or which way you drag. The box that is drawn holds the whole slot, so its row and its step are always selected.
+- Everything that can fill a slot counts like a note here, also a hold mark and the END mark.
+- All other rows and steps keep the rule about the middle. A box that starts on an empty slot does not change, with or without Shift.
+
+**Proposal:** if the box covers the middle of no row, the row where the pointer is now is selected. The same goes for steps. So a flat drag along one row, or straight up or down one step, always selects something. The box itself is also drawn while you drag, as a thin dashed line.
 
 **What a drop does to the grid**
 
@@ -681,6 +705,30 @@ moved    .    =    C-2  .    .
 
 The dropped note is one step long. The mark on step 4 goes, because it would now follow another note. In the copy, the original keeps the mark on step 2. When moving, that mark stays behind, dimmed.
 
+### Right click: erase or place a copy
+
+> **A right click is about the one slot under the pointer. If something is in it, it is erased. If it is empty, a copy of the selected note is put there.**
+
+**Decided** by Louie, for the first version:
+
+- A right click on a note erases it. A right click on an empty slot places the copy. A left click on an empty slot stays as it is.
+- What is copied is **the note that is shown as selected**, never one from before: "it isnt some invisible last thing, it is the shown selected note that is being copied." If the selected slot holds no note, also because it was just erased, a right click on an empty slot does nothing.
+- The copy is exact: the same pitch, instrument, velocity, glide and tail. The tail is cut off at the first note to its right, and at the edge of the pattern. This is the only copy that takes the tail along by itself.
+- The selection stays on the original, so several copies can be placed one after the other.
+
+All of these are **Proposal**, for the first version:
+
+| Topic | Rule |
+|---|---|
+| Several slots selected | The note under the cursor is copied. |
+| Hold marks and breaks | Are erased like a note. Erasing a mark ends the note there. With one of them selected, there is nothing to copy. |
+| A break to the right of the copy | Cuts the tail off, like a note. |
+| What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
+| Hearing it | A placed copy sounds for a beat, also while the song plays, as a typed note would. Erasing makes no sound, and neither does the press itself. |
+| When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
+| Ctrl with a click | On a Mac it is a right click. On Windows it stays a normal click. |
+| Undo | Each click is one undo step. |
+
 ### Details that follow from those decisions
 
 All of these are **Proposal**, for the first version.
@@ -700,6 +748,7 @@ All of these are **Proposal**, for the first version.
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | Takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | Line style | The line runs down the middle of the column. Louie was unsure whether it belongs behind or in front of the notes, so the list offers both: box, line behind, line in front, dash. |
+| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends. The row number of the cursor is aqua, like the cursor. |
 | Playhead when stopped | Stays visible where it stopped. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted, so a mark there is silent. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
@@ -1141,7 +1190,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Number of instruments | 1 to 99 in a song. | First version |
 | New song | One instrument, with a ready-made starting sound. | First version |
 | ▼ and ▲ | As in iSequence. ▲ goes one step past the last instrument, to an empty slot marked "new". At 99 it stops. | First version |
-| Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one plays it and puts it in the slot at once. The list stays open so that you can try others. Undo brings the old sound back. | First version |
+| Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one puts it in the slot at once, and plays it for a moment, but **only while playback is stopped** (**Decided** by Louie, 2026-12-23). While the song plays, choosing an instrument or a sound is silent. The list stays open so that you can try others. Undo brings the old sound back. | First version |
 | Replacing a sound that is in use | Every note with that number uses the new sound from its next start. A note already sounding finishes with the old one. | First version |
 | Giving a note an instrument | **Typing, live recording and Set instrument only ever give a note an instrument that exists in the song.** If no instrument has the current number, as in the empty "new" slot, they change nothing, and a message says: "Choose a sound first." Selected notes keep their instrument. EDIT and Copy are greyed out. | First version |
 | A note in an opened song whose instrument does not exist | It is kept as it is, with its number, and is silent, as [saving-and-export.md](saving-and-export.md) says. Moving or copying it keeps the number too. Tapping it selects the slot as usual, but makes no sound and never changes the current instrument. A message says, for example: "This song has no instrument 04." To make it sound, choose an instrument that exists and press Set instrument. If an instrument with its number is added later, the note plays with that one. | First version |

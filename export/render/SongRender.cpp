@@ -5,8 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace iconsequence {
@@ -15,31 +15,51 @@ namespace {
 
 constexpr int blockFrames = 4096;
 
-double framesInSong(const Song& song, double sampleRate)
+bool isInSong(const PositionRange& range, const Song& song)
 {
+    return range.first >= 0 && range.first <= range.last && range.last < static_cast<int>(song.order.size());
+}
+
+Song onlyPositions(Song song, const PositionRange& range)
+{
+    song.order = {song.order.begin() + range.first, song.order.begin() + range.last + 1};
+    return song;
+}
+
+} // namespace
+
+std::int64_t songFrames(const Song& song, double sampleRate, std::optional<PositionRange> positions)
+{
+    if (positions)
+        return isInSong(*positions, song) ? songFrames(onlyPositions(song, *positions), sampleRate) : 0;
+
     std::int64_t ticks = 0;
     for (const PatternId id : song.order)
         if (const Pattern* pattern = song.findPattern(id))
             ticks += stepStartTick(playedStepCount(*pattern), song.shuffle);
-    return exactFrame(static_cast<double>(ticks), song.tempo, sampleRate);
+    return std::llround(exactFrame(static_cast<double>(ticks), song.tempo, sampleRate));
 }
-
-} // namespace
 
 Status renderSong(
     const Song& song, const RenderOptions& options, const SoundReceiver& receive, const JobControl& job)
 {
     if (const auto problem = findProblem(song))
         return Error{ErrorKind::refused, *problem};
+    if (options.positions) {
+        if (!isInSong(*options.positions, song))
+            return Error{ErrorKind::refused, "There is no such position in the song."};
+        RenderOptions wholeSong = options;
+        wholeSong.positions.reset();
+        return renderSong(onlyPositions(song, *options.positions), wholeSong, receive, job);
+    }
+
+    const std::int64_t lastStepEnd = songFrames(song, options.sampleRate);
+    const std::int64_t mostFrames = lastStepEnd + std::llround(options.longestTailSeconds * options.sampleRate);
+    if (lastStepEnd == 0)
+        return Error{ErrorKind::refused, "There are no notes to export."};
 
     const PlayableSong playable(std::make_shared<const Song>(song));
-    const std::int64_t songFrames = std::llround(framesInSong(song, options.sampleRate));
-    const std::int64_t mostFrames = songFrames + std::llround(options.longestTailSeconds * options.sampleRate);
-    if (songFrames == 0)
-        return Error{ErrorKind::refused, "There is nothing to export: every pattern has a break on step 1."};
-
-    SongPlayer player(options.sampleRate);
-    player.setOptions({.loopPattern = false, .repeatSong = false});
+    SongPlayer player(options.sampleRate, {.loopPattern = false, .repeatSong = false});
     player.play(startOfSong(song));
 
     std::vector<float> left(blockFrames);
@@ -47,16 +67,16 @@ Status renderSong(
     for (std::int64_t done = 0; done < mostFrames;) {
         if (job.cancelled())
             return Error{ErrorKind::cancelled, "The export was cancelled."};
-        if (done >= songFrames && player.isSilent())
+        if (done >= lastStepEnd && player.isSilent())
             break;
-        const std::int64_t untilEdge = (done < songFrames ? songFrames : mostFrames) - done;
+        const std::int64_t untilEdge = (done < lastStepEnd ? lastStepEnd : mostFrames) - done;
         const StereoBlock whole{left, right};
         const StereoBlock block = whole.part(0, static_cast<int>(std::min<std::int64_t>(blockFrames, untilEdge)));
         player.render(playable, block);
-        if (const Status status = receive(block); !status)
+        if (Status status = receive(block); !status)
             return status;
         done += block.frames();
-        job.report(std::min(1.0, static_cast<double>(done) / static_cast<double>(songFrames)));
+        job.report(std::min(1.0, static_cast<double>(done) / static_cast<double>(lastStepEnd)));
     }
     return Done{};
 }

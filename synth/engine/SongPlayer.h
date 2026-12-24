@@ -125,6 +125,7 @@ public:
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
     const PlayPosition& position() const { return sequencer.position(); }
+    bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
     bool isSilent() const { return synth.isSilent(); }
 
 private:

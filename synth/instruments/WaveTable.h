@@ -54,11 +54,14 @@ public:
     /// Enough for all sound below 20 kHz on the lowest note, even an octave down.
     static constexpr std::size_t mostHarmonics = 1024;
 
+    /// The highest sound allowed, as a share of the sample rate. Half is what the sample rate can carry.
+    static constexpr double highestPitch = 0.45;
+
     /// Scales the wave so that all waves are about equally loud. Harmonics past the last one are ignored.
     explicit WaveTable(std::span<const Harmonic> harmonics);
 
     /// The fullest layer that is safe at this pitch, and a little above it, so that it can still fade out
-    /// while the pitch rises. A tone that is too high altogether gets a silent layer.
+    /// while the pitch rises. Above the highest pitch no layer is safe.
     const WaveLayer& layerFor(double loopsPerSample) const;
 
 private:

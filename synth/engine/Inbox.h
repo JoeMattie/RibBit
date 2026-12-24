@@ -4,6 +4,7 @@
 #include "synth/engine/Handover.h"
 #include "synth/engine/SongPlayer.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -25,6 +26,9 @@ public:
 
     /// Screen's thread.
     std::uint64_t commandsSent() const { return sent; }
+
+    /// Screen's thread. How many more commands will fit at least.
+    std::size_t room() const noexcept { return commands.room(); }
 
     // The sound thread calls these three in this order. Something may be sent between any two of them.
     void countCommands() noexcept;

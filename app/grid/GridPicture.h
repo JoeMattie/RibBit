@@ -18,6 +18,9 @@ struct GridPicture {
     // shows how things will be after letting go.
     std::optional<SlotRect> liftedFrom;
     bool landsAsCopy = false; // Whether the block also stays where it was. A plus sign says so.
+
+    // The box that is being drawn, exactly from where the press began to where it is now.
+    std::optional<juce::Rectangle<float>> selectionBox{};
 };
 
 // The areas that look different in the two pictures, so that nothing else has to be drawn again.

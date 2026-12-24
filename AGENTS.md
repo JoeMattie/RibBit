@@ -1,6 +1,6 @@
 # Working on iConsequence
 
-iConsequence is a pattern sequencer with a built-in synthesizer, for Windows first, then iPad and Android. Read [docs/architecture.md](docs/architecture.md) for how the parts fit together and [docs/spec/](docs/spec/) for what they must do.
+iConsequence is a pattern sequencer with a built-in synthesizer, for Windows and Mac first, side by side, then iPad and Android. Read [docs/architecture.md](docs/architecture.md) for how the parts fit together and [docs/spec/](docs/spec/) for what they must do.
 
 ## Build and test
 
@@ -18,6 +18,7 @@ ctest --preset dev
 | Find memory errors and undefined behaviour (Mac) | Use the preset `memory-check` in all three commands. |
 | Find threads that share data unsafely (Mac) | Use the preset `thread-check` in all three commands. |
 | Build with the app | `git submodule update --init --depth 1`, then use the preset `app` in all three commands. |
+| Make a build for testers | Follow [docs/test-builds.md](docs/test-builds.md). Every one comes out for Windows and Mac, from the same commit. |
 
 The presets compile with 3 parallel jobs. Do not raise that on the shared Mac.
 
@@ -59,4 +60,4 @@ Change only the files that your task gives you. Ask the coordinator for a change
 
 **The shared Mac.** Its owner is using it. Do not take the keyboard, pointer or screen. Keep any sound very low. Ask before installing a tool.
 
-**Pull requests.** Open one to `main`, ready for review, with a short plain description and how to check it. Review your own diff first and say what you did not test. Do not merge it yourself. Hosted builds cost money, so test here first, and leave `.github/` to its owner.
+**Pull requests.** Open one to `main`, ready for review, with a short plain description and how to check it. Review your own diff first and say what you did not test. Do not merge it yourself. Hosted builds cost money, so test here first, and leave `.github/` to its owner. Before a merge, all tests must pass on this Mac as well, because GitHub runs them on Windows only: use the preset `app` in all three commands.
