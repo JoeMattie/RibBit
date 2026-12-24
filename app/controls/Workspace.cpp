@@ -295,6 +295,8 @@ void Workspace::setInstrument(InstrumentNumber instrument)
 
 void Workspace::hearChosenSound(const Note& note)
 {
+    if (playing || held.isHeld(cursorPosition.track))
+        return;
     held.sound(beatPreviews, cursorPosition.track, note, chosenSoundLength);
 }
 
