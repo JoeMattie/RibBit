@@ -2,6 +2,7 @@
 
 #include "../controls/Workspace.h"
 #include "GridPicture.h"
+#include "PitchDrag.h"
 #include "PlayheadLine.h"
 
 namespace iconsequence {
@@ -38,26 +39,41 @@ public:
     PlayheadLine& playheadLine() { return line; }
 
 private:
+    // How a press begins, until it moves.
+    //   tap, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
+    //   secondPress: on a note that was just clicked. The first movement decides between pitch and tap.
+    // A drag then stays what it is, also when it comes back.
+    enum class PressKind { tap, rightClick, secondPress, selectionBox, block, pitch };
+
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
-    // It is a tap until it reaches another slot, and from then on a drag, also when it comes back.
     struct GridPress {
         juce::MouseInputSource finger;
         PatternId pattern;
         SlotRect selectionBefore;
-        bool isRightClick = false; // Unless it becomes a drag.
         SlotPosition from;
+        Slot contents; // Of that slot at the press. A key can put something else there before the first movement.
         SlotPosition to;
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
+        juce::Time pressed;
+        PressKind kind;
 
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
-        bool isDrag = false;
-        bool draws = false; // A selection box, instead of taking something along.
         bool startsOnFilledSlot = false;
         SlotRect grabbed{};
         DragAction action = DragAction::move;
 
+        std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch.
+
+        bool isDrag() const;
         SlotDistance distance() const;
+    };
+
+    struct Click {
+        PatternId pattern;
+        SlotPosition slot;
+        juce::Time pressed;
+        Slot contents; // As the click left it. A note that came there since then was not clicked yet.
     };
 
     // Two opposite corners of a selection box.
@@ -66,12 +82,17 @@ private:
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
+    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
+    void decideWhatToDrag(juce::Point<float>);
+    void dragPitchTo(juce::Point<float>, bool byOctaves);
+    Command changeOfPitch(const GridPress&) const;
     void eraseOrCopyInto(SlotPosition);
     BoxCorners boxCorners(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
+    void savePitch(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
     grid::GridPicture pictureNow() const;
@@ -90,7 +111,8 @@ private:
 
     grid::GridLayout places;
     std::optional<GridPress> press;
-    grid::GridPicture shown; // After everything that it is made from.
+    std::optional<Click> click; // The last press, if it was let go on the slot where it began.
+    grid::GridPicture shown;    // After everything that it is made from.
     PlayheadLine line;
 
     // Keys work wherever the focus is, unless something like a text field wants them first.
