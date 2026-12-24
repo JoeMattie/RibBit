@@ -52,8 +52,8 @@ Song busySong()
 {
     Song song = makeNewSong();
     song.tempo = Tempo{tempo};
-    song.instruments = {Instrument{.name = "Click", .controls = {{"pan", -100}, {"release", 10}}},
-                        Instrument{.name = "Busy", .controls = {{"pan", 100}, {"release", 2000}}}};
+    song.instruments = {Instrument{.name = "Click", .controls = {{"pan", -100.0}, {"release", 10.0}}},
+                        Instrument{.name = "Busy", .controls = {{"pan", 100.0}, {"release", 2000.0}}}};
     for (int step = 0; step < stepCount; ++step) {
         auto& pattern = song.patterns.front();
         if (step % stepsBetweenClicks == 0)

@@ -27,11 +27,20 @@ TEST_CASE("an instrument's settings are made safe for the sound thread")
     const InstrumentSound sound({
         .name = "Test",
         .isDrum = false,
-        .controls = {{"volume", 900.0}, {"waveform", 0.3}, {"from_the_future", 3.0}},
+        .controls = {{"volume", 900.0}, {"waveform", "sine"}, {"from_the_future", 3.0}},
     });
     CHECK(sound[Control::volume] == 2.0f);
     CHECK(sound[Control::waveform] == 0.0f);
     CHECK(sound[Control::pan] == 0.0f);
+}
+
+TEST_CASE("a setting of a kind that the control does not have gets its default")
+{
+    const InstrumentSound sound(
+        {.name = "Newer", .isDrum = false, .controls = {{"volume", "loud"}, {"pan", UnknownValue{"[1, 2]"}}, {"waveform", "drawn"}}});
+    CHECK(sound[Control::volume] == 1.0f);
+    CHECK(sound[Control::pan] == 0.0f);
+    CHECK(sound[Control::waveform] == static_cast<float>(Waveform::square));
 }
 
 TEST_CASE("a setting that is not a number gets its default")
@@ -66,4 +75,17 @@ TEST_CASE("every choice of a list has its own id")
         if (!info.choices.empty())
             CHECK(info.highest == static_cast<double>(info.choices.size() - 1));
     }
+}
+
+TEST_CASE("a value is stored in the way that it is read")
+{
+    for (const ControlInfo& info : controlTable()) {
+        CAPTURE(info.id);
+        for (const double position : {0.0, 0.3, 0.5, 1.0}) {
+            const double value = valueAt(info, position);
+            CHECK(valueFrom(info, toStore(info, value)) == value);
+        }
+    }
+    CHECK(toStore(controlInfo(Control::waveform), 5) == ControlValue("square"));
+    CHECK_FALSE(valueFrom(controlInfo(Control::volume), "square").has_value());
 }

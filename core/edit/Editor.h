@@ -34,6 +34,9 @@ public:
     /// Makes one change. On an Error the song is untouched. A change that alters nothing adds no undo step.
     Status apply(const Command& command);
 
+    /// Whether apply() would allow this change now, and if not, why. For buttons that are greyed out.
+    Status check(const Command& command) const;
+
     /// Everything applied between these two is undone in one go: a whole drag, or one turn of a knob.
     /// When the song ends up as it began, undo and redo stay as they were.
     /// Undo in the middle takes back the changes so far. What follows is then one step of its own.
@@ -63,7 +66,7 @@ private:
         HistoryStep step;
     };
 
-    bool groupChangedSong() const { return groupStart && *groupStart->song != *current; }
+    bool groupChangedSong() const;
     void addUndoStep(Entry entry);
     void finishStep();
     HistoryStep swapWithHistory(std::deque<Entry>& from, std::deque<Entry>& to);

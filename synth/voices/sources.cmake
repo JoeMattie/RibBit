@@ -11,4 +11,5 @@ set(tests
     tests/OscillatorTest.cpp
     tests/SettingsTest.cpp
     tests/SongSoundTest.cpp
+    tests/TrackVoicesTest.cpp
     tests/VoiceTest.cpp)

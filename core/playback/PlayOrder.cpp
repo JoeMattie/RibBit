@@ -1,55 +1,31 @@
 #include "core/playback/PlayOrder.h"
 
-#include <cstdlib>
+#include <algorithm>
 
 namespace iconsequence {
 
 namespace {
 
-/// Finds the pattern's place again after the order was edited: the nearest place that still plays it.
-std::optional<int> placeInOrder(const Song& song, const PlayPosition& position)
+int lastPlaceOf(const Song& song)
 {
-    if (!position.orderIndex)
-        return std::nullopt;
-    std::optional<int> nearest;
-    for (int index = 0; index < static_cast<int>(song.order.size()); ++index) {
-        if (song.order[index] != position.pattern)
-            continue;
-        if (!nearest || std::abs(index - *position.orderIndex) < std::abs(*nearest - *position.orderIndex))
-            nearest = index;
-    }
-    return nearest;
+    return static_cast<int>(song.order.size()) - 1;
 }
 
-/// Step 1 of the first pattern at or after this place that is not skipped.
-std::optional<PlayPosition> patternFrom(const Song& song, int orderIndex, PlayOptions options)
+/// The places that can come up. `place` is the one that repeats when no group does.
+PlaceRange playingOrder(const Song& song, int place, const PlayOptions& options)
 {
-    const int orderSize = static_cast<int>(song.order.size());
-    for (int tried = 0; tried < orderSize; ++tried) {
-        const int index = orderIndex + tried;
-        if (index >= orderSize && !options.repeatSong)
-            return std::nullopt;
-        const PatternId id = song.order[index % orderSize];
-        const Pattern* pattern = song.findPattern(id);
-        if (pattern && playedStepCount(*pattern) > 0)
-            return PlayPosition{id, index % orderSize, 0};
-    }
-    return std::nullopt;
+    const int last = lastPlaceOf(song);
+    if (!options.loopPattern)
+        return {0, last};
+    if (!options.group)
+        return place >= 0 && place <= last ? PlaceRange{place, place} : PlaceRange{0, 0};
+    const int first = std::clamp(options.group->first, 0, last);
+    return {first, std::clamp(options.group->last, first, last)};
 }
 
-std::optional<PlayPosition> afterPatternEnd(const Song& song, const PlayPosition& current, PlayOptions options)
+bool contains(const PlaceRange& range, int place)
 {
-    const Pattern* pattern = song.findPattern(current.pattern);
-    const auto place = placeInOrder(song, current);
-    const bool repeatsItself = options.loopPattern || !current.orderIndex;
-    if (pattern && repeatsItself) {
-        if (playedStepCount(*pattern) == 0)
-            return std::nullopt;
-        return PlayPosition{current.pattern, place, 0};
-    }
-    if (place)
-        return patternFrom(song, *place + 1, options);
-    return patternFrom(song, current.orderIndex.value_or(0), options);
+    return place >= range.first && place <= range.last;
 }
 
 } // namespace
@@ -65,20 +41,42 @@ bool canPlay(const Song& song, const PlayPosition& position)
     return pattern && position.step >= 0 && position.step < playedStepCount(*pattern);
 }
 
-std::optional<PlayPosition> firstPlayable(const Song& song, PlayPosition wanted, PlayOptions options)
+std::optional<PlayPosition> nextPlayable(const Song& song, int place, const PlayOptions& options)
 {
-    for (const int step : {wanted.step, 0}) {
-        const PlayPosition position{wanted.pattern, placeInOrder(song, wanted), step};
+    if (song.order.empty())
+        return std::nullopt;
+    const auto [first, last] = playingOrder(song, place, options);
+    const bool endsAfterLast = !options.loopPattern && !options.repeatSong;
+    if (endsAfterLast && place > last)
+        return std::nullopt;
+
+    const int start = contains({first, last}, place) ? place : first;
+    const int count = last - first + 1;
+    for (int looked = 0; looked < count; ++looked) {
+        const int index = first + (start - first + looked) % count;
+        if (endsAfterLast && index < start)
+            return std::nullopt;
+        const PlayPosition position{song.order[index], index, 0};
         if (canPlay(song, position))
             return position;
     }
-    return afterPatternEnd(song, wanted, options);
+    return std::nullopt;
 }
 
-std::optional<PlayPosition> nextPosition(const Song& song, const PlayPosition& current, PlayOptions options)
+std::optional<PlayPosition> nextPlayableAfter(const Song& song, int place, const PlayOptions& options)
 {
-    const PlayPosition next{current.pattern, placeInOrder(song, current), current.step + 1};
-    return canPlay(song, next) ? next : afterPatternEnd(song, current, options);
+    const bool repeatsPlace = options.loopPattern && !options.group;
+    return nextPlayable(song, repeatsPlace ? place : place + 1, options);
+}
+
+std::optional<PlayPosition> firstPlayable(const Song& song, const PlayPosition& wanted, const PlayOptions& options)
+{
+    const auto place = wanted.orderIndex;
+    if (!place || contains(playingOrder(song, *place, options), *place))
+        for (const int step : {wanted.step, 0})
+            if (const PlayPosition position{wanted.pattern, place, step}; canPlay(song, position))
+                return position;
+    return place ? nextPlayable(song, *place, options) : std::nullopt;
 }
 
 PlayPosition choosePlayStart(PlayFrom from, const PlayPosition& shown, const std::optional<PlayPosition>& stoppedAt)

@@ -1,11 +1,17 @@
 #include "Workspace.h"
 
+#include "core/playback/Timing.h"
+
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <utility>
 
 namespace iconsequence {
 
 namespace {
+
+constexpr double millisecondsPerSecond = 1000;
 
 bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 {
@@ -14,7 +20,7 @@ bool isSamePlace(const PlayPosition& a, const PlayPosition& b)
 
 std::optional<int> firstPlaceInOrder(const Song& song, PatternId pattern)
 {
-    const auto found = std::ranges::find(song.order, pattern);
+    const auto found = std::ranges::find(song.order, pattern, &SongPlace::pattern);
     if (found == song.order.end())
         return std::nullopt;
     return static_cast<int>(std::distance(song.order.begin(), found));
@@ -108,14 +114,22 @@ void Workspace::letGoOfNotes()
     held.letGo(std::exchange(slotPress, Press::none));
 }
 
+void Workspace::soundSlotForABeat(SlotPosition position)
+{
+    const Note* note = noteAt(position);
+    if (!note) // Such a slot must not take its track from a key that is held.
+        return;
+    const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
+    held.sound(beatPreviews, position.track, *note, std::chrono::milliseconds(std::lround(beat)));
+}
+
 void Workspace::step(int steps)
 {
     moveCursorBy(steps);
     if (!toggles.isOn(Toggle::hearStep) || playing)
         return;
     for (int track = 0; track < trackCount; ++track)
-        if (const SlotPosition slot{track, cursorPosition.step}; noteAt(slot))
-            held.soundForABeat(beatPreviews, shownPatternId(), slot);
+        soundSlotForABeat({track, cursorPosition.step});
 }
 
 Press Workspace::pressStep(int steps)
@@ -280,7 +294,7 @@ void Workspace::togglePlay()
 void Workspace::backToStart()
 {
     const PlayPosition start = startOfSong(editor.song());
-    if (playing && !playFrom(start))
+    if (playing && !goOnFrom(start))
         return sayEngineIsBehind();
     waitingPlayhead = start;
     showPattern(start.pattern, start.orderIndex);
@@ -469,6 +483,14 @@ void Workspace::startPlaying()
 bool Workspace::playFrom(const PlayPosition& start)
 {
     const bool isAccepted = engine.play(start);
+    if (isAccepted)
+        playCommand = engine.commandsSent();
+    return isAccepted;
+}
+
+bool Workspace::goOnFrom(const PlayPosition& start)
+{
+    const bool isAccepted = engine.goOnFrom(start);
     if (isAccepted)
         playCommand = engine.commandsSent();
     return isAccepted;
