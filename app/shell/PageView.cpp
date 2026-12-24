@@ -11,7 +11,8 @@ namespace iconsequence {
 
 class PageView::Page final : public juce::Component, public PanelHost {
 public:
-    explicit Page(AppModel& model) : context(model.contextWith(*this))
+    explicit Page(AppModel& model)
+        : context(model.contextWith(*this)), everyRefresh(this, [&model] { model.refreshHeardPlayhead(); })
     {
         const auto bounds = layout::areaBounds();
         place(files, bounds.files);
@@ -50,6 +51,7 @@ private:
     SynthArea synth{context};
     KeyboardArea keyboard{context};
     std::unique_ptr<LargePanel> panel;
+    juce::VBlankAttachment everyRefresh;
 };
 
 PageView::PageView(AppModel& model) : page(std::make_unique<Page>(model))
