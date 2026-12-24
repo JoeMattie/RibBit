@@ -260,18 +260,12 @@ TEST_CASE("writing a WAV file can be cancelled, and stops at an error")
     RenderedSong sound = store(folder, {std::vector<float>(30000, 0.1f), std::vector<float>(30000, 0.1f)});
     for (const double at : {0.01, 0.5, 0.99}) {
         double done = 0;
-        std::size_t written = 0;
         const Status status = writeWav(
             sound, WavQuality::bits16, {},
-            [&](std::span<const std::byte> bytes) -> Status {
-                written += bytes.size();
-                return Done{};
-            },
+            [](std::span<const std::byte>) -> Status { return Done{}; },
             {.onProgress = [&](double now) { done = now; }, .shouldCancel = [&] { return done >= at; }});
-        // The last piece may be written already when the request comes.
-        CHECK(status.ok() == (written == wavBytes(30000, WavQuality::bits16)));
-        if (!status)
-            CHECK(status.error().kind == ErrorKind::cancelled);
+        REQUIRE_FALSE(status.ok());
+        CHECK(status.error().kind == ErrorKind::cancelled);
     }
 
     int calls = 0;
@@ -282,4 +276,50 @@ TEST_CASE("writing a WAV file can be cancelled, and stops at an error")
     REQUIRE_FALSE(failed.ok());
     CHECK(failed.error().message == "Full.");
     CHECK(calls == 1);
+}
+
+TEST_CASE("a cancel during the last sound block of a WAV file stops it before the title")
+{
+    const TemporaryFolder folder;
+    constexpr std::int64_t frames = 330750; // 64 steps at 128 BPM, 44.1 kHz, exact stop.
+    RenderedSong sound = store(folder, {std::vector<float>(frames, 0.1f), std::vector<float>(frames, 0.1f)});
+    const std::size_t soundEnd = 44 + static_cast<std::size_t>(frames) * 4;
+    File file;
+    int calls = 0;
+    bool cancelled = false;
+    const Status status = writeWav(sound, WavQuality::bits16, {.title = "Song", .author = ""},
+        [&](std::span<const std::byte> bytes) -> Status {
+            file.insert(file.end(), bytes.begin(), bytes.end());
+            ++calls;
+            if (file.size() == soundEnd)
+                cancelled = true;
+            return Done{};
+        },
+        {.shouldCancel = [&] { return cancelled; }});
+    REQUIRE_FALSE(status.ok());
+    CHECK(status.error().kind == ErrorKind::cancelled);
+    CHECK(status.error().message == "The export was cancelled.");
+    CHECK(file.size() == soundEnd);
+    CHECK(calls == 1 + static_cast<int>((frames + 4095) / 4096));
+}
+
+TEST_CASE("a cancel while the title of a WAV file is written stops the export")
+{
+    const TemporaryFolder folder;
+    RenderedSong sound = store(folder, {std::vector<float>(100, 0.1f), std::vector<float>(100, 0.1f)});
+    const std::size_t soundEnd = 44 + 100 * 4;
+    File file;
+    bool cancelled = false;
+    const Status status = writeWav(sound, WavQuality::bits16, {.title = "Song", .author = ""},
+        [&](std::span<const std::byte> bytes) -> Status {
+            file.insert(file.end(), bytes.begin(), bytes.end());
+            if (file.size() > soundEnd)
+                cancelled = true;
+            return Done{};
+        },
+        {.shouldCancel = [&] { return cancelled; }});
+    REQUIRE_FALSE(status.ok());
+    CHECK(status.error().kind == ErrorKind::cancelled);
+    CHECK(status.error().message == "The export was cancelled.");
+    CHECK(file.size() > soundEnd);
 }

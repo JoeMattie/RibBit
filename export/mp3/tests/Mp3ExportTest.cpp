@@ -8,6 +8,7 @@
 
 #include <doctest/doctest.h>
 
+#include <functional>
 #include <initializer_list>
 #include <string_view>
 
@@ -23,12 +24,22 @@ class PretendEncoder final : public Mp3Encoder {
 public:
     Status encode(std::span<const std::int16_t> newSamples, const ByteReceiver& receive) override
     {
+        ++encodeCalls;
         samples.insert(samples.end(), newSamples.begin(), newSamples.end());
+        if (onEncode)
+            onEncode();
         return write('e', receive);
     }
-    Status finish(const ByteReceiver& receive) override { return write('f', receive); }
+    Status finish(const ByteReceiver& receive) override
+    {
+        ++finishCalls;
+        return write('f', receive);
+    }
 
     std::vector<std::int16_t> samples;
+    int encodeCalls = 0;
+    int finishCalls = 0;
+    std::function<void()> onEncode;
 
 private:
     static Status write(char letter, const ByteReceiver& receive)
@@ -138,6 +149,48 @@ TEST_CASE("a cancel, an error and a wrong sample rate stop the export")
 
     RenderedSong other = store(folder, {}, 48000);
     CHECK_FALSE(writeMp3(other, encoder, {}, into(file)).ok());
+}
+
+TEST_CASE("a cancel in the last encode call of an MP3 file stops it before finish")
+{
+    const TemporaryFolder folder;
+    constexpr std::int64_t frames = 20000; // Five blocks.
+    RenderedSong song = store(folder, {std::vector<float>(frames), std::vector<float>(frames)});
+    PretendEncoder encoder;
+    File file;
+    bool cancelled = false;
+    encoder.onEncode = [&] {
+        if (encoder.encodeCalls == 5)
+            cancelled = true;
+    };
+    const Status status = writeMp3(song, encoder, {}, into(file), {.shouldCancel = [&] { return cancelled; }});
+    REQUIRE_FALSE(status.ok());
+    CHECK(status.error().kind == ErrorKind::cancelled);
+    CHECK(status.error().message == "The export was cancelled.");
+    CHECK(encoder.encodeCalls == 5);
+    CHECK(encoder.finishCalls == 0);
+    CHECK(file == bytes("eeeee"));
+}
+
+TEST_CASE("a cancel while finish writes the end of an MP3 file stops the export")
+{
+    const TemporaryFolder folder;
+    RenderedSong song = store(folder, {std::vector<float>(100), std::vector<float>(100)});
+    PretendEncoder encoder;
+    File file;
+    bool cancelled = false;
+    const Status status = writeMp3(song, encoder, {},
+        [&](std::span<const std::byte> bytes) -> Status {
+            file.insert(file.end(), bytes.begin(), bytes.end());
+            if (file.back() == std::byte{'f'})
+                cancelled = true;
+            return Done{};
+        },
+        {.shouldCancel = [&] { return cancelled; }});
+    REQUIRE_FALSE(status.ok());
+    CHECK(status.error().kind == ErrorKind::cancelled);
+    CHECK(status.error().message == "The export was cancelled.");
+    CHECK(encoder.finishCalls == 1);
 }
 
 TEST_CASE("the size of a minute is as the spec says")
