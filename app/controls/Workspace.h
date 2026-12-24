@@ -47,8 +47,12 @@ public:
     SlotPosition cursor() const { return cursorPosition; }
     const SlotRect& selection() const { return selectedSlots; }
 
-    /// A finger or the mouse came down on a slot: puts the cursor there, selects it alone, moves the
-    /// velocity slider to a tapped note's loudness, and follows the "hear" and "moves playhead" toggles.
+    /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
+    void hearSlot(SlotPosition);
+    /// Ends what a pressed slot or a held step sounds. For a press that turns into a drag.
+    void letGoOfNotes();
+    /// The press ended on the same slot, so it was a tap: puts the cursor there, selects it alone, moves the
+    /// velocity slider to a tapped note's loudness, and moves the playhead if that toggle is on. Silent.
     void tapSlot(SlotPosition);
     /// Selects a rectangle, such as SlotRect::spanning() while dragging. The cursor goes to its top left.
     void select(const SlotRect&);
@@ -59,23 +63,19 @@ public:
     void stepForward() { step(1); }
     /// The same for a button that can be held down: the notes sound until letGoOfNotes().
     void pressStep(int steps);
-    /// If that toggle is on, sounds the slot's note until letGoOfNotes(), and changes nothing else. For a press
-    /// on a slot inside the selection, which tapSlot() would drop.
-    void hearSlot(SlotPosition);
-    /// Ends what a tap or a held step sounds. For a tap that turns into a drag.
-    void letGoOfNotes();
 
-    /// Call with true when a finger or the mouse comes down on the grid, before tapSlot(), and with false
-    /// when it lets go. In between, a tapped note keeps sounding and playback does not switch the pattern on
-    /// screen. It catches up afterwards.
+    /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
+    /// tapSlot() or dropSelection(). In between, playback does not switch the pattern on screen. It catches up
+    /// afterwards. Letting go also ends the sound of hearSlot().
     void setDragging(bool);
 
     /// What the Move/Copy button is set to. Move at first.
     DragAction dragAction() const { return chosenDragAction; }
     void setDragAction(DragAction);
-    /// Drops the selection, or a copy of it, this far away or as far as the grid allows. The cursor and the
-    /// selection go with it. While dragging, show it at limitToGrid(selection(), distance) and call this once
-    /// at the end. Pass dragAction() as it was when the drag began, or copy when a modifier key asks for that.
+    /// Drops the selection, or a copy of it, this far away or as far as the grid allows. The selection goes
+    /// with it, and the cursor to its top left. While dragging, show it at limitToGrid(selection(), distance).
+    /// Call this once, at the end. Pass dragAction() as it was when the drag began, or copy when a modifier key
+    /// asks for that.
     void dropSelection(SlotDistance, DragAction);
 
     // Notes at the cursor
