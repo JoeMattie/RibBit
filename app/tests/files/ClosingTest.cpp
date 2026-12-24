@@ -1,4 +1,5 @@
 #include "DeskRig.h"
+#include "files/Paths.h"
 #include "synth/OwnPresets.h"
 
 using namespace iconsequence;
@@ -17,11 +18,13 @@ struct ClosingRig : DeskRig {
     {
         desk.close([this] {
             hasClosed = true;
+            ++closeCount;
             soundFilesThen = folders.sounds.getNumberOfChildFiles(juce::File::findFiles);
         });
     }
 
     bool hasClosed = false;
+    int closeCount = 0;
     int soundFilesThen = 0;
 };
 } // namespace
@@ -155,6 +158,75 @@ TEST_CASE("a song that stays open after all, because of a sound, has its recover
     CHECK_FALSE(rig.hasClosed);
     CHECK(rig.keeper->writesCopies);
     CHECK(rig.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("closing the app waits until an export that needs an answer has ended")
+{
+    ClosingRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit(133);
+    rig.desk.save();
+    rig.settle();
+    const auto wanted = rig.folders.exports.getChildFile("Bus.iconseq");
+    DeskRig::putOnDisk(wanted, "An older export");
+    rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
+
+    rig.desk.exportProjectFile();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    rig.windows->choose(wanted, false);
+    rig.close(); // At once, before the export has said that the name is taken.
+    rig.settle();
+
+    CHECK_FALSE(rig.hasClosed);
+    REQUIRE(rig.asked().contains("There already is a file"));
+
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.hasClosed);
+        REQUIRE(rig.keeper->files.contains(pathTo(wanted)));
+        CHECK(rig.keeper->files.at(pathTo(wanted)).song.tempo == Tempo{133});
+    }
+    SUBCASE("Other name, with a new place")
+    {
+        rig.answer("Other name");
+        REQUIRE(rig.windows->isOpen());
+        CHECK_FALSE(rig.hasClosed);
+        const auto other = rig.folders.exports.getChildFile("Other.iconseq");
+        rig.windows->choose(other);
+        rig.settle();
+        CHECK(rig.hasClosed);
+        REQUIRE(rig.keeper->files.contains(pathTo(other)));
+        CHECK(rig.keeper->files.at(pathTo(other)).song.tempo == Tempo{133});
+    }
+    SUBCASE("Other name, and then the file window is closed")
+    {
+        rig.answer("Other name");
+        REQUIRE(rig.windows->isOpen());
+        CHECK_FALSE(rig.hasClosed);
+        rig.windows->cancel();
+        rig.settle();
+        CHECK(rig.hasClosed);
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.hasClosed);
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
+    }
+    CHECK(rig.closeCount == 1);
+}
+
+TEST_CASE("closing with no export under way does not wait for one")
+{
+    ClosingRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.close();
+    rig.settle();
+    CHECK(rig.hasClosed);
+    CHECK(rig.closeCount == 1);
 }
 
 TEST_CASE("the app closes only after everything that it had to say was read")
