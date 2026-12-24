@@ -309,7 +309,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 |---|---|---|
 | **Note** | On the exact sample of its step, the track's held voice is let go and a new voice starts. In the new voice everything restarts from its beginning: envelope, sweep, LFO, roll, filter and waves. | |
 | **Stop** | The held voice is let go and fades by its own Release. With nothing held, nothing happens. A stop never cuts another voice. | |
-| **The time of the Length control is over** | **Decided by Louie on 2026-12-23 and 2026-12-24.** The held voice is let go on that sample and fades by its own Release, exactly as at a stop. Nothing is held then. The time counts from the start of the note, for the song, a tap, a held key, HOLD TO HEAR and the export alike. A stop, the next note or letting go before that still ends it first. If the end falls between two samples, the later one counts. | |
+| **The time of the Length control is over** | **Decided by Louie on 2026-12-23 and 2026-12-24.** The held voice is let go on that sample and fades by its own Release, exactly as at a stop. Nothing is held then. The time counts from the start of the note, for the song, a tap, a held key, HOLD TO HEAR and the export alike. A stop, the next note or letting go before that still ends it first. A Length in steps ends on the sample on which the player starts what is due at that place, whatever the tempo has done since the note began. In milliseconds, if the end falls between two samples, the later one counts. | |
 | **Note whose instrument does not exist** | The held voice is let go, and nothing starts. Nothing is held then, so a glide note after it is a normal note. | |
 | **New note over a fading one** | The old voice keeps fading by its own instrument's settings. Neither affects the other. | |
 | **Glide note, voice held** | No new voice starts. The held voice slides from its current pitch in a straight line in Hz, taking the Glide time of the instrument that is sounding. Loudness moves to the new velocity over the same time. Envelope, sweep, LFO and roll carry on, and the time of the Length control starts again. | |
@@ -401,6 +401,7 @@ Glide, Roll, the synced LFO and a Length in steps count in plain steps.
 
 - **Use the step length the sequencer gives,** in samples and with its fraction, as described in [its timing rules](../architecture.md#timing). At 120 BPM and 44,100 samples per second it is 5,512.5. Rounding that down would put the LFO 64 samples early after only 128 steps.
 - **Each sample moves the LFO on** by 1 ÷ (cycle in steps × step length), from the exact sample on which the note starts.
+- **A Length in steps counts from the exact place of its note.** The player starts each note on a whole sample, so up to half a sample beside that place, and says by how much. Without it, a new tempo during the note could end the Length a sample before a glide note. The sound would then start again instead of sliding.
 - **The synth needs the step length all the time,** not only when a note starts, because the tempo and SLOW can change while a note is held.
 
 ### Sample rates
