@@ -7,4 +7,5 @@ set(tests
     tests/CommandOrderTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
-    tests/NamedCommandsTest.cpp)
+    tests/NamedCommandsTest.cpp
+    tests/UndoInstrumentTest.cpp)
