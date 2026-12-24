@@ -12,8 +12,13 @@ constexpr std::array<ControlChoice, static_cast<std::size_t>(Waveform::count)> w
     {"square", "Square"},
 }};
 
+constexpr double lastOf(std::span<const ControlChoice> choices)
+{
+    return static_cast<double>(choices.size() - 1);
+}
+
 constexpr std::array<ControlInfo, controlCount> table{{
-    {Control::waveform, "waveform", "Wave", "", 0, waveforms.size() - 1, static_cast<double>(Waveform::square),
+    {Control::waveform, "waveform", "Wave", "", 0, lastOf(waveforms), static_cast<double>(Waveform::square),
      ControlScale::choice, waveforms},
     {Control::attack, "attack", "Attack", "ms", 1, 5000, 1, ControlScale::logarithmic},
     {Control::decay, "decay", "Decay", "ms", 10, 10000, 300, ControlScale::logarithmic},

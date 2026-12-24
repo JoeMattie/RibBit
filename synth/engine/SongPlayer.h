@@ -5,8 +5,10 @@
 #include "synth/mix/Mixer.h"
 
 #include <array>
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
@@ -25,56 +27,95 @@ private:
     std::vector<InstrumentSound> sounds;
 };
 
+/// Something to do at the beginning of the next block. SongPlayer has a function for each.
+struct PlayFromStep {
+    PlayPosition from;
+};
+struct JumpToStep {
+    PlayPosition to;
+};
+struct StopPlaying {};
+struct SetPlayOptions {
+    PlayOptions options;
+};
+struct SoundNote {
+    int track;
+    Note note;
+    std::optional<int> steps;
+};
+struct LetGoOfNote {
+    int track;
+};
+using PlayerCommand = std::variant<PlayFromStep, JumpToStep, StopPlaying, SetPlayOptions, SoundNote, LetGoOfNote>;
+
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
 /// both use it, so an exported song sounds like the one in the app.
 ///
-/// It uses no threads or locks. After the constructor, every function is safe on the sound thread.
+/// It uses no threads or locks. After the constructor, every function is safe on the sound thread, as
+/// long as no more than mostWaiting commands are given between two blocks.
+///
+/// Commands wait for the next block that has any samples. They are then carried out in the order they
+/// came, each finding things as the one before left them.
 class SongPlayer {
 public:
+    static constexpr std::size_t mostWaiting = 1024;
+
     explicit SongPlayer(double sampleRate);
 
+    void add(const PlayerCommand& command) { waiting.push_back(command); }
+
     /// Starts at this step. While playing, it moves the playhead there.
-    void play(const PlayPosition& from) { sequencer.play(from); }
-    void stop() { sequencer.stop(); }
+    void play(const PlayPosition& from) { add(PlayFromStep{from}); }
+    void stop() { add(StopPlaying{}); }
 
     /// See Sequencer::jumpTo().
-    void jumpTo(const PlayPosition& to) { sequencer.jumpTo(to); }
+    void jumpTo(const PlayPosition& to) { add(JumpToStep{to}); }
 
-    void setOptions(PlayOptions options) { sequencer.setOptions(options); }
+    void setOptions(PlayOptions options) { add(SetPlayOptions{options}); }
 
-    /// Sounds a note outside the pattern, on this track, from the beginning of the next block. It sounds
-    /// until letGo(), until the song starts or stops a note on the track, or for this many steps if a
-    /// number is given.
-    void sound(int track, const Note& note, std::optional<int> steps = std::nullopt);
+    /// Sounds a note outside the pattern, on this track. It sounds until letGo(), until the song starts
+    /// or stops a note on the track, or for this many steps if a number is given.
+    void sound(int track, const Note& note, std::optional<int> steps = std::nullopt)
+    {
+        add(SoundNote{track, note, steps});
+    }
 
     /// Lets go of the note that sound() started. Does nothing once the song has taken the track over.
-    void letGo(int track);
+    void letGo(int track) { add(LetGoOfNote{track}); }
 
     /// Replaces what is in `out`, which may be of any length.
     Levels render(const PlayableSong& song, StereoBlock out);
 
+    /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
     const PlayPosition& position() const { return sequencer.position(); }
     bool isSilent() const { return synth.isSilent(); }
 
 private:
+    /// The note that sound() started on a track, for as long as the song has not taken the track over.
     struct SoundedNote {
-        std::optional<Note> toStart;
-        std::optional<int> steps;
         bool isHeld = false;
-        bool toLetGo = false;
-        std::optional<int> framesLeft; ///< Until it is let go by itself, from the start of the slice.
+        bool isNew = false;            ///< Nothing of it has been heard yet.
+        std::optional<int> framesLeft; ///< Until it is let go, from the start of the slice.
     };
 
+    void carryOutWaiting(const PlayableSong& song);
+    void carryOut(const PlayFromStep& command, const Song& song);
+    void carryOut(const StopPlaying& command, const Song& song);
+    void carryOut(const JumpToStep& command, const Song& song);
+    void carryOut(const SetPlayOptions& command, const Song& song);
+    void carryOut(const SoundNote& command, const Song& song);
+    void carryOut(const LetGoOfNote& command, const Song& song);
+    void letSequencerAct(const Song& song);
     Levels renderSlice(const PlayableSong& song, StereoBlock out);
-    void startAndLetGoOfSounded(const Song& song);
-    void followSounded(std::size_t firstSongEvent, int frameCount);
+    void followSounded(int frameCount);
 
     double sampleRate;
     Sequencer sequencer;
     Synth synth;
     Mixer mixer;
     TrackBuffers buffers;
+    std::vector<PlayerCommand> waiting;
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
 };
