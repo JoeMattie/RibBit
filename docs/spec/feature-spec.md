@@ -7,6 +7,7 @@ iConsequence is a free, open-source pattern sequencer with a built-in synthesize
 - The pattern is one fixed page that never scrolls. A playhead moves across it from left to right.
 - Rows are tracks, not pitches. Each slot holds a note value. All 8 tracks are visible at once.
 - Patterns and pages, not a full music workstation. Simplicity and constraints are the point.
+- No samples of any kind. All sounds come from the synth, and drums are ordinary synth presets that you can open and edit. See [synth-proposal.md](synth-proposal.md).
 - Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness and live recording. The answers are in [Ours: the grid](#7-ours-the-grid).
 
 **Status:** the grid section is finished and can be built from. The other sections are being written.
@@ -41,7 +42,7 @@ Labels for our own app:
 | Patterns and song arrangement | This file, still to come |
 | Tracks, instruments and mixing | This file, still to come |
 | Saving, the project file, and MP3, WAV and MIDI export | [saving-and-export.md](saving-and-export.md), written separately |
-| Effects, automation and the sampler | [later-features.md](later-features.md), written separately |
+| Effects, automation, and iSequence's sampler | [later-features.md](later-features.md), written separately |
 | The synth | [synth-proposal.md](synth-proposal.md), written separately |
 
 A link works once that file has been added to the project.
@@ -434,7 +435,8 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
 | Editing toggles | A list under OPTS | **A small panel** of ten toggles, listed [below](#toggles-and-edit-buttons). | First version |
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
-| Bounce a selection to a sample | In the MORE menu, according to the manual | Wanted, but not yet. | Later |
+| Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
+| Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
 | Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
@@ -450,6 +452,7 @@ Louie's words:
 - **Cursor and the panel:** "off by default, but with a toggle. im thinking a small toggle panel with several editing option toggles like this."
 - **Paste:** "gaps count as notes by default overwriting, but again can be a toggle."
 - **The full list of toggles and buttons:** "ok yes those are good"
+- **Drums and samples:** "minibit just has a noise waveform for making drum type sounds. could use something like that, maybe have some default snare, kick, hat, clap, cymbal sounds which are presets on the synth, but then allow user to edit or change the envelope and the synth basically. want to avoid samples completely"
 
 ### Toggles and edit buttons
 
@@ -465,7 +468,7 @@ The toggles, their defaults and the buttons are **Decided**, for the first versi
 | Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. | The current instrument stays. | No. Add it when there is more than one instrument. |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
 | Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step, unless a [pattern break](#pattern-breaks-and-the-playhead) comes before it. | Tapping does not affect playback. | Yes |
-| Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drums. |
+| Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
 | Recording live wipes old notes | Off | Old notes on the row are wiped as you record over them. | Old notes stay. | No. Add it with live recording. |
 
 | Button | What it does | In the first grid build? |
@@ -647,13 +650,11 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Cut, copy, paste, transpose, move | First version |
 | Rotate left and right | First version (Decided) |
 | Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
-| Bounce a selection to a sample | Later (Decided), with the sampler |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
 | Tempo and shuffle | First version |
 | Live recording on one row | First version (Decided), after the first build Louie plays. Until then, notes can still be entered while the song plays. |
 | Metronome and SLOW | First version, together with live recording |
 | Recording a chord over several rows (POLY) | Later |
-| Drum pads | Later, with the sampler |
 | AUTOMATION | Later, with the effects |
 
 ---
