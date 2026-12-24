@@ -28,6 +28,7 @@ public:
     Status replace(OwnPresetNumber, OwnPreset) override;
     Status rename(const OwnPresetId&, const std::string& newName) override;
     Status remove(const OwnPresetId&) override;
+    Status mayTake(const OwnPresetId&, OwnPresetNumber) const override;
     bool areKeptForNextTime() const override { return true; }
 
     // Sounds that could not be written are gone when the app closes, so this asks about them.
@@ -75,6 +76,7 @@ private:
     std::map<std::filesystem::path, LateRename> lateRenames; // By the note of a save that can still end well.
     std::vector<OwnPreset> agreedToLose;                     // Since the last finish().
     std::multiset<OwnPresetNumber> changesRunning;           // Of these sounds.
+    std::multimap<OwnPresetNumber, OwnPresetId> oldNames;    // That these sounds have until their changes have ended.
     bool isFinishing = false;
     bool isRead = false;
     std::unique_ptr<Files> files; // Used on the thread of `background` only.

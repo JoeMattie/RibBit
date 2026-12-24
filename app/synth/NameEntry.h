@@ -30,6 +30,7 @@ public:
 private:
     void open(const juce::String& suggestion, Accept);
     void showWhatNameMeans();
+    bool warningHasWaitedLongEnough() const;
     void beginPress();
     void accept();
     void say(const juce::String&);

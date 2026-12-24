@@ -22,6 +22,12 @@ Error nameIsTaken()
 {
     return {ErrorKind::refused, "You already have a sound with this name."};
 }
+
+Error nameIsStillInUse()
+{
+    return {ErrorKind::refused, "This name is still in use while an earlier change is being saved. "
+                                "Try again in a moment, or choose another name."};
+}
 } // namespace
 
 struct OwnPresetsOnDisk::Found {
@@ -412,6 +418,8 @@ void OwnPresetsOnDisk::changeFiles(OwnPresetNumber sound, Work work, Then then)
     changesRunning.insert(sound);
     background.run(std::move(work), [this, sound, then = std::move(then)](const auto& answer) {
         changesRunning.erase(changesRunning.find(sound));
+        if (!changesRunning.contains(sound))
+            oldNames.erase(sound);
         then(answer);
     });
 }
@@ -462,6 +470,7 @@ Status OwnPresetsOnDisk::rename(const OwnPresetId& id, const std::string& newNam
         return renamed;
     const auto renamed = *list.find(OwnPresetId{newName, id.folder});
     const auto lateOne = numberForLateRename(renamed);
+    oldNames.emplace(renamed.number, id);
     const auto work = [this, id, renamed, lateOne] { return files->rename(renamed, id.name, lateOne); };
     changeFiles(renamed.number, work, [this, id, renamed](const Saved& saved) {
         const auto& end = saved.sound.end;
@@ -503,6 +512,7 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
     const auto removed = found != nullptr ? *found : OwnPreset{};
     if (auto isGone = list.remove(id); !isGone)
         return isGone;
+    oldNames.emplace(removed.number, id);
     changeFiles(
         removed.number, [this, sound = removed.number] { return files->remove(sound); },
         [this, removed](const auto& result) {
@@ -519,6 +529,16 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
             ask(questions::soundNotDeleted(toText(result.name), isGone.error()), {});
         });
     return Done{};
+}
+
+Status OwnPresetsOnDisk::mayTake(const OwnPresetId& id, OwnPresetNumber sound) const
+{
+    const auto isOldName = std::ranges::any_of(
+        oldNames, [&](const auto& one) { return one.first != sound && isSamePreset(one.second, id); });
+    const auto isLateName = std::ranges::any_of(lateRenames, [&](const auto& one) {
+        return one.second.from != sound && isSamePreset(one.second.renamed.id(), id);
+    });
+    return isOldName || isLateName ? Status{nameIsStillInUse()} : Status{Done{}};
 }
 
 // Closing the app

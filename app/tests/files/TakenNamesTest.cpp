@@ -1,5 +1,6 @@
 #include "PageRig.h"
 #include "SoundsRig.h"
+#include "songfile/format/SongText.h"
 #include "synth/SynthPage.h"
 
 using namespace iconsequence;
@@ -456,9 +457,33 @@ TEST_CASE("a new sound is refused when the list has its name, and Replace is not
     CHECK(rig.files().size() == 1);
 }
 
-TEST_CASE("from the button to the file, a new sound costs no older one, and the next Save as asks about that one")
+namespace {
+const juce::String stillInUse = "This name is still in use while an earlier change is being saved. Try again in a "
+                                "moment, or choose another name.";
+
+bool shows(const juce::Component& parent, const juce::String& text)
+{
+    return std::ranges::any_of(parent.getChildren(), [&](const juce::Component* child) {
+        const auto* label = dynamic_cast<const juce::Label*>(child);
+        return child->isVisible() && ((label != nullptr && label->getText() == text) || shows(*child, text));
+    });
+}
+} // namespace
+
+TEST_CASE("from the button to the file, a new sound waits for its name, and no older one is lost")
 {
     TakenRig rig;
+    bool driveRefuses = false;
+    const char* expected = nullptr;
+    SUBCASE("the older one gets its new name")
+    {
+        expected = "A 0.5, B 0.25";
+    }
+    SUBCASE("the older one keeps the name")
+    {
+        driveRefuses = true;
+        expected = "A 0.5";
+    }
     {
         test::Rig app;
         auto song = makeNewSong();
@@ -474,13 +499,11 @@ TEST_CASE("from the button to the file, a new sound costs no older one, and the 
             app.deliverChanges();
             rig.settle();
         };
-        const auto press = [&](const char* button) {
-            test::PageRig::button(title, button).onClick();
-            settle();
-        };
         auto& name = *test::partOf<juce::TextEditor>(title);
+        const auto isOpen = [&] { return name.getParentComponent()->isVisible(); };
 
-        press("Save as");
+        test::PageRig::button(title, "Save as").onClick();
+        settle();
         name.setText("A");
         settle();
         test::PageRig::button(title, "Replace"); // The list has the old one, so the name is not free yet.
@@ -489,32 +512,38 @@ TEST_CASE("from the button to the file, a new sound costs no older one, and the 
             if (to.filename() != file)
                 return std::optional<DiskResult>{};
             mayAnswer.wait(5000);
-            return std::optional{DiskResult::notAllowed};
+            return driveRefuses ? std::optional{DiskResult::notAllowed} : std::nullopt;
         };
         REQUIRE(rig.own->rename({"A"}, "B"));
         for (const auto* typed : {"B", "A"}) {
             name.setText(typed);
             test::deliverMessages();
         }
-        test::PageRig::button(title, "Save").onClick(); // The name is free, until the drive has refused.
+        test::PageRig::button(title, "Save").onClick(); // The list has no A, and the drive may still have it.
+        CHECK(rig.sounds() == "B 0.25");
+        CHECK(isOpen());
+        CHECK(shows(title, stillInUse));
+
         mayAnswer.signal();
         settle();
-        CHECK(rig.sounds() == "A 0.25, A 2 0.5");
-        CHECK(rig.hasHeard("A 2"));
-        CHECK(instrument.sound()->name == "A"); // Its name belongs to the song.
-
-        press("Save as");
-        CHECK(name.getText() == "A 2");
-        name.setText("A");
+        CHECK(isOpen());
+        CHECK(name.getText() == "A");
+        if (driveRefuses) {
+            CHECK_FALSE(shows(title, stillInUse));
+            name.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+            settle();
+            CHECK(rig.sounds() == "A 0.25"); // It takes a click on Replace.
+            juce::Thread::sleep(600);        // The warning has to have shown for half a second.
+        }
+        test::PageRig::button(title, driveRefuses ? "Replace" : "Save").onClick();
         settle();
-        test::PageRig::button(title, "Replace");
-        name.keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
-        settle();
-        CHECK(rig.sounds() == "A 0.25, A 2 0.5");
-        press("Replace");
-        CHECK(rig.sounds() == "A 0.5, A 2 0.5");
+        CHECK_FALSE(isOpen());
+        CHECK(instrument.sound()->name == "A");
+        CHECK(instrument.preset()->sound->name == "A");
+        CHECK_FALSE(instrument.differsFromPreset());
     }
-    rig.checkNowAndAfterARestart("A 0.5, A 2 0.5");
+    rig.checkNowAndAfterARestart(expected);
+    CHECK_FALSE(rig.hasHeard("is called"));
 }
 
 TEST_CASE("an instrument belongs to the sound that it was saved as, whatever that is called by then")
@@ -528,44 +557,245 @@ TEST_CASE("an instrument belongs to the sound that it was saved as, whatever tha
         REQUIRE(app.app.workspace.openSong(song).ok());
         PresetList presets{builtInPresets(), *rig.own};
         OpenInstrument instrument{app.app, controlTable(), presets};
-        rig.refuseTheName("B");
-        REQUIRE(rig.own->rename({"A"}, "B"));
-        REQUIRE(instrument.saveAs("A"));
+        REQUIRE(instrument.saveAs("D"));
+        REQUIRE(rig.own->rename({"D"}, "E"));
         rig.settle();
-        REQUIRE(rig.sounds() == "A 0.25, A 2 0.5");
+        rig.saveNew("D", 0.75);
+        rig.settle();
+        REQUIRE(rig.sounds() == "A 0.25, D 0.75, E 0.5");
+        REQUIRE(instrument.sound()->name == "D"); // Its name belongs to the song.
         REQUIRE(instrument.preset());
-        CHECK(instrument.preset()->sound->name == "A 2");
+        CHECK(instrument.preset()->sound->name == "E");
         CHECK_FALSE(instrument.differsFromPreset());
 
         SUBCASE("Rename")
         {
             REQUIRE(instrument.renamePreset("C"));
             CHECK(instrument.preset()->sound->name == "C");
-            expected = "A 0.25, C 0.5";
+            expected = "A 0.25, C 0.5, D 0.75";
         }
         SUBCASE("Delete")
         {
             REQUIRE(rig.own->remove(instrument.preset()->id()));
             CHECK_FALSE(instrument.preset()); // The other sound with its name is not this one.
-            expected = "A 0.25";
+            expected = "A 0.25, D 0.75";
         }
         SUBCASE("after a control was turned, in a copy, and after Undo")
         {
             const auto& control = controlTable().front();
             instrument.set(control, control.highest);
             instrument.addCopy();
-            CHECK(instrument.preset()->sound->name == "A 2");
+            CHECK(instrument.preset()->sound->name == "E");
             instrument.open(1);
             for (int steps = 0; steps < 3; ++steps)
                 app.app.workspace.undo();
             CHECK(instrument.sound()->name == "X");
             CHECK_FALSE(instrument.preset());
             app.app.workspace.redo();
-            CHECK(instrument.sound()->name == "A");
-            CHECK(instrument.preset()->sound->name == "A 2");
-            expected = "A 0.25, A 2 0.5";
+            CHECK(instrument.sound()->name == "D");
+            CHECK(instrument.preset()->sound->name == "E");
+            expected = "A 0.25, D 0.75, E 0.5";
         }
         rig.settle();
     }
     rig.checkNowAndAfterARestart(expected);
+}
+
+namespace {
+// The instrument of a song has the sound A. The person renames or deletes that one, turns a control, and saves the
+// instrument as A again. When the drive refuses the first of these, the older A is still there.
+struct UsesNameAgain : TakenRig {
+    UsesNameAgain()
+    {
+        instrument.load(own->all().front().sound);
+        REQUIRE(instrument.sound()->name == "A");
+    }
+
+    void renameAndSaveAgain()
+    {
+        REQUIRE(instrument.renamePreset("B"));
+        turnAndSaveAgain();
+    }
+    void deleteAndSaveAgain()
+    {
+        REQUIRE(own->remove({"A"}));
+        turnAndSaveAgain();
+    }
+
+    // What a person would do: try once more when the drive has answered, or else take another name.
+    void turnAndSaveAgain()
+    {
+        const auto& control = controlTable().front();
+        instrument.set(control, control.lowest + 0.5 * (control.highest - control.lowest));
+        for (const auto* name : {"A", "A", "C"}) {
+            if (instrument.saveAs(name))
+                return;
+            settle();
+        }
+        FAIL("the sound could not be saved");
+    }
+
+    // A file says nothing about where a sound came from.
+    void openAgain(Song song)
+    {
+        for (auto& each : song.instruments)
+            each.sound = Identity();
+        REQUIRE(app.app.workspace.openSong(std::move(song)));
+    }
+
+    // Replace, Rename and Delete go to the sound that the page takes the instrument for.
+    bool isTakenForAnotherSound() const
+    {
+        const auto from = instrument.preset();
+        return from && valueOf(*from->sound) != valueOf(*instrument.sound());
+    }
+
+    test::Rig app;
+    PresetList presets{builtInPresets(), *own};
+    OpenInstrument instrument{app.app, controlTable(), presets};
+};
+} // namespace
+
+TEST_CASE("after a song is opened again, its instrument is not taken for the older sound with the name it was to get")
+{
+    for (const auto isDeleted : {false, true})
+        for (const auto closesFirst : {false, true}) {
+            CAPTURE(isDeleted);
+            CAPTURE(closesFirst); // Before the drive has answered.
+            UsesNameAgain rig;
+            if (isDeleted) {
+                rig.refuseToDeleteAOnce();
+                rig.deleteAndSaveAgain();
+            } else {
+                rig.refuseTheName("B");
+                rig.renameAndSaveAgain();
+            }
+            if (!closesFirst)
+                rig.settle();
+            const auto song = rig.app.app.editor.song();
+            rig.settle();
+            CHECK_FALSE(rig.isTakenForAnotherSound());
+            rig.openAgain(song);
+            CHECK(valueOf(*rig.instrument.sound()) == valueOf(soundCalled("", 0.5)));
+            CHECK_FALSE(rig.isTakenForAnotherSound());
+        }
+}
+
+TEST_CASE("Undo goes back to the sound that an instrument had, also after its name was used again")
+{
+    for (const auto isRefused : {false, true}) {
+        CAPTURE(isRefused);
+        UsesNameAgain rig;
+        if (isRefused)
+            rig.refuseTheName("B");
+        rig.renameAndSaveAgain();
+        rig.settle();
+        const auto isAsBefore = [&] {
+            const auto& now = *rig.instrument.sound();
+            return now.name == "A" && valueOf(now) == valueOf(soundCalled("", 0.25));
+        };
+        while (!isAsBefore() && rig.app.app.editor.canUndo())
+            rig.app.app.workspace.undo();
+        REQUIRE(isAsBefore());
+        REQUIRE(rig.instrument.preset());
+        CHECK_FALSE(rig.isTakenForAnotherSound());
+    }
+}
+
+TEST_CASE("a name that an older sound may still have goes to no other one until the drive has answered")
+{
+    UsesNameAgain rig;
+    const auto isRefused = [&](const Status& status) {
+        return !status && toText(status.error().message) == stillInUse;
+    };
+    const char* expected = nullptr;
+    SUBCASE("while it is renamed")
+    {
+        REQUIRE(rig.instrument.renamePreset("B"));
+        CHECK(isRefused(rig.instrument.saveAs("a")));
+        CHECK(rig.sounds() == "B 0.25");
+        rig.settle();
+        REQUIRE(rig.instrument.saveAs("a"));
+        expected = "a 0.25, B 0.25";
+    }
+    SUBCASE("while it is renamed twice")
+    {
+        REQUIRE(rig.instrument.renamePreset("B"));
+        REQUIRE(rig.instrument.renamePreset("C"));
+        CHECK(isRefused(rig.instrument.saveAs("A")));
+        CHECK(isRefused(rig.instrument.saveAs("B")));
+        REQUIRE(rig.instrument.renamePreset("B")); // Its own name.
+        rig.settle();
+        REQUIRE(rig.instrument.saveAs("C"));
+        expected = "B 0.25, C 0.25";
+    }
+    SUBCASE("while it is deleted")
+    {
+        REQUIRE(rig.own->remove({"A"}));
+        CHECK(isRefused(rig.instrument.saveAs("A")));
+        CHECK(rig.own->all().empty());
+        REQUIRE(rig.instrument.saveAs("X"));
+        CHECK(isRefused(rig.instrument.renamePreset("A")));
+        CHECK(rig.sounds() == "X 0.25");
+        rig.settle();
+        REQUIRE(rig.instrument.renamePreset("A"));
+        expected = "A 0.25";
+    }
+    SUBCASE("while its rename can still end late")
+    {
+        rig.stopAnsweringAbout("B", 0);
+        REQUIRE(rig.instrument.renamePreset("B"));
+        rig.settle();
+        REQUIRE(rig.sounds() == "A 0.25");
+        CHECK(isRefused(rig.instrument.saveAs("B")));
+        rig.worksAgain();
+        SUBCASE("and it does")
+        {
+            CHECK(rig.closes()); // Tries it once more.
+            CHECK(rig.sounds() == "A 0.25, B 0.25");
+        }
+        SUBCASE("and it is renamed once more")
+        {
+            REQUIRE(rig.instrument.renamePreset("B"));
+            rig.settle();
+            CHECK(rig.sounds() == "B 0.25");
+        }
+        expected = rig.sounds() == "B 0.25" ? "B 0.25" : "A 0.25, B 0.25";
+    }
+    rig.settle();
+    CHECK(rig.closes());
+    CHECK_FALSE(rig.hasHeard("is called"));
+    rig.checkNowAndAfterARestart(expected);
+}
+
+TEST_CASE("in a song that is opened after a restart, an instrument is not taken for a newer sound with its name")
+{
+    TakenRig rig;
+    std::string text;
+    const auto rules = soundRulesOf(controlTable());
+    {
+        test::Rig app;
+        PresetList presets{builtInPresets(), *rig.own};
+        OpenInstrument instrument{app.app, controlTable(), presets};
+        instrument.load(rig.own->all().front().sound);
+        REQUIRE(instrument.renamePreset("B"));
+        rig.settle();
+        instrument.set(controlTable().front(), controlTable().front().highest);
+        REQUIRE(instrument.saveAs("A"));
+        rig.settle();
+        for (int steps = 0; steps < 3; ++steps)
+            app.app.workspace.undo();
+        CHECK(instrument.preset()->sound->name == "B");
+        text = songToText(app.app.editor.song(), rules).value();
+    }
+    rig.restart();
+    REQUIRE(rig.names() == "A, B");
+    test::Rig app;
+    PresetList presets{builtInPresets(), *rig.own};
+    OpenInstrument instrument{app.app, controlTable(), presets};
+    REQUIRE(app.app.workspace.openSong(songFromText(text, rules).value().song));
+    REQUIRE(instrument.sound()->name == "A");
+    CHECK_FALSE(instrument.preset());
+    CHECK(instrument.differsFromPreset());
+    CHECK(rig.names() == "A, B");
 }

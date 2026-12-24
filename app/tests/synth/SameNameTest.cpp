@@ -140,6 +140,7 @@ TEST_CASE("of two sounds with one name, the page loads and replaces the one that
 
     test::press(rig.page->titleRow(), "Save as");
     CHECK(rig.nameField().getText() == "Bass");
+    test::wait(600);
     test::press(rig.page->titleRow(), "Replace");
     rig.settle();
     CHECK(rig.kept() == afterwards);
@@ -162,6 +163,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     SUBCASE("deleting")
     {
         test::press(*rig.page, "Delete");
+        test::wait(600);
         test::press(*rig.page, "Really delete?");
         CHECK(rig.kept() == "Bass in Soft 1");
         CHECK(rig.folderInUse() == "none"); // The other one is another sound.
@@ -169,6 +171,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     SUBCASE("agreeing to delete, after the other one was chosen")
     {
         test::press(*rig.page, "Delete");
+        test::wait(600);
         rig.inList("Soft").onClick();
         test::press(*rig.page, "Really delete?");
         CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
@@ -224,6 +227,7 @@ TEST_CASE("a sound in an opened song that is like neither counts as changed and 
     CHECK(rig.nameField().getText() == "Bass 2");
     rig.nameField().setText("Bass");
     rig.settle();
+    test::wait(600);
     test::press(rig.page->titleRow(), "Replace");
     CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
     CHECK(rig.nameField().getParentComponent()->isVisible()); // To type another name.
