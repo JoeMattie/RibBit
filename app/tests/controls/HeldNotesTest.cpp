@@ -17,13 +17,6 @@ struct HeldRig : Rig {
         return sounds();
     }
 
-    /// Lets timers go off, as the running app does.
-    static void waitForTimers()
-    {
-        juce::Thread::sleep(100);
-        juce::Timer::callPendingTimersSynchronously();
-    }
-
     Workspace& workspace = app.workspace;
 };
 
