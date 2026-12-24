@@ -13,7 +13,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `files` | New, open, save, export | 280 x 88 |
 | `look` | Shared colours, sizes, fonts and button style | |
 | `sound` | Sound device, sound bar, sound settings | |
-| `about` | The licences inside the app, and the script that collects them | |
+| `about` | Which version and commit this is, the licences, and the scripts that collect both | |
 | `shell` | Window, page layout, command line, what areas share | |
 | `standalone` | The program's starting point, and the check of the finished download | |
 

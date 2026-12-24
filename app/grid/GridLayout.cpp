@@ -2,6 +2,11 @@
 
 namespace iconsequence::grid {
 
+SlotRect wholeStep(int step)
+{
+    return SlotRect::spanning({0, step}, {trackCount - 1, step});
+}
+
 GridLayout::GridLayout(juce::Rectangle<int> area)
     : body(area.toFloat().withTrimmedTop(headerHeight).withTrimmedLeft(trackLabelWidth)),
       slotWidth(body.getWidth() / stepCount),
@@ -47,6 +52,8 @@ std::optional<int> GridLayout::trackLabelAt(juce::Point<float> point) const
 
 SlotPosition GridLayout::nearestSlot(juce::Point<float> point) const
 {
+    if (body.isEmpty())
+        return {};
     const auto offset = body.getConstrainedPoint(point) - body.getPosition();
     return {.track = std::min(static_cast<int>(offset.y / slotHeight), trackCount - 1),
             .step = std::min(static_cast<int>(offset.x / slotWidth), stepCount - 1)};
