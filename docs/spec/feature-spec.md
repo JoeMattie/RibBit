@@ -527,8 +527,8 @@ These details are **Proposal**, for the first version:
 | Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. Up or down changes the pitch, also when the pointer never leaves the slot, so it is no tap and never moves the playhead. Sideways moves or copies the note, as without the click before it. |
 | How far to drag for a semitone | A fifth of a slot, so that the pointer stays near the note. Up is higher. The pitch stops at the lowest and the highest note. |
 | Where a pitch drag ends | The place does not matter, also outside the grid. Only the pitch counts, because a small change ends on the slot where it started. |
-| While you drag | The song stays as it is, and only the screen shows the change. It is made when you let go. |
-| Hearing the pitch | Comes with its own change. |
+| While you drag | The song stays as it is until you let go. The screen shows the new pitch, and while the song plays, it plays the note at the pitch it has at that moment. (**Decided** by Louie, 2026-12-24) |
+| Hearing the pitch | Each new pitch sounds at once, also while the song plays, on the note's own track like a tapped note. (**Decided** by Louie, 2026-12-24) |
 | The song moves on, or the pattern goes off the screen | As for [any other drag](#dragging-notes-move-or-copy). |
 
 ### Dragging notes: move or copy
