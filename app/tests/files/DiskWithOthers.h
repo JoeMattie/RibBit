@@ -20,10 +20,11 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> beforeChecksum;
     std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
     bool isSafe = true; // Or else it is a drive that cannot rename safely.
+    bool canSeeLinks = true;
 
     Path resolved(const Path& path) override { return real.resolved(path); }
     Found look(const Path& path) override { return real.look(path); }
-    bool isLink(const Path& path) override { return real.isLink(path); }
+    bool isLink(const Path& path) override { return canSeeLinks && real.isLink(path); }
     bool canChange(const Path& path) override { return real.canChange(path); }
     DiskResult read(const Path& path, std::size_t mostBytes, std::string& contents) override
     {

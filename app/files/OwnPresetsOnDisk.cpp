@@ -80,10 +80,9 @@ public:
         lookAfterGiveUp(key);
         const auto old = known.find(key);
         const auto* inPlaceOf = old == known.end() ? nullptr : &old->second;
-        const auto isLink = inPlaceOf != nullptr && disk.isLink(inPlaceOf->file);
         const auto number = ++newestSave;
         auto saved = saveOwnSound(disk, saver, pathOf(preset.folder), preset.sound, rules, inPlaceOf);
-        return remember(preset, std::move(saved), number, isLink);
+        return remember(preset, std::move(saved), number);
     }
 
     Saved rename(const OwnPresetId& id, const OwnPreset& renamed)
@@ -167,7 +166,6 @@ private:
         Key key;
         Instrument sound;
         std::uint64_t number = 0; // From 1 for the saves of this run.
-        bool isLink = false;      // Then the file is in another place, and not ours to delete.
 
         // Once it is saved, only what is left of the old file still has to go. After Give up nobody goes on with it.
         bool isOpen() const { return !end.saved && !end.finished; }
@@ -234,16 +232,12 @@ private:
 
     void hasBeenSaved(const WaitingSave& save)
     {
-        const auto newest = newestKnown.find(save.key);
-        if (newest == newestKnown.end() || save.number > newest->second) {
-            known.insert_or_assign(save.key, soundOf(save));
-            newestKnown[save.key] = save.number;
-        } else if (const auto now = known.find(save.key);
-                   save.number < newest->second && now != known.end() && !save.isLink) {
-            // The newer save had to take another file, so this one would be a second sound after the next start.
-            if (!disk.isSameFile(now->second.file, save.end.file).value_or(true))
-                static_cast<void>(disk.removeOurs(save.end.file, *save.end.content));
-        }
+        // When a newer save had to take another file, both files stay. Only the person deletes a sound.
+        if (const auto newest = newestKnown.find(save.key);
+            newest != newestKnown.end() && save.number <= newest->second)
+            return;
+        known.insert_or_assign(save.key, soundOf(save));
+        newestKnown[save.key] = save.number;
     }
 
     OwnSound soundOf(const WaitingSave& save) const
@@ -286,7 +280,7 @@ private:
         return Done{};
     }
 
-    Saved remember(const OwnPreset& preset, SavedSound saved, std::uint64_t number, bool isLink = false)
+    Saved remember(const OwnPreset& preset, SavedSound saved, std::uint64_t number)
     {
         const auto key = keyOf(preset.id());
         if (saved.sound) {
@@ -296,7 +290,7 @@ private:
         if (saved.end.finished) // Or else it is told first, and tried again later.
             settleSaver();
         else if (!saved.end.note.empty())
-            waiting.insert_or_assign(saved.end.note, WaitingSave{saved.end, key, preset.sound, number, isLink});
+            waiting.insert_or_assign(saved.end.note, WaitingSave{saved.end, key, preset.sound, number});
         return {std::move(saved), takeNews()};
     }
 

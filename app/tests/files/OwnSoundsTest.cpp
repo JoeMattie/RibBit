@@ -1135,7 +1135,7 @@ TEST_CASE("a late rename keeps the newest settings when another sound takes the 
     CHECK(valueOf(rig.own->all()[1].sound) == valueOf(soundCalled("", 0.75)));
 }
 
-TEST_CASE("an older save that ends after a newer one leaves no second sound")
+TEST_CASE("an older save ends after a newer one, and both stay")
 {
     WaitingRig rig{Waiting::changedSound};
     rig.worksAgain();
@@ -1148,8 +1148,9 @@ TEST_CASE("an older save that ends after a newer one leaves no second sound")
     rig.theDisk.beforeRead = nullptr;
     rig.saveAnother();
     rig.restart();
-    REQUIRE(rig.names() == "A, Z");
-    CHECK(valueOf(rig.own->all()[0].sound) == valueOf(soundCalled("", 0.5)));
+    REQUIRE(rig.names() == "A, A 2, Z");
+    CHECK(valueOf(rig.own->all()[0].sound) == valueOf(soundCalled("", 0.75)));
+    CHECK(valueOf(rig.own->all()[1].sound) == valueOf(soundCalled("", 0.5)));
 }
 
 TEST_CASE("a sound that is a link stays one when its save ends late, so Delete does not reach the other place")
@@ -1185,6 +1186,12 @@ TEST_CASE("a sound that is a link stays one when its save ends late, so Delete d
 
 TEST_CASE("an older save that ends late does not delete a file reached through a link")
 {
+    bool canSeeLinks = true;
+    SUBCASE("the app sees that it is a link") {}
+    SUBCASE("the app cannot see that while it saves")
+    {
+        canSeeLinks = false;
+    }
     SoundsRig rig;
     rig.settle();
     REQUIRE(rig.own->save({soundCalled("A", 0.25)}));
@@ -1198,6 +1205,7 @@ TEST_CASE("an older save that ends late does not delete a file reached through a
     rig.restart();
     REQUIRE(rig.names() == "A");
 
+    rig.theDisk.canSeeLinks = canSeeLinks;
     rig.stopAnsweringAbout("A", 2);
     REQUIRE(rig.own->save({soundCalled("A", 0.75)}));
     rig.settle();
