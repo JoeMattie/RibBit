@@ -1,6 +1,7 @@
 // Tempo, shuffle and pattern edits while the song plays. A change counts from the start of the next
 // block, and the music goes on from the place it has reached.
 
+#include "tests/timing/HeardNotes.h"
 #include "tests/timing/SequencerRun.h"
 
 #include <doctest/doctest.h>
@@ -37,6 +38,14 @@ Slot randomSlot(Dice& dice)
     return kind == 7 ? Slot{PatternBreak{}} : Slot{Empty{}};
 }
 
+/// Fills empty slots with hold marks, so that the notes in between get tails.
+void putMarks(Pattern& pattern, SlotPosition from, int count)
+{
+    for (int step = from.step; step < std::min(from.step + count, stepCount); ++step)
+        if (Slot& slot = pattern.at({from.track, step}); std::holds_alternative<Empty>(slot))
+            slot = Hold{};
+}
+
 Song randomSong(Dice& dice)
 {
     Song song = makeNewSong();
@@ -47,6 +56,9 @@ Song randomSong(Dice& dice)
     for (Pattern& pattern : song.patterns)
         for (int filled = dice.between(0, 60); filled > 0; --filled)
             pattern.at({dice.between(0, 7), dice.between(0, 31)}) = randomSlot(dice);
+    for (Pattern& pattern : song.patterns)
+        for (int runs = dice.between(0, 24); runs > 0; --runs)
+            putMarks(pattern, {dice.between(0, 7), dice.between(0, 31)}, dice.between(1, 8));
     for (int repeats = dice.between(0, 4); repeats > 0; --repeats)
         song.order.push_back(song.patterns[dice.between(0, static_cast<int>(song.patterns.size()) - 1)].id);
     return song;
@@ -117,7 +129,8 @@ struct Session {
     std::vector<reference::Expected> expected;
 };
 
-/// Plays a random song with random edits and commands between blocks, and compares every event.
+/// Plays a random song with random edits and commands between blocks, and compares every event, and also how
+/// long each note is heard.
 void checkRandomSession(unsigned seed, int blocks)
 {
     Dice dice(seed);
@@ -146,6 +159,13 @@ void checkRandomSession(unsigned seed, int blocks)
         FAIL_CHECK("seed " << seed << ", event " << real - played.begin() << ": started at "
                            << (real == played.end() ? -1 : real->frame) << ", expected "
                            << (expected == session.expected.end() ? -1 : expected->frame));
+
+    const std::vector<HeardNote> heard = heardFrom(played);
+    const std::vector<HeardNote> bySpec = heardBySpec(session.player.playedSteps());
+    const auto [realNote, note] = std::ranges::mismatch(heard, bySpec);
+    if (realNote != heard.end() && note != bySpec.end())
+        FAIL_CHECK("seed " << seed << ": heard " << *realNote << ", expected " << *note);
+    CHECK(heard.size() == bySpec.size());
 }
 
 } // namespace

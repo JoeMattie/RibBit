@@ -1,13 +1,16 @@
 // Long random runs of edits, undo and redo, compared slot by slot with a grid kept by hand.
 
 #include "core/edit/Editor.h"
+#include "core/edit/NoteLengths.h"
 #include "core/edit/SlotCommands.h"
 #include "tests/editing/PaperGrid.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -80,6 +83,16 @@ private:
     int between(int low, int high) { return low + static_cast<int>(dice() % static_cast<unsigned>(high - low + 1)); }
     bool coin() { return between(0, 1) == 1; }
     SlotPosition anywhere() { return {between(0, 7), between(0, 31)}; }
+    /// Empty when a few tries find none.
+    template <typename Content>
+    std::optional<SlotPosition> anySlotWith()
+    {
+        for (int tries = 0; tries < 50; ++tries)
+            if (const SlotPosition slot = anywhere(); std::holds_alternative<Content>(pattern().at(slot)))
+                return slot;
+        return std::nullopt;
+    }
+
     /// Often right after the slot before, so that notes get long tails.
     SlotPosition whereToType()
     {
@@ -112,7 +125,11 @@ private:
     /// Makes the same change in both. `allowed` says whether the spec lets it happen.
     void change(const Command& command, const PaperGrid& next, bool allowed = true)
     {
-        CHECK(editor.apply(command).ok() == allowed);
+        const Status status = editor.apply(command);
+        const std::string message = status.ok() ? "" : status.error().message;
+        CAPTURE(command.label);
+        CAPTURE(message);
+        CHECK(status.ok() == allowed);
         if (next == grid)
             return;
         older.push_back(grid);
@@ -134,7 +151,7 @@ private:
         PaperGrid next = grid;
         const SlotRect rect = anyRect();
         const SlotPosition position = anywhere();
-        switch (between(0, 24)) {
+        switch (between(0, 29)) {
         case 0: {
             copy(rect);
             next.clear(rect);
@@ -187,6 +204,29 @@ private:
             const int instrument = between(1, 3);
             next.setInstrument(rect, instrument);
             return change(setInstrumentOfNotes(editedPattern, rect, InstrumentNumber{instrument}), next);
+        }
+        case 10:
+        case 11: {
+            const SlotPosition cursor = coin() ? position : typedLast;
+            const bool allowed = next.hold(cursor);
+            return change(addHold(editedPattern, cursor), next, allowed);
+        }
+        case 12:
+        case 13: {
+            const auto note = anySlotWith<Note>();
+            if (!note)
+                return;
+            const int steps = between(-3, 12); // Dragged to the left of the note, or far to the right.
+            next.setLength(*note, steps);
+            return change(setNoteLength(editedPattern, *note, steps), next);
+        }
+        case 14: {
+            const auto note = anySlotWith<Note>();
+            const auto emptySlot = anySlotWith<Empty>();
+            if (!note || !emptySlot)
+                return;
+            next.copyWithTail(*note, *emptySlot);
+            return change(copyNoteWithTail(editedPattern, *note, *emptySlot), next);
         }
         default: {
             const SlotPosition typed = whereToType();

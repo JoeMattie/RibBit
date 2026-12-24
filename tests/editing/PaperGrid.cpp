@@ -210,6 +210,72 @@ void PaperGrid::setInstrument(const SlotRect& rect, int instrument)
     eachNote(rect, [=](Cell& cell) { cell.instrument = instrument; });
 }
 
+bool PaperGrid::hold(SlotPosition cursor)
+{
+    const auto& track = cells[cursor.track];
+    if (track[cursor.step].kind == 'b')
+        return false;
+    int step = cursor.step;
+    if (track[step].kind != ' ') {
+        step += lengthOf(cursor);
+        if (step > 31 || track[step].kind != ' ' || hasBreak(step))
+            return false; // A break on any track is the edge of the pattern for all of them.
+    }
+    write({cursor.track, step}, Hold{});
+    return true;
+}
+
+bool PaperGrid::hasBreak(int step) const
+{
+    for (const auto& track : cells)
+        if (track[step].kind == 'b')
+            return true;
+    return false;
+}
+
+int PaperGrid::roomFor(SlotPosition note) const
+{
+    int end = note.step + 1;
+    while (end < 32 && !hasBreak(end) && cells[note.track][end].kind != 'n')
+        ++end;
+    return end - note.step;
+}
+
+int PaperGrid::lengthOf(SlotPosition slot) const
+{
+    int end = slot.step + 1;
+    while (end < 32 && cells[slot.track][end].kind == 'h')
+        ++end;
+    return end - slot.step;
+}
+
+void PaperGrid::setLength(SlotPosition note, int steps)
+{
+    const PaperGrid before = *this;
+    const int oldLength = lengthOf(note);
+    const int length = steps < 1 ? 1 : steps < roomFor(note) ? steps : roomFor(note);
+    Slots written{};
+    for (int step = 1; step < oldLength; ++step)
+        cells[note.track][note.step + step] = {};
+    for (int step = 1; step < length; ++step) {
+        cells[note.track][note.step + step] = {.kind = 'h'};
+        written[note.track][note.step + step] = true;
+    }
+    settleTails(before, written);
+}
+
+void PaperGrid::copyWithTail(SlotPosition note, SlotPosition emptySlot)
+{
+    const PaperGrid before = *this;
+    const int length = lengthOf(note) < roomFor(emptySlot) ? lengthOf(note) : roomFor(emptySlot);
+    Slots written{};
+    for (int step = 0; step < length; ++step) {
+        cells[emptySlot.track][emptySlot.step + step] = before.cells[note.track][note.step + step];
+        written[emptySlot.track][emptySlot.step + step] = true;
+    }
+    settleTails(before, written);
+}
+
 void writeTrack(Pattern& pattern, int track, const std::string& text)
 {
     std::istringstream words(text);

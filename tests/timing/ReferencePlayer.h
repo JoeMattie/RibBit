@@ -2,6 +2,7 @@
 
 #include "core/model/Song.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -15,6 +16,13 @@ struct Expected {
     Slot slot; ///< A Note or Empty.
 
     friend bool operator==(const Expected&, const Expected&) = default;
+};
+
+/// What was in the slots of all tracks when a step started. When everything is let go, as at a stop, that
+/// counts as a step with only empty slots.
+struct PlayedStep {
+    std::int64_t frame;
+    std::array<Slot, trackCount> slots;
 };
 
 struct Options {
@@ -46,6 +54,9 @@ public:
     /// The frames of all steps that were due exactly halfway between that frame and the one before.
     const std::vector<std::int64_t>& halfwayFrames() const { return halfway; }
 
+    /// Every step that has started, in the order they played.
+    const std::vector<PlayedStep>& playedSteps() const { return played; }
+
     bool isPlaying() const { return playing; }
 
 private:
@@ -55,10 +66,10 @@ private:
     };
 
     void begin(const Song& song, std::vector<Expected>& events);
-    void startStep(const Song& song, std::vector<Expected>& events) const;
+    void startStep(const Song& song, std::vector<Expected>& events);
     void endStep(const Song& song, std::int64_t end);
     void goToNextPattern(const Song& song);
-    void letGoOfEveryTrack(std::vector<Expected>& events) const;
+    void letGoOfEveryTrack(std::vector<Expected>& events);
 
     std::int64_t unitsPerTick;
     Options options;
@@ -71,6 +82,7 @@ private:
     std::int64_t music = 0;        ///< The place in the music since play(), in units.
     std::int64_t patternStart = 0; ///< Where this round of the pattern began, in units.
     std::vector<std::int64_t> halfway;
+    std::vector<PlayedStep> played;
 };
 
 /// The steps that play before the first break on any track.

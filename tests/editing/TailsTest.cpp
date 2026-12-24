@@ -1,7 +1,9 @@
-// What an edit does to the hold marks around it: "What an edit does to tails" in docs/spec/feature-spec.md.
+// What an edit does to the hold marks around it, and the edits that set how long a note lasts: "How long notes
+// last" in docs/spec/feature-spec.md.
 // Steps and tracks count from 0 here and from 1 in the spec.
 
 #include "core/edit/Editor.h"
+#include "core/edit/NoteLengths.h"
 #include "core/edit/SlotCommands.h"
 #include "tests/editing/PaperGrid.h"
 
@@ -76,6 +78,39 @@ public:
             paper.rotateRight(rect);
         apply(rotateSlots(firstPattern, rect, presses));
     }
+
+    void hold(int step)
+    {
+        REQUIRE(paper.hold({0, step}));
+        apply(addHold(firstPattern, {0, step}));
+    }
+
+    /// The command must say why, and change nothing.
+    void refusesHold(int step)
+    {
+        CHECK_FALSE(paper.hold({0, step}));
+        const Song before = editor.song();
+        const Status status = editor.apply(addHold(firstPattern, {0, step}));
+        REQUIRE_FALSE(status.ok());
+        CHECK(status.error().kind == ErrorKind::refused);
+        CHECK_FALSE(status.error().message.empty());
+        CHECK(editor.song() == before);
+        CHECK_FALSE(editor.canUndo());
+    }
+
+    void setLength(int step, int length)
+    {
+        paper.setLength({0, step}, length);
+        apply(setNoteLength(firstPattern, {0, step}, length));
+    }
+
+    void copyWithTail(int step, SlotPosition emptySlot)
+    {
+        paper.copyWithTail({0, step}, emptySlot);
+        apply(copyNoteWithTail(firstPattern, {0, step}, emptySlot));
+    }
+
+    int lengthOf(int step) const { return PaperGrid::from(pattern()).lengthOf({0, step}); }
 
     void undo() { REQUIRE(editor.undo().has_value()); }
 
@@ -290,4 +325,130 @@ TEST_CASE("an edit leaves the marks of other patterns and other tracks alone")
     tracks.nextPatternShows("= = . .");
     tracks.type(1, "break");
     tracks.shows("D2 = = =", 1);
+}
+
+TEST_CASE("Hold makes a note one step longer each time, from the note or from any mark in its tail")
+{
+    Tracks tracks("C2 . . . D2 . .");
+    tracks.hold(0);
+    tracks.shows("C2 = . . D2 . .");
+    tracks.hold(1);
+    tracks.shows("C2 = = . D2 . .");
+    tracks.hold(1);
+    tracks.shows("C2 = = = D2 . .");
+    tracks.undo();
+    tracks.shows("C2 = = . D2 . .");
+}
+
+TEST_CASE("Hold on an empty slot puts a mark there, and on marks without a note after that run")
+{
+    Tracks tracks(". . = . . .");
+    tracks.hold(2);
+    tracks.shows(". . = = . .");
+    tracks.hold(0);
+    tracks.shows("= . = = . .");
+}
+
+TEST_CASE("Hold is refused with a message when a note, a break or the edge is in the way, and on a break")
+{
+    SUBCASE("a note") { Tracks("C2 = D2 .").refusesHold(0); }
+    SUBCASE("a break") { Tracks("C2 = break .").refusesHold(1); }
+    SUBCASE("on a break") { Tracks("C2 = break .").refusesHold(2); }
+    SUBCASE("a break on another track, which is the edge for all of them")
+    {
+        Tracks("C2 = . .", ". . break .").refusesHold(0);
+    }
+    SUBCASE("the edge")
+    {
+        std::string track = "C2";
+        for (int step = 1; step < stepCount; ++step)
+            track += " =";
+        Tracks(track).refusesHold(5);
+    }
+}
+
+TEST_CASE("setting a length replaces the old tail, and is always at least one step")
+{
+    Tracks tracks("C2 = = = . . D2 .");
+    SUBCASE("longer")
+    {
+        tracks.setLength(0, 5);
+        tracks.shows("C2 = = = = . D2 .");
+    }
+    SUBCASE("shorter")
+    {
+        tracks.setLength(0, 2);
+        tracks.shows("C2 = . . . . D2 .");
+    }
+    SUBCASE("one step, also when dragged to the left of the note")
+    {
+        tracks.setLength(0, -4);
+        tracks.shows("C2 . . . . . D2 .");
+    }
+    SUBCASE("into the next note")
+    {
+        tracks.setLength(0, 20);
+        tracks.shows("C2 = = = = = D2 .");
+    }
+    tracks.undo();
+    tracks.shows("C2 = = = . . D2 .");
+}
+
+TEST_CASE("a length stops before a break, also one on another track, and at the edge")
+{
+    SUBCASE("a break")
+    {
+        Tracks tracks("C2 . . break . .");
+        tracks.setLength(0, 9);
+        tracks.shows("C2 = = break . .");
+    }
+    SUBCASE("a break on another track, which ends the pattern for all of them")
+    {
+        Tracks tracks("C2 . . . . .", ". . . . break .");
+        tracks.setLength(0, 9);
+        tracks.shows("C2 = = = . .");
+    }
+    SUBCASE("the edge, so nothing gets into the next pattern")
+    {
+        Tracks tracks("", "", ". . .");
+        tracks.type(29, "C2");
+        tracks.setLength(29, 9);
+        tracks.nextPatternShows(". . .");
+        CHECK(tracks.lengthOf(29) == 3);
+    }
+}
+
+TEST_CASE("a new length does not pick up leftover marks behind it")
+{
+    Tracks tracks("C2 . . = = . . .");
+    tracks.setLength(0, 3);
+    tracks.shows("C2 = = . . . . .");
+}
+
+TEST_CASE("a right click copies a note with its tail, as far as there is room")
+{
+    SUBCASE("enough room")
+    {
+        Tracks tracks("C2 = = . . . . .");
+        tracks.copyWithTail(0, {0, 4});
+        tracks.shows("C2 = = . C2 = = .");
+    }
+    SUBCASE("a note to the right")
+    {
+        Tracks tracks("C2 = = . . D2 = .");
+        tracks.copyWithTail(0, {0, 3});
+        tracks.shows("C2 = = C2 = D2 = .");
+    }
+    SUBCASE("a break to the right, on another track")
+    {
+        Tracks tracks("C2 = = . . . . .", ". . . . . break");
+        tracks.copyWithTail(0, {1, 3});
+        tracks.shows(". . . C2 = break . .", 1);
+    }
+    SUBCASE("right before leftover marks, which do not make the copy longer")
+    {
+        Tracks tracks("C2 = . . = = = .");
+        tracks.copyWithTail(0, {0, 3});
+        tracks.shows("C2 = . C2 = . . .");
+    }
 }

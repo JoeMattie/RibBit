@@ -32,6 +32,14 @@ public:
     void setVelocity(const SlotRect& rect, int velocity);
     void setGlide(const SlotRect& rect, bool glide);
     void setInstrument(const SlotRect& rect, int instrument);
+    /// The Hold button. False, with nothing changed, when there is no room for a mark.
+    bool hold(SlotPosition cursor);
+    /// Makes a note last this many steps, but at least one, and no more than there is room for.
+    void setLength(SlotPosition note, int steps);
+    /// A right click on an empty slot: a copy of the note with as much of its tail as there is room for.
+    void copyWithTail(SlotPosition note, SlotPosition emptySlot);
+    /// Counts the slot itself and the marks right after it.
+    int lengthOf(SlotPosition slot) const;
 
     friend bool operator==(const PaperGrid&, const PaperGrid&) = default;
 
@@ -60,6 +68,9 @@ private:
     static Cell cellOf(const Slot& slot);
 
     void empty(const SlotRect& rect);
+    /// Ends before the next note on the track, the next break on any track, or the edge.
+    int roomFor(SlotPosition note) const;
+    bool hasBreak(int step) const; ///< On any track.
     Followed followedBy(int track, int step, const Slots& written) const;
     /// Takes away the marks that no longer follow what they followed before the edit. Marks of a note that was
     /// in the `moved` rectangle may stay behind, but only while they follow nothing.

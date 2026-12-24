@@ -1,7 +1,10 @@
 set(tests
     EditWhilePlayingTest.cpp
+    HeardNotes.cpp
+    HeldSoundTest.cpp
     KeysTest.cpp
     LiveAndRenderTest.cpp
+    NoteLengthTest.cpp
     OpenBugsTest.cpp
     ReferencePlayer.cpp
     SequencerRun.cpp
