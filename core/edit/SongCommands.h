@@ -8,24 +8,20 @@
 
 namespace iconsequence {
 
-/// New patterns get an id in this range, so two digits are enough to show any of them.
-inline constexpr PatternId lowestPatternId{1};
-inline constexpr PatternId highestPatternId{100};
+/// New patterns get an id from lowestPatternId to this one, so two digits are enough to show any of them.
+inline constexpr PatternId highestPatternId = patternWithNumber(99);
 
 /// How many patterns and positions a song can grow to. A song file may hold more, and all of it still plays.
 inline constexpr int patternLimit = 100;
 inline constexpr int mostPositions = 500;
 
-/// The number that the person sees for a pattern: 00 for the first.
-constexpr int shownNumber(PatternId pattern)
-{
-    return static_cast<int>(pattern) - static_cast<int>(lowestPatternId);
-}
-
 Command renameSong(std::string name);
+Command setAuthor(std::string author);
+Command setComment(std::string comment);
 Command setTempo(Tempo tempo);
 Command setShuffle(Shuffle shuffle);
 Command setTrackVolume(int track, Volume volume);
+Command setMasterVolume(Volume volume);
 
 /// Adds an empty pattern and plays it at this position in the order. It gets the lowest id that is not
 /// played and holds nothing. Afterwards song().order[orderIndex] is that id.

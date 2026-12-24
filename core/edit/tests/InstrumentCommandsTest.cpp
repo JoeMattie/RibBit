@@ -59,9 +59,10 @@ TEST_CASE("an instrument can be renamed, replaced and adjusted without touching 
     CHECK(editor.song().findInstrument(second)->name == "Thump");
     CHECK(editor.song().findInstrument(second)->isDrum);
     REQUIRE(editor.apply(setInstrumentControl(second, "decay", 80.5)).ok());
-    REQUIRE(editor.apply(setInstrumentControl(second, "tune", -12)).ok());
+    REQUIRE(editor.apply(setInstrumentControl(second, "tune", -12.0)).ok());
+    REQUIRE(editor.apply(setInstrumentControl(second, "waveform", "square")).ok());
     CHECK(editor.song().findInstrument(second)->controls
-        == std::map<std::string, double>{{"decay", 80.5}, {"tune", -12.0}});
+        == std::map<std::string, ControlValue>{{"decay", 80.5}, {"tune", -12.0}, {"waveform", "square"}});
     REQUIRE(editor.apply(replaceInstrument(second, bass)).ok());
     CHECK(*editor.song().findInstrument(second) == bass);
 
@@ -111,7 +112,20 @@ TEST_CASE("an instrument that does not exist cannot be changed")
     checkRefused(editor, renameInstrument(missing, "Lead"));
     checkRefused(editor, replaceInstrument(missing, kick));
     checkRefused(editor, setInstrumentDrum(missing, true));
-    checkRefused(editor, setInstrumentControl(missing, "decay", 1));
+    checkRefused(editor, setInstrumentControl(missing, "decay", 1.0));
+}
+
+TEST_CASE("changing one setting keeps the ones that this version does not know")
+{
+    Song song = makeNewSong();
+    song.instruments.at(0).synthVersion = SynthVersion{7};
+    song.instruments.at(0).controls = {{"steps", UnknownValue{"[1, 2.50]"}}, {"waveform", "from_the_future"}};
+    Editor editor{song};
+    REQUIRE(editor.apply(setInstrumentControl(InstrumentNumber{1}, "decay", 5.0)).ok());
+    REQUIRE(editor.apply(renameInstrument(InstrumentNumber{1}, "Lead")).ok());
+    song.instruments.at(0).controls["decay"] = 5.0;
+    song.instruments.at(0).name = "Lead";
+    CHECK(editor.song() == song);
 }
 
 TEST_CASE("a setting that is not a number is refused")

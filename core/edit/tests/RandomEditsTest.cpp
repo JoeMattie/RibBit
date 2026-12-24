@@ -139,7 +139,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 5)
         return removePattern(pattern);
-    switch (dice.between(0, 13)) {
+    switch (dice.between(0, 14)) {
     case 0: return addPattern(anyPlace(), nowPlaying);
     case 1: return copyPattern(pattern, anyPlace(), nowPlaying);
     case 2: return removePattern(pattern);
@@ -152,6 +152,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 9: return setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)});
     case 10: return setShuffle(Shuffle{dice.between(Shuffle::lowest, Shuffle::highest)});
     case 11: return setTrackVolume(dice.between(0, trackCount), Volume{dice.between(0, 100)});
+    case 12: return setMasterVolume(Volume{dice.between(0, 100)});
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }
@@ -159,15 +160,17 @@ Command anySongEdit(Dice& dice, const Song& song)
 Command anyInstrumentEdit(Dice& dice)
 {
     const InstrumentNumber number{dice.between(1, 5)};
-    const Instrument instrument{.name = "Sound", .isDrum = dice.oneIn(2), .controls = {{"tune", dice.between(0, 9)}}};
+    const double tune = dice.between(0, 9);
+    const Instrument instrument{.name = "Sound", .isDrum = dice.oneIn(2), .controls = {{"tune", tune}}};
 
-    switch (dice.between(0, 5)) {
+    switch (dice.between(0, 6)) {
     case 0: return addInstrument(instrument);
     case 5: return setInstrumentDrum(number, dice.oneIn(2));
+    case 6: return setInstrumentControl(number, "waveform", dice.oneIn(2) ? "square" : "saw");
     case 1: return replaceInstrument(number, instrument);
     case 2: return removeInstrument(number);
     case 3: return renameInstrument(number, "Sound " + std::to_string(dice.between(0, 99)));
-    default: return setInstrumentControl(number, "decay", dice.between(1, 5000));
+    default: return setInstrumentControl(number, "decay", static_cast<double>(dice.between(1, 5000)));
     }
 }
 
