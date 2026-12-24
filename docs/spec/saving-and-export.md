@@ -2,14 +2,14 @@
 
 This is part of the [iConsequence feature spec](feature-spec.md). It covers saving and opening songs, our own project file, and exporting a song as MP3, WAV or MIDI. All of it is for the **first version**, unless a line says Later.
 
-**Status:** ready to build from. Everything about our own app is a **Proposal**, except one thing Louie has **Decided**: there are no samples, so a song never contains sound recordings. The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
+**Status:** ready to build from. Everything about our own app is a **Proposal**, except two things Louie has **Decided**: there are no samples, so a song never contains sound recordings, and MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
 
 ## In short
 
 - **Saving:** one song is one ordinary file. Save writes over it safely, and a crash loses at most about 10 seconds of work.
 - **Project file:** the saved song *is* the project file. It holds the whole song, including every synth setting, so somebody else hears the same thing.
 - **MP3 and WAV:** the whole song, sounding as it does in the app. The last sounds fade out, and a setting cuts them off instead.
-- **MIDI:** a separate track for each row and instrument, with notes placed exactly where the song plays them, and chords written out in full. The synth sound cannot be included.
+- **MIDI:** a separate track for each row and instrument, with the notes typed in the grid placed exactly where the song plays them. The synth sound, and any chords it makes from one note, are not included.
 
 ## How to read this
 
@@ -607,7 +607,7 @@ Two things follow. Live separates by track and FL Studio by channel, so our file
 
 ## Ours: MIDI
 
-Everything in this section is **Proposal**, for the first version.
+Everything in this section is **Proposal**, for the first version, apart from [one **Decided** point](#only-the-typed-note).
 
 ### The same code as playback
 
@@ -658,28 +658,18 @@ At the end of the song, every held sound ends with the last step.
 - **A sound that ends by itself,** as drums do with Sustain at 0%, is no longer held from then on. The synth decides when that is, so ask its code. Its note is still written up to the next note or stop, which keeps lengths on the grid.
 - **Playback must follow the same lines,** so that song and file agree.
 
-### Chords and Roll
+### Only the typed note
 
-The synth can [turn one typed note into a chord](synth-proposal.md#chords-in-detail). The file holds every note of it, so that it sounds like the song. This comes after the lines above, which only look at typed notes.
+**Decided.** The synth can [turn one typed note into a chord](synth-proposal.md#chords-in-detail), but the MIDI file holds only the note in the grid. In Louie's words: "in midi it should only export as the single note trigger in the grid. any chords are being done by the synth and has nothing to do with midi."
 
-| Topic | What ours does |
-|---|---|
-| Chord | All its notes, in the same track, with the same start, end and velocity. |
-| Roll | The short notes one after another, as heard. With `N` notes a step, turn `k` starts `k × 200 ÷ N` ticks after the sound did, rounded once to a whole tick. `k` counts from 0, and the lowest note comes first. The last one ends when the sound is let go or ends by itself. |
-| Setting "Chords as single notes" | Off by default. When it is on, only the typed note is written, as one long note, also for sounds with Roll. |
-| Glide to another pitch (line 4) | The whole chord moves, and it stays the chord of the held instrument. A pitch that is in both the old and the new chord carries on as one note, as in line 3, because one channel cannot hold the same pitch twice. |
-| The same with Roll | The turns carry on. The short note playing at that moment ends there, without overlap, and the rest of its turn is written at the new pitch. |
-| Notes above 127 | Left out, because MIDI has none. |
-| Crunch, Hiss and Clap | The typed note only. These sounds ignore Chord and Roll. |
-
-The list of chord notes and the timing of Roll must come from the synth's own code, not from a copy.
+So Chord and Roll change nothing in the file, and there is no setting for it. MP3 and WAV hold the sound itself, so chords are heard there.
 
 ### Exact file layout
 
 | Item | Value |
 |---|---|
 | Format | Standard MIDI file, format 1 |
-| Time unit | 800 ticks a beat, so 200 ticks a step. These are the sequencer's own ticks, so only a Roll of 3 or 6 notes needs rounding. |
+| Time unit | 800 ticks a beat, so 200 ticks a step. These are the sequencer's own ticks, so nothing needs rounding. |
 | First track | No notes: song title (`FF 03`), tempo (`FF 51`), 4/4 (`FF 58 04 04 02 18 08`), markers (`FF 06`) |
 | Tempo value | 60,000,000 ÷ BPM, rounded to the nearest whole microsecond. That makes the file drift from the audio by up to half a microsecond a beat: 1.3 ms after 3,000 beats at 140 BPM, and 4 ms at worst, at the end of the longest song. Nobody can hear it, so nothing corrects it. |
 | Other tracks | Name (`FF 03`), then notes |
@@ -714,7 +704,7 @@ These figures come from a small trial program that followed the rules above. The
 
 One row, 120 BPM, no shuffle, and a break on step 5, so the song lasts 800 ticks. Every note has velocity 100 unless it says otherwise. `60(1)` is a note with pitch 60 and instrument 1, `~64(2)` is a glide note, `x` is a stop and `.` is empty.
 
-The instruments: 1 and 2 are plain. 3 has Chord Major. 4 has Chord Major and Roll 3. 5 is plain with Sustain 0%, Attack 1 ms and Decay 60 ms, so it ends by itself after about 0.1 seconds. 6 has Chord Fifth. 9 does not exist.
+The instruments: 1 and 2 are plain. 3 has Chord Major. 4 has Chord Major and Roll 3. 5 is plain with Sustain 0%, Attack 1 ms and Decay 60 ms, so it ends by itself after about 0.1 seconds. 9 does not exist.
 
 | Steps 1 to 4 | Notes in the file, as instrument: pitch start-end | What it checks |
 |---|---|---|
@@ -726,12 +716,10 @@ The instruments: 1 and 2 are plain. 3 has Chord Major. 4 has Chord Major and Rol
 | `60(1) x ~60(2) .` | 1: 60 0-200; 2: 60 400-800 | Glide after a stop |
 | `60(1) ~60(1) ~64(2) .` | 1: 60 0-425, 64 400-800 | A joined note, then a real glide |
 | `60(5) ~64(2) . .` | 5: 60 0-200; 2: 64 200-800 | The first sound has ended by itself |
-| `60(3) ~64(2) . .` | 3: 60 0-225, 64 0-800, 67 0-225, 68 200-800, 71 200-800 | A chord glides, and both chords have 64 |
-| `120(6) . . .` | 6: 120 0-800, 127 0-800 | 132 is left out |
-| `60(4) x . .` | 4: 60 0-67, 64 67-133, 67 133-200 | Roll |
-| `60(4) ~72(4) x .` with shuffle 10 | 4: 60 0-67, 64 67-133, 67 133-200, 60 200-210, 72 210-267, 76 267-333, 79 333-400 | Roll carries on through a glide |
+| `60(3) ~64(2) . .` | 3: 60 0-225, 64 200-800 | A chord sound: only the typed notes |
+| `60(4) x . .` | 4: 60 0-200 | A chord sound with Roll: only the typed note |
 
-The same trial program gives these results. With "Chords as single notes" on, `60(4) x . .` gives one note, 60 from 0 to 200. In a file where the glide note of `60(1) ~64(1) . .` has velocity 0, the result is 60 from 0 to 225, then 64 from 200 to 800 with velocity 1, and one repair is reported.
+The same trial program gives these results. In a file where the glide note of `60(1) ~64(1) . .` has velocity 0, the result is 60 from 0 to 225, then 64 from 200 to 800 with velocity 1, and one repair is reported.
 
 ### What MIDI cannot carry
 
@@ -740,7 +728,7 @@ The export window says this in one line: "MIDI carries the notes, not the sounds
 - **The synth sound.** Every track needs an instrument in Live or FL Studio. Until then it is silent, or plays some default sound.
 - **The glide itself.** The file only shows which notes are joined. Glide has to be turned on, and its time set, in the new instrument.
 - **The mix:** volumes and pan.
-- **Tune, the sub and the movement inside a sound,** such as its sweep and LFO. The file holds the pitch in the grid and the chord above it. The same goes for a step sequencer inside a sound, later.
+- **What a sound does to its note.** The synth can shift a sound (Tune), turn one note into a chord (Chord and Roll) and move its pitch (sweep and LFO). The file holds [only the typed note](#only-the-typed-note). The same goes for a step sequencer inside a sound, later.
 - **The patterns.** The file is one long line of notes, not a set of patterns.
 - **The same note names.** Programs number octaves differently. Middle C is `C-2` here and usually C3 in Live and C5 in FL Studio. It is the same note.
 
@@ -810,7 +798,8 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 |---|---|
 | Example song | The file has exactly the notes, ticks, names and channels in the [worked example](#worked-example). |
 | Small cases | Each line of the [table of small cases](#small-cases-with-exact-results) gives exactly those notes and no others. |
-| Matches playback | For 1,000 random songs, the test takes the sequencer's own events and applies the [lines above](#which-notes-are-written) with a second program, written separately. It compares the finished notes: track, pitch, velocity, start and end. So notes that are left out or joined are checked too, not only counted as differences. The songs must include same-pitch glides, missing instruments, stops, breaks, chords and rolls. |
+| Matches playback | For 1,000 random songs, the test takes the sequencer's own events and applies the [lines above](#which-notes-are-written) with a second program, written separately. It compares the finished notes: track, pitch, velocity, start and end. So notes that are left out or joined are checked too, not only counted as differences. The songs must include same-pitch glides, missing instruments, stops, breaks, and sounds with Chord and Roll. |
+| Chords | Turning Chord or Roll on or off in a song leaves its MIDI file exactly the same, byte for byte. In the WAV file, the chord is there. |
 | Tempo value | For each of the 241 tempos, the stored number is the one in the [layout](#exact-file-layout). |
 | Matches audio | For **every** click in a WAV of the same song, its tick gives the exact time: tick × 60 ÷ (800 × BPM) seconds. The click is within 1 sample of that. A test that uses the tempo stored in the file instead must allow, at each click, for the rounding up to there: beats so far × the difference between the stored and the exact tempo value. One fixed allowance is not enough. Try 140 BPM beyond 3,000 beats, and 277 BPM, the worst case, for the longest song. |
 | Valid file | A reader that we did not write, such as JUCE's, opens it. Every track has one end marker. Every note start has one end, and no track starts a pitch that it is already sounding. |
@@ -860,8 +849,7 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 9. If one row uses two instruments, should it become two tracks in Live or FL Studio? *Suggested: yes, so each can have its own sound.*
 10. Should shuffle be built into the notes, or should they sit straight on the grid so that you can add swing yourself? *Suggested: built in, so it matches what you hear.*
 11. For glides, we make the two notes overlap a little, so that a mono synth slides between them. Does that suit the synths you use? *Suggested: yes. Tell us if you see something odd.*
-12. If a sound turns one note into a chord, should the MIDI file hold the whole chord or only the note you typed? *Suggested: the whole chord, so that the file sounds like your song. A switch writes only the note you typed. This is also question 6 in the [synth design](synth-proposal.md#the-choices-left), so one answer is enough.*
-13. Do iSequence's own MIDI files open in Live and FL Studio for you? What goes wrong? *We found that they are missing a required part, and would like to know if that is the problem you see.*
+12. Do iSequence's own MIDI files open in Live and FL Studio for you? What goes wrong? *We found that they are missing a required part, and would like to know if that is the problem you see.*
 
 [m13]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=13
 [m41]: https://www.beepstreet.com/iseqhd/iSequence%20for%20iPad%20user%20manual%20printable.pdf#page=41
