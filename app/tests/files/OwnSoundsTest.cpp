@@ -16,6 +16,72 @@ Instrument soundCalled(const char* name, double value = 0.25)
                           toStore(control, control.lowest + value * (control.highest - control.lowest))}}};
 }
 
+// The real disk's test hooks, plus a check that can fail for a file.
+class DiskWithFailedChecks final : public Disk {
+public:
+    explicit DiskWithFailedChecks(test::DiskWithOthers& used) : disk(used) {}
+
+    std::function<std::optional<DiskResult>(const std::filesystem::path&)> beforeChecksum;
+
+    std::filesystem::path resolved(const std::filesystem::path& path) override { return disk.resolved(path); }
+    Found look(const std::filesystem::path& path) override { return disk.look(path); }
+    bool canChange(const std::filesystem::path& path) override { return disk.canChange(path); }
+    DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) override
+    {
+        return disk.read(path, mostBytes, contents);
+    }
+    DiskResult checksum(const std::filesystem::path& path, Checksum& result) override
+    {
+        const auto answer = beforeChecksum ? beforeChecksum(path) : std::nullopt;
+        return answer ? *answer : disk.checksum(path, result);
+    }
+    DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) override
+    {
+        return disk.list(folder, files);
+    }
+    DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) override
+    {
+        return disk.listFolders(folder, names);
+    }
+    bool canRenameSafely(const std::filesystem::path& folder) override { return disk.canRenameSafely(folder); }
+    std::optional<std::uint64_t> freeSpace(const std::filesystem::path& folder) override
+    {
+        return disk.freeSpace(folder);
+    }
+    bool isSameFile(const std::filesystem::path& one, const std::filesystem::path& other) override
+    {
+        return disk.isSameFile(one, other);
+    }
+    bool isLink(const std::filesystem::path& path) override { return disk.isLink(path); }
+    DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override
+    {
+        return disk.makeFile(path, file);
+    }
+    DiskResult append(const std::filesystem::path& path, std::string_view contents) override
+    {
+        return disk.append(path, contents);
+    }
+    DiskResult flush(const std::filesystem::path& path) override { return disk.flush(path); }
+    DiskResult rename(const std::filesystem::path& from, const std::filesystem::path& to) override
+    {
+        return disk.rename(from, to);
+    }
+    DiskResult remove(const std::filesystem::path& path) override { return disk.remove(path); }
+    DiskResult removeOurs(const std::filesystem::path& path, const Checksum& content) override
+    {
+        return disk.removeOurs(path, content);
+    }
+    DiskResult makeFolder(const std::filesystem::path& folder) override { return disk.makeFolder(folder); }
+    DiskResult removeEmptyFolder(const std::filesystem::path& folder) override
+    {
+        return disk.removeEmptyFolder(folder);
+    }
+    std::unique_ptr<FolderLock> lock(const std::filesystem::path& file) override { return disk.lock(file); }
+
+private:
+    test::DiskWithOthers& disk;
+};
+
 // The person's sounds in a folder that is there for one test. The app can close and start again.
 struct SoundsRig {
     SoundsRig() { start(); }
@@ -26,7 +92,7 @@ struct SoundsRig {
         own = std::make_unique<OwnPresetsOnDisk>(
             folders, soundRulesOf(controlTable()), settings,
             [this](Question question, auto then) { asked.emplace_back(std::move(question), std::move(then)); },
-            theDisk);
+            fileDisk);
     }
 
     void settle()
@@ -63,6 +129,7 @@ struct SoundsRig {
     juce::PropertySet settings;
     std::vector<std::pair<Question, std::vector<std::function<void()>>>> asked;
     test::DiskWithOthers theDisk;
+    DiskWithFailedChecks fileDisk{theDisk};
     std::unique_ptr<OwnPresetsOnDisk> own;
 };
 } // namespace
@@ -365,6 +432,192 @@ TEST_CASE("a renamed own sound keeps changes that could not be saved until they 
         rig.restart();
         CHECK(rig.names() == "B");
         CHECK(rig.own->all()[0].sound.controls.at(std::string{control.id}) == changed.sound.controls.begin()->second);
+    }
+}
+
+TEST_CASE("a new sound whose save ends late is known to the files, so Delete removes it")
+{
+    SoundsRig rig;
+    rig.settle();
+    const auto aFile = rig.folders.sounds.getChildFile("A" + toText(soundFile.ending));
+    bool failCheck = true;
+    int checksLeft = 1;
+    rig.fileDisk.beforeChecksum = [&](const auto& path) -> std::optional<DiskResult> {
+        if (!failCheck || path.filename() != aFile.getFileName().toStdString() || checksLeft == 0)
+            return std::nullopt;
+        return --checksLeft == 0 ? std::optional{DiskResult::unreachable} : std::nullopt;
+    };
+    REQUIRE(rig.own->save({soundCalled("A")}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked.back().first.title.contains("is not finished"));
+    rig.asked.clear();
+    REQUIRE(aFile.existsAsFile());
+
+    failCheck = false;
+    REQUIRE(rig.own->save({soundCalled("Z")}));
+    rig.settle();
+    rig.asked.clear();
+
+    REQUIRE(rig.own->remove({"A"}));
+    rig.settle();
+    rig.restart();
+    CHECK(rig.names() == "Z");
+    CHECK_FALSE(aFile.existsAsFile());
+}
+
+TEST_CASE("a sound whose late save ends well is renamed with its newest settings once")
+{
+    SoundsRig rig;
+    rig.settle();
+    const auto& control = controlTable().front();
+    const OwnPreset first{soundCalled("A", 0.25)};
+    const OwnPreset changed{soundCalled("A", 0.75)};
+    REQUIRE(rig.own->save(first));
+    rig.settle();
+    const auto aFile = rig.folders.sounds.getChildFile("A" + toText(soundFile.ending));
+    bool failCheck = true;
+    int checksLeft = 3;
+    rig.fileDisk.beforeChecksum = [&](const auto& path) -> std::optional<DiskResult> {
+        if (!failCheck || path.filename() != aFile.getFileName().toStdString() || checksLeft == 0)
+            return std::nullopt;
+        return --checksLeft == 0 ? std::optional{DiskResult::unreachable} : std::nullopt;
+    };
+    REQUIRE(rig.own->save(changed));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked.back().first.title.contains("is not finished"));
+    rig.asked.clear();
+
+    failCheck = false;
+    REQUIRE(rig.own->save({soundCalled("Z")}));
+    rig.settle();
+    rig.asked.clear();
+    REQUIRE(rig.own->rename({"A"}, "B"));
+    rig.settle();
+    rig.restart();
+    CHECK(rig.names() == "B, Z");
+    CHECK(rig.files().size() == 2);
+    const auto b = std::ranges::find_if(rig.own->all(), [](const OwnPreset& preset) {
+        return preset.sound.name == "B";
+    });
+    REQUIRE(b != rig.own->all().end());
+    CHECK(b->sound.controls.at(std::string{control.id}) == changed.sound.controls.begin()->second);
+}
+
+TEST_CASE("a sound whose late save replaces it is known with the new checksum")
+{
+    SoundsRig rig;
+    rig.settle();
+    const auto& control = controlTable().front();
+    const OwnPreset first{soundCalled("A", 0.25)};
+    const OwnPreset changed{soundCalled("A", 0.75)};
+    REQUIRE(rig.own->save(first));
+    rig.settle();
+    const auto aFile = rig.folders.sounds.getChildFile("A" + toText(soundFile.ending));
+    bool failCheck = true;
+    int checksLeft = 3;
+    rig.fileDisk.beforeChecksum = [&](const auto& path) -> std::optional<DiskResult> {
+        if (!failCheck || path.filename() != aFile.getFileName().toStdString() || checksLeft == 0)
+            return std::nullopt;
+        return --checksLeft == 0 ? std::optional{DiskResult::unreachable} : std::nullopt;
+    };
+    REQUIRE(rig.own->save(changed));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked.back().first.title.contains("is not finished"));
+    rig.asked.clear();
+
+    failCheck = false;
+    REQUIRE(rig.own->save({soundCalled("Z")}));
+    rig.settle();
+    rig.asked.clear();
+
+    SUBCASE("Delete removes the file")
+    {
+        REQUIRE(rig.own->remove({"A"}));
+        rig.settle();
+        rig.restart();
+        CHECK(rig.names() == "Z");
+        CHECK_FALSE(aFile.existsAsFile());
+    }
+    SUBCASE("Save again replaces the same file")
+    {
+        const OwnPreset newest{soundCalled("A", 0.5)};
+        REQUIRE(rig.own->save(newest));
+        rig.settle();
+        rig.restart();
+        CHECK(rig.names() == "A, Z");
+        CHECK(rig.files().size() == 2);
+        CHECK_FALSE(rig.folders.sounds.getChildFile("A 2" + toText(soundFile.ending)).existsAsFile());
+        const auto a = std::ranges::find_if(rig.own->all(), [](const OwnPreset& preset) {
+            return preset.sound.name == "A";
+        });
+        REQUIRE(a != rig.own->all().end());
+        CHECK(a->sound.controls.at(std::string{control.id}) == newest.sound.controls.begin()->second);
+    }
+}
+
+TEST_CASE("an older save that ends late keeps the newer save's place and a warning")
+{
+    SoundsRig rig;
+    rig.settle();
+    const auto& control = controlTable().front();
+    const OwnPreset first{soundCalled("A", 0.25)};
+    const OwnPreset older{soundCalled("A", 0.5)};
+    const OwnPreset newer{soundCalled("A", 0.75)};
+    const auto aFile = rig.folders.sounds.getChildFile("A" + toText(soundFile.ending));
+    const auto secondFile = rig.folders.sounds.getChildFile("A 2" + toText(soundFile.ending));
+    REQUIRE(rig.own->save(first));
+    rig.settle();
+    bool failCheck = true;
+    int checksLeft = 3;
+    rig.fileDisk.beforeChecksum = [&](const auto& path) -> std::optional<DiskResult> {
+        if (!failCheck || path.filename() != aFile.getFileName().toStdString() || checksLeft == 0)
+            return std::nullopt;
+        return --checksLeft == 0 ? std::optional{DiskResult::unreachable} : std::nullopt;
+    };
+    REQUIRE(rig.own->save(older));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    rig.asked.clear();
+
+    failCheck = false;
+    SUBCASE("a newer save that worked keeps its place in known")
+    {
+        REQUIRE(rig.own->save(newer));
+        rig.settle();
+        rig.asked.clear();
+        REQUIRE(rig.own->remove({"A"}));
+        rig.settle();
+        CHECK_FALSE(secondFile.existsAsFile());
+        CHECK(aFile.existsAsFile());
+    }
+    SUBCASE("a newer save that failed keeps the warning")
+    {
+        bool refuseWrites = true;
+        rig.theDisk.beforeRename = [&](const auto&, const auto&) -> std::optional<DiskResult> {
+            return refuseWrites ? std::optional{DiskResult::notAllowed} : std::nullopt;
+        };
+        REQUIRE(rig.own->save(newer));
+        rig.settle();
+        CHECK(std::ranges::any_of(rig.asked, [](const auto& one) { return one.first.title.contains("was not saved"); }));
+        rig.asked.clear();
+
+        refuseWrites = false;
+        rig.theDisk.beforeRename = nullptr;
+        REQUIRE(rig.own->save({soundCalled("Z")}));
+        rig.settle();
+        rig.asked.clear();
+        REQUIRE(rig.own->rename({"A"}, "B"));
+        rig.settle();
+        rig.restart();
+        CHECK(rig.names() == "B, Z");
+        const auto b = std::ranges::find_if(rig.own->all(), [](const OwnPreset& preset) {
+            return preset.sound.name == "B";
+        });
+        REQUIRE(b != rig.own->all().end());
+        CHECK(b->sound.controls.at(std::string{control.id}) == newer.sound.controls.begin()->second);
     }
 }
 
