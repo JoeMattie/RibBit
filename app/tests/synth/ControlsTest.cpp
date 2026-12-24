@@ -87,6 +87,41 @@ TEST_CASE("a control that does nothing yet has no knob on the page")
     }
 }
 
+TEST_CASE("a setting without a knob stays in a sound that is chosen, changed and saved")
+{
+    const std::map<std::string, ControlValue> length{
+        {"length_sync", "on"}, {"length_ms", 250.0}, {"length_steps", "4_steps"}};
+    SynthRig rig{controlTable(), builtInPresets()};
+    REQUIRE(rig.own.save({{.name = "Short", .isDrum = false, .controls = length}}).ok());
+    rig.openPage(SynthPage::Shows::sounds);
+    const auto choose = [&](const char* name) {
+        test::press(*rig.page, name);
+        rig.settle();
+    };
+    const auto checkLength = [&](const Instrument& sound) {
+        for (const auto& [id, value] : length) {
+            CAPTURE(id);
+            REQUIRE(sound.controls.contains(id));
+            CHECK(sound.controls.at(id) == value);
+        }
+    };
+    choose("Short");
+    checkLength(rig.sound());
+
+    rig.instrument.set(controlInfo(Control::release), 200);
+    checkLength(rig.sound());
+    REQUIRE(rig.instrument.saveAs("Shorter").ok());
+    rig.settle();
+    REQUIRE(rig.own.all().size() == 2);
+    for (const auto& own : rig.own.all())
+        checkLength(own.sound);
+
+    choose("Short");
+    choose("Shorter");
+    checkLength(rig.sound());
+    CHECK(rig.valueOf("release") == doctest::Approx(200));
+}
+
 TEST_CASE("a control that is added to the table appears without new code")
 {
     std::vector<ControlInfo> table{test::smallTable().begin(), test::smallTable().end()};
