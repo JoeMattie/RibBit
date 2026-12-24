@@ -50,3 +50,14 @@ TEST_CASE("a render can be cancelled")
     REQUIRE_FALSE(status.ok());
     CHECK(status.error().kind == ErrorKind::cancelled);
 }
+
+TEST_CASE("a song that ends in silence gets no tail")
+{
+    int frames = 0;
+    const Status status = renderSong(makeNewSong(), {.sampleRate = 48000}, [&](StereoBlock block) -> Status {
+        frames += block.frames();
+        return Done{};
+    });
+    REQUIRE(status.ok());
+    CHECK(frames == 192000); // 32 steps of 6000 samples.
+}

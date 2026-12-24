@@ -49,7 +49,7 @@ LiveEngine::LiveEngine() : packedPlayhead(pack(PlayState::stopped, {})) {}
 void LiveEngine::prepare(double sampleRate, int)
 {
     player = std::make_unique<SongPlayer>(sampleRate);
-    player->setOptions(optionsOnScreen);
+    player->setOptions(optionsInUse);
     publishPlayhead();
 }
 
@@ -57,17 +57,22 @@ void LiveEngine::process(float* left, float* right, int frameCount) noexcept
 {
     const auto length = static_cast<std::size_t>(std::max(frameCount, 0));
     const StereoBlock out{{left, length}, {right, length}};
-
-    // Commands come first. A song that was sent before a command is then always in place for it.
-    while (const auto command = commands.pop())
-        if (player)
-            carryOut(*command);
-    const PlayableSong* song = songs.newest();
-    if (!player || !song)
+    if (!player)
         return out.clear();
 
-    publishLevels(player->render(*song, out));
+    // Commands come first. A song that was sent before a command is then always in place for it.
+    std::uint64_t carriedOut = commandsCarriedOut.load(std::memory_order_relaxed);
+    for (; const auto command = commands.pop(); ++carriedOut)
+        carryOut(*command);
+
+    if (const PlayableSong* song = songs.newest())
+        publishLevels(player->render(*song, out));
+    else
+        out.clear();
+
     publishPlayhead();
+    // Last, so that whoever sees the count also sees the playhead that belongs to it.
+    commandsCarriedOut.store(carriedOut, std::memory_order_release);
 }
 
 void LiveEngine::setSong(std::shared_ptr<const Song> song)
@@ -78,18 +83,22 @@ void LiveEngine::setSong(std::shared_ptr<const Song> song)
 
 bool LiveEngine::play(const PlayPosition& from)
 {
-    return commands.push(Play{from});
+    return send(Play{from});
+}
+
+bool LiveEngine::jumpTo(const PlayPosition& to)
+{
+    return send(JumpTo{to});
 }
 
 bool LiveEngine::stop()
 {
-    return commands.push(StopPlaying{});
+    return send(StopPlaying{});
 }
 
 bool LiveEngine::setOptions(PlayOptions options)
 {
-    optionsOnScreen = options;
-    return commands.push(SetOptions{options});
+    return send(SetOptions{options});
 }
 
 bool LiveEngine::soundSlot(PatternId id, SlotPosition position)
@@ -98,7 +107,7 @@ bool LiveEngine::soundSlot(PatternId id, SlotPosition position)
     if (!pattern || !isInGrid(position))
         return true;
     const auto* note = std::get_if<Note>(&pattern->at(position));
-    return !note || commands.push(SoundNote{position.track, *note, stepsPerBeat});
+    return !note || send(SoundNote{position.track, *note, stepsPerBeat});
 }
 
 bool LiveEngine::soundStep(PatternId pattern, int step)
@@ -111,12 +120,12 @@ bool LiveEngine::soundStep(PatternId pattern, int step)
 
 bool LiveEngine::keyDown(int track, const Note& note, Clock::time_point)
 {
-    return commands.push(SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt});
+    return send(SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt});
 }
 
 bool LiveEngine::keyUp(int track, Clock::time_point)
 {
-    return commands.push(LetGo{std::clamp(track, 0, trackCount - 1)});
+    return send(LetGo{std::clamp(track, 0, trackCount - 1)});
 }
 
 bool LiveEngine::setRecording(bool)
@@ -134,6 +143,11 @@ Playhead LiveEngine::playhead() const
     return unpack(packedPlayhead.load(std::memory_order_acquire));
 }
 
+bool LiveEngine::settled() const
+{
+    return commandsCarriedOut.load(std::memory_order_acquire) == commandsSent;
+}
+
 Levels LiveEngine::takeLevels()
 {
     Levels levels;
@@ -144,14 +158,24 @@ Levels LiveEngine::takeLevels()
     return levels;
 }
 
+bool LiveEngine::send(const Command& command)
+{
+    const bool accepted = commands.push(command);
+    if (accepted)
+        ++commandsSent;
+    return accepted;
+}
+
 void LiveEngine::carryOut(const Command& command) noexcept
 {
     if (const auto* start = std::get_if<Play>(&command))
         player->play(start->from);
+    else if (const auto* jump = std::get_if<JumpTo>(&command))
+        player->jumpTo(jump->to);
     else if (std::holds_alternative<StopPlaying>(command))
         player->stop();
     else if (const auto* change = std::get_if<SetOptions>(&command))
-        player->setOptions(change->options);
+        player->setOptions(optionsInUse = change->options);
     else if (const auto* sound = std::get_if<SoundNote>(&command))
         player->sound(sound->track, sound->note, sound->steps);
     else if (const auto* letGo = std::get_if<LetGo>(&command))
