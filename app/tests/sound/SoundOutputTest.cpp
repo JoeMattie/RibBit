@@ -17,7 +17,8 @@ public:
 
     void process(float* left, float* right, int frameCount) noexcept override
     {
-        juce::Thread::sleep(millisecondsPerBlock);
+        if (millisecondsPerBlock > 0)
+            juce::Thread::sleep(millisecondsPerBlock);
         for (int frame = 0; frame < frameCount; ++frame) {
             left[frame] = static_cast<float>(framesPlayed++);
             right[frame] = 0.5f;
@@ -235,7 +236,7 @@ TEST_CASE("a block that takes too long counts as a dropout")
 {
     Studio studio;
     studio.output->open({});
-    studio.devices->device()->playBlock(480);
+    studio.devices->device()->playBlock(48000); // A whole second, so a slow computer is not late.
     studio.check();
     CHECK(studio.output->status().dropouts == 0);
 

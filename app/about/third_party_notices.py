@@ -156,7 +156,7 @@ def write_part(out, part, juce, folders):
     other_parts = [other for other in folders.values() if folder in other.parents]
     files = licence_files(part, folder, other_parts)
     for file in files:
-        out.append(f"--- {file.relative_to(folder)} " + "-" * 60)
+        out.append(f"--- {file.relative_to(folder).as_posix()} " + "-" * 60)
         out.append(read(file).strip("\n"))
 
     notices = notices_in_sources(folder, other_parts)
@@ -196,7 +196,7 @@ def main():
     options.output.parent.mkdir(parents=True, exist_ok=True)
     text = "\n\n".join(out) + "\n"
     if not options.output.exists() or options.output.read_text(encoding="utf-8") != text:
-        options.output.write_text(text, encoding="utf-8", newline="\n")
+        options.output.write_bytes(text.encode("utf-8"))
 
 
 if __name__ == "__main__":

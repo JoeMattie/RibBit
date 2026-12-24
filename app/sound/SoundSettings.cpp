@@ -6,7 +6,7 @@ namespace iconsequence {
 namespace {
 constexpr int labelHeight = 20;
 constexpr int deviceWidth = 440;
-constexpr int bufferWidth = 240;
+constexpr int bufferWidth = 320;
 constexpr int settingsButtonWidth = 160;
 
 // Menu items count from 1. Buffer sizes use their own size as the number, and none is this small.
@@ -83,13 +83,14 @@ void SoundSettings::resized()
     auto area = getLocalBounds().reduced(look::size::gap, 0);
     auto labels = area.removeFromTop(labelHeight);
     auto controls = area.removeFromTop(look::size::touchTarget);
-    for (auto [label, menu, width] :
-         {std::tuple{&deviceLabel, &device, deviceWidth}, {&bufferLabel, &buffer, bufferWidth}}) {
-        label->setBounds(labels.removeFromLeft(juce::jmax(width, 320)));
-        menu->setBounds(controls.removeFromLeft(juce::jmax(width, 320)));
+    const auto place = [&](juce::Label& label, juce::ComboBox& menu, int width) {
+        label.setBounds(labels.removeFromLeft(width));
+        menu.setBounds(controls.removeFromLeft(width));
         labels.removeFromLeft(look::size::gap);
         controls.removeFromLeft(look::size::gap);
-    }
+    };
+    place(deviceLabel, device, deviceWidth);
+    place(bufferLabel, buffer, bufferWidth);
     lowLatency.setBounds(controls.removeFromLeft(settingsButtonWidth));
 
     area.removeFromTop(2 * look::size::gap);

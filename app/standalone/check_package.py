@@ -45,7 +45,7 @@ def check_texts(folder):
     third_party = " ".join(words(folder / "THIRD-PARTY-NOTICES.txt"))
     for phrase in THIRD_PARTY_PHRASES:
         if phrase not in third_party:
-            stop(f"THIRD-PARTY-NOTICES.txt does not contain “{phrase}”")
+            stop(f"THIRD-PARTY-NOTICES.txt does not contain '{phrase}'")
 
 
 class WindowsProgram:
