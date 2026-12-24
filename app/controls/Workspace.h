@@ -190,6 +190,7 @@ private:
     void followTo(const Playhead&);
     bool endPreviewsAndPlay(const PlayPosition&);
     bool isPlayHeard() const;
+    bool watchesPlayback() const;
     PlayOptions playOptions() const;
     bool sendPlayOptions();
     PlayPosition shownNow() const;
@@ -200,7 +201,7 @@ private:
     void moveCursorBy(int steps);
     void shiftSelection(SlotDistance);
     void showVelocityOfNoteAtCursor();
-    void showWhatChanged(const std::optional<HistoryStep>&, const PlayPosition& before);
+    void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
     bool stopPlaying(); ///< False when the engine refuses, and the song plays on.
@@ -237,8 +238,10 @@ private:
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;
+    /// Where the playhead is while nothing plays, and its place in the order, also while an edit has taken that out.
+    PlayPosition waitingPlayhead;
+    std::optional<Identity> waitingPlace;
     std::uint64_t playCommand = 0;  // The last Play. What is heard from before it is out of date.
-    PlayPosition waitingPlayhead;   // Where the playhead is while nothing plays.
     std::uint64_t jumpCommand = 0;  // The last jump. What is heard from before it does not change the screen.
     std::optional<Identity> goal;   // The place in the order that the last Play or jump went for.
     HeardPlace followed;            // What was heard last, since Play.
