@@ -11,7 +11,7 @@ namespace iconsequence {
 
 namespace {
 
-/// Remembers whether every sound that it wrote kept to the limit for unknown settings.
+/// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
 class FileWriter {
 public:
     explicit FileWriter(const SoundRules& soundRules) : rules(soundRules) {}
@@ -28,13 +28,15 @@ private:
     void writeInstrument(int number, const Instrument& sound);
     void writeSoundFields(const Instrument& sound);
     void writeSettings(const Instrument& sound);
-    void writeSetting(const SettingRule* rule, const ControlValue& value);
+    void writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize);
     void writePattern(const Pattern& pattern);
     void writeCell(SlotPosition position, const Slot& slot);
 
     void text(std::string_view name, std::string_view value);
     void whole(std::string_view name, int value);
     void flag(std::string_view name, bool value);
+
+    bool canGoOn();
 
     const SoundRules& rules;
     JsonWriter json;
@@ -57,12 +59,17 @@ void FileWriter::beginFile(const FileKind& kind)
 
 std::optional<std::string> FileWriter::finish()
 {
-    json.endObject();
-    withinLimits = withinLimits && json.deepestLevel() <= deepestLevel;
-    std::string written = std::move(json).take();
-    if (!withinLimits || written.size() > largestFile)
+    if (!canGoOn())
         return std::nullopt;
-    return written;
+    json.endObject();
+    std::string written = std::move(json).take();
+    return written.size() <= largestFile ? std::optional(std::move(written)) : std::nullopt;
+}
+
+bool FileWriter::canGoOn()
+{
+    withinLimits = withinLimits && json.deepestLevel() <= deepestLevel && json.size() <= largestFile;
+    return withinLimits;
 }
 
 void FileWriter::writeSong(const Song& song)
@@ -82,14 +89,15 @@ void FileWriter::writeSong(const Song& song)
 
     json.name("instruments");
     json.beginList();
-    for (std::size_t index = 0; index < song.instruments.size(); ++index)
+    for (std::size_t index = 0; index < song.instruments.size() && canGoOn(); ++index)
         writeInstrument(static_cast<int>(index) + InstrumentNumber::lowest, song.instruments[index]);
     json.endList();
 
     json.name("patterns");
     json.beginList();
     for (const Pattern& pattern : song.patterns)
-        writePattern(pattern);
+        if (canGoOn())
+            writePattern(pattern);
     json.endList();
 
     json.name("order");
@@ -152,11 +160,16 @@ void FileWriter::writeSettings(const Instrument& sound)
     bool first = true;
     for (const auto& [id, value] : sound.controls) {
         const SettingRule* rule = rules.find(id);
+        const bool counts = isUnknown(rule, value);
+        if (counts && unknownBytes + leastBytesInSong(id, value) > mostUnknownBytes) {
+            withinLimits = false;
+            return;
+        }
         const std::size_t before = json.size();
         json.name(id);
-        writeSetting(rule, value);
+        writeSetting(rule, value, before + mostUnknownBytes);
         // The first setting has no comma before it, but leaving it out would save the one after it.
-        if (isUnknown(rule, value))
+        if (counts)
             unknownBytes += json.size() - before + (first ? 1 : 0);
         first = false;
     }
@@ -164,10 +177,10 @@ void FileWriter::writeSettings(const Instrument& sound)
     withinLimits = withinLimits && unknownBytes <= mostUnknownBytes;
 }
 
-void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value)
+void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize)
 {
     if (const auto* unknown = std::get_if<UnknownValue>(&value))
-        json.compact(unknown->json);
+        json.compact(unknown->json, mostSize);
     else if (const auto* choice = std::get_if<std::string>(&value))
         json.text(*choice);
     else if (rule && rule->whole)
@@ -234,6 +247,18 @@ bool fitsIntoSong(const Instrument& sound, const SoundRules& rules)
 }
 
 } // namespace
+
+std::size_t leastBytesInSong(std::string_view id, const ControlValue& value)
+{
+    // A comma, a line break, 8 spaces, two quotes, a colon and a space.
+    constexpr std::size_t around = 14;
+    std::size_t bytes = around + id.size();
+    if (const auto* unknown = std::get_if<UnknownValue>(&value))
+        bytes += unknown->json.size();
+    else if (const auto* text = std::get_if<std::string>(&value))
+        bytes += text->size() + 2;
+    return bytes;
+}
 
 std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules& rules)
 {

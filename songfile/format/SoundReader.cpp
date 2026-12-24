@@ -1,5 +1,6 @@
 #include "songfile/format/SoundReader.h"
 
+#include "songfile/format/FileLimits.h"
 #include "songfile/format/FileWriter.h"
 #include "songfile/format/SoundText.h"
 
@@ -15,56 +16,75 @@ std::string message(std::string_view start, const FileKind& kind, std::string_vi
     return std::string(start) + std::string(kind.noun) + std::string(end);
 }
 
-ControlValue storedValue(JsonValue value)
-{
-    if (const auto number = value.number())
-        return *number;
-    if (const auto text = value.text())
-        return std::string(*text);
-    return UnknownValue{value.compactText()};
-}
-
 /// The settings of one sound, and the names of those that were not right.
 class SettingsReader {
 public:
     SettingsReader(const SoundRules& soundRules, Instrument& instrument) : rules(soundRules), sound(instrument) {}
 
-    void read(JsonValue settings)
+    /// Whether the unknown settings are within the limit.
+    bool read(JsonValue settings)
     {
         for (const JsonMember& member : settings.members())
-            readSetting(member);
+            if (!readSetting(member))
+                return false;
         for (const SettingRule& rule : rules.settings)
             sound.controls.try_emplace(rule.id, rule.whenMissing);
+        return true;
     }
 
-    FieldReader::Names repaired;
-    FieldReader::Names newer;
+    NameList repaired;
+    NameList newer;
 
 private:
-    void readSetting(const JsonMember& member)
+    bool readSetting(const JsonMember& member)
     {
+        if (member.name.size() > mostUnknownBytes)
+            return false;
         const std::string id(member.name);
         if (sound.controls.contains(id)) {
-            repaired.push_back(member.name);
-            return;
+            repaired.add(member.name);
+            return true;
         }
         const SettingRule* rule = rules.find(id);
-        if (!rule) {
-            newer.push_back(member.name);
-            sound.controls.emplace(id, UnknownValue{member.value.compactText()});
-            return;
+        return rule ? readKnown(*rule, member) : readUnknown(id, member);
+    }
+
+    bool readKnown(const SettingRule& rule, const JsonMember& member)
+    {
+        ControlValue value = UnknownValue{};
+        if (const auto number = member.value.number()) {
+            value = *number;
+        } else if (const auto text = member.value.text(); text && !rule.choices.empty()) {
+            if (text->size() > mostUnknownBytes)
+                return false;
+            value = std::string(*text);
         }
-        ControlValue value = storedValue(member.value);
-        const SettingFit fit = makeFit(*rule, value);
+        const SettingFit fit = makeFit(rule, value);
         if (fit == SettingFit::changed)
-            repaired.push_back(member.name);
-        if (fit == SettingFit::unknownChoice)
-            newer.push_back(member.name);
-        sound.controls.emplace(id, std::move(value));
+            repaired.add(member.name);
+        if (fit == SettingFit::unknownChoice) {
+            newer.add(member.name);
+            unknownBytes += leastBytesInSong(rule.id, value);
+        }
+        sound.controls.emplace(rule.id, std::move(value));
+        return unknownBytes <= mostUnknownBytes;
+    }
+
+    bool readUnknown(const std::string& id, const JsonMember& member)
+    {
+        auto json = member.value.compactText(mostUnknownBytes);
+        if (!json)
+            return false;
+        const ControlValue value = UnknownValue{std::move(*json)};
+        newer.add(member.name);
+        unknownBytes += leastBytesInSong(id, value);
+        sound.controls.emplace(id, value);
+        return unknownBytes <= mostUnknownBytes;
     }
 
     const SoundRules& rules;
     Instrument& sound;
+    std::size_t unknownBytes = 0; ///< Never more than FileWriter counts, which has the last word.
 };
 
 } // namespace
@@ -108,8 +128,8 @@ std::optional<Error> readHead(FieldReader& file, const FileKind& kind, FileNotes
     return std::nullopt;
 }
 
-Instrument readSound(FieldReader& fields, const std::string& part, std::string_view defaultName,
-                     const SoundRules& rules, FileNotes& notes)
+std::optional<Instrument> readSound(FieldReader& fields, const std::string& part, std::string_view defaultName,
+                                    const SoundRules& rules, FileNotes& notes)
 {
     Instrument sound;
     sound.name = fields.text("name", longestInstrumentName, defaultName);
@@ -117,9 +137,10 @@ Instrument readSound(FieldReader& fields, const std::string& part, std::string_v
     sound.synthVersion = fields.bounded("synthVersion", SynthVersion{1});
 
     SettingsReader settings(rules, sound);
-    settings.read(fields.object("settings"));
+    if (!settings.read(fields.object("settings")))
+        return std::nullopt;
     if (sound.synthVersion > rules.newestSynth)
-        settings.newer.push_back("synthVersion");
+        settings.newer.add("synthVersion");
     if (!settings.repaired.empty())
         notes.addRepair(part, listOf(settings.repaired));
     if (!settings.newer.empty())
@@ -127,9 +148,23 @@ Instrument readSound(FieldReader& fields, const std::string& part, std::string_v
     return sound;
 }
 
+Status findBrokenSetting(const Instrument& sound)
+{
+    for (const auto& [id, value] : sound.controls) {
+        const auto* unknown = std::get_if<UnknownValue>(&value);
+        // One that is over the limit is refused without looking at it.
+        if (unknown && unknown->json.size() <= mostUnknownBytes && !isOneJsonValue(unknown->json))
+            return Error{ErrorKind::refused, "A setting of the sound \"" + sound.name + "\" is damaged and cannot be saved."};
+    }
+    return Done{};
+}
+
 Result<std::string> soundToText(const Instrument& sound, const SoundRules& rules)
 {
-    auto text = writeFinishedSound(finishedSound(sound, rules), rules);
+    const Instrument finished = finishedSound(sound, rules);
+    if (const Status whole = findBrokenSetting(finished); !whole)
+        return whole.error();
+    auto text = writeFinishedSound(finished, rules);
     if (!text)
         return tooBigToSave(soundFile);
     return std::move(*text);
@@ -150,7 +185,10 @@ Result<OpenedSound> soundFromText(std::string_view text, const SoundRules& rules
         return damagedFile(soundFile);
 
     FieldReader fields(source, {"name", "drum", "synthVersion", "settings"});
-    Instrument sound = finishedSound(readSound(fields, "The sound", "Instrument", rules, notes), rules);
+    auto read = readSound(fields, "The sound", "Instrument", rules, notes);
+    if (!read)
+        return tooBigToOpen(soundFile);
+    Instrument sound = finishedSound(std::move(*read), rules);
     notes.add("The file", file);
     notes.add("The sound", fields);
     if (!writeFinishedSound(sound, rules))

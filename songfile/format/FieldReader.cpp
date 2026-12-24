@@ -16,15 +16,15 @@ FieldReader::FieldReader(JsonValue object, std::initializer_list<std::string_vie
     for (const std::string_view name : known)
         fields[fieldCount++].name = name;
     if (!isObject) {
-        repairedNames.push_back("all of it");
+        repairedNames.add("all of it");
         return;
     }
     for (const JsonMember& member : object.members()) {
         Field* field = find(member.name);
         if (!field)
-            unknownNames.push_back(member.name);
+            unknownNames.add(member.name);
         else if (field->value.exists())
-            repairedNames.push_back(field->name);
+            repairedNames.add(field->name);
         else
             field->value = member.value;
     }
@@ -34,7 +34,7 @@ JsonValue FieldReader::any(std::string_view name)
 {
     const JsonValue value = find(name)->value;
     if (!value.exists() && isObject)
-        missingNames.push_back(name);
+        missingNames.add(name);
     return value;
 }
 

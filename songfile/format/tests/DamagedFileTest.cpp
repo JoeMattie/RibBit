@@ -71,12 +71,29 @@ std::string withWrongValue(std::string text, std::mt19937& random)
     return text.replace(start, end - start, values[std::uniform_int_distribution<std::size_t>(0, values.size() - 1)(random)]);
 }
 
+std::string environmentText(const char* name)
+{
+#ifdef _WIN32
+    // Microsoft's compiler refuses std::getenv.
+    char* found = nullptr;
+    std::size_t size = 0;
+    if (_dupenv_s(&found, &size, name) != 0 || !found)
+        return {};
+    const std::string text(found);
+    std::free(found);
+    return text;
+#else
+    const char* const found = std::getenv(name);
+    return found ? found : "";
+#endif
+}
+
 /// A run of these tests takes about a second. ICONSEQUENCE_DAMAGE_SECONDS makes it longer, and another
 /// ICONSEQUENCE_DAMAGE_START makes it try other files.
 double fromEnvironment(const char* name, double normal)
 {
-    const char* value = std::getenv(name);
-    return value ? std::atof(value) : normal;
+    const std::string text = environmentText(name);
+    return text.empty() ? normal : std::atof(text.c_str());
 }
 
 template <typename Damage>
@@ -95,6 +112,13 @@ void damageForAWhile(const std::string& text, Damage damage)
 }
 
 } // namespace
+
+TEST_CASE("a setting for longer runs is read on every system")
+{
+    CHECK_FALSE(environmentText("PATH").empty());
+    CHECK(environmentText("ICONSEQUENCE_THIS_IS_NOT_SET").empty());
+    CHECK(fromEnvironment("ICONSEQUENCE_THIS_IS_NOT_SET", 7) == 7);
+}
 
 TEST_CASE("a song cut off anywhere is refused")
 {
@@ -173,6 +197,39 @@ TEST_CASE("a long list of repairs is counted, but only the first ones are kept")
     REQUIRE(song.ok());
     CHECK(song.value().report.repairs.count() == 900);
     CHECK(song.value().report.repairs.kept().size() == ReportLines::mostKept);
+}
+
+TEST_CASE("millions of zeros at the deepest level are refused before they are written")
+{
+    // This is about as many as a file can have. With our line breaks and indents they would take 660 MB.
+    std::string nested(28, '[');
+    for (int count = 1; count < 9'900'000; ++count)
+        nested += "0,";
+    nested += '0' + std::string(28, ']');
+    const std::string old = "\"waveform\": \"chime\"";
+    const std::string with = old + ", \"later_steps\": " + nested;
+    CHECK(songFromText(test::with(test::versionOneFile("Sample.iconseq"), old, with), rules).error().message ==
+          "This song is too big to open.");
+    CHECK(soundFromText(test::with(test::versionOneFile("Sample.iconsound"), old, with), rules).error().message ==
+          "This sound is too big to open.");
+
+    Song song = makeNewSong();
+    song.instruments[0].controls["later_steps"] = UnknownValue{std::move(nested)};
+    CHECK(songToText(song, rules).error().message == "This song is too big to save.");
+    CHECK(soundToText(song.instruments[0], rules).error().message == "This sound is too big to save.");
+}
+
+TEST_CASE("millions of unknown names are counted, but not kept")
+{
+    std::string names;
+    for (int count = 0; count < 2'000'000; ++count)
+        names += "\"n" + std::to_string(count) + "\":0,";
+    const std::string text = test::versionOneFile("Sample.iconseq");
+    const auto song = songFromText(test::with(text, "\"title\":", names + "\"title\":"), rules);
+    REQUIRE(song.ok());
+    REQUIRE(song.value().report.repairs.count() == 1);
+    CHECK(song.value().report.repairs.kept()[0] ==
+          "The song: n0, n1, n2, n3, n4, n5, n6, n7 and 1999992 more not known, and left out");
 }
 
 TEST_CASE("the most values that a file of 64 MB can hold do not use up the memory")

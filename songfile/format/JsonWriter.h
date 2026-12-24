@@ -29,8 +29,9 @@ public:
     void number(double value); ///< Must be finite. Reading it gives back exactly the same value.
     void flag(bool value);
 
-    /// Adds JSON that has no spaces between its parts, with our line breaks and indents.
-    void compact(std::string_view json);
+    /// Adds JSON that has no spaces between its parts, with our line breaks and indents. It may break off once
+    /// size() is above this limit.
+    void compact(std::string_view json, std::size_t mostSize);
 
     std::size_t size() const { return written.size(); }
     int deepestLevel() const { return deepest; }

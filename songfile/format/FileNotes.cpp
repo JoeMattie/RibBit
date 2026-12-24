@@ -28,18 +28,19 @@ std::string openingMessage(const ReadReport& report, const FileKind& kind)
     return message;
 }
 
-std::string listOf(const FieldReader::Names& names)
+std::string listOf(const NameList& names)
 {
     constexpr std::size_t mostNames = 8;
     constexpr int longestName = 40;
+    const std::size_t shown = std::min(names.first().size(), mostNames);
     std::string list;
-    for (std::size_t index = 0; index < std::min(names.size(), mostNames); ++index) {
+    for (std::size_t index = 0; index < shown; ++index) {
         if (index > 0)
             list += ", ";
-        list += firstCharacters(names[index], longestName);
+        list += firstCharacters(names.first()[index], longestName);
     }
-    if (names.size() > mostNames)
-        list += " and " + std::to_string(names.size() - mostNames) + " more";
+    if (names.count() > shown)
+        list += " and " + std::to_string(names.count() - shown) + " more";
     return list;
 }
 
@@ -60,7 +61,7 @@ void FileNotes::add(const std::string& part, const FieldReader& fields)
     addUnknown(part, fields.unknown());
 }
 
-void FileNotes::addUnknown(const std::string& part, const FieldReader::Names& names)
+void FileNotes::addUnknown(const std::string& part, const NameList& names)
 {
     if (names.empty())
         return;
@@ -76,7 +77,7 @@ void FileNotes::addRepair(const std::string& part, std::string_view what)
     report.repairs.add(part + ": " + std::string(what));
 }
 
-void FileNotes::addNewer(const std::string& part, const FieldReader::Names& names)
+void FileNotes::addNewer(const std::string& part, const NameList& names)
 {
     report.newer = true;
     report.newerParts.add(part + ": " + listOf(names));

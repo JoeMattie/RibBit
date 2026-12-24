@@ -101,9 +101,9 @@ void JsonWriter::flag(bool value)
     written += value ? "true" : "false";
 }
 
-void JsonWriter::compact(std::string_view json)
+void JsonWriter::compact(std::string_view json, std::size_t mostSize)
 {
-    for (std::size_t index = 0; index < json.size();) {
+    for (std::size_t index = 0; index < json.size() && size() <= mostSize;) {
         const char byte = json[index];
         if (byte == '{' || byte == '[') {
             begin(byte);

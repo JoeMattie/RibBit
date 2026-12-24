@@ -44,7 +44,7 @@ private:
     void readTracks();
     void readTrack(int track, JsonValue source);
     void readMaster();
-    void readInstruments();
+    bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
     bool readPatterns(JsonValue list);
     Pattern readPattern(int number, FieldReader& fields);
@@ -71,8 +71,7 @@ std::optional<Error> SongReader::read()
     readSongFields(songFields);
     readTracks();
     readMaster();
-    readInstruments();
-    if (!readPatterns(patterns))
+    if (!readInstruments() || !readPatterns(patterns))
         return tooBigToOpen(songFile);
     notes.add("The file", file);
     return std::nullopt;
@@ -143,7 +142,8 @@ void SongReader::readMaster()
     notes.add("The master", fields);
 }
 
-void SongReader::readInstruments()
+/// Whether every sound is within the limit for unknown settings.
+bool SongReader::readInstruments()
 {
     const JsonValue list = file.list("instruments");
     std::map<int, Instrument> found;
@@ -156,11 +156,15 @@ void SongReader::readInstruments()
             continue;
         }
         const std::string part = "Instrument " + std::to_string(*number);
-        found.emplace(*number, readSound(fields, part, part, rules, notes));
+        auto sound = readSound(fields, part, part, rules, notes);
+        if (!sound)
+            return false;
+        found.emplace(*number, std::move(*sound));
         notes.add(part, fields);
     }
     notes.addLeftOut(leftOut, "instrument", "instruments", "had no number of their own and were left out.");
     fillInstruments(std::move(found), !list.exists());
+    return true;
 }
 
 /// Puts the instruments in a row. A gap gets the starting sound, and so does a song without any instrument.
@@ -210,7 +214,7 @@ Pattern SongReader::readPattern(int number, FieldReader& fields)
 {
     Pattern pattern{.id = patternWithNumber(number)};
     const std::string part = patternName(number);
-    std::set<std::string_view> unknown;
+    NameList unknown;
     int leftOut = 0;
     for (const JsonMember& member : fields.list("cells").members()) {
         FieldReader cell(member.value, {"track", "step", "type", "pitch", "instrument", "velocity", "glide"});
@@ -222,14 +226,13 @@ Pattern SongReader::readPattern(int number, FieldReader& fields)
             continue;
         }
         pattern.at({*track - 1, *step - 1}) = *slot;
-        for (const std::string_view name : cell.takeUnknown())
-            unknown.insert(name);
+        unknown.addNew(cell.takeUnknown());
         if (!cell.clean())
             notes.add(part + ", track " + std::to_string(*track) + ", step " + std::to_string(*step), cell);
     }
     notes.add(part, fields);
     // One line for the whole pattern, because a newer app may have added something to every note.
-    notes.addUnknown(part, {unknown.begin(), unknown.end()});
+    notes.addUnknown(part, unknown);
     notes.addLeftOut(leftOut, "slot", "slots", "of " + part + " could not be used and were left out.");
     return pattern;
 }
@@ -294,6 +297,9 @@ Result<std::string> songToText(const Song& song, const SoundRules& rules)
     const int highest = shownNumber(finished.patterns.back().id);
     if (lowest < 0 || highest > highestPatternNumber)
         return Error{ErrorKind::refused, "A pattern has a number that a song file cannot hold."};
+    for (const Instrument& instrument : finished.instruments)
+        if (const Status whole = findBrokenSetting(instrument); !whole)
+            return whole.error();
     auto text = writeFinishedSong(finished, rules);
     if (!text)
         return tooBigToSave(songFile);
