@@ -21,13 +21,21 @@ juce::Result save(const Build& build, const juce::File& file)
     const auto text = "version=" + build.version + "\ncommit=" + build.commit +
                       "\nchanged=" + (build.hasChanges ? "yes" : "no") + "\n";
 
-    file.deleteFile();
-    juce::FileOutputStream stream{file};
-    if (stream.openedOk() && stream.writeText(text, false, false, "\n")) {
+    const auto failure = juce::Result::fail("Could not write " + file.getFullPathName());
+    if (file.isDirectory())
+        return failure;
+
+    juce::TemporaryFile temporary{file};
+    {
+        juce::FileOutputStream stream{temporary.getFile()};
+        if (!stream.openedOk() || !stream.writeText(text, false, false, "\n"))
+            return failure;
         stream.flush();
-        return stream.getStatus();
+        if (stream.getStatus().failed())
+            return failure;
     }
-    return juce::Result::fail("Could not write " + file.getFullPathName());
+
+    return temporary.overwriteTargetFileWithTemporary() ? juce::Result::ok() : failure;
 }
 
 } // namespace iconsequence
