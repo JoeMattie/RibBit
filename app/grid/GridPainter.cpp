@@ -39,28 +39,42 @@ void paintBeatNumbers(juce::Graphics& g, const GridLayout& layout, const GridPic
                        juce::Justification::centredLeft, false);
 }
 
-void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, int currentTrack)
+// A silent track also has the sign, below its number.
+void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     g.setFont(look::font::heading());
     for (int track = 0; track < trackCount; ++track) {
-        const auto label = layout.trackLabel(track);
-        const auto isCurrent = track == currentTrack;
+        auto label = layout.trackLabel(track);
+        const auto isCurrent = track == picture.cursor.track;
         if (isCurrent) {
             g.setColour(selectionColour);
             g.fillRoundedRectangle(label.reduced(1.0f), 3.0f);
         }
-        g.setColour(isCurrent ? look::colour::page : look::colour::textQuiet);
+        const auto colour = isCurrent ? look::colour::page : look::colour::textQuiet;
+        if (picture.isSilent[static_cast<size_t>(track)]) {
+            const auto lowerHalf = label.removeFromBottom(label.getHeight() / 2);
+            look::drawSilentSign(g, lowerHalf.withTrimmedBottom(3.0f).reduced(1.0f, 2.0f), colour);
+        }
+        g.setColour(colour);
         g.drawText(juce::String{track + 1}, label, juce::Justification::centred, false);
     }
 }
 
-void paintEmptySlots(juce::Graphics& g, const GridLayout& layout)
+// They are hollow on a silent track, so that the whole row shows it. Notes and stops look as always.
+void paintEmptySlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
+    constexpr float edge = 1.5f;
     const auto bright = look::colour::divider;
     const auto dark = look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        g.setColour(isOddBeat(position.step) ? dark : bright);
-        g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
+        const auto isOdd = isOddBeat(position.step);
+        if (picture.isSilent[static_cast<size_t>(position.track)]) {
+            g.setColour(isOdd ? look::colour::divider : look::colour::outline.withAlpha(0.7f));
+            g.drawRoundedRectangle(bounds.reduced(1.0f + edge / 2), 4.0f, edge);
+        } else {
+            g.setColour(isOdd ? dark : bright);
+            g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
+        }
     });
 }
 
@@ -200,8 +214,8 @@ void paintPlayhead(juce::Graphics& g, const GridLayout& layout, const GridPictur
 void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
     paintBeatNumbers(g, layout, picture);
-    paintTrackNumbers(g, layout, picture.cursor.track);
-    paintEmptySlots(g, layout);
+    paintTrackNumbers(g, layout, picture);
+    paintEmptySlots(g, layout, picture);
     paintSelectionTint(g, layout, picture);
 
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {

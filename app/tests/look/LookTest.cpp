@@ -73,3 +73,27 @@ TEST_CASE("instrument colours repeat after the last one")
     CHECK(look::instrumentColour(1) == look::instrumentColour(1 + look::numInstrumentColours));
     CHECK(look::instrumentColour(1) != look::instrumentColour(2));
 }
+
+TEST_CASE("the sign for a silent track fills its area as far as its shape allows, at every size")
+{
+    constexpr int margin = 10;
+    for (const auto& size : {juce::Point{14, 12}, juce::Point{28, 24}, juce::Point{44, 44}, juce::Point{60, 12}}) {
+        CAPTURE(size.x);
+        CAPTURE(size.y);
+        juce::Image image{juce::Image::RGB, size.x + 2 * margin, size.y + 2 * margin, true};
+        const auto area = image.getBounds().reduced(margin);
+        {
+            juce::Graphics g{image};
+            look::drawSilentSign(g, area.toFloat(), juce::Colours::white);
+        }
+        juce::Rectangle<int> drawn;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y).getBrightness() > 0.2f)
+                    drawn = drawn.getUnion({x, y, 1, 1});
+        CHECK(area.contains(drawn));
+        CHECK((drawn.getWidth() >= area.getWidth() - 2 || drawn.getHeight() >= area.getHeight() - 2));
+        CHECK(drawn.getWidth() > drawn.getHeight());
+        CHECK((drawn.getCentre() - area.getCentre()).getDistanceFromOrigin() <= 1);
+    }
+}

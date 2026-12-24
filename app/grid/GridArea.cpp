@@ -1,5 +1,7 @@
 #include "GridArea.h"
+#include "../look/SilentTrackText.h"
 #include "GridKeys.h"
+#include "core/playback/SilentTracks.h"
 
 namespace iconsequence {
 
@@ -41,13 +43,15 @@ SlotRect shifted(SlotRect rect, SlotDistance distance)
 } // namespace
 
 GridArea::GridArea(AppContext& context)
-    : workspace(context.workspace),
+    : editor(context.editor),
+      workspace(context.workspace),
       toggles(context.toggles),
       songChanges(context.songChanges),
       shown(pictureNow()),
       line(context)
 {
     setTitle("Grid");
+    updateDescription();
     setWantsKeyboardFocus(true);
     addAndMakeVisible(line);
     workspace.addListener(this);
@@ -355,7 +359,8 @@ grid::GridPicture GridArea::pictureNow() const
                               .selection = workspace.selection(),
                               .playheadStep = std::nullopt,
                               .playheadStyle = toggles.playheadStyle(),
-                              .liftedFrom = std::nullopt};
+                              .liftedFrom = std::nullopt,
+                              .isSilent = silentTracks(editor.song().tracks)};
     if (picture.playheadStyle != PlayheadStyle::line && workspace.isPlayheadShown())
         picture.playheadStep = workspace.playhead().step;
 
@@ -405,6 +410,24 @@ void GridArea::refresh()
     for (const auto& area : grid::changedAreas(places, shown, next))
         repaint(area);
     shown = std::move(next);
+}
+
+void GridArea::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    updateDescription();
+    shownPatternChanged(); // It may be another song.
+}
+
+// For screen readers, which cannot see the sign on a silent track.
+void GridArea::updateDescription()
+{
+    setDescription(look::describeSilentTracks(editor.song().tracks));
+}
+
+juce::String GridArea::tooltipAt(juce::Point<float> point) const
+{
+    const auto track = places.trackLabelAt(point);
+    return track ? look::whySilent(editor.song().tracks, *track) : juce::String{};
 }
 
 // Playback waits for the release, so this comes from something else, such as undo. In another song, another pattern
