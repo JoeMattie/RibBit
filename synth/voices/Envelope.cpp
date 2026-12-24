@@ -28,12 +28,12 @@ void Envelope::start(const PlayedControls& controls)
     sustain.jumpTo(controls[Control::sustain] / 100);
 }
 
-void Envelope::beginTick(const PlayedControls& controls)
+void Envelope::beginTick(const PlayedControls& controls, int frames)
 {
     riseStep = 1 / (controls[Control::attack] * framesPerMs);
     fallFactor = factorFor(controls[Control::decay] * framesPerMs);
     fadeFactor = factorFor(controls[Control::release] * framesPerMs);
-    sustain.moveTo(controls[Control::sustain] / 100);
+    sustain.moveTo(controls[Control::sustain] / 100, frames);
 }
 
 float Envelope::next()

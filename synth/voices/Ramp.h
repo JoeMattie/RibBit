@@ -2,11 +2,12 @@
 
 namespace iconsequence {
 
-/// Voices work out slow changes once in this many samples, counted from the start of the note, and move
-/// in straight lines in between. So the sound does not depend on the size of the sound card's blocks.
-inline constexpr int tickFrames = 16;
+/// Voices work out slow changes once in this many samples, and move in straight lines in between. These
+/// ticks are counted from the start of the note, so the sound does not depend on the size of the sound
+/// card's blocks. A tick is shorter where a glide begins or ends, so that both fall on their exact sample.
+inline constexpr int longestTick = 16;
 
-/// A value that moves in a straight line from one tick to the next.
+/// A value that moves in a straight line during each tick.
 class Ramp {
 public:
     void jumpTo(double value)
@@ -15,9 +16,10 @@ public:
         step = 0;
     }
 
-    /// Arrives at the end of the tick that begins now.
-    void moveTo(double target) { step = (target - current) / tickFrames; }
+    /// Arrives after this many samples.
+    void moveTo(double target, int frames) { step = (target - current) / frames; }
 
+    double now() const { return current; }
     double next() { return current += step; }
 
 private:

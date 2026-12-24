@@ -37,19 +37,14 @@ void Glide::slideTo(const Note& note)
     progress = 0;
 }
 
-void Glide::advance(double share)
-{
-    progress = std::min(1.0, progress + share);
-}
-
 double Glide::hertz() const
 {
-    return std::lerp(hertzFrom, hertzTo, progress);
+    return std::lerp(hertzFrom, hertzTo, std::min(1.0, progress));
 }
 
 double Glide::loudness() const
 {
-    return std::lerp(loudnessFrom, loudnessTo, progress);
+    return std::lerp(loudnessFrom, loudnessTo, std::min(1.0, progress));
 }
 
 } // namespace iconsequence

@@ -13,10 +13,9 @@ void Voice::prepare(double newSampleRate)
     envelope.prepare(sampleRate);
 }
 
-void Voice::start(const Note& note, const InstrumentSound& sound, double newFramesPerStep)
+void Voice::start(const Note& note, const InstrumentSound& sound)
 {
     playing = note.instrument;
-    framesPerStep = newFramesPerStep;
     active = true;
     framesLeftInTick = 0;
     wave = &sound.wave();
@@ -26,22 +25,24 @@ void Voice::start(const Note& note, const InstrumentSound& sound, double newFram
     glide.jumpTo(note);
     envelope.start(controls);
     oscillator.start(*wave, loopsPerSample());
-    const auto [left, right] = gains();
+    const auto [left, right] = sideGains();
     leftGain.jumpTo(left);
     rightGain.jumpTo(right);
 }
 
-void Voice::glideTo(const Note& note, double newFramesPerStep)
+void Voice::glideTo(const Note& note)
 {
-    framesPerStep = newFramesPerStep;
+    // The tick ends here, so take back the part of it that has not been heard.
+    glide.move(-framesLeftInTick * slidePerFrame);
+    framesLeftInTick = 0;
     glide.slideTo(note);
 }
 
-void Voice::addTo(StereoBlock out, const InstrumentSound& sound)
+void Voice::addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep)
 {
     for (int frame = 0; frame < out.frames() && active; ++frame) {
         if (framesLeftInTick == 0)
-            beginTick(sound);
+            beginTick(sound, framesPerStep);
         --framesLeftInTick;
 
         const float sample = oscillator.next() * envelope.next();
@@ -51,24 +52,36 @@ void Voice::addTo(StereoBlock out, const InstrumentSound& sound)
     }
 }
 
-void Voice::beginTick(const InstrumentSound& sound)
+void Voice::beginTick(const InstrumentSound* sound, double framesPerStep)
 {
-    framesLeftInTick = tickFrames;
-    controls.follow(sound);
-    glide.advance(tickFrames / (controls[Control::glideTime] * framesPerStep));
-    followWave(sound.wave());
+    slidePerFrame = 1 / (controls[Control::glideTime] * framesPerStep);
+    const int frames = framesLeftInTick = framesInNextTick();
+    if (sound) {
+        controls.follow(*sound, frames);
+        followWave(sound->wave(), frames);
+    }
+    glide.move(frames * slidePerFrame);
 
-    envelope.beginTick(controls);
-    oscillator.beginTick(*wave, loopsPerSample());
-    const auto [left, right] = gains();
-    leftGain.moveTo(left);
-    rightGain.moveTo(right);
+    envelope.beginTick(controls, frames);
+    oscillator.beginTick(*wave, loopsPerSample(), frames);
+    const auto [left, right] = sideGains();
+    leftGain.moveTo(left, frames);
+    rightGain.moveTo(right, frames);
 }
 
-void Voice::followWave(const WaveTable& wanted)
+int Voice::framesInNextTick() const
+{
+    if (glide.left() <= 0)
+        return longestTick;
+    constexpr double roundingError = 1e-6;
+    const double framesLeft = std::ceil(glide.left() / slidePerFrame - roundingError);
+    return static_cast<int>(std::clamp(framesLeft, 1.0, static_cast<double>(longestTick)));
+}
+
+void Voice::followWave(const WaveTable& wanted, int frames)
 {
     constexpr double dipSeconds = 0.005;
-    const double step = tickFrames / (dipSeconds * sampleRate);
+    const double step = frames / (dipSeconds * sampleRate);
     if (wave == &wanted)
         dip = std::min(1.0, dip + step);
     else if (dip > 0)
@@ -77,13 +90,17 @@ void Voice::followWave(const WaveTable& wanted)
         wave = &wanted;
 }
 
-Voice::Gains Voice::gains() const
+double Voice::gain() const
+{
+    return glide.loudness() * controls[Control::volume] * dip;
+}
+
+Voice::Gains Voice::sideGains() const
 {
     using std::numbers::pi;
-    const double loudness = glide.loudness() * controls[Control::volume] * dip;
     // Equal power, so a sound is as loud at the sides as in the middle. In the middle both gains are 1.
     const double angle = (controls[Control::pan] / 100 + 1) * pi / 4;
-    const double atSides = std::numbers::sqrt2 * loudness;
+    const double atSides = std::numbers::sqrt2 * gain();
     return {atSides * std::cos(angle), atSides * std::cos(pi / 2 - angle)};
 }
 

@@ -19,7 +19,7 @@ public:
     /// Fades out within 5 ms, whatever the settings.
     void cutOff() { cut = true; }
 
-    void beginTick(const PlayedControls& controls);
+    void beginTick(const PlayedControls& controls, int frames);
 
     /// The level for the next sample, from 0 to 1.
     float next();

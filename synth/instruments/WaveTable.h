@@ -22,6 +22,9 @@ public:
     void scale(float factor);
     float peak() const;
 
+    /// Whether all of its sound stays below what the sample rate can carry.
+    bool isSafeAt(double loopsPerSample) const { return loopsPerSample <= highestSpeed; }
+
     /// `phase` is the place in the loop, from 0 up to but not including 1.
     float at(double phase) const
     {
@@ -38,6 +41,7 @@ public:
 
 private:
     double size;
+    double highestSpeed; ///< In loops per sample.
     std::vector<float> samples; ///< One sample from the end of the loop, the loop, and two from its start.
 };
 
@@ -53,7 +57,8 @@ public:
     /// Scales the wave so that all waves are about equally loud. Harmonics past the last one are ignored.
     explicit WaveTable(std::span<const Harmonic> harmonics);
 
-    /// The fullest layer that is safe at this pitch. Above half the sample rate it is a silent one.
+    /// The fullest layer that is safe at this pitch, and a little above it, so that it can still fade out
+    /// while the pitch rises. A tone that is too high altogether gets a silent layer.
     const WaveLayer& layerFor(double loopsPerSample) const;
 
 private:

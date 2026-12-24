@@ -18,7 +18,7 @@ public:
     void release();
 
     /// A voice whose instrument is gone, as after undoing "Add instrument", ends for good, within 5 ms.
-    void addTo(StereoBlock out, std::span<const InstrumentSound> instruments);
+    void addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep);
 
     bool isSilent() const;
 
@@ -32,8 +32,6 @@ private:
     /// One held, the fading ones, and room for those being cut off.
     static constexpr int voiceCount = 8;
     std::array<Voice, voiceCount> voices;
-
-    InstrumentSound plainSound; ///< Stands in for an instrument that was removed while it sounded.
 };
 
 } // namespace iconsequence

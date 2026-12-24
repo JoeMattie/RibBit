@@ -52,9 +52,10 @@ Levels SongPlayer::render(const PlayableSong& song, StereoBlock out)
 
 void SongPlayer::carryOutWaiting(const PlayableSong& song)
 {
+    const double stepFrames = framesPerStep(song.song().tempo, sampleRate);
     for (const PlayerCommand& waitingCommand : waiting) {
         std::visit([&](const auto& command) { carryOut(command, song.song()); }, waitingCommand);
-        synth.render(events, song.instruments(), buffers.blocks(0));
+        synth.render(events, song.instruments(), stepFrames, buffers.blocks(0));
         events.clear();
     }
     waiting.clear();
@@ -108,11 +109,12 @@ void SongPlayer::letSequencerAct(const Song& song)
 
 Levels SongPlayer::renderSlice(const PlayableSong& song, StereoBlock out)
 {
+    const double stepFrames = framesPerStep(song.song().tempo, sampleRate);
     events.clear();
     sequencer.render(song.song(), out.frames(), events);
     followSounded(out.frames());
     const TrackBlocks tracks = buffers.blocks(out.frames());
-    synth.render(events, song.instruments(), tracks);
+    synth.render(events, song.instruments(), stepFrames, tracks);
     return mixer.mix(song.song().tracks, tracks, out);
 }
 

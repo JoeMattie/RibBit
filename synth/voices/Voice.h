@@ -16,10 +16,10 @@ class Voice {
 public:
     void prepare(double newSampleRate);
 
-    void start(const Note& note, const InstrumentSound& sound, double newFramesPerStep);
+    void start(const Note& note, const InstrumentSound& sound);
 
     /// Slides to a new note without starting again. The voice keeps its own instrument.
-    void glideTo(const Note& note, double newFramesPerStep);
+    void glideTo(const Note& note);
 
     /// Begins the fade-out.
     void release() { envelope.release(); }
@@ -27,13 +27,18 @@ public:
     /// Ends the sound within 5 ms, without a click.
     void cutOff() { envelope.cutOff(); }
 
-    /// Adds this voice to the block. The settings come in again each time, so a knob is heard while a note sounds.
-    void addTo(StereoBlock out, const InstrumentSound& sound);
+    /// Adds this voice to the block. The settings come in again each time, so a knob is heard while a note
+    /// sounds, and so does the length of a step, so a glide follows the tempo. Without settings, because
+    /// the instrument is gone, the voice keeps the last ones.
+    void addTo(StereoBlock out, const InstrumentSound* sound, double framesPerStep);
 
     bool isActive() const { return active; }
     bool isHeld() const { return active && !envelope.isReleased(); }
     bool isFading() const { return active && envelope.isReleased() && !envelope.isCut(); }
-    float level() const { return envelope.level(); }
+
+    /// How much is heard of it now, whichever side it is on.
+    double loudness() const { return envelope.level() * gain(); }
+
     InstrumentNumber instrument() const { return playing; }
 
 private:
@@ -42,16 +47,18 @@ private:
         double right;
     };
 
-    void beginTick(const InstrumentSound& sound);
-    void followWave(const WaveTable& wanted);
-    Gains gains() const;
+    void beginTick(const InstrumentSound* sound, double framesPerStep);
+    int framesInNextTick() const;
+    void followWave(const WaveTable& wanted, int frames);
+    double gain() const;
+    Gains sideGains() const;
     double loopsPerSample() const { return glide.hertz() / sampleRate; }
 
     double sampleRate = 44100;
-    double framesPerStep = 1;
     InstrumentNumber playing{1};
     bool active = false;
     int framesLeftInTick = 0;
+    double slidePerFrame = 0; ///< The share of a whole glide that one sample is.
 
     PlayedControls controls;
     Glide glide;

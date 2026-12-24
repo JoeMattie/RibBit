@@ -23,6 +23,6 @@ TEST_CASE("a wave loses its high harmonics on high notes, and all sound above ha
     CHECK(square.layerFor(0.001).at(0.01) > 0.4f);
     CHECK(square.layerFor(0.2).at(0.01) < 0.1f); // Only a sine wave is left.
     CHECK(square.layerFor(0.2).at(0.25) > 0.5f);
-    CHECK(square.layerFor(0.51).at(0.25) == 0.0f);
+    CHECK(square.layerFor(0.46).at(0.25) == 0.0f);
     CHECK(square.layerFor(100).at(0.25) == 0.0f);
 }

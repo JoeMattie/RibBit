@@ -1,6 +1,7 @@
 #include "synth/voices/TrackVoices.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace iconsequence {
 
@@ -24,12 +25,12 @@ void TrackVoices::start(const NoteStart& start, std::span<const InstrumentSound>
 {
     const auto held = std::ranges::find_if(voices, &Voice::isHeld);
     if (start.note.glide && held != voices.end())
-        return held->glideTo(start.note, start.framesPerStep);
+        return held->glideTo(start.note);
 
     release();
     limitFading();
     if (const InstrumentSound* sound = findSound(instruments, start.note.instrument))
-        freeVoice().start(start.note, *sound, start.framesPerStep);
+        freeVoice().start(start.note, *sound);
 }
 
 void TrackVoices::release()
@@ -38,7 +39,7 @@ void TrackVoices::release()
         voice.release();
 }
 
-void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments)
+void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instruments, double framesPerStep)
 {
     for (Voice& voice : voices) {
         if (!voice.isActive())
@@ -46,7 +47,7 @@ void TrackVoices::addTo(StereoBlock out, std::span<const InstrumentSound> instru
         const InstrumentSound* sound = findSound(instruments, voice.instrument());
         if (!sound)
             voice.cutOff();
-        voice.addTo(out, sound ? *sound : plainSound);
+        voice.addTo(out, sound, framesPerStep);
     }
 }
 
@@ -58,7 +59,8 @@ bool TrackVoices::isSilent() const
 void TrackVoices::limitFading()
 {
     while (std::ranges::count_if(voices, &Voice::isFading) > mostFading) {
-        const auto loudness = [](const Voice& voice) { return voice.isFading() ? voice.level() : 2.0f; };
+        constexpr double loudest = std::numeric_limits<double>::max();
+        const auto loudness = [](const Voice& voice) { return voice.isFading() ? voice.loudness() : loudest; };
         std::ranges::min_element(voices, {}, loudness)->cutOff();
     }
 }
@@ -66,7 +68,7 @@ void TrackVoices::limitFading()
 Voice& TrackVoices::freeVoice()
 {
     // The voices being cut off end within 5 ms, so there is a free one unless notes come faster than that.
-    const auto loudness = [](const Voice& voice) { return voice.isActive() ? voice.level() : -1.0f; };
+    const auto loudness = [](const Voice& voice) { return voice.isActive() ? voice.loudness() : -1.0; };
     return *std::ranges::min_element(voices, {}, loudness);
 }
 

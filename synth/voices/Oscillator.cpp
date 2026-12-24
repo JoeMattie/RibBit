@@ -9,18 +9,27 @@ void Oscillator::start(const WaveTable& table, double loopsPerSample)
 {
     phase = 0;
     speed.jumpTo(loopsPerSample);
-    speedAimedAt = loopsPerSample;
     layer = layerBefore = &table.layerFor(loopsPerSample);
+    shareOfBefore.jumpTo(0);
 }
 
-void Oscillator::beginTick(const WaveTable& table, double loopsPerSample)
+void Oscillator::beginTick(const WaveTable& table, double loopsPerSample, int frames)
 {
-    layerBefore = layer;
-    layer = &table.layerFor(std::max(speedAimedAt, loopsPerSample));
-    shareOfBefore.jumpTo(1);
-    shareOfBefore.moveTo(0);
-    speed.moveTo(loopsPerSample);
-    speedAimedAt = loopsPerSample;
+    const double fastest = std::max(speed.now(), loopsPerSample);
+    constexpr double almostNothing = 1e-6;
+    const bool isStillFading = shareOfBefore.now() > almostNothing; // The last tick was a short one.
+    if (!isStillFading || !layer->isSafeAt(fastest)) {
+        layerBefore = layer;
+        layer = &table.layerFor(fastest);
+        shareOfBefore.jumpTo(1);
+    }
+    // In a very fast rise the old layer goes at once. It would turn harsh, and the rise hides the change.
+    if (!layerBefore->isSafeAt(fastest))
+        layerBefore = layer;
+    if (layerBefore == layer)
+        shareOfBefore.jumpTo(0);
+    shareOfBefore.moveTo(0, frames);
+    speed.moveTo(loopsPerSample, frames);
 }
 
 float Oscillator::next()

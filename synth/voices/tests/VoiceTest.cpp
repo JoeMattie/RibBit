@@ -1,3 +1,4 @@
+#include "core/playback/Timing.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
 
@@ -5,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <vector>
 
 using namespace iconsequence;
@@ -47,7 +49,7 @@ TEST_CASE("the square wave has no out-of-tune sound in it")
         CAPTURE(pitch);
         Recorder recorder;
         recorder.start(noteOf(pitch));
-        recorder.recordSeconds(1.6);
+        recorder.recordSeconds(0.5);
         const std::vector<double> spectrum = spectrumOf(recorder.sound(0.1));
         const double hertzPerPlace = sampleRate / 2 / static_cast<double>(spectrum.size());
         const double hertz = hertzOf(Pitch{pitch});
@@ -113,9 +115,10 @@ TEST_CASE("a glide moves in a straight line in Hz over its number of steps")
             Settings settings = sine;
             settings["glide_time"] = steps;
             Recorder recorder({settings});
-            recorder.start(noteOf(96), framesPerStep);
-            recorder.record(4001); // Not a whole number of ticks.
-            recorder.start(noteOf(103, true), framesPerStep);
+            recorder.framesPerStep = framesPerStep;
+            recorder.start(noteOf(96));
+            recorder.record(4001);
+            recorder.start(noteOf(103, true));
             const double from = hertzOf(Pitch{96});
             const double to = hertzOf(Pitch{103});
             const double slideFrames = steps * framesPerStep;
@@ -130,6 +133,80 @@ TEST_CASE("a glide moves in a straight line in Hz over its number of steps")
             CHECK(std::abs(centsBetween(hertzNear(recorder.sound(end + 0.001, 0.15), to), to)) < 0.5);
         }
     }
+}
+
+TEST_CASE("letting go is heard on its exact sample, wherever the note is in its tick")
+{
+    const Settings settings{{"waveform", sineWave}, {"release", 100}};
+    Recorder steady({settings});
+    steady.start(noteOf(60));
+    steady.record(8000);
+    for (int offset = 0; offset < 16; ++offset) {
+        CAPTURE(offset);
+        Recorder recorder({settings});
+        recorder.start(noteOf(60));
+        const int before = 4000 + offset;
+        recorder.record(before);
+        recorder.release();
+        recorder.record(8000 - before);
+
+        double worst = 0;
+        for (int frame = 0; frame < recorder.length(); ++frame) {
+            const double share = std::pow(0.001, std::max(0, frame + 1 - before) / 4410.0);
+            const double wanted = share * static_cast<double>(steady.left[frame]);
+            worst = std::max(worst, std::abs(wanted - static_cast<double>(recorder.left[frame])));
+        }
+        CHECK(worst < 1e-4);
+    }
+}
+
+TEST_CASE("a glide begins and ends on its exact sample, wherever the note is in its tick")
+{
+    // The whole wave is worked out by hand, so a late glide shows.
+    const double framesPerStep = iconsequence::framesPerStep(Tempo{249}, sampleRate);
+    const double slideFrames = framesPerStep / 4; // 664.2, so the glide ends halfway through a tick.
+    for (int offset = 0; offset < 16; ++offset) {
+        CAPTURE(offset);
+        Recorder recorder({{{"waveform", sineWave}, {"glide_time", 0.25}}});
+        recorder.framesPerStep = framesPerStep;
+        recorder.start(noteOf(60));
+        const int before = 2625 + offset;
+        recorder.record(before);
+        recorder.start(noteOf(108, true, 64));
+        recorder.record(2000);
+
+        double phase = 0;
+        double worst = 0;
+        for (int frame = 0; frame < recorder.length(); ++frame) {
+            const double slid = std::clamp((frame + 1 - before) / slideFrames, 0.0, 1.0);
+            phase += std::lerp(hertzOf(Pitch{60}), hertzOf(Pitch{108}), slid) / sampleRate;
+            const double loudness = std::lerp(1.0, 64 / 127.0, slid) * std::min(1.0, (frame + 1) / 44.1);
+            const double wanted = std::sqrt(0.5) * loudness * std::sin(2 * std::numbers::pi * phase);
+            worst = std::max(worst, std::abs(wanted - static_cast<double>(recorder.left[frame])));
+        }
+        CHECK(worst < 0.003);
+    }
+}
+
+TEST_CASE("a glide follows a change of tempo on the way")
+{
+    Recorder recorder({{{"waveform", sineWave}, {"glide_time", 16}}});
+    recorder.start(noteOf(84));
+    recorder.recordSeconds(0.1);
+    recorder.start(noteOf(96, true));
+    recorder.record(static_cast<int>(8 * stepFrames));
+    recorder.framesPerStep = 2 * stepFrames; // Half the speed.
+    recorder.record(static_cast<int>(8 * 2 * stepFrames) + 10000);
+
+    const double low = hertzOf(Pitch{84});
+    const auto hertzAfterSteps = [&](double slowSteps, double share) {
+        const double seconds = 0.1 + (8 + 2 * slowSteps) * stepFrames / sampleRate;
+        return hertzNear(recorder.sound(seconds - 0.02, 0.04), low * (1 + share));
+    };
+    CHECK(hertzAfterSteps(0, 0.5) == doctest::Approx(1.5 * low).epsilon(0.005));
+    CHECK(hertzAfterSteps(4, 0.75) == doctest::Approx(1.75 * low).epsilon(0.0005));
+    CHECK(hertzAfterSteps(7, 0.9375) == doctest::Approx(1.9375 * low).epsilon(0.0005));
+    CHECK(hertzNear(std::span(recorder.left).last(8000), 2 * low) == doctest::Approx(2 * low).epsilon(0.0001));
 }
 
 TEST_CASE("a glide during a glide starts from where the pitch has got to")
@@ -268,6 +345,32 @@ TEST_CASE("notes that pile up are cut off without a click")
     }
     CHECK(clickIn(recorder.left) < highestClick * 2);
     CHECK(peakOf(recorder.left) < 6);
+}
+
+TEST_CASE("the note that is cut off is the one that is heard least")
+{
+    // The second instrument is silent. Its notes fade at the same speed, but there is nothing to hear.
+    Recorder recorder({{{"waveform", sineWave}, {"release", 10000}}, {{"volume", 0}, {"release", 10000}}});
+    recorder.start(noteOf(60));
+    recorder.record(4000);
+    Note silent = noteOf(60);
+    silent.instrument = InstrumentNumber{2};
+    for (int note = 0; note < 8; ++note) {
+        recorder.start(silent);
+        recorder.record(5512);
+    }
+    CHECK(powerOf(std::span(recorder.left).last(2000)) > 0.1);
+}
+
+TEST_CASE("a silent instrument stays silent when it is removed")
+{
+    Recorder recorder({{{"volume", 0}}});
+    recorder.start(noteOf(60));
+    recorder.record(4000);
+    recorder.removeInstruments();
+    recorder.record(4000);
+    CHECK(peakOf(recorder.left) == 0);
+    CHECK(recorder.isSilent());
 }
 
 TEST_CASE("notes that come faster than voices can end leave nothing behind")

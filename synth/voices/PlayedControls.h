@@ -10,17 +10,17 @@ namespace iconsequence {
 /// because a jump would click. Choices have nothing in between, so read those from the InstrumentSound.
 class PlayedControls {
 public:
-    void prepare(double sampleRate);
+    void prepare(double newSampleRate) { sampleRate = newSampleRate; }
 
     void jumpTo(const InstrumentSound& sound);
 
     /// Moves on by one tick. A changed value is 99% there after 25 ms.
-    void follow(const InstrumentSound& sound);
+    void follow(const InstrumentSound& sound, int frames);
 
     double operator[](Control control) const { return values[static_cast<std::size_t>(control)]; }
 
 private:
-    double share = 1; ///< Of the way left to go, in one tick.
+    double sampleRate = 44100;
     std::array<double, controlCount> values{};
 };
 

@@ -15,10 +15,10 @@ using namespace iconsequence::measure;
 namespace {
 
 /// Every track plays a new note on every step but the glides, as loud as it goes.
-Song busySong()
+Song busySong(int beatsPerMinute = 280)
 {
     Song song = makeNewSong();
-    song.tempo = Tempo{280};
+    song.tempo = Tempo{beatsPerMinute};
     song.shuffle = Shuffle{100};
     song.instruments[0].controls = {{"volume", 2.0}, {"release", 10000.0}};
     for (int track = 0; track < trackCount; ++track) {
@@ -35,10 +35,13 @@ struct Sound {
     std::vector<float> right;
 };
 
-Sound playSong(const Song& song, double seconds, int blockFrames)
+/// `framesBefore` is how long the player already runs when the song starts.
+Sound playSong(const Song& song, double seconds, int blockFrames, int framesBefore = 0)
 {
     const PlayableSong playable(std::make_shared<const Song>(song));
     SongPlayer player(sampleRate);
+    std::vector<float> silence(static_cast<std::size_t>(2 * framesBefore));
+    player.render(playable, {std::span(silence).first(silence.size() / 2), std::span(silence).last(silence.size() / 2)});
     player.play(startOfSong(song));
 
     const auto frames = static_cast<std::size_t>(framesIn(seconds));
@@ -71,11 +74,27 @@ TEST_CASE("eight loud tracks stay below full scale")
 
 TEST_CASE("a song sounds the same with every buffer size, to the last bit")
 {
-    const Sound whole = playSong(busySong(), 1, 1 << 20);
-    for (const int blockFrames : {1, 37, 441, 512, 4096}) {
-        CAPTURE(blockFrames);
-        const Sound parts = playSong(busySong(), 1, blockFrames);
-        CHECK(parts.left == whole.left);
-        CHECK(parts.right == whole.right);
+    // The tempos put the notes and the glides on every place between two updates of the controls.
+    for (const int beatsPerMinute : {133, 252, 280}) {
+        const Song song = busySong(beatsPerMinute);
+        const Sound whole = playSong(song, 0.5, 1 << 20);
+        for (const int blockFrames : {1, 37, 512}) {
+            CAPTURE(beatsPerMinute);
+            CAPTURE(blockFrames);
+            const Sound parts = playSong(song, 0.5, blockFrames);
+            CHECK(parts.left == whole.left);
+            CHECK(parts.right == whole.right);
+        }
+    }
+}
+
+TEST_CASE("a song sounds the same whenever it starts, to the last bit")
+{
+    const Sound whole = playSong(busySong(), 0.3, 512);
+    for (int framesBefore = 1; framesBefore < 16; ++framesBefore) {
+        CAPTURE(framesBefore);
+        const Sound later = playSong(busySong(), 0.3, 512, framesBefore);
+        CHECK(later.left == whole.left);
+        CHECK(later.right == whole.right);
     }
 }

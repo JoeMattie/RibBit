@@ -52,7 +52,7 @@ Recorder::Recorder(std::vector<Settings> instruments)
     track.prepare(sampleRate);
 }
 
-void Recorder::start(const Note& note, double framesPerStep)
+void Recorder::start(const Note& note)
 {
     track.start({note, framesPerStep}, sounds);
 }
@@ -67,7 +67,7 @@ void Recorder::record(int frames)
     const std::size_t before = left.size();
     left.resize(before + static_cast<std::size_t>(frames));
     right.resize(left.size());
-    track.addTo({std::span(left).subspan(before), std::span(right).subspan(before)}, sounds);
+    track.addTo({std::span(left).subspan(before), std::span(right).subspan(before)}, sounds, framesPerStep);
 }
 
 std::span<const float> Recorder::sound(double fromSeconds, double seconds) const

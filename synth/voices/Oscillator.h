@@ -10,17 +10,16 @@ class Oscillator {
 public:
     void start(const WaveTable& table, double loopsPerSample);
 
-    /// Slides to this pitch by the end of the tick that begins now.
-    void beginTick(const WaveTable& table, double loopsPerSample);
+    /// Slides to this pitch during a tick of this many samples.
+    void beginTick(const WaveTable& table, double loopsPerSample, int frames);
 
     float next();
 
 private:
     double phase = 0;
     Ramp speed;
-    double speedAimedAt = 0;
 
-    // When the pitch needs another layer, the one before fades out during a tick.
+    // When the pitch needs another layer, the one before fades out during the tick.
     const WaveLayer* layer = nullptr;
     const WaveLayer* layerBefore = nullptr;
     Ramp shareOfBefore;

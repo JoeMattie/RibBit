@@ -24,7 +24,7 @@ class Recorder {
 public:
     explicit Recorder(std::vector<Settings> instruments = {{}});
 
-    void start(const Note& note, double framesPerStep = stepFrames);
+    void start(const Note& note);
     void release() { track.release(); }
     void set(int instrument, const Settings& settings);
     void removeInstruments() { sounds.clear(); }
@@ -37,6 +37,7 @@ public:
     int length() const { return static_cast<int>(left.size()); }
     std::span<const float> sound(double fromSeconds = 0, double seconds = 1e9) const;
 
+    double framesPerStep = stepFrames;
     std::vector<float> left;
     std::vector<float> right;
 

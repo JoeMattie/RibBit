@@ -16,14 +16,16 @@ public:
     explicit Synth(double sampleRate);
 
     /// Replaces what is in `out`. Events must be in time order and lie inside the block.
-    void render(std::span<const NoteEvent> events, std::span<const InstrumentSound> instruments, const TrackBlocks& out);
+    /// `framesPerStep` is the length of a step now, also while stopped, for sounds that follow the tempo.
+    void render(std::span<const NoteEvent> events,
+        std::span<const InstrumentSound> instruments,
+        double framesPerStep,
+        const TrackBlocks& out);
 
     /// True once every note has faded out.
     bool isSilent() const;
 
 private:
-    void renderTracks(int start, int frameCount, std::span<const InstrumentSound> instruments, const TrackBlocks& out);
-
     std::array<TrackVoices, trackCount> tracks;
 };
 

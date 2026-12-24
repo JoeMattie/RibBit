@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <utility>
 
@@ -17,6 +18,11 @@ constexpr std::array<std::size_t, 30> harmonicsInLayer{0,  1,  2,  3,   4,   5, 
 // More samples than strictly needed, so that reading between them adds no sound of its own.
 constexpr std::size_t samplesPerHarmonic = 16;
 constexpr std::size_t fewestSamples = 1024;
+
+/// The highest sound allowed, as a share of the sample rate. Half is what the sample rate can carry.
+constexpr double highestPitch = 0.45;
+
+constexpr double roomToRise = 1.03;
 
 constexpr double usualPower = 0.5; // Root mean square.
 constexpr float highestPeak = 1.25f;
@@ -63,6 +69,7 @@ WaveLayer::WaveLayer(std::span<const Harmonic> harmonics)
     addUpHarmonics(values);
 
     size = static_cast<double>(count);
+    highestSpeed = highestPitch / static_cast<double>(harmonics.size());
     samples.resize(count + 3);
     for (std::size_t index = 0; index < samples.size(); ++index)
         samples[index] = static_cast<float>(values[(index + count - 1) % count].real());
@@ -96,11 +103,8 @@ WaveTable::WaveTable(std::span<const Harmonic> harmonics)
 
 const WaveLayer& WaveTable::layerFor(double loopsPerSample) const
 {
-    const double most = 0.5 / loopsPerSample;
-    std::size_t index = harmonicsInLayer.size() - 1;
-    while (static_cast<double>(harmonicsInLayer[index]) > most)
-        --index;
-    return layers[index];
+    const auto isSafe = [=](const WaveLayer& layer) { return layer.isSafeAt(loopsPerSample * roomToRise); };
+    return *std::find_if(layers.rbegin(), std::prev(layers.rend()), isSafe);
 }
 
 } // namespace iconsequence
