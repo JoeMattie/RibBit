@@ -1,12 +1,14 @@
 #include "PianoLayout.h"
 
+#include <algorithm>
 #include <array>
 
-namespace iconsequence::piano {
+namespace iconsequence {
+
+namespace piano {
 
 namespace {
 
-constexpr int semitonesPerOctave = 12;
 constexpr std::array whiteKeyOfSemitone{0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
 constexpr std::array semitoneOfWhiteKey{0, 2, 4, 5, 7, 9, 11};
 constexpr std::array semitoneNames{"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
@@ -75,4 +77,71 @@ std::optional<Pitch> keyAt(juce::Point<float> point, int firstWhiteKey, int whit
     return white;
 }
 
-} // namespace iconsequence::piano
+} // namespace piano
+
+namespace {
+
+constexpr int whiteKeysShown = 14;
+constexpr int keyNameHeight = 22;
+
+void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, const KeyState& state)
+{
+    const bool black = piano::isBlack(pitch);
+    // Keys hang from the top edge, so only their lower corners look round.
+    auto key = whole.reduced(1.0f, 0).withTop(-look::size::corner);
+    if (state.isDown)
+        key.removeFromBottom(3.0f);
+    g.setColour(state.isDown ? look::colour::active : (black ? look::colour::page : look::colour::text));
+    g.fillRoundedRectangle(key, look::size::corner);
+    if (black) {
+        g.setColour(look::colour::outline);
+        g.drawRoundedRectangle(key, look::size::corner, look::size::outline);
+    }
+
+    const auto names = whole.withTop(whole.getBottom() - keyNameHeight);
+    const bool isC = (pitch.value() - Pitch::lowest) % semitonesPerOctave == 0;
+    g.setColour(look::colour::textOnActive);
+    g.setFont(look::font::heading());
+    if (isC || (state.isDown && !black))
+        g.drawText(piano::nameOf(pitch), names, juce::Justification::centredTop, false);
+
+    if (state.letter.isNotEmpty()) {
+        g.setColour(black && !state.isDown ? look::colour::textQuiet : look::colour::textOnActive);
+        g.setFont(look::font::label());
+        g.drawText(state.letter, names.translated(0, black ? 0.0f : -18.0f), juce::Justification::centredTop, false);
+    }
+}
+
+} // namespace
+
+Pitch PianoLayout::nearestStart(int pitch) const
+{
+    constexpr int last = piano::whiteKeyCount - whiteKeysShown;
+    return piano::pitchOfWhiteKey(std::min(piano::whiteKeyOf(Pitch::clamped(pitch)), last));
+}
+
+KeySpan PianoLayout::keysInView(Pitch start) const
+{
+    return {start, piano::pitchOfWhiteKey(piano::whiteKeyOf(start) + whiteKeysShown - 1)};
+}
+
+std::optional<Pitch> PianoLayout::keyAt(juce::Point<float> point, Pitch start, juce::Rectangle<float> area) const
+{
+    return piano::keyAt(point, piano::whiteKeyOf(start), whiteKeysShown, area);
+}
+
+void PianoLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> area,
+                        const std::function<KeyState(Pitch)>& stateOf) const
+{
+    for (const bool blackKeys : {false, true})
+        for (int value = Pitch::lowest; value <= Pitch::highest; ++value) {
+            const Pitch pitch(value);
+            if (piano::isBlack(pitch) != blackKeys)
+                continue;
+            const auto key = piano::keyBounds(pitch, piano::whiteKeyOf(start), whiteKeysShown, area);
+            if (g.getClipBounds().toFloat().intersects(key))
+                drawPianoKey(g, pitch, key, stateOf(pitch));
+        }
+}
+
+} // namespace iconsequence

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "PianoLayout.h"
+#include "KeyLayout.h"
 
 namespace iconsequence {
 
@@ -9,9 +9,10 @@ class KeyRange final : public juce::Component, public juce::SettableTooltipClien
 public:
     KeyRange();
 
-    std::function<void(int firstWhiteKey)> onMove;
+    /// The frame was dragged to have this key in its middle.
+    std::function<void(Pitch middle)> onMove;
 
-    void show(int firstWhiteKey);
+    void show(KeySpan);
 
     void paint(juce::Graphics&) override;
 
@@ -19,7 +20,7 @@ private:
     void mouseDown(const juce::MouseEvent& event) override { mouseDrag(event); }
     void mouseDrag(const juce::MouseEvent&) override;
 
-    int first = 0;
+    KeySpan shown{Pitch(Pitch::lowest), Pitch(Pitch::highest)};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(KeyRange)
 };
