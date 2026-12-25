@@ -1,13 +1,14 @@
-# These use the real Recycle Bin, and one of them switches recycling off.
+# Two of these use the real Recycle Bin, and one of them switches recycling off.
 set(windows_only "")
 if(WIN32)
-    set(windows_only RecycleBinTest.cpp RecycleBinOffTest.cpp)
+    set(windows_only HomeFolderStartTest.cpp RecycleBinTest.cpp RecycleBinOffTest.cpp)
 endif()
 
 iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
-    ClosingTest.cpp DeletingTest.cpp FilesLeftTest.cpp FilesPageTest.cpp HeldSoundsTest.cpp NewerSoundsTest.cpp OpeningTest.cpp
-    PicturesTest.cpp RecoveryTest.cpp SavingTest.cpp SmallPartsTest.cpp TakenNamesTest.cpp
+    ClosingTest.cpp DeletingTest.cpp FilesLeftTest.cpp FilesPageTest.cpp HeldSoundsTest.cpp HomeFolderTest.cpp
+    NewerSoundsTest.cpp OpeningTest.cpp PicturesTest.cpp RecoveryTest.cpp SavingTest.cpp SmallPartsTest.cpp
+    TakenNamesTest.cpp
     SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWavTest.cpp ${windows_only})
 target_compile_definitions(app_files_tests PRIVATE
     SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests") # The example files.
