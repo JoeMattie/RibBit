@@ -241,6 +241,7 @@ TEST_CASE("a key that goes on to the next question throws no recovered song away
     rig.deleteFirstSong();
     const auto pressReturnOnDelete = [&] {
         rig.answerButton("Delete").grabKeyboardFocus();
+        rig.settle();
         rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
         rig.settle();
     };
@@ -249,6 +250,11 @@ TEST_CASE("a key that goes on to the next question throws no recovered song away
     CHECK(rig.asked().contains("Two"));
 
     juce::Thread::sleep(600);
+    pressReturnOnDelete(); // Still held, so it repeats.
+    CHECK(rig.deleted() == "delete copy of One. ");
+    CHECK(rig.asked().contains("Two"));
+
+    rig.window.getPeer()->handleKeyUpOrDown(false);
     pressReturnOnDelete();
     CHECK(rig.deleted() == "delete copy of One. delete copy of Two. ");
 }

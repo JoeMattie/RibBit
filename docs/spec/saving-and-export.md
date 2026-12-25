@@ -76,6 +76,7 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
 | More song files arrive while one is being opened | The last one is open at the end. A file that did not open can be tried again at once, also while the app still says why. |
 | A double click that closes the SONG window or a question | Its second click does nothing: not to the page, not to the SONG window behind a question, and not to a question that comes next. So no click counts for the system's double-click time, one second at most. Keys count at once, and after a key closed it, clicks do too. |
+| Clicks, or Return, that follow each other fast | They belong to what was there the first time. So a double or triple click on a song only opens it, and never answers "Save changes?" when that comes up under the pointer. The same goes for every panel, list and menu: a double click on Mixer mutes nothing. Clicks in other places count at once. A second Return within the double-click time does not answer a question that the first one brought, and a held key never answers one. All other keys count at once. |
 
 ### Beside the app, on Windows
 
