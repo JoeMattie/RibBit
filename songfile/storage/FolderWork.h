@@ -21,6 +21,7 @@ bool nameIsAnotherFile(std::optional<bool> sameFile, std::optional<bool> markedA
 std::optional<std::uint64_t> freeSpaceIn(const std::filesystem::path& folder);
 DiskResult listFiles(const std::filesystem::path& folder, std::vector<FileInFolder>& files, ResultOfError resultOf);
 DiskResult listFolderNames(const std::filesystem::path& folder, std::vector<std::string>& names, ResultOfError resultOf);
+DiskResult setTimeOfChange(const std::filesystem::path& file, std::filesystem::file_time_type time, ResultOfError resultOf);
 DiskResult makeFolders(const std::filesystem::path& folder, ResultOfError resultOf);
 
 } // namespace iconsequence

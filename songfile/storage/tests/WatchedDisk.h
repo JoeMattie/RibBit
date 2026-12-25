@@ -28,6 +28,7 @@ public:
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
     DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
     DiskResult flush(const std::filesystem::path& path) override;
+    DiskResult setChanged(const std::filesystem::path& path, std::filesystem::file_time_type time) override;
     DiskResult rename(const std::filesystem::path& from, const std::filesystem::path& to) override;
     DiskResult remove(const std::filesystem::path& path) override;
     DiskResult removeOurs(const std::filesystem::path& path, const Checksum& content) override;
