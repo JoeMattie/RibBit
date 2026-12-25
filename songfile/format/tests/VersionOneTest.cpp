@@ -4,8 +4,11 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <map>
+#include <optional>
 #include <string>
+#include <vector>
 
 using namespace iconsequence;
 using test::withoutAppVersion;
@@ -30,18 +33,11 @@ TEST_CASE("the test's list of controls makes sense")
     CHECK(test::synthRules().settings.size() == settingsOfSample.size());
 }
 
-TEST_CASE("the song of format version 1 opens without repairs and with every value")
-{
-    const auto opened = songFromText(test::versionOneFile("Sample.rib"), test::synthRules());
-    REQUIRE(opened.ok());
-    const ReadReport& report = opened.value().report;
-    CHECK(report.repairs.empty());
-    CHECK_FALSE(report.newer);
-    CHECK_FALSE(report.losesParts);
-    CHECK_FALSE(report.keepOriginal());
-    CHECK(report.savedBy == "PatternSequencer 0.1.0");
+namespace {
 
-    const Song& song = opened.value().song;
+/// What both samples have in common.
+void checkSample(const Song& song)
+{
     CHECK(song.name == "Größe \"eins\" 🎵");
     CHECK(song.author == "Test");
     CHECK(song.comment == "First line\nSecond line\twith a tab and a \\");
@@ -62,21 +58,95 @@ TEST_CASE("the song of format version 1 opens without repairs and with every val
     CHECK(song.instruments[1].name == "Lead");
     CHECK_FALSE(song.instruments[1].isDrum);
     CHECK(song.instruments[1] == finishedSound({.name = "Lead", .controls = {}}, test::synthRules()));
+}
+
+/// The first three slots of the first pattern.
+Pattern firstNotes()
+{
+    Pattern pattern{.id = patternWithNumber(0)};
+    pattern.at({0, 0}) = Note{.pitch = Pitch{48}, .instrument = InstrumentNumber{1}, .velocity = Velocity{127}};
+    pattern.at({0, 4}) =
+        Note{.pitch = Pitch{55}, .instrument = InstrumentNumber{2}, .velocity = Velocity{100}, .glide = true};
+    pattern.at({0, 5}) = Stop{};
+    return pattern;
+}
+
+const Note lastNote{.pitch = Pitch{120}, .instrument = InstrumentNumber{99}, .velocity = Velocity{1}};
+
+} // namespace
+
+TEST_CASE("the song of format version 1 opens with the tracks of today, without repairs and with every value")
+{
+    const auto opened = songFromText(test::versionOneFile("Sample.rib"), test::synthRules());
+    REQUIRE(opened.ok());
+    const ReadReport& report = opened.value().report;
+    CHECK(report.repairs.empty());
+    CHECK_FALSE(report.newer);
+    CHECK_FALSE(report.losesParts);
+    CHECK(report.convertedShape);
+    CHECK(report.keepOriginal());
+    CHECK(report.savedBy == "PatternSequencer 0.1.0");
+    CHECK(openingMessage(report, songFile) == "This song was made with 8 tracks. It has 16 now.");
+
+    const Song& song = opened.value().song;
+    checkSample(song);
+    for (std::size_t track = 8; track < song.tracks.size(); ++track)
+        CHECK(song.tracks[track] == TrackSettings{});
+
+    // The last note was on track 8, which is the last one of row 2 now.
+    REQUIRE(song.patterns.size() == 4);
+    CHECK(song.patterns[0] == firstNotes());
+    Pattern second{.id = patternWithNumber(1)};
+    second.at({3, 31}) = lastNote;
+    CHECK(song.patterns[1] == second);
+    Pattern third{.id = patternWithNumber(2)};
+    third.at({1, 16}) = PatternBreak{};
+    CHECK(song.patterns[2] == third);
+    CHECK(song.patterns[3] == Pattern{.id = patternWithNumber(3)});
+    const Column first{.patterns = {patternWithNumber(0), patternWithNumber(1)}};
+    CHECK(song.order
+        == std::vector{first, first, Column::with(patternWithNumber(2)), Column::with(patternWithNumber(3))});
+}
+
+TEST_CASE("the song of format version 2 opens without repairs and with every value")
+{
+    const auto opened = songFromText(test::sampleSong(), test::synthRules());
+    REQUIRE(opened.ok());
+    const ReadReport& report = opened.value().report;
+    CHECK(report.repairs.empty());
+    CHECK_FALSE(report.newer);
+    CHECK_FALSE(report.losesParts);
+    CHECK_FALSE(report.convertedShape);
+    CHECK_FALSE(report.keepOriginal());
+
+    const Song& song = opened.value().song;
+    checkSample(song);
+    CHECK(song.instruments[0].colour == OwnColour{0x0a, 0x0f, 0xff});
+    CHECK_FALSE(song.instruments[1].colour);
+    CHECK(song.tracks[8] == TrackSettings{.volume = Volume{65}});
+    CHECK(song.tracks[9] == TrackSettings{.volume = Volume{12}, .mute = true});
+    CHECK(song.tracks[10] == TrackSettings{.volume = Volume{64}});
+    CHECK(song.tracks[11] == TrackSettings{.volume = Volume{100}, .solo = true});
+    CHECK(song.tracks[12] == TrackSettings{.volume = Volume{33}, .mute = true, .solo = true});
+    CHECK(song.tracks[13] == TrackSettings{.volume = Volume{0}});
+    CHECK(song.tracks[14] == TrackSettings{.volume = Volume{77}});
+    CHECK(song.tracks[15] == TrackSettings{.volume = Volume{5}, .mute = true});
 
     REQUIRE(song.patterns.size() == 3);
-    Pattern first{.id = patternWithNumber(0)};
-    first.at({0, 0}) = Note{.pitch = Pitch{48}, .instrument = InstrumentNumber{1}, .velocity = Velocity{127}};
-    first.at({0, 4}) =
-        Note{.pitch = Pitch{55}, .instrument = InstrumentNumber{2}, .velocity = Velocity{100}, .glide = true};
-    first.at({0, 5}) = Stop{};
-    first.at({7, 31}) = Note{.pitch = Pitch{120}, .instrument = InstrumentNumber{99}, .velocity = Velocity{1}};
+    Pattern first = firstNotes();
+    first.at({3, 31}) = lastNote;
     CHECK(song.patterns[0] == first);
     Pattern second{.id = patternWithNumber(3)};
     second.at({1, 16}) = PatternBreak{};
     CHECK(song.patterns[1] == second);
-    CHECK(song.patterns[2] == Pattern{.id = patternWithNumber(12)});
-    CHECK(patternsInOrder(song) ==
-          std::vector{patternWithNumber(0), patternWithNumber(0), patternWithNumber(3), patternWithNumber(12)});
+    CHECK(song.patterns[2] == Pattern{.id = patternWithNumber(12), .colour = OwnColour{0x37, 0xc9, 0x71}});
+
+    constexpr auto none = std::optional<PatternId>{};
+    const PatternId zero = patternWithNumber(0);
+    const PatternId three = patternWithNumber(3);
+    CHECK(song.order
+        == std::vector{Column{.patterns = {zero, none, none, three}}, Column{.patterns = {zero}},
+            Column{.patterns = {none, three, zero, three}}, Column{.patterns = {patternWithNumber(12)}}});
 }
 
 TEST_CASE("the sound of format version 1 opens without repairs and with every value")
@@ -92,7 +162,7 @@ TEST_CASE("the sound of format version 1 opens without repairs and with every va
 
 TEST_CASE("we write files the way the samples were written by hand")
 {
-    const std::string songText = test::versionOneFile("Sample.rib");
+    const std::string songText = test::sampleSong();
     const auto song = songFromText(songText, test::synthRules());
     REQUIRE(song.ok());
     const auto writtenSong = songToText(song.value().song, test::synthRules());

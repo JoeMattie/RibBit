@@ -28,6 +28,7 @@ public:
     void whole(std::int64_t value);
     void number(double value); ///< Must be finite. Reading it gives back exactly the same value.
     void flag(bool value);
+    void nothing(); ///< Writes null.
 
     /// Adds JSON that has no spaces between its parts, with our line breaks and indents. It may break off once
     /// size() is above this limit.

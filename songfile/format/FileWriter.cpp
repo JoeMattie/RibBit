@@ -1,5 +1,6 @@
 #include "songfile/format/FileWriter.h"
 
+#include "songfile/format/ColourText.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/JsonWriter.h"
@@ -25,6 +26,7 @@ public:
 
 private:
     void writeSongFields(const Song& song);
+    void writeShape();
     void writeTrack(const TrackSettings& track);
     void writeInstrument(int number, const Instrument& sound);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
@@ -33,10 +35,12 @@ private:
     void writeSetting(const SettingRule* rule, const ControlValue& value, std::size_t mostSize);
     void writePattern(const Pattern& pattern);
     void writeCell(SlotPosition position, const Slot& slot);
+    void writeColumn(const Column& column);
 
     void text(std::string_view name, std::string_view value);
     void whole(std::string_view name, int value);
     void flag(std::string_view name, bool value);
+    void colour(std::string_view name, const std::optional<OwnColour>& value);
 
     bool canGoOn();
 
@@ -54,8 +58,8 @@ void FileWriter::beginFile(const FileKind& kind)
 {
     json.beginObject();
     text("format", kind.format);
-    whole("formatVersion", formatVersion);
-    whole("oldestReader", oldestReader);
+    whole("formatVersion", kind.version);
+    whole("oldestReader", kind.oldestReader);
     text("savedBy", std::string(neutralName) + " " ICONSEQUENCE_VERSION);
 }
 
@@ -77,6 +81,7 @@ bool FileWriter::canGoOn()
 void FileWriter::writeSong(const Song& song)
 {
     writeSongFields(song);
+    writeShape();
 
     json.name("tracks");
     json.beginList();
@@ -107,8 +112,8 @@ void FileWriter::writeSong(const Song& song)
 
     json.name("order");
     json.beginList();
-    for (const PatternId id : song.order)
-        json.whole(shownNumber(id));
+    for (const Column& column : song.order)
+        writeColumn(column);
     json.endList();
 }
 
@@ -124,6 +129,29 @@ void FileWriter::writeSongFields(const Song& song)
     json.endObject();
 }
 
+void FileWriter::writeShape()
+{
+    json.name("shape");
+    json.beginObject();
+    whole("rows", rowCount);
+    whole("tracksInPattern", tracksInPattern);
+    whole("steps", stepCount);
+    json.endObject();
+}
+
+/// The number of the pattern in each row, or null for an empty slot.
+void FileWriter::writeColumn(const Column& column)
+{
+    json.beginList();
+    for (const auto& pattern : column.patterns) {
+        if (pattern)
+            json.whole(shownNumber(*pattern));
+        else
+            json.nothing();
+    }
+    json.endList();
+}
+
 void FileWriter::writeTrack(const TrackSettings& track)
 {
     json.beginObject();
@@ -137,6 +165,7 @@ void FileWriter::writeInstrument(int number, const Instrument& sound)
 {
     json.beginObject();
     whole("number", number);
+    colour("colour", sound.colour);
     writeSoundFields(sound);
     json.endObject();
 }
@@ -212,9 +241,10 @@ void FileWriter::writePattern(const Pattern& pattern)
 {
     json.beginObject();
     whole("number", shownNumber(pattern.id));
+    colour("colour", pattern.colour);
     json.name("cells");
     json.beginList();
-    for (int track = 0; track < trackCount; ++track)
+    for (int track = 0; track < tracksInPattern; ++track)
         for (int step = 0; step < stepCount; ++step)
             writeCell({track, step}, pattern.at({track, step}));
     json.endList();
@@ -256,6 +286,13 @@ void FileWriter::flag(std::string_view name, bool value)
 {
     json.name(name);
     json.flag(value);
+}
+
+/// Writes nothing when there is none.
+void FileWriter::colour(std::string_view name, const std::optional<OwnColour>& value)
+{
+    if (value)
+        text(name, colourText(*value));
 }
 
 bool fitsIntoSong(const Instrument& sound, const SoundRules& rules)
