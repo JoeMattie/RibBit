@@ -16,6 +16,9 @@ public:
     void remember(const juce::String& setting, const juce::File& used);
     // Empty when there is none. It looks at the disk, so call what this gives on another thread.
     std::function<juce::File()> find(const juce::String& setting) const;
+    // The folder for new files that takes the place of this one: the same one in the home folder that counts now, or in
+    // the one in Documents if the other takes no files. Call it on another thread.
+    juce::File forNewFiles(const juce::File& folder) const;
     // Where a copy of this file should go, for the same reasons. Call it on another thread.
     juce::File besides(const juce::File&) const;
 
@@ -23,6 +26,7 @@ private:
     juce::PropertySet& settings;
     const juce::File home;
     const juce::File homeInDocuments;
+    const juce::File homeForNewFiles;
 };
 
 } // namespace iconsequence

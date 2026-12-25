@@ -503,13 +503,15 @@ TEST_CASE("a drive that takes its time to refuse files does not make the start m
     CHECK(computer.passed < std::chrono::seconds{2});
 }
 
-TEST_CASE("the folder of the app may refuse files when the person's own folders are there and take them")
+TEST_CASE("the folder of the app has to take files also when the person's own folders do, because the note goes there")
 {
     Computer computer;
     for (const auto* name : {"Songs", "Exports", "Sounds"})
         REQUIRE(computer.app.getChildFile(name).createDirectory());
     computer.lock({computer.app});
-    computer.checkThatItIsBesideTheApp();
+    computer.checkThatItIsInDocuments(WhyDocuments::cannotWrite);
+    computer.putFile("Songs/Bus.rib");
+    computer.checkThatItIsBesideTheAppButTakesNoFiles();
 }
 
 TEST_CASE("no folder has to take a file twice, because a virus scanner can still hold the last one")

@@ -652,10 +652,10 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
     background.run(
         [this, name, fromTitle, last = lastFolders.find(name.folderSetting)] {
             const auto besides = name.besides == juce::File{} ? juce::File{} : lastFolders.besides(name.besides);
-            const auto wanted = besides != juce::File{} && besides.getParentDirectory().isDirectory()
-                                    ? besides
-                                    : folderToStartIn(last(), name.usualFolder).getChildFile(fromTitle);
-            return freeNameLike(wanted);
+            if (besides != juce::File{} && besides.getParentDirectory().isDirectory())
+                return freeNameLike(besides);
+            const auto usual = lastFolders.forNewFiles(name.usualFolder);
+            return freeNameLike(folderToStartIn(lastFolders.forNewFiles(last()), usual).getChildFile(fromTitle));
         },
         [this, name, then = std::move(then)](const juce::File& suggestion) {
             windows->chooseWhereToSave(

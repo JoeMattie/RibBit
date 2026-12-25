@@ -51,7 +51,10 @@ juce::File inOwnHome(const juce::File& folder, const juce::File& home, const juc
 } // namespace
 
 LastFolders::LastFolders(juce::PropertySet& appSettings, const AppFolders& folders)
-    : settings(appSettings), home(folders.home), homeInDocuments(folders.homeInDocuments)
+    : settings(appSettings),
+      home(folders.home),
+      homeInDocuments(folders.homeInDocuments),
+      homeForNewFiles(folders.homeTakesFiles ? home : homeInDocuments)
 {
 }
 
@@ -80,14 +83,22 @@ std::function<juce::File()> LastFolders::find(const juce::String& setting) const
     const auto counts = home == juce::File{} || settings.getValue(chosenInSetting(setting)) == home.getFullPathName();
     if (!counts || !juce::File::isAbsolutePath(path))
         return [] { return juce::File{}; };
-    return [folder = juce::File{path}, own = home, documents = homeInDocuments] {
-        return inOwnHome(folder, own, documents);
-    };
+    const auto folder = juce::File{path};
+    if (isInside(folder, homeForNewFiles))
+        return [folder] { return folder; };
+    return [folder, own = home, documents = homeInDocuments] { return inOwnHome(folder, own, documents); };
+}
+
+juce::File LastFolders::forNewFiles(const juce::File& folder) const
+{
+    if (homeForNewFiles != home && isInside(folder, home)) // Nobody may have been able to leave a note in it.
+        return homeForNewFiles.getChildFile(folder.getRelativePathFrom(home));
+    return inOwnHome(folder, homeForNewFiles, homeInDocuments);
 }
 
 juce::File LastFolders::besides(const juce::File& file) const
 {
-    return inOwnHome(file.getParentDirectory(), home, homeInDocuments).getChildFile(file.getFileName());
+    return forNewFiles(file.getParentDirectory()).getChildFile(file.getFileName());
 }
 
 } // namespace iconsequence

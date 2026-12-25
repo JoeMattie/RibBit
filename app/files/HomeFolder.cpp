@@ -105,13 +105,15 @@ bool canWriteIn(Disk& disk, const fs::path& folder)
     return made == DiskResult::done || made == DiskResult::full; // Saving tells the person when a drive is full.
 }
 
-// Those that will take songs, exports and sounds. The home folder itself does if one of the three is still missing.
+// Those that will take songs, exports and sounds. The home folder itself takes the note about them, and it gets the
+// three if they are still missing.
 std::set<fs::path> foldersToWriteIn(Disk& disk, const fs::path& home)
 {
-    std::set<fs::path> all;
+    std::set<fs::path> all{home};
     const auto folders = AppFolders::in(home);
     for (const auto& each : {pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)})
-        all.insert(disk.look(each) == Found::nothing ? home : each);
+        if (disk.look(each) != Found::nothing)
+            all.insert(each);
     return all;
 }
 
