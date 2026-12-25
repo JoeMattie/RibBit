@@ -90,6 +90,7 @@ private:
     struct Place {
         juce::File file;
         Agreed agreed;
+        bool isThere = false; // Something with this name is there, even when it could not be read.
     };
     struct FailedSave {
         SaveEnd end;
@@ -134,6 +135,7 @@ private:
     void closeAtLast(const Leaving&, const Then& close);
 
     void saveThen(const ThenIfSaved&);
+    void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
     void startExport(const Export&);
@@ -141,10 +143,14 @@ private:
     void exportTo(const Place&, const Export&);
     void exportEnded();
     void askAfterFailedSave(const FailedSave&);
+    void askAboutNameIsTaken(const FailedSave&, bool afterUnreadable = false);
+    void askAboutReplacing(const Place&, Then replaceIt, Then elsewhere, Then cancel);
     // Tells the person which files a save has left, and only then lets the keeper forget them.
     void showFilesLeft(const SaveEnd&, const Then& then = {});
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
+    void chooseWithPlace(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then, const Place&,
+                         bool afterUnreadable = false);
     // Finds out what is in the file now. That is what the person agrees to replace, and nothing that comes later.
     void lookInto(const juce::File&, std::function<void(const Place&)> then);
 

@@ -4,6 +4,8 @@
 #include "files/ExportBox.h"
 #include "files/Paths.h"
 
+#include <filesystem>
+
 using namespace iconsequence;
 using juce::KeyPress;
 using test::command;
@@ -110,6 +112,33 @@ struct Exporting : Rig {
 };
 using ExportRig = Exporting<DeskRig>;
 using ExportPageRig = Exporting<PageRig>;
+
+#if !JUCE_WINDOWS
+struct CannotBeRead {
+    explicit CannotBeRead(const juce::File& file) : file(file)
+    {
+        std::error_code error;
+        std::filesystem::permissions(pathTo(file), std::filesystem::perms::owner_write,
+                                     std::filesystem::perm_options::replace, error);
+        REQUIRE_FALSE(error);
+    }
+    ~CannotBeRead()
+    {
+        std::error_code error;
+        std::filesystem::permissions(pathTo(file), std::filesystem::perms::owner_all,
+                                     std::filesystem::perm_options::replace, error);
+    }
+    void canBeReadNow()
+    {
+        std::error_code error;
+        std::filesystem::permissions(pathTo(file), std::filesystem::perms::owner_all,
+                                     std::filesystem::perm_options::replace, error);
+        REQUIRE_FALSE(error);
+    }
+
+    juce::File file;
+};
+#endif
 } // namespace
 
 TEST_CASE("an exported song sounds as the app plays it, with its title and author")
@@ -441,6 +470,198 @@ TEST_CASE("a file that changed after the person agreed to replace it is asked ab
     CHECK(rig.asked().contains("There already is a file"));
     CHECK(rig.wav.loadFileAsString() == "Something that came later");
 }
+
+#if !JUCE_WINDOWS
+TEST_CASE("an export over a file that cannot be read says why instead of asking to replace")
+{
+    ExportRig rig;
+    const juce::String older = "An older export";
+    DeskRig::putOnDisk(rig.wav, older);
+    CannotBeRead unreadable{rig.wav};
+    rig.exportTo(rig.wav, false);
+
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText() == questions::quoted("Night bus.wav") +
+                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  "Close it there and try again, or choose another name.");
+    CHECK_FALSE(rig.asked().contains("There already is a file"));
+    const auto& answers = rig.desk.question()->answers;
+    REQUIRE(answers.size() == 3);
+    CHECK(answers[0].label == "Try again");
+    CHECK(answers[1].label == "Other name");
+    CHECK(answers[2].label == "Cancel");
+
+    SUBCASE("Try again after it can be read brings Replace, and Replace works")
+    {
+        unreadable.canBeReadNow();
+        rig.answer("Try again");
+        REQUIRE(rig.asked().contains("There already is a file"));
+        rig.answer("Replace");
+        CHECK(rig.asked().contains("Exported"));
+        rig.answer("OK");
+        CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+    }
+    SUBCASE("Try again after the file is gone goes on")
+    {
+        REQUIRE(rig.wav.deleteFile());
+        rig.answer("Try again");
+        CHECK(rig.asked().contains("Exported"));
+        rig.answer("OK");
+        CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+    }
+    SUBCASE("Other name")
+    {
+        rig.answer("Other name");
+        REQUIRE(rig.windows->isOpen());
+        const auto other = rig.folders.exports.getChildFile("Other.wav");
+        rig.windows->choose(other);
+        rig.settle();
+        CHECK(rig.asked().contains("Exported"));
+        rig.answer("OK");
+        CHECK(other.existsAsFile());
+        unreadable.canBeReadNow();
+        CHECK(rig.wav.loadFileAsString() == older);
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        unreadable.canBeReadNow();
+        CHECK(rig.wav.loadFileAsString() == older);
+    }
+}
+
+TEST_CASE("an export after the system window asked also says why a file cannot be read")
+{
+    ExportRig rig;
+    DeskRig::putOnDisk(rig.wav, "An older export");
+    CannotBeRead unreadable{rig.wav};
+    rig.exportTo(rig.wav, true);
+
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText() == questions::quoted("Night bus.wav") +
+                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  "Close it there and try again, or choose another name.");
+    CHECK_FALSE(rig.asked().contains("There already is a file"));
+
+    unreadable.canBeReadNow();
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.wav.loadFileAsString() == "An older export");
+    rig.answer("Replace");
+    CHECK(rig.asked().contains("Exported"));
+    rig.answer("OK");
+    CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+}
+
+TEST_CASE("a folder with the chosen name is never replaced or deleted, and says so again")
+{
+    ExportRig rig;
+    REQUIRE(rig.wav.createDirectory().wasOk());
+    const auto keep = rig.wav.getChildFile("keep.txt");
+    REQUIRE(keep.replaceWithText("Keep"));
+    rig.exportTo(rig.wav, true);
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText() == "A folder has this name. Choose another one.");
+    CHECK(rig.wav.isDirectory());
+    CHECK(keep.loadFileAsString() == "Keep");
+
+    rig.answer("Try again");
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText() == "A folder has this name. Choose another one.");
+    CHECK(rig.wav.isDirectory());
+    CHECK(keep.loadFileAsString() == "Keep");
+    rig.answer("Cancel");
+    CHECK(rig.wav.isDirectory());
+    CHECK(keep.loadFileAsString() == "Keep");
+}
+
+TEST_CASE("an export over a file that gets new contents before Try again asks before replacing")
+{
+    ExportRig rig;
+    DeskRig::putOnDisk(rig.wav, "An older export");
+    CannotBeRead unreadable{rig.wav};
+    rig.exportTo(rig.wav, true);
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    DeskRig::putOnDisk(rig.wav, "New contents");
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.wav.loadFileAsString() == "New contents");
+
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.wav.loadFileAsString() == "New contents");
+    }
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.asked().contains("Exported"));
+        rig.answer("OK");
+        CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+    }
+}
+
+TEST_CASE("an export to a free name where an unreadable file appears asks before replacing")
+{
+    ExportRig rig;
+    rig.askForName();
+    REQUIRE_FALSE(rig.wav.exists());
+    DeskRig::putOnDisk(rig.wav, "New contents");
+    CannotBeRead unreadable{rig.wav};
+    rig.windows->choose(rig.wav, true);
+    rig.settle();
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.wav.loadFileAsString() == "New contents");
+
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.wav.loadFileAsString() == "New contents");
+    }
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.asked().contains("Exported"));
+        rig.answer("OK");
+        CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+    }
+}
+
+TEST_CASE("an export asks again when the file changes after the Replace question")
+{
+    ExportRig rig;
+    DeskRig::putOnDisk(rig.wav, "An older export");
+    CannotBeRead unreadable{rig.wav};
+    rig.exportTo(rig.wav, true);
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    DeskRig::putOnDisk(rig.wav, "New contents");
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    DeskRig::putOnDisk(rig.wav, "Changed again");
+    rig.answer("Replace");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.wav.loadFileAsString() == "Changed again");
+    rig.answer("Replace");
+    CHECK(rig.asked().contains("Exported"));
+    rig.answer("OK");
+    CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+}
+#endif
 
 TEST_CASE("a song in which nothing can be heard is refused before anybody has to choose a name")
 {
