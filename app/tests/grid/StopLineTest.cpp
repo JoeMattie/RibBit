@@ -66,7 +66,7 @@ juce::Colour at(const juce::Image& image, juce::Point<float> point)
 
 juce::Colour fillOf(const Note& note)
 {
-    return look::pitchColour(note.pitch).colour();
+    return look::pitchColour(note.pitch);
 }
 
 juce::Colour borderOf(const Note& note)
@@ -147,7 +147,7 @@ TEST_CASE("the line and the stop have the colours of the note, without its name,
         }
 
         const auto stop = places.slot({track, 6});
-        CHECK(difference(at(image, stop.getCentre()), look::textOn(fillOf(note))) <= 2);
+        CHECK(difference(at(image, stop.getCentre()), look::textOnNote(note.pitch)) <= 2);
         CHECK(difference(at(image, {stop.getCentreX(), stop.getY() + 2.0f}), borderOf(note)) <= 2);
         const auto square = stop.withSizeKeepingCentre(11.0f, 11.0f).expanded(1.0f);
         for (auto y = stop.getY() + 5.0f; y < stop.getBottom() - 5.0f; ++y)

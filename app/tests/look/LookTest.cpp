@@ -60,6 +60,7 @@ std::vector<Pitch> everyPitch()
 constexpr double easyToRead = 7.0;
 constexpr double easyInLargeText = 4.4; // Bold and on a full colour. The guidelines ask for 3 there.
 constexpr double easyToSee = 3.0;       // For edges and shapes rather than text
+constexpr int darkNotes = 42;           // C-0 to F-3. The others are light.
 } // namespace
 
 TEST_CASE("text is easy to read on every surface")
@@ -103,42 +104,50 @@ TEST_CASE("MUTE and SOLO also differ in lightness, for people who cannot tell re
     CHECK(contrast(look::colour::muteOn, look::colour::soloOn) >= 2.0);
 }
 
-TEST_CASE("each half of the notes goes once round the colour wheel, dark below and bright above")
+TEST_CASE("each half of the notes goes once round the colour wheel, dark below and light above")
 {
     const auto fill = [](int semitonesAboveTheLowest) {
-        return look::pitchColour(Pitch{Pitch::lowest + semitonesAboveTheLowest}).colour();
+        return look::pitchColour(Pitch{Pitch::lowest + semitonesAboveTheLowest});
     };
-    CHECK(fill(0) == juce::Colour{0xff7b1212});  // C-0
-    CHECK(fill(41) == juce::Colour{0xff7b1221}); // F-3
-    CHECK(fill(42) == juce::Colour{0xffea2a2a}); // F#3
-    CHECK(fill(84) == juce::Colour{0xffea2a44}); // C-7
+    CHECK(fill(0) == juce::Colour{0xffc33d3c});  // C-0
+    CHECK(fill(41) == juce::Colour{0xffc23c4f}); // F-3
+    CHECK(fill(42) == juce::Colour{0xffff8078}); // F#3
+    CHECK(fill(84) == juce::Colour{0xffff7e88}); // C-7
 
     CHECK(everyPitch().size() == 85);
     std::set<juce::uint32> different;
     for (const auto pitch : everyPitch())
-        different.insert(look::pitchColour(pitch).colour().getARGB());
+        different.insert(look::pitchColour(pitch).getARGB());
     CHECK(different.size() == everyPitch().size());
 }
 
-TEST_CASE("the text on a note is white or near black, whichever is easier to read")
+TEST_CASE("within each half of the notes, every fill looks equally bright")
+{
+    for (const auto pitch : everyPitch()) {
+        CAPTURE(pitch.value());
+        const auto wanted = pitch.value() < Pitch::lowest + darkNotes ? 46.0 : 68.0;
+        const auto brightness = cielab(look::pitchColour(pitch), Sight::full)[0];
+        CHECK(std::abs(brightness - wanted) <= 1.0);
+    }
+}
+
+TEST_CASE("the text is near black on every dark note and white on every light one")
+{
+    // Lower than for any other text, on purpose: telling the halves apart comes before reading the names.
+    constexpr double enoughOnDark = 3.7, enoughOnLight = 2.4;
+    for (const auto pitch : everyPitch()) {
+        CAPTURE(pitch.value());
+        const auto isDark = pitch.value() < Pitch::lowest + darkNotes;
+        const auto text = look::textOnNote(pitch);
+        CHECK(text == (isDark ? look::colour::textOnBright : look::colour::textOnDark));
+        CHECK(contrast(text, look::pitchColour(pitch)) >= (isDark ? enoughOnDark : enoughOnLight));
+    }
+}
+
+TEST_CASE("the text on any other colour is white or near black, whichever is easier to read")
 {
     CHECK(look::textOn(juce::Colours::black) == look::colour::textOnDark);
     CHECK(look::textOn(juce::Colours::white) == look::colour::textOnBright);
-    auto lowest = 21.0;
-    juce::Colour hardest;
-    for (const auto pitch : everyPitch()) {
-        CAPTURE(pitch.value());
-        const auto fill = look::pitchColour(pitch).colour();
-        const auto onDark = contrast(look::colour::textOnDark, fill);
-        const auto onBright = contrast(look::colour::textOnBright, fill);
-        CHECK(look::textOn(fill) == (onDark > onBright ? look::colour::textOnDark : look::colour::textOnBright));
-        if (const auto better = std::max(onDark, onBright); better < lowest) {
-            lowest = better;
-            hardest = fill;
-        }
-    }
-    MESSAGE("The lowest contrast is ", lowest, " to 1, on ", hardest.toDisplayString(false).toStdString());
-    CHECK(lowest >= easyInLargeText);
 }
 
 TEST_CASE("the instrument colours differ clearly from each other and from the grid, also for colour-blind players")

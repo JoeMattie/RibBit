@@ -3,7 +3,8 @@
 // Every shared colour, size and font. Areas use these and never invent their own.
 //
 // Two rules keep the app readable for everyone:
-//  1. Text on any surface in `colour` has a contrast of at least 7:1, and on any note at least 4.4:1 (tested).
+//  1. Text on any surface in `colour` has a contrast of at least 7:1, and on any instrument's colour at least 4.4:1
+//     (tested). Only on a note it is lower, on purpose. See textOnNote().
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
@@ -47,23 +48,20 @@ juce::Font readout();    // Numbers that must be read quickly. Digits do not jum
 juce::Font fixedWidth(); // Licence texts, whose columns only line up when all letters are equally wide.
 } // namespace font
 
-// Hue in degrees, saturation and lightness from 0 to 1. They are separate, so that a skin can change one of them
-// for all notes and leave the others.
-struct Hsl {
-    float hue, saturation, lightness;
-    juce::Colour colour() const { return juce::Colour::fromHSL(hue / 360.0f, saturation, lightness, 1.0f); }
-};
+// What fills a note, a different colour for each pitch. The lower half of the notes, C-0 to F-3, goes once round the
+// colour wheel in dark colours, the upper half once in light ones. Within a half, all look equally bright.
+juce::Colour pitchColour(Pitch);
 
-// What fills a note, a different colour for each pitch. The lower half of the notes goes once round the colour
-// wheel in dark colours, the upper half once in bright ones.
-Hsl pitchColour(Pitch);
+// The name and every sign on that fill: near black on the dark half and white on the light half. This contrast is low
+// on purpose, about 3.8:1 and 2.4:1 (tested), because telling the halves apart comes before reading the names.
+juce::Colour textOnNote(Pitch);
 
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
 // on screen. The colours repeat after the last one, so always show the number as well.
 inline constexpr int numInstrumentColours = 20;
 juce::Colour instrumentColour(int instrumentNumber);
 
-// White or near black, whichever is easier to read on this colour.
+// White or near black, whichever is easier to read on this colour. Not for notes, which have textOnNote().
 juce::Colour textOn(juce::Colour background);
 
 // Rounded background that every area starts with.

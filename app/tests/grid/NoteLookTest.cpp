@@ -111,13 +111,60 @@ TEST_CASE("a note is filled with the colour of its pitch, and its border has the
                 const auto at = [&](juce::Point<float> point) {
                     return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
                 };
-                const auto fill = look::pitchColour(Pitch{pitch}).colour(), border = look::instrumentColour(number);
+                const auto fill = look::pitchColour(Pitch{pitch}), border = look::instrumentColour(number);
                 CHECK(difference(at(slot.getTopLeft().translated(6.0f, 6.0f)), fill) <= 2); // Left of the name.
                 CHECK(difference(at({slot.getCentreX(), slot.getY() + 2.0f}), border) <= 2);
                 CHECK(difference(at({slot.getCentreX(), slot.getBottom() - 3.0f}), border) <= 2);
                 CHECK(difference(at({slot.getX() + 2.0f, slot.getCentreY()}), border) <= 2);
                 CHECK(difference(at({slot.getRight() - 3.0f, slot.getCentreY()}), border) <= 2);
             }
+}
+
+TEST_CASE("all marks on a note and on its stop are near black in the dark half and white in the light half")
+{
+    constexpr float scale = 2.0f; // So that thin strokes reach their full colour.
+    constexpr int lowestLight = Pitch::lowest + 42; // F#3
+    const auto shareOfText = [](juce::Colour colour, juce::Colour fill, juce::Colour text) {
+        return (colour.getPerceivedBrightness() - fill.getPerceivedBrightness()) /
+               (text.getPerceivedBrightness() - fill.getPerceivedBrightness());
+    };
+    const auto noteAt = [](int pitch) {
+        const auto index = pitch - Pitch::lowest;
+        return SlotPosition{.track = index / 16, .step = 2 * (index % 16)};
+    };
+    const auto stopAt = [&](int pitch) { return SlotPosition{noteAt(pitch).track, noteAt(pitch).step + 1}; };
+
+    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
+        picture.pattern.at(noteAt(pitch)) = Note{.pitch = Pitch{pitch}, .velocity = Velocity{64}, .glide = true};
+        picture.pattern.at(stopAt(pitch)) = Stop{};
+    }
+    const auto image = test::drawGrid(picture, scale);
+
+    for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
+        CAPTURE(pitch);
+        const auto fill = look::pitchColour(Pitch{pitch});
+        const auto text = pitch < lowestLight ? look::colour::textOnBright : look::colour::textOnDark;
+
+        const auto inside = places.slot(noteAt(pitch)).reduced(5.0f);
+        const auto details = inside.withTrimmedTop(15.5f).withTrimmedBottom(4.5f);
+        const std::array parts{inside.withHeight(14.0f), details.withWidth(10.0f), details.withTrimmedLeft(14.0f),
+                               inside.withTop(inside.getBottom() - 3.0f),
+                               places.slot(stopAt(pitch)).withSizeKeepingCentre(16.0f, 16.0f)};
+        for (int part = 0; part < static_cast<int>(parts.size()); ++part) {
+            CAPTURE(part); // The name, the number, the glide sign, the loudness bar and the square.
+            const auto pixels = (parts[static_cast<size_t>(part)] * scale).toNearestInt();
+            auto most = 0.0f, least = 0.0f;
+            for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
+                for (int x = pixels.getX(); x < pixels.getRight(); ++x) {
+                    const auto share = shareOfText(image.getPixelAt(x, y), fill, text);
+                    most = std::max(most, share);
+                    least = std::min(least, share);
+                }
+            CHECK(most > 0.9f);
+            CHECK(least > -0.05f); // Nothing goes the other way, so there is no outline and no shadow.
+        }
+    }
 }
 
 TEST_CASE("the border touches the fill, without a dark line between them")
@@ -134,7 +181,7 @@ TEST_CASE("the border touches the fill, without a dark line between them")
             const auto& note = std::get<Note>(picture.pattern.at({5, step}));
             if (grid::noteName(note.pitch).containsChar('#'))
                 continue; // The other names have a hyphen in the middle, and nothing above it.
-            const auto fill = look::pitchColour(note.pitch).colour();
+            const auto fill = look::pitchColour(note.pitch);
             const auto border = look::instrumentColour(note.instrument.value());
             const auto slot = places.slot({5, step});
             const auto x = static_cast<int>(slot.getCentreX() * scale);

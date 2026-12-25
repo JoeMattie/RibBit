@@ -50,13 +50,13 @@ int largestDifference(const juce::Image& a, const juce::Image& b)
 
 const auto playheadColour = juce::Colours::white;
 
-// The text on dark notes is as white as the playhead, so this leaves only bright ones.
+// The text on light notes is as white as the playhead, so this leaves only dark ones.
 GridPicture withoutWhiteText(GridPicture picture)
 {
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
             if (auto* note = std::get_if<Note>(&picture.pattern.at({track, step})))
-                note->pitch = Pitch{90};
+                note->pitch = Pitch{60};
     return picture;
 }
 

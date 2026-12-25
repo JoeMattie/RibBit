@@ -189,7 +189,7 @@ All **Proposal**.
 
 ## 6. Skins
 
-**Later.** A skin gives the app other colours. It may change the **saturation** of the notes, but not their hue or lightness, because those show [the pitch](feature-spec.md#decided-by-louie). The text on a note stays white or near black, whichever is easier to read on the fill it then has. For this, the first version keeps the hue, saturation and lightness of these colours as separate values, all in one place.
+**Later.** A skin gives the app other colours. It may change the **saturation** of the notes, but not their hue or brightness, because those show [the pitch](feature-spec.md#decided-by-louie). The text on a note stays near black on the dark half and white on the light half. For this, the first version keeps the hue, saturation and brightness of these colours as separate values, all in one place.
 
 ## 7. Questions for Louie
 

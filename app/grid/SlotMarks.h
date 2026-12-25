@@ -20,12 +20,12 @@ juce::String noteName(Pitch);
 void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&);
 
 struct BlockColours {
-    juce::Colour fill, border;
+    juce::Colour fill, border, text; // The text colour is also for the signs and the loudness bar.
 };
 BlockColours noteColours(Pitch, InstrumentNumber);
 
 // A stop that ends a note has the colours of that note.
-void drawStop(juce::Graphics&, juce::Rectangle<float> slotBounds, const BlockColours& note);
+void drawStop(juce::Graphics&, juce::Rectangle<float> slotBounds, const BlockColours&);
 
 // From the block in one slot to the block in the other, and a little under both. Draw the blocks after it.
 void drawStopLine(juce::Graphics&, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,
