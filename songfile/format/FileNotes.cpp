@@ -2,6 +2,7 @@
 
 #include "songfile/format/CleanText.h"
 #include "songfile/format/FileKind.h"
+#include "songfile/format/OldSongs.h"
 
 #include <algorithm>
 #include <utility>
@@ -21,7 +22,8 @@ std::string openingMessage(const ReadReport& report, const FileKind& kind)
     std::string message;
     const auto addLine = [&](const std::string& line) { message += (message.empty() ? "" : "\n") + line; };
     if (report.convertedShape)
-        addLine("This " + noun + " was made with 8 tracks. It has 12 now.");
+        addLine("This " + noun + " was made with " + std::to_string(oldTrackCount) + " tracks. It has "
+                + std::to_string(trackCount) + " now.");
     if (report.newer)
         addLine("This " + noun + " was made with a newer version. Some of it will be missing or sound different.");
     if (!report.repairs.empty())
