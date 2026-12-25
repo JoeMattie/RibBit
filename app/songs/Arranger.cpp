@@ -24,11 +24,31 @@ PatternId neighbour(PatternId pattern, int distance)
     return PatternId{static_cast<std::uint32_t>(static_cast<int>(pattern) + distance)};
 }
 
+// Whether it puts something into the song that DELETE can take out again.
+bool addsToSong(Action action)
+{
+    switch (action) {
+    case Action::addNew:
+    case Action::clone:
+    case Action::repeat:
+    case Action::pasteClones:
+    case Action::pasteRepeats:
+        return true;
+    default:
+        return false;
+    }
+}
+
 // So that an empty slot says the same for every button that needs a pattern.
 constexpr const char* emptySlot = "There is no pattern here.";
 } // namespace
 
 Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(context.workspace) {}
+
+std::optional<PlaceRange> Arranger::deleteGroup() const
+{
+    return workspace.groupToDelete();
+}
 
 std::optional<juce::String> Arranger::whyNot(Action action) const
 {
@@ -46,7 +66,7 @@ void Arranger::perform(Action action, HeldSlider heldButton)
     if (action == Action::copyGroup)
         return rememberGroup();
     if (const auto planned = plan(action))
-        carryOut(planned.value(), heldButton);
+        carryOut(planned.value(), heldButton, addsToSong(action));
     else
         workspace.say(wordsOf(planned.error()));
 }
@@ -89,9 +109,9 @@ void Arranger::songChanged()
 
 Result<Arranger::Plan> Arranger::plan(Action action) const
 {
-    const auto group = workspace.group();
-    if (action == Action::remove && group)
-        return planToRemove(*group);
+    if (action == Action::remove)
+        if (const auto group = deleteGroup())
+            return planToRemove(*group);
     const auto slot = workspace.selectedSlot();
     const bool isPaste = action == Action::pasteClones || action == Action::pasteRepeats;
     return slot && !isPaste ? planForSlot(action, *slot) : planForColumn(action);
@@ -166,11 +186,15 @@ Arranger::Plan Arranger::planToRemove(const PlaceRange& range) const
     return {.command = removeFromOrder(range.first, count), .shownPlace = std::min(shifted, lastPlace)};
 }
 
-bool Arranger::carryOut(const Plan& planned, HeldSlider heldButton)
+bool Arranger::carryOut(const Plan& planned, HeldSlider heldButton, bool isNew)
 {
     if (!workspace.change(planned.command, heldButton))
         return false; // The Workspace has said why.
-    workspace.selectInOrder(planned.shownPlace, workspace.selectedRow());
+    const auto row = workspace.selectedRow();
+    if (isNew)
+        workspace.selectNew(planned.shownPlace, row);
+    else
+        workspace.selectInOrder(planned.shownPlace, row);
     return true;
 }
 

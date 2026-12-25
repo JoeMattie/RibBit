@@ -125,7 +125,7 @@ void SlotBox::show(const SlotFace& face)
 
 void SlotBox::paint(juce::Graphics& g)
 {
-    const auto tile = getLocalBounds().toFloat().reduced(1.0f, 0.5f);
+    const auto tile = chip();
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
     if (isFull) {
@@ -155,7 +155,7 @@ void SlotBox::paint(juce::Graphics& g)
 
     if (isEmpty)
         return;
-    g.setColour(look::textOn(shown.fill.colour));
+    g.setColour(look::colour::textOnNote);
     g.setFont(look::font::label().boldened());
     g.drawText(patternName(*shown.number), tile.withTrimmedBottom(1.5f), juce::Justification::centred, false);
 }

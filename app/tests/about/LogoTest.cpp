@@ -1,11 +1,12 @@
-#include "app.h"
+#include "../Messages.h"
+#include "../controls/Rig.h"
 
 #include "about/AboutPanel.h"
 #include "about/Logo.h"
 #include "files/FilesArea.h"
+#include "grid/GridArea.h"
+#include "songs/SongsArea.h"
 #include "sound/OverloadLine.h"
-
-#include <doctest/doctest.h>
 
 using namespace iconsequence;
 
@@ -26,11 +27,11 @@ enum class Where { inTheCorner, inAbout };
 
 // The whole page in a window of this size.
 struct Page {
-    AppModel model{std::make_unique<juce::PropertySet>()};
-    PageView view{model};
+    test::Rig rig;
+    PageView view{rig.model};
     Logo* logo = nullptr;
 
-    Page(int width, int height, Where where)
+    Page(int width, int height, Where where = Where::inTheCorner)
     {
         view.setSize(width, height);
         if (where == Where::inTheCorner) {
@@ -44,28 +45,32 @@ struct Page {
         REQUIRE(logo != nullptr);
     }
 
-    // The logo as it comes out on a screen with this many pixels for each point, with a little of what is around it.
-    juce::Image pictureOfLogo(float pixelsPerPoint)
+    // A part of the page as it comes out on a screen with this many pixels for each point. Only whole pixels of it.
+    juce::Image pictureOf(const juce::Component& part, float pixelsPerPoint)
     {
         // As a window does it. createComponentSnapshot would squeeze the page a little to fit onto whole pixels.
-        const auto inPixels = (view.getLocalBounds().toFloat() * pixelsPerPoint).getSmallestIntegerContainer();
-        juce::Image picture{juce::Image::RGB, inPixels.getWidth(), inPixels.getHeight(), true};
-        {
-            juce::Graphics g{picture};
-            g.addTransform(juce::AffineTransform::scale(pixelsPerPoint));
-            view.paintEntireComponent(g, true);
-        }
-        const auto place = view.getLocalArea(logo, logo->getLocalBounds().toFloat().expanded(2.0f)) * pixelsPerPoint;
-        return picture.getClippedImage(place.getSmallestIntegerContainer());
+        const auto place = view.getLocalArea(&part, part.getLocalBounds().toFloat()) * pixelsPerPoint;
+        const auto pixels = place.expanded(0.01f).getLargestIntegerWithin();
+        juce::Image picture{juce::Image::RGB, pixels.getWidth(), pixels.getHeight(), true};
+        juce::Graphics g{picture};
+        g.addTransform(juce::AffineTransform::scale(pixelsPerPoint).translated(-pixels.getPosition().toFloat()));
+        view.paintEntireComponent(g, true);
+        return picture;
+    }
+
+    void nameSong(const std::string& name)
+    {
+        REQUIRE(rig.app.editor.apply(renameSong(name)).ok());
+        rig.deliverChanges();
     }
 };
 
-using Pixels = std::map<juce::uint32, int>;
-
-const juce::uint32 around = look::colour::panel.getARGB();
-
-// The number of squares of each colour in ribbit-logo-on-dark.svg.
-const Pixels squares{{0xff37c971, 114}, {0xffe8edf2, 72}, {0xffff4b7d, 16}, {0xff0b2f22, 10}, {0xffb6f5a8, 10}};
+// The number of squares of each colour in the drawing, and the number of places without one.
+using Squares = std::map<juce::uint32, int>;
+const auto around = look::colour::panel;
+const Squares drawn{{0xff37c971, 114}, {0xffe8edf2, 72}, {0xffff4b7d, 16},
+                    {0xff0b2f22, 10},  {0xffb6f5a8, 10}, {around.getARGB(), Logo::columns* Logo::rows - 222}};
+constexpr float gapInDrawing = 0.075f; // As a share of a square with its gap.
 
 bool same(juce::Colour one, juce::Colour other)
 {
@@ -75,32 +80,115 @@ bool same(juce::Colour one, juce::Colour other)
            std::abs(one.getBlue() - other.getBlue()) <= rounding;
 }
 
-struct Measured {
-    Pixels pixels;               // How many there are of each colour of the logo.
-    int others = 0;              // How many have a colour in between.
-    juce::Rectangle<int> bounds; // Around all of these.
+template <typename IsPart>
+juce::Rectangle<int> boundsWhere(const juce::Image& picture, IsPart isPart)
+{
+    juce::Rectangle<int> bounds;
+    for (int y = 0; y < picture.getHeight(); ++y)
+        for (int x = 0; x < picture.getWidth(); ++x)
+            if (const juce::Rectangle here{x, y, 1, 1}; isPart(x, y))
+                bounds = bounds.isEmpty() ? here : bounds.getUnion(here);
+    return bounds;
+}
+
+// Where two pictures of the same size differ.
+juce::Rectangle<int> difference(const juce::Image& one, const juce::Image& other)
+{
+    return boundsWhere(one, [&](int x, int y) { return !same(one.getPixelAt(x, y), other.getPixelAt(x, y)); });
+}
+
+// The logo in a picture that shows nothing else in front of the panel.
+struct Drawn {
+    explicit Drawn(juce::Image logo)
+        : picture(std::move(logo)),
+          bounds(boundsWhere(picture, [&](int x, int y) { return !same(picture.getPixelAt(x, y), around); })),
+          step(bounds.getHeight() / Logo::rows)
+    {
+    }
+
+    juce::Point<int> middleOf(juce::Point<int> square) const
+    {
+        return bounds.getPosition() + square * step + juce::Point{step / 2, step / 2};
+    }
+
+    Squares coloursInTheMiddle() const
+    {
+        Squares found;
+        for (int row = 0; row < Logo::rows; ++row)
+            for (int column = 0; column < Logo::columns; ++column) {
+                const auto middle = middleOf({column, row});
+                const auto colour = picture.getPixelAt(middle.x, middle.y);
+                const auto known = std::ranges::find_if(
+                    drawn, [&](const auto& square) { return same(colour, juce::Colour{square.first}); });
+                ++found[known != drawn.end() ? known->first : colour.getARGB()];
+            }
+        return found;
+    }
+
+    // How many pixels wide the gap between a square and the next one is, which can be a part of a pixel. Nothing where
+    // the two have different colours, or one that is hard to tell from what is around.
+    std::optional<float> gapAfter(juce::Point<int> square, juce::Point<int> direction) const
+    {
+        const auto from = middleOf(square), to = middleOf(square + direction);
+        const auto colour = picture.getPixelAt(from.x, from.y);
+        const auto contrast = static_cast<float>(colour.getGreen() - around.getGreen());
+        if (!same(colour, picture.getPixelAt(to.x, to.y)) || contrast < 40)
+            return std::nullopt;
+        float gap = 0;
+        for (auto place = from; place != to; place += direction)
+            gap += static_cast<float>(colour.getGreen() - picture.getPixelAt(place.x, place.y).getGreen()) / contrast;
+        return gap;
+    }
+
+    // From the narrowest gap to the widest one.
+    juce::Range<float> gaps() const
+    {
+        std::vector<float> all;
+        for (const auto direction : {juce::Point{1, 0}, juce::Point{0, 1}})
+            for (int row = 0; row + direction.y < Logo::rows; ++row)
+                for (int column = 0; column + direction.x < Logo::columns; ++column)
+                    if (const auto gap = gapAfter({column, row}, direction))
+                        all.push_back(*gap);
+        REQUIRE(all.size() > 200);
+        return juce::Range<float>::findMinAndMax(all.data(), static_cast<int>(all.size()));
+    }
+
+    juce::Image picture;
+    juce::Rectangle<int> bounds;
+    int step; // Pixels for one square with its gap.
 };
 
-Measured measure(const juce::Image& picture)
+juce::Component& nameOn(const juce::Component& corner)
 {
-    Measured measured;
-    for (int y = 0; y < picture.getHeight(); ++y)
-        for (int x = 0; x < picture.getWidth(); ++x) {
-            const auto colour = picture.getPixelAt(x, y);
-            if (same(colour, juce::Colour{around}))
-                continue;
-            const auto known = std::find_if(squares.begin(), squares.end(), [&](const auto& square) {
-                return same(colour, juce::Colour{square.first});
-            });
-            ++(known != squares.end() ? measured.pixels[known->first] : measured.others);
-            const juce::Rectangle here{x, y, 1, 1};
-            measured.bounds = measured.bounds.isEmpty() ? here : measured.bounds.getUnion(here);
-        }
-    return measured;
+    const auto& parts = corner.getChildren();
+    const auto found =
+        std::ranges::find_if(parts, [](const auto* part) { return part->getTitle().startsWith("Song title"); });
+    REQUIRE(found != parts.end());
+    return **found;
 }
+
+// Hears of everything that has to be drawn again.
+class Redrawn final : public juce::CachedComponentImage {
+public:
+    explicit Redrawn(juce::Component& componentToWatch) : watched(componentToWatch) {}
+
+    void paint(juce::Graphics& g) override { watched.paintEntireComponent(g, true); }
+    bool invalidateAll() override { return invalidate(watched.getLocalBounds()); }
+    bool invalidate(const juce::Rectangle<int>& area) override
+    {
+        areas.add(area);
+        return true;
+    }
+    void releaseResources() override {}
+
+    juce::RectangleList<int> areas;
+
+private:
+    juce::Component& watched;
+};
 } // namespace
 
-TEST_CASE("both logos are made of whole pixels in a window of any size, on any screen")
+TEST_CASE("both logos have the thin gaps of the drawing in a window of any size, on any screen")
 {
     auto where = Where::inTheCorner;
     SUBCASE("in the corner of the page") {}
@@ -108,31 +196,95 @@ TEST_CASE("both logos are made of whole pixels in a window of any size, on any s
     {
         where = Where::inAbout;
     }
-    const auto height = where == Where::inAbout ? 44.0 : 24.0; // Of its room, on a page of full size.
+    const auto height = where == Where::inAbout ? 44.0 : 33.0; // Of its room, on a page of full size.
     for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
         for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
             CAPTURE(pixelsPerPoint);
             CAPTURE(size.x);
             Page page{size.x, size.y, where};
-            const auto logo = measure(page.pictureOfLogo(pixelsPerPoint));
+            const Drawn logo{page.pictureOf(*page.logo, pixelsPerPoint)};
 
-            // Each square has the same number of pixels, and they are as large as the room for the logo allows.
-            const auto step = juce::roundToInt(logo.bounds.getHeight() / 8.0);
-            const auto withGaps = step >= 8;
-            const auto gap = withGaps ? juce::jmax(1, juce::roundToInt(0.075 * step)) : 0;
-            CHECK(logo.bounds.getWidth() == Logo::columns * step - gap);
-            CHECK(logo.bounds.getHeight() == Logo::rows * step - gap);
-            CHECK(step >= static_cast<int>((height * size.x / layout::pageWidth * pixelsPerPoint - 1) / Logo::rows));
+            // All squares have the same number of pixels, and they are as large as the room for the logo allows.
+            REQUIRE(logo.step >= 3);
+            CHECK(logo.bounds.getWidth() == Logo::columns * logo.step);
+            CHECK(logo.bounds.getHeight() == Logo::rows * logo.step);
+            CHECK(logo.step >=
+                  static_cast<int>((height * size.x / layout::pageWidth * pixelsPerPoint - 1) / Logo::rows));
+            CHECK(logo.coloursInTheMiddle() == drawn);
 
-            for (const auto& [colour, count] : squares) {
-                const auto whole = count * (step - gap) * (step - gap);
-                const auto inCorners = withGaps ? count * 4 * juce::square(juce::roundToInt(0.14 * step)) : 0;
-                CHECK(logo.pixels.at(colour) <= whole);
-                CHECK(logo.pixels.at(colour) >= whole - inCorners);
-            }
-            if (!withGaps)
-                CHECK(logo.others == 0);
+            constexpr float rounding = 0.14f; // Of a pixel. Windows puts each edge on an eighth of one.
+            const auto wanted = gapInDrawing * static_cast<float>(logo.step);
+            CHECK(logo.gaps().getStart() >= wanted - rounding);
+            CHECK(logo.gaps().getEnd() <= wanted + rounding);
         }
+}
+
+TEST_CASE("the logo on the page is 168 x 32 in a window of 1280 x 800, and 126 x 24 in the smallest one")
+{
+    for (const auto& [size, wanted] :
+         {std::pair{juce::Point{1280, 800}, juce::Point{168, 32}}, {{960, 600}, {126, 24}}}) {
+        Page page{size.x, size.y};
+        const Drawn logo{page.pictureOf(*page.logo, 1)};
+        CHECK(logo.bounds.getWidth() == wanted.x);
+        CHECK(logo.bounds.getHeight() == wanted.y);
+    }
+}
+
+TEST_CASE("the logo touches neither the song's name nor the line about the sound")
+{
+    for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
+        for (const juce::Point size : {juce::Point{960, 600}, {1111, 700}, {1280, 800}}) {
+            CAPTURE(pixelsPerPoint);
+            CAPTURE(size.x);
+            Page page{size.x, size.y};
+            const auto* corner = find<FilesArea>(page.view);
+            auto* line = find<OverloadLine>(page.view);
+            REQUIRE(corner != nullptr);
+            REQUIRE(line != nullptr);
+            const auto picture = [&] { return page.pictureOf(*corner, pixelsPerPoint); };
+
+            auto& name = nameOn(*corner);
+            name.setVisible(false);
+            const auto empty = picture();
+            page.logo->setVisible(false);
+            const auto logo = difference(empty, picture());
+            page.logo->setVisible(true);
+
+            name.setVisible(true);
+            page.nameSong("Night and day, a very long name that does not fit into the corner of the page");
+            CHECK(difference(empty, picture()).getY() > logo.getBottom());
+            page.nameSong(
+                juce::String::fromUTF8("\xc3\x85\xc3\x84\xc3\x96").toStdString()); // Their dots reach up highest.
+            CHECK(difference(empty, picture()).getY() >= logo.getBottom());
+            line->show({.overload = Overload::droppingOut, .averageLoad = 1.2});
+            CHECK(difference(empty, picture()).getY() > logo.getBottom());
+        }
+}
+
+TEST_CASE("the music does not draw the logo again")
+{
+    for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
+        CAPTURE(size.x);
+        Page page{size.x, size.y};
+        page.rig.openTwoColumns();
+        page.view.setVisible(true); // Otherwise nothing has to be drawn.
+        test::deliverMessages();
+        page.rig.app.workspace.togglePlay();
+        test::deliverMessages();
+
+        auto* redrawn = new Redrawn{page.view};
+        page.view.setCachedComponentImage(redrawn);        // Which owns it from now on.
+        redrawn->areas.clear();                            // Watching itself starts with the whole page.
+        for (int step = 0; step < stepCount + 4; ++step) { // Into the second column.
+            page.rig.playStepByStep(1);
+            test::deliverMessages();
+        }
+        const auto areaOf = [&](juce::Component& part) { return page.view.getLocalArea(&part, part.getLocalBounds()); };
+        CHECK(redrawn->areas.intersectsRectangle(areaOf(*find<GridArea>(page.view))));
+        CHECK(redrawn->areas.intersectsRectangle(areaOf(*find<SongsArea>(page.view))));
+        CHECK_FALSE(redrawn->areas.intersectsRectangle(areaOf(*page.logo)));
+        page.view.setCachedComponentImage(nullptr);
+    }
 }
 
 TEST_CASE("the logo stands in the corner of the page above the song's name, and nobody can press it")
@@ -142,7 +294,7 @@ TEST_CASE("the logo stands in the corner of the page above the song's name, and 
     CHECK(areas.logo.getX() == areas.soundWarning.getX());
     CHECK(areas.logo.getBottom() <= areas.soundWarning.getY());
 
-    Page page{1280, 800, Where::inTheCorner};
+    Page page{1280, 800};
     page.view.setVisible(true); // Otherwise nothing is found anywhere.
     const auto middle = page.view.getLocalPoint(page.logo, page.logo->getLocalBounds().getCentre());
     CHECK(dynamic_cast<FilesArea*>(page.view.getComponentAt(middle)) != nullptr); // Only the plain panel.
@@ -150,7 +302,7 @@ TEST_CASE("the logo stands in the corner of the page above the song's name, and 
 
 TEST_CASE("a warning about the sound leaves the logo where it is")
 {
-    Page page{1280, 800, Where::inTheCorner};
+    Page page{1280, 800};
     auto* line = find<OverloadLine>(page.view);
     REQUIRE(line != nullptr);
     for (const auto overload : {Overload::droppingOut, Overload::none}) {

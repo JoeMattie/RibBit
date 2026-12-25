@@ -255,6 +255,7 @@ TEST_CASE("a key that goes on to the next question throws no recovered song away
     CHECK(rig.asked().contains("Two"));
 
     rig.window.getPeer()->handleKeyUpOrDown(false);
+    juce::Thread::sleep(600); // The repeat that did not count has started the wait again.
     pressReturnOnDelete();
     CHECK(rig.deleted() == "delete copy of One. delete copy of Two. ");
 }

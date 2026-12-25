@@ -20,7 +20,8 @@ struct ExportChoices {
 
 // What the settings do not say, or say in words that this version does not know, is as it is at the first start.
 ExportChoices rememberedExportChoices(const juce::PropertySet&);
-void rememberExportChoices(const ExportChoices&, juce::PropertySet&);
+// Stores the choices that are not as the window offered them. So MP3 stays remembered while it is greyed out.
+void rememberExportChoices(const ExportChoices& offered, const ExportChoices& chosen, juce::PropertySet&);
 
 // What the box before an export shows. The choices are those to begin with, and then those of the person.
 struct ExportOffer {

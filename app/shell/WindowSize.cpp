@@ -30,6 +30,12 @@ juce::Point<int> smallest(juce::Rectangle<int> screen, juce::BorderSize<int> fra
     return sizeOf(juce::jmin(smallestUsual, stepsIn(frame.subtractedFrom(screen))));
 }
 
+juce::Point<int> smallest(juce::Rectangle<int> screen, juce::BorderSize<int> frame, juce::Rectangle<int> page)
+{
+    const auto usual = smallest(screen, frame);
+    return usual.x <= page.getWidth() && usual.y <= page.getHeight() ? usual : sizeOf(stepsIn(page));
+}
+
 juce::Point<int> largest()
 {
     return sizeOf(largestSteps);

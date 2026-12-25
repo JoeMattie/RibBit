@@ -1,3 +1,5 @@
+#include "Oklab.h"
+
 namespace iconsequence::look {
 
 namespace {
@@ -24,20 +26,9 @@ double between(double lowest, double highest, double place)
     return lowest + (highest - lowest) * place;
 }
 
-// Red, green and blue without the curve of the screen, which can show 0 to 1.
-using Light = std::array<double, 3>;
-
 double luminance(const Light& light)
 {
     return 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2];
-}
-
-Light lightOf(juce::Colour colour)
-{
-    const auto linear = [](float channel) {
-        return channel <= 0.04045f ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
-    };
-    return {linear(colour.getFloatRed()), linear(colour.getFloatGreen()), linear(colour.getFloatBlue())};
 }
 
 // CIE L*, but too low for colours that are nearly black.
@@ -57,17 +48,10 @@ Direction directionOf(double hue)
     return {std::cos(angle), std::sin(angle)};
 }
 
-// In OKLCH, hues that are equally far apart also look so. The numbers are from OKLab (Ottosson, 2020).
-Light lightOf(double lightness, double chroma, Direction hue)
+// In OKLCH, hues that are equally far apart also look so.
+Light lightWith(double lightness, double chroma, Direction hue)
 {
-    const auto a = chroma * hue.a, b = chroma * hue.b;
-    const auto cube = [](double value) { return value * value * value; };
-    const auto l = cube(lightness + 0.3963377774 * a + 0.2158037573 * b);
-    const auto m = cube(lightness - 0.1055613458 * a - 0.0638541728 * b);
-    const auto s = cube(lightness - 0.0894841775 * a - 1.2914855480 * b);
-    return {4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s};
+    return lightOf(Oklab{.lightness = lightness, .a = chroma * hue.a, .b = chroma * hue.b});
 }
 
 // The largest value up to `most` that passes, if all smaller ones do too.
@@ -88,8 +72,8 @@ double largest(double most, Test passes)
 Light withBrightness(double brightness, double chroma, Direction hue)
 {
     const auto wanted = std::pow((brightness + 16) / 116, 3); // The luminance that has this CIE L*.
-    const auto isDarker = [&](double lightness) { return luminance(lightOf(lightness, chroma, hue)) < wanted; };
-    return lightOf(largest(1.0, isDarker), chroma, hue);
+    const auto isDarker = [&](double lightness) { return luminance(lightWith(lightness, chroma, hue)) < wanted; };
+    return lightWith(largest(1.0, isDarker), chroma, hue);
 }
 
 double mostChromaOnScreen(double brightness, Direction hue, double wanted)
@@ -102,15 +86,6 @@ double mostChromaOnScreen(double brightness, Direction hue, double wanted)
     });
 }
 
-juce::Colour onScreen(const Light& light)
-{
-    const auto channel = [](double share) {
-        const auto curved = share <= 0.0031308 ? 12.92 * share : 1.055 * std::pow(share, 1 / 2.4) - 0.055;
-        return static_cast<juce::uint8>(juce::roundToInt(255 * juce::jlimit(0.0, 1.0, curved)));
-    };
-    return {channel(light[0]), channel(light[1]), channel(light[2])};
-}
-
 // What an instrument's colour does to its notes.
 struct Tint {
     double hue = 0.0;
@@ -119,12 +94,7 @@ struct Tint {
 
 Tint tintOf(juce::Colour colour)
 {
-    const auto [red, green, blue] = lightOf(colour);
-    const auto l = std::cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
-    const auto m = std::cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
-    const auto s = std::cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
-    const auto a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
-    const auto b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    const auto [lightness, a, b] = oklabOf(colour);
     const auto chroma = std::hypot(a, b);
     constexpr double leastChroma = 0.001; // Any less is only from rounding.
     if (chroma < leastChroma)
