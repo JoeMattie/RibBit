@@ -2,6 +2,8 @@
 
 #include "core/edit/SongCommands.h"
 
+#include <set>
+
 using namespace iconsequence;
 using test::ColumnNumbers;
 using test::SongRig;
@@ -622,6 +624,20 @@ TEST_CASE("a long song makes only the columns that are in view")
     CHECK(boxesMade(rig.area) <= 23); // Twenty, two that can be in part, and the one for dragging.
     CHECK(rig.columnInView(0) != nullptr);
     CHECK(rig.columnInView(100) == nullptr);
+}
+
+TEST_CASE("a long song needs the colours of only the patterns that are in view")
+{
+    SongRig rig;
+    std::set<PatternId> asked;
+    rig.strip.gradientOf = [&asked](PatternId pattern) {
+        asked.insert(pattern);
+        return juce::Image{};
+    };
+    rig.open(test::songPlaying(longSong(mostOrderEntries))); // Each of its patterns is another one.
+    CHECK(asked.size() >= 20);
+    CHECK(asked.size() <= 22);
+    CHECK_FALSE(asked.contains(test::numbered(100)));
 }
 
 TEST_CASE("20 columns are in view, and the arrows scroll the strip and are greyed out at the ends")

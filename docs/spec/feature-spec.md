@@ -1263,9 +1263,9 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 
 The shading of the chip and its line of light lie over the gradient.
 
-The gradient changes at once with a note, a pitch or an instrument, also with Undo, and at every place where the pattern stands. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
+The gradient changes at once with a note, a pitch or an instrument, also with Undo, and at every place where the pattern stands. While a pitch is dragged up or down in the grid, it waits until one lets go. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
 
-Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. A stop that ends no note has no colour here, as it is grey in the grid.
+Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. An END in another row cuts [the line of a stop](#how-long-notes-ring) in the grid, but changes nothing on the chip, because a pattern looks the same in every column. A stop that ends no note has no colour here, as it is grey in the grid.
 
 ### What plays next
 
