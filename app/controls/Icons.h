@@ -41,7 +41,10 @@ enum class Icon {
     tapJumps,
     playheadLine,
     playheadBox,
-    playheadDash
+    playheadDash,
+    // Panels
+    soundSettings,
+    about
 };
 
 /// Draws a picture in the middle of an area, in the colour that is set.

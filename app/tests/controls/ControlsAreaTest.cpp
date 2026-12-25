@@ -55,14 +55,17 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
     checkButtons(rig.area);
 }
 
-TEST_CASE("the controls stand in two rows, with Play beside To start and Options beside the Mixer")
+TEST_CASE(
+    "the controls stand in two rows, with Play beside To start, a free place beside Loop, and Options beside the Mixer")
 {
     ControlsRig rig;
-    const auto checkRow = [&rig](std::initializer_list<const char*> titles) {
-        const auto placeOf = [&rig](const char* title) {
-            auto& control = find<juce::Component>(rig.area, title);
-            return rig.area.getLocalArea(&control, control.getLocalBounds());
-        };
+    const auto placeOf = [&rig](const char* title) { // A slider stands in a box with its label and its number.
+        const auto* part = &find<juce::Component>(rig.area, title);
+        while (part->getParentComponent() != &rig.area)
+            part = part->getParentComponent();
+        return part->getBounds();
+    };
+    const auto checkRow = [&](std::initializer_list<const char*> titles) {
         const auto top = placeOf(*titles.begin()).getY();
         int end = 0;
         for (const auto* title : titles) {
@@ -77,6 +80,12 @@ TEST_CASE("the controls stand in two rows, with Play beside To start and Options
     checkRow({"Back to start", "Play", "Loop", "Shuffle %", "Velocity", "Glide", "Undo", "Redo", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Rotate left", "Rotate right", "Select track",
               "Select all", "Dragging moves notes", "Options", "Mixer"});
+    CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
+
+    const auto freePlace = placeOf("Loop").withLeft(placeOf("Loop").getRight()).withRight(placeOf("Shuffle %").getX());
+    CHECK(freePlace.getWidth() >= 200); // For a slider with its number.
+    for (const auto* child : rig.area.getChildren())
+        CHECK_FALSE(child->getBounds().intersects(freePlace));
 }
 
 TEST_CASE("Play lights up and turns into Stop")
