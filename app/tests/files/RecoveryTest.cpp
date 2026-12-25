@@ -1,4 +1,5 @@
-#include "DeskRig.h"
+#include "../synth/HiddenWindow.h"
+#include "PageRig.h"
 #include "files/Paths.h"
 
 using namespace iconsequence;
@@ -31,6 +32,43 @@ struct AfterCrash : DeskRig {
         static int place = 0;
         return reinterpret_cast<SongFolder*>(&place);
     }
+};
+
+// Two songs were left behind, and the page asks about the first one.
+struct TwoSongsLeft : AfterCrash {
+    TwoSongsLeft() : AfterCrash({"One", "Two"})
+    {
+        settle();
+        REQUIRE(asked().contains("One"));
+    }
+
+    juce::TextButton& answerButton(const juce::String& label)
+    {
+        auto* box = test::partOf<QuestionBox>(page);
+        REQUIRE(box != nullptr);
+        return test::PageRig::button(*box, label);
+    }
+
+    std::string deleted() const
+    {
+        std::string all;
+        for (const auto& event : keeper->events)
+            if (event.starts_with("delete copy of "))
+                all += event + ". ";
+        return all;
+    }
+
+    // The question about the first song is gone, and the one about the second has just come.
+    void deleteFirstSong()
+    {
+        juce::Thread::sleep(600);
+        window.click(answerButton("Delete"), 1000);
+        settle();
+        REQUIRE(asked().contains("Two"));
+    }
+
+    PageView page{model};
+    test::HiddenWindow window{page};
 };
 } // namespace
 
@@ -155,6 +193,72 @@ TEST_CASE("several songs are offered one after the other, until one is recovered
     rig.answer("Recover");
     CHECK(rig.app.editor.song().name == "Two");
     CHECK(rig.desk.question() == nullptr); // The rest comes at the next start. Two cannot be open at once.
+}
+
+TEST_CASE("a double click on Delete throws one recovered song away, and the next one stays")
+{
+    TwoSongsLeft rig;
+    rig.deleteFirstSong();
+    rig.window.click(rig.answerButton("Delete"), 1100);
+    rig.settle();
+    CHECK(rig.deleted() == "delete copy of One. ");
+    CHECK(rig.asked().contains("Two"));
+
+    juce::Thread::sleep(600);
+    rig.window.click(rig.answerButton("Delete"), 2000);
+    rig.settle();
+    CHECK(rig.deleted() == "delete copy of One. delete copy of Two. ");
+    CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("a press on Delete that began too early throws no recovered song away, however long it is held")
+{
+    TwoSongsLeft rig;
+    rig.deleteFirstSong();
+    rig.window.press(rig.answerButton("Delete"), 1100);
+    SUBCASE("alone") {}
+    SUBCASE("with Return in between")
+    {
+        REQUIRE(rig.answerButton("Delete").hasKeyboardFocus(false));
+        rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+    }
+    juce::Thread::sleep(600);
+    rig.window.press(rig.answerButton("Delete"), 1700, {1, 0}); // A hand is never quite still.
+    rig.window.release(rig.answerButton("Delete"), 1750, {1, 0});
+    rig.settle();
+    CHECK(rig.deleted() == "delete copy of One. ");
+    CHECK(rig.asked().contains("Two"));
+}
+
+TEST_CASE("a key that goes on to the next question throws no recovered song away")
+{
+    TwoSongsLeft rig;
+    rig.deleteFirstSong();
+    const auto pressReturnOnDelete = [&] {
+        rig.answerButton("Delete").grabKeyboardFocus();
+        rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+    };
+    pressReturnOnDelete();
+    CHECK(rig.deleted() == "delete copy of One. ");
+    CHECK(rig.asked().contains("Two"));
+
+    juce::Thread::sleep(600);
+    pressReturnOnDelete();
+    CHECK(rig.deleted() == "delete copy of One. delete copy of Two. ");
+}
+
+TEST_CASE("the answers about a recovered song that lose nothing count at once")
+{
+    TwoSongsLeft rig;
+    rig.window.click(rig.answerButton("Later"), 1000);
+    rig.settle();
+    REQUIRE(rig.asked().contains("Two"));
+    rig.window.click(rig.answerButton("Recover"), 1100);
+    rig.settle();
+    CHECK(rig.app.editor.song().name == "Two");
+    CHECK(rig.deleted().empty());
 }
 
 TEST_CASE("a copy that cannot be read is kept, and the next one is offered")

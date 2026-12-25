@@ -1,0 +1,136 @@
+#include "../Messages.h"
+#include "../synth/HiddenWindow.h"
+#include "controls/DeliberatePress.h"
+
+#include <doctest/doctest.h>
+
+using namespace iconsequence;
+
+namespace {
+using Source = juce::MouseInputSource::InputSourceType;
+
+// A button that has just started to warn, in a window that nobody sees. Every losing button of the app asks the same
+// way whether a click was meant.
+struct WarningButton {
+    WarningButton()
+    {
+        window.setSize(136, look::size::touchTarget);
+        button.setBounds(window.getLocalBounds());
+        button.onClick = [this] {
+            ++clicks;
+            losses += press.wasMeant() ? 1 : 0;
+        };
+        button.grabKeyboardFocus();
+        press.warningAppears();
+    }
+
+    static void wait(int milliseconds)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
+        while (juce::Time::getMillisecondCounter() < end) {
+            juce::Thread::sleep(2);
+            test::deliverMessages();
+        }
+    }
+
+    // Comes again and again while the key is held.
+    void returnGoesDown()
+    {
+        window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
+        test::deliverMessages();
+    }
+
+    void returnGoesUp()
+    {
+        window.getPeer()->handleKeyUpOrDown(false);
+        test::deliverMessages();
+    }
+
+    void pressReturn()
+    {
+        returnGoesDown();
+        returnGoesUp();
+    }
+
+    void pressByScreenReader()
+    {
+        auto handler = static_cast<juce::Component&>(button).createAccessibilityHandler();
+        REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+        test::deliverMessages();
+    }
+
+    void letGo()
+    {
+        window.press(button, 1700, {1, 0}); // A hand is never quite still.
+        window.release(button, 1800, {1, 0});
+        test::deliverMessages();
+    }
+
+    juce::TextButton button{"Delete"};
+    DeliberatePress press{button};
+    test::HiddenWindow window{button};
+    int clicks = 0, losses = 0;
+};
+} // namespace
+
+TEST_CASE("a press that began too early loses nothing when the mouse lets go, whatever else has pressed the button")
+{
+    WarningButton rig;
+    int clicksInBetween = 1;
+    rig.window.press(rig.button, 1000);
+    SUBCASE("nothing else")
+    {
+        clicksInBetween = 0;
+        rig.wait(700);
+    }
+    SUBCASE("Return, too early as well")
+    {
+        rig.wait(100);
+        rig.pressReturn();
+        rig.wait(600);
+    }
+    SUBCASE("Return, later")
+    {
+        rig.wait(600);
+        rig.pressReturn();
+        rig.wait(150);
+    }
+    SUBCASE("a screen reader, early and later")
+    {
+        rig.wait(100);
+        rig.pressByScreenReader();
+        rig.wait(500);
+        rig.pressByScreenReader();
+        rig.wait(150);
+        clicksInBetween = 2;
+    }
+    SUBCASE("a pen, which lets go first")
+    {
+        rig.window.release(rig.button, 1010, {}, Source::pen); // JUCE only gets to know the pen here.
+        rig.wait(600);
+        rig.window.click(rig.button, 1600, {}, Source::pen);
+        rig.wait(150);
+    }
+    CHECK(rig.clicks == clicksInBetween);
+    CHECK(rig.losses == 0);
+    rig.letGo();
+    CHECK(rig.clicks == clicksInBetween + 1);
+    CHECK(rig.losses == 0);
+
+    rig.window.click(rig.button, 3000);
+    CHECK(rig.losses == 1); // The next press counts again.
+}
+
+TEST_CASE("a warning that comes while the mouse holds the button does not take that press, and takes the next one")
+{
+    WarningButton rig;
+    rig.wait(600);
+    rig.window.press(rig.button, 1000);
+    rig.press.warningAppears();
+    rig.wait(600);
+    rig.letGo();
+    CHECK(rig.clicks == 1);
+    CHECK(rig.losses == 0);
+    rig.pressReturn();
+    CHECK(rig.losses == 1);
+}

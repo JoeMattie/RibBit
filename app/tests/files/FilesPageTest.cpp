@@ -261,6 +261,7 @@ TEST_CASE("a question lies over the whole page until it is answered")
     SUBCASE("the next question takes its place")
     {
         rig.keeper->failingDrops = 1;
+        juce::Thread::sleep(600); // The question has to have been there for half a second.
         rig.press(*rig.box(), "Don't save");
         REQUIRE(rig.box() != nullptr);
         CHECK(rig.box()->getTitle() == "The recovery copy could not be deleted.");
