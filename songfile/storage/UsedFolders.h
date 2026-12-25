@@ -15,8 +15,9 @@ struct UsedFolder {
 };
 
 /// The home folders in which songs and sounds were saved on this computer, so that a new copy of the app knows from
-/// where to bring them. This is one small file in the app's private folder. It is not in the settings, because every
-/// running copy of the app writes those as a whole, and the last one would win.
+/// where to bring them. This is one small file in the app's private folder. It is not in the settings, because a
+/// running copy of the app knows those only as they were at its start. So it would write back an old list, without the
+/// folders that another copy has added since.
 class UsedFolders {
 public:
     UsedFolders(Disk& disk, std::filesystem::path file);

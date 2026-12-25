@@ -20,18 +20,25 @@ juce::String inFile(const SettingsFile& settings, const juce::String& key)
 
 // While it lives, everyone can read the file, but nobody can put another one in its place.
 struct HeldInPlace {
+#if JUCE_WINDOWS // Not with a juce::FileInputStream, because that lets others replace the file.
+    explicit HeldInPlace(const juce::File& file)
+        : handle(CreateFileW(file.getFullPathName().toWideCharPointer(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr))
+    {
+        REQUIRE(handle != INVALID_HANDLE_VALUE);
+    }
+    ~HeldInPlace() { CloseHandle(handle); }
+    const HANDLE handle;
+#else
     explicit HeldInPlace(const juce::File& toHold) : file(toHold)
     {
-#if JUCE_MAC
         REQUIRE(chflags(file.getFullPathName().toRawUTF8(), UF_IMMUTABLE) == 0);
-#endif
     }
-#if JUCE_MAC
     ~HeldInPlace() { chflags(file.getFullPathName().toRawUTF8(), 0); }
     const juce::File file;
-#else
-    juce::FileInputStream file;
 #endif
+    HeldInPlace(const HeldInPlace&) = delete;
+    HeldInPlace& operator=(const HeldInPlace&) = delete;
 };
 
 constexpr int settingsPerProcess = 40;
@@ -62,6 +69,15 @@ bool saysReadyAndMayGo(const juce::String& name)
     return here(name + ".ready").create().wasOk() && waitUntil([] { return here("go").exists(); });
 }
 
+// It does not stay when the test has failed.
+struct OtherProcess : juce::ChildProcess {
+    ~OtherProcess()
+    {
+        if (isRunning())
+            kill();
+    }
+};
+
 // Other processes, each with one of the two test cases below. They run in the folder of the settings.
 struct OtherProcesses {
     OtherProcesses(const SettingsFile& settings, const juce::String& testCase, int count) : folder(settings.disk.folder)
@@ -71,7 +87,7 @@ struct OtherProcesses {
         const auto before = juce::File::getCurrentWorkingDirectory();
         REQUIRE(folder.setAsCurrentWorkingDirectory());
         for (int i = 0; i < count; ++i)
-            CHECK(processes.add(new juce::ChildProcess)->start(command));
+            CHECK(processes.add(new OtherProcess)->start(command));
         REQUIRE(before.setAsCurrentWorkingDirectory());
         REQUIRE(waitUntil([&] { return folder.getNumberOfChildFiles(juce::File::findFiles, "*.ready") == count; }));
     }
@@ -80,15 +96,18 @@ struct OtherProcesses {
     {
         REQUIRE(folder.getChildFile("go").create());
         for (auto* process : processes) {
+            const auto hasEnded = process->waitForProcessToFinish(longestWait);
+            if (!hasEnded)
+                process->kill(); // Or reading what it said would never end.
             const auto said = process->readAllProcessOutput();
             INFO(said);
-            REQUIRE(process->waitForProcessToFinish(longestWait));
+            REQUIRE(hasEnded);
             CHECK(process->getExitCode() == 0);
         }
     }
 
     const juce::File folder;
-    juce::OwnedArray<juce::ChildProcess> processes;
+    juce::OwnedArray<OtherProcess> processes;
 };
 } // namespace
 
@@ -141,19 +160,19 @@ TEST_CASE("a copy that could not write does not try again behind its own back")
     settings.open()->setValue("key", "old");
     auto copy = settings.open();
     auto held = std::make_unique<HeldInPlace>(settings.file);
+    const auto another = settings.file.getSiblingFile("another");
+    REQUIRE(another.replaceWithText("something else"));
+    REQUIRE_FALSE(another.replaceFileIn(settings.file));
 
-    // Every try has a file of its own beside the settings. As soon as there is a second one, it could succeed.
+    // Every try has a file of its own beside the settings for half a second, such as "test_temp1a2b.settings".
+    const juce::String nameOfTry = "*_temp*.settings";
+    juce::StringArray tries;
     std::atomic<bool> hasTried{false}, isOver{false};
     std::thread watcher{[&] {
-        juce::File first;
         while (!isOver) {
-            for (const auto& file : settings.disk.folder.findChildFiles(juce::File::findFiles, false, "*_temp*")) {
-                if (!hasTried)
-                    first = file;
-                hasTried = true;
-                if (file != first)
-                    held.reset();
-            }
+            for (const auto& file : settings.disk.folder.findChildFiles(juce::File::findFiles, false, nameOfTry))
+                tries.addIfNotAlreadyThere(file.getFileName());
+            hasTried = !tries.isEmpty();
             juce::Thread::sleep(1);
         }
     }};
@@ -164,10 +183,11 @@ TEST_CASE("a copy that could not write does not try again behind its own back")
     });
     isOver = true;
     watcher.join();
-    held.reset();
-    REQUIRE(hasTried);
+    INFO("tries: " << tries.joinIntoString(", "));
+    CHECK(tries.size() == 1);
     CHECK(inFile(settings, "key") == "old");
 
+    held.reset();
     copy.reset(); // Its last chance.
     CHECK(inFile(settings, "key") == "new");
 }
@@ -223,6 +243,15 @@ TEST_CASE("a copy of the app that changes nothing writes nothing")
         REQUIRE(settings.file.deleteFile());
     }
     CHECK_FALSE(settings.file.exists());
+}
+
+TEST_CASE("two settings whose names differ only in upper and lower case are two")
+{
+    const SettingsFile settings;
+    settings.open()->setValue("name", "value");
+    settings.open()->setValue("Name", "value");
+    CHECK(inFile(settings, "name") == "value");
+    CHECK(inFile(settings, "Name") == "value");
 }
 
 TEST_CASE("a settings file that is gone or damaged gets everything that this copy knows")

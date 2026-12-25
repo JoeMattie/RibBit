@@ -21,7 +21,8 @@ private:
 
     const juce::File file;
     juce::InterProcessLock lock; // Two copies may write in the same moment.
-    juce::StringPairArray known; // What this copy has found in the file, or put there itself.
+    // What this copy has found in the file, or put there itself. Like there, names can differ only in case.
+    juce::StringPairArray known{false};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SharedSettings)
 };
