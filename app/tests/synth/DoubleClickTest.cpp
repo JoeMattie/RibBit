@@ -230,3 +230,82 @@ TEST_CASE("a third quick click after a slow double click changes nothing more")
     CHECK(rig.valueOf("tune") == -12);
     CHECK_FALSE(rig.tune->isTyping());
 }
+
+// The page loses clicks that follow another one and would press something else. The field is not something else.
+namespace {
+// The synth over the whole page. Clicks go the whole way through JUCE, in real time.
+struct WholePage {
+    WholePage()
+    {
+        juce::MouseEvent::setDoubleClickTimeout(600);
+        window.setWantsKeyboardFocus(true); // As the real one does.
+        test::buttonNamed(page, "Edit").onClick();
+        test::wait(20);
+    }
+    ~WholePage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
+
+    ControlTile& tile(const juce::String& title) { return test::find<ControlTile>(page, title); }
+    double valueOf(const ControlTile& tile) const
+    {
+        const auto& stored = rig.app.editor.song().instruments.front().controls;
+        const auto found = stored.find(std::string{tile.control().id});
+        return found != stored.end() ? std::get<double>(found->second) : tile.control().defaultValue;
+    }
+
+    void change(ControlTile& tile)
+    {
+        const auto preset = valueOf(tile);
+        REQUIRE(tile.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+        test::wait(20);
+        REQUIRE(valueOf(tile) != preset);
+    }
+
+    void clickTwice(ControlTile& tile, int waited)
+    {
+        const auto pressed = juce::Time::getMillisecondCounter();
+        window.click(tile, time);
+        if (waited > 300)
+            REQUIRE(test::fieldOpens(tile));
+        test::wait(waited - static_cast<int>(juce::Time::getMillisecondCounter() - pressed));
+        window.click(tile, time + waited);
+        test::wait(20);
+        CHECK_FALSE(tile.isTyping());
+    }
+
+    const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    juce::int64 time = 1'000'000;
+    test::Rig rig;
+    PageView page{rig.model};
+    test::HiddenWindow window{page};
+};
+} // namespace
+
+TEST_CASE("a slow double click on a number goes back to the preset in the whole window too")
+{
+    for (const int waited : {100, 280, 300, 320, 360, 450, 500}) {
+        CAPTURE(waited);
+        WholePage all;
+        auto& tune = all.tile("Sound Tune");
+        const auto preset = all.valueOf(tune);
+        all.change(tune);
+        all.clickTwice(tune, waited);
+        CHECK(all.valueOf(tune) == preset);
+    }
+}
+
+TEST_CASE("a slow double click goes back to the preset in the whole window too when another value was just clicked")
+{
+    for (const int waited : {300, 450}) {
+        CAPTURE(waited);
+        WholePage all;
+        auto& attack = all.tile("Envelope Attack");
+        const auto preset = all.valueOf(attack);
+        all.change(attack);
+        auto& tune = all.tile("Sound Tune");
+        all.window.click(tune, all.time);
+        REQUIRE(test::fieldOpens(tune));
+        all.time += 5000;
+        all.clickTwice(attack, waited);
+        CHECK(all.valueOf(attack) == preset);
+    }
+}
