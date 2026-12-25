@@ -90,6 +90,9 @@ struct SongRig : Rig {
         deliverChanges();
     }
 
+    // GROUP, and then the first and the last column.
+    void selectGroup(int first, int last);
+
     void undo();
     void redo();
 

@@ -27,10 +27,11 @@ struct NumberFace {
     bool isSelected = false;          // As a whole
     std::optional<float> playedSoFar; // While it plays, from 0 to 1
 
-    // A bar over neighbouring columns, which Loop repeats.
-    bool isLooped = false;
-    bool loopStarts = false;
-    bool loopEnds = false;
+    // A bar over neighbouring columns: the selected group, or what Loop repeats.
+    enum class Span { none, group, loop };
+    Span span = Span::none;
+    bool spanStarts = false;
+    bool spanEnds = false;
 
     friend bool operator==(const NumberFace&, const NumberFace&) = default;
 };

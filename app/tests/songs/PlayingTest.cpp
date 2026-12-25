@@ -151,6 +151,15 @@ TEST_CASE("a break in any row ends the column, and the strip counts the steps up
     CHECK(rig.heard() == PlayPosition{1, 0});
 }
 
+TEST_CASE("selecting a group while playing does not disturb the song")
+{
+    PlayingRig rig({0, 1, 2, 3});
+    rig.selectGroup(2, 3);
+    rig.runSteps(1);
+    CHECK(rig.heard() == PlayPosition{0, 1});
+    CHECK(rig.shown() == 0);
+}
+
 TEST_CASE("changes to the order are seen at once and heard when the column ends")
 {
     PlayingRig rig({0, 1, 2});
@@ -262,10 +271,22 @@ TEST_CASE("a copy that takes the number of the pattern that still plays is not h
     PlayingRig rig({1});
     rig.app.workspace.togglePlay();
     rig.open(song);
+    rig.selectGroup(1, 1);
+    rig.press("Copy group");
+    rig.press("Group");
+    rig.tap(0);
     rig.start();
     rig.press("Delete");
     REQUIRE(rig.order() == "01");
-    rig.press("Clone");
+
+    SUBCASE("CLONE")
+    {
+        rig.press("Clone");
+    }
+    SUBCASE("Paste clone")
+    {
+        rig.press("Paste group as clones");
+    }
     CHECK(rig.order() == "01 00");
     CHECK(rig.run((patternSteps - 1) * rig.framesPerStep) == 0.0f); // The deleted one is empty, and plays to its end.
     CHECK(rig.run((noteStep + 1) * rig.framesPerStep) > 0.0f);
@@ -372,7 +393,23 @@ std::vector<int> placesHeard(PlayingRig& rig, int patterns)
 }
 } // namespace
 
-TEST_CASE("Loop repeats the column on screen")
+TEST_CASE("Loop repeats the selected group, and the strip marks all of it")
+{
+    PlayingRig rig({0, 1, 2, 3});
+    rig.tap(1);
+    rig.runSteps(1);
+    rig.selectGroup(1, 2);
+    rig.app.workspace.setLooping(true);
+    rig.deliverChanges();
+    for (int place = 0; place < 4; ++place) {
+        CAPTURE(place);
+        const bool isLooped = rig.numberInView(place).span == songs::NumberFace::Span::loop;
+        CHECK(isLooped == (place == 1 || place == 2));
+    }
+    CHECK(placesHeard(rig, 5) == std::vector{1, 2, 1, 2, 1});
+}
+
+TEST_CASE("Loop repeats the column on screen when no group is selected")
 {
     PlayingRig rig({0, 1, 2});
     rig.app.workspace.setLooping(true);
@@ -392,16 +429,49 @@ TEST_CASE("Loop goes on with a pattern that was added while another one looped")
     CHECK(placesHeard(rig, 3) == std::vector{0, 1, 1});
 }
 
+TEST_CASE("Loop skips a column in the group that has a break on step 1")
+{
+    PlayingRig rig({9});
+    rig.app.workspace.togglePlay();
+    rig.open(withBreak(songPlaying({0, 1, 2, 3}), 2, 0));
+    rig.selectGroup(1, 3);
+    rig.tap(1);
+    rig.app.workspace.setLooping(true);
+    rig.start();
+    CHECK(placesHeard(rig, 4) == std::vector{1, 3, 1, 3});
+}
+
+TEST_CASE("Loop goes on with what is left of a group")
+{
+    PlayingRig rig({0, 1, 2, 3});
+    rig.selectGroup(0, 2);
+    rig.app.workspace.setLooping(true);
+    REQUIRE(rig.app.workspace.change(removeFromOrder(0)));
+    rig.deliverChanges();
+    rig.runSteps(patternSteps);
+    CHECK(placesHeard(rig, 3) == std::vector{0, 1, 0}); // Patterns 01 and 02, which moved up.
+}
+
 TEST_CASE("Loop stops and says why when nothing in it can play")
 {
     PlayingRig rig({9});
     rig.app.workspace.togglePlay();
     Messages said(rig.app.workspace);
 
-    rig.open(withBreak(songPlaying({0, 1, 2}), 1, 0));
-    rig.app.workspace.setLooping(true);
-    rig.start();
-    rig.tap(1); // It begins with a break, while another one loops.
+    SUBCASE("a tapped column that begins with a break, while another one loops")
+    {
+        rig.open(withBreak(songPlaying({0, 1, 2}), 1, 0));
+        rig.app.workspace.setLooping(true);
+        rig.start();
+        rig.tap(1);
+    }
+    SUBCASE("a group of such columns")
+    {
+        rig.open(withBreak(withBreak(songPlaying({0, 1, 2}), 1, 0), 2, 0));
+        rig.start();
+        rig.selectGroup(1, 2);
+        rig.app.workspace.setLooping(true);
+    }
     rig.runSteps(patternSteps);
     CHECK_FALSE(rig.app.workspace.isPlaying());
     CHECK(said.all.joinIntoString(" ").contains("pattern break"));

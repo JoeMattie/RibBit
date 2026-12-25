@@ -11,7 +11,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
 | `mixer` | A [large panel](#large-panels): a volume fader for each of the 12 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls`, and closes it too | 1248 x 165 |
 | `options` | Seven toggles and the playhead style, and under them the way to Sound settings and About. They are in a [drawer](#large-panels) behind the Options button | 344 x 177 |
-| `songs` | The song as columns with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat and delete them. GROUP, Copy and both Pastes only keep their places so far | 1049 x 83 |
+| `songs` | The song as columns with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat, delete and group them | 1049 x 83 |
 | `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 210 x 83 |
 | `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
 | `sound` | Sound device, sound settings, and the warning in place of the title when there is no sound or the computer cannot keep up | |

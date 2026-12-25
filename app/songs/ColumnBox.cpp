@@ -53,7 +53,9 @@ juce::String describe(const NumberFace& face)
         words.add("selected");
     if (face.playedSoFar)
         words.add("playing");
-    if (face.isLooped)
+    if (face.span == NumberFace::Span::group)
+        words.add("in the selected group");
+    if (face.span == NumberFace::Span::loop)
         words.add("repeats while Loop is on");
     return words.joinIntoString(", ");
 }
@@ -158,19 +160,20 @@ void NumberBox::paint(juce::Graphics& g)
 {
     const auto bar = getLocalBounds().withTrimmedBottom(1).toFloat();
     auto ink = shown.isShown ? look::colour::text : look::colour::textQuiet;
-    if (shown.isLooped) {
+    const bool isLoop = shown.span == NumberFace::Span::loop;
+    if (shown.span != NumberFace::Span::none) {
         const auto inset =
-            bar.withTrimmedLeft(shown.loopStarts ? 1.0f : 0.0f).withTrimmedRight(shown.loopEnds ? 1.0f : 0.0f);
+            bar.withTrimmedLeft(shown.spanStarts ? 1.0f : 0.0f).withTrimmedRight(shown.spanEnds ? 1.0f : 0.0f);
         juce::Path shape;
         shape.addRoundedRectangle(inset.getX(), inset.getY(), inset.getWidth(), inset.getHeight(), slotCorner,
-                                  slotCorner, shown.loopStarts, shown.loopEnds, shown.loopStarts, shown.loopEnds);
-        g.setColour(look::colour::active);
+                                  slotCorner, shown.spanStarts, shown.spanEnds, shown.spanStarts, shown.spanEnds);
+        g.setColour(isLoop ? look::colour::active : look::colour::textQuiet);
         g.fillPath(shape);
         ink = look::colour::textOnActive;
         g.setColour(ink);
-        if (shown.loopStarts)
+        if (isLoop && shown.spanStarts)
             paintRepeatSign(g, inset, true);
-        if (shown.loopEnds)
+        if (isLoop && shown.spanEnds)
             paintRepeatSign(g, inset, false);
     }
 
@@ -179,7 +182,7 @@ void NumberBox::paint(juce::Graphics& g)
     g.drawText(juce::String(shown.place + 1), bar, juce::Justification::centred, false);
 
     if (shown.playedSoFar) { // A line that grows as the column plays.
-        g.setColour(shown.isLooped ? ink : look::colour::active);
+        g.setColour(shown.span != NumberFace::Span::none ? ink : look::colour::active);
         const auto line = bar.reduced(1.0f, 0.0f).removeFromBottom(2.0f);
         g.fillRect(line.withWidth(line.getWidth() * *shown.playedSoFar));
     }

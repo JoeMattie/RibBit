@@ -282,6 +282,13 @@ juce::Point<float> SongRig::middleOf(OrderSlot slot)
     return strip.getLocalPoint(&tile, tile.getLocalBounds().getCentre()).toFloat();
 }
 
+void SongRig::selectGroup(int first, int last)
+{
+    press("Group");
+    tap(first);
+    tap(last);
+}
+
 void SongRig::undo()
 {
     app.workspace.undo();

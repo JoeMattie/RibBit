@@ -84,7 +84,7 @@ void drawSilentSign(juce::Graphics&, juce::Rectangle<float> area, juce::Colour);
 void setWarning(juce::Button&, bool isOn);
 
 // For a button too narrow for words of the usual size.
-void setSmallWords(juce::TextButton&);
+void setSmallWords(juce::TextButton&, bool areSmall = true);
 
 // Marks an area nobody has built yet.
 void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::String& title,
