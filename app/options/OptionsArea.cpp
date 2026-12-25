@@ -9,6 +9,7 @@ namespace {
 
 constexpr int columns = 4;
 constexpr int gap = 4;
+constexpr int side = 79;
 
 Icon iconOf(Toggle toggle)
 {
@@ -69,6 +70,10 @@ OptionsArea::OptionsArea(AppContext& context) : toggles(context.toggles), playhe
 
     toggles.addListener(this);
     togglesChanged();
+
+    const int rows = (squares.size() + 1 + columns - 1) / columns;
+    const auto lengthOf = [](int count) { return count * (side + gap) - gap + 2 * look::size::gap; };
+    setSize(lengthOf(columns), lengthOf(rows));
 }
 
 OptionsArea::~OptionsArea()
@@ -95,16 +100,9 @@ void OptionsArea::resized()
     for (auto* square : squares)
         all.add(square);
     all.add(&playhead);
-
-    const auto area = getLocalBounds().reduced(look::size::gap);
-    const int rows = (all.size() + columns - 1) / columns;
-    const auto sideOf = [](int length, int count) { return (length - (count - 1) * gap) / count; };
-    const int side = juce::jmin(sideOf(area.getWidth(), columns), sideOf(area.getHeight(), rows));
-
-    const auto block = area.withSizeKeepingCentre(columns * (side + gap) - gap, rows * (side + gap) - gap);
     for (int index = 0; index < all.size(); ++index)
-        all[index]->setBounds(block.getX() + index % columns * (side + gap),
-                              block.getY() + index / columns * (side + gap), side, side);
+        all[index]->setBounds(look::size::gap + index % columns * (side + gap),
+                              look::size::gap + index / columns * (side + gap), side, side);
 }
 
 } // namespace iconsequence

@@ -27,6 +27,13 @@ public:
     // for closing the app work, because nobody would see what the others do.
     virtual void openWindow(const juce::String& /*title*/, std::unique_ptr<juce::Component> /*content*/) {}
 
+    // Opens this right under a button, over whatever is there, and lights the button for as long as it is open. The
+    // content brings its own size. closeDrawer(), Escape and a click beside it close it. That click does nothing else,
+    // and is followed by the same pause as one that closes a window. All other keys do what they always do.
+    virtual void openDrawer(juce::Button&, std::unique_ptr<juce::Component> /*content*/) {}
+    virtual void closeDrawer() {}
+    virtual bool isDrawerOpen() const { return false; }
+
     // Puts this above everything, as large as the page. Until closeQuestion(), nothing else can be touched
     // and no key gets past it. Replaces a question that is already there.
     virtual void showQuestion(std::unique_ptr<juce::Component> /*question*/) {}

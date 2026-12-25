@@ -8,12 +8,6 @@ using namespace iconsequence::test;
 namespace {
 
 struct OptionsRig : Rig {
-    OptionsRig()
-    {
-        const auto place = layout::areaBounds().options;
-        area.setSize(place.getWidth(), place.getHeight());
-    }
-
     OptionsArea area{app};
 };
 
