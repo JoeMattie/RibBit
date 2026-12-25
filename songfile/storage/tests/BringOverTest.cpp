@@ -809,6 +809,65 @@ TEST_CASE("bringing over: a song changes while it is brought")
     }
 }
 
+TEST_CASE("bringing over: the only song in a folder without a mark changes just before it is copied")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "append" && path == noteIn(newer.folder))
+            rig.disk.files[older.at("Songs/Bus.rib")].contents = "bus with a new roof";
+    };
+    CHECK(rig.bring(older, newer).isComplete);
+    rig.disk.beforeCall = {};
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
+    CHECK(rig.at(newer, "Songs/Bus.rib") == "bus with a new roof");
+}
+
+TEST_CASE("bringing over: another stick takes the place of the old one at any moment")
+{
+    using Stick = std::map<std::string, std::string>;
+    const Stick theirs{{"Songs/Bus.rib", "another bus"}, {"Songs/Tram.rib", "another tram"}};
+    int told = 0;
+    bool wasExchanged = true;
+    for (int step = 1; wasExchanged; ++step) {
+        CAPTURE(step);
+        Rig rig;
+        rig.put(older, "Songs/Bus.rib", "bus");
+        rig.put(older, "Songs/Tram.rib", "tram");
+        REQUIRE(!giveMark(rig.disk, older.folder).empty());
+        const auto ours = rig.disk.files;
+        int calls = 0;
+        wasExchanged = false;
+        rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+            if (wasExchanged || ++calls != step)
+                return;
+            wasExchanged = true;
+            for (const auto& [name, text] : theirs)
+                rig.disk.put(older.at(name), text);
+            rig.disk.put(noteIn(older.folder), "{\"mark\":\"of the other stick\"}\n");
+        };
+        const BroughtOver end = rig.bring(older, newer);
+        rig.disk.beforeCall = {};
+        std::set<bool> areTheirs;
+        for (const std::string& name : rig.namesIn(newer))
+            areTheirs.insert(rig.at(newer, name).starts_with("another"));
+        CHECK(areTheirs.size() <= 1); // Never some from one stick and some from the other.
+        CHECK(end.isComplete == (rig.namesIn(newer).size() == 2));
+        CHECK(end.isComplete == end.missing.empty());
+        told += !end.isComplete;
+
+        for (const auto& [path, file] : ours)
+            rig.disk.files[path] = file;
+        CHECK(rig.bring(older, newer).isComplete);
+        Names here;
+        for (const std::string& name : rig.namesIn(newer))
+            here.push_back(rig.at(newer, name));
+        CHECK(std::ranges::count(here, "bus") == 1);
+        CHECK(std::ranges::count(here, "tram") == 1);
+    }
+    CHECK(told > 10);
+}
+
 TEST_CASE("bringing over: a song gets another name while another one fails")
 {
     Rig rig;
@@ -825,6 +884,7 @@ TEST_CASE("bringing over: a song gets another name while another one fails")
     }
     SUBCASE("in the end nothing is left to come")
     {
+        REQUIRE(!giveMark(rig.disk, older.folder).empty()); // It is known to be the same one although it is empty.
         why = DiskResult::full;
         isTramGoneLater = true;
         missing.clear();

@@ -350,7 +350,9 @@ struct Homes {
             return there;
         if (!isAnother)
             isAnother = note.unfinished && !isTheSameAsBefore(*note.unfinished, there);
-        if (*isAnother)
+        // Somebody can put another stick in at any moment, also after some songs have come. Only a mark tells that.
+        const bool wasExchanged = !noteThere.mark.empty() && markOf(disk, from.folder) != noteThere.mark;
+        if (*isAnother || wasExchanged)
             return {};
         if (!noteThereIsReadable)
             there.notReadable.push_back({nameOfNote(), DiskResult::failed, {}});
@@ -706,9 +708,9 @@ private:
                 return;
             if (round > mostRounds) // They change all the time.
                 return tellAll(missing.files, DiskResult::inUse);
-            isOneGone = false;
+            mustLookAgain = false;
             copy(missing.files);
-            if (wasStopped || (!end.missing.empty() && !isOneGone))
+            if (wasStopped || (!end.missing.empty() && !mustLookAgain))
                 return;
         }
     }
@@ -778,7 +780,7 @@ private:
     }
 
     /// taken when all names up to this place in the row belong to other files. Everything else is told in end.
-    DiskResult copy(FoundFile file, int lastPlace)
+    DiskResult copy(const FoundFile& file, int lastPlace)
     {
         wasStopped = wasStopped || (homes.goOn && !homes.goOn());
         if (wasStopped)
@@ -789,16 +791,15 @@ private:
         }
         std::string contents;
         DiskResult result = disk.read(homes.from.at(file.name), largestFile, contents);
-        // Somebody has deleted or renamed it just now, or its folder. The next look tells.
-        if (result == DiskResult::missing || (result == DiskResult::unreachable && isThere(homes.from))) {
-            isOneGone = true;
-            return result;
+        // Somebody has changed, deleted or renamed it just now, or another stick is there. The next look tells.
+        const bool isAnother = result == DiskResult::done && checksumOf(contents) != file.content;
+        if (isAnother || result == DiskResult::missing ||
+            (result == DiskResult::unreachable && isThere(homes.from))) {
+            mustLookAgain = true;
+            return DiskResult::missing;
         }
-        if (result == DiskResult::done) {
-            if (checksumOf(contents) != file.content)
-                file.changed = dateNow(file.name);
+        if (result == DiskResult::done)
             result = bring(file, contents, lastPlace);
-        }
         if (result == DiskResult::done || result == DiskResult::taken)
             return result;
         end.missing.push_back({homes.from.at(file.name), result, std::exchange(couldBeTheSame, {})});
@@ -809,16 +810,6 @@ private:
     }
 
     bool isThere(const HomeOfSongs& home) const { return disk.look(home.folder) == Found::folder; }
-
-    std::optional<fs::file_time_type> dateNow(const std::string& name) const
-    {
-        const std::string folder = folderOfName(name);
-        std::vector<FileInFolder> files;
-        static_cast<void>(disk.list(homes.from.at(folder), files)); // A song with a new date is still better than none.
-        const auto file =
-            std::ranges::find_if(files, [&](const FileInFolder& each) { return joined(folder, each.name) == name; });
-        return file == files.end() ? std::nullopt : file->changed;
-    }
 
     DiskResult bring(const FoundFile& file, const std::string& contents, int lastPlace)
     {
@@ -936,7 +927,7 @@ private:
     std::string notWritten; ///< Lines that the note does not have yet.
     DiskResult whyNotWritten = DiskResult::done;
     fs::path couldBeTheSame; ///< A file here that has the name of the song and cannot be read.
-    bool isOneGone = false; ///< A song that was there a moment ago.
+    bool mustLookAgain = false; ///< A song is not what it was a moment ago.
     bool wasStopped = false;
 };
 
