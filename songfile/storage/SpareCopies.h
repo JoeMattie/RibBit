@@ -18,7 +18,7 @@ namespace iconsequence {
 /// The copies of songs whose home folder is gone. They stay as they are until somebody has them back or drops them.
 struct LostSongs {
     HomeOfSongs home;               ///< Where the songs were.
-    bool isHomeThere = false;       ///< Only its folder Songs is gone.
+    bool isHomeThere = false;       ///< Only its folder Songs or Sounds is gone.
     HomeOfSongs copies; ///< In the app's private folder, with the note of the lost one. So BringOver takes it for that.
 };
 
@@ -26,10 +26,14 @@ struct SongsToBringBack {
     LostSongs lost;
     std::vector<FileInFolder> songs; ///< Those that are not here, with their names from the home folder.
     bool isAgreed = false;           ///< Somebody has said yes at an earlier start, and it was not finished.
+
+    std::vector<std::string> names() const;
 };
 
 /// The newest state of the songs in the home folders of this user, once more in the app's private folder. If a home
 /// folder is gone, the app can bring its songs back. This is "Spare copies" in docs/spec/saving-and-export.md.
+///
+/// The person's own sounds are kept in the same way. What is said about songs here also holds for them.
 ///
 /// All of it can take a while. Use it on another thread than the screen's. Other running copies of the app may do the
 /// same.
@@ -76,6 +80,7 @@ private:
         std::filesystem::path file;
         std::optional<std::filesystem::file_time_type> changed;
         std::uint64_t size = 0;
+        bool isSong = true;     ///< Or else a sound.
         bool isLost = false;    ///< Its home folder is gone.
         std::string nameAtHome; ///< Of a song that is to be copied from there.
     };

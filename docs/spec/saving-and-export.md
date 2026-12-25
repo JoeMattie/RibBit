@@ -256,25 +256,25 @@ Songs that are being brought over from a stick with a mark only come from the on
 
 ### Spare copies
 
-**Built, but not switched on yet,** like bringing songs over. With the songs beside the app, somebody who deletes the folder of an old release deletes them, too. So the app's private folder has the newest state of each song once more, with its date.
+**Built, but not switched on yet,** like bringing songs over. With the songs beside the app, somebody who deletes the folder of an old release deletes them, too. So the app's private folder has the newest state of each song and each own sound once more, with its date.
 
-**What is kept.** The app copies a song after each Save. At each start it also copies the songs in its home folder that have no such copy yet, such as those that were brought over. It does not do that for an app on a USB stick, because the computer may belong to somebody else. All copies together have at most 100 MB. If there are more, the oldest go first, but those of a folder that is gone go last. A song that is not in the home folder has no copy, and neither do exports or own sounds.
+**What is kept.** The app copies a song or an own sound each time it is saved. At each start it also copies those in its home folder that have no such copy yet, such as the ones that were brought over. It does not do that for an app on a USB stick, because the computer may belong to somebody else. All copies together have at most 100 MB. If there are more, the sounds go first, because a song has the sounds that it uses. Of the songs and of the sounds, the oldest go first, but those of a folder that is gone go last. A song that is not in the home folder has no copy, and neither does an export.
 
-**When a folder is gone.** At a start, after the questions about recovered songs, the app asks once for each home folder that is gone: "Bring back 3 songs?" It also asks if only the folder Songs in it was deleted.
+**When a folder is gone.** At a start, after the questions about recovered songs, the app asks once for each home folder that is gone: "Bring back 3 songs and 1 sound?" It also asks if only the folder Songs or Sounds in it was deleted.
 
 | Answer | What happens |
 |---|---|
-| **Bring back** | The songs come into the home folder of this app, in the same way as when they are [brought over](#bringing-songs-over): no other song is replaced, and if a name is taken, the app says which new one the song has and where it is. The copies go only when all songs are here. If the app stops before that, the next start goes on without asking. |
+| **Bring back** | They come into the home folder of this app, in the same way as when songs are [brought over](#bringing-songs-over): nothing is replaced, and if a name is taken, the app says which new one the song or sound has and where it is. The copies go only when everything is here. Sounds are in the list at once. If the app stops before that, the next start goes on without asking. |
 | **Delete** | The copies are deleted. It has the warning sign. |
 | **Later** | The next start asks again. Until then, these copies stay as they are, also if somebody saves another song with the same name. The app does not ask about any other folder at this start, because the newest one knows best which songs were deleted on purpose. |
 
 **It does not ask**
 
-- while only the drive is out, or for a folder that is gone from a USB stick, because another stick can have the same letter. If only its folder Songs was deleted, it asks.
+- while only the drive is out, or for a folder that is gone from a USB stick, because another stick can have the same letter. If only its folder Songs or Sounds was deleted, it asks.
 - if somebody has moved the home folder and starts the app there.
-- for songs that are here, that have been here, or to which somebody has said No.
-- for songs that were deleted in the app. It notes them, so that they do not come from an older home folder either.
-- for songs that somebody deleted in Explorer or Finder while the rest of their folder stayed. The next start removes their copies.
+- for songs and sounds that are here, that have been here, or to which somebody has said No.
+- for those that were deleted in the app. It notes them, so that they do not come from an older home folder either.
+- for those that somebody deleted in Explorer or Finder while the rest of their folder stayed. The next start removes their copies.
 
 **Known limit:** if somebody has made a copy of a whole home folder and uses both, the two have the same mark and share their spare copies. If a song has the same name in both, only the state that was saved last has one.
 

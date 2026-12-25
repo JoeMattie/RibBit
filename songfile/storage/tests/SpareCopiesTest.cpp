@@ -125,12 +125,12 @@ struct Rig {
             names.push_back(song.name);
         return names;
     }
-    /// Every song in this folder, with its content.
+    /// Every song and sound in this folder, with its content.
     std::map<std::string, std::string> songsIn(const fs::path& folder) const
     {
         std::map<std::string, std::string> songs;
         for (const fs::path& file : disk.filesIn(folder))
-            if (file.extension() == ".rib")
+            if (file.extension() == ".rib" || file.extension() == ".bit")
                 songs[nameIn(file, folder)] = *disk.at(file);
         return songs;
     }
@@ -654,6 +654,111 @@ TEST_CASE("spare copies: when there is no room for all, the oldest go first")
     rig.app(newer).tidy();
     CHECK(rig.copies() == Names{"bbbb", "eeee"});
     CHECK(rig.askedAt(newer) == Names{"Songs/B.rib"});
+}
+
+TEST_CASE("spare copies: songs come before sounds when there is no room for all")
+{
+    Rig rig;
+    rig.limit = 10;
+    CHECK(rig.save(older, "Songs/A.rib", "aaaa"));
+    CHECK(rig.save(older, "Sounds/B.bit", "bbbb"));
+    CHECK(rig.save(older, "Sounds/C.bit", "cccc"));
+    CHECK(rig.copies() == Names{"aaaa", "cccc"});
+    SUBCASE("also when the sounds are newer")
+    {
+        CHECK(rig.save(older, "Songs/D.rib", "dddd"));
+        CHECK(rig.copies() == Names{"aaaa", "dddd"});
+        CHECK(rig.save(older, "Sounds/B.bit", "bbbb"));
+        CHECK(rig.copies() == Names{"aaaa", "dddd"});
+    }
+    SUBCASE("also when nobody else has the sounds any more")
+    {
+        rig.deleteFolder(older.folder);
+        CHECK(rig.askedAt(newer) == Names{"Sounds/C.bit", "Songs/A.rib"});
+        CHECK(rig.save(newer, "Songs/D.rib", "dddd"));
+        CHECK(rig.copies() == Names{"aaaa", "dddd"});
+    }
+}
+
+TEST_CASE("spare copies: own sounds are kept like songs")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(older, "Sounds/Bass.bit", "bass"));
+    rig.put(older, "Sounds/Soft/Air.bit", "air"); // Such as one that was brought over.
+    rig.app(older).tidy();
+    CHECK(rig.copies() == Names{"air", "bass", "bus"});
+
+    SUBCASE("they come back with the songs")
+    {
+        rig.deleteFolder(older.folder);
+        CHECK(rig.askedAt(newer) == Names{"Sounds/Soft/Air.bit", "Sounds/Bass.bit", "Songs/Bus.rib"});
+        CHECK(rig.bringAllBack(newer).empty());
+        CHECK(rig.songsIn(newer.folder) ==
+              Songs{{"Songs/Bus.rib", "bus"}, {"Sounds/Bass.bit", "bass"}, {"Sounds/Soft/Air.bit", "air"}});
+        CHECK(rig.askedAt(newer).empty());
+    }
+    SUBCASE("another sound has the name")
+    {
+        rig.put(newer, "Sounds/Bass.bit", "another bass");
+        rig.deleteFolder(older.folder);
+        CHECK(rig.bringAllBack(newer) == std::vector<NewName>{{"Sounds/Bass.bit", "Sounds/Bass 2.bit"}});
+        CHECK(rig.songsIn(newer.folder).at("Sounds/Bass.bit") == "another bass");
+        CHECK(rig.songsIn(newer.folder).at("Sounds/Bass 2.bit") == "bass");
+    }
+    SUBCASE("one that was deleted in the app never comes back")
+    {
+        CHECK(rig.deleteInApp(older, "Sounds/Bass.bit"));
+        CHECK(rig.copies() == Names{"air", "bus"});
+        rig.app(older).tidy();
+        rig.deleteFolder(older.folder);
+        CHECK(rig.askedAt(newer) == Names{"Sounds/Soft/Air.bit", "Songs/Bus.rib"});
+    }
+    SUBCASE("one that was deleted in the app does not come from the lost ones either")
+    {
+        CHECK(rig.save(newer, "Sounds/Bass.bit", "bass"));
+        rig.deleteFolder(older.folder);
+        rig.app(newer).start();
+        CHECK(rig.deleteInApp(newer, "Sounds/Bass.bit"));
+        CHECK(rig.askedAt(newer) == Names{"Sounds/Soft/Air.bit", "Songs/Bus.rib"});
+    }
+    SUBCASE("only the folder Sounds is gone")
+    {
+        rig.deleteFolder(older.at("Sounds"));
+        CHECK(rig.askedAt(older) == Names{"Sounds/Soft/Air.bit", "Sounds/Bass.bit"});
+        rig.bringAllBack(older);
+        CHECK(rig.songsIn(older.folder).size() == 3);
+    }
+    SUBCASE("only the folder Songs is gone")
+    {
+        rig.deleteFolder(older.at("Songs"));
+        CHECK(rig.askedAt(older) == Names{"Songs/Bus.rib"});
+        rig.app(older).tidy();
+        CHECK(rig.copies() == Names{"air", "bass", "bus"});
+    }
+    SUBCASE("the folder Sounds goes after the folder Songs")
+    {
+        rig.deleteFolder(older.at("Songs"));
+        CHECK(rig.askedAt(older) == Names{"Songs/Bus.rib"});
+        rig.app(older).tidy(); // After "Later".
+        rig.deleteFolder(older.at("Sounds"));
+        CHECK(rig.askedAt(older) == Names{"Sounds/Soft/Air.bit", "Sounds/Bass.bit", "Songs/Bus.rib"});
+    }
+    SUBCASE("somebody has deleted one in Explorer")
+    {
+        rig.disk.takeAway(older.at("Sounds/Bass.bit"));
+        CHECK(rig.askedAt(older).empty());
+        rig.app(older).tidy();
+        CHECK(rig.copies() == Names{"air", "bus"});
+    }
+    SUBCASE("somebody has deleted a sound in Explorer, and there is no folder for songs")
+    {
+        rig.deleteFolder(older.at("Songs"));
+        CHECK(rig.askedAt(older) == Names{"Songs/Bus.rib"});
+        rig.disk.takeAway(older.at("Sounds/Bass.bit"));
+        rig.app(older).tidy();
+        CHECK(rig.copies() == Names{"air", "bus"});
+    }
 }
 
 TEST_CASE("spare copies: somebody drops them")

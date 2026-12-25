@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <tuple>
 #include <utility>
 
 namespace iconsequence {
@@ -24,6 +25,8 @@ constexpr std::string_view lostFolder = "lost";
 constexpr std::string_view whereName = "where";
 constexpr std::string_view nextEnding = ".next";
 constexpr std::string_view lastEnding = ".last";
+
+constexpr std::string_view parts[]{songsInHome, soundsInHome};
 
 constexpr std::size_t longestNote = 64 * 1024 * 1024;
 
@@ -43,15 +46,24 @@ bool canBeFolder(const std::string& mark)
     return !mark.empty() && mark.size() <= 64 && std::ranges::all_of(mark, isPlain);
 }
 
-bool isSong(const FileInFolder& file)
+bool isOfKind(const FileKind& kind, const std::string& name)
 {
-    const std::string folder = folderOfName(file.name);
-    return isNamedLike(songFile, std::string_view(file.name).substr(folder.empty() ? 0 : folder.size() + 1));
+    const std::string folder = folderOfName(name);
+    return isNamedLike(kind, std::string_view(name).substr(folder.empty() ? 0 : folder.size() + 1));
 }
 
-bool isInSongs(const FileInFolder& file)
+bool isSongOrSound(const FileInFolder& file)
 {
-    return withSmallLetters(file.name).starts_with(withSmallLetters(songsInHome) + "/");
+    return isOfKind(songFile, file.name) || isOfKind(soundFile, file.name);
+}
+
+/// Nothing for a file that is somewhere else in the home folder.
+std::string_view partOf(const FileInFolder& file)
+{
+    const std::string name = withSmallLetters(file.name);
+    const auto isInside = [&](std::string_view part) { return name.starts_with(withSmallLetters(part) + "/"); };
+    const auto* const part = std::ranges::find_if(parts, isInside);
+    return part == std::end(parts) ? std::string_view() : *part;
 }
 
 bool isIn(const fs::path& folder, const fs::path& file)
@@ -65,6 +77,14 @@ bool isNewer(const FileInFolder& one, const FileInFolder& other)
 }
 
 } // namespace
+
+std::vector<std::string> SongsToBringBack::names() const
+{
+    std::vector<std::string> all;
+    for (const FileInFolder& song : songs)
+        all.push_back(song.name);
+    return all;
+}
 
 SpareCopies::SpareCopies(Disk& usedDisk, fs::path itsFolder, HomeOfSongs itsHome, UserFolders itsUser,
                          std::uint64_t limit)
@@ -105,7 +125,7 @@ HomeOfSongs SpareCopies::copiesOf(const std::string& mark) const
     return {folder / keptFolder / mark, true};
 }
 
-/// When only Songs was deleted, everything that was in there counts as lost, also what has come from an older release.
+/// When only Songs or Sounds was deleted, all that was in there counts as lost, also what came from an older release.
 Known SpareCopies::knownFor(const LostSongs& lost)
 {
     const bool isOurs =
@@ -141,20 +161,21 @@ SpareCopies::Listed SpareCopies::filesIn(const HomeOfSongs& place, const std::st
 SpareCopies::Songs SpareCopies::songsIn(const HomeOfSongs& copies)
 {
     Songs songs = filesIn(copies, "", true).files;
-    std::erase_if(songs, [](const FileInFolder& file) { return !isSong(file); });
+    std::erase_if(songs, std::not_fn(isSongOrSound));
     return songs;
 }
 
 SpareCopies::Songs SpareCopies::songsAtHome()
 {
     Songs songs;
-    if (!disk.isLink(home.at(songsInHome)))
-        songs = filesIn(home, std::string(songsInHome), true).files;
+    for (const std::string_view part : parts)
+        if (!disk.isLink(home.at(part)))
+            std::ranges::move(filesIn(home, std::string(part), true).files, std::back_inserter(songs));
     FolderNote note;
     static_cast<void>(readFolderNote(disk, home.folder, note));
     for (const std::string& each : note.otherFolders)
         std::ranges::move(filesIn(home, each, false).files, std::back_inserter(songs));
-    std::erase_if(songs, [](const FileInFolder& file) { return !isSong(file); });
+    std::erase_if(songs, std::not_fn(isSongOrSound));
     std::ranges::sort(songs, isNewer);
     return songs;
 }
@@ -271,12 +292,16 @@ std::optional<SpareCopies::Songs> SpareCopies::lostSongsOf(const UsedFolder& use
     auto [songs, isComplete] = filesIn(copiesOf(used.mark), "", true);
     if (!isComplete)
         return std::nullopt;
-    std::erase_if(songs, [](const FileInFolder& file) { return !isSong(file); });
+    std::erase_if(songs, std::not_fn(isSongOrSound));
     if (used.isThere) {
-        const fs::path inUse = used.home.at(songsInHome);
-        if (!isDeleted(disk, inUse))
-            return disk.look(inUse) == Found::folder ? std::optional(Songs{}) : std::nullopt;
-        std::erase_if(songs, [](const FileInFolder& song) { return !isInSongs(song); });
+        std::set<std::string_view> gone;
+        for (const std::string_view part : parts) {
+            if (isDeleted(disk, used.home.at(part)))
+                gone.insert(part);
+            else if (disk.look(used.home.at(part)) != Found::folder)
+                return std::nullopt;
+        }
+        std::erase_if(songs, [&](const FileInFolder& song) { return !gone.contains(partOf(song)); });
         return songs;
     }
     if (isOnRemovableDrive && isOnRemovableDrive(used.home.folder))
@@ -479,12 +504,14 @@ void SpareCopies::removeDeleted(const std::string& mark, const std::vector<UsedF
     std::vector<HomeOfSongs> places; // More than one if somebody has made a copy of the folder.
     for (const UsedFolder& each : used)
         if (each.mark == mark) {
-            if (!each.isThere || disk.look(each.home.at(songsInHome)) != Found::folder)
+            if (!each.isThere)
                 return;
             places.push_back(each.home);
         }
     for (const FileInFolder& song : songsIn(copiesOf(mark))) {
-        const auto isAway = [&](const HomeOfSongs& place) { return isFileDeleted(disk, place.at(song.name)); };
+        const auto isAway = [&](const HomeOfSongs& place) {
+            return disk.look(place.at(partOf(song))) == Found::folder && isFileDeleted(disk, place.at(song.name));
+        };
         if (std::ranges::all_of(places, isAway))
             static_cast<void>(disk.remove(copiesOf(mark).at(song.name)));
     }
@@ -510,7 +537,11 @@ void SpareCopies::addMissing()
     std::erase_if(wanted, [&](const Copy& copy) { return isIn(copies.folder, copy.file); });
     for (const FileInFolder& song : songs)
         if (const auto size = disk.sizeOf(home.at(song.name)).value_or(0); size <= mostBytes)
-            wanted.push_back({copies.at(song.name), song.changed, size, false, song.name});
+            wanted.push_back({.file = copies.at(song.name),
+                              .changed = song.changed,
+                              .size = size,
+                              .isSong = isOfKind(songFile, song.name),
+                              .nameAtHome = song.name});
     for (const Copy& copy : thoseWithRoom(std::move(wanted))) {
         const auto old = there.find(copy.file);
         const bool isTheSame = old != there.end() && copy.changed && old->second.changed == copy.changed &&
@@ -526,18 +557,22 @@ std::vector<SpareCopies::Copy> SpareCopies::allCopies()
     for (const std::string_view part : {keptFolder, lostFolder}) {
         const HomeOfSongs all{folder / part, true};
         for (const FileInFolder& song : songsIn(all))
-            copies.push_back({all.at(song.name), song.changed, disk.sizeOf(all.at(song.name)).value_or(0),
-                              part == lostFolder, {}});
+            copies.push_back({.file = all.at(song.name),
+                              .changed = song.changed,
+                              .size = disk.sizeOf(all.at(song.name)).value_or(0),
+                              .isSong = isOfKind(songFile, song.name),
+                              .isLost = part == lostFolder,
+                              .nameAtHome = {}});
     }
     return copies;
 }
 
-/// The newest ones. But first come those of home folders that are gone, because there is no other copy of them.
+/// First the songs and then the sounds, because a song has the sounds that it uses. Of each kind, those of home folders
+/// that are gone come first, because there is no other copy of them. Then come the newest ones.
 std::vector<SpareCopies::Copy> SpareCopies::thoseWithRoom(std::vector<Copy> copies) const
 {
-    std::ranges::sort(copies, [](const Copy& one, const Copy& other) {
-        return std::pair(one.isLost, one.changed) > std::pair(other.isLost, other.changed);
-    });
+    std::ranges::sort(copies, std::greater{},
+                      [](const Copy& copy) { return std::tuple(copy.isSong, copy.isLost, copy.changed); });
     std::uint64_t bytes = 0;
     const auto isTooMuch = [&](const Copy& copy) { return (bytes += copy.size) > mostBytes; };
     copies.erase(std::ranges::find_if(copies, isTooMuch), copies.end());
@@ -560,7 +595,7 @@ void SpareCopies::removeOldest()
 bool SpareCopies::keep(const fs::path& song)
 {
     const auto name = nameInHome(disk, home.folder, song);
-    if (!name || !isSong({*name, {}}))
+    if (!name || !isSongOrSound({*name, {}}))
         return true;
     const auto locked = lock();
     if (!locked || !areLostOnesAside() || !homes.savedIn(home, song))
