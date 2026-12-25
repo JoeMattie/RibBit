@@ -10,8 +10,8 @@ namespace iconsequence {
 
 struct AppContext;
 
-// The 8 by 32 grid. It turns fingers, the mouse and keys into calls to the Workspace, and draws what the
-// Workspace holds. The rules for editing are in the core and in the Workspace, not here.
+// The grid of 12 tracks by 32 steps. It turns fingers, the mouse and keys into calls to the Workspace, and draws what
+// the Workspace holds. The rules for editing are in the core and in the Workspace, not here.
 class GridArea final : public juce::Component,
                        public juce::TooltipClient,
                        private Workspace::Listener,

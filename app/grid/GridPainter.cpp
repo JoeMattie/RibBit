@@ -50,6 +50,16 @@ void paintBeatNumbers(juce::Graphics& g, const GridLayout& layout, const GridPic
                        juce::Justification::centredLeft, false);
 }
 
+void paintGroupLines(juce::Graphics& g, const GridLayout& layout)
+{
+    constexpr float thickness = 1.5f;
+    g.setColour(look::colour::textQuiet);
+    for (int group = 0; group + 1 < rowCount; ++group) {
+        const auto line = layout.lineUnderGroup(group);
+        g.fillRect(line.withSizeKeepingCentre(line.getWidth(), thickness));
+    }
+}
+
 // A silent track also has the sign, below its number.
 void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
@@ -260,6 +270,7 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
 {
     paintBeatNumbers(g, layout, picture);
     paintSlots(g, layout, picture);
+    paintGroupLines(g, layout);
     paintSelectionTint(g, layout, picture);
 
     paintNotesAndStops(g, layout, picture.pattern);

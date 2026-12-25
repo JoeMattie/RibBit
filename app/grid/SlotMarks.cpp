@@ -39,18 +39,18 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
     const auto colours = noteColours(note.pitch, note.instrument);
     drawBlock(g, slotBounds, colours);
 
-    auto block = slotBounds.reduced(noteMargin + borderThickness).reduced(1.25f, 0.75f);
-    const auto name = block.removeFromTop(15.5f);
-    const auto loudness = block.removeFromBottom(4.0f).withTrimmedBottom(0.5f);
-    auto details = block.withTrimmedBottom(0.5f);
+    auto block = slotBounds.reduced(noteMargin + borderThickness).reduced(1.25f, 0.5f);
+    const auto loudness = block.removeFromBottom(3.0f);
+    const auto name = block.withHeight(13.0f);
+    auto details = block.removeFromBottom(10.0f);
 
     g.setColour(colours.text);
-    g.setFont(look::font::readout());
+    g.setFont(look::font::heading());
     g.drawText(noteName(note.pitch), name.expanded(3.0f, 0), juce::Justification::centred, false);
     g.setFont(look::font::label());
     g.drawText(juce::String{note.instrument.value()}, details, juce::Justification::centredLeft, false);
     if (note.glide)
-        drawGlide(g, details.removeFromRight(15.0f).reduced(1.5f, 2.5f));
+        drawGlide(g, details.removeFromRight(15.0f).reduced(1.5f, 2.0f));
     drawLoudness(g, loudness, note.velocity, colours.text);
 }
 

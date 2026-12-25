@@ -8,12 +8,15 @@ struct Span {
 };
 
 // The rows or steps that have their middle between two places, or `otherwise` if there are none.
-Span middlesBetween(float oneEnd, float otherEnd, float slotSize, int otherwise)
+template <typename MiddleOf>
+Span middlesBetween(float oneEnd, float otherEnd, int howMany, MiddleOf middleOf, int otherwise)
 {
     const auto [low, high] = std::minmax({oneEnd, otherEnd});
-    const auto first = static_cast<int>(std::ceil(low / slotSize - 0.5f));
-    const auto last = static_cast<int>(std::floor(high / slotSize - 0.5f));
-    return first <= last ? Span{first, last - first + 1} : Span{otherwise, 1};
+    Span found{otherwise, 0};
+    for (int index = 0; index < howMany; ++index)
+        if (const auto middle = middleOf(index); middle >= low && middle <= high)
+            found = {found.count == 0 ? index : found.first, found.count + 1};
+    return {found.first, std::max(found.count, 1)};
 }
 } // namespace
 
@@ -25,7 +28,7 @@ SlotRect wholeStep(int step)
 GridLayout::GridLayout(juce::Rectangle<int> area)
     : body(area.toFloat().withTrimmedTop(headerHeight).withTrimmedLeft(trackLabelWidth)),
       slotWidth(body.getWidth() / stepCount),
-      slotHeight(body.getHeight() / trackCount)
+      slotHeight((body.getHeight() - groupGap * (rowCount - 1)) / trackCount)
 {
 }
 
@@ -36,9 +39,29 @@ juce::Rectangle<float> GridLayout::slot(SlotPosition position) const
 
 juce::Rectangle<float> GridLayout::slots(const SlotRect& rect) const
 {
-    return {body.getX() + static_cast<float>(rect.step) * slotWidth,
-            body.getY() + static_cast<float>(rect.track) * slotHeight, static_cast<float>(rect.steps) * slotWidth,
-            static_cast<float>(rect.tracks) * slotHeight};
+    const auto top = topOf(rect.track);
+    return {body.getX() + static_cast<float>(rect.step) * slotWidth, body.getY() + top,
+            static_cast<float>(rect.steps) * slotWidth, topOf(rect.track + rect.tracks - 1) + slotHeight - top};
+}
+
+float GridLayout::topOf(int track) const
+{
+    return static_cast<float>(track) * slotHeight + static_cast<float>(track / tracksInPattern) * groupGap;
+}
+
+// The line under a group counts as part of its last track.
+int GridLayout::trackAt(float distanceFromTop) const
+{
+    int track = 0;
+    while (track + 1 < trackCount && distanceFromTop >= topOf(track + 1))
+        ++track;
+    return track;
+}
+
+juce::Rectangle<float> GridLayout::lineUnderGroup(int group) const
+{
+    const auto bottom = body.getY() + topOf((group + 1) * tracksInPattern);
+    return {body.getX() - trackLabelWidth, bottom - groupGap, body.getWidth() + trackLabelWidth, groupGap};
 }
 
 juce::Rectangle<float> GridLayout::header(int step) const
@@ -70,8 +93,7 @@ SlotPosition GridLayout::nearestSlot(juce::Point<float> point) const
     if (body.isEmpty())
         return {};
     const auto offset = fromFirstSlot(point);
-    return {.track = std::min(static_cast<int>(offset.y / slotHeight), trackCount - 1),
-            .step = std::min(static_cast<int>(offset.x / slotWidth), stepCount - 1)};
+    return {.track = trackAt(offset.y), .step = std::min(static_cast<int>(offset.x / slotWidth), stepCount - 1)};
 }
 
 juce::Rectangle<float> GridLayout::box(juce::Point<float> start, juce::Point<float> now) const
@@ -85,8 +107,11 @@ SlotRect GridLayout::slotsInBox(juce::Point<float> start, juce::Point<float> now
         return {};
     const auto from = fromFirstSlot(start), to = fromFirstSlot(now);
     const auto nearest = nearestSlot(now);
-    const auto rows = middlesBetween(from.y, to.y, slotHeight, nearest.track);
-    const auto steps = middlesBetween(from.x, to.x, slotWidth, nearest.step);
+    const auto rows = middlesBetween(
+        from.y, to.y, trackCount, [this](int track) { return topOf(track) + slotHeight / 2; }, nearest.track);
+    const auto steps = middlesBetween(
+        from.x, to.x, stepCount, [this](int step) { return (static_cast<float>(step) + 0.5f) * slotWidth; },
+        nearest.step);
     return {.track = rows.first, .step = steps.first, .tracks = rows.count, .steps = steps.count};
 }
 
