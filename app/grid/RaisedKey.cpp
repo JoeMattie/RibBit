@@ -30,38 +30,49 @@ void drawShines(juce::Graphics& g, const RaisedKey& key)
     constexpr float thickness = 1.2f, reach = 4.0f, fromSide = 0.75f, fromBottom = 0.6f;
     const auto lip = key.body.getBottom() - key.face.getBottom();
     const auto strength = juce::jlimit(0.0f, 1.0f, (lip - 1.0f) / 3.0f);
+    if (strength <= 0)
+        return;
     const auto white = [strength](float alpha) { return juce::Colours::white.withAlpha(alpha * strength); };
+    const auto around = key.face.expanded(thickness);
     const auto y = key.face.getBottom() - fromBottom;
-    for (const auto x : {key.face.getX() + fromSide, key.face.getRight() - fromSide}) {
+    constexpr float size = thickness + fromSide + reach, corner = faceCorner + thickness;
+    for (const auto isLeft : {true, false}) {
+        const auto x = isLeft ? key.face.getX() + fromSide : key.face.getRight() - fromSide;
         juce::ColourGradient shine{white(1.0f), x, y, white(0.0f), x + reach, y, true};
         shine.addColour(0.35, white(0.95f));
         g.setGradientFill(shine);
-        g.fillRoundedRectangle(key.face.expanded(thickness), faceCorner + thickness);
+        juce::Path part; // Beyond it, nothing of the shine is left.
+        part.addRoundedRectangle(isLeft ? around.getX() : around.getRight() - size, around.getBottom() - size, size,
+                                 size, corner, corner, false, false, isLeft, !isLeft);
+        g.fillPath(part);
     }
 }
 
-// All of a key except its face.
-void drawBody(juce::Graphics& g, const RaisedKey& key, juce::Colour colour)
+void drawKey(juce::Graphics& g, const RaisedKey& key, const KeyLook& look)
 {
-    g.setGradientFill(shadedBody(colour, key));
+    g.setGradientFill(shadedBody(look.body, key));
     g.fillRoundedRectangle(key.body, keyCorner);
     drawShines(g, key);
+    g.setColour(look.face);
+    g.fillRoundedRectangle(key.face, faceCorner);
+    g.setColour(look.sign);
+    look.drawSign(g, key.face);
 }
 
 // A picture is only quick to draw when its pixels fall exactly on those of the screen. So there is one for each place
-// that a body can have inside a pixel. The larger the bodies are, the less a part of a pixel matters.
+// that a key can have inside a pixel. The larger the keys are, the less a part of a pixel matters.
 float placesInPixel(float pixelsPerUnit)
 {
     return pixelsPerUnit < 2.0f ? 4.0f : pixelsPerUnit < 4.0f ? 2.0f : 1.0f;
 }
 
-// The shading takes too long to draw it anew for every note, so each body is drawn once and kept as a picture.
-class PreparedBodies final : private juce::DeletedAtShutdown {
+// A key takes too long to draw it anew each time, so it is drawn once and kept as a picture.
+class PreparedKeys final : private juce::DeletedAtShutdown {
 public:
-    ~PreparedBodies() override { clearSingletonInstance(); }
-    JUCE_DECLARE_SINGLETON_INLINE(PreparedBodies, false)
+    ~PreparedKeys() override { clearSingletonInstance(); }
+    JUCE_DECLARE_SINGLETON_INLINE(PreparedKeys, false)
 
-    const juce::Image& find(juce::Colour colour, const RaisedKey& key, float pixelsPerUnit,
+    const juce::Image& find(const RaisedKey& key, const KeyLook& look, float pixelsPerUnit,
                             juce::Point<float> placeInPixel)
     {
         // Pictures of another size are of no use any more, and would only pile up while somebody resizes the window.
@@ -73,26 +84,29 @@ public:
         keptPixelsPerUnit = pixelsPerUnit;
 
         const auto quarters = (placeInPixel * 4.0f).toInt();
-        const Look look{.colour = colour.getARGB(),
-                        .height = juce::roundToInt(key.body.getHeight() * pixelsPerUnit),
-                        .place = quarters.y * 4 + quarters.x};
-        if (const auto known = pictures.find(look); known != pictures.end())
+        const Kept wanted{.body = look.body.getARGB(),
+                          .face = look.face.getARGB(),
+                          .sign = look.sign.getARGB(),
+                          .signNumber = look.signNumber,
+                          .height = juce::roundToInt(key.body.getHeight() * pixelsPerUnit),
+                          .place = quarters.y * 4 + quarters.x};
+        if (const auto known = pictures.find(wanted); known != pictures.end())
             return known->second;
         constexpr size_t mostKept = trackCount * stepCount; // A full grid never needs more at once.
         if (pictures.size() == mostKept)
             pictures.clear();
-        return pictures.emplace(look, draw(colour, key, pixelsPerUnit, placeInPixel)).first->second;
+        return pictures.emplace(wanted, draw(key, look, pixelsPerUnit, placeInPixel)).first->second;
     }
 
 private:
-    struct Look {
-        juce::uint32 colour;
-        int height, place;
+    struct Kept {
+        juce::uint32 body, face, sign;
+        int signNumber, height, place;
 
-        auto operator<=>(const Look&) const = default;
+        auto operator<=>(const Kept&) const = default;
     };
 
-    static juce::Image draw(juce::Colour colour, const RaisedKey& key, float pixelsPerUnit,
+    static juce::Image draw(const RaisedKey& key, const KeyLook& look, float pixelsPerUnit,
                             juce::Point<float> placeInPixel)
     {
         const auto pixels = (key.body.withZeroOrigin() * pixelsPerUnit + placeInPixel).getSmallestIntegerContainer();
@@ -101,13 +115,13 @@ private:
         g.addTransform(juce::AffineTransform::translation(-key.body.getPosition())
                            .scaled(pixelsPerUnit)
                            .translated(placeInPixel));
-        drawBody(g, key, colour);
+        drawKey(g, key, look);
         return picture;
     }
 
     juce::Rectangle<float> keptFace;
     float keptPixelsPerUnit = 0;
-    std::map<Look, juce::Image> pictures;
+    std::map<Kept, juce::Image> pictures;
 };
 } // namespace
 
@@ -129,8 +143,7 @@ RaisedKey::RaisedKey(juce::Rectangle<float> tile, float lip, const Pixels& pixel
     face.setHeight(tile.getHeight() - topBorder - highestLip);
 }
 
-void drawRaisedKey(juce::Graphics& g, const RaisedKey& key, juce::Colour bodyColour, juce::Colour faceColour,
-                   const Pixels& pixels)
+void drawRaisedKey(juce::Graphics& g, const RaisedKey& key, const KeyLook& look, const Pixels& pixels)
 {
     const auto places = placesInPixel(pixels.perUnit);
     const auto nearest = [places](float position) { return std::round(position * places) / places; };
@@ -139,11 +152,9 @@ void drawRaisedKey(juce::Graphics& g, const RaisedKey& key, juce::Colour bodyCol
     const juce::Point pixel{std::floor(drawn.x), std::floor(drawn.y)};
 
     const auto fromPixels = juce::AffineTransform::translation(pixel - pixels.origin).scaled(1.0f / pixels.perUnit);
-    auto& bodies = *PreparedBodies::getInstance();
+    auto& keys = *PreparedKeys::getInstance();
     g.setOpacity(1.0f);
-    g.drawImageTransformed(bodies.find(bodyColour, key, pixels.perUnit, drawn - pixel), fromPixels);
-    g.setColour(faceColour);
-    g.fillRoundedRectangle(key.face, faceCorner);
+    g.drawImageTransformed(keys.find(key, look, pixels.perUnit, drawn - pixel), fromPixels);
 }
 
 } // namespace iconsequence::grid

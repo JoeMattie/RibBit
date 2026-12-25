@@ -2,6 +2,8 @@
 
 #include "app.h"
 
+#include <functional>
+
 namespace iconsequence::grid {
 
 // How the grid lies on the pixels of the screen.
@@ -25,6 +27,14 @@ struct RaisedKey {
     juce::Rectangle<float> body, face;
 };
 
-void drawRaisedKey(juce::Graphics&, const RaisedKey&, juce::Colour bodyColour, juce::Colour faceColour, const Pixels&);
+// What a key looks like. It is drawn once and kept as a picture, so two keys that differ in the drawing of their sign
+// need different numbers for it.
+struct KeyLook {
+    juce::Colour body, face, sign;
+    int signNumber;
+    std::function<void(juce::Graphics&, juce::Rectangle<float> face)> drawSign;
+};
+
+void drawRaisedKey(juce::Graphics&, const RaisedKey&, const KeyLook&, const Pixels&);
 
 } // namespace iconsequence::grid
