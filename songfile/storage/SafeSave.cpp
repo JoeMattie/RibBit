@@ -1,11 +1,11 @@
 #include "songfile/storage/SafeSave.h"
 
 #include "songfile/format/CleanText.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/NumberedName.h"
 
 #include <algorithm>
 #include <memory>
-#include <random>
 #include <set>
 #include <utility>
 
@@ -23,15 +23,6 @@ constexpr std::uint64_t farAboveAnyNote = 1'000'000;
 
 /// So much is sent to the drive at once. More of it would make a cancel wait too long on a slow drive.
 constexpr std::uint64_t bytesPerFlush = 4'000'000;
-
-std::string randomLetters()
-{
-    std::random_device random;
-    std::string letters;
-    for (int count = 0; count < 8; ++count)
-        letters += static_cast<char>('a' + random() % 26);
-    return letters;
-}
 
 SaveNote noteFor(const fs::path& target)
 {
