@@ -631,7 +631,9 @@ TEST_CASE("the shading lies exactly on its key, wherever the key lies inside a p
             CHECK(difference(shown, mixed(wanted, black, dark * covered)) <= 6);
         };
         const auto firstColumn = std::floor(left) + 0.5f, lastColumn = std::ceil(right) - 0.5f;
-        const auto lastRow = std::ceil(bottom) - 0.5f, aboveCorners = std::floor(bottom - 5.0f * perUnit) + 0.5f;
+        const auto lastRow = std::ceil(bottom) - 0.5f;
+        // The last row that lies wholly above the round corners. In one that they begin in, a side is no longer full.
+        const auto aboveCorners = std::floor(bottom - grid::keyCorner * perUnit) - 0.5f;
         check(firstColumn, aboveCorners, firstColumn + 0.5f - left);
         check(lastColumn, aboveCorners, right - lastColumn + 0.5f);
         check(middle, lastRow, bottom - lastRow + 0.5f);
