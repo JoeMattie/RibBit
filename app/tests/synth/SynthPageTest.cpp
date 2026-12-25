@@ -693,6 +693,12 @@ TEST_CASE("two quick presses by a screen reader on Delete keep the sound, and a 
 
 TEST_CASE("Return while the mouse is held on Delete keeps the sound")
 {
+    int heldAfterwards = 0;
+    SUBCASE("for a short time") {}
+    SUBCASE("for a long time")
+    {
+        heldAfterwards = 600;
+    }
     TwoOwnSounds rig;
     test::HiddenWindow window{*rig.page};
     auto& remove = test::buttonNamed(*rig.page, "Delete");
@@ -702,7 +708,9 @@ TEST_CASE("Return while the mouse is held on Delete keeps the sound")
     window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey, {}, 0});
     test::deliverMessages();
     REQUIRE(remove.getButtonText() == test::reallyDelete("A"));
-    window.release(remove, 1100);
+    test::wait(heldAfterwards);
+    window.press(remove, 1100 + heldAfterwards, {1, 0}); // A hand is never quite still.
+    window.release(remove, 1200 + heldAfterwards, {1, 0});
     test::deliverMessages();
     rig.settle();
     CHECK(rig.ownNames() == "A B");
