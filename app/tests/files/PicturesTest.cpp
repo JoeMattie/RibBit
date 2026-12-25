@@ -232,7 +232,8 @@ TEST_CASE("every answer that loses something has a warning, no other has one, an
         box.setSize(layout::pageWidth, layout::pageHeight);
         for (const auto& answer : question.answers) {
             CAPTURE(answer.label);
-            const auto points = test::pointsUnlikeUsual(PageRig::button(box, answer.label));
+            auto& button = dynamic_cast<juce::TextButton&>(PageRig::button(box, answer.label));
+            const auto points = test::pointsUnlikeUsual(button);
             if (answersThatLose.contains(answer.label)) {
                 CHECK(points > 100);
                 found.addIfNotAlreadyThere(answer.label);

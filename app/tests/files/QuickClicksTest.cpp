@@ -361,7 +361,7 @@ TEST_CASE("a click that the page refuses changes nothing, not even for somebody 
 
     rig.click({900, 300}, 150);
     REQUIRE(rig.wasLost());
-    REQUIRE(field != nullptr);
+    REQUIRE(field.getComponent() != nullptr);
     CHECK(field->hasKeyboardFocus(false));
     CHECK(dynamic_cast<juce::TextEditor*>(field.getComponent())->getText() == "77");
 }
