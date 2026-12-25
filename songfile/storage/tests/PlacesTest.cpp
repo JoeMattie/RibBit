@@ -186,17 +186,21 @@ TEST_CASE("used folders: a stop or a failure at any step loses no other folder, 
                 break;
         }
     }
-    for (int step = 1; step < 15; ++step) {
+    int steps = 0;
+    for (bool hasFailed = true; hasFailed; ++steps) {
+        const int step = steps + 1;
         CAPTURE(step);
         Rig rig;
         REQUIRE(rig.save(documents, "Songs/Bus.rib"));
         rig.disk.restart();
         rig.disk.failFrom(step, DiskResult::full);
         static_cast<void>(rig.save(onComputer, "Songs/Bus.rib"));
+        hasFailed = rig.disk.calls() >= step;
         rig.disk.repair();
         CHECK(rig.save(onComputer, "Songs/Bus.rib"));
         CHECK(rig.used() == Paths{onComputer.folder, documents.folder});
     }
+    CHECK(steps > 10);
 }
 
 TEST_CASE("places: a file in a home folder is found again when the folder has been moved")
