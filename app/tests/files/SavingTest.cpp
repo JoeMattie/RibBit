@@ -1,6 +1,8 @@
 #include "DeskRig.h"
 #include "files/Paths.h"
 
+#include <filesystem>
+
 using namespace iconsequence;
 using test::DeskRig;
 
@@ -11,6 +13,33 @@ const Song& savedSong(const DeskRig& rig, const juce::File& file)
     REQUIRE(found != rig.keeper->files.end());
     return found->second.song;
 }
+
+#if !JUCE_WINDOWS
+struct CannotBeRead {
+    explicit CannotBeRead(const juce::File& file) : file(file)
+    {
+        std::error_code error;
+        std::filesystem::permissions(pathTo(file), std::filesystem::perms::owner_write,
+                                     std::filesystem::perm_options::replace, error);
+        REQUIRE_FALSE(error);
+    }
+    ~CannotBeRead()
+    {
+        std::error_code error;
+        std::filesystem::permissions(pathTo(file), std::filesystem::perms::owner_all,
+                                     std::filesystem::perm_options::replace, error);
+    }
+    void canBeReadNow()
+    {
+        std::error_code error;
+        std::filesystem::permissions(pathTo(file), std::filesystem::perms::owner_all,
+                                     std::filesystem::perm_options::replace, error);
+        REQUIRE_FALSE(error);
+    }
+
+    juce::File file;
+};
+#endif
 } // namespace
 
 TEST_CASE("the first Save asks for a name and place, and suggests the title")
@@ -326,6 +355,211 @@ TEST_CASE("a name that exists is replaced after the system has asked, or else "
         }
     }
 }
+
+#if !JUCE_WINDOWS
+TEST_CASE("Save as over a file that cannot be read says why instead of asking to replace")
+{
+    DeskRig rig;
+    rig.edit();
+    const auto wanted = rig.song("Bus");
+    const auto older = DeskRig::putOnDisk(wanted, "An older song");
+    CannotBeRead unreadable{wanted};
+    rig.desk.saveAs();
+    rig.settle();
+    rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
+    rig.windows->choose(wanted, false);
+    rig.settle();
+
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText() == questions::quoted("Bus.rib") +
+                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  "Close it there and try again, or choose another name.");
+    CHECK_FALSE(rig.asked().contains("There already is a file"));
+
+    SUBCASE("Try again after it can be read brings Replace, and Replace works")
+    {
+        unreadable.canBeReadNow();
+        rig.answer("Try again");
+        REQUIRE(rig.asked().contains("There already is a file called"));
+        rig.answer("Replace");
+        CHECK(rig.desk.file() == wanted);
+        REQUIRE_FALSE(rig.keeper->allSaves.empty());
+        CHECK(rig.keeper->allSaves.back().agreed == older);
+        CHECK(wanted.loadFileAsString() == "An older song");
+    }
+    SUBCASE("Try again after the file is gone goes on")
+    {
+        REQUIRE(wanted.deleteFile());
+        rig.answer("Try again");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.desk.file() == wanted);
+        REQUIRE_FALSE(rig.keeper->allSaves.empty());
+        CHECK_FALSE(rig.keeper->allSaves.back().agreed);
+    }
+    SUBCASE("Other name")
+    {
+        rig.answer("Other name");
+        REQUIRE(rig.windows->isOpen());
+        const auto other = rig.song("Other");
+        rig.windows->choose(other, false);
+        rig.settle();
+        CHECK(rig.desk.file() == other);
+        unreadable.canBeReadNow();
+        CHECK(wanted.loadFileAsString() == "An older song");
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.desk.file() == juce::File{});
+        unreadable.canBeReadNow();
+        CHECK(wanted.loadFileAsString() == "An older song");
+    }
+}
+
+TEST_CASE("Save as after the system window asked also says why a file cannot be read")
+{
+    DeskRig rig;
+    rig.edit();
+    const auto wanted = rig.song("Bus");
+    const auto older = DeskRig::putOnDisk(wanted, "An older song");
+    CannotBeRead unreadable{wanted};
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(wanted, true);
+    rig.settle();
+
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText() == questions::quoted("Bus.rib") +
+                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  "Close it there and try again, or choose another name.");
+    CHECK_FALSE(rig.asked().contains("There already is a file"));
+    CHECK(rig.keeper->allSaves.empty());
+
+    SUBCASE("Try again after it can be read")
+    {
+        unreadable.canBeReadNow();
+        rig.answer("Try again");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.desk.file() == wanted);
+        REQUIRE_FALSE(rig.keeper->allSaves.empty());
+        CHECK(rig.keeper->allSaves.back().agreed == older);
+        CHECK(wanted.loadFileAsString() == "An older song");
+    }
+    SUBCASE("Other name")
+    {
+        rig.answer("Other name");
+        REQUIRE(rig.windows->isOpen());
+        const auto other = rig.song("Other");
+        rig.windows->choose(other, false);
+        rig.settle();
+        CHECK(rig.desk.file() == other);
+        unreadable.canBeReadNow();
+        CHECK(wanted.loadFileAsString() == "An older song");
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.desk.file() == juce::File{});
+        CHECK(rig.keeper->allSaves.empty());
+        unreadable.canBeReadNow();
+        CHECK(wanted.loadFileAsString() == "An older song");
+    }
+}
+
+TEST_CASE("Export project file over a file that cannot be read says why instead of asking to replace")
+{
+    DeskRig rig;
+    rig.edit();
+    const auto wanted = rig.folders.exports.getChildFile("Night bus.rib");
+    const auto older = DeskRig::putOnDisk(wanted, "An older export");
+    CannotBeRead unreadable{wanted};
+    rig.desk.exportProjectFile();
+    rig.settle();
+    rig.keeper->nextTroubles = {SaveTrouble::nameIsTaken};
+    rig.windows->choose(wanted, false);
+    rig.settle();
+
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText() == questions::quoted("Night bus.rib") +
+                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  "Close it there and try again, or choose another name.");
+    CHECK_FALSE(rig.asked().contains("There already is a file"));
+
+    SUBCASE("Try again after it can be read brings Replace, and Replace works")
+    {
+        unreadable.canBeReadNow();
+        rig.answer("Try again");
+        REQUIRE(rig.asked().contains("There already is a file called"));
+        rig.answer("Replace");
+        REQUIRE_FALSE(rig.keeper->allSaves.empty());
+        CHECK(rig.keeper->allSaves.back().agreed == older);
+        CHECK(rig.keeper->files.contains(pathTo(wanted)));
+        CHECK(wanted.loadFileAsString() == "An older export");
+    }
+    SUBCASE("Try again after the file is gone goes on")
+    {
+        REQUIRE(wanted.deleteFile());
+        rig.answer("Try again");
+        CHECK(rig.desk.question() == nullptr);
+        REQUIRE_FALSE(rig.keeper->allSaves.empty());
+        CHECK_FALSE(rig.keeper->allSaves.back().agreed);
+        CHECK(rig.keeper->files.contains(pathTo(wanted)));
+    }
+    SUBCASE("Other name")
+    {
+        rig.answer("Other name");
+        REQUIRE(rig.windows->isOpen());
+        const auto other = rig.folders.exports.getChildFile("Other.rib");
+        rig.windows->choose(other, false);
+        rig.settle();
+        CHECK(rig.keeper->files.contains(pathTo(other)));
+        unreadable.canBeReadNow();
+        CHECK(wanted.loadFileAsString() == "An older export");
+    }
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK_FALSE(rig.keeper->files.contains(pathTo(wanted)));
+        unreadable.canBeReadNow();
+        CHECK(wanted.loadFileAsString() == "An older export");
+    }
+}
+
+TEST_CASE("Export project file after the system window asked also says why a file cannot be read")
+{
+    DeskRig rig;
+    rig.edit();
+    const auto wanted = rig.folders.exports.getChildFile("Night bus.rib");
+    const auto older = DeskRig::putOnDisk(wanted, "An older export");
+    CannotBeRead unreadable{wanted};
+    rig.desk.exportProjectFile();
+    rig.settle();
+    rig.windows->choose(wanted, true);
+    rig.settle();
+
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked() == "Nothing was saved.");
+    CHECK(rig.askedText() == questions::quoted("Night bus.rib") +
+                                  " cannot be replaced, because RibBit cannot read it. Another program may be using it. "
+                                  "Close it there and try again, or choose another name.");
+    CHECK_FALSE(rig.asked().contains("There already is a file"));
+    CHECK(rig.keeper->allSaves.empty());
+
+    unreadable.canBeReadNow();
+    rig.answer("Try again");
+    CHECK(rig.desk.question() == nullptr);
+    REQUIRE_FALSE(rig.keeper->allSaves.empty());
+    CHECK(rig.keeper->allSaves.back().agreed == older);
+    CHECK(rig.keeper->files.contains(pathTo(wanted)));
+    CHECK(wanted.loadFileAsString() == "An older export");
+}
+#endif
 
 TEST_CASE("with a read-only file, Save becomes Save as")
 {

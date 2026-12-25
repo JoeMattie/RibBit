@@ -623,6 +623,7 @@ Every message says what happened and what to do. If an export fails, an older fi
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program | "This file is in use by another program. Close it there, or choose another name." |
+| The old file cannot be read | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." |
 | No MP3 encoder | See [MP3 on Windows](#mp3-on-windows). |
 | The encoder fails partway | "Making the MP3 failed. Try WAV." |
 | The synth produces an invalid number | The export stops: "Something went wrong while making the sound." Never write a broken file. This is a bug in our app, so log it. |
