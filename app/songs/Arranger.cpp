@@ -30,6 +30,14 @@ constexpr const char* emptySlot = "There is no pattern here.";
 
 Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(context.workspace) {}
 
+std::optional<PlaceRange> Arranger::deleteGroup() const
+{
+    const auto group = workspace.group();
+    if (group && contains(*group, workspace.shownPlace()))
+        return group;
+    return std::nullopt;
+}
+
 std::optional<juce::String> Arranger::whyNot(Action action) const
 {
     if (action == Action::copyGroup)
@@ -89,9 +97,9 @@ void Arranger::songChanged()
 
 Result<Arranger::Plan> Arranger::plan(Action action) const
 {
-    const auto group = workspace.group();
-    if (action == Action::remove && group)
-        return planToRemove(*group);
+    if (action == Action::remove)
+        if (const auto group = deleteGroup())
+            return planToRemove(*group);
     const auto slot = workspace.selectedSlot();
     const bool isPaste = action == Action::pasteClones || action == Action::pasteRepeats;
     return slot && !isPaste ? planForSlot(action, *slot) : planForColumn(action);

@@ -679,18 +679,83 @@ TEST_CASE("a pasted clone holds the notes from when Copy was pressed, and a repe
     CHECK(rig.at(0, 0) == Slot{Stop{}});
 }
 
-TEST_CASE("with a group selected, DELETE takes out the group")
+TEST_CASE("with a group selected and the frame in it, DELETE takes out the group")
 {
     SongRig rig({0, 1, 2, 3, 4});
-    rig.tap(4);
     rig.selectGroup(1, 2);
+    rig.tap(1);
     auto& remove = test::find(rig.area, "Delete");
     CHECK(remove.getButtonText() == "DELETE 2-3");
     rig.press("Delete");
     CHECK(rig.order() == "00 03 04");
-    CHECK(rig.shown() == 2); // Still pattern 04.
+    CHECK(rig.shown() == 1); // Still pattern 03.
     CHECK(remove.getButtonText() == "DELETE");
     CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+}
+
+TEST_CASE("DELETE takes out a new pattern beside a group, not the group")
+{
+    SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}, {3}, {4}});
+    rig.selectGroup(1, 2);
+    rig.tap(OrderSlot{4, 1});
+    rig.press("New");
+    REQUIRE(rig.order() == "00 01 02 03 04/05");
+    CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+    rig.press("Delete");
+    CHECK(rig.order() == "00 01 02 03 04");
+    CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+    CHECK(rig.selected() == "5:2");
+}
+
+TEST_CASE("DELETE says and takes out the group only while the frame is in it")
+{
+    SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}, {3}, {4}});
+    rig.selectGroup(1, 2);
+    rig.tap(OrderSlot{4, 1});
+    rig.press("New");
+    auto& remove = test::find(rig.area, "Delete");
+    CHECK(remove.getButtonText() == "DELETE");
+    CHECK(rig.tooltip("Delete").contains("this pattern"));
+    rig.tap(OrderSlot{1, 0});
+    CHECK(remove.getButtonText() == "DELETE 2-3");
+    CHECK(rig.tooltip("Delete").contains("columns 2 to 3"));
+    rig.press("Delete");
+    CHECK(rig.order() == "00 03 04/05");
+}
+
+TEST_CASE("DELETE after CLONE or REPEAT beside a group takes out what the frame shows")
+{
+    for (const auto* button : {"Clone", "Repeat"}) {
+        CAPTURE(button);
+        SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}, {3}, {4}});
+        rig.selectGroup(1, 2);
+        rig.tap(OrderSlot{4, 1});
+        rig.press("New");
+        rig.press(button);
+        REQUIRE(rig.selected() == "6:2");
+        CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+        rig.press("Delete");
+        CHECK(rig.order() == "00 01 02 03 04/05");
+        CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+    }
+}
+
+TEST_CASE("undo after DELETE beside a group brings back exactly what was there")
+{
+    SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}, {3}, {4}});
+    rig.selectGroup(1, 2);
+    rig.tap(OrderSlot{4, 1});
+    rig.press("New");
+    const auto before = rig.order();
+    const auto pattern = rig.app.editor.song().order.at(4).at(1);
+    REQUIRE(before == "00 01 02 03 04/05");
+    rig.press("Delete");
+    REQUIRE(rig.order() == "00 01 02 03 04");
+    rig.undo();
+    CHECK(rig.order() == before);
+    CHECK(rig.app.editor.song().order.at(4).at(1) == pattern);
+    CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+    CHECK(rig.selected() == "5:2");
 }
 
 TEST_CASE("a group that is the whole song cannot be deleted")
