@@ -50,9 +50,11 @@ struct Playing {
     FakeDeviceManager* devices = nullptr;
     std::unique_ptr<SoundOutput> output;
 
-    explicit Playing(double timesTooSlow = 0, bool playsSilentFrames = true)
+    explicit Playing(double timesTooSlow = 0, bool playsSilentFrames = true, int extraDelayFrames = 0, int blocksLate = 0)
         : computer{.bufferSizes = {bufferFrames},
+                   .extraDelayFrames = extraDelayFrames,
                    .playsByItself = true,
+                   .blocksLate = blocksLate,
                    .playsSilentFrames = playsSilentFrames}
     {
         auto manager = std::make_unique<FakeDeviceManager>(computer);
@@ -102,6 +104,18 @@ TEST_CASE("the device plays the whole fade before it is stopped")
     for (const auto* played : {&song.computer.playedLeft, &song.computer.playedRight}) {
         const auto lastSound = std::find_if(played->rbegin(), played->rend(), [](float sample) { return sample != 0; });
         CHECK(std::distance(played->rbegin(), lastSound) >= 2 * bufferFrames); // As much as the device holds.
+    }
+}
+
+TEST_CASE("a device that reports no delay and plays two blocks late still gets the whole fade")
+{
+    // The device reports no delay, and holds two blocks before it plays them.
+    Playing song{0, true, -2 * bufferFrames, 2};
+    song.output.reset();
+
+    for (const auto* played : {&song.computer.playedLeft, &song.computer.playedRight}) {
+        const auto lastSound = std::find_if(played->rbegin(), played->rend(), [](float sample) { return sample != 0; });
+        CHECK(std::distance(played->rbegin(), lastSound) >= bufferFrames / 2);
     }
 }
 

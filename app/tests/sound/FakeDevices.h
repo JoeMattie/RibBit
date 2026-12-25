@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <deque>
 #include <vector>
 
 namespace iconsequence::test {
@@ -22,6 +23,7 @@ struct FakeComputer {
     // Devices play on a thread of their own, with the shape of JUCE's on Windows: it waits only while the device has
     // two blocks to play. So a thread that is late goes from one block straight to the next.
     bool playsByItself = false;
+    int blocksLate = 0; // How many blocks the device holds before it plays them, like a queue.
     // A device thread that stops once a block is silent, like a queue that never plays the rest.
     bool playsSilentFrames = true;
     std::vector<float> playedLeft;  // What those devices got on the left, all in one line.
@@ -47,7 +49,11 @@ public:
         return block;
     }
 
-    void stopByItself() { callback = nullptr; }
+    void stopByItself()
+    {
+        const juce::ScopedLock lock{playing};
+        callback = nullptr;
+    }
 
     int ownDropouts = -1; // What the device counts itself. -1 when it does not, like most.
     int getXRunCount() const noexcept override { return ownDropouts; }
@@ -117,18 +123,25 @@ private:
         const Seconds blockLasts{bufferFrames / computer.sampleRate};
         Seconds toPlay{0};
         bool playedSound = false;
+        std::deque<juce::AudioBuffer<float>> waiting;
         for (auto last = Clock::now(); !threadShouldExit();) {
             if (const juce::ScopedLock lock{playing}; callback != nullptr) {
-                const auto block = playBlock(bufferFrames);
-                computer.playedLeft.insert(computer.playedLeft.end(), block.getReadPointer(0),
-                                           block.getReadPointer(0) + bufferFrames);
-                if (block.getNumChannels() > 1)
-                    computer.playedRight.insert(computer.playedRight.end(), block.getReadPointer(1),
-                                                block.getReadPointer(1) + bufferFrames);
+                auto block = playBlock(bufferFrames);
                 const auto magnitude = block.getMagnitude(0, bufferFrames);
                 playedSound = playedSound || magnitude > 0.0f;
                 if (!computer.playsSilentFrames && playedSound && magnitude == 0.0f)
                     break;
+
+                waiting.push_back(std::move(block));
+                if (static_cast<int>(waiting.size()) > computer.blocksLate) {
+                    const auto& played = waiting.front();
+                    computer.playedLeft.insert(computer.playedLeft.end(), played.getReadPointer(0),
+                                               played.getReadPointer(0) + bufferFrames);
+                    if (played.getNumChannels() > 1)
+                        computer.playedRight.insert(computer.playedRight.end(), played.getReadPointer(1),
+                                                    played.getReadPointer(1) + bufferFrames);
+                    waiting.pop_front();
+                }
             }
             toPlay += blockLasts;
             do {
