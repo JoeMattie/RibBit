@@ -21,7 +21,7 @@ std::string openingMessage(const ReadReport& report, const FileKind& kind)
     std::string message;
     const auto addLine = [&](const std::string& line) { message += (message.empty() ? "" : "\n") + line; };
     if (report.convertedShape)
-        addLine("This " + noun + " was made with 8 tracks. It opens as a new " + noun + " with 12.");
+        addLine("This " + noun + " was made with 8 tracks. It has 12 now.");
     if (report.newer)
         addLine("This " + noun + " was made with a newer version. Some of it will be missing or sound different.");
     if (!report.repairs.empty())

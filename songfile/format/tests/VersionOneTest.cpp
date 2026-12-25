@@ -75,7 +75,7 @@ const Note lastNote{.pitch = Pitch{120}, .instrument = InstrumentNumber{99}, .ve
 
 } // namespace
 
-TEST_CASE("the song of format version 1 opens as a new song with 12 tracks, without repairs and with every value")
+TEST_CASE("the song of format version 1 opens with 12 tracks, without repairs and with every value")
 {
     const auto opened = songFromText(test::versionOneFile("Sample.rib"), test::synthRules());
     REQUIRE(opened.ok());
@@ -86,7 +86,7 @@ TEST_CASE("the song of format version 1 opens as a new song with 12 tracks, with
     CHECK(report.convertedShape);
     CHECK(report.keepOriginal());
     CHECK(report.savedBy == "PatternSequencer 0.1.0");
-    CHECK(openingMessage(report, songFile) == "This song was made with 8 tracks. It opens as a new song with 12.");
+    CHECK(openingMessage(report, songFile) == "This song was made with 8 tracks. It has 12 now.");
 
     const Song& song = opened.value().song;
     checkSample(song);

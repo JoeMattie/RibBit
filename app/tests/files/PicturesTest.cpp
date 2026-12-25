@@ -293,12 +293,12 @@ TEST_CASE("pictures of the files area")
     rig.saveBothSizes("window-songs");
 
     auto longSong = rig.app.editor.song();
-    longSong.patterns[0].at({2, 0}) = Note{};
-    longSong.patterns[0].at({4, 0}) = Note{};
-    longSong.patterns[0].at({5, 0}) = Note{};
+    slotIn(longSong, 0, {2, 0}) = Note{};
+    slotIn(longSong, 0, {4, 0}) = Note{};
+    slotIn(longSong, 0, {5, 0}) = Note{};
     longSong.tracks[4].mute = longSong.tracks[5].mute = true;
     while (longSong.order.size() < 100)
-        longSong.order.push_back(longSong.patterns[0].id);
+        longSong.order.push_back({.patterns = longSong.order[0].patterns});
     REQUIRE(rig.app.workspace.openSong(longSong));
     const auto wav = rig.folders.exports.getChildFile("Night bus.wav");
     const auto startExport = [&] {
