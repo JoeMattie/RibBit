@@ -1759,7 +1759,7 @@ TEST_CASE("the note of a home folder: lines that are cut short or changed by han
     CHECK(note.unfinished->names == std::vector<NewName>{{"Songs/A.rib", "Songs/A 2.rib"}});
     CHECK(note.known == std::set{checksumOf("a")});
     std::set<std::string> folders{"Band/2024"};
-    if (fs::path::preferred_separator == '/')
+    if constexpr (fs::path::preferred_separator == '/')
         folders.insert("C:\\Windows"); // On a Mac this is a name like any other.
     CHECK(note.otherFolders == folders);
 
