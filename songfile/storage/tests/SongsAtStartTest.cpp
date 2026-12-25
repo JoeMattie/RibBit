@@ -45,6 +45,12 @@ const std::string bass = "Sounds/Bass.bit";
 
 enum class Answer { yes, no, later };
 
+/// Windows takes "/" as well, so the same path can come in two ways there.
+std::string pathInText(fs::path path)
+{
+    return textOf(path.make_preferred());
+}
+
 /// What a person hears of one start.
 struct Told {
     Names cameByThemselves;
@@ -178,10 +184,10 @@ private:
         const bool isAsked = songs.next == SongsElsewhere::Next::ask;
         if (songs.next == SongsElsewhere::Next::nothing)
             for (const NotBrought& each : songs.notReadable)
-                told.missing.push_back(textOf(each.file));
+                told.missing.push_back(pathInText(each.file));
         std::ranges::copy(songs.files, std::back_inserter(isAsked ? told.asked : told.cameByThemselves));
         for (const fs::path& each : songs.givenUpUnread)
-            told.mayHaveBeenDeletedIn.push_back(textOf(each));
+            told.mayHaveBeenDeletedIn.push_back(pathInText(each));
         if (songs.next == SongsElsewhere::Next::bring || (isAsked && answer == Answer::yes))
             return hasCome(start.bring(songs), told);
         return answer == Answer::no && !start.leaveThere(songs).notNoted;
@@ -190,7 +196,7 @@ private:
     {
         std::ranges::copy(end.newNames, std::back_inserter(told.newNames));
         for (const NotBrought& each : end.missing)
-            told.missing.push_back(textOf(each.file));
+            told.missing.push_back(pathInText(each.file));
         told.wasAnotherAtWork = end.anotherIsAtIt;
         return end.isComplete || (end.othersAreThere && !end.stoppedBy);
     }
@@ -386,7 +392,7 @@ TEST_CASE("at the start: the drive with the last folder is out")
     {
         for (int start = 0; start < 2; ++start) {
             const Told told = rig.start(first, Answer::later);
-            CHECK(told.missing == Names{textOf(onStick.folder)});
+            CHECK(told.missing == Names{pathInText(onStick.folder)});
             CHECK(rig.in(first).empty());
         }
         rig.disk.removedDrives.clear();
@@ -398,12 +404,42 @@ TEST_CASE("at the start: the drive with the last folder is out")
         Told told = rig.start(first, Answer::no);
         CHECK(told.cameByThemselves.empty());
         CHECK(told.asked == Names{bus, tram});
-        CHECK(told.mayHaveBeenDeletedIn == Names{textOf(onStick.folder)});
+        CHECK(told.mayHaveBeenDeletedIn == Names{pathInText(onStick.folder)});
         CHECK(rig.in(first).empty());
         rig.disk.removedDrives.clear();
         told = rig.start(first);
         CHECK(std::ranges::find(told.asked, car) != told.asked.end());
         CHECK(rig.in(first).at(car) == "car");
+    }
+}
+
+TEST_CASE("at the start: a No about a folder whose drive is out counts for that folder, and not for its path")
+{
+    Rig rig;
+    const auto drive = onStick.folder.parent_path();
+    rig.save(onStick, bus, "bus");
+    rig.disk.removedDrives = {drive};
+    REQUIRE(rig.start(first, Answer::no).missing == Names{pathInText(onStick.folder)});
+    REQUIRE(rig.start(first).isNothing());
+    rig.disk.removedDrives.clear();
+
+    SUBCASE("the stick gets another letter, and the app is started there")
+    {
+        const HomeOfSongs otherLetter{fs::path("/") / "f" / "App"};
+        rig.moveFolder(onStick, otherLetter);
+        rig.start(otherLetter, Answer::later);
+        rig.disk.removedDrives = {drive, otherLetter.folder.parent_path()};
+        REQUIRE(UsedFolders(rig.disk, usedFolders).newestFirst().back().home.folder == otherLetter.folder);
+        CHECK(rig.start(first).isNothing());
+        CHECK(rig.start(second, Answer::later).missing.empty());
+    }
+    SUBCASE("another stick had the letter for a while, and songs were saved on it")
+    {
+        rig.deleteFolder(onStick.folder);
+        rig.makeFolder(onStick.folder);
+        rig.save(onStick, tram, "tram");
+        rig.disk.removedDrives = {drive};
+        CHECK(rig.start(first).missing == Names{pathInText(onStick.folder)});
     }
 }
 
@@ -420,7 +456,7 @@ TEST_CASE("at the start: another stick has the letter now")
     const Told told = rig.start(first);
     CHECK(told.cameByThemselves.empty());
     CHECK(told.asked == Names{tram});
-    CHECK(told.mayHaveBeenDeletedIn == Names{textOf(onStick.folder)});
+    CHECK(told.mayHaveBeenDeletedIn == Names{pathInText(onStick.folder)});
     CHECK(!rig.in(first).contains("Songs/Stranger.rib"));
 }
 
@@ -480,7 +516,7 @@ TEST_CASE("at the start: the last folder is gone")
             const Told told = rig.start(home, Answer::later);
             CHECK(told.cameByThemselves.empty());
             CHECK(told.asked.size() == 3);
-            CHECK(told.mayHaveBeenDeletedIn == Names{textOf(first.folder)});
+            CHECK(told.mayHaveBeenDeletedIn == Names{pathInText(first.folder)});
         }
     }
     SUBCASE("only its Songs folder is gone, and the app asks about that first")

@@ -70,7 +70,7 @@ private:
             if (hasCopies && !isDoneWithLost(each.mark, goOn))
                 return false;
             if (!isGone(each))
-                return isDoneWith(each.home, each.isThere);
+                return isDoneWith({each.home.folder, each.home.isOnlyOurs, each.mark}, each.isThere);
             if (!hasCopies)
                 goneUnknown.push_back(each.home.folder);
             return true;

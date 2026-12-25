@@ -22,6 +22,9 @@ struct HomeOfSongs {
     /// Nobody else puts anything in the one in Documents. But the program may also lie on the desktop or at the top of
     /// a USB stick, with everything else there around it.
     bool isOnlyOurs = false;
+    /// The mark in its note, when somebody knows it who has not read that note. While its drive is out, only this tells
+    /// that it is the same folder as one with another path, such as a mapped drive has.
+    std::string mark = {};
 
     std::filesystem::path at(std::string_view name) const;
 };

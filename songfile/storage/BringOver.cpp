@@ -580,7 +580,8 @@ struct Homes {
         std::erase_if(names, [&](const std::string& name) { return !tells(found.notReadable, placeThere(name)); });
         if (!there.isThere) {
             names.insert(""); // The app does not tell again that this folder is not there.
-            return refusedLine({fromInNote, list ? list->mark : found.asked.mark, contents, names});
+            const std::string& mark = found.asked.mark.empty() ? from.mark : found.asked.mark;
+            return refusedLine({fromInNote, list ? list->mark : mark, contents, names});
         }
         return whatIsKnownThere(there) + knownLine(fromInNote, contents) +
                refusedLine({fromInNote, noteThere.mark, {}, names});
@@ -650,11 +651,11 @@ private:
     }
 
     /// Whether this is the folder from which songs are to come. With a mark, only a folder with the same one is. While
-    /// its drive is out, nobody can see the mark, and only its path is left.
+    /// its drive is out, nobody can read the mark there. If it is not known from before, only the path is left.
     bool isFrom(const NotedFolder& home, const std::string& mark) const
     {
-        if (!mark.empty() && !isAway)
-            return mark == noteThere.mark;
+        if (!mark.empty() && (!isAway || !from.mark.empty()))
+            return mark == (isAway ? from.mark : noteThere.mark);
         if (home == fromInNote) // Nobody finds the name for a fingerprint while the folder around it is out.
             return true;
         const auto folder = folderNames.find(home);
@@ -729,8 +730,8 @@ private:
                              markOf(disk, wanted.folder) == begun.mark;
         // While a drive is out, nobody finds the name for a fingerprint in the path, but it can be the wanted one.
         if (isMoved || folderNames.nameOf(wanted.folder) == begun.from)
-            return HomeOfSongs{wanted.folder, begun.isOnlyOurs || wanted.isOnlyOurs};
-        return before ? std::optional(HomeOfSongs{*before, begun.isOnlyOurs}) : std::nullopt;
+            return HomeOfSongs{wanted.folder, begun.isOnlyOurs || wanted.isOnlyOurs, begun.mark};
+        return before ? std::optional(HomeOfSongs{*before, begun.isOnlyOurs, begun.mark}) : std::nullopt;
     }
 
     /// Another stick can have the same letter now. If the folder had no mark, it is the same one if it has a song that
