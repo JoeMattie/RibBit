@@ -180,7 +180,7 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 | From | What the app looks through |
 |---|---|
 | `RibBit` in Documents, which only our app makes | Everything, except Exports. |
-| The folder of a program, which can also be the desktop or the top of a USB stick | Songs and Sounds with everything inside, and those other folders where the app noted that a song or a sound was saved. Nothing else, so other people's files stay out and it does not take long. A noted folder that is gone is no error. |
+| The folder of a program, which can also be the desktop or the top of a USB stick | Songs and Sounds with everything inside, and those other folders where the app noted that a song or a sound was saved. Nothing else, so other people's files stay out and it does not take long. A noted folder that somebody has deleted is no error. One that nobody can open, or whose drive is out, is told. |
 
 Links to folders are followed, but not back to a folder around them, and each folder is looked through once.
 
@@ -190,24 +190,27 @@ Somebody can also unpack the program straight into `RibBit` in Documents. Then b
 
 **What is not here.** The app tells songs apart by their content and not by their names.
 
-- **The same content** does not come twice, whatever its name is here. But two equal files that are found together both come.
-- **The name is taken by another file:** both stay. The one that comes is called "Bus 2" and keeps its date, and the app says so. On Windows and most Macs, "BUS" is the same name as "Bus". Files that can keep their names come first, so that a real "Bus 2" keeps its own.
-- **Deleted here on purpose:** a song that has come once does not come again. The same is true after the answer No. Then the app says once where the songs stay, so that **Open other** can find them.
+- **The same content** does not come twice, whatever its name is here. But two equal files that are found together both come, and stay two. This is also true if one of them cannot be read at first.
+- **A file or folder here cannot be read:** a song from there could already be in it. So a song of the same size as that file waits, or every song that is not known if it is a folder. The app says so and tries again at the next start.
+- **The name is taken by another file:** both stay. The one that comes is called "Bus 2" and keeps its date, and the app says so. On Windows and most Macs, "BUS" is the same name as "Bus". Files that can keep their names come first, and a real "Bus 2" keeps its own, also if it can only come at a later start.
+- **Deleted here on purpose:** a song that has come once does not come again, also when somebody copied it here by hand and the app only saw it in both places. The same is true after the answer No. Then the app says once where the songs stay, so that **Open other** can find them, and it always asks from then on.
 - **Changed in the old folder since then:** the new state comes, too, next to the one that is here.
-- **Several releases in a row:** the third one also takes over what the second one knew about the first. So it does not offer old states of songs that were changed or deleted in the second one.
+- **Several releases in a row:** the third one also takes over what the second one knew about the first. So it does not offer old states of songs that were changed or deleted in the second one. It also does this when no song has to come from the second one, and then without a message.
 
-**The note.** The app writes down what has come in `about-this-folder.txt` in the home folder. It lies there and not on the computer, because then it comes along when somebody moves the folder or puts the stick into another computer. Lines are only added to it, and an incomplete one does not count. Two copies of the app can begin it at the same moment, and no line of either is lost. None of its words may change after the first release that writes it.
+**The note.** The app writes down what has come in `about-this-folder.txt` in the home folder. It lies there and not on the computer, because then it comes along when somebody moves the folder or puts the stick into another computer. Lines are only added to it, and an incomplete one does not count. Two copies of the app can begin it or add to it at the same moment, and no line of either is lost. On Windows only one of them can write at a time, so the other one waits, for up to two seconds. If the note is in use for longer, the line comes with the next one or at the next start. None of its words may change after the first release that writes it.
 
 **The steps.** The app may be stopped at any moment, and the drive may be full.
 
 1. **Only one copy of the app** on a computer brings songs over at a time.
-2. **Note the whole list** of what is to come, and from where. Before this, nothing else changes. While that list has no end in the note, the next start goes on with it, without asking and with the same folder.
-3. **For each file:** write it next to its place under a random name that ends in `.bringing`, so that half a file never counts as a song. Force it onto the disk, read it back and compare it. Give it the date of the original. Then rename it, which fails if the name is taken. Then note its checksum.
-4. **Look again** whether anything is missing, because a song may have been saved meanwhile. If not, the list ends.
+2. **Note the whole list** of what is to come, with checksums, and from where. What could not be read is on it, too, so that it is not forgotten if that folder goes. Before this, nothing else changes. While that list has no end in the note, the next start goes on with it, without asking and with the same folder.
+3. **For each file:** write it next to its place under a random name that ends in `.bringing`, so that half a file never counts as a song. Force it onto the disk, read it back and compare it. Give it the date of the original. If the drive refuses that, it has a new one. Then rename it, which fails if the name is taken. Then note its checksum.
+4. **Look again** whether anything is missing, because a song may have been saved meanwhile. If not, the list ends. A song that changes all the time is told after three times.
+
+**The same folder** is the one with the same [mark](#remembered-places), also when it has been moved or its stick has another letter. An old folder can be without a mark, because the app changes nothing in it. Then it is the same one if it is in the same place and has at least one of the songs on the list. If the folder is not there, or another one is in its place, nothing comes. The app says each time what is missing, until the folder is back or somebody answers No. Only then does it look into other folders.
 
 If the app stops between the name and the note, the next start finds the file by its name and content. A half file with a random name is deleted only if the original begins with exactly what is in it. So nothing can be lost with it, whoever made it. Otherwise it stays. This is the only addition to [rule 5](#six-rules-that-are-always-true).
 
-What cannot be read comes at a later start, such as a file that is only in the cloud. If the drive is full, the app stops. Each time it says how many are missing and where they are.
+What cannot be read comes at a later start, such as a file that is only in the cloud. A song that finds no place does not keep the others back, for example because a file here has the name of its folder. If the drive is full, the app stops. Each time it says how many are missing and where they are.
 
 ### Remembered places
 
@@ -222,7 +225,7 @@ What cannot be read comes at a later start, such as a file that is only in the c
 | The home folders where songs and sounds were saved | In a small file in the app's private folder. The last one comes first when songs are brought over. It is not in the settings, because each running copy of the app writes those as a whole. Opening a song or exporting one does not count, because somebody who looks into an old release has not gone back to it. |
 | Other folders in a home folder where songs were saved | In its `about-this-folder.txt`. |
 
-A stick with another letter while songs are being brought over from it is another folder, too. The app goes on when the one with the same mark is back.
+Songs that are being brought over from a stick only come from the one with the same mark, whatever its letter is.
 
 **Known limit:** a save that a crash cut short is put right only in its old place. If the stick has another letter at the next start, the backup and the temporary file stay next to the song until the old letter is back. The recovery copy is offered all the same.
 

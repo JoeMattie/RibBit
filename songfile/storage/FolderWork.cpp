@@ -21,6 +21,12 @@ DiskResult visit(const fs::path& folder, ResultOfError resultOf, Take take)
     return error ? resultOf(error.value()) : DiskResult::done;
 }
 
+bool isLinkToNothing(const fs::directory_entry& entry)
+{
+    std::error_code ignored;
+    return fs::exists(entry.symlink_status(ignored)) && !fs::exists(entry.status(ignored));
+}
+
 } // namespace
 
 fs::path withLinksFollowed(const fs::path& path)
@@ -54,6 +60,13 @@ std::optional<std::uint64_t> freeSpaceIn(const fs::path& folder)
     std::error_code error;
     const fs::space_info space = fs::space(folder, error);
     return error ? std::nullopt : std::optional<std::uint64_t>(space.available);
+}
+
+std::optional<std::uint64_t> sizeOfFile(const fs::path& file)
+{
+    std::error_code error;
+    const std::uintmax_t size = fs::file_size(file, error);
+    return error ? std::nullopt : std::optional<std::uint64_t>(size);
 }
 
 DiskResult listFiles(const fs::path& folder, std::vector<FileInFolder>& files, ResultOfError resultOf)
@@ -91,13 +104,8 @@ DiskResult listFolderNames(const fs::path& folder, std::vector<std::string>& nam
         if (name.empty())
             return;
         std::error_code error;
-        const bool isFolder = entry.is_directory(error);
-        if (error) {
-            if (resultOf(error.value()) != DiskResult::missing)
-                names.push_back(std::move(name));
-            return;
-        }
-        if (isFolder)
+        const bool isFolder = entry.is_directory(error) || isLinkToNothing(entry);
+        if (isFolder || (error && resultOf(error.value()) != DiskResult::missing))
             names.push_back(std::move(name));
     });
 }

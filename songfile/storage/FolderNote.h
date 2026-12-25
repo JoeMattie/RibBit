@@ -51,8 +51,11 @@ struct FolderNote {
     struct Unfinished {
         HomeOfSongs from;
         std::string mark; ///< Of that folder, if it had one.
-        std::set<std::string> files; ///< Those that are not noted as brought.
-        std::vector<NewName> newNames;
+        std::map<std::string, Checksum> files; ///< Those that are not noted as brought.
+        /// Files and folders there of which nobody could say whether they are missing here.
+        std::set<std::string> notReadable;
+        std::set<Checksum> contents; ///< Of all files that were ever on this list.
+        std::vector<NewName> names;  ///< Those that have come, also with the name that they had.
     };
     std::optional<Unfinished> unfinished;
 
@@ -60,7 +63,12 @@ struct FolderNote {
     std::set<Checksum> known;
     /// What another home folder already had from others when everything was brought from there. What somebody has
     /// changed or deleted there does not come here from an even older one.
-    std::map<std::filesystem::path, std::set<Checksum>> knownThrough;
+    struct KnownThrough {
+        std::filesystem::path home;
+        std::string mark; ///< Of that folder, if it had one.
+        std::set<Checksum> contents;
+    };
+    std::vector<KnownThrough> knownThrough;
 
     /// Folders with songs or sounds in them, besides Songs and Sounds. An empty name is the home folder itself.
     std::set<std::string> otherFolders;
@@ -69,9 +77,10 @@ struct FolderNote {
 // Each gives one line of the note.
 /// A song or a sound has been saved in this folder.
 std::string savedInLine(std::string_view folder);
-std::string toBringLine(const HomeOfSongs& from, std::string_view mark, const std::vector<std::string>& files);
+/// From this list, the line takes everything but the names of those that have come.
+std::string toBringLine(const FolderNote::Unfinished& list);
 std::string broughtLine(const NewName& name, const Checksum& content);
-std::string knownThroughLine(const std::filesystem::path& home, const std::set<Checksum>& contents);
+std::string knownThroughLine(const FolderNote::KnownThrough& known);
 /// Nothing from there is missing any more, and all of this is known.
 std::string finishedLine(const std::filesystem::path& from, const std::set<Checksum>& contents);
 
@@ -87,6 +96,6 @@ std::string markOf(Disk& disk, const std::filesystem::path& home);
 /// Gives it a mark if it has none. Empty when that fails.
 std::string giveMark(Disk& disk, const std::filesystem::path& home);
 /// A song or a sound has been saved in this folder. False when that could not be noted.
-bool noteSavedIn(Disk& disk, const std::filesystem::path& home, const std::string& folder);
+bool noteSavedIn(Disk& disk, const std::filesystem::path& home, std::string_view folder);
 
 } // namespace iconsequence

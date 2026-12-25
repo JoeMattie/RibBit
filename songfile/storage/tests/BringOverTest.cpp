@@ -101,6 +101,11 @@ struct Rig {
     FakeDisk disk;
 };
 
+bool isIn(const fs::path& path, const fs::path& folder)
+{
+    return std::mismatch(folder.begin(), folder.end(), path.begin(), path.end()).first == folder.end();
+}
+
 Names missingIn(const BroughtOver& end)
 {
     Names names;
@@ -110,7 +115,7 @@ Names missingIn(const BroughtOver& end)
 }
 
 /// Songs with everything that can make them difficult: the same name with the same and with other content, a name with
-/// a number that is taken, two equal files, subfolders, and a sound.
+/// a number that is taken, two equal files, subfolders, a folder outside Songs, and a sound.
 struct ManySongs : Rig {
     explicit ManySongs(bool toNewCopy)
     {
@@ -122,6 +127,8 @@ struct ManySongs : Rig {
         put(older, "Songs/Band/2024/Deep.rib", "deep");
         put(older, "Sounds/Bass.bit", "a bass");
         put(older, "Exports/Bus.wav", "an export");
+        put(older, "Band/Tour.rib", "saved outside Songs");
+        disk.put(noteIn(older.folder), savedInLine("Band"));
         if (!toNewCopy) {
             put(newer, "Songs/Bus.rib", "bus of the new one");
             put(newer, "Songs/Same.rib", "the same in both");
@@ -137,6 +144,7 @@ struct ManySongs : Rig {
         expect("Songs/Twin B.rib", "twins");
         expect("Songs/Band/2024/Deep.rib", "deep");
         expect("Sounds/Bass.bit", "a bass");
+        expect("Band/Tour.rib", "saved outside Songs");
     }
 
     void expect(const std::string& name, const std::string& contents) { expected[newer.at(name)] = contents; }
@@ -172,27 +180,42 @@ struct ManySongs : Rig {
         CHECK(now == expected);
         for (const auto& [path, contents] : now) {
             CAPTURE(path);
-            CHECK(std::ranges::any_of(originals, [&](const auto& each) {
-                return each.second.contents == contents && each.second.changed == disk.files.at(path).changed;
-            }));
+            const auto isThis = [&](const auto& each) {
+                return each.second.contents == contents &&
+                       (!keepsDates || each.second.changed == disk.files.at(path).changed);
+            };
+            CHECK(std::ranges::any_of(originals, isThis));
         }
         checkNothingIsLost();
     }
 
-    /// The app can say where each song is that has not come. If it could not even look, it says why.
+    /// The app can say of each song that has not come where it is. Only if it could not even look, it just says why.
     void checkMissingAreTold(const BroughtOver& end) const
     {
-        for (const auto& [path, contents] : expected) {
-            const bool isHere = disk.at(path) == contents;
-            if (isHere || (end.stoppedBy && end.missing.empty()))
-                continue;
-            CAPTURE(path);
-            CHECK(!end.isComplete);
-            CHECK(std::ranges::any_of(end.missing, [&](const NotBrought& missing) {
-                const auto original = originals.find(missing.file);
-                return original == originals.end() || original->second.contents == contents;
-            }));
+        if (end.missing.empty() && end.stoppedBy) {
+            for (int number = 1; number <= disk.calls(); ++number)
+                CHECK(!disk.call(number).starts_with("list"));
+            return;
         }
+        std::map<std::string, int> notHere; // How many have this content, because two songs can be equal.
+        for (const auto& [path, contents] : expected)
+            ++notHere[contents];
+        for (const fs::path& path : disk.filesIn(newer.folder))
+            if (path.extension() != ".bringing")
+                --notHere[*disk.at(path)];
+        for (const NotBrought& missing : end.missing) {
+            CAPTURE(missing.file);
+            const auto isInIt = [&](const auto& original) { return isIn(original.first, missing.file); };
+            CHECK(std::ranges::any_of(originals, isInIt));
+            for (const auto& original : originals)
+                if (isInIt(original))
+                    --notHere[original.second.contents];
+        }
+        for (const auto& [contents, count] : notHere) {
+            CAPTURE(contents);
+            CHECK(count <= 0);
+        }
+        CHECK(end.isComplete == end.missing.empty());
     }
 
     /// The next start, and one more that has nothing left to do.
@@ -205,8 +228,7 @@ struct ManySongs : Rig {
         if (isBegun) {
             const auto note = disk.at(noteIn(newer.folder));
             REQUIRE(note.has_value());
-            const bool isOver = !folderNoteFromText(*note).unfinished;
-            CHECK(look(older, newer).next == (isOver ? Next::nothing : Next::bring));
+            CHECK((look(older, newer).next == Next::bring) == folderNoteFromText(*note).unfinished.has_value());
         }
         const BroughtOver end = bring(older, newer);
         CHECK(end.isComplete);
@@ -221,8 +243,11 @@ struct ManySongs : Rig {
         CHECK(bring(older, newer).files == 0);
         CHECK(disk.at(noteIn(newer.folder)) == note);
         checkEverythingIsThere();
+        const Names forNewest = look(newer, newest).files;
+        CHECK(std::ranges::count(forNewest, "Band/Tour.rib") == 1);
     }
 
+    bool keepsDates = true; ///< False when the drive refuses to set one.
     std::map<fs::path, test::FakeFile> originals;
     std::map<fs::path, std::string> there;
     std::map<fs::path, std::string> expected;
@@ -516,18 +541,21 @@ TEST_CASE("bringing over: the drive is full or fails from any single step on")
     for (const bool toNewCopy : {true, false}) {
         for (const DiskResult failure : failures) {
             int steps = 0;
-            for (int step = 1; step == 1 || step <= steps; ++step) {
+            for (bool hasFailed = true; hasFailed; ++steps) {
+                const int step = steps + 1;
                 CAPTURE(toNewCopy);
                 CAPTURE(step);
                 CAPTURE(static_cast<int>(failure));
                 ManySongs rig(toNewCopy);
                 rig.disk.failFrom(step, failure);
                 const BroughtOver end = rig.bring(older, newer);
-                steps = rig.disk.calls();
+                hasFailed = rig.disk.calls() >= step;
+                rig.keepsDates = !hasFailed || !rig.disk.call(step).starts_with("set date");
                 rig.checkNothingIsLost();
                 rig.checkMissingAreTold(end);
                 rig.startAgainAndCheck();
             }
+            CHECK(steps > 100);
         }
     }
 }
@@ -543,7 +571,7 @@ TEST_CASE("bringing over: a drive with room for only some of the songs")
     const BroughtOver end = rig.bring(older, newer);
     CHECK(end.stoppedBy == DiskResult::full);
     CHECK(end.files == 2);
-    CHECK(end.missing.size() == 5);
+    CHECK(end.missing.size() == rig.expected.size() - 2);
     CHECK(rig.namesIn(newer).size() == 2);
     for (const NotBrought& missing : end.missing)
         CHECK(rig.disk.has(missing.file));
@@ -568,7 +596,7 @@ TEST_CASE("bringing over: files and folders that cannot be read come at a later 
         const BroughtOver end = rig.bring(older, newer);
         CHECK(!end.isComplete);
         CHECK(end.files == (start == 1 ? 2 : 0));
-        CHECK(missingIn(end) == Names{"Only online.rib", "Closed"});
+        CHECK(missingIn(end) == Names{"Closed", "Only online.rib"});
         CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
     }
     rig.disk.repair();
@@ -810,6 +838,13 @@ TEST_CASE("bringing over: an older state that somebody went back to counts for t
     rig.put(older, "Songs/Bus.rib", "bus 2");
     REQUIRE(rig.bring(older, newer).isComplete);
     CHECK(rig.look(documents, newer).next == Next::nothing);
+    SUBCASE("at once") {}
+    SUBCASE("after something else has come from the oldest one")
+    {
+        rig.put(documents, "Songs/Tram.rib", "tram");
+        REQUIRE(rig.bring(documents, newer).isComplete);
+        CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
+    }
     rig.put(older, "Songs/Bus.rib", "bus 1");
     CHECK(rig.look(older, newer).files == Names{"Songs/Bus.rib"});
 }
@@ -833,7 +868,7 @@ TEST_CASE("bringing over: a folder that has been moved still knows everything")
     }
     CHECK(rig.look(older, newest).next == Next::bring);
     CHECK(rig.bring(older, newest).isComplete);
-    CHECK(rig.namesIn(newest).size() == 7);
+    CHECK(rig.namesIn(newest).size() == rig.expected.size());
     CHECK(rig.at(newest, "Songs/Bus.rib") == rig.at(older, "Songs/Bus.rib"));
     rig.disk.takeAway(newest.at("Songs/Bus.rib"));
     CHECK(rig.look(older, newest).next == Next::nothing);
@@ -1039,7 +1074,7 @@ TEST_CASE("bringing over: the app was unpacked into the folder with the songs")
         CHECK(rig.look(documents, inside).next == Next::nothing);
         CHECK(rig.bring(documents, inside).files == 0);
         // And the other way round: the songs in the inner folder count for that one only.
-        CHECK(rig.look(inside, documents).next == Next::nothing);
+        CHECK(rig.look(inside, documents).files.empty());
     }
 }
 
@@ -1089,6 +1124,594 @@ TEST_CASE("bringing over: closing the app stops the work, and the next start goe
     CHECK(!rig.disk.has(noteIn(newer.folder)));
 }
 
+namespace {
+
+/// What step 6 does at each start: it looks, and it brings songs over unless nothing is to be done or somebody has to
+/// be asked.
+void startTheApp(Rig& rig, const HomeOfSongs& from, const HomeOfSongs& to)
+{
+    const Next next = rig.look(from, to).next;
+    if (next != Next::nothing && next != Next::ask)
+        static_cast<void>(rig.bring(from, to));
+}
+
+} // namespace
+
+TEST_CASE("bringing over: a song that could never be read is not forgotten when its folder goes")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Only online.rib", "online");
+    rig.put(older, "Songs/Closed/Car.rib", "car");
+    rig.disk.failEvery("read", "Only online", DiskResult::failed);
+    rig.disk.failEvery("list", "Closed", DiskResult::notAllowed);
+    REQUIRE(rig.bring(older, newer).files == 1);
+    rig.disk.repair();
+    SUBCASE("its drive is out")
+    {
+        rig.disk.removedDrives = {fs::path("/") / "old"};
+    }
+    SUBCASE("another folder is there")
+    {
+        for (const fs::path& file : rig.disk.filesIn(older.folder))
+            rig.disk.takeAway(file);
+        rig.put(older, "Songs/Ship.rib", "a ship of somebody else");
+    }
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(!end.isComplete);
+    CHECK(end.stoppedBy == DiskResult::unreachable);
+    CHECK(missingIn(end) == Names{"Closed", "Only online.rib"});
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
+    CHECK(rig.app(newer).leaveThere(older) ==
+          std::vector<fs::path>{older.at("Songs/Closed"), older.at("Songs/Only online.rib")});
+}
+
+TEST_CASE("bringing over: the only song cannot be read, and then its folder goes")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.disk.failEvery("read", "Bus", DiskResult::notAllowed);
+    REQUIRE(rig.look(older, newer).notReadable.size() == 1);
+    REQUIRE(missingIn(rig.bring(older, newer)) == Names{"Bus.rib"});
+    rig.disk.repair();
+    SUBCASE("its drive is out")
+    {
+        rig.disk.removedDrives = {fs::path("/") / "old"};
+        CHECK(rig.look(older, newer).notReadable.size() == 1);
+    }
+    SUBCASE("somebody has deleted it")
+    {
+        rig.disk.takeAway(older.at("Songs/Bus.rib"));
+        rig.disk.folders.erase(older.at("Songs"));
+        rig.disk.folders.erase(older.folder);
+    }
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(!end.isComplete);
+    CHECK(end.stoppedBy == DiskResult::unreachable);
+    REQUIRE(end.missing.size() == 1);
+    CHECK(end.missing[0].file == older.folder);
+}
+
+TEST_CASE("bringing over: what a release knew counts also when none of its songs has to come")
+{
+    Rig rig;
+    rig.put(documents, "Songs/Bus.rib", "bus");
+    rig.put(documents, "Songs/Tram.rib", "tram");
+    REQUIRE(rig.bring(documents, older).isComplete);
+    rig.disk.takeAway(older.at("Songs/Bus.rib"));
+    SUBCASE("the newest one has everything already")
+    {
+        rig.put(newer, "Songs/Tram.rib", "tram");
+        startTheApp(rig, older, newer);
+    }
+    SUBCASE("there is nothing left in it")
+    {
+        rig.disk.takeAway(older.at("Songs/Tram.rib"));
+        startTheApp(rig, older, newer);
+        CHECK(rig.namesIn(newer).empty());
+    }
+    SUBCASE("there is nothing left in it, and the newest one has no folder yet")
+    {
+        rig.disk.takeAway(older.at("Songs/Tram.rib"));
+        rig.disk.folders.erase(newer.folder);
+        startTheApp(rig, older, newer);
+    }
+    SUBCASE("somebody does not want the rest")
+    {
+        rig.makeFolder(newer.at("Songs"));
+        REQUIRE(rig.look(older, newer).next == Next::ask);
+        CHECK(rig.app(newer).leaveThere(older) == std::vector<fs::path>{older.at("Songs/Tram.rib")});
+    }
+    SUBCASE("one of its songs cannot be read")
+    {
+        rig.disk.failEvery("read", "Tram", DiskResult::notAllowed);
+        startTheApp(rig, older, newer);
+        rig.disk.repair();
+        REQUIRE(rig.bring(older, newer).isComplete);
+    }
+    for (const fs::path& file : rig.disk.filesIn(older.folder))
+        rig.disk.takeAway(file);
+    CHECK(rig.look(documents, newer).files.empty());
+    CHECK(rig.look(documents, newer).next != Next::ask);
+    startTheApp(rig, documents, newer);
+    CHECK(rig.at(newer, "Songs/Bus.rib") == "(nothing)");
+    CHECK(rig.look(older, newer).next == Next::nothing);
+}
+
+TEST_CASE("bringing over: a song that somebody copied here by hand and then deleted does not come back")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(newer, "Songs/Bus.rib", "bus");
+    startTheApp(rig, older, newer);
+    rig.disk.takeAway(newer.at("Songs/Bus.rib"));
+    CHECK(rig.look(older, newer).files.empty());
+    CHECK(rig.look(older, newer).next == Next::nothing);
+}
+
+TEST_CASE("bringing over: a noted folder that cannot be opened is told, and one that is gone is not")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Band/2024/Tour.rib", "tour");
+    REQUIRE(addToFolderNote(rig.disk, older.folder, savedInLine("Band/2024")) == DiskResult::done);
+    SUBCASE("nobody may look into the folder around it")
+    {
+        rig.disk.failEvery("look", "2024", DiskResult::notAllowed);
+        rig.disk.failEvery("list", "2024", DiskResult::notAllowed);
+        const SongsElsewhere found = rig.look(older, newer);
+        REQUIRE(found.notReadable.size() == 1);
+        CHECK(found.notReadable[0].file == older.at("Band/2024"));
+        const BroughtOver end = rig.bring(older, newer);
+        CHECK(!end.isComplete);
+        CHECK(missingIn(end) == Names{"2024"});
+        rig.disk.repair();
+        CHECK(rig.bring(older, newer).isComplete);
+        CHECK(rig.at(newer, "Band/2024/Tour.rib") == "tour");
+    }
+    SUBCASE("somebody has deleted it, with the folder around it")
+    {
+        rig.disk.takeAway(older.at("Band/2024/Tour.rib"));
+        rig.disk.folders.erase(older.at("Band/2024"));
+        rig.disk.folders.erase(older.at("Band"));
+        CHECK(rig.look(older, newer).notReadable.empty());
+        CHECK(rig.bring(older, newer).isComplete);
+    }
+    SUBCASE("a file has the name now")
+    {
+        rig.disk.takeAway(older.at("Band/2024/Tour.rib"));
+        rig.disk.folders.erase(older.at("Band/2024"));
+        rig.disk.folders.erase(older.at("Band"));
+        rig.disk.put(older.at("Band"), "a file");
+        CHECK(rig.look(older, newer).notReadable.empty());
+        CHECK(rig.bring(older, newer).isComplete);
+    }
+}
+
+TEST_CASE("bringing over: the drive of the old folder is out before anything has begun")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.disk.removedDrives = {fs::path("/") / "old"};
+    const SongsElsewhere found = rig.look(older, newer);
+    CHECK(found.next == Next::nothing);
+    REQUIRE(found.notReadable.size() == 1);
+    CHECK(found.notReadable[0].file == older.folder);
+}
+
+TEST_CASE("bringing over: the old folder goes while the app looks through it")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Sounds/Horn.bit", "horn");
+    rig.put(newer, "Songs/Bus.rib", "bus");
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind != "list" || path != older.at("Sounds"))
+            return;
+        for (const fs::path& file : rig.disk.filesIn(older.folder))
+            rig.disk.takeAway(file);
+        for (const fs::path& folder : {older.at("Songs"), older.at("Sounds"), older.folder})
+            rig.disk.folders.erase(folder);
+    };
+    const BroughtOver end = rig.bring(older, newer);
+    rig.disk.beforeCall = {};
+    CHECK(!end.isComplete);
+    CHECK(end.stoppedBy == DiskResult::unreachable);
+    CHECK(missingIn(end) == Names{"App"});
+}
+
+TEST_CASE("bringing over: a line that could not be added comes along with the next one")
+{
+    Rig rig;
+    rig.put(older, "Band/Tour.rib", "tour");
+    Names all{"Band/Tour.rib"};
+    SUBCASE("it is the only song") {}
+    SUBCASE("another one comes after it")
+    {
+        rig.put(older, "Songs/Bus.rib", "bus");
+        all.push_back("Songs/Bus.rib");
+    }
+    REQUIRE(addToFolderNote(rig.disk, older.folder, savedInLine("Band")) == DiskResult::done);
+    rig.disk.beforeCall = [&, lines = 0](const std::string& kind, const fs::path& path) mutable {
+        if (kind == "append" && path == noteIn(newer.folder) && ++lines == 3) // The list takes the first two.
+            rig.disk.failEvery("append", "about", DiskResult::inUse);
+        else
+            rig.disk.repair();
+    };
+    CHECK(rig.bring(older, newer).isComplete);
+    rig.disk.beforeCall = {};
+    CHECK(rig.look(older, newer).next == Next::nothing);
+    CHECK(rig.look(newer, newest).files == all);
+    CHECK(rig.bring(newer, newest).isComplete);
+    CHECK(rig.at(newest, "Band/Tour.rib") == "tour");
+}
+
+TEST_CASE("bringing over: the note is in use at any one moment, and what somebody deletes later stays away")
+{
+    int inTheMiddle = 0;
+    for (const bool toNewCopy : {true, false}) {
+        bool wasInUse = true;
+        for (int line = 1; wasInUse; ++line) {
+            CAPTURE(toNewCopy);
+            CAPTURE(line);
+            ManySongs rig(toNewCopy);
+            wasInUse = false;
+            rig.disk.beforeCall = [&, lines = 0](const std::string& kind, const fs::path& path) mutable {
+                rig.disk.repair();
+                if (kind != "append" || path != noteIn(newer.folder) || ++lines != line)
+                    return;
+                wasInUse = true;
+                rig.disk.failEvery("append", "about", DiskResult::inUse);
+            };
+            const BroughtOver end = rig.bring(older, newer);
+            rig.disk.beforeCall = {};
+            rig.checkMissingAreTold(end);
+            const std::string note = rig.disk.at(noteIn(newer.folder)).value_or("");
+            const bool isAllNoted = end.isComplete && !folderNoteFromText(note).unfinished;
+            if (isAllNoted)
+                inTheMiddle += wasInUse;
+            else
+                rig.startAgainAndCheck();
+            rig.disk.repair();
+            for (const auto& [path, contents] : rig.expected)
+                rig.disk.takeAway(path);
+            CHECK(rig.look(older, newer).files.empty());
+            CHECK(rig.look(older, newer).next == Next::nothing);
+        }
+    }
+    CHECK(inTheMiddle > 10);
+}
+
+TEST_CASE("bringing over: the note is in use when somebody says No, so the app asks once more")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(newer, "Songs/Tram.rib", "tram");
+    REQUIRE(addToFolderNote(rig.disk, newer.folder, savedInLine("Band")) == DiskResult::done);
+    rig.disk.failEvery("append", "about", DiskResult::inUse);
+    CHECK(rig.app(newer).leaveThere(older) == std::vector<fs::path>{older.at("Songs/Bus.rib")});
+    rig.disk.repair();
+    CHECK(rig.look(older, newer).next == Next::ask);
+    rig.app(newer).leaveThere(older);
+    CHECK(rig.look(older, newer).next == Next::nothing);
+}
+
+TEST_CASE("bringing over: a song that cannot be read here could be the same one")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Long.rib", "a long song");
+    rig.put(newer, "Songs/My bus.rib", "bus");
+    rig.disk.failEvery("read", "My bus", DiskResult::notAllowed);
+    const SongsElsewhere found = rig.look(older, newer);
+    CHECK(found.files == Names{"Songs/Long.rib"}); // It has another size.
+    REQUIRE(found.notReadable.size() == 1);
+    CHECK(found.notReadable[0].file == older.at("Songs/Bus.rib"));
+    BroughtOver end = rig.bring(older, newer);
+    CHECK(!end.isComplete);
+    CHECK(missingIn(end) == Names{"Bus.rib"});
+    CHECK(rig.namesIn(newer) == Names{"Songs/Long.rib", "Songs/My bus.rib"});
+    rig.disk.repair();
+    SUBCASE("it is the same one")
+    {
+        CHECK(rig.bring(older, newer).isComplete);
+        CHECK(rig.namesIn(newer) == Names{"Songs/Long.rib", "Songs/My bus.rib"});
+    }
+    SUBCASE("it is another one")
+    {
+        rig.put(newer, "Songs/My bus.rib", "BUS");
+        CHECK(rig.bring(older, newer).isComplete);
+        CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib", "Songs/Long.rib", "Songs/My bus.rib"});
+    }
+    SUBCASE("a whole folder here is closed")
+    {
+        rig.put(newer, "Songs/Closed/Car.rib", "car");
+        rig.put(older, "Songs/Car.rib", "car");
+        rig.disk.failEvery("list", "Closed", DiskResult::notAllowed);
+        end = rig.bring(older, newer);
+        CHECK(missingIn(end) == Names{"Car.rib"});
+        rig.disk.repair();
+        CHECK(rig.bring(older, newer).isComplete);
+        CHECK(rig.at(newer, "Songs/Car.rib") == "(nothing)");
+    }
+}
+
+TEST_CASE("bringing over: the answer No is kept although there is no folder here yet")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.disk.folders.erase(newer.folder);
+    CHECK(rig.app(newer).leaveThere(older) == std::vector<fs::path>{older.at("Songs/Bus.rib")});
+    CHECK(rig.look(older, newer).next == Next::nothing);
+    // Whoever has said No once is asked about others, too.
+    rig.put(older, "Songs/Tram.rib", "tram");
+    CHECK(rig.look(older, newer).files == Names{"Songs/Tram.rib"});
+    CHECK(rig.look(older, newer).next == Next::ask);
+}
+
+TEST_CASE("bringing over: one song that finds no place does not keep the others back")
+{
+    Rig rig;
+    rig.put(older, "Songs/Band/2024/Tour.rib", "tour");
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    rig.put(newer, "Songs/Band", "a file with the name of a folder");
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(!end.isComplete);
+    CHECK(!end.stoppedBy);
+    CHECK(end.files == 2);
+    CHECK(missingIn(end) == Names{"Tour.rib"});
+    CHECK(rig.at(newer, "Songs/Bus.rib") == "bus");
+    CHECK(rig.at(newer, "Songs/Tram.rib") == "tram");
+}
+
+TEST_CASE("bringing over: the folder of an earlier start has another path now")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    rig.put(older, "Songs/Late.rib", "late");
+    rig.put(newer, "Songs/Bus.rib", "bus of the new one");
+    REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+    REQUIRE(missingIn(rig.bring(older, newer)) == Names{"Tram.rib"});
+    rig.disk.repair();
+    const auto moveTo = [&](const HomeOfSongs& home) {
+        for (const fs::path& file : rig.disk.filesIn(older.folder)) {
+            rig.put(home, nameIn(file, older.folder), *rig.disk.at(file));
+            rig.disk.takeAway(file);
+        }
+    };
+    moveTo(newest);
+    SUBCASE("nothing is in its old place") {}
+    SUBCASE("another folder is in its old place")
+    {
+        rig.put(older, "Songs/Ship.rib", "a ship of somebody else");
+        REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    }
+    CHECK(rig.look(newest, newer).files == Names{"Songs/Tram.rib"});
+    CHECK(rig.look(newest, newer).from.folder == newest.folder);
+    const BroughtOver end = rig.bring(newest, newer);
+    CHECK(end.isComplete);
+    CHECK(end.from == newest.folder);
+    CHECK(end.newNames == std::vector<NewName>{{"Songs/Bus.rib", "Songs/Bus 2.rib"}});
+    CHECK(rig.namesIn(newer) ==
+          Names{"Songs/Bus 2.rib", "Songs/Bus.rib", "Songs/Late.rib", "Songs/Tram.rib"});
+    CHECK(rig.look(newest, newer).next == Next::nothing);
+}
+
+TEST_CASE("bringing over: a folder without a mark has another path now, so the app tells and then asks")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+    REQUIRE(missingIn(rig.bring(older, newer)) == Names{"Tram.rib"});
+    rig.disk.repair();
+    for (const fs::path& file : rig.disk.filesIn(older.folder)) {
+        rig.put(newest, nameIn(file, older.folder), *rig.disk.at(file));
+        rig.disk.takeAway(file);
+    }
+    const BroughtOver end = rig.bring(newest, newer);
+    CHECK(end.stoppedBy == DiskResult::unreachable);
+    REQUIRE(end.missing.size() == 1);
+    CHECK(end.missing[0].file == older.at("Songs/Tram.rib"));
+    CHECK(rig.app(newer).leaveThere(newest) == std::vector<fs::path>{older.at("Songs/Tram.rib")});
+    CHECK(rig.look(newest, newer).next == Next::ask);
+    CHECK(rig.look(newest, newer).files == Names{"Songs/Tram.rib"});
+    CHECK(rig.bring(newest, newer).isComplete);
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
+}
+
+TEST_CASE("bringing over: another folder in the place of one without a mark does not come without a question")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+    REQUIRE(!rig.bring(older, newer).isComplete);
+    rig.disk.repair();
+    for (const fs::path& file : rig.disk.filesIn(older.folder))
+        rig.disk.takeAway(file);
+    rig.put(older, "Songs/Tram.rib", "a tram of somebody else");
+    rig.put(older, "Songs/Ship.rib", "a ship of somebody else");
+    CHECK(rig.look(older, newer).files.empty());
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(!end.isComplete);
+    CHECK(end.stoppedBy == DiskResult::unreachable);
+    CHECK(missingIn(end) == Names{"Tram.rib"});
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
+    CHECK(rig.app(newer).leaveThere(older) == std::vector<fs::path>{older.at("Songs/Tram.rib")});
+    CHECK(rig.look(older, newer).next == Next::ask);
+}
+
+TEST_CASE("bringing over: what a moved release knew counts for it, and not for another one in its old place")
+{
+    Rig rig;
+    rig.put(documents, "Songs/Bus.rib", "bus 1");
+    REQUIRE(rig.bring(documents, older).isComplete);
+    rig.put(older, "Songs/Bus.rib", "bus 2");
+    REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    REQUIRE(rig.bring(older, newer).isComplete);
+    for (const fs::path& file : rig.disk.filesIn(older.folder)) {
+        rig.put(newest, nameIn(file, older.folder), *rig.disk.at(file));
+        rig.disk.takeAway(file);
+    }
+    // Somebody goes back to the older state in the moved one.
+    rig.put(newest, "Songs/Bus.rib", "bus 1");
+    CHECK(rig.look(newest, newer).files == Names{"Songs/Bus.rib"});
+    // Another folder there has the state that was given up.
+    rig.put(older, "Songs/Bus.rib", "bus 1");
+    REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    CHECK(rig.look(older, newer).files.empty());
+}
+
+TEST_CASE("bringing over: two equal songs stay two when their name is taken")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "twins");
+    rig.put(older, "Songs/Bus 2.rib", "twins");
+    rig.put(newer, "Songs/Bus.rib", "another bus");
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(end.files == 2);
+    CHECK(end.newNames == std::vector<NewName>{{"Songs/Bus.rib", "Songs/Bus 3.rib"}});
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus 2.rib", "Songs/Bus 3.rib", "Songs/Bus.rib"});
+}
+
+TEST_CASE("bringing over: two equal songs stay two, also when one cannot be read at first")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Twin A.rib", "twins");
+    rig.put(older, "Songs/Band/Twin B.rib", "twins");
+    SUBCASE("the file")
+    {
+        rig.disk.failEvery("read", "Twin A", DiskResult::inUse);
+    }
+    SUBCASE("its folder")
+    {
+        rig.disk.failEvery("list", "Band", DiskResult::inUse);
+    }
+    REQUIRE(rig.bring(older, newer).files == 2);
+    rig.disk.repair();
+    CHECK(rig.bring(older, newer).files == 1);
+    CHECK(rig.namesIn(newer) == rig.namesIn(older));
+}
+
+TEST_CASE("bringing over: a song that has come and was deleted does not come back when it cannot be read for a while")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+    REQUIRE(rig.bring(older, newer).files == 1);
+    rig.disk.failEvery("read", "Bus", DiskResult::inUse);
+    REQUIRE(missingIn(rig.bring(older, newer)) == Names{"Bus.rib", "Tram.rib"});
+    rig.disk.repair();
+    rig.disk.takeAway(newer.at("Songs/Bus.rib"));
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.namesIn(newer) == Names{"Songs/Tram.rib"});
+}
+
+TEST_CASE("bringing over: a real second bus keeps its name, also when it comes later")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "old bus");
+    rig.put(older, "Songs/BUS 2.rib", "a real second bus");
+    rig.put(newer, "Songs/Bus.rib", "new bus");
+    SUBCASE("it cannot be read")
+    {
+        rig.disk.failEvery("read", "BUS 2", DiskResult::inUse);
+    }
+    SUBCASE("it cannot be written")
+    {
+        rig.disk.failEvery("make file", "BUS 2", DiskResult::inUse);
+    }
+    CHECK(rig.bring(older, newer).newNames == std::vector<NewName>{{"Songs/Bus.rib", "Songs/Bus 3.rib"}});
+    rig.disk.repair();
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.at(newer, "Songs/BUS 2.rib") == "a real second bus");
+    CHECK(rig.at(newer, "Songs/Bus 3.rib") == "old bus");
+}
+
+TEST_CASE("bringing over: a song that changes all the time is told")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.disk.beforeCall = [&, version = 0](const std::string& kind, const fs::path&) mutable {
+        if (kind == "rename")
+            rig.disk.files[older.at("Songs/Bus.rib")].contents = "bus " + std::to_string(++version);
+    };
+    const BroughtOver end = rig.bring(older, newer);
+    rig.disk.beforeCall = {};
+    CHECK(!end.isComplete);
+    CHECK(missingIn(end) == Names{"Bus.rib"});
+}
+
+TEST_CASE("bringing over: a drive that could replace a file when it renames one gets nothing")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    Names here;
+    SUBCASE("at the first start") {}
+    SUBCASE("when the folder is on another drive at the next start")
+    {
+        rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+        REQUIRE(!rig.bring(older, newer).isComplete);
+        rig.disk.repair();
+        here = {"Songs/Bus.rib"};
+    }
+    rig.disk.drivesThatCannotRename = {newer.folder};
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(end.stoppedBy == DiskResult::failed);
+    CHECK(end.missing.size() == 2 - here.size());
+    CHECK(rig.namesIn(newer) == here);
+}
+
+TEST_CASE("bringing over: a song that changes before it is copied gets its new date")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "make folder" && path == newer.folder && rig.at(older, "Songs/Bus.rib") == "bus")
+            rig.put(older, "Songs/Bus.rib", "bus with a new roof");
+    };
+    CHECK(rig.bring(older, newer).isComplete);
+    rig.disk.beforeCall = {};
+    CHECK(rig.at(newer, "Songs/Bus.rib") == "bus with a new roof");
+    CHECK(rig.dateOf(newer, "Songs/Bus.rib") == rig.dateOf(older, "Songs/Bus.rib"));
+}
+
+TEST_CASE("bringing over: a song that is only in iCloud is told with its own name")
+{
+    Rig rig;
+    rig.put(older, "Songs/.Bus.rib.icloud", "where it is");
+    rig.put(older, "Songs/.Notes.txt.icloud", "where it is");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(!end.isComplete);
+    CHECK(missingIn(end) == Names{"Bus.rib"});
+    CHECK(rig.namesIn(newer) == Names{"Songs/Tram.rib"});
+    rig.disk.takeAway(older.at("Songs/.Bus.rib.icloud"));
+    rig.put(older, "Songs/Bus.rib", "bus");
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.at(newer, "Songs/Bus.rib") == "bus");
+}
+
+TEST_CASE("bringing over: a noted folder whose name has the sign that separates folders on Windows")
+{
+    Rig rig;
+    const fs::path folder = older.folder / "Band\\2024";
+    rig.makeFolder(folder);
+    rig.disk.put(folder / "Tour.rib", "tour");
+    REQUIRE(addToFolderNote(rig.disk, older.folder, savedInLine("Band\\2024")) == DiskResult::done);
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(end.files == 1);
+    CHECK(rig.disk.at(newer.folder / "Band\\2024" / "Tour.rib") == "tour");
+    CHECK(rig.bring(newer, newest).files == 1);
+}
+
 TEST_CASE("the note of a home folder: two copies of the app begin it, and no line is lost")
 {
     bool wereTwo = true;
@@ -1115,7 +1738,12 @@ TEST_CASE("the note of a home folder: two copies of the app begin it, and no lin
 
 TEST_CASE("the note of a home folder: lines that are cut short or changed by hand do no harm")
 {
-    const std::string text = toBringLine(older, "abc", {"Songs/A.rib", "Songs/B.rib"}) +
+    FolderNote::Unfinished list;
+    list.from = older;
+    list.mark = "abc";
+    list.files = {{"Songs/A.rib", checksumOf("a")}, {"Songs/B.rib", checksumOf("b")}};
+    list.notReadable = {"Songs/Closed"};
+    const std::string text = toBringLine(list) +
                              broughtLine({"Songs/A.rib", "Songs/A 2.rib"}, checksumOf("a")) +
                              savedInLine("Band/2024") + savedInLine("Songs/Band") + savedInLine("../../Secret") +
                              savedInLine("/etc") + savedInLine("C:\\Windows") + "\nHello\n{\"brought\":5}\n{}\n";
@@ -1125,13 +1753,19 @@ TEST_CASE("the note of a home folder: lines that are cut short or changed by han
     CHECK(!note.unfinished->from.isOnlyOurs);
     CHECK(note.unfinished->mark == "abc");
     CHECK(note.mark.empty());
-    CHECK(note.unfinished->files == std::set<std::string>{"Songs/B.rib"});
-    CHECK(note.unfinished->newNames == std::vector<NewName>{{"Songs/A.rib", "Songs/A 2.rib"}});
+    CHECK(note.unfinished->files == std::map<std::string, Checksum>{{"Songs/B.rib", checksumOf("b")}});
+    CHECK(note.unfinished->notReadable == list.notReadable);
+    CHECK(note.unfinished->contents == std::set{checksumOf("a"), checksumOf("b")});
+    CHECK(note.unfinished->names == std::vector<NewName>{{"Songs/A.rib", "Songs/A 2.rib"}});
     CHECK(note.known == std::set{checksumOf("a")});
-    CHECK(note.otherFolders == std::set<std::string>{"Band/2024"});
+    std::set<std::string> folders{"Band/2024"};
+    if (fs::path::preferred_separator == '/')
+        folders.insert("C:\\Windows"); // On a Mac this is a name like any other.
+    CHECK(note.otherFolders == folders);
 
     CHECK(!folderNoteFromText(text + finishedLine(older.folder, {checksumOf("b")})).unfinished);
-    const std::string begun = toBringLine(documents, "", {"Songs/A.rib"});
+    list.from = documents;
+    const std::string begun = toBringLine(list);
     const FolderNote begunNote = folderNoteFromText(begun);
     REQUIRE(begunNote.unfinished);
     CHECK(begunNote.unfinished->from.isOnlyOurs);
@@ -1145,7 +1779,12 @@ namespace {
 /// is stopped and the disk fails at random.
 class RandomWork {
 public:
-    explicit RandomWork(unsigned seed) : random(seed) {}
+    explicit RandomWork(unsigned seed) : random(seed)
+    {
+        if (seed % 2 == 0)
+            for (const HomeOfSongs& home : homes)
+                REQUIRE(!giveMark(rig.disk, home.folder).empty());
+    }
 
     void doSomething()
     {
@@ -1182,7 +1821,6 @@ private:
         // Now and then it is the same as another one.
         const std::string text = "version " + std::to_string(below(4) == 0 ? below(20) : ++versions);
         rig.put(homes[home], names[below(names.size())], text);
-        had[home].insert(text);
     }
 
     void deleteOne(std::size_t home)
@@ -1192,9 +1830,18 @@ private:
             rig.disk.takeAway(homes[home].at(std::next(files.begin(), static_cast<long>(below(files.size())))->first));
     }
 
+    std::optional<FolderNote::Unfinished> listOf(std::size_t home) const
+    {
+        return folderNoteFromText(rig.disk.at(noteIn(homes[home].folder)).value_or("")).unfinished;
+    }
+
     void bring(std::size_t from, std::size_t to)
     {
         const std::vector<Files> before{filesIn(0), filesIn(1), filesIn(2), filesIn(3)};
+        const auto list = listOf(to);
+        if (list)
+            from = static_cast<std::size_t>(
+                std::ranges::find(homes, list->from.folder, &HomeOfSongs::folder) - homes.begin());
         const auto step = static_cast<int>(1 + below(250));
         rig.disk.restart();
         const std::size_t trouble = below(4);
@@ -1213,14 +1860,58 @@ private:
         for (const auto& [name, text] : before[to])
             CHECK(now.at(name) == text);
         for (const auto& [name, text] : now)
-            had[to].insert(text);
-        if (!end || !end->isComplete)
+            if (!before[to].contains(name))
+                checkIsNew(text, from, to, list);
+        for (const Files& files : {before[to], now})
+            for (const auto& [name, text] : files)
+                had[to].insert(text);
+        if (!end)
             return;
-        ++completed;
-        const auto source = std::ranges::find_if(homes, [&](const auto& home) { return home.folder == end->from; });
-        checkComplete(static_cast<std::size_t>(source - homes.begin()), to, now);
-        if (trouble > 1)
-            CHECK(rig.look(*source, homes[to]).next == Next::nothing);
+        CHECK(end->from == homes[from].folder);
+        const auto wasListed = [&](const auto& file) { return list->contents.contains(checksumOf(file.second)); };
+        if (end->isComplete && list && list->mark.empty() && std::ranges::none_of(before[from], wasListed)) {
+            // All from the list are here, and the app cannot tell whether what is there now is the same folder.
+            CHECK((trouble < 2 || !listOf(to)));
+        } else if (end->isComplete) {
+            ++completed;
+            checkComplete(from, to, now);
+            if (trouble > 1)
+                settle(from, to);
+        } else if (trouble > 1) {
+            // Somebody has taken everything out of a folder without a mark, and nobody can tell whether it is the same.
+            CHECK(end->stoppedBy == DiskResult::unreachable);
+            CHECK(!end->missing.empty());
+            CHECK(!rig.app(homes[to]).leaveThere(homes[from]).empty());
+            CHECK(!listOf(to));
+        }
+    }
+
+    /// What somebody has deleted here, or in a release that had it before, must not come back.
+    void checkIsNew(const std::string& text, std::size_t from, std::size_t to,
+                    const std::optional<FolderNote::Unfinished>& list)
+    {
+        CAPTURE(text);
+        // One that is on the list may not have come yet, or the app was stopped before it noted that.
+        const auto isThis = [&](const auto& file) { return file.second == checksumOf(text); };
+        if (list && std::ranges::any_of(list->files, isThis))
+            return;
+        CHECK(!settled[to].contains(text));
+        for (const auto& [home, texts] : settledThrough[to])
+            CHECK((home == from || !texts.contains(text)));
+    }
+
+    /// From now on, the app knows all songs that are there, and what the other folder knew before.
+    void settle(std::size_t from, std::size_t to)
+    {
+        CHECK(rig.look(homes[from], homes[to]).next == Next::nothing);
+        for (const auto& [name, text] : filesIn(from))
+            for (const auto& [itsName, here] : filesIn(to))
+                if (here == text)
+                    settled[to].insert(text);
+        std::set<std::string>& before = settledThrough[to][from];
+        before.insert(settled[from].begin(), settled[from].end());
+        for (const auto& [home, texts] : settledThrough[from])
+            before.insert(texts.begin(), texts.end());
     }
 
     /// Whatever is in the source has been here, or the source of an earlier release had it and gave it up.
@@ -1244,8 +1935,10 @@ private:
     Rig rig;
     std::mt19937 random;
     const std::vector<HomeOfSongs> homes{documents, older, newer, newest};
-    std::map<std::size_t, std::set<std::string>> had; ///< Every song that was ever in a folder.
+    std::map<std::size_t, std::set<std::string>> had; ///< Every song that the app ever saw in a folder.
     std::map<std::size_t, std::map<std::size_t, std::set<std::string>>> through;
+    std::map<std::size_t, std::set<std::string>> settled; ///< What the note of a folder must have.
+    std::map<std::size_t, std::map<std::size_t, std::set<std::string>>> settledThrough;
     std::size_t versions = 100;
 };
 

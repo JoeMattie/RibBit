@@ -45,6 +45,7 @@ public:
         const auto answer = beforeChecksum ? beforeChecksum(path) : std::nullopt;
         return answer ? *answer : real.checksum(path, result);
     }
+    std::optional<std::uint64_t> sizeOf(const Path& path) override { return real.sizeOf(path); }
     DiskResult list(const Path& folder, std::vector<FileInFolder>& files) override
     {
         const auto answer = insteadOfList ? insteadOfList(folder) : std::nullopt;

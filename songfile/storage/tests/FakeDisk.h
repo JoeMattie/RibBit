@@ -81,6 +81,7 @@ public:
     bool canChange(const std::filesystem::path& path) override { return !readOnly.contains(path); }
     DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) override;
     DiskResult checksum(const std::filesystem::path& path, Checksum& result) override;
+    std::optional<std::uint64_t> sizeOf(const std::filesystem::path& path) override;
     DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& found) override;
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }

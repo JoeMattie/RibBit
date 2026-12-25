@@ -169,6 +169,11 @@ DiskResult WatchedDisk::checksum(const fs::path& path, Checksum& result)
     return Call(*calls, "check", path)->checksum(path, result);
 }
 
+std::optional<std::uint64_t> WatchedDisk::sizeOf(const fs::path& path)
+{
+    return Call(*calls, "get the size of", path)->sizeOf(path);
+}
+
 DiskResult WatchedDisk::list(const fs::path& folder, std::vector<FileInFolder>& files)
 {
     return Call(*calls, "list", folder)->list(folder, files);

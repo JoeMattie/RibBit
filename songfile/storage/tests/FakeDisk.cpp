@@ -311,6 +311,12 @@ DiskResult FakeDisk::checksum(const fs::path& path, Checksum& result)
     return read;
 }
 
+std::optional<std::uint64_t> FakeDisk::sizeOf(const fs::path& asked)
+{
+    const auto file = files.find(there(asked));
+    return file == files.end() ? std::nullopt : std::optional<std::uint64_t>(file->second.contents.size());
+}
+
 DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& found)
 {
     const fs::path folder = there(asked);
@@ -446,6 +452,9 @@ DiskResult FakeDisk::makeFolder(const fs::path& asked)
 {
     const fs::path folder = there(asked);
     return call("make folder", folder, [&] {
+        for (fs::path path = folder; path != path.root_path(); path = path.parent_path())
+            if (files.contains(path))
+                return DiskResult::unreachable;
         for (fs::path path = folder; path != path.root_path(); path = path.parent_path())
             folders.insert(path);
         folders.insert(folder.root_path());

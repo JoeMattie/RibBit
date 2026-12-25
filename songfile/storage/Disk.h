@@ -98,7 +98,10 @@ public:
     /// Of a longer file only the beginning, which is a little more than mostBytes, and tooBig.
     virtual DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) = 0;
     virtual DiskResult checksum(const std::filesystem::path& path, Checksum& result) = 0;
+    /// Works for many files that cannot be read, too. Empty when the app cannot tell.
+    virtual std::optional<std::uint64_t> sizeOf(const std::filesystem::path& file) = 0;
     virtual DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) = 0;
+    /// A link that leads nowhere counts as a folder, because it may have led to one before its drive was taken out.
     virtual DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) = 0;
 
     /// Whether rename() can work in this folder. Some drives cannot do that without the risk of replacing a file.
@@ -112,6 +115,7 @@ public:
 
     /// When the name is taken, that file stays as it is.
     virtual DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) = 0;
+    /// When another copy of the app is adding to it just now, this waits, but not for ever.
     virtual DiskResult append(const std::filesystem::path& path, std::string_view contents) = 0;
     /// Puts what the system still holds in memory for this file on the disk.
     virtual DiskResult flush(const std::filesystem::path& path) = 0;

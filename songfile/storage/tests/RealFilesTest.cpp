@@ -26,6 +26,7 @@
 #include <mutex>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <system_error>
@@ -493,7 +494,8 @@ TEST_CASE("real files: a name is listed even when the system does not say what i
     REQUIRE(files.size() == 1);
     CHECK(files[0].name == "Link.txt");
     CHECK(!files[0].changed);
-    CHECK(folders == Names{"Link.txt"});
+    std::ranges::sort(folders);
+    CHECK(folders == Names{"Leads nowhere.txt", "Link.txt"}); // It may have led to a folder before.
 }
 
 TEST_CASE("real files: own sounds in a folder that a link leads to")
@@ -839,6 +841,50 @@ TEST_CASE("real files: songs are brought over from folders with links that lead 
     CHECK(textIn(homes.newer.at("Songs/Shared/Choir/Mass.rib")) == "mass");
     CHECK(!realDisk().isLink(homes.newer.at("Songs/Shared")));
     CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
+
+    // The drive that this one leads to is out.
+    const fs::path away = folder.path / "Drive" / "Songs";
+    REQUIRE(linkFolder(away, homes.older.at("Songs/Away")));
+    const SongsElsewhere without = homes.app.lookAt(homes.older, false);
+    REQUIRE(without.notReadable.size() == 1);
+    CHECK(without.notReadable[0].file == homes.older.at("Songs/Away"));
+    fs::create_directories(away);
+    put(away / "Ship.rib", "ship");
+    CHECK(homes.app.bring(homes.older).isComplete);
+    CHECK(textIn(homes.newer.at("Songs/Away/Ship.rib")) == "ship");
+}
+
+TEST_CASE("real files: closed folders and songs are told when songs are brought over, and come later")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    homes.put("Songs/Tram.rib", "a long tram");
+    homes.put("Band/2024/Tour.rib", "tour");
+    REQUIRE(noteSavedIn(homes.disk, homes.older.folder, "Band/2024"));
+    const fs::path band = homes.older.at("Band");
+    const fs::path here = homes.newer.at("Songs/My bus.rib");
+    fs::create_directories(here.parent_path());
+    put(here, "bus");
+    fs::permissions(band, fs::perms::none);
+    fs::permissions(here, fs::perms::none);
+    std::string text;
+    const bool areClosed = realDisk().look(band / "2024") == Found::unreachable &&
+                           realDisk().read(here, 100, text) == DiskResult::notAllowed;
+    const BroughtOver first = homes.app.bring(homes.older);
+    fs::permissions(band, fs::perms::owner_all);
+    fs::permissions(here, fs::perms::owner_all);
+    if (areClosed) { // Not on Windows, where these only keep somebody from writing.
+        CHECK(!first.isComplete);
+        CHECK(first.files == 1);
+        REQUIRE(first.missing.size() == 2);
+        CHECK(first.missing[0].file == homes.older.at("Band/2024"));
+        CHECK(first.missing[1].file == homes.older.at("Songs/Bus.rib"));
+        CHECK(first.missing[1].because == here);
+    }
+    CHECK(homes.app.bring(homes.older).isComplete);
+    CHECK(textIn(homes.newer.at("Band/2024/Tour.rib")) == "tour");
+    CHECK(namesIn(homes.newer.at("Songs")) == Names{"My bus.rib", "Tram.rib"});
 }
 
 TEST_CASE("real files: two copies of the app begin the note of a folder at the same moment")
@@ -860,10 +906,36 @@ TEST_CASE("real files: two copies of the app begin the note of a folder at the s
         other.join();
         FolderNote note;
         REQUIRE(readFolderNote(realDisk(), home, note) == DiskResult::done);
-        // Windows lets only one of them write, and the other one hears it.
-        CHECK((mine == DiskResult::inUse || note.otherFolders.contains("Films")));
-        CHECK((others == DiskResult::inUse || note.otherFolders.contains("Band")));
+        CHECK(mine == DiskResult::done); // Windows lets only one of them write, so the other one waits.
+        CHECK(others == DiskResult::done);
+        CHECK(note.otherFolders == std::set<std::string>{"Band", "Films"});
     }
+}
+
+TEST_CASE("real files: two copies of the app add many lines to the same note, and none is lost")
+{
+    constexpr int lines = 10;
+    const TemporaryFolder folder;
+    std::atomic<int> ready = 0;
+    const auto addAll = [&](const std::string& name) {
+        for (++ready; ready < 2;)
+            std::this_thread::yield();
+        int added = 0;
+        for (int number = 0; number < lines; ++number) {
+            const std::string line = savedInLine(name + std::to_string(number));
+            added += addToFolderNote(realDisk(), folder.path, line) == DiskResult::done;
+        }
+        return added;
+    };
+    int others = 0;
+    std::thread other([&] { others = addAll("Band "); });
+    const int mine = addAll("Films ");
+    other.join();
+    CHECK(mine == lines);
+    CHECK(others == lines);
+    FolderNote note;
+    REQUIRE(readFolderNote(realDisk(), folder.path, note) == DiskResult::done);
+    CHECK(note.otherFolders.size() == 2 * lines);
 }
 
 TEST_CASE("to be killed: songs are brought over" * doctest::skip())

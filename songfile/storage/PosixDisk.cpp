@@ -289,6 +289,8 @@ public:
         });
     }
 
+    std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(path); }
+
     DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
     {
         return listFiles(folder, files, resultOf);

@@ -3,6 +3,7 @@
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/NoteLines.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace iconsequence {
@@ -27,16 +28,29 @@ constexpr std::string_view isOnlyOurs = "onlyOurs";
 constexpr std::string_view file = "file";
 constexpr std::string_view as = "as";
 constexpr std::string_view content = "content";
+constexpr std::string_view notReadable = "notReadable";
+
+constexpr bool isOnWindows = static_cast<char>(fs::path::preferred_separator) == '\\';
 
 using Line = std::vector<NoteValue>;
+
+/// On Windows, both signs separate folders. On a Mac, "\" is part of a name like any other.
+std::string withOurSeparators(std::string_view name)
+{
+    std::string ours(name);
+    if constexpr (isOnWindows)
+        std::ranges::replace(ours, '\\', '/');
+    return ours;
+}
 
 /// A name from a file must not lead out of the home folder.
 bool staysInside(std::string_view name)
 {
     if (name.empty())
         return true;
-    if (name.find_first_of("\\:") != std::string_view::npos)
-        return false;
+    if constexpr (isOnWindows)
+        if (name.find(':') != std::string_view::npos)
+            return false;
     const std::string between = "/" + std::string(name) + "/";
     return between.find("//") == std::string::npos && between.find("/./") == std::string::npos &&
            between.find("/../") == std::string::npos;
@@ -67,20 +81,33 @@ std::set<Checksum> contentsOf(const Line& line)
 
 void begin(const Line& line, FolderNote& note)
 {
-    FolderNote::Unfinished next{
-        {pathOf(line.front().value), !valueOf(line, isOnlyOurs).empty()}, valueOf(line, mark), {}, {}};
-    if (note.unfinished && note.unfinished->from.folder == next.from.folder)
-        next.newNames = std::move(note.unfinished->newNames);
-    for (const NoteValue& each : line)
+    FolderNote::Unfinished next;
+    next.from = {pathOf(line.front().value), !valueOf(line, isOnlyOurs).empty()};
+    next.mark = valueOf(line, mark);
+    next.contents = contentsOf(line);
+    // The same list goes on, perhaps with another path of that folder.
+    if (auto& last = note.unfinished;
+        last && (last->from.folder == next.from.folder || (!next.mark.empty() && last->mark == next.mark))) {
+        next.names = std::move(last->names);
+        next.contents.merge(last->contents);
+    }
+    auto newest = next.files.end();
+    for (const NoteValue& each : line) {
         if (each.name == file)
-            next.files.insert(each.value);
+            newest = next.files.insert_or_assign(each.value, Checksum{}).first;
+        else if (each.name == content && newest != next.files.end())
+            newest->second = Checksum::fromText(each.value).value_or(Checksum{});
+        else if (each.name == notReadable)
+            next.notReadable.insert(each.value);
+    }
     note.unfinished = std::move(next);
 }
 
-void addFolder(const std::string& folder, FolderNote& note)
+void addFolder(std::string_view name, FolderNote& note)
 {
+    std::string folder = withOurSeparators(name);
     if (!isInSongsOrSounds(folder) && staysInside(folder))
-        note.otherFolders.insert(folder);
+        note.otherFolders.insert(std::move(folder));
 }
 
 void addBrought(const Line& line, FolderNote& note)
@@ -90,8 +117,20 @@ void addBrought(const Line& line, FolderNote& note)
     if (!note.unfinished)
         return;
     note.unfinished->files.erase(name.wanted);
-    if (name.got != name.wanted)
-        note.unfinished->newNames.push_back(name);
+    auto& names = note.unfinished->names;
+    if (std::ranges::find(names, name) == names.end())
+        names.push_back(name);
+}
+
+void addKnownThrough(const Line& line, FolderNote& note)
+{
+    FolderNote::KnownThrough next{pathOf(line.front().value), valueOf(line, mark), contentsOf(line)};
+    const auto isThis = [&](const auto& each) { return each.home == next.home && each.mark == next.mark; };
+    const auto known = std::ranges::find_if(note.knownThrough, isThis);
+    if (known == note.knownThrough.end())
+        note.knownThrough.push_back(std::move(next));
+    else
+        known->contents.merge(next.contents);
 }
 
 void apply(const Line& line, FolderNote& note)
@@ -108,17 +147,15 @@ void apply(const Line& line, FolderNote& note)
     else if (kind == brought)
         addBrought(line, note);
     else if (kind == knownThrough)
-        note.knownThrough[pathOf(line.front().value)].merge(contentsOf(line));
+        addKnownThrough(line, note);
     else if (kind == finished)
         note.unfinished.reset();
     if (kind == brought || kind == finished)
         note.known.merge(contentsOf(line));
 }
 
-std::string lineWithContents(std::string_view kind, const fs::path& home, const std::set<Checksum>& contents)
+std::string withContents(NoteLine line, const std::set<Checksum>& contents)
 {
-    NoteLine line;
-    line.add(kind, textOf(home));
     for (const Checksum& each : contents)
         line.add(content, each.toText());
     return line.finish();
@@ -139,17 +176,19 @@ std::string folderOfName(std::string_view name)
 
 std::string savedInLine(std::string_view folder)
 {
-    return NoteLine().add(savedIn, folder).finish();
+    return NoteLine().add(savedIn, withOurSeparators(folder)).finish();
 }
 
-std::string toBringLine(const HomeOfSongs& from, std::string_view itsMark, const std::vector<std::string>& files)
+std::string toBringLine(const FolderNote::Unfinished& list)
 {
     NoteLine line;
-    line.add(toBring, textOf(from.folder)).add(mark, itsMark);
-    if (from.isOnlyOurs)
+    line.add(toBring, textOf(list.from.folder)).add(mark, list.mark);
+    if (list.from.isOnlyOurs)
         line.add(isOnlyOurs, "yes");
-    for (const std::string& each : files)
-        line.add(file, each);
+    for (const auto& [name, checksum] : list.files)
+        line.add(file, name).add(content, checksum.toText());
+    for (const std::string& each : list.notReadable)
+        line.add(notReadable, each);
     return line.finish();
 }
 
@@ -158,14 +197,14 @@ std::string broughtLine(const NewName& name, const Checksum& checksum)
     return NoteLine().add(brought, name.wanted).add(as, name.got).add(content, checksum.toText()).finish();
 }
 
-std::string knownThroughLine(const fs::path& home, const std::set<Checksum>& contents)
+std::string knownThroughLine(const FolderNote::KnownThrough& known)
 {
-    return lineWithContents(knownThrough, home, contents);
+    return withContents(NoteLine().add(knownThrough, textOf(known.home)).add(mark, known.mark), known.contents);
 }
 
 std::string finishedLine(const fs::path& from, const std::set<Checksum>& contents)
 {
-    return lineWithContents(finished, from, contents);
+    return withContents(NoteLine().add(finished, textOf(from)), contents);
 }
 
 FolderNote folderNoteFromText(std::string_view text)
@@ -212,8 +251,9 @@ std::string giveMark(Disk& disk, const fs::path& home)
     return markOf(disk, home); // Another copy of the app may have been faster, and the first mark counts.
 }
 
-bool noteSavedIn(Disk& disk, const fs::path& home, const std::string& folder)
+bool noteSavedIn(Disk& disk, const fs::path& home, std::string_view name)
 {
+    const std::string folder = withOurSeparators(name);
     FolderNote note;
     if (readFolderNote(disk, home, note) != DiskResult::done)
         return false;
