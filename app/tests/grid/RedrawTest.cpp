@@ -50,7 +50,7 @@ int largestDifference(const juce::Image& a, const juce::Image& b)
 
 const auto playheadColour = juce::Colours::white;
 
-// The text on notes is as white as the playhead, and so is the border of instrument 8.
+// The text on notes is as white as the playhead.
 GridPicture withoutNotes(GridPicture picture)
 {
     for (int track = 0; track < trackCount; ++track)

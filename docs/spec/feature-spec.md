@@ -542,11 +542,23 @@ after    E-2  C-2  .    D-2
 1. **Brightness** (CIE L\*): 36 + 49 × (*n* / 84)^1.75. It never depends on the instrument.
 2. **Hue of the pitch:** 147 + 311 × *n* / 84 degrees. It goes from green through blue, purple and red to yellow.
 3. **Hue of the instrument:** that of its colour, or 360 more, whichever is nearer to 302.5.
-4. **Hue of the fill:** 0.75 × the hue of the pitch + 0.25 × the hue of the instrument. This 0.25 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.25 as the default, after seeing 0, 0.2, 0.3 and 0.5 as well. So the colour inside a note stands for its pitch and says little about its instrument: instruments 4 and 11, 6 and 9, and 15 and 17 look the same there on every note. The border and the number tell the instruments apart.
-5. **Saturation:** as high as a screen can show, but at most 0.235 at C-0, falling evenly to 0.19 at C-7.
-6. **An instrument without a hue,** white or grey, with a saturation under 0.02: the note keeps the hue of its pitch, at 80% of its saturation. That is 1 − 0.8 × the blend. With a blend of 0 it would keep all of it, and a note would have the same fill with every instrument.
+4. **Saturation of the instrument,** *s*: that of its colour, as a share of the most that a screen can show at the same brightness and hue, up to 0.235. White, grey and black have 0. More than 0.985 counts as 1.
+5. **Hue of the fill:** the hue of the pitch, moved towards that of the instrument by 0.25 × min(1, *s* / 0.2) of the way. This 0.25 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.25 as the default, after seeing 0, 0.2, 0.3 and 0.5 as well. So the colour inside a note stands for its pitch and says little about its instrument: some instruments, such as 68 and 80, look nearly the same there on every note. The border and the number tell the instruments apart.
+6. **Saturation of the fill:** as high as a screen can show, but at most 0.235 at C-0, falling evenly to 0.19 at C-7. Then times 1 − 0.8 × the blend × (1 − *s*).
+
+So a pale instrument has paler notes. White and grey are no special case: their notes keep the hue of the pitch, at 80% of its saturation. With a blend of 0, a note would have the same fill with every instrument.
 
 The rule works for any instrument colour, not only for the defaults. Its values are together at the top of `app/look/NoteColours.cpp`.
+
+### The colours of the instruments
+
+**Decided by Louie, 2026-12-24.** Each of the 99 instruments has a default colour of its own. They come in rows of 11, and each row goes through all the hues, from green through blue, purple and red to yellow. Brightness, hue and saturation are meant as for [the fill of a note](#the-fill-of-a-note), and the values are in the same place. Here *i* is the number of the instrument.
+
+1. **Brightness:** instruments 1 to 11 are light (74), 12 to 22 mid (51.5) and 23 to 33 dark (29). The same again for 34 to 66 and for 67 to 99.
+2. **Saturation:** 100% for instruments 1 to 33, 50% for 34 to 66 and 20% for 67 to 99. 100% is the most that a screen can show at this brightness and hue, up to 0.235.
+3. **Hue:** 147 + 311 × *j* / 98 degrees. Here *j* = 9 × ((*i* − 1) mod 11) + 3 × *k* + (*i* − 1) div 33, and *k* is 2 for a light instrument, 0 for a mid one and 1 for a dark one. So all 99 hues are different.
+
+By the limit under [Instruments](#instruments-1), the number is black on the light ones and white on all others.
 
 ### How long notes ring
 
@@ -727,7 +739,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | **Decided:** the button goes from the line to the box, then to the dash, and back to the line. It takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | How the line moves | **Decided:** it follows what you hear, so it allows for the sound delay. With shuffle it crosses the long steps more slowly and the short ones faster. A new tempo changes its speed at once, also in the middle of a step. After a pattern break, a loop, a jump or the end of a pattern, it goes on at the left edge of the step that is heard next. It lies in front of the notes. |
-| Other marks in the grid | The line and the END mark where the pattern ends are quieter than the playhead, so that nobody mistakes them for it. Notes and stops also have white on them: the text and signs, and the border of instrument 8. All of this stays inside their slots, except the line from a note of instrument 8 to its stop: it has thin white edges and runs across the slots between them. The playhead runs over all tracks or stands above them. The row number of the cursor is green, like the cursor. |
+| Other marks in the grid | The line and the END mark where the pattern ends are quieter than the playhead, so that nobody mistakes them for it. Notes and stops also have white on them, the text and signs, but it stays inside their slots. The playhead runs over all tracks or stands above them. The row number of the cursor is green, like the cursor. |
 | Playhead when stopped | Stays visible where it stopped. The line stands at the left edge of that step. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
@@ -1237,7 +1249,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
-| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the button with the instrument's number in the synth strip. **The number is black (`#0a0d12`) when that colour is bright enough, and white (`#ffffff`) otherwise.** Bright enough means a CIE L\* of 68 or more. This limit is our default and still open. The fill shows the pitch, as [the grid section](#decided-by-louie) says. There are 20 default colours before they repeat, light pastels that Louie chose on 2026-12-24. Number 20 was then moved away from RibBit green, to `#32dfb2`. **That change is still open.** Colour-blind players cannot tell all of them apart, so the number is always shown as well, and nobody has to rely on colour. Songs do not save colours. | First version |
+| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the button with the instrument's number in the synth strip. **The number is black (`#0a0d12`) when that colour is bright enough, and white (`#ffffff`) otherwise.** Bright enough means a CIE L\* of 68 or more. This limit is our default and still open. The fill shows the pitch, as [the grid section](#decided-by-louie) says. **Each of the 99 instruments has a default colour of its own,** worked out by [a rule](#the-colours-of-the-instruments) that Louie chose on 2026-12-24. 99 colours are too many to tell all of them apart, and more so for colour-blind players. So the number is always shown as well, and nobody has to rely on colour. Songs do not save colours. | First version |
 | Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
 ### Mixer
