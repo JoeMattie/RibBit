@@ -75,6 +75,7 @@ bool LastInput::isSameClick(juce::Point<float> place) const
 
 void LastInput::mouseDown(const juce::MouseEvent& event)
 {
+    windowCameBack(); // This click can be what brings it back, and JUCE tells about the focus only later.
     returnedAt.reset();
     const auto place = event.getEventRelativeTo(&page).position;
     if (dynamic_cast<RefusedClicks*>(event.eventComponent) != nullptr) {
@@ -105,6 +106,14 @@ void LastInput::pressWasLost()
 {
     if (auto* question = dynamic_cast<QuestionBox*>(findQuestion()))
         question->pressWasLost();
+}
+
+// A key can still be held since before, and what comes now can be meant for the other window. So this is like a press
+// that was lost.
+void LastInput::windowCameBack()
+{
+    if (std::exchange(isOtherWindowInFront, false))
+        pressWasLost();
 }
 
 // Keys
@@ -163,8 +172,12 @@ bool LastInput::keyStateChanged(bool, juce::Component*)
 void LastInput::globalFocusChanged(juce::Component* part)
 {
     // Another window has come in front, such as the one for choosing a file, and gets the release of a held key.
-    if (const auto* window = page.getPeer(); part == nullptr && window != nullptr && !window->isFocused())
+    if (const auto* window = page.getPeer(); part == nullptr && window != nullptr && !window->isFocused()) {
         heldKey = 0;
+        isOtherWindowInFront = true;
+    }
+    if (part != nullptr)
+        windowCameBack();
     followFocus();
 }
 

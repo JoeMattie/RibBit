@@ -162,15 +162,39 @@ TEST_CASE("somebody who goes on pressing loses nothing until there has been a re
 
 TEST_CASE("a press that never reached the button starts the wait again")
 {
-    const test::DoubleClickTime time{200};
+    const test::DoubleClickTime time{0}; // The wait is half a second all the same.
     WarningButton rig;
-    rig.wait(300);
+    rig.wait(600); // Longer than half a second since the warning.
     rig.press.pressWasLost();
-    rig.wait(300); // Longer than half a second since the warning, and longer than a double click since that press.
     rig.pressReturn();
     CHECK(rig.clicks == 1);
     CHECK(rig.losses == 0);
     rig.wait(600);
+    rig.pressReturn();
+    CHECK(rig.losses == 1);
+}
+
+TEST_CASE("a press that began in time counts, also when another one is lost before the mouse lets go")
+{
+    WarningButton rig;
+    rig.wait(600);
+    rig.window.press(rig.button, 1000);
+    rig.press.pressWasLost();
+    rig.letGo();
+    CHECK(rig.losses == 1);
+}
+
+TEST_CASE("a warning that comes right after a lost press waits as long as a double click")
+{
+    const test::DoubleClickTime time{1000};
+    WarningButton rig;
+    rig.press.pressWasLost();
+    rig.press.warningAppears(); // As when a question is drawn for the first time.
+    rig.wait(520);
+    rig.pressReturn();
+    CHECK(rig.clicks == 1);
+    CHECK(rig.losses == 0);
+    rig.wait(1100);
     rig.pressReturn();
     CHECK(rig.losses == 1);
 }

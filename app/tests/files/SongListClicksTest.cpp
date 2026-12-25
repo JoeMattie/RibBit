@@ -159,7 +159,7 @@ TEST_CASE("four or five clicks in the song list never save over the file of the 
     juce::MouseEvent::setDoubleClickTimeout(test::ClickRun::doubleClick);
     for (int row = 4; row < 8; ++row) { // The answers come up over these.
         CAPTURE(row);
-        for (const int pause : {60, 150, 250, 400}) {
+        for (const int pause : {60, 150, 350, 400}) { // The clicks with the last two go on for more than a second.
             CAPTURE(pause);
             for (int tries = 1; !rig.clickFiveTimes(rig.placeInRow(row, {60, 22}), pause); ++tries) {
                 REQUIRE(tries < 10);

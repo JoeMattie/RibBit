@@ -759,7 +759,6 @@ TEST_CASE("an uneven run of presses does not save, also when the double-click ti
     const auto place = rig.page.getLocalPoint(&rig.list(), rig.list().getRowPosition(5, true).getTopLeft() +
                                                                juce::Point{60, 22});
     rig.click(place);
-    juce::MouseEvent::setDoubleClickTimeout(200);
     std::function<void(int)> press = [&](int pause) { rig.click(place, pause); };
     SUBCASE("clicks")
     {
@@ -777,13 +776,17 @@ TEST_CASE("an uneven run of presses does not save, also when the double-click ti
 
     // The page refuses the first ones. The last one comes just later than a double click, and more than half a second
     // after the question.
-    for (const int pause : {150, 150, 150, 250}) {
+    const auto pressInVain = [&](int pause) {
         CAPTURE(pause);
         juce::Thread::sleep(pause);
         press(pause);
         CHECK(rig.keeper->allSaves.empty());
         REQUIRE(rig.box() != nullptr);
-    }
+    };
+    pressInVain(300);
+    pressInVain(300);
+    juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+    pressInVain(50);
     juce::Thread::sleep(700);
     press(700);
     CHECK(rig.keeper->allSaves.size() == 1);

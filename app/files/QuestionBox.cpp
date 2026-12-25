@@ -44,6 +44,7 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
         button->onClick = [this, index] { give(index); };
         if (index != question.escape) {
             auto* press = deliberatePresses.add(std::make_unique<DeliberatePress>(*button));
+            press->onEarlyPress = [this] { pressWasLost(); };
             button->onClick = [this, index, press] {
                 if (press->wasMeant())
                     give(index);

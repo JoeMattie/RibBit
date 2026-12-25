@@ -54,8 +54,11 @@ void DeliberatePress::begin()
         return;
     pressedAt = millisecondsNow();
     isMeant = *pressedAt >= countsFrom;
-    if (!*isMeant)
-        waitFor(waitAfterPress());
+    if (*isMeant)
+        return;
+    waitFor(waitAfterPress());
+    if (onEarlyPress)
+        onEarlyPress();
 }
 
 void DeliberatePress::waitFor(int milliseconds)

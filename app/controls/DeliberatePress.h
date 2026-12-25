@@ -29,6 +29,10 @@ public:
     /// For the button's onClick, once for each click.
     bool wasMeant();
 
+    /// Called when a press on this button came too early. Where several buttons wait, call pressWasLost() for all of
+    /// them here, or the next press could go to another one that counts already.
+    std::function<void()> onEarlyPress;
+
 private:
     void begin();
     void waitFor(int milliseconds);
