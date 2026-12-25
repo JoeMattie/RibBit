@@ -45,12 +45,18 @@ struct Page {
         REQUIRE(logo != nullptr);
     }
 
-    // A part of the page as it comes out on a screen with this many pixels for each point. Only whole pixels of it.
+    // The pixels that a part of the page covers completely, on a screen with this many of them for each point.
+    juce::Rectangle<int> pixelsOf(const juce::Component& part, float pixelsPerPoint) const
+    {
+        const auto place = view.getLocalArea(&part, part.getLocalBounds().toFloat()) * pixelsPerPoint;
+        return place.expanded(0.01f).getLargestIntegerWithin();
+    }
+
+    // Those pixels as they come out on the screen.
     juce::Image pictureOf(const juce::Component& part, float pixelsPerPoint)
     {
         // As a window does it. createComponentSnapshot would squeeze the page a little to fit onto whole pixels.
-        const auto place = view.getLocalArea(&part, part.getLocalBounds().toFloat()) * pixelsPerPoint;
-        const auto pixels = place.expanded(0.01f).getLargestIntegerWithin();
+        const auto pixels = pixelsOf(part, pixelsPerPoint);
         juce::Image picture{juce::Image::RGB, pixels.getWidth(), pixels.getHeight(), true};
         juce::Graphics g{picture};
         g.addTransform(juce::AffineTransform::scale(pixelsPerPoint).translated(-pixels.getPosition().toFloat()));
@@ -259,6 +265,50 @@ TEST_CASE("the logo touches neither the song's name nor the line about the sound
             line->show({.overload = Overload::droppingOut, .averageLoad = 1.2});
             CHECK(difference(empty, picture()).getY() > logo.getBottom());
         }
+}
+
+TEST_CASE("the song's name under the logo is drawn whole, and the line about the sound covers all of it")
+{
+    for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
+        for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
+            CAPTURE(pixelsPerPoint);
+            CAPTURE(size.x);
+            Page page{size.x, size.y};
+            const auto* corner = find<FilesArea>(page.view);
+            auto* line = find<OverloadLine>(page.view);
+            REQUIRE(corner != nullptr);
+            REQUIRE(line != nullptr);
+            const auto picture = [&] { return page.pictureOf(*corner, pixelsPerPoint); };
+
+            page.nameSong(juce::String::fromUTF8("gjpqy \xc3\x85\xc3\x84\xc3\x96").toStdString());
+            auto& name = nameOn(*corner);
+            const auto place = name.getBounds();
+            const auto asItIs = picture();
+            name.setBounds(place.expanded(0, 4)); // The letters stay where they are, and nothing cuts them off.
+            CHECK(difference(asItIs, picture()).isEmpty());
+            name.setBounds(place);
+
+            line->show({.overload = Overload::droppingOut, .averageLoad = 1.2});
+            const auto covered = picture();
+            name.setVisible(false);
+            const auto rest = difference(covered, picture());
+            CAPTURE(rest.toString());
+            // The line begins inside a pixel in a window such as 1000 x 625, and covers only a part of that one.
+            const auto firstPixel = page.pixelsOf(*line, pixelsPerPoint).getX();
+            CHECK(rest.getRight() <= firstPixel - page.pixelsOf(*corner, pixelsPerPoint).getX());
+        }
+}
+
+TEST_CASE("the song's name and the line about the sound leave the buttons below them alone")
+{
+    Page page{1280, 800};
+    const auto* corner = find<FilesArea>(page.view);
+    REQUIRE(corner != nullptr);
+    const auto& name = nameOn(*corner);
+    CHECK(name.getBounds() + corner->getPosition() == layout::areaBounds().soundWarning);
+    for (const auto* part : corner->getChildren())
+        if (part != &name)
+            CHECK_FALSE(part->getBounds().intersects(name.getBounds()));
 }
 
 TEST_CASE("the music does not draw the logo again")
