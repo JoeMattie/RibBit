@@ -294,7 +294,7 @@ DiskResult readFolderNote(Disk& disk, const fs::path& home, FolderNote& note)
     const DiskResult result = disk.read(noteIn(home), longestNote, text);
     if (result == DiskResult::done)
         note = folderNoteFromText(text);
-    const bool isNew = result == DiskResult::missing || disk.look(home) == Found::nothing;
+    const bool isNew = result == DiskResult::missing || isDeleted(disk, home);
     return isNew ? DiskResult::done : result;
 }
 

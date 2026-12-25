@@ -307,8 +307,8 @@ struct Missing {
 
 /// Two home folders, and what is known about them.
 struct Homes {
-    Homes(Disk& usedDisk, const GoOn& usedGoOn, HomeOfSongs target, const UserFolders& user)
-        : disk(usedDisk), goOn(usedGoOn), to(std::move(target)), folderNames(usedDisk, user)
+    Homes(Disk& usedDisk, const GoOn& usedGoOn, HomeOfSongs target, const UserFolders& user, Known itsKnown)
+        : disk(usedDisk), goOn(usedGoOn), to(std::move(target)), folderNames(usedDisk, user), whatWasHere(itsKnown)
     {
     }
 
@@ -344,6 +344,8 @@ struct Homes {
         if (!here.isThere && !isDeleted(disk, to.folder)) // Its drive is out, so any song could be in there.
             here.notReadable.push_back({"", DiskResult::unreachable, {}});
         known = here.contents();
+        if (whatWasHere == Known::comesBack && !note.unfinished) // What has come since then can be deleted again.
+            return;
         known.insert(note.known.begin(), note.known.end());
         // If somebody goes back to an old state in that folder, it counts, also when other releases have given it up.
         for (const auto& [home, mark, contents] : note.knownThrough)
@@ -526,6 +528,7 @@ struct Homes {
     const GoOn& goOn;
     const HomeOfSongs to;
     FolderNames folderNames;
+    const Known whatWasHere;
     HomeOfSongs from;
     NotedFolder fromInNote; ///< The same folder.
     FolderNote note;
@@ -1003,10 +1006,10 @@ BringOver::BringOver(Disk& usedDisk, HomeOfSongs target, UserFolders itsUser, Go
 {
 }
 
-SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDrive)
+SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDrive, Known known)
 {
     using Next = SongsElsewhere::Next;
-    Homes homes(disk, goOn, to, user);
+    Homes homes(disk, goOn, to, user, known);
     SongsElsewhere found;
     found.from = from;
     if (const auto [file, why] = homes.folderNames.markFile(); why != DiskResult::done) {
@@ -1048,17 +1051,17 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
     return found;
 }
 
-BroughtOver BringOver::bring(const HomeOfSongs& from)
+BroughtOver BringOver::bring(const HomeOfSongs& from, Known known)
 {
-    return work(from, true);
+    return work(from, true, known);
 }
 
 void BringOver::remember(const HomeOfSongs& from)
 {
-    static_cast<void>(work(from, false));
+    static_cast<void>(work(from, false, Known::staysAway));
 }
 
-BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed)
+BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed, Known known)
 {
     BroughtOver end;
     end.from = from.folder;
@@ -1066,7 +1069,7 @@ BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed)
     std::unique_ptr<FolderLock> lock;
     DiskResult ready = disk.lock(user.places / "bringing", lock);
     end.anotherIsAtIt = ready == DiskResult::inUse;
-    Homes homes(disk, goOn, to, user);
+    Homes homes(disk, goOn, to, user, known);
     if (ready == DiskResult::done)
         ready = homes.folderNames.makeMark();
     if (ready == DiskResult::done)
@@ -1095,7 +1098,7 @@ BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed)
 
 LeftThere BringOver::leaveThere(const HomeOfSongs& from)
 {
-    Homes homes(disk, goOn, to, user);
+    Homes homes(disk, goOn, to, user, Known::staysAway);
     DiskResult ready = homes.folderNames.makeMark();
     if (const DiskResult read = homes.readNotes(from); read != DiskResult::done)
         return {.files = {}, .notNoted = read};
