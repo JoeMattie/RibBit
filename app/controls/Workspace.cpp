@@ -523,11 +523,14 @@ PlayPosition Workspace::playhead() const
 {
     const Playhead& now = heard.heard();
     const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
-    if (!isHeard) {
-        const bool isInSong = identityAt(editor.song().order, waitingPlayhead.place).has_value();
-        return {isInSong ? waitingPlayhead.place : std::nullopt, waitingPlayhead.step};
-    }
-    return {placeOfTag(editor.song().order, now.column), now.position.step};
+    const auto& order = editor.song().order;
+    if (isHeard)
+        return {placeOfTag(order, now.column), now.position.step};
+    if (const auto place = waitingPlace ? findPlace(order, *waitingPlace) : std::nullopt)
+        return {place, waitingPlayhead.step};
+    // While stopped, what took the place of a deleted column takes over the playhead, too.
+    const bool staysHere = !playing && identityAt(order, waitingPlayhead.place);
+    return {staysHere ? waitingPlayhead.place : std::nullopt, waitingPlayhead.step};
 }
 
 bool Workspace::isPlayHeard() const
