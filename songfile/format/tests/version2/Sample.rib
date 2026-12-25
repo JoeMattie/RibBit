@@ -83,6 +83,7 @@
   "instruments": [
     {
       "number": 1,
+      "colour": "#0a0fff",
       "name": "Nothing at its default",
       "drum": true,
       "synthVersion": 1,
@@ -204,6 +205,7 @@
     },
     {
       "number": 12,
+      "colour": "#37c971",
       "cells": []
     }
   ],

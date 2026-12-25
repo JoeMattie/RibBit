@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <variant>
 
 namespace iconsequence {
@@ -75,6 +76,8 @@ struct Pattern {
     /// Tells the pattern from another one that gets the same id later. A pattern that is edited keeps it.
     Identity identity{};
     std::array<TrackSlots, tracksInPattern> slots{};
+    /// The app keeps it, but does not show it yet.
+    std::optional<OwnColour> colour{};
 
     /// Throws std::out_of_range when the position is outside the pattern.
     Slot& at(SlotPosition position)
@@ -89,7 +92,7 @@ struct Pattern {
     /// Compares what is saved, so not the identity.
     friend bool operator==(const Pattern& one, const Pattern& other)
     {
-        return one.id == other.id && one.slots == other.slots;
+        return one.id == other.id && one.slots == other.slots && one.colour == other.colour;
     }
 };
 

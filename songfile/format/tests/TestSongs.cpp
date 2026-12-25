@@ -112,9 +112,19 @@ Slot randomSlot(Dice& dice, int oneNoteIn)
     return Empty{};
 }
 
+std::optional<OwnColour> randomColour(Dice& dice)
+{
+    if (dice.oneIn(2))
+        return std::nullopt;
+    const auto part = [&] { return static_cast<std::uint8_t>(dice.from(0, 255)); };
+    const auto red = part();
+    const auto green = part();
+    return OwnColour{red, green, part()};
+}
+
 Pattern randomPattern(Dice& dice, PatternId id)
 {
-    Pattern pattern{.id = id};
+    Pattern pattern{.id = id, .colour = randomColour(dice)};
     if (dice.oneIn(6))
         return pattern;
     const int oneNoteIn = dice.from(1, 20);
@@ -251,6 +261,8 @@ Song randomSong(std::mt19937& random)
         track = {.volume = Volume(dice.from(0, 100)), .mute = dice.oneIn(20), .solo = dice.oneIn(20)};
     for (int count = dice.from(1, dice.oneIn(20) ? 99 : 8); count > 0; --count)
         song.instruments.push_back(randomInstrument(dice));
+    for (Instrument& instrument : song.instruments)
+        instrument.colour = randomColour(dice);
 
     std::vector<int> numbers(mostPatterns);
     std::iota(numbers.begin(), numbers.end(), 0);

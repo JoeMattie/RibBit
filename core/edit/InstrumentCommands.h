@@ -8,6 +8,7 @@ namespace iconsequence {
 Command addInstrument(Instrument instrument);
 
 /// Swaps in a whole instrument, such as a loaded preset. Notes that use the number play the new one.
+/// The number keeps its colour.
 Command replaceInstrument(InstrumentNumber number, Instrument instrument);
 
 /// Removes the last instrument. Any other is refused, because the numbers after it would shift under

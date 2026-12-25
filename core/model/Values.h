@@ -28,6 +28,15 @@ using Volume = Bounded<struct VolumeTag, 0, 100>;
 /// leaves old songs alone.
 using SynthVersion = Bounded<struct SynthVersionTag, 1, 999'999>;
 
+/// A colour that somebody gave to a pattern or an instrument.
+struct OwnColour {
+    std::uint8_t red = 0;
+    std::uint8_t green = 0;
+    std::uint8_t blue = 0;
+
+    friend bool operator==(const OwnColour&, const OwnColour&) = default;
+};
+
 /// Names one pattern. No two patterns in a song have the same. When a pattern is gone, a new one may get
 /// its id. Pattern::identity tells the two apart.
 enum class PatternId : std::uint32_t {};
