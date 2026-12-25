@@ -90,7 +90,7 @@ juce::Colour shownInstead(juce::Colour colour, const juce::Image& picture, const
 // Many instruments, so that the tests see their colours too.
 InstrumentNumber instrumentFor(int pitch)
 {
-    return InstrumentNumber{1 + pitch % look::numInstrumentColours};
+    return InstrumentNumber{1 + pitch % InstrumentNumber::highest};
 }
 
 juce::Colour fillFor(int pitch)
@@ -165,7 +165,7 @@ void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumbe
 TEST_CASE("a note is filled with the colour for its pitch and instrument, and its border has the instrument's")
 {
     GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
-    for (const auto number : {1, 2, 8, 9, 20, 21})
+    for (const auto number : {1, 12, 23, 34, 67, 99})
         for (const auto pitch : {Pitch::lowest, 77, 78, Pitch::highest})
             for (const auto track : {0, 5}) { // Any instrument can be on any track.
                 picture.pattern.at({track, 10}) = Note{.pitch = Pitch{pitch}, .instrument = InstrumentNumber{number}};
