@@ -486,7 +486,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 - **A line after every fourth track** shows which tracks belong to one pattern: 1 to 4, 5 to 8, 9 to 12 and 13 to 16. A click on such a line counts for the track above it.
 - **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large.
-- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 16 tracks stay in view and in reach with each of them.** Only the SONG window covers more.
+- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page.
 - **The logo** is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels.
 - **Trouble with the sound** stands in place of the song's name, for as long as it lasts: that there is no sound, or that [the computer cannot keep up](#when-the-computer-cannot-keep-up).
 
@@ -499,7 +499,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | **Upper row** | To start, Play, Loop; a free place; Shuffle; Velocity, Glide; Undo, Redo |
 | **Lower row** | Cut, Copy, Paste; Tempo, Slower, Faster; Rotate left, Rotate right; Track, All, Move/Copy; Options |
 
-- **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window covers this row, as it does everything below the song.
+- **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window, a question and the progress of an export cover this row.
 - **Colours:** the triangle of Play is the green of the frog. Only the sign has the colour, not the button. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has.
 - **The free place** is as wide as a slider with its number. What comes there is not decided.
 
@@ -786,7 +786,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 | Topic | Rule |
 |---|---|
-| Toggle panel | **Decided:** a drawer behind the Options button, at the right end of [the lower row of controls](#the-two-rows-of-controls). It opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
+| Toggle panel | **Decided:** a drawer behind the Options button. That the button is at the right end of [the lower row of controls](#the-two-rows-of-controls) is a **Proposal**. The drawer opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
 | Toggle panel: the last row | **Sound settings** and **About**, as two wide buttons under the toggles. Each closes the drawer and opens its panel. |
 | Toggle panel: details | It opens under its button, over the instrument row and the piano, and never covers the notes. The Options button is lit while it is open. Every key except Escape works as it does without the drawer. Tab and Shift+Tab go round its switches and stay inside it. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |

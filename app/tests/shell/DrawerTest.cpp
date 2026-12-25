@@ -3,6 +3,7 @@
 #include "../grid/HiddenWindow.h"
 #include "controls/ControlsArea.h"
 #include "grid/GridArea.h"
+#include "mixer/MixerPanel.h"
 #include "options/OptionsArea.h"
 #include "shell/Drawer.h"
 #include "shell/LargePanel.h"
@@ -519,6 +520,18 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
         }
     }
+}
+
+TEST_CASE("a panel takes the place of the one before it, and Close leaves none")
+{
+    PageRig rig;
+    rig.pressText("Mixer");
+    REQUIRE(partOf<MixerPanel>(rig.page) != nullptr);
+    rig.pressText("Edit");
+    CHECK(partOf<MixerPanel>(rig.page) == nullptr);
+    REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+    rig.pressText("Close");
+    CHECK(partOf<LargePanel>(rig.page) == nullptr);
 }
 
 TEST_CASE("only one button says Play")
