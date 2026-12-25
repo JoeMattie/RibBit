@@ -37,6 +37,22 @@ struct PageRig : Rig {
         REQUIRE(isDrawerOpen());
     }
 
+    void openWithReturn()
+    {
+        options().grabKeyboardFocus();
+        REQUIRE(options().hasKeyboardFocus(false));
+        type(juce::KeyPress{juce::KeyPress::returnKey});
+        REQUIRE(isDrawerOpen());
+    }
+
+    void pressTab(bool backwards)
+    {
+        type(juce::KeyPress{juce::KeyPress::tabKey,
+                            backwards ? juce::ModifierKeys::shiftModifier : juce::ModifierKeys::noModifiers, 0});
+    }
+
+    juce::Component* focused() const { return juce::Component::getCurrentlyFocusedComponent(); }
+
     void clickOn(juce::Component& target) { clickAt(target, target.getLocalBounds().toFloat().getCentre()); }
     void clickAt(juce::Component& target, juce::Point<float> place)
     {
@@ -80,6 +96,15 @@ struct PageRig : Rig {
 
 const juce::KeyPress escape{juce::KeyPress::escapeKey};
 const juce::KeyPress space{juce::KeyPress::spaceKey, {}, ' '};
+
+std::vector<juce::String> squareTitlesOnScreen()
+{
+    std::vector<juce::String> titles;
+    for (const ToggleInfo& info : toggleTable())
+        titles.push_back(info.label);
+    titles.push_back("Playhead: line");
+    return titles;
+}
 } // namespace
 
 TEST_CASE("the drawer opens next to its button and hides neither the button nor a note, in every window")
@@ -289,6 +314,136 @@ TEST_CASE("while the drawer is open, every key but Escape does what it always do
     rig.type(juce::KeyPress{juce::KeyPress::rightKey});
     CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
     CHECK(rig.isDrawerOpen());
+}
+
+TEST_CASE("a screen reader's toggle opens and closes the drawer and the light follows")
+{
+    PageRig rig;
+    const auto toggleByScreenReader = [&rig] {
+        auto handler = static_cast<juce::Component&>(rig.options()).createAccessibilityHandler();
+        REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::toggle));
+        deliverMessages();
+    };
+    const auto checkOpen = [&rig] {
+        CHECK(rig.isDrawerOpen());
+        CHECK(rig.options().getToggleState());
+    };
+    const auto checkClosed = [&rig] {
+        CHECK_FALSE(rig.isDrawerOpen());
+        CHECK_FALSE(rig.options().getToggleState());
+    };
+
+    SUBCASE("from closed, a toggle opens it and the mouse click after closes it")
+    {
+        REQUIRE_FALSE(rig.isDrawerOpen());
+        REQUIRE_FALSE(rig.options().getToggleState());
+        toggleByScreenReader();
+        checkOpen();
+        rig.clickOn(rig.options());
+        checkClosed();
+    }
+    SUBCASE("from open, a toggle closes it and the mouse click after opens it")
+    {
+        rig.openDrawer();
+        REQUIRE(rig.isDrawerOpen());
+        REQUIRE(rig.options().getToggleState());
+        toggleByScreenReader();
+        checkClosed();
+        rig.clickOn(rig.options());
+        checkOpen();
+    }
+    SUBCASE("two toggles in a row open and close it, and the mouse works after each")
+    {
+        REQUIRE_FALSE(rig.isDrawerOpen());
+        toggleByScreenReader();
+        checkOpen();
+        toggleByScreenReader();
+        checkClosed();
+        toggleByScreenReader();
+        checkOpen();
+        rig.clickOn(rig.options());
+        checkClosed();
+        rig.clickOn(rig.options());
+        checkOpen();
+        toggleByScreenReader();
+        checkClosed();
+        rig.clickOn(rig.options());
+        checkOpen();
+    }
+}
+
+TEST_CASE("Tab goes through the eight squares of the open drawer and stays inside it")
+{
+    PageRig rig;
+    const auto titles = squareTitlesOnScreen();
+    REQUIRE(titles.size() == 8u);
+
+    SUBCASE("Tab reaches them in screen order and then starts again with the first")
+    {
+        rig.openWithReturn();
+        CHECK(partOf<Drawer>(rig.page)->hasKeyboardFocus(false));
+
+        std::vector<bool> before;
+        for (const ToggleInfo& info : toggleTable())
+            before.push_back(rig.app.toggles.isOn(info.toggle));
+        const PlayheadStyle styleBefore = rig.app.toggles.playheadStyle();
+        rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+        CHECK(rig.isDrawerOpen());
+        for (size_t index = 0; index < toggleTable().size(); ++index)
+            CHECK(rig.app.toggles.isOn(toggleTable()[index].toggle) == before[index]);
+        CHECK(rig.app.toggles.playheadStyle() == styleBefore);
+
+        for (int press = 0; press < 9; ++press) {
+            const auto& expected = titles[static_cast<size_t>(press % 8)];
+            CAPTURE(press);
+            CAPTURE(expected);
+            rig.pressTab(false);
+            CHECK(rig.isDrawerOpen());
+            CHECK(partOf<OptionsArea>(rig.page)->hasKeyboardFocus(true));
+            CHECK(rig.focused() == &find(rig.page, expected));
+        }
+    }
+    SUBCASE("Shift+Tab goes the other way and stays inside")
+    {
+        rig.openWithReturn();
+        for (int press = 0; press < 9; ++press) {
+            const auto& expected = titles[static_cast<size_t>(7 - press % 8)];
+            CAPTURE(press);
+            CAPTURE(expected);
+            rig.pressTab(true);
+            CHECK(rig.isDrawerOpen());
+            CHECK(partOf<OptionsArea>(rig.page)->hasKeyboardFocus(true));
+            CHECK(rig.focused() == &find(rig.page, expected));
+        }
+    }
+    SUBCASE("Return presses the square with the focus and Escape gives the focus back")
+    {
+        rig.openWithReturn();
+        rig.pressTab(false);
+        rig.pressTab(false);
+        REQUIRE(rig.focused() == &find(rig.page, "Gaps erase"));
+        const auto& info = toggleInfo(Toggle::pastedGapsErase);
+        const bool before = rig.app.toggles.isOn(info.toggle);
+        rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+        CHECK(rig.app.toggles.isOn(info.toggle) != before);
+        CHECK(find(rig.page, "Gaps erase").getToggleState() == rig.app.toggles.isOn(info.toggle));
+        CHECK(rig.isDrawerOpen());
+        rig.type(escape);
+        CHECK_FALSE(rig.isDrawerOpen());
+        CHECK(rig.options().hasKeyboardFocus(false));
+    }
+    SUBCASE("Escape closes from a square and Space is still Play while a square has the focus")
+    {
+        rig.openWithReturn();
+        rig.pressTab(false);
+        REQUIRE(rig.focused() == &find(rig.page, titles[0]));
+        rig.type(space);
+        CHECK(rig.app.workspace.isPlaying());
+        CHECK(rig.isDrawerOpen());
+        rig.type(escape);
+        CHECK_FALSE(rig.isDrawerOpen());
+        CHECK(rig.options().hasKeyboardFocus(false));
+    }
 }
 
 TEST_CASE("the focus goes into the drawer and back to where it was")
