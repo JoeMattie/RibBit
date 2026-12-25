@@ -2,7 +2,9 @@
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
 
-// A person renames a sound and saves another one with the old name. The page may never take the first for the second.
+// A person renames a sound and saves another one with the old name. As long as the page knows where an instrument came
+// from, it never takes one for the other. In an opened song only the name tells, and the page says which sound it
+// means.
 
 using namespace iconsequence;
 using test::SynthRig;
@@ -89,11 +91,12 @@ struct AlfaRig : SynthRig {
 
     bool offers(const char* button) { return test::buttonNamed(*page, button).isVisible(); }
 
-    void deleteSound()
+    // The page has to name the one that goes.
+    void deleteSound(const char* name)
     {
         test::press(*page, "Delete");
         test::wait(600);
-        test::press(*page, "Really delete?");
+        test::press(*page, test::reallyDelete(name));
         settle();
     }
 
@@ -111,11 +114,11 @@ TEST_CASE("Undo goes back to the sound that an instrument had, and every button 
         REQUIRE(rig.sound().name == "Alfa");
         CHECK(rig.valueOf("tune") == 1);
         CHECK(rig.presetName() == "Beta");
-        CHECK(rig.shownSoundName() == "Alfa");
+        CHECK(rig.shownSoundName() == "Beta");
 
         SUBCASE("Delete")
         {
-            rig.deleteSound();
+            rig.deleteSound("Beta");
             CHECK(rig.kept() == "Alfa: 2");
             CHECK(rig.presetName() == "none");
         }
@@ -143,79 +146,98 @@ TEST_CASE("Undo goes back to the sound that an instrument had, and every button 
                 rig.app.workspace.redo();
             rig.settle();
             CHECK(rig.presetName() == "Alfa");
-            rig.deleteSound();
+            rig.deleteSound("Alfa");
             CHECK(rig.kept() == "Beta: 1");
         }
     }
 }
 
-TEST_CASE("after its song was opened again, an instrument with the settings of another sound belongs to none")
+// Every button works on the sound that the list marks, so nothing on the screen may say another name.
+TEST_CASE("the page and the strip call an instrument what the list calls its sound")
 {
-    AlfaRig rig;
-    rig.renameToBetaAndUseNameAgain();
-    rig.undo(3);
-    rig.closeAndOpenSong();
-    REQUIRE(rig.sound().name == "Alfa");
-    CHECK(rig.valueOf("tune") == 1);
-    SUBCASE("as it was opened") {}
-    SUBCASE("after a control was turned")
-    {
-        rig.turnTuneTo(5);
-    }
-    SUBCASE("in a copy, after a control was turned")
-    {
-        rig.turnTuneTo(5);
-        rig.instrument.addCopy();
-        rig.settle();
-        REQUIRE(rig.instrument.number().value() == 2);
-    }
-    CHECK(rig.presetName() == "none");
-    CHECK(rig.shownSoundName() == "Alfa (changed)");
-    CHECK_FALSE(rig.offers("Delete"));
-    CHECK_FALSE(rig.offers("Rename"));
-    test::press(rig.page->titleRow(), "Save as");
-    CHECK(rig.nameField().getText() == "Alfa 2"); // So Return replaces nothing.
+    AppModel model{std::make_unique<juce::PropertySet>()};
+    PageView view{model};
+    test::Rig::NoPanels panels;
+    const auto app = model.contextWith(panels);
+    const auto press = [&](juce::Component& parent, const juce::String& name) {
+        test::press(parent, name);
+        test::deliverMessages();
+    };
+    press(view, "Edit");
+    auto& page = test::find<SynthPage>(view, "Edit instrument");
+    auto& field = test::find<juce::TextEditor>(page.titleRow(), "Name of the sound");
+    press(page.titleRow(), "Save as");
+    field.setText("Alfa");
+    press(page.titleRow(), "Save");
+    const auto listChangesByItself = [&](const char* from, const char* to) { // The drive has refused a name, say.
+        REQUIRE(app.ownPresets.rename({from}, to));
+        app.ownPresets.changes.sendChangeMessage();
+        test::deliverMessages();
+    };
+    listChangesByItself("Alfa", "Beta");
+    REQUIRE(app.editor.song().instruments.front().name == "Alfa");
+
+    test::buttonNamed(page.titleRow(), "Sound: Beta");
+    test::buttonNamed(page.titleRow(), "Instrument 1, Beta");
+    press(view, "Close");
+    test::buttonNamed(view, "Sound: Beta");
+    test::buttonNamed(view, "Instrument 1, Beta");
+
+    listChangesByItself("Beta", "Gamma");
+    test::buttonNamed(view, "Sound: Gamma");
+    test::buttonNamed(view, "Instrument 1, Gamma");
 }
 
-TEST_CASE("after its song was opened again, an instrument belongs to the sound with its name in every other case")
+TEST_CASE("in an opened song the name decides, and the question before Delete names the sound that goes")
 {
     AlfaRig rig;
-    SUBCASE("the name was used again, and it has the newer sound")
+    const char* keptAfterDelete = nullptr;
+    SUBCASE("a copy of the older settings has another name")
+    {
+        rig.turnTuneTo(2);
+        REQUIRE(rig.instrument.saveAs("Alfa", rig.presets.ownNamed("Alfa")).ok());
+        REQUIRE(rig.own.save({{.name = "Alfa old", .isDrum = false, .controls = alfa(1).controls}}).ok());
+        rig.openSongWith({alfa(1)});
+        keptAfterDelete = "Alfa old: 1";
+    }
+    SUBCASE("the name was used again, and that was undone")
     {
         rig.renameToBetaAndUseNameAgain();
+        rig.undo(3);
         rig.closeAndOpenSong();
-        CHECK(rig.shownSoundName() == "Alfa");
+        keptAfterDelete = "Beta: 1";
     }
     SUBCASE("no sound has its settings")
     {
         rig.turnTuneTo(5);
         rig.closeAndOpenSong();
-        CHECK(rig.shownSoundName() == "Alfa (changed)");
+        keptAfterDelete = "";
     }
+    CHECK(rig.sound().name == "Alfa");
     CHECK(rig.presetName() == "Alfa");
-    CHECK(rig.offers("Delete"));
-
-    // Nobody can use the name of a built-in sound again.
-    rig.openSongWith({{.name = "Plain", .isDrum = false, .controls = {{"tune", 1.0}}}});
-    CHECK(rig.presetName() == "Plain");
+    CHECK(rig.shownSoundName() == "Alfa (changed)");
+    CHECK(rig.offers("Rename"));
+    test::press(rig.page->titleRow(), "Save as");
+    CHECK(rig.nameField().getText() == "Alfa");
+    test::buttonNamed(rig.page->titleRow(), "Replace");
+    test::press(rig.page->titleRow(), "Cancel");
+    rig.deleteSound("Alfa");
+    CHECK(rig.kept() == keptAfterDelete);
 }
 
-TEST_CASE("the other instruments of an opened song stay with their sound when its name is used again")
+TEST_CASE("the other instruments of an opened song that have the same sound stay with it")
 {
     AlfaRig rig;
-    rig.openSongWith({alfa(1), alfa(7), alfa(1)});
-    SUBCASE("they are looked at afterwards")
+    rig.openSongWith({alfa(1), alfa(1)});
+    SUBCASE("they are looked at after the name was used again")
     {
         rig.renameToBetaAndUseNameAgain();
-        for (const auto slot : {2, 3}) {
-            CAPTURE(slot);
-            rig.instrument.open(slot);
-            CHECK(rig.presetName() == "Beta");
-        }
+        rig.instrument.open(2);
+        CHECK(rig.presetName() == "Beta");
     }
     SUBCASE("one of them is saved with the name")
     {
-        rig.instrument.open(3);
+        rig.instrument.open(2);
         REQUIRE(rig.instrument.renamePreset("Beta").ok());
         rig.instrument.open(1);
         rig.turnTuneTo(2);
@@ -233,16 +255,88 @@ TEST_CASE("the other instruments of an opened song stay with their sound when it
         rig.renameToBetaAndUseNameAgain();
         rig.undo(4);
         rig.instrument.open(2);
-        CHECK(rig.valueOf("tune") == 7);
+        CHECK(rig.valueOf("tune") == 1);
         CHECK(rig.presetName() == "Beta");
     }
+}
+
+// The second one can come from another sound with this name, and nobody knows.
+TEST_CASE("an instrument of an opened song that only has the name does not follow a sound to its new name")
+{
+    AlfaRig rig;
+    rig.openSongWith({alfa(1), alfa(7)});
+    rig.instrument.open(2);
+    rig.settle();
+    REQUIRE(rig.presetName() == "Alfa");
+    int undoSteps = 0;
+    SUBCASE("as it was opened") {}
+    SUBCASE("after a control was turned")
+    {
+        rig.turnTuneTo(8);
+    }
+    SUBCASE("in a copy")
+    {
+        rig.instrument.addCopy();
+        rig.settle();
+    }
+    SUBCASE("after it got another sound, and Undo")
+    {
+        rig.choose("Low");
+        undoSteps = 2;
+    }
+    const auto slot = rig.instrument.number().value();
+    rig.instrument.open(1);
+    REQUIRE(rig.instrument.renamePreset("Gamma").ok());
+    rig.undo(undoSteps);
+    rig.instrument.open(slot);
+    rig.settle();
+    REQUIRE(rig.sound().name == "Alfa");
+    CHECK(rig.presetName() == "none");
+    CHECK_FALSE(rig.offers("Delete"));
+    CHECK_FALSE(rig.offers("Rename"));
+    CHECK(rig.kept() == "Gamma: 1");
+}
+
+TEST_CASE("after Rename and Undo, an instrument that only had the name still has the sound that was renamed")
+{
+    AlfaRig rig;
+    rig.openSongWith({alfa(7)});
+    REQUIRE(rig.instrument.renamePreset("Gamma").ok());
+    rig.undo(1);
+    CHECK(rig.sound().name == "Alfa");
+    CHECK(rig.presetName() == "Gamma");
+    rig.deleteSound("Gamma");
+    CHECK(rig.kept().empty());
+}
+
+TEST_CASE("the question before Delete fits on its button, and says the whole name to a screen reader")
+{
+    AlfaRig rig;
+    const juce::String name = "A long name that a person gave a bass 12"; // As long as it may be.
+    REQUIRE(name.length() == PresetList::longestName);
+    REQUIRE(rig.instrument.renamePreset(name).ok());
+    rig.settle();
+    auto& button = test::buttonNamed(*rig.page, "Delete");
+    test::press(*rig.page, "Delete");
+    CHECK(button.getButtonText().startsWith(test::reallyDelete("A long").dropLastCharacters(2)));
+    CHECK(button.getButtonText().endsWith(test::reallyDelete("12").getLastCharacters(4)));
+    const auto widthInside = button.getWidth() - 2 * 6 - look::size::warningSign - look::size::gap;
+    const auto nameLine = button.getButtonText().fromLastOccurrenceOf(" ", false, false);
+    CHECK(nameLine == button.getButtonText().fromFirstOccurrenceOf("Really delete ", false, false));
+    CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), nameLine) <= widthInside);
+    CHECK(button.getTooltip().contains(name));
+    CHECK_FALSE(rig.offers("Rename")); // The question needs its room.
+    rig.choose("Low");
+    rig.choose(name.toRawUTF8());
+    CHECK(rig.offers("Rename"));
+    CHECK(button.getButtonText() == "Delete");
 }
 
 TEST_CASE("saving a sound again after it was deleted is no step for Undo")
 {
     AlfaRig rig;
     const auto steps = test::undoStepsIn(rig.app.editor);
-    rig.deleteSound();
+    rig.deleteSound("Alfa");
     CHECK(rig.presetName() == "none");
     REQUIRE(rig.instrument.saveAs("Alfa").ok());
     CHECK(rig.presetName() == "Alfa");

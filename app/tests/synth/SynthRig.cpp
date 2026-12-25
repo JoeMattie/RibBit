@@ -263,6 +263,13 @@ void press(juce::Component& parent, const juce::String& name)
     button.onClick();
 }
 
+juce::String reallyDelete(const juce::String& sound)
+{
+    constexpr juce::juce_wchar noBreakSpace = 0xa0;
+    return juce::String::fromUTF8("Really delete “") + sound.replaceCharacter(' ', noBreakSpace) +
+           juce::String::fromUTF8("”?");
+}
+
 bool typeKey(juce::Component& focused, const juce::KeyPress& key)
 {
     for (auto* component = &focused; component != nullptr; component = component->getParentComponent())

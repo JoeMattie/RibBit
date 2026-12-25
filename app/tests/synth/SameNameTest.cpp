@@ -164,7 +164,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
     {
         test::press(*rig.page, "Delete");
         test::wait(600);
-        test::press(*rig.page, "Really delete?");
+        test::press(*rig.page, test::reallyDelete("Bass"));
         CHECK(rig.kept() == "Bass in Soft 1");
         CHECK(rig.folderInUse() == "none"); // The other one is another sound.
     }
@@ -173,7 +173,7 @@ TEST_CASE("of two sounds with one name, the page renames and deletes the one tha
         test::press(*rig.page, "Delete");
         test::wait(600);
         rig.inList("Soft").onClick();
-        test::press(*rig.page, "Really delete?");
+        test::press(*rig.page, test::reallyDelete("Bass"));
         CHECK(rig.kept() == "Bass in Soft 1, Bass in Hard 2");
     }
     SUBCASE("a name that was typed, after the other one was chosen")
