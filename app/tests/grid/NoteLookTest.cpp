@@ -134,16 +134,16 @@ struct EveryNoteWithItsStop {
     juce::Image image;
 };
 
-// The border of the note, then a dark line, then aqua. In the smallest window the border and the aqua are between one
+// The border of the note, then a dark line, then green. In the smallest window the border and the green are between one
 // and two pixels wide, so there each pixel may have a little of its neighbour. The dark line is only 0.75 pixels wide
-// there and can lie on two pixels. So one of them has 3/8 or more of it, and the rest is border or aqua.
+// there and can lie on two pixels. So one of them has 3/8 or more of it, and the rest is border or green.
 void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumber instrument, float scale)
 {
-    const auto border = look::instrumentColour(instrument.value()), aqua = look::colour::active;
+    const auto border = look::instrumentColour(instrument.value()), green = look::colour::active;
     const auto isNear = [scale](juce::Colour wanted) {
         return [wanted, scale](juce::Colour colour) { return difference(colour, wanted) <= (scale < 1 ? 60 : 2); };
     };
-    const auto darker = std::min(border.getPerceivedBrightness(), aqua.getPerceivedBrightness());
+    const auto darker = std::min(border.getPerceivedBrightness(), green.getPerceivedBrightness());
     const auto line = look::colour::page.getPerceivedBrightness();
     const auto limit = scale < 1 ? darker + (line - darker) * 3 / 8 : darker / 2;
     const auto isDark = [limit](juce::Colour colour) { return colour.getPerceivedBrightness() < limit; };
@@ -156,8 +156,8 @@ void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumbe
         const auto colours = outwards(image, GridOnPage::slot(position), direction, scale);
         const auto borderAt = std::ranges::find_if(colours, isNear(border));
         const auto darkAt = std::find_if(borderAt, colours.end(), isDark);
-        const auto aquaAt = std::find_if(darkAt, colours.end(), isNear(aqua));
-        CHECK(aquaAt != colours.end());
+        const auto greenAt = std::find_if(darkAt, colours.end(), isNear(green));
+        CHECK(greenAt != colours.end());
     }
 }
 } // namespace
@@ -286,7 +286,7 @@ TEST_CASE("the border touches the fill, without a dark line between them")
     }
 }
 
-TEST_CASE("a selected note keeps its border, with a dark line around it and an aqua frame outside the slot")
+TEST_CASE("a selected note keeps its border, with a dark line around it and a green frame outside the slot")
 {
     GridOnPage t;
     // The line covers the dark part of the frame at the first step.
