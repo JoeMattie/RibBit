@@ -61,7 +61,8 @@ public:
     void closePanel() override
     {
         panel.reset();
-        isWindowOpen = false;
+        if (std::exchange(isWindowOpen, false))
+            uncovered = juce::Time::getMillisecondCounter();
         guardKeys();
     }
 
@@ -77,8 +78,20 @@ public:
     void closeQuestion() override
     {
         question.reset();
+        if (!isWindowOpen)
+            uncovered = juce::Time::getMillisecondCounter();
         guardKeys();
         focusPanel();
+    }
+
+    // A click can close what covers the page. The next one of a double click would then land on what was behind it
+    // and could change a note, so the page takes no clicks until that time is over.
+    bool hitTest(int, int) override
+    {
+        constexpr int longest = 1000; // The system's own time can be several seconds.
+        const auto doubleClick = std::min(juce::MouseEvent::getDoubleClickTimeout(), longest);
+        return isWindowOpen || question != nullptr ||
+               juce::Time::getMillisecondCounter() - uncovered >= static_cast<juce::uint32>(doubleClick);
     }
 
 private:
@@ -160,6 +173,7 @@ private:
     std::unique_ptr<juce::Component> question; // Or the progress of something.
     bool questionLetsShortcutsPass = false;
     SafePointer<juce::Component> guarded;
+    juce::uint32 uncovered = 0; // When the last window or question went away, in JUCE's milliseconds.
     juce::VBlankAttachment everyRefresh;
     juce::TooltipWindow tooltips{this};
 };

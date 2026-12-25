@@ -12,8 +12,9 @@ struct AppFolders {
     juce::File recovery;
     juce::File saves; // Notes about saving sounds and exports, so that a crash in the middle does no harm.
 
-    // Asks the system each time, because a person can move their Documents folder.
     static AppFolders ofThisUser();
+    // With the person's own folders in this one.
+    static AppFolders in(const std::filesystem::path& home);
 };
 
 } // namespace iconsequence

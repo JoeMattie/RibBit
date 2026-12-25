@@ -183,15 +183,17 @@ TEST_CASE("a copy has what the selected note has now")
           Slot{Note{.pitch = Pitch{53}, .instrument = InstrumentNumber{7}, .velocity = Velocity{33}, .glide = false}});
 }
 
-TEST_CASE("a drag with the right button copies or draws a box, and neither erases nor places")
+TEST_CASE("a right drag from a stop or a break copies it, from an empty slot it draws a box, and it is never a click")
 {
-    GridWithSelectedNote t;
-    t.put({4, 4}, high);
-    t.drag({4, 4}, {4, 8});
-    CHECK(t.pattern().at({4, 4}) == Slot{high});
-    CHECK(t.pattern().at({4, 8}) == Slot{high});
+    for (const auto& dragged : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
+        GridWithSelectedNote t;
+        t.put({4, 4}, dragged);
+        t.drag({4, 4}, {4, 8});
+        CHECK(t.pattern().at({4, 4}) == dragged);
+        CHECK(t.pattern().at({4, 8}) == dragged);
+    }
 
-    t.context.workspace.select(SlotRect::single(original));
+    GridWithSelectedNote t;
     const auto before = t.pattern();
     t.drag({5, 5}, {6, 6});
     CHECK(t.pattern() == before);
@@ -202,9 +204,10 @@ TEST_CASE("a right click that leaves its slot does nothing, also when it comes b
 {
     GridWithSelectedNote t;
     t.put({4, 4}, high);
-    t.put({0, 4}, high);
+    t.put({4, 8}, Stop{});
+    t.put({0, 4}, Stop{});
     const auto before = t.pattern();
-    for (const auto slot : {SlotPosition{4, 4}, SlotPosition{5, 5}}) {
+    for (const auto slot : {SlotPosition{4, 4}, SlotPosition{4, 8}, SlotPosition{5, 5}}) {
         t.finger.press(t.centreOf(slot));
         t.finger.dragTo(t.centreOf({slot.track, slot.step + 1}));
         t.finger.dragTo(t.centreOf(slot));

@@ -113,7 +113,8 @@ double decibels(double ratio)
 
 doctest::Approx closeTo(double wanted, double share)
 {
-    return doctest::Approx(wanted).scale(0).epsilon(share);
+    // Approx takes its share of the larger of the two values. This way it is never more than that of the wanted one.
+    return doctest::Approx(wanted).scale(0).epsilon(share / (1 + share));
 }
 
 double loudestIn(std::span<const float> sound)
@@ -204,6 +205,13 @@ std::vector<double> above8kHz(std::span<const float> sound, double sampleRate)
 {
     std::vector<double> rest(sound.begin(), sound.end());
     runThroughBothWays(rest, Keeps::high, 8000, sampleRate);
+    return rest;
+}
+
+std::vector<double> below8kHz(std::span<const float> sound, double sampleRate)
+{
+    std::vector<double> rest(sound.begin(), sound.end());
+    runThroughBothWays(rest, Keeps::low, 8000, sampleRate);
     return rest;
 }
 

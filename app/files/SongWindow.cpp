@@ -86,6 +86,13 @@ void SongWindow::connect(Field& field, int longest)
     field.editor.onFocusLost = [this, &field] { context.workspace.letGoOfSlider(&field.editor); };
 }
 
+void SongWindow::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    if (desk.filesOpened() != filesOpenedBefore)
+        return context.panels.closePanel(); // Deletes this.
+    refresh();
+}
+
 void SongWindow::refresh()
 {
     for (auto& field : fields) {

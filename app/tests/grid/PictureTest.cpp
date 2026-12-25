@@ -90,7 +90,7 @@ TEST_CASE("pictures of a pitch that is dragged: before it, just before letting g
     constexpr SlotPosition note{5, 8};
     test::TestGrid t;
     t.openBusyPattern();
-    t.pressTwice(note);
+    t.pressRight(note);
     std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
     t.finger.dragTo(t.centreOf(note) - juce::Point{0.0f, 33.0f});
     images.push_back(drawGrid(t.grid.shownPicture()));
@@ -103,7 +103,7 @@ TEST_CASE("pictures of a stop that is carried out of a note: before it, just bef
 {
     test::TestGrid t;
     t.openBusyPattern();
-    t.pressTwice({4, 16});
+    t.pressRight({4, 16});
     std::vector<juce::Image> images{drawGrid(t.grid.shownPicture())};
     t.finger.dragTo(t.centreOf({4, 20}));
     images.push_back(drawGrid(t.grid.shownPicture()));

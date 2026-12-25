@@ -38,6 +38,9 @@ double strayTones(std::span<const float> sound, double hertz, double sampleRate)
 /// What is left above 8 kHz, as docs/spec/synth-proposal.md describes under "Measuring clicks".
 std::vector<double> above8kHz(std::span<const float> sound, double sampleRate);
 
+/// The same for what is left below 8 kHz.
+std::vector<double> below8kHz(std::span<const float> sound, double sampleRate);
+
 /// The level at every sample of what lies within `width` of this frequency. For a gap between two tones.
 std::vector<double> levelsNear(std::span<const float> sound, double hertz, double width, double sampleRate);
 
