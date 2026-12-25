@@ -1,3 +1,4 @@
+#include "../Contrast.h"
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
@@ -69,6 +70,21 @@ int largestDifference(const juce::Image& a, const juce::Image& b)
         for (int x = 0; x < a.getWidth(); ++x)
             largest = std::max(largest, difference(a.getPixelAt(x, y), b.getPixelAt(x, y)));
     return largest;
+}
+
+// Takes the pixels that have this colour in one picture, and gives the middle one of what another picture shows there.
+juce::Colour shownInstead(juce::Colour colour, const juce::Image& picture, const juce::Image& other,
+                          juce::Rectangle<int> area)
+{
+    std::vector<juce::Colour> shown;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            if (difference(picture.getPixelAt(x, y), colour) <= 2)
+                shown.push_back(other.getPixelAt(x, y));
+    REQUIRE_FALSE(shown.empty());
+    const auto middleOne = shown.begin() + static_cast<std::ptrdiff_t>(shown.size() / 2);
+    std::ranges::nth_element(shown, middleOne, {}, test::luminance);
+    return *middleOne;
 }
 
 // The border of the note, then a dark line, then aqua. In the smallest window the border and the aqua are between one
@@ -164,6 +180,30 @@ TEST_CASE("all marks on a note and on its stop are near black in the dark half a
             CHECK(most > 0.9f);
             CHECK(least > -0.05f); // Nothing goes the other way, so there is no outline and no shadow.
         }
+    }
+}
+
+TEST_CASE("the names after the end of the pattern can still be read, in both halves")
+{
+    constexpr float scale = 2.0f;
+    constexpr int firstStep = 10, steps = stepCount - firstStep;
+    const auto placeOf = [](int pitch) {
+        const auto index = pitch - Pitch::lowest;
+        return SlotPosition{.track = index / steps, .step = firstStep + index % steps};
+    };
+    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch)
+        picture.pattern.at(placeOf(pitch)) = Note{.pitch = Pitch{pitch}};
+    const auto played = test::drawGrid(picture, scale);
+    picture.pattern.at({7, firstStep - 1}) = PatternBreak{};
+    const auto neverPlayed = test::drawGrid(picture, scale);
+
+    for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
+        CAPTURE(pitch);
+        const auto name = (places.slot(placeOf(pitch)).reduced(5.0f).withHeight(14.0f) * scale).toNearestInt();
+        const auto text = shownInstead(look::textOnNote(Pitch{pitch}), played, neverPlayed, name);
+        const auto fill = shownInstead(look::pitchColour(Pitch{pitch}), played, neverPlayed, name);
+        CHECK(test::contrast(text, fill) >= 1.9);
     }
 }
 

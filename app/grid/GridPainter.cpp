@@ -127,7 +127,8 @@ void paintStepsThatNeverPlay(juce::Graphics& g, const GridLayout& layout, int pl
     const juce::Graphics::ScopedSaveState state{g};
     if (!g.reduceClipRegion(area.getSmallestIntegerContainer()))
         return;
-    g.setColour(look::colour::page.withAlpha(0.7f));
+    constexpr float cover = 0.4f; // Much more would hide the names of the notes, which have a low contrast.
+    g.setColour(look::colour::page.withAlpha(cover));
     g.fillRect(area);
 
     constexpr float stripeGap = 13.0f;
