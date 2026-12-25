@@ -20,11 +20,12 @@ ToolButton::ToolButton(const juce::String& lettersToShow, const juce::String& la
 void ToolButton::change(Icon newIcon, const juce::String& label, const juce::String& fullName,
                         const juce::String& explanation)
 {
-    if (icon == newIcon && getTitle() == fullName)
+    const bool looksTheSame = icon == newIcon && getTitle() == fullName;
+    setWords(fullName, explanation);
+    if (looksTheSame)
         return;
     icon = newIcon;
     setButtonText(label);
-    setWords(fullName, explanation);
     repaint();
 }
 

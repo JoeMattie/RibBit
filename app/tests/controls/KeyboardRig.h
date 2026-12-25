@@ -11,17 +11,24 @@ namespace iconsequence::test {
 
 constexpr float silent = 0.0001f;
 
+/// So that the tests do not depend on the keyboard of the computer that they run on.
+inline char32_t letterOnUsKeyboard(char place)
+{
+    return static_cast<char32_t>(juce::CharacterFunctions::toLowerCase(static_cast<juce::juce_wchar>(place)));
+}
+
 /// The area with the keys, without the rest of the page.
 struct KeyboardRig : Rig {
-    explicit KeyboardRig(std::unique_ptr<juce::PropertySet> settings = std::make_unique<juce::PropertySet>())
-        : Rig(std::move(settings))
+    explicit KeyboardRig(std::unique_ptr<juce::PropertySet> settings = std::make_unique<juce::PropertySet>(),
+                         std::function<char32_t(char place)> letterAt = letterOnUsKeyboard)
+        : Rig(std::move(settings)), area(app, std::move(letterAt))
     {
         const auto place = layout::areaBounds().keyboard;
         area.setSize(place.getWidth(), place.getHeight());
     }
 
     /// Presses a key of the computer, or lets go of all of them. Returns whether it was used.
-    bool type(char key)
+    bool type(int key)
     {
         area.windowKeys().isKeyDown = [](int) { return true; };
         return area.windowKeys().keyPressed(juce::KeyPress(key), nullptr);
@@ -35,7 +42,7 @@ struct KeyboardRig : Rig {
     Piano& piano() { return find<Piano>(area, "Piano keys"); }
     KeyRange& range() { return find<KeyRange>(area, "Range of the piano keys"); }
 
-    KeyboardArea area{app};
+    KeyboardArea area;
 };
 
 } // namespace iconsequence::test

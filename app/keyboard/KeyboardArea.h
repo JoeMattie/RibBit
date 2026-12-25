@@ -4,6 +4,7 @@
 #include "../controls/WindowKeys.h"
 #include "../controls/Workspace.h"
 #include "../options/Toggles.h"
+#include "ComputerKeyboard.h"
 #include "KeyRange.h"
 #include "Piano.h"
 #include "PianoLayout.h"
@@ -15,9 +16,14 @@ namespace iconsequence {
 
 struct AppContext;
 
-class KeyboardArea final : public juce::Component, private Workspace::Listener, private Toggles::Listener {
+class KeyboardArea final : public juce::Component,
+                           private Workspace::Listener,
+                           private Toggles::Listener,
+                           private juce::Timer {
 public:
-    explicit KeyboardArea(AppContext&);
+    /// `letterAt` says what stands on the computer's keyboard. Tests can bring a German or a French one.
+    explicit KeyboardArea(
+        AppContext&, std::function<char32_t(char place)> letterAt = [](char place) { return systemLetterAt(place); });
     ~KeyboardArea() override;
 
     /// For tests, which have no real keys.
@@ -29,6 +35,9 @@ public:
 private:
     void showFrom(int pitch);
     void showView();
+    void showLetters();
+    std::vector<ComputerKey> keysOfComputer() const;
+    void timerCallback() override { showLetters(); }
     void play(int finger, std::optional<Key>);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
@@ -36,6 +45,7 @@ private:
 
     Workspace& workspace;
     Toggles& toggles;
+    std::function<char32_t(char place)> letterOnComputer;
     std::map<int, Press> presses; // By finger.
     PianoLayout pianoLayout;
     TwoRowLayout twoRowLayout;
@@ -43,9 +53,7 @@ private:
     KeyRange range;
     ToolButton octaveDown{Icon::stepBack, "Octave", "Octave down", "Shows lower keys"};
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
-    ToolButton computerKeys{Icon::computerKeys, "Computer", "Computer keys",
-                            "Letters on the computer's keyboard play the notes marked on the keys. "
-                            "Z and X change the octave"};
+    ToolButton computerKeys{Icon::computerKeys, "Computer", "Computer keys"};
     ToolButton write{Icon::write, "Write", "Write notes", "The keys put notes at the cursor. Off: they only play"};
 
     WindowKeys keys{*this};

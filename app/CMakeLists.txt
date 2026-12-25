@@ -69,6 +69,8 @@ add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
 if(WIN32)
     target_link_libraries(iconsequence_ui PRIVATE wtsapi32) # Tells whose Windows session this is.
+elseif(APPLE)
+    target_link_libraries(iconsequence_ui PRIVATE "-framework Carbon") # Tells which keyboard is in use.
 endif()
 
 if(APPLE)
