@@ -10,5 +10,6 @@ set(tests
     tests/LiveEngineTest.cpp
     tests/MuteSoloTest.cpp
     tests/NamedCommandsTest.cpp
+    tests/PreviewTest.cpp
     tests/StepTimesTest.cpp
     tests/UndoInstrumentTest.cpp)

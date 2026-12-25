@@ -210,6 +210,17 @@ bool LiveEngine::keyUp(int track, Clock::time_point)
     return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1)});
 }
 
+bool LiveEngine::previewDown(int track, const Note& note)
+{
+    return inbox.send(
+        SoundNote{std::clamp(track, 0, trackCount - 1), note, std::nullopt, {.kind = Touch::Kind::preview}});
+}
+
+bool LiveEngine::previewUp(int track)
+{
+    return inbox.send(LetGoOfNote{std::clamp(track, 0, trackCount - 1), {.kind = Touch::Kind::preview}});
+}
+
 bool LiveEngine::setRecording(bool)
 {
     return true;

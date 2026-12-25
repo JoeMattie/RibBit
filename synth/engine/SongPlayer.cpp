@@ -32,6 +32,11 @@ bool isNoteStart(const NoteEvent& event)
     return std::holds_alternative<NoteStart>(event.action);
 }
 
+Layer layerOf(const Touch& touch)
+{
+    return touch.kind == Touch::Kind::preview ? Layer::preview : Layer::main;
+}
+
 } // namespace
 
 PlayableSong::PlayableSong(std::shared_ptr<const Song> songToPlay)
@@ -50,10 +55,10 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options)
 {
     sequencer.setOptions(options);
     waiting.reserve(mostWaiting);
-    // On each track, a command may cut off or release what sounded, let the song's note go and start another one.
-    // The start that carryOnFrom() asks for counts as one more.
+    // A command sends at most three events for each track. A play cuts off both layers and starts the song's note.
+    // A stop releases both and ends a short tap. The start that carryOnFrom() asks for counts as one more command.
     constexpr std::size_t mostEventsOfCommands = (mostWaiting + 1) * 3 * trackCount;
-    constexpr std::size_t mostReleases = trackCount;
+    constexpr std::size_t mostReleases = 2 * trackCount; // One on each layer.
     events.reserve(mostEventsOfCommands + Sequencer::mostEvents(longestSlice, sampleRate) + mostReleases);
 }
 
@@ -153,6 +158,7 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
         if (!keyIsHeld)
             sounded[track] = {};
     }
+    endPreviews(NoteCut{});
     sequencer.play(*from, RingingNotes::leaveAlone);
     letSequencerAct(song);
 }
@@ -161,6 +167,7 @@ void SongPlayer::carryOut(const StopPlaying&, const Song& song)
 {
     sequencer.stop();
     letSequencerAct(song);
+    endPreviews(NoteRelease{});
 }
 
 // A jump to something that is gone still waits for its time, and is refused then.
@@ -188,15 +195,17 @@ void SongPlayer::carryOut(const SetPlayOptions& command, const Song& song)
 
 void SongPlayer::carryOut(const SoundNote& command, const Song& song)
 {
-    if (command.by.kind != Touch::Kind::key && sequencer.state() == PlayState::playing)
+    const bool isForStoppedSong = command.by.kind == Touch::Kind::slot || command.by.kind == Touch::Kind::stepButton;
+    if (isForStoppedSong && sequencer.state() == PlayState::playing)
         return;
 
-    SoundedNote& note = sounded.at(command.track);
+    const Layer layer = layerOf(command.by);
+    SoundedNote& note = soundedOn(layer, command.track);
     if (note.state == Sounding::shortTap)
-        events.push_back({0, command.track, NoteRelease{}});
+        events.push_back({0, command.track, NoteRelease{}, layer});
 
     const double stepFrames = framesPerStep(song.tempo, sampleRate);
-    events.push_back({0, command.track, NoteStart{command.note, stepFrames}});
+    events.push_back({0, command.track, NoteStart{command.note, stepFrames}, layer});
     note = {.state = Sounding::newNote, .by = command.by};
     if (command.steps)
         note.framesLeft = static_cast<int>(std::lround(*command.steps * stepFrames));
@@ -204,15 +213,28 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
 
 void SongPlayer::carryOut(const LetGoOfNote& command, const Song&)
 {
-    SoundedNote& note = sounded.at(command.track);
+    const Layer layer = layerOf(command.by);
+    SoundedNote& note = soundedOn(layer, command.track);
     if (note.by != command.by)
         return;
     if (note.state == Sounding::newNote) {
         note = {Sounding::shortTap, static_cast<int>(std::lround(shortestTapSeconds * sampleRate))};
     } else if (note.state == Sounding::heldNote) {
-        events.push_back({0, command.track, NoteRelease{}});
+        events.push_back({0, command.track, NoteRelease{}, layer});
         note = {};
     }
+}
+
+SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)
+{
+    return (layer == Layer::preview ? previews : sounded).at(track);
+}
+
+void SongPlayer::endPreviews(const decltype(NoteEvent::action)& how)
+{
+    for (int track = 0; track < trackCount; ++track)
+        events.push_back({0, track, how, Layer::preview});
+    previews.fill({});
 }
 
 void SongPlayer::letSequencerAct(const Song& song)
@@ -231,32 +253,38 @@ void SongPlayer::letSequencerAct(const Song& song)
 /// Releases sounded notes whose time is up, and forgets those on tracks that the song has taken over.
 void SongPlayer::releaseSounded(std::size_t firstSongEvent, int frameCount)
 {
-    for (int track = 0; track < trackCount; ++track) {
-        SoundedNote& note = sounded[track];
-        if (note.state == Sounding::nothing)
-            continue;
+    for (int track = 0; track < trackCount; ++track)
+        for (const Layer layer : {Layer::main, Layer::preview})
+            releaseSounded(layer, track, firstSongEvent, frameCount);
+}
 
-        const std::ranges::subrange songEvents(
-            events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
-        const auto takeover = std::ranges::find(songEvents, track, &NoteEvent::track);
-        const bool isTakenOver = takeover != songEvents.end();
-        const int end = isTakenOver ? takeover->frame : frameCount;
+void SongPlayer::releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount)
+{
+    SoundedNote& note = soundedOn(layer, track);
+    if (note.state == Sounding::nothing)
+        return;
 
-        const bool timeIsUp = note.framesLeft && *note.framesLeft < end;
-        // The song's note must not glide from a tap that was let go.
-        if (timeIsUp || (isTakenOver && note.state == Sounding::shortTap)) {
-            const int frame = std::min(*note.framesLeft, end);
-            const auto place = std::ranges::lower_bound(songEvents, frame, {}, &NoteEvent::frame);
-            events.insert(place, {frame, track, NoteRelease{}});
-        }
-        if (timeIsUp || isTakenOver) {
-            note = {};
-        } else if (frameCount > 0) {
-            if (note.framesLeft)
-                *note.framesLeft -= frameCount;
-            if (note.state == Sounding::newNote)
-                note.state = Sounding::heldNote;
-        }
+    const std::ranges::subrange songEvents(
+        events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
+    const auto takeover = std::ranges::find_if(
+        songEvents, [&](const NoteEvent& event) { return event.track == track && event.layer == layer; });
+    const bool isTakenOver = takeover != songEvents.end();
+    const int end = isTakenOver ? takeover->frame : frameCount;
+
+    const bool timeIsUp = note.framesLeft && *note.framesLeft < end;
+    // The song's note must not glide from a tap that was let go.
+    if (timeIsUp || (isTakenOver && note.state == Sounding::shortTap)) {
+        const int frame = std::min(*note.framesLeft, end);
+        const auto place = std::ranges::lower_bound(songEvents, frame, {}, &NoteEvent::frame);
+        events.insert(place, {frame, track, NoteRelease{}, layer});
+    }
+    if (timeIsUp || isTakenOver) {
+        note = {};
+    } else if (frameCount > 0) {
+        if (note.framesLeft)
+            *note.framesLeft -= frameCount;
+        if (note.state == Sounding::newNote)
+            note.state = Sounding::heldNote;
     }
 }
 
