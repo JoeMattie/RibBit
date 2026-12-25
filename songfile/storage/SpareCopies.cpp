@@ -30,6 +30,9 @@ constexpr std::string_view parts[]{songsInHome, soundsInHome};
 
 constexpr std::size_t longestNote = 64 * 1024 * 1024;
 
+/// So many times a home folder can be gone while nobody answers. More only means that no folder can be made here.
+constexpr int mostTimesLost = 1'000;
+
 fs::path with(const fs::path& file, std::string_view ending)
 {
     fs::path longer = file;
@@ -319,7 +322,7 @@ bool SpareCopies::putAside(const UsedFolder& used, const Songs& songs)
     const HomeOfSongs copies = copiesOf(used.mark);
     for (const FileInFolder& song : songs) {
         DiskResult result = DiskResult::taken; // Such as from an earlier time that this folder was gone.
-        for (int number = 1; result == DiskResult::taken; ++number) {
+        for (int number = 1; result == DiskResult::taken && number <= mostTimesLost; ++number) {
             const HomeOfSongs aside{folder / lostFolder / (used.mark + "-" + std::to_string(number)), true};
             result = describe(aside, used);
             if (result == DiskResult::done)

@@ -14,6 +14,7 @@
 #include "songfile/storage/RunFolder.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongKeeper.h"
+#include "songfile/storage/SpareCopies.h"
 #include "songfile/storage/WorkQueue.h"
 #include "songfile/storage/tests/KilledProcess.h"
 #include "songfile/storage/tests/WatchedDisk.h"
@@ -859,6 +860,24 @@ TEST_CASE("real files: songs and sounds are brought over with their dates")
     CHECK(textIn(homes.older.at("Songs/Bus.rib")) == "bus");
     CHECK((fs::last_write_time(homes.older.at("Songs/Bus.rib")) == date));
     CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
+}
+
+TEST_CASE("real files: a file has the name of the folder for lost songs, and the app does not try forever")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    const fs::path spare = folder.path / "private" / "Spare";
+    const auto appIn = [&](const HomeOfSongs& home) {
+        return SpareCopies(homes.disk, spare, home, {folder.path, folder.path / "Documents", folder.path / "private"});
+    };
+    REQUIRE(appIn(homes.older).keep(homes.older.at("Songs/Bus.rib")));
+    fs::remove_all(homes.older.folder);
+    put(spare / "lost", "a file");
+    CHECK(!appIn(homes.newer).nextToBringBack());
+    appIn(homes.newer).tidy();
+    fs::remove(spare / "lost");
+    CHECK(appIn(homes.newer).nextToBringBack()); // The copy is still there.
 }
 
 TEST_CASE("real files: songs are brought over from folders with links that lead out of them and back into them")

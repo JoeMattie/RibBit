@@ -511,6 +511,21 @@ TEST_CASE("spare copies: a computer gets only those songs from a stick that were
     CHECK(rig.deleteInApp(onStick, "Songs/Band/Car.rib")); // And neither did its folder.
 }
 
+TEST_CASE("spare copies: no folder can be made for the lost ones, and the app does not try forever")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    rig.deleteFolder(older.folder);
+    SUBCASE("a link to nothing has its name") { rig.disk.links[spare / "lost"] = computer / "nothing"; }
+    SUBCASE("a file has its name") { rig.disk.put(spare / "lost", "a file"); }
+    CHECK(rig.askedAt(newer).empty());
+    rig.app(newer).tidy();
+    CHECK(rig.copies() == Names{"bus"});
+    rig.disk.links.clear();
+    rig.disk.takeAway(spare / "lost");
+    CHECK(rig.askedAt(newer) == Names{"Songs/Bus.rib"});
+}
+
 TEST_CASE("spare copies: two apps start at the same moment, and one of them saves a song with the name of a lost one")
 {
     Rig rig;
