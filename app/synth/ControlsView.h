@@ -3,13 +3,14 @@
 #include "ChoiceButtons.h"
 #include "ControlLayout.h"
 #include "ControlTile.h"
+#include "NotePreview.h"
 
 namespace iconsequence {
 
 // Every control of the open instrument. What there is and where it goes comes from the control table alone.
 class ControlsView final : public juce::Component {
 public:
-    explicit ControlsView(OpenInstrument&);
+    ControlsView(OpenInstrument&, NotePreview&);
 
     // Call when the song, the presets or the open instrument changed.
     void refresh();
@@ -26,6 +27,7 @@ private:
     juce::Component& componentFor(const synthpage::ControlPlace&);
 
     OpenInstrument& instrument;
+    NotePreview& preview;
     std::vector<const ControlInfo*> shown;
     std::vector<synthpage::ControlBlock> blocks;
     std::vector<std::unique_ptr<ControlTile>> tiles;
