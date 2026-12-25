@@ -430,7 +430,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 |---|---|---|---|
 | Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 8 rows, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
 | Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is aqua**, and so is the frame of the one selected slot. | First version |
-| Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. Each of the 85 notes has its own fill. C-0 to F-3 go once round the colour wheel in dark colours, and F#3 to C-7 once more in light ones. **Within each half, every hue looks equally bright** (CIE L* 53 and 68), so that low and high notes are told apart at a glance. The border touches the fill. The name, number, glide line and loudness bar, and the square of a stop, are **near black on every dark note and white on every light one**, plain, with no outline or shadow. The contrast of that text is low on purpose, about 4.8 to 1 on the dark half and 2.4 to 1 on the light half: telling the halves apart comes first, and reading easily second. Louie chose this from pictures on 2026-12-24, after seeing the other way round too, and had the dark half made 15% brighter after seeing it in the app. Notes after END lie under a dark cover of 47%, a default that Louie can change, which keeps the contrast of their names at 1.9 to 1 or more. | First version |
+| Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. **Low notes are dark and high notes are light,** alike with every instrument, and the fill also has some of its instrument's hue. [How it is worked out](#the-fill-of-a-note) is below. The border touches the fill. The name, number, glide line and loudness bar, and the square of a stop, are **white on every note**, plain, with no outline or shadow. On the highest notes, white has little contrast: about 2 to 1 at C-6 and 1.5 to 1 at C-7. That is part of the choice. Louie chose all this from pictures on 2026-12-24. Notes after END lie under a dark cover of 60%, a default that Louie can change. It leaves the names from C-0 to A-4 a contrast of 1.9 to 1 or more. | First version |
 | Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the aqua frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
@@ -508,12 +508,25 @@ after    E-2  C-2  .    D-2
 
 **What was under MORE in iSequence is still unknown.** The manual lists four commands (see [MORE menu](#more-menu)), while Louie remembers toggles: "im pretty sure it was exactly these type of toggle buttons that were under the more". Louie will check on an iPad. This does not hold up our app, because ours has no MORE menu.
 
+### The fill of a note
+
+**Decided by Louie, 2026-12-24.** Here *n* is the number of semitones above C-0, so C-7 has 84. Hues and saturation are those of the OKLCH colour space.
+
+1. **Brightness** (CIE L\*): 36 + 49 × (*n* / 84)^1.75. It never depends on the instrument.
+2. **Hue of the pitch:** 147 + 311 × *n* / 84 degrees. It goes from green through blue, purple and red to yellow.
+3. **Hue of the instrument:** that of its colour, or 360 more, whichever is nearer to 302.5.
+4. **Hue of the fill:** halfway between the two.
+5. **Saturation:** as high as a screen can show, but at most 0.235 at C-0, falling evenly to 0.19 at C-7.
+6. **An instrument without a hue,** white or grey, with a saturation under 0.02: the note keeps the hue of its pitch, at 60% of its saturation.
+
+The rule works for any instrument colour, not only for the defaults. Its values are together at the top of `app/look/NoteColours.cpp`.
+
 ### How long notes ring
 
 **Decided** by Louie, for the first version. Stop notes stay for good (2026-12-24). Louie tried notes of one step with hold marks, and they are dropped. The other points are from 2026-12-23.
 
 - **A note rings until the next note or a stop on its track.** A [glide note](#glide-and-instruments) does not end it, but bends it.
-- **A line shows it** (2026-12-24). It runs from a note through the middle of the slots to the stop that ends it. The line and the stop have the [colours of that note](#decided-by-louie), and the stop still shows only its square, in the text colour of that note. The note is the last one before the stop on its track, glide notes included. A note that rings until the next note has no line. A stop that ends no note in the pattern is grey: one with no note before it, a second one after another stop, or one after END when its note is before END. No line crosses END. The slots under a line are empty, and everything works on them as before. The line follows from the pattern, so it is not saved, not an undo step and not in exports. It goes to the stop even if the sound's Length ends the note earlier.
+- **A line shows it** (2026-12-24). It runs from a note through the middle of the slots to the stop that ends it. The line and the stop have the [colours of that note](#decided-by-louie), and the stop still shows only its square, in white. The note is the last one before the stop on its track, glide notes included. A note that rings until the next note has no line. A stop that ends no note in the pattern is grey: one with no note before it, a second one after another stop, or one after END when its note is before END. No line crosses END. The slots under a line are empty, and everything works on them as before. The line follows from the pattern, so it is not saved, not an undo step and not in exports. It goes to the stop even if the sound's Length ends the note earlier.
 - **The STOP NOTE button** puts a stop at the cursor. A slot holds a note, a stop or a pattern break, or it is empty.
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
 - **A note's pitch can be dragged.** Click a note, press it again right away, and drag up or down. The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step ([except during live recording](#undo)), and Escape brings the old pitch back.
@@ -1182,7 +1195,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
-| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the instrument's number in the synth strip. The fill shows the pitch, as [the grid section](#decided-by-louie) says. There are 20 instrument colours before they repeat, chosen to stay apart for colour-blind players too. The number is always shown as well, so nobody has to rely on colour. | First version |
+| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the instrument's number in the synth strip. The fill shows the pitch, as [the grid section](#decided-by-louie) says. There are 20 default colours before they repeat, light pastels that Louie chose on 2026-12-24. Colour-blind players cannot tell all of them apart, so the number is always shown as well, and nobody has to rely on colour. Songs do not save colours. | First version |
 | Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
 ### Mixer

@@ -6,7 +6,7 @@ namespace {
 void drawLoudness(juce::Graphics& g, juce::Rectangle<float> bar, Velocity velocity, juce::Colour colour)
 {
     const auto share = static_cast<float>(velocity.value()) / static_cast<float>(Velocity::highest);
-    // On a light note, more would hide where the loudness ends, and less would hide the empty part.
+    // On a high note, more would hide where the loudness ends, and less would hide the empty part.
     constexpr float emptyPart = 0.2f;
     g.setColour(colour.withAlpha(emptyPart));
     g.fillRect(bar);
@@ -82,9 +82,8 @@ juce::String noteName(Pitch pitch)
 
 BlockColours noteColours(Pitch pitch, InstrumentNumber instrument)
 {
-    return {.fill = look::pitchColour(pitch),
-            .border = look::instrumentColour(instrument.value()),
-            .text = look::textOnNote(pitch)};
+    const auto border = look::instrumentColour(instrument.value());
+    return {.fill = look::noteFill(pitch, border), .border = border, .text = look::colour::textOnNote};
 }
 
 void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours)

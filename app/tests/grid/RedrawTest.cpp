@@ -50,13 +50,13 @@ int largestDifference(const juce::Image& a, const juce::Image& b)
 
 const auto playheadColour = juce::Colours::white;
 
-// The text on light notes is as white as the playhead, so this leaves only dark ones.
-GridPicture withoutWhiteText(GridPicture picture)
+// The text on notes is as white as the playhead, and so is the border of instrument 8.
+GridPicture withoutNotes(GridPicture picture)
 {
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
-            if (auto* note = std::get_if<Note>(&picture.pattern.at({track, step})))
-                note->pitch = Pitch{60};
+            if (auto& slot = picture.pattern.at({track, step}); std::holds_alternative<Note>(slot))
+                slot = Empty{};
     return picture;
 }
 
@@ -79,7 +79,7 @@ TEST_CASE("each playhead style marks the right column in its own way")
     const auto column = places.slots(grid::wholeStep(12)).toNearestInt();
     const auto header = places.header(12).toNearestInt();
     const auto centreOfGap = places.slot({7, 12}).getCentre().toInt();
-    auto picture = withoutWhiteText(busyPicture());
+    auto picture = withoutNotes(busyPicture());
 
     const auto draw = [&](PlayheadStyle style) {
         picture.playheadStyle = style;
@@ -123,7 +123,7 @@ TEST_CASE("marks, the cursor and the selection are clearly darker than the white
 TEST_CASE("a playhead in another pattern is not drawn")
 {
     for (const auto style : everyStyle) {
-        auto picture = withoutWhiteText(busyPicture());
+        auto picture = withoutNotes(busyPicture());
         picture.playheadStyle = style;
         picture.playheadStep.reset();
         CHECK(whereThePlayheadIs(test::drawGrid(picture)).isEmpty());
