@@ -1056,6 +1056,30 @@ TEST_CASE("bringing over: closing the app stops the work, and the next start goe
     CHECK(!rig.disk.has(noteIn(newer.folder)));
 }
 
+TEST_CASE("the note of a home folder: two copies of the app begin it, and no line is lost")
+{
+    bool wereTwo = true;
+    for (int step = 1; wereTwo; ++step) {
+        CAPTURE(step);
+        Rig rig;
+        int calls = 0;
+        wereTwo = false;
+        rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+            if (wereTwo || ++calls != step)
+                return;
+            wereTwo = true;
+            CHECK(addToFolderNote(rig.disk, newer.folder, savedInLine("Band")) == DiskResult::done);
+        };
+        CHECK(addToFolderNote(rig.disk, newer.folder, savedInLine("Films")) == DiskResult::done);
+        rig.disk.beforeCall = {};
+        const auto text = rig.disk.at(noteIn(newer.folder));
+        REQUIRE(text.has_value());
+        const auto folders = folderNoteFromText(*text).otherFolders;
+        CHECK(folders.contains("Films"));
+        CHECK(folders.contains("Band") == wereTwo);
+    }
+}
+
 TEST_CASE("the note of a home folder: lines that are cut short or changed by hand do no harm")
 {
     const std::string text = toBringLine(older, {"Songs/A.rib", "Songs/B.rib"}) +

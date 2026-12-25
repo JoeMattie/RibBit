@@ -17,6 +17,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <deque>
@@ -838,6 +839,31 @@ TEST_CASE("real files: songs are brought over from folders with links that lead 
     CHECK(textIn(homes.newer.at("Songs/Shared/Choir/Mass.rib")) == "mass");
     CHECK(!realDisk().isLink(homes.newer.at("Songs/Shared")));
     CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
+}
+
+TEST_CASE("real files: two copies of the app begin the note of a folder at the same moment")
+{
+    const TemporaryFolder folder;
+    for (int round = 0; round < 20; ++round) {
+        CAPTURE(round);
+        const fs::path home = folder.path / std::to_string(round);
+        fs::create_directories(home);
+        std::atomic<int> ready = 0;
+        const auto add = [&](const std::string& name) {
+            for (++ready; ready < 2;)
+                std::this_thread::yield();
+            return addToFolderNote(realDisk(), home, savedInLine(name));
+        };
+        DiskResult others = DiskResult::failed;
+        std::thread other([&] { others = add("Band"); });
+        const DiskResult mine = add("Films");
+        other.join();
+        FolderNote note;
+        REQUIRE(readFolderNote(realDisk(), home, note) == DiskResult::done);
+        // Windows lets only one of them write, and the other one hears it.
+        CHECK((mine == DiskResult::inUse || note.otherFolders.contains("Films")));
+        CHECK((others == DiskResult::inUse || note.otherFolders.contains("Band")));
+    }
 }
 
 TEST_CASE("to be killed: songs are brought over" * doctest::skip())
