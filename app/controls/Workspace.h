@@ -220,6 +220,9 @@ public:
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
         virtual void messageToShow(const juce::String&) {}     ///< Why something did not happen, in plain English.
         virtual void messageToTakeBack(const juce::String&) {} ///< Only if it is still there.
+        /// Whether it shows something that belongs to the current instrument, such as the sounds to choose from for it.
+        /// While it does, tapSlot() leaves the instrument.
+        virtual bool keepsInstrument() const { return false; }
     };
     void addListener(Listener* listener) { listeners.add(listener); }
     void removeListener(Listener* listener) { listeners.remove(listener); }
@@ -254,6 +257,7 @@ private:
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
     int selectedNotes() const;
+    bool isInstrumentKept();
     void switchToInstrumentAt(SlotPosition);
     std::optional<InstrumentNumber> instrumentAt(SlotPosition) const;
     void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);

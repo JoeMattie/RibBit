@@ -178,8 +178,8 @@ TEST_CASE("a tap on a note shows the number, the name and the colour of its inst
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
         const auto colour = look::instrumentColour(2);
-        rig.choose(4); // The empty slot, which has no colour.
-        CHECK(test::pointsIn(test::buttonNamed(row, "Instrument 4, new"), colour) == 0);
+        rig.choose(3);
+        CHECK(test::pointsIn(test::buttonNamed(row, "Instrument 3, Thud"), colour) == 0);
         rig.workspace.select(SlotRect::single(anEmptySlot)); // A tap on one of several selected notes does not switch.
         rig.workspace.tapSlot(anotherNote);
         auto& badge = test::buttonNamed(row, "Instrument 2, Low");
@@ -189,6 +189,71 @@ TEST_CASE("a tap on a note shows the number, the name and the colour of its inst
         rig.workspace.tapSlot(aNote);
         test::buttonNamed(row, "Instrument 1, Plain");
     });
+}
+
+TEST_CASE("while the list of sounds is open, a tap on a note leaves the instrument, and the next sound is for that one")
+{
+    SetNotesRig rig{Place::page};
+    rig.workspace.select(SlotRect::single(anEmptySlot));
+    InstrumentNumber listed{1};
+    SUBCASE("which has a sound already")
+    {
+        rig.page->show(SynthPage::Shows::sounds);
+    }
+    SUBCASE("which is new")
+    {
+        listed = InstrumentNumber{4};
+        rig.choose(4);
+    }
+    const auto low = rig.editor.song().instruments.at(1);
+    rig.workspace.tapSlot(anotherNote);
+    rig.settle();
+    CHECK(rig.workspace.cursor() == anotherNote);
+    CHECK(rig.workspace.instrument() == listed);
+
+    test::press(*rig.page, "Thud");
+    rig.settle();
+    CHECK(rig.editor.song().instruments.at(1) == low);
+    REQUIRE(rig.editor.song().findInstrument(listed) != nullptr);
+    CHECK(rig.editor.song().findInstrument(listed)->name == "Thud");
+    rig.workspace.tapSlot(anotherNote);
+    CHECK(rig.workspace.instrument() == listed); // The list stays open to try others.
+
+    test::press(*rig.page, "Show controls");
+    rig.workspace.tapSlot(anotherNote);
+    CHECK(rig.workspace.instrument() == InstrumentNumber{2});
+}
+
+TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrument and the name")
+{
+    SetNotesRig rig{Place::page};
+    rig.workspace.select(SlotRect::single(anEmptySlot));
+    auto& row = rig.row();
+    SUBCASE("to save it")
+    {
+        test::press(row, "Save as");
+    }
+    SUBCASE("to rename it")
+    {
+        REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
+        rig.page->show(SynthPage::Shows::sounds);
+        test::press(*rig.page, "Mine");
+        test::press(*rig.page, "Rename");
+        test::press(*rig.page, "Show controls"); // The line stays, and now only the line keeps the instrument.
+    }
+    auto& name = test::find<juce::TextEditor>(row, "Name of the sound");
+    name.setText("Half a na");
+    rig.settle();
+    rig.workspace.tapSlot(anotherNote);
+    rig.settle();
+    CHECK(rig.workspace.cursor() == anotherNote);
+    CHECK(rig.workspace.instrument() == InstrumentNumber{1});
+    REQUIRE(name.getParentComponent()->isVisible());
+    CHECK(name.getText() == "Half a na");
+
+    test::press(row, "Cancel");
+    rig.workspace.tapSlot(anotherNote);
+    CHECK(rig.workspace.instrument() == InstrumentNumber{2});
 }
 
 TEST_CASE("Set notes gives a tapped note the instrument that is chosen after the tap")

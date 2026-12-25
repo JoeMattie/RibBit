@@ -228,6 +228,12 @@ void SynthPage::refresh()
         controls.refresh();
 }
 
+// The next sound that somebody picks, or the name that they are typing, is meant for this instrument.
+bool SynthPage::keepsInstrument() const
+{
+    return sounds.isVisible() || title->naming.isVisible();
+}
+
 void SynthPage::startSavingAs()
 {
     refresh();

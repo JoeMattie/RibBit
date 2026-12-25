@@ -576,6 +576,7 @@ A note shows only its name, and its colour tells the instruments apart. A tap te
 - **A tap on a stop** switches to the instrument of the note that it ends, where [its line](#how-long-notes-ring) begins.
 - **Nothing changes** after a tap on an empty slot, a break, a stop without a line, or a note whose instrument the song does not have.
 - **Only a plain tap does it,** when you let go. With a key held, such as Shift, the instrument stays. It also stays after a click on one of several selected notes. Such a click selects that note alone, as always, so a second one switches. A selection, a drag, a copy, a right click, the wheel, the arrow keys, the Step buttons and the song that plays never switch the instrument.
+- **Not while the list of sounds is open** in the synth panel, or the line for the name of a sound. Both belong to the instrument for which they were opened, so the next sound that somebody picks must not replace that of the tapped note.
 - **It is not an Undo step, and it makes no sound.** Whether the tapped note sounds is up to its own toggle.
 
 ### The fill of a note

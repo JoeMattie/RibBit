@@ -182,10 +182,17 @@ void Workspace::tapSlot(SlotPosition position, bool isPlain)
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOfNoteAtCursor();
-    if (toggles.isOn(Toggle::tapSwitchesInstrument) && isPlain && !isOneOfSeveral)
+    if (toggles.isOn(Toggle::tapSwitchesInstrument) && isPlain && !isOneOfSeveral && !isInstrumentKept())
         switchToInstrumentAt(cursorPosition);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
+}
+
+bool Workspace::isInstrumentKept()
+{
+    bool isKept = false;
+    listeners.call([&](const Listener& listener) { isKept = isKept || listener.keepsInstrument(); });
+    return isKept;
 }
 
 /// The instrument of the note in this slot, or of the note that a stop here ends. A number that the song does not have
