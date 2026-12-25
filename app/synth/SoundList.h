@@ -20,6 +20,7 @@ public:
     // Call when the song or the presets changed.
     void refresh();
 
+    void paint(juce::Graphics&) override;
     void resized() override;
 
 private:

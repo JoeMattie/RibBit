@@ -46,7 +46,7 @@ private:
 juce::String nameOf(const juce::Component&);
 juce::Button& buttonNamed(juce::Component& parent, const juce::String& name);
 void press(juce::Component& parent, const juce::String& name);
-juce::String reallyDelete(const juce::String& sound); // What the button asks before it deletes this one.
+juce::String reallyDelete(const juce::String& sound); // The question before this one is deleted.
 
 int undoStepsIn(Editor&);
 

@@ -403,6 +403,15 @@ Loading a preset copies it into the song, once the song with the preset in it ha
 
 **A new sound never replaces an older one.** While an older sound is being renamed or deleted, its name is not free yet, and the app asks for another try in a moment or another name. If a name turns out to be taken all the same while the sound is written, it gets the next free one, such as "Bass 2", and the app says so. Only **Replace** changes the file of an older sound, and only of the one that had the name when it was clicked.
 
+**Deleting an own sound asks first,** because it is gone for good. The file does not go to the Recycle Bin, and undo does not bring it back.
+
+| Part | Value |
+|---|---|
+| The question | Delete turns into **Really delete?** in the same place, with a warning sign. The text above it asks "Really delete “Bass”?" with the whole name of the sound that goes. A screen reader gets that question, with the whole name, as the title of the button. |
+| Rename, beside it | It keeps its place and does nothing while the question is there. So a click there after a wrong one on Delete deletes nothing, and the question stays. |
+| What counts as yes | A press on Really delete? that began when the question had been there for half a second. Return and Escape never delete, unless somebody goes to that button with the keyboard first. |
+| What takes the question back | Four seconds without an answer, or another sound. |
+
 ### Newer, older and damaged files
 
 Read in this order, and stop at the first problem:
