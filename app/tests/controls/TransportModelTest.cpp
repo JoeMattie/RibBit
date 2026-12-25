@@ -19,9 +19,9 @@ constexpr Patterns threePatterns{1, 2, 3};
 constexpr Patterns sameTwice{1, 1, 2};
 // The song leaves these tracks alone, so only a press sounds there.
 constexpr int keyTrack = 0;
-constexpr int slotTrack = 3;
-constexpr int unusedTrack = 6;
-constexpr int breakTrack = 7;
+constexpr int slotTrack = tracksInPattern; // In the second row.
+constexpr int unusedTrack = 2 * tracksInPattern;
+constexpr int breakTrack = 2 * tracksInPattern + 1; // In the third row.
 constexpr int longestPattern = 4;
 constexpr int stepFrames = 6000; // At 120 beats per minute and 48 kHz.
 constexpr double sampleRate = 48000;
