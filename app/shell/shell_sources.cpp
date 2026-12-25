@@ -9,3 +9,4 @@
 #include "PageLayout.cpp"
 #include "PageView.cpp"
 #include "Picture.cpp"
+#include "WindowSize.cpp"
