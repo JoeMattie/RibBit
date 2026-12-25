@@ -147,6 +147,44 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 | Something from before cannot be read | "Cannot be read just now" never counts as spoilt, and nothing is deleted because of it. At every start, until it can be read or is gone, the app says that there may be unsaved work it cannot read, and in which file or folder. An older copy that can be read is offered all the same, without its original file if the note of a save cannot be read. After Recover, the older copy moves to a folder of its own, because the app deletes older copies where it goes on. A folder list that cannot read an entry's kind or time still lists its name, with no time, so a copy or a folder is not hidden. A file that must stay stays protected, also when the list of saved files cannot be read and after Save as. If the facts of a copy cannot be read, nobody knows which file it came from, so Save refuses every existing file with "The app could not read which file this song came from. So it must not replace a file. Choose a name that is not taken." except a file that a save of this song made since; a free name works. The same goes for an existing file when the system cannot say whether it is the one that must stay. |
 | A copy cannot be written | One clear message, once: a crash would now lose unsaved work. Work continues, and the app keeps trying. |
 
+### Bringing songs over
+
+**Built, but not switched on yet.** Louie wants Songs, Exports and Sounds beside `RibBit.exe` on Windows. Then a new release that is unpacked into another folder starts without songs. So the app can bring them over from the folder of another copy of the app. Each such folder is called a home folder here. It is the one that the program is in, or `RibBit` in Documents.
+
+**What comes.** Songs and sounds, byte for byte and with their dates. Nothing in the old folder is changed or deleted.
+
+| From | What the app looks through |
+|---|---|
+| `RibBit` in Documents, which only our app makes | Everything, except Exports. |
+| The folder of a program, which can also be the desktop or the top of a USB stick | Songs and Sounds with everything inside, and those other folders where the app noted that a song or a sound was saved. Nothing else, so other people's files stay out and it does not take long. A noted folder that is gone is no error. |
+
+Links to folders are followed, but not back to a folder around them, and each folder is looked through once.
+
+Somebody can also unpack the program straight into `RibBit` in Documents. Then both folders are the same one, and nothing is copied. The app asks the system about that, because one folder can have several names. If the system cannot tell, nothing is copied. The app says that it could not look there, and tries again at the next start.
+
+**Without asking or not.** The app asks "2 songs in … are not here. Bring them over?" It does so without asking only if there is no Songs folder yet and the program is not on a USB stick, or if an earlier start has not finished.
+
+**What is not here.** The app tells songs apart by their content and not by their names.
+
+- **The same content** does not come twice, whatever its name is here. But two equal files that are found together both come.
+- **The name is taken by another file:** both stay. The one that comes is called "Bus 2" and keeps its date, and the app says so. On Windows and most Macs, "BUS" is the same name as "Bus". Files that can keep their names come first, so that a real "Bus 2" keeps its own.
+- **Deleted here on purpose:** a song that has come once does not come again. The same is true after the answer No. Then the app says once where the songs stay, so that **Open other** can find them.
+- **Changed in the old folder since then:** the new state comes, too, next to the one that is here.
+- **Several releases in a row:** the third one also takes over what the second one knew about the first. So it does not offer old states of songs that were changed or deleted in the second one.
+
+**The note.** The app writes down what has come in `about-this-folder.txt` in the home folder. It lies there and not on the computer, because then it comes along when somebody moves the folder or puts the stick into another computer. Lines are only added to it, and an incomplete one does not count. None of its words may change after the first release that writes it.
+
+**The steps.** The app may be stopped at any moment, and the drive may be full.
+
+1. **Only one copy of the app** on a computer brings songs over at a time.
+2. **Note the whole list** of what is to come, and from where. Before this, nothing else changes. While that list has no end in the note, the next start goes on with it, without asking and with the same folder.
+3. **For each file:** write it next to its place under a random name that ends in `.bringing`, so that half a file never counts as a song. Force it onto the disk, read it back and compare it. Give it the date of the original. Then rename it, which fails if the name is taken. Then note its checksum.
+4. **Look again** whether anything is missing, because a song may have been saved meanwhile. If not, the list ends.
+
+If the app stops between the name and the note, the next start finds the file by its name and content. A half file with a random name is deleted only if the original begins with exactly what is in it. So nothing can be lost with it, whoever made it. Otherwise it stays. This is the only addition to [rule 5](#six-rules-that-are-always-true).
+
+What cannot be read comes at a later start, such as a file that is only in the cloud. If the drive is full, the app stops. Each time it says how many are missing and where they are.
+
 ---
 
 # 2. The project file
@@ -848,6 +886,10 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Crash | A test program changes a song and is killed after 11 seconds. The next start offers a copy with that change. |
 | Other programs' files | A small text file for 3D films and binary files, small and over 128 MB, get our endings. Each is refused with the message for a file that is not ours. The list of sounds does not read the large ones to their end. Save as, a new sound with the same name, renaming, a backup and the start after a crash leave them as they are. |
 | Another version, with another name | A private folder is written by hand, as an app with another name and other endings leaves it: a recovery copy, and a save that was cut short. The copy is offered with its title and place, and the save is put right. |
+| Bringing songs over: stopped, or a full drive | The app is stopped before, during and after each step, and at each pair of steps. From each step on, the drive is full, is gone or refuses. After each of these, all originals are unchanged, and nothing that has the name of a song is incomplete. The next start brings the rest. Then every song and sound is there byte for byte, with its date. |
+| Bringing songs over: what is there already | Equal names with equal and with other content, names that differ only in capitals, and a real "Bus 2". Nothing is replaced, and nothing comes twice. |
+| Bringing songs over: several folders | Three releases in a row, with changes in the old and in the new ones. A folder inside the other one, both the same one under two names, a program among other people's files, and links that lead out or back. Two copies of the app at once. |
+| Bringing songs over: at random | Four folders in which songs are saved, deleted and brought over in random order, with stops and failing calls. No state of a song that somebody saved gets lost, and no deleted one comes back. |
 | Unsaved dot | It appears after a change, goes after a save, and goes when undo reaches the saved state. |
 | File names | `CON`, `a/b`, `...`, an empty title, an emoji and 300 letters all give names that Windows accepts. |
 

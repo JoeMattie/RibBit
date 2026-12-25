@@ -1,5 +1,7 @@
 #include "songfile/storage/tests/FakeDisk.h"
 
+#include "songfile/storage/FileNames.h"
+
 #include <algorithm>
 #include <chrono>
 #include <utility>
@@ -208,7 +210,7 @@ DiskResult FakeDisk::call(const std::string& kind, const fs::path& path, const s
     }
     const auto failure = failureOf(kind, path);
     const DiskResult result = failure ? *failure : work();
-    if (result == DiskResult::done && (needsSpace(kind) || kind == "rename") && files.contains(path))
+    if (result == DiskResult::done && needsSpace(kind) && files.contains(path))
         files[path].changed = ++time;
     if (stops)
         stop();
@@ -238,8 +240,23 @@ fs::path FakeDisk::nameOf(int identity) const
     return file == files.end() ? fs::path() : file->first;
 }
 
-Found FakeDisk::look(const fs::path& path)
+fs::path FakeDisk::there(const fs::path& path) const
 {
+    if (!drivesThatIgnoreCase.contains(driveOf(path)) || files.contains(path) || folders.contains(path))
+        return path;
+    const fs::path asked = there(path.parent_path()) / path.filename();
+    const auto isAsked = [&](const fs::path& other) {
+        return withSmallLetters(textOf(other)) == withSmallLetters(textOf(asked));
+    };
+    if (const auto folder = std::ranges::find_if(folders, isAsked); folder != folders.end())
+        return *folder;
+    const auto file = std::ranges::find_if(files, [&](const auto& each) { return isAsked(each.first); });
+    return file == files.end() ? asked : file->first;
+}
+
+Found FakeDisk::look(const fs::path& asked)
+{
+    const fs::path path = there(asked);
     Found found = Found::unreachable;
     static_cast<void>(call("look", path, [&] {
         if (folders.contains(path))
@@ -265,8 +282,9 @@ std::optional<bool> FakeDisk::isSameFile(const fs::path& one, const fs::path& ot
     return places[0] == places[1];
 }
 
-DiskResult FakeDisk::read(const fs::path& path, std::size_t mostBytes, std::string& contents)
+DiskResult FakeDisk::read(const fs::path& asked, std::size_t mostBytes, std::string& contents)
 {
+    const fs::path path = there(asked);
     contents.clear();
     return call("read", path, [&] {
         if (!isReachable(path.parent_path()))
@@ -287,8 +305,9 @@ DiskResult FakeDisk::checksum(const fs::path& path, Checksum& result)
     return read;
 }
 
-DiskResult FakeDisk::list(const fs::path& folder, std::vector<FileInFolder>& found)
+DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& found)
 {
+    const fs::path folder = there(asked);
     found.clear();
     const DiskResult result = call("list", folder, [&] {
         if (!isReachable(folder))
@@ -308,8 +327,9 @@ DiskResult FakeDisk::list(const fs::path& folder, std::vector<FileInFolder>& fou
     return result;
 }
 
-DiskResult FakeDisk::listFolders(const fs::path& folder, std::vector<std::string>& found)
+DiskResult FakeDisk::listFolders(const fs::path& asked, std::vector<std::string>& found)
 {
+    const fs::path folder = there(asked);
     found.clear();
     const DiskResult result = call("list folders", folder, [&] {
         if (!isReachable(folder))
@@ -325,8 +345,9 @@ DiskResult FakeDisk::listFolders(const fs::path& folder, std::vector<std::string
     return result;
 }
 
-DiskResult FakeDisk::makeFile(const fs::path& path, std::unique_ptr<NewFile>& file)
+DiskResult FakeDisk::makeFile(const fs::path& asked, std::unique_ptr<NewFile>& file)
 {
+    const fs::path path = there(asked);
     return call("make file", path, [&] {
         if (!isReachable(path.parent_path()))
             return DiskResult::unreachable;
@@ -338,8 +359,9 @@ DiskResult FakeDisk::makeFile(const fs::path& path, std::unique_ptr<NewFile>& fi
     });
 }
 
-DiskResult FakeDisk::append(const fs::path& path, std::string_view contents)
+DiskResult FakeDisk::append(const fs::path& asked, std::string_view contents)
 {
+    const fs::path path = there(asked);
     return call(
         "append", path,
         [&] {
@@ -354,13 +376,28 @@ DiskResult FakeDisk::append(const fs::path& path, std::string_view contents)
         });
 }
 
-DiskResult FakeDisk::flush(const fs::path& path)
+DiskResult FakeDisk::flush(const fs::path& asked)
 {
+    const fs::path path = there(asked);
     return call("flush", path, [&] { return files.contains(path) ? DiskResult::done : DiskResult::missing; });
 }
 
-DiskResult FakeDisk::rename(const fs::path& from, const fs::path& to)
+DiskResult FakeDisk::setChanged(const fs::path& asked, fs::file_time_type changed)
 {
+    const fs::path path = there(asked);
+    return call("set date", path, [&] {
+        if (!files.contains(path))
+            return DiskResult::missing;
+        const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(changed.time_since_epoch());
+        files[path].changed = static_cast<int>(seconds.count());
+        return DiskResult::done;
+    });
+}
+
+DiskResult FakeDisk::rename(const fs::path& askedFrom, const fs::path& askedTo)
+{
+    const fs::path from = there(askedFrom);
+    const fs::path to = there(askedTo);
     return call("rename", to, [&] {
         if (!isReachable(from.parent_path()) || !isReachable(to.parent_path()))
             return DiskResult::unreachable;
@@ -384,8 +421,9 @@ DiskResult FakeDisk::remove(const fs::path& path)
     });
 }
 
-DiskResult FakeDisk::removeOurs(const fs::path& path, const Checksum& content)
+DiskResult FakeDisk::removeOurs(const fs::path& asked, const Checksum& content)
 {
+    const fs::path path = there(asked);
     return call("remove", path, [&] {
         if (!isReachable(path.parent_path()))
             return DiskResult::unreachable;
@@ -398,8 +436,9 @@ DiskResult FakeDisk::removeOurs(const fs::path& path, const Checksum& content)
     });
 }
 
-DiskResult FakeDisk::makeFolder(const fs::path& folder)
+DiskResult FakeDisk::makeFolder(const fs::path& asked)
 {
+    const fs::path folder = there(asked);
     return call("make folder", folder, [&] {
         for (fs::path path = folder; path != path.root_path(); path = path.parent_path())
             folders.insert(path);

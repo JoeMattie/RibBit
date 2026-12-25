@@ -64,6 +64,10 @@ public:
     }
     DiskResult append(const Path& path, std::string_view contents) override { return real.append(path, contents); }
     DiskResult flush(const Path& path) override { return real.flush(path); }
+    DiskResult setChanged(const Path& path, std::filesystem::file_time_type time) override
+    {
+        return real.setChanged(path, time);
+    }
     DiskResult rename(const Path& from, const Path& to) override
     {
         const auto answer = beforeRename ? beforeRename(from, to) : std::nullopt;

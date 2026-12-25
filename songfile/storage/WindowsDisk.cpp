@@ -300,6 +300,11 @@ public:
         return file ? flushToDisk(file) : lastResult();
     }
 
+    DiskResult setChanged(const fs::path& path, fs::file_time_type time) override
+    {
+        return setTimeOfChange(longPath(path), time, resultOf);
+    }
+
     DiskResult rename(const fs::path& from, const fs::path& to) override
     {
         return patience.tryUntilFree(from, [&] {
