@@ -28,7 +28,7 @@ struct SaveNote {
     std::filesystem::path backupFile() const { return folder / pathOf(backup); }
 };
 
-// Each gives one line. A line begins with a line break, in case the one before was cut short.
+// Each gives one line.
 std::string firstLine(const SaveNote& note);
 std::string checkedLine(const Checksum& checksum);
 std::string savedLine();
