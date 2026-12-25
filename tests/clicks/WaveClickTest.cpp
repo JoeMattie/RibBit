@@ -248,6 +248,12 @@ TEST_CASE("Tune from 0 to +12 does not click on Saw at C-3")
     checkTune("saw", 72, LoudnessByTune("saw", 72, 0, 12), 0, 12, 4);
 }
 
+TEST_CASE("Tune from +36 to 0 does not click on Stair Saw at C-5")
+{
+    // 11 runs reach the place in the wave where a jump of Tune shows.
+    checkTune("stair_saw", 96, LoudnessByTune("stair_saw", 96, 0, 36), 36, 0, 11);
+}
+
 namespace {
 
 void checkTuneOn(std::size_t firstWave, std::size_t lastWave)
