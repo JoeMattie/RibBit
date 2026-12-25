@@ -32,6 +32,7 @@ public:
     // and is followed by the same pause as one that closes a window. All other keys do what they always do.
     virtual void openDrawer(juce::Button&, std::unique_ptr<juce::Component> /*content*/) {}
     virtual void closeDrawer() {}
+    virtual bool isDrawerOpen() const { return false; }
 
     // Puts this above everything, as large as the page. Until closeQuestion(), nothing else can be touched
     // and no key gets past it. Replaces a question that is already there.

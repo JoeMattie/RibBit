@@ -184,7 +184,7 @@ void ControlsArea::connectOptions()
 {
     options.setOn(false);
     connect(options, [this] {
-        if (options.getToggleState())
+        if (context.panels.isDrawerOpen())
             context.panels.closeDrawer();
         else
             context.panels.openDrawer(options, std::make_unique<OptionsArea>(context));

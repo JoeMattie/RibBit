@@ -137,6 +137,8 @@ public:
             focusedBeforeDrawer->grabKeyboardFocus();
     }
 
+    bool isDrawerOpen() const override { return drawer != nullptr; }
+
     void showQuestion(std::unique_ptr<juce::Component> newQuestion) override { cover(std::move(newQuestion), false); }
     void showProgress(std::unique_ptr<juce::Component> progress) override { cover(std::move(progress), true); }
 
