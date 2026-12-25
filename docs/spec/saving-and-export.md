@@ -2,7 +2,7 @@
 
 This is part of the [RibBit feature spec](feature-spec.md). It covers saving and opening songs, our own project file, and exporting a song as MP3, WAV or MIDI. All of it is for the **first version**, unless a line says Later.
 
-**Status:** ready to build from. Everything about our own app is a **Proposal**, except what is marked **Decided**. Louie has decided that the app is called RibBit, which endings our files have, that there are no samples, that Save does not ask again, that MUTE and SOLO are saved and count in exports, that the master volume counts too, that the last sounds fade out, and that MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
+**Status:** ready to build from. Everything about our own app is a **Proposal**, except what is marked **Decided**. Louie has decided that the app is called RibBit, which endings our files have, that there are no samples, that Save does not ask again, that songs will be [beside the app on Windows](#beside-the-app-on-windows), that MUTE and SOLO are saved and count in exports, that the master volume counts too, that the last sounds fade out, and that MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
 
 ## In short
 
@@ -62,7 +62,7 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 
 | Topic | What ours does |
 |---|---|
-| Where songs go | `RibBit\Songs` in the user's Documents folder. Exports start in `RibBit\Exports`. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. |
+| Where songs go | `RibBit\Songs` in the user's Documents folder, and [on Windows soon beside the app](#beside-the-app-on-windows). Exports start in `RibBit\Exports`. Both are made when first needed. Ask the system where Documents is, because it can be moved. Should the app get another name after a release that saves songs, it goes on using the folder that is there. The app remembers the last folder used for each kind of file. |
 | Title and file name | Two separate things. The title is stored in the song. It only suggests the first file name. |
 | Unsaved changes | A dot next to the title. Undoing back to the saved song removes it. |
 | What counts as a change | Everything stored in the project file. Moving the cursor, playing, or changing an app setting does not count. |
@@ -75,6 +75,25 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
 | A double click that closes the SONG window or a question | Its second click does nothing to the page behind it. |
+
+### Beside the app, on Windows
+
+**Decided** on 2026-12-24: on Windows, the folders **Songs**, **Exports** and **Sounds** are beside `RibBit.exe`. In Louie's words: "in a folder relative to the exe, like a portable exe instead of an installed program". Later, settings let a person choose another place. A Mac keeps them in Documents. The parts below come one by one and are switched on together, in one release. **Until then, everything stays in Documents.**
+
+The folder that holds the three is the **home folder**. The app looks for it at every start, so songs come along when a person moves the folder or a USB stick gets another letter. It is the folder of the app, unless one of these is true. Then it is `RibBit` in Documents, and the app says why. The first that is true counts:
+
+| Reason | How the app knows |
+|---|---|
+| It was started inside the zip | Its folder is inside the one that [Windows names for temporary files][ms-temp], where unpackers put a program that somebody starts without unpacking. The app compares the folders themselves and not their names, because short names, links and other drive letters can hide where a folder is. |
+| It is without the other files of its zip | Neither a licence text nor one of the three folders is beside it. So a program that somebody dragged onto the desktop makes no folders there. |
+| Its path is too long | More than 141 letters leave no room for a song name of 100 letters, because many parts of Windows [stop at 260][ms-paths]. |
+| It cannot write there | It tries, in the home folder and in each of the three that is there already. Asking for rights is not enough: a stick can be write-protected, and Windows Security can protect folders. A full drive does not count, because Save says that by itself. |
+
+**The zip** always holds one folder called `RibBit`, without the version, with the app and its licence texts and nothing else. So a person can close RibBit and unpack a new release over the one before. Only the program is replaced, and the release text recommends this way.
+
+**Bringing songs over.** If there is no Songs folder beside a new copy of the app, songs and sounds come over from the home folder where something was saved last, at the very first start from Documents. This includes subfolders. The originals stay, and nothing is ever overwritten: if another file has the name, both stay. If there is a Songs folder already, or the app is on a USB stick, it asks first. Exports stay where they are. A person can also unpack the app straight into Documents. Then `RibBit.exe` is beside the songs that are there already. Both places are the same folder, and nothing is copied.
+
+**Spare copies.** After each Save, the app keeps the newest state of the song in its private folder too, at most 100 MB in all. If a home folder is gone, it offers them.
 
 ### Six rules that are always true
 
@@ -395,7 +414,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | Part | Value |
 |---|---|
 | File ending | `.bit` (**Decided**) |
-| Where | `RibBit\Sounds` in the user's Documents folder |
+| Where | `RibBit\Sounds` in the user's Documents folder, and [on Windows soon beside the app](#beside-the-app-on-windows) |
 | `format` | `pattern-sound` |
 | `formatVersion`, `oldestReader`, `savedBy` | As in a song. The two kinds of file share one version number. |
 | `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` |
@@ -942,6 +961,8 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 [fl-kb]: https://support.image-line.com/action/knowledgebase?ans=482
 [fl-misc]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/chansettings_misc.htm
 [fl-ppq]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/songsettings_settings.htm
+[ms-temp]: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppath2w
+[ms-paths]: https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation
 [ms-move]: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
 [ms-delete]: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle
 [ms-create]: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew
