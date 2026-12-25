@@ -8,7 +8,7 @@ namespace iconsequence {
 namespace {
 
 struct Cell {
-    juce::Component* component; // None for a place that stays empty.
+    juce::Component* component;
     int width;
 };
 using Group = std::vector<Cell>;
@@ -27,9 +27,7 @@ void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
 
     for (const Group& group : groups) {
         for (const Cell& cell : group) {
-            const auto place = row.removeFromLeft(cell.width);
-            if (cell.component != nullptr)
-                cell.component->setBounds(place);
+            cell.component->setBounds(row.removeFromLeft(cell.width));
             if (&cell != &group.back())
                 row.removeFromLeft(gapInGroup);
         }
@@ -245,11 +243,13 @@ void ControlsArea::resized()
 {
     constexpr int button = 60;
     constexpr int narrow = 48;
-    constexpr int kept = 105;      // At the right end of both rows, for the way to the mixer.
-    constexpr int freePlace = 232; // Beside Options.
+    constexpr int kept = 105; // At the right end of both rows, for the way to the mixer.
     auto area = getLocalBounds().reduced(look::size::gap, 6).withTrimmedRight(kept);
     const auto top = area.removeFromTop(look::size::touchTarget);
-    const auto bottom = area.removeFromBottom(look::size::touchTarget);
+    auto bottom = area.removeFromBottom(look::size::touchTarget);
+
+    // The only thing that says where Play stands while something covers the ButtonGrid.
+    play.setBounds(bottom.removeFromRight(285).withSizeKeepingCentre(88, bottom.getHeight()));
 
     placeRow(top, {{{&toStart, button}, {&loop, button}},
                    {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
@@ -260,10 +260,7 @@ void ControlsArea::resized()
                       {{&patternBreak, 88}},
                       {{&rotateLeft, button}, {&rotateRight, button}},
                       {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}},
-                      {{&options, button}},
-                      {{nullptr, freePlace}}});
-
-    play.setBounds(bottom.withLeft(bottom.getRight() - freePlace).withSizeKeepingCentre(88, bottom.getHeight()));
+                      {{&options, button}}});
     message->setBounds(top.withLeft(shuffle.getX()).withRight(glide.getRight()));
 }
 

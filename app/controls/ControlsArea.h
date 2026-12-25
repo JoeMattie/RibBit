@@ -19,7 +19,7 @@ public:
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }
 
-    /// Puts Play into the free place beside Options, for as long as something covers the ButtonGrid.
+    /// Shows Play here as well, for as long as something covers the ButtonGrid.
     void showPlay(bool isNeeded) { play.setVisible(isNeeded); }
 
     void paint(juce::Graphics&) override;

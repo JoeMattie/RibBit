@@ -114,10 +114,99 @@ TEST_CASE("the drawer stays open while several switches are pressed, and each on
         CHECK(rig.app.toggles.isOn(info.toggle) != info.onAtFirst);
         CHECK(rig.isDrawerOpen());
     }
+    rig.type(escape);
+    rig.openDrawer();
+    for (const ToggleInfo& info : toggleTable()) // It opens again as it was left.
+        CHECK(find(rig.page, info.label).getToggleState() != info.onAtFirst);
     rig.clickOn(find(rig.page, "Playhead: line"));
     CHECK(rig.app.toggles.playheadStyle() == PlayheadStyle::box);
     rig.clickAt(*partOf<OptionsArea>(rig.page), {3, 3}); // Between the switches.
     CHECK(rig.isDrawerOpen());
+}
+
+TEST_CASE("each switch in the drawer still does its job in the rest of the app")
+{
+    PageRig rig;
+    Workspace& workspace = rig.app.workspace;
+    constexpr float silent = 0.001f;
+    const auto press = [&rig](const char* name) {
+        rig.openDrawer();
+        rig.clickOn(find(rig.page, name));
+        rig.type(escape);
+        REQUIRE_FALSE(rig.isDrawerOpen());
+    };
+    rig.put(0, 0, noteWith(60));
+    rig.put(0, 2, noteWith(64));
+    rig.deliverChanges();
+
+    SUBCASE("Auto step moves the cursor on after a note")
+    {
+        press("Auto step");
+        workspace.enterNote(Pitch(72));
+        CHECK(workspace.cursor() == SlotPosition{0, 1});
+    }
+    SUBCASE("Gaps erase, when off, leaves notes under a gap alone")
+    {
+        press("Gaps erase");
+        rig.put(5, 1, noteWith(72));
+        workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
+        workspace.copy();
+        workspace.tapSlot({5, 0});
+        workspace.paste();
+        CHECK(rig.noteAt(5, 0));
+        CHECK(rig.noteAt(5, 1));
+    }
+    SUBCASE("From start, when off, lets Play carry on from where it stopped")
+    {
+        press("From start");
+        workspace.togglePlay();
+        rig.runSteps(5);
+        workspace.togglePlay();
+        rig.runSteps(1);
+        const int stoppedAt = workspace.playhead().step;
+        REQUIRE(stoppedAt > 0);
+        workspace.togglePlay();
+        rig.run(100);
+        CHECK(workspace.playhead().step == stoppedAt);
+    }
+    SUBCASE("Hear tap, when off, keeps a pressed note silent")
+    {
+        press("Hear tap");
+        workspace.hearSlot({0, 2});
+        CHECK(rig.run(1000) < silent);
+    }
+    SUBCASE("Hear step, when off, keeps a step silent")
+    {
+        press("Hear step");
+        workspace.pressStep(2);
+        CHECK(rig.run(1000) < silent);
+    }
+    SUBCASE("Vel. to all lets the slider change every selected note")
+    {
+        press("Vel. to all");
+        workspace.select(SlotRect::spanning({0, 0}, {0, 2}));
+        workspace.setVelocity(Velocity(30));
+        CHECK(rig.noteAt(0, 0)->velocity == Velocity(30));
+        CHECK(rig.noteAt(0, 2)->velocity == Velocity(30));
+    }
+    SUBCASE("Tap jumps makes a tap move the playhead")
+    {
+        press("Tap jumps");
+        workspace.togglePlay();
+        rig.runSteps(2);
+        workspace.tapSlot({0, 20});
+        rig.runSteps(1);
+        CHECK(workspace.playhead().step == 20);
+    }
+    SUBCASE("Playhead goes through the three styles")
+    {
+        for (const auto& [shown, next] : {std::pair{"Playhead: line", PlayheadStyle::box},
+                                          {"Playhead: box", PlayheadStyle::dash},
+                                          {"Playhead: dash above", PlayheadStyle::line}}) {
+            press(shown);
+            CHECK(rig.app.toggles.playheadStyle() == next);
+        }
+    }
 }
 
 TEST_CASE("Options again, Escape and a click outside close the drawer, and the song plays on")
@@ -218,24 +307,46 @@ TEST_CASE("the drawer closes when a panel opens")
     CHECK_FALSE(rig.options().getToggleState());
 }
 
-TEST_CASE("Play stays in reach while a panel covers the button grid, and nowhere else")
+TEST_CASE("exactly one Play can be seen, whatever covers the button grid, and it works")
 {
     PageRig rig;
     auto& buttons = *partOf<ButtonGrid>(rig.page);
     auto& controls = *partOf<ControlsArea>(rig.page);
-    const auto isPlayInControls = [&] { return find(controls, "Play").isVisible(); };
-    CHECK_FALSE(isPlayInControls());
+    const auto playIn = [&](juce::Component& area) -> juce::Button& {
+        return find(area, rig.app.workspace.isPlaying() ? "Stop" : "Play");
+    };
+    const auto canBeSeen = [&](juce::Component& area) {
+        auto& play = playIn(area);
+        const auto* panel = partOf<LargePanel>(rig.page);
+        const auto isCovered =
+            panel != nullptr && rig.page.getLocalArea(panel, panel->getLocalBounds()).intersects(rig.onPage(play));
+        return play.isShowing() && !isCovered;
+    };
+    const auto checkOnly = [&](juce::Component& shown, juce::Component& hidden) {
+        for (const bool shouldPlay : {true, false}) {
+            CHECK(canBeSeen(shown));
+            CHECK_FALSE(canBeSeen(hidden));
+            rig.clickOn(playIn(shown));
+            CHECK(rig.app.workspace.isPlaying() == shouldPlay);
+        }
+    };
 
+    checkOnly(buttons, controls);
     for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
         INFO(panel);
         rig.pressText(panel);
-        REQUIRE(rig.onPage(*partOf<LargePanel>(rig.page)).contains(rig.onPage(buttons)));
-        CHECK(isPlayInControls());
-        rig.clickOn(find(controls, "Play"));
-        CHECK(rig.app.workspace.isPlaying());
-        rig.clickOn(find(controls, "Stop"));
-        CHECK_FALSE(rig.app.workspace.isPlaying());
+        REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+        checkOnly(controls, buttons);
+        rig.openDrawer();
+        CHECK(canBeSeen(controls));
         rig.type(escape);
-        CHECK_FALSE(isPlayInControls());
+        rig.type(escape);
+        REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
+        checkOnly(buttons, controls);
     }
+    rig.pressText("Mixer");
+    rig.pressText("Edit"); // One panel takes the place of the other.
+    checkOnly(controls, buttons);
+    rig.pressText("Close");
+    checkOnly(buttons, controls);
 }
