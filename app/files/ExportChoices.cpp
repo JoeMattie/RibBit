@@ -66,10 +66,13 @@ void load(const Choice<Value, count>& choice, const juce::PropertySet& settings,
 }
 
 template <typename Value, std::size_t count>
-void store(const Choice<Value, count>& choice, const ExportChoices& choices, juce::PropertySet& settings)
+void store(const Choice<Value, count>& choice, const ExportChoices& offered, const ExportChoices& chosen,
+           juce::PropertySet& settings)
 {
+    if (chosen.*choice.chosen == offered.*choice.chosen)
+        return;
     for (const auto& option : choice.options)
-        if (choices.*choice.chosen == option.value)
+        if (chosen.*choice.chosen == option.value)
             settings.setValue(choice.key, option.word);
 }
 } // namespace
@@ -84,15 +87,12 @@ ExportChoices rememberedExportChoices(const juce::PropertySet& settings)
     return choices;
 }
 
-void rememberExportChoices(const ExportChoices& choices, juce::PropertySet& settings)
+void rememberExportChoices(const ExportChoices& offered, const ExportChoices& chosen, juce::PropertySet& settings)
 {
-    // Every running copy of the app writes its settings as a whole, over what another one has just changed.
-    if (choices == rememberedExportChoices(settings))
-        return;
-    store(soundFormat, choices, settings);
-    store(qualityOfWav, choices, settings);
-    store(qualityOfMp3, choices, settings);
-    store(endOfSong, choices, settings);
+    store(soundFormat, offered, chosen, settings);
+    store(qualityOfWav, offered, chosen, settings);
+    store(qualityOfMp3, offered, chosen, settings);
+    store(endOfSong, offered, chosen, settings);
 }
 
 ExportOffer::ExportOffer(const ExportChoices& toBeginWith, const std::optional<Error>& noMp3Encoder)

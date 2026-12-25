@@ -494,8 +494,8 @@ void SongDesk::exportSound()
     if (const auto why = whyNothingToExport(*song))
         return ask(questions::nothingToExport(*why), {});
     const auto question = questions::exportSound({rememberedExportChoices(settings), sound->whyNoMp3()});
-    ask(question, {[this, song, offer = question.exportOffer] {
-            rememberExportChoices(offer->choices, settings);
+    ask(question, {[this, song, offer = question.exportOffer, offered = question.exportOffer->choices] {
+            rememberExportChoices(offered, offer->choices, settings);
             exportSoundAs(offer->choices, song);
         }});
 }
