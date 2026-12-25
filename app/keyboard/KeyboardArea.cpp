@@ -154,7 +154,7 @@ bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
         return false;
     const auto all = keysOfComputer();
     const auto key = std::ranges::find_if(all, [&press](const auto& one) { return one.isPressedBy(press); });
-    if (key == all.end())
+    if (key == all.end() || isFromNumberPad(press.getKeyCode()))
         return false;
     if (key->octaves != 0)
         showFrom(piano.firstKey().value() + key->octaves * semitonesPerOctave);

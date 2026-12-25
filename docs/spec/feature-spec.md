@@ -553,6 +553,7 @@ These details are **Proposal**:
 - **Each key shows the letter that stands at its place** on the keyboard that the computer uses now, inside the outline of a key. So the first C says Z on a US keyboard, Y on a German and W on a French one. When somebody chooses another keyboard while the app runs, the letters follow within a second. The tooltip of **Computer** names the two keys for the octave.
 - **On the page of a sound,** a chosen control takes digits, minus and full stop first, to type a number. Only the other keys play notes then. A German keyboard has the minus at the place of `/`.
 - **With Shift, Ctrl, Alt or Cmd,** the keys play nothing, so that shortcuts go on working.
+- **The number pad plays nothing,** also where it types the same as one of the keys, such as `/` or `.`.
 - **The piano goes by the letter,** as before: A, W, S, E and so on are laid out like its keys, and Z and X change the octave.
 
 ### Root and scale
