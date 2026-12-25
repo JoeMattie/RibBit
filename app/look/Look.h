@@ -56,16 +56,16 @@ juce::Font fixedWidth(); // Licence texts, whose columns only line up when all l
 } // namespace font
 
 // What fills a note. It shows the pitch, from dark for the lowest to light for the highest. Its hue is that of the
-// pitch, moved some of the way to that of the instrument's colour, which can be any colour. Only for the message
-// thread, because it keeps what it worked out.
+// pitch, moved some of the way to that of the instrument's colour, which can be any colour. A pale one makes the note
+// paler too. Only for the message thread, because it keeps what it worked out.
 juce::Colour noteFill(Pitch, juce::Colour instrument);
 
-// The same with another share of the instrument's hue. With 0, a note has the same fill with every instrument.
+// The same with another share for the instrument, from 0 to 1. With 0, a note has the same fill with every instrument.
+// This one keeps nothing, so it is too slow for every note of a grid.
 juce::Colour noteFill(Pitch, juce::Colour instrument, double instrumentShare);
 
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
-// on screen. The colours repeat after the last one, so always show the number as well.
-inline constexpr int numInstrumentColours = 20;
+// on screen. Each has a colour of its own, but some are nearly alike, so always show the number as well.
 juce::Colour instrumentColour(int instrumentNumber);
 
 // For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
