@@ -174,8 +174,15 @@ void Workspace::selectAll()
 
 void Workspace::hearSlot(SlotPosition position)
 {
-    const bool isHeard = toggles.isOn(Toggle::hearTappedNote);
-    held.letGo(std::exchange(slotPress, isHeard ? holdNotes(SlotRect::single(position)) : Press::none));
+    if (toggles.isOn(Toggle::hearTappedNote))
+        soundSlot(position);
+    else
+        letGoOfNotes();
+}
+
+void Workspace::soundSlot(SlotPosition position)
+{
+    held.letGo(std::exchange(slotPress, holdNotes(SlotRect::single(position))));
 }
 
 void Workspace::tryPitch(SlotPosition position, Pitch pitch)

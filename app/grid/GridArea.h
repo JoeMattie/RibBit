@@ -3,6 +3,7 @@
 #include "../controls/Workspace.h"
 #include "GridPicture.h"
 #include "PitchDrag.h"
+#include "PitchWheel.h"
 #include "PlayheadLine.h"
 
 namespace iconsequence {
@@ -29,6 +30,8 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void mouseMove(const juce::MouseEvent&) override;
+    void mouseExit(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     juce::MouseCursor getMouseCursor() override;
     juce::String getTooltip() override { return tooltipAt(getMouseXYRelative().toFloat()); }
     void parentHierarchyChanged() override;
@@ -84,6 +87,14 @@ private:
         Slot contents; // As the click left it. A note that came there since then was not clicked yet.
     };
 
+    // What the wheel does over one note until it rests. It is one step to undo.
+    struct WheelRun {
+        SlotPosition slot;
+        Identity patternIdentity;
+        std::shared_ptr<const Song> song; // As the last notch left it, so that any other change shows.
+        grid::PitchWheel wheel{};
+    };
+
     // Two opposite corners of a selection box.
     struct BoxCorners {
         juce::Point<float> start, now;
@@ -103,6 +114,10 @@ private:
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
     void savePitch(const GridPress&);
+    void turnPitch(SlotPosition, Pitch from, Pitch to);
+    bool isWheelRunOn(SlotPosition) const;
+    void leaveNoteToOthers();
+    void endWheelRun();
     void dropStop(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
@@ -126,7 +141,13 @@ private:
     grid::GridLayout places;
     std::optional<GridPress> press;
     std::optional<Click> click; // The last press, if it was let go on the slot where it began.
-    grid::GridPicture shown;    // After everything that it is made from.
+    std::optional<WheelRun> wheelRun;
+    bool isWheelIgnored = false; // Until it rests, because another pattern came under the pointer.
+    juce::TimedCallback wheelRests{[this] {
+        endWheelRun();
+        isWheelIgnored = false;
+    }};
+    grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
 
     // Keys work wherever the focus is, unless something like a text field wants them first.

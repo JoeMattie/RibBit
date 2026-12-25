@@ -441,6 +441,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | STOP NOTE button | Writes a stop | **The same,** in the same place (decided by Louie, 2026-12-24). | First version |
 | Cutting, clearing or undoing a note while it sounds | Not known | **It rings on** until the next note or stop (decided by Louie, 2026-12-23). | First version |
 | Clicking a note, pressing it again right away and dragging | Not possible | **Up or down changes the pitch, and sideways carries a stop** to the slot where you let go (decided by Louie, 2026-12-23 and 2026-12-24). See [How long notes ring](#how-long-notes-ring). | First version |
+| Mouse wheel over a note | Not possible | **Changes its pitch** a semitone for each notch, or an octave with Shift (decided by Louie, 2026-12-24). See [How long notes ring](#how-long-notes-ring). | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
 | Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
@@ -530,6 +531,7 @@ The rule works for any instrument colour, not only for the defaults. Its values 
 - **The STOP NOTE button** puts a stop at the cursor. A slot holds a note, a stop or a pattern break, or it is empty.
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
 - **A note's pitch can be dragged.** Click a note, press it again right away, and drag up or down. The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step ([except during live recording](#undo)), and Escape brings the old pitch back.
+- **The mouse wheel over a note changes its pitch** (2026-12-24). Louie: "mouse scroll while positioned over a note should change the note up or down". One notch is a semitone, or an octave with Shift, and up is higher. It changes the note under the pointer, which does not have to be selected.
 - **A stop can be carried out of a note** (2026-12-24). Click a note, press it again right away, and drag sideways. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note in that slot, the stop replaces it. The note you started from does not change. It is one undo step ([except during live recording](#undo)). Escape, or letting go outside the grid or on the slot where you started, changes nothing.
 - **The first movement decides** between the pitch and a stop.
 
@@ -543,10 +545,16 @@ These details are **Proposal**, for the first version:
 | Which presses count | The second press on the same note, within the double-click time of the system. Only a plain left press or a finger. Shift can be pressed after it, for octaves. Held before it, Shift draws a [selection box](#dragging-notes-move-or-copy) as usual. |
 | Without the click before it, or on a stop or a break | A press and drag moves or copies the slot at once, as in [Dragging notes](#dragging-notes-move-or-copy). |
 | Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. Up or down changes the pitch, also when the pointer never leaves the slot, so it is no tap and never moves the playhead. Sideways takes a stop, which can then go in any direction. |
-| How far to drag for a semitone | A fifth of a slot, so that the pointer stays near the note. Up is higher. The pitch stops at the lowest and the highest note. |
+| How far to drag for a semitone | A fifth of a slot, so that the pointer stays near the note. Up is higher. |
+| The ends of the range | The pitch stops at the lowest and the highest note, by drag and by wheel. Octaves stay whole, so one that does not fit is not made. |
 | Where a pitch drag ends | The place does not matter, also outside the grid. Only the pitch counts, because a small change ends on the slot where it started. |
 | While you drag | The song stays as it is until you let go. The screen shows the new pitch, and while the song plays, it plays the note at the pitch it has at that moment. (**Decided** by Louie, 2026-12-24) |
 | Hearing the pitch | Each new pitch sounds at once, also while the song plays, on the note's own track like a tapped note. (**Decided** by Louie, 2026-12-24) |
+| What the wheel leaves alone | The selection, the cursor and the playhead stay where they are. Over anything that is not a note, the grid does nothing with the wheel. During a press or a drag, it does nothing either. |
+| Small movements of the wheel | A smooth wheel or a trackpad adds them up to whole notches, so that a light touch does not jump many notes. The run-on after a swipe on a Mac does not count, and neither does a sideways movement without Shift. |
+| Hearing the wheel | Like a pitch that is dragged: each new pitch sounds at once, on the note's own track, also while the song plays and whatever "Hear tap" says. The note is let go when the run ends. |
+| One run of the wheel | One undo step ([except during live recording](#undo)). It ends when the pointer leaves the note, when the wheel rests for a second, at a press on the grid, or when anything else changes the song. Unlike a drag, each notch is in the song at once, so Undo, Save and the recovery copy see what the screen shows. |
+| The song goes on to another pattern while the wheel turns | The run ends, and the wheel does nothing until it has rested for a second. So it cannot change a note of the next pattern by accident. |
 | While you carry a stop | The slot under the pointer shows where it will land. The song changes only when you let go. The note is let go when the stop is taken, and dropping the stop makes no sound. |
 | After dropping a stop | It is selected, like anything else that is dropped. |
 | A stop dropped on a break or on another stop | It replaces the break. On another stop nothing changes. |

@@ -7,6 +7,7 @@
 #include "HeardPlayhead.cpp"
 #include "LineMotion.cpp"
 #include "PitchDrag.cpp"
+#include "PitchWheel.cpp"
 #include "PlayheadLine.cpp"
 #include "SlotMarks.cpp"
 #include "StopLines.cpp"
