@@ -156,8 +156,8 @@ float shareOfLine(juce::Colour pixel, juce::Colour border)
 
 // The edge of the note, then a dark line, then green. The upper edge is lighter than the sides, the lower one darker.
 // Slots begin anywhere in a pixel, and the shading at both edges is steep: 24 is what it changes on the way to the
-// middle of the next pixel. In the smallest window the border is 1.5 pixels wide, the dark line 0.94 and the green 2.06,
-// so there each pixel may have a little of its neighbour. The line can lie on two pixels, and one has 0.47 of it.
+// middle of the next pixel. In the smallest window, the border is 1.5 pixels wide, the dark line 0.94 and the green
+// 2.06, so each pixel may have a little of its neighbour. The line can lie on two pixels, and one has 0.47 of it.
 void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumber instrument, float scale)
 {
     const auto side = look::instrumentColour(instrument.value()), green = look::colour::active;
