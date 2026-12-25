@@ -1,3 +1,4 @@
+#include "../about/Logo.h"
 #include "../controls/ButtonGrid.h"
 #include "../controls/ControlsArea.h"
 #include "../files/FilesArea.h"
@@ -79,8 +80,10 @@ public:
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(soundBar, bounds.soundBar);
+        place(logo, bounds.logo);
         overload.setBounds(bounds.overload);
         addChildComponent(overload);
+        overload.onComeOrGo = [this](bool isShown) { logo.setVisible(!isShown); };
         overload.announce = [](const juce::String& text) {
             juce::AccessibilityHandler::postAnnouncement(text,
                                                          juce::AccessibilityHandler::AnnouncementPriority::medium);
@@ -246,6 +249,7 @@ private:
     SynthArea synth{context};
     KeyboardArea keyboard{context};
     SoundBar soundBar{context};
+    Logo logo{juce::Justification::centred};
     OverloadLine overload{context.sound};
     std::unique_ptr<LargePanel> panel;
     bool isWindowOpen = false;                 // The panel is one that covers the grid and the controls.

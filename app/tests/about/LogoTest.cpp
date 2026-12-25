@@ -2,6 +2,8 @@
 
 #include "about/AboutPanel.h"
 #include "about/Logo.h"
+#include "controls/ButtonGrid.h"
+#include "sound/OverloadLine.h"
 
 #include <doctest/doctest.h>
 
@@ -20,24 +22,31 @@ Kind* find(juce::Component& parent)
     return nullptr;
 }
 
-// The whole page with About open, in a window of this size.
+enum class Where { underButtons, inAbout };
+
+// The whole page in a window of this size.
 struct Page {
     AppModel model{std::make_unique<juce::PropertySet>()};
     PageView view{model};
+    Logo* logo = nullptr;
 
-    Page(int width, int height)
+    Page(int width, int height, Where where)
     {
         view.setSize(width, height);
-        auto* host = dynamic_cast<PanelHost*>(view.getChildComponent(0));
-        REQUIRE(host != nullptr);
-        host->openPanel("About", std::make_unique<AboutPanel>());
+        if (where == Where::underButtons) {
+            logo = find<Logo>(view);
+        } else {
+            auto* host = dynamic_cast<PanelHost*>(view.getChildComponent(0));
+            REQUIRE(host != nullptr);
+            host->openPanel("About", std::make_unique<AboutPanel>());
+            logo = find<Logo>(*find<AboutPanel>(view));
+        }
+        REQUIRE(logo != nullptr);
     }
 
     // The logo as it comes out on a screen with this many pixels for each point, with a little of what is around it.
     juce::Image pictureOfLogo(float pixelsPerPoint)
     {
-        auto* logo = find<Logo>(view);
-        REQUIRE(logo != nullptr);
         // As a window does it. createComponentSnapshot would squeeze the page a little to fit onto whole pixels.
         const auto inPixels = (view.getLocalBounds().toFloat() * pixelsPerPoint).getSmallestIntegerContainer();
         juce::Image picture{juce::Image::RGB, inPixels.getWidth(), inPixels.getHeight(), true};
@@ -91,13 +100,19 @@ Measured measure(const juce::Image& picture)
 }
 } // namespace
 
-TEST_CASE("the logo in About is made of whole pixels in a window of any size, on any screen")
+TEST_CASE("both logos are made of whole pixels in a window of any size, on any screen")
 {
+    auto where = Where::underButtons;
+    SUBCASE("under the button grid") {}
+    SUBCASE("in About")
+    {
+        where = Where::inAbout;
+    }
     for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
         for (const auto [width, height] : {std::pair{768, 480}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
             CAPTURE(pixelsPerPoint);
             CAPTURE(width);
-            Page page{width, height};
+            Page page{width, height, where};
             const auto logo = measure(page.pictureOfLogo(pixelsPerPoint));
 
             // Each square has the same number of pixels, and they are as large as the room for the logo allows.
@@ -117,6 +132,41 @@ TEST_CASE("the logo in About is made of whole pixels in a window of any size, on
             if (!withGaps)
                 CHECK(logo.others == 0);
         }
+}
+
+TEST_CASE("the logo under the button grid is in the middle of its field, in a window of any size")
+{
+    for (const auto [width, height] : {std::pair{768, 480}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
+        CAPTURE(width);
+        Page page{width, height, Where::underButtons};
+        const auto picture = page.pictureOfLogo(1);
+        const auto logo = measure(picture).bounds;
+        CHECK(std::abs(logo.getX() - (picture.getWidth() - logo.getRight())) <= 2);
+        CHECK(std::abs(logo.getY() - (picture.getHeight() - logo.getBottom())) <= 2);
+    }
+
+    const auto areas = layout::areaBounds();
+    const auto field = areas.buttons.withTrimmedTop(ButtonGrid::height);
+    CHECK(areas.logo.getCentreX() == field.getCentreX());
+    CHECK(std::abs(areas.logo.getCentreY() - field.getCentreY()) <= 1);
+    CHECK(field.reduced(look::size::gap).contains(areas.logo)); // Room around it.
+}
+
+TEST_CASE("the logo makes room for the line about an overload, and nobody can press it")
+{
+    Page page{1280, 800, Where::underButtons};
+    auto* line = find<OverloadLine>(page.view);
+    REQUIRE(line != nullptr);
+    CHECK(page.logo->isVisible());
+    for (const auto overload : {Overload::droppingOut, Overload::none}) {
+        line->show({.overload = overload, .averageLoad = 0.7});
+        CHECK(line->isVisible() == (overload != Overload::none));
+        CHECK(page.logo->isVisible() != line->isVisible());
+    }
+
+    page.view.setVisible(true); // Otherwise nothing is found anywhere.
+    const auto middle = page.view.getLocalPoint(page.logo, page.logo->getLocalBounds().getCentre());
+    CHECK(dynamic_cast<ButtonGrid*>(page.view.getComponentAt(middle)) != nullptr); // Only the plain panel.
 }
 
 TEST_CASE("nothing in About covers anything else, and the logo has room around it")
