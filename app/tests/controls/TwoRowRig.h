@@ -8,7 +8,11 @@ namespace iconsequence::test {
 /// The keyboard with the switch on and a mouse. Its keys are found by their place alone: 25 wide ones from edge to
 /// edge at the bottom, and a narrow one at the top of each line between them.
 struct TwoRowRig : KeyboardRig {
-    TwoRowRig() { app.toggles.set(Toggle::twoRowKeyboard, true); }
+    explicit TwoRowRig(std::unique_ptr<juce::PropertySet> settings = std::make_unique<juce::PropertySet>())
+        : KeyboardRig(std::move(settings))
+    {
+        app.toggles.set(Toggle::twoRowKeyboard, true);
+    }
 
     Piano& keys() { return find<Piano>(area, "Two rows of keys"); }
 

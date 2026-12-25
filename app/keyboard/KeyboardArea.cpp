@@ -15,10 +15,30 @@ Pitch firstC(Pitch firstKey)
     return Pitch(Pitch::lowest + octave * semitonesPerOctave);
 }
 
+juce::StringArray rootNames()
+{
+    juce::StringArray names;
+    for (int semitone = 0; semitone < semitonesPerOctave; ++semitone)
+        names.add(piano::noteNameOf(Pitch(Pitch::lowest + semitone)));
+    return names;
+}
+
+juce::StringArray scaleNames()
+{
+    juce::StringArray names;
+    for (const ScaleInfo& info : scaleTable())
+        names.add(info.label);
+    return names;
+}
+
 } // namespace
 
 KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char place)> letterAt)
-    : workspace(context.workspace), toggles(context.toggles), letterOnComputer(std::move(letterAt))
+    : workspace(context.workspace),
+      toggles(context.toggles),
+      letterOnComputer(std::move(letterAt)),
+      root("Root", "The note that the scale or chord starts from. Its name is bold", rootNames()),
+      scale("Scale or chord", "Its notes are the light keys. All keys go on playing", scaleNames())
 {
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -29,12 +49,19 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
     write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
 
+    root.onChoose = [this](int note) {
+        toggles.setRootAndScale({.root = note, .scale = toggles.rootAndScale().scale});
+    };
+    scale.onChoose = [this](int choice) {
+        toggles.setRootAndScale({.root = toggles.rootAndScale().root, .scale = static_cast<Scale>(choice)});
+    };
+
     computerKeys.onClick = [this] { toggles.setComputerKeysPlayNotes(!toggles.computerKeysPlayNotes()); };
     keys.onDown = [this](const juce::KeyPress& key) { return pressComputerKey(key); };
     keys.onUp = [this](int keyCode) { piano.touch(firstComputerFinger + keyCode, std::nullopt); };
 
-    for (auto* child :
-         std::initializer_list<juce::Component*>{&octaveDown, &range, &octaveUp, &computerKeys, &write, &piano})
+    for (auto* child : std::initializer_list<juce::Component*>{&octaveDown, &range, &root, &scale, &octaveUp,
+                                                               &computerKeys, &write, &piano})
         addAndMakeVisible(child);
 
     workspace.addListener(this);
@@ -101,6 +128,15 @@ void KeyboardArea::togglesChanged()
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
     piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout);
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
+    const auto chosen = toggles.rootAndScale();
+    twoRowLayout.setScale(chosen);
+    piano.repaint();
+    root.show(chosen.root);
+    scale.show(static_cast<int>(chosen.scale));
+    root.setVisible(hasTwoRows);
+    scale.setVisible(hasTwoRows);
+    resized();
+
     const bool hasLetters = toggles.computerKeysPlayNotes();
     computerKeys.setOn(hasLetters);
     showView();
@@ -145,6 +181,12 @@ void KeyboardArea::resized()
     computerKeys.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
     octaveDown.setBounds(top.removeFromLeft(buttonWidth));
     octaveUp.setBounds(top.removeFromRight(buttonWidth));
+    if (scale.isVisible()) {
+        constexpr int rootWidth = 66;
+        constexpr int scaleWidth = 142;
+        scale.setBounds(top.removeFromRight(scaleWidth + gap).withTrimmedRight(gap));
+        root.setBounds(top.removeFromRight(rootWidth + gap).withTrimmedRight(gap));
+    }
     range.setBounds(top.reduced(gap, 0));
 }
 
