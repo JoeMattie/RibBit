@@ -69,7 +69,7 @@ To use the room between the title and the Close button, let your content also be
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 620 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
-For something small that belongs to one button, `openDrawer` opens it right under that button and keeps the button lit. The content brings its own size. Escape and a click beside it close it, and that click does nothing else.
+For something small that belongs to one button, `openDrawer` opens it right under that button and keeps the button lit. The content brings its own size. Escape and a click beside it close it, and that click does nothing else; pressing **Options** again closes the drawer too.
 
 ## Song files
 
@@ -89,7 +89,7 @@ Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in
 
 When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
 
-To ask the person something about files, call `desk.ask(...)`. Questions come one at a time, over the whole page, and Escape always gives the answer that changes nothing.
+To ask the person something about files, call `desk.ask(...)`. Questions come one at a time, over the whole page, and Escape always gives the answer that changes nothing; that answer counts at once, while every other answer counts only when the question has been there for half a second, and an earlier press does nothing and starts the wait again.
 
 Use `BackgroundWork` for file work, so the screen does not wait for it. `SongKeeper` has its own two threads and does not use `BackgroundWork`. Other file work on the screen's thread includes reading settings at start and writing them about a second after a change (in `standalone/Main.cpp`), making this run's own subfolder in the Recovery folder at start, trying again there when the folder could not be made (including from the once-a-second timer), and removing that subfolder at close if it is empty, not the Recovery folder. Check runs such as `--picture` do none of this: they neither read nor write settings and are given no `SongFiles`. Check runs, and tests that do not test files, use an `AppModel` without `SongFiles` when they need one. Such an `AppModel` never reads or writes song, sound or recovery files; the save and export windows can still check whether a suggested file name exists.
 
