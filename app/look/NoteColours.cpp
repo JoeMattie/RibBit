@@ -170,7 +170,7 @@ juce::Colour instrumentColour(int instrumentNumber)
     static constexpr std::array<juce::uint32, numInstrumentColours> colours{
         0xff85d2ff, 0xffffb378, 0xffff9ec9, 0xfffff160, 0xffc8aaff, 0xff97f68e, 0xffff9b94,
         0xffffffff, 0xff99c190, 0xff60fff6, 0xffd4ca45, 0xff00cacb, 0xfff2cafc, 0xffffe5b1,
-        0xffbee1ac, 0xff1dc3ff, 0xff97d871, 0xffffcbc2, 0xffe9ab2b, 0xff52cc86};
+        0xffbee1ac, 0xff1dc3ff, 0xff97d871, 0xffffcbc2, 0xffe9ab2b, 0xff32dfb2};
     const auto index = juce::negativeAwareModulo(instrumentNumber - 1, numInstrumentColours);
     return juce::Colour{colours[static_cast<size_t>(index)]};
 }

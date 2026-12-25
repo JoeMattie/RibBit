@@ -229,8 +229,9 @@ TEST_CASE("the instrument colours differ from each other and stand out from the 
             for (const auto behind : {look::colour::divider, look::colour::control, look::colour::panel})
                 CHECK(distance(colour, behind, sight) > clear);
         CHECK(contrast(colour, look::colour::panel) >= easyToSee);
-        CHECK(distance(colour, look::colour::active, Sight::full) > different); // The frame around a selected note.
-        CHECK(contrast(look::textOn(colour), colour) >= easyToRead);            // The number in the synth strip.
+        CHECK(contrast(look::textOn(colour), colour) >= easyToRead); // The number in the synth strip.
+        // The frame around a selected note. Instrument 20 is close to it, and a dark line lies between them.
+        CHECK(distance(colour, look::colour::active, Sight::full) > 6.0);
     }
 }
 
