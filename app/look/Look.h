@@ -3,8 +3,8 @@
 // Every shared colour, size and font. Areas use these and never invent their own.
 //
 // Two rules keep the app readable for everyone:
-//  1. Text on any surface in `colour` and on the instrument colours below has a contrast of at least 7:1 (tested).
-//     Only on a note it is lower, on purpose. See `textOnNote`.
+//  1. Text on any surface in `colour` has a contrast of at least 7:1 (tested). Notes and instrument colours have
+//     rules of their own: `textOnNote` and `textOn`.
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
@@ -16,8 +16,9 @@ inline const juce::Colour control{0xff2b3543}; // A button or field at rest
 inline const juce::Colour outline{0xff7a8798}; // Edges of controls
 inline const juce::Colour divider{0xff36414f}; // Quiet lines between things
 inline const juce::Colour text{0xfff6f8fb};
-inline const juce::Colour textQuiet{0xffc3ccd8}; // Labels and units
-inline const juce::Colour active{0xff5fe3b5};    // On, chosen or playing
+inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
+inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
+inline const juce::Colour active = ribbitGreen;    // On, chosen or filled
 inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn{0xffff655c}; // Only for MUTE. Messages have the orange below, never this red.
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
@@ -56,12 +57,15 @@ juce::Font fixedWidth(); // Licence texts, whose columns only line up when all l
 // thread, because it keeps what it worked out.
 juce::Colour noteFill(Pitch, juce::Colour instrument);
 
+// The same with another share of the instrument's hue. With 0, a note has the same fill with every instrument.
+juce::Colour noteFill(Pitch, juce::Colour instrument, double instrumentShare);
+
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
 // on screen. The colours repeat after the last one, so always show the number as well.
 inline constexpr int numInstrumentColours = 20;
 juce::Colour instrumentColour(int instrumentNumber);
 
-// White or near black, whichever is easier to read on this colour. At least 4.4:1 on any. Not for notes.
+// For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);
 
 // Rounded background that every area starts with.
