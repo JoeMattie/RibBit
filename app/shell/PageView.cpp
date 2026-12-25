@@ -227,6 +227,7 @@ private:
 PageView::PageView(AppModel& model) : desk(model.songDesk()), page(std::make_unique<Page>(model))
 {
     setOpaque(true);
+    addAndMakeVisible(refused); // Behind the page.
     addAndMakeVisible(*page);
     setSize(layout::pageWidth, layout::pageHeight);
 }
@@ -268,6 +269,7 @@ void PageView::showDropHint(bool isShown)
 
 void PageView::resized()
 {
+    refused.setBounds(getLocalBounds());
     const juce::RectanglePlacement centred{juce::RectanglePlacement::centred};
     page->setTransform(centred.getTransformToFit(page->getLocalBounds().toFloat(), getLocalBounds().toFloat()));
 }

@@ -241,7 +241,8 @@ TEST_CASE("a slow double click on a number goes back to the preset in the whole 
         test::Rig rig;
         PageView page{rig.model};
         test::HiddenWindow window{page};
-        test::find<juce::Button>(page, "Edit").onClick();
+        window.setWantsKeyboardFocus(true); // As the real one does.
+        test::buttonNamed(page, "Edit").onClick();
         test::wait(20);
         auto& tune = test::find<ControlTile>(page, "Sound Tune");
         const auto instruments = [&] { return rig.app.editor.song().instruments; };

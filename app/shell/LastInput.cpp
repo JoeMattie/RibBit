@@ -1,4 +1,5 @@
 #include "LastInput.h"
+#include "RefusedClicks.h"
 
 namespace iconsequence {
 
@@ -71,8 +72,8 @@ bool LastInput::isSameClick(juce::Point<float> place) const
 void LastInput::mouseDown(const juce::MouseEvent& event)
 {
     returnedAt.reset();
-    if (event.eventComponent == page.getParentComponent()) // The page did not take it. That must not last for longer
-        return;                                            // because somebody goes on clicking.
+    if (dynamic_cast<RefusedClicks*>(event.eventComponent) != nullptr)
+        return; // Or the page would refuse for as long as somebody goes on clicking.
     const auto place = event.getEventRelativeTo(&page).position;
     const auto goesOn = isSameClick(place) && targetAt(page, *clickedPlace).part == event.eventComponent;
     if (!goesOn) {
