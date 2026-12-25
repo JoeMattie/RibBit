@@ -7,8 +7,8 @@ namespace iconsequence::grid {
 namespace {
 constexpr float playheadThickness = 3.0f;
 
-// Green is only for the cursor and the selection. The text on notes and the border of instrument 8 are as white as the
-// playhead. The line and END where the pattern ends are quieter.
+// Green is only for the cursor and the selection. The text on notes is as white as the playhead. The line and END where
+// the pattern ends are quieter.
 const auto playheadColour = look::colour::focus;
 const auto selectionColour = look::colour::active;
 

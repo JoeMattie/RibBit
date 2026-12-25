@@ -8,7 +8,10 @@ namespace {
 constexpr int smallestWithGaps = 8; // Pixels for one square, as in the app's icon.
 }
 
-Logo::Logo() : plain(read(LogoData::ribbitlogoondark_svg)), withGaps(read(LogoData::ribbitlogoslotsondark_svg))
+Logo::Logo(juce::Justification whereInBounds)
+    : justification(whereInBounds),
+      plain(read(LogoData::ribbitlogoondark_svg)),
+      withGaps(read(LogoData::ribbitlogoslotsondark_svg))
 {
     setTitle("RibBit");
     setInterceptsMouseClicks(false, false);
@@ -44,9 +47,10 @@ void Logo::paint(juce::Graphics& g)
     const auto partOfStep = [step](float share) { return juce::roundToInt(share * static_cast<float>(step)); };
     const auto gap = drawing.gap > 0 ? juce::jmax(1, partOfStep(drawing.gap)) : 0;
     const auto corner = static_cast<float>(partOfStep(drawing.corner));
+    const auto all = justification.appliedToRectangle(juce::Rectangle{columns * step - gap, rows * step - gap}, area);
     for (const auto& square : drawing.squares) {
         g.setColour(square.colour);
-        const juce::Point place{area.getX() + square.column * step, area.getY() + square.row * step};
+        const juce::Point place{all.getX() + square.column * step, all.getY() + square.row * step};
         g.fillRoundedRectangle(juce::Rectangle{step - gap, step - gap}.withPosition(place).toFloat(), corner);
     }
 }
