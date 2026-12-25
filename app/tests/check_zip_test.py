@@ -1,5 +1,6 @@
 """Tests what app/standalone/check_zip.py lets through to testers."""
 
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,14 +14,18 @@ import check_zip  # noqa: E402
 PACKAGE = ["RibBit/RibBit.exe", "RibBit/LICENSE.txt", "RibBit/NOTICE.txt", "RibBit/THIRD-PARTY-NOTICES.txt"]
 
 
+def with_zip(names, look):
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder, "RibBit-1.0.0-test.1-Windows.zip")
+        with zipfile.ZipFile(file, "w") as made:
+            for name in names:
+                made.writestr(name, b"")
+        return look(file)
+
+
 class CheckZip(unittest.TestCase):
     def check(self, names):
-        with tempfile.TemporaryDirectory() as folder:
-            file = Path(folder, "RibBit-1.0.0-test.1-Windows.zip")
-            with zipfile.ZipFile(file, "w") as made:
-                for name in names:
-                    made.writestr(name, b"")
-            check_zip.check(file)
+        with_zip(names, check_zip.check)
 
     def refuses(self, names, reason):
         with self.assertRaises(SystemExit) as refused:
@@ -53,6 +58,27 @@ class CheckZip(unittest.TestCase):
     def test_two_files_with_one_name(self):
         with self.assertWarns(UserWarning):
             self.refuses([*PACKAGE, PACKAGE[0]], "twice")
+
+
+class Program(unittest.TestCase):
+    """As the release run starts it. What counts there is the number that it ends with."""
+
+    def run_with(self, *arguments):
+        return subprocess.run([sys.executable, check_zip.__file__, *arguments], capture_output=True, text=True)
+
+    def test_the_package(self):
+        ended = with_zip(PACKAGE, self.run_with)
+        self.assertEqual(ended.returncode, 0, ended.stderr)
+        self.assertIn("nothing else", ended.stdout)
+
+    def test_a_song_in_it(self):
+        ended = with_zip([*PACKAGE, "RibBit/Songs/Bus.rib"], self.run_with)
+        self.assertEqual(ended.returncode, 1)
+        self.assertIn("RibBit/Songs/Bus.rib", ended.stderr)
+
+    def test_no_zip(self):
+        self.assertEqual(self.run_with().returncode, 1)
+        self.assertNotEqual(self.run_with("no such.zip").returncode, 0)
 
 
 if __name__ == "__main__":
