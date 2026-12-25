@@ -67,7 +67,7 @@ public:
     const SlotRect& selection() const { return selectedSlots; }
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
-    /// While the song plays, the note takes over its track like a piano key.
+    /// While the song plays, this and whatever else the grid lets hear sounds beside it, on the note's own track.
     void hearSlot(SlotPosition);
     /// The same whatever the toggle says. For the wheel, which has just changed the pitch of this note.
     void soundSlot(SlotPosition);
@@ -235,6 +235,7 @@ private:
     void tellOfRefusal();
     void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
+    Layer layerOfGrid() const;
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
     void sayEngineIsBehind();

@@ -488,9 +488,11 @@ TEST_CASE("while the song plays, each notch is heard at once")
     t.hear(2 * oneStep);
     const auto before = t.swings();
     REQUIRE(before > 0);
+    t.hear(10 * oneStep); // Past the stop on that track, so that the song's own note is over.
     t.turn(Mods::shiftModifier);
     CHECK(t.swings() == doctest::Approx(2 * before).epsilon(0.05));
-    t.hear(8 * oneStep); // Past the stop on that track.
+    t.finger.leave();
+    t.hear(oneStep);
     CHECK(t.listen(1000) < 0.001f);
 }
 

@@ -118,6 +118,11 @@ public:
     bool keyDown(int track, const Note& note, Clock::time_point when = Clock::now());
     bool keyUp(int track, Clock::time_point when = Clock::now());
 
+    /// The same for a note that is tried out while the song is edited, but it sounds beside what the track plays and
+    /// changes nothing there. It goes through the track's channel of the mixer. play() and stop() end it.
+    bool previewDown(int track, const Note& note);
+    bool previewUp(int track);
+
     /// STUB: live recording is not built yet. takeRecorded() is always empty.
     /// While on, keys pressed during playback are collected with the slots that the playhead passes.
     /// Call takeRecorded() on a timer and hand the result to recordSlots() in core/edit.

@@ -53,14 +53,14 @@ struct SetPlayOptions {
 };
 /// What a person holds down to hear a note outside the song.
 struct Touch {
-    enum class Kind { key, slot, stepButton };
+    enum class Kind { key, slot, stepButton, preview };
 
     Kind kind = Kind::key;
     int step = 0; ///< Of the slot or the button.
 
     friend bool operator==(const Touch&, const Touch&) = default;
 };
-/// Only a key sounds while the song plays.
+/// While the song plays, only a key and a preview sound. A key takes its track over, and a preview sounds beside it.
 struct SoundNote {
     int track;
     Note note;
@@ -165,6 +165,9 @@ private:
     void noticeOtherSong(const Song& song);
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
+    void releaseSounded(Layer layer, int track, std::size_t firstSongEvent, int frameCount);
+    SoundedNote& soundedOn(Layer layer, int track);
+    void endPreviews(const decltype(NoteEvent::action)& how);
 
     double sampleRate;
     Sequencer sequencer;
@@ -179,6 +182,7 @@ private:
     bool playWasRefused = false;
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
+    std::array<SoundedNote, trackCount> previews;
 };
 
 } // namespace iconsequence
