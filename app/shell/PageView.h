@@ -1,5 +1,7 @@
 #pragma once
 
+#include "RefusedClicks.h"
+
 namespace iconsequence {
 
 // The one page: every area at its fixed place, scaled as a whole to fit the window. A song file that is dropped
@@ -24,6 +26,7 @@ private:
     void showDropHint(bool);
 
     SongDesk& desk;
+    RefusedClicks refused;
     std::unique_ptr<Page> page;
     bool hasDropHint = false;
 

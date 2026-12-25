@@ -33,7 +33,6 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     number.setColour(juce::Label::backgroundColourId, look::colour::page);
     number.setColour(juce::Label::outlineColourId, look::colour::outline);
     number.setColour(juce::Label::textWhenEditingColourId, look::colour::text);
-    number.setEditable(true);
     number.onEditorShow = [this] { editNumber(); };
     number.onTextChange = [this] { useTypedNumber(); };
     addAndMakeVisible(number);
