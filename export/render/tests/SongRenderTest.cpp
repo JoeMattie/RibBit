@@ -155,7 +155,7 @@ TEST_CASE("a song that ends in silence gets no tail")
 TEST_CASE("the length of a song is known before it is rendered")
 {
     Song song = songOfThreeSteps();
-    song.order = {PatternId{1}, PatternId{1}};
+    song.order = inFirstRow({PatternId{1}, PatternId{1}});
     CHECK(songFrames(song, 48000) == 36000);
     CHECK(songFrames(song, 48000, PositionRange{1, 1}) == 18000);
     CHECK(songFrames(song, 48000, PositionRange{1, 2}) == 0);
@@ -173,7 +173,7 @@ TEST_CASE("a song that cannot play is refused")
 TEST_CASE("the length of the longest song is right to the sample")
 {
     Song song = makeNewSong();
-    song.order.assign(mostOrderEntries, PatternId{1});
+    song.order.assign(mostOrderEntries, Column::with(PatternId{1}));
     song.shuffle = Shuffle{100}; // Makes no difference to a pattern with an even number of steps.
     song.tempo = Tempo{40};
     // A step at 40 BPM is 0.375 seconds.
