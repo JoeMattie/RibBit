@@ -318,7 +318,7 @@ TEST_CASE("every note of a pattern has the same shape, wherever it lies between 
                     return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
                 };
                 CHECK(difference(at(18.5f, 4.4f), fill) <= 2);
-                // The lip gets darker here. Windows is up to 3 away from the spec, and a Mac, with coarser shading, 14.
+                // The lip gets darker here. Windows is up to 6 away from the spec, and a Mac, with coarser shading, 14.
                 const auto row = std::floor((tile.getY() + 32.0f) * scale) + 0.5f;
                 const auto share = (row / scale - tile.getY()) / tile.getHeight();
                 CHECK(difference(at(18.5f, 32.0f), bodyColour(instrument, share)) <= 16);
