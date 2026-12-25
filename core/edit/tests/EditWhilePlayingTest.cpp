@@ -60,15 +60,15 @@ struct EmptyRowPlays {
 
     Pitches hearSteps(int steps) { return hear(sequencer, editor, steps); }
 
-    /// How many steps go by from here until the column starts again.
-    int stepsToEnd()
+    /// Plays until the column starts again, and says how many steps it had.
+    int stepsInPass()
     {
-        for (int steps = 1; steps <= stepCount; ++steps) {
+        int last = 0;
+        do {
+            last = sequencer.position().step;
             hearSteps(1);
-            if (sequencer.position().step == 0)
-                return steps;
-        }
-        return 0;
+        } while (sequencer.position().step > last);
+        return last + 1;
     }
 
     static constexpr OrderSlot emptyRow{0, 2};
@@ -182,13 +182,60 @@ TEST_CASE("the column goes on to its full length after Undo of the first break i
     session.write(10, PatternBreak{});
     session.hearSteps(2);
     REQUIRE(session.editor.undo());
-    SUBCASE("Undo") { CHECK(session.stepsToEnd() == stepCount - 5); }
+    SUBCASE("Undo") { CHECK(session.stepsInPass() == stepCount); }
     SUBCASE("Redo")
     {
         session.hearSteps(2);
         REQUIRE(session.editor.redo());
-        CHECK(session.stepsToEnd() == 3);
+        CHECK(session.stepsInPass() == 10);
     }
+}
+
+TEST_CASE("NEW on an empty slot counts at once in both directions, with what was written there")
+{
+    EmptyRowPlays session;
+    session.change(addPatternIn(session.emptyRow));
+    session.write(10, Note{.pitch = lowNote});
+    session.hearSteps(1);
+    REQUIRE(session.editor.undo());
+    SUBCASE("a moment between the steps back") { session.hearSteps(1); }
+    SUBCASE("both steps back at once") {}
+    REQUIRE(session.editor.undo());
+    REQUIRE_FALSE(session.editor.song().order.at(0).at(session.emptyRow.row).has_value());
+    SUBCASE("then a note")
+    {
+        SUBCASE("a moment later") { CHECK(session.hearSteps(1).empty()); }
+        SUBCASE("at once") {}
+        session.write(12, Note{.pitch = highNote});
+        CHECK(session.hearSteps(10) == Pitches{highNote.value()});
+    }
+    SUBCASE("then a break")
+    {
+        session.write(12, PatternBreak{});
+        CHECK(session.stepsInPass() == 12);
+    }
+    SUBCASE("then Redo of both")
+    {
+        CHECK(session.hearSteps(1).empty());
+        REQUIRE(session.editor.redo());
+        REQUIRE(session.editor.redo());
+        CHECK(session.hearSteps(10) == Pitches{lowNote.value()});
+    }
+}
+
+TEST_CASE("another number in a slot waits for the end of the column, also when the old number is used again")
+{
+    EmptyRowPlays session;
+    session.change(addPatternIn(session.emptyRow));
+    const auto old = session.editor.song().order.at(0).at(session.emptyRow.row);
+    session.hearSteps(1);
+    session.change(setInOrder(session.emptyRow, patternWithNumber(6)));
+    session.write(12, Note{.pitch = highNote});
+    session.change(addPatternAfter({0, 0}));
+    REQUIRE(session.editor.song().order.at(1).at(0) == old);
+    CHECK(session.hearSteps(stepCount - 5).empty());
+    CHECK(session.hearSteps(stepCount).empty()); // The new column.
+    CHECK(session.hearSteps(stepCount) == Pitches{highNote.value()});
 }
 
 TEST_CASE("Undo of the first note in an empty row leaves the note that sounds alone")

@@ -12,6 +12,8 @@ This file continues the [feature spec](feature-spec.md) and uses its [labels](fe
 
 ### How sound flows
 
+In iSequence, with its 8 tracks:
+
 ```
 track 1-8 (volume, mute, solo) --> Main, or one rack slot
 rack slot A-E                  --> Main, or a later rack slot (D not checked)
@@ -116,7 +118,7 @@ How the display is opened, drawn on and cleared is in [the grid section](feature
 **Proposal**, later. Keep one value per step, stored in the pattern, with the smoothing knob saved in the song. Three things stay apart:
 
 1. **The knob's saved setting.** Curves never change it.
-2. **The target for each step.** This is the value drawn on that step. If there is none, it is the last value drawn before it, counting through the song's positions from the start. Values on or after a [pattern's break](feature-spec.md#pattern-breaks-and-the-playhead) are ignored. The break that counts is the earliest one on any of the 8 tracks, so a pattern that is skipped because it breaks on step 1 gives no value at all. If no value is found, it is the knob's saved setting. LOOP, jumps and playing from the middle never change a target.
+2. **The target for each step.** This is the value drawn on that step. If there is none, it is the last value drawn before it, counting through the song's positions from the start. Values on or after a [pattern's break](feature-spec.md#pattern-breaks-and-the-playhead) are ignored. The break that counts is the earliest one on any of the 16 tracks, so a column that is skipped because it breaks on step 1 gives no value at all. If no value is found, it is the knob's saved setting. LOOP, jumps and playing from the middle never change a target.
 3. **The value you hear.** It moves towards the target at the speed of the smoothing knob. When play or an export starts, it begins exactly on the target. After a jump or a loop restart it glides from where it is, as between any two steps, so nothing clicks.
 
 *Example:* the first pattern sets a track's volume to 20%, and you delete the curve in the second pattern. The second pattern then plays at 20%, because the first still supplies a value. Put a skipped pattern between them, with 0% drawn on it, and the last one still plays at 20%. Delete the first pattern's curve too, and both play at the knob's saved setting.

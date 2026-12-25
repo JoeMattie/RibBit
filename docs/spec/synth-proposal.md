@@ -482,7 +482,7 @@ These limits always hold, however fast the events come:
 - **In a song, rule 4 is almost never needed.** The shortest possible step is about 27 ms (280 BPM at full shuffle), and a cut takes 5 ms. Only keys, taps, STEP and the start command can come faster than that.
 - **Worst case:** 80 voices × (4 chord notes + 1 sub) = 400 oscillators. Set memory aside for all of them at the start.
 
-Eight loud tracks together can go above full scale, so the mixer needs a final safety limiter.
+Several loud tracks together can go above full scale, so the mixer needs a final safety limiter.
 
 ## What to save with a song
 
@@ -536,7 +536,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it was that day. Clap and Snare have changed since, and the project's own tests check them.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. It had 8 tracks, as the app had then, so its results for all tracks together, also the speed, are for 8. The results are for the design as it was that day. Clap and Snare have changed since, and the project's own tests check them.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|
@@ -564,7 +564,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Same after saving | Save, reopen and render the [sound with no default values](#what-to-save-with-a-song) and 300 random ones | Every setting is the same, and every byte of the sound | Identical, with the trial's own reading and writing. The app's is not built yet. |
 | Same on other computers | Compare Windows, Mac, iPad and Android at 44,100 | No sample differs by more than −90 dBFS | Two processor types on one Mac: 9 of 705,600 samples differed, by −175 dBFS at most. Windows not tried. |
 | Any sound is safe | 300 random sounds, one track | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −3.3 dBFS. |
-| Voice limit, in a song | A new 4-note chord with sub on every step at 280 BPM, all 8 tracks, longest Release | Never above 40 voices or 200 oscillators, and no note lost | 40 and 200, none lost |
+| Voice limit, in a song | A new 4-note chord with sub on every step at 280 BPM, all tracks, longest Release | Never above 80 voices or 400 oscillators, and no note lost | With 8 tracks, the limits were 40 and 200. It reached both, and none was lost. |
 | Voice limit, by hand | One minute of random notes, glides, stops and start commands on all tracks, 0 to 10 ms apart and often on the same sample. Also stop a track that has 3 voices fading, then play a note. | Never more than 5 voices on a track. Every new note starts on its sample. No invalid numbers, and exact silence at the end. | 34,569 events with 20,790 new notes. All passed. |
 | Start command | Give it while 4 voices sound on every track, and again while a song plays. | The first notes start on that sample. All older voices are gone 5 ms later. From 20 ms on, the sound is the same as after a start in silence, within −90 dBFS. | Passed, with no difference |
 | Play button | Press it while a song plays and a piano key is down. Then press it again. | The first press stops playback and the take. No voice is cut, none starts, and each held voice fades by its own Release. The second press gives the start command. | Passed. All 8 held voices fell by 6 dB in 100 ms with a Release of 1 s. The trial cannot record, so the take is not tested. |
@@ -572,7 +572,7 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Letting go of an old press | Press a note, then replace it on the same track by a key, a tap, a STEP or the start command. Then let go of the first press, also within its first 10 ms. After that, one minute of random presses, let go in any order. | The newer note sounds as if the first press had never been let go, byte for byte. | 27 of 27 cases passed. When letting go gave only the track, 14 of them failed. In the random minute, 1,480 of 2,429 let-goes came after the note had been replaced, and none ended another note. |
 | Over the top frequency | See [Measuring clicks](#measuring-clicks) | Below −50 dBFS in both directions, and below −90 dBFS while above the limit | −73.5 dBFS for Tune, and −66.1 dBFS at worst for everything else. Without the fade, a click of −24 dBFS. |
 | Speed | The song from the first voice limit check | At least 4 times faster than real time on the hosted Windows machine | About 15 times, going by processor time |
-| Silence at the end | All 8 tracks sound, with different Releases, one of them the longest. Let go of everything and look at the finished mix, after the mixer. Then the same with one note that an LFO silences for a moment. | The synth says it is finished only once every track is. After that, and the limiter's 2 ms delay, every sample of the mix is exactly zero. A quiet moment does not count as the end. | All tracks added up: finished after 16.67 s, and exactly zero from then on. The note was silent for a moment, came back, and ended after 3.33 s with a Release of 2 s. |
+| Silence at the end | All tracks sound, with different Releases, one of them the longest. Let go of everything and look at the finished mix, after the mixer. Then the same with one note that an LFO silences for a moment. | The synth says it is finished only once every track is. After that, and the limiter's 2 ms delay, every sample of the mix is exactly zero. A quiet moment does not count as the end. | All 8 tracks added up: finished after 16.67 s, and exactly zero from then on. The note was silent for a moment, came back, and ended after 3.33 s with a Release of 2 s. |
 | Drums | The five drum presets | Each ends by itself without a stop. The kick falls below 60 Hz within 30 ms. The clap has at least three bursts, averaged over many notes. | All passed. The kick took under 20 ms, and the clap had four bursts. |
 
 ### Turning Length while an LFO plays
