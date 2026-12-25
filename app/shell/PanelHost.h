@@ -12,6 +12,9 @@ public:
     // Opens a large panel over the lower part of the page. The grid, the upper row of controls, Options and Mixer stay
     // visible and usable. Only one panel or window is open at a time.
     //
+    // It gets the keyboard focus, and Tab goes round inside it. When it closes, the focus goes back to where it was.
+    // Tab and Escape are for the panel wherever the focus is. Other keys do what they always do, unless it uses them.
+    //
     // Shows this content under a title and a Close button, which lie over the lower row of controls. Replaces a panel
     // that is already open. The content is given 1248 x 169 units and is deleted when the panel closes. When it is
     // also a PanelTitleRow, its row stands in place of the title. When it is a PanelWithoutTitle, there is neither a
