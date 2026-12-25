@@ -57,6 +57,7 @@ private:
     void fillColumn(int place);
     Command fill(PatternId pattern);
     Command changeSlots(PatternId pattern);
+    void write(OrderSlot slot);
     void dragPlace();
     void dragPattern(OrderSlot slot);
     void undoOrRedo();

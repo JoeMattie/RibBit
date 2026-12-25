@@ -35,9 +35,11 @@ Status writeChanges(Song& song, int place, const SlotGrid& before, const SlotGri
             if (after.at(position) == before.at(position))
                 continue;
             auto& slot = song.order.at(place).at(rowOf(track));
-            if (!slot)
+            if (!slot) {
                 if (const Status status = putNewPattern(song, slot, {}); !status)
                     return status;
+                song.findPattern(*slot)->cameWithWriting = true;
+            }
             song.findPattern(*slot)->at(inPattern(position)) = after.at(position);
         }
     }

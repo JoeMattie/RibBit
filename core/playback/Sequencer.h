@@ -31,7 +31,8 @@ enum class RingingNotes {
 ///
 /// The song may be edited between blocks. Tempo, shuffle, notes and breaks take effect as they come.
 /// Edits to the playing order count when the column that plays has ended. Until then its patterns play on,
-/// even if they were taken out of the song. Only a pattern that comes into an empty slot of it joins in at once.
+/// even if they were taken out of the song. Two things count at once: a pattern that comes into an empty slot of the
+/// column joins in, and one that came with the first note in a row goes when Undo takes that note away.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {
@@ -119,11 +120,13 @@ private:
     struct PlayingPattern {
         PatternId id;
         Identity identity;
+        bool cameWithWriting;
     };
 
     void followEdits(const Song& song);
     void noteJump(const Song& song);
     void followPatterns(const Song& song);
+    void followPattern(int row, const Song& song);
     void startPattern(int row, const Song& song);
     bool isPlayingElsewhere(int row, const Song& song) const;
     void showPosition();

@@ -171,11 +171,13 @@ void ArrangementPlayer::followPatterns(const Song& song)
 {
     const auto place = this->place(song);
     for (int row = 0; row < rowCount; ++row) {
-        if (playing[row]) {
-            if (const Pattern* inSong = patternWith(song, playing[row]->identity))
-                playing[row] = *inSong;
+        const Pattern* inSong = playing[row] ? patternWith(song, playing[row]->identity) : nullptr;
+        if (inSong)
+            playing[row] = *inSong;
+        else if (place && playing[row] && playing[row]->cameWithWriting)
+            playing[row].reset();
+        if (playing[row])
             continue;
-        }
         const Pattern* inSlot = place ? patternAt(song, *place, row) : nullptr;
         const auto isTheSame = [&](const auto& other) { return other && other->identity == inSlot->identity; };
         if (inSlot && std::ranges::none_of(playing, isTheSame))
