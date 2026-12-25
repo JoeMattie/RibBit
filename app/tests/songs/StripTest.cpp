@@ -87,6 +87,25 @@ TEST_CASE("a tap on a pattern selects only that one, and a tap on the number the
     CHECK(rig.selectedInView() == "2:2");
 }
 
+TEST_CASE("a pattern is a chip in its own colour, lit from above, and a selected one is green")
+{
+    SongRig rig(threeColumns);
+    rig.tap(OrderSlot{0, 0});
+    CHECK(rig.slotInView({0, 0}).colour == look::colour::active);
+    CHECK(rig.slotInView({0, 1}).colour == look::colour::pattern);
+
+    const juce::Colour pink{0xffe040a0};
+    songs::SlotBox box;
+    box.show({.slot = {0, 0}, .number = 7, .colour = pink});
+    const auto picture = box.createComponentSnapshot(box.getLocalBounds(), true, 2.0f);
+    const auto at = [&](int y) { return picture.getPixelAt(12, y); }; // Beside the number.
+    CHECK(std::abs(at(14).getRed() - pink.getRed()) <= 2);
+    CHECK(std::abs(at(14).getGreen() - pink.getGreen()) <= 2);
+    CHECK(std::abs(at(14).getBlue() - pink.getBlue()) <= 2);
+    CHECK(at(2).getPerceivedBrightness() > at(14).getPerceivedBrightness() + 0.05f);
+    CHECK(at(31).getPerceivedBrightness() < at(14).getPerceivedBrightness() - 0.1f);
+}
+
 TEST_CASE("the strip marks the other places that play a selected pattern")
 {
     SongRig rig({{0, 1}, {0, 2, 1}, {3}});

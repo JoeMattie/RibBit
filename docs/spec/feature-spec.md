@@ -1196,6 +1196,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Topic | What ours does |
 |---|---|
 | A column | Its number, and under it a slot for each of the 4 rows. A slot shows the number of its pattern, and an empty one is dark. |
+| A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It is grey. A colour for each pattern comes later. |
 | Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
 | Selected | A selected pattern is filled with green. When a whole column is selected, all its patterns are green, and its empty slots stay dark (**Decided**). A selected empty slot has only a green edge. |
 | The same pattern elsewhere | A green edge. |
