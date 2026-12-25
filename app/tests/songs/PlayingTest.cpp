@@ -149,6 +149,22 @@ TEST_CASE("the screen follows the music again after another tap, To start or a n
     CHECK(rig.shown() == next);
 }
 
+TEST_CASE("the empty slot that was tapped stays the one with the frame when Undo takes away a column before it")
+{
+    PlayingRig rig({{0, 1}, {2, 3}, {4}, {5, 6}});
+    rig.press("Repeat"); // Of the whole first column.
+    REQUIRE(rig.order() == "00/01 00/01 02/03 04 05/06");
+    rig.tap(OrderSlot{3, 1});
+    rig.undo();
+    CHECK(rig.selected() == "3:2");
+    CHECK(rig.selectedInView() == "3:2");
+    rig.runSteps(patternSteps + 1);
+    REQUIRE(rig.playingBoxes() == std::vector{1});
+    CHECK(rig.selected() == "3:2");
+    rig.press("New");
+    CHECK(rig.order() == "00/01 02/03 04/07 05/06");
+}
+
 TEST_CASE("an empty slot that was tapped before Play does not hold the screen")
 {
     SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}});
