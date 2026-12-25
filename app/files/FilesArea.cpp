@@ -7,7 +7,7 @@ namespace iconsequence {
 namespace {
 constexpr int spaceAbove = 5;
 constexpr int logoHeight = 24;
-constexpr int titleTop = 30;
+constexpr int titleTop = 31;
 constexpr int titleHeight = 20;
 constexpr int buttonHeight = 26;
 constexpr int gapBetweenButtons = 4;

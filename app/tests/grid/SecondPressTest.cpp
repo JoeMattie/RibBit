@@ -183,7 +183,7 @@ TEST_CASE("a note that was pasted or typed since the click has not been clicked 
 TEST_CASE("after a click, pressing again and dragging clones the note to where it is let go, whatever the button says")
 {
     for (const auto button : {DragAction::move, DragAction::copy})
-        for (const auto place : {SlotPosition{0, 6}, SlotPosition{2, 7}, SlotPosition{2, 0}, SlotPosition{11, 31}}) {
+        for (const auto place : {SlotPosition{0, 6}, SlotPosition{2, 7}, SlotPosition{2, 0}, test::lastSlot}) {
             GridWithNote t;
             t.context.workspace.setDragAction(button);
             const auto before = t.slots();

@@ -15,7 +15,9 @@ struct ChoosingRig : SynthRig {
         auto song = makeNewSong();
         song.instruments = {soundCalled("Buzz Bass"), soundCalled("Major Pad")};
         const auto put = [&](int track, int step, int pitch) {
-            song.patterns[0].at({track, step}) = Note{.pitch = Pitch{pitch}, .instrument = songPlays};
+            const SlotPosition place{track, step};
+            song.patterns.at(static_cast<size_t>(rowOf(track))).at(inPattern(place)) =
+                Note{.pitch = Pitch{pitch}, .instrument = songPlays};
         };
         put(0, 0, 60);
         put(0, 2, 64);

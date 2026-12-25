@@ -83,7 +83,7 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note o
         t.context.toggles.set(Toggle::tapMovesPlayhead, true);
         t.context.toggles.set(Toggle::moveCursorAfterNote, true);
         t.context.workspace.setInstrument(InstrumentNumber{3}); // What a typed note would get.
-        const auto places = {SlotPosition{2, 3}, SlotPosition{2, 9}, SlotPosition{11, 31}};
+        const auto places = {SlotPosition{2, 3}, SlotPosition{2, 9}, test::lastSlot};
         for (const auto place : places) {
             t.rightClick(place);
             CHECK(t.slots().at(place) == selected);
@@ -94,7 +94,7 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note o
         CHECK(t.slots().at(original) == selected);
 
         t.context.workspace.undo(); // One click at a time.
-        CHECK(t.slots().at({11, 31}) == empty);
+        CHECK(t.slots().at(test::lastSlot) == empty);
         CHECK(t.slots().at({2, 9}) == selected);
         t.context.workspace.undo();
         CHECK(t.slots().at({2, 9}) == empty);

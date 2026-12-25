@@ -14,7 +14,8 @@ using grid::GridPicture;
 
 namespace {
 constexpr std::array everyScale{1.0f, 0.75f, 2.0f}; // 0.75 is the smallest window, 960 x 600.
-constexpr std::array corners{SlotPosition{0, 0}, SlotPosition{0, 31}, SlotPosition{11, 0}, SlotPosition{11, 31}};
+constexpr std::array corners{SlotPosition{0, 0}, SlotPosition{0, 31}, SlotPosition{test::lastSlot.track, 0},
+                             test::lastSlot};
 constexpr SlotPosition middle{3, 9};
 
 const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
@@ -355,7 +356,7 @@ TEST_CASE("pictures of the note colours: a full pattern, a selected note close u
         test::keepToLookAt(t.draw(scale), name);
 
     std::vector<juce::Image> closeUps;
-    for (const auto slot : {SlotPosition{5, 18}, SlotPosition{11, 31}, SlotPosition{0, 0}}) {
+    for (const auto slot : {SlotPosition{5, 18}, test::lastSlot, SlotPosition{0, 0}}) {
         t.context.workspace.select(SlotRect::single(slot));
         const auto around = GridOnPage::slot(slot).expanded(100.0f, 45.0f).toNearestInt();
         closeUps.push_back(

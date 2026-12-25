@@ -502,7 +502,7 @@ TEST_CASE("when a pattern comes back after a short one, the line does not show t
             session.change(setSlot(first, {1, 4}, PatternBreak{}));
             session.change(setSlot(second, {1, 1}, PatternBreak{}));
             session.play(at(first, 0));
-            auto shown = first;
+            std::optional<int> shown = first;
             auto before = 0.0;
             int rounds = 0;
             for (double time = delay + 0.1; time < delay + 4; time += session.refreshTime) {

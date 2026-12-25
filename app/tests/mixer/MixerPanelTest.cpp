@@ -9,6 +9,7 @@ using namespace iconsequence;
 using mixer::VolumeFader;
 using test::FaderMouse;
 using test::MixerRig;
+using test::startVolume;
 
 namespace {
 // Lets the app's timers run for a while.
@@ -22,12 +23,12 @@ void wait(std::chrono::milliseconds time)
 }
 } // namespace
 
-TEST_CASE("a new song starts with the tracks at 80% and the master at 100%")
+TEST_CASE("a new song starts with the tracks at 65% and the master at 100%")
 {
     MixerRig rig;
     rig.checkThatThePanelShowsTheSong();
-    CHECK(rig.number("Track 1").getText() == "80%");
-    CHECK(rig.number("Track 8").getText() == "80%");
+    for (int track = 1; track <= trackCount; ++track)
+        CHECK(rig.number("Track " + juce::String(track)).getText() == "65%");
     CHECK(rig.number("Master").getText() == "100%");
 }
 
@@ -38,14 +39,14 @@ TEST_CASE("each fader changes its own volume and no other")
         MixerRig rig;
         FaderMouse{rig.fader("Track " + juce::String(moved + 1))}.drag(500.0f);
         for (int index = 0; index < trackCount; ++index)
-            CHECK(rig.track(index) == (index == moved ? 0 : 80));
+            CHECK(rig.track(index) == (index == moved ? 0 : startVolume));
         CHECK(rig.master() == 100);
         rig.checkThatThePanelShowsTheSong();
     }
     MixerRig rig;
     FaderMouse{rig.fader("Master")}.drag(500.0f);
     CHECK(rig.master() == 0);
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
     rig.checkThatThePanelShowsTheSong();
 }
 
@@ -55,7 +56,7 @@ TEST_CASE("one drag is one step to undo, and the fader follows undo and redo")
     FaderMouse mouse{rig.fader("Track 3")};
     mouse.drag(40.0f);
     const int first = rig.track(2);
-    CHECK(first < 80);
+    CHECK(first < startVolume);
     mouse.drag(40.0f);
     const int second = rig.track(2);
     CHECK(second < first);
@@ -64,7 +65,7 @@ TEST_CASE("one drag is one step to undo, and the fader follows undo and redo")
     CHECK(rig.track(2) == first);
     rig.checkThatThePanelShowsTheSong();
     rig.app.workspace.undo();
-    CHECK(rig.track(2) == 80);
+    CHECK(rig.track(2) == startVolume);
     rig.checkThatThePanelShowsTheSong();
     CHECK_FALSE(rig.app.editor.canUndo());
     rig.app.workspace.redo();
@@ -126,7 +127,7 @@ TEST_CASE("a double-click is one step to undo")
     auto& number = rig.number("Track 1");
     number.setText("20", juce::sendNotificationSync);
     FaderMouse{rig.fader("Track 1")}.doubleClick();
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
     rig.app.workspace.undo();
     CHECK(rig.track(0) == 20);
 
@@ -155,12 +156,12 @@ TEST_CASE("two faders that are moved together are one step to undo")
     left.release();
     right.moveTo(140.0f);
     right.release();
-    CHECK(rig.track(0) < 80);
+    CHECK(rig.track(0) < startVolume);
     CHECK(rig.track(1) < rig.track(0));
 
     rig.app.workspace.undo();
-    CHECK(rig.track(0) == 80);
-    CHECK(rig.track(1) == 80);
+    CHECK(rig.track(0) == startVolume);
+    CHECK(rig.track(1) == startVolume);
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
@@ -182,7 +183,7 @@ TEST_CASE("another edit while a fader is held is a step of its own")
     CHECK(rig.app.editor.song().tempo == Tempo{120});
     CHECK(rig.track(0) == held);
     rig.app.workspace.undo();
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
 }
 
 TEST_CASE("turns of the wheel are one step to undo until there is a pause or another fader moves")
@@ -193,30 +194,30 @@ TEST_CASE("turns of the wheel are one step to undo until there is a pause or ano
     one.turnWheel(-1);
     one.turnWheel(-1);
     two.turnWheel(-1);
-    CHECK(rig.track(0) == 70);
-    CHECK(rig.track(1) == 75);
+    CHECK(rig.track(0) == startVolume - 10);
+    CHECK(rig.track(1) == startVolume - 5);
 
     SUBCASE("another fader")
     {
         rig.app.workspace.undo();
-        CHECK(rig.track(1) == 80);
-        CHECK(rig.track(0) == 70);
+        CHECK(rig.track(1) == startVolume);
+        CHECK(rig.track(0) == startVolume - 10);
         rig.app.workspace.undo();
-        CHECK(rig.track(0) == 80);
+        CHECK(rig.track(0) == startVolume);
     }
     SUBCASE("a pause")
     {
         wait(std::chrono::milliseconds{700});
         two.turnWheel(-1);
-        CHECK(rig.track(1) == 70);
+        CHECK(rig.track(1) == startVolume - 10);
         rig.app.workspace.undo();
-        CHECK(rig.track(1) == 75);
+        CHECK(rig.track(1) == startVolume - 5);
     }
     SUBCASE("a drag of the same fader")
     {
         two.drag(40.0f);
         rig.app.workspace.undo();
-        CHECK(rig.track(1) == 75);
+        CHECK(rig.track(1) == startVolume - 5);
     }
 }
 
@@ -225,15 +226,15 @@ TEST_CASE("late wheel events after undo leave the volume and redo alone")
     MixerRig rig;
     FaderMouse mouse{rig.fader("Track 1")};
     mouse.turnWheel(-1);
-    REQUIRE(rig.track(0) == 75);
+    REQUIRE(rig.track(0) == startVolume - 5);
     rig.app.workspace.undo();
-    REQUIRE(rig.track(0) == 80);
+    REQUIRE(rig.track(0) == startVolume);
     for (int event = 0; event < 4; ++event)
         mouse.turnWheelInertial(-1.0f);
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
     rig.checkThatThePanelShowsTheSong();
     rig.app.workspace.redo();
-    CHECK(rig.track(0) == 75);
+    CHECK(rig.track(0) == startVolume - 5);
     rig.checkThatThePanelShowsTheSong();
 }
 
@@ -249,7 +250,7 @@ TEST_CASE("right after Undo, a key, the wheel and a press start from the song an
         {"arrow key down", [](VolumeFader& fader) { fader.keyPressed(juce::KeyPress{juce::KeyPress::downKey}); }, -1},
         {"wheel up", [](VolumeFader& fader) { FaderMouse{fader}.turnWheel(1); }, 5},
         {"wheel down", [](VolumeFader& fader) { FaderMouse{fader}.turnWheel(-1); }, -5},
-        {"double-click", [](VolumeFader& fader) { FaderMouse{fader}.doubleClick(); }, 10},
+        {"double-click", [](VolumeFader& fader) { FaderMouse{fader}.doubleClick(); }, startVolume - 70},
         {"drag to the top", [](VolumeFader& fader) { FaderMouse{fader}.drag(-500.0f); }, 30},
     };
     for (const Way& way : ways)
@@ -283,7 +284,7 @@ TEST_CASE("a typed number just before a turn of the wheel is a step of its own")
     rig.app.workspace.undo();
     CHECK(rig.track(0) == 35);
     rig.app.workspace.undo();
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
 }
 
 TEST_CASE("a turn of the wheel just before a typed number is a step of its own")
@@ -292,13 +293,13 @@ TEST_CASE("a turn of the wheel just before a typed number is a step of its own")
     auto& number = rig.number("Track 1");
     FaderMouse mouse{rig.fader("Track 1")};
     mouse.turnWheel(-1);
-    CHECK(rig.track(0) == 75);
+    CHECK(rig.track(0) == startVolume - 5);
     number.setText("35", juce::sendNotificationSync);
     CHECK(rig.track(0) == 35);
     rig.app.workspace.undo();
-    CHECK(rig.track(0) == 75);
+    CHECK(rig.track(0) == startVolume - 5);
     rig.app.workspace.undo();
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
 }
 
 TEST_CASE("a number that is typed while another fader is held is a step of its own")
@@ -308,7 +309,7 @@ TEST_CASE("a number that is typed while another fader is held is a step of its o
     mouse.press(40.0f);
     mouse.moveTo(60.0f);
     const int first = rig.track(1);
-    REQUIRE(first < 80);
+    REQUIRE(first < startVolume);
     rig.number("Track 1").setText("35", juce::sendNotificationSync);
     mouse.moveTo(80.0f);
     mouse.release();
@@ -320,9 +321,9 @@ TEST_CASE("a number that is typed while another fader is held is a step of its o
     CHECK(rig.track(0) == 35);
     rig.app.workspace.undo();
     CHECK(rig.track(1) == first);
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
     rig.app.workspace.undo();
-    CHECK(rig.track(1) == 80);
+    CHECK(rig.track(1) == startVolume);
     CHECK_FALSE(rig.app.editor.canUndo());
     rig.checkThatThePanelShowsTheSong();
 }
@@ -333,13 +334,13 @@ TEST_CASE("typing the same number makes no undo step, and does not split the dra
     FaderMouse mouse{rig.fader("Track 2")};
     mouse.press(40.0f);
     mouse.moveTo(60.0f);
-    rig.number("Track 1").setText("80", juce::sendNotificationSync);
-    CHECK(rig.track(0) == 80);
-    CHECK(rig.number("Track 1").getText() == "80%");
+    rig.number("Track 1").setText(juce::String(startVolume), juce::sendNotificationSync);
+    CHECK(rig.track(0) == startVolume);
+    CHECK(rig.number("Track 1").getText() == juce::String(startVolume) + "%");
     mouse.moveTo(80.0f);
     mouse.release();
     rig.app.workspace.undo();
-    CHECK(rig.track(1) == 80);
+    CHECK(rig.track(1) == startVolume);
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
@@ -354,7 +355,7 @@ TEST_CASE("the panel may close while a fader is held")
     rig.app.workspace.change(setTrackVolume(1, Volume{10}));
 
     rig.app.workspace.undo();
-    CHECK(rig.track(1) == 80);
+    CHECK(rig.track(1) == startVolume);
     CHECK(rig.track(0) == held);
 }
 
@@ -389,7 +390,7 @@ TEST_CASE("the field for typing starts with the plain number and takes digits on
     number.showEditor();
     auto* editor = number.getCurrentTextEditor();
     REQUIRE(editor != nullptr);
-    CHECK(editor->getText() == "80");
+    CHECK(editor->getText() == juce::String(startVolume));
     editor->insertTextAtCaret("x6.4%");
     CHECK(editor->getText() == "64");
 
@@ -406,9 +407,9 @@ TEST_CASE("a movement that arrives with the release belongs to the same undo ste
     mouse.moveTo(60.0f);
     mouse.releaseAt(80.0f);
     rig.checkThatThePanelShowsTheSong();
-    CHECK(rig.track(0) < 80);
+    CHECK(rig.track(0) < startVolume);
     REQUIRE(rig.app.editor.undo());
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
@@ -420,8 +421,11 @@ TEST_CASE("dragging stays quick in a large song")
     song.order.clear();
     for (int number = 0; number < mostPatterns; ++number)
         song.patterns.push_back({.id = patternWithNumber(number)});
-    for (int place = 0; place < mostOrderEntries; ++place)
-        song.order.push_back(patternWithNumber(place % mostPatterns));
+    for (int place = 0; place < mostOrderEntries; ++place) {
+        auto& column = song.order.emplace_back();
+        for (int row = 0; row < rowCount; ++row)
+            column.at(row) = patternWithNumber((place * rowCount + row) % mostPatterns);
+    }
     REQUIRE(rig.app.editor.open(song).ok());
     rig.deliverChanges();
 
@@ -436,7 +440,7 @@ TEST_CASE("dragging stays quick in a large song")
     }
     mouse.release();
     const std::chrono::duration<double, std::milli> time = std::chrono::steady_clock::now() - start;
-    MESSAGE("One move of a fader, with 100 patterns and 500 places: ", time.count() / moves, " ms");
+    MESSAGE("One move of a fader, with 1,000 patterns and 500 columns: ", time.count() / moves, " ms");
     CHECK(time.count() / moves < oneScreenRefresh);
 }
 
@@ -462,7 +466,7 @@ TEST_CASE("the panel shows the song that is open, whether it opens before or aft
     SUBCASE("after") {}
     rig.checkThatThePanelShowsTheSong();
     CHECK(rig.number("Track 1").getText() == "5%");
-    CHECK(rig.number("Track 2").getText() == "80%");
+    CHECK(rig.number("Track 2").getText() == juce::String(startVolume) + "%");
     CHECK(rig.number("Track 8").getText() == "100%");
     CHECK(rig.number("Master").getText() == "60%");
 }
@@ -650,7 +654,7 @@ float loudnessAfter(const std::function<void(MixerRig&)>& change)
 TEST_CASE("a track's volume is heard at once while the song plays")
 {
     CHECK(loudnessAfter([](MixerRig& rig) { rig.number("Track 1").setText("40", juce::sendNotificationSync); }) ==
-          doctest::Approx(0.5).epsilon(0.02));
+          doctest::Approx(40.0 / startVolume).epsilon(0.02));
     CHECK(loudnessAfter([](MixerRig& rig) { FaderMouse{rig.fader("Track 1")}.drag(500.0f); }) == 0.0f);
     CHECK(loudnessAfter([](MixerRig& rig) { FaderMouse{rig.fader("Track 2")}.drag(500.0f); }) == doctest::Approx(1.0));
 }

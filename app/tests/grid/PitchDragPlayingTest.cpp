@@ -217,7 +217,7 @@ TEST_CASE("the song plays the old pitch again when a drag ends without a release
                       t.type(KeyPress::escapeKey);
                   }},
              Case{"the release is lost", [](auto& t) { t.finger.moveWithNothingPressed(t.centreOf({0, 0})); }},
-             Case{"the next press begins", [](auto& t) { t.finger.press(t.centreOf({11, 31})); }},
+             Case{"the next press begins", [](auto& t) { t.finger.press(t.centreOf(test::lastSlot)); }},
              Case{"another app comes to the front", [](auto& t) { t.grid.globalFocusChanged(nullptr); }},
              Case{"another column comes on screen", [](auto& t) { t.context.workspace.showPlace(t.addColumn()); }},
          }) {

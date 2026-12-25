@@ -3,6 +3,7 @@
 #include "../controls/Rig.h"
 #include "songs/SongsArea.h"
 
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,12 @@ Song songPlaying(const std::vector<int>& numbers);
 struct SongRig : Rig {
     explicit SongRig(const std::vector<int>& numbers = {0}) : SongRig(songPlaying(numbers)) {}
     explicit SongRig(const std::vector<ColumnNumbers>& columns) : SongRig(songWithColumns(columns)) {}
+    // The same for numbers written out, which would fit a Song as well.
+    explicit SongRig(std::initializer_list<int> numbers) : SongRig(std::vector<int>(numbers)) {}
+    explicit SongRig(std::initializer_list<std::initializer_list<int>> columns)
+        : SongRig(std::vector<ColumnNumbers>(columns.begin(), columns.end()))
+    {
+    }
     explicit SongRig(const Song&);
 
     void open(const Song&);

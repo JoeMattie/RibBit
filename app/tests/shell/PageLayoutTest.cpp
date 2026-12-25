@@ -82,7 +82,8 @@ TEST_CASE("the title of a large panel lies right above it, over the lower row of
     CHECK(a.panelTitle.getBottom() == a.largePanel.getY());
     CHECK(a.panelTitle.getX() == a.largePanel.getX());
     CHECK(a.panelTitle.getRight() < a.largePanel.getRight());
-    CHECK(a.panelTitle.getY() > a.controls.getCentreY());
+    constexpr int aboveUpperRow = 6;
+    CHECK(a.panelTitle.getY() >= a.controls.getY() + aboveUpperRow + look::size::touchTarget);
 }
 
 TEST_CASE("a large panel leaves the grid and controls in view")

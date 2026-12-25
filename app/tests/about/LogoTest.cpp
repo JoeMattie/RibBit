@@ -55,7 +55,7 @@ struct Page {
             g.addTransform(juce::AffineTransform::scale(pixelsPerPoint));
             view.paintEntireComponent(g, true);
         }
-        const auto place = view.getLocalArea(logo, logo->getLocalBounds().toFloat().expanded(4.0f)) * pixelsPerPoint;
+        const auto place = view.getLocalArea(logo, logo->getLocalBounds().toFloat().expanded(2.0f)) * pixelsPerPoint;
         return picture.getClippedImage(place.getSmallestIntegerContainer());
     }
 };

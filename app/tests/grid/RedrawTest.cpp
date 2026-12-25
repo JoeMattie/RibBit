@@ -136,7 +136,8 @@ TEST_CASE("a moving playhead redraws only the step it leaves and the one it ente
         before.playheadStyle = style;
         auto after = before;
         after.playheadStep = 13;
-        const auto twoSteps = places.slots(SlotRect::spanning({0, 12}, {11, 13})).withTop(0).expanded(4.0f);
+        const auto twoSteps =
+            places.slots(SlotRect::spanning({0, 12}, {test::lastSlot.track, 13})).withTop(0).expanded(4.0f);
         const auto changed = changedAreas(places, before, after).getBounds().toFloat();
         CHECK(twoSteps.contains(changed));
         if (style == PlayheadStyle::dash)
@@ -154,7 +155,7 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
     std::vector<GridPicture> pictures{with(start, [](auto& p) { p.playheadStep = 13; }),
                                       with(start, [](auto& p) { p.playheadStep = 0; }),
                                       with(start, [](auto& p) { p.playheadStep.reset(); }),
-                                      with(start, [](auto& p) { p.cursor = {11, 31}; }),
+                                      with(start, [](auto& p) { p.cursor = test::lastSlot; }),
                                       with(start, [](auto& p) { p.selection = SlotRect::single(p.cursor); }),
                                       with(start, [](auto& p) { p.selection = SlotRect::wholeGrid(); }),
                                       with(start, [](auto& p) { p.slots.at({7, 28}) = Empty{}; }),

@@ -6,6 +6,7 @@
 using namespace iconsequence;
 using test::FaderMouse;
 using test::MixerRig;
+using test::startVolume;
 
 namespace {
 bool isSilence(const std::vector<float>& sound)
@@ -131,7 +132,8 @@ TEST_CASE("a track that MUTE or SOLO silences has the sign and says why, and a t
     const auto check = [&rig](const juce::StringArray& expected) {
         CHECK(signsOf(rig).joinIntoString("|") == expected.joinIntoString("|"));
     };
-    const juce::StringArray none{"", "", "", "", "", "", "", ""};
+    juce::StringArray none;
+    none.insertMultiple(0, "", trackCount);
     check(none);
 
     rig.button(3, "mute").onClick();
@@ -140,8 +142,8 @@ TEST_CASE("a track that MUTE or SOLO silences has the sign and says why, and a t
     check(expected);
 
     rig.button(5, "solo").onClick();
-    for (const int number : {1, 2, 4, 6, 7, 8})
-        expected.set(number - 1, throughSolo(number));
+    for (int number = 1; number <= trackCount; ++number)
+        expected.set(number - 1, number == 5 ? juce::String{} : throughSolo(number));
     expected.set(2, "Track 3 is muted, and another track is on solo.");
     check(expected);
 
@@ -264,7 +266,7 @@ TEST_CASE("MUTE while a fader is held is a step of its own, and the fader goes o
     CHECK_FALSE(rig.settings(0).mute);
     CHECK(rig.track(0) == first);
     rig.app.workspace.undo();
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
