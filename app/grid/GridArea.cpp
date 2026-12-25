@@ -192,23 +192,23 @@ void GridArea::mouseExit(const juce::MouseEvent&)
 void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details)
 {
     const auto slot = places.slotAt(event.position);
-    const auto* note = slot ? std::get_if<Note>(&workspace.shownSlot(*slot)) : nullptr;
-    if (!note)
+    if (!slot || !std::holds_alternative<Note>(workspace.shownSlot(*slot)))
         return Component::mouseWheelMove(event, details);
     if (press || event.mods.isAnyMouseButtonDown() || details.isInertial)
         return;
 
     if (!isWheelIgnored && !isWheelRunOn(*slot)) {
         endWheelRun();
-        wheelRun = WheelRun{*slot, workspace.shownPatterns(), editor.snapshot()};
+        wheelRun = WheelRun{*slot, slotsMovingWith(*slot), workspace.shownPatterns(), editor.snapshot()};
     }
     wheelRests.startTimer(millisecondsUntilTheWheelRests);
     if (isWheelIgnored)
         return;
     const auto byOctaves = event.mods.isShiftDown();
-    const auto from = note->pitch, to = grid::movedBy(from, wheelRun->wheel.turn(details, byOctaves), byOctaves);
-    if (to != from)
-        turnPitch(*slot, from, to);
+    const auto notes = notesMovingWith(*slot);
+    const auto turned = grid::movedBy(notes, wheelRun->wheel.turn(details, byOctaves), byOctaves);
+    if (turned != notes)
+        turnPitches(turned);
 }
 
 juce::MouseCursor GridArea::getMouseCursor()
@@ -269,43 +269,62 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
 void GridArea::beginDrag(const juce::ModifierKeys& held)
 {
     const auto isFilled = !std::holds_alternative<Empty>(workspace.shownSlot(press->from));
-    const auto& selection = workspace.selection();
     const auto copies = press->kind == PressKind::secondPress || asksForCopy(held);
     press->action = copies ? DragAction::copy : workspace.dragAction();
     press->kind = !isFilled || held.isShiftDown() ? PressKind::selectionBox : PressKind::block;
     press->startsOnFilledSlot = isFilled;
-    press->grabbed = selection.contains(press->from) ? selection : SlotRect::single(press->from);
+    press->grabbed = slotsMovingWith(press->from);
     workspace.letGoOfNotes();
 }
 
-// Up or down changes the pitch of the note, and sideways pulls a stop out of it.
+// The whole selection when this slot is in it, and otherwise only the slot.
+SlotRect GridArea::slotsMovingWith(SlotPosition slot) const
+{
+    const auto& selection = workspace.selection();
+    return selection.contains(slot) ? selection : SlotRect::single(slot);
+}
+
+// The note in this slot comes first. It has to be there.
+std::vector<NotePitch> GridArea::notesMovingWith(SlotPosition slot) const
+{
+    const auto slots = workspace.shownSlots();
+    const auto area = slotsMovingWith(slot);
+    std::vector<NotePitch> notes{{slot, std::get<Note>(slots.at(slot)).pitch}};
+    for (int track = area.track; track < area.track + area.tracks; ++track)
+        for (int step = area.step; step < area.step + area.steps; ++step)
+            if (const auto* note = std::get_if<Note>(&slots.at({track, step}));
+                note != nullptr && slot != SlotPosition{track, step})
+                notes.push_back({{track, step}, note->pitch});
+    return notes;
+}
+
+// Up or down changes the pitch of the note, or of all selected ones with it. Sideways pulls a stop out of the note.
 void GridArea::beginRightDrag(juce::Point<float> point)
 {
-    const auto* note = std::get_if<Note>(&workspace.shownSlot(press->from));
-    if (!note)
+    if (!std::holds_alternative<Note>(workspace.shownSlot(press->from)))
         return cancelPress(); // Undo or a key has taken it away since the press.
     const auto way = point - press->start;
     if (std::abs(way.x) >= std::abs(way.y)) {
         press->kind = PressKind::carriedStop;
     } else {
         press->kind = PressKind::pitch;
-        press->pitchDrag.emplace(note->pitch, press->start.y);
+        press->pitchDrag.emplace(notesMovingWith(press->from), press->start.y);
     }
 }
 
 void GridArea::dragPitchTo(juce::Point<float> point, bool byOctaves)
 {
     if (press->pitchDrag->moveTo(point.y, byOctaves))
-        workspace.tryPitch(press->from, press->pitchDrag->pitch());
+        workspace.tryPitches(press->pitchDrag->pitches());
 }
 
-// Starts from what the song holds now, because another finger can change the note during the drag, such as with +12.
-// So what is shown, heard and saved is always the pitch under the pointer.
+// Each note goes to the pitch that the drag has reached for it, whatever the song holds by now, because another finger
+// can change the notes meanwhile, such as with +12. So all that is shown, heard and saved is always the same. When the
+// note under the pointer has gone, nothing changes.
 Command GridArea::changeOfPitch(const GridPress& drag) const
 {
-    const auto* note = std::get_if<Note>(&workspace.shownSlot(drag.from));
-    const auto semitones = note ? drag.pitchDrag->pitch().value() - note->pitch.value() : 0;
-    return transposeSlots(workspace.shownPlace(), SlotRect::single(drag.from), semitones, {.includeDrums = true});
+    const auto isThere = std::holds_alternative<Note>(workspace.shownSlot(drag.from));
+    return setPitches(workspace.shownPlace(), isThere ? drag.pitchDrag->pitches() : std::vector<NotePitch>{});
 }
 
 // None outside the grid and on the slot where the drag began, and then the release changes nothing.
@@ -361,23 +380,21 @@ void GridArea::drop(const GridPress& done)
     workspace.dropSelection(distance, done.action);
 }
 
-void GridArea::turnPitch(SlotPosition slot, Pitch from, Pitch to)
+void GridArea::turnPitches(const std::vector<NotePitch>& notes)
 {
-    workspace.change(transposeSlots(workspace.shownPlace(), SlotRect::single(slot), to.value() - from.value(),
-                                    {.includeDrums = true}),
-                     this);
+    workspace.change(setPitches(workspace.shownPlace(), notes), this);
     // The edit can move the screen to another pattern, which ends the run before this notch is heard.
     if (wheelRun) {
         wheelRun->song = editor.snapshot();
-        workspace.soundSlot(slot);
+        workspace.soundSlot(wheelRun->slot);
     }
     refresh();
 }
 
 bool GridArea::isWheelRunOn(SlotPosition slot) const
 {
-    return wheelRun && wheelRun->slot == slot && wheelRun->patterns == workspace.shownPatterns() &&
-           wheelRun->song == editor.snapshot();
+    return wheelRun && wheelRun->slot == slot && wheelRun->slots == slotsMovingWith(slot) &&
+           wheelRun->patterns == workspace.shownPatterns() && wheelRun->song == editor.snapshot();
 }
 
 // Something else has changed the song, so the next notch begins another run. But when the song has gone on to another

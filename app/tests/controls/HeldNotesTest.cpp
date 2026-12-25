@@ -178,7 +178,7 @@ TEST_CASE("a pitch that is tried out sounds in place of the pressed slot, whethe
         if (isPlaying)
             rig.workspace.togglePlay();
         rig.workspace.hearSlot({0, 25});
-        rig.workspace.tryPitch({0, 25}, Pitch(72));
+        rig.workspace.tryPitches({NotePitch{{0, 25}, Pitch(72)}});
         CHECK(rig.soundsAfter(8));
         CHECK(*rig.noteAt(0, 25) == noteWith(60));
         rig.workspace.letGoOfNotes(); // One is enough for both.

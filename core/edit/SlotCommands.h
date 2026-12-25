@@ -25,6 +25,14 @@ struct TransposeOptions {
     bool includeDrums = false; ///< When off, notes of instruments marked as drums stay as they are.
 };
 
+/// A new pitch for the note in one slot.
+struct NotePitch {
+    SlotPosition slot;
+    Pitch pitch;
+
+    friend bool operator==(const NotePitch&, const NotePitch&) = default;
+};
+
 /// Fills the clipboard. It changes nothing in the song.
 SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect);
 
@@ -53,6 +61,10 @@ Command copySlots(int place, const SlotRect& rect, SlotDistance distance);
 
 /// Refused, with nothing changed, when any note would leave the range of Pitch.
 Command transposeSlots(int place, const SlotRect& rect, int semitones, TransposeOptions options = {});
+
+/// Gives each of these notes its own pitch, for a drag that knows where they all go. Slots without a note stay as
+/// they are.
+Command setPitches(int place, std::vector<NotePitch> pitches);
 
 /// Moves everything in the rectangle along its track, right when positive. What falls off one end comes back at the other.
 Command rotateSlots(int place, const SlotRect& rect, int steps);

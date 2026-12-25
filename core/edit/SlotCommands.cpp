@@ -241,6 +241,19 @@ Command transposeSlots(int place, const SlotRect& rect, int semitones, Transpose
     });
 }
 
+Command setPitches(int place, std::vector<NotePitch> pitches)
+{
+    return changeColumn("Transpose", place, [pitches = std::move(pitches)](const Song&, SlotGrid& grid) -> Status {
+        for (const auto& [position, pitch] : pitches) {
+            if (!isInGrid(position))
+                return outsideGrid();
+            if (auto* note = std::get_if<Note>(&grid.at(position)))
+                note->pitch = pitch;
+        }
+        return Done{};
+    });
+}
+
 Command rotateSlots(int place, const SlotRect& rect, int steps)
 {
     return changeRect("Rotate", place, rect, [=](const Song&, SlotGrid& grid) -> Status {
