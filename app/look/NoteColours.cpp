@@ -151,11 +151,10 @@ FillOfEachNote workOutFills(juce::Colour instrument)
     return fills;
 }
 
-// The contrast ratio of the WCAG 2 accessibility guidelines, from 1 to 21.
-double contrast(juce::Colour a, juce::Colour b)
+// CIE L*, but too low for colours that are nearly black.
+double brightnessOf(juce::Colour colour)
 {
-    const auto [darker, lighter] = std::minmax({luminance(lightOf(a)), luminance(lightOf(b))});
-    return (lighter + 0.05) / (darker + 0.05);
+    return 116 * std::cbrt(luminance(lightOf(colour))) - 16;
 }
 } // namespace
 
@@ -188,8 +187,8 @@ juce::Colour instrumentColour(int instrumentNumber)
 
 juce::Colour textOn(juce::Colour background)
 {
-    return contrast(colour::textOnDark, background) > contrast(colour::textOnBright, background) ? colour::textOnDark
-                                                                                                 : colour::textOnBright;
+    constexpr double leastForDarkText = 68.0;
+    return brightnessOf(background) >= leastForDarkText ? colour::textOnBright : colour::textOnDark;
 }
 
 } // namespace iconsequence::look

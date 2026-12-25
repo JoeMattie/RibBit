@@ -220,22 +220,25 @@ TEST_CASE("the text on a note is white, which only high notes make hard to read"
     CHECK(lowestUpTo(84) >= 1.45); // C-7
 }
 
-TEST_CASE("the text on any other colour is white or near black, whichever is easier to read")
+TEST_CASE("the number on an instrument's colour is near black from a brightness of 68 up, and white below")
 {
-    for (const juce::uint32 dark : {0xff000000, 0xff266030, 0xff1b40da, 0xffb00020, 0xff8237d2, 0xff707070}) {
+    CHECK(look::textOn(juce::Colour{0xffa5a5a5}) == look::colour::textOnDark);   // CIE L* 67.7
+    CHECK(look::textOn(juce::Colour{0xffa6a6a6}) == look::colour::textOnBright); // 68.1
+    for (const juce::uint32 dark : {0xff000000, 0xff0000ff, 0xffcb5a00, 0xffcd2538, 0xff7fad6f, 0xffa192ff}) {
         CAPTURE(dark);
         CHECK(look::textOn(juce::Colour{dark}) == look::colour::textOnDark);
     }
-    for (const juce::uint32 bright : {0xff808080, 0xff00a040, 0xffff6948, 0xffa883ff, 0xffffffff}) {
+    for (const juce::uint32 bright : {0xffff81c1, 0xffffa048, 0xff8fe854, 0xffffffff}) {
         CAPTURE(bright);
         CHECK(look::textOn(juce::Colour{bright}) == look::colour::textOnBright);
     }
+}
+
+TEST_CASE("each instrument's number has the colour that was chosen for it")
+{
     for (int number = 1; number <= look::numInstrumentColours; ++number) {
         CAPTURE(number);
-        const auto colour = look::instrumentColour(number);
-        const auto whiteIsEasier =
-            contrast(look::colour::textOnDark, colour) > contrast(look::colour::textOnBright, colour);
-        CHECK(look::textOn(colour) == (whiteIsEasier ? look::colour::textOnDark : look::colour::textOnBright));
+        CHECK(look::textOn(look::instrumentColour(number)) == look::colour::textOnBright);
     }
 }
 
@@ -268,7 +271,6 @@ TEST_CASE("the instrument colours differ from each other and stand out from the 
             for (const auto behind : {look::colour::divider, look::colour::control, look::colour::panel})
                 CHECK(distance(colour, behind, sight) > clear);
         CHECK(contrast(colour, look::colour::panel) >= easyToSee);
-        CHECK(contrast(look::textOn(colour), colour) >= easyToRead); // The number in the synth strip.
         CHECK(distance(colour, look::colour::active, Sight::full) > 20.0); // The frame around a selected note.
     }
 }
