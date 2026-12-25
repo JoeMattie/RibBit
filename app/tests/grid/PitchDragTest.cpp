@@ -1,7 +1,10 @@
+#include "HiddenWindow.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
 
+#include <functional>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -11,7 +14,7 @@ using Mods = juce::ModifierKeys;
 namespace {
 constexpr SlotPosition dragged{3, 6};
 constexpr float oneStep = 8.0f; // How far the pointer goes for one semitone.
-constexpr int left = Mods::leftButtonModifier, withShift = left | Mods::shiftModifier;
+constexpr int right = Mods::rightButtonModifier, withShift = right | Mods::shiftModifier;
 
 Note noteWith(int pitch)
 {
@@ -27,10 +30,10 @@ struct GridWithNote : test::TestGrid {
     }
 
     // This far above the middle of the note, counted in steps of the pitch, and to the right in slots.
-    void dragTo(float up, float right = 0, int held = left)
+    void dragTo(float up, float slotsToTheRight = 0, int held = right)
     {
         finger.held = Mods{held};
-        finger.dragTo(centreOf(dragged) + juce::Point{right * 39.0f, -up * oneStep});
+        finger.dragTo(centreOf(dragged) + juce::Point{slotsToTheRight * 39.0f, -up * oneStep});
     }
     int shownPitch() const { return pitchIn(grid.shownPicture().pattern); }
     int pitch() const { return pitchIn(pattern()); }
@@ -48,11 +51,11 @@ private:
 };
 } // namespace
 
-TEST_CASE("after the second press, a movement up or down changes the pitch by semitones")
+TEST_CASE("a right drag up or down on a note changes its pitch by semitones, and the selection stays where it is")
 {
     GridWithNote t;
     const auto before = t.pattern();
-    t.pressTwice(dragged);
+    t.pressRight(dragged);
     struct Stage {
         float up;
         int pitch;
@@ -67,7 +70,8 @@ TEST_CASE("after the second press, a movement up or down changes the pitch by se
     auto expected = before;
     expected.at(dragged) = noteWith(64);
     CHECK(t.pattern() == expected);
-    CHECK(t.context.workspace.selection() == SlotRect::single(dragged));
+    CHECK(t.context.workspace.selection() == SlotRect::single({0, 0}));
+    CHECK(t.context.workspace.cursor() == SlotPosition{0, 0});
 
     t.context.workspace.undo(); // The whole drag is one step.
     CHECK(t.pattern() == before);
@@ -76,7 +80,7 @@ TEST_CASE("after the second press, a movement up or down changes the pitch by se
 TEST_CASE("once a movement up or down has decided for the pitch, only that counts until the release")
 {
     GridWithNote t;
-    t.pressTwice(dragged);
+    t.pressRight(dragged);
     t.dragTo(1.2f);
     t.dragTo(2.2f, 9); // Far to the right.
     CHECK(t.shownPitch() == 62);
@@ -88,7 +92,7 @@ TEST_CASE("a pitch that is dragged back to where it was adds nothing to undo")
 {
     GridWithNote t;
     const auto song = t.context.editor.snapshot();
-    t.pressTwice(dragged);
+    t.pressRight(dragged);
     t.dragTo(5.2f);
     t.dragTo(0.5f);
     t.finger.release();
@@ -98,7 +102,7 @@ TEST_CASE("a pitch that is dragged back to where it was adds nothing to undo")
 TEST_CASE("with Shift the pitch moves by octaves, from wherever it is by then")
 {
     GridWithNote t;
-    t.pressTwice(dragged);
+    t.pressRight(dragged);
     t.dragTo(2.2f);
     t.dragTo(3.3f, 0, withShift);
     CHECK(t.shownPitch() == 74);
@@ -110,38 +114,151 @@ TEST_CASE("with Shift the pitch moves by octaves, from wherever it is by then")
     CHECK(t.pitch() == 85);
 }
 
-TEST_CASE("Shift pressed after the second press changes the pitch by octaves, and selects nothing")
+TEST_CASE("Shift changes the pitch by octaves and selects nothing, also when it is held before the press")
 {
-    for (const auto up : {1.2f, 5.2f}) { // Inside the slot, and at once in the one above.
+    for (const auto heldAtPress : {right, withShift})
+        for (const auto up : {1.2f, 5.2f}) { // Inside the slot, and at once in the one above.
+            CAPTURE(heldAtPress);
+            GridWithNote t;
+            t.finger.held = Mods{heldAtPress};
+            t.finger.press(t.centreOf(dragged));
+            t.dragTo(up, 0, withShift);
+            const auto expected = 60 + 12 * static_cast<int>(up);
+            CHECK(t.shownPitch() == expected);
+            CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
+            t.finger.release();
+            CHECK(t.pitch() == expected);
+            CHECK(t.context.workspace.selection() == SlotRect::single({0, 0}));
+        }
+}
+
+TEST_CASE("a right drag on a note is never a right click, so the note stays, wherever and however it ends")
+{
+    struct Case {
+        std::string how;
+        std::function<void(GridWithNote&)> drag;
+    };
+    const auto escape = [](GridWithNote& t) {
+        t.type(KeyPress{KeyPress::escapeKey});
+        t.finger.releaseAt(t.centreOf(dragged));
+    };
+    const std::vector<Case> cases{
+        {"up and back to where it began",
+         [](auto& t) {
+             t.dragTo(5.2f);
+             t.dragTo(0);
+             t.finger.release();
+         }},
+        {"up, less than a semitone",
+         [](auto& t) {
+             t.dragTo(0.8f);
+             t.finger.release();
+         }},
+        {"up and Escape",
+         [=](auto& t) {
+             t.dragTo(0.8f);
+             escape(t);
+         }},
+        {"sideways and back to where it began",
+         [](auto& t) {
+             t.dragTo(0, 3);
+             t.dragTo(0);
+             t.finger.release();
+         }},
+        {"sideways, still inside the slot",
+         [](auto& t) {
+             t.dragTo(0, 0.2f);
+             t.finger.release();
+         }},
+        {"sideways and Escape",
+         [=](auto& t) {
+             t.dragTo(0, 3);
+             escape(t);
+         }},
+        {"sideways and out of the grid", [](auto& t) { t.finger.releaseAt({9000, t.centreOf(dragged).y}); }},
+        {"the release is lost",
+         [](auto& t) {
+             t.dragTo(5.2f);
+             t.finger.moveWithNothingPressed(t.centreOf(dragged));
+             t.finger.release();
+         }},
+    };
+    for (const auto& [how, drag] : cases) {
+        CAPTURE(how);
         GridWithNote t;
-        t.pressTwice(dragged);
-        t.dragTo(up, 0, withShift);
-        const auto expected = 60 + 12 * static_cast<int>(up);
-        CHECK(t.shownPitch() == expected);
-        CHECK_FALSE(t.grid.shownPicture().selectionBox.has_value());
-        t.finger.release();
-        CHECK(t.pitch() == expected);
-        CHECK(t.context.workspace.selection() == SlotRect::single(dragged));
+        const auto song = t.context.editor.snapshot();
+        t.pressRight(dragged);
+        drag(t);
+        CHECK(t.context.editor.snapshot() == song); // The same one, so there is nothing to undo either.
+        CHECK(t.shownPitch() == 60);
+        CHECK(t.context.workspace.selection() == SlotRect::single({0, 0}));
+        CHECK_FALSE(t.isSounding());
     }
 }
 
-TEST_CASE("a pitch drag that stays inside the slot is not a tap, so it does not move the playhead")
+TEST_CASE("through a window of JUCE, a right drag changes the pitch, and one that comes back leaves the note alone")
 {
-    for (const auto isPlaying : {false, true})
-        for (const auto drags : {false, true}) {
-            GridWithNote t;
-            t.tap(dragged);
-            if (isPlaying)
-                t.context.workspace.togglePlay();
-            t.context.toggles.set(Toggle::tapMovesPlayhead, true);
-            t.finger.press(t.centreOf(dragged), 200);
-            if (drags)
-                t.dragTo(1.2f);
-            t.finger.release();
-            CHECK(t.pitch() == (drags ? 61 : 60));
-            t.listen(6000); // A little more than one step.
-            CHECK((t.context.workspace.playhead().step >= dragged.step) == !drags);
-        }
+    for (const auto semitones : {5, 0}) {
+        GridWithNote t;
+        test::HiddenWindow window{t.grid};
+        window.button = Mods{right};
+        const auto start = t.centreOf(dragged);
+        const auto end = start.translated(0, static_cast<float>(-semitones) * oneStep);
+        window.pressAt(t.grid, start, 5000);
+        window.dragTo(t.grid, start.translated(0, -7.2f * oneStep), 5020);
+        window.dragTo(t.grid, end, 5040);
+        window.releaseAt(t.grid, end, 5060);
+        CHECK(t.pitch() == 60 + semitones);
+    }
+}
+
+TEST_CASE("a hand that only shakes during a right click erases the note, also over the edge of its slot")
+{
+    for (const auto shaking : {juce::Point{0.0f, -3.0f}, juce::Point{3.0f, 3.0f}}) {
+        GridWithNote t;
+        const auto corner = t.grid.slotPlaces().slot(dragged).getBottomRight() - juce::Point{0.5f, 0.5f};
+        t.finger.held = Mods{right};
+        t.finger.press(corner);
+        t.finger.dragTo(corner + shaking);
+        CHECK(t.shownPitch() == 60);
+        t.finger.release();
+        CHECK(t.pattern().at(dragged) == Slot{Empty{}});
+        t.context.workspace.undo();
+        CHECK(t.pitch() == 60);
+    }
+}
+
+TEST_CASE("when the note is gone before the right button moves, the drag does nothing")
+{
+    for (const auto up : {1.2f, 6.2f}) { // Inside the slot, and beyond it.
+        GridWithNote t;
+        constexpr SlotPosition stop{dragged.track, dragged.step + 2};
+        t.context.workspace.select(SlotRect::single(stop)); // Which a right click would copy.
+        t.pressRight(dragged);
+        t.put(dragged, Empty{});
+        const auto before = t.pattern();
+        t.dragTo(up);
+        CHECK(t.grid.shownPicture().pattern == before);
+        t.finger.release();
+        CHECK(t.pattern() == before);
+        CHECK(t.context.workspace.selection() == SlotRect::single(stop));
+    }
+}
+
+TEST_CASE("a pitch drag inside the slot does not move the playhead")
+{
+    for (const auto isPlaying : {false, true}) {
+        GridWithNote t;
+        if (isPlaying)
+            t.context.workspace.togglePlay();
+        t.context.toggles.set(Toggle::tapMovesPlayhead, true);
+        t.pressRight(dragged);
+        t.dragTo(1.2f);
+        t.finger.release();
+        CHECK(t.pitch() == 61);
+        t.listen(6000); // A little more than one step.
+        CHECK(t.context.workspace.playhead().step < dragged.step);
+    }
 }
 
 TEST_CASE("the pitch stops at the lowest and the highest note, and octaves stay whole")
@@ -153,12 +270,12 @@ TEST_CASE("the pitch stops at the lowest and the highest note, and octaves stay 
         int after;
     };
     for (const auto& [before, up, held, after] :
-         {Case{118, 30, left, 120}, Case{38, -30, left, 36}, Case{100, 30, withShift, 112},
-          Case{50, -30, withShift, 38}, Case{120, 30, withShift, 120}, Case{36, -30, left, 36}}) {
+         {Case{118, 30, right, 120}, Case{38, -30, right, 36}, Case{100, 30, withShift, 112},
+          Case{50, -30, withShift, 38}, Case{120, 30, withShift, 120}, Case{36, -30, right, 36}}) {
         CAPTURE(before);
         CAPTURE(up);
         GridWithNote t{before};
-        t.pressTwice(dragged);
+        t.pressRight(dragged);
         t.dragTo(up, 0, held);
         t.finger.release();
         CHECK(t.pitch() == after);
@@ -172,7 +289,7 @@ TEST_CASE("the pitch of a drum changes too, which the transpose buttons leave al
     song.instruments.front().isDrum = true;
     REQUIRE(t.context.editor.open(song).ok());
     t.settle();
-    t.pressTwice(dragged);
+    t.pressRight(dragged);
     t.dragTo(3.2f);
     CHECK(t.shownPitch() == 63);
     t.finger.release();
@@ -182,7 +299,7 @@ TEST_CASE("the pitch of a drum changes too, which the transpose buttons leave al
 TEST_CASE("Escape brings the old pitch back")
 {
     GridWithNote t;
-    t.pressTwice(dragged);
+    t.pressRight(dragged);
     t.dragTo(6.2f);
     t.type(KeyPress{KeyPress::escapeKey});
     CHECK(t.shownPitch() == 60);
@@ -195,7 +312,8 @@ TEST_CASE("the pitch that is shown and heard is saved, also when another finger 
 {
     for (const auto gridHasHeardOfIt : {true, false}) {
         GridWithNote t;
-        t.pressTwice(dragged);
+        t.context.workspace.select(SlotRect::single(dragged));
+        t.pressRight(dragged);
         t.dragTo(1.2f);
         REQUIRE(t.shownPitch() == 61);
         const auto heard = t.heardSwings();
@@ -225,7 +343,7 @@ TEST_CASE("the note can disappear while it is dragged, and then the release chan
 {
     for (const auto& gone : {Slot{Empty{}}, Slot{Stop{}}}) {
         GridWithNote t;
-        t.pressTwice(dragged);
+        t.pressRight(dragged);
         t.dragTo(1.2f);
         t.put(dragged, gone); // As when another finger presses a button.
         const auto before = t.pattern();
@@ -240,7 +358,7 @@ TEST_CASE("while stopped, the new pitch is heard until the note is let go")
 {
     GridWithNote t;
     t.context.toggles.set(Toggle::hearTappedNote, false); // That toggle is about choosing notes.
-    t.pressTwice(dragged);
+    t.pressRight(dragged);
     CHECK_FALSE(t.isSounding());
     t.dragTo(1.2f);
     const auto low = t.heardSwings();
@@ -255,12 +373,12 @@ TEST_CASE("while stopped, the new pitch is heard until the note is let go")
 TEST_CASE("keys wait while a pitch is dragged")
 {
     GridWithNote t;
-    t.pressTwice(dragged);
+    t.pressRight(dragged);
     t.dragTo(2.2f);
     t.type(KeyPress{KeyPress::deleteKey});
     t.type(KeyPress{KeyPress::rightKey});
     CHECK(t.shownPitch() == 62);
     t.finger.release();
     CHECK(t.pitch() == 62);
-    CHECK(t.context.workspace.cursor() == dragged);
+    CHECK(t.context.workspace.cursor() == SlotPosition{0, 0});
 }
