@@ -44,7 +44,7 @@ void draw(Slots& slots, const std::vector<std::string>& tracks)
             slots.at({track, step}) = slotFor(tracks[track][step]);
 }
 
-/// At most three tracks.
+/// As many tracks as a pattern has, or fewer.
 inline Pattern drawn(PatternId id, const std::vector<std::string>& tracks)
 {
     Pattern pattern;
