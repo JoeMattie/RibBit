@@ -5,7 +5,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer. It 
 **Settled already (Louie):**
 
 - The pattern is one fixed page that never scrolls. A playhead moves across it from left to right.
-- Rows are tracks, not pitches. Each slot holds a note value. All 12 tracks are visible at once. In iSequence, there are 8.
+- Rows are tracks, not pitches. Each slot holds a note value. All 16 tracks are visible at once. In iSequence, there are 8.
 - Patterns and pages, not a full music workstation. Simplicity and constraints are the point.
 - No samples of any kind. All sounds come from the synth, and drums are ordinary synth presets that you can open and edit. See [synth-proposal.md](synth-proposal.md).
 - Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness, how long notes ring and live recording. The answers are in [Ours: the grid](#7-ours-the-grid). Those about MUTE and SOLO, instruments and the master volume are in [Ours: tracks, instruments and mixing](#2-ours-tracks-instruments-and-mixing).
@@ -27,7 +27,7 @@ Labels for our own app:
 |---|---|
 | **Decided** | Louie has answered. It needs no further approval. |
 | **Proposal** | Our suggestion for our app. Louie can still change it. |
-| **First version** / **Later** | When we build it. The first version is: the fixed grid of 12 tracks by 32 steps, a synth, multiple patterns, song arrangement, save and load, volume, MUTE and SOLO for each track, the project file, and MP3, WAV and MIDI export. |
+| **First version** / **Later** | When we build it. The first version is: the fixed grid of 16 tracks by 32 steps, a synth, multiple patterns, song arrangement, save and load, volume, MUTE and SOLO for each track, the project file, and MP3, WAV and MIDI export. |
 
 - **Keep / change / skip** is empty for Louie to fill in.
 - Steps are counted 1 to 32 and tracks 1 to 8, from the top left.
@@ -1068,7 +1068,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 
 | Grid feature | When |
 |---|---|
-| The grid of 12 tracks by 32 steps, cursor, selecting, notes, stops, pattern breaks, clear | First version |
+| The grid of 16 tracks by 32 steps, cursor, selecting, notes, stops, pattern breaks, clear | First version |
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
