@@ -4,11 +4,11 @@
 #include "LastFolders.h"
 #include "OtherFiles.h"
 #include "Question.h"
+#include "SavedPlaces.h"
 #include "SongFiles.h"
 #include "songfile/storage/SongFile.h"
 
 #include <deque>
-#include <set>
 
 namespace iconsequence {
 
@@ -69,7 +69,7 @@ public:
     void finishBeforeClosing(OtherFiles& files) { otherFiles = &files; }
 
     // For tests, which have to wait for it.
-    bool isLookingAtDisk() const { return background.isRunning() || sound->isWorking(); }
+    bool isLookingAtDisk() const { return background.isRunning() || noting.isRunning() || sound->isWorking(); }
 
 private:
     using Then = std::function<void()>;
@@ -134,6 +134,7 @@ private:
     void leaveExport(const Then& close);
     void finishOtherFiles(const Then& close);
     void closeSong(const Then& close);
+    void noteAtLast(const Then& then);
     void closeAtLast(const Leaving&, const Then& close);
 
     void saveThen(const ThenIfSaved&);
@@ -196,9 +197,11 @@ private:
     std::vector<SongInFolder> songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
-    std::set<juce::File> notNoted; // Saved songs that the next copy of the app would not look for.
+    SavedPlaces savedPlaces;
+    bool arePlacesNoted = true;
 
     // Last, so that they go first. No answer arrives after that.
+    BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
     std::unique_ptr<FileWindows> windows;
     std::unique_ptr<SoundExport> sound;

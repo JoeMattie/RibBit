@@ -1,7 +1,6 @@
 #pragma once
 
 #include "AppFolders.h"
-#include "songfile/storage/Disk.h"
 
 namespace iconsequence {
 
@@ -25,9 +24,5 @@ private:
     const juce::File home;
     const juce::File homeInDocuments;
 };
-
-// A song or a sound was saved in this file. The next copy of the app looks where that was last, to bring the songs
-// over. When this says no, try again later. Call it on another thread.
-bool noteUsedHome(Disk&, const AppFolders&, const std::filesystem::path& saved);
 
 } // namespace iconsequence

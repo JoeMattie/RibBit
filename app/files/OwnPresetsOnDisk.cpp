@@ -1,9 +1,7 @@
 #include "OwnPresetsOnDisk.h"
-#include "LastFolders.h"
 #include "Paths.h"
+#include "SavedPlaces.h"
 #include "songfile/format/SoundText.h"
-
-#include <set>
 
 namespace iconsequence {
 
@@ -64,12 +62,12 @@ public:
         std::string name = {}; // Of a sound that is still there.
     };
 
-    Files(Disk& usedDisk, const AppFolders& appFolders, SoundRules soundRules)
+    Files(Disk& usedDisk, const AppFolders& folders, SoundRules soundRules)
         : disk(usedDisk),
-          folders(appFolders),
           allSounds(pathTo(folders.sounds)),
           rules(std::move(soundRules)),
-          saver(disk, pathTo(folders.saves))
+          saver(disk, pathTo(folders.saves)),
+          savedPlaces(disk, folders)
     {
     }
 
@@ -190,7 +188,7 @@ public:
 
     std::vector<SaveEnd> settle()
     {
-        noteWhatIsLeft();
+        savedPlaces.tryWhenDue();
         settleSaver();
         return takeNews();
     }
@@ -199,7 +197,7 @@ public:
     // must not hold up the person for them.
     std::vector<SaveEnd> settleOwn()
     {
-        noteWhatIsLeft();
+        savedPlaces.tryNow();
         if (std::ranges::any_of(waiting, [](const auto& one) { return one.second.number > 0 && one.second.isOpen(); }))
             settleSaver();
         return takeNews();
@@ -411,7 +409,7 @@ private:
             newestKnown[preset.number] = number;
         }
         if (saved.end.saved)
-            noteSaved(saved.end.file);
+            savedPlaces.saved(saved.end.file);
         if (saved.end.finished) // Or else it is told first, and tried again later.
             settleSaver();
         else if (!saved.end.note.empty())
@@ -419,20 +417,7 @@ private:
         return {std::move(saved), takeNews(), nameOf(preset.number).value_or(preset.sound.name)};
     }
 
-    void noteSaved(const std::filesystem::path& file)
-    {
-        if (!noteUsedHome(disk, folders, file))
-            notNoted.insert(file);
-    }
-
-    void noteWhatIsLeft()
-    {
-        for (const auto& file : std::exchange(notNoted, {}))
-            noteSaved(file);
-    }
-
     Disk& disk;
-    const AppFolders folders;
     const std::filesystem::path allSounds;
     const SoundRules rules;
     FileSaver saver;
@@ -441,7 +426,7 @@ private:
     std::uint64_t newestSave = 0;
     std::map<OwnPresetNumber, std::uint64_t> newestKnown; // The save that `known` is from.
     std::vector<SaveEnd> news;
-    std::set<std::filesystem::path> notNoted; // Saved sounds that the next copy of the app would not look for.
+    SavedPlaces savedPlaces;
 };
 
 OwnPresetsOnDisk::OwnPresetsOnDisk(const AppFolders& folders, SoundRules rules, juce::PropertySet& appSettings,

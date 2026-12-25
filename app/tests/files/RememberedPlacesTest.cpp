@@ -2,6 +2,7 @@
 #include "SoundsRig.h"
 #include "files/LastFolders.h"
 #include "files/Paths.h"
+#include "files/SavedPlaces.h"
 #include "songfile/storage/UsedFolders.h"
 
 namespace iconsequence::test {
@@ -202,6 +203,78 @@ TEST_CASE("remembered places: the app tries again when it could not note where a
         juce::Thread::sleep(10);
         deliverMessages();
     }
+    CHECK(homes.used().size() == 1);
+}
+
+TEST_CASE("remembered places: the app tries again before it closes when it could not note where a song was saved")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
+    DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
+    auto isClosed = false;
+    const auto close = [&] {
+        rig.desk.close([&] { isClosed = true; });
+        rig.settle();
+    };
+    rig.saveOpenSongAs("Bus");
+    REQUIRE(homes.used().empty());
+
+    SUBCASE("and that works")
+    {
+        REQUIRE(inPlaceOfTheList.deleteFile());
+        close();
+        CHECK(homes.used().size() == 1);
+    }
+    SUBCASE("also when it saves the song only then")
+    {
+        rig.edit();
+        close();
+        REQUIRE(inPlaceOfTheList.deleteFile());
+        rig.answer("Save");
+        CHECK(homes.used().size() == 1);
+    }
+    SUBCASE("and closes also when that fails")
+    {
+        close();
+        CHECK(homes.used().empty());
+    }
+    CHECK(isClosed);
+}
+
+TEST_CASE("remembered places: after each failure, the app waits longer before it tries again to note a place")
+{
+    Homes homes;
+    const auto song = homes.make(homes.newer.getChildFile("Songs")).getChildFile("Bus.rib");
+    const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
+    DiskWithOthers disk;
+    auto tries = 0;
+    disk.beforeRead = [&](const std::filesystem::path& file) -> std::optional<DiskResult> {
+        tries += file == pathTo(inPlaceOfTheList) ? 1 : 0;
+        return std::nullopt;
+    };
+    SavedPlaces places{disk, homes.in(homes.newer)};
+    std::vector<int> triedAfter;
+    const auto wait = [&](int calls) {
+        for (auto call = 1; call <= calls; ++call) {
+            tries = 0;
+            CHECK_FALSE(places.tryWhenDue());
+            if (tries > 0)
+                triedAfter.push_back(call);
+        }
+    };
+    CHECK_FALSE(places.saved(pathTo(song)));
+    CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Tram.rib"))));
+    CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Band/Tram.rib"))));
+    CHECK(tries == 1 + 1 + 2); // One for each folder.
+    wait(200);
+    CHECK(triedAfter == std::vector{8, 24, 56, 120, 184});
+
+    REQUIRE(inPlaceOfTheList.deleteFile());
+    CHECK(places.tryNow());
+    tries = 0;
+    CHECK(places.tryWhenDue());
+    CHECK(tries == 0);
     CHECK(homes.used().size() == 1);
 }
 

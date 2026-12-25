@@ -1,6 +1,6 @@
 #include "LastFolders.h"
 #include "Paths.h"
-#include "songfile/storage/UsedFolders.h"
+#include "songfile/storage/FolderNote.h"
 
 namespace iconsequence {
 
@@ -88,14 +88,6 @@ std::function<juce::File()> LastFolders::find(const juce::String& setting) const
 juce::File LastFolders::besides(const juce::File& file) const
 {
     return inOwnHome(file.getParentDirectory(), home, homeInDocuments).getChildFile(file.getFileName());
-}
-
-bool noteUsedHome(Disk& disk, const AppFolders& folders, const std::filesystem::path& saved)
-{
-    if (folders.home == juce::File{})
-        return true;
-    const HomeOfSongs home{pathTo(folders.home), folders.home == folders.homeInDocuments};
-    return UsedFolders{disk, pathTo(folders.usedHomes)}.savedIn(home, saved);
 }
 
 } // namespace iconsequence

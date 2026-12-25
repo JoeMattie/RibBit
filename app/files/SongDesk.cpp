@@ -53,6 +53,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       lastFolders(appSettings, folders),
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
       showInFolder(std::move(files.showInFolder)),
+      savedPlaces(realDisk(), folders),
       windows(std::move(files.windows)),
       sound(std::move(files.sound)),
       keeper(std::move(files.keeper))
@@ -284,8 +285,21 @@ void SongDesk::finishOtherFiles(const Then& close)
 void SongDesk::closeSong(const Then& close)
 {
     leaveSong([this, close](const Leaving& leaving) {
-        dropCopies(leaving, [this, leaving, close] { closeAtLast(leaving, close); });
+        dropCopies(leaving,
+                   [this, leaving, close] { noteAtLast([this, leaving, close] { closeAtLast(leaving, close); }); });
     });
+}
+
+// One more try for the places that are not noted. The app closes all the same if that fails.
+void SongDesk::noteAtLast(const Then& then)
+{
+    if (arePlacesNoted && !noting.isRunning())
+        return then();
+    noting.run([this] { return savedPlaces.tryNow(); },
+               [this, then](bool areNoted) {
+                   arePlacesNoted = areNoted;
+                   then();
+               });
 }
 
 // Every step before this one could take a while, and the page could be used meanwhile.
@@ -411,19 +425,15 @@ void SongDesk::saveAsThen(const ThenIfSaved& then)
 
 void SongDesk::noteSaved(const juce::File& song)
 {
-    background.run([this, path = pathTo(song)] { return noteUsedHome(realDisk(), folders, path); },
-                   [this, song](bool isNoted) {
-                       if (!isNoted)
-                           notNoted.insert(song);
-                   });
+    noting.run([this, path = pathTo(song)] { return savedPlaces.saved(path); },
+               [this](bool areNoted) { arePlacesNoted = areNoted; });
 }
 
 void SongDesk::timerCallback()
 {
     keeper->tick();
-    if (!background.isRunning()) // A slow drive must not collect a queue of these.
-        for (const auto& song : std::exchange(notNoted, {}))
-            noteSaved(song);
+    if (!arePlacesNoted && !noting.isRunning()) // A slow drive must not collect a queue of these.
+        noting.run([this] { return savedPlaces.tryWhenDue(); }, [this](bool areNoted) { arePlacesNoted = areNoted; });
 }
 
 void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)
