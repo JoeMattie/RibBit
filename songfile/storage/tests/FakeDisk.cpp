@@ -17,6 +17,14 @@ bool isInside(const fs::path& path, const fs::path& folder)
     return std::mismatch(folder.begin(), folder.end(), path.begin(), path.end()).first == folder.end();
 }
 
+bool isSameIgnoringCase(const fs::path& one, const fs::path& other)
+{
+    const auto isSame = [](const fs::path& left, const fs::path& right) {
+        return withSmallLetters(textOf(left)) == withSmallLetters(textOf(right));
+    };
+    return std::equal(one.begin(), one.end(), other.begin(), other.end(), isSame);
+}
+
 /// The first folder below the root stands for a drive.
 fs::path driveOf(const fs::path& path)
 {
@@ -245,9 +253,7 @@ fs::path FakeDisk::there(const fs::path& path) const
     if (!drivesThatIgnoreCase.contains(driveOf(path)) || files.contains(path) || folders.contains(path))
         return path;
     const fs::path asked = there(path.parent_path()) / path.filename();
-    const auto isAsked = [&](const fs::path& other) {
-        return withSmallLetters(textOf(other)) == withSmallLetters(textOf(asked));
-    };
+    const auto isAsked = [&](const fs::path& other) { return isSameIgnoringCase(other, asked); };
     if (const auto folder = std::ranges::find_if(folders, isAsked); folder != folders.end())
         return *folder;
     const auto file = std::ranges::find_if(files, [&](const auto& each) { return isAsked(each.first); });

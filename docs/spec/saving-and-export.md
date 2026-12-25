@@ -192,7 +192,7 @@ Somebody can also unpack the program straight into `RibBit` in Documents. Then b
 - **Changed in the old folder since then:** the new state comes, too, next to the one that is here.
 - **Several releases in a row:** the third one also takes over what the second one knew about the first. So it does not offer old states of songs that were changed or deleted in the second one.
 
-**The note.** The app writes down what has come in `about-this-folder.txt` in the home folder. It lies there and not on the computer, because then it comes along when somebody moves the folder or puts the stick into another computer. Lines are only added to it, and an incomplete one does not count. None of its words may change after the first release that writes it.
+**The note.** The app writes down what has come in `about-this-folder.txt` in the home folder. It lies there and not on the computer, because then it comes along when somebody moves the folder or puts the stick into another computer. Lines are only added to it, and an incomplete one does not count. Two copies of the app can begin it at the same moment, and no line of either is lost. None of its words may change after the first release that writes it.
 
 **The steps.** The app may be stopped at any moment, and the drive may be full.
 

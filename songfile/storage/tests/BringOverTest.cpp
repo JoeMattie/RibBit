@@ -32,6 +32,13 @@ const HomeOfSongs newer{fs::path("/") / "new" / "App"};
 const HomeOfSongs newest{fs::path("/") / "newest" / "App"};
 const fs::path lockFile = fs::path("/") / "private" / "Places" / "bringing";
 
+std::string nameIn(const fs::path& file, const fs::path& folder)
+{
+    std::string name = textOf(file.lexically_relative(folder));
+    std::ranges::replace(name, '\\', '/');
+    return name;
+}
+
 const std::vector<Moment> moments{Moment::before, Moment::during, Moment::after};
 const std::vector<DiskResult> failures{DiskResult::full, DiskResult::inUse, DiskResult::notAllowed,
                                        DiskResult::unreachable, DiskResult::failed};
@@ -69,9 +76,7 @@ struct Rig {
         Names names;
         for (const fs::path& file : disk.filesIn(home.folder))
             if (file != noteIn(home.folder))
-                names.push_back(textOf(file.lexically_relative(home.folder)));
-        for (std::string& name : names)
-            std::ranges::replace(name, '\\', '/');
+                names.push_back(nameIn(file, home.folder));
         std::ranges::sort(names);
         return names;
     }
@@ -122,9 +127,8 @@ struct ManySongs : Rig {
             put(newer, "Songs/Same.rib", "the same in both");
         }
         originals = disk.files;
-        for (const auto& [path, file] : originals)
-            if (path.string().find("/new/") == 0)
-                there[path] = file.contents;
+        for (const fs::path& path : disk.filesIn(newer.folder))
+            there[path] = originals.at(path).contents;
         expected = there;
         expect("Songs/Bus 2.rib", "a real second bus");
         expect(toNewCopy ? "Songs/Bus.rib" : "Songs/Bus 3.rib", at(older, "Songs/Bus.rib"));
@@ -198,20 +202,24 @@ struct ManySongs : Rig {
         disk.restart();
         // Once a file is here, the next start goes on without asking.
         const bool isBegun = namesIn(newer).size() > there.size();
-        const bool isOver = isBegun && !folderNoteFromText(*disk.at(noteIn(newer.folder))).unfinished;
-        if (isBegun)
+        if (isBegun) {
+            const auto note = disk.at(noteIn(newer.folder));
+            REQUIRE(note.has_value());
+            const bool isOver = !folderNoteFromText(*note).unfinished;
             CHECK(look(older, newer).next == (isOver ? Next::nothing : Next::bring));
+        }
         const BroughtOver end = bring(older, newer);
         CHECK(end.isComplete);
         CHECK(end.missing.empty());
         CHECK(!end.stoppedBy);
         checkEverythingIsThere();
 
-        const std::string note = *disk.at(noteIn(newer.folder));
-        CHECK(!folderNoteFromText(note).unfinished);
+        const auto note = disk.at(noteIn(newer.folder));
+        REQUIRE(note.has_value());
+        CHECK(!folderNoteFromText(*note).unfinished);
         CHECK(look(older, newer).next == Next::nothing);
         CHECK(bring(older, newer).files == 0);
-        CHECK(*disk.at(noteIn(newer.folder)) == note);
+        CHECK(disk.at(noteIn(newer.folder)) == note);
         checkEverythingIsThere();
     }
 
@@ -817,7 +825,7 @@ TEST_CASE("bringing over: a folder that has been moved still knows everything")
 
     // A stick with another letter.
     for (const fs::path& path : rig.disk.filesIn(newer.folder)) {
-        const fs::path moved = newest.folder / path.lexically_relative(newer.folder);
+        const fs::path moved = newest.at(nameIn(path, newer.folder));
         rig.makeFolder(moved.parent_path());
         auto file = rig.disk.files.extract(path);
         file.key() = moved;
@@ -1046,7 +1054,7 @@ TEST_CASE("bringing over: the new folder takes the place of the old one before e
     for (const fs::path& file : rig.disk.filesIn(older.folder))
         rig.disk.takeAway(file);
     for (const fs::path& file : rig.disk.filesIn(newer.folder))
-        rig.put(older, textOf(file.lexically_relative(newer.folder)), *rig.disk.at(file));
+        rig.put(older, nameIn(file, newer.folder), *rig.disk.at(file));
 
     // Nobody can bring the other song any more, but the app does not keep quiet about it.
     const BroughtOver end = rig.bring(older, older);
@@ -1081,6 +1089,30 @@ TEST_CASE("bringing over: closing the app stops the work, and the next start goe
     CHECK(!rig.disk.has(noteIn(newer.folder)));
 }
 
+TEST_CASE("the note of a home folder: two copies of the app begin it, and no line is lost")
+{
+    bool wereTwo = true;
+    for (int step = 1; wereTwo; ++step) {
+        CAPTURE(step);
+        Rig rig;
+        int calls = 0;
+        wereTwo = false;
+        rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+            if (wereTwo || ++calls != step)
+                return;
+            wereTwo = true;
+            CHECK(addToFolderNote(rig.disk, newer.folder, savedInLine("Band")) == DiskResult::done);
+        };
+        CHECK(addToFolderNote(rig.disk, newer.folder, savedInLine("Films")) == DiskResult::done);
+        rig.disk.beforeCall = {};
+        const auto text = rig.disk.at(noteIn(newer.folder));
+        REQUIRE(text.has_value());
+        const auto folders = folderNoteFromText(*text).otherFolders;
+        CHECK(folders.contains("Films"));
+        CHECK(folders.contains("Band") == wereTwo);
+    }
+}
+
 TEST_CASE("the note of a home folder: lines that are cut short or changed by hand do no harm")
 {
     const std::string text = toBringLine(older, "abc", {"Songs/A.rib", "Songs/B.rib"}) +
@@ -1100,7 +1132,9 @@ TEST_CASE("the note of a home folder: lines that are cut short or changed by han
 
     CHECK(!folderNoteFromText(text + finishedLine(older.folder, {checksumOf("b")})).unfinished);
     const std::string begun = toBringLine(documents, "", {"Songs/A.rib"});
-    CHECK(folderNoteFromText(begun).unfinished->from.isOnlyOurs);
+    const FolderNote begunNote = folderNoteFromText(begun);
+    REQUIRE(begunNote.unfinished);
+    CHECK(begunNote.unfinished->from.isOnlyOurs);
     for (std::size_t length = 0; length < begun.size(); ++length)
         CHECK(!folderNoteFromText(begun.substr(0, length)).unfinished);
 }

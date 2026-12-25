@@ -17,6 +17,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <deque>
@@ -208,6 +209,19 @@ TEST_CASE("real files: no call replaces or removes a file that it should not")
     CHECK(disk.rename(two, folder.path / "a") == DiskResult::taken);
     CHECK(disk.removeEmptyFolder(folder.path / "a") == DiskResult::taken);
     CHECK(disk.removeEmptyFolder(folder.path / "a" / "b") == DiskResult::done);
+}
+
+TEST_CASE("real files: an ordinary folder and an ordinary file are not links")
+{
+    const TemporaryFolder folder;
+    Disk& disk = realDisk();
+    const fs::path subfolder = folder.path / "Folder";
+    const fs::path file = folder.path / "File.txt";
+    fs::create_directories(subfolder);
+    put(file, "content");
+    CHECK(!disk.isLink(folder.path));
+    CHECK(!disk.isLink(subfolder));
+    CHECK(!disk.isLink(file));
 }
 
 TEST_CASE("real files: a link in the place of a backup stays, and so does what it leads to")
@@ -825,6 +839,31 @@ TEST_CASE("real files: songs are brought over from folders with links that lead 
     CHECK(textIn(homes.newer.at("Songs/Shared/Choir/Mass.rib")) == "mass");
     CHECK(!realDisk().isLink(homes.newer.at("Songs/Shared")));
     CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
+}
+
+TEST_CASE("real files: two copies of the app begin the note of a folder at the same moment")
+{
+    const TemporaryFolder folder;
+    for (int round = 0; round < 20; ++round) {
+        CAPTURE(round);
+        const fs::path home = folder.path / std::to_string(round);
+        fs::create_directories(home);
+        std::atomic<int> ready = 0;
+        const auto add = [&](const std::string& name) {
+            for (++ready; ready < 2;)
+                std::this_thread::yield();
+            return addToFolderNote(realDisk(), home, savedInLine(name));
+        };
+        DiskResult others = DiskResult::failed;
+        std::thread other([&] { others = add("Band"); });
+        const DiskResult mine = add("Films");
+        other.join();
+        FolderNote note;
+        REQUIRE(readFolderNote(realDisk(), home, note) == DiskResult::done);
+        // Windows lets only one of them write, and the other one hears it.
+        CHECK((mine == DiskResult::inUse || note.otherFolders.contains("Films")));
+        CHECK((others == DiskResult::inUse || note.otherFolders.contains("Band")));
+    }
 }
 
 TEST_CASE("to be killed: songs are brought over" * doctest::skip())
