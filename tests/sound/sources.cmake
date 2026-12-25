@@ -3,6 +3,10 @@ set(tests
     MeasuringTest.cpp
     Tape.cpp
     EnvelopeTest.cpp
+    LengthTest.cpp
     LevelTest.cpp
+    MovingControlsTest.cpp
+    MuteAndSoloTest.cpp
     PitchTest.cpp
-    SampleRateTest.cpp)
+    SampleRateTest.cpp
+    SoundingNotesTest.cpp)
