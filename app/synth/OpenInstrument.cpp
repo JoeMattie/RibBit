@@ -387,7 +387,10 @@ Status OpenInstrument::deletePreset()
     if (!from || !from->isOwn)
         return Error{ErrorKind::refused, "Only your own sounds can be deleted."};
     rememberAllPresets();
-    return allPresets.own().remove(from->id());
+    const auto removed = allPresets.own().remove(from->id());
+    if (removed) // The song stays as it is, so nothing else tells the page and the strip that the name has changed.
+        allPresets.own().changes.sendChangeMessage();
+    return removed;
 }
 
 } // namespace iconsequence

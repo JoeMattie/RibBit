@@ -586,7 +586,7 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
     const auto click = [&](juce::int64 time) {
         window.click(remove, time);
         test::deliverMessages();
-        REQUIRE(remove.getButtonText() == test::reallyDelete("A"));
+        REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
     };
     const auto start = juce::Time::currentTimeMillis();
     bool deletes = false;
@@ -617,7 +617,7 @@ TEST_CASE("Return and Escape never delete an own sound, unless somebody goes to 
     {
         remove.grabKeyboardFocus();
         type(juce::KeyPress::returnKey);
-        REQUIRE(remove.getButtonText() == test::reallyDelete("A"));
+        REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
         test::wait(600);
         type(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier);
         REQUIRE(remove.hasKeyboardFocus(false));
@@ -637,7 +637,31 @@ TEST_CASE("a double click on Delete keeps the sound, and the button still asks")
     window.click(remove, 1100);
     rig.settle();
     CHECK(rig.ownNames() == "A B");
-    CHECK(remove.getButtonText() == test::reallyDelete("A"));
+    CHECK(test::nameOf(remove) == test::reallyDelete("A"));
+}
+
+TEST_CASE("a click on the place of Rename while Really delete? is there deletes nothing, and the question stays")
+{
+    TwoOwnSounds rig;
+    test::HiddenWindow window{*rig.page};
+    const auto placeOf = [&](juce::Button& button) { return window.getLocalArea(&button, button.getLocalBounds()); };
+    const auto placeOfRename = placeOf(test::buttonNamed(*rig.page, "Rename"));
+    auto& remove = test::buttonNamed(*rig.page, "Delete");
+    window.click(remove, 1000);
+    test::deliverMessages();
+    REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
+    CHECK_FALSE(placeOf(remove).intersects(placeOfRename));
+
+    test::wait(600);
+    window.click(window, 2000, placeOfRename.getCentre() - window.getLocalBounds().getCentre());
+    test::deliverMessages();
+    CHECK(rig.ownNames() == "A B");
+    CHECK_FALSE(rig.isNaming());
+    CHECK(test::nameOf(remove) == test::reallyDelete("A"));
+
+    window.click(remove, 3000);
+    rig.settle();
+    CHECK(rig.ownNames() == "B");
 }
 
 TEST_CASE("a press on Really delete? that began too early deletes nothing, however long it is held")
@@ -646,14 +670,14 @@ TEST_CASE("a press on Really delete? that began too early deletes nothing, howev
     test::HiddenWindow window{*rig.page};
     auto& remove = test::buttonNamed(*rig.page, "Delete");
     window.click(remove, 1000);
-    REQUIRE(remove.getButtonText() == test::reallyDelete("A"));
+    REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
     window.press(remove, 1100);
     test::wait(600);
     window.release(remove, 1200);
     test::deliverMessages();
     rig.settle();
     CHECK(rig.ownNames() == "A B");
-    CHECK(remove.getButtonText() == test::reallyDelete("A"));
+    CHECK(test::nameOf(remove) == test::reallyDelete("A"));
 }
 
 TEST_CASE("a click on Really delete? more than half a second after asking deletes")
@@ -662,7 +686,7 @@ TEST_CASE("a click on Really delete? more than half a second after asking delete
     test::HiddenWindow window{*rig.page};
     auto& remove = test::buttonNamed(*rig.page, "Delete");
     window.click(remove, 1000);
-    REQUIRE(remove.getButtonText() == test::reallyDelete("A"));
+    REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
     test::wait(600);
     window.click(remove, 2000);
     rig.settle();
@@ -679,11 +703,11 @@ TEST_CASE("two quick presses by a screen reader on Delete keep the sound, and a 
         test::deliverMessages();
     };
     pressByScreenReader();
-    REQUIRE(remove.getButtonText() == test::reallyDelete("A"));
+    REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
     pressByScreenReader();
     rig.settle();
     CHECK(rig.ownNames() == "A B");
-    CHECK(remove.getButtonText() == test::reallyDelete("A"));
+    CHECK(test::nameOf(remove) == test::reallyDelete("A"));
 
     test::wait(600);
     pressByScreenReader();
@@ -707,14 +731,14 @@ TEST_CASE("Return while the mouse is held on Delete keeps the sound")
     REQUIRE(remove.isDown());
     window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey, {}, 0});
     test::deliverMessages();
-    REQUIRE(remove.getButtonText() == test::reallyDelete("A"));
+    REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
     test::wait(heldAfterwards);
     window.press(remove, 1100 + heldAfterwards, {1, 0}); // A hand is never quite still.
     window.release(remove, 1200 + heldAfterwards, {1, 0});
     test::deliverMessages();
     rig.settle();
     CHECK(rig.ownNames() == "A B");
-    CHECK(remove.getButtonText() == test::reallyDelete("A"));
+    CHECK(test::nameOf(remove) == test::reallyDelete("A"));
 }
 
 TEST_CASE("Really delete? has a warning on it, and Delete before it has none")
