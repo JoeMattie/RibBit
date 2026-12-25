@@ -210,6 +210,19 @@ TEST_CASE("real files: no call replaces or removes a file that it should not")
     CHECK(disk.removeEmptyFolder(folder.path / "a" / "b") == DiskResult::done);
 }
 
+TEST_CASE("real files: an ordinary folder and an ordinary file are not links")
+{
+    const TemporaryFolder folder;
+    Disk& disk = realDisk();
+    const fs::path subfolder = folder.path / "Folder";
+    const fs::path file = folder.path / "File.txt";
+    fs::create_directories(subfolder);
+    put(file, "content");
+    CHECK(!disk.isLink(folder.path));
+    CHECK(!disk.isLink(subfolder));
+    CHECK(!disk.isLink(file));
+}
+
 TEST_CASE("real files: a link in the place of a backup stays, and so does what it leads to")
 {
     const TemporaryFolder folder;
