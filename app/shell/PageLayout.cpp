@@ -1,3 +1,4 @@
+#include "../controls/ButtonGrid.h"
 #include "../sound/OverloadLine.h"
 
 namespace iconsequence::layout {
@@ -9,8 +10,7 @@ constexpr int controlsHeight = 104; // Two rows of touch-sized buttons
 constexpr int synthHeight = 56;
 constexpr int keyboardHeight = 140;
 constexpr int filesWidth = 280;
-constexpr int optionsWidth = 344; // Two columns of five touch-sized toggles
-constexpr int overloadTop = 5;
+constexpr int buttonsWidth = 344;
 } // namespace
 
 AreaBounds areaBounds()
@@ -33,8 +33,9 @@ AreaBounds areaBounds()
     areas.controls = takeRow(controlsHeight);
     areas.largePanel = page;
 
-    areas.options = page.removeFromLeft(optionsWidth);
-    areas.overload = areas.options.withHeight(OverloadLine::height).reduced(gap, 0).translated(0, overloadTop);
+    areas.buttons = page.removeFromLeft(buttonsWidth);
+    const auto underButtons = areas.buttons.withTrimmedTop(ButtonGrid::height).reduced(gap);
+    areas.overload = underButtons.withSizeKeepingCentre(underButtons.getWidth(), OverloadLine::height);
     page.removeFromLeft(gap);
 
     areas.synth = takeRow(synthHeight);

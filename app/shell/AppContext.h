@@ -30,7 +30,7 @@ struct AppContext {
     // The cursor, selection, shown pattern and transport, shared by the grid, controls and keys.
     Workspace& workspace;
 
-    // How the person likes the app to work: the switches in the options area.
+    // How the person likes the app to work: the switches behind the Options button.
     Toggles& toggles;
 
     // The sound device, its buffer, dropouts and delay.

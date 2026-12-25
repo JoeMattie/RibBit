@@ -1,0 +1,523 @@
+#include "../Messages.h"
+#include "../controls/Rig.h"
+#include "../grid/HiddenWindow.h"
+#include "controls/ButtonGrid.h"
+#include "controls/ControlsArea.h"
+#include "grid/GridArea.h"
+#include "options/OptionsArea.h"
+#include "shell/Drawer.h"
+#include "shell/LargePanel.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+template <typename Kind>
+Kind* partOf(juce::Component& parent)
+{
+    for (auto* child : parent.getChildren()) {
+        if (auto* match = dynamic_cast<Kind*>(child))
+            return match;
+        if (auto* match = partOf<Kind>(*child))
+            return match;
+    }
+    return nullptr;
+}
+
+// The whole page in a window that JUCE takes for a real one.
+struct PageRig : Rig {
+    PageRig() { deliverMessages(); }
+
+    juce::Button& options() { return find(page, "Options"); }
+    bool isDrawerOpen() { return partOf<Drawer>(page) != nullptr; }
+
+    void openDrawer()
+    {
+        clickOn(options());
+        REQUIRE(isDrawerOpen());
+    }
+
+    void openWithReturn()
+    {
+        options().grabKeyboardFocus();
+        REQUIRE(options().hasKeyboardFocus(false));
+        type(juce::KeyPress{juce::KeyPress::returnKey});
+        REQUIRE(isDrawerOpen());
+    }
+
+    void pressTab(bool backwards)
+    {
+        type(juce::KeyPress{juce::KeyPress::tabKey,
+                            backwards ? juce::ModifierKeys::shiftModifier : juce::ModifierKeys::noModifiers, 0});
+    }
+
+    juce::Component* focused() const { return juce::Component::getCurrentlyFocusedComponent(); }
+
+    void clickOn(juce::Component& target) { clickAt(target, target.getLocalBounds().toFloat().getCentre()); }
+    void clickAt(juce::Component& target, juce::Point<float> place)
+    {
+        window.clickAt(target, place, time += 100);
+        deliverMessages();
+        deliverChanges();
+    }
+
+    void type(const juce::KeyPress& key)
+    {
+        window.getPeer()->handleKeyPress(key);
+        deliverMessages();
+    }
+
+    // Until the page takes clicks again.
+    static void waitForDoubleClickTime() { juce::Thread::sleep(juce::MouseEvent::getDoubleClickTimeout() + 50); }
+
+    GridArea& grid() { return *partOf<GridArea>(page); }
+    juce::Rectangle<int> onPage(juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); }
+
+    void pressText(const juce::String& text)
+    {
+        juce::TextButton* found = nullptr;
+        const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+            for (auto* child : component.getChildren()) {
+                if (auto* button = dynamic_cast<juce::TextButton*>(child); button && button->getButtonText() == text)
+                    found = button;
+                search(*child);
+            }
+        };
+        search(page);
+        REQUIRE_MESSAGE(found, "No button says ", text);
+        found->onClick();
+        deliverMessages();
+    }
+
+    PageView page{model};
+    HiddenWindow window{page};
+    juce::int64 time = juce::Time::currentTimeMillis();
+};
+
+const juce::KeyPress escape{juce::KeyPress::escapeKey};
+const juce::KeyPress space{juce::KeyPress::spaceKey, {}, ' '};
+
+std::vector<juce::String> squareTitlesOnScreen()
+{
+    std::vector<juce::String> titles;
+    for (const ToggleInfo& info : toggleTable())
+        titles.push_back(info.label);
+    titles.push_back("Playhead: line");
+    return titles;
+}
+} // namespace
+
+TEST_CASE("the drawer opens next to its button and hides neither the button nor a note, in every window")
+{
+    PageRig rig;
+    CHECK_FALSE(rig.options().getToggleState());
+    rig.openDrawer();
+    CHECK(rig.options().getToggleState());
+
+    auto& content = *partOf<OptionsArea>(rig.page);
+    for (const juce::Point size : {juce::Point{768, 480}, {1000, 700}, {1280, 800}, {1920, 1200}}) {
+        CAPTURE(size.x);
+        rig.page.setSize(size.x, size.y);
+        const auto drawer = rig.onPage(content), button = rig.onPage(rig.options());
+        CHECK(rig.page.getLocalBounds().contains(drawer));
+        CHECK_FALSE(drawer.intersects(button));
+        CHECK_FALSE(drawer.intersects(rig.onPage(rig.grid())));
+        CHECK_FALSE(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
+        CHECK(drawer.getY() - button.getBottom() < button.getHeight());
+        CHECK(drawer.getX() < button.getX());
+        CHECK(drawer.getRight() > button.getRight());
+    }
+}
+
+TEST_CASE("the drawer stays open while several switches are pressed, and each one works at once")
+{
+    PageRig rig;
+    rig.openDrawer();
+    for (const ToggleInfo& info : toggleTable()) {
+        INFO(info.label);
+        rig.clickOn(find(rig.page, info.label));
+        CHECK(rig.app.toggles.isOn(info.toggle) != info.onAtFirst);
+        CHECK(rig.isDrawerOpen());
+    }
+    rig.type(escape);
+    rig.openDrawer();
+    for (const ToggleInfo& info : toggleTable()) // It opens again as it was left.
+        CHECK(find(rig.page, info.label).getToggleState() != info.onAtFirst);
+    rig.clickOn(find(rig.page, "Playhead: line"));
+    CHECK(rig.app.toggles.playheadStyle() == PlayheadStyle::box);
+    rig.clickAt(*partOf<OptionsArea>(rig.page), {3, 3}); // Between the switches.
+    CHECK(rig.isDrawerOpen());
+}
+
+TEST_CASE("each switch in the drawer still does its job in the rest of the app")
+{
+    PageRig rig;
+    Workspace& workspace = rig.app.workspace;
+    constexpr float silent = 0.001f;
+    const auto press = [&rig](const char* name) {
+        rig.openDrawer();
+        rig.clickOn(find(rig.page, name));
+        rig.type(escape);
+        REQUIRE_FALSE(rig.isDrawerOpen());
+    };
+    rig.put(0, 0, noteWith(60));
+    rig.put(0, 2, noteWith(64));
+    rig.deliverChanges();
+
+    SUBCASE("Auto step moves the cursor on after a note")
+    {
+        press("Auto step");
+        workspace.enterNote(Pitch(72));
+        CHECK(workspace.cursor() == SlotPosition{0, 1});
+    }
+    SUBCASE("Gaps erase, when off, leaves notes under a gap alone")
+    {
+        press("Gaps erase");
+        rig.put(5, 1, noteWith(72));
+        workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
+        workspace.copy();
+        workspace.tapSlot({5, 0});
+        workspace.paste();
+        CHECK(rig.noteAt(5, 0));
+        CHECK(rig.noteAt(5, 1));
+    }
+    SUBCASE("From start, when off, lets Play carry on from where it stopped")
+    {
+        press("From start");
+        workspace.togglePlay();
+        rig.runSteps(5);
+        workspace.togglePlay();
+        rig.runSteps(1);
+        const int stoppedAt = workspace.playhead().step;
+        REQUIRE(stoppedAt > 0);
+        workspace.togglePlay();
+        rig.run(100);
+        CHECK(workspace.playhead().step == stoppedAt);
+    }
+    SUBCASE("Hear tap, when off, keeps a pressed note silent")
+    {
+        press("Hear tap");
+        workspace.hearSlot({0, 2});
+        CHECK(rig.run(1000) < silent);
+    }
+    SUBCASE("Hear step, when off, keeps a step silent")
+    {
+        press("Hear step");
+        workspace.pressStep(2);
+        CHECK(rig.run(1000) < silent);
+    }
+    SUBCASE("Vel. to all lets the slider change every selected note")
+    {
+        press("Vel. to all");
+        workspace.select(SlotRect::spanning({0, 0}, {0, 2}));
+        workspace.setVelocity(Velocity(30));
+        CHECK(rig.noteAt(0, 0)->velocity == Velocity(30));
+        CHECK(rig.noteAt(0, 2)->velocity == Velocity(30));
+    }
+    SUBCASE("Tap jumps makes a tap move the playhead")
+    {
+        press("Tap jumps");
+        workspace.togglePlay();
+        rig.runSteps(2);
+        workspace.tapSlot({0, 20});
+        rig.runSteps(1);
+        CHECK(workspace.playhead().step == 20);
+    }
+    SUBCASE("Playhead goes through the three styles")
+    {
+        for (const auto& [shown, next] : {std::pair{"Playhead: line", PlayheadStyle::box},
+                                          {"Playhead: box", PlayheadStyle::dash},
+                                          {"Playhead: dash above", PlayheadStyle::line}}) {
+            press(shown);
+            CHECK(rig.app.toggles.playheadStyle() == next);
+        }
+    }
+}
+
+TEST_CASE("Options again, Escape and a click outside close the drawer, and the song plays on")
+{
+    PageRig rig;
+    rig.app.workspace.togglePlay();
+    rig.openDrawer();
+    CHECK(rig.app.workspace.isPlaying());
+
+    SUBCASE("Options again")
+    {
+        rig.clickOn(rig.options());
+    }
+    SUBCASE("Escape")
+    {
+        rig.type(escape);
+    }
+    SUBCASE("Escape while nothing has the focus")
+    {
+        juce::Component::unfocusAllComponents();
+        rig.type(escape);
+    }
+    SUBCASE("a click on an empty place")
+    {
+        rig.clickAt(rig.page, {2, 2});
+    }
+    SUBCASE("a click on Stop")
+    {
+        rig.clickOn(find(*partOf<ButtonGrid>(rig.page), "Stop"));
+    }
+    CHECK_FALSE(rig.isDrawerOpen());
+    CHECK_FALSE(rig.options().getToggleState());
+    CHECK(rig.app.workspace.isPlaying());
+}
+
+TEST_CASE("the click that closes the drawer enters and erases nothing, and neither does the next of a double click")
+{
+    PageRig rig;
+    rig.put(3, 10, noteWith(60));
+    rig.app.workspace.tapSlot({0, 0});
+    const Song before = rig.app.editor.song();
+    auto& grid = rig.grid();
+    const auto place = grid.slotPlaces().slot({3, 10}).getCentre();
+
+    rig.openDrawer();
+    SUBCASE("right after the drawer has opened") {}
+    SUBCASE("after a key")
+    {
+        rig.type(juce::KeyPress{juce::KeyPress::F12Key}); // Does nothing by itself.
+    }
+    for (int click = 1; click <= 2; ++click) {
+        CAPTURE(click);
+        rig.clickAt(grid, place);
+        CHECK_FALSE(rig.isDrawerOpen());
+        CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+        CHECK(rig.app.editor.song() == before);
+    }
+    PageRig::waitForDoubleClickTime();
+    rig.clickAt(grid, place);
+    CHECK(rig.app.workspace.cursor() == SlotPosition{3, 10});
+}
+
+TEST_CASE("a click counts at once after Escape has closed the drawer")
+{
+    PageRig rig;
+    rig.openDrawer();
+    rig.type(escape);
+    REQUIRE_FALSE(rig.isDrawerOpen());
+    auto& grid = rig.grid();
+    rig.clickAt(grid, grid.slotPlaces().slot({3, 10}).getCentre());
+    CHECK(rig.app.workspace.cursor() == SlotPosition{3, 10});
+}
+
+TEST_CASE("while the drawer is open, every key but Escape does what it always does")
+{
+    PageRig rig;
+    rig.openDrawer();
+    rig.type(space);
+    CHECK(rig.app.workspace.isPlaying());
+    rig.type(juce::KeyPress{juce::KeyPress::rightKey});
+    CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
+    CHECK(rig.isDrawerOpen());
+}
+
+TEST_CASE("a screen reader's toggle opens and closes the drawer and the light follows")
+{
+    PageRig rig;
+    const auto toggleByScreenReader = [&rig] {
+        auto handler = static_cast<juce::Component&>(rig.options()).createAccessibilityHandler();
+        REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::toggle));
+        deliverMessages();
+    };
+    const auto checkOpen = [&rig] {
+        CHECK(rig.isDrawerOpen());
+        CHECK(rig.options().getToggleState());
+    };
+    const auto checkClosed = [&rig] {
+        CHECK_FALSE(rig.isDrawerOpen());
+        CHECK_FALSE(rig.options().getToggleState());
+    };
+
+    SUBCASE("from closed, a toggle opens it and the mouse click after closes it")
+    {
+        REQUIRE_FALSE(rig.isDrawerOpen());
+        REQUIRE_FALSE(rig.options().getToggleState());
+        toggleByScreenReader();
+        checkOpen();
+        rig.clickOn(rig.options());
+        checkClosed();
+    }
+    SUBCASE("from open, a toggle closes it and the mouse click after opens it")
+    {
+        rig.openDrawer();
+        REQUIRE(rig.isDrawerOpen());
+        REQUIRE(rig.options().getToggleState());
+        toggleByScreenReader();
+        checkClosed();
+        rig.clickOn(rig.options());
+        checkOpen();
+    }
+    SUBCASE("two toggles in a row open and close it, and the mouse works after each")
+    {
+        REQUIRE_FALSE(rig.isDrawerOpen());
+        toggleByScreenReader();
+        checkOpen();
+        toggleByScreenReader();
+        checkClosed();
+        toggleByScreenReader();
+        checkOpen();
+        rig.clickOn(rig.options());
+        checkClosed();
+        rig.clickOn(rig.options());
+        checkOpen();
+        toggleByScreenReader();
+        checkClosed();
+        rig.clickOn(rig.options());
+        checkOpen();
+    }
+}
+
+TEST_CASE("Tab goes through the eight squares of the open drawer and stays inside it")
+{
+    PageRig rig;
+    const auto titles = squareTitlesOnScreen();
+    REQUIRE(titles.size() == 8u);
+
+    SUBCASE("Tab reaches them in screen order and then starts again with the first")
+    {
+        rig.openWithReturn();
+        CHECK(partOf<Drawer>(rig.page)->hasKeyboardFocus(false));
+
+        std::vector<bool> before;
+        for (const ToggleInfo& info : toggleTable())
+            before.push_back(rig.app.toggles.isOn(info.toggle));
+        const PlayheadStyle styleBefore = rig.app.toggles.playheadStyle();
+        rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+        CHECK(rig.isDrawerOpen());
+        for (size_t index = 0; index < toggleTable().size(); ++index)
+            CHECK(rig.app.toggles.isOn(toggleTable()[index].toggle) == before[index]);
+        CHECK(rig.app.toggles.playheadStyle() == styleBefore);
+
+        for (int press = 0; press < 9; ++press) {
+            const auto& expected = titles[static_cast<size_t>(press % 8)];
+            CAPTURE(press);
+            CAPTURE(expected);
+            rig.pressTab(false);
+            CHECK(rig.isDrawerOpen());
+            CHECK(partOf<OptionsArea>(rig.page)->hasKeyboardFocus(true));
+            CHECK(rig.focused() == &find(rig.page, expected));
+        }
+    }
+    SUBCASE("Shift+Tab goes the other way and stays inside")
+    {
+        rig.openWithReturn();
+        for (int press = 0; press < 9; ++press) {
+            const auto& expected = titles[static_cast<size_t>(7 - press % 8)];
+            CAPTURE(press);
+            CAPTURE(expected);
+            rig.pressTab(true);
+            CHECK(rig.isDrawerOpen());
+            CHECK(partOf<OptionsArea>(rig.page)->hasKeyboardFocus(true));
+            CHECK(rig.focused() == &find(rig.page, expected));
+        }
+    }
+    SUBCASE("Return presses the square with the focus and Escape gives the focus back")
+    {
+        rig.openWithReturn();
+        rig.pressTab(false);
+        rig.pressTab(false);
+        REQUIRE(rig.focused() == &find(rig.page, "Gaps erase"));
+        const auto& info = toggleInfo(Toggle::pastedGapsErase);
+        const bool before = rig.app.toggles.isOn(info.toggle);
+        rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+        CHECK(rig.app.toggles.isOn(info.toggle) != before);
+        CHECK(find(rig.page, "Gaps erase").getToggleState() == rig.app.toggles.isOn(info.toggle));
+        CHECK(rig.isDrawerOpen());
+        rig.type(escape);
+        CHECK_FALSE(rig.isDrawerOpen());
+        CHECK(rig.options().hasKeyboardFocus(false));
+    }
+    SUBCASE("Escape closes from a square and Space is still Play while a square has the focus")
+    {
+        rig.openWithReturn();
+        rig.pressTab(false);
+        REQUIRE(rig.focused() == &find(rig.page, titles[0]));
+        rig.type(space);
+        CHECK(rig.app.workspace.isPlaying());
+        CHECK(rig.isDrawerOpen());
+        rig.type(escape);
+        CHECK_FALSE(rig.isDrawerOpen());
+        CHECK(rig.options().hasKeyboardFocus(false));
+    }
+}
+
+TEST_CASE("the focus goes into the drawer and back to where it was")
+{
+    PageRig rig;
+    rig.options().grabKeyboardFocus();
+    REQUIRE(rig.options().hasKeyboardFocus(false));
+    rig.options().onClick();
+    CHECK(partOf<Drawer>(rig.page)->hasKeyboardFocus(true));
+    rig.type(escape);
+    CHECK(rig.options().hasKeyboardFocus(false));
+}
+
+TEST_CASE("Escape closes the drawer first and the panel behind it next")
+{
+    PageRig rig;
+    rig.pressText("Mixer");
+    rig.openDrawer();
+    rig.type(escape);
+    CHECK_FALSE(rig.isDrawerOpen());
+    REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+    rig.type(escape);
+    CHECK(partOf<LargePanel>(rig.page) == nullptr);
+}
+
+TEST_CASE("the drawer closes when a panel opens")
+{
+    PageRig rig;
+    rig.openDrawer();
+    rig.pressText("Mixer");
+    CHECK_FALSE(rig.isDrawerOpen());
+    CHECK_FALSE(rig.options().getToggleState());
+}
+
+TEST_CASE("exactly one Play can be seen, whatever covers the button grid, and it works")
+{
+    PageRig rig;
+    auto& buttons = *partOf<ButtonGrid>(rig.page);
+    auto& controls = *partOf<ControlsArea>(rig.page);
+    const auto playIn = [&](juce::Component& area) -> juce::Button& {
+        return find(area, rig.app.workspace.isPlaying() ? "Stop" : "Play");
+    };
+    const auto canBeSeen = [&](juce::Component& area) {
+        auto& play = playIn(area);
+        const auto* panel = partOf<LargePanel>(rig.page);
+        const auto isCovered =
+            panel != nullptr && rig.page.getLocalArea(panel, panel->getLocalBounds()).intersects(rig.onPage(play));
+        return play.isShowing() && !isCovered;
+    };
+    const auto checkOnly = [&](juce::Component& shown, juce::Component& hidden) {
+        for (const bool shouldPlay : {true, false}) {
+            CHECK(canBeSeen(shown));
+            CHECK_FALSE(canBeSeen(hidden));
+            rig.clickOn(playIn(shown));
+            CHECK(rig.app.workspace.isPlaying() == shouldPlay);
+        }
+    };
+
+    checkOnly(buttons, controls);
+    for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+        INFO(panel);
+        rig.pressText(panel);
+        REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+        checkOnly(controls, buttons);
+        rig.openDrawer();
+        CHECK(canBeSeen(controls));
+        rig.type(escape);
+        rig.type(escape);
+        REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
+        checkOnly(buttons, controls);
+    }
+    rig.pressText("Mixer");
+    rig.pressText("Edit"); // One panel takes the place of the other.
+    checkOnly(controls, buttons);
+    rig.pressText("Close");
+    checkOnly(buttons, controls);
+}
