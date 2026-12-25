@@ -4,7 +4,7 @@
 #include "songfile/storage/Disk.h"
 
 #include <filesystem>
-#include <map>
+#include <set>
 
 namespace iconsequence {
 
@@ -27,7 +27,7 @@ private:
 
     Disk& disk;
     const AppFolders folders;
-    std::map<std::filesystem::path, std::filesystem::path> notNoted; // By folder. One file from each is enough.
+    std::set<std::filesystem::path> notNoted; // Files. Two in the same folder can be links to different places.
     int callsBetween = 1;
     int callsToGo = 0;
 };

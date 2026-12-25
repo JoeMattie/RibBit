@@ -10,14 +10,15 @@ SavedPlaces::SavedPlaces(Disk& usedDisk, AppFolders appFolders) : disk(usedDisk)
 
 bool SavedPlaces::saved(const std::filesystem::path& file)
 {
-    notNoted.insert_or_assign(file.parent_path(), file);
+    notNoted.insert(file);
     return tryNow();
 }
 
 bool SavedPlaces::tryNow()
 {
     constexpr int mostCallsBetween = 64;
-    std::erase_if(notNoted, [this](const auto& each) { return note(each.second); });
+    while (!notNoted.empty() && note(*notNoted.begin())) // When one fails, the others would, too, and take as long.
+        notNoted.erase(notNoted.begin());
     callsBetween = notNoted.empty() ? 1 : std::min(2 * callsBetween, mostCallsBetween);
     callsToGo = callsBetween;
     return notNoted.empty();

@@ -292,6 +292,47 @@ TEST_CASE("remembered places: the app tries again before it closes when it could
     CHECK(isClosed);
 }
 
+TEST_CASE("remembered places: the app closes only after it has noted where the last song was saved")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
+    rig.desk.open(rig.addSong("Bus"));
+    rig.settle();
+    rig.edit();
+    auto isClosed = false;
+    auto stillWorks = true;
+    rig.desk.close([&] {
+        isClosed = true;
+        stillWorks = rig.desk.isLookingAtDisk();
+    });
+    rig.settle();
+    rig.answer("Save");
+    rig.settle();
+    CHECK(isClosed);
+    CHECK_FALSE(stillWorks);
+    CHECK(homes.used().size() == 1);
+}
+
+#if !JUCE_WINDOWS // Only an administrator can make links there.
+TEST_CASE("remembered places: a link that leads out of the home folder does not hide a song in the same folder")
+{
+    Homes homes;
+    const auto songs = homes.make(homes.newer.getChildFile("Songs"));
+    const auto outside = homes.disk.folder.getChildFile("Outside.rib");
+    REQUIRE(outside.replaceWithText("a song"));
+    const auto link = songs.getChildFile("Link.rib");
+    REQUIRE(outside.createSymbolicLink(link, false));
+    const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
+    SavedPlaces places{realDisk(), homes.in(homes.newer)};
+    CHECK_FALSE(places.saved(pathTo(songs.getChildFile("Bus.rib"))));
+    places.saved(pathTo(link));
+    REQUIRE(inPlaceOfTheList.deleteFile());
+    CHECK(places.tryNow());
+    CHECK(homes.used().size() == 1);
+}
+#endif
+
 TEST_CASE("remembered places: after each failure, the app waits longer before it tries again to note a place")
 {
     Homes homes;
@@ -316,7 +357,7 @@ TEST_CASE("remembered places: after each failure, the app waits longer before it
     CHECK_FALSE(places.saved(pathTo(song)));
     CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Tram.rib"))));
     CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Band/Tram.rib"))));
-    CHECK(tries == 1 + 1 + 2); // One for each folder.
+    CHECK(tries == 3); // One for each call, whatever waits already.
     wait(200);
     CHECK(triedAfter == std::vector{8, 24, 56, 120, 184});
 
