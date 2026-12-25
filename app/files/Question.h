@@ -1,7 +1,9 @@
 #pragma once
 
+#include "AppFolders.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/SongKeeper.h"
+#include "songfile/storage/SpareCopies.h"
 
 namespace iconsequence {
 
@@ -85,6 +87,13 @@ Question recoverSong(const LeftCopy&);
 Question couldNotRecover(const juce::String& title, const Error&);
 // Try again, Later
 Question copyNotDeleted();
+
+// Songs whose folder is gone. Bring back, Delete, Later
+Question bringBackSongs(const SongsToBringBack&, const AppFolders&);
+// OK. For songs that have another name now.
+Question songsAreBack(const BroughtOver&, const AppFolders&);
+// Try again, Later
+Question songsNotBack(const BroughtOver&);
 
 // OK, and for a save that is not finished: Keep trying, Give up
 Question trouble(const KeeperTrouble&);

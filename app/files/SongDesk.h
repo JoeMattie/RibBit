@@ -6,6 +6,7 @@
 #include "Question.h"
 #include "SavedPlaces.h"
 #include "SongFiles.h"
+#include "SpareSongs.h"
 #include "songfile/storage/SongFile.h"
 
 #include <deque>
@@ -69,7 +70,10 @@ public:
     void finishBeforeClosing(OtherFiles& files) { otherFiles = &files; }
 
     // For tests, which have to wait for it.
-    bool isLookingAtDisk() const { return background.isRunning() || noting.isRunning() || sound->isWorking(); }
+    bool isLookingAtDisk() const
+    {
+        return background.isRunning() || noting.isRunning() || sound->isWorking() || spare.isWorking();
+    }
 
 private:
     using Then = std::function<void()>;
@@ -120,6 +124,8 @@ private:
         std::function<void(const Place&, ThenEnd)> write; // Tells the person which files it leaves behind.
         std::function<void(const juce::File&)> tellThatItIsThere;
     };
+
+    struct Deleted;
 
     bool isFree() const;
     void finish();
@@ -194,6 +200,7 @@ private:
     juce::File opening; // Empty when no file is on its way to the desk.
     int openedFiles = 0;
     std::vector<LeftCopy> leftCopies;
+    bool isStarting = false; // Until every recovery copy was asked about.
     std::vector<SongInFolder> songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
@@ -203,6 +210,7 @@ private:
     // Last, so that they go first. No answer arrives after that.
     BackgroundWork noting; // Of its own, so that Open and the rest do not wait for a drive that does not answer.
     BackgroundWork background;
+    SpareSongs spare;
     std::unique_ptr<FileWindows> windows;
     std::unique_ptr<SoundExport> sound;
     std::unique_ptr<SongKeeper> keeper;

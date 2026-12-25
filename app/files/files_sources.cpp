@@ -18,4 +18,5 @@
 #include "SongList.cpp"
 #include "SongWindow.cpp"
 #include "SoundExport.cpp"
+#include "SpareSongs.cpp"
 #include "SynthRules.cpp"

@@ -45,6 +45,11 @@ juce::File freeNameLike(const juce::File& wanted)
 }
 } // namespace
 
+struct SongDesk::Deleted {
+    std::optional<Checksum> content; // From just before. Nothing when it could not be read.
+    bool isGone;
+};
+
 SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertySet& appSettings, SongFiles files)
     : editor(songEditor),
       workspace(songWorkspace),
@@ -54,6 +59,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
       showInFolder(std::move(files.showInFolder)),
       savedPlaces(realDisk(), folders),
+      spare(folders),
       windows(std::move(files.windows)),
       sound(std::move(files.sound)),
       keeper(std::move(files.keeper))
@@ -66,6 +72,9 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
             ask(questions::trouble(trouble), {{}, [this, save = trouble.number] { keeper->giveUp(save); }});
     };
     sound->ask = [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); };
+    spare.ask = sound->ask;
+    spare.say = [this](const juce::String& news) { workspace.say(news); };
+    spare.songsCameBack = [this] { lookForSongs(); };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
 
@@ -75,7 +84,9 @@ void SongDesk::start()
 {
     constexpr int millisecondsBetweenTicks = 1000;
     startTimer(millisecondsBetweenTicks);
+    spare.start();
     isBusy = true;
+    isStarting = true;
     keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
         leftCopies = std::move(copies);
         finish();
@@ -121,6 +132,8 @@ void SongDesk::finish()
     isBusy = !leftCopies.empty();
     if (isBusy)
         askAboutNextCopy();
+    else if (std::exchange(isStarting, false))
+        spare.askAboutLostSongs();
     changed();
     openWaiting();
 }
@@ -448,6 +461,7 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);
                          noteSaved(place.file);
+                         spare.saved(place.file);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          lookForSongs();
                          return showFilesLeft(end, [then, song] { then(song); });
@@ -718,14 +732,17 @@ void SongDesk::deleteSong(const juce::File& song)
     if (!isFree())
         return;
     const auto goAhead = [this, song] {
-        background.run([song, move = moveToRecycleBin] { return move(song); },
-                       [this, song](bool isGone) {
-                           lookForSongs();
-                           if (isGone)
-                               return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
-                           ask(questions::couldNotDelete(song.getFileName()), {});
-                           finishDeleting();
-                       });
+        background.run(
+            [song, move = moveToRecycleBin] { return Deleted{contentNow(realDisk(), pathTo(song)), move(song)}; },
+            [this, song](const Deleted& end) {
+                lookForSongs();
+                if (end.isGone) {
+                    spare.deleted(song, end.content);
+                    return keeper->fileWasDeleted(pathTo(song), [this] { finishDeleting(); });
+                }
+                ask(questions::couldNotDelete(song.getFileName()), {});
+                finishDeleting();
+            });
     };
     const auto begin = [this, goAhead] {
         isDeleting = true;

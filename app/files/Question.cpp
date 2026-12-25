@@ -54,6 +54,25 @@ juce::String dayAndTime(juce::Time time)
     return time.toString(true, true, false);
 }
 
+// The same words for a recovered song and for one whose folder is gone.
+juce::String copyFrom(const std::optional<std::filesystem::file_time_type>& saved)
+{
+    return saved ? "There is a copy from " + dayAndTime(timeOf(*saved)) + ", when it was last saved."
+                 : juce::String{"There is a copy, but it is not known from when."};
+}
+
+// "Band/Tour" for "Songs/Band/Tour.rib".
+juce::String songNameOf(const std::string& nameInHome)
+{
+    const auto name = toText(nameInHome).upToLastOccurrenceOf(".", false, false);
+    return name.startsWithIgnoreCase("Songs/") ? name.fromFirstOccurrenceOf("/", false, false) : name;
+}
+
+juce::String numberOfSongs(size_t number)
+{
+    return juce::String{number} + (number == 1 ? " song" : " songs");
+}
+
 void addLines(juce::StringArray& all, const ReportLines& some)
 {
     for (const auto& line : some.kept())
@@ -301,6 +320,75 @@ Question copyNotDeleted()
     return {.title = "The recovery copy could not be deleted.",
             .text = "If it stays, the app asks about it again next time.",
             .lines = {},
+            .answers = {{"Try again"}, {"Later"}},
+            .escape = 1};
+}
+
+Question bringBackSongs(const SongsToBringBack& found, const AppFolders& folders)
+{
+    const auto home = fileOf(found.lost.home.folder).getFullPathName();
+    const auto isInDocuments = folders.home == folders.homeInDocuments;
+    const auto target = isInDocuments ? "the folder " + folders.songs.getFullPathName() + "."
+                                      : juce::String{"the folder Songs beside the app."};
+    if (found.songs.size() == 1) {
+        const auto& song = found.songs.front();
+        const auto gone = found.lost.isHomeThere ? "The folder Songs in " + home + " is gone."
+                                                 : "The folder that this song was in is gone: " + home;
+        return {.title = "Bring back " + quoted(songNameOf(song.name)) + "?",
+                .text = gone + "\n" + copyFrom(song.changed) + "\nThe copy goes into " + target +
+                        " No other song is replaced.",
+                .lines = {},
+                .answers = {{"Bring back"}, {"Delete", true}, {"Later"}},
+                .escape = 2};
+    }
+    juce::StringArray lines;
+    for (const auto& song : found.songs)
+        lines.add(songNameOf(song.name) + (song.changed ? ", " + dayAndTime(timeOf(*song.changed)) : juce::String{}));
+    const auto gone = found.lost.isHomeThere ? "The folder Songs in " + home + " is gone."
+                                             : "The folder that these songs were in is gone: " + home;
+    return {.title = "Bring back " + numberOfSongs(found.songs.size()) + "?",
+            .text = gone + "\nThere is a copy of each one from when it was last saved.\nThe copies go into " + target +
+                    " No other song is replaced.",
+            .lines = lines,
+            .answers = {{"Bring back"}, {"Delete", true}, {"Later"}},
+            .escape = 2};
+}
+
+Question songsAreBack(const BroughtOver& end, const AppFolders& folders)
+{
+    const auto place = "the folder " + folders.songs.getFullPathName() + ".";
+    if (end.files == 1 && end.newNames.size() == 1) {
+        const auto& name = end.newNames.front();
+        return message(quoted(songNameOf(name.wanted)) + " is back as " + quoted(songNameOf(name.got)) + ".",
+                       "Another song has the old name. Both are in " + place);
+    }
+    juce::StringArray lines;
+    for (const auto& name : end.newNames)
+        lines.add(songNameOf(name.wanted) + " is now " + songNameOf(name.got));
+    return message("The songs are back, and some have new names.",
+                   "Another song has the old name. All of them are in " + place, lines);
+}
+
+Question songsNotBack(const BroughtOver& end)
+{
+    const auto& first = end.missing.front();
+    auto reason = juce::String{"A file could not be read or written."};
+    if (const auto why = end.stoppedBy.value_or(first.why); why == DiskResult::full)
+        reason = toText(cannotSave(why).message);
+    else if (why == DiskResult::notAllowed)
+        reason = "The app may not write in the folder Songs.";
+    if (end.missing.size() == 1)
+        return {.title = quoted(fileOf(first.file).getFileNameWithoutExtension()) + " could not be brought back.",
+                .text = reason + "\nThe copy is kept, and the app tries again next time.",
+                .lines = {},
+                .answers = {{"Try again"}, {"Later"}},
+                .escape = 1};
+    juce::StringArray lines;
+    for (const auto& missing : end.missing)
+        lines.add(fileOf(missing.file).getFileNameWithoutExtension());
+    return {.title = numberOfSongs(end.missing.size()) + " could not be brought back.",
+            .text = reason + "\nThe copies are kept, and the app tries again next time.",
+            .lines = lines,
             .answers = {{"Try again"}, {"Later"}},
             .escape = 1};
 }
