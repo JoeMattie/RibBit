@@ -84,9 +84,10 @@ A question can come when nobody expects it, and a click or Return can be on its 
 
 | Topic | What ours does |
 |---|---|
-| Cancel, and any other answer that Escape gives | Counts at once, because it changes nothing. |
-| Every other answer, such as Save | Counts when the press began at least half a second after the question came. |
-| A press that comes too early | Does nothing and starts the wait again, so a run of clicks or of Return never answers. After a press, the wait is as long as the system's double-click time if that is longer than half a second, one second at most. |
+| Cancel, and any other answer that Escape gives | Counts at once, because it changes no song and no file. Only in the pause after a click has closed something does it take no click either, as described above. Escape still works then. |
+| Every other answer, such as Save | Counts when the press began at least half a second after the question was drawn for the first time. |
+| A press that comes too early | Does nothing and starts the wait again, so a run of clicks or of Return never answers. That includes clicks and keys that the page has refused, as described above. After a press, the wait is as long as the system's double-click time if that is longer than half a second, one second at most. |
+| Return that is held down in a window of the system | The app cannot hear that it is held. So when that window has gone, a repeat of the key can answer, but only if it comes after such a wait. |
 
 ### Beside the app, on Windows
 
