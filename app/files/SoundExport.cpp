@@ -3,13 +3,10 @@
 #include "Paths.h"
 #include "export/render/BackgroundJob.h"
 #include "export/render/HeardSong.h"
-#include "export/render/RenderForExport.h"
-#include "export/wav/WavExport.h"
 
 namespace iconsequence {
 
 namespace {
-constexpr auto quality = WavQuality::bits16;
 constexpr double partForSound = 0.9; // The rest is for writing the file.
 
 SaveEnd noFile(const juce::File& target, const SaveProblem& problem)
@@ -39,7 +36,7 @@ SoundExport::~SoundExport()
     cancel();
 }
 
-void SoundExport::start(SongState song, const juce::File& target, const Agreed& agreed,
+void SoundExport::start(SongState song, const ExportChoices& choices, const juce::File& target, const Agreed& agreed,
                         std::function<void(const SaveEnd&)> then)
 {
     jassert(!running);
@@ -49,9 +46,9 @@ void SoundExport::start(SongState song, const juce::File& target, const Agreed& 
     fraction = 0;
     shouldCancel = false;
     background.run(
-        [this, song = std::move(song), target, agreed]() -> Result<SaveEnd> {
+        [this, song = std::move(song), choices, target, agreed]() -> Result<SaveEnd> {
             try {
-                return makeFile(*song, target, agreed);
+                return makeFile(*song, choices, target, agreed);
             } catch (const std::exception&) { // Such as too little memory. Left alone, it would end the app.
                 return noFile(target, {SaveTrouble::other,
                                        {ErrorKind::cannotWrite, "Something went wrong, so the export was stopped."}});
@@ -70,11 +67,13 @@ void SoundExport::start(SongState song, const juce::File& target, const Agreed& 
         });
 }
 
-Result<SaveEnd> SoundExport::makeFile(const Song& song, const juce::File& target, const Agreed& agreed)
+Result<SaveEnd> SoundExport::makeFile(const Song& song, const ExportChoices& choices, const juce::File& target,
+                                      const Agreed& agreed)
 {
+    const auto quality = choices.wavQuality;
     const JobControl job{.onProgress = [this](double done) { fraction = done; },
                          .shouldCancel = [this] { return shouldCancel.load(); }};
-    const ExportSoundOptions options{.scratchFolder = saver.scratchFolder()};
+    const ExportSoundOptions options{.end = choices.songEnd, .scratchFolder = saver.scratchFolder()};
     if (options.scratchFolder.empty())
         return noFile(target, {SaveTrouble::other, cannotStart(DiskResult::failed)});
 

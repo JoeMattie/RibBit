@@ -28,7 +28,7 @@ public:
 
     static const std::filesystem::path privateFolder;
 
-    explicit TestApp(FakeDisk& usedDisk);
+    explicit TestApp(FakeDisk& usedDisk, const std::filesystem::path& home = {});
 
     /// Does the next thing in this line. False when there is none.
     bool step(Lane lane);

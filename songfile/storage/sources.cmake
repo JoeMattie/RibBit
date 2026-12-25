@@ -3,6 +3,7 @@ set(sources
     Disk.cpp
     FileNames.cpp
     FileSaver.cpp
+    FolderNames.cpp
     FolderNote.cpp
     FolderWork.cpp
     LeftCopies.cpp
@@ -10,12 +11,14 @@ set(sources
     NumberedName.cpp
     OwnSounds.cpp
     Patience.cpp
+    Places.cpp
     RecoveryFolder.cpp
     RunFolder.cpp
     SafeSave.cpp
     SaveNote.cpp
     SongFile.cpp
     SongKeeper.cpp
+    UsedFolders.cpp
     WorkQueue.cpp)
 if(WIN32)
     list(APPEND sources WindowsDisk.cpp)
@@ -27,11 +30,13 @@ set(tests
     tests/FakeDisk.cpp
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
+    tests/FolderNamesTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp
     tests/OtherProgramsTest.cpp
     tests/OtherVersionsTest.cpp
     tests/PatienceTest.cpp
+    tests/PlacesTest.cpp
     tests/RealFilesTest.cpp
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp

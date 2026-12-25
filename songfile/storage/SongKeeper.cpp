@@ -297,7 +297,7 @@ bool FileSongKeeper::haveFolder()
 {
     if (!folder)
         if (auto made = RunFolder::make(parts.disk, parts.folder))
-            useFolder(std::make_shared<SongFolder>(parts.disk, std::move(made)));
+            useFolder(std::make_shared<SongFolder>(parts.disk, std::move(made), parts.home));
     return folder != nullptr;
 }
 
@@ -783,7 +783,7 @@ void FileSongKeeper::dropClosedSong()
 void FileSongKeeper::findLeftCopies(std::function<void(std::vector<LeftCopy>)> then)
 {
     parts.saves([this, then = std::move(then)] {
-        post([this, then, left = findLeftBehind(parts.disk, parts.folder)] {
+        post([this, then, left = findLeftBehind(parts.disk, parts.folder, parts.home)] {
             for (const EarlierSave& save : left.saves) {
                 if (save.end.finished)
                     tellFilesLeft(save.folder, save.end);
@@ -816,7 +816,7 @@ void FileSongKeeper::recover(const LeftCopy& copy, std::function<void(Result<Rea
         return;
     }
     parts.saves([this, copy, then = std::move(then)] {
-        post([this, then, moved = moveToOwnFolder(parts.disk, parts.folder, copy)] {
+        post([this, then, moved = moveToOwnFolder(parts.disk, parts.folder, copy, parts.home)] {
             if (moved)
                 recover(moved.value(), then);
             else
@@ -872,7 +872,7 @@ std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts)
 }
 
 std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules rules,
-                                           std::function<void(std::function<void()>)> runOnScreen)
+                                           std::function<void(std::function<void()>)> runOnScreen, const fs::path& home)
 {
     const auto newLane = [] {
         return [thread = std::make_shared<WorkQueue>()](std::function<void()> work) { thread->add(std::move(work)); };
@@ -890,7 +890,8 @@ std::unique_ptr<SongKeeper> makeSongKeeper(const fs::path& folder, SoundRules ru
                            .secondsSince1970 = [] {
                                const auto now = std::chrono::system_clock::now().time_since_epoch();
                                return std::int64_t{std::chrono::duration_cast<std::chrono::seconds>(now).count()};
-                           }});
+                           },
+                           .home = home});
 }
 
 } // namespace iconsequence
