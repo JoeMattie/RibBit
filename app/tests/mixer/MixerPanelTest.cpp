@@ -23,12 +23,12 @@ void wait(std::chrono::milliseconds time)
 }
 } // namespace
 
-TEST_CASE("a new song starts with the tracks at 65% and the master at 100%")
+TEST_CASE("a new song starts with every track at its usual volume and the master at 100%")
 {
     MixerRig rig;
     rig.checkThatThePanelShowsTheSong();
     for (int track = 1; track <= trackCount; ++track)
-        CHECK(rig.number("Track " + juce::String(track)).getText() == "65%");
+        CHECK(rig.number("Track " + juce::String(track)).getText() == juce::String(startVolume) + "%");
     CHECK(rig.number("Master").getText() == "100%");
 }
 
