@@ -50,6 +50,7 @@ file wininet.dll
 file winmm.dll
 file winspool.drv
 file ws2_32.dll
+file wtsapi32.dll
 
 too-new advapi32.dll QueryTraceProcessingHandle # 16299
 too-new dwmapi.dll DwmGetUnmetTabRequirements # 17134

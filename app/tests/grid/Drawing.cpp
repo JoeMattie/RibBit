@@ -15,7 +15,7 @@ void drawInto(juce::Graphics& g, const grid::GridPicture& picture, float scale)
     g.fillAll(look::colour::page);
     g.addTransform(juce::AffineTransform::scale(scale));
     look::drawPanel(g, gridArea());
-    paintGrid(g, grid::GridLayout{gridArea()}, picture);
+    paintGrid(g, grid::GridLayout{gridArea()}, picture, {.perUnit = scale, .origin = {}});
 }
 } // namespace
 
