@@ -84,4 +84,4 @@ If the release run is not available, hand out a single run instead:
 
 2. Make the Mac half from the same commit with `git fetch origin` and `app/mac/make_app.sh --keep <commit>`.
 
-3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **RibBit-Windows**, which is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. From there they follow [Test it on Windows](../README.md#test-it-on-windows) from step 3 on, but **About** shows the commit you sent and only the plain version, such as `0.1.0`.
+3. Send testers the link to that exact run, the commit and your notes. Under **Artifacts** they download **RibBit-Windows.zip**, which is deleted after 14 days. They check that the page names the `windows-build/` branch and that commit, because other runs hold unreviewed work under the same name. From there they follow [Test it on Windows](../README.md#test-it-on-windows) from step 3 on, but **About** shows the commit you sent and only the plain version, such as `0.1.0`.

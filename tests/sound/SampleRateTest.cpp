@@ -2,12 +2,14 @@
 
 #include "tests/sound/Measuring.h"
 #include "tests/sound/Tape.h"
+#include "tests/sound/ThreadCheck.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <random>
 #include <span>
 #include <string>
@@ -42,11 +44,12 @@ void checkToTheEnd(Tape& tape)
 
 constexpr double allSampleRates[]{8000, 16000, 32000, 44100, 48000, 96000, 192000};
 
-void checkRandomSound(unsigned seed)
+void checkRandomSound(unsigned seed, double sampleRate)
 {
     CAPTURE(seed);
+    CAPTURE(sampleRate);
     std::mt19937 dice(seed);
-    Tape tape(songWith({anySettings(dice), anySettings(dice)}));
+    Tape tape(songWith({anySettings(dice), anySettings(dice)}), sampleRate);
     for (int note = 0; note < 12; ++note) {
         tape.player.sound(0,
             Note{Pitch{36 + static_cast<int>(dice() % 85)}, InstrumentNumber{1 + static_cast<int>(dice() % 2)},
@@ -99,14 +102,16 @@ TEST_CASE("full Resonance is sane at every sample rate, also when the cutoff is 
 
 TEST_CASE("random sounds are sane and end in silence")
 {
-    for (unsigned seed = 1; seed <= 16; ++seed)
-        checkRandomSound(seed);
+    constexpr unsigned seeds = IS_THREAD_CHECK ? 7 : 21; // One or three at each sample rate.
+    for (unsigned seed = 1; seed <= seeds; ++seed)
+        checkRandomSound(seed, allSampleRates[seed % std::size(allSampleRates)]);
 }
 
 // Too many for every run. Run it by hand after a change to the synth, in a release build:
 // sound_tests --no-skip -tc="300 random*"
-TEST_CASE("300 random sounds are sane and end in silence" * doctest::skip())
+TEST_CASE("300 random sounds are sane and end in silence at every sample rate" * doctest::skip())
 {
     for (unsigned seed = 1; seed <= 300; ++seed)
-        checkRandomSound(seed);
+        for (const double sampleRate : allSampleRates)
+            checkRandomSound(seed, sampleRate);
 }

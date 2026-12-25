@@ -23,6 +23,7 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> beforeChecksum;
     std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
     std::function<void(const Path&)> beforeMakeFile;
+    std::function<std::optional<DiskResult>(const Path&)> insteadOfMakeFile;
     std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
     std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
     bool isSafe = true;                                         // Or else it is a drive that cannot rename safely.
@@ -57,6 +58,8 @@ public:
     {
         if (beforeMakeFile)
             beforeMakeFile(path);
+        if (const auto answer = insteadOfMakeFile ? insteadOfMakeFile(path) : std::nullopt)
+            return *answer;
         const auto made = real.makeFile(path, file);
         if (made == DiskResult::done && writesUntilFull)
             file = std::make_unique<FileThatGetsFull>(std::move(file), *writesUntilFull);

@@ -72,8 +72,12 @@ TEST_CASE("the decay falls 60 dB in the time its control shows, down to the sust
             const double full = steady[steady.size() - 100];
             const double held = sustain / 100;
             CHECK(std::abs(envelope[envelope.size() - 100] / full - held) < 0.002);
-            if (sustain == 100)
-                continue; // Nothing falls.
+            if (sustain == 100) { // Nothing falls, not even for a moment.
+                const auto afterAttack = envelope.begin() + 100;
+                CHECK(*std::min_element(afterAttack, envelope.end()) / full > 0.998);
+                CHECK(*std::max_element(afterAttack, envelope.end()) / full < 1.002);
+                continue;
+            }
             for (const double share : {0.25, 0.5, 0.75}) {
                 CAPTURE(share);
                 const double wanted = full * (held + (1 - held) * std::pow(0.001, share));

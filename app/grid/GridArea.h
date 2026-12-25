@@ -47,10 +47,11 @@ public:
 
 private:
     // How a press begins, until it moves.
-    //   tap, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
-    //   secondPress: on a note that was just clicked. The first movement decides between pitch and carriedStop.
+    //   tap, secondPress, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
+    //   secondPress: on a note that was just clicked. It always copies.
+    //   rightClickOnNote: the first movement decides between pitch and carriedStop.
     // A drag then stays what it is, also when it comes back.
-    enum class PressKind { tap, rightClick, secondPress, selectionBox, block, pitch, carriedStop };
+    enum class PressKind { tap, secondPress, rightClick, rightClickOnNote, selectionBox, block, pitch, carriedStop };
 
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     struct GridPress {
@@ -59,7 +60,6 @@ private:
         Identity patternIdentity;
         SlotRect selectionBefore;
         SlotPosition from;
-        Slot contents; // Of that slot at the press. A key can put something else there before the first movement.
         SlotPosition to;
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
@@ -75,6 +75,7 @@ private:
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch.
 
         bool isDrag() const;
+        bool onlyShakes(juce::Point<float> point) const;
         SlotDistance distance() const;
     };
 
@@ -105,7 +106,7 @@ private:
                           int clickCounter) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
-    void decideWhatToDrag(juce::Point<float>);
+    void beginRightDrag(juce::Point<float>);
     void dragPitchTo(juce::Point<float>, bool byOctaves);
     Command changeOfPitch(const GridPress&) const;
     std::optional<SlotPosition> landingOfStop(const GridPress&) const;
@@ -113,7 +114,6 @@ private:
     BoxCorners boxCorners(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
-    void savePitch(const GridPress&);
     void turnPitch(SlotPosition, Pitch from, Pitch to);
     bool isWheelRunOn(SlotPosition) const;
     void leaveNoteToOthers();

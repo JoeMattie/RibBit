@@ -440,7 +440,8 @@ This section says what **our app** will do. Everything above it describes iSeque
 | How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none, but a line shows which note a stop ends. See [How long notes ring](#how-long-notes-ring). | First version |
 | STOP NOTE button | Writes a stop | **The same,** in the same place (decided by Louie, 2026-12-24). | First version |
 | Cutting, clearing or undoing a note while it sounds | Not known | **It rings on** until the next note or stop (decided by Louie, 2026-12-23). | First version |
-| Clicking a note, pressing it again right away and dragging | Not possible | **Up or down changes the pitch, and sideways carries a stop** to the slot where you let go (decided by Louie, 2026-12-23 and 2026-12-24). See [How long notes ring](#how-long-notes-ring). | First version |
+| Dragging a note with the right button | Not possible | **Up or down changes the pitch, and sideways carries a stop** to the slot where you let go (decided by Louie, 2026-12-24). See [How long notes ring](#how-long-notes-ring). | First version |
+| Clicking a note, pressing it again right away and dragging | Not possible | **Clones the note** to the slot where you let go (decided by Louie, 2026-12-24). See [Dragging notes](#dragging-notes-move-or-copy). | First version |
 | Mouse wheel over a note | Not possible | **Changes its pitch** a semitone for each notch, or an octave with Shift (decided by Louie, 2026-12-24). See [How long notes ring](#how-long-notes-ring). | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
@@ -517,10 +518,10 @@ after    E-2  C-2  .    D-2
 - **A line shows it** (2026-12-24). It runs from a note through the middle of the slots to the stop that ends it. The line and the stop have the [colours of that note](#decided-by-louie), and the stop still shows only its square, in white or near black. The note is the last one before the stop on its track, glide notes included. A note that rings until the next note has no line. A stop that ends no note in the pattern is grey: one with no note before it, a second one after another stop, or one after END when its note is before END. No line crosses END. The slots under a line are empty, and everything works on them as before. The line follows from the pattern, so it is not saved, not an undo step and not in exports. It goes to the stop even if the sound's Length ends the note earlier.
 - **The STOP NOTE button** puts a stop at the cursor. A slot holds a note, a stop or a pattern break, or it is empty.
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
-- **A note's pitch can be dragged.** Click a note, press it again right away, and drag up or down. The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step ([except during live recording](#undo)), and Escape brings the old pitch back.
+- **A note's pitch can be dragged with the right button** (2026-12-24). Louie: "right mouse dragging shifts the note value up or down just like the mouse scroll". The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step ([except during live recording](#undo)), and Escape brings the old pitch back.
 - **The mouse wheel over a note changes its pitch** (2026-12-24). Louie: "mouse scroll while positioned over a note should change the note up or down". One notch is a semitone, or an octave with Shift, and up is higher. It changes the note under the pointer, which does not have to be selected.
-- **A stop can be carried out of a note** (2026-12-24). Click a note, press it again right away, and drag sideways. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note in that slot, the stop replaces it. The note you started from does not change. It is one undo step ([except during live recording](#undo)). Escape, or letting go outside the grid or on the slot where you started, changes nothing.
-- **The first movement decides** between the pitch and a stop.
+- **A stop can be carried out of a note** (2026-12-24). Drag the note sideways with the right button. A stop follows the pointer and lands on the slot where you let go, also on another track. If there is a note in that slot, the stop replaces it. The note you started from does not change. It is one undo step ([except during live recording](#undo)). Escape, or letting go outside the grid or on the slot where you started, changes nothing.
+- **The first movement decides** between the pitch and a stop (2026-12-24).
 
 A sound can also end its notes by itself. Its Length knob lets each note go after a set time, in milliseconds or in steps, as a stop there would. It is Off until somebody turns it. The rules are in the [synth design](synth-proposal.md#what-happens-when).
 
@@ -529,9 +530,12 @@ These details are **Proposal**, for the first version:
 | Topic | Rule |
 |---|---|
 | Other edits to a slot whose note sounds | Moving the note, or replacing it with a break, lets it ring too. This is only about slots. Undoing a new instrument takes its sound away, so its notes end at once. What a changed sound does to notes is in the [synth design](synth-proposal.md#what-happens-when). |
-| Which presses count | The second press on the same note, within the double-click time of the system. Only a plain left press or a finger. Shift can be pressed after it, for octaves. Held before it, Shift draws a [selection box](#dragging-notes-move-or-copy) as usual. |
-| Without the click before it, or on a stop or a break | A press and drag moves or copies the slot at once, as in [Dragging notes](#dragging-notes-move-or-copy). |
-| Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. Up or down changes the pitch, also when the pointer never leaves the slot, so it is no tap and never moves the playhead. Sideways takes a stop, which can then go in any direction. |
+| Which presses count | A press of the right button on a note, whatever keys are held. Shift can be held before it or pressed after it, and means octaves from then on. Ctrl with a left press on a Mac does not count: it [copies](#dragging-notes-move-or-copy). |
+| On a stop, a break or an empty slot | A drag with the right button copies the slot or draws a selection box, as in [Dragging notes](#dragging-notes-move-or-copy). |
+| Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. Up or down changes the pitch, also when the pointer never leaves the slot. Sideways takes a stop, which can then go in any direction. |
+| A drag is never a [right click](#right-click-erase-or-place-a-copy) | Once the movement has decided, letting go never erases the note. That also holds when the pointer comes back to where it began, when the pitch ends where it started, and after Escape. |
+| What a pitch drag leaves alone | The selection, the cursor and the playhead stay where they are, as for the wheel. |
+| With a finger | There is no right button, so a finger cannot drag a pitch or carry a stop yet. How it will on the iPad is open. |
 | How far to drag for a semitone | A fifth of a slot, so that the pointer stays near the note. Up is higher. |
 | The ends of the range | The pitch stops at the lowest and the highest note, by drag and by wheel. Octaves stay whole, so one that does not fit is not made. |
 | Where a pitch drag ends | The place does not matter, also outside the grid. Only the pitch counts, because a small change ends on the slot where it started. |
@@ -542,7 +546,7 @@ These details are **Proposal**, for the first version:
 | Hearing the wheel | Like a pitch that is dragged: each new pitch sounds at once, on the note's own track, also while the song plays and whatever "Hear tap" says. The note is let go when the run ends. |
 | One run of the wheel | One undo step ([except during live recording](#undo)). It ends when the pointer leaves the note, when the wheel rests for a second, at a press on the grid, or when anything else changes the song. Unlike a drag, each notch is in the song at once, so Undo, Save and the recovery copy see what the screen shows. |
 | The song goes on to another pattern while the wheel turns | The run ends, and the wheel does nothing until it has rested for a second. So it cannot change a note of the next pattern by accident. |
-| While you carry a stop | The slot under the pointer shows where it will land. The song changes only when you let go. The note is let go when the stop is taken, and dropping the stop makes no sound. |
+| While you carry a stop | The slot under the pointer shows where it will land. The song changes only when you let go. Neither the press nor dropping the stop makes a sound. |
 | After dropping a stop | It is selected, like anything else that is dropped. |
 | A stop dropped on a break or on another stop | It replaces the break. On another stop nothing changes. |
 | The song moves on, or the pattern goes off the screen | As for [any other drag](#dragging-notes-move-or-copy). |
@@ -560,13 +564,16 @@ Everything else in this section is **Proposal**, for the first version, unless i
 
 | You drag | Result |
 |---|---|
-| A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. If you clicked the note just before, the drag [changes its pitch or carries a stop](#how-long-notes-ring) instead. |
+| A filled slot: a note, a stop or a pattern break | That slot is moved or copied, as the button says. If something else was selected, that selection ends. |
+| A note that you clicked just before | Only **clones the note** to where you let go, in every direction and whatever the Move/Copy button says (**decided** by Louie, 2026-12-24). |
+| A note, with the right button | [Changes its pitch or carries a stop](#how-long-notes-ring) (**decided** by Louie, 2026-12-24). |
 | A filled slot inside a selection | The whole selection is moved or copied. |
 | An empty slot, also inside a selection | Draws a selection box, in any direction. What it selects is described below. |
 | Any slot with Shift held | Always draws a selection box, even from a note, because some tracks have no empty slot. |
-| A filled slot with Ctrl, with Option on a Mac, or with the right button | Always copies, whatever the Move/Copy button says. |
+| A filled slot with Ctrl, or with Option on a Mac | Always copies, whatever the Move/Copy button says. |
+| A stop or a pattern break, with the right button | The same. |
 
-The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, Shift wins. The one exception is [dragging a pitch](#how-long-notes-ring), where Shift can be pressed later and means octaves.
+The key or mouse button held when the drag starts decides. If Shift is held together with one of the others, or after the click before a clone, Shift wins. The one exception is [dragging a pitch](#how-long-notes-ring), where Shift means octaves and can also be pressed later.
 
 **What a selection box selects**
 
@@ -599,8 +606,9 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 
 | Topic | Rule |
 |---|---|
+| When a press clones | It is the second press on the same note, within the double-click time of the system, and a plain left press or a finger. Anything else in between ends the pair, such as a click on a button or an edit of that note. A hand that shakes a little during a double click clones nothing. Stops and breaks are moved or copied as without the click. |
 | Move/Copy button | On Move when the app starts. It sits by the edit tools and shows its state with an icon and a short word. It is not one of the ten toggles. |
-| Drag or tap | It counts as a drag once the pointer reaches another slot, and it stays one even if the pointer comes back. If you let go before that, it was a tap, unless you [dragged a pitch](#how-long-notes-ring). A tap never moves or copies anything. |
+| Drag or tap | It counts as a drag once the pointer reaches another slot, and it stays one even if the pointer comes back. If you let go before that, it was a tap. The right button has [its own rule on a note](#how-long-notes-ring). A tap never moves or copies anything. |
 | What a tap does, and when | **Only the sound of the note starts when you press. Everything else waits until you let go:** moving the cursor, selecting just that slot, setting the velocity slider, switching the instrument and moving the playhead. So a selection is still there to be dragged. A drag never switches the instrument or moves the playhead. After a drop, the cursor is on the dropped note, so the velocity slider shows that note. |
 | The song moves on to another pattern before you let go | While a finger or the mouse button is down on the grid, **the grid keeps showing the pattern where you started**. The tap, drop or selection box goes into that pattern, the one on screen, even if another one is sounding. Then the grid catches up with the song. A tap that moves the playhead still [jumps to the slot you tapped](#jumping-by-tapping-the-grid). |
 | The pattern goes off the screen for another reason, such as undo or a key | Only then is the tap, drag or selection box cancelled, and nothing changes: not the notes, the cursor or the selection. A sounding note is let go. The rest of that press does nothing, so press again to start over. |
@@ -657,8 +665,8 @@ All of these are **Proposal**, for the first version:
 | Breaks | Are erased like a note. |
 | What stays where it is | The selection, the cursor and the playhead, also when the click is inside a selection and when "Tapping the grid moves the playhead" is on. |
 | Hearing it | A placed copy of a single note sounds for a beat, also while the song plays, as a typed note would. A placed stop makes no sound. A placed block makes none either, like a pasted one (**Decided** by Louie, 2026-12-24). Erasing makes no sound, and neither does the press itself. |
-| When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. |
-| Ctrl with a click | On a Mac it is a right click. On Windows it stays a normal click. |
+| When it counts | When the button is let go in the slot where it was pressed. If the pointer has reached another slot in between, it was a drag, which copies or draws a selection box and does nothing else. On a note, it is a drag as soon as it [changes the pitch or carries a stop](#how-long-notes-ring), also inside the slot. |
+| Ctrl with a click | On a Mac it is a right click, and a drag with it copies. On Windows it stays a normal click. |
 | Undo | Each click is one undo step, [except during live recording](#undo). |
 
 ### Details that follow from those decisions
