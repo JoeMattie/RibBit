@@ -1,5 +1,7 @@
 #include "ExportRig.h"
 
+#include <thread>
+
 using namespace iconsequence;
 using test::DeskRig;
 using test::SettingsFile;
@@ -64,6 +66,34 @@ TEST_CASE("a settings file that is gone or damaged gets everything that this cop
     }
     CHECK(inFile(settings, "old") == "from the start");
     CHECK(inFile(settings, "new") == "yes");
+}
+
+TEST_CASE("an older release in the other window can undo a change, but never breaks the settings file")
+{
+    const SettingsFile settings;
+    settings.open()->setValue("old", "from the start");
+    // It keeps the settings as they were at its start, and writes all of them whenever it likes.
+    juce::PropertiesFile::Options onlyWhenAsked;
+    onlyWhenAsked.millisecondsBeforeSaving = -1;
+    juce::PropertiesFile older{settings.file, onlyWhenAsked};
+
+    for (int round = 0; round < 50; ++round) {
+        CAPTURE(round);
+        older.setValue("from older", round);
+        std::thread otherWindow{[&older] { older.save(); }};
+        settings.open()->setValue("from newer", round);
+        otherWindow.join();
+        juce::PropertiesFile now{settings.file, onlyWhenAsked};
+        CHECK(settings.file.existsAsFile());
+        CHECK(now.isValidFile());
+        CHECK(now.getValue("old") == "from the start");
+    }
+
+    older.setValue("from older", "last");
+    REQUIRE(older.save());
+    settings.open()->setValue("from newer", "last");
+    CHECK(inFile(settings, "from older") == "last");
+    CHECK(inFile(settings, "from newer") == "last");
 }
 
 TEST_CASE("a change is in the file a moment later, while the app still runs")

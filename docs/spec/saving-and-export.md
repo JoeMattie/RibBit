@@ -680,7 +680,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 - The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. WAV and MP3 each keep their own quality. They are not part of a song.
 - All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export that changes no choice stores none of them, only its folder.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
-- A running copy writes only the settings that it has changed itself, a moment after the change. All others stay as they are in the file, so two open copies do not undo each other's changes. This holds for every setting of the app. If the file is gone or damaged by then, it gets all settings that this copy knows.
+- A running copy writes only the settings that it has changed itself, a moment after the change. All others stay as they are in the file, so two open copies do not undo each other's changes. This holds for every setting of the app. If the file is gone or damaged by then, it gets all settings that this copy knows. A release from before this change still writes all of its settings, so one that is open beside this one can undo a change, but the file stays whole.
 
 | Choice | Options | Default |
 |---|---|---|
