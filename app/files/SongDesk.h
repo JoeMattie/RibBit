@@ -46,10 +46,13 @@ public:
     // Those that are left out do nothing.
     void ask(Question, std::vector<std::function<void()>> then);
 
-    // The songs in the Songs folder, newest first. Call the second one to look again.
-    const std::vector<SongInFolder>& songs() const { return songsInFolder; }
-    void lookForSongs();
+    // The songs in the Songs folder, newest first. When new ones cannot go there, also those that are in Documents for
+    // that reason. Call the last one to look again.
+    const std::vector<SongInFolder>& songs() const { return songsInFolder.songs; }
+    bool canReadAllSongs() const { return songsInFolder.isComplete; }
     juce::File songsFolder() const { return folders.songs; }
+    bool isSongsFolderBesideTheApp() const;
+    void lookForSongs();
 
     void newSong();
     void chooseAndOpen();
@@ -125,7 +128,13 @@ private:
         std::function<void(const juce::File&)> tellThatItIsThere;
     };
 
+    struct SongsInFolder {
+        std::vector<SongInFolder> songs;
+        bool isComplete = true; // Else a folder could not be read.
+    };
     struct Deleted;
+
+    static SongsInFolder songsIn(const AppFolders&);
 
     bool isFree() const;
     void finish();
@@ -182,6 +191,7 @@ private:
     LastFolders lastFolders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
     const std::function<void(const juce::File&)> showInFolder;
+    const std::function<void()> tidyUp;
     OtherFiles* otherFiles = nullptr;
 
     std::deque<Asked> questions;
@@ -202,7 +212,7 @@ private:
     int openedFiles = 0;
     std::vector<LeftCopy> leftCopies;
     bool isStarting = false; // Until every recovery copy was asked about.
-    std::vector<SongInFolder> songsInFolder;
+    SongsInFolder songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
     SavedPlaces savedPlaces;

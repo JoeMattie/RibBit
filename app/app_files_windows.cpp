@@ -122,29 +122,6 @@ std::optional<Fact> factOfThisApp(TOKEN_INFORMATION_CLASS kind)
     return isKnown ? std::optional{fact} : std::nullopt;
 }
 
-// Nobody may write these to a file, a log or the output of a test.
-struct Account {
-    std::wstring domain; // Or the name of the computer.
-    std::wstring name;
-};
-
-// Empty when Windows does not tell.
-Account accountOfThisApp()
-{
-    alignas(TOKEN_USER) std::array<std::byte, sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE> user{};
-    std::array<wchar_t, UNLEN + 1> name{};
-    std::array<wchar_t, UNLEN + 1> domain{};
-    auto size = static_cast<DWORD>(user.size());
-    auto lettersInName = static_cast<DWORD>(name.size());
-    auto lettersInDomain = static_cast<DWORD>(domain.size());
-    SID_NAME_USE kind{};
-    if (!GetTokenInformation(GetCurrentProcessToken(), TokenUser, user.data(), size, &size) ||
-        !LookupAccountSidW(nullptr, reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid, name.data(),
-                           &lettersInName, domain.data(), &lettersInDomain, &kind))
-        return {};
-    return {.domain = domain.data(), .name = name.data()};
-}
-
 std::wstring factOfSession(WTS_INFO_CLASS kind)
 {
     wchar_t* text = nullptr;
@@ -156,12 +133,38 @@ std::wstring factOfSession(WTS_INFO_CLASS kind)
     return fact;
 }
 
-// Whatever the capitals are, also in letters with accents. Windows can cut off what is longer in a session.
-bool areEqual(const std::wstring& own, const std::wstring& ofSession, std::size_t longest)
+// The number that Windows has for an account. The names can be written in several ways.
+struct AccountNumber {
+    alignas(SID) std::array<std::byte, SECURITY_MAX_SID_SIZE> bytes{};
+};
+
+std::optional<AccountNumber> accountOfThisApp()
 {
-    const auto lettersOf = [&](const std::wstring& name) { return static_cast<int>(std::min(name.size(), longest)); };
-    return CompareStringOrdinal(own.c_str(), lettersOf(own), ofSession.c_str(), lettersOf(ofSession), TRUE) ==
-           CSTR_EQUAL;
+    alignas(TOKEN_USER) std::array<std::byte, sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE> user{};
+    AccountNumber number;
+    DWORD size = 0;
+    const auto isKnown = GetTokenInformation(GetCurrentProcessToken(), TokenUser, user.data(),
+                                             static_cast<DWORD>(user.size()), &size) != FALSE &&
+                         CopySid(static_cast<DWORD>(number.bytes.size()), number.bytes.data(),
+                                 reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid) != FALSE;
+    return isKnown ? std::optional{number} : std::nullopt;
+}
+
+// Nobody may write the names to a file, a log or the output of a test.
+std::optional<AccountNumber> accountOfSession()
+{
+    const auto computer = factOfSession(WTSDomainName); // Or what else keeps the account.
+    const auto name = factOfSession(WTSUserName);
+    if (computer.empty() || name.empty())
+        return std::nullopt;
+    AccountNumber number;
+    auto size = static_cast<DWORD>(number.bytes.size());
+    std::array<wchar_t, UNLEN + 1> foundIn{};
+    auto letters = static_cast<DWORD>(foundIn.size());
+    SID_NAME_USE kind{};
+    const auto isKnown = LookupAccountNameW(nullptr, (computer + L"\\" + name).c_str(), number.bytes.data(), &size,
+                                            foundIn.data(), &letters, &kind) != FALSE;
+    return isKnown && kind == SidTypeUser ? std::optional{number} : std::nullopt;
 }
 
 } // namespace
@@ -181,18 +184,16 @@ Rights rightsOfThisApp()
 
 std::optional<bool> isAccountOfSession()
 {
-    const auto own = accountOfThisApp();
-    const Account ofSession{.domain = factOfSession(WTSDomainName), .name = factOfSession(WTSUserName)};
-    for (const auto* each : {&own.domain, &own.name, &ofSession.domain, &ofSession.name})
-        if (each->empty())
-            return std::nullopt;
-    return areEqual(own.domain, ofSession.domain, DOMAIN_LENGTH - 1) &&
-           areEqual(own.name, ofSession.name, USERNAME_LENGTH);
+    auto own = accountOfThisApp();
+    auto ofSession = accountOfSession();
+    if (!own || !ofSession)
+        return std::nullopt;
+    return EqualSid(own->bytes.data(), ofSession->bytes.data()) != FALSE;
 }
 
 bool isRunByOtherAdministrator()
 {
-    // Everybody else has started it as usual, however Windows writes their names.
+    // Everybody else has started it as usual, and nobody has to look for their account.
     const auto rights = factOfThisApp<TOKEN_ELEVATION>(TokenElevation);
     return rights && rights->TokenIsElevated != 0 && isAccountOfSession() == false;
 }

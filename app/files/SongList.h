@@ -18,6 +18,8 @@ public:
     // Call when the desk has changed. The same song stays chosen.
     void refresh();
 
+    juce::String textWithoutSongs() const; // What stands in the empty list.
+
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 

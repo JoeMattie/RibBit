@@ -1,6 +1,8 @@
 #include "Question.h"
 #include "ExportChoices.h"
 #include "Paths.h"
+#include "songfile/format/FileKind.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/SafeSave.h"
 
 namespace iconsequence::questions {
@@ -103,6 +105,12 @@ public:
         const auto isInside = [&](const std::string& name) { return name.starts_with(folder + "/"); };
         return fileOf(!folder.empty() && std::ranges::all_of(names, isInside) ? home.at(folder) : home.folder);
     }
+    // Where copies of them go.
+    juce::String target(const AppFolders& folders) const
+    {
+        const auto isInDocuments = folders.home == folders.homeInDocuments;
+        return isInDocuments ? "the folder " + pathIn(folders) : "the " + folder() + " beside the app";
+    }
 
 private:
     juce::String pick(const juce::String& forSongs, const juce::String& forSounds, const juce::String& forBoth) const
@@ -113,6 +121,14 @@ private:
     size_t sounds;
     size_t songs;
 };
+
+// Such as "the sound “Bass”" or "3 songs and 1 sound".
+juce::String oneOrCount(const std::vector<std::string>& names)
+{
+    if (names.size() != 1)
+        return Kinds{names}.count();
+    return juce::String{isOwnSound(names.front()) ? "the sound " : ""} + quoted(shortNameOf(names.front()));
+}
 
 void addLines(juce::StringArray& all, const ReportLines& some)
 {
@@ -125,6 +141,85 @@ void addLines(juce::StringArray& all, const ReportLines& some)
 Question message(const juce::String& title, const juce::String& text, const juce::StringArray& lines = {})
 {
     return {.title = title, .text = text, .lines = lines, .answers = {{"OK"}}, .escape = 0};
+}
+
+// `arrived` is "back" or "here".
+Question haveNewNames(const std::vector<std::string>& arrivedNames, const BroughtOver& end, const AppFolders& folders,
+                      const juce::String& arrived)
+{
+    std::vector<std::string> names;
+    juce::StringArray lines;
+    for (const auto& name : end.newNames) {
+        names.push_back(name.wanted);
+        lines.add(lineFor(name.wanted) + " is now " + shortNameOf(name.got));
+    }
+    const auto folderOf = [](const std::string& name) { return toText(name).upToLastOccurrenceOf("/", true, false); };
+    const auto isAboutFolder = [&](const NewName& name) { return folderOf(name.wanted) != folderOf(name.got); };
+    const auto reason =
+        (std::ranges::any_of(end.newNames, isAboutFolder) ? "Something else" : "Another " + Kinds{names}.one()) +
+        " has the old name. ";
+    const Kinds kinds{arrivedNames};
+    const auto place = " in the folder " + kinds.pathIn(folders) + ".";
+    if (end.files == 1 && names.size() == 1)
+        return message(quoted(shortNameOf(names.front())) + " is " + arrived + " as " +
+                           quoted(shortNameOf(end.newNames.front().got)) + ".",
+                       reason + "Both are" + place);
+    return message("The " + kinds.all() + " are " + arrived + ", and some have new names.",
+                   reason + "All of them are" + place, lines);
+}
+
+juce::String nameIn(const HomeOfSongs& home, const std::filesystem::path& file)
+{
+    const auto name = juce::String{toText(textOf(file.lexically_relative(home.folder)))};
+    return name.isEmpty() || name.startsWith("..") ? fileOf(file).getFullPathName() : name.replaceCharacter('\\', '/');
+}
+
+// What a text calls songs and sounds that did not come. Nobody knows what is in a folder that cannot be read.
+struct NotOver {
+    NotOver(const HomeOfSongs& from, const std::vector<std::filesystem::path>& files)
+    {
+        const auto isFile = [](const std::string& name) {
+            return isNamedLike(songFile, name) || isNamedLike(soundFile, name);
+        };
+        std::vector<std::string> names;
+        for (const auto& file : files) {
+            names.push_back(nameIn(from, file).toStdString());
+            lines.add(isFile(names.back()) ? lineFor(names.back()) : toText(names.back()));
+        }
+        const auto areFiles = std::ranges::all_of(names, isFile);
+        isOne = areFiles && names.size() == 1;
+        const Kinds kinds{names};
+        const auto what = isOne      ? "The " + kinds.one() + " " + quoted(shortNameOf(names.front()))
+                          : areFiles ? kinds.count()
+                                     : juce::String{"Some songs"};
+        title = what + " could not be brought over.";
+        if (isOne)
+            lines.clear();
+    }
+
+    juce::String title;
+    juce::StringArray lines; // Their names, if the title does not have them.
+    bool isOne = false;
+};
+
+// Why a song did not come. When the app had to stop, it was about writing, and otherwise mostly about reading.
+juce::String whyNotOver(const NotBrought& missing, std::optional<DiskResult> stoppedBy)
+{
+    if (!missing.because.empty())
+        return "The app cannot read " + fileOf(missing.because).getFullPathName() +
+               ". The same song could already be in there.";
+    switch (stoppedBy.value_or(missing.why)) {
+    case DiskResult::full:
+        return toText(cannotSave(DiskResult::full).message);
+    case DiskResult::notAllowed:
+        return stoppedBy ? "The app may not write in its folder." : "The app may not read everything there.";
+    case DiskResult::inUse:
+        return "Another program is using a file.";
+    case DiskResult::unreachable:
+        return "Its drive may have been taken out.";
+    default:
+        return "A file could not be read or written.";
+    }
 }
 
 // "track 3" or "tracks 1, 3 and 4", counted from 1 as on screen.
@@ -382,8 +477,7 @@ Question bringBackSongs(const SongsToBringBack& found, const AppFolders& folders
                              : juce::String{"The app has a copy, but it is not known from when."};
     const auto isInDocuments = folders.home == folders.homeInDocuments;
     const auto target = isInDocuments ? kinds.pathIn(folders) : "the " + kinds.folderBeside() + " beside the app";
-    const auto one = juce::String{isOwnSound(names.front()) ? "the sound " : ""} + quoted(shortNameOf(names.front()));
-    return {.title = "Bring back " + (isOne ? one : kinds.count()) + "?",
+    return {.title = "Bring back " + oneOrCount(names) + "?",
             .text = gone + "\n" + made + "\nBring back puts the " + (isOne ? "copy" : "copies") + " into " + target +
                     " and replaces no other " + kinds.one() + ".",
             .lines = isOne ? juce::StringArray{} : lines,
@@ -423,21 +517,7 @@ Question copiesNotDeleted(const SongsToBringBack& found, DiskResult why)
 
 Question songsAreBack(const SongsToBringBack& found, const BroughtOver& end, const AppFolders& folders)
 {
-    std::vector<std::string> names;
-    juce::StringArray lines;
-    for (const auto& name : end.newNames) {
-        names.push_back(name.wanted);
-        lines.add(lineFor(name.wanted) + " is now " + shortNameOf(name.got));
-    }
-    const auto reason = "Another " + Kinds{names}.one() + " has the old name. ";
-    const Kinds kinds{found.names()};
-    const auto place = " in the folder " + kinds.pathIn(folders) + ".";
-    if (end.files == 1 && names.size() == 1)
-        return message(quoted(shortNameOf(names.front())) + " is back as " +
-                           quoted(shortNameOf(end.newNames.front().got)) + ".",
-                       reason + "Both are" + place);
-    return message("The " + kinds.all() + " are back, and some have new names.", reason + "All of them are" + place,
-                   lines);
+    return haveNewNames(found.names(), end, folders, "back");
 }
 
 Question songsNotBack(const BroughtOver& end)
@@ -461,6 +541,154 @@ Question songsNotBack(const BroughtOver& end)
             .lines = isOne ? juce::StringArray{} : lines,
             .answers = {{"Try again"}, {"Later"}},
             .escape = 1};
+}
+
+Question bringOverSongs(const SongsElsewhere& found, const AppFolders& folders)
+{
+    const Kinds kinds{found.files};
+    const auto isOne = found.files.size() == 1;
+    juce::StringArray lines;
+    for (const auto& name : found.files)
+        lines.add(lineFor(name));
+    const auto from = fileOf(found.from.folder).getFullPathName();
+    const auto these = isOne ? "This " + kinds.one() + " is" : "These " + kinds.all() + " are";
+    auto text = these + " in " + from + " and not here.\n" + (isOne ? "A copy goes" : "Copies go") + " into " +
+                kinds.target(folders) + ". No other " + kinds.one() +
+                " is replaced, and the old folder stays as it is.";
+    if (!found.givenUpUnread.empty())
+        text += "\nThe app cannot look into " + namesOf(found.givenUpUnread).joinIntoString(" and ") + ", so " +
+                (isOne ? "this can be a " + kinds.one() + " that you deleted there."
+                       : kinds.all() + " that you deleted there can be among these.");
+    return {.title = "Bring over " + oneOrCount(found.files) + "?",
+            .text = text,
+            .lines = isOne ? juce::StringArray{} : lines,
+            .answers = {{"Bring over"}, {isOne ? "Leave it there" : "Leave them there"}, {"Later"}},
+            .escape = 2};
+}
+
+juce::String areOver(size_t files, const SongsElsewhere& found)
+{
+    const auto count = Kinds{found.files}.count();
+    return "Brought over " + (files == found.files.size() ? count : juce::String{files} + " of " + count) + ".";
+}
+
+Question songsAreOver(const SongsElsewhere& found, const BroughtOver& end, const AppFolders& folders)
+{
+    if (!end.newNames.empty())
+        return haveNewNames(found.files, end, folders, "here");
+    return message(areOver(end.files, found), "They come from " + fileOf(found.from.folder).getFullPathName() +
+                                                  ", where the last copy of the app kept them. Now they are in " +
+                                                  Kinds{found.files}.target(folders) +
+                                                  ".\nThe old folder stays as it is.");
+}
+
+Question songsNotOver(const HomeOfSongs& from, const std::vector<NotBrought>& missing,
+                      std::optional<DiskResult> stoppedBy)
+{
+    const auto isAllOfIt = [&](const NotBrought& each) { return each.file == from.folder; };
+    const auto folder = fileOf(from.folder).getFullPathName();
+    const std::vector<Question::Answer> answers{{"Try again"}, {"Leave them there"}, {"Later"}};
+    if (std::ranges::any_of(missing, isAllOfIt))
+        return {.title = "A folder with songs cannot be read.",
+                .text = "The app kept songs in " + folder + ". " + whyNotOver(missing.front(), stoppedBy) +
+                        "\nSo the app cannot tell whether a song is missing here.",
+                .lines = {},
+                .answers = answers,
+                .escape = 2};
+    std::vector<std::filesystem::path> files;
+    for (const auto& each : missing)
+        files.push_back(each.file);
+    const NotOver songs{from, files};
+    return {.title = songs.title,
+            .text = whyNotOver(missing.front(), stoppedBy) + "\n" + (songs.isOne ? "It stays" : "They stay") + " in " +
+                    folder + ", and the app tries again next time.",
+            .lines = songs.lines,
+            .answers = answers,
+            .escape = 2};
+}
+
+Question songsStayThere(const HomeOfSongs& from)
+{
+    return message("The songs stay where they are.", "They are in " + fileOf(from.folder).getFullPathName() +
+                                                         ". To open one of them there, choose Open other.");
+}
+
+Question answerNotNoted(DiskResult why)
+{
+    const auto reason =
+        why == DiskResult::full ? toText(cannotSave(why).message) : juce::String{"Its folder takes no files just now."};
+    return message("The app could not note your answer.",
+                   reason + "\nIt tries again until it closes. If that does not work, it asks again next time.");
+}
+
+Question songsWereNeverRead(const GoneUnread& gone)
+{
+    const NotOver songs{gone.from, gone.files};
+    const auto folder = fileOf(gone.from.folder).getFullPathName();
+    return message(songs.title,
+                   songs.isOne
+                       ? "It was in " + folder + ". The app could not read it at an earlier start, and now it " +
+                             "is not there any more."
+                       : "They were in " + folder + ". The app could not read them at an earlier start, and " +
+                             "now they are not there any more.",
+                   songs.lines);
+}
+
+Question startedInsideZip(const AppFolders& folders)
+{
+    auto text = "So your songs are saved in " + folders.home.getFullPathName() +
+                ".\nTo keep them beside the app, close it, right-click the zip, choose Extract All and start the app " +
+                "from the new folder. It brings these songs along.";
+    if (folders.found.leavesSongs)
+        text += "\nThe songs in the zip are not in the list until then.";
+    return message("The app was started inside its zip.", text);
+}
+
+// Windows can use another account for this, with Documents of its own.
+Question startedAsAdministrator(const AppFolders& folders)
+{
+    return message("The app was started as administrator.",
+                   "So new songs are saved in " + folders.homeInDocuments.getFullPathName() +
+                       ". The next usual start may not find them there.\nClose the app and start it as usual, " +
+                       "without Run as administrator.");
+}
+
+Question songsAreInDocuments(WhyDocuments why, const AppFolders& folders)
+{
+    const auto because = [&](const juce::String& title, const juce::String& help) {
+        return message(title, "So your songs are saved in " + folders.home.getFullPathName() +
+                                  " and not beside the app.\n" + help);
+    };
+    switch (why) {
+    case WhyDocuments::notOnWindows:
+    case WhyDocuments::insideZip:
+    case WhyDocuments::asAdministrator:
+        break;
+    case WhyDocuments::maybeInsideZip:
+        return because("The app cannot tell whether it was started inside its zip.",
+                       "Windows does not say which folder is the one for temporary files.");
+    case WhyDocuments::withoutItsFiles:
+        return because("The other files from the zip are not beside the app.",
+                       "To keep songs beside it, unpack the whole zip and start the app from the new folder.");
+    case WhyDocuments::amongPrograms:
+        return because("The app is in a folder for programs.",
+                       "Usually nobody can save files there. To keep songs beside the app, close it, move its folder "
+                       "to another place, such as your Music folder, and start it there.");
+    case WhyDocuments::pathTooLong:
+        return because("The folder of the app has a very long path.",
+                       "It leaves no room for the names of songs. To keep them beside the app, close it, move its "
+                       "folder to a place with a shorter path, and start it there.");
+    case WhyDocuments::cannotWrite:
+        return because("The app cannot write in its own folder.", "The folder or its drive may be protected.");
+    }
+    return because("The songs are not beside the app.", {});
+}
+
+Question cannotWriteBesideTheApp(const AppFolders& folders)
+{
+    return message("The app cannot write in its own folder.",
+                   "It shows the songs that are there, but new ones are saved in " +
+                       folders.homeInDocuments.getFullPathName() + ".\nThe folder or its drive may be protected.");
 }
 
 Question trouble(const KeeperTrouble& trouble)

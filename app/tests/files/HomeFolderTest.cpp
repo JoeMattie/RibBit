@@ -61,7 +61,10 @@ struct Computer {
                 .programs = {pathTo(programs), pathTo(olderPrograms)},
                 .documents = pathTo(documents),
                 .rights = rights,
-                .isOtherAdministrator = isOtherAdministrator};
+                .isOtherAdministrator = [this] {
+                    ++timesAskedForAccount;
+                    return isOtherAdministrator;
+                }};
     }
 
     // From now on, these folders take no new files.
@@ -120,6 +123,7 @@ struct Computer {
     bool isOnWindows = true;
     Rights rights = Rights::smaller;
     bool isOtherAdministrator = false;
+    mutable int timesAskedForAccount = 0;
     std::chrono::milliseconds passed{}; // On the clock of the test.
     std::function<void()> duringWait = [] {};
 };
@@ -227,6 +231,12 @@ TEST_CASE("a whole drive for temporary files is no zip, because it has other thi
     Computer computer;
     computer.temporary = fileOf(pathTo(computer.app).root_path());
     computer.checkThatItIsBesideTheApp();
+#if !JUCE_WINDOWS // There it needs a drive of its own, as in HomeFolderStartTest.cpp.
+    const auto link = computer.root.folder.getChildFile("Drive");
+    REQUIRE(computer.temporary.createSymbolicLink(link, false));
+    computer.temporary = link;
+    computer.checkThatItIsBesideTheApp();
+#endif
 }
 
 TEST_CASE("a drive whose folders cannot be compared is not the one for temporary files")
@@ -393,7 +403,40 @@ TEST_CASE(
         computer.putFile("Songs/Bus.rib");
         computer.checkThatItIsBesideTheApp();
         CHECK_FALSE(computer.home().isOfOtherPerson);
+        computer.lock({computer.app});
+        computer.checkThatItIsBesideTheAppButTakesNoFiles();
+        CHECK(computer.home().isOfOtherPerson); // New songs go into these Documents.
     }
+}
+
+TEST_CASE("the app asks for the account only when it matters, because another computer may have to answer")
+{
+    Computer computer;
+    computer.home();
+    CHECK(computer.timesAskedForAccount == 1);
+    computer.removeLicences();
+    computer.home();
+    CHECK(computer.timesAskedForAccount == 2);
+    computer.putFile("Songs/Bus.rib");
+    computer.home();
+    CHECK(computer.timesAskedForAccount == 2);
+    computer.isOnWindows = false;
+    computer.home();
+    CHECK(computer.timesAskedForAccount == 2);
+}
+
+TEST_CASE("songs of other copies of the app may only come to a home folder that the next start finds as well")
+{
+    using Why = WhyDocuments;
+    CHECK(HomeFolder{}.isLasting());
+    CHECK_FALSE(HomeFolder{.canWrite = false}.isLasting());
+    for (const auto why : {Why::maybeInsideZip, Why::withoutItsFiles, Why::amongPrograms, Why::pathTooLong,
+                           Why::cannotWrite, Why::notOnWindows}) {
+        CHECK(HomeFolder{.whyDocuments = why}.isLasting());
+        CHECK_FALSE(HomeFolder{.whyDocuments = why, .isOfOtherPerson = true}.isLasting());
+    }
+    CHECK_FALSE(HomeFolder{.whyDocuments = Why::insideZip}.isLasting());
+    CHECK_FALSE(HomeFolder{.whyDocuments = Why::asAdministrator}.isLasting());
 }
 
 TEST_CASE("the person is told the reason that has to go first")
@@ -704,19 +747,54 @@ TEST_CASE("a full drive stays the home of its songs")
     computer.checkThatItIsBesideTheApp();
 }
 
-TEST_CASE("the home folder is not switched on yet: songs, exports and sounds stay in Documents")
+TEST_CASE("songs, exports and sounds are in the home folder")
 {
     Computer computer;
-    computer.checkThatItIsBesideTheApp();
-    const auto now = AppFolders::forApp(computer.disk, computer.placeOf(computer.app));
-    CHECK(now.songs == computer.documents.getChildFile("Songs"));
-    CHECK(now.exports == computer.documents.getChildFile("Exports"));
-    CHECK(now.sounds == computer.documents.getChildFile("Sounds"));
-
+    const auto folders = [&] { return AppFolders::forApp(computer.disk, computer.placeOf(computer.app)); };
+    const auto checkThatTheyAreIn = [](const AppFolders& found, const juce::File& home) {
+        CHECK(found.songs == home.getChildFile("Songs"));
+        CHECK(found.exports == home.getChildFile("Exports"));
+        CHECK(found.sounds == home.getChildFile("Sounds"));
+    };
+    SUBCASE("beside the app")
+    {
+        const auto found = folders();
+        checkThatTheyAreIn(found, computer.app);
+        CHECK(found.home == computer.app);
+        CHECK(found.homeInDocuments == computer.documents);
+        CHECK(found.homeTakesFiles);
+        for (const auto& ours : {found.recovery, found.saves, found.usedHomes, found.spareSongs})
+            CHECK_FALSE(ours.isAChildOf(computer.root.folder));
+        CHECK(found.usedHomes.getParentDirectory() != found.spareSongs);
+    }
+    SUBCASE("beside an app that takes no new files")
+    {
+        computer.putFile("Songs/Bus.rib");
+        computer.lock({computer.app});
+        const auto found = folders();
+        checkThatTheyAreIn(found, computer.app);
+        CHECK_FALSE(found.homeTakesFiles);
+    }
+    SUBCASE("in Documents for another reason, which the person hears")
+    {
+        computer.removeLicences();
+        const auto found = folders();
+        checkThatTheyAreIn(found, computer.documents);
+        CHECK(found.home == computer.documents);
+        CHECK(found.found.whyDocuments == WhyDocuments::withoutItsFiles);
+        CHECK(found.found.app == pathTo(computer.app));
+    }
+    SUBCASE("in Documents on a Mac, where nothing else is new")
+    {
+        computer.isOnWindows = false;
+        const auto found = folders();
+        checkThatTheyAreIn(found, computer.documents);
+        CHECK(found.home == juce::File{});
+        CHECK(found.homeTakesFiles);
+    }
 #if !JUCE_WINDOWS
     // A Mac makes a folder there as soon as somebody asks, and only Windows needs to know.
     CHECK(PlaceOfApp::ofThisApp().temporary.empty());
+    CHECK(AppFolders::ofThisUser().songs == fileOf(HomeFolder::inDocuments()).getChildFile("Songs"));
 #endif
-    const auto ofThisUser = AppFolders::ofThisUser();
-    CHECK(ofThisUser.songs == fileOf(HomeFolder::inDocuments()).getChildFile("Songs"));
 }

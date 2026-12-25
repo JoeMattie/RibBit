@@ -49,8 +49,9 @@ SpareSongs::SpareSongs(const AppFolders& appFolders, Disk& disk) : folders(those
 
 void SpareSongs::makeCopies(Disk& disk)
 {
-    copies =
-        std::make_unique<SpareCopies>(disk, pathTo(folders.spareSongs), homeOf(disk, folders), userFolders(folders));
+    const auto home = homeOf(disk, folders);
+    const auto user = userFolders(folders);
+    copies = std::make_unique<SpareCopies>(disk, pathTo(folders.spareSongs), home, user);
     copies->isOnRemovableDrive = [](const std::filesystem::path& folder) {
         return fileOf(folder).isOnRemovableDrive();
     };
@@ -58,13 +59,23 @@ void SpareSongs::makeCopies(Disk& disk)
         return isWhole(name, contents, rules);
     };
     copies->today = today;
+    atStart = std::make_unique<SongsAtStart>(disk, *copies, home, HomeOfSongs{pathTo(folders.homeInDocuments), true},
+                                             user, pathTo(folders.usedHomes));
+    atStart->mustAsk = home.isOnlyOurs; // Other copies of the app use this folder as well.
+    atStart->isOnRemovableDrive = copies->isOnRemovableDrive;
 }
 
 SpareSongs::~SpareSongs()
 {
-    isClosing = true; // Songs that are on their way back come at the next start.
+    isClosing = true; // Songs that are on their way come at the next start.
     for (const auto& [song, content] : std::exchange(notForgotten, {})) // But somebody deleted these on purpose.
         deleted(song, content);
+    noteAnswers();
+}
+
+GoOn SpareSongs::untilClosing() const
+{
+    return [this] { return !isClosing; };
 }
 
 void SpareSongs::start()
@@ -73,75 +84,179 @@ void SpareSongs::start()
         return;
     constexpr int millisecondsBetweenTries = 30'000;
     startTimer(millisecondsBetweenTries);
-    background.run(
-        [this] {
-            copies->start();
-            return true;
-        },
-        [](bool) {});
+    background.run([this] { return copies->start(); }, [](bool) {});
 }
 
-void SpareSongs::askAboutLostSongs()
+// When the app cannot write beside itself, its songs stay there, and those of others would only get in the way in
+// Documents. But songs whose folder is gone have no other place.
+void SpareSongs::lookForSongsElsewhere()
 {
     if (!keepsCopies())
         return;
-    background.run([this] { return copies->nextToBringBack([this] { return !isClosing; }); },
-                   [this](const std::optional<SongsToBringBack>& found) {
-                       if (!found)
-                           return tidy();
-                       if (found->isAgreed)
-                           return bringBack(*found);
-                       ask(questions::bringBackSongs(*found, folders),
-                           {[this, songs = *found] { bringBack(songs); }, [this, songs = *found] { drop(songs); },
-                            [this] { tidy(); }});
-                   });
+    mustLookAgain = false;
+    if (!folders.homeTakesFiles)
+        return background.run([this] { return NextSongs{.lost = copies->nextToBringBack(untilClosing())}; },
+                              [this](const NextSongs& next) { decide(next); });
+    if (!folders.found.isLasting())
+        return tidy();
+    background.run([this] { return atStart->next(untilClosing()); }, [this](const NextSongs& next) { decide(next); });
+}
+
+void SpareSongs::decide(const NextSongs& next)
+{
+    for (const auto& gone : next.goneUnread)
+        ask(questions::songsWereNeverRead(gone), {});
+    mustLookAgain = next.isAnotherAtWork;
+    if (next.isAnotherAtWork)
+        return;
+    if (next.lost)
+        return decideAboutLost(*next.lost);
+    if (next.elsewhere)
+        return decideAboutOthers(*next.elsewhere);
+    tidy();
+}
+
+// Songs that are gone from their folder
+
+void SpareSongs::decideAboutLost(const SongsToBringBack& songs)
+{
+    if (songs.isAgreed)
+        return bringBack(songs);
+    ask(questions::bringBackSongs(songs, folders),
+        {[this, songs] { bringBack(songs); }, [this, songs] { drop(songs); }, [this] { tidy(); }});
 }
 
 void SpareSongs::bringBack(const SongsToBringBack& songs)
 {
-    background.run([this, songs] { return copies->bringBack(songs, [this] { return !isClosing; }); },
+    background.run([this, songs] { return atStart->bringBack(songs, untilClosing()); },
                    [this, songs](const BroughtBack& end) {
-                       if (end.files > 0 || end.anotherWasFirst) {
-                           songsCameBack();
-                           soundsCameBack();
-                       }
+                       if (end.files > 0 || end.anotherWasFirst)
+                           haveCome();
                        tellAbout(songs, end);
                    });
 }
 
 void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtBack& end)
 {
-    if (end.anotherIsAtIt) // That one tells it.
-        return tidy();
+    mustLookAgain = end.anotherIsAtIt;
+    if (end.anotherIsAtIt)
+        return;
     if (end.anotherWasFirst) {
         say("Another open RibBit has already answered this.");
-        return askAboutLostSongs();
+        return lookForSongsElsewhere();
     }
     if (!end.missing.empty())
         return ask(questions::songsNotBack(end), {[this, songs] { bringBack(songs); }, [this] { tidy(); }});
+    const auto goOn = [this, isComplete = end.isComplete] { isComplete ? lookForSongsElsewhere() : tidy(); };
     if (!end.newNames.empty())
-        return ask(questions::songsAreBack(songs, end, folders), {[this] { askAboutLostSongs(); }});
+        return ask(questions::songsAreBack(songs, end, folders), {goOn});
     if (end.files > 0)
         say(questions::areBack(songs));
-    end.isComplete ? askAboutLostSongs() : tidy(); // If that could not be noted, the next start goes on.
+    goOn(); // If that could not be noted, the next start does it.
 }
 
 void SpareSongs::drop(const SongsToBringBack& songs)
 {
-    background.run([this, songs] { return copies->drop(songs); },
+    background.run([this, songs] { return atStart->drop(songs); },
                    [this, songs](DiskResult result) {
                        if (result == DiskResult::done)
-                           return askAboutLostSongs();
+                           return lookForSongsElsewhere();
                        ask(questions::copiesNotDeleted(songs, result),
                            {[this, songs] { drop(songs); }, [this] { tidy(); }});
                    });
+}
+
+// Songs in the folders of other copies of the app
+
+void SpareSongs::decideAboutOthers(const SongsElsewhere& songs)
+{
+    if (songs.next == SongsElsewhere::Next::bring)
+        return bringOver(songs);
+    if (songs.next == SongsElsewhere::Next::ask) {
+        auto shown = songs; // The question does not tell what nobody can read. If the answer is No, the next one does.
+        shown.notReadable.clear();
+        return ask(questions::bringOverSongs(songs, folders),
+                   {[this, songs] { bringOver(songs); }, [this, shown] { leaveThere(shown); }, [this] { tidy(); }});
+    }
+    songs.notReadable.empty() ? tidy() : askAboutMissing(songs, songs.notReadable, {});
+}
+
+void SpareSongs::bringOver(const SongsElsewhere& songs)
+{
+    background.run([this, songs] { return atStart->bring(songs, untilClosing()); },
+                   [this, songs](const BroughtOver& end) {
+                       if (end.files > 0)
+                           haveCome();
+                       tellAbout(songs, end);
+                   });
+}
+
+void SpareSongs::tellAbout(const SongsElsewhere& songs, const BroughtOver& end)
+{
+    mustLookAgain = end.anotherIsAtIt;
+    if (end.anotherIsAtIt)
+        return;
+    const auto wasAsked = songs.next == SongsElsewhere::Next::ask;
+    const auto isNews = !wasAsked && end.files > 0;                 // Somebody may look for them in the old folder.
+    const auto mustAskAgain = end.othersAreThere && !end.stoppedBy; // Nobody was asked about those yet.
+    if (!end.missing.empty() && !mustAskAgain) {
+        if (isNews)
+            ask(questions::songsAreOver(songs, end, folders), {});
+        return askAboutMissing(songs, end.missing, end.stoppedBy);
+    }
+    const auto goOn = [this, isDone = end.isComplete || mustAskAgain] { isDone ? lookForSongsElsewhere() : tidy(); };
+    if (isNews || !end.newNames.empty())
+        return ask(questions::songsAreOver(songs, end, folders), {goOn});
+    if (end.files > 0)
+        say(questions::areOver(end.files, songs));
+    goOn();
+}
+
+void SpareSongs::askAboutMissing(const SongsElsewhere& songs, const std::vector<NotBrought>& missing,
+                                 std::optional<DiskResult> stoppedBy)
+{
+    auto shown = songs;
+    shown.files.clear();
+    shown.notReadable = missing;
+    ask(questions::songsNotOver(songs.from, missing, stoppedBy),
+        {[this] { lookForSongsElsewhere(); }, [this, shown] { leaveThere(shown); }, [this] { tidy(); }});
+}
+
+void SpareSongs::leaveThere(const SongsElsewhere& shown)
+{
+    background.run([this, shown] { return atStart->leaveThere(shown); },
+                   [this, shown](const LeftThere& left) {
+                       if (left.notNoted) {
+                           answersNotNoted.insert_or_assign(shown.from.folder, shown);
+                           return ask(questions::answerNotNoted(*left.notNoted), {[this] { tidy(); }});
+                       }
+                       if (left.files.empty())
+                           return lookForSongsElsewhere();
+                       ask(questions::songsStayThere(shown.from), {[this] { lookForSongsElsewhere(); }});
+                   });
+}
+
+void SpareSongs::noteAnswers()
+{
+    for (const auto& [folder, songs] : std::exchange(answersNotNoted, {}))
+        background.run([this, shown = songs] { return atStart->leaveThere(shown).notNoted.has_value(); },
+                       [this, shown = songs](bool mustTryAgain) {
+                           if (mustTryAgain)
+                               answersNotNoted.insert_or_assign(shown.from.folder, shown);
+                       });
+}
+
+void SpareSongs::haveCome()
+{
+    songsHaveCome();
+    soundsHaveCome();
 }
 
 void SpareSongs::tidy()
 {
     background.run(
         [this] {
-            copies->tidy([this] { return !isClosing; });
+            copies->tidy(untilClosing());
             return copies->mustTellOfNoRoom();
         },
         [this](bool mustTell) {
@@ -205,6 +320,9 @@ void SpareSongs::tryAgain()
         deleted(song, content);
     for (const auto& [song, now] : std::exchange(notKept, {}))
         keep(song, now);
+    noteAnswers();
+    if (mustLookAgain)
+        lookForSongsElsewhere();
 }
 
 } // namespace iconsequence

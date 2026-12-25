@@ -3,7 +3,7 @@
 #include "AppFolders.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/SongKeeper.h"
-#include "songfile/storage/SpareCopies.h"
+#include "songfile/storage/SongsAtStart.h"
 
 namespace iconsequence {
 
@@ -100,6 +100,24 @@ Question copiesNotDeleted(const SongsToBringBack&, DiskResult why);
 Question songsAreBack(const SongsToBringBack&, const BroughtOver&, const AppFolders&);
 // Try again, Later
 Question songsNotBack(const BroughtOver&);
+
+// Songs in the folder of another copy of the app. Bring over, Leave them there, Later
+Question bringOverSongs(const SongsElsewhere&, const AppFolders&);
+juce::String areOver(size_t files, const SongsElsewhere&); // Not a question.
+// OK. For songs that came without asking, or that have another name now.
+Question songsAreOver(const SongsElsewhere&, const BroughtOver&, const AppFolders&);
+// Try again, Leave them there, Later
+Question songsNotOver(const HomeOfSongs& from, const std::vector<NotBrought>&, std::optional<DiskResult> stoppedBy);
+// OK
+Question songsStayThere(const HomeOfSongs& from);
+Question answerNotNoted(DiskResult why);
+Question songsWereNeverRead(const GoneUnread&);
+
+// Where the songs are, and why. All of them have only OK.
+Question startedInsideZip(const AppFolders&);
+Question startedAsAdministrator(const AppFolders&);
+Question songsAreInDocuments(WhyDocuments, const AppFolders&); // For the other reasons.
+Question cannotWriteBesideTheApp(const AppFolders&);
 
 // OK, and for a save that is not finished: Keep trying, Give up
 Question trouble(const KeeperTrouble&);

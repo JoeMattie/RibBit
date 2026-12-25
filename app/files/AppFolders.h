@@ -1,11 +1,8 @@
 #pragma once
 
-#include <filesystem>
+#include "HomeFolder.h"
 
 namespace iconsequence {
-
-class Disk;
-struct PlaceOfApp;
 
 // Where the app keeps files. The first three belong to the person. The others are the app's own.
 //
@@ -24,7 +21,9 @@ struct AppFolders {
     bool homeTakesFiles = true;      // Else its songs are shown, but new files go into the one in Documents.
     juce::File usedHomes = {};       // The file for UsedFolders.
     juce::File spareSongs = {};      // For SpareCopies.
+    HomeFolder found = {};           // How the app came to this home folder. It tells the person at the start.
 
+    // It looks for the home folder, so ask once.
     static AppFolders ofThisUser();
     static AppFolders forApp(Disk& disk, const PlaceOfApp& place);
     // With the person's own folders in this one.

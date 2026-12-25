@@ -24,10 +24,18 @@ AppFolders AppFolders::ofThisUser()
     return forApp(realDisk(), PlaceOfApp::ofThisApp());
 }
 
-AppFolders AppFolders::forApp(Disk&, const PlaceOfApp& place)
+AppFolders AppFolders::forApp(Disk& disk, const PlaceOfApp& place)
 {
-    // Not homeFolderFor() yet: a release with that must also bring over the songs in Documents.
-    return in(place.documents);
+    const auto found = homeFolderFor(disk, place);
+    auto folders = in(found.folder);
+    folders.found = found;
+    if (!place.isOnWindows) // A Mac keeps everything in Documents, and there is never another folder with songs.
+        return folders;
+    folders.home = fileOf(found.folder);
+    folders.homeInDocuments = fileOf(place.documents);
+    folders.homeTakesFiles = found.canWrite;
+    folders.usedHomes = folders.recovery.getSiblingFile("Places").getChildFile("used-folders");
+    return folders;
 }
 
 AppFolders AppFolders::in(const std::filesystem::path& folder)

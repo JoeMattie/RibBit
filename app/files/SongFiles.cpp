@@ -91,12 +91,18 @@ SongFiles SongFiles::ofThisUser()
     auto keeper =
         makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen, pathTo(folders.home));
     auto sound = std::make_unique<SoundExport>(folders.saves);
+    const auto hasTriedToWrite = !folders.found.whyDocuments || folders.found.whyDocuments == WhyDocuments::cannotWrite;
     return {.folders = std::move(folders),
             .keeper = std::move(keeper),
             .sound = std::move(sound),
             .windows = std::make_unique<SystemFileWindows>(),
             .showInFolder = [](const juce::File& file) { file.revealToUser(); },
-            .moveToRecycleBin = [](const juce::File& file) { return iconsequence::moveToRecycleBin(pathTo(file)); }};
+            .moveToRecycleBin = [](const juce::File& file) { return iconsequence::moveToRecycleBin(pathTo(file)); },
+            .tidyUp =
+                [hasTriedToWrite] {
+                    if (hasTriedToWrite)
+                        removeLeftTries(realDisk(), PlaceOfApp::ofThisApp());
+                }};
 }
 
 SongFiles SongFiles::none()

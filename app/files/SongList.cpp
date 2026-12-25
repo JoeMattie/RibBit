@@ -92,12 +92,20 @@ void SongList::paintOverChildren(juce::Graphics& g)
         return;
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::body());
+    g.drawFittedText(textWithoutSongs(), getLocalBounds().reduced(look::size::touchTarget),
+                     juce::Justification::centred, 3);
+}
+
+juce::String SongList::textWithoutSongs() const
+{
+    const auto folder = desk.songsFolder();
+    if (!desk.canReadAllSongs())
+        return "The folder with your songs cannot be read:\n" + folder.getFullPathName();
+    const auto start = juce::String{"No songs here yet.\nThe songs you save are kept in\n"};
+    if (desk.isSongsFolderBesideTheApp())
+        return start + "the folder Songs beside the app";
     // Such as Documents/RibBit/Songs. The way to the documents is long, and people know it.
-    const auto songsFolder = desk.songsFolder();
-    const auto aboveDocuments = songsFolder.getParentDirectory().getParentDirectory().getParentDirectory();
-    g.drawFittedText("No songs here yet.\nThe songs you save are kept in\n" +
-                         songsFolder.getRelativePathFrom(aboveDocuments),
-                     getLocalBounds().reduced(look::size::touchTarget), juce::Justification::centred, 3);
+    return start + folder.getRelativePathFrom(folder.getParentDirectory().getParentDirectory().getParentDirectory());
 }
 
 void SongList::resized()

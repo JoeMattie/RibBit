@@ -1,4 +1,5 @@
 #include "SongDesk.h"
+#include "HomeNews.h"
 #include "Paths.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/FileNames.h"
@@ -10,16 +11,6 @@ namespace iconsequence {
 namespace {
 const juce::String songFolderSetting = "files.songFolder";
 const juce::String exportFolderSetting = "files.exportFolder";
-
-std::vector<SongInFolder> songsIn(const juce::File& folder)
-{
-    if (folder == juce::File{})
-        return {};
-    // The keeper follows links, such as a Documents folder that is really on another drive. So the open song has to
-    // be looked for in the real folder.
-    auto found = listSongs(realDisk(), realDisk().resolved(pathTo(folder)));
-    return found ? std::move(found).value() : std::vector<SongInFolder>{};
-}
 
 // Checks the folders and makes the usual one, which can take a moment on a slow drive.
 juce::File folderToStartIn(const juce::File& last, const juce::File& usual)
@@ -58,6 +49,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       lastFolders(appSettings, folders),
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
       showInFolder(std::move(files.showInFolder)),
+      tidyUp(std::move(files.tidyUp)),
       savedPlaces(realDisk(), folders),
       spare(folders),
       windows(std::move(files.windows)),
@@ -74,7 +66,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
     sound->ask = [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); };
     spare.ask = sound->ask;
     spare.say = [this](const juce::String& news) { workspace.say(news); };
-    spare.songsCameBack = [this] { lookForSongs(); };
+    spare.songsHaveCome = [this] { lookForSongs(); };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
 
@@ -87,14 +79,22 @@ void SongDesk::finishBeforeClosing(OtherFiles& files)
     files.fileIsGone = [this](const std::filesystem::path& file, const std::optional<Checksum>& content) {
         spare.deleted(fileOf(file), content);
     };
-    spare.soundsCameBack = [&files] { files.lookForNew(); };
+    spare.soundsHaveCome = [&files] { files.lookForNew(); };
 }
 
 void SongDesk::start()
 {
     constexpr int millisecondsBetweenTicks = 1000;
     startTimer(millisecondsBetweenTicks);
+    for (const auto& news : newsAboutHome(folders, settings))
+        ask(news.message, {[this, news] { rememberTold(settings, news); }});
     spare.start();
+    noting.run(
+        [work = tidyUp] {
+            work();
+            return true;
+        },
+        [](bool) {});
     isBusy = true;
     isStarting = true;
     keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
@@ -120,10 +120,35 @@ juce::File SongDesk::file() const
     return fileOf(keeper->file());
 }
 
+bool SongDesk::isSongsFolderBesideTheApp() const
+{
+    return folders.home != juce::File{} && folders.home != folders.homeInDocuments;
+}
+
+SongDesk::SongsInFolder SongDesk::songsIn(const AppFolders& folders)
+{
+    SongsInFolder all;
+    std::vector<juce::File> places{folders.songs};
+    if (!folders.homeTakesFiles)
+        places.push_back(folders.homeInDocuments.getChildFile(folders.songs.getFileName()));
+    for (const auto& folder : places) {
+        if (folder == juce::File{})
+            continue;
+        // The keeper follows links, such as a Documents folder that is really on another drive. So the open song has to
+        // be looked for in the real folder.
+        const auto found = listSongs(realDisk(), realDisk().resolved(pathTo(folder)));
+        all.isComplete = all.isComplete && found;
+        if (found)
+            all.songs.insert(all.songs.end(), found.value().begin(), found.value().end());
+    }
+    std::ranges::stable_sort(all.songs, std::greater{}, &SongInFolder::changed);
+    return all;
+}
+
 void SongDesk::lookForSongs()
 {
-    background.run([folder = folders.songs] { return songsIn(folder); },
-                   [this](std::vector<SongInFolder> found) {
+    background.run([places = folders] { return songsIn(places); },
+                   [this](SongsInFolder found) {
                        songsInFolder = std::move(found);
                        changed();
                    });
@@ -143,7 +168,7 @@ void SongDesk::finish()
     if (isBusy)
         askAboutNextCopy();
     else if (std::exchange(isStarting, false))
-        spare.askAboutLostSongs();
+        spare.lookForSongsElsewhere();
     changed();
     openWaiting();
 }
