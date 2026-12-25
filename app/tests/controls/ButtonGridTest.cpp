@@ -1,4 +1,4 @@
-#include "../Contrast.h"
+#include "../ButtonLook.h"
 #include "Checks.h"
 
 #include "controls/ButtonGrid.h"
@@ -43,36 +43,6 @@ constexpr PitchButton pitchButtons[] = {
     {"Transpose down an octave", -12},
 };
 
-// How many points of a button have this colour. Edges of a shape are mixed with what is behind them and do not count.
-int pointsIn(juce::Button& button, juce::Colour colour)
-{
-    look::AppLookAndFeel style;
-    button.setLookAndFeel(&style);
-    const auto image = button.createComponentSnapshot(button.getLocalBounds());
-    button.setLookAndFeel(nullptr);
-    int found = 0;
-    for (int y = 0; y < image.getHeight(); ++y)
-        for (int x = 0; x < image.getWidth(); ++x)
-            found += image.getPixelAt(x, y) == colour ? 1 : 0;
-    return found;
-}
-
-// How far the strongest colour in a button is from grey, from 0 to 1.
-float strongestColour(juce::Button& button)
-{
-    look::AppLookAndFeel style;
-    button.setLookAndFeel(&style);
-    const auto image = button.createComponentSnapshot(button.getLocalBounds());
-    button.setLookAndFeel(nullptr);
-    float strongest = 0;
-    for (int y = 0; y < image.getHeight(); ++y)
-        for (int x = 0; x < image.getWidth(); ++x) {
-            const auto pixel = image.getPixelAt(x, y);
-            strongest = std::max(strongest, pixel.getSaturation() * pixel.getBrightness());
-        }
-    return strongest;
-}
-
 } // namespace
 
 TEST_CASE("the button grid is named, explained, large enough to tap and does not overlap")
@@ -85,7 +55,7 @@ TEST_CASE("the button grid has three rows of five, in the order that Louie chose
 {
     ButtonsRig rig;
     const std::array<std::array<const char*, 5>, 3> rows{{
-        {"Clear", "Step back", "Play", "Step forward", "Stop note"},
+        {"Clear", "Pattern break", "Stop note", "Step back", "Step forward"},
         {"Transpose up a semitone", "Transpose up 2 semitones", "Transpose up 3 semitones", "Transpose up 5 semitones",
          "Transpose up an octave"},
         {"Transpose down a semitone", "Transpose down 2 semitones", "Transpose down 3 semitones",
@@ -108,18 +78,6 @@ TEST_CASE("the button grid has three rows of five, in the order that Louie chose
         }
 }
 
-TEST_CASE("Play lights up and turns into Stop")
-{
-    ButtonsRig rig;
-    rig.press("Play");
-    CHECK(rig.app.workspace.isPlaying());
-    CHECK(find(rig.area, "Stop").getToggleState());
-    rig.runSteps(3);
-    rig.press("Stop");
-    CHECK_FALSE(rig.app.workspace.isPlaying());
-    CHECK_FALSE(find(rig.area, "Play").getToggleState());
-}
-
 TEST_CASE("step, stop and clear do their jobs at the cursor")
 {
     ButtonsRig rig;
@@ -133,6 +91,16 @@ TEST_CASE("step, stop and clear do their jobs at the cursor")
     CHECK_FALSE(rig.canPress("Clear"));
     rig.press("Step back");
     CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+}
+
+TEST_CASE("Break ends the pattern at the cursor, and its tooltip says the whole name")
+{
+    ButtonsRig rig;
+    auto& button = find(rig.area, "Pattern break");
+    CHECK(button.getButtonText() == "Break");
+    CHECK(button.getTooltip().startsWith("Pattern break"));
+    rig.press("Pattern break");
+    CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 0)));
 }
 
 TEST_CASE("each pitch button moves every selected note, silently and as one undo step")
@@ -179,7 +147,7 @@ TEST_CASE("the pitch buttons show only their number and can be pressed only whil
         CHECK_FALSE(rig.canPress(title));
 }
 
-TEST_CASE("while a finger holds the grid, only Play works")
+TEST_CASE("while a finger holds the grid, none of these buttons does anything")
 {
     ButtonsRig rig;
     Workspace& workspace = rig.app.workspace;
@@ -188,7 +156,7 @@ TEST_CASE("while a finger holds the grid, only Play works")
     const Song before = rig.app.editor.song();
 
     workspace.setDragging(true);
-    std::vector<const char*> edits{"Clear", "Step back", "Step forward", "Stop note"};
+    std::vector<const char*> edits{"Clear", "Pattern break", "Stop note", "Step back", "Step forward"};
     for (const auto& button : pitchButtons)
         edits.push_back(button.title);
     for (const auto* title : edits) {
@@ -197,48 +165,25 @@ TEST_CASE("while a finger holds the grid, only Play works")
         CHECK(rig.app.editor.song() == before);
         CHECK(workspace.cursor() == SlotPosition{0, 0});
     }
-    rig.press("Play");
-    CHECK(workspace.isPlaying());
-    rig.press("Stop");
-    CHECK_FALSE(workspace.isPlaying());
 
     workspace.setDragging(false);
     rig.press("Clear");
     CHECK_FALSE(rig.noteAt(0, 0));
 }
 
-TEST_CASE("the triangle of Play is green and the X of Clear red, and nothing else on the buttons has a colour")
+TEST_CASE("the X of Clear is red, and nothing else on the button has a colour")
 {
     ButtonsRig rig;
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.tapSlot({0, 0});
-    auto& play = find(rig.area, "Play");
-    auto& clear = find(rig.area, "Clear");
-
-    constexpr double easyToSee = 3.0; // For shapes rather than text.
-    CHECK(contrast(look::colour::ribbitGreen, look::colour::control) >= easyToSee);
-    CHECK(contrast(look::colour::clearSign, look::colour::control) >= easyToSee);
-    constexpr int someOfTheSign = 30;
-    CHECK(pointsIn(play, look::colour::ribbitGreen) > someOfTheSign);
-    CHECK(pointsIn(clear, look::colour::clearSign) > someOfTheSign);
-    const auto plain = strongestColour(find(rig.area, "Step back"));
-    for (auto* button : {&play, &clear}) {
-        // The word is below the sign, and the fill is the usual one.
-        CHECK(pointsIn(*button, look::colour::control) > button->getWidth() * button->getHeight() / 2);
-        CHECK(strongestColour(*button) > plain + 0.3f);
-    }
+    checkSign(find(rig.area, "Clear"), look::colour::clearSign, find(rig.area, "Step back"));
 }
 
-TEST_CASE("the signs have no colour of their own when Clear cannot be pressed and while Play is lit")
+TEST_CASE("the X has no colour of its own when Clear cannot be pressed")
 {
     ButtonsRig rig;
     REQUIRE_FALSE(rig.canPress("Clear"));
     REQUIRE_FALSE(rig.canPress("Transpose up a semitone"));
     CHECK(strongestColour(find(rig.area, "Clear")) ==
           doctest::Approx(strongestColour(find(rig.area, "Transpose up a semitone"))).epsilon(0.05));
-
-    rig.press("Play");
-    auto& stop = find(rig.area, "Stop");
-    CHECK(pointsIn(stop, look::colour::textOnActive) > 100);
-    CHECK(pointsIn(stop, look::colour::active) > stop.getWidth() * stop.getHeight() / 2);
 }

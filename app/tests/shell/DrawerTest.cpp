@@ -1,7 +1,6 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../grid/HiddenWindow.h"
-#include "controls/ButtonGrid.h"
 #include "controls/ControlsArea.h"
 #include "grid/GridArea.h"
 #include "options/OptionsArea.h"
@@ -260,7 +259,7 @@ TEST_CASE("Options again, Escape and a click outside close the drawer, and the s
     }
     SUBCASE("a click on Stop")
     {
-        rig.clickOn(find(*partOf<ButtonGrid>(rig.page), "Stop"));
+        rig.clickOn(find(rig.page, "Stop"));
     }
     CHECK_FALSE(rig.isDrawerOpen());
     CHECK_FALSE(rig.options().getToggleState());
@@ -478,46 +477,59 @@ TEST_CASE("the drawer closes when a panel opens")
     CHECK_FALSE(rig.options().getToggleState());
 }
 
-TEST_CASE("exactly one Play can be seen, whatever covers the button grid, and it works")
+TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
 {
     PageRig rig;
-    auto& buttons = *partOf<ButtonGrid>(rig.page);
-    auto& controls = *partOf<ControlsArea>(rig.page);
-    const auto playIn = [&](juce::Component& area) -> juce::Button& {
-        return find(area, rig.app.workspace.isPlaying() ? "Stop" : "Play");
+    const auto play = [&]() -> juce::Button& {
+        return find(rig.page, rig.app.workspace.isPlaying() ? "Stop" : "Play");
     };
-    const auto canBeSeen = [&](juce::Component& area) {
-        auto& play = playIn(area);
-        const auto* panel = partOf<LargePanel>(rig.page);
-        const auto isCovered =
-            panel != nullptr && rig.page.getLocalArea(panel, panel->getLocalBounds()).intersects(rig.onPage(play));
-        return play.isShowing() && !isCovered;
-    };
-    const auto checkOnly = [&](juce::Component& shown, juce::Component& hidden) {
+    const auto checkThatPlayWorks = [&] {
         for (const bool shouldPlay : {true, false}) {
-            CHECK(canBeSeen(shown));
-            CHECK_FALSE(canBeSeen(hidden));
-            rig.clickOn(playIn(shown));
+            CHECK(rig.page.getComponentAt(rig.onPage(play()).getCentre()) == &play());
+            rig.clickOn(play());
             CHECK(rig.app.workspace.isPlaying() == shouldPlay);
         }
+        rig.type(space);
+        CHECK(rig.app.workspace.isPlaying());
+        Rig::waitForTimers(); // Until the key counts as released.
+        rig.type(space);
+        CHECK_FALSE(rig.app.workspace.isPlaying());
+        Rig::waitForTimers();
     };
 
-    checkOnly(buttons, controls);
-    for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
-        INFO(panel);
-        rig.pressText(panel);
-        REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
-        checkOnly(controls, buttons);
-        rig.openDrawer();
-        CHECK(canBeSeen(controls));
-        rig.type(escape);
-        rig.type(escape);
-        REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
-        checkOnly(buttons, controls);
+    for (const juce::Point size : {juce::Point{768, 480}, {1280, 800}}) {
+        CAPTURE(size.x);
+        rig.page.setSize(size.x, size.y);
+        rig.window.setSize(size.x, size.y);
+        const auto place = rig.onPage(play());
+        checkThatPlayWorks();
+        for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+            CAPTURE(panel);
+            rig.pressText(panel);
+            REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+            CHECK(rig.onPage(play()) == place);
+            checkThatPlayWorks();
+            rig.openDrawer();
+            CHECK(rig.page.getComponentAt(place.getCentre()) == partOf<Drawer>(rig.page));
+            CHECK_FALSE(rig.onPage(*partOf<OptionsArea>(rig.page)).intersects(place));
+            rig.type(escape);
+            rig.type(escape);
+            REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
+        }
     }
-    rig.pressText("Mixer");
-    rig.pressText("Edit"); // One panel takes the place of the other.
-    checkOnly(controls, buttons);
-    rig.pressText("Close");
-    checkOnly(buttons, controls);
+}
+
+TEST_CASE("only one button says Play")
+{
+    PageRig rig;
+    int found = 0;
+    const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+        for (auto* child : component.getChildren()) {
+            if (auto* button = dynamic_cast<juce::Button*>(child); button && button->getButtonText() == "Play")
+                ++found;
+            search(*child);
+        }
+    };
+    search(rig.page);
+    CHECK(found == 1);
 }
