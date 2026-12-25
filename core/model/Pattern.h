@@ -9,8 +9,12 @@
 
 namespace iconsequence {
 
-inline constexpr int trackCount = 8;
+// The shape of a song.
+inline constexpr int rowCount = 4;        ///< How many patterns can play together.
+inline constexpr int tracksInPattern = 3; ///< The row of a pattern decides which tracks of the song these are.
 inline constexpr int stepCount = 32;
+
+inline constexpr int trackCount = rowCount * tracksInPattern;
 inline constexpr int stepsPerBeat = 4;
 
 struct Note {
