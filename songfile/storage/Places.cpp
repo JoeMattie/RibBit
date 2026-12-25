@@ -45,15 +45,37 @@ std::optional<PlaceInHome> Places::placeOf(const fs::path& file)
 {
     if (home.empty() || file.empty())
         return std::nullopt;
-    const std::lock_guard guard(mutex);
-    if (!names.contains(file))
-        names[file] = nameInHome(disk, home, file);
-    const auto& name = names[file];
+    const auto name = nameOf(file);
     if (!name || name->empty())
         return std::nullopt;
-    if (mark.empty() && asked++ % betweenTries == 0)
-        mark = giveMark(disk, home);
-    return mark.empty() ? std::nullopt : std::optional(PlaceInHome{mark, *name});
+    const std::string itsMark = markOfHome();
+    return itsMark.empty() ? std::nullopt : std::optional(PlaceInHome{itsMark, *name});
+}
+
+std::optional<std::string> Places::nameOf(const fs::path& file)
+{
+    {
+        const std::lock_guard guard(mutex);
+        if (const auto known = names.find(file); known != names.end())
+            return known->second;
+    }
+    auto name = nameInHome(disk, home, file);
+    const std::lock_guard guard(mutex);
+    return names.emplace(file, std::move(name)).first->second;
+}
+
+std::string Places::markOfHome()
+{
+    {
+        const std::lock_guard guard(mutex);
+        if (!mark.empty() || asked++ % betweenTries != 0)
+            return mark;
+    }
+    std::string given = giveMark(disk, home);
+    const std::lock_guard guard(mutex);
+    if (mark.empty())
+        mark = std::move(given);
+    return mark;
 }
 
 std::optional<fs::path> Places::find(const fs::path& path, const PlaceInHome& place)

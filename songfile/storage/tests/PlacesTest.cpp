@@ -6,6 +6,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
+#include <future>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -436,6 +439,21 @@ TEST_CASE("places: a drive that refuses the mark is asked only now and then, and
     for (int copy = 1; copy <= 10; ++copy)
         isKnown = places.placeOf(rig.song).has_value();
     CHECK(isKnown);
+}
+
+TEST_CASE("places: a slow drive holds up only who has to ask it")
+{
+    Rig rig;
+    Places places(rig.disk, onStick.folder);
+    std::future<std::optional<PlaceInHome>> other;
+    rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+        if (other.valid())
+            return;
+        other = std::async(std::launch::async, [&] { return places.placeOf(onStick.at("Songs/Tram.rib")); });
+        CHECK(other.wait_for(std::chrono::seconds(2)) == std::future_status::ready);
+    };
+    CHECK(places.placeOf(onStick.at("Songs/Bus.rib")));
+    CHECK(other.valid());
 }
 
 TEST_CASE("places: files outside the home folder have none, and without a home folder nothing is written")
