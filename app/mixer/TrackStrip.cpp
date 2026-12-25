@@ -56,7 +56,7 @@ void TrackStrip::resized()
     auto area = spaceUnderNumber();
     solo.setBounds(area.removeFromBottom(look::size::touchTarget));
     mute.setBounds(area.withSizeKeepingCentre(area.getWidth(), look::size::touchTarget));
-    silentSign.setBounds(spaceAboveFader().withTrimmedLeft(4).withWidth(20));
+    silentSign.setBounds(spaceAboveFader().withWidth(14)); // The name begins right after it.
 }
 
 } // namespace iconsequence::mixer

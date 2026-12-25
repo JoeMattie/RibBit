@@ -3,7 +3,7 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int faderWidth = 46;
+constexpr int faderWidth = VolumeControl::width - look::size::touchTarget;
 constexpr int labelHeight = 17;
 constexpr auto digits = "0123456789";
 } // namespace

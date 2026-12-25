@@ -77,7 +77,7 @@ GridArea::~GridArea()
 void GridArea::paint(juce::Graphics& g)
 {
     look::drawPanel(g, getLocalBounds());
-    grid::paintGrid(g, places, shown);
+    grid::paintGrid(g, places, shown, grid::Pixels::under(*this, g));
 }
 
 void GridArea::paintOverChildren(juce::Graphics& g)

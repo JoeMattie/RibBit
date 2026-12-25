@@ -295,7 +295,7 @@ TEST_CASE("drawing any narrow strip again, upright or lying, leaves the picture 
 TEST_CASE("how long a full pattern takes to draw")
 {
     constexpr int rounds = 20;
-    for (const auto& [name, slots] : {std::pair{std::string{"All 384 notes: "}, test::fullPattern()},
+    for (const auto& [name, slots] : {std::pair{std::string{"A full pattern: "}, test::fullPattern()},
                                       {"Many stops: ", test::patternWithManyStops()}}) {
         const GridPicture picture{.slots = slots, .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
         test::drawGrid(picture, 2.0f); // The first one also loads the font.

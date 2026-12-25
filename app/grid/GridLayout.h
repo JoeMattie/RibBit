@@ -19,7 +19,7 @@ SlotRect wholeStep(int step);
 // Tracks that belong together, because one row of the arranger holds them, have a line between them and the next ones.
 class GridLayout {
 public:
-    // In page units. With the 1264 x 412 area from the shell, these leave slots of exactly 39 x 32.5.
+    // In page units. With the 1264 x 412 area from the shell, these leave slots of exactly 39 x 24.375.
     static constexpr float headerHeight = 16.0f;
     static constexpr float trackLabelWidth = 16.0f;
     static constexpr float groupGap = 2.0f;

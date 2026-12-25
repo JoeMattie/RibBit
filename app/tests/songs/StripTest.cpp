@@ -42,9 +42,9 @@ TEST_CASE("each column has its number, and a slot for each row with its pattern 
     CHECK(rig.boxesInView() == "00/01 02/--/03 00/04");
     auto* box = rig.columnInView(1);
     CHECK(box->number.getTitle() == "Column 2");
-    CHECK(box->slots[0].getTitle() == "Column 2, tracks 1 to 3, pattern 02");
-    CHECK(box->slots[1].getTitle() == "Column 2, tracks 4 to 6, empty");
-    CHECK(box->slots[2].getTitle() == "Column 2, tracks 7 to 9, pattern 03");
+    CHECK(box->slots[0].getTitle() == "Column 2, tracks 1 to 4, pattern 02");
+    CHECK(box->slots[1].getTitle() == "Column 2, tracks 5 to 8, empty");
+    CHECK(box->slots[2].getTitle() == "Column 2, tracks 9 to 12, pattern 03");
 }
 
 TEST_CASE("behind the last column there are only empty places, which screen readers leave out")
@@ -573,7 +573,7 @@ TEST_CASE("the tooltip says what a place is, and warns when an edit would change
         return rig.strip.tooltipAt({place * songs::ColumnBox::width + 5, y});
     };
     CHECK(tooltipAt(0, std::nullopt) == "Column 1. Tap to select all its patterns. Drag to move the column.");
-    CHECK(tooltipAt(0, 1) == "Column 1, tracks 4 to 6, pattern 01. Tap to select it. Drag to move it.");
+    CHECK(tooltipAt(0, 1) == "Column 1, tracks 5 to 8, pattern 01. Tap to select it. Drag to move it.");
     CHECK(tooltipAt(1, 0).contains("plays in 2 places. An edit changes them all."));
     CHECK(tooltipAt(1, 1).contains("No pattern plays here."));
     CHECK(tooltipAt(2, 0).isEmpty());

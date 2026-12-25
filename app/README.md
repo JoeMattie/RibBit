@@ -4,12 +4,12 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 
 | Folder | What goes there | Size in units |
 |---|---|---|
-| `grid` | 12 tracks by 32 steps with a line after every third track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 412 |
+| `grid` | 16 tracks by 32 steps with a line after every fourth track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 412 |
 | `controls` | Two rows with Play, loop, tempo, shuffle, velocity, undo and the tools for whole selections | 1264 x 104 |
 | | The button grid: Clear, Break, Stop note, step and ten buttons that move notes up and down | 344 x 177 |
 | `keyboard` | Piano keys | 912 x 124 |
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
-| `mixer` | A [large panel](#large-panels): a volume fader for each of the 12 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls`, and closes it too | 1248 x 165 |
+| `mixer` | A [large panel](#large-panels): a volume fader for each of the 16 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls`, and closes it too | 1248 x 165 |
 | `options` | Seven toggles and the playhead style, and under them the way to Sound settings and About. They are in a [drawer](#large-panels) behind the Options button | 344 x 174 |
 | `songs` | The song as columns with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat, delete and group them | 1049 x 83 |
 | `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 210 x 83 |

@@ -64,7 +64,7 @@ struct PictureRig : PageRig {
 };
 
 // Only one track is heard, and every other one plays notes too.
-const LeftOutTracks mostLeftOut{.muted = {0, 2, 4, 6, 8, 10}, .throughSolo = {1, 3, 5, 7, 9}};
+const LeftOutTracks mostLeftOut{.muted = {0, 2, 4, 6, 8, 10, 12, 14}, .throughSolo = {1, 3, 5, 7, 9, 11, 13}};
 
 const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
 

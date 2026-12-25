@@ -26,7 +26,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int width = 92;
+    static constexpr int width = 69; // So that all tracks and the master stand side by side.
 
 protected:
     juce::Rectangle<int> spaceUnderNumber() const;
