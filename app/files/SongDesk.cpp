@@ -532,6 +532,15 @@ void SongDesk::exportEnded()
         std::exchange(afterExports, nullptr)();
 }
 
+void SongDesk::askAboutReplacing(const Place& place, Then replaceIt, Then elsewhere, Then cancel)
+{
+    const auto name = place.file.getFileName();
+    if (place.file == file())
+        ask(questions::fileChangedOnDisk(name), {elsewhere, replaceIt, cancel});
+    else
+        ask(questions::nameIsTaken(name), {replaceIt, elsewhere, cancel});
+}
+
 void SongDesk::askAboutNameIsTaken(const FailedSave& failed, bool afterUnreadable)
 {
     const auto name = failed.place.file.getFileName();
@@ -541,11 +550,7 @@ void SongDesk::askAboutNameIsTaken(const FailedSave& failed, bool afterUnreadabl
                        {[this, failed] { askAboutNameIsTaken(failed, true); }, failed.elsewhere, failed.cancel});
         if (afterUnreadable && !now.agreed) // The file is gone, so the save or export goes on.
             return failed.again(now);
-        const auto replaceIt = [again = failed.again, now] { again(now); };
-        if (now.file == file())
-            ask(questions::fileChangedOnDisk(name), {failed.elsewhere, replaceIt, failed.cancel});
-        else
-            ask(questions::nameIsTaken(name), {replaceIt, failed.elsewhere, failed.cancel});
+        askAboutReplacing(now, [again = failed.again, now] { again(now); }, failed.elsewhere, failed.cancel);
     });
 }
 
@@ -620,15 +625,20 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
 }
 
 void SongDesk::chooseWithPlace(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then,
-                               const Place& place)
+                               const Place& place, bool afterUnreadable)
 {
     if (!place.agreed && place.isThere)
         return ask(questions::couldNotReplace(place.file.getFileName()),
                    {[this, name, then, file = place.file] {
-                        lookInto(file, [this, name, then](const Place& now) { chooseWithPlace(name, then, now); });
+                        lookInto(file, [this, name, then](const Place& now) {
+                            chooseWithPlace(name, then, now, true);
+                        });
                     },
                     [this, name, then] { chooseName(name, then); },
                     [then] { then(std::nullopt); }});
+    if (afterUnreadable && place.agreed)
+        return askAboutReplacing(place, [then, place] { then(place); }, [this, name, then] { chooseName(name, then); },
+                                 [then] { then(std::nullopt); });
     then(place);
 }
 
@@ -642,7 +652,7 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
     background.run(
         [path = pathTo(file)] {
             const auto found = realDisk().look(path);
-            return Looked{contentNow(realDisk(), path), found == Found::file || found == Found::folder};
+            return Looked{contentNow(realDisk(), path), found == Found::file};
         },
         [this, file, then = std::move(then)](const Looked& found) {
             --filesToLookInto;

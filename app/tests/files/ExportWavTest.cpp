@@ -548,6 +548,115 @@ TEST_CASE("an export after the system window asked also says why a file cannot b
 
     unreadable.canBeReadNow();
     rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.wav.loadFileAsString() == "An older export");
+    rig.answer("Replace");
+    CHECK(rig.asked().contains("Exported"));
+    rig.answer("OK");
+    CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+}
+
+TEST_CASE("a folder with the chosen name is never replaced or deleted, and says so again")
+{
+    ExportRig rig;
+    REQUIRE(rig.wav.createDirectory().wasOk());
+    const auto keep = rig.wav.getChildFile("keep.txt");
+    REQUIRE(keep.replaceWithText("Keep"));
+    rig.exportTo(rig.wav, true);
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText() == "A folder has this name. Choose another one.");
+    CHECK(rig.wav.isDirectory());
+    CHECK(keep.loadFileAsString() == "Keep");
+
+    rig.answer("Try again");
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText() == "A folder has this name. Choose another one.");
+    CHECK(rig.wav.isDirectory());
+    CHECK(keep.loadFileAsString() == "Keep");
+    rig.answer("Cancel");
+    CHECK(rig.wav.isDirectory());
+    CHECK(keep.loadFileAsString() == "Keep");
+}
+
+TEST_CASE("an export over a file that gets new contents before Try again asks before replacing")
+{
+    ExportRig rig;
+    DeskRig::putOnDisk(rig.wav, "An older export");
+    CannotBeRead unreadable{rig.wav};
+    rig.exportTo(rig.wav, true);
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    DeskRig::putOnDisk(rig.wav, "New contents");
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.wav.loadFileAsString() == "New contents");
+
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.wav.loadFileAsString() == "New contents");
+    }
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.asked().contains("Exported"));
+        rig.answer("OK");
+        CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+    }
+}
+
+TEST_CASE("an export to a free name where an unreadable file appears asks before replacing")
+{
+    ExportRig rig;
+    rig.askForName();
+    REQUIRE_FALSE(rig.wav.exists());
+    DeskRig::putOnDisk(rig.wav, "New contents");
+    CannotBeRead unreadable{rig.wav};
+    rig.windows->choose(rig.wav, true);
+    rig.settle();
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.wav.loadFileAsString() == "New contents");
+
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.wav.loadFileAsString() == "New contents");
+    }
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.asked().contains("Exported"));
+        rig.answer("OK");
+        CHECK(readWav(rig.wav).sound.getNumSamples() > 0);
+    }
+}
+
+TEST_CASE("an export asks again when the file changes after the Replace question")
+{
+    ExportRig rig;
+    DeskRig::putOnDisk(rig.wav, "An older export");
+    CannotBeRead unreadable{rig.wav};
+    rig.exportTo(rig.wav, true);
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    DeskRig::putOnDisk(rig.wav, "New contents");
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    DeskRig::putOnDisk(rig.wav, "Changed again");
+    rig.answer("Replace");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.wav.loadFileAsString() == "Changed again");
+    rig.answer("Replace");
     CHECK(rig.asked().contains("Exported"));
     rig.answer("OK");
     CHECK(readWav(rig.wav).sound.getNumSamples() > 0);

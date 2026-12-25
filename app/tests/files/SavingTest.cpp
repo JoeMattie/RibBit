@@ -39,6 +39,29 @@ struct CannotBeRead {
 
     juce::File file;
 };
+
+struct RecoveredBus : DeskRig {
+    RecoveredBus()
+    {
+        LeftCopy copy;
+        copy.title = "Bus";
+        copy.secondsSince1970 = 1'782'000'000;
+        copy.original = pathTo(song("Bus"));
+        keeper->leftCopies.push_back(copy);
+        ReadSong read{test::songCalled("Bus"), {}, {}};
+        read.origin.file = copy.original;
+        read.origin.recoveredIn = std::shared_ptr<SongFolder>{std::shared_ptr<void>{}, somewhere()};
+        keeper->recoverable.insert_or_assign("Bus", read);
+        desk.start();
+        settle();
+    }
+
+    static SongFolder* somewhere()
+    {
+        static int place = 0;
+        return reinterpret_cast<SongFolder*>(&place);
+    }
+};
 #endif
 } // namespace
 
@@ -442,6 +465,10 @@ TEST_CASE("Save as after the system window asked also says why a file cannot be 
     {
         unreadable.canBeReadNow();
         rig.answer("Try again");
+        REQUIRE(rig.asked().contains("There already is a file called"));
+        CHECK(rig.keeper->allSaves.empty());
+        CHECK(wanted.loadFileAsString() == "An older song");
+        rig.answer("Replace");
         CHECK(rig.desk.question() == nullptr);
         CHECK(rig.desk.file() == wanted);
         REQUIRE_FALSE(rig.keeper->allSaves.empty());
@@ -553,11 +580,217 @@ TEST_CASE("Export project file after the system window asked also says why a fil
 
     unreadable.canBeReadNow();
     rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.keeper->allSaves.empty());
+    CHECK(wanted.loadFileAsString() == "An older export");
+    rig.answer("Replace");
     CHECK(rig.desk.question() == nullptr);
     REQUIRE_FALSE(rig.keeper->allSaves.empty());
     CHECK(rig.keeper->allSaves.back().agreed == older);
     CHECK(rig.keeper->files.contains(pathTo(wanted)));
     CHECK(wanted.loadFileAsString() == "An older export");
+}
+
+TEST_CASE("Save as over a file that gets new contents before Try again asks before replacing")
+{
+    DeskRig rig;
+    rig.edit();
+    const auto wanted = rig.song("Bus");
+    DeskRig::putOnDisk(wanted, "An older song");
+    CannotBeRead unreadable{wanted};
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(wanted, true);
+    rig.settle();
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    const auto newer = DeskRig::putOnDisk(wanted, "New song contents");
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.keeper->allSaves.empty());
+    CHECK(wanted.loadFileAsString() == "New song contents");
+
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.keeper->allSaves.empty());
+        CHECK(wanted.loadFileAsString() == "New song contents");
+    }
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.desk.file() == wanted);
+        REQUIRE_FALSE(rig.keeper->allSaves.empty());
+        CHECK(rig.keeper->allSaves.back().agreed == newer);
+        CHECK(wanted.loadFileAsString() == "New song contents");
+    }
+}
+
+TEST_CASE("Export project file over a file that gets new contents before Try again asks before replacing")
+{
+    DeskRig rig;
+    rig.edit();
+    const auto wanted = rig.folders.exports.getChildFile("Night bus.rib");
+    DeskRig::putOnDisk(wanted, "An older export");
+    CannotBeRead unreadable{wanted};
+    rig.desk.exportProjectFile();
+    rig.settle();
+    rig.windows->choose(wanted, true);
+    rig.settle();
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    const auto newer = DeskRig::putOnDisk(wanted, "New export contents");
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("There already is a file called"));
+    CHECK(rig.keeper->allSaves.empty());
+    CHECK(wanted.loadFileAsString() == "New export contents");
+
+    SUBCASE("Cancel")
+    {
+        rig.answer("Cancel");
+        CHECK(rig.desk.question() == nullptr);
+        CHECK(rig.keeper->allSaves.empty());
+        CHECK(wanted.loadFileAsString() == "New export contents");
+    }
+    SUBCASE("Replace")
+    {
+        rig.answer("Replace");
+        CHECK(rig.desk.question() == nullptr);
+        REQUIRE_FALSE(rig.keeper->allSaves.empty());
+        CHECK(rig.keeper->allSaves.back().agreed == newer);
+        CHECK(rig.keeper->files.contains(pathTo(wanted)));
+        CHECK(wanted.loadFileAsString() == "New export contents");
+    }
+}
+
+TEST_CASE("Save over a recovered song whose file cannot be read asks before replacing new contents")
+{
+    RecoveredBus rig;
+    REQUIRE(rig.asked().startsWith("Recover"));
+    const auto file = rig.song("Bus");
+    DeskRig::putOnDisk(file, "An older song");
+    CannotBeRead unreadable{file};
+    rig.answer("Recover");
+    REQUIRE(rig.desk.hasUnsavedChanges());
+
+    rig.desk.save();
+    rig.settle();
+    REQUIRE(rig.desk.question() != nullptr);
+    CHECK(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    const auto newer = DeskRig::putOnDisk(file, "Newer contents");
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("Replace"));
+    CHECK(rig.keeper->allSaves.empty());
+    CHECK(file.loadFileAsString() == "Newer contents");
+    rig.answer("Replace");
+    CHECK(rig.desk.file() == file);
+    REQUIRE_FALSE(rig.keeper->allSaves.empty());
+    CHECK(rig.keeper->allSaves.back().agreed == newer);
+    CHECK(file.loadFileAsString() == "Newer contents");
+}
+
+TEST_CASE("Save as over the open song's changed file that cannot be read asks before replacing")
+{
+    DeskRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit(133);
+    const auto wanted = rig.song("Bus");
+    const auto changed = DeskRig::putOnDisk(wanted, "Changed on disk");
+    CannotBeRead unreadable{wanted};
+    rig.desk.saveAs();
+    rig.settle();
+    rig.windows->choose(wanted, true);
+    rig.settle();
+    REQUIRE(rig.asked() == "Nothing was saved.");
+
+    unreadable.canBeReadNow();
+    rig.answer("Try again");
+    REQUIRE(rig.asked().contains("was changed somewhere else"));
+    const auto& question = *rig.desk.question();
+    REQUIRE(question.answers.size() == 3);
+    CHECK(question.answers[0].label == "Save as");
+    CHECK(question.answers[1].label == "Replace");
+    CHECK(question.answers[2].label == "Cancel");
+    CHECK(rig.keeper->allSaves.empty());
+    CHECK(wanted.loadFileAsString() == "Changed on disk");
+    rig.answer("Replace");
+    CHECK(rig.desk.file() == wanted);
+    REQUIRE_FALSE(rig.keeper->allSaves.empty());
+    CHECK(rig.keeper->allSaves.back().agreed == changed);
+    CHECK(wanted.loadFileAsString() == "Changed on disk");
+}
+
+TEST_CASE("a file that appears under a free name that cannot be read is asked about before replacing")
+{
+    DeskRig rig;
+    rig.edit();
+    SUBCASE("Save as")
+    {
+        const auto wanted = rig.song("Bus");
+        rig.desk.saveAs();
+        rig.settle();
+        REQUIRE_FALSE(wanted.exists());
+        DeskRig::putOnDisk(wanted, "New contents");
+        CannotBeRead unreadable{wanted};
+        rig.windows->choose(wanted, true);
+        rig.settle();
+        REQUIRE(rig.asked() == "Nothing was saved.");
+
+        unreadable.canBeReadNow();
+        rig.answer("Try again");
+        REQUIRE(rig.asked().contains("There already is a file called"));
+        CHECK(rig.keeper->allSaves.empty());
+        CHECK(wanted.loadFileAsString() == "New contents");
+
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+            CHECK(rig.keeper->allSaves.empty());
+            CHECK(wanted.loadFileAsString() == "New contents");
+        }
+        SUBCASE("Replace")
+        {
+            rig.answer("Replace");
+            CHECK(rig.desk.file() == wanted);
+            CHECK(wanted.loadFileAsString() == "New contents");
+        }
+    }
+    SUBCASE("Export project file")
+    {
+        const auto wanted = rig.folders.exports.getChildFile("Night bus.rib");
+        rig.desk.exportProjectFile();
+        rig.settle();
+        REQUIRE_FALSE(wanted.exists());
+        DeskRig::putOnDisk(wanted, "New contents");
+        CannotBeRead unreadable{wanted};
+        rig.windows->choose(wanted, true);
+        rig.settle();
+        REQUIRE(rig.asked() == "Nothing was saved.");
+
+        unreadable.canBeReadNow();
+        rig.answer("Try again");
+        REQUIRE(rig.asked().contains("There already is a file called"));
+        CHECK(rig.keeper->allSaves.empty());
+        CHECK(wanted.loadFileAsString() == "New contents");
+
+        SUBCASE("Cancel")
+        {
+            rig.answer("Cancel");
+            CHECK(rig.keeper->allSaves.empty());
+            CHECK(wanted.loadFileAsString() == "New contents");
+        }
+        SUBCASE("Replace")
+        {
+            rig.answer("Replace");
+            CHECK(rig.keeper->files.contains(pathTo(wanted)));
+            CHECK(wanted.loadFileAsString() == "New contents");
+        }
+    }
 }
 #endif
 
