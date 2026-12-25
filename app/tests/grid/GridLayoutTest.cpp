@@ -51,7 +51,7 @@ TEST_CASE("every slot is in view, and a tap on it finds it, at every window size
 
                 CHECK(window.getLocalBounds().toFloat().expanded(0.01f).contains({topLeft, bottomRight}));
                 CHECK(bottomRight.x - topLeft.x == doctest::Approx(39 * scale).epsilon(0.001));
-                CHECK(bottomRight.y - topLeft.y == doctest::Approx(32.5 * scale).epsilon(0.001));
+                CHECK(bottomRight.y - topLeft.y == doctest::Approx(24.375 * scale).epsilon(0.001));
 
                 // One page unit inside opposite corners, so that neighbours cannot be mixed up.
                 for (const auto corner : {topLeft.translated(scale, scale), bottomRight.translated(-scale, -scale)}) {

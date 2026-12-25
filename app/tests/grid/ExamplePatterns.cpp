@@ -60,7 +60,11 @@ SlotGrid fullPattern()
                                                          12 + inScale(step / 2),
                                                          60 - step,
                                                          step % 2 == 0 ? 72 : 79,
-                                                         24 + 12 * (step % 4)};
+                                                         24 + 12 * (step % 4),
+                                                         72 - step,
+                                                         inScale(31 - step),
+                                                         step % 4 == 0 ? 0 : highest,
+                                                         40 + step % 3};
         for (int track = 0; track < trackCount; ++track)
             pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + aboveTheLowest[static_cast<size_t>(track)]},
                                              .instrument = InstrumentNumber{track == 7 ? step + 1 : track + 1},
@@ -72,12 +76,13 @@ SlotGrid fullPattern()
 
 SlotGrid patternWithManyStops()
 {
-    constexpr std::array<int, trackCount> lengths{6, 1, 3, 2, 15, 4, 1, 7, 5, 9, 2, 12}; // From the note to its stop.
+    constexpr std::array<int, trackCount> lengths{6, 1, 3, 2,  15, 4, 1, 7,
+                                                  5, 9, 2, 12, 1,  8, 3, 10}; // From the note to its stop.
     SlotGrid pattern;
     for (int track = 0; track < trackCount; ++track) {
         const auto length = lengths[static_cast<size_t>(track)];
         for (int step = 0; step + length < stepCount; step += length + 1) {
-            pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + 9 * track + step / 2},
+            pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + 4 * track + step / 2},
                                              .instrument = InstrumentNumber{track + 1},
                                              .glide = step % 5 == 3};
             pattern.at({track, step + length}) = Stop{};

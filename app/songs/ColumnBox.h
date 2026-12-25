@@ -48,7 +48,7 @@ struct ColumnFace {
 // At least two digits, such as 07.
 juce::String patternName(int number);
 
-// Such as "tracks 4 to 6".
+// Such as "tracks 5 to 8".
 juce::String tracksOfRow(int row);
 
 // The boxes only show things. The strip handles the mouse and fingers, because what is dragged can pass over many of

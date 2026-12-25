@@ -74,9 +74,11 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPi
         const auto colour = isCurrent ? look::colour::page : look::colour::textQuiet;
         if (picture.isSilent[static_cast<size_t>(track)]) {
             constexpr float playheadReach = 2.0f; // Of the line and the box, when they are on the first step.
-            const auto lowerHalf = label.removeFromBottom(label.getHeight() / 2);
-            const auto free = lowerHalf.withTrimmedRight(playheadReach).withTrimmedLeft(1.0f);
-            look::drawSilentSign(g, free.withTrimmedBottom(5.0f).withTrimmedTop(2.0f), colour);
+            constexpr float numberHeight = 11.5f;
+            const auto below = label.withTrimmedTop(numberHeight);
+            const auto free = below.withTrimmedRight(playheadReach).withTrimmedLeft(1.0f);
+            look::drawSilentSign(g, free.withTrimmedBottom(3.0f).withTrimmedTop(0.5f), colour);
+            label.setHeight(numberHeight);
         }
         g.setColour(colour);
         g.drawText(juce::String{track + 1}, label, juce::Justification::centred, false);
