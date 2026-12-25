@@ -450,6 +450,7 @@ TEST_CASE("notes of one loudness have the same shape, wherever they lie between 
             CAPTURE(scale);
             const auto image = test::drawGrid(picture, scale);
             const auto faceTop = lipOf(velocity) + faceHeight;
+            const auto lip = std::round((faceTop + topBorder) * scale) / scale - faceHeight - topBorder;
             for (int track = 0; track < trackCount; ++track)
                 for (int step = 0; step < stepCount; ++step) {
                     CAPTURE(track);
@@ -462,7 +463,10 @@ TEST_CASE("notes of one loudness have the same shape, wherever they lie between 
                     CHECK(difference(at(18.5f, faceTop - 2.0f), fill) <= 2);
                     CHECK(difference(at(18.5f, faceTop - 12.9f), fill) <= 2);
                     if (velocity == loud) {
-                        CHECK(difference(at(18.5f, 4.5f), instrument) <= 30);
+                        // Windows is up to 3 away from the spec in such a place, and a Mac, with coarser shading, 14.
+                        const auto row = std::floor((tile.getBottom() - 4.5f) * scale) + 0.5f;
+                        const auto wanted = bodyColour(instrument, tile.getBottom() - row / scale, lip);
+                        CHECK(difference(at(18.5f, 4.5f), wanted) <= 16);
                         CHECK(at(18.5f, 1.0f).getBrightness() < instrument.getBrightness() * 0.85f);
                     } else {
                         CHECK(difference(at(18.5f, height - 1.5f), instrument) > 30); // The slot shows above it.
