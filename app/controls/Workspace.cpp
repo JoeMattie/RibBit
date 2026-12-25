@@ -668,14 +668,15 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
         followPlayback();
 }
 
-/// After an edit of the order, the place that plays stays on screen, wherever it is now. Otherwise the screen
-/// stays at its number.
+/// After an edit of the order, the place that plays stays on screen, wherever it is now. So does the empty slot that
+/// was tapped while the song plays. Otherwise the screen stays at its number.
 void Workspace::followSong()
 {
     playTriedPitch(); // Because the engine has just got the song without it.
     const auto& order = editor.song().order;
     const int before = shown;
-    if (watchesPlayback())
+    const bool showsColumnToFill = columnToFill && columnToFill == identityAt(knownOrder, shown);
+    if (watchesPlayback() || showsColumnToFill)
         shown = afterEdit(shown, knownOrder, order);
     shown = shownPlace();
     const bool showsAnother = shown != before;
