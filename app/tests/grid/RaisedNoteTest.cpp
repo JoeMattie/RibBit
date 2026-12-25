@@ -558,7 +558,10 @@ TEST_CASE("a key can have a tile of any size, with borders as thick as always")
         g.fillAll(behind);
         g.addTransform(juce::AffineTransform::scale(4.0f));
         const grid::Pixels pixels{.perUnit = 4.0f, .origin = {}};
-        grid::drawRaisedKey(g, {tile, lip, pixels}, body, face, pixels);
+        const auto noSign = [](auto&, auto) {};
+        grid::drawRaisedKey(
+            g, {tile, lip, pixels},
+            {.body = body, .face = face, .sign = juce::Colours::white, .signNumber = 0, .drawSign = noSign}, pixels);
         return image;
     };
     // The first two are equally wide, one after the other.
