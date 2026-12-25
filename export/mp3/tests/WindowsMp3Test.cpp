@@ -57,6 +57,31 @@ public:
     }
 };
 
+/// While this lives, Windows names its resampler as the first MP3 encoder. It starts, but knows no MP3, like an
+/// encoder of another program that refuses what we ask of it.
+class WrongEncoderFirst {
+public:
+    WrongEncoderFirst()
+    {
+        constexpr GUID resampler{0xf447b69e, 0x1884, 0x4a7e, {0x80, 0x55, 0x34, 0x6f, 0x74, 0xd6, 0xed, 0xb3}};
+        REQUIRE(SUCCEEDED(CoGetClassObject(resampler, CLSCTX_INPROC_SERVER, nullptr, IID_PPV_ARGS(maker.GetAddressOf()))));
+        const MFT_REGISTER_TYPE_INFO sound{MFMediaType_Audio, MFAudioFormat_PCM};
+        const MFT_REGISTER_TYPE_INFO mp3{MFMediaType_Audio, MFAudioFormat_MP3};
+        REQUIRE(SUCCEEDED(functionIn<decltype(MFTRegisterLocal)>(L"mfplat.dll", "MFTRegisterLocal")(
+            maker.Get(), MFT_CATEGORY_AUDIO_ENCODER, L"Wrong encoder", 0, 1, &sound, 1, &mp3)));
+    }
+    ~WrongEncoderFirst()
+    {
+        functionIn<decltype(MFTUnregisterLocal)>(L"mfplat.dll", "MFTUnregisterLocal")(maker.Get());
+    }
+    WrongEncoderFirst(const WrongEncoderFirst&) = delete;
+    WrongEncoderFirst& operator=(const WrongEncoderFirst&) = delete;
+
+private:
+    MediaFoundation media;
+    ComPtr<IClassFactory> maker;
+};
+
 /// The left side of an MP3 file, as a player would hear it.
 std::vector<float> decode(const std::filesystem::path& path)
 {
@@ -148,6 +173,22 @@ TEST_SUITE_BEGIN("windows-mp3");
         MESSAGE("This Windows has no MP3 encoder");      \
         return;                                          \
     }
+
+TEST_CASE("an encoder that refuses does not stand in the way of the next one" * doctest::skip())
+{
+    SKIP_WITHOUT_ENCODER();
+    const WrongEncoderFirst wrong;
+    CHECK(canExportMp3().ok());
+}
+
+TEST_CASE("nobody is sent to the Media Feature Pack when there is an encoder that refuses" * doctest::skip())
+{
+    SKIP_WITHOUT_ENCODER();
+    const auto encoder = makeWindowsMp3Encoder(7); // No MP3 has this quality.
+    REQUIRE_FALSE(encoder.ok());
+    CHECK(encoder.error().kind == ErrorKind::cannotWrite);
+    CHECK(encoder.error().message == "The MP3 encoder of this computer does not start. WAV works.");
+}
 
 TEST_CASE("clicks are where they belong in an MP3 file, and the length is right" * doctest::skip())
 {

@@ -686,6 +686,8 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 - **Windows N editions** lack it until the user adds the [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n). The app must still start there, so load the Windows media parts only when needed, for example with [delayed loading](https://learn.microsoft.com/en-us/cpp/build/reference/linker-support-for-delay-loaded-dlls).
 - **How to check:** when the export window opens, [ask Windows](https://learn.microsoft.com/en-us/windows/win32/api/mfapi/nf-mfapi-mftenumex) for an encoder that makes MP3. Do not go by the name of the edition.
 - **If there is none:** MP3 is greyed out and WAV is chosen. The text says: "This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's free Media Feature Pack and restart the computer." It includes a link to Microsoft's page.
+- **If there is more than one,** for example from another program, the first that takes our settings is used.
+- **If there is one, but it does not start,** or Windows does not start its media parts, as in safe mode: MP3 is greyed out and WAV is chosen. The text says: "The MP3 encoder of this computer does not start. WAV works." There is no link, because the Media Feature Pack would not help.
 
 ### Progress and cancel
 
@@ -724,7 +726,7 @@ Every message says what happened and what to do. If an export fails, an older fi
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program, so writing or renaming it is refused | "This file is in use by another program. Close it there, or choose another name." |
 | The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV. With a typed name without the ending, it comes only for Export WAV. Try again asks again before replacing. |
-| No MP3 encoder | See [MP3 on Windows](#mp3-on-windows). |
+| No MP3 encoder, or it does not start | See [MP3 on Windows](#mp3-on-windows). |
 | The encoder fails partway | "Making the MP3 failed. Try WAV." |
 | The synth produces an invalid number | The export stops: "Something went wrong while making the sound." Never write a broken file. This is a bug in our app, so log it. |
 
@@ -983,6 +985,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Cancel | Cancelling at 1%, 50% and 99% leaves no new file, and an older file is unchanged. On a Mac, before the user cancels, another program **replaces** the unfinished file: its file is kept, and the app says where it is. In another run it **writes into** the unfinished file without replacing it: the file is deleted, with what was written into it. On Windows, both attempts fail. |
 | MP3 | Read back with a separate decoder: right length within 0.1 seconds, clicks in the right places after allowing for the start gap, level within 1 dB. |
 | No MP3 encoder | A switch in the tests makes Windows' answer "none". The app still starts, WAV works and the message appears. |
+| An MP3 encoder that refuses | One that knows no MP3 is put first in Windows' list. The next one is used. |
 
 The MP3 tests need Windows with the encoder. It is not known whether the hosted Windows build machines have it. If it is missing, the test must report **skipped**, never passed.
 
