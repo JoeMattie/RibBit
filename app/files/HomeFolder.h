@@ -28,7 +28,9 @@ struct HomeFolder {
     std::filesystem::path folder;             // Need not be there yet.
     std::optional<WhyDocuments> whyDocuments; // Empty when it is the folder of the app.
     bool canWrite = true;                     // Else songs are beside the app, but it takes no new files.
-    bool leavesSongs = false; // Songs or sounds lie beside an app inside a zip, and it does not show them.
+    bool leavesSongs = false;     // Songs or sounds lie beside an app inside a zip, and it does not show them.
+    bool isOfOtherPerson = false; // These Documents are of the administrator whose password was typed. Usual starts
+                                  // do not find what is saved there.
 
     // Tries to write there. That can take a second, or longer on a drive that answers slowly. So ask once at the start
     // and not on every use.
@@ -40,7 +42,12 @@ struct HomeFolder {
 // the raised one only after "Run as administrator". Everybody else has one set, and so has an administrator without
 // User Account Control.
 enum class Rights { unknown, onlyOneSet, smaller, raised };
-Rights rightsOfThisApp(); // Only on Windows.
+// These three are only for Windows.
+Rights rightsOfThisApp();
+// Whether the person whose desktop this is has started the app. Empty when Windows does not tell.
+std::optional<bool> isAccountOfSession();
+// After "Run as administrator" with the password of somebody else. The app is theirs then, with their Documents.
+bool isRunByOtherAdministrator();
 
 struct PlaceOfApp {
     bool isOnWindows = false;
@@ -49,6 +56,7 @@ struct PlaceOfApp {
     std::vector<std::filesystem::path> programs; // Where the system wants programs.
     std::filesystem::path documents;             // The home folder there.
     Rights rights = Rights::unknown;             // Counts as a usual start, and so do all but the raised ones.
+    bool isOtherAdministrator = false;           // Than the person whose desktop this is.
 
     static PlaceOfApp ofThisApp(); // Only Windows gets all of it.
 };
@@ -61,8 +69,8 @@ struct Clock {
 
 HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock = {});
 
-// Removes the empty files that a crash can leave behind while homeFolderFor() tries to write. A file that another
-// program holds takes some seconds, so do this in the background.
+// Removes the empty files that a crash can leave behind beside the app while homeFolderFor() tries to write. A file
+// that another program holds takes some seconds, so do this in the background.
 void removeLeftTries(Disk& disk, const PlaceOfApp& place);
 
 } // namespace iconsequence
