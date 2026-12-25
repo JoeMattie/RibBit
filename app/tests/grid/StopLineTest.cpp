@@ -239,7 +239,7 @@ TEST_CASE("while a pitch is dragged, the line has the colour of the pitch that s
     WatchedGrid t;
     t.openPattern(onOneTrack({{4, bass}, {12, Stop{}}}));
     t.checkRedraw();
-    t.pressTwice({track, 4});
+    t.pressRight({track, 4});
     for (const auto up : {9.0f, 25.0f, 60.0f, -30.0f}) {
         t.finger.dragTo(t.centreOf({track, 4}) - juce::Point{0.0f, up});
         const auto shown = std::get<Note>(t.grid.shownPicture().pattern.at({track, 4}));
@@ -258,7 +258,7 @@ TEST_CASE("a carried stop and a dragged note show the line that the release will
     WatchedGrid t;
     t.openPattern(onOneTrack({{4, bass}}));
     t.checkRedraw();
-    t.pressTwice({track, 4});
+    t.pressRight({track, 4});
     for (const auto step : {7, 15, 11}) {
         t.finger.dragTo(t.centreOf({track, step}));
         t.checkRedraw();
@@ -268,6 +268,7 @@ TEST_CASE("a carried stop and a dragged note show the line that the release will
     t.checkRedraw();
     CHECK(t.lines() == std::vector{line(4, 11, bass)});
 
+    t.finger.held = juce::ModifierKeys::leftButtonModifier;
     t.finger.press(t.centreOf({track, 4}));
     t.finger.dragTo(t.centreOf({track, 8}));
     t.checkRedraw();
@@ -339,11 +340,12 @@ TEST_CASE("pictures of the lines: a full pattern, the smallest window, silent tr
     test::TestGrid t;
     t.openPattern(test::patternWithManyStops());
     std::vector<juce::Image> drags;
-    t.pressTwice({0, 0});
+    t.pressRight({0, 0});
     t.finger.dragTo(t.centreOf({0, 3}));
     drags.push_back(test::drawGrid(t.grid.shownPicture(), 1.5f));
     t.type(juce::KeyPress{juce::KeyPress::escapeKey});
     t.finger.release();
+    t.finger.held = juce::ModifierKeys::leftButtonModifier;
     t.context.workspace.select({.track = 0, .step = 0, .tracks = 3, .steps = 8});
     t.finger.press(t.centreOf({0, 0}));
     t.finger.dragTo(t.centreOf({4, 11}));
