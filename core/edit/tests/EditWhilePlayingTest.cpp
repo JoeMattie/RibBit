@@ -43,6 +43,39 @@ Pitches hear(Sequencer& sequencer, const Editor& editor, int steps)
     return heard;
 }
 
+/// A column plays that has a pattern only in its first row, and that pattern has no notes. Steps 1 to 4 are over.
+struct EmptyRowPlays {
+    EmptyRowPlays()
+    {
+        sequencer.play({0, 0});
+        hearSteps(4);
+    }
+
+    void write(int step, const Slot& slot)
+    {
+        REQUIRE(editor.apply(setSlot(0, {emptyRow.row * tracksInPattern, step}, slot)).ok());
+    }
+
+    void change(const Command& command) { REQUIRE(editor.apply(command).ok()); }
+
+    Pitches hearSteps(int steps) { return hear(sequencer, editor, steps); }
+
+    /// How many steps go by from here until the column starts again.
+    int stepsToEnd()
+    {
+        for (int steps = 1; steps <= stepCount; ++steps) {
+            hearSteps(1);
+            if (sequencer.position().step == 0)
+                return steps;
+        }
+        return 0;
+    }
+
+    static constexpr OrderSlot emptyRow{0, 2};
+    Editor editor{songOf({.id = patternWithNumber(0)})};
+    Sequencer sequencer{48000};
+};
+
 } // namespace
 
 TEST_CASE("a clone that plays ends its pass after Undo, and playback goes on in the order as it is then")
@@ -105,4 +138,109 @@ TEST_CASE("a clone that takes the number of the pattern that plays is not heard 
     REQUIRE(firstRow(editor.song()).at(1) == patternWithNumber(0));
     CHECK(hear(sequencer, editor, stepCount - 4).empty());
     CHECK(hear(sequencer, editor, 8) == Pitches{lowNote.value(), highNote.value()});
+}
+
+TEST_CASE("the first note in an empty row is not heard after Undo, and is heard after Redo")
+{
+    EmptyRowPlays session;
+    session.write(10, Note{.pitch = lowNote});
+    CHECK(session.hearSteps(2).empty());
+    REQUIRE(session.editor.undo());
+    SUBCASE("Undo")
+    {
+        CHECK(session.hearSteps(stepCount - 6).empty());
+        CHECK(session.hearSteps(stepCount).empty());
+    }
+    SUBCASE("Redo a moment later")
+    {
+        CHECK(session.hearSteps(2).empty());
+        REQUIRE(session.editor.redo());
+        CHECK(session.hearSteps(stepCount - 8) == Pitches{lowNote.value()});
+    }
+    SUBCASE("Redo at once")
+    {
+        REQUIRE(session.editor.redo());
+        CHECK(session.hearSteps(stepCount - 6) == Pitches{lowNote.value()});
+    }
+}
+
+TEST_CASE("a new note after Undo of the first one is heard in the same pass")
+{
+    EmptyRowPlays session;
+    session.write(10, Note{.pitch = lowNote});
+    session.hearSteps(2);
+    REQUIRE(session.editor.undo());
+    SUBCASE("written a moment later") { CHECK(session.hearSteps(1).empty()); }
+    SUBCASE("written at once") {}
+    session.write(12, Note{.pitch = highNote});
+    CHECK(session.hearSteps(10) == Pitches{highNote.value()});
+}
+
+TEST_CASE("the column goes on to its full length after Undo of the first break in an empty row")
+{
+    EmptyRowPlays session;
+    session.write(10, PatternBreak{});
+    session.hearSteps(2);
+    REQUIRE(session.editor.undo());
+    SUBCASE("Undo") { CHECK(session.stepsToEnd() == stepCount - 5); }
+    SUBCASE("Redo")
+    {
+        session.hearSteps(2);
+        REQUIRE(session.editor.redo());
+        CHECK(session.stepsToEnd() == 3);
+    }
+}
+
+TEST_CASE("Undo of the first note in an empty row leaves the note that sounds alone")
+{
+    EmptyRowPlays session;
+    session.write(5, Note{.pitch = lowNote});
+    REQUIRE(session.hearSteps(2) == Pitches{lowNote.value()});
+    REQUIRE(session.editor.undo());
+    std::vector<NoteEvent> events;
+    session.sequencer.render(session.editor.song(), 10 * stepFrames, events);
+    CHECK(events.empty());
+}
+
+TEST_CASE("a pattern that came with a note in an empty row plays on when it is taken out or moved")
+{
+    EmptyRowPlays session;
+    session.write(10, Note{.pitch = lowNote});
+    session.hearSteps(1);
+    SUBCASE("DELETE") { session.change(removeFromColumn(session.emptyRow)); }
+    SUBCASE("replaced by another number") { session.change(setInOrder(session.emptyRow, patternWithNumber(9))); }
+    SUBCASE("the whole column deleted")
+    {
+        session.change(insertInOrder(1, Column::with(patternWithNumber(0))));
+        session.change(removeFromOrder(0));
+    }
+    SUBCASE("moved to another column")
+    {
+        session.change(insertInOrder(1, Column::with(patternWithNumber(0))));
+        session.change(movePattern(session.emptyRow, {1, 3}));
+    }
+    CHECK(session.hearSteps(stepCount - 5) == Pitches{lowNote.value()});
+}
+
+TEST_CASE("a pattern that stays in the song after Undo plays on, and so does a clone that Undo takes away")
+{
+    EmptyRowPlays session;
+    session.write(10, Note{.pitch = lowNote});
+    SUBCASE("Undo of a second note")
+    {
+        session.write(12, Note{.pitch = highNote});
+        session.hearSteps(1);
+        REQUIRE(session.editor.undo());
+    }
+    SUBCASE("Undo of a clone in a slot of the column that plays")
+    {
+        // The clone lands in the second column, whose slot in this row is empty.
+        session.change(insertInOrder(1, Column::with(patternWithNumber(0))));
+        session.change(copyPattern(session.emptyRow));
+        session.sequencer.play({1, 4});
+        session.hearSteps(1);
+        REQUIRE(session.editor.undo());
+        REQUIRE_FALSE(session.editor.song().order.at(1).at(session.emptyRow.row).has_value());
+    }
+    CHECK(session.hearSteps(stepCount - 5) == Pitches{lowNote.value()});
 }

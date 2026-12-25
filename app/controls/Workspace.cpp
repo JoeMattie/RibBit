@@ -523,8 +523,10 @@ PlayPosition Workspace::playhead() const
 {
     const Playhead& now = heard.heard();
     const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
-    if (!isHeard)
-        return waitingPlayhead;
+    if (!isHeard) {
+        const bool isInSong = identityAt(editor.song().order, waitingPlayhead.place).has_value();
+        return {isInSong ? waitingPlayhead.place : std::nullopt, waitingPlayhead.step};
+    }
     return {placeOfTag(editor.song().order, now.column), now.position.step};
 }
 
