@@ -463,7 +463,7 @@ TEST_CASE("notes of one loudness have the same shape, wherever they lie between 
                     CHECK(difference(at(18.5f, faceTop - 2.0f), fill) <= 2);
                     CHECK(difference(at(18.5f, faceTop - 12.9f), fill) <= 2);
                     if (velocity == loud) {
-                        // Windows is up to 3 away from the spec in such a place, and a Mac, with coarser shading, 14.
+                        // Windows is up to 6 away from the spec in such a place, and a Mac, with coarser shading, 14.
                         const auto row = std::floor((tile.getBottom() - 4.5f) * scale) + 0.5f;
                         const auto wanted = bodyColour(instrument, tile.getBottom() - row / scale, lip);
                         CHECK(difference(at(18.5f, 4.5f), wanted) <= 16);
