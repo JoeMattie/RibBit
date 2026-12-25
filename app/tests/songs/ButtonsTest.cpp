@@ -1,28 +1,36 @@
 #include "../Messages.h"
 #include "SongRig.h"
 
-#include "core/edit/SongCommands.h"
-
-#include <numeric>
-
 using namespace iconsequence;
 using test::numbered;
 using test::SongRig;
 
 namespace {
-bool holdsNothing(const Pattern& pattern)
+bool isBlank(const SongRig& rig, int number)
 {
-    return pattern == Pattern{.id = pattern.id};
+    const auto* pattern = rig.app.editor.song().findPattern(numbered(number));
+    REQUIRE(pattern != nullptr);
+    return *pattern == Pattern{.id = pattern->id};
 }
 
-std::vector<int> allNumbers(int count)
+bool haveSameNotes(const SongRig& rig, int one, int other)
 {
-    std::vector<int> numbers(static_cast<size_t>(count));
-    std::iota(numbers.begin(), numbers.end(), 0);
-    return numbers;
+    const auto& song = rig.app.editor.song();
+    return song.findPattern(numbered(one))->slots == song.findPattern(numbered(other))->slots;
 }
 
-const std::vector<juce::String> growingButtons{"New pattern", "Clone pattern", "Repeat pattern"};
+// Four in each column.
+std::vector<test::ColumnNumbers> allNumbers()
+{
+    std::vector<test::ColumnNumbers> columns(mostPatterns / rowCount, test::ColumnNumbers(rowCount));
+    int next = 0;
+    for (auto& column : columns)
+        for (int& number : column)
+            number = next++;
+    return columns;
+}
+
+const std::vector<juce::String> growingButtons{"New", "Clone", "Repeat"};
 
 // The mouse in a window that is on no screen. It is always at the same point, wherever the real mouse is.
 class TestPeer final : public juce::ComponentPeer {
@@ -109,7 +117,7 @@ struct ArrowEnd {
 // The last step of an arrow, which then switches itself off, and a step at the next position.
 const ArrowEnd arrowEnds[] = {
     {"Lower pattern number", 1, "01 05", "00 05", "00 04"},
-    {"Higher pattern number", 98, "98 05", "99 05", "99 06"},
+    {"Higher pattern number", 998, "998 05", "999 05", "999 06"},
 };
 
 void pressReturn(SongRig& rig, const juce::String& title)
@@ -128,89 +136,197 @@ void pressWithScreenReader(SongRig& rig, const juce::String& title)
 }
 } // namespace
 
-TEST_CASE("NEW adds an empty pattern after this position and moves to it")
+TEST_CASE("NEW, CLONE and REPEAT on one pattern go into the slot to the right")
 {
-    SongRig rig({0, 1, 2});
-    rig.tap(1);
-    rig.press("New pattern");
-    CHECK(rig.order() == "00 01 03 02");
-    CHECK(rig.shown() == 2);
-    CHECK(holdsNothing(rig.app.workspace.shownPattern()));
+    SongRig rig({{0, 1}, {2}});
+    rig.tap(OrderSlot{0, 1});
+
+    SUBCASE("NEW")
+    {
+        rig.press("New");
+        CHECK(rig.order() == "00/01 02/03");
+        CHECK(isBlank(rig, 3));
+    }
+    SUBCASE("CLONE")
+    {
+        rig.press("Clone");
+        CHECK(rig.order() == "00/01 02/03");
+        CHECK(haveSameNotes(rig, 3, 1));
+    }
+    SUBCASE("REPEAT")
+    {
+        rig.press("Repeat");
+        CHECK(rig.order() == "00/01 02/01");
+    }
+    CHECK(rig.selected() == "2:2"); // So that the next press carries on from there.
+    CHECK(rig.selectedInView() == "2:2");
 }
 
-TEST_CASE("CLONE adds a copy with a number of its own")
+TEST_CASE("when the slot to the right is taken, NEW, CLONE and REPEAT put a new column in between")
 {
-    SongRig rig({0, 1});
-    rig.press("Clone pattern");
-    CHECK(rig.order() == "00 02 01");
-    CHECK(rig.shown() == 1);
-    const auto& song = rig.app.editor.song();
-    CHECK(song.findPattern(numbered(2))->slots == song.findPattern(numbered(0))->slots);
+    SongRig rig({{0, 1}, {2, 3}});
+    rig.tap(OrderSlot{0, 1});
+
+    SUBCASE("NEW")
+    {
+        rig.press("New");
+        CHECK(rig.order() == "00/01 --/04 02/03");
+    }
+    SUBCASE("CLONE")
+    {
+        rig.press("Clone");
+        CHECK(rig.order() == "00/01 --/04 02/03");
+    }
+    SUBCASE("REPEAT")
+    {
+        rig.press("Repeat");
+        CHECK(rig.order() == "00/01 --/01 02/03");
+    }
+    CHECK(rig.selected() == "2:2");
 }
 
-TEST_CASE("REPEAT plays the same pattern once more")
+TEST_CASE("behind the last column there is always room")
 {
-    SongRig rig({0, 1});
-    rig.tap(1);
-    rig.press("Repeat pattern");
-    rig.press("Repeat pattern");
-    CHECK(rig.order() == "00 01 01 01");
-    CHECK(rig.shown() == 3);
-    CHECK(rig.app.editor.song().patterns.size() == 2);
+    SongRig rig;
+    rig.tap(OrderSlot{0, 0});
+    rig.press("Repeat");
+    rig.press("Repeat");
+    CHECK(rig.order() == "00 00 00");
+    CHECK(rig.selected() == "3:1");
+    CHECK(rig.app.editor.song().patterns.size() == 1);
 }
 
-TEST_CASE("DELETE shows the next position, or the one before at the end of the song")
+TEST_CASE("in an empty slot only NEW works, and puts a pattern there")
 {
-    SongRig rig({0, 1, 2});
+    SongRig rig({{0, 1}, {2}});
+    rig.tap(OrderSlot{1, 2});
+    for (const auto* button : {"Clone", "Repeat", "Delete", "Lower pattern number", "Higher pattern number"}) {
+        CAPTURE(button);
+        CHECK(rig.isGreyedOut(button));
+        CHECK(rig.tooltip(button).contains("no pattern here"));
+    }
+    rig.press("New");
+    CHECK(rig.order() == "00/01 02/--/03");
+    CHECK(rig.selected() == "2:3");
+    CHECK_FALSE(rig.isGreyedOut("Clone"));
+}
+
+TEST_CASE("NEW, CLONE and REPEAT on a whole column make a column right after it")
+{
+    SongRig rig({{0, -1, 1, 0}, {2}});
+
+    SUBCASE("NEW has an empty pattern in each row")
+    {
+        rig.press("New");
+        CHECK(rig.order() == "00/--/01/00 03/04/05/06 02");
+        for (const int number : {3, 4, 5, 6})
+            CHECK(isBlank(rig, number));
+    }
+    SUBCASE("CLONE gives each pattern one new number, and leaves empty slots empty")
+    {
+        rig.press("Clone");
+        CHECK(rig.order() == "00/--/01/00 03/--/04/03 02");
+        CHECK(haveSameNotes(rig, 3, 0));
+        CHECK(haveSameNotes(rig, 4, 1));
+    }
+    SUBCASE("REPEAT keeps the numbers")
+    {
+        rig.press("Repeat");
+        CHECK(rig.order() == "00/--/01/00 00/--/01/00 02");
+    }
+    CHECK(rig.selected() == "2");
+}
+
+TEST_CASE("DELETE empties the slot, and a column with nothing left goes away")
+{
+    SongRig rig({{0}, {1, 2}, {3}});
+    rig.tap(OrderSlot{1, 0});
+    rig.press("Delete");
+    CHECK(rig.order() == "00 --/02 03");
+    CHECK(rig.selected() == "2:1");
+    CHECK(rig.isGreyedOut("Delete")); // This slot is empty now.
+    rig.tap(OrderSlot{1, 1});
+    rig.press("Delete");
+    CHECK(rig.order() == "00 03");
+    CHECK(rig.selected() == "2:2");
+    CHECK_FALSE(isBlank(rig, 1)); // A pattern that no longer plays keeps its notes.
+}
+
+TEST_CASE("DELETE on a whole column shows the next one, or the one before at the end of the song")
+{
+    SongRig rig({{0}, {1, 4}, {2}});
     rig.tap(1);
     rig.press("Delete");
     CHECK(rig.order() == "00 02");
-    CHECK(rig.shown() == 1);
+    CHECK(rig.selected() == "2");
     rig.press("Delete");
     CHECK(rig.order() == "00");
-    CHECK(rig.shown() == 0);
-    CHECK_FALSE(holdsNothing(*rig.app.editor.song().findPattern(numbered(1))));
+    CHECK(rig.selected() == "1");
 }
 
-TEST_CASE("DELETE is greyed out for the only position")
+TEST_CASE("DELETE is greyed out for the only column and for the only pattern")
 {
     SongRig rig;
     CHECK(rig.isGreyedOut("Delete"));
     CHECK(rig.tooltip("Delete").contains("needs at least one"));
-    rig.press("Repeat pattern");
+    rig.tap(OrderSlot{0, 0});
+    CHECK(rig.isGreyedOut("Delete"));
+    CHECK(rig.tooltip("Delete").contains("needs at least one"));
+    rig.press("Repeat");
     CHECK_FALSE(rig.isGreyedOut("Delete"));
 }
 
-TEST_CASE("the arrows change the pattern number at this position")
+TEST_CASE("the tooltips say whether a button means one pattern or the whole column")
 {
-    SongRig rig({0, 5});
-    rig.tap(1);
-    rig.press("Lower pattern number");
-    CHECK(rig.order() == "00 04");
-    CHECK(holdsNothing(rig.app.workspace.shownPattern()));
-    rig.press("Higher pattern number");
-    CHECK(rig.order() == "00 05");
-    CHECK_FALSE(holdsNothing(rig.app.workspace.shownPattern()));
-    CHECK(rig.shown() == 1);
+    SongRig rig({{0, 1}, {2}});
+    for (const auto& button : growingButtons)
+        CHECK(rig.tooltip(button).contains("column"));
+    CHECK(rig.tooltip("Delete").contains("column"));
+    rig.tap(OrderSlot{0, 1});
+    for (const auto& button : growingButtons)
+        CHECK(rig.tooltip(button).contains("pattern"));
+    CHECK(rig.tooltip("Delete").contains("this pattern"));
 }
 
-TEST_CASE("the arrows stop at 00 and at 99, and say what they will show")
+TEST_CASE("the arrows change the pattern number in the selected slot")
 {
-    SongRig rig({0, 98});
-    CHECK(rig.isGreyedOut("Lower pattern number"));
-    CHECK(rig.tooltip("Lower pattern number").contains("Pattern numbers go from 00 to 99."));
-    rig.tap(1);
-    auto& higher = test::find(rig.area, "Higher pattern number");
-    CHECK(higher.getButtonText() == "99");
+    SongRig rig({{0}, {1, 5}});
+    rig.tap(OrderSlot{1, 1});
+    rig.press("Lower pattern number");
+    CHECK(rig.order() == "00 01/04");
+    CHECK(isBlank(rig, 4));
     rig.press("Higher pattern number");
-    CHECK(rig.order() == "00 99");
-    CHECK_FALSE(higher.isEnabled());
-    CHECK(higher.getButtonText().isEmpty());
+    CHECK(rig.order() == "00 01/05");
+    CHECK_FALSE(isBlank(rig, 5));
+    CHECK(rig.selected() == "2:2");
+}
+
+TEST_CASE("the arrows for the number need one selected pattern")
+{
+    SongRig rig({{0, 1}});
+    for (const auto* arrow : {"Lower pattern number", "Higher pattern number"}) {
+        CHECK(rig.isGreyedOut(arrow));
+        CHECK(rig.tooltip(arrow).contains("Tap one pattern"));
+    }
+}
+
+TEST_CASE("the arrows stop at the first and the last number, and say what they will play")
+{
+    SongRig rig({0, 998});
+    rig.tap(OrderSlot{0, 0});
+    CHECK(rig.isGreyedOut("Lower pattern number"));
+    CHECK(rig.tooltip("Lower pattern number").contains("Pattern numbers go from 0 to 999."));
+    rig.tap(OrderSlot{1, 0});
+    CHECK(rig.tooltip("Higher pattern number").contains("Plays pattern 999 here instead."));
+    rig.press("Higher pattern number");
+    CHECK(rig.order() == "00 999");
+    CHECK(rig.isGreyedOut("Higher pattern number"));
 }
 
 TEST_CASE("holding an arrow down is one step to undo")
 {
     SongRig rig;
+    rig.tap(OrderSlot{0, 0});
     rig.holdDown("Higher pattern number");
     for (int repeats = 0; repeats < 4; ++repeats)
         test::find(rig.area, "Higher pattern number").onClick();
@@ -221,11 +337,12 @@ TEST_CASE("holding an arrow down is one step to undo")
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
-TEST_CASE("a held arrow stops when playback shows another position")
+TEST_CASE("a held arrow stops when playback shows another column")
 {
     for (const auto& [title, change] : {std::pair{"Higher pattern number", 1}, std::pair{"Lower pattern number", -1}}) {
         CAPTURE(title);
         SongRig rig({5, 5});
+        rig.tap(OrderSlot{0, 0});
         rig.app.workspace.togglePlay();
         rig.run(SongRig::framesPerStep / 2);
         rig.runSteps(stepCount - 1);
@@ -238,11 +355,11 @@ TEST_CASE("a held arrow stops when playback shows another position")
         for (int step = 0; step < stepCount && rig.shown() != 1; ++step)
             rig.runSteps(1);
         REQUIRE(rig.shown() == 1);
-        test::find(rig.area, title).onClick(); // Still held, but another position is shown now.
+        test::find(rig.area, title).onClick(); // Still held, but another column is shown now.
         CHECK(rig.order() == first + " 05");
 
         rig.letGo(title);
-        rig.press(title); // A new press changes the position that is shown now.
+        rig.press(title); // A new press changes the column that is shown now.
         CHECK(rig.order() == first + " " + first);
         rig.undo();
         CHECK(rig.order() == first + " 05");
@@ -252,11 +369,12 @@ TEST_CASE("a held arrow stops when playback shows another position")
     }
 }
 
-TEST_CASE("an arrow that is held changes no other position after it was switched off at 00 or 99")
+TEST_CASE("an arrow that is held changes no other column after it was switched off at the last number")
 {
     for (const auto& test : arrowEnds) {
         CAPTURE(std::string{test.title});
         SongRig rig({test.start, 5});
+        rig.tap(OrderSlot{0, 0});
         auto& arrow = test::find(rig.area, test.title);
         int clicks = 0;
         arrow.onClick = [&clicks, click = arrow.onClick] {
@@ -305,12 +423,13 @@ TEST_CASE("Return works again on a button that switched itself off and came back
     const Case cases[] = {
         {"Delete", {0, 1}, "00 01", "01"},
         {"Lower pattern number", {1}, "01", "00"},
-        {"Higher pattern number", {98}, "98", "99"},
+        {"Higher pattern number", {998}, "998", "999"},
     };
     for (const auto& test : cases) {
         for (const auto press : {pressReturn, pressWithScreenReader}) {
             CAPTURE(std::string{test.title});
             SongRig rig(test.song);
+            rig.tap(OrderSlot{0, 0});
             for (int round = 0; round < 3; ++round) {
                 CAPTURE(round);
                 press(rig, test.title);
@@ -323,12 +442,13 @@ TEST_CASE("Return works again on a button that switched itself off and came back
     }
 }
 
-TEST_CASE("Return on an arrow at 00 or 99 changes the next position once playback has moved on")
+TEST_CASE("Return on an arrow at the last number changes the next column once playback has moved on")
 {
     for (const auto& test : arrowEnds) {
         for (const auto press : {pressReturn, pressWithScreenReader}) {
             CAPTURE(std::string{test.title});
             SongRig rig({test.start, 5});
+            rig.tap(OrderSlot{0, 0});
             rig.app.workspace.togglePlay();
             rig.run(SongRig::framesPerStep / 2);
             rig.runSteps(stepCount - 1);
@@ -351,6 +471,7 @@ TEST_CASE("Return on an arrow at 00 or 99 changes the next position once playbac
 TEST_CASE("pressing Return twice on an arrow is two steps to undo")
 {
     SongRig rig({5});
+    rig.tap(OrderSlot{0, 0});
     pressReturn(rig, "Higher pattern number");
     pressReturn(rig, "Higher pattern number");
     CHECK(rig.order() == "07");
@@ -361,6 +482,7 @@ TEST_CASE("pressing Return twice on an arrow is two steps to undo")
 TEST_CASE("Return on an arrow that the mouse holds is a step of its own to undo")
 {
     SongRig rig({5});
+    rig.tap(OrderSlot{0, 0});
     rig.holdDown("Higher pattern number");
     pressReturn(rig, "Higher pattern number");
     CHECK(rig.order() == "07");
@@ -372,6 +494,7 @@ TEST_CASE("Return on an arrow that the mouse holds is a step of its own to undo"
 TEST_CASE("pressing an arrow twice is two steps to undo")
 {
     SongRig rig;
+    rig.tap(OrderSlot{0, 0});
     rig.press("Higher pattern number");
     rig.press("Higher pattern number");
     CHECK(rig.order() == "02");
@@ -382,20 +505,25 @@ TEST_CASE("pressing an arrow twice is two steps to undo")
 TEST_CASE("arranging the song while a slider is held is a step of its own to undo")
 {
     SongRig rig({0, 1});
+    rig.tap(OrderSlot{0, 0});
     const juce::Component slider;
     rig.app.workspace.setVelocity(Velocity(90), &slider);
 
     SUBCASE("with a button")
     {
-        rig.press("Repeat pattern");
+        rig.press("Repeat");
     }
     SUBCASE("with an arrow")
     {
         rig.press("Higher pattern number");
     }
-    SUBCASE("by dragging")
+    SUBCASE("by dragging a column")
     {
         rig.drag(0, 1);
+    }
+    SUBCASE("by dragging a pattern")
+    {
+        rig.drag(OrderSlot{0, 0}, OrderSlot{1, 2});
     }
 
     CHECK(rig.order() != "00 01");
@@ -405,337 +533,54 @@ TEST_CASE("arranging the song while a slider is held is a step of its own to und
           Slot{Note{.pitch = Pitch{36}, .velocity = Velocity(90)}});
 }
 
-TEST_CASE("at 500 positions nothing more can be added, and the buttons say why")
+TEST_CASE("at 500 columns no other one can be added, and the buttons say why")
 {
     SongRig rig(std::vector<int>(mostOrderEntries - 1, 0));
     for (const auto& button : growingButtons)
         CHECK_FALSE(rig.isGreyedOut(button));
-    rig.press("Repeat pattern");
-    for (const auto& button : growingButtons) {
-        CAPTURE(button);
-        CHECK(rig.isGreyedOut(button));
-        CHECK(rig.tooltip(button).contains("500"));
-    }
-    CHECK_FALSE(rig.isGreyedOut("Delete"));
-}
-
-TEST_CASE("when all 100 numbers are used, only REPEAT can still add a position")
-{
-    SongRig rig(allNumbers(100));
-    CHECK(rig.isGreyedOut("New pattern"));
-    CHECK(rig.isGreyedOut("Clone pattern"));
-    CHECK(rig.tooltip("New pattern").contains("100 patterns at most"));
-    CHECK_FALSE(rig.isGreyedOut("Repeat pattern"));
-}
-
-TEST_CASE("GROUP, then the first and the last position, selects what is between")
-{
-    SongRig rig({0, 1, 2, 3, 4});
-    auto& group = test::find(rig.area, "Group");
-    CHECK_FALSE(group.getToggleState());
-    rig.press("Group");
-    CHECK(group.getToggleState());
-    CHECK(group.getButtonText().contains("first"));
-    rig.tap(3);
-    CHECK(group.getButtonText().contains("last"));
-    rig.tap(1);
-    CHECK(group.getButtonText() == "GROUP 2 to 4");
-    CHECK(rig.shown() == 0); // Selecting does not leave the pattern on screen.
-
-    rig.press("Group");
-    CHECK_FALSE(group.getToggleState());
-    CHECK(group.getButtonText() == "GROUP");
-}
-
-TEST_CASE("nothing is selected until both ends of a group are known")
-{
-    SongRig rig({0, 1, 2, 3});
-    rig.press("Group");
-    rig.tap(1);
-    CHECK(rig.boxInView(1)->face().span == songs::BoxFace::Span::group);
-    CHECK(rig.isGreyedOut("Copy group"));
-    CHECK(test::find(rig.area, "Delete").getButtonText() == "DELETE");
-
-    rig.press("New pattern"); // Before the chosen position, which moves up one.
-    rig.tap(3);
-    CHECK(test::find(rig.area, "Group").getButtonText() == "GROUP 3 to 4");
-}
-
-TEST_CASE("when the chosen first position is taken out, GROUP asks for it again")
-{
-    SongRig rig({0, 1, 2, 3});
-    rig.press("Group");
-    rig.tap(0);
-    rig.press("Delete");
-    CHECK(test::find(rig.area, "Group").getButtonText().contains("first"));
-    rig.tap(0);
-    rig.tap(1);
-    CHECK(test::find(rig.area, "Group").getButtonText() == "GROUP 1 to 2");
-}
-
-TEST_CASE("GROUP can be cancelled halfway")
-{
-    SongRig rig({0, 1, 2});
-    rig.press("Group");
-    rig.tap(1);
-    rig.press("Group");
-    rig.tap(2);
-    CHECK(rig.shown() == 2);
-    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
-}
-
-TEST_CASE("tapping inside a group keeps it, and tapping outside ends it")
-{
-    SongRig rig({0, 1, 2, 3, 4});
-    rig.selectGroup(1, 3);
-    rig.tap(2);
-    CHECK(rig.shown() == 2);
-    CHECK(test::find(rig.area, "Group").getToggleState());
-    rig.tap(4);
-    CHECK(rig.shown() == 4);
-    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
-}
-
-TEST_CASE("a group can be pasted as repeats, after this position")
-{
-    SongRig rig({0, 1, 1, 2, 3});
-    rig.selectGroup(1, 3);
-    rig.press("Copy group");
-    rig.tap(4);
-    rig.press("Paste group as repeats");
-    CHECK(rig.order() == "00 01 01 02 03 01 01 02");
-    CHECK(rig.shown() == 7);
-    rig.undo();
-    CHECK(rig.order() == "00 01 01 02 03");
-}
-
-TEST_CASE("a group can be pasted as clones, and a pattern that plays twice is copied once")
-{
-    SongRig rig({0, 1, 1, 2});
-    rig.selectGroup(1, 3);
-    rig.press("Copy group");
-    rig.tap(3);
-    rig.press("Paste group as clones");
-    CHECK(rig.order() == "00 01 01 02 03 03 04");
-    rig.press("Paste group as clones");
-    CHECK(rig.order() == "00 01 01 02 03 03 04 05 05 06");
-}
-
-TEST_CASE("a pasted clone holds the notes from when Copy was pressed, and a repeat holds those of now")
-{
-    SongRig rig({0});
-    const Slot before = rig.at(0, 0);
-    rig.selectGroup(0, 0);
-    rig.press("Copy group");
-    rig.put(0, 0, Stop{});
-
-    rig.press("Paste group as clones");
-    CHECK(rig.order() == "00 01");
-    CHECK(rig.at(0, 0) == before);
-    rig.press("Paste group as repeats");
-    CHECK(rig.order() == "00 01 00");
-    CHECK(rig.at(0, 0) == Slot{Stop{}});
-}
-
-TEST_CASE("with a group selected, DELETE takes out the group")
-{
-    SongRig rig({0, 1, 2, 3, 4});
-    rig.tap(4);
-    rig.selectGroup(1, 2);
-    auto& remove = test::find(rig.area, "Delete");
-    CHECK(remove.getButtonText() == "DELETE GROUP");
-    rig.press("Delete");
-    CHECK(rig.order() == "00 03 04");
-    CHECK(rig.shown() == 2); // Still pattern 04.
-    CHECK(remove.getButtonText() == "DELETE");
-    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
-}
-
-TEST_CASE("a group that is the whole song cannot be deleted")
-{
-    SongRig rig({0, 1, 2});
-    rig.selectGroup(0, 2);
-    CHECK(rig.isGreyedOut("Delete"));
-    CHECK(rig.tooltip("Delete").contains("needs at least one"));
-}
-
-TEST_CASE("the group buttons are greyed out until there is something to work on")
-{
-    SongRig rig({0, 1, 2});
-    CHECK(rig.isGreyedOut("Copy group"));
-    CHECK(rig.tooltip("Copy group").contains("Select a group first."));
-    CHECK(rig.isGreyedOut("Paste group as clones"));
-    CHECK(rig.isGreyedOut("Paste group as repeats"));
-    CHECK(rig.tooltip("Paste group as repeats").contains("Nothing is copied yet."));
-    rig.selectGroup(0, 1);
-    rig.press("Copy group");
-    CHECK_FALSE(rig.isGreyedOut("Paste group as clones"));
-    CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
-}
-
-TEST_CASE("a group that does not fit is not pasted at all")
-{
-    SUBCASE("too many positions")
-    {
-        SongRig rig(std::vector<int>(mostOrderEntries - 1, 0));
-        rig.selectGroup(0, 1);
-        rig.press("Copy group");
-        CHECK(rig.isGreyedOut("Paste group as repeats"));
-        CHECK(rig.isGreyedOut("Paste group as clones"));
-        CHECK(rig.tooltip("Paste group as repeats").contains("500"));
-    }
-    SUBCASE("too few free numbers")
-    {
-        SongRig rig(allNumbers(99));
-        rig.selectGroup(0, 1);
-        rig.press("Copy group");
-        CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
-        CHECK(rig.isGreyedOut("Paste group as clones"));
-    }
-}
-
-TEST_CASE("a group follows its positions when the order changes elsewhere")
-{
-    SongRig rig({0, 1, 2, 3});
-    auto& group = test::find(rig.area, "Group");
-    rig.selectGroup(1, 2);
-    rig.press("New pattern"); // After position 1, so right before the group
-    CHECK(group.getButtonText() == "GROUP 3 to 4");
-    rig.undo();
-    CHECK(group.getButtonText() == "GROUP 2 to 3");
-    rig.redo();
-    CHECK(group.getButtonText() == "GROUP 3 to 4");
-}
-
-TEST_CASE("a group keeps its positions through several drags, and through undoing them")
-{
-    SongRig rig({0, 1, 2, 3, 4, 5});
-    auto& group = test::find(rig.area, "Group");
-    rig.selectGroup(2, 3);
-    rig.drag(0, 5);
-    CHECK(rig.order() == "01 02 03 04 05 00");
-    CHECK(group.getButtonText() == "GROUP 2 to 3");
-    rig.drag(4, 0);
-    CHECK(rig.order() == "05 01 02 03 04 00");
-    CHECK(group.getButtonText() == "GROUP 3 to 4");
-    rig.undo();
-    CHECK(group.getButtonText() == "GROUP 2 to 3");
-    rig.undo();
-    CHECK(group.getButtonText() == "GROUP 3 to 4");
-    rig.redo();
-    CHECK(group.getButtonText() == "GROUP 2 to 3");
-}
-
-TEST_CASE("a group stays where it was when a REPEAT of the same pattern is undone")
-{
-    SongRig rig({0, 0, 1, 2});
-    auto& group = test::find(rig.area, "Group");
-    rig.selectGroup(1, 2);
-    rig.press("Repeat pattern");
-    REQUIRE(rig.order() == "00 00 00 01 02");
-    CHECK(group.getButtonText() == "GROUP 3 to 4");
-    rig.undo();
-    CHECK(group.getButtonText() == "GROUP 2 to 3");
-    rig.redo();
-    CHECK(group.getButtonText() == "GROUP 3 to 4");
-}
-
-TEST_CASE("a group comes back to its positions through undo, however alike the patterns are")
-{
-    const std::vector<int> alike{0, 0, 1, 0, 0, 1, 0};
-    const int count = static_cast<int>(alike.size());
-    const PlaceRange selected{2, 4};
-    int tried = 0;
-    const auto check = [&](const auto& edit) {
-        SongRig rig(alike);
-        const auto before = rig.order();
-        auto& group = test::find(rig.area, "Group");
-        rig.selectGroup(selected.first, selected.last);
-        edit(rig);
-        if (rig.order() == before)
-            return; // Two equal patterns took turns. Nothing changed for the person.
-        const auto afterEdit = group.getButtonText();
-        rig.undo();
-        REQUIRE(rig.order() == before);
-        CHECK(group.getButtonText() == "GROUP 3 to 5");
-        rig.redo();
-        CHECK(group.getButtonText() == afterEdit);
-        ++tried;
-    };
-    const auto isSelected = [&](int place) { return place >= selected.first && place <= selected.last; };
-    for (int place = 0; place < count; ++place) {
-        CAPTURE(place);
-        for (const auto* button : {"New pattern", "Repeat pattern", "Higher pattern number"}) {
+    rig.press("Repeat");
+    const auto checkAllRefuse = [&] {
+        for (const auto& button : growingButtons) {
             CAPTURE(button);
-            check([&](SongRig& rig) {
-                const auto pattern = numbered(alike[static_cast<std::size_t>(place)]);
-                rig.app.workspace.showPattern(pattern, place);
-                rig.press(button);
-            });
+            CHECK(rig.isGreyedOut(button));
+            CHECK(rig.tooltip(button).contains("500"));
         }
-        for (int to = 0; to < count; ++to) {
-            CAPTURE(to);
-            const bool leavesOrJoinsTheGroup = isSelected(place) != isSelected(to);
-            const bool couldBeEitherNeighbour = std::abs(place - to) <= 1;
-            if (!leavesOrJoinsTheGroup && !couldBeEitherNeighbour)
-                check([&](SongRig& rig) { rig.drag(place, to); });
-        }
-    }
-    CHECK(tried > 30);
+        CHECK_FALSE(rig.isGreyedOut("Delete"));
+    };
+    checkAllRefuse();
+    rig.tap(OrderSlot{0, 0}); // The slot to the right is taken.
+    checkAllRefuse();
+
+    rig.tap(OrderSlot{0, 1});
+    rig.press("New"); // An empty slot takes a pattern all the same.
+    CHECK_FALSE(rig.isGreyedOut("Repeat"));
 }
 
-TEST_CASE("a position dragged past the edge of its group leaves it, and one dragged in from beside it joins")
+TEST_CASE("when all 1,000 numbers are used, only REPEAT can still add something")
 {
-    SongRig rig({0, 1, 2, 3, 4});
-    auto& group = test::find(rig.area, "Group");
-    rig.selectGroup(1, 3);
-
-    SUBCASE("out to the left")
-    {
-        rig.drag(1, 0);
-        CHECK(rig.order() == "01 00 02 03 04");
-        CHECK(group.getButtonText() == "GROUP 3 to 4");
-    }
-    SUBCASE("in from the left, which gives the same order")
-    {
-        rig.drag(0, 1);
-        CHECK(rig.order() == "01 00 02 03 04");
-        CHECK(group.getButtonText() == "GROUP 1 to 4");
-    }
-    SUBCASE("out to the right")
-    {
-        rig.drag(3, 4);
-        CHECK(rig.order() == "00 01 02 04 03");
-        CHECK(group.getButtonText() == "GROUP 2 to 3");
+    SongRig rig(allNumbers());
+    for (const bool isWholeColumn : {true, false}) {
+        CAPTURE(isWholeColumn);
+        if (!isWholeColumn)
+            rig.tap(OrderSlot{0, 0});
+        CHECK(rig.isGreyedOut("New"));
+        CHECK(rig.isGreyedOut("Clone"));
+        CHECK(rig.tooltip("New").contains("patterns at most"));
+        CHECK_FALSE(rig.isGreyedOut("Repeat"));
     }
 }
 
-TEST_CASE("another song starts without a group, and without what was copied")
+TEST_CASE("GROUP, Copy and both Pastes keep their places and say that they come later")
 {
     SongRig rig({0, 1, 2});
-    rig.selectGroup(0, 1);
-    rig.press("Copy group");
-    rig.press("New pattern");
-    rig.open(test::songPlaying({5, 6}));
-    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
-    CHECK(rig.isGreyedOut("Paste group as repeats"));
-}
-
-TEST_CASE("a pattern that is on screen without being in the song asks for a position first")
-{
-    SongRig rig({0, 1});
-    rig.tap(1);
-    rig.press("Delete");
-    rig.app.workspace.showPattern(numbered(1), std::nullopt);
-    CHECK(rig.shown() == -1);
-    for (const auto* button : {"New pattern", "Repeat pattern", "Delete", "Higher pattern number"}) {
+    for (const auto* button : {"Group", "Copy group", "Paste group as clones", "Paste group as repeats"}) {
         CAPTURE(button);
         CHECK(rig.isGreyedOut(button));
-        CHECK(rig.tooltip(button).contains("Tap a position first."));
+        CHECK(rig.tooltip(button).contains("comes later"));
     }
 }
 
-TEST_CASE("every button has a name and a tooltip, and fits a finger")
+TEST_CASE("every button has a name and a tooltip, and they stand in three rows without touching")
 {
     SongRig rig({0, 1, 2});
     int buttons = 0;
@@ -746,8 +591,11 @@ TEST_CASE("every button has a name and a tooltip, and fits a finger")
                 CHECK(button->getTitle().isNotEmpty());
                 CHECK(button->getTooltip().length() > button->getTitle().length() + 5);
                 CHECK(button->getWidth() >= look::size::touchTarget);
-                CHECK(button->getHeight() >= look::size::touchTarget);
+                CHECK(button->getHeight() >= 23);
                 CHECK(parent.getLocalBounds().contains(button->getBounds()));
+                for (const auto* other : parent.getChildren())
+                    if (other != button)
+                        CHECK_FALSE(other->getBounds().intersects(button->getBounds()));
                 ++buttons;
             }
             check(*child);
@@ -780,18 +628,26 @@ TEST_CASE("nothing here changes the song or the screen while a finger holds the 
 
     SUBCASE("a button")
     {
-        rig.press("New pattern");
+        rig.press("New");
     }
-    SUBCASE("a tap")
+    SUBCASE("a tap on a number")
     {
         rig.tap(2);
     }
-    SUBCASE("a drag")
+    SUBCASE("a tap on a pattern")
+    {
+        rig.tap(OrderSlot{2, 0});
+    }
+    SUBCASE("a dragged column")
     {
         rig.drag(0, 2);
     }
+    SUBCASE("a dragged pattern")
+    {
+        rig.drag(OrderSlot{0, 0}, OrderSlot{2, 1});
+    }
     CHECK(rig.order() == "00 01 02");
-    CHECK(rig.shown() == 0);
+    CHECK(rig.selected() == "1");
 
     rig.app.workspace.setDragging(false);
     rig.tap(2);

@@ -47,6 +47,7 @@ inline constexpr float focusRing = 2.5f;
 } // namespace size
 
 namespace font {
+juce::Font tiny();       // Only where a label does not fit, such as beside the rows of the arranger
 juce::Font label();      // Small labels and units
 juce::Font body();       // Buttons and most text
 juce::Font heading();    // Area titles
