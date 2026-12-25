@@ -543,7 +543,7 @@ TEST_CASE("a song that is opened in the middle of a run is not changed by the re
     CHECK_FALSE(t.context.editor.canUndo());
 }
 
-TEST_CASE("a notch while the screen catches up to a place taken out of the order leaves no sound on and the next "
+TEST_CASE("a notch while the screen catches up to a place taken out of the order is heard like any other, and the next "
           "notches work")
 {
     test::TestGrid t;
@@ -591,7 +591,7 @@ TEST_CASE("a notch while the screen catches up to a place taken out of the order
     };
     CHECK(pitchIn(PatternId{2}) == 63);
     CHECK(pitchIn(PatternId{3}) == 63);
-    CHECK_FALSE(t.isSounding());
+    CHECK(t.isSounding()); // Until the wheel rests.
 
     for (int extra = 0; extra < 2; ++extra) {
         t.finger.turnWheel(t.centreOf(turned), ordinary(1), Mods{});

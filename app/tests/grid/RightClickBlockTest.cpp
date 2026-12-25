@@ -95,9 +95,9 @@ TEST_CASE("at the right and the lower edge, the part of the block that does not 
     GridWithThreeTracks t;
     const auto original = t.blockAt(t.threeTracks).slots;
     auto expected = t.slots();
-    t.rightClick({6, 30});
-    expected.at({6, 31}) = high; // The stop and the break fall off.
-    expected.at({7, 30}) = low;
+    t.rightClick({trackCount - 2, 30});
+    expected.at({trackCount - 2, 31}) = high; // The stop and the break fall off.
+    expected.at({trackCount - 1, 30}) = low;
     CHECK(t.slots() == expected);
 
     t.rightClick({4, 10}); // The next copy is whole again.

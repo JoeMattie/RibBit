@@ -56,6 +56,18 @@ Silent only(size_t track)
     return silent;
 }
 
+// "Tracks 1, 2 and 4", with every track of the song but these.
+juce::String tracksBut(std::initializer_list<int> left)
+{
+    juce::StringArray numbers;
+    for (int number = 1; number <= trackCount; ++number)
+        if (std::ranges::find(left, number) == left.end())
+            numbers.add(juce::String{number});
+    const auto last = numbers[numbers.size() - 1];
+    numbers.remove(numbers.size() - 1);
+    return "Tracks " + numbers.joinIntoString(", ") + " and " + last;
+}
+
 // Tracks 3 and 5 are silent. They have notes and stops, and gaps between them.
 grid::GridPicture busyPicture(SlotPosition cursor)
 {
@@ -127,20 +139,20 @@ TEST_CASE("the grid marks every track that mute or solo silences, and says why")
 
     t.solo(4);
     CHECK(t.marked() == allBut({4}));
-    CHECK(t.spoken() == "Track 3 is muted, and another track is on solo. Tracks 1, 2, 4, 6, 7 and 8 are "
-                        "silent because another track is on solo.");
+    CHECK(t.spoken() == "Track 3 is muted, and another track is on solo. " + tracksBut({3, 5}) +
+                            " are silent because another track is on solo.");
     CHECK(t.tooltip(0) == "Track 1 is silent because another track is on solo.");
     CHECK(t.tooltip(2) == "Track 3 is muted, and another track is on solo.");
     CHECK(t.tooltip(4).isEmpty());
 
     t.solo(2); // Mute wins.
     CHECK(t.marked() == allBut({4}));
-    CHECK(t.spoken() == "Track 3 is muted. Tracks 1, 2, 4, 6, 7 and 8 are silent because another track is on solo.");
+    CHECK(t.spoken() == "Track 3 is muted. " + tracksBut({3, 5}) + " are silent because another track is on solo.");
     CHECK(t.tooltip(2) == "Track 3 is muted.");
 
     t.solo(4, false);
     CHECK(t.marked() == all());
-    CHECK(t.spoken() == "Track 3 is muted. Tracks 1, 2, 4, 5, 6, 7 and 8 are silent because another track is on solo.");
+    CHECK(t.spoken() == "Track 3 is muted. " + tracksBut({3}) + " are silent because another track is on solo.");
 
     t.mute(2, false);
     CHECK(t.marked() == allBut({2}));
@@ -153,8 +165,8 @@ TEST_CASE("the grid marks every track that mute or solo silences, and says why")
     t.mute(3);
     t.solo(4);
     CHECK(t.marked() == allBut({4}));
-    CHECK(t.spoken() == "Tracks 3 and 4 are muted, and another track is on solo. Tracks 1, 2, 6, 7 and 8 "
-                        "are silent because another track is on solo.");
+    CHECK(t.spoken() == "Tracks 3 and 4 are muted, and another track is on solo. " + tracksBut({3, 4, 5}) +
+                            " are silent because another track is on solo.");
 }
 
 TEST_CASE("the signs follow Undo, Redo and another song")

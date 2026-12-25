@@ -299,9 +299,11 @@ TEST_CASE("NEW can use the last free number while the deleted pattern that had i
     std::vector<test::ColumnNumbers> columns{{0}};
     for (int number = 1; number < mostPatterns; number += 3)
         columns.push_back({number, number + 1, number + 2});
+    auto song = test::songWithColumns(columns);
+    song.findPattern(numbered(0))->at({0, 0}) = Slot{}; // A number is free when nothing is in its pattern.
     PlayingRig rig({1});
     rig.app.workspace.togglePlay();
-    rig.open(test::songWithColumns(columns));
+    rig.open(song);
     rig.tap(OrderSlot{0, 0});
     CHECK(rig.isGreyedOut("New"));
     rig.start();

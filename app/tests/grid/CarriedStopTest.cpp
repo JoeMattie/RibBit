@@ -110,8 +110,8 @@ TEST_CASE("the first movement decides between the pitch and a stop")
     GridWithNote t;
     const auto before = t.slots();
     t.takeStop();
-    t.finger.dragTo(t.centreOf(origin) - juce::Point{0.0f, 17.0f});
-    CHECK(t.grid.shownPicture().slots == before); // No other pitch.
+    t.finger.dragTo(t.centreOf(origin) - juce::Point{0.0f, 10.0f}); // Enough for a semitone, and still in the slot.
+    CHECK(t.grid.shownPicture().slots == before);
     t.finger.dragTo(t.centreOf({1, origin.step}));
     t.finger.release();
     CHECK(t.slots() == withStopAt(before, {1, origin.step}));

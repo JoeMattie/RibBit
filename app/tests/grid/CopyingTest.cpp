@@ -194,7 +194,7 @@ TEST_CASE("a copied block stops at the edges, and coming back to the start copie
     const auto before = t.slots();
     t.finger.press(t.centreOf({3, 12}));
     t.finger.dragTo({9000, 9000});
-    CHECK(t.grid.shownPicture().selection == SlotRect{.track = 6, .step = 29, .tracks = 2, .steps = 3});
+    CHECK(t.grid.shownPicture().selection == SlotRect{.track = trackCount - 2, .step = 29, .tracks = 2, .steps = 3});
     t.finger.dragTo(t.centreOf({3, 12}));
     CHECK_FALSE(t.grid.shownPicture().landsAsCopy);
     t.finger.release();

@@ -228,7 +228,7 @@ TEST_CASE("a clone replaces what is where it lands, and Escape or coming back to
 
 TEST_CASE("after a click, pressing again and dragging inside the slot changes no pitch and gives no stop")
 {
-    for (const auto way : {juce::Point{0.0f, -17.0f}, juce::Point{12.0f, 0.0f}}) {
+    for (const auto way : {juce::Point{0.0f, -10.0f}, juce::Point{12.0f, 0.0f}}) { // Enough for a semitone.
         GridWithNote t;
         t.tap(clicked);
         const auto song = t.context.editor.snapshot();

@@ -126,8 +126,8 @@ TEST_CASE("a dragged block stops at every edge, so nothing is lost")
     const auto middle = TestGrid{}.centreOf({3, 12});
     for (const auto& [direction, to, track, step] :
          {Case{"left", {-900, middle.y}, 3, 0}, Case{"right", {9000, middle.y}, 3, 29},
-          Case{"up", {middle.x, -900}, 0, 12}, Case{"down", {middle.x, 9000}, 6, 12},
-          Case{"top left", {-900, -900}, 0, 0}, Case{"bottom right", {9000, 9000}, 6, 29}}) {
+          Case{"up", {middle.x, -900}, 0, 12}, Case{"down", {middle.x, 9000}, trackCount - 2, 12},
+          Case{"top left", {-900, -900}, 0, 0}, Case{"bottom right", {9000, 9000}, trackCount - 2, 29}}) {
         CAPTURE(direction);
         GridWithBlock t;
         t.finger.press(t.centreOf({3, 12}));
@@ -336,6 +336,8 @@ TEST_CASE("a press ends without effect when its column goes off the screen")
 TEST_CASE("a drag goes on when its column moves to another place in the song")
 {
     GridWithBlock t;
+    t.context.workspace.togglePlay(); // Then the screen stays with its column, wherever that goes.
+    t.hear(1000);
     t.finger.press(t.centreOf({3, 12}));
     t.finger.dragTo(t.centreOf({3, 14}));
     REQUIRE(t.context.workspace.change(addColumn(0)));

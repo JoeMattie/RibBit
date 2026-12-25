@@ -109,35 +109,42 @@ bool isGreen(juce::Colour colour)
            std::abs(colour.getBlue() - green.getBlue()) <= 2;
 }
 
-// The frame around a selected slot when no playhead is near: its bright pixels, counted from the corner of the slot.
-std::vector<juce::Point<int>> wholeFrame(const grid::GridLayout& places)
+juce::Rectangle<int> aroundSlot(const grid::GridLayout& places, SlotPosition slot)
 {
-    constexpr SlotPosition slot{3, 9};
-    const auto image = test::drawGrid({.slots = {}, .cursor = slot, .selection = SlotRect::single(slot)});
-    const auto bounds = places.slot(slot).toNearestInt();
+    return places.slot(slot).toNearestInt().expanded(4);
+}
+
+// The bright pixels of the frame around a selected slot when no playhead is near. The number of its track is as green,
+// so that is left out.
+std::vector<juce::Point<int>> wholeFrame(const grid::GridLayout& places, SlotPosition slot)
+{
+    const auto drawWithCursorAt = [](SlotPosition cursor) {
+        return test::drawGrid({.slots = {}, .cursor = cursor, .selection = SlotRect::single(cursor)});
+    };
+    const auto image = drawWithCursorAt(slot);
+    const auto elsewhere = drawWithCursorAt({slot.track, (slot.step + stepCount / 2) % stepCount});
     std::vector<juce::Point<int>> pixels;
-    const auto area = bounds.expanded(4);
+    const auto area = aroundSlot(places, slot);
     for (int y = area.getY(); y < area.getBottom(); ++y)
         for (int x = area.getX(); x < area.getRight(); ++x)
-            if (isGreen(image.getPixelAt(x, y)))
-                pixels.push_back(juce::Point{x, y} - bounds.getTopLeft());
+            if (isGreen(image.getPixelAt(x, y)) && !isGreen(elsewhere.getPixelAt(x, y)))
+                pixels.emplace_back(x, y);
     return pixels;
 }
 
 // How many bright pixels of the frame around the selected slot something else covers.
 int gapsInFrame(Playing& t, SlotPosition selected, const std::vector<juce::Point<int>>& frame)
 {
-    const auto bounds = t.grid.slotPlaces().slot(selected).toNearestInt();
-    const auto area = bounds.expanded(4);
+    const auto area = aroundSlot(t.grid.slotPlaces(), selected);
     const auto image = t.grid.createComponentSnapshot(area);
     return static_cast<int>(std::ranges::count_if(frame, [&](juce::Point<int> pixel) {
-        const auto place = pixel + bounds.getTopLeft() - area.getTopLeft();
+        const auto place = pixel - area.getTopLeft();
         return !isGreen(image.getPixelAt(place.x, place.y));
     }));
 }
 } // namespace
 
-TEST_CASE("the line is a thin white one over all eight tracks, at the left edge of the step that starts")
+TEST_CASE("the line is a thin white one over all tracks, at the left edge of the step that starts")
 {
     Playing t;
     t.play();
@@ -261,8 +268,6 @@ TEST_CASE("the frame of the selected slot is whole while a playhead stands besid
 {
     Playing t;
     const auto& places = t.grid.slotPlaces();
-    const auto frame = wholeFrame(places);
-    REQUIRE(frame.size() > 250); // Four sides of about 40, two pixels wide.
     for (const int step : {0, 9, 20}) {
         t.context.workspace.backToStart();
         if (step > 0) {
@@ -278,6 +283,8 @@ TEST_CASE("the frame of the selected slot is whole while a playhead stands besid
                 CAPTURE(step);
                 t.context.toggles.setPlayheadStyle(style);
                 t.context.workspace.select(SlotRect::single(selected));
+                const auto frame = wholeFrame(places, selected);
+                REQUIRE(frame.size() > 150); // Two sides of about 40 and two of about 25, most of them two pixels wide.
                 CHECK(gapsInFrame(t, selected, frame) == 0);
 
                 const auto image = t.grid.createComponentSnapshot(t.grid.getLocalBounds());
@@ -296,12 +303,12 @@ TEST_CASE("the frame of the selected slot is whole while a playhead stands besid
 
 TEST_CASE("the frame of the selected slot stays whole while a playhead moves over it")
 {
-    const auto frame = wholeFrame(test::TestGrid{}.grid.slotPlaces());
     for (const auto style : everyStyle)
         for (const SlotPosition selected : {SlotPosition{0, 0}, {3, 9}}) {
             CAPTURE(static_cast<int>(style));
             CAPTURE(selected.step);
             Playing t;
+            const auto frame = wholeFrame(t.grid.slotPlaces(), selected);
             t.context.toggles.setPlayheadStyle(style);
             t.context.workspace.select(SlotRect::single(selected));
             t.play();
@@ -329,7 +336,7 @@ TEST_CASE("the frame around several slots is whole beside the line too")
                 CHECK(isGreen(withLine.getPixelAt(x, y)));
                 ++checked;
             }
-    CHECK(checked > 200);
+    CHECK(checked > 100);
 }
 
 TEST_CASE("a finger reaches the grid through the line")

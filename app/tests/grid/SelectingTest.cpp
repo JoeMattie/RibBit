@@ -97,7 +97,7 @@ TEST_CASE("a drag that leaves the grid selects up to its edge")
     t.dragToPoint({3, 10}, {-400, -400});
     CHECK(t.context.workspace.selection() == SlotRect{.track = 0, .step = 0, .tracks = 4, .steps = 11});
     t.dragToPoint({3, 10}, {9000, 9000});
-    CHECK(t.context.workspace.selection() == SlotRect{.track = 3, .step = 10, .tracks = 5, .steps = 22});
+    CHECK(t.context.workspace.selection() == SlotRect{.track = 3, .step = 10, .tracks = trackCount - 3, .steps = 22});
 }
 
 TEST_CASE("a track number selects its track")

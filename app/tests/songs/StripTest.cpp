@@ -564,7 +564,7 @@ TEST_CASE("a long song makes only the columns that are in view")
 
 TEST_CASE("20 columns are in view, and the arrows scroll the strip and are greyed out at the ends")
 {
-    SongRig rig(longSong(45));
+    SongRig rig(longSong(60));
     CHECK(rig.strip.isInView(19));
     CHECK_FALSE(rig.strip.isInView(20));
     CHECK(rig.isGreyedOut("Scroll back"));
@@ -574,7 +574,7 @@ TEST_CASE("20 columns are in view, and the arrows scroll the strip and are greye
     CHECK_FALSE(rig.isGreyedOut("Scroll back"));
     rig.press("Scroll forward");
     rig.press("Scroll forward");
-    CHECK(rig.strip.isInView(44));
+    CHECK(rig.strip.isInView(59));
     CHECK(rig.isGreyedOut("Scroll forward"));
 
     SongRig shortSong({0, 1});

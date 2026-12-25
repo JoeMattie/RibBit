@@ -263,10 +263,10 @@ TEST_CASE("a box that leaves the grid ends at its edge")
     CHECK(t.grid.shownPicture().selection == rect(0, 0, 4, 11));
     CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{edges.getTopLeft(), start});
     t.finger.dragTo({9000, 9000});
-    CHECK(t.grid.shownPicture().selection == rect(4, 11, 4, 21));
+    CHECK(t.grid.shownPicture().selection == rect(4, 11, trackCount - 4, 21));
     CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{start, edges.getBottomRight()});
     t.finger.release();
-    CHECK(t.context.workspace.selection() == rect(4, 11, 4, 21));
+    CHECK(t.context.workspace.selection() == rect(4, 11, trackCount - 4, 21));
 }
 
 TEST_CASE("only a selection box draws a box, and it goes away when the press is cancelled")
