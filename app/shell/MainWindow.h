@@ -21,9 +21,6 @@ private:
                          bool isStretchingBottom, bool isStretchingRight) override;
 
     private:
-        // The window can go to another screen while it is open.
-        void limitSize(juce::Rectangle<int> screen, juce::BorderSize<int> frame);
-
         const juce::Component& window;
     };
 
