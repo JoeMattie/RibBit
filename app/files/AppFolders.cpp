@@ -30,9 +30,9 @@ AppFolders AppFolders::forApp(Disk&, const PlaceOfApp& place)
     return in(place.documents);
 }
 
-AppFolders AppFolders::in(const std::filesystem::path& home)
+AppFolders AppFolders::in(const std::filesystem::path& folder)
 {
-    const auto theirs = fileOf(home);
+    const auto theirs = fileOf(folder);
     const auto ofTheApp = privateData().getChildFile(toText(neutralName));
     return {.songs = theirs.getChildFile("Songs"),
             .exports = theirs.getChildFile("Exports"),

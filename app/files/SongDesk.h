@@ -1,12 +1,14 @@
 #pragma once
 
 #include "BackgroundWork.h"
+#include "LastFolders.h"
 #include "OtherFiles.h"
 #include "Question.h"
 #include "SongFiles.h"
 #include "songfile/storage/SongFile.h"
 
 #include <deque>
+#include <set>
 
 namespace iconsequence {
 
@@ -138,6 +140,7 @@ private:
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
+    void noteSaved(const juce::File& song);
     void startExport(const Export&);
     void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);
@@ -160,15 +163,13 @@ private:
 
     void stopPlaying();
     juce::String nameForSound() const;
-    juce::File lastFolder(const juce::String& setting) const; // Empty when there is none.
-    void rememberFolder(const juce::String& setting, const juce::File& used);
     void changed() { changes.sendChangeMessage(); }
-    void timerCallback() override { keeper->tick(); }
+    void timerCallback() override;
 
     Editor& editor;
     Workspace& workspace;
-    juce::PropertySet& settings;
     const AppFolders folders;
+    LastFolders lastFolders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
     const std::function<void(const juce::File&)> showInFolder;
     OtherFiles* otherFiles = nullptr;
@@ -193,6 +194,7 @@ private:
     std::vector<SongInFolder> songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
+    std::set<juce::File> notNoted; // Saved songs that the next copy of the app would not look for.
 
     // Last, so that they go first. No answer arrives after that.
     BackgroundWork background;

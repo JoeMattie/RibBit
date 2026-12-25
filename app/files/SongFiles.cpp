@@ -88,7 +88,8 @@ public:
 SongFiles SongFiles::ofThisUser()
 {
     auto folders = AppFolders::ofThisUser();
-    auto keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen);
+    auto keeper =
+        makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen, pathTo(folders.home));
     auto sound = std::make_unique<SoundExport>(folders.saves);
     return {.folders = std::move(folders),
             .keeper = std::move(keeper),

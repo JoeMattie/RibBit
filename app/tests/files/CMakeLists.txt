@@ -7,8 +7,8 @@ endif()
 iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
     ClosingTest.cpp DeletingTest.cpp FilesLeftTest.cpp HeldSoundsTest.cpp HomeFolderTest.cpp
-    NewerSoundsTest.cpp OpeningTest.cpp PicturesTest.cpp RecoveryTest.cpp SavingTest.cpp SmallPartsTest.cpp
-    TakenNamesTest.cpp
+    NewerSoundsTest.cpp OpeningTest.cpp PicturesTest.cpp RecoveryTest.cpp RememberedPlacesTest.cpp SavingTest.cpp
+    SmallPartsTest.cpp TakenNamesTest.cpp
     SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWavTest.cpp FilesPageTest.cpp QuickClicksTest.cpp
     SongListClicksTest.cpp
     ${windows_only})
