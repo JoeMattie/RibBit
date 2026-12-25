@@ -27,7 +27,7 @@ TEST_CASE("arrows move the cursor, round the ends of a track but not past the fi
     CHECK(t.context.workspace.cursor() == SlotPosition{0, 31});
     for (int press = 0; press < 10; ++press)
         t.type(KeyPress{KeyPress::downKey});
-    CHECK(t.context.workspace.cursor() == SlotPosition{7, 31});
+    CHECK(t.context.workspace.cursor() == SlotPosition{11, 31});
 }
 
 TEST_CASE("delete and backspace clear the selection, and undo and redo work")
@@ -39,32 +39,32 @@ TEST_CASE("delete and backspace clear the selection, and undo and redo work")
         t.selectBox({1, 1}, {2, 2});
 
         t.type(KeyPress{key});
-        CHECK(t.pattern().at({1, 1}) == Slot{Empty{}});
-        CHECK(t.pattern().at({2, 2}) == Slot{Empty{}});
+        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
+        CHECK(t.slots().at({2, 2}) == Slot{Empty{}});
         t.type(withCommand('z'));
-        CHECK(t.pattern().at({1, 1}) == Slot{note});
-        CHECK(t.grid.shownPicture().pattern.at({1, 1}) == Slot{note});
+        CHECK(t.slots().at({1, 1}) == Slot{note});
+        CHECK(t.grid.shownPicture().slots.at({1, 1}) == Slot{note});
         t.type(withCommand('y'));
-        CHECK(t.pattern().at({1, 1}) == Slot{Empty{}});
+        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
         t.type(withCommand('z'));
         t.type(withCommand('z', juce::ModifierKeys::shiftModifier));
-        CHECK(t.pattern().at({1, 1}) == Slot{Empty{}});
+        CHECK(t.slots().at({1, 1}) == Slot{Empty{}});
     }
 }
 
 TEST_CASE("select all, copy and cut")
 {
     TestGrid t;
-    t.put({7, 31}, note);
+    t.put({11, 31}, note);
     t.type(withCommand('a'));
     CHECK(t.context.workspace.selection() == SlotRect::wholeGrid());
 
     CHECK_FALSE(t.context.workspace.canPaste());
     t.type(withCommand('c'));
     CHECK(t.context.workspace.canPaste());
-    CHECK(t.pattern().at({7, 31}) == Slot{note});
+    CHECK(t.slots().at({11, 31}) == Slot{note});
     t.type(withCommand('x'));
-    CHECK(t.pattern().at({7, 31}) == Slot{Empty{}});
+    CHECK(t.slots().at({11, 31}) == Slot{Empty{}});
 }
 
 TEST_CASE("a block that was cut is pasted at the cursor, and each is one step to undo")
@@ -74,22 +74,22 @@ TEST_CASE("a block that was cut is pasted at the cursor, and each is one step to
     t.put({2, 6}, Stop{});
     t.selectBox({1, 4}, {2, 6});
     t.type(withCommand('x'));
-    CHECK(t.pattern().at({1, 4}) == Slot{Empty{}});
-    CHECK(t.pattern().at({2, 6}) == Slot{Empty{}});
+    CHECK(t.slots().at({1, 4}) == Slot{Empty{}});
+    CHECK(t.slots().at({2, 6}) == Slot{Empty{}});
 
     t.tap({5, 20});
     t.type(withCommand('v'));
-    CHECK(t.pattern().at({5, 20}) == Slot{note});
-    CHECK(t.pattern().at({6, 22}) == Slot{Stop{}});
-    CHECK(t.grid.shownPicture().pattern.at({5, 20}) == Slot{note});
+    CHECK(t.slots().at({5, 20}) == Slot{note});
+    CHECK(t.slots().at({6, 22}) == Slot{Stop{}});
+    CHECK(t.grid.shownPicture().slots.at({5, 20}) == Slot{note});
     CHECK(t.context.workspace.cursor() == SlotPosition{5, 23});
 
     t.type(withCommand('z'));
-    CHECK(t.pattern().at({5, 20}) == Slot{Empty{}});
-    CHECK(t.pattern().at({1, 4}) == Slot{Empty{}});
+    CHECK(t.slots().at({5, 20}) == Slot{Empty{}});
+    CHECK(t.slots().at({1, 4}) == Slot{Empty{}});
     t.type(withCommand('z'));
-    CHECK(t.pattern().at({1, 4}) == Slot{note});
-    CHECK(t.pattern().at({2, 6}) == Slot{Stop{}});
+    CHECK(t.slots().at({1, 4}) == Slot{note});
+    CHECK(t.slots().at({2, 6}) == Slot{Stop{}});
 }
 
 TEST_CASE("keys that belong to others are left alone")

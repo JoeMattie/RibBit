@@ -13,7 +13,7 @@ TEST_CASE("a tap places the cursor and selects only that slot")
     CHECK(t.context.workspace.cursor() == SlotPosition{6, 30});
     CHECK(t.context.workspace.selection() == SlotRect::single({6, 30}));
     CHECK(t.grid.shownPicture().cursor == SlotPosition{6, 30});
-    CHECK(std::holds_alternative<Empty>(t.pattern().at({6, 30})));
+    CHECK(std::holds_alternative<Empty>(t.slots().at({6, 30})));
 }
 
 TEST_CASE("dragging selects a rectangle in every direction")
@@ -44,7 +44,7 @@ TEST_CASE("a selection box can shrink and turn round, and selects nothing before
 {
     TestGrid t;
     t.finger.press(t.centreOf({4, 16}));
-    t.finger.dragTo(t.centreOf({7, 31}));
+    t.finger.dragTo(t.centreOf({11, 31}));
     t.finger.dragTo(t.centreOf({4, 17}));
     CHECK(t.grid.shownPicture().selection == SlotRect{.track = 4, .step = 16, .tracks = 1, .steps = 2});
     t.finger.dragTo(t.centreOf({3, 15}));
@@ -62,7 +62,7 @@ TEST_CASE("an empty slot begins a selection box, also inside a selection")
     t.selectBox({2, 2}, {5, 9});
     t.drag({3, 3}, {4, 4});
     CHECK(t.context.workspace.selection() == SlotRect{.track = 3, .step = 3, .tracks = 2, .steps = 2});
-    CHECK(t.pattern().at({2, 2}) == Slot{Stop{}});
+    CHECK(t.slots().at({2, 2}) == Slot{Stop{}});
 }
 
 TEST_CASE("with Shift a drag draws a selection box even from a note, whatever else is held")
@@ -73,8 +73,8 @@ TEST_CASE("with Shift a drag draws a selection box even from a note, whatever el
         t.put({2, 2}, Note{.pitch = Pitch{60}});
         t.dragHolding(Mods::leftButtonModifier | Mods::shiftModifier | others, {2, 2}, {5, 9});
         CHECK(t.context.workspace.selection() == SlotRect::spanning({2, 2}, {5, 9}));
-        CHECK(t.pattern().at({2, 2}) == Slot{Note{.pitch = Pitch{60}}});
-        CHECK(t.pattern().at({5, 9}) == Slot{Empty{}});
+        CHECK(t.slots().at({2, 2}) == Slot{Note{.pitch = Pitch{60}}});
+        CHECK(t.slots().at({5, 9}) == Slot{Empty{}});
     }
 }
 
@@ -177,22 +177,22 @@ TEST_CASE("while playing, a tap on or after a break does all but the jump")
     CHECK(t.context.workspace.playhead().step == 8);
 }
 
-TEST_CASE("a tap jumps in the pattern that was pressed, even if the song has moved on since")
+TEST_CASE("a tap jumps in the column that was pressed, even if the song has moved on since")
 {
     constexpr int oneStep = 5513;
     TestGrid t;
     t.context.toggles.set(Toggle::tapMovesPlayhead, true);
-    const auto first = t.context.workspace.shownPatternId(), second = t.addPattern();
-    t.context.workspace.showPattern(second, 1);
-    t.put({0, 4}, PatternBreak{}); // Before the tapped step, but in the other pattern.
-    t.context.workspace.showPattern(first, 0);
+    const auto first = t.context.workspace.shownPlace(), second = t.addColumn();
+    t.context.workspace.showPlace(second);
+    t.put({0, 4}, PatternBreak{}); // Before the tapped step, but in the other column.
+    t.context.workspace.showPlace(first);
 
     t.finger.press(t.centreOf({3, 8}));
     t.playUntilHeard(second);
     t.finger.release();
     CHECK(t.context.workspace.cursor() == SlotPosition{3, 8});
     t.listen(oneStep);
-    CHECK(t.context.workspace.playhead().pattern == first);
+    CHECK(t.context.workspace.playhead().place == first);
     CHECK(t.context.workspace.playhead().step == 8);
-    CHECK(t.context.workspace.shownPatternId() == first);
+    CHECK(t.context.workspace.shownPlace() == first);
 }

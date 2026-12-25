@@ -113,7 +113,7 @@ bool isGreen(juce::Colour colour)
 std::vector<juce::Point<int>> wholeFrame(const grid::GridLayout& places)
 {
     constexpr SlotPosition slot{3, 9};
-    const auto image = test::drawGrid({.pattern = {}, .cursor = slot, .selection = SlotRect::single(slot)});
+    const auto image = test::drawGrid({.slots = {}, .cursor = slot, .selection = SlotRect::single(slot)});
     const auto bounds = places.slot(slot).toNearestInt();
     std::vector<juce::Point<int>> pixels;
     const auto area = bounds.expanded(4);
@@ -221,18 +221,18 @@ TEST_CASE("after Stop and Play on the same step, the line waits at its start unt
     CHECK(*t.lineX() > t.leftEdgeOf(0) + 10);
 }
 
-TEST_CASE("the line is hidden while another pattern is on screen")
+TEST_CASE("the line is hidden while another column is on screen")
 {
     Playing t;
-    const auto other = t.addPattern();
+    const auto other = t.addColumn();
     t.play();
     t.hear(2.5 * stepSeconds);
     REQUIRE(t.lineX());
-    t.context.workspace.showPattern(other, 1);
+    t.context.workspace.showPlace(other);
     CHECK_FALSE(t.lineX());
     t.hear(stepSeconds);
     CHECK_FALSE(t.lineX());
-    t.context.workspace.showPattern(PatternId{1}, 0);
+    t.context.workspace.showPlace(0);
     CHECK(*t.lineX() == doctest::Approx((t.leftEdgeOf(3) + t.leftEdgeOf(4)) / 2).epsilon(0.01));
 }
 

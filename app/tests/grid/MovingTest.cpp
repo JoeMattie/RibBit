@@ -1,5 +1,7 @@
 #include "TestGrid.h"
 
+#include "core/edit/SongCommands.h"
+
 #include <doctest/doctest.h>
 
 #include <string>
@@ -31,26 +33,26 @@ SlotRect blockAt(int track, int step)
     return {.track = track, .step = step, .tracks = 2, .steps = 3};
 }
 
-int filledSlots(const Pattern& pattern)
+int filledSlots(const SlotGrid& slots)
 {
     int count = 0;
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
-            count += pattern.at({track, step}) != empty ? 1 : 0;
+            count += slots.at({track, step}) != empty ? 1 : 0;
     return count;
 }
 
-void checkBlockIsAt(const Pattern& pattern, int track, int step)
+void checkBlockIsAt(const SlotGrid& slots, int track, int step)
 {
-    CHECK(pattern.at({track, step}) == Slot{low});
-    CHECK(pattern.at({track + 1, step + 1}) == Slot{Stop{}});
-    CHECK(pattern.at({track + 1, step + 2}) == Slot{high});
+    CHECK(slots.at({track, step}) == Slot{low});
+    CHECK(slots.at({track + 1, step + 1}) == Slot{Stop{}});
+    CHECK(slots.at({track + 1, step + 2}) == Slot{high});
 }
 
-void checkOnlyBlockIsAt(const Pattern& pattern, int track, int step)
+void checkOnlyBlockIsAt(const SlotGrid& slots, int track, int step)
 {
-    checkBlockIsAt(pattern, track, step);
-    CHECK(filledSlots(pattern) == 3);
+    checkBlockIsAt(slots, track, step);
+    CHECK(filledSlots(slots) == 3);
 }
 } // namespace
 
@@ -61,22 +63,22 @@ TEST_CASE("one drag moves a note, a stop or a break that was not selected")
         t.put({6, 20}, dragged);
         t.finger.press(t.centreOf({6, 20}));
         t.finger.dragTo(t.centreOf({1, 25}));
-        CHECK(t.pattern().at({6, 20}) == dragged); // Nothing changes before the release.
+        CHECK(t.slots().at({6, 20}) == dragged); // Nothing changes before the release.
         CHECK(t.context.workspace.selection() == GridWithBlock::block);
-        CHECK(t.grid.shownPicture().pattern.at({1, 25}) == dragged);
+        CHECK(t.grid.shownPicture().slots.at({1, 25}) == dragged);
         CHECK(t.grid.shownPicture().liftedFrom == SlotRect::single({6, 20}));
 
         t.finger.release();
-        CHECK(t.pattern().at({1, 25}) == dragged);
-        CHECK(t.pattern().at({6, 20}) == empty);
+        CHECK(t.slots().at({1, 25}) == dragged);
+        CHECK(t.slots().at({6, 20}) == empty);
         CHECK(t.context.workspace.cursor() == SlotPosition{1, 25});
         CHECK(t.context.workspace.selection() == SlotRect::single({1, 25}));
         CHECK_FALSE(t.grid.shownPicture().liftedFrom.has_value());
-        checkBlockIsAt(t.pattern(), 3, 12);
+        checkBlockIsAt(t.slots(), 3, 12);
 
         t.context.workspace.undo();
-        CHECK(t.pattern().at({6, 20}) == dragged);
-        CHECK(t.pattern().at({1, 25}) == empty);
+        CHECK(t.slots().at({6, 20}) == dragged);
+        CHECK(t.slots().at({1, 25}) == empty);
     }
 }
 
@@ -87,16 +89,16 @@ TEST_CASE("a filled slot in the selection takes the whole selection along")
     t.finger.dragTo(t.centreOf({2, 20}));
     CHECK(t.grid.shownPicture().selection == blockAt(1, 19));
     CHECK(t.grid.shownPicture().liftedFrom == GridWithBlock::block);
-    checkOnlyBlockIsAt(t.grid.shownPicture().pattern, 1, 19);
-    checkOnlyBlockIsAt(t.pattern(), 3, 12);
+    checkOnlyBlockIsAt(t.grid.shownPicture().slots, 1, 19);
+    checkOnlyBlockIsAt(t.slots(), 3, 12);
 
     t.finger.release();
     CHECK(t.context.workspace.selection() == blockAt(1, 19));
     CHECK(t.context.workspace.cursor() == SlotPosition{1, 19});
-    checkOnlyBlockIsAt(t.pattern(), 1, 19);
+    checkOnlyBlockIsAt(t.slots(), 1, 19);
 
     t.context.workspace.undo();
-    checkOnlyBlockIsAt(t.pattern(), 3, 12);
+    checkOnlyBlockIsAt(t.slots(), 3, 12);
 }
 
 TEST_CASE("the cursor ends on the top left slot of a dragged selection, wherever it was before")
@@ -131,10 +133,10 @@ TEST_CASE("a dragged block stops at every edge, so nothing is lost")
         t.finger.press(t.centreOf({3, 12}));
         t.finger.dragTo(to);
         CHECK(t.grid.shownPicture().selection == blockAt(track, step));
-        checkOnlyBlockIsAt(t.grid.shownPicture().pattern, track, step);
+        checkOnlyBlockIsAt(t.grid.shownPicture().slots, track, step);
         t.finger.release();
         CHECK(t.context.workspace.selection() == blockAt(track, step));
-        checkOnlyBlockIsAt(t.pattern(), track, step);
+        checkOnlyBlockIsAt(t.slots(), track, step);
     }
 }
 
@@ -158,9 +160,9 @@ TEST_CASE("a dropped block replaces notes, its gaps erase nothing, and notes on 
     t.finger.dragTo(t.centreOf({3, 17}));
     t.finger.dragTo(t.centreOf({3, 22}));
     t.finger.release();
-    CHECK(t.pattern().at({3, 22}) == Slot{low});
-    CHECK(t.pattern().at({3, 23}) == Slot{underGap});
-    CHECK(t.pattern().at({3, 17}) == Slot{onTheWay});
+    CHECK(t.slots().at({3, 22}) == Slot{low});
+    CHECK(t.slots().at({3, 23}) == Slot{underGap});
+    CHECK(t.slots().at({3, 17}) == Slot{onTheWay});
 }
 
 TEST_CASE("a drag that comes back to where it began changes nothing, and is not a tap either")
@@ -174,7 +176,7 @@ TEST_CASE("a drag that comes back to where it began changes nothing, and is not 
         t.finger.release();
         CHECK(t.context.workspace.selection() == GridWithBlock::block);
         CHECK(t.context.workspace.playhead().step == 0);
-        checkOnlyBlockIsAt(t.pattern(), 3, 12);
+        checkOnlyBlockIsAt(t.slots(), 3, 12);
     }
 }
 
@@ -186,7 +188,7 @@ TEST_CASE("a tap never moves anything, and ends the selection only when it lets 
     CHECK(t.context.workspace.selection() == GridWithBlock::block);
     t.finger.release();
     CHECK(t.context.workspace.selection() == SlotRect::single({4, 13}));
-    checkOnlyBlockIsAt(t.pattern(), 3, 12);
+    checkOnlyBlockIsAt(t.slots(), 3, 12);
 }
 
 TEST_CASE("a block lands where it is let go, also when only the release says where")
@@ -196,11 +198,11 @@ TEST_CASE("a block lands where it is let go, also when only the release says whe
     t.finger.dragTo(t.centreOf({3, 14}));
     t.finger.releaseAt(t.centreOf({5, 16}));
     CHECK(t.context.workspace.selection() == blockAt(5, 16));
-    checkOnlyBlockIsAt(t.pattern(), 5, 16);
+    checkOnlyBlockIsAt(t.slots(), 5, 16);
 
     t.finger.press(t.centreOf({5, 16}));
     t.finger.releaseAt(t.centreOf({3, 12}));
-    checkOnlyBlockIsAt(t.pattern(), 3, 12);
+    checkOnlyBlockIsAt(t.slots(), 3, 12);
 }
 
 TEST_CASE("escape puts a dragged block back, also with other keys still held")
@@ -221,7 +223,7 @@ TEST_CASE("escape puts a dragged block back, also with other keys still held")
         t.finger.dragTo(t.centreOf({0, 1}));
         t.finger.release();
         CHECK(t.context.workspace.selection() == GridWithBlock::block);
-        checkOnlyBlockIsAt(t.pattern(), 3, 12);
+        checkOnlyBlockIsAt(t.slots(), 3, 12);
     }
 }
 
@@ -237,7 +239,7 @@ TEST_CASE("keys wait until a drag is over, because it shows what is not there ye
         t.finger.press(t.centreOf({0, 0})); // A new selection box, around nothing.
         t.finger.dragTo(t.centreOf({1, 1}));
         t.type(key);
-        checkOnlyBlockIsAt(t.pattern(), 3, 12);
+        checkOnlyBlockIsAt(t.slots(), 3, 12);
         CHECK_FALSE(t.context.workspace.canPaste());
         t.finger.release();
         CHECK(t.context.workspace.selection() == SlotRect::spanning({0, 0}, {1, 1}));
@@ -246,9 +248,9 @@ TEST_CASE("keys wait until a drag is over, because it shows what is not there ye
         t.finger.dragTo(t.centreOf({6, 20}));
         t.type(key);
         t.finger.release();
-        CHECK(t.pattern().at({6, 20}) == Slot{low});
-        CHECK(t.pattern().at({3, 12}) == empty);
-        CHECK(filledSlots(t.pattern()) == 3);
+        CHECK(t.slots().at({6, 20}) == Slot{low});
+        CHECK(t.slots().at({3, 12}) == empty);
+        CHECK(filledSlots(t.slots()) == 3);
     }
 }
 
@@ -284,28 +286,28 @@ TEST_CASE("a button that changes the selection ends the drag, and nothing moves"
         t.finger.release();
         CHECK(t.context.workspace.selection() == selection);
         CHECK(t.grid.shownPicture().selection == selection);
-        checkOnlyBlockIsAt(t.pattern(), 3, 12);
+        checkOnlyBlockIsAt(t.slots(), 3, 12);
     }
 }
 
-TEST_CASE("a note lands in the pattern on screen when the song moves on, and then the grid catches up")
+TEST_CASE("a note lands in the column on screen when the song moves on, and then the grid catches up")
 {
     GridWithBlock t;
-    const auto first = t.context.workspace.shownPatternId(), second = t.addPattern();
+    const auto first = t.context.workspace.shownPlace(), second = t.addColumn();
     t.finger.press(t.centreOf({3, 12}));
     t.finger.dragTo(t.centreOf({3, 13}));
     t.playUntilHeard(second);
-    CHECK(t.context.workspace.shownPatternId() == first);
+    CHECK(t.context.workspace.shownPlace() == first);
     t.finger.dragTo(t.centreOf({3, 15}));
     t.finger.release();
 
-    checkOnlyBlockIsAt(*t.context.editor.song().findPattern(first), 3, 15);
-    CHECK(filledSlots(*t.context.editor.song().findPattern(second)) == 0);
-    CHECK(t.context.workspace.shownPatternId() == second);
-    CHECK(t.grid.shownPicture().pattern.id == second);
+    checkOnlyBlockIsAt(t.slotsAt(first), 3, 15);
+    CHECK(filledSlots(t.slotsAt(second)) == 0);
+    CHECK(t.context.workspace.shownPlace() == second);
+    CHECK(filledSlots(t.grid.shownPicture().slots) == 0);
 }
 
-TEST_CASE("a press ends without effect when its pattern goes off the screen")
+TEST_CASE("a press ends without effect when its column goes off the screen")
 {
     const SlotPosition note{3, 12}, gap{3, 13};
     for (const auto from : {note, gap})
@@ -313,30 +315,31 @@ TEST_CASE("a press ends without effect when its pattern goes off the screen")
             CAPTURE(from.step);
             CAPTURE(to.step);
             GridWithBlock t;
-            const auto first = t.context.workspace.shownPatternId(), second = t.addPattern();
-            t.context.workspace.showPattern(second, 1);
+            const auto first = t.context.workspace.shownPlace(), second = t.addColumn();
+            t.context.workspace.showPlace(second);
             t.put({0, 0}, high);
-            t.context.workspace.showPattern(first, 0);
+            t.context.workspace.showPlace(first);
 
             t.finger.press(t.centreOf(from));
             t.finger.dragTo(t.centreOf(to));
-            t.context.workspace.undo(); // Shows what it changed, which is the second pattern.
-            REQUIRE(t.context.workspace.shownPatternId() == second);
+            t.context.workspace.undo(); // Shows what it changed, which is in the second column.
+            REQUIRE(t.context.workspace.shownPlace() == second);
             t.finger.dragTo(t.centreOf({7, 7}));
             t.finger.release();
 
             CHECK(t.context.workspace.selection() == GridWithBlock::block);
-            CHECK(filledSlots(t.pattern()) == 0);
-            checkOnlyBlockIsAt(*t.context.editor.song().findPattern(first), 3, 12);
+            CHECK(filledSlots(t.slots()) == 0);
+            checkOnlyBlockIsAt(t.slotsAt(first), 3, 12);
         }
 }
 
-TEST_CASE("a drag goes on when another place in the song shows the same pattern")
+TEST_CASE("a drag goes on when its column moves to another place in the song")
 {
     GridWithBlock t;
     t.finger.press(t.centreOf({3, 12}));
     t.finger.dragTo(t.centreOf({3, 14}));
-    t.context.workspace.showPattern(t.context.workspace.shownPatternId(), std::nullopt);
+    REQUIRE(t.context.workspace.change(addColumn(0)));
+    REQUIRE(t.context.workspace.shownPlace() == 1);
     t.finger.release();
-    checkOnlyBlockIsAt(t.pattern(), 3, 14);
+    checkOnlyBlockIsAt(t.slots(), 3, 14);
 }

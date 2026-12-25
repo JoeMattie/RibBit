@@ -78,12 +78,12 @@ struct Rig {
     /// Delivers the messages about changes to the song, which otherwise arrive a moment later.
     void deliverChanges() { app.songChanges.dispatchPendingMessages(); }
 
-    const Slot& at(int track, int step) const { return app.workspace.shownPattern().at({track, step}); }
+    const Slot& at(int track, int step) const { return app.workspace.shownSlot({track, step}); }
     const Note* noteAt(int track, int step) const { return std::get_if<Note>(&at(track, step)); }
 
     void put(int track, int step, const Slot& slot)
     {
-        REQUIRE(app.editor.apply(setSlot(app.workspace.shownPatternId(), {track, step}, slot)).ok());
+        REQUIRE(app.editor.apply(setSlot(app.workspace.shownPlace(), {track, step}, slot)).ok());
         deliverChanges();
     }
 
@@ -98,18 +98,19 @@ struct Rig {
         return !isStub;
     }
 
-    /// Opens a song that plays pattern 1 and then pattern 2.
-    void openTwoPatterns()
+    /// Opens a song with two columns. The second one plays a single pattern, in the first row.
+    void openTwoColumns()
     {
         Song song = makeNewSong();
-        song.patterns.push_back({.id = PatternId{2}});
-        song.order.push_back(PatternId{2});
+        const auto next = patternWithNumber(rowCount);
+        song.patterns.push_back({.id = next});
+        song.order.push_back(Column::with(next));
         REQUIRE(app.workspace.openSong(song).ok());
         deliverChanges();
     }
 
     /// Any edit of the playing order, as from the songs screen.
-    void editOrder(const std::function<void(std::vector<SongPlace>&)>& edit)
+    void editOrder(const std::function<void(std::vector<Column>&)>& edit)
     {
         const Command change{"Order", std::nullopt, [&edit](Song& song) -> Status {
                                  edit(song.order);
@@ -121,7 +122,7 @@ struct Rig {
 
     void addPlace(int before, PatternId pattern)
     {
-        editOrder([&](auto& order) { order.insert(order.begin() + before, pattern); });
+        editOrder([&](auto& order) { order.insert(order.begin() + before, Column::with(pattern)); });
     }
     void removePlace(int place)
     {
@@ -131,7 +132,7 @@ struct Rig {
     void movePlace(int from, int to)
     {
         editOrder([&](auto& order) {
-            const SongPlace moved = order[static_cast<std::size_t>(from)];
+            const Column moved = order[static_cast<std::size_t>(from)];
             order.erase(order.begin() + from);
             order.insert(order.begin() + to, moved);
         });
@@ -141,10 +142,10 @@ struct Rig {
     void setOrder(const std::vector<PatternId>& wanted)
     {
         editOrder([&](auto& order) {
-            std::vector<SongPlace> left = std::exchange(order, {});
+            std::vector<Column> left = std::exchange(order, {});
             for (const PatternId pattern : wanted) {
-                const auto same = std::ranges::find(left, pattern, &SongPlace::pattern);
-                order.push_back(same == left.end() ? SongPlace(pattern) : *same);
+                const auto same = std::ranges::find(left, Column::with(pattern));
+                order.push_back(same == left.end() ? Column::with(pattern) : *same);
                 if (same != left.end())
                     left.erase(same);
             }

@@ -27,7 +27,7 @@ struct GridWithBlock : test::SevenInstrumentGrid {
         listen(frames);
         return listen(1000) > 0.001f;
     }
-    SlotBlock blockAt(const SlotRect& rect) const { return copySlots(pattern(), rect); }
+    SlotBlock blockAt(const SlotRect& rect) const { return copySlots(slots(), rect); }
 };
 
 // Two steps apart, so that there are gaps between them.
@@ -58,12 +58,12 @@ TEST_CASE("a right click on an empty slot copies the selected note with its stop
     GridWithNoteAndStop t;
     t.context.toggles.set(Toggle::tapMovesPlayhead, true);
     t.context.toggles.set(Toggle::moveCursorAfterNote, true);
-    const auto before = t.pattern();
+    const auto before = t.slots();
     for (const auto slot : {SlotPosition{2, 6}, SlotPosition{5, 12}}) {
         t.rightClick(slot);
-        CHECK(t.pattern().at(slot) == Slot{low});
-        CHECK(t.pattern().at({slot.track, slot.step + 1}) == empty);
-        CHECK(t.pattern().at({slot.track, slot.step + 3}) == stop);
+        CHECK(t.slots().at(slot) == Slot{low});
+        CHECK(t.slots().at({slot.track, slot.step + 1}) == empty);
+        CHECK(t.slots().at({slot.track, slot.step + 3}) == stop);
         CHECK(t.blockAt(t.noteAndStop).slots == std::vector<Slot>{low, empty, empty, stop});
         CHECK(t.context.workspace.selection() == t.noteAndStop);
         CHECK(t.context.workspace.cursor() == SlotPosition{2, 2});
@@ -71,34 +71,34 @@ TEST_CASE("a right click on an empty slot copies the selected note with its stop
     }
 
     t.context.workspace.undo();
-    CHECK(t.pattern().at({5, 12}) == empty);
-    CHECK(t.pattern().at({5, 15}) == empty);
-    CHECK(t.pattern().at({2, 6}) == Slot{low});
+    CHECK(t.slots().at({5, 12}) == empty);
+    CHECK(t.slots().at({5, 15}) == empty);
+    CHECK(t.slots().at({2, 6}) == Slot{low});
     t.context.workspace.undo();
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
 }
 
 TEST_CASE("a right click copies a block over several tracks, and its top left lands in the clicked slot")
 {
     GridWithThreeTracks t;
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.rightClick({4, 20});
     CHECK(t.blockAt({.track = 4, .step = 20, .tracks = 3, .steps = 3}).slots == t.blockAt(t.threeTracks).slots);
-    CHECK(t.pattern().at({4, 21}) == Slot{high});
-    CHECK(t.pattern().at({6, 21}) == patternBreak);
+    CHECK(t.slots().at({4, 21}) == Slot{high});
+    CHECK(t.slots().at({6, 21}) == patternBreak);
     t.context.workspace.undo();
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
 }
 
 TEST_CASE("at the right and the lower edge, the part of the block that does not fit is left out")
 {
     GridWithThreeTracks t;
     const auto original = t.blockAt(t.threeTracks).slots;
-    auto expected = t.pattern();
+    auto expected = t.slots();
     t.rightClick({6, 30});
     expected.at({6, 31}) = high; // The stop and the break fall off.
     expected.at({7, 30}) = low;
-    CHECK(t.pattern() == expected);
+    CHECK(t.slots() == expected);
 
     t.rightClick({4, 10}); // The next copy is whole again.
     CHECK(t.blockAt({.track = 4, .step = 10, .tracks = 3, .steps = 3}).slots == original);
@@ -113,9 +113,9 @@ TEST_CASE("gaps in a block that a right click places erase, unless that toggle i
         t.put({5, 15}, high); // The stop lands here.
         t.put({5, 16}, high);
         t.rightClick({5, 12});
-        CHECK(t.pattern().at({5, 13}) == (erase ? empty : Slot{high}));
-        CHECK(t.pattern().at({5, 15}) == stop);
-        CHECK(t.pattern().at({5, 16}) == Slot{high});
+        CHECK(t.slots().at({5, 13}) == (erase ? empty : Slot{high}));
+        CHECK(t.slots().at({5, 15}) == stop);
+        CHECK(t.slots().at({5, 16}) == Slot{high});
     }
 }
 
@@ -135,7 +135,7 @@ TEST_CASE("wherever it is clicked, a right click with several slots selected doe
         for (int track = 0; track < trackCount; ++track)
             for (int step = 0; step < stepCount; step += 5) {
                 GridWithThreeTracks clicked, pasted;
-                if (clicked.pattern().at({track, step}) != empty)
+                if (clicked.slots().at({track, step}) != empty)
                     continue;
                 for (auto* t : {&clicked, &pasted}) {
                     t->context.toggles.set(Toggle::pastedGapsErase, erase);
@@ -145,7 +145,7 @@ TEST_CASE("wherever it is clicked, a right click with several slots selected doe
                 pasted.context.workspace.copy();
                 pasted.context.workspace.select(SlotRect::single({track, step}));
                 pasted.context.workspace.paste();
-                const auto areSame = clicked.pattern() == pasted.pattern();
+                const auto areSame = clicked.slots() == pasted.slots();
                 CAPTURE(erase);
                 CAPTURE(track);
                 CAPTURE(step);
@@ -162,10 +162,10 @@ TEST_CASE("a selection without a note or a stop copies nothing, whatever its siz
             GridWithBlock t{selected};
             t.put({1, 4}, high); // Within reach of four empty slots that land on step 2.
             t.put({4, 10}, onlyContent);
-            const auto before = t.pattern();
+            const auto before = t.slots();
             const auto song = t.context.editor.snapshot();
             t.rightClick({1, 1});
-            CHECK(t.pattern() == before);
+            CHECK(t.slots() == before);
             CHECK(t.context.editor.snapshot() == song);
             CHECK(t.context.workspace.selection() == selected);
         }
@@ -188,10 +188,10 @@ TEST_CASE("a right click on a filled slot erases that one slot, however many are
         GridWithNoteAndStop t;
         t.put({6, 9}, high);
         t.put({6, 10}, high);
-        auto expected = t.pattern();
+        auto expected = t.slots();
         expected.at(slot) = Empty{};
         t.rightClick(slot);
-        CHECK(t.pattern() == expected);
+        CHECK(t.slots() == expected);
         CHECK(t.context.workspace.selection() == t.noteAndStop);
     }
 }
@@ -206,8 +206,8 @@ TEST_CASE("a right click that copies a block leaves alone what the Copy button h
     t.rightClick({5, 12});
     t.context.workspace.select(SlotRect::single({0, 9}));
     t.context.workspace.paste();
-    CHECK(t.pattern().at({0, 9}) == Slot{high});
-    CHECK(t.pattern().at({0, 12}) == empty);
+    CHECK(t.slots().at({0, 9}) == Slot{high});
+    CHECK(t.slots().at({0, 12}) == empty);
 }
 
 TEST_CASE("a block that a right click places makes no sound of its own, like a pasted one")
@@ -217,7 +217,7 @@ TEST_CASE("a block that a right click places makes no sound of its own, like a p
         if (isPlaying)
             t.context.workspace.togglePlay();
         t.rightClick({5, 12});
-        CHECK(t.pattern().at({5, 12}) == Slot{low});
+        CHECK(t.slots().at({5, 12}) == Slot{low});
         CHECK(t.listen(2000) < 0.001f); // While playing, this is still step 1, which is empty.
     }
 }
@@ -242,24 +242,24 @@ TEST_CASE("after a right click puts another note under the cursor, the velocity 
     t.put({2, 2}, low);
     t.put({2, 3}, soft);
     t.context.workspace.select({.track = 2, .step = 2, .tracks = 1, .steps = 2});
-    const auto before = t.pattern();
+    const auto before = t.slots();
     REQUIRE(t.context.workspace.cursor() == SlotPosition{2, 2});
     REQUIRE(t.context.workspace.velocity() == Velocity{90});
 
     t.rightClick({2, 1});
-    CHECK(t.pattern().at({2, 1}) == Slot{low});
-    CHECK(t.pattern().at({2, 2}) == Slot{soft});
+    CHECK(t.slots().at({2, 1}) == Slot{low});
+    CHECK(t.slots().at({2, 2}) == Slot{soft});
     CHECK(t.context.workspace.velocity() == Velocity{20});
 
     t.context.workspace.setVelocity(Velocity{90});
-    CHECK(t.pattern().at({2, 2}) == Slot{louder});
+    CHECK(t.slots().at({2, 2}) == Slot{louder});
     CHECK(t.context.workspace.velocity() == Velocity{90});
 
     t.context.workspace.undo();
-    CHECK(t.pattern().at({2, 2}) == Slot{soft});
+    CHECK(t.slots().at({2, 2}) == Slot{soft});
     CHECK(t.context.workspace.velocity() == Velocity{20});
     t.context.workspace.undo();
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
     CHECK(t.context.workspace.velocity() == Velocity{90});
 }
 
@@ -276,8 +276,8 @@ TEST_CASE("a block that puts a stop or an erased gap under the cursor leaves the
         const Slot ended = putsStop ? Slot{stop} : Slot{empty};
 
         t.rightClick({2, 2});
-        CHECK(t.pattern().at({2, 2}) == Slot{low});
-        CHECK(t.pattern().at({2, 3}) == ended);
+        CHECK(t.slots().at({2, 2}) == Slot{low});
+        CHECK(t.slots().at({2, 3}) == ended);
         CHECK(t.context.workspace.velocity() == Velocity{90});
     }
 }

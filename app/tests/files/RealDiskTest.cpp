@@ -430,7 +430,7 @@ TEST_CASE("saving and the recovery copies go on while a song is exported")
     const auto file = folders.songs.getChildFile("Bus.rib");
     const auto wav = folders.exports.getChildFile("Bus.wav");
     RealRig rig{folders};
-    REQUIRE(rig.app.workspace.change(setSlot(PatternId{1}, {0, 0}, Note{})));
+    REQUIRE(rig.app.workspace.change(setSlot(0, {0, 0}, Note{})));
     rig.saveIn(file);
 
     test::Hold hold{rig.exportDisk, pathTo(folders.exports)};

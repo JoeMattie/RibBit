@@ -59,10 +59,10 @@ Silent only(size_t track)
 // Tracks 3 and 5 are silent. They have notes and stops, and gaps between them.
 grid::GridPicture busyPicture(SlotPosition cursor)
 {
-    grid::GridPicture picture{.pattern = test::busyPattern(), .cursor = cursor, .selection = SlotRect::single(cursor)};
+    grid::GridPicture picture{.slots = test::busyPattern(), .cursor = cursor, .selection = SlotRect::single(cursor)};
     picture.isSilent[2] = picture.isSilent[4] = true;
-    picture.pattern.at({2, 6}) = Stop{};
-    picture.pattern.at({2, 7}) = Empty{};
+    picture.slots.at({2, 6}) = Stop{};
+    picture.slots.at({2, 7}) = Empty{};
     return picture;
 }
 
@@ -128,7 +128,7 @@ TEST_CASE("the grid marks every track that mute or solo silences, and says why")
     t.solo(4);
     CHECK(t.marked() == allBut({4}));
     CHECK(t.spoken() == "Track 3 is muted, and another track is on solo. Tracks 1, 2, 4, 6, 7 and 8 are "
-                         "silent because another track is on solo.");
+                        "silent because another track is on solo.");
     CHECK(t.tooltip(0) == "Track 1 is silent because another track is on solo.");
     CHECK(t.tooltip(2) == "Track 3 is muted, and another track is on solo.");
     CHECK(t.tooltip(4).isEmpty());
@@ -154,7 +154,7 @@ TEST_CASE("the grid marks every track that mute or solo silences, and says why")
     t.solo(4);
     CHECK(t.marked() == allBut({4}));
     CHECK(t.spoken() == "Tracks 3 and 4 are muted, and another track is on solo. Tracks 1, 2, 6, 7 and 8 "
-                         "are silent because another track is on solo.");
+                        "are silent because another track is on solo.");
 }
 
 TEST_CASE("the signs follow Undo, Redo and another song")
@@ -245,10 +245,10 @@ TEST_CASE("the row of a silent track is hollow in every gap, and its notes and s
     const auto picture = busyPicture({0, 0});
     const auto marked = drawGrid(picture), plain = drawGrid(withoutSigns(picture));
     for (const auto track : {2, 4})
-        for (int step = 0; step < playedStepCount(picture.pattern); ++step) {
+        for (int step = 0; step < playedStepCount(picture.slots); ++step) {
             CAPTURE(track);
             CAPTURE(step);
-            const auto& slot = picture.pattern.at({track, step});
+            const auto& slot = picture.slots.at({track, step});
             const auto bounds = places.slot({track, step});
             const auto inside = // Without the round corners of a note, where the slot behind it shows.
                 std::holds_alternative<Note>(slot) ? bounds.reduced(4.0f) : bounds.withSizeKeepingCentre(12.0f, 12.0f);

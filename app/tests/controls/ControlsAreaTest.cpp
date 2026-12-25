@@ -250,7 +250,7 @@ TEST_CASE("the selection and clipboard buttons do their jobs")
     CHECK(rig.app.workspace.selection() == SlotRect::wholeGrid());
     rig.press("Cut");
     CHECK_FALSE(rig.noteAt(0, 0));
-    if (!rig.coreCan(pasteSlots(PatternId{1}, {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+    if (!rig.coreCan(pasteSlots(0, {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
         return;
     rig.press("Paste");
     CHECK(rig.noteAt(0, 0));
@@ -336,13 +336,13 @@ TEST_CASE("rotate and glide change the notes")
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
 
-    if (rig.coreCan(rotateSlots(PatternId{1}, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
+    if (rig.coreCan(rotateSlots(0, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
         rig.press("Rotate left");
         CHECK(rig.noteAt(0, 3));
         rig.press("Rotate right");
         CHECK(rig.noteAt(0, 0));
     }
-    if (rig.coreCan(setGlide(PatternId{1}, SlotRect::single({0, 0}), true))) {
+    if (rig.coreCan(setGlide(0, SlotRect::single({0, 0}), true))) {
         rig.press("Glide");
         CHECK(rig.noteAt(0, 0)->glide);
         CHECK(rig.isLit("Glide"));

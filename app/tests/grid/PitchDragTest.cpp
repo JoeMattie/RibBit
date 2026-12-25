@@ -35,8 +35,8 @@ struct GridWithNote : test::TestGrid {
         finger.held = Mods{held};
         finger.dragTo(centreOf(dragged) + juce::Point{slotsToTheRight * 39.0f, -up * oneStep});
     }
-    int shownPitch() const { return pitchIn(grid.shownPicture().pattern); }
-    int pitch() const { return pitchIn(pattern()); }
+    int shownPitch() const { return pitchIn(grid.shownPicture().slots); }
+    int pitch() const { return pitchIn(slots()); }
 
     // In a quarter of a second.
     int heardSwings()
@@ -47,14 +47,14 @@ struct GridWithNote : test::TestGrid {
     }
 
 private:
-    static int pitchIn(const Pattern& pattern) { return std::get<Note>(pattern.at(dragged)).pitch.value(); }
+    static int pitchIn(const SlotGrid& slots) { return std::get<Note>(slots.at(dragged)).pitch.value(); }
 };
 } // namespace
 
 TEST_CASE("a right drag up or down on a note changes its pitch by semitones, and the selection stays where it is")
 {
     GridWithNote t;
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.pressRight(dragged);
     struct Stage {
         float up;
@@ -64,17 +64,17 @@ TEST_CASE("a right drag up or down on a note changes its pitch by semitones, and
                                     Stage{-3.2f, 57}, Stage{4.3f, 64}}) {
         t.dragTo(up);
         CHECK(t.shownPitch() == pitch);
-        CHECK(t.pattern() == before); // The song waits for the release.
+        CHECK(t.slots() == before); // The song waits for the release.
     }
     t.finger.release();
     auto expected = before;
     expected.at(dragged) = noteWith(64);
-    CHECK(t.pattern() == expected);
+    CHECK(t.slots() == expected);
     CHECK(t.context.workspace.selection() == SlotRect::single({0, 0}));
     CHECK(t.context.workspace.cursor() == SlotPosition{0, 0});
 
     t.context.workspace.undo(); // The whole drag is one step.
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
 }
 
 TEST_CASE("once a movement up or down has decided for the pitch, only that counts until the release")
@@ -222,7 +222,7 @@ TEST_CASE("a hand that only shakes during a right click erases the note, also ov
         t.finger.dragTo(corner + shaking);
         CHECK(t.shownPitch() == 60);
         t.finger.release();
-        CHECK(t.pattern().at(dragged) == Slot{Empty{}});
+        CHECK(t.slots().at(dragged) == Slot{Empty{}});
         t.context.workspace.undo();
         CHECK(t.pitch() == 60);
     }
@@ -236,11 +236,11 @@ TEST_CASE("when the note is gone before the right button moves, the drag does no
         t.context.workspace.select(SlotRect::single(stop)); // Which a right click would copy.
         t.pressRight(dragged);
         t.put(dragged, Empty{});
-        const auto before = t.pattern();
+        const auto before = t.slots();
         t.dragTo(up);
-        CHECK(t.grid.shownPicture().pattern == before);
+        CHECK(t.grid.shownPicture().slots == before);
         t.finger.release();
-        CHECK(t.pattern() == before);
+        CHECK(t.slots() == before);
         CHECK(t.context.workspace.selection() == SlotRect::single(stop));
     }
 }
@@ -346,11 +346,11 @@ TEST_CASE("the note can disappear while it is dragged, and then the release chan
         t.pressRight(dragged);
         t.dragTo(1.2f);
         t.put(dragged, gone); // As when another finger presses a button.
-        const auto before = t.pattern();
+        const auto before = t.slots();
         t.dragTo(5.2f);
-        CHECK(t.grid.shownPicture().pattern == before);
+        CHECK(t.grid.shownPicture().slots == before);
         t.finger.release();
-        CHECK(t.pattern() == before);
+        CHECK(t.slots() == before);
     }
 }
 

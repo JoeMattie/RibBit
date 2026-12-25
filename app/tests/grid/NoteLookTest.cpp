@@ -14,7 +14,7 @@ using grid::GridPicture;
 
 namespace {
 constexpr std::array everyScale{1.0f, 0.6f, 2.0f}; // 0.6 is the smallest window, 768 x 480.
-constexpr std::array corners{SlotPosition{0, 0}, SlotPosition{0, 31}, SlotPosition{7, 0}, SlotPosition{7, 31}};
+constexpr std::array corners{SlotPosition{0, 0}, SlotPosition{0, 31}, SlotPosition{11, 0}, SlotPosition{11, 31}};
 constexpr SlotPosition middle{3, 9};
 
 const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
@@ -102,13 +102,11 @@ juce::Colour fillFor(int pitch)
 struct EveryNoteWithItsStop {
     explicit EveryNoteWithItsStop(float drawnScale) : scale{drawnScale}
     {
-        GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+        GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
         for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
-            picture.pattern.at(noteAt(pitch)) = Note{.pitch = Pitch{pitch},
-                                                     .instrument = instrumentFor(pitch),
-                                                     .velocity = Velocity{64},
-                                                     .glide = true};
-            picture.pattern.at(stopAt(pitch)) = Stop{};
+            picture.slots.at(noteAt(pitch)) = Note{
+                .pitch = Pitch{pitch}, .instrument = instrumentFor(pitch), .velocity = Velocity{64}, .glide = true};
+            picture.slots.at(stopAt(pitch)) = Stop{};
         }
         image = test::drawGrid(picture, scale);
     }
@@ -164,11 +162,11 @@ void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumbe
 
 TEST_CASE("a note is filled with the colour for its pitch and instrument, and its border has the instrument's")
 {
-    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
     for (const auto number : {1, 12, 23, 34, 67, 99})
         for (const auto pitch : {Pitch::lowest, 77, 78, Pitch::highest})
             for (const auto track : {0, 5}) { // Any instrument can be on any track.
-                picture.pattern.at({track, 10}) = Note{.pitch = Pitch{pitch}, .instrument = InstrumentNumber{number}};
+                picture.slots.at({track, 10}) = Note{.pitch = Pitch{pitch}, .instrument = InstrumentNumber{number}};
                 const auto image = test::drawGrid(picture);
                 const auto slot = places.slot({track, 10});
                 const auto at = [&](juce::Point<float> point) {
@@ -238,11 +236,11 @@ TEST_CASE("after the end of the pattern, the names can still be read, as far as 
         const auto index = pitch - Pitch::lowest;
         return SlotPosition{.track = index / steps, .step = firstStep + index % steps};
     };
-    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
     for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch)
-        picture.pattern.at(placeOf(pitch)) = Note{.pitch = Pitch{pitch}, .instrument = instrumentFor(pitch)};
+        picture.slots.at(placeOf(pitch)) = Note{.pitch = Pitch{pitch}, .instrument = instrumentFor(pitch)};
     const auto played = test::drawGrid(picture, scale);
-    picture.pattern.at({7, firstStep - 1}) = PatternBreak{};
+    picture.slots.at({7, firstStep - 1}) = PatternBreak{};
     const auto neverPlayed = test::drawGrid(picture, scale);
 
     for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
@@ -261,13 +259,13 @@ TEST_CASE("the border touches the fill, without a dark line between them")
     const auto isBetween = [](int value, int one, int other) {
         return value >= std::min(one, other) - 3 && value <= std::max(one, other) + 3;
     };
-    GridPicture picture{.pattern = test::fullPattern(), .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    GridPicture picture{.slots = test::fullPattern(), .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
     for (const auto scale : everyScale) {
         const auto image = test::drawGrid(picture, scale);
         for (int step = 0; step < stepCount; ++step) {
             CAPTURE(scale);
             CAPTURE(step);
-            const auto& note = std::get<Note>(picture.pattern.at({5, step}));
+            const auto& note = std::get<Note>(picture.slots.at({5, step}));
             if (grid::noteName(note.pitch).containsChar('#'))
                 continue; // The other names have a hyphen in the middle, and nothing above it.
             const auto border = look::instrumentColour(note.instrument.value());
@@ -291,7 +289,7 @@ TEST_CASE("a selected note keeps its border, with a dark line around it and a gr
     GridOnPage t;
     // The line covers the dark part of the frame at the first step.
     t.context.toggles.setPlayheadStyle(PlayheadStyle::dash);
-    const auto instrumentAt = [&](SlotPosition slot) { return std::get<Note>(t.pattern().at(slot)).instrument; };
+    const auto instrumentAt = [&](SlotPosition slot) { return std::get<Note>(t.slots().at(slot)).instrument; };
     for (const auto scale : everyScale) {
         t.context.workspace.select(SlotRect::single(middle));
         checkFrame(t.draw(scale), middle, instrumentAt(middle), scale);
@@ -321,9 +319,9 @@ TEST_CASE("a frame that leaves the edge of the grid leaves nothing behind")
 
 TEST_CASE("on a silent track, only empty slots are hollow, so a stop looks as always in its whole slot")
 {
-    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
-    picture.pattern.at({2, 1}) = Stop{};
-    picture.pattern.at({2, 5}) = Stop{};
+    GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    picture.slots.at({2, 1}) = Stop{};
+    picture.slots.at({2, 5}) = Stop{};
     const auto plain = test::drawGrid(picture);
     picture.isSilent[2] = true;
     const auto silent = test::drawGrid(picture);
@@ -340,7 +338,7 @@ TEST_CASE("on a silent track, only empty slots are hollow, so a stop looks as al
 TEST_CASE("the sign of a silent track leaves room for the playhead on the first step")
 {
     constexpr float reachOfTheLine = 2.0f;
-    GridPicture picture{.pattern = {}, .cursor = {7, 9}, .selection = SlotRect::single({7, 9})};
+    GridPicture picture{.slots = {}, .cursor = {7, 9}, .selection = SlotRect::single({7, 9})};
     const auto plain = test::drawGrid(picture, 2.0f);
     picture.isSilent[2] = true;
     const auto silent = test::drawGrid(picture, 2.0f);
@@ -357,7 +355,7 @@ TEST_CASE("pictures of the note colours: a full pattern, a selected note close u
         test::keepToLookAt(t.draw(scale), name);
 
     std::vector<juce::Image> closeUps;
-    for (const auto slot : {SlotPosition{5, 18}, SlotPosition{7, 31}, SlotPosition{0, 0}}) {
+    for (const auto slot : {SlotPosition{5, 18}, SlotPosition{11, 31}, SlotPosition{0, 0}}) {
         t.context.workspace.select(SlotRect::single(slot));
         const auto around = GridOnPage::slot(slot).expanded(100.0f, 45.0f).toNearestInt();
         closeUps.push_back(

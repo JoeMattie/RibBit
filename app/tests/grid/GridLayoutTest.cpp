@@ -78,7 +78,7 @@ TEST_CASE("a line parts every third track from the next, and a tap on it finds a
             CHECK(places.slotAt({100, line.getCentreY()})->track == track);
         }
     }
-    CHECK(places.slots(SlotRect::wholePattern()).getBottom() == doctest::Approx(412));
+    CHECK(places.slots(SlotRect::wholeGrid()).getBottom() == doctest::Approx(412));
 }
 
 TEST_CASE("the strip above and the track numbers are not slots")
