@@ -198,19 +198,18 @@ TEST_CASE("used folders: a copy of a home folder is another one from its first s
         CHECK(folders.isHere(onComputer));
         CHECK(markOf(rig.disk, onOtherLetter.folder) == own);
         CHECK(markOf(rig.disk, onComputer.folder) == mark);
-        CHECK(rig.used() == Paths{onStick.folder, onComputer.folder}); // Nothing was saved in it yet.
+        CHECK(rig.used() == Paths{onOtherLetter.folder, onStick.folder, onComputer.folder}); // It has songs.
     }
     SUBCASE("there is a copy of the copy")
     {
         CHECK(folders.isHere(onOtherLetter));
         const std::string own = markOf(rig.disk, onOtherLetter.folder);
         rig.copy(onOtherLetter, documents);
-        CHECK(folders.isHere(documents));
-        CHECK(markOf(rig.disk, documents.folder) == own); // Only what was used is known.
-        CHECK(rig.save(onOtherLetter, "Songs/Bus.rib"));
-        CHECK(folders.isHere(documents));
+        CHECK(folders.isHere(documents)); // Nobody has saved anything in the first copy.
+        CHECK(!markOf(rig.disk, documents.folder).empty());
         CHECK(markOf(rig.disk, documents.folder) != own);
         CHECK(markOf(rig.disk, documents.folder) != mark);
+        CHECK(markOf(rig.disk, onOtherLetter.folder) == own);
     }
     SUBCASE("the first one is gone, so it was only moved")
     {
@@ -235,6 +234,30 @@ TEST_CASE("used folders: a copy of a home folder is another one from its first s
         CHECK(folders.isHere(onOtherLetter));
         rig.disk.beforeCall = {};
         rig.disk.repair();
+        CHECK(markOf(rig.disk, onOtherLetter.folder) != mark);
+    }
+    SUBCASE("it cannot be noted, and for a moment it cannot be read either")
+    {
+        for (int failingReads = 0; failingReads < 6; ++failingReads) {
+            CAPTURE(failingReads);
+            int readsLeft = failingReads;
+            bool wasTried = false;
+            rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+                if (path != noteIn(onOtherLetter.folder))
+                    return;
+                wasTried = wasTried || kind == "append";
+                rig.disk.repair();
+                rig.disk.failEvery("append", "about", DiskResult::full);
+                if (kind == "read" && wasTried && readsLeft-- > 0)
+                    rig.disk.failEvery("read", "about", DiskResult::inUse);
+            };
+            CHECK(!folders.isHere(onOtherLetter));
+            CHECK(wasTried);
+            rig.disk.beforeCall = {};
+            rig.disk.repair();
+            CHECK(markOf(rig.disk, onOtherLetter.folder) == mark);
+        }
+        CHECK(folders.isHere(onOtherLetter));
         CHECK(markOf(rig.disk, onOtherLetter.folder) != mark);
     }
     SUBCASE("it cannot be noted")
@@ -430,6 +453,66 @@ TEST_CASE("used folders: each has the number of its drive from when it was used"
     REQUIRE(folders.size() == 2);
     CHECK(folders.at(0).drive.empty());
     CHECK(folders.at(1).drive == "4711");
+}
+
+TEST_CASE("used folders: a folder with songs gets its turn from the first start in it")
+{
+    Rig rig;
+    REQUIRE(rig.save(onComputer, "Songs/Bus.rib"));
+    UsedFolders folders(rig.disk, listFile);
+    const auto wereOnlyStarted = [&] {
+        Paths paths;
+        for (const UsedFolder& each : folders.newestFirst())
+            if (each.wasOnlyStarted)
+                paths.push_back(each.home.folder);
+        return paths;
+    };
+    SUBCASE("somebody has copied songs into it by hand")
+    {
+        rig.put(onStick.at("Songs/Bus.rib"), "song");
+        CHECK(folders.isHere(onStick));
+        CHECK(rig.used() == Paths{onStick.folder, onComputer.folder});
+        CHECK(wereOnlyStarted() == Paths{onStick.folder});
+
+        CHECK(rig.save(onComputer, "Songs/Tram.rib"));
+        CHECK(folders.isHere(onStick)); // Later starts do not count.
+        CHECK(rig.used() == Paths{onComputer.folder, onStick.folder});
+        rig.move(onStick, onOtherLetter);
+        CHECK(folders.isHere(onOtherLetter));
+        CHECK(rig.used() == Paths{onComputer.folder, onOtherLetter.folder});
+        CHECK(wereOnlyStarted() == Paths{onOtherLetter.folder});
+        CHECK(rig.save(onOtherLetter, "Songs/Tram.rib"));
+        CHECK(rig.used() == Paths{onOtherLetter.folder, onComputer.folder});
+        CHECK(wereOnlyStarted().empty());
+    }
+    SUBCASE("there are only sounds in it")
+    {
+        rig.put(onStick.at("Sounds/Bass.bit"), "sound");
+        CHECK(folders.isHere(onStick));
+        CHECK(wereOnlyStarted() == Paths{onStick.folder});
+    }
+    SUBCASE("there is nothing in it")
+    {
+        rig.put(onStick.at("Songs/desktop.ini"), "made by the system");
+        CHECK(folders.isHere(onStick));
+        CHECK(rig.used() == Paths{onComputer.folder});
+        CHECK(!rig.disk.has(noteIn(onStick.folder)));
+    }
+    SUBCASE("it is the one in Documents, where every copy of the app looks anyway")
+    {
+        rig.put(documents.at("Songs/Bus.rib"), "song");
+        CHECK(folders.isHere(documents));
+        CHECK(rig.used() == Paths{onComputer.folder});
+    }
+    SUBCASE("it cannot be noted just now")
+    {
+        rig.put(onStick.at("Songs/Bus.rib"), "song");
+        rig.disk.failEvery("append", "used", DiskResult::full);
+        CHECK(!folders.isHere(onStick));
+        rig.disk.repair();
+        CHECK(folders.isHere(onStick));
+        CHECK(wereOnlyStarted() == Paths{onStick.folder});
+    }
 }
 
 TEST_CASE("used folders: a stop or a failure at any step loses no other folder, and the next save notes it")

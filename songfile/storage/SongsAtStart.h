@@ -53,6 +53,9 @@ public:
     LeftThere leaveThere(const SongsElsewhere& found);
     BroughtBack bringBack(const SongsToBringBack& songs, const GoOn& goOn = {});
     DiskResult drop(const SongsToBringBack& songs);
+    /// Call it when somebody has deleted a song in the app. The next copy of the app must hear of that before it finds
+    /// the same song in another folder.
+    bool forget(const std::filesystem::path& song, const std::optional<Checksum>& content);
 
 private:
     Disk& disk;

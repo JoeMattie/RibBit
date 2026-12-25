@@ -1,5 +1,7 @@
 #include "songfile/storage/SongsAtStart.h"
 
+#include "songfile/storage/Places.h"
+
 #include <algorithm>
 #include <iterator>
 #include <string>
@@ -69,8 +71,11 @@ private:
             const bool hasCopies = std::ranges::find(lost, each.mark) != lost.end();
             if (hasCopies && !isDoneWithLost(each.mark, goOn))
                 return false;
-            if (!isGone(each))
-                return isDoneWith({each.home.folder, each.home.isOnlyOurs, each.mark}, each.isThere);
+            // Nobody has to wait for a stick on which nothing was saved. But a song can have been deleted there.
+            const bool mustWait = !isGone(each) && (each.isThere || !each.wasOnlyStarted);
+            if (mustWait)
+                return isDoneWith({each.home.folder, each.home.isOnlyOurs, each.mark},
+                                  each.isThere && !each.wasOnlyStarted);
             if (!hasCopies)
                 goneUnknown.push_back(each.home.folder);
             return true;
@@ -90,7 +95,7 @@ private:
         return !next.lost && std::ranges::find(left, mark) == left.end();
     }
 
-    /// Not sure means that it can be another folder that is in that place now.
+    /// Not sure means that it can be another folder that is in that place now, or one that nobody has worked in.
     bool isDoneWith(const HomeOfSongs& from, bool isSure)
     {
         using Next = SongsElsewhere::Next;
@@ -139,7 +144,8 @@ private:
     const HomeOfSongs home;
     bool mustAsk;
     std::vector<std::string> lost;     ///< The marks of those that are gone and have spare copies.
-    std::vector<fs::path> goneUnknown; ///< Gone without any. A song that was deleted there can come from an older one.
+    /// Gone without any, or away. A song that was deleted there can come from an older one.
+    std::vector<fs::path> goneUnknown;
     NextSongs next;
 };
 
@@ -167,11 +173,14 @@ BroughtOver SongsAtStart::bring(const SongsElsewhere& found, const GoOn& goOn)
 
 LeftThere SongsAtStart::leaveThere(const SongsElsewhere& found)
 {
-    const bool isNoted = homes.saidNo(home);
-    LeftThere left = BringOver(disk, home, user).leaveThere(found);
-    if (!isNoted && !left.notNoted) // The next copy of the app would not hear of the answer.
-        left.notNoted = DiskResult::failed;
-    return left;
+    if (!homes.saidNo(home)) // The next copy of the app would not hear of the answer. So the app asks again.
+        return {.files = {}, .notNoted = DiskResult::failed};
+    return BringOver(disk, home, user).leaveThere(found);
+}
+
+bool SongsAtStart::forget(const fs::path& song, const std::optional<Checksum>& content)
+{
+    return spare.forget(song, content) && (!nameInHome(disk, home.folder, song) || homes.isInUse(home));
 }
 
 BroughtBack SongsAtStart::bringBack(const SongsToBringBack& songs, const GoOn& goOn)

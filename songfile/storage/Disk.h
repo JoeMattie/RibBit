@@ -152,6 +152,9 @@ bool isFileDeleted(Disk& disk, const std::filesystem::path& file);
 /// Of the drive on which this folder has its place now, also when there is no such folder.
 std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder);
 
+/// Nothing is in it but what the system itself puts there. A folder that cannot be read is not empty.
+bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder);
+
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);
 

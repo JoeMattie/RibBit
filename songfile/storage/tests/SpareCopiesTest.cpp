@@ -420,8 +420,8 @@ TEST_CASE("spare copies: a song that was deleted in the last release does not co
         rig.disk.repair();
         CHECK(rig.askedAt(newer).empty());
     }
-    CHECK(rig.copies() == Names{"tram"}); // Nobody has said so for the older folder.
-    CHECK(rig.copies(spare / "missing") == Names{"tram"});
+    CHECK(rig.copies() == Names{"bus", "tram"});
+    CHECK(rig.copies(spare / "missing") == Names{"tram"}); // Nobody has said so for the older folder.
 }
 
 TEST_CASE("spare copies: a song that was deleted in the app never comes back")

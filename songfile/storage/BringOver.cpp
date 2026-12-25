@@ -98,25 +98,6 @@ bool leadsToSomethingDeleted(Disk& disk, const fs::path& link, const std::functi
            std::ranges::find(away, textOf(link.filename())) == away.end() && isNothing(look());
 }
 
-/// These appear by themselves when somebody only opens a folder.
-bool isMadeBySystem(const FileInFolder& file)
-{
-    const std::string name = withSmallLetters(file.name);
-    return name == ".ds_store" || name == "desktop.ini" || name == "thumbs.db";
-}
-
-/// One that cannot be read is not empty.
-bool isMissingOrEmpty(Disk& disk, const fs::path& folder)
-{
-    std::vector<FileInFolder> files;
-    std::vector<std::string> folders;
-    std::vector<std::string> links;
-    return disk.look(folder) == Found::nothing ||
-           (disk.list(folder, files) == DiskResult::done && std::ranges::all_of(files, isMadeBySystem) &&
-            disk.listFolders(folder, folders) == DiskResult::done && folders.empty() &&
-            disk.listLinksToMissingDrives(folder, links) == DiskResult::done && links.empty());
-}
-
 /// Walks through the folders that can hold songs of ours, and reads the songs and sounds in them.
 class Walk {
 public:

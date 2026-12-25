@@ -305,7 +305,7 @@ void SpareSongs::deleted(const juce::File& song, const std::optional<Checksum>& 
 {
     if (!keepsCopies())
         return;
-    background.run([this, path = pathTo(song), content] { return copies->forget(path, content); },
+    background.run([this, path = pathTo(song), content] { return atStart->forget(path, content); },
                    [this, song, content](bool isForgotten) {
                        if (!isForgotten)
                            notForgotten.insert_or_assign(song, content);

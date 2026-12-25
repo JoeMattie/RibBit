@@ -104,7 +104,8 @@ struct Rig {
     {
         const Checksum content = checksumOf(*disk.at(home.at(name)));
         disk.takeAway(home.at(name));
-        REQUIRE(SpareCopies(disk, spareFolder, home, user).forget(home.at(name), content));
+        SpareCopies spare(disk, spareFolder, home, user);
+        REQUIRE(SongsAtStart(disk, spare, home, documents, user, usedFolders).forget(home.at(name), content));
     }
     void deleteFolder(const fs::path& folder)
     {
@@ -144,6 +145,11 @@ struct Rig {
         std::string name = textOf(file.lexically_relative(folder));
         std::ranges::replace(name, '\\', '/');
         return name;
+    }
+    bool hasSpareCopyOf(const std::string& contents) const
+    {
+        return std::ranges::any_of(disk.filesIn(spareFolder),
+                                   [&](const fs::path& file) { return disk.at(file) == contents; });
     }
     /// Every song and sound in this home folder, with its content.
     Files in(const HomeOfSongs& home) const
@@ -309,6 +315,81 @@ TEST_CASE("at the start: a copy of the app in which nothing was saved also knows
     rig.deleteInApp(first, tram);
     CHECK(rig.start(second).cameByThemselves == Names{bus});
     CHECK(rig.in(second) == Files{{bus, "bus"}});
+}
+
+TEST_CASE("at the start: three releases in a row, and nobody saves anything in the second one")
+{
+    Rig rig;
+    rig.save(first, bus, "bus");
+    rig.save(first, tram, "tram");
+    rig.put(second, bus, "bus"); // Copied by hand.
+    rig.put(second, tram, "tram");
+    const std::string own = "Songs/Own.rib";
+    rig.put(second, own, "own");
+
+    SUBCASE("a song is deleted there in the app")
+    {
+        CHECK(rig.start(second).isNothing());
+        rig.deleteInApp(second, tram);
+        CHECK(rig.start(third).cameByThemselves.size() == 2);
+        CHECK(rig.in(third) == Files{{bus, "bus"}, {own, "own"}});
+    }
+    SUBCASE("a song is deleted there in Explorer")
+    {
+        CHECK(rig.start(second).isNothing());
+        rig.disk.takeAway(second.at(tram));
+        const Told told = rig.start(third);
+        CHECK(told.cameByThemselves.empty()); // Nobody has worked there.
+        CHECK(told.asked == Names{bus, own});
+        CHECK(rig.in(third) == Files{{bus, "bus"}, {own, "own"}});
+    }
+    SUBCASE("a song is deleted there in Explorer, and then its drive is out")
+    {
+        rig.moveFolder(second, onStick);
+        CHECK(rig.start(onStick).isNothing());
+        rig.disk.takeAway(onStick.at(tram));
+        rig.disk.removedDrives = {onStick.folder.parent_path()};
+        const Told told = rig.start(third, Answer::later);
+        CHECK(told.missing.empty());
+        CHECK(told.asked == Names{bus, tram});
+        CHECK(told.mayHaveBeenDeletedIn == Names{pathInText(onStick.folder)});
+        CHECK(rig.in(third).empty());
+    }
+    SUBCASE("songs are refused there")
+    {
+        rig.disk.takeAway(second.at(tram));
+        CHECK(rig.start(second, Answer::no).asked == Names{tram});
+        const Told told = rig.start(third);
+        CHECK(told.cameByThemselves.empty());
+        CHECK(told.asked == Names{bus, own});
+        CHECK(rig.in(third) == Files{{bus, "bus"}, {own, "own"}});
+    }
+    SUBCASE("somebody wants to decide later there")
+    {
+        rig.disk.takeAway(second.at(tram));
+        CHECK(rig.start(second, Answer::later).asked == Names{tram});
+        const Told told = rig.start(third);
+        CHECK(told.cameByThemselves.empty());
+        CHECK(told.asked == Names{bus, own, tram});
+        CHECK(rig.in(third) == Files{{bus, "bus"}, {own, "own"}, {tram, "tram"}});
+    }
+    SUBCASE("somebody saves in the first one again")
+    {
+        CHECK(rig.start(second).isNothing());
+        rig.save(first, car, "car");
+        CHECK(rig.start(second, Answer::later).asked == Names{car});
+        const Told told = rig.start(third);
+        CHECK(told.cameByThemselves == Names{car, bus, tram});
+        CHECK(told.asked == Names{own});
+    }
+}
+
+TEST_CASE("at the start: to begin with the app from inside its zip does not lead to a question")
+{
+    Rig rig;
+    rig.put(documents, bus, "bus");
+    CHECK(rig.start(documents).isNothing());
+    CHECK(rig.start(first).cameByThemselves == Names{bus});
 }
 
 TEST_CASE("at the start: after a No, no later release brings anything without asking")
@@ -524,11 +605,12 @@ TEST_CASE("at the start: the last folder is gone")
         rig.start(second);
         rig.save(second, bus, "bus with a roof");
         rig.deleteFolder(first.at("Songs"));
-        CHECK(rig.start(first, Answer::later).askedToBringBack.size() == 2);
+        CHECK(rig.start(first, Answer::later).askedToBringBack == Names{car}); // Somebody has changed the other one.
         const Told told = rig.start(first);
-        CHECK(told.askedToBringBack.size() == 2);
+        CHECK(told.askedToBringBack == Names{car});
         CHECK(told.asked == Names{bus});
-        CHECK(rig.in(first).size() == 4);
+        CHECK(rig.in(first) == Files{{bus, "bus with a roof"}, {car, "car"}, {bass, "bass"}});
+        CHECK(rig.hasSpareCopyOf("bus")); // The app removes no copy by itself.
     }
 }
 
@@ -709,27 +791,28 @@ TEST_CASE("at the start: another copy of the app is at work")
 
 TEST_CASE("at the start: the app cannot note the answer No")
 {
-    Rig rig;
-    rig.save(first, bus, "bus");
-    rig.put(second, tram, "tram");
-    SpareCopies spare(rig.disk, spareFolder, second, user);
-    SongsAtStart start(rig.disk, spare, second, documents, user, usedFolders);
-    const auto isAsked = [&] {
-        const NextSongs next = start.next();
-        return next.elsewhere && next.elsewhere->next == SongsElsewhere::Next::ask;
-    };
-    REQUIRE(isAsked());
-    const SongsElsewhere shown = start.next().elsewhere.value();
     for (const std::string file : {"about", "used"}) { // Here, or for the next copy of the app.
         CAPTURE(file);
+        Rig rig;
+        rig.save(first, bus, "bus");
+        rig.put(second, tram, "tram");
+        SpareCopies spare(rig.disk, spareFolder, second, user);
+        SongsAtStart start(rig.disk, spare, second, documents, user, usedFolders);
+        const auto isAsked = [&] {
+            const NextSongs next = start.next();
+            return next.elsewhere && next.elsewhere->next == SongsElsewhere::Next::ask;
+        };
+        REQUIRE(isAsked());
+        const SongsElsewhere shown = start.next().elsewhere.value();
         for (const char* kind : {"make file", "append"})
             rig.disk.failEvery(kind, file, DiskResult::full);
         CHECK(start.leaveThere(shown).notNoted);
         rig.disk.repair();
+        CHECK(isAsked());
+        CHECK(!start.leaveThere(shown).notNoted);
+        CHECK(!isAsked());
+        CHECK(rig.start(third).asked == Names{tram});
     }
-    CHECK(!start.leaveThere(shown).notNoted);
-    CHECK(!isAsked());
-    CHECK(rig.start(third).asked == Names{tram});
 }
 
 namespace {

@@ -23,15 +23,23 @@ constexpr std::size_t longestList = 16 * 1024 * 1024;
 struct Entry {
     HomeOfSongs home;
     std::string mark;
-    bool wasOnlyMoved = false; ///< To this place, and nothing was saved.
-    bool hasNo = false;        ///< Somebody did not want the songs from another folder there.
-    std::string drive = {};    ///< Its number, see Disk.
+    bool wasOnlyMoved = false;   ///< To this place, and nothing was saved.
+    bool wasOnlyStarted = false; ///< For the first time, and nothing was saved.
+    bool hasNo = false;          ///< Somebody did not want the songs from another folder there.
+    std::string drive = {};      ///< Its number, see Disk.
+
+    bool isUse() const { return !wasOnlyMoved && !wasOnlyStarted; }
 };
+
+std::string_view kindOf(const Entry& entry)
+{
+    return entry.wasOnlyMoved ? "movedTo" : entry.wasOnlyStarted ? "started" : "used";
+}
 
 std::string lineOf(const Entry& entry)
 {
     NoteLine line;
-    line.add(entry.wasOnlyMoved ? "movedTo" : "used", textOf(entry.home.folder)).add("mark", entry.mark);
+    line.add(kindOf(entry), textOf(entry.home.folder)).add("mark", entry.mark);
     if (entry.home.isOnlyOurs)
         line.add("onlyOurs", "yes");
     if (entry.hasNo)
@@ -48,9 +56,10 @@ std::vector<Entry> entriesIn(std::string_view text)
     for (const auto& line : linesOfNote(text)) {
         Entry entry;
         for (const auto& [name, value] : line) {
-            if (name == "used" || name == "movedTo")
+            if (name == "used" || name == "movedTo" || name == "started")
                 entry.home.folder = pathOf(value);
             entry.wasOnlyMoved = entry.wasOnlyMoved || name == "movedTo";
+            entry.wasOnlyStarted = entry.wasOnlyStarted || name == "started";
             if (name == "mark")
                 entry.mark = value;
             if (name == "onlyOurs")
@@ -89,7 +98,7 @@ bool addAtEnd(Disk& disk, const fs::path& file, const Entry& entry)
     if (!entries)
         return false;
     const auto isKnown = [&](const Entry& last) {
-        return !last.wasOnlyMoved && last.mark == entry.mark && last.home.folder == entry.home.folder &&
+        return last.isUse() && last.mark == entry.mark && last.home.folder == entry.home.folder &&
                (last.hasNo || !entry.hasNo);
     };
     return (!entries->empty() && isKnown(entries->back())) || add(disk, file, entry);
@@ -163,7 +172,7 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
     const auto entries = readAll(disk, file);
     if (!entries || readFolderNote(disk, home.folder, note) != DiskResult::done)
         return false;
-    const std::string mark = note.mark;
+    std::string mark = note.mark;
     const auto isIt = [&](const Entry& each) { return each.mark == mark; };
     // Only what is certain counts: two paths can also lead to the same folder.
     const auto isAnother = [&](const Entry& each) {
@@ -171,10 +180,20 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
                disk.isSameFile(each.home.folder, home.folder) == std::optional(false);
     };
     const auto last = std::find_if(entries->rbegin(), entries->rend(), isIt);
-    const bool isMoved = last != entries->rend() && !isPlaceOf(disk, home.folder, *last);
-    if (std::ranges::any_of(*entries, isAnother) || (isMoved && !hasLeft(disk, *last, home.folder)))
-        return giveNewMark(disk, home.folder, mark) != mark;
-    return !isMoved || add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
+    const bool isKnown = last != entries->rend();
+    const bool isMoved = isKnown && !isPlaceOf(disk, home.folder, *last);
+    if (std::ranges::any_of(*entries, isAnother) || (isMoved && !hasLeft(disk, *last, home.folder))) {
+        const std::string old = std::exchange(mark, giveNewMark(disk, home.folder, mark));
+        if (mark == old || mark.empty())
+            return false;
+    } else if (isKnown) {
+        return !isMoved || add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
+    }
+    if (home.isOnlyOurs ||
+        (isMissingOrEmpty(disk, home.at(songsInHome)) && isMissingOrEmpty(disk, home.at(soundsInHome))))
+        return true;
+    mark = giveMark(disk, home.folder);
+    return !mark.empty() && add(disk, file, {.home = home, .mark = mark, .wasOnlyStarted = true});
 }
 
 std::vector<UsedFolder> UsedFolders::newestFirst()
@@ -189,11 +208,14 @@ std::optional<std::vector<UsedFolder>> UsedFolders::newestFirstIfReadable()
         return std::nullopt;
     const std::vector<Entry>& entries = *all;
     std::map<std::string, std::size_t> lastUse; // By mark. A folder that was only moved keeps its place in the row.
+    std::set<std::string> inUse;
     std::vector<std::pair<std::size_t, std::size_t>> row;
     for (std::size_t at = 0; at < entries.size(); ++at) {
         std::size_t& last = lastUse[entries[at].mark];
         last = entries[at].wasOnlyMoved ? last : at;
         row.emplace_back(last, at);
+        if (entries[at].isUse())
+            inUse.insert(entries[at].mark);
     }
     std::ranges::sort(row, std::greater{});
 
@@ -201,10 +223,16 @@ std::optional<std::vector<UsedFolder>> UsedFolders::newestFirstIfReadable()
     std::set<std::string> marksThatAreThere;
     std::set<std::pair<fs::path, std::string>> seen; // Two sticks can have had the same path.
     for (const auto& [use, at] : row) {
-        const auto& [home, mark, wasOnlyMoved, hasNo, drive] = entries[at];
+        const HomeOfSongs& home = entries[at].home;
+        const std::string& mark = entries[at].mark;
         if (!seen.emplace(home.folder, mark).second)
             continue;
-        folders.push_back({home, mark, markOf(disk, home.folder) == mark, use + 1, drive});
+        folders.push_back({.home = home,
+                           .mark = mark,
+                           .isThere = markOf(disk, home.folder) == mark,
+                           .turn = use + 1,
+                           .wasOnlyStarted = !inUse.contains(mark),
+                           .drive = entries[at].drive});
         if (folders.back().isThere)
             marksThatAreThere.insert(mark);
     }
