@@ -1,58 +1,90 @@
 #include "HomeFolder.h"
 #include "AppFolders.h"
 #include "Paths.h"
+#include "songfile/storage/FileNames.h"
 
 #include <algorithm>
 #include <array>
+#include <thread>
 
 namespace iconsequence {
 
 namespace {
 namespace fs = std::filesystem;
+using Wait = std::function<void(std::chrono::milliseconds)>;
 
 constexpr std::array licences{"LICENSE.txt", "NOTICE.txt", "THIRD-PARTY-NOTICES.txt"};
 
-std::array<fs::path, 3> theirFoldersIn(const fs::path& home)
+// By the folders themselves, because short names, links and other drive letters can hide where one is. Nothing when
+// the system does not tell which folder `around` is. When it does, no folder that it cannot tell is that one.
+std::optional<bool> isInside(Disk& disk, const fs::path& folder, const fs::path& around)
 {
-    const auto folders = AppFolders::in(home);
-    return {pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)};
-}
-
-// By the files themselves, because short names, links and other drive letters can hide where a folder is.
-bool isInside(Disk& disk, const fs::path& folder, const fs::path& around)
-{
+    if (disk.look(around) == Found::nothing)
+        return false;
     for (auto at = disk.resolved(folder); !at.empty(); at = at.parent_path()) {
         if (disk.isSameFile(at, around).value_or(false))
             return true;
         if (at == at.parent_path())
             break;
     }
-    return false;
+    return disk.isSameFile(around, around.parent_path()) ? std::optional{false} : std::nullopt;
 }
 
-// Somebody may have deleted the licences later. Then the person's own folders are there.
-bool hasItsFiles(Disk& disk, const fs::path& app)
+// Also when the folder does not let anybody look.
+bool mayHold(Disk& disk, const fs::path& folder, const FileKind& kind)
 {
-    return std::ranges::any_of(licences, [&](const char* name) { return disk.look(app / name) == Found::file; }) ||
-           std::ranges::any_of(theirFoldersIn(app),
-                               [&](const fs::path& theirs) { return disk.look(theirs) == Found::folder; });
+    const auto found = disk.look(folder);
+    if (found == Found::nothing || found == Found::file)
+        return false;
+    std::vector<FileInFolder> files;
+    return disk.list(folder, files) != DiskResult::done ||
+           std::ranges::any_of(files, [&](const FileInFolder& file) { return isNamedLike(kind, file.name); });
 }
 
-// For a name with 100 letters, the most that fileNameFor() makes. Saving can do longer paths, but not every window of
-// the system can.
-bool hasRoomForNames(const fs::path& home)
+bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind)
+{
+    std::vector<std::string> inside;
+    if (mayHold(disk, folder, kind))
+        return true;
+    static_cast<void>(disk.listFolders(folder, inside));
+    return std::ranges::any_of(inside,
+                               [&](const std::string& name) { return mayHold(disk, folder / pathOf(name), kind); });
+}
+
+bool mayHoldSongsOrSounds(Disk& disk, const fs::path& home)
+{
+    const auto folders = AppFolders::in(home);
+    return mayHoldInside(disk, pathTo(folders.songs), songFile) ||
+           mayHoldInside(disk, pathTo(folders.sounds), soundFile);
+}
+
+bool hasAllLicences(Disk& disk, const fs::path& app)
+{
+    return std::ranges::all_of(licences, [&](const char* name) { return disk.look(app / name) == Found::file; });
+}
+
+// For a name with 100 letters, the most that fileNameFor() makes. An emoji counts as two, and a folder inside Songs
+// needs room as well. RibBit can save and open longer paths, but not every window of the system and every other
+// program can. With room for 100 emoji, most folders on a desktop would be too long already.
+bool hasRoomForNames(Disk& disk, const fs::path& home)
 {
     constexpr std::size_t longestPath = 259;
     constexpr std::size_t longestSong =
         std::string_view{"/Exports/"}.size() + 100 + std::string_view{" 9999.rib"}.size();
-    return home.native().size() + longestSong <= longestPath;
+    // The app can be started by another name of the folder, such as one with a letter for a folder deep inside.
+    const auto letters = std::max(home.native().size(), disk.resolved(home).native().size());
+    return letters + longestSong <= longestPath;
 }
 
 // Only an attempt shows what rights, a switch on the stick or a protection of folders allow.
 bool canWriteIn(Disk& disk, const fs::path& folder)
 {
+    // Always the same name, so that the next start can remove what a crash leaves behind.
+    const auto attempt = folder / pathOf(ICONSEQUENCE_PRODUCT_NAME " write test.tmp");
     std::unique_ptr<NewFile> file;
-    const auto made = disk.makeFile(folder / pathOf(("try-" + juce::Uuid{}.toString() + ".tmp").toStdString()), file);
+    auto made = disk.makeFile(attempt, file);
+    if (made == DiskResult::taken && isGone(disk.removeOurs(attempt, checksumOf({}))))
+        made = disk.makeFile(attempt, file);
     if (file != nullptr)
         file->discard();
     return made == DiskResult::done || made == DiskResult::full; // Saving tells the person when a drive is full.
@@ -60,31 +92,53 @@ bool canWriteIn(Disk& disk, const fs::path& folder)
 
 bool canHoldSongs(Disk& disk, const fs::path& home)
 {
-    return std::ranges::all_of(theirFoldersIn(home), [&](const fs::path& theirs) {
+    const auto folders = AppFolders::in(home);
+    return std::ranges::all_of(std::array{folders.songs, folders.exports, folders.sounds}, [&](const juce::File& each) {
+        const auto theirs = pathTo(each);
         return canWriteIn(disk, disk.look(theirs) == Found::nothing ? home : theirs);
     });
 }
 
-std::optional<WhyDocuments> whyNotBesideApp(Disk& disk, const PlaceOfApp& place)
+// A virus scanner, a program that syncs or a slow stick can hold a folder for a moment.
+bool canHoldSongsSoon(Disk& disk, const fs::path& home, const Wait& wait)
 {
-    if (!place.isOnWindows)
-        return WhyDocuments::notOnWindows;
-    if (isInside(disk, place.app, place.temporary))
-        return WhyDocuments::insideZip;
-    if (!hasItsFiles(disk, place.app))
-        return WhyDocuments::withoutItsFiles;
-    if (!hasRoomForNames(place.app))
-        return WhyDocuments::pathTooLong;
-    if (!canHoldSongs(disk, place.app))
-        return WhyDocuments::cannotWrite;
-    return std::nullopt;
+    constexpr int mostTries = 5;
+    constexpr std::chrono::milliseconds betweenTries{250};
+    for (int tries = 1; !canHoldSongs(disk, home); ++tries) {
+        if (tries == mostTries)
+            return false;
+        wait(betweenTries);
+    }
+    return true;
 }
 } // namespace
 
-HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place)
+HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Wait& wait)
 {
-    const auto why = whyNotBesideApp(disk, place);
-    return {.folder = why ? place.documents : place.app, .whyDocuments = why};
+    const auto inDocuments = [&](WhyDocuments why) {
+        return HomeFolder{.folder = place.documents, .whyDocuments = why};
+    };
+    if (!place.isOnWindows)
+        return inDocuments(WhyDocuments::notOnWindows);
+    const auto isInsideZip = isInside(disk, place.app, place.temporary);
+    if (isInsideZip == true)
+        return inDocuments(WhyDocuments::insideZip);
+
+    // Songs that are there count more than all that follows, or they would seem to be gone.
+    const auto isNewCopy = !mayHoldSongsOrSounds(disk, place.app);
+    if (isNewCopy) {
+        if (!isInsideZip)
+            return inDocuments(WhyDocuments::maybeInsideZip);
+        if (!hasAllLicences(disk, place.app))
+            return inDocuments(WhyDocuments::withoutItsFiles);
+        if (!hasRoomForNames(disk, place.app))
+            return inDocuments(WhyDocuments::pathTooLong);
+    }
+    const Wait sleep = [](std::chrono::milliseconds time) { std::this_thread::sleep_for(time); };
+    const auto canWrite = canHoldSongsSoon(disk, place.app, wait ? wait : sleep);
+    if (isNewCopy && !canWrite)
+        return inDocuments(WhyDocuments::cannotWrite);
+    return {.folder = place.app, .whyDocuments = {}, .canWrite = canWrite};
 }
 
 fs::path HomeFolder::inDocuments()
@@ -96,13 +150,18 @@ fs::path HomeFolder::inDocuments()
 
 HomeFolder HomeFolder::ofThisApp()
 {
+    return homeFolderFor(realDisk(), PlaceOfApp::ofThisApp());
+}
+
+PlaceOfApp PlaceOfApp::ofThisApp()
+{
     const auto isOnWindows = (juce::SystemStats::getOperatingSystemType() & juce::SystemStats::Windows) != 0;
     const auto program = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
     const auto temporary = juce::File::getSpecialLocation(juce::File::tempDirectory);
-    return homeFolderFor(realDisk(), {.isOnWindows = isOnWindows,
-                                      .app = pathTo(program.getParentDirectory()),
-                                      .temporary = pathTo(temporary),
-                                      .documents = inDocuments()});
+    return {.isOnWindows = isOnWindows,
+            .app = pathTo(program.getParentDirectory()),
+            .temporary = pathTo(temporary),
+            .documents = HomeFolder::inDocuments()};
 }
 
 } // namespace iconsequence
