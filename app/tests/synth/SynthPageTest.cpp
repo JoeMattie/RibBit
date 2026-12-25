@@ -1381,7 +1381,7 @@ TEST_CASE("pictures of the page")
     juce::LookAndFeel::setDefaultLookAndFeel(&style);
     const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
     const auto sounds = juce::StringArray{"Kick", "Buzz Bass", "Major Pad"};
-    for (const auto size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
+    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         AppModel model{std::make_unique<juce::PropertySet>()};
         PageView view{model};
         view.setSize(size.x, size.y);
