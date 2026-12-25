@@ -112,7 +112,7 @@ TEST_CASE("while the song plays, each new pitch of a drag sounds at once, also w
     }
 }
 
-TEST_CASE("the last pitch of a drag sounds on in the next column of a group, until that has a note on its track")
+TEST_CASE("the last pitch of a drag sounds on in the next column of a group, until it is let go")
 {
     auto song = songWithPitch(60);
     song.patterns.front().at({0, 0}) = Empty{};
@@ -130,8 +130,9 @@ TEST_CASE("the last pitch of a drag sounds on in the next column of a group, unt
     t.hear(oneRound - 7 * twoSteps + 3 * twoSteps);
     REQUIRE(t.context.heard.heard().position.place == next);
     CHECK(soundsAtPitch(t, 72));
+    t.finger.release();
     t.hear(3 * twoSteps);
-    CHECK(soundsAtPitch(t, 55));
+    CHECK(soundsAtPitch(t, 55)); // The pattern's own note.
 }
 
 TEST_CASE("the song plays a dragged note at the pitch it has when the playhead gets there")
@@ -145,6 +146,7 @@ TEST_CASE("the song plays a dragged note at the pitch it has when the playhead g
         CAPTURE(semitones);
         t.dragUp(static_cast<float>(semitones) + (semitones < 0 ? -0.2f : 0.2f));
         t.hear(8 * twoSteps);
+        t.context.workspace.letGoOfNotes(); // So that only the song is heard. The drag goes on.
         ++rounds;
 
         SongGrid untouched{songWithPitch(60 + semitones)};

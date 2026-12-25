@@ -7,6 +7,7 @@
 
 #include <array>
 #include <span>
+#include <vector>
 
 namespace iconsequence {
 
@@ -32,6 +33,7 @@ public:
 
 private:
     std::array<TrackVoices, trackCount> tracks;
+    std::vector<TrackVoices> previews; ///< One for each track. In a list, so that a player still fits on a small stack.
 };
 
 } // namespace iconsequence
