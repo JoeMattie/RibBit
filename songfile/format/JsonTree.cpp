@@ -155,6 +155,11 @@ std::optional<bool> JsonValue::flag() const
     return yyjson_get_bool(value);
 }
 
+bool JsonValue::isNothing() const
+{
+    return yyjson_is_null(value);
+}
+
 JsonMembers JsonValue::members() const
 {
     if (!isObject() && !isList())

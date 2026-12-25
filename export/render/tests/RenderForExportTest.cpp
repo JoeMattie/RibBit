@@ -2,6 +2,7 @@
 
 #include "export/render/HeardSong.h"
 #include "export/render/tests/TestSound.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -76,13 +77,13 @@ TEST_CASE("only the chosen positions are exported")
 {
     Song song = shortSong();
     Pattern second = song.patterns[0];
-    second.id = PatternId{2};
+    second.id = PatternId{5};
     second.identity = Identity();
     second.at({0, 0}) = Note{.pitch = Pitch{48}};
     song.patterns.push_back(second);
-    song.order = {PatternId{1}, PatternId{2}, PatternId{2}};
+    song.order = inFirstRow({PatternId{1}, PatternId{5}, PatternId{5}});
     Song onlySecond = song;
-    onlySecond.order = {PatternId{2}};
+    onlySecond.order = inFirstRow({PatternId{5}});
 
     const TemporaryFolder folder;
     const ExportSoundOptions options{.scratchFolder = folder.path, .positions = PositionRange{1, 1}};
@@ -102,17 +103,16 @@ TEST_CASE("a song without a note that plays is refused")
 
     Song song = shortSong();
     CHECK(refusal(song) == "");
-    song.patterns[0].at({7, 0}) = PatternBreak{};
+    slotIn(song, 0, {7, 0}) = PatternBreak{};
     CHECK(refusal(song) == expected);
-    song.patterns[0].at({7, 0}) = Empty{};
-    song.patterns[0].at({7, 2}) = PatternBreak{};
+    slotIn(song, 0, {7, 0}) = Empty{};
+    slotIn(song, 0, {7, 2}) = PatternBreak{};
     song.patterns[0].at({0, 0}) = Empty{};
     CHECK(refusal(song) == expected); // The only note is on the step of the break.
 
     Song withSpare = shortSong();
-    withSpare.patterns.push_back({.id = PatternId{2}});
-    withSpare.order = {PatternId{2}};
-    CHECK(refusal(withSpare) == expected); // The pattern with notes is not in the song.
+    withSpare.order = inFirstRow({PatternId{4}});
+    CHECK(refusal(withSpare) == expected); // The patterns with notes do not play.
 }
 
 TEST_CASE("cancelling a render leaves no file")

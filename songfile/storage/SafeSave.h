@@ -21,6 +21,10 @@ namespace iconsequence {
 struct MayReplace {
     std::optional<Checksum> known = {};  ///< The song or sound that they opened from there or saved there.
     std::optional<Checksum> agreed = {}; ///< What contentNow() found there when they said yes to replacing it.
+    /// Set when the save's caller looked at the file before saving. Then only `lookedContent` may be replaced; when
+    /// that is empty, only a free name may be used. `known` and `agreed` still choose the words for a refusal.
+    bool looked = false;
+    std::optional<Checksum> lookedContent = {};
 };
 
 /// Takes the next part of a new file. Pass its Error on.

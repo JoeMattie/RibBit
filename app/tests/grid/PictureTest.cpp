@@ -13,7 +13,7 @@ using test::keepToLookAt;
 
 TEST_CASE("pictures to check by eye")
 {
-    GridPicture picture{.pattern = test::busyPattern(),
+    GridPicture picture{.slots = test::busyPattern(),
                         .cursor = {2, 5},
                         .selection = {.track = 2, .step = 5, .tracks = 3, .steps = 6},
                         .playheadStep = 12,
@@ -21,16 +21,16 @@ TEST_CASE("pictures to check by eye")
                         .liftedFrom = std::nullopt};
     keepToLookAt(drawGrid(picture, 2.0f), "busy-box");
     keepToLookAt(drawGrid(picture, 1.0f), "busy-box-100");
-    keepToLookAt(drawGrid(picture, 0.6f), "busy-box-smallest");
+    keepToLookAt(drawGrid(picture, 0.75f), "busy-box-smallest");
     picture.playheadStyle = PlayheadStyle::dash;
     keepToLookAt(drawGrid(picture, 2.0f), "busy-dash");
-    keepToLookAt(drawGrid(GridPicture{.pattern = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
+    keepToLookAt(drawGrid(GridPicture{.slots = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
 }
 
 TEST_CASE("pictures of the playhead, the selection and the end of the pattern together")
 {
     const auto scene = [](const SlotRect& selection, int playhead) {
-        return drawGrid({.pattern = test::busyPattern(),
+        return drawGrid({.slots = test::busyPattern(),
                          .cursor = {selection.track, selection.step},
                          .selection = selection,
                          .playheadStep = playhead,
@@ -143,7 +143,7 @@ TEST_CASE("pictures of the first look of the app, in the usual and in the smalle
         AppModel model{std::make_unique<juce::PropertySet>()};
         PageView page{model};
         for (const auto& [size, name] :
-             {std::pair{juce::Point{1280, 800}, "first-look-usual"}, {juce::Point{768, 480}, "first-look-smallest"}}) {
+             {std::pair{juce::Point{1280, 800}, "first-look-usual"}, {juce::Point{960, 600}, "first-look-smallest"}}) {
             page.setSize(size.x, size.y);
             keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()), name);
             keepToLookAt(page.createComponentSnapshot(page.getLocalBounds(), true, 2.0f),

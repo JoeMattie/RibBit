@@ -10,8 +10,9 @@ namespace iconsequence {
 //
 // Tab goes from answer to answer and Return gives the one with the ring around it. Escape gives the one that
 // changes nothing. Every other answer does nothing in the first half second, because the press can be meant for what
-// was there before. An answer that asks again needs a second press after another half second. With choices for an
-// export, Return presses the first answer unless the ring is around another one.
+// was there before. A press that comes too early on one of them makes all of them wait again. An answer that asks again
+// needs a second press after another wait. With choices for an export, Return presses the first answer unless the ring
+// is around another one.
 class QuestionBox final : public juce::Component {
 public:
     explicit QuestionBox(const Question&);
@@ -19,7 +20,14 @@ public:
     // The place of the answer in the question. May delete the box: it is called after a click has ended.
     std::function<void(int)> onAnswer;
 
+    // Call it for a click or a key that the page has refused while this is in front. The answers start to wait again.
+    void pressWasLost();
+
+    // Call it when the app comes back from behind another window.
+    void windowCameBack();
+
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress&) override;
     void visibilityChanged() override { focusSafeAnswer(); }
@@ -41,6 +49,7 @@ private:
     std::unique_ptr<ExportChoicesView> choices; // Null for most questions.
     juce::OwnedArray<juce::TextButton> answers;
     juce::OwnedArray<DeliberatePress> deliberatePresses;
+    bool hasBeenDrawn = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(QuestionBox)
 };

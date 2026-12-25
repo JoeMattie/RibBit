@@ -3,6 +3,7 @@
 #include "../controls/Rig.h"
 #include "songs/SongsArea.h"
 
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -30,22 +31,40 @@ private:
 
 PatternId numbered(int number);
 
-// A song that plays the patterns with these numbers. Each pattern holds one note.
+// The numbers of the patterns in one column, from the first row down. An empty slot is -1.
+using ColumnNumbers = std::vector<int>;
+
+// A song with these columns. Each pattern holds one note.
+Song songWithColumns(const std::vector<ColumnNumbers>&);
+
+// The same for a song that uses only the first row.
 Song songPlaying(const std::vector<int>& numbers);
 
 // The songs area with the whole app behind it, but no window and no sound device.
 struct SongRig : Rig {
-    explicit SongRig(const std::vector<int>& numbers = {0});
+    explicit SongRig(const std::vector<int>& numbers = {0}) : SongRig(songPlaying(numbers)) {}
+    explicit SongRig(const std::vector<ColumnNumbers>& columns) : SongRig(songWithColumns(columns)) {}
+    // The same for numbers written out, which would fit a Song as well.
+    explicit SongRig(std::initializer_list<int> numbers) : SongRig(std::vector<int>(numbers)) {}
+    explicit SongRig(std::initializer_list<std::initializer_list<int>> columns)
+        : SongRig(std::vector<ColumnNumbers>(columns.begin(), columns.end()))
+    {
+    }
+    explicit SongRig(const Song&);
 
     void open(const Song&);
 
-    // The order as text, such as "00 01 01".
+    // The columns as text, such as "00 00/01 --/02": the rows from the first down, without the empty ones at the end.
     std::string order() const;
-    // The same, as the boxes in view show it. The gap for a dragged box is "__".
+    // The same, as the boxes in view show it. The gap for what is dragged is "__".
     std::string boxesInView();
 
-    // The place on screen, or -1.
-    int shown() const { return app.workspace.shownOrderIndex().value_or(-1); }
+    // The place on screen.
+    int shown() const { return app.workspace.shownPlace(); }
+    // What is selected, such as "2" for the whole second column or "2:1" for the slot in its first row.
+    std::string selected() const;
+    // The same, as the boxes in view show it.
+    std::string selectedInView();
 
     // The mouse on a button.
     void press(const juce::String& title);
@@ -54,10 +73,31 @@ struct SongRig : Rig {
     bool isGreyedOut(const juce::String& title) { return !find(area, title).isEnabled(); }
     juce::String tooltip(const juce::String& title) { return find(area, title).getTooltip(); }
 
-    songs::PositionBox* boxInView(int place);
+    songs::ColumnBox* columnInView(int place);
+    songs::NumberFace numberInView(int place);
+    songs::SlotFace slotInView(OrderSlot);
+
+    // The number above a column, and one slot.
     juce::Point<float> middleOf(int place);
-    void tap(int place);
-    void drag(int from, int to);
+    juce::Point<float> middleOf(OrderSlot);
+    template <typename Part>
+    void tap(Part part)
+    {
+        mouse.press(middleOf(part));
+        mouse.release();
+        deliverChanges();
+    }
+    template <typename Part>
+    void drag(Part from, Part to)
+    {
+        const auto target = middleOf(to);
+        mouse.press(middleOf(from));
+        mouse.dragTo(target);
+        mouse.release();
+        deliverChanges();
+    }
+
+    // GROUP, and then the first and the last column.
     void selectGroup(int first, int last);
 
     void undo();

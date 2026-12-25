@@ -9,6 +9,9 @@
 
 namespace iconsequence {
 
+// An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
+static_assert(sizeof(SongPlayer) <= 16 * 1024);
+
 namespace {
 
 constexpr int longestSlice = 512;
@@ -115,7 +118,7 @@ void SongPlayer::noticeOtherSong(const Song& song)
 
 void SongPlayer::carryOutWaiting(const Song& song)
 {
-    giveGroupsTheirNewestEnds();
+    giveGroupsTheirNewestEnds(song);
     auto startsAndStops = std::ranges::count_if(waiting, isStartOrStop);
     startOrStopFollows = startsAndStops > 0;
     letSequencerAct(song); // After carryOnFrom(), the step starts again before anything that came later.
@@ -128,8 +131,9 @@ void SongPlayer::carryOutWaiting(const Song& song)
 }
 
 /// The song already has the edits that changed a group, but a play may stand before the command that tells.
-void SongPlayer::giveGroupsTheirNewestEnds()
+void SongPlayer::giveGroupsTheirNewestEnds(const Song& song)
 {
+    const SetPlayOptions* oldest = nullptr;
     std::optional<GroupName> newest;
     for (auto command = waiting.rbegin(); command != waiting.rend(); ++command) {
         auto* set = std::get_if<SetPlayOptions>(&*command);
@@ -138,7 +142,10 @@ void SongPlayer::giveGroupsTheirNewestEnds()
         if (newest)
             set->group = newest;
         newest = set->isSameGroup ? set->group : std::nullopt;
+        oldest = set;
     }
+    if (oldest && oldest->isSameGroup)
+        carryOut(*oldest, song); // It is about the group that loops already.
 }
 
 void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
@@ -177,7 +184,7 @@ void SongPlayer::carryOut(const JumpToStep& command, const Song& song)
 void SongPlayer::carryOut(const JumpToPlace& command, const Song& song)
 {
     constexpr int nowhere = -1;
-    const auto place = command.name ? findPlace(song.order, *command.name) : command.orderIndex;
+    const auto place = command.name ? findPlace(song.order, *command.name) : command.place;
     sequencer.jumpToPlace(place.value_or(nowhere));
 }
 

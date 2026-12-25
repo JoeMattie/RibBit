@@ -2,6 +2,7 @@
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -12,7 +13,10 @@ using namespace iconsequence;
 
 namespace {
 
-constexpr PatternId firstPattern{1};
+const Slot& slotAt(const Editor& editor, SlotPosition position)
+{
+    return slotAt(editor.song(), editor.song().order.at(0), position);
+}
 
 } // namespace
 
@@ -20,16 +24,16 @@ TEST_CASE("undo and redo bring a note back and forth")
 {
     Editor editor;
     const SlotPosition position{.track = 3, .step = 7};
-    REQUIRE(editor.apply(setSlot(firstPattern, position, Note{.pitch = Pitch{72}})).ok());
-    CHECK(editor.song().findPattern(firstPattern)->at(position) == Slot{Note{.pitch = Pitch{72}}});
+    REQUIRE(editor.apply(setSlot(0, position, Note{.pitch = Pitch{72}})).ok());
+    CHECK(slotAt(editor, position) == Slot{Note{.pitch = Pitch{72}}});
 
     const auto undone = editor.undo();
     REQUIRE(undone.has_value());
-    CHECK(undone->pattern == firstPattern);
-    CHECK(editor.song().findPattern(firstPattern)->at(position) == Slot{Empty{}});
+    CHECK(undone->place == 0);
+    CHECK(slotAt(editor, position) == Slot{Empty{}});
 
     REQUIRE(editor.redo().has_value());
-    CHECK(editor.song().findPattern(firstPattern)->at(position) == Slot{Note{.pitch = Pitch{72}}});
+    CHECK(slotAt(editor, position) == Slot{Note{.pitch = Pitch{72}}});
 }
 
 TEST_CASE("one turn of a knob is one undo step")
@@ -48,7 +52,7 @@ TEST_CASE("one turn of a knob is one undo step")
 TEST_CASE("a refused change leaves the song and the history alone")
 {
     Editor editor;
-    const Status status = editor.apply(setSlot(firstPattern, {.track = 8, .step = 0}, Note{}));
+    const Status status = editor.apply(setSlot(0, {.track = trackCount, .step = 0}, Note{}));
     REQUIRE_FALSE(status.ok());
     CHECK(status.error().kind == ErrorKind::refused);
     CHECK(editor.song() == makeNewSong());
@@ -58,7 +62,7 @@ TEST_CASE("a refused change leaves the song and the history alone")
 TEST_CASE("a change that fails halfway leaves the song and the history alone")
 {
     Editor editor;
-    const Command halfway{"Halfway", firstPattern, [](Song& song) -> Status {
+    const Command halfway{"Halfway", 0, [](Song& song) -> Status {
                               song.name = "Half changed";
                               song.patterns.at(0).at({0, 0}) = Stop{};
                               return Error{ErrorKind::refused, "No."};
@@ -71,7 +75,7 @@ TEST_CASE("a change that fails halfway leaves the song and the history alone")
     CHECK_FALSE(editor.apply(unsound).ok());
     const Command throwing{"Throwing", std::nullopt, [](Song& song) -> Status {
                                song.name = "Half changed";
-                               song.patterns.at(99).id = firstPattern;
+                               song.patterns.at(99).id = PatternId{1};
                                return Done{};
                            }};
     CHECK_THROWS(static_cast<void>(editor.apply(throwing)));
@@ -85,7 +89,7 @@ TEST_CASE("a refused change keeps what can be redone, and a real one clears it")
     Editor editor;
     REQUIRE(editor.apply(setTempo(Tempo{90})).ok());
     editor.undo();
-    CHECK_FALSE(editor.apply(setSlot(firstPattern, {.track = 8, .step = 0}, Note{})).ok());
+    CHECK_FALSE(editor.apply(setSlot(0, {.track = trackCount, .step = 0}, Note{})).ok());
     CHECK(editor.canRedo());
     REQUIRE(editor.apply(setTempo(Tempo{120})).ok());
     CHECK(editor.canRedo());
@@ -173,9 +177,9 @@ TEST_CASE("a drag that comes back to where it began leaves a saved song saved")
     Editor editor;
     const SlotPosition position{.track = 0, .step = 0};
     editor.beginGroup();
-    REQUIRE(editor.apply(setSlot(firstPattern, position, Stop{})).ok());
+    REQUIRE(editor.apply(setSlot(0, position, Stop{})).ok());
     CHECK(editor.hasUnsavedChanges());
-    REQUIRE(editor.apply(setSlot(firstPattern, position, Empty{})).ok());
+    REQUIRE(editor.apply(setSlot(0, position, Empty{})).ok());
     SUBCASE("saved before the drag") {}
     SUBCASE("saved in the middle of the drag") { editor.markSaved(); }
     CHECK_FALSE(editor.hasUnsavedChanges());
@@ -232,7 +236,7 @@ TEST_CASE("an instrument setting that is not a number is refused")
 TEST_CASE("moving a place past an equal one is a change with an undo step of its own")
 {
     Song song = makeNewSong();
-    song.order = {firstPattern, firstPattern};
+    song.order = inFirstRow({PatternId{1}, PatternId{1}});
     Editor editor(song);
     const Identity first = editor.song().order[0].identity;
     const Command move{"Move", std::nullopt, [](Song& changed) -> Status {

@@ -32,7 +32,9 @@ public:
             pattern.at({0, patternSteps}) = PatternBreak{};
             song.patterns.push_back(pattern);
         }
-        song.order.assign(order.begin(), order.end());
+        song.order.clear();
+        for (const auto id : order)
+            song.order.push_back(Column::with(id));
         engine.prepare(sampleRate, blockFrames);
         REQUIRE(workspace.openSong(song).ok());
         grid.setSize(layout::areaBounds().grid.getWidth(), layout::areaBounds().grid.getHeight());
@@ -62,8 +64,7 @@ public:
         for (double step = from; step < to; step += 0.5) {
             CAPTURE(place);
             CAPTURE(step);
-            CHECK(workspace.shownOrderIndex() == place);
-            CHECK(workspace.shownPatternId() == editor.song().order.at(static_cast<std::size_t>(place)));
+            CHECK(workspace.shownPlace() == place);
             const auto line = lineStep();
             REQUIRE(line);
             CHECK(*line == doctest::Approx(step).epsilon(0.001));

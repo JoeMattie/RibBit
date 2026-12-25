@@ -18,7 +18,7 @@ struct EditorOptions {
 /// What an undo or redo changed back.
 struct HistoryStep {
     std::string label;
-    std::optional<PatternId> pattern;
+    std::optional<int> place; ///< The column that it was in, counted from 0. Empty when it was not in a single one.
 };
 
 /// Holds the open song and is the only way to change it. Use it from one thread, the screen's.

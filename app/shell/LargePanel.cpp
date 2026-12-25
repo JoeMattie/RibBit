@@ -3,21 +3,35 @@
 namespace iconsequence {
 
 namespace {
-constexpr int closeButtonWidth = 96;
+constexpr int closeButtonWidth = 72;
+constexpr int spaceAroundContent = 6;
+constexpr int spaceUnderTitle = 2;
 
-int widthOfTitle(const juce::String& title)
+// The two parts as one shape. The title may be narrower, and then the right side has a step.
+juce::Path outlineOf(juce::Rectangle<float> title, juce::Rectangle<float> content)
 {
-    return juce::GlyphArrangement::getStringWidthInt(look::font::heading(), title);
+    juce::Path shape;
+    if (title.isEmpty() || title.getWidth() >= content.getWidth()) {
+        shape.addRoundedRectangle(title.getUnion(content), look::size::corner);
+        return shape;
+    }
+    shape.startNewSubPath(title.getTopLeft());
+    for (const auto corner : {title.getTopRight(), content.getTopLeft().withX(title.getRight()), content.getTopRight(),
+                              content.getBottomRight(), content.getBottomLeft()})
+        shape.lineTo(corner);
+    shape.closeSubPath();
+    return shape.createPathWithRoundedCorners(look::size::corner);
 }
 } // namespace
 
 LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Component> panelContent)
-    : content(std::move(panelContent))
+    : content(std::move(panelContent)), hasTitle(dynamic_cast<PanelWithoutTitle*>(content.get()) == nullptr)
 {
     setTitle(title);
     setWantsKeyboardFocus(true);
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
-    addAndMakeVisible(closeButton);
+    if (hasTitle)
+        addAndMakeVisible(closeButton);
     addAndMakeVisible(*content);
     if (auto* withTitleRow = dynamic_cast<PanelTitleRow*>(content.get())) {
         contentTitleRow = &withTitleRow->titleRow();
@@ -28,30 +42,50 @@ LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Componen
     closeButton.onClick = [this] { triggerAsyncUpdate(); };
 }
 
-void LargePanel::paint(juce::Graphics& g)
+void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> contentPart)
 {
-    g.fillAll(look::colour::page);
-    look::drawPanel(g, getLocalBounds());
-    g.setColour(look::colour::outline);
-    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(look::size::outline / 2), look::size::corner,
-                           look::size::outline);
+    const auto whole = hasTitle ? titlePart.getUnion(contentPart) : contentPart;
+    titleBounds = hasTitle ? titlePart - whole.getPosition() : juce::Rectangle<int>{};
+    contentBounds = contentPart.withTop(hasTitle ? titlePart.getBottom() : contentPart.getY()) - whole.getPosition();
+    setBounds(whole);
 
-    const auto titleRow = getLocalBounds().reduced(look::size::gap).removeFromTop(look::size::touchTarget);
-    g.setColour(look::colour::text);
-    g.setFont(look::font::heading());
-    g.drawText(getTitle(), titleRow.withTrimmedLeft(look::size::gap), juce::Justification::centredLeft);
+    constexpr int gap = look::size::gap;
+    auto inside = contentBounds.reduced(gap, spaceAroundContent);
+    if (hasTitle) {
+        auto row = titleBounds.reduced(gap, 0).withTrimmedTop(spaceAroundContent).withHeight(look::size::touchTarget);
+        closeButton.setBounds(row.removeFromRight(closeButtonWidth));
+        if (contentTitleRow != nullptr)
+            contentTitleRow->setBounds(row.withTrimmedRight(gap));
+        inside.setTop(contentBounds.getY() + spaceUnderTitle);
+    }
+    content->setBounds(inside);
 }
 
-void LargePanel::resized()
+void LargePanel::paint(juce::Graphics& g)
 {
-    auto area = getLocalBounds().reduced(look::size::gap);
-    auto titleRow = area.removeFromTop(look::size::touchTarget);
-    closeButton.setBounds(titleRow.removeFromRight(closeButtonWidth));
-    if (contentTitleRow != nullptr)
-        contentTitleRow->setBounds(
-            titleRow.withTrimmedLeft(widthOfTitle(getTitle()) + 3 * look::size::gap).withTrimmedRight(look::size::gap));
-    area.removeFromTop(look::size::gap);
-    content->setBounds(area);
+    g.setColour(look::colour::page);
+    g.fillRect(titleBounds);
+    g.fillRect(contentBounds);
+    g.setColour(look::colour::panel);
+    g.fillPath(outlineOf(titleBounds.toFloat(), contentBounds.toFloat()));
+    g.setColour(look::colour::outline);
+    constexpr float half = look::size::outline / 2;
+    const auto title = titleBounds.toFloat().withTrimmedTop(half).withTrimmedRight(half).withTrimmedLeft(half);
+    const auto body = contentBounds.toFloat().reduced(half);
+    g.strokePath(outlineOf(hasTitle ? title : juce::Rectangle<float>{}, body),
+                 juce::PathStrokeType{look::size::outline});
+
+    if (!hasTitle || contentTitleRow != nullptr)
+        return;
+    g.setColour(look::colour::text);
+    g.setFont(look::font::heading());
+    g.drawText(getTitle(), closeButton.getBounds().withLeft(2 * look::size::gap).withRight(closeButton.getX()),
+               juce::Justification::centredLeft);
+}
+
+bool LargePanel::hitTest(int x, int y)
+{
+    return titleBounds.contains(x, y) || contentBounds.contains(x, y);
 }
 
 bool LargePanel::keyPressed(const juce::KeyPress& key)

@@ -1,21 +1,10 @@
 namespace iconsequence {
 
 namespace {
-constexpr double pageWidth = layout::pageWidth;
-constexpr double pageHeight = layout::pageHeight;
-constexpr double smallestScale = 0.6;
-constexpr double largestScale = 4.0;
-
-// The biggest page that fits the screen, but never larger than life size.
-double startingScale()
+juce::BorderSize<int> frameOf(const juce::Component& window)
 {
-    const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
-    if (screen == nullptr)
-        return 1.0;
-
-    constexpr int roomForWindowFrame = 48;
-    const auto room = screen->userBounds.reduced(roomForWindowFrame);
-    return juce::jlimit(smallestScale, 1.0, juce::jmin(room.getWidth() / pageWidth, room.getHeight() / pageHeight));
+    const auto* peer = window.getPeer();
+    return peer != nullptr ? peer->getFrameSize() : juce::BorderSize<int>{};
 }
 } // namespace
 
@@ -25,14 +14,15 @@ MainWindow::MainWindow(std::unique_ptr<juce::Component> page)
     setUsingNativeTitleBar(true);
     setContentOwned(page.release(), true);
 
-    pageShape.setFixedAspectRatio(pageWidth / pageHeight);
-    pageShape.setSizeLimits(juce::roundToInt(pageWidth * smallestScale), juce::roundToInt(pageHeight * smallestScale),
-                            juce::roundToInt(pageWidth * largestScale), juce::roundToInt(pageHeight * largestScale));
+    pageShape.setFixedAspectRatio(layout::pageWidth / static_cast<double>(layout::pageHeight));
     setConstrainer(&pageShape);
     setResizable(true, false);
 
-    const auto scale = startingScale();
-    centreWithSize(juce::roundToInt(pageWidth * scale), juce::roundToInt(pageHeight * scale));
+    const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    if (screen != nullptr)
+        setBounds(windowSize::atStart(screen->userBounds.getLargestIntegerWithin(), frameOf(*this)));
+    else
+        centreWithSize(layout::pageWidth, layout::pageHeight);
 
     useSystemDoubleClickTime();
 }
@@ -41,12 +31,23 @@ void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce
                                         const juce::Rectangle<int>& limits, bool isStretchingTop, bool isStretchingLeft,
                                         bool isStretchingBottom, bool isStretchingRight)
 {
-    const auto* peer = window.getPeer();
-    const auto frame = peer != nullptr ? peer->getFrameSize() : juce::BorderSize<int>{};
+    const auto frame = frameOf(window);
+    const auto oldPage = frame.subtractedFrom(old);
+    const auto* screen = juce::Desktop::getInstance().getDisplays().getDisplayForRect(bounds);
+    const auto room = screen != nullptr ? screen->userBounds.getLargestIntegerWithin() : limits;
+    const auto smallest = windowSize::smallest(room, frame, oldPage); // The window can go to another screen.
+    const auto largest = windowSize::largest();
+    setSizeLimits(smallest.x, smallest.y, largest.x, largest.y);
 
     frame.subtractFrom(bounds);
-    ComponentBoundsConstrainer::checkBounds(bounds, frame.subtractedFrom(old), frame.subtractedFrom(limits),
-                                            isStretchingTop, isStretchingLeft, isStretchingBottom, isStretchingRight);
+    if (isStretchingTop) {
+        // At a corner, the height follows the width. The title bar must not leave the screen by that.
+        const int top = juce::jmin(bounds.getY(), room.getY() + frame.getTop());
+        const int widthWithRoom = juce::roundToInt((oldPage.getBottom() - top) * getFixedAspectRatio());
+        bounds.setWidth(juce::jmin(bounds.getWidth(), widthWithRoom));
+    }
+    ComponentBoundsConstrainer::checkBounds(bounds, oldPage, frame.subtractedFrom(limits), isStretchingTop,
+                                            isStretchingLeft, isStretchingBottom, isStretchingRight);
     frame.addTo(bounds);
 }
 

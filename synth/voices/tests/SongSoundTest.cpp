@@ -2,6 +2,7 @@
 #include "synth/mix/Limiter.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -26,7 +27,7 @@ Song busySong(int beatsPerMinute = 280)
     for (int track = 0; track < trackCount; ++track) {
         song.tracks[static_cast<std::size_t>(track)].volume = Volume{100};
         for (int step = 0; step < stepCount; ++step)
-            song.patterns[0].at({track, step}) =
+            slotIn(song, 0, {track, step}) =
                 Note{.pitch = Pitch{36 + (track * 11 + step * 5) % 84}, .glide = step % 5 == 4};
     }
     return song;
@@ -61,12 +62,13 @@ Sound playSong(const Song& song, double seconds, int blockFrames, int framesBefo
 TEST_CASE("one note at full velocity plays 18 dB below full scale")
 {
     Song song = makeNewSong();
+    song.tracks[0].volume = Volume{80};
     song.patterns[0].at({0, 0}) = Note{};
     const Sound sound = playSong(song, 1, 512);
     CHECK(std::abs(decibels(powerOf(std::span(sound.left).subspan(4410))) + 18) < 0.2);
 }
 
-TEST_CASE("eight loud tracks stay at or below -1 dBFS")
+TEST_CASE("all tracks, as loud as they go, stay at or below -1 dBFS")
 {
     const Sound sound = playSong(busySong(), 5, 512);
     CHECK(peakOf(sound.left) <= static_cast<double>(Limiter::ceiling));

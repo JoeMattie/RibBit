@@ -8,12 +8,11 @@ namespace iconsequence {
 namespace {
 constexpr int millisecondsUntilTheWheelRests = 1000;
 
-// What the pattern will be after the release. The core decides, on a copy that is thrown away.
-Pattern afterChange(const Pattern& pattern, const Command& command)
+// What the column will hold after the release. The core decides, on a copy that is thrown away.
+SlotGrid afterChange(Song song, int place, const Command& command)
 {
-    Song scratch;
-    scratch.patterns.push_back(pattern);
-    return command.change(scratch) ? scratch.patterns.front() : pattern;
+    const auto before = slotsOf(song, song.order.at(static_cast<size_t>(place)));
+    return command.change(song) ? slotsOf(song, song.order.at(static_cast<size_t>(place))) : before;
 }
 
 // These keys and the right button copy, whatever the Move/Copy button says.
@@ -112,8 +111,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     // Only the sound starts now. All else waits until the release shows whether this is a tap or a drag.
     const int clickCounter = juce::Desktop::getInstance().getMouseButtonClickCounter();
     press = GridPress{.finger = event.source,
-                      .pattern = workspace.shownPatternId(),
-                      .patternIdentity = workspace.shownPattern().identity,
+                      .patterns = workspace.shownPatterns(),
                       .selectionBefore = workspace.selection(),
                       .from = *slot,
                       .to = *slot,
@@ -121,7 +119,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .now = event.position,
                       .pressed = event.eventTime,
                       .clickCounter = clickCounter,
-                      .kind = kindOfPress(lastClick, *slot, event, clickCounter)};
+                      .kind = kindOfPress(lastClick, *slot, event, clickCounter),
+                      .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     if (press->kind == PressKind::tap || press->kind == PressKind::secondPress)
         workspace.hearSlot(*slot);
@@ -145,13 +144,12 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     switch (done.kind) {
     case PressKind::tap:
     case PressKind::secondPress:
-        workspace.tapSlot(done.from);
-        click = Click{.pattern = done.pattern,
-                      .patternIdentity = done.patternIdentity,
+        workspace.tapSlot(done.from, done.isPlain);
+        click = Click{.patterns = done.patterns,
                       .clickCounter = done.clickCounter,
                       .slot = done.from,
                       .pressed = done.pressed,
-                      .contents = workspace.shownPattern().at(done.from)};
+                      .contents = workspace.shownSlot(done.from)};
         break;
     case PressKind::rightClickOnNote:
         eraseOrCopyInto(done.from);
@@ -194,7 +192,7 @@ void GridArea::mouseExit(const juce::MouseEvent&)
 void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details)
 {
     const auto slot = places.slotAt(event.position);
-    const auto* note = slot ? std::get_if<Note>(&workspace.shownPattern().at(*slot)) : nullptr;
+    const auto* note = slot ? std::get_if<Note>(&workspace.shownSlot(*slot)) : nullptr;
     if (!note)
         return Component::mouseWheelMove(event, details);
     if (press || event.mods.isAnyMouseButtonDown() || details.isInertial)
@@ -202,7 +200,7 @@ void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWh
 
     if (!isWheelIgnored && !isWheelRunOn(*slot)) {
         endWheelRun();
-        wheelRun = WheelRun{*slot, workspace.shownPattern().identity, editor.snapshot()};
+        wheelRun = WheelRun{*slot, workspace.shownPatterns(), editor.snapshot()};
     }
     wheelRests.startTimer(millisecondsUntilTheWheelRests);
     if (isWheelIgnored)
@@ -233,7 +231,7 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
                                           const juce::MouseEvent& event, int clickCounter) const
 {
     const auto& held = event.mods;
-    const auto& contents = workspace.shownPattern().at(slot);
+    const auto& contents = workspace.shownSlot(slot);
     const auto isNote = std::holds_alternative<Note>(contents);
     if (held.isRightButtonDown() && isNote)
         return PressKind::rightClickOnNote;
@@ -242,8 +240,7 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
 
     const auto isPlain = held.isLeftButtonDown() && !held.isAnyModifierKeyDown();
     const auto doubleClickTime = juce::RelativeTime::milliseconds(juce::MouseEvent::getDoubleClickTimeout());
-    const auto isSecondPress = isPlain && isNote && lastClick && lastClick->pattern == workspace.shownPatternId() &&
-                               lastClick->patternIdentity == workspace.shownPattern().identity &&
+    const auto isSecondPress = isPlain && isNote && lastClick && lastClick->patterns == workspace.shownPatterns() &&
                                lastClick->slot == slot && clickCounter <= lastClick->clickCounter + 1 &&
                                event.eventTime - lastClick->pressed <= doubleClickTime &&
                                lastClick->contents == contents;
@@ -271,7 +268,7 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
 
 void GridArea::beginDrag(const juce::ModifierKeys& held)
 {
-    const auto isFilled = !std::holds_alternative<Empty>(workspace.shownPattern().at(press->from));
+    const auto isFilled = !std::holds_alternative<Empty>(workspace.shownSlot(press->from));
     const auto& selection = workspace.selection();
     const auto copies = press->kind == PressKind::secondPress || asksForCopy(held);
     press->action = copies ? DragAction::copy : workspace.dragAction();
@@ -284,7 +281,7 @@ void GridArea::beginDrag(const juce::ModifierKeys& held)
 // Up or down changes the pitch of the note, and sideways pulls a stop out of it.
 void GridArea::beginRightDrag(juce::Point<float> point)
 {
-    const auto* note = std::get_if<Note>(&workspace.shownPattern().at(press->from));
+    const auto* note = std::get_if<Note>(&workspace.shownSlot(press->from));
     if (!note)
         return cancelPress(); // Undo or a key has taken it away since the press.
     const auto way = point - press->start;
@@ -306,9 +303,9 @@ void GridArea::dragPitchTo(juce::Point<float> point, bool byOctaves)
 // So what is shown, heard and saved is always the pitch under the pointer.
 Command GridArea::changeOfPitch(const GridPress& drag) const
 {
-    const auto* note = std::get_if<Note>(&workspace.shownPattern().at(drag.from));
+    const auto* note = std::get_if<Note>(&workspace.shownSlot(drag.from));
     const auto semitones = note ? drag.pitchDrag->pitch().value() - note->pitch.value() : 0;
-    return transposeSlots(drag.pattern, SlotRect::single(drag.from), semitones, {.includeDrums = true});
+    return transposeSlots(workspace.shownPlace(), SlotRect::single(drag.from), semitones, {.includeDrums = true});
 }
 
 // None outside the grid and on the slot where the drag began, and then the release changes nothing.
@@ -322,10 +319,10 @@ std::optional<SlotPosition> GridArea::landingOfStop(const GridPress& drag) const
 // The same goes for copies of several slots.
 void GridArea::eraseOrCopyInto(SlotPosition slot)
 {
-    const auto pattern = workspace.shownPatternId();
-    const auto& slots = workspace.shownPattern();
+    const auto place = workspace.shownPlace();
+    const auto slots = workspace.shownSlots();
     if (!std::holds_alternative<Empty>(slots.at(slot))) {
-        workspace.change(clearSlots(pattern, SlotRect::single(slot)));
+        workspace.change(clearSlots(place, SlotRect::single(slot)));
         return;
     }
     const auto selected = copySlots(slots, workspace.selection()).slots;
@@ -333,7 +330,7 @@ void GridArea::eraseOrCopyInto(SlotPosition slot)
         return; // Gaps alone would only erase what lies beside the clicked slot.
     if (selected.size() > 1)
         workspace.copySelectionTo(slot);
-    else if (workspace.change(setSlot(pattern, slot, selected.front())))
+    else if (workspace.change(setSlot(place, slot, selected.front())))
         workspace.soundSlotForABeat(slot);
 }
 
@@ -366,7 +363,7 @@ void GridArea::drop(const GridPress& done)
 
 void GridArea::turnPitch(SlotPosition slot, Pitch from, Pitch to)
 {
-    workspace.change(transposeSlots(workspace.shownPatternId(), SlotRect::single(slot), to.value() - from.value(),
+    workspace.change(transposeSlots(workspace.shownPlace(), SlotRect::single(slot), to.value() - from.value(),
                                     {.includeDrums = true}),
                      this);
     // The edit can move the screen to another pattern, which ends the run before this notch is heard.
@@ -379,7 +376,7 @@ void GridArea::turnPitch(SlotPosition slot, Pitch from, Pitch to)
 
 bool GridArea::isWheelRunOn(SlotPosition slot) const
 {
-    return wheelRun && wheelRun->slot == slot && wheelRun->patternIdentity == workspace.shownPattern().identity &&
+    return wheelRun && wheelRun->slot == slot && wheelRun->patterns == workspace.shownPatterns() &&
            wheelRun->song == editor.snapshot();
 }
 
@@ -387,7 +384,7 @@ bool GridArea::isWheelRunOn(SlotPosition slot) const
 // pattern, the rest of the turn must not change a note there.
 void GridArea::leaveNoteToOthers()
 {
-    const auto isOtherPattern = wheelRun->patternIdentity != workspace.shownPattern().identity;
+    const auto isOtherPattern = wheelRun->patterns != workspace.shownPatterns();
     endWheelRun();
     if (!isOtherPattern)
         return;
@@ -411,7 +408,7 @@ void GridArea::dropStop(const GridPress& done)
     const auto slot = landingOfStop(done);
     if (!slot)
         return;
-    workspace.change(setSlot(done.pattern, *slot, Stop{}));
+    workspace.change(setSlot(workspace.shownPlace(), *slot, Stop{}));
     workspace.select(SlotRect::single(*slot));
 }
 
@@ -447,7 +444,7 @@ void GridArea::cancelPress()
 
 grid::GridPicture GridArea::pictureNow() const
 {
-    grid::GridPicture picture{.pattern = workspace.shownPattern(),
+    grid::GridPicture picture{.slots = workspace.shownSlots(),
                               .cursor = workspace.cursor(),
                               .selection = workspace.selection(),
                               .playheadStep = std::nullopt,
@@ -465,12 +462,12 @@ grid::GridPicture GridArea::pictureNow() const
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
 {
     if (press->kind == PressKind::pitch) {
-        picture.pattern = afterChange(picture.pattern, changeOfPitch(*press));
+        picture.slots = afterChange(editor.song(), workspace.shownPlace(), changeOfPitch(*press));
         return;
     }
     if (press->kind == PressKind::carriedStop) {
         if (const auto slot = landingOfStop(*press)) {
-            picture.pattern.at(*slot) = Stop{};
+            picture.slots.at(*slot) = Stop{};
             picture.selection = SlotRect::single(*slot);
             picture.cursor = *slot;
         }
@@ -492,9 +489,10 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture) const
     picture.liftedFrom = press->grabbed;
     picture.selection = shifted(press->grabbed, distance);
     picture.cursor = topLeft(picture.selection);
-    const auto dropped = picture.landsAsCopy ? copySlots(press->pattern, press->grabbed, distance)
-                                             : moveSlots(press->pattern, press->grabbed, distance);
-    picture.pattern = afterChange(picture.pattern, dropped);
+    const int place = workspace.shownPlace();
+    const auto dropped = picture.landsAsCopy ? copySlots(place, press->grabbed, distance)
+                                             : moveSlots(place, press->grabbed, distance);
+    picture.slots = afterChange(editor.song(), place, dropped);
 }
 
 void GridArea::refresh()
@@ -516,7 +514,7 @@ void GridArea::repaintAlsoOutside(juce::Rectangle<int> area)
 void GridArea::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     updateDescription();
-    shownPatternChanged(); // It may be another song.
+    shownPlaceChanged(); // It may be another song.
 }
 
 // For screen readers, which cannot see the sign on a silent track.
@@ -531,11 +529,10 @@ juce::String GridArea::tooltipAt(juce::Point<float> point) const
     return track ? look::whySilent(editor.song().tracks, *track) : juce::String{};
 }
 
-// Playback waits for the release, so this comes from something else, such as undo. In another song, another pattern
-// can have the same number.
-void GridArea::shownPatternChanged()
+// Playback waits for the release, so this comes from something else, such as undo.
+void GridArea::shownPlaceChanged()
 {
-    if (press && press->patternIdentity != workspace.shownPattern().identity)
+    if (press && press->patterns != workspace.shownPatterns())
         cancelPress();
     if (wheelRun && !isWheelRunOn(wheelRun->slot))
         leaveNoteToOthers();

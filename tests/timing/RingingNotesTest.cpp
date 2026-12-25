@@ -6,6 +6,7 @@
 #include "core/edit/SlotCommands.h"
 #include "synth/engine/LiveEngine.h"
 #include "synth/engine/SongPlayer.h"
+#include "tests/support/Songs.h"
 #include "tests/timing/Dice.h"
 #include "tests/timing/SequencerRun.h"
 
@@ -65,13 +66,16 @@ Song randomSong(Dice& dice, int tracks)
     Song song = makeNewSong();
     song.shuffle = Shuffle{4 * dice.between(0, 25)};
     song.instruments = {pluckedWithSustain(100 * sustains[0]), pluckedWithSustain(100 * sustains[1])};
-    addTo(song);
-    addTo(song);
-    for (Pattern& pattern : song.patterns)
+    for (int row = 0; row < rowCount; ++row)
+        song.patterns.push_back({.id = patternWithNumber(rowCount + row)});
+    const auto idOf = [](int number) { return std::optional(patternWithNumber(number)); };
+    song.order.push_back({.patterns = {idOf(4), idOf(5), idOf(6), idOf(7)}});
+    song.order.push_back({.patterns = {idOf(1), idOf(4), std::nullopt, idOf(6)}});
+    song.order.push_back(again(song.order[dice.between(0, 1)]));
+    for (int place = 0; place < 2; ++place)
         for (int track = 0; track < tracks; ++track)
-            for (Slot& slot : pattern.slots[track])
-                slot = randomSlot(dice);
-    song.order.push_back(song.patterns[dice.between(0, 2)].id);
+            for (int step = 0; step < stepCount; ++step)
+                slotIn(song, place, {track, step}) = randomSlot(dice);
     return song;
 }
 
@@ -189,15 +193,15 @@ private:
     /// Nothing that already sounds may change by this.
     void edit()
     {
-        const PatternId pattern = editor.song().patterns[dice.between(0, 2)].id;
+        const int place = dice.between(0, static_cast<int>(editor.song().order.size()) - 1);
         const SlotPosition slot{anyTrack(), dice.between(0, stepCount - 1)};
         const SlotRect block{.track = slot.track,
             .step = slot.step,
             .tracks = std::min(dice.between(1, 4), trackCount - slot.track),
             .steps = std::min(dice.between(1, 12), stepCount - slot.step)};
         switch (dice.between(0, 3)) {
-        case 0: REQUIRE(editor.apply(setSlot(pattern, slot, randomSlot(dice))).ok()); break;
-        case 1: REQUIRE(editor.apply(cutSlots(pattern, block)).ok()); break;
+        case 0: REQUIRE(editor.apply(setSlot(place, slot, randomSlot(dice))).ok()); break;
+        case 1: REQUIRE(editor.apply(cutSlots(place, block)).ok()); break;
         case 2: editor.redo(); break;
         default: editor.undo();
         }
@@ -288,7 +292,6 @@ float loudestOf(std::span<const float> part)
     return most;
 }
 
-constexpr PatternId onlyPattern{1};
 using Edit = std::function<void(Editor&)>;
 
 /// A note on step 1 of tracks 1 and 6. The one on track 1 rings until the stop, if there is one. The edit
@@ -297,11 +300,11 @@ std::vector<float> soundOf16Steps(std::optional<int> stopAt, const Edit& edit = 
 {
     Song song = makeNewSong();
     song.instruments = {pluckedWithSustain(100)};
-    song.patterns[0].at({5, 0}) = Note{.pitch = Pitch{76}};
+    slotIn(song, 0, {5, 0}) = Note{.pitch = Pitch{76}};
     if (stopAt)
         song.patterns[0].at({0, *stopAt}) = Stop{};
     Editor editor(song);
-    REQUIRE(editor.apply(setSlot(onlyPattern, {0, 0}, Note{.pitch = Pitch{81}})).ok());
+    REQUIRE(editor.apply(setSlot(0, {0, 0}, Note{.pitch = Pitch{81}})).ok());
 
     LiveEngine engine;
     engine.prepare(sampleRate, 512);
@@ -335,7 +338,9 @@ TEST_CASE("a sound rings at the pitch of the last note that it slid to")
     for (unsigned seed = 1; seed <= 5; ++seed) {
         CAPTURE(seed);
         Dice dice(seed);
-        const Song song = randomSong(dice, 1);
+        Song song = randomSong(dice, 1);
+        for (Column& column : song.order)
+            column.patterns = {column.patterns[0]}; // Another row would sound on another track.
         constexpr int frames = 60 * stepFrames;
         std::vector<float> left(frames), right(frames);
         SongPlayer player(sampleRate);
@@ -372,11 +377,11 @@ TEST_CASE("a note that is taken out of the grid while it sounds rings on until t
         return [=](Editor& editor) { REQUIRE(editor.apply(command).ok()); };
     };
     const std::vector<float> undisturbed = soundOf16Steps(8);
-    SUBCASE("cut") { CHECK(soundOf16Steps(8, apply(cutSlots(onlyPattern, theNote))) == undisturbed); }
-    SUBCASE("cleared") { CHECK(soundOf16Steps(8, apply(clearSlots(onlyPattern, theNote))) == undisturbed); }
+    SUBCASE("cut") { CHECK(soundOf16Steps(8, apply(cutSlots(0, theNote))) == undisturbed); }
+    SUBCASE("cleared") { CHECK(soundOf16Steps(8, apply(clearSlots(0, theNote))) == undisturbed); }
     SUBCASE("moved to another track, behind the playhead")
     {
-        CHECK(soundOf16Steps(8, apply(moveSlots(onlyPattern, theNote, {.tracks = 2, .steps = 1}))) == undisturbed);
+        CHECK(soundOf16Steps(8, apply(moveSlots(0, theNote, {.tracks = 2, .steps = 1}))) == undisturbed);
     }
     SUBCASE("undone")
     {
@@ -386,14 +391,14 @@ TEST_CASE("a note that is taken out of the grid while it sounds rings on until t
     SUBCASE("cut together with its stop, so nothing ends it")
     {
         const std::vector<float> endless = soundOf16Steps(std::nullopt);
-        CHECK(soundOf16Steps(8, apply(cutSlots(onlyPattern, noteAndStop))) == endless);
+        CHECK(soundOf16Steps(8, apply(cutSlots(0, noteAndStop))) == endless);
         CHECK(endless != undisturbed);
     }
     SUBCASE("with a new stop, which ends it earlier")
     {
         const auto stopEarlier = [&](Editor& editor) {
-            apply(cutSlots(onlyPattern, theNote))(editor);
-            apply(setSlot(onlyPattern, {0, 6}, Stop{}))(editor);
+            apply(cutSlots(0, theNote))(editor);
+            apply(setSlot(0, {0, 6}, Stop{}))(editor);
         };
         CHECK(soundOf16Steps(8, stopEarlier) == soundOf16Steps(6));
     }

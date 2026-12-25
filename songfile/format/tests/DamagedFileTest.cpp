@@ -101,7 +101,7 @@ TEST_CASE("a setting for longer runs is read on every system")
 
 TEST_CASE("a song cut off anywhere is refused")
 {
-    const std::string text = test::versionOneFile("Sample.rib");
+    const std::string text = test::sampleSong();
     const std::size_t lastBracket = text.rfind('}');
     for (std::size_t length = 0; length <= lastBracket; ++length) {
         const auto song = songFromText(std::string_view(text).substr(0, length), rules);
@@ -113,12 +113,18 @@ TEST_CASE("a song cut off anywhere is refused")
 
 TEST_CASE("a song with random damage gives a reason or a song that can be saved")
 {
+    damageForAWhile(test::sampleSong(), damaged);
+}
+
+TEST_CASE("a song of format version 1 with any damage gives a reason or a song that can be saved")
+{
     damageForAWhile(test::versionOneFile("Sample.rib"), damaged);
+    damageForAWhile(test::versionOneFile("Sample.rib"), withWrongValue);
 }
 
 TEST_CASE("a song with a wrong value gives a reason or a song that can be saved")
 {
-    damageForAWhile(test::versionOneFile("Sample.rib"), withWrongValue);
+    damageForAWhile(test::sampleSong(), withWrongValue);
 }
 
 TEST_CASE("a song with saved sounds and any damage gives a reason or a song that can be saved")
@@ -139,7 +145,7 @@ TEST_CASE("a sound with random damage gives a reason or a sound that can be save
 
 TEST_CASE("text in another encoding is refused")
 {
-    const std::string text = test::versionOneFile("Sample.rib");
+    const std::string text = test::sampleSong();
     std::string sixteenBits = "\xff\xfe";
     for (const char byte : text) {
         sixteenBits += byte;
@@ -163,7 +169,7 @@ TEST_CASE("a small file cannot make a huge song")
         cells += "{},";
     while (settings.size() < 1'500'000)
         settings += "\"a" + std::to_string(settings.size()) + "\":0,";
-    const std::string text = test::versionOneFile("Sample.rib");
+    const std::string text = test::sampleSong();
     const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + patterns), rules);
     REQUIRE(song.ok());
     CHECK(song.value().song.patterns.size() <= mostPatterns);
@@ -177,16 +183,19 @@ TEST_CASE("a small file cannot make a huge song")
 TEST_CASE("a long list of repairs is counted, but only the first ones are kept")
 {
     std::string cells;
-    for (int track = 1; track <= trackCount; ++track)
+    for (int track = 1; track <= tracksInPattern; ++track)
         for (int step = 1; step <= stepCount; ++step)
             cells += "{\"track\":" + std::to_string(track) + ",\"step\":" + std::to_string(step) +
                      R"(,"type":"note","pitch":48,"instrument":1,"velocity":0,"glide":false},)";
-    const std::string text = test::versionOneFile("Sample.rib");
+    std::string patterns;
+    for (const int number : {900, 901, 902})
+        patterns += "{\"number\":" + std::to_string(number) + ",\"cells\":[" + cells.substr(0, cells.size() - 1) + "]},";
     // The cells that the file has already come after these, in slots that are taken. They get one line together.
-    const auto song = songFromText(test::with(text, "\"number\": 0,\n      \"cells\": [",
-                                              "\"number\": 0,\n      \"cells\": [" + cells), rules);
+    const std::string text = test::with(test::sampleSong(), "\"number\": 0,\n      \"cells\": [",
+                                        "\"number\": 0,\n      \"cells\": [" + cells);
+    const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + patterns), rules);
     REQUIRE(song.ok());
-    CHECK(song.value().report.repairs.count() == trackCount * stepCount + 1);
+    CHECK(song.value().report.repairs.count() == 4 * tracksInPattern * stepCount + 1);
     CHECK(song.value().report.repairs.kept().size() == ReportLines::mostKept);
 }
 
@@ -199,7 +208,7 @@ TEST_CASE("millions of zeros at the deepest level are refused before they are wr
     nested += '0' + std::string(28, ']');
     const std::string old = "\"waveform\": \"chime\"";
     const std::string with = old + ", \"later_steps\": " + nested;
-    CHECK(songFromText(test::with(test::versionOneFile("Sample.rib"), old, with), rules).error().message ==
+    CHECK(songFromText(test::with(test::sampleSong(), old, with), rules).error().message ==
           "This song is too big to open.");
     CHECK(soundFromText(test::with(test::versionOneFile("Sample.bit"), old, with), rules).error().message ==
           "This sound is too big to open.");
@@ -215,7 +224,7 @@ TEST_CASE("millions of unknown names are counted, but not kept")
     std::string names;
     for (int count = 0; count < 2'000'000; ++count)
         names += "\"n" + std::to_string(count) + "\":0,";
-    const std::string text = test::versionOneFile("Sample.rib");
+    const std::string text = test::sampleSong();
     const auto song = songFromText(test::with(text, "\"title\":", names + "\"title\":"), rules);
     REQUIRE(song.ok());
     REQUIRE(song.value().report.repairs.count() == 1);

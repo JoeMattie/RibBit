@@ -44,6 +44,7 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
         button->onClick = [this, index] { give(index); };
         if (index != question.escape) {
             auto* press = deliberatePresses.add(std::make_unique<DeliberatePress>(*button));
+            press->onEarlyPress = [this] { pressWasLost(); };
             button->onClick = [this, index, press] {
                 if (press->wasMeant())
                     pick(index, *press);
@@ -142,6 +143,30 @@ juce::Rectangle<int> QuestionBox::box() const
 void QuestionBox::paint(juce::Graphics& g)
 {
     text.draw(g, card::draw(g, box(), question.title).removeFromTop(textHeight()).toFloat());
+}
+
+// The half second is for reading, so it begins when the question can be seen. Drawing the page can take a while.
+void QuestionBox::paintOverChildren(juce::Graphics&)
+{
+    if (std::exchange(hasBeenDrawn, true))
+        return;
+    for (auto* press : deliberatePresses)
+        press->warningAppears();
+}
+
+void QuestionBox::pressWasLost()
+{
+    for (auto* press : deliberatePresses)
+        press->pressWasLost();
+}
+
+// A key can still be held since before, and what comes now can be meant for the other window. So this is like a press
+// that was lost. JUCE gives the focus back to the part that had it, and that can lie behind this.
+void QuestionBox::windowCameBack()
+{
+    pressWasLost();
+    if (!hasKeyboardFocus(true))
+        focusSafeAnswer();
 }
 
 void QuestionBox::resized()

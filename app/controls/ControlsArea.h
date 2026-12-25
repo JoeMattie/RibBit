@@ -38,7 +38,7 @@ private:
 
     void modeChanged() override { refresh(); }
     void selectionChanged() override { refresh(); }
-    void shownPatternChanged() override { refresh(); }
+    void shownPlaceChanged() override { refresh(); }
     void messageToShow(const juce::String&) override;
     void messageToTakeBack(const juce::String&) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
@@ -48,7 +48,7 @@ private:
 
     ToolButton toStart{Icon::toStart, "To start", "Back to start"};
     PlayButton play;
-    ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats the selected group, or else the pattern on screen"};
+    ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats the selected group, or else the column on screen"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
     ToolButton faster{"+", "Faster", "Faster", "One beat per minute more"};
@@ -71,7 +71,8 @@ private:
     ToolButton selectTrack{Icon::selectTrack, "Track", "Select track"};
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
-    ToolButton options{Icon::options, "Options", "Options", "Shows the switches for editing and for the playhead"};
+    ToolButton options{Icon::options, "Options", "Options",
+                       "Shows the switches for editing and for the playhead, Sound settings and About"};
     MixerButton mixer;
 
     std::unique_ptr<Message> message;

@@ -5,6 +5,7 @@
 #include "core/playback/PlaceMemory.h"
 #include "core/playback/PlayOrder.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -16,7 +17,7 @@ enum class PlayState {
     stopped,
     playing,
     songEnded,    ///< A song that does not repeat reached its end.
-    nothingToPlay ///< Every pattern that could play has a break on step 1.
+    nothingToPlay ///< Every place that could play has a break on step 1.
 };
 
 /// What play() does with notes from before that still sound.
@@ -29,8 +30,9 @@ enum class RingingNotes {
 /// it on by one block, so it runs live or as fast as the computer can.
 ///
 /// The song may be edited between blocks. Tempo, shuffle, notes and breaks take effect as they come.
-/// Edits to the playing order count when the pattern that plays has ended. Until then it plays on, even
-/// if it was taken out of the song.
+/// Edits to the playing order count when the column that plays has ended. Until then its patterns play on,
+/// even if they were taken out of the song. Two things count at once: a pattern that comes into an empty slot of the
+/// column joins in, and one that began empty in such a slot goes when Undo takes it out of the song.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class Sequencer {
@@ -41,22 +43,22 @@ public:
     /// plays starts again, and a jump that waits for its end still comes.
     void carryOnFrom(const Sequencer& old);
 
-    // Places and patterns in these count in the song that the next block plays. From then on they are
-    // followed through edits.
+    // Places in these count in the song that the next block plays. From then on they are followed through
+    // edits.
 
     /// Starts at this step at the beginning of the next block. While playing, it starts again from there.
     void play(const PlayPosition& from, RingingNotes ringing = RingingNotes::letGo);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
-    /// step is on or after a pattern break, or its place or pattern is gone, playback goes on in order.
+    /// step is on or after a pattern break, or its place is gone, playback goes on in order.
     /// See takeRefusedJump(). While stopped, it does nothing. A second jump before the step ends replaces
     /// the first.
     void jumpTo(const PlayPosition& to);
 
-    /// The same for a whole pattern: goes on in this place of the playing order, with the step after the
-    /// one that plays now. If that step cannot play, it goes to step 1 of the next pattern that can,
-    /// looking from this place on.
-    void jumpToPlace(int orderIndex);
+    /// The same for a whole column: goes on in this place of the playing order, with the step after the
+    /// one that plays now. If that step cannot play, it goes to step 1 of the next place that can,
+    /// looking from this one on.
+    void jumpToPlace(int place);
 
     /// Lets go of every track at the beginning of the next block.
     void stop();
@@ -73,9 +75,12 @@ public:
 
     PlayState state() const { return playState; }
 
-    /// The step that plays now, or that played last. orderIndex is empty while the place is not in the
-    /// song, and the pattern is 0 while the pattern is not.
+    /// The step that plays now, or that played last. The place is empty while it is not in the song.
     const PlayPosition& position() const { return current; }
+
+    /// The column that plays now, or that played last, also when it is not in the song any more. Empty before
+    /// the first one.
+    std::optional<Identity> playingColumn() const;
 
     /// How many steps have started. It tells a step that starts again from one that goes on.
     std::uint32_t stepsStarted() const { return startedSteps; }
@@ -102,29 +107,38 @@ private:
     };
 
     struct JumpRequest {
-        std::optional<PlayPosition> toStep; ///< Empty for a jump to a whole pattern.
-        std::optional<int> orderIndex;
+        std::optional<int> place;
+        std::optional<int> step; ///< Empty for the one after the step that plays when the time comes.
     };
 
     /// A jump that waits for the end of the step. It is followed through edits.
     struct Jump {
-        std::optional<PlayPosition> toStep;
-        std::optional<Identity> pattern;
-        std::optional<FollowedPlace> place;
+        FollowedPlace place;
+        std::optional<int> step;
+    };
+
+    struct PlayingPattern {
+        PatternId id;
+        Identity identity;
+        bool beganEmpty;
     };
 
     void followEdits(const Song& song);
     void noteJump(const Song& song);
-    void showPosition(const Song& song);
+    void followPatterns(const Song& song);
+    void followPattern(int row, const Song& song);
+    bool wasUndone(int row, const Song& song) const;
+    void startPattern(int row, const Song& song);
+    bool isPlayingElsewhere(int row, const Song& song) const;
+    void showPosition();
     void begin(const Song& song, std::vector<NoteEvent>& events);
     void startClock(const Song& song);
     void moveOn(const Song& song, int frame, std::vector<NoteEvent>& events);
     bool goToNextStep(const Song& song);
     static bool canHappen(const Jump& jump, const Song& song);
-    bool goToStep(const Jump& jump, const Song& song);
-    bool goToPlace(int orderIndex, const Song& song);
+    bool goToPlace(int place, const Song& song);
     bool goTo(const std::optional<PlayPosition>& position, const Song& song);
-    std::optional<PlayPosition> afterPatternEnd(const Song& song) const;
+    std::optional<PlayPosition> afterColumnEnd(const Song& song) const;
     void playStep(const Song& song, int frame, std::vector<NoteEvent>& events);
     void end(PlayState reason, int frame, std::vector<NoteEvent>& events);
 
@@ -135,10 +149,10 @@ private:
     PlayPosition current;
     std::uint32_t startedSteps = 0;
 
-    // The pattern that plays, as it was when the song last had it, and its place in the order. The place is
-    // empty for a pattern that is played on its own.
-    Pattern playingPattern;
-    std::optional<FollowedPlace> playingPlace;
+    // The patterns that play and what they hold, as it was when the song last had them, and their place in the order.
+    std::array<std::optional<PlayingPattern>, rowCount> playingPatterns;
+    SlotGrid playingSlots;
+    std::optional<FollowedPlace> playingPlace; ///< Empty before the first one.
     PlaceMemory places;
 
     std::optional<StartRequest> startRequest;
@@ -149,7 +163,7 @@ private:
     bool jumpWasRefused = false;
 
     MusicClock clock;
-    std::int64_t patternStartTick = 0;
+    std::int64_t columnStartTick = 0;
 };
 
 } // namespace iconsequence

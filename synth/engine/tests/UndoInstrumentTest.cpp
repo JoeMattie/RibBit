@@ -16,8 +16,6 @@ using namespace iconsequence;
 namespace {
 
 constexpr int stepFrames = 6000; // At 120 BPM and 48,000 samples a second.
-constexpr PatternId pattern{1};
-
 /// An editor whose song goes to an engine after every change, as in the app.
 struct App {
     explicit App(const Song& song)
@@ -57,7 +55,7 @@ std::vector<float> afterUndo(bool isPlayedByKeys, bool glide)
     if (isPlayedByKeys)
         REQUIRE(app.engine.keyDown(0, noteOf(2, false)));
     else
-        REQUIRE(app.engine.play({pattern, 0, 0}));
+        REQUIRE(app.engine.play({0, 0}));
     app.play(stepFrames);
 
     REQUIRE(app.editor.undo()->label == "Add instrument");

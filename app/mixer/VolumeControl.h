@@ -5,8 +5,8 @@
 
 namespace iconsequence::mixer {
 
-// One strip of the mixer: a label, a fader, and the amount in digits, which can also be typed. The row at the
-// bottom stays free. TrackStrip fills it.
+// One strip of the mixer: a fader, and to its right a label above the amount in digits, which can also be typed. The
+// space under the digits and the one above the fader stay free. TrackStrip fills them.
 class VolumeControl : public juce::Component {
 public:
     // The label is short, for the eye. The name is for screen readers and tooltips.
@@ -26,9 +26,11 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
+    static constexpr int width = 69; // So that all tracks and the master stand side by side.
+
 protected:
-    // Free for what a strip wants to show beside its fader.
     juce::Rectangle<int> spaceUnderNumber() const;
+    juce::Rectangle<int> spaceAboveFader() const;
 
 private:
     void editNumber();

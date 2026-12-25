@@ -2,6 +2,7 @@
 // that is often full. Time is the test's own, so nothing here waits or depends on the computer's speed.
 
 #include "Rig.h"
+#include "tests/support/Songs.h"
 
 #include <algorithm>
 #include <array>
@@ -14,14 +15,14 @@ using namespace iconsequence::test;
 namespace {
 
 constexpr int places = 3;
-using Patterns = std::array<std::uint32_t, places>; // What each place plays.
+using Patterns = std::array<std::uint32_t, places>; // What each place plays in its second row.
 constexpr Patterns threePatterns{1, 2, 3};
 constexpr Patterns sameTwice{1, 1, 2};
 // The song leaves these tracks alone, so only a press sounds there.
 constexpr int keyTrack = 0;
-constexpr int slotTrack = 3;
-constexpr int unusedTrack = 6;
-constexpr int breakTrack = 7;
+constexpr int slotTrack = tracksInPattern; // In the second row.
+constexpr int unusedTrack = 2 * tracksInPattern;
+constexpr int breakTrack = 2 * tracksInPattern + 1; // In the third row.
 constexpr int longestPattern = 4;
 constexpr int stepFrames = 6000; // At 120 beats per minute and 48 kHz.
 constexpr double sampleRate = 48000;
@@ -438,18 +439,17 @@ struct Messages final : Workspace::Listener {
     int all = 0;
 };
 
+/// The second row holds the note, and the third one the breaks. Places with the same second row also share the third.
 Song songOf(const Patterns& patterns)
 {
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
+    for (std::uint32_t number = 1; number <= 2 * places; ++number)
+        song.patterns.push_back({.id = PatternId{number}});
     for (const std::uint32_t number : patterns) {
-        const PatternId id{number};
-        if (!song.findPattern(id)) {
-            song.patterns.push_back({.id = id});
-            song.patterns.back().at(slotToHold) = Note{};
-        }
-        song.order.push_back(id);
+        song.order.push_back({.patterns = {std::nullopt, PatternId{number}, PatternId{number + places}}});
+        slotIn(song, static_cast<int>(song.order.size()) - 1, slotToHold) = Note{};
     }
     return song;
 }
@@ -548,7 +548,7 @@ public:
     void lookAt(int place)
     {
         screen.lookAt(place);
-        workspace.showPattern(idAt(place), place);
+        workspace.showPlace(place);
         check();
     }
     void setStartsAtStep1(bool isOn)
@@ -561,12 +561,12 @@ public:
     {
         const int& length = lengths.at(static_cast<std::size_t>(place));
         if (length < stepCount)
-            REQUIRE(editor.apply(setSlot(idAt(place), {breakTrack, length}, Empty{})).ok());
+            REQUIRE(editor.apply(setSlot(place, {breakTrack, length}, Empty{})).ok());
         for (int other = 0; other < places; ++other)
-            if (idAt(other) == idAt(place))
+            if (patternAt(other) == patternAt(place))
                 lengths.at(static_cast<std::size_t>(other)) = steps;
         if (length < stepCount)
-            REQUIRE(editor.apply(setSlot(idAt(place), {breakTrack, length}, PatternBreak{})).ok());
+            REQUIRE(editor.apply(setSlot(place, {breakTrack, length}, PatternBreak{})).ok());
         check();
     }
     /// Leaves room for this many commands. The next block empties the queue.
@@ -626,7 +626,7 @@ public:
 
     bool isPlaying() const { return workspace.isPlaying(); }
     bool isLooping() const { return workspace.isLooping(); }
-    int enginePlace() const { return engine.playhead().position.orderIndex.value_or(-1); }
+    int enginePlace() const { return engine.playhead().position.place.value_or(-1); }
 
 private:
     void checkSound(int newFrames)
@@ -641,14 +641,14 @@ private:
         }
     }
 
-    PatternId idAt(int place) const { return PatternId{patterns.at(static_cast<std::size_t>(place))}; }
-    PlayPosition positionOf(Spot spot) const { return {idAt(spot.place), spot.place, spot.step}; }
+    std::uint32_t patternAt(int place) const { return patterns.at(static_cast<std::size_t>(place)); }
+    static PlayPosition positionOf(Spot spot) { return {spot.place, spot.step}; }
 
     void check() const
     {
         CHECK(workspace.isPlaying() == screen.playing);
         CHECK(workspace.isLooping() == screen.loops);
-        CHECK(workspace.shownOrderIndex() == screen.shown);
+        CHECK(workspace.shownPlace() == screen.shown);
         CHECK(workspace.group() == screen.group);
         CHECK(workspace.playhead() == positionOf(screen.playhead()));
         CHECK(messages.nothingToPlay == screen.nothingToPlay);
@@ -659,7 +659,7 @@ private:
         CHECK(real.command == model.now.carriedOut);
         CHECK(real.state == model.now.state);
         CHECK(real.isJumpWaiting == model.now.jumpWaits);
-        const bool hasPlayed = real.position.pattern != PatternId{};
+        const bool hasPlayed = real.position.place.has_value();
         if (hasPlayed)
             CHECK(real.position == positionOf(model.now.spot));
     }

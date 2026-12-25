@@ -1,13 +1,15 @@
 #pragma once
 
+#include "../patterns/PatternPictures.h"
 #include "Arranger.h"
+#include "SongButton.h"
 #include "SongStrip.h"
 
 namespace iconsequence {
 
 struct AppContext;
 
-// The song as a row of positions, and the buttons that arrange them.
+// The song as a grid of patterns, and beside it the buttons that arrange them.
 class SongsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit SongsArea(AppContext&);
@@ -20,23 +22,33 @@ private:
     using Action = songs::Action;
     using SongButton = songs::SongButton;
 
+    // What an arrow changes for as long as it is held.
+    struct Selected {
+        Identity column;
+        std::optional<int> row;
+
+        friend bool operator==(const Selected&, const Selected&) = default;
+    };
+
     void connect(SongButton&, Action);
-    void connectArrow(SongButton&, Action, std::optional<Identity>& placeToChange);
+    void connectArrow(SongButton&, Action, std::optional<Selected>& toChange);
     void perform(Action, HeldSlider heldButton = nullptr);
     void pressGroup();
-    bool canUseStrip() const;
-    void tapPlace(int place);
+    void tap(int place, std::optional<int> row);
     std::optional<int> firstOfNewGroup() const;
-    std::optional<Identity> shownPlaceIdentity() const;
+    bool canUseStrip() const;
+    Selected selectedNow() const;
 
     void refresh();
     void refreshButtons();
-    void refreshGroupButton();
+    void explainButtons();
+    void refreshGroupButtons();
+    void refreshScrolling();
     void refreshStrip();
     songs::StripState stripState() const;
     std::optional<int> playingPlace() const;
 
-    void shownPatternChanged() override { refresh(); }
+    void shownPlaceChanged() override { refresh(); }
     void playheadMoved() override { refreshStrip(); }
     void modeChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -45,28 +57,31 @@ private:
     Workspace& workspace;
     songs::Arranger arranger{context};
 
-    // GROUP asks for the first position and then for the last. Nothing is selected until both are known.
+    // GROUP asks for the first column and then for the last. Nothing is selected until both are known.
     bool isChoosingGroup = false;
     std::optional<Identity> chosenFirst;
 
     // Empty while nobody presses the arrow.
-    std::optional<Identity> placeForNumberDown;
-    std::optional<Identity> placeForNumberUp;
+    std::optional<Selected> heldForNumberDown;
+    std::optional<Selected> heldForNumberUp;
 
+    patterns::PatternPictures pictures;
     songs::SongStrip strip;
-    SongButton addNew{"NEW", "New pattern", "Adds an empty pattern after this position."};
-    SongButton clone{"CLONE", "Clone pattern",
-                     "Adds a copy of this pattern after it. Edits to one leave the other alone."};
-    SongButton repeat{"REPEAT", "Repeat pattern", "Plays this pattern once more after it. An edit changes both."};
+    juce::Rectangle<int> stripPanel, buttonsPanel;
+    SongButton addNew{"NEW", "New", {}};
+    SongButton clone{"CLONE", "Clone", {}};
+    SongButton repeat{"REPEAT", "Repeat", {}};
     SongButton remove{"DELETE", "Delete", {}};
+    SongButton back{songs::Arrow::left, "Scroll back", "Shows earlier columns."};
+    SongButton forward{songs::Arrow::right, "Scroll forward", "Shows later columns."};
     SongButton numberDown{songs::Arrow::down, "Lower pattern number", {}};
     SongButton numberUp{songs::Arrow::up, "Higher pattern number", {}};
     SongButton group{"GROUP", "Group", {}};
-    SongButton copy{"Copy", "Copy group", "Remembers the selected positions."};
-    SongButton pasteClones{"Paste (clone)", "Paste group as clones",
-                           "Adds the copied positions after this one, as new patterns."};
-    SongButton pasteRepeats{"Paste (repeat)", "Paste group as repeats",
-                            "Adds the copied positions after this one, with the same patterns."};
+    SongButton copy{"Copy", "Copy group", "Remembers the columns of the group."};
+    SongButton pasteClones{"Paste clone", "Paste group as clones",
+                           "Adds the copied columns after this one, with new patterns."};
+    SongButton pasteRepeats{"Paste repeat", "Paste group as repeats",
+                            "Adds the copied columns after this one, with the same patterns."};
     std::vector<std::pair<Action, SongButton*>> actionButtons;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongsArea)

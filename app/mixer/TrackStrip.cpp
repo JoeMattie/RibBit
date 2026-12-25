@@ -33,6 +33,7 @@ void TrackStrip::add(juce::TextButton& button, juce::Colour whenOn, const juce::
     button.setTooltip(name + ". " + explanation);
     button.setToggleable(true); // Screen readers say whether it is on.
     button.setMouseClickGrabsKeyboardFocus(false);
+    look::setSmallWords(button);
     addAndMakeVisible(button);
 }
 
@@ -52,13 +53,10 @@ void TrackStrip::show(const TrackSettings& settings, const juce::String& whySile
 void TrackStrip::resized()
 {
     VolumeControl::resized();
-    auto row = getLocalBounds().removeFromBottom(look::size::touchTarget);
-    mute.setBounds(row.removeFromLeft((row.getWidth() - look::size::gap) / 2));
-    solo.setBounds(row.withTrimmedLeft(look::size::gap));
-
-    constexpr int signWidth = 32;
-    constexpr int signHeight = 28;
-    silentSign.setBounds(spaceUnderNumber().withSizeKeepingCentre(signWidth, signHeight));
+    auto area = spaceUnderNumber();
+    solo.setBounds(area.removeFromBottom(look::size::touchTarget));
+    mute.setBounds(area.withSizeKeepingCentre(area.getWidth(), look::size::touchTarget));
+    silentSign.setBounds(spaceAboveFader().withWidth(14)); // The name begins right after it.
 }
 
 } // namespace iconsequence::mixer

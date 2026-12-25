@@ -2,8 +2,8 @@
 
 namespace iconsequence {
 
-// The app's logo, which also spells its name. It consists of squares, and each one covers whole pixels of the screen,
-// so the logo stays sharp in a window of any size.
+// The app's logo, which also spells its name. It consists of squares with thin gaps between them. A square and its gap
+// together cover whole pixels of the screen, so that all squares look alike in a window of any size.
 class Logo final : public juce::Component {
 public:
     // Says where the logo is within its bounds, because it only fills them when they are a multiple of its squares.
@@ -21,16 +21,10 @@ private:
         juce::Colour colour;
     };
 
-    struct Drawing {
-        std::vector<Square> squares;
-        float gap = 0;    // Between two squares, as a share of one.
-        float corner = 0; // The radius of a round corner, also as a share.
-    };
-
-    static Drawing read(const char* svg);
-
     juce::Justification justification;
-    Drawing plain, withGaps;
+    std::vector<Square> squares;
+    float gap = 0;    // Between two squares, as a share of one with its gap.
+    float corner = 0; // The radius of a round corner, also as a share.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Logo)
 };

@@ -34,6 +34,25 @@ public:
         release(target, time + 50, offset, source);
     }
 
+    // What happens when a part asks for the focus while another program is in front. On a Mac, JUCE tells the part that
+    // it has the focus, although the window has none. Windows either gives it or does nothing.
+    enum class AskingBehind { doesNothing, isTold, getsFocus };
+    AskingBehind askingBehind = AskingBehind::doesNothing;
+
+    // As when a window of the system comes in front and goes again. In between, that one gets the keys, also a release.
+    void loseFocus()
+    {
+        isInFront = false;
+        hasAskedBehind = false;
+        getPeer()->handleFocusLoss();
+    }
+    void regainFocus()
+    {
+        comeInFront();
+        getPeer()->handleFocusGain();
+    }
+    void comeInFront() { isInFront = true; } // JUCE can hear of it after the click that has done it.
+
 private:
     void point(const juce::Component& target, juce::ModifierKeys buttons, juce::int64 time, juce::Point<int> offset,
                juce::MouseInputSource::InputSourceType source)
@@ -58,7 +77,10 @@ private:
         }
         bool contains(juce::Point<int> place, bool) const override { return window.getLocalBounds().contains(place); }
         bool isShowing() const override { return true; }
-        bool isFocused() const override { return true; }
+        bool isFocused() const override
+        {
+            return window.isInFront || (window.hasAskedBehind && window.askingBehind == AskingBehind::getsFocus);
+        }
 
         void* getNativeHandle() const override { return nullptr; }
         void setVisible(bool) override {}
@@ -74,7 +96,12 @@ private:
         bool setAlwaysOnTop(bool) override { return true; }
         void toFront(bool) override {}
         void toBehind(ComponentPeer*) override {}
-        void grabFocus() override {}
+        void grabFocus() override
+        {
+            const auto isHeard = !window.isInFront && window.askingBehind != AskingBehind::doesNothing;
+            if (isHeard && !std::exchange(window.hasAskedBehind, true))
+                handleFocusGain();
+        }
         void repaint(const juce::Rectangle<int>&) override {}
         void performAnyPendingRepaintsNow() override {}
         void setAlpha(float) override {}
@@ -93,6 +120,8 @@ private:
     }
 
     juce::Point<float> pointer;
+    bool isInFront = true;
+    bool hasAskedBehind = false;
 };
 
 } // namespace iconsequence::test

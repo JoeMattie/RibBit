@@ -1,6 +1,7 @@
 #include "core/playback/PlayOrder.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace iconsequence {
 
@@ -32,13 +33,14 @@ bool contains(const PlaceRange& range, int place)
 
 PlayPosition startOfSong(const Song& song)
 {
-    return {song.order.at(0), 0, 0};
+    return {song.order.empty() ? std::nullopt : std::optional(0), 0};
 }
 
 bool canPlay(const Song& song, const PlayPosition& position)
 {
-    const Pattern* pattern = song.findPattern(position.pattern);
-    return pattern && position.step >= 0 && position.step < playedStepCount(*pattern);
+    const auto place = position.place;
+    return place && contains({0, lastPlaceOf(song)}, *place) && position.step >= 0
+        && position.step < playedStepCount(song, song.order[static_cast<std::size_t>(*place)]);
 }
 
 std::optional<PlayPosition> nextPlayable(const Song& song, int place, const PlayOptions& options)
@@ -56,7 +58,7 @@ std::optional<PlayPosition> nextPlayable(const Song& song, int place, const Play
         const int index = first + (start - first + looked) % count;
         if (endsAfterLast && index < start)
             return std::nullopt;
-        const PlayPosition position{song.order[index], index, 0};
+        const PlayPosition position{index, 0};
         if (canPlay(song, position))
             return position;
     }
@@ -71,18 +73,19 @@ std::optional<PlayPosition> nextPlayableAfter(const Song& song, int place, const
 
 std::optional<PlayPosition> firstPlayable(const Song& song, const PlayPosition& wanted, const PlayOptions& options)
 {
-    const auto place = wanted.orderIndex;
-    if (!place || contains(playingOrder(song, *place, options), *place))
+    const auto place = wanted.place;
+    if (!place)
+        return std::nullopt;
+    if (contains(playingOrder(song, *place, options), *place))
         for (const int step : {wanted.step, 0})
-            if (const PlayPosition position{wanted.pattern, place, step}; canPlay(song, position))
+            if (const PlayPosition position{place, step}; canPlay(song, position))
                 return position;
-    return place ? nextPlayable(song, *place, options) : std::nullopt;
+    return nextPlayable(song, *place, options);
 }
 
 PlayPosition choosePlayStart(PlayFrom from, const PlayPosition& shown, const std::optional<PlayPosition>& stoppedAt)
 {
-    const bool samePlace =
-        stoppedAt && stoppedAt->pattern == shown.pattern && stoppedAt->orderIndex == shown.orderIndex;
+    const bool samePlace = stoppedAt && stoppedAt->place == shown.place;
     return from == PlayFrom::whereItStopped && samePlace ? *stoppedAt : shown;
 }
 

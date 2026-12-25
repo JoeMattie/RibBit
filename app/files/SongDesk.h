@@ -158,6 +158,7 @@ private:
     void askAboutReplacing(const Place&, Then replaceIt, Then elsewhere, Then cancel);
     // Tells the person which files a save has left, and only then lets the keeper forget them.
     void showFilesLeft(const SaveEnd&, const Then& then = {});
+    void tellAboutOldSong(const SaveEnd&, const Then& then);
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
     void chooseWithPlace(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then, const Place&,

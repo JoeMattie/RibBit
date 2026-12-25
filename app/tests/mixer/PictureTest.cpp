@@ -2,7 +2,6 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "mixer/TrackStrip.h"
-#include "sound/SoundBar.h"
 
 using namespace iconsequence;
 
@@ -66,16 +65,7 @@ double strongestContrast(const juce::Image& image, juce::Colour behind)
 }
 
 constexpr double canBeRead = 4.5; // Thin strokes in a small window are paler than their colour.
-const auto windowSizes = {juce::Point{768, 480}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
-
-juce::Label& statusLine(SoundBar& bar)
-{
-    for (auto* child : bar.getChildren())
-        if (auto* label = dynamic_cast<juce::Label*>(child))
-            return *label;
-    FAIL("The sound bar has no status line");
-    std::abort();
-}
+const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
 
 TEST_CASE("the Mixer button opens the mixer, with the grid and the controls still in view")
@@ -102,7 +92,7 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
         test::click(page, name);
     test::deliverMessages();
     keepToLookAt(page, "mixer-normal-window");
-    page.setSize(768, 480); // The smallest window.
+    page.setSize(960, 600); // The smallest window.
     keepToLookAt(page, "mixer-smallest-window");
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-sharp-screen", 2.0f);
@@ -180,20 +170,4 @@ TEST_CASE("the sign of a silent track can be read in every window")
     test::find<juce::TextButton>(page, "Track 5 solo").onClick();
     test::deliverMessages();
     picture("one-muted-one-solo");
-}
-
-TEST_CASE("the status line fits beside the buttons, up to the last word")
-{
-    AppLook look;
-    test::Rig rig;
-    SoundBar bar{rig.app};
-    bar.setSize(layout::areaBounds().soundBar.getWidth(), layout::areaBounds().soundBar.getHeight());
-
-    const juce::String longest = "Headphones (Realtek High Definition Audio)   |   Buffer 480 (10.0 ms)   |   "
-                                 "Delay 22.0 ms   |   Dropouts 12 (estimate)";
-    auto& line = statusLine(bar);
-    line.setText(longest, juce::dontSendNotification);
-    CHECK(juce::GlyphArrangement::getStringWidthInt(line.getFont(), longest) <=
-          line.getWidth() - line.getBorderSize().getLeftAndRight());
-    keepToLookAt(bar, "sound-bar", 2.0f);
 }

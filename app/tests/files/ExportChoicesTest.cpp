@@ -391,11 +391,11 @@ TEST_CASE("an export that changes no choice writes nothing into the settings")
     const juce::String fromNewerApp = "32-bit";
     juce::PropertySet settings;
     settings.setValue("files.wavQuality", fromNewerApp);
-    rememberExportChoices(rememberedExportChoices(settings), settings);
+    rememberExportChoices(atFirst, atFirst, settings);
     CHECK(settings.getAllProperties().size() == 1);
     CHECK(settings.getValue("files.wavQuality") == fromNewerApp);
 
-    rememberExportChoices(forLoops, settings);
+    rememberExportChoices(atFirst, forLoops, settings);
     CHECK(rememberedExportChoices(settings) == forLoops);
 }
 

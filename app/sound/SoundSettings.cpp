@@ -1,9 +1,10 @@
 #include "SoundSettings.h"
-#include "SoundBar.h"
+#include "SoundStatusText.h"
 
 namespace iconsequence {
 
 namespace {
+constexpr int refreshesPerSecond = 2; // Dropouts and delay change without a message.
 constexpr int labelHeight = 20;
 constexpr int deviceWidth = 440;
 constexpr int bufferWidth = 320;
@@ -66,7 +67,7 @@ SoundSettings::SoundSettings(SoundOutput& output) : sound(output), overload(outp
     addAndMakeVisible(status);
     addChildComponent(overload);
     sound.addChangeListener(this);
-    startTimerHz(statusRefreshesPerSecond);
+    startTimerHz(refreshesPerSecond);
     refresh();
 }
 

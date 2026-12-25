@@ -1,3 +1,4 @@
+#include "../ButtonLook.h"
 #include "SynthRig.h"
 #include "synth/SynthArea.h"
 #include "synth/ToText.h"
@@ -22,16 +23,20 @@ struct SetNotesRig : SynthRig {
         song.instruments.clear();
         for (const auto& preset : test::smallPresets())
             song.instruments.push_back(preset.sound);
-        auto& pattern = song.patterns[0];
-        pattern.at(aNote) = Note{.pitch = Pitch{60}, .velocity = Velocity{100}};
-        pattern.at(anotherNote) =
-            Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{2}, .velocity = Velocity{40}, .glide = true};
-        pattern.at(aStop) = Stop{};
-        pattern.at(noteWithoutInstrument) = Note{.pitch = Pitch{67}, .instrument = InstrumentNumber{9}};
-        pattern.at(aBreak) = PatternBreak{};
-        pattern.at(noteBesideTheBlock) = Note{.pitch = Pitch{72}};
-        song.patterns.push_back({.id = PatternId{2}});
-        song.order.push_back(PatternId{2});
+        // In a new song, the first column plays the first pattern in the first row, and so on.
+        const auto put = [&](SlotPosition place, const Slot& slot) {
+            song.patterns.at(static_cast<size_t>(rowOf(place.track))).at(inPattern(place)) = slot;
+        };
+        put(aNote, Note{.pitch = Pitch{60}, .velocity = Velocity{100}});
+        put(anotherNote,
+            Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{2}, .velocity = Velocity{40}, .glide = true});
+        put(aStop, Stop{});
+        put(noteWithoutInstrument, Note{.pitch = Pitch{67}, .instrument = InstrumentNumber{9}});
+        put(aBreak, PatternBreak{});
+        put(noteBesideTheBlock, Note{.pitch = Pitch{72}});
+        const auto empty = patternWithNumber(rowCount);
+        song.patterns.push_back({.id = empty});
+        song.order.push_back(Column::with(empty));
         REQUIRE(workspace.openSong(song).ok());
 
         if (place == Place::page) {
@@ -55,13 +60,13 @@ struct SetNotesRig : SynthRig {
         }
     }
 
-    // What the pattern on screen is when these slots get this instrument.
-    Pattern patternWith(int instrumentNumber, const std::vector<SlotPosition>& notes) const
+    // What the grid shows when these slots get this instrument.
+    SlotGrid slotsWith(int instrumentNumber, const std::vector<SlotPosition>& notes) const
     {
-        auto pattern = workspace.shownPattern();
+        auto slots = workspace.shownSlots();
         for (const auto place : notes)
-            std::get<Note>(pattern.at(place)).instrument = InstrumentNumber{instrumentNumber};
-        return pattern;
+            std::get<Note>(slots.at(place)).instrument = InstrumentNumber{instrumentNumber};
+        return slots;
     }
 
     Workspace& workspace = app.workspace;
@@ -131,14 +136,14 @@ TEST_CASE("Set notes gives every selected note the current instrument in one ste
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
         rig.choose(3);
-        const auto before = rig.workspace.shownPattern();
-        const auto wanted = rig.patternWith(3, {aNote, anotherNote, noteWithoutInstrument});
+        const auto before = rig.workspace.shownSlots();
+        const auto wanted = rig.slotsWith(3, {aNote, anotherNote, noteWithoutInstrument});
         test::press(row, setNotes);
-        CHECK(rig.workspace.shownPattern() == wanted);
+        CHECK(rig.workspace.shownSlots() == wanted);
         CHECK(rig.workspace.selection() == block);
         CHECK(test::undoStepsIn(rig.editor) == 1);
         rig.editor.undo();
-        CHECK(rig.workspace.shownPattern() == before);
+        CHECK(rig.workspace.shownSlots() == before);
     });
 }
 
@@ -163,9 +168,108 @@ TEST_CASE("the notes stay selected and unchanged while another instrument is cho
         CHECK(rig.workspace.selection() == block);
         CHECK(rig.editor.snapshot() == before);
 
-        const auto wanted = rig.patternWith(3, {aNote, anotherNote, noteWithoutInstrument});
+        const auto wanted = rig.slotsWith(3, {aNote, anotherNote, noteWithoutInstrument});
         test::press(row, setNotes);
-        CHECK(rig.workspace.shownPattern() == wanted);
+        CHECK(rig.workspace.shownSlots() == wanted);
+    });
+}
+
+TEST_CASE("a tap on a note shows the number, the name and the colour of its instrument")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        const auto colour = look::instrumentColour(2);
+        rig.choose(3);
+        CHECK(test::pointsIn(test::buttonNamed(row, "Instrument 3, Thud"), colour) == 0);
+        rig.workspace.select(SlotRect::single(anEmptySlot)); // A tap on one of several selected notes does not switch.
+        rig.workspace.tapSlot(anotherNote);
+        auto& badge = test::buttonNamed(row, "Instrument 2, Low");
+        CHECK(test::pointsIn(badge, colour) > badge.getWidth() * badge.getHeight() / 2);
+        if (rig.page != nullptr)
+            CHECK(rig.shownSoundName() == "Low");
+        rig.workspace.tapSlot(aNote);
+        test::buttonNamed(row, "Instrument 1, Plain");
+    });
+}
+
+TEST_CASE("while the list of sounds is open, a tap on a note leaves the instrument, and the next sound is for that one")
+{
+    SetNotesRig rig{Place::page};
+    rig.workspace.select(SlotRect::single(anEmptySlot));
+    InstrumentNumber listed{1};
+    SUBCASE("which has a sound already")
+    {
+        rig.page->show(SynthPage::Shows::sounds);
+    }
+    SUBCASE("which is new")
+    {
+        listed = InstrumentNumber{4};
+        rig.choose(4);
+    }
+    const auto low = rig.editor.song().instruments.at(1);
+    rig.workspace.tapSlot(anotherNote);
+    rig.settle();
+    CHECK(rig.workspace.cursor() == anotherNote);
+    CHECK(rig.workspace.instrument() == listed);
+
+    test::press(*rig.page, "Thud");
+    rig.settle();
+    CHECK(rig.editor.song().instruments.at(1) == low);
+    REQUIRE(rig.editor.song().findInstrument(listed) != nullptr);
+    CHECK(rig.editor.song().findInstrument(listed)->name == "Thud");
+    rig.workspace.tapSlot(anotherNote);
+    CHECK(rig.workspace.instrument() == listed); // The list stays open to try others.
+
+    test::press(*rig.page, "Show controls");
+    rig.workspace.tapSlot(anotherNote);
+    CHECK(rig.workspace.instrument() == InstrumentNumber{2});
+}
+
+TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrument and the name")
+{
+    SetNotesRig rig{Place::page};
+    rig.workspace.select(SlotRect::single(anEmptySlot));
+    auto& row = rig.row();
+    SUBCASE("to save it")
+    {
+        test::press(row, "Save as");
+    }
+    SUBCASE("to rename it")
+    {
+        REQUIRE(rig.own.save({{.name = "Mine", .isDrum = false, .controls = {}}}).ok());
+        rig.page->show(SynthPage::Shows::sounds);
+        test::press(*rig.page, "Mine");
+        test::press(*rig.page, "Rename");
+        test::press(*rig.page, "Show controls"); // The line stays, and now only the line keeps the instrument.
+    }
+    auto& name = test::find<juce::TextEditor>(row, "Name of the sound");
+    name.setText("Half a na");
+    rig.settle();
+    rig.workspace.tapSlot(anotherNote);
+    rig.settle();
+    CHECK(rig.workspace.cursor() == anotherNote);
+    CHECK(rig.workspace.instrument() == InstrumentNumber{1});
+    REQUIRE(name.getParentComponent()->isVisible());
+    CHECK(name.getText() == "Half a na");
+
+    test::press(row, "Cancel");
+    rig.workspace.tapSlot(anotherNote);
+    CHECK(rig.workspace.instrument() == InstrumentNumber{2});
+}
+
+TEST_CASE("Set notes gives a tapped note the instrument that is chosen after the tap")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        rig.workspace.tapSlot(anotherNote);
+        rig.settle();
+        const auto before = rig.workspace.shownSlots();
+        rig.choose(3);
+        test::press(row, setNotes);
+        CHECK(rig.workspace.shownSlots() == rig.slotsWith(3, {anotherNote}));
+        CHECK(test::undoStepsIn(rig.editor) == 1);
+        rig.workspace.undo();
+        rig.settle();
+        CHECK(rig.workspace.shownSlots() == before);
+        CHECK(rig.workspace.instrument() == InstrumentNumber{3});
     });
 }
 
@@ -214,9 +318,9 @@ TEST_CASE("Set notes is grey while no note is selected")
         rig.workspace.undo();
         rig.settle();
         CHECK(button.isEnabled());
-        rig.workspace.showPattern(PatternId{2}, 1);
+        rig.workspace.showPlace(1);
         CHECK_FALSE(button.isEnabled());
-        rig.workspace.showPattern(PatternId{1}, 0);
+        rig.workspace.showPlace(0);
         CHECK(button.isEnabled());
     });
 }

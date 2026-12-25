@@ -3,6 +3,7 @@
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
 #include "synth/engine/LiveEngine.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -119,24 +120,24 @@ Sound playLive(const Song& song, int sampleRate, std::size_t frames, int blockSi
     return sound;
 }
 
-/// Two patterns, with notes and glides on several tracks and different volumes.
+/// Two columns, with notes and glides on all tracks and different volumes.
 Song variedSong()
 {
     Song song = makeNewSong();
     song.tempo = Tempo{231};
     song.shuffle = Shuffle{37};
-    Pattern second{.id = PatternId{2}};
-    song.patterns.push_back(second);
-    song.order = {PatternId{1}, PatternId{2}, PatternId{1}};
+    song.patterns.push_back({.id = PatternId{5}});
+    song.order.push_back(Column::with(PatternId{5}, 2));
+    song.order.push_back({song.order[0].patterns});
     int number = 0;
     for (Pattern& pattern : song.patterns)
-        for (int track = 0; track < trackCount; ++track)
+        for (int track = 0; track < tracksInPattern; ++track)
             for (int step = track % 3; step < stepCount; step += 2 + (track + step) % 4) {
                 ++number;
                 pattern.at({track, step}) = Note{
                     .pitch = Pitch{36 + number * 7 % 60}, .velocity = Velocity{30 + number % 90}, .glide = number % 5 == 0};
             }
-    song.patterns[1].at({6, 11}) = PatternBreak{};
+    slotIn(song, 1, {2 * tracksInPattern, 11}) = PatternBreak{};
     song.tracks[2].volume = Volume{35};
     return song;
 }

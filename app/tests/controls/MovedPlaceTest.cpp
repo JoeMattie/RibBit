@@ -1,4 +1,4 @@
-#include "Rig.h"
+#include "SinglePatterns.h"
 
 #include "core/edit/SongCommands.h"
 
@@ -32,17 +32,16 @@ struct PlacesRig : Rig {
             pattern.at({0, stepsPerPlace}) = PatternBreak{};
             song.patterns.push_back(pattern);
         }
-        song.order.assign(order.begin(), order.end());
+        song.order = inFirstRow(order);
         REQUIRE(workspace.openSong(song).ok());
         deliverChanges();
     }
 
-    PatternId patternAt(int place) const { return app.editor.song().order.at(static_cast<std::size_t>(place)); }
     int placeCount() const { return static_cast<int>(app.editor.song().order.size()); }
 
     void playFrom(int place)
     {
-        workspace.showPattern(patternAt(place), place);
+        workspace.showPlace(place);
         workspace.togglePlay();
         runSteps(1);
         run(100);
@@ -54,16 +53,15 @@ struct PlacesRig : Rig {
     /// As a drag in the song strip does it.
     void moveAndShow(int from, int to)
     {
-        const int place = placeAfterMove(workspace.shownOrderIndex().value(), from, to);
+        const int place = placeAfterMove(workspace.shownPlace(), from, to);
         moveOnly(from, to);
-        workspace.showPattern(patternAt(place), place);
+        workspace.showPlace(place);
     }
 
     void checkWatched(int place)
     {
-        CHECK(workspace.shownOrderIndex() == place);
-        CHECK(workspace.shownPatternId() == patternAt(place));
-        CHECK(workspace.playhead().orderIndex == place);
+        CHECK(workspace.shownPlace() == place);
+        CHECK(workspace.playhead().place == place);
         CHECK(workspace.isPlayheadShown());
     }
 
@@ -199,10 +197,10 @@ TEST_CASE("a place that is only looked at does not follow the one that plays whe
 {
     PlacesRig rig({a, b, c});
     rig.playFrom(0);
-    rig.workspace.showPattern(b, 1);
+    rig.workspace.showPlace(1);
     rig.moveAndShow(0, 2);
-    CHECK(rig.workspace.shownPatternId() == b);
-    CHECK(rig.workspace.shownOrderIndex() == 0);
+    CHECK(shownId(rig) == b);
+    CHECK(rig.workspace.shownPlace() == 0);
     CHECK_FALSE(rig.workspace.isPlayheadShown());
 }
 
@@ -218,7 +216,7 @@ TEST_CASE("while stopped, the playhead goes along with its place, and play carri
     CHECK(rig.workspace.playhead().step == 1);
     rig.workspace.togglePlay();
     rig.run(100);
-    CHECK(rig.workspace.playhead() == PlayPosition{a, 2, 1});
+    CHECK(rig.workspace.playhead() == PlayPosition{2, 1});
     rig.checkWatched(2);
 }
 
@@ -252,11 +250,11 @@ TEST_CASE("the next place stays on screen when the one that plays is deleted rig
         rig.process(100);
     }
     rig.run(0);
-    CHECK(rig.workspace.shownPatternId() == b);
-    CHECK(rig.workspace.shownOrderIndex() == 0);
+    CHECK(shownId(rig) == b);
+    CHECK(rig.workspace.shownPlace() == 0);
     rig.runSteps(1);
-    CHECK(rig.workspace.shownPatternId() == b);
-    CHECK(rig.workspace.shownOrderIndex() == 0);
+    CHECK(shownId(rig) == b);
+    CHECK(rig.workspace.shownPlace() == 0);
 }
 
 TEST_CASE("the page goes to the place that plays when a drag in the grid ends after that place was moved")
@@ -265,7 +263,7 @@ TEST_CASE("the page goes to the place that plays when a drag in the grid ends af
     rig.playFrom(0);
     rig.workspace.setDragging(true);
     rig.runSteps(stepsPerPlace - 1);
-    REQUIRE(rig.workspace.playhead() == PlayPosition{b, 1, 0});
+    REQUIRE(rig.workspace.playhead() == PlayPosition{1, 0});
     rig.moveOnly(1, 2);
     rig.workspace.setDragging(false);
     rig.checkWatched(2);
@@ -284,11 +282,11 @@ TEST_CASE("undo of a delete while stopped brings the playhead back to its place,
             rig.workspace.togglePlay();
             REQUIRE(rig.workspace.change(removeFromOrder(place)));
             rig.workspace.undo();
-            rig.workspace.showPattern(order[static_cast<std::size_t>(place)], place);
+            rig.workspace.showPlace(place);
             rig.checkWatched(place);
             rig.workspace.togglePlay();
             rig.run(100);
-            CHECK(rig.workspace.playhead() == PlayPosition{order[static_cast<std::size_t>(place)], place, 1});
+            CHECK(rig.workspace.playhead() == PlayPosition{place, 1});
         }
 }
 
@@ -312,15 +310,15 @@ TEST_CASE("undo of a move that only the engine has carried out leaves another pa
 {
     PlacesRig rig({a, b, c});
     rig.playFrom(0);
-    rig.workspace.showPattern(b, 1);
+    rig.workspace.showPlace(1);
     rig.moveAndShow(0, 2);
     rig.process(100);
     rig.workspace.undo();
-    rig.workspace.showPattern(b, 1);
+    rig.workspace.showPlace(1);
     for (const int frames : {0, 100, Rig::framesPerStep}) {
         rig.run(frames);
-        CHECK(rig.workspace.shownPatternId() == b);
-        CHECK(rig.workspace.shownOrderIndex() == 1);
+        CHECK(shownId(rig) == b);
+        CHECK(rig.workspace.shownPlace() == 1);
     }
 }
 
@@ -383,7 +381,7 @@ TEST_CASE("stop is safe when the last place was deleted between its start and it
     rig.run(0);
     rig.workspace.togglePlay();
     CHECK_FALSE(rig.workspace.isPlaying());
-    CHECK(rig.app.editor.song().order.at(0).pattern == a);
+    CHECK(idAt(rig, 0) == a);
 }
 
 TEST_CASE("after any edits, the playhead and the page are where the engine is as soon as that has caught up")
@@ -421,7 +419,7 @@ TEST_CASE("after any edits, the playhead and the page are where the engine is as
                 rig.run(1 + pick(Rig::framesPerStep));
                 break;
             }
-            wasGone = wasGone || !workspace.playhead().orderIndex;
+            wasGone = wasGone || !workspace.playhead().place;
             if (!rig.app.engine.settled())
                 continue;
             rig.run(1);

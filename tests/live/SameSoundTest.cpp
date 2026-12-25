@@ -85,7 +85,7 @@ Sound playWithChanges(unsigned seed, int blockFrames)
         engine.keyDown(part % trackCount, Note{.pitch = Pitch{50 + part}, .glide = part % 2 == 0});
         engine.keyUp((part + 1) % trackCount);
         if (part % 4 == 3)
-            engine.play({.pattern = song.patterns[1].id, .orderIndex = {}, .step = 0});
+            engine.play({.place = 1, .step = 0});
     }
     return sound;
 }

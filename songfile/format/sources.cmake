@@ -1,21 +1,25 @@
 set(sources
     CleanText.cpp
+    ColourText.cpp
     FieldReader.cpp
     FileNotes.cpp
     FileWriter.cpp
     Finish.cpp
     JsonTree.cpp
     JsonWriter.cpp
+    OldSongs.cpp
     SongReader.cpp
     SoundReader.cpp
     SoundRules.cpp)
 set(tests
+    tests/ColourTest.cpp
     tests/DamagedFileTest.cpp
     tests/Environment.cpp
     tests/JsonTest.cpp
     tests/LaterSoundsTest.cpp
     tests/LimitsTest.cpp
     tests/NoteLengthTest.cpp
+    tests/OldSongsTest.cpp
     tests/Progress.cpp
     tests/ReadingRulesTest.cpp
     tests/RoundTripTest.cpp

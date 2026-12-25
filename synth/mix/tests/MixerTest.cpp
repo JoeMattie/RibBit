@@ -14,14 +14,16 @@ namespace {
 
 constexpr double sampleRate = 44100;
 
-/// Eight tracks that all hold the same sound, mixed into memory.
+/// Eight tracks at volume 80 that all hold the same sound, mixed into memory. The others are turned down.
 struct Desk {
     explicit Desk(int frameCount)
         : buffers(frameCount), silence(frameCount), left(frameCount), right(frameCount), frames(frameCount)
     {
+        settings.fill({.volume = Volume{0}});
+        std::fill_n(settings.begin(), 8, TrackSettings{.volume = Volume{80}});
     }
 
-    /// The mix of eight copies of sound(frame).
+    /// The mix of a copy of sound(frame) on every track.
     template <typename Sound>
     Levels mix(Sound sound)
     {

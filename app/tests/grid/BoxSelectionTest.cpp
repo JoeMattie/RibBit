@@ -186,7 +186,7 @@ TEST_CASE("with Shift, a box that starts on a filled slot always selects that sl
                 CAPTURE(name);
                 CHECK(t.drawBox(press, to) == expected);
             }
-        CHECK(t.pattern().at(start) == filled);
+        CHECK(t.slots().at(start) == filled);
     }
 }
 
@@ -263,10 +263,10 @@ TEST_CASE("a box that leaves the grid ends at its edge")
     CHECK(t.grid.shownPicture().selection == rect(0, 0, 4, 11));
     CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{edges.getTopLeft(), start});
     t.finger.dragTo({9000, 9000});
-    CHECK(t.grid.shownPicture().selection == rect(4, 11, 4, 21));
+    CHECK(t.grid.shownPicture().selection == rect(4, 11, trackCount - 4, 21));
     CHECK(t.grid.shownPicture().selectionBox == juce::Rectangle<float>{start, edges.getBottomRight()});
     t.finger.release();
-    CHECK(t.context.workspace.selection() == rect(4, 11, 4, 21));
+    CHECK(t.context.workspace.selection() == rect(4, 11, trackCount - 4, 21));
 }
 
 TEST_CASE("only a selection box draws a box, and it goes away when the press is cancelled")
@@ -301,7 +301,7 @@ TEST_CASE("notes boxed from the near half of the empty slots beside them are pas
         for (int track = 4; track < 8; ++track) // Where the block will land, and one slot more all round.
             for (int step = 19; step < 23; ++step)
                 t.put({track, step}, bystander);
-        auto expected = t.pattern();
+        auto expected = t.slots();
 
         CHECK(t.drawBox(from, to) == rect(2, 4, 2, 2));
         t.context.workspace.copy();
@@ -311,6 +311,6 @@ TEST_CASE("notes boxed from the near half of the empty slots beside them are pas
         expected.at({5, 20}) = low;
         expected.at({6, 21}) = high;
         expected.at({5, 21}) = expected.at({6, 20}) = Empty{}; // Gaps between the notes still count.
-        CHECK(t.pattern() == expected);
+        CHECK(t.slots() == expected);
     }
 }

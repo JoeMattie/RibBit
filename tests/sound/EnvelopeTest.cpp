@@ -156,7 +156,7 @@ TEST_CASE("a stop in the grid lets go on its exact sample, and a sound is the sa
     }
 }
 
-TEST_CASE("a sound ends in exact silence, and the player knows when, also with eight tracks")
+TEST_CASE("a sound ends in exact silence, and the player knows when, also with all tracks")
 {
     Song song = songWith({{{"release", 10.0}}, {{"release", 700.0}}, sine({{"release", 2000.0}})});
     Tape tape(song);

@@ -4,6 +4,7 @@
 #include "files/DriveName.h"
 #include "files/ExportBox.h"
 #include "files/Paths.h"
+#include "tests/support/Songs.h"
 
 #include <filesystem>
 
@@ -580,7 +581,7 @@ TEST_CASE("a song in which nothing can be heard is refused before anybody has to
     }
     SUBCASE("only muted tracks")
     {
-        song.patterns[0].at({2, 0}) = Note{};
+        slotIn(song, 0, {2, 0}) = Note{};
         song.tracks[2].mute = true;
         why = "All tracks with notes are muted, or silent because of SOLO.";
     }
@@ -617,8 +618,8 @@ TEST_CASE("the app names the tracks that are left out, while the export runs and
     {
         song.tracks[0].solo = true;
         song.tracks[3].mute = true;
-        song.patterns[0].at({4, 0}) = Note{};
-        song.patterns[0].at({5, 0}) = Note{};
+        slotIn(song, 0, {4, 0}) = Note{};
+        slotIn(song, 0, {5, 0}) = Note{};
         expected = "Left out: tracks 2 and 4 (muted), tracks 3, 5 and 6 (another track is on solo).";
     }
     ExportPageRig rig{song};

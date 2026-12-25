@@ -32,7 +32,7 @@ SlotRect SlotRect::wholeTrack(int track)
     return spanning({track, 0}, {track, stepCount - 1});
 }
 
-SlotRect SlotRect::wholePattern()
+SlotRect SlotRect::wholeGrid()
 {
     return spanning({0, 0}, {trackCount - 1, stepCount - 1});
 }

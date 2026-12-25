@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Column.h"
 #include "core/model/Identity.h"
 #include "core/model/Instrument.h"
 #include "core/model/Pattern.h"
@@ -13,7 +14,7 @@
 namespace iconsequence {
 
 // The same for editing and for song files.
-inline constexpr int mostPatterns = 100; ///< Their numbers go from 0 to one less.
+inline constexpr int mostPatterns = 1000; ///< Their numbers go from 0 to one less.
 inline constexpr int mostOrderEntries = 500;
 /// Even when all of them are full of settings from a newer app, the largest song takes less than two thirds of what a
 /// file may have. A higher number would need a higher oldestReader, because the apps of today leave out the rest.
@@ -25,25 +26,11 @@ inline constexpr int longestAuthor = 100;
 inline constexpr int longestComment = 1000;
 
 struct TrackSettings {
-    Volume volume{80};
+    Volume volume{60}; ///< The limiter then has as little to do with 16 tracks as with eight at 80.
     bool mute = false; ///< The track is silent.
     bool solo = false; ///< While any track has this on, the tracks without it are silent.
 
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
-};
-
-/// One place in the playing order. It turns into its pattern, and a pattern into a new place, by itself.
-struct SongPlace {
-    SongPlace(PatternId patternToPlay) : pattern(patternToPlay) {}
-    operator PatternId() const { return pattern; }
-
-    PatternId pattern;
-    /// Stays the same when the place moves or gets another pattern.
-    Identity identity{};
-
-    /// Compares what is saved, so not the identity.
-    friend bool operator==(const SongPlace& one, const SongPlace& other) { return one.pattern == other.pattern; }
-    friend bool operator==(const SongPlace& one, PatternId other) { return one.pattern == other; }
 };
 
 /// Everything that is saved in a project file and covered by undo.
@@ -66,10 +53,11 @@ struct Song {
     /// change it yet. Nothing plays from here, so the names have to differ, but not the identities.
     std::vector<Instrument> savedSounds;
 
+    /// Sorted by their numbers.
     std::vector<Pattern> patterns;
 
-    /// The patterns in the order they play. A pattern may appear many times, or not at all.
-    std::vector<SongPlace> order;
+    /// What plays one after the other. A pattern may appear many times, or not at all.
+    std::vector<Column> order;
 
     /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
     UncomparedIdentity identity{};
@@ -86,10 +74,16 @@ struct Song {
 /// When two equal patterns change places, only this shows it.
 bool haveSameIdentities(const Song& one, const Song& other);
 
-/// The playing order as pattern ids only, to compare or to list.
-std::vector<PatternId> patternsInOrder(const Song& song);
+/// What the tracks of a column hold together. An empty slot of the column gives empty tracks.
+SlotGrid slotsOf(const Song& song, const Column& column);
 
-/// One empty pattern, played once, and one instrument with default settings.
+/// The same for one slot. The position must be in the grid.
+const Slot& slotAt(const Song& song, const Column& column, SlotPosition position);
+
+/// How many steps of a column play before the first pattern break in any of its rows, from 0 to 32.
+int playedStepCount(const Song& song, const Column& column);
+
+/// One column with an empty pattern in each row, and one instrument with default settings.
 Song makeNewSong();
 
 /// Says in plain English what is wrong with a song, or nothing when it is sound.

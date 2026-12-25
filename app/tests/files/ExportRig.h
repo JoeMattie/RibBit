@@ -4,6 +4,7 @@
 #include "PageRig.h"
 #include "files/ExportChoices.h"
 #include "files/Paths.h"
+#include "tests/support/Songs.h"
 
 namespace iconsequence::test {
 
@@ -14,11 +15,10 @@ inline Song tune()
     song.author = "Somebody";
     song.masterVolume = Volume{70};
     song.tempo = Tempo{180};
-    auto& pattern = song.patterns[0];
     for (int step = 0; step < 14; step += 3)
-        pattern.at({step % 4, step}) = Note{.pitch = Pitch{40 + 3 * step}, .glide = step == 6};
-    pattern.at({1, 5}) = Stop{};
-    pattern.at({7, 14}) = PatternBreak{};
+        slotIn(song, 0, {step % 4, step}) = Note{.pitch = Pitch{40 + 3 * step}, .glide = step == 6};
+    slotIn(song, 0, {1, 5}) = Stop{};
+    slotIn(song, 0, {7, 14}) = PatternBreak{};
     return song;
 }
 
@@ -27,7 +27,7 @@ inline Song longTune()
 {
     auto song = tune();
     for (int i = 0; i < 60; ++i)
-        song.order.push_back(song.patterns[0].id);
+        song.order.push_back({.patterns = song.order[0].patterns});
     return song;
 }
 
@@ -127,9 +127,9 @@ void atEachPageSize(Test test)
     {
         test(juce::Point{1280, 800});
     }
-    SUBCASE("at 768 x 480")
+    SUBCASE("at the smallest size")
     {
-        test(juce::Point{768, 480});
+        test(juce::Point{960, 600});
     }
 }
 

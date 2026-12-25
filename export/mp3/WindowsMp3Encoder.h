@@ -6,9 +6,14 @@
 
 namespace iconsequence {
 
-/// The encoder that is built into Windows. `library` is where Windows keeps it. Tests pass a name that
-/// does not exist, to see what happens on an edition of Windows without it.
-Result<std::unique_ptr<Mp3Encoder>> makeWindowsMp3Encoder(
-    int kilobitsPerSecond, const wchar_t* library = L"mfplat.dll");
+/// Where the encoder finds the parts of Windows that it needs. Tests change this, to see what happens on a Windows
+/// without them, or on one where they do not work.
+struct PartsOfWindows {
+    const wchar_t* library = L"mfplat.dll";
+    void* (*insteadOf)(const char* function) = nullptr; ///< Gives null for a function that stays as it is.
+};
+
+/// The encoder that is built into Windows.
+Result<std::unique_ptr<Mp3Encoder>> makeWindowsMp3Encoder(int kilobitsPerSecond, const PartsOfWindows& = {});
 
 } // namespace iconsequence

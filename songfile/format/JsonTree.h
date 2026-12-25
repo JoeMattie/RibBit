@@ -24,6 +24,7 @@ public:
     bool exists() const { return value != nullptr; }
     bool isObject() const;
     bool isList() const;
+    bool isNothing() const; ///< Null, which is not the same as no value.
 
     /// Each of these is empty when the value is of another kind.
     std::optional<double> number() const; ///< Always finite: 1e999 becomes the largest number there is.
