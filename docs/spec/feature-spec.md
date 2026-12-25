@@ -446,7 +446,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Mouse wheel over a note | Not possible | **Changes its pitch** a semitone for each notch, or an octave with Shift (decided by Louie, 2026-12-24). See [How long notes ring](#how-long-notes-ring). | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
-| Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. They are in a drawer behind one **Options** button (decided by Louie, 2026-12-24). The ten toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
+| Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. They are in a drawer behind one **Options** button (decided by Louie, 2026-12-24). The eleven toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
 | Dragging a note | Selects. To move notes, you turn on move mode first. No way to copy by dragging was found. | **Grabs the note at once.** There is no selecting first and no move mode. | First version |
 | Move or copy | – | **One Move/Copy button** decides whether a drag moves the note, or leaves the original and drops a copy. It stays as set until it is pressed again. See [Dragging notes: move or copy](#dragging-notes-move-or-copy). | First version |
 | Set instrument, rotate left, rotate right | In the MORE menu, according to the manual | **Normal buttons**, not hidden in a menu. | First version |
@@ -482,7 +482,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | **Middle** | The 16 tracks of the column on screen, by 32 steps. The slots are wider than high, 37 by 22 at the usual size |
 | **Under the grid** | [The two rows of controls](#the-two-rows-of-controls) |
 | **Bottom left** | [The button grid](#the-button-grid) |
-| **Bottom right** | The instrument row, and the piano under it |
+| **Bottom right** | The instrument row, and under it the piano or [two rows of keys](#two-rows-of-keys) |
 
 - **A line after every fourth track** shows which tracks belong to one pattern: 1 to 4, 5 to 8, 9 to 12 and 13 to 16. A click on such a line counts for the track above it.
 - **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large. At every start the window opens at 1280 by 800, or smaller so that 48 units stay free on each side. It gives up that free space only to reach 960 by 600. It is on the screen as a whole, with its title bar. If the screen has no room for 960 by 600, as on a small laptop with large text on Windows, the page shrinks as a whole until the window fits, and nothing is cut off. That is so at the start: when the window goes to another screen later, or the screen gets smaller, it keeps its size. A window that is smaller than 960 by 600 can stay so on a larger screen. There it can only grow, until it has reached 960 by 600.
@@ -518,6 +518,29 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 - **Colours:** the X of Clear is red. Only the sign has the colour, not the button. A button that cannot be pressed has a grey sign like all others.
 - **These buttons are nowhere else.** They are out of reach while the synth panel, the mixer, Sound settings or About covers them.
 
+### Two rows of keys
+
+**Decided** on 2026-12-25, as a wish of the first tester. The toggle **Two rows** puts another keyboard in the place of the piano. On a piano, a chord has another shape for each root, because there is no black key between B and C or between E and F. Here each of the two rows has all 12 notes without a gap, so **a chord keeps its shape wherever it is played**.
+
+| Topic | What ours does |
+|---|---|
+| Bottom row | 25 wide keys, one for each semitone. |
+| Top row | A narrow key on each line between two bottom keys. It is 5 semitones above the bottom key to its left and 4 above the one to its right. So E and F lie over a C. |
+| A major chord | Its root is in the bottom row, the third at the top left of it, and the fifth in the top row, three keys to the right of the third. That is the same for all 12 roots. |
+| Names | Each key has the name of its note. The octave stands only in the overview above the keys. |
+| Gold circle | It is on every C in both rows, above the name, and never moves. |
+| Colours | As on a piano: naturals are light and sharps dark, in both rows. |
+
+These details are **Proposal**:
+
+| Topic | What ours does |
+|---|---|
+| A pressed key | It is green, as on the piano. The key with the same note in the other row does not go down with it. |
+| What is in view | The view always starts one key before a C, so that both top keys over that C are whole. So the gold circles are at the same places in every octave. The octave buttons move it by 12 semitones, and dragging the overview goes from octave to octave, too. The frame in the overview is round everything that can be played, from the first bottom key to the last top key. |
+| The ends | There are no keys below C-0 or above C-7. In the lowest view, the place before C-0 is empty and does nothing. In the highest, C-7 is in the top row. After it, the bottom keys are free up to their upper edge. |
+| Swapping | It lets go of a held key, and about the same octave stays in view. |
+| What is the same as on the piano | One key sounds at a time. The mouse, fingers, sliding from key to key, Write and Computer work alike. |
+
 ### Toggles and edit buttons
 
 The toggles, their defaults, their square shape and the buttons are **Decided**, for the first version. The app shows them in this order.
@@ -532,6 +555,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 | Tapping a note switches to its instrument | On | The tapped note's instrument becomes the current one, because the note itself shows only its name. If the song has no instrument with that number, the current one stays. See [A tap shows the instrument](#a-tap-shows-the-instrument). | The current instrument stays. | Yes |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
 | Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, there is no jump and playback carries on in order. The rest of the tap still happens. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
+| Two rows of keys | Off | [Two rows of keys](#two-rows-of-keys) take the place of the piano. | The piano is there. | No. Added on 2026-12-25. |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
 | Recording live wipes old notes | Off | Old notes on the row are wiped as you record over them. | Old notes stay. | No. Add it with live recording. |
 
@@ -732,7 +756,7 @@ A single note is a block of one slot. Copying and moving differ in one thing: wh
 | Topic | Rule |
 |---|---|
 | When a press clones | It is the second press on the same note, within the double-click time of the system, and a plain left press or a finger. Anything else in between ends the pair, such as a click on a button or an edit of that note. A hand that shakes a little during a double click clones nothing. Stops and breaks are moved or copied as without the click. |
-| Move/Copy button | On Move when the app starts. It sits by the edit tools and shows its state with an icon and a short word. It is not one of the ten toggles. |
+| Move/Copy button | On Move when the app starts. It sits by the edit tools and shows its state with an icon and a short word. It is not one of the eleven toggles. |
 | Drag or tap | It counts as a drag once the pointer reaches another slot, and it stays one even if the pointer comes back. If you let go before that, it was a tap. The right button has [its own rule on a note](#how-long-notes-ring). A tap never moves or copies anything. |
 | What a tap does, and when | **Only the sound of the note starts when you press. Everything else waits until you let go:** moving the cursor, selecting just that slot, setting the velocity slider, switching the instrument and moving the playhead. So a selection is still there to be dragged. A drag never switches the instrument or moves the playhead. After a drop, the cursor is on the dropped note, so the velocity slider shows that note. |
 | The song moves on to another pattern before you let go | While a finger or the mouse button is down on the grid, **the grid keeps showing the pattern where you started**. The tap, drop or selection box goes into that pattern, the one on screen, even if another one is sounding. Then the grid catches up with the song. A tap that moves the playhead still [jumps to the slot you tapped](#jumping-by-tapping-the-grid). |
