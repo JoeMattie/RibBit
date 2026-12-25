@@ -6,7 +6,9 @@ namespace {
 void drawLoudness(juce::Graphics& g, juce::Rectangle<float> bar, Velocity velocity, juce::Colour colour)
 {
     const auto share = static_cast<float>(velocity.value()) / static_cast<float>(Velocity::highest);
-    g.setColour(colour.withAlpha(0.28f));
+    // On a high note, more would hide where the loudness ends, and less would hide the empty part.
+    constexpr float emptyPart = 0.2f;
+    g.setColour(colour.withAlpha(emptyPart));
     g.fillRect(bar);
     g.setColour(colour);
     g.fillRect(bar.withWidth(bar.getWidth() * share));
@@ -42,29 +44,21 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
     const auto loudness = block.removeFromBottom(4.0f).withTrimmedBottom(0.5f);
     auto details = block.withTrimmedBottom(0.5f);
 
-    const auto textColour = look::textOn(colours.fill);
-    g.setColour(textColour);
+    g.setColour(colours.text);
     g.setFont(look::font::readout());
     g.drawText(noteName(note.pitch), name.expanded(3.0f, 0), juce::Justification::centred, false);
     g.setFont(look::font::label());
     g.drawText(juce::String{note.instrument.value()}, details, juce::Justification::centredLeft, false);
     if (note.glide)
         drawGlide(g, details.removeFromRight(15.0f).reduced(1.5f, 2.5f));
-    drawLoudness(g, loudness, note.velocity, textColour);
-}
-
-void drawStopSign(juce::Graphics& g, juce::Rectangle<float> slotBounds, juce::Colour colour)
-{
-    g.setColour(colour);
-    g.fillRect(slotBounds.withSizeKeepingCentre(11.0f, 11.0f));
+    drawLoudness(g, loudness, note.velocity, colours.text);
 }
 
 // Grey, because it ends no note in this pattern.
 void drawLoneStop(juce::Graphics& g, juce::Rectangle<float> slotBounds)
 {
     const auto fill = look::colour::outline.interpolatedWith(look::colour::control, 0.4f);
-    drawBlock(g, slotBounds, {.fill = fill, .border = look::colour::outline});
-    drawStopSign(g, slotBounds, look::colour::textQuiet);
+    drawStop(g, slotBounds, {.fill = fill, .border = look::colour::outline, .text = look::colour::textQuiet});
 }
 
 void drawBreak(juce::Graphics& g, juce::Rectangle<float> slotBounds)
@@ -88,13 +82,15 @@ juce::String noteName(Pitch pitch)
 
 BlockColours noteColours(Pitch pitch, InstrumentNumber instrument)
 {
-    return {.fill = look::pitchColour(pitch).colour(), .border = look::instrumentColour(instrument.value())};
+    const auto border = look::instrumentColour(instrument.value());
+    return {.fill = look::noteFill(pitch, border), .border = border, .text = look::colour::textOnNote};
 }
 
-void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& note)
+void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours)
 {
-    drawBlock(g, slotBounds, note);
-    drawStopSign(g, slotBounds, look::textOn(note.fill));
+    drawBlock(g, slotBounds, colours);
+    g.setColour(colours.text);
+    g.fillRect(slotBounds.withSizeKeepingCentre(11.0f, 11.0f));
 }
 
 void drawStopLine(juce::Graphics& g, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,
