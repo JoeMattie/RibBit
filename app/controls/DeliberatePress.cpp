@@ -18,13 +18,16 @@ DeliberatePress::~DeliberatePress()
 void DeliberatePress::warningAppears()
 {
     warnsSince = juce::Time::getMillisecondCounterHiRes();
-    if (isMeant || isHeldByMouse) // A key can use the button up while the mouse still holds it.
+    if (isMeant)
         isMeant = false;
 }
 
 bool DeliberatePress::wasMeant()
 {
-    return std::exchange(isMeant, std::nullopt).value_or(hasWaitedLongEnough());
+    const auto wasIt = isMeant.value_or(hasWaitedLongEnough());
+    if (!isHeldByMouse)
+        isMeant.reset();
+    return wasIt;
 }
 
 bool DeliberatePress::hasWaitedLongEnough() const
@@ -33,23 +36,30 @@ bool DeliberatePress::hasWaitedLongEnough() const
     return juce::Time::getMillisecondCounterHiRes() - warnsSince >= milliseconds;
 }
 
-void DeliberatePress::mouseDown(const juce::MouseEvent&)
+void DeliberatePress::begin()
 {
-    isHeldByMouse = true;
-    begin();
+    if (!isHeldByMouse)
+        isMeant = hasWaitedLongEnough();
 }
 
-// The click has been there already, if there was one.
+void DeliberatePress::mouseDown(const juce::MouseEvent&)
+{
+    begin();
+    isHeldByMouse = true;
+}
+
+// The click has been there already, if there was one. Another finger can still hold the button.
 void DeliberatePress::mouseUp(const juce::MouseEvent&)
 {
-    isHeldByMouse = false;
-    isMeant.reset();
+    isHeldByMouse = button.isMouseButtonDown();
+    if (!isHeldByMouse)
+        isMeant.reset();
 }
 
 // JUCE puts the button down for a key and a screen reader too, and once more when the mouse lets go.
 void DeliberatePress::buttonStateChanged(juce::Button*)
 {
-    if (button.isDown() && !isHeldByMouse)
+    if (button.isDown())
         begin();
 }
 

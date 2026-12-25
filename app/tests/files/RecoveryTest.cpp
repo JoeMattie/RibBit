@@ -216,8 +216,16 @@ TEST_CASE("a press on Delete that began too early throws no recovered song away,
     TwoSongsLeft rig;
     rig.deleteFirstSong();
     rig.window.press(rig.answerButton("Delete"), 1100);
+    SUBCASE("alone") {}
+    SUBCASE("with Return in between")
+    {
+        REQUIRE(rig.answerButton("Delete").hasKeyboardFocus(false));
+        rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
+        rig.settle();
+    }
     juce::Thread::sleep(600);
-    rig.window.release(rig.answerButton("Delete"), 1700);
+    rig.window.press(rig.answerButton("Delete"), 1700, {1, 0}); // A hand is never quite still.
+    rig.window.release(rig.answerButton("Delete"), 1750, {1, 0});
     rig.settle();
     CHECK(rig.deleted() == "delete copy of One. ");
     CHECK(rig.asked().contains("Two"));

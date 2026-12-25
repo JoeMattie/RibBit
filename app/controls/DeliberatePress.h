@@ -8,6 +8,7 @@ namespace iconsequence {
 ///
 /// It was when the warning had been there for half a second when the press began. The second click of a double click,
 /// or a key that is held, can meet a question that has only just come. Works for the mouse, keys and screen readers.
+/// While the mouse holds the button, every click belongs to the press that began first.
 ///
 /// Must go before its button does.
 class DeliberatePress final : private juce::MouseListener, private juce::Button::Listener {
@@ -24,7 +25,7 @@ public:
 
 private:
     bool hasWaitedLongEnough() const;
-    void begin() { isMeant = hasWaitedLongEnough(); }
+    void begin();
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void buttonClicked(juce::Button*) override {}
@@ -32,7 +33,7 @@ private:
 
     juce::Button& button;
     double warnsSince = 0;
-    std::optional<bool> isMeant; // The press that has begun. Nothing when nobody saw one begin.
+    std::optional<bool> isMeant; // The press that has begun, until it has ended. Nothing when nobody saw one begin.
     bool isHeldByMouse = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DeliberatePress)
