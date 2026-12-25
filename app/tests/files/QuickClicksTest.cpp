@@ -36,13 +36,13 @@ struct QuickPage : test::DeskRig {
 
     void put(int track, int step, const Slot& slot)
     {
-        REQUIRE(app.editor.apply(setSlot(app.workspace.shownPatternId(), {track, step}, slot)).ok());
+        const SlotPosition place{track, step};
+        const auto pattern = app.workspace.shownColumn().at(rowOf(track));
+        REQUIRE(pattern.has_value());
+        REQUIRE(app.editor.apply(setSlot(*pattern, inPattern(place), slot)).ok());
         settle();
     }
-    Pitch pitchAt(int track, int step) const
-    {
-        return std::get<Note>(app.workspace.shownPattern().at({track, step})).pitch;
-    }
+    Pitch pitchAt(int track, int step) const { return std::get<Note>(app.workspace.shownSlot({track, step})).pitch; }
 
     juce::Button& button(const juce::String& text) { return test::PageRig::button(page, text); }
     juce::String panel()
