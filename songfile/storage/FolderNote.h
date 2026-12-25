@@ -1,6 +1,7 @@
 #pragma once
 
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FolderNames.h"
 
 #include <filesystem>
 #include <map>
@@ -43,19 +44,46 @@ struct NewName {
 /// What the app has written down in a home folder about songs and sounds from others. It lies in that folder, so it is
 /// still there when the folder has been moved, or when a stick is in another computer.
 struct FolderNote {
+    /// Tells this home folder from every other one, also when they have the same path at different times. Empty when it
+    /// has none yet.
+    std::string mark;
+
     /// Songs and sounds that are to be brought here. It counts until it is noted that nothing is missing any more.
     struct Unfinished {
-        HomeOfSongs from;
-        std::set<std::string> files; ///< Those that are not noted as brought.
-        std::vector<NewName> newNames;
+        NotedFolder from;
+        bool isOnlyOurs = false; ///< As in HomeOfSongs.
+        std::string mark; ///< Of that folder, if it had one.
+        bool isAgreed = false; ///< Nobody has to be asked any more before they come.
+        std::map<std::string, Checksum> files; ///< Those that are not noted as brought.
+        /// Files and folders there of which nobody could say whether they are missing here.
+        std::set<std::string> notReadable;
+        std::set<Checksum> contents; ///< Of all files that were ever on this list.
+        std::vector<NewName> names;  ///< Those that have come, also with the name that they had.
     };
     std::optional<Unfinished> unfinished;
 
     /// What has been brought here or was left on purpose. It does not come again, even if somebody has deleted it here.
     std::set<Checksum> known;
-    /// What another home folder already had from others when everything was brought from there. What somebody has
-    /// changed or deleted there does not come here from an even older one.
-    std::map<std::filesystem::path, std::set<Checksum>> knownThrough;
+    /// What another home folder already had from others. What somebody has changed or deleted there does not come here
+    /// from an even older one.
+    struct KnownThrough {
+        NotedFolder home;
+        std::string mark; ///< Of that folder, if it had one.
+        std::set<Checksum> contents;
+    };
+    std::vector<KnownThrough> knownThrough;
+
+    /// Somebody did not want what was in this folder. These songs may still come from others, because when a folder is
+    /// away, this answer can also mean that nobody can get them from there.
+    struct Refused {
+        NotedFolder home;
+        std::string mark; ///< Of that folder, if it had one.
+        std::set<Checksum> contents;
+        std::set<std::string> notReadable; ///< Files and folders there. An empty name is the whole home folder.
+    };
+    std::vector<Refused> refused;
+    /// The same answer, but given in another copy of the app, from which songs came or could have come.
+    std::vector<Refused> refusedThrough;
 
     /// Folders with songs or sounds in them, besides Songs and Sounds. An empty name is the home folder itself.
     std::set<std::string> otherFolders;
@@ -64,17 +92,32 @@ struct FolderNote {
 // Each gives one line of the note.
 /// A song or a sound has been saved in this folder.
 std::string savedInLine(std::string_view folder);
-std::string toBringLine(const HomeOfSongs& from, const std::vector<std::string>& files);
+/// From this list, the line takes everything but the names of those that have come.
+std::string toBringLine(const FolderNote::Unfinished& list);
 std::string broughtLine(const NewName& name, const Checksum& content);
-std::string knownThroughLine(const std::filesystem::path& home, const std::set<Checksum>& contents);
-/// Nothing from there is missing any more, and all of this is known.
-std::string finishedLine(const std::filesystem::path& from, const std::set<Checksum>& contents);
+/// All of this is known. It does not end the list.
+std::string knownLine(const NotedFolder& from, const std::set<Checksum>& contents);
+std::string knownThroughLine(const FolderNote::KnownThrough& known);
+/// Nothing from there is missing any more.
+std::string finishedLine(const NotedFolder& from);
+/// Nothing from there is wanted any more.
+std::string refusedLine(const FolderNote::Refused& refused);
+/// This does not end the list.
+std::string refusedThroughLine(const FolderNote::Refused& refused);
 
+void addLines(FolderNote& note, std::string_view lines);
 FolderNote folderNoteFromText(std::string_view text);
 
 std::filesystem::path noteIn(const std::filesystem::path& home);
 /// A folder without a note has an empty one. If the note cannot be read, do nothing that depends on it.
 DiskResult readFolderNote(Disk& disk, const std::filesystem::path& home, FolderNote& note);
 DiskResult addToFolderNote(Disk& disk, const std::filesystem::path& home, std::string_view lines);
+
+/// Empty when it has none, or when that cannot be read.
+std::string markOf(Disk& disk, const std::filesystem::path& home);
+/// Gives it a mark if it has none. Empty when that fails.
+std::string giveMark(Disk& disk, const std::filesystem::path& home);
+/// A song or a sound has been saved in this folder. False when that could not be noted.
+bool noteSavedIn(Disk& disk, const std::filesystem::path& home, std::string_view folder);
 
 } // namespace iconsequence

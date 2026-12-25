@@ -81,7 +81,8 @@ private:
     static void follow(Group& places, const Order& order);
     void followEdits(const Song& song);
     /// Each row keeps the pattern it began with, as the song last had it. Only a row without one takes up what comes
-    /// into its slot, but not a pattern that was moved there from another row and still plays in that one.
+    /// into its slot, but not a pattern that was moved there from another row and still plays in that one. A row is
+    /// without one again when Undo takes back the first note there, or the NEW, that its pattern came with.
     void followPatterns(const Song& song);
     Tracks playingTracks() const;
     /// The place to look from first. After the last one when nothing stands in for it.

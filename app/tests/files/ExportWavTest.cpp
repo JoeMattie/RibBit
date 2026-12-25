@@ -1,3 +1,4 @@
+#include "ExportRig.h"
 #include "PageRig.h"
 #include "export/render/SongRender.h"
 #include "files/DriveName.h"
@@ -11,107 +12,14 @@ using namespace iconsequence;
 using juce::KeyPress;
 using test::command;
 using test::DeskRig;
+using test::longTune;
 using test::PageRig;
+using test::readWav;
+using test::tune;
 
 namespace {
-// Tracks 1 to 4, a glide, a stop and a break, below the limiter. It lasts for a good second.
-Song tune()
-{
-    auto song = test::songCalled("Night bus");
-    song.author = "Somebody";
-    song.masterVolume = Volume{70};
-    song.tempo = Tempo{180};
-    for (int step = 0; step < 14; step += 3)
-        slotIn(song, 0, {step % 4, step}) = Note{.pitch = Pitch{40 + 3 * step}, .glide = step == 6};
-    slotIn(song, 0, {1, 5}) = Stop{};
-    slotIn(song, 0, {7, 14}) = PatternBreak{};
-    return song;
-}
-
-// Long enough to do something while it is being exported.
-Song longTune()
-{
-    auto song = tune();
-    for (int i = 0; i < 60; ++i)
-        song.order.push_back({.patterns = song.order[0].patterns});
-    return song;
-}
-
-struct Wav {
-    juce::AudioBuffer<float> sound;
-    juce::StringPairArray tags;
-    int bits;
-    double sampleRate;
-};
-
-// Read by JUCE, which shares no code with what writes it.
-Wav readWav(const juce::File& file)
-{
-    juce::WavAudioFormat format;
-    const std::unique_ptr<juce::AudioFormatReader> reader{
-        format.createReaderFor(new juce::FileInputStream{file}, true)};
-    REQUIRE(reader != nullptr);
-    const auto frames = static_cast<int>(reader->lengthInSamples);
-    Wav wav{.sound = {static_cast<int>(reader->numChannels), frames},
-            .tags = reader->metadataValues,
-            .bits = static_cast<int>(reader->bitsPerSample),
-            .sampleRate = reader->sampleRate};
-    REQUIRE(reader->read(&wav.sound, 0, frames, 0, true, true));
-    return wav;
-}
-
-template <typename Rig>
-struct Exporting : Rig {
-    explicit Exporting(Song song = tune())
-    {
-        REQUIRE(this->app.workspace.openSong(std::move(song)));
-        this->settle();
-        REQUIRE(this->desk.question() == nullptr);
-    }
-
-    // Up to the system's window for the name.
-    void askForName()
-    {
-        this->desk.exportWav();
-        this->settle();
-        REQUIRE(this->windows->isOpen());
-    }
-
-    void exportTo(const juce::File& file, bool mayReplace = true)
-    {
-        askForName();
-        this->windows->choose(file, mayReplace);
-        this->settle();
-    }
-
-    // Goes on until this is so, while an export runs.
-    template <typename Test>
-    void waitUntil(Test test)
-    {
-        const auto end = juce::Time::getMillisecondCounter() + 20'000;
-        while (!test()) {
-            this->keeper->deliver();
-            test::deliverMessages();
-            juce::Thread::sleep(1);
-            REQUIRE(juce::Time::getMillisecondCounter() < end);
-        }
-    }
-
-    // What is in the folders that an export writes to. None of its own files may stay.
-    int filesIn(const juce::File& folder) const
-    {
-        return folder.getNumberOfChildFiles(juce::File::findFiles) +
-               folder.getNumberOfChildFiles(juce::File::findDirectories);
-    }
-    int scratchFiles() const
-    {
-        return this->folders.saves.findChildFiles(juce::File::findFiles, true, "export-*;*.note").size();
-    }
-
-    const juce::File wav = this->folders.exports.getChildFile("Night bus.wav");
-};
-using ExportRig = Exporting<DeskRig>;
-using ExportPageRig = Exporting<PageRig>;
+using ExportRig = test::Exporting<DeskRig>;
+using ExportPageRig = test::Exporting<PageRig>;
 
 #if !JUCE_WINDOWS
 struct CannotBeRead {
@@ -678,7 +586,7 @@ TEST_CASE("a song in which nothing can be heard is refused before anybody has to
         why = "All tracks with notes are muted, or silent because of SOLO.";
     }
     ExportRig rig{song};
-    rig.desk.exportWav();
+    rig.desk.exportSound();
     rig.settle();
     CHECK_FALSE(rig.windows->isOpen());
     CHECK(rig.askedText() == why);
@@ -717,8 +625,7 @@ TEST_CASE("the app names the tracks that are left out, while the export runs and
     ExportPageRig rig{song};
     {
         test::Hold hold{rig.exportDisk, pathTo(rig.folders.exports)};
-        rig.desk.exportWav();
-        rig.settle();
+        rig.askForName();
         rig.windows->choose(rig.wav);
         rig.waitUntil([&] { return test::partOf<ExportBox>(rig.window) != nullptr; });
         CHECK(test::partOf<ExportBox>(rig.window)->getDescription() == expected);
@@ -809,7 +716,9 @@ TEST_CASE("the page shows how far the export is, and Save works meanwhile")
     rig.edit(150);
     const auto shownBox = [&] { return test::partOf<ExportBox>(rig.window); };
     test::Hold hold{rig.exportDisk, pathTo(rig.folders.exports)};
-    rig.press(rig.openSongWindow(), "Export WAV");
+    rig.press(rig.openSongWindow(), "Export WAV or MP3");
+    rig.rest();
+    rig.press(*rig.box(), "Export");
     rig.windows->choose(rig.wav);
     rig.waitUntil([&] { return hold.isHeld() && shownBox() != nullptr; });
     auto& box = *shownBox();

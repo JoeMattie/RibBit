@@ -22,8 +22,10 @@ iconsequence_app_test(grid SOURCES
     SelectingTest.cpp
     SilentTracksTest.cpp
     StopLineTest.cpp
+    TapInstrumentTest.cpp
     TestGrid.cpp
     SLOW
+    EditsBesideSongTest.cpp
     LineMotionTest.cpp
     PitchDragPlayingTest.cpp
     RedrawTest.cpp

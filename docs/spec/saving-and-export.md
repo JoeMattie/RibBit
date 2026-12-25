@@ -53,7 +53,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
-| Export WAV | Makes a [sound file](#3-mp3-and-wav) of the whole song. It asks for a name and place first. |
+| Export WAV or MP3 | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
@@ -71,12 +71,23 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | The file changed on disk since it was opened or saved | Its checksum shows it. Save says so and offers **Save as** or **Replace**. This protects a song edited in two places. |
 | The file is read-only or gone | Read-only: Save becomes Save as. Gone: Save writes it again. |
 | The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. It says so before it starts, and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." For an own sound, nobody can choose a place, so the message says that a song keeps the sounds it uses. |
+| A save replaces a song file that still has 8 tracks | It opens without a message. Older versions of RibBit cannot open what is saved now. So the first Save puts a copy of the file beside it, "Night loop (8 tracks).rib", with exactly the same content. If the name is taken, a number follows, because nothing is ever replaced. Only then does it save, and it says once where the copy is. **No copy, no save:** if the copy cannot be made, the file stays as it was, and Save says why. The same goes for every other way to replace such a file: Save in "Save changes to *title*?", Save after recovery, Save as and Export project file over an old song, and a file that changed on disk. Under a new name, nothing is replaced, so it needs no copy. |
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
 | More song files arrive while one is being opened | The last one is open at the end. A file that did not open can be tried again at once, also while the app still says why. |
-| A double click that closes the SONG window or a question | Its second click does nothing: not to the page, not to the SONG window behind a question, and not to a question that comes next. So no click counts for the system's double-click time, one second at most. Keys count at once, and after a key closed it, clicks do too. |
-| Clicks, or Return, that follow each other fast | They belong to what was there the first time. So a double or triple click on a song only opens it, and never answers "Save changes?" when that comes up under the pointer. The same goes for every panel, list and menu, and for the drawer: a double click on Edit does not press Close, which comes up in the same place. This lasts for the system's double-click time after the last click that did something, one second at most. While a question is in front, each lost click starts that time again, so clicking on and on never answers it. A button that stays where it is, such as Mixer or Options, takes every click, and so does a field that opens inside what was clicked. Clicks in other places count at once. A second Return within the double-click time does not answer a question that the first one brought. A key that is held down does not answer one either, if it was pressed in the app and repeats at least every two seconds. In a window of the system, such as the one for choosing a file, the app cannot hear keys. All other keys count at once. |
+| A double click that closes the SONG window or a question | Its second click does nothing: not to the page, not to the SONG window behind a question, and not to a question that comes next. So no click counts for the system's double-click time, one second at most. Keys count at once, and after a key closed it, clicks do too. The answers of a question also have [a rest of their own](#answers). |
+| Clicks, or Return, that follow each other fast | They belong to what was there the first time. So a double or triple click on a song only opens it, and never answers "Save changes?" when that comes up under the pointer. The same goes for every panel and list, for the drawer, and for what lies behind a menu that has closed: a double click on Edit does not press Close, which comes up in the same place. A menu itself is not covered: a second click can choose something in one that has just opened under the pointer. This lasts for the system's double-click time after the last click that did something, one second at most. While a question is in front, each lost click starts that time again, so clicking on and on never answers it. A button that stays where it is, such as Mixer or Options, takes every click, and so does a field that opens inside what was clicked. Clicks in other places count at once, except in the pause after something has closed, which the row above describes. A question that comes later than that, for example after a slow save, has [its own rest](#answers). A second Return within the double-click time does not answer a question that the first one brought. A key that is held down does not answer one either, if it was pressed in the app and repeats at least every two seconds. In a window of the system, such as the one for choosing a file, the app cannot hear keys. All other keys count at once. |
+
+### Answers
+
+A question can come when nobody expects it, and a click or Return can be on its way to what stood there before. So these rules hold for every question, however late it comes:
+
+| Topic | What ours does |
+|---|---|
+| Cancel, and any other answer that Escape gives | Counts at once, because it changes nothing. |
+| Every other answer, such as Save | Counts when the press began at least half a second after the question came. |
+| A press that comes too early | Does nothing and starts the wait again, so a run of clicks or of Return never answers. After a press, the wait is as long as the system's double-click time if that is longer than half a second, one second at most. |
 
 ### Beside the app, on Windows
 
@@ -104,11 +115,11 @@ The folder that holds the three is the **home folder**. The app looks for it at 
 
 **Started with somebody else's password.** Somebody without the rights of an administrator can choose "Run as administrator" and type the name and password of one. Then the app runs as that administrator, and Documents are theirs: a song that is saved there is not found by the next usual start, and the person may not even be allowed to look there. That is already so today, while all songs are in Documents. The app notices it by comparing the account that it runs as with the one that the Windows session belongs to. Then it makes no new home folder beside the app, also if that administrator has only one set of rights, as the built-in one usually has. It says so at the start, names the folder where songs would go, and advises to close the app and start it as usual. If Windows does not tell one of the two accounts, the app does not say anything. It never writes the names of the accounts into a file.
 
-**What the try leaves behind.** Nothing, unless the app crashes in that moment. Then an empty `RibBit write test.tmp` stays in one of the four folders. A later start removes it in the background, because a file that another program holds can take seconds. It takes every empty file with one of these names for its own. One with something in it belongs to somebody else and stays. Either way, the app tries with the next name, such as `RibBit write test 2.tmp`. Each try changes the date of the folder. So whoever looks for the place where something was saved last goes by the dates of the files, and never by those of the folders.
+**What the try leaves behind.** Nothing, unless the app crashes in that moment. Then an empty `RibBit write test.tmp` stays in one of the four folders. A later start removes it in the background, because a file that another program holds can take seconds. It takes every empty file with one of these names for its own. One with something in it belongs to somebody else and stays. Either way, the app tries with the next name, such as `RibBit write test 2.tmp`. Each try changes the date of the folder. So nothing goes by the date of a folder. The app [notes itself](#remembered-places) where something was saved last.
 
 **The zip** always holds one folder called `RibBit`, without the version, with the app and its licence texts and nothing else. So a person can close RibBit and unpack a new release over the one before. Only the program is replaced. The release text says so from 0.1.0-test.23 on.
 
-**Bringing songs over.** If there is no Songs folder beside a new copy of the app, or an empty one, songs and sounds come over from the home folder where something was saved last, at the very first start from Documents. This includes subfolders. The originals stay, and nothing is ever overwritten: if another file has the name, both stay. If there is something in the Songs folder already, or the app is on a USB stick, it asks first. Exports stay where they are. A person can also unpack the app straight into Documents. Then `RibBit.exe` is beside the songs that are there already. Both places are the same folder, and nothing is copied. One folder can have two names, so the app compares the folders themselves. If it cannot tell whether they are the same, it copies nothing either.
+**[Bringing songs over](#bringing-songs-over).** If there is no Songs folder beside a new copy of the app, or an empty one, songs and sounds come over from the home folder where something was saved last, at the very first start from Documents. This includes subfolders. The originals stay, and nothing is ever overwritten: if another file has the name, both stay. If there is something in the Songs folder already, or the app is on a USB stick, it asks first. Exports stay where they are. A person can also unpack the app straight into Documents. Then `RibBit.exe` is beside the songs that are there already. Both places are the same folder, and nothing is copied. One folder can have two names, so the app compares the folders themselves. If it cannot tell whether they are the same, it copies nothing either.
 
 **Spare copies.** After each Save, the app keeps the newest state of the song in its private folder too, at most 100 MB in all. If a home folder is gone, it offers them.
 
@@ -192,34 +203,57 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 | From | What the app looks through |
 |---|---|
 | `RibBit` in Documents, which only our app makes | Everything, except Exports. |
-| The folder of a program, which can also be the desktop or the top of a USB stick | Songs and Sounds with everything inside, and those other folders where the app noted that a song or a sound was saved. Nothing else, so other people's files stay out and it does not take long. A noted folder that is gone is no error. |
+| The folder of a program, which can also be the desktop or the top of a USB stick | Songs and Sounds with everything inside, and those other folders where the app noted that a song or a sound was saved. Nothing else, so other people's files stay out and it does not take long. A noted folder that somebody has deleted is no error. One that nobody can open, or whose drive is out, is told. |
 
-Links to folders are followed, but not back to a folder around them, and each folder is looked through once.
+Links to folders are followed, but not back to a folder around them, and each folder is looked through once. A link to a drive that is out counts as a folder that cannot be read. One that leads to something deleted counts as nothing.
 
 Somebody can also unpack the program straight into `RibBit` in Documents. Then both folders are the same one, and nothing is copied. The app asks the system about that, because one folder can have several names. If the system cannot tell, nothing is copied. The app says that it could not look there, and tries again at the next start.
 
-**Without asking or not.** The app asks "2 songs in … are not here. Bring them over?" It does so without asking only if there is no Songs folder yet and the program is not on a USB stick, or if an earlier start has not finished.
+**Without asking or not.** The app asks "2 songs in … are not here. Bring them over?" It does so without asking only if an earlier start has begun to bring them and has not finished, or if all of this is true: there is no Songs folder yet, the program is not on a USB stick, and nobody has brought songs over or said No here before.
 
 **What is not here.** The app tells songs apart by their content and not by their names.
 
-- **The same content** does not come twice, whatever its name is here. But two equal files that are found together both come.
-- **The name is taken by another file:** both stay. The one that comes is called "Bus 2" and keeps its date, and the app says so. On Windows and most Macs, "BUS" is the same name as "Bus". Files that can keep their names come first, so that a real "Bus 2" keeps its own.
-- **Deleted here on purpose:** a song that has come once does not come again. The same is true after the answer No. Then the app says once where the songs stay, so that **Open other** can find them.
+- **The same content** does not come twice, whatever its name is here. But two equal files that are found together both come, and stay two. This is also true if one of them cannot be read at first.
+- **A file or folder here cannot be read:** a song from there could already be in it. So a song of the same size as that file waits, or every song that is not known if it is a folder or a link to a drive that is out. The app says so and tries again at the next start.
+- **The name is taken by another file:** both stay. The one that comes is called "Bus 2" and keeps its date, and the app says so. On Windows and most Macs, "BUS" is the same name as "Bus". Files that can keep their names come first, and a real "Bus 2" keeps its own, also if it can only come at a later start.
+- **Deleted here on purpose:** a song that has come once does not come again, also when somebody copied it here by hand and the app only saw it in both places.
+- **The answer No:** the songs do not come and are not offered again. The app says once where they stay, so that **Open other** can find them, and it always asks from then on. This is also true if their folder is away at that moment. But then No can also mean that nobody can get them, so the app still offers the same songs from another folder. What nobody could read is not told again, but if it can be read one day, the app asks. The next release takes over all of this from the last one, so nobody has to say No twice. If the app cannot note the answer, such as on a full drive, it says so and tries again before it closes. Until that works, the next start knows nothing of the No: it asks again, or it brings the songs if it does not have to ask.
 - **Changed in the old folder since then:** the new state comes, too, next to the one that is here.
-- **Several releases in a row:** the third one also takes over what the second one knew about the first. So it does not offer old states of songs that were changed or deleted in the second one.
+- **Several releases in a row:** the third one also takes over what the second one knew about the first. So it does not offer old states of songs that were changed or deleted in the second one. It notes this at its first look, also when no song has to come from the second one, some of them cannot be read or nobody answers the question. Until it is noted, the app does not look into the first one, for example because the stick with the second one is out. Otherwise a song that somebody deleted in the second one could come from the first. There is one exception: a song that the second one knew, and that could be the one that cannot be read there. If somebody gives that one up, the app asks about the same song from the first one, because it cannot tell whether the second one still had it.
 
-**The note.** The app writes down what has come in `about-this-folder.txt` in the home folder. It lies there and not on the computer, because then it comes along when somebody moves the folder or puts the stick into another computer. Lines are only added to it, and an incomplete one does not count. Two copies of the app can begin it at the same moment, and no line of either is lost. None of its words may change after the first release that writes it.
+**The note.** The app writes down what has come in `about-this-folder.txt` in the home folder. It lies there and not on the computer, because then it comes along when somebody moves the folder or puts the stick into another computer. Lines are only added to it, and an incomplete one does not count. Two copies of the app can begin it or add to it at the same moment, and no line of either is lost. On Windows only one of them can write at a time, so the other one waits, for up to two seconds. If the note is in use for longer, the line comes with the next one or at the next start. Nothing is reported as complete before all lines are in it. None of its words may change after the first release that writes it.
+
+**What the note does not give away.** Somebody may give the folder to a friend, and most paths have the name of the user in them. So the note names a folder in Documents as `{Documents}/RibBit`, and one anywhere else in the user's folder as `{User}/Downloads/RibBit`. Next to that are random letters that belong to this account on this computer. The app makes them once and keeps them in its private folder. So it finds the folder again on the same account, also after Documents was moved. On any other account it is another folder, even if the user there has the same name. A folder outside of both, such as `D:\RibBit`, has its whole path in the note.
 
 **The steps.** The app may be stopped at any moment, and the drive may be full.
 
 1. **Only one copy of the app** on a computer brings songs over at a time.
-2. **Note the whole list** of what is to come, and from where. Before this, nothing else changes. While that list has no end in the note, the next start goes on with it, without asking and with the same folder.
-3. **For each file:** write it next to its place under a random name that ends in `.bringing`, so that half a file never counts as a song. Force it onto the disk, read it back and compare it. Give it the date of the original. Then rename it, which fails if the name is taken. Then note its checksum.
-4. **Look again** whether anything is missing, because a song may have been saved meanwhile. If not, the list ends.
+2. **Note the whole list** of what is to come, with checksums, and from where. What could not be read is on it, too, so that it is not forgotten if that folder goes. Before this, nothing else changes. While that list has no end in the note, the next start goes on with it and with the same folder. It does so without asking if somebody has agreed or did not have to. If nothing could be read, there is only the list, and the app asks as usual as soon as a song can come.
+3. **For each file:** write it next to its place under a random name that ends in `.bringing`, so that half a file never counts as a song. Force it onto the disk, read it back and compare it. Give it the date of the original. If the drive refuses that, it has a new one. Then rename it, which fails if the name is taken. Then note its checksum.
+4. **Look again** whether anything is missing, because a song may have been saved or got another name meanwhile. If not, the list ends. A song that changes all the time is told after three times.
+
+**The same folder** is the one with the same [mark](#remembered-places), also when it has been moved or its stick has another letter. If it had a mark, a folder without one is another folder. But an old folder can be without a mark from the beginning, because the app changes nothing in it. Then it is the same one if it is in the same place and has at least one of the songs on the list, or one of the names if none of them could be read. If it has a mark by now, the app asks once more, because another copy of the app can lie in its place. On another account, a folder without a mark is never the same one, unless its whole path is in the note. If the folder is not there, or another one is in its place, nothing comes. The app says each time what is missing, until the folder is back or somebody answers No. Only then does it look into other folders.
 
 If the app stops between the name and the note, the next start finds the file by its name and content. A half file with a random name is deleted only if the original begins with exactly what is in it. So nothing can be lost with it, whoever made it. Otherwise it stays. This is the only addition to [rule 5](#six-rules-that-are-always-true).
 
-What cannot be read comes at a later start, such as a file that is only in the cloud. If the drive is full, the app stops. Each time it says how many are missing and where they are.
+What cannot be read comes at a later start, such as a file that is only in the cloud. If somebody has deleted it in the old folder by then, the app says once that it is gone. A song that finds no place does not keep the others back, for example because a file here has the name of its folder. If the drive is full, the app stops. Each time it says how many are missing and where they are.
+
+### Remembered places
+
+**Built, but not switched on yet,** like bringing songs over. A home folder can be moved, and a USB stick can get another drive letter. So the app remembers places inside its home folder from there, and only others by their whole path.
+
+**The mark.** Each home folder gets some random letters in its `about-this-folder.txt` as soon as the app has to remember something in it. They tell it from another folder that has the same path at another time, such as one on another stick with the same letter.
+
+| What | How it is remembered |
+|---|---|
+| The folder where Open, Save as or an export was last | In the settings. A folder elsewhere counts only for the copy of the app in which the person chose it, until that copy is moved. So after an update, Open, Save as and the exports begin in the home folder that counts now. They also never begin in the home folder of an old copy, but in the same folder of the own one, or in Songs or Exports if there is no such folder. For Save as, the same is true of a song that was opened from the old one. |
+| The song that a recovery copy belongs to | In the notes of the copy, with the mark. The song is where it was if its home folder there still has the mark. If not, it is in the home folder of this program if that has the mark. If neither has it, but another folder is in the old place, the app does not suggest a file, and Save asks for a name. |
+| The home folders where songs and sounds were saved | In a small file in the app's private folder. If that fails, the app tries again until it closes. The last one comes first when songs are brought over. It is not in the settings, because each running copy of the app writes those as a whole. Opening a song or exporting one does not count, because somebody who looks into an old release has not gone back to it. |
+| Other folders in a home folder where songs were saved | In its `about-this-folder.txt`. |
+
+Songs that are being brought over from a stick with a mark only come from the one with the same mark, whatever its letter is. For a stick without a mark, [other rules](#bringing-songs-over) tell whether it is the same one.
+
+**Known limit:** a save that a crash cut short is put right only in its old place. If the stick has another letter at the next start, the backup and the temporary file stay next to the song until the old letter is back. The recovery copy is offered all the same.
 
 ---
 
@@ -317,7 +351,7 @@ The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter 
 
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
-| `number` | whole number | 1 to 99 | none | The number shown on the notes. It never changes, even if another instrument is removed. Missing, invalid or used twice: drop the later entry. |
+| `number` | whole number | 1 to 99 | none | The number that the notes refer to. It never changes, even if another instrument is removed. Missing, invalid or used twice: drop the later entry. |
 | `colour` | text | as in [`patterns[]`](#patterns) | none | A colour that somebody chose for this number. It stays when another sound is loaded, and a sound on its own does not have it. The app keeps it, but does not show it yet. |
 | `name` | text | up to 40 characters | `Instrument` and its number | |
 | `drum` | true or false | – | false | Marks a drum sound. It changes nothing you hear. The [transpose toggle](feature-spec.md#toggles-and-edit-buttons) uses it. |
@@ -506,7 +540,7 @@ Loading a preset copies it into the song, once the song with the preset in it ha
 |---|---|
 | The question | Delete turns into **Really delete?** in the same place, with a warning sign. The text above it asks "Really delete “Bass”?" with the whole name of the sound that goes. A screen reader gets that question, with the whole name, as the title of the button. |
 | Rename, beside it | It keeps its place and does nothing while the question is there. So a click there after a wrong one on Delete deletes nothing, and the question stays. |
-| What counts as yes | A press on Really delete? that began when the question had been there for half a second. Return and Escape never delete, unless somebody goes to that button with the keyboard first. |
+| What counts as yes | A press on Really delete? that began after a rest of half a second, as with [every question](#answers). It is as long as the system's double-click time if that is longer, one second at most. Every press that comes too early starts the rest again. So fast clicks on Delete never delete, however many they are. Return and Escape never delete, unless somebody goes to that button with the keyboard first. |
 | What takes the question back | Four seconds without an answer, or another sound. |
 
 ### Newer, older and damaged files
@@ -526,7 +560,7 @@ Read in this order, and stop at the first problem:
 | File | What happens | Message |
 |---|---|---|
 | Same version | Opens. | None |
-| Older | Opens. Saving writes the current version. A song of version 1 gets [16 tracks](#songs-of-version-1). | For a song of version 1: "This song was made with 8 tracks. It has 16 now." |
+| Older | Opens. Saving writes the current version. A song of version 1 gets [16 tracks](#songs-of-version-1), and the first Save [keeps its file](#rules). | None. Save says where the old file is. |
 | Another [shape](#shape) | Refused. | It names both shapes, and says that the file stays as it is. |
 | Newer, or with any setting, choice or `synthVersion` this app does not know | Opens, if `oldestReader` is no newer than this app's version. | "This song was made with a newer version. Some of it will be missing or sound different." It lists the sounds and patterns concerned. |
 | Newer, and `oldestReader` is newer too | Refused. | "This song needs a newer version of RibBit." |
@@ -537,16 +571,17 @@ Read in this order, and stop at the first problem:
 
 **A newer sound on its own** gets the same message, with "sound" for "song", but without the list. One of the person's own sounds plays at once, and the message stands beside the controls for a few seconds. Nobody has to close it, so going through the list with the arrows stays quick. It comes once each time that such a sound is loaded, and goes when another sound is open. For a sound inside a song, the message of the song is enough. **Later:** a message about a sound on its own that was damaged and has been repaired. So far it opens without one.
 
-**Protecting the original.** After opening a newer or repaired file, or a song of version 1, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
+**Protecting the original.** After opening a newer or repaired file, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
 
 ### Songs of version 1
 
-They were made with test builds up to 27. A pattern had all 8 tracks, one pattern played at a time, and `order` was a list of plain numbers from 0 to 99.
+Every release before the one with 16 tracks made them. A pattern had all 8 tracks, one pattern played at a time, and `order` was a list of plain numbers from 0 to 99.
 
 - Tracks 1 to 4 and 5 to 8 of each pattern become patterns in rows 1 and 2. So every note stays on its track, and the song sounds the same. Rows 3 and 4 stay empty.
 - A part without anything in it leaves its slot empty, but each old pattern gives at least one new one.
 - The new patterns are numbered in this order: by their old number, then by row. Equal parts are not joined.
 - Tracks 1 to 8 keep their volume, MUTE and SOLO. Tracks 9 to 16 start at 60%.
+- The first Save [keeps a copy of the file](#rules), because older versions of RibBit cannot open the new one.
 - One line in the code, `opensOldSongs`, can switch this off. Then such a song is refused: "This song comes from an older version of RibBit and cannot be opened. The file stays as it is."
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, raises `formatVersion` by 1. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else. An app always writes its own version number, even when it keeps settings it does not know.
@@ -638,12 +673,17 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 ### Choices in the export window
 
-The first step has no such window. **Export WAV** in the SONG window asks only for the name and the place, and takes the defaults for a WAV. MP3, 24-bit and the exact stop follow as steps of their own, and the window comes with the first of them.
+**Export WAV or MP3** in the SONG window opens a small window with the choices, all of them in sight. Only the quality of the chosen kind of file shows. After that, the system's window asks for the name and the place.
 
-The app remembers these choices. They are not part of a song.
+- **Export** goes on, and so does the Return key, unless the Tab key has led to Cancel or to the button for Microsoft's page. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
+- The Tab key goes from one choice to the next, and the arrow keys change it.
+- The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. WAV and MP3 each keep their own quality. They are not part of a song.
+- All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export that changes no choice writes nothing into the settings.
+- If the settings file is damaged or says something that this version does not know, that choice is back at its default.
 
 | Choice | Options | Default |
 |---|---|---|
+| Kind of file | WAV, or MP3 "a much smaller file" | WAV |
 | MP3 quality | High (320 kbps), Medium (192 kbps), Small file (128 kbps) | High |
 | WAV quality | 16-bit, or 24-bit "for editing in another program" | 16-bit, as in iSequence |
 | When the song ends | **Let the last sounds fade out**, or **Stop exactly at the last step** (both **Decided**) | Let them fade out |
@@ -693,6 +733,8 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 - **Windows N editions** lack it until the user adds the [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n). The app must still start there, so load the Windows media parts only when needed, for example with [delayed loading](https://learn.microsoft.com/en-us/cpp/build/reference/linker-support-for-delay-loaded-dlls).
 - **How to check:** when the export window opens, [ask Windows](https://learn.microsoft.com/en-us/windows/win32/api/mfapi/nf-mfapi-mftenumex) for an encoder that makes MP3. Do not go by the name of the edition.
 - **If there is none:** MP3 is greyed out and WAV is chosen. The text says: "This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's free Media Feature Pack and restart the computer." It includes a link to Microsoft's page.
+- **If there is more than one,** for example from another program, the first that takes our settings is used.
+- **If there is one, but it does not start,** or Windows does not start its media parts, as in safe mode: MP3 is greyed out and WAV is chosen. The text says: "The MP3 encoder of this computer does not start. WAV works." There is no link, because the Media Feature Pack would not help.
 
 ### Progress and cancel
 
@@ -730,8 +772,8 @@ Every message says what happened and what to do. If an export fails, an older fi
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program, so writing or renaming it is refused | "This file is in use by another program. Close it there, or choose another name." |
-| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV. With a typed name without the ending, it comes only for Export WAV. Try again asks again before replacing. |
-| No MP3 encoder | See [MP3 on Windows](#mp3-on-windows). |
+| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV or MP3. With a typed name without the ending, it comes only for Export WAV or MP3. Try again asks again before replacing. |
+| No MP3 encoder, or it does not start | See [MP3 on Windows](#mp3-on-windows). |
 | The encoder fails partway | "Making the MP3 failed. Try WAV." |
 | The synth produces an invalid number | The export stops: "Something went wrong while making the sound." Never write a broken file. This is a bug in our app, so log it. |
 
@@ -985,12 +1027,14 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Note positions | A short click on every step appears where expected, to the sample. The first one is at the very first sample. |
 | Loud song | 8 loud tracks at 100% through the mixer stay at or below -1 dBFS, and no message appears. |
 | Safety net | A signal above 0 dBFS is put in after the limiter. The loudest sample in the file is at -1 dBFS, and the message gives the right amount. |
+| Choices | The first time, Export alone gives a 16-bit WAV that fades out. Whatever is chosen is in the file: the bits in its header, and exactly the length of the song with the last 5 ms fading to zero. The last choices are back after a restart. With a damaged or an old settings file, they are the defaults. Cancel and Escape leave no file and no setting. All of it works with the mouse and with the keyboard, at the usual size and at 768 x 480. When a screen reader picks an option, the other ones of that row go off. |
 | Same bytes | Exporting twice gives identical WAV files. |
 | Cancel | Cancelling at 1%, 50% and 99% leaves no new file, and an older file is unchanged. On a Mac, before the user cancels, another program **replaces** the unfinished file: its file is kept, and the app says where it is. In another run it **writes into** the unfinished file without replacing it: the file is deleted, with what was written into it. On Windows, both attempts fail. |
 | MP3 | Read back with a separate decoder: right length within 0.1 seconds, clicks in the right places after allowing for the start gap, level within 1 dB. |
 | No MP3 encoder | A switch in the tests makes Windows' answer "none". The app still starts, WAV works and the message appears. |
+| An MP3 encoder that refuses | One that knows no MP3 is put first in Windows' list. The next one is used. |
 
-The MP3 tests need Windows with the encoder. It is not known whether the hosted Windows build machines have it. If it is missing, the test must report **skipped**, never passed.
+The MP3 tests need Windows with the encoder. The hosted Windows build machines have it, so the tests fail there without it. If it is missing on another computer, the tests in `export/mp3` must report **skipped**, never passed. If there is one that does not start, they fail everywhere.
 
 ## MIDI
 
@@ -1024,7 +1068,6 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
 - How renaming, deleting through the open file and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
-- Whether hosted Windows build machines have the MP3 encoder.
 - Whether Louie's computer has another program for `.rib` or `.bit` files. Then a double click on a song may start that one.
 - A song whose time cannot be read is left out of the song list. Nothing is lost on the disk.
 

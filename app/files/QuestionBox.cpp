@@ -7,6 +7,7 @@ namespace {
 constexpr int lineHeight = 20;
 constexpr int mostLinesInView = 10;
 constexpr int answerWidth = 136;
+constexpr int contentWidth = card::width - 2 * card::padding;
 } // namespace
 
 QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
@@ -31,13 +32,18 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     addChildComponent(lines);
     lines.setVisible(!question.lines.isEmpty());
 
+    if (question.exportOffer != nullptr) {
+        choices = std::make_unique<ExportChoicesView>(*question.exportOffer);
+        addAndMakeVisible(*choices);
+    }
+
     for (int index = 0; index < static_cast<int>(question.answers.size()); ++index) {
         const auto& answer = question.answers[static_cast<size_t>(index)];
         auto* button = answers.add(std::make_unique<juce::TextButton>(answer.label));
         look::setWarning(*button, answer.losesSomething);
         button->onClick = [this, index] { give(index); };
-        if (answer.losesSomething) {
-            auto* press = losingPresses.add(std::make_unique<DeliberatePress>(*button));
+        if (index != question.escape) {
+            auto* press = deliberatePresses.add(std::make_unique<DeliberatePress>(*button));
             button->onClick = [this, index, press] {
                 if (press->wasMeant())
                     give(index);
@@ -69,16 +75,20 @@ void QuestionBox::focusSafeAnswer()
 
 bool QuestionBox::keyPressed(const juce::KeyPress& key)
 {
-    if (key != juce::KeyPress::escapeKey)
+    if (key == juce::KeyPress::escapeKey) {
+        give(question.escape);
+        return true;
+    }
+    if (key != juce::KeyPress::returnKey || choices == nullptr)
         return false;
-    give(question.escape);
+    answers.getFirst()->triggerClick(); // Not give(), because Return has to wait like any other press.
     return true;
 }
 
 int QuestionBox::textHeight() const
 {
     juce::TextLayout layout;
-    layout.createLayout(text, static_cast<float>(card::width - 2 * card::padding));
+    layout.createLayout(text, static_cast<float>(contentWidth));
     return juce::roundToInt(std::ceil(layout.getHeight()));
 }
 
@@ -88,11 +98,16 @@ int QuestionBox::linesHeight() const
     return juce::jlimit(fewest, mostLinesInView, question.lines.size() + 1) * lineHeight;
 }
 
+int QuestionBox::choicesHeight() const
+{
+    return choices != nullptr ? choices->neededHeight(contentWidth) : 0;
+}
+
 juce::Rectangle<int> QuestionBox::box() const
 {
     const auto details = lines.isVisible() ? linesHeight() + 2 * look::size::gap : 0;
     const auto height = 2 * card::padding + card::titleHeight + look::size::gap + textHeight() + details +
-                        card::padding + look::size::touchTarget;
+                        choicesHeight() + card::padding + look::size::touchTarget;
     return getLocalBounds().withSizeKeepingCentre(card::width, height);
 }
 
@@ -111,6 +126,8 @@ void QuestionBox::resized()
         row.removeFromLeft(look::size::gap);
     }
     area.removeFromBottom(card::padding);
+    if (choices != nullptr)
+        choices->setBounds(area.removeFromBottom(choicesHeight()));
     lines.setBounds(area.removeFromBottom(linesHeight()));
 }
 

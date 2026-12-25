@@ -1,4 +1,5 @@
 #include "Workspace.h"
+#include "../grid/StopLines.h"
 
 #include "core/playback/SongNames.h"
 #include "core/playback/Timing.h"
@@ -175,13 +176,41 @@ Status Workspace::openSong(Song song)
     return Done{};
 }
 
-void Workspace::tapSlot(SlotPosition position)
+void Workspace::tapSlot(SlotPosition position, bool isPlain)
 {
+    const auto isOneOfSeveral = selectedSlots.contains(position) && selectedNotes() > 1;
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOfNoteAtCursor();
+    if (toggles.isOn(Toggle::tapSwitchesInstrument) && isPlain && !isOneOfSeveral && !isInstrumentKept())
+        switchToInstrumentAt(cursorPosition);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
+}
+
+bool Workspace::isInstrumentKept()
+{
+    bool isKept = false;
+    listeners.call([&](const Listener& listener) { isKept = isKept || listener.keepsInstrument(); });
+    return isKept;
+}
+
+/// The instrument of the note in this slot, or of the note that a stop here ends. A number that the song does not have
+/// changes nothing.
+void Workspace::switchToInstrumentAt(SlotPosition position)
+{
+    const auto instrument = instrumentAt(position);
+    if (instrument && editor.song().findInstrument(*instrument))
+        setInstrument(*instrument);
+}
+
+std::optional<InstrumentNumber> Workspace::instrumentAt(SlotPosition position) const
+{
+    if (const Note* note = noteAt(position))
+        return note->instrument;
+    const auto lines = grid::stopLines(shownSlots());
+    const auto line = std::ranges::find(lines, position, &grid::StopLine::to);
+    return line == lines.end() ? std::nullopt : std::optional(line->instrument);
 }
 
 void Workspace::select(const SlotRect& rect)
@@ -227,7 +256,7 @@ void Workspace::tryPitch(SlotPosition position, Pitch pitch)
         Note tried = *note;
         tried.pitch = pitch;
         slotPress = held.newPress();
-        held.sound(slotPress, position.track, tried);
+        held.sound(slotPress, position.track, tried, layerOfGrid());
     }
 }
 
@@ -263,7 +292,7 @@ void Workspace::soundSlotForABeat(SlotPosition position)
     if (!note) // Such a slot must not take its track from a key that is held.
         return;
     const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
-    held.sound(beatPreviews, position.track, *note, std::chrono::milliseconds(std::lround(beat)));
+    held.sound(beatPreviews, position.track, *note, layerOfGrid(), std::chrono::milliseconds(std::lround(beat)));
 }
 
 void Workspace::step(int steps)
@@ -287,7 +316,7 @@ Press Workspace::pressStep(int steps)
 Press Workspace::pressNote(const Note& note)
 {
     const Press press = held.newPress();
-    held.sound(press, cursorPosition.track, note);
+    held.sound(press, cursorPosition.track, note, Layer::main);
     return press;
 }
 
@@ -384,13 +413,14 @@ void Workspace::hearChosenSound(const Note& note)
 {
     if (playing || held.isHeld(cursorPosition.track))
         return;
-    held.sound(beatPreviews, cursorPosition.track, note, chosenSoundLength);
+    held.sound(beatPreviews, cursorPosition.track, note, Layer::main, chosenSoundLength);
 }
 
-bool Workspace::isNoteSelected() const
+int Workspace::selectedNotes() const
 {
-    return std::ranges::any_of(copySlots(shownSlots(), selectedSlots).slots,
-                               [](const Slot& slot) { return std::holds_alternative<Note>(slot); });
+    return static_cast<int>(
+        std::ranges::count_if(copySlots(shownSlots(), selectedSlots).slots,
+                              [](const Slot& slot) { return std::holds_alternative<Note>(slot); }));
 }
 
 void Workspace::clear()
@@ -523,9 +553,14 @@ PlayPosition Workspace::playhead() const
 {
     const Playhead& now = heard.heard();
     const bool isHeard = isPlayHeard() && now.state == PlayState::playing;
-    if (!isHeard)
-        return waitingPlayhead;
-    return {placeOfTag(editor.song().order, now.column), now.position.step};
+    const auto& order = editor.song().order;
+    if (isHeard)
+        return {placeOfTag(order, now.column), now.position.step};
+    if (const auto place = waitingPlace ? findPlace(order, *waitingPlace) : std::nullopt)
+        return {place, waitingPlayhead.step};
+    // While stopped, what took the place of a deleted column takes over the playhead, too.
+    const bool staysHere = !playing && identityAt(order, waitingPlayhead.place);
+    return {staysHere ? waitingPlayhead.place : std::nullopt, waitingPlayhead.step};
 }
 
 bool Workspace::isPlayHeard() const
@@ -822,8 +857,14 @@ Press Workspace::holdNotes(const SlotRect& slots)
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
         if (const Note* note = noteAt({track, slots.step}))
-            held.sound(press, track, *note);
+            held.sound(press, track, *note, layerOfGrid());
     return press;
+}
+
+/// While the song plays, what the grid lets hear sounds beside it, so that the song loses nothing.
+Layer Workspace::layerOfGrid() const
+{
+    return playing ? Layer::preview : Layer::main;
 }
 
 const Note* Workspace::noteAt(SlotPosition position) const

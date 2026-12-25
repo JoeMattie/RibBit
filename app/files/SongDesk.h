@@ -1,12 +1,14 @@
 #pragma once
 
 #include "BackgroundWork.h"
+#include "LastFolders.h"
 #include "OtherFiles.h"
 #include "Question.h"
 #include "SongFiles.h"
 #include "songfile/storage/SongFile.h"
 
 #include <deque>
+#include <set>
 
 namespace iconsequence {
 
@@ -54,8 +56,8 @@ public:
     void save();
     void saveAs();
     void exportProjectFile();
-    // Stops the song and makes a sound file of it. Save and the rest go on meanwhile.
-    void exportWav();
+    // Asks what kind of file, then stops the song and makes a sound file of it. Save and the rest go on meanwhile.
+    void exportSound();
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     void deleteSong(const juce::File&);
@@ -138,6 +140,8 @@ private:
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
+    void noteSaved(const juce::File& song);
+    void exportSoundAs(const ExportChoices&, const SongState&);
     void startExport(const Export&);
     void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);
@@ -147,6 +151,7 @@ private:
     void askAboutReplacing(const Place&, Then replaceIt, Then elsewhere, Then cancel);
     // Tells the person which files a save has left, and only then lets the keeper forget them.
     void showFilesLeft(const SaveEnd&, const Then& then = {});
+    void tellAboutOldSong(const SaveEnd&, const Then& then);
     void warnAboutLostParts(const Then& goOn, const Then& cancel);
     void chooseName(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then);
     void chooseWithPlace(const NameToSuggest&, std::function<void(const std::optional<Place>&)> then, const Place&,
@@ -160,15 +165,14 @@ private:
 
     void stopPlaying();
     juce::String nameForSound() const;
-    juce::File lastFolder(const juce::String& setting) const; // Empty when there is none.
-    void rememberFolder(const juce::String& setting, const juce::File& used);
     void changed() { changes.sendChangeMessage(); }
-    void timerCallback() override { keeper->tick(); }
+    void timerCallback() override;
 
     Editor& editor;
     Workspace& workspace;
     juce::PropertySet& settings;
     const AppFolders folders;
+    LastFolders lastFolders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
     const std::function<void(const juce::File&)> showInFolder;
     OtherFiles* otherFiles = nullptr;
@@ -193,6 +197,7 @@ private:
     std::vector<SongInFolder> songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
+    std::set<juce::File> notNoted; // Saved songs that the next copy of the app would not look for.
 
     // Last, so that they go first. No answer arrives after that.
     BackgroundWork background;

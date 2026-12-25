@@ -32,10 +32,18 @@ struct NoteCut {
     bool sparesHeldNote = false; ///< Then only what is fading out is cut.
 };
 
+/// A track has two layers of sound. No event of one touches the other, but both go through the track's channel of
+/// the mixer.
+enum class Layer {
+    main,   ///< The song and the piano keys, which take the track from each other.
+    preview ///< What is tried out in the grid while the song plays.
+};
+
 struct NoteEvent {
     int frame; ///< Counted from the start of the block.
     int track;
     std::variant<NoteStart, NoteRelease, NoteCut> action;
+    Layer layer = Layer::main;
 };
 
 } // namespace iconsequence

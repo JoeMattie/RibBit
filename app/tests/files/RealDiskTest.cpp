@@ -351,7 +351,8 @@ TEST_CASE("saving and the recovery copies go on while a song is exported")
     rig.saveIn(file);
 
     test::Hold hold{rig.exportDisk, pathTo(folders.exports)};
-    rig.desk.exportWav();
+    rig.desk.exportSound();
+    rig.answer("Export");
     REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
     rig.windows->choose(wav);
     REQUIRE(rig.waitUntil([&] { return hold.isHeld(); }));
@@ -428,4 +429,94 @@ TEST_CASE("a song that was never saved comes back after the app was killed")
     RealRig last{folders};
     last.waitUntil([] { return false; }, 300);
     CHECK(last.desk.question() == nullptr);
+}
+
+TEST_CASE("the first save of a song with 8 tracks keeps its file, and the app says once where")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto file = folders.songs.getChildFile("Night loop.rib");
+    const auto kept = folders.songs.getChildFile("Night loop (8 tracks).rib");
+    const auto example = juce::File{SONGFILE_FORMAT_TESTS}.getChildFile("version1/Sample.rib");
+    REQUIRE(folders.songs.createDirectory().wasOk());
+    REQUIRE(example.copyFileTo(file));
+
+    RealRig rig{folders};
+    rig.open(file);
+    CHECK(rig.desk.question() == nullptr);
+    rig.edit(140);
+    bool isClosing = false;
+    bool hasClosed = false;
+    SUBCASE("with Save")
+    {
+        rig.desk.save();
+    }
+    SUBCASE("with Save changes? when the app closes")
+    {
+        isClosing = true;
+        rig.desk.close([&] { hasClosed = true; });
+        rig.answer("Save");
+    }
+    const auto isTold = [&] {
+        return rig.desk.question() != nullptr && rig.desk.question()->text.contains(kept.getFileName());
+    };
+    REQUIRE(rig.waitUntil(isTold));
+    CHECK_FALSE(hasClosed); // Not before they have read it.
+    rig.answer("OK");
+    CHECK(kept.hasIdenticalContentTo(example));
+    CHECK_FALSE(file.hasIdenticalContentTo(example));
+    if (isClosing) {
+        CHECK(rig.waitUntil([&] { return hasClosed; }));
+        return;
+    }
+
+    rig.edit(150);
+    rig.desk.save();
+    CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(songFilesIn(folders.songs).size() == 2);
+}
+
+TEST_CASE("an export over a song with 8 tracks keeps that one, and the app says where")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto old = folders.exports.getChildFile("Night loop.rib");
+    const auto kept = folders.exports.getChildFile("Night loop (8 tracks).rib");
+    const auto example = juce::File{SONGFILE_FORMAT_TESTS}.getChildFile("version1/Sample.rib");
+    REQUIRE(folders.exports.createDirectory().wasOk());
+    REQUIRE(example.copyFileTo(old));
+
+    RealRig rig{folders};
+    rig.saveIn(folders.songs.getChildFile("Bus.rib"));
+    rig.edit(133);
+    rig.desk.exportProjectFile();
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(old);
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->text.contains(kept.getFileName()));
+    CHECK(kept.hasIdenticalContentTo(example));
+    CHECK_FALSE(old.hasIdenticalContentTo(example));
+    rig.answer("OK");
+    CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("a link to the song with the name of the copy does not count as the copy")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto file = folders.songs.getChildFile("Night loop.rib");
+    const auto example = juce::File{SONGFILE_FORMAT_TESTS}.getChildFile("version1/Sample.rib");
+    REQUIRE(folders.songs.createDirectory().wasOk());
+    REQUIRE(example.copyFileTo(file));
+    if (!file.createSymbolicLink(folders.songs.getChildFile("Night loop (8 tracks).rib"), false))
+        return; // Windows allows links only to some people.
+
+    RealRig rig{folders};
+    rig.open(file);
+    rig.edit(140);
+    rig.desk.save();
+    rig.answer("OK");
+    CHECK_FALSE(file.hasIdenticalContentTo(example));
+    CHECK(folders.songs.getChildFile("Night loop (8 tracks) 2.rib").hasIdenticalContentTo(example));
 }

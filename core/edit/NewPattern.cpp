@@ -27,8 +27,6 @@ std::optional<PatternId> lowestFreeId(const Song& song)
     return std::nullopt;
 }
 
-} // namespace
-
 Status putNewPattern(Song& song, std::optional<PatternId>& slot, Pattern pattern)
 {
     const auto id = lowestFreeId(song);
@@ -42,6 +40,19 @@ Status putNewPattern(Song& song, std::optional<PatternId>& slot, Pattern pattern
     else
         song.patterns.insert(std::ranges::upper_bound(song.patterns, *id, {}, &Pattern::id), std::move(pattern));
     return Done{};
+}
+
+} // namespace
+
+Status putCopy(Song& song, std::optional<PatternId>& slot, Pattern pattern)
+{
+    pattern.beganEmpty = false;
+    return putNewPattern(song, slot, std::move(pattern));
+}
+
+Status putEmptyPattern(Song& song, std::optional<PatternId>& slot)
+{
+    return putNewPattern(song, slot, {.beganEmpty = true});
 }
 
 } // namespace iconsequence

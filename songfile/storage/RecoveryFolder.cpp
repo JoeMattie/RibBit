@@ -24,20 +24,57 @@ constexpr NumberedName unfinishedName{"copy-", ".unfinished"};
 constexpr NumberedName savedFileName{"saved-", ".json"};
 constexpr std::size_t longestFacts = 1'000'000;
 
-std::string textOfFacts(const CopyFacts& facts)
+/// A file in the facts, for a home folder that may have been moved until they are read.
+struct FileInFacts {
+    fs::path path;
+    PlaceInHome place;
+
+    fs::path now(Places& places, const fs::path& otherwise) const
+    {
+        return place.mark.empty() ? path : places.find(path, place).value_or(otherwise);
+    }
+};
+
+/// Copies of the app that do not know the place still find the whole path.
+void addFile(JsonWriter& json, const std::string& name, const fs::path& file, Places& places)
+{
+    json.name(name);
+    json.text(validText(textOf(file)));
+    const auto place = places.placeOf(file);
+    if (!place)
+        return;
+    json.name(name + "Home");
+    json.text(place->mark);
+    json.name(name + "InHome");
+    json.text(validText(place->name));
+}
+
+/// Whether the member belongs to the file with this name.
+bool readFile(const JsonMember& member, const std::string& name, FileInFacts& file)
+{
+    const std::string text{member.value.text().value_or("")};
+    if (member.name == name)
+        file.path = pathOf(text);
+    else if (member.name == name + "Home")
+        file.place.mark = text;
+    else if (member.name == name + "InHome")
+        file.place.name = text;
+    else
+        return false;
+    return true;
+}
+
+std::string textOfFacts(const CopyFacts& facts, Places& places)
 {
     JsonWriter json;
     json.beginObject();
     json.name("title");
     json.text(validText(facts.title));
-    json.name("original");
-    json.text(validText(textOf(facts.original)));
+    addFile(json, "original", facts.original, places);
     json.name("keepOriginal");
     json.flag(facts.keepOriginal);
-    if (!facts.protectedFile.empty()) {
-        json.name("protectedFile");
-        json.text(validText(textOf(facts.protectedFile)));
-    }
+    if (!facts.protectedFile.empty())
+        addFile(json, "protectedFile", facts.protectedFile, places);
     if (facts.originalUnknown) {
         json.name("originalUnknown");
         json.flag(true);
@@ -59,9 +96,11 @@ std::int64_t wholeNumber(const JsonValue& value)
     return static_cast<std::int64_t>(std::clamp(value.number().value_or(0), 0.0, 1e15));
 }
 
-std::optional<CopyFacts> factsFromText(std::string_view text)
+std::optional<CopyFacts> factsFromText(std::string_view text, Places& places)
 {
     CopyFacts facts;
+    FileInFacts original;
+    FileInFacts protectedFile;
     JsonProblem problem{};
     const auto tree = JsonTree::read(text, problem);
     if (!tree)
@@ -70,14 +109,10 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
     for (const JsonMember& member : tree->root().members()) {
         if (member.name == "title")
             facts.title = member.value.text().value_or("");
-        if (member.name == "original")
-            facts.original = pathOf(member.value.text().value_or(""));
+        static_cast<void>(readFile(member, "original", original));
         if (member.name == "keepOriginal")
             facts.keepOriginal = member.value.flag().value_or(false);
-        if (member.name == "protectedFile") {
-            facts.protectedFile = pathOf(member.value.text().value_or(""));
-            hasProtectedFile = true;
-        }
+        hasProtectedFile = readFile(member, "protectedFile", protectedFile) || hasProtectedFile;
         if (member.name == "originalUnknown")
             facts.originalUnknown = member.value.flag().value_or(false);
         if (member.name == "songBegan")
@@ -87,6 +122,8 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
         if (member.name == "content")
             facts.content = Checksum::fromText(member.value.text().value_or(""));
     }
+    facts.original = original.now(places, {});
+    facts.protectedFile = protectedFile.now(places, protectedFile.path);
     // Facts written before the file that must stay was kept apart have only the suggested file.
     if (facts.keepOriginal && !hasProtectedFile && !facts.originalUnknown && facts.protectedFile.empty())
         facts.protectedFile = facts.original;
@@ -95,8 +132,8 @@ std::optional<CopyFacts> factsFromText(std::string_view text)
 
 } // namespace
 
-RecoveryFolder::RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder)
-    : disk(usedDisk), folder(std::move(itsFolder))
+RecoveryFolder::RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder, fs::path home)
+    : disk(usedDisk), places(usedDisk, std::move(home)), folder(std::move(itsFolder))
 {
     static_cast<void>(look());
 }
@@ -169,7 +206,7 @@ void RecoveryFolder::removeFiles(std::uint64_t number)
 DiskResult RecoveryFolder::writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts)
 {
     facts.content = checksumOf(songText);
-    const DiskResult result = writeNewFile(disk, fileOf(Kind::facts, number), textOfFacts(facts));
+    const DiskResult result = writeNewFile(disk, fileOf(Kind::facts, number), textOfFacts(facts, places));
     return result == DiskResult::done ? writeNewFile(disk, fileOf(Kind::unfinished, number), songText) : result;
 }
 
@@ -193,7 +230,7 @@ bool RecoveryFolder::saved(std::uint64_t save, const fs::path& file)
     const fs::path record = fileOf(Kind::savedFile, save);
     // It may be there from a try that was cut short.
     const bool isNoted =
-        isGone(disk.remove(record)) && writeNewFile(disk, record, textOfFacts(itsFile)) == DiskResult::done;
+        isGone(disk.remove(record)) && writeNewFile(disk, record, textOfFacts(itsFile, places)) == DiskResult::done;
     const bool areDropped = drop(save);
     const std::lock_guard guard(mutex);
     if (isNoted && areGone(0, save)) // A copy of a closed song may still need the older ones.
@@ -297,7 +334,7 @@ Result<fs::path> RecoveryFolder::take(const RecoveryCopy& copy)
 
     const std::lock_guard guard(mutex);
     const fs::path file = fileOf(Kind::song, copy.number);
-    DiskResult result = writeNewFile(disk, fileOf(Kind::facts, copy.number), textOfFacts(facts));
+    DiskResult result = writeNewFile(disk, fileOf(Kind::facts, copy.number), textOfFacts(facts, places));
     if (result == DiskResult::done)
         result = disk.rename(copy.file, file);
     if (result != DiskResult::done) {
@@ -349,7 +386,7 @@ std::optional<CopyFacts> RecoveryFolder::readFacts(Kind kind, std::uint64_t numb
 {
     std::string text;
     const bool isRead = disk.read(fileOf(kind, number), longestFacts, text) == DiskResult::done;
-    return isRead ? factsFromText(text) : std::nullopt;
+    return isRead ? factsFromText(text, places) : std::nullopt;
 }
 
 void RecoveryFolder::removeIfEmpty()

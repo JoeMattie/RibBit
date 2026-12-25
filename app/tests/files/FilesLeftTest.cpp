@@ -116,6 +116,27 @@ TEST_CASE("the app does not close before the person has seen which files the las
     CHECK(hasClosed);
 }
 
+TEST_CASE("the app says where the file with 8 tracks is after what else it has to say, and then it closes")
+{
+    FilesLeftRig rig;
+    const auto bus = rig.song("Bus");
+    auto end = rig.endWithFiles(bus, true);
+    end.oldSong = pathTo(rig.song("Bus (8 tracks)"));
+    bool hasClosed = false;
+    rig.desk.close([&] { hasClosed = true; });
+    rig.settle();
+    rig.answer("Save");
+    rig.settle();
+    rig.keeper->endSave(end);
+    rig.settle();
+    rig.checkThatItIsShown(bus);
+    CHECK(rig.askedText().contains("Bus (8 tracks).rib"));
+    CHECK_FALSE(hasClosed);
+    rig.answer("OK");
+    rig.settle();
+    CHECK(hasClosed);
+}
+
 TEST_CASE("a save that is not finished shows its files through the keeper only")
 {
     FilesLeftRig rig;

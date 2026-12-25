@@ -90,7 +90,7 @@ public:
     const SlotRect& selection() const { return selectedSlots; }
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
-    /// While the song plays, the note takes over its track like a piano key.
+    /// While the song plays, this and whatever else the grid lets hear sounds beside it, on the note's own track.
     void hearSlot(SlotPosition);
     /// The same whatever the toggle says. For the wheel, which has just changed the pitch of this note.
     void soundSlot(SlotPosition);
@@ -102,8 +102,10 @@ public:
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
     void soundSlotForABeat(SlotPosition);
     /// The press ended on the same slot, so it was a tap: puts the cursor there, selects it alone, moves the
-    /// velocity slider to a tapped note's loudness, and moves the playhead if that toggle is on. Silent.
-    void tapSlot(SlotPosition);
+    /// velocity slider to a tapped note's loudness, and if their toggles are on, switches to the note's instrument
+    /// and moves the playhead. A stop counts as the note that it ends for the instrument. The instrument stays when a
+    /// key was held, so that the tap was not plain, or when several notes were selected and this is among them. Silent.
+    void tapSlot(SlotPosition, bool isPlain = true);
     /// Selects a rectangle, such as SlotRect::spanning() while dragging. The cursor goes to its top left.
     void select(const SlotRect&);
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
@@ -163,7 +165,7 @@ public:
     void hearChosenSound(const Note&);
 
     // The selected slots
-    bool isNoteSelected() const; ///< Whether at least one of them holds a note.
+    bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
     void clear();
     void cut();
     void copy();
@@ -199,7 +201,7 @@ public:
     /// What Loop repeats: the group, or else the place on screen. Empty while Loop is off.
     std::optional<PlaceRange> loopedPlaces() const;
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
-    /// Draw it only when isPlayheadShown().
+    /// Draw it only when isPlayheadShown(). The place is empty while it is not in the song.
     PlayPosition playhead() const;
     /// Whether the playhead lies in the column on screen.
     bool isPlayheadShown() const;
@@ -218,6 +220,9 @@ public:
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
         virtual void messageToShow(const juce::String&) {}     ///< Why something did not happen, in plain English.
         virtual void messageToTakeBack(const juce::String&) {} ///< Only if it is still there.
+        /// Whether it shows something that belongs to the current instrument, such as the sounds to choose from for it.
+        /// While it does, tapSlot() leaves the instrument.
+        virtual bool keepsInstrument() const { return false; }
     };
     void addListener(Listener* listener) { listeners.add(listener); }
     void removeListener(Listener* listener) { listeners.remove(listener); }
@@ -251,6 +256,10 @@ private:
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
+    int selectedNotes() const;
+    bool isInstrumentKept();
+    void switchToInstrumentAt(SlotPosition);
+    std::optional<InstrumentNumber> instrumentAt(SlotPosition) const;
     void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
@@ -260,6 +269,7 @@ private:
     void tellOfRefusal();
     void waitAt(const PlayPosition&);
     Press holdNotes(const SlotRect&);
+    Layer layerOfGrid() const;
     const Note* noteAt(SlotPosition) const;
     void sayNothingToPlay();
     void sayEngineIsBehind();

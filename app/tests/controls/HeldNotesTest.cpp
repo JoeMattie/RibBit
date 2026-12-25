@@ -40,15 +40,20 @@ TEST_CASE("a key that is let go while the engine has no room falls silent a mome
 
 TEST_CASE("a pressed slot that is let go while the queue is full stops without any more input")
 {
-    HeldRig rig;
-    rig.put(0, 5, noteWith(60));
-    rig.workspace.hearSlot({0, 5});
-    CHECK(rig.sounds());
-    rig.fillQueue();
-    rig.workspace.letGoOfNotes();
-    CHECK(rig.soundsAfter(8)); // The queue is empty now, and the note still sounds.
-    rig.waitForTimers();
-    CHECK_FALSE(rig.soundsAfter(1));
+    for (const bool isPlaying : {false, true}) {
+        CAPTURE(isPlaying);
+        HeldRig rig;
+        rig.put(0, 25, noteWith(60));
+        if (isPlaying)
+            rig.workspace.togglePlay();
+        rig.workspace.hearSlot({0, 25});
+        CHECK(rig.sounds());
+        rig.fillQueue();
+        rig.workspace.letGoOfNotes();
+        CHECK(rig.soundsAfter(8)); // The queue is empty now, and the note still sounds.
+        rig.waitForTimers();
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
 }
 
 TEST_CASE("a note that is only tried out sounds until it is let go, and is not written")
@@ -142,6 +147,27 @@ TEST_CASE("a pressed slot and a key on the same track each end only their own no
     CHECK(rig.soundsAfter(8));
     rig.workspace.letGoOfNotes();
     CHECK_FALSE(rig.soundsAfter(1));
+}
+
+TEST_CASE("while the song plays, a pressed slot and a key on the same track sound together until each is let go")
+{
+    for (const bool keyEndsFirst : {false, true}) {
+        CAPTURE(keyEndsFirst);
+        HeldRig rig;
+        rig.put(0, 25, noteWith(60));
+        rig.workspace.setWriting(false);
+        rig.workspace.togglePlay();
+        const Press key = rig.workspace.pressKey(Pitch(72));
+        rig.workspace.hearSlot({0, 25});
+        if (keyEndsFirst)
+            rig.workspace.letGo(key);
+        else
+            rig.workspace.letGoOfNotes();
+        CHECK(rig.soundsAfter(8));
+        rig.workspace.letGo(key);
+        rig.workspace.letGoOfNotes();
+        CHECK_FALSE(rig.soundsAfter(1));
+    }
 }
 
 TEST_CASE("a pitch that is tried out sounds in place of the pressed slot, whether the song plays or not")

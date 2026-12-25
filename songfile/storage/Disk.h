@@ -91,6 +91,7 @@ public:
 
     /// Follows links, so that saving changes the file that a link points to and not the link.
     virtual std::filesystem::path resolved(const std::filesystem::path& path) = 0;
+    /// While a drive is out, everything on it is unreachable, and so is the folder that the drive itself is.
     virtual Found look(const std::filesystem::path& path) = 0;
     /// Whether an existing file may be changed.
     virtual bool canChange(const std::filesystem::path& path) = 0;
@@ -98,8 +99,14 @@ public:
     /// Of a longer file only the beginning, which is a little more than mostBytes, and tooBig.
     virtual DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) = 0;
     virtual DiskResult checksum(const std::filesystem::path& path, Checksum& result) = 0;
+    /// Works for many files that cannot be read, too. Empty when the app cannot tell.
+    virtual std::optional<std::uint64_t> sizeOf(const std::filesystem::path& file) = 0;
     virtual DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) = 0;
     virtual DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) = 0;
+    /// Links in this folder that lead to a drive that is out. Nobody can say what is there. The other calls that list
+    /// leave out every link to nothing, and this one leaves out those to something that somebody has deleted.
+    virtual DiskResult listLinksToMissingDrives(const std::filesystem::path& folder,
+                                                std::vector<std::string>& names) = 0;
 
     /// Whether rename() can work in this folder. Some drives cannot do that without the risk of replacing a file.
     virtual bool canRenameSafely(const std::filesystem::path& folder) = 0;
@@ -112,6 +119,7 @@ public:
 
     /// When the name is taken, that file stays as it is.
     virtual DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) = 0;
+    /// When another copy of the app is adding to it just now, this waits, but not for ever.
     virtual DiskResult append(const std::filesystem::path& path, std::string_view contents) = 0;
     /// Puts what the system still holds in memory for this file on the disk.
     virtual DiskResult flush(const std::filesystem::path& path) = 0;
@@ -131,6 +139,11 @@ public:
     /// Takes the lock at this name. done with lock; inUse when another copy of the app has it; missing when it is gone.
     virtual DiskResult lock(const std::filesystem::path& file, std::unique_ptr<FolderLock>& lock) = 0;
 };
+
+/// False for a folder that nobody can reach, because its drive is out or for lack of rights. It may still be there.
+bool isDeleted(Disk& disk, std::filesystem::path folder);
+/// The same for a file.
+bool isFileDeleted(Disk& disk, const std::filesystem::path& file);
 
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);

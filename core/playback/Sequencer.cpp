@@ -154,16 +154,38 @@ void Sequencer::noteJump(const Song& song)
 void Sequencer::followPatterns(const Song& song)
 {
     for (int row = 0; row < rowCount; ++row) {
-        const auto& playing = playingPatterns[static_cast<std::size_t>(row)];
-        if (!playing) {
-            if (!isPlayingElsewhere(row, song))
-                startPattern(row, song);
-            continue;
-        }
-        const Pattern* pattern = song.findPattern(playing->id);
-        if (pattern && pattern->identity == playing->identity)
-            playingSlots.setRow(row, *pattern);
+        followPattern(row, song);
+        if (!playingPatterns[static_cast<std::size_t>(row)] && !isPlayingElsewhere(row, song))
+            startPattern(row, song);
     }
+}
+
+/// Takes over what changed in the pattern that this row plays, or drops the pattern when Undo took it away.
+void Sequencer::followPattern(int row, const Song& song)
+{
+    auto& playing = playingPatterns[static_cast<std::size_t>(row)];
+    if (!playing)
+        return;
+    const Pattern* pattern = song.findPattern(playing->id);
+    if (pattern && pattern->identity == playing->identity)
+        return playingSlots.setRow(row, *pattern);
+    if (wasUndone(row, song)) {
+        playing.reset();
+        playingSlots.setRow(row, {});
+    }
+}
+
+/// For a pattern that is not in the song any more: whether Undo of what made it in this column took it out.
+bool Sequencer::wasUndone(int row, const Song& song) const
+{
+    const PlayingPattern& playing = *playingPatterns[static_cast<std::size_t>(row)];
+    if (!playing.beganEmpty || !playingPlace || playingPlace->isGone)
+        return false;
+    // The other way out: an empty pattern that is not played loses its number to a newer one, which can stand anywhere.
+    // In this slot, it is what was written after Undo.
+    const Pattern* pattern = song.findPattern(playing.id);
+    const bool isReplaced = pattern && pattern->identity > playing.identity;
+    return !isReplaced || song.order[static_cast<std::size_t>(playingPlace->index)].at(row) == playing.id;
 }
 
 /// Whether the pattern in this slot of the playing column plays in another row, because it was moved from there.
@@ -187,7 +209,7 @@ void Sequencer::startPattern(int row, const Song& song)
     const Pattern* pattern = id ? song.findPattern(*id) : nullptr;
     if (!pattern)
         return;
-    playingPatterns[static_cast<std::size_t>(row)] = {pattern->id, pattern->identity};
+    playingPatterns[static_cast<std::size_t>(row)] = {pattern->id, pattern->identity, pattern->beganEmpty};
     playingSlots.setRow(row, *pattern);
 }
 

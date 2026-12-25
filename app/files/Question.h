@@ -5,11 +5,13 @@
 
 namespace iconsequence {
 
+struct ExportOffer;
+
 // Something to tell the person, with one to three answers to choose from.
 struct Question {
     struct Answer {
         juce::String label;
-        bool losesSomething = false; // Then it has a warning on it, and a quick press of Return never picks it.
+        bool losesSomething = false; // Then it has a warning on it, and it never gets the focus by itself.
     };
 
     juce::String title;
@@ -17,6 +19,8 @@ struct Question {
     juce::StringArray lines; // A list that can be long, such as everything that was repaired.
     std::vector<Answer> answers;
     int escape = 0; // Which answer the Escape key gives. Always one that changes nothing.
+    // Only before an export as sound. The box shows them, and what the person picks goes in here.
+    std::shared_ptr<ExportOffer> exportOffer = nullptr;
 };
 
 // Asks the person something. There is one thing to do for each answer, or none.
@@ -53,6 +57,8 @@ Question savingLosesParts();
 
 // OK
 Question nothingToExport(const Error& why);
+// Export, Cancel
+Question exportSound(const ExportOffer&);
 // The title of the box while an export runs.
 juce::String exporting(const juce::String& fileName);
 // Such as "Left out: tracks 3 and 5 (muted)." Empty when none are.
@@ -84,6 +90,7 @@ Question copyNotDeleted();
 Question trouble(const KeeperTrouble&);
 // OK. For files that a save has left. Once it was read, tell the SongKeeper or the FileSaver.
 Question filesLeft(const SaveEnd&);
+Question keptOldSong(const SaveEnd&); // Where the file with 8 tracks is now.
 // OK. For a save that was not finished when the person heard about it.
 Question saveEndedLater(const SaveEnd&);
 

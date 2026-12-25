@@ -1,4 +1,5 @@
 #include "Question.h"
+#include "ExportChoices.h"
 #include "Paths.h"
 #include "songfile/storage/SafeSave.h"
 
@@ -184,6 +185,16 @@ Question nothingToExport(const Error& why)
     return message("There is nothing to export yet.", toText(why.message));
 }
 
+Question exportSound(const ExportOffer& offer)
+{
+    return {.title = "Export WAV or MP3",
+            .text = {},
+            .lines = {},
+            .answers = {{"Export"}, {"Cancel"}},
+            .escape = 1,
+            .exportOffer = std::make_shared<ExportOffer>(offer)};
+}
+
 juce::String exporting(const juce::String& fileName)
 {
     return "Exporting " + quoted(fileName);
@@ -316,6 +327,14 @@ Question trouble(const KeeperTrouble& trouble)
         return message("Something from last time could not be read.", reason, files);
     }
     return message("Something went wrong with a file.", reason);
+}
+
+Question keptOldSong(const SaveEnd& end)
+{
+    return message(quoted(nameOf(end.file)) + " has " + juce::String{trackCount} + " tracks now.",
+                   "Older versions of RibBit cannot open it any more. The song as it was, with 8 tracks, is beside it "
+                   "as " +
+                       quoted(nameOf(end.oldSong)) + ".");
 }
 
 Question filesLeft(const SaveEnd& end)

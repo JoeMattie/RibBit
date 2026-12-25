@@ -75,20 +75,20 @@ TEST_CASE("while the song plays, a pressed note changes no sample of the other t
     CHECK(areSame(t.playSteps(32), untouched.playSteps(32)));
 }
 
-TEST_CASE("the song takes the track of a pressed note back with its next note or stop")
+TEST_CASE("a pressed note sounds on beside the song's next note or stop, and leaves no trace after its release")
 {
-    for (const auto takesBack : {songNote, songStop}) {
-        CAPTURE(takesBack);
+    for (const auto next : {songNote, songStop}) {
+        CAPTURE(next);
         PlayingGrid untouched, t;
-        const auto stepsBefore = takesBack - 4; // Two have played, and two are for the pressed note.
-        untouched.playSteps(stepsBefore + 2);
+        const auto stepsBefore = next - 4; // Two have played, and two are for the pressed note alone.
+        untouched.playSteps(stepsBefore + 4);
         t.playSteps(stepsBefore);
         t.press();
-        CHECK(t.loudestOnTrackIn(2) > silent);
+        t.playSteps(4);
+        CHECK_FALSE(areSame(t.playSteps(1), untouched.playSteps(1)));
+        t.finger.release();
         for (auto* grid : {&untouched, &t})
             grid->playSteps(3); // The fade-out of the pressed note.
-        CHECK(areSame(t.playSteps(1), untouched.playSteps(1)));
-        t.finger.release(); // Too late to end the note of the song.
         CHECK(areSame(t.playSteps(32), untouched.playSteps(32)));
     }
 }
@@ -113,19 +113,21 @@ TEST_CASE("while the song plays, a pressed note is let go when the drag begins")
     CHECK(t.loudestOnTrackIn(1) < silent);
 }
 
-TEST_CASE("the song plays a note that is held or moved, each time the playhead passes it")
+TEST_CASE("the song plays a note that was held or moved, each time the playhead passes it")
 {
     struct Case {
         std::string whatHappens;
         std::function<void(PlayingGrid&)> happen;
     };
     for (const auto& [whatHappens, happen] : {
-             Case{"held", [](auto&) {}},
+             Case{"held", [](auto& t) { t.finger.release(); }},
              Case{"moved to another slot", [](auto& t) { t.finger.dragTo(t.centreOf({5, 9})); }},
          }) {
         CAPTURE(whatHappens);
         PlayingGrid untouched, t;
         t.press();
+        for (auto* grid : {&untouched, &t})
+            grid->playSteps(1);
         happen(t);
         for (auto* grid : {&untouched, &t})
             grid->playSteps(songStop); // The pressed note has faded out by then.

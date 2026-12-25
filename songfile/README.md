@@ -17,7 +17,7 @@ This library writes and reads our files, and keeps a person's work safe while th
 | List songs | `SongFile.h` |
 | Make a file name from a title | `FileNames.h` |
 
-Below these are `SafeSave`, which holds the steps of one save, `RecoveryFolder` for the recovery copies, and `Disk`, the only part that calls the system. Tests put a `FakeDisk` in its place that fails or stops the app at any call.
+Below these are `SafeSave`, which holds the steps of one save, `RecoveryFolder` for the recovery copies, `OldSongCopy`, which keeps a song with 8 tracks before the first save replaces it, and `Disk`, the only part that calls the system. Tests put a `FakeDisk` in its place that fails or stops the app at any call.
 
 ## Longer tests
 
@@ -31,6 +31,8 @@ The tests take these from the environment:
 | `ICONSEQUENCE_CRASH_SPEED=1` | Kills a real process after the real 11 seconds |
 | `ICONSEQUENCE_CRASH_RUNS` | How many times a real process is killed while it saves. Without it, 40 times or for 12 seconds. |
 | `ICONSEQUENCE_EXFAT_FOLDER` | A folder on a drive that cannot rename safely. Without it, that test does nothing. |
+
+The tests that kill a real process take long, so `ctest` runs them on their own as `songfile_tests_crash`. By hand, `songfile_tests` leaves them out. To run only them, add `--no-skip -tc="crash:*"`.
 
 On a Mac, a small disk image gives such a drive:
 

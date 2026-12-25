@@ -50,6 +50,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       workspace(songWorkspace),
       settings(appSettings),
       folders(std::move(files.folders)),
+      lastFolders(appSettings, folders),
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
       showInFolder(std::move(files.showInFolder)),
       windows(std::move(files.windows)),
@@ -168,7 +169,7 @@ void SongDesk::chooseAndOpen()
         return;
     isChoosingFile = true;
     background.run(
-        [last = lastFolder(songFolderSetting), usual = folders.songs] { return folderToStartIn(last, usual); },
+        [last = lastFolders.find(songFolderSetting), usual = folders.songs] { return folderToStartIn(last(), usual); },
         [this](const juce::File& folder) {
             windows->chooseSongToOpen(folder, [this](const std::optional<juce::File>& chosen) {
                 isChoosingFile = false;
@@ -224,7 +225,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     savingLosesParts = read.report.losesParts;
     leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
     if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
-        rememberFolder(songFolderSetting, fileOf(read.origin.file));
+        lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
         ++openedFiles;
     }
     if (questions::hasSomethingToSay(read.report))
@@ -408,6 +409,23 @@ void SongDesk::saveAsThen(const ThenIfSaved& then)
         cancel);
 }
 
+void SongDesk::noteSaved(const juce::File& song)
+{
+    background.run([this, path = pathTo(song)] { return noteUsedHome(realDisk(), folders, path); },
+                   [this, song](bool isNoted) {
+                       if (!isNoted)
+                           notNoted.insert(song);
+                   });
+}
+
+void SongDesk::timerCallback()
+{
+    keeper->tick();
+    if (!background.isRunning()) // A slow drive must not collect a queue of these.
+        for (const auto& song : std::exchange(notNoted, {}))
+            noteSaved(song);
+}
+
 void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)
 {
     if (isDeleting) // It could be the same file.
@@ -418,10 +436,13 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                  [this, place, then, isPartOfMore, isSaveAs, song = editor.snapshot()](const SaveEnd& end) {
                      if (end.saved) {
                          savingLosesParts = false;
-                         rememberFolder(songFolderSetting, place.file);
+                         lastFolders.remember(songFolderSetting, place.file);
+                         noteSaved(place.file);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          lookForSongs();
-                         return showFilesLeft(end, [then, song] { then(song); });
+                         return showFilesLeft(end, [this, end, then, song] {
+                             tellAboutOldSong(end, [then, song] { then(song); });
+                         });
                      }
                      showFilesLeft(end);
                      const auto isLeaving = isBusy && !isPartOfMore;
@@ -452,7 +473,7 @@ void SongDesk::exportProjectFile()
     const auto write = [this, song = keeper->songToExport()](const Place& place, const ThenEnd& then) {
         keeper->saveCopy(song, pathTo(place.file), place.agreed, [this, then](const SaveEnd& end) {
             showFilesLeft(end);
-            then(end);
+            tellAboutOldSong(end, [then, end] { then(end); });
         });
     };
     const auto tell = [this](const juce::File& file) {
@@ -467,16 +488,25 @@ void SongDesk::exportProjectFile()
     warnAboutLostParts([this, copy = Export{name, write, tell}] { startExport(copy); }, {});
 }
 
-void SongDesk::exportWav()
+void SongDesk::exportSound()
 {
     if (!isFree() || sound->isRunning())
         return;
     const auto song = editor.snapshot();
     if (const auto why = whyNothingToExport(*song))
         return ask(questions::nothingToExport(*why), {});
-    const auto write = [this, song](const Place& place, const ThenEnd& then) {
+    const auto question = questions::exportSound({rememberedExportChoices(settings), sound->whyNoMp3()});
+    ask(question, {[this, song, offer = question.exportOffer] {
+            rememberExportChoices(offer->choices, settings);
+            exportSoundAs(offer->choices, song);
+        }});
+}
+
+void SongDesk::exportSoundAs(const ExportChoices& choices, const SongState& song)
+{
+    const auto write = [this, choices, song](const Place& place, const ThenEnd& then) {
         stopPlaying();
-        sound->start(song, place.file, place.agreed, [this, then](const SaveEnd& end) {
+        sound->start(song, choices, place.file, place.agreed, [this, then](const SaveEnd& end) {
             changed();
             then(end);
         });
@@ -485,11 +515,12 @@ void SongDesk::exportWav()
     const auto tell = [this](const juce::File& file) {
         ask(questions::exported(file, sound->leftOut()), {{}, [this, file] { showInFolder(file); }});
     };
-    startExport({{.heading = "Export WAV",
+    const auto isMp3 = choices.format == SoundFormat::mp3;
+    startExport({{.heading = isMp3 ? "Export MP3" : "Export WAV",
                   .folderSetting = exportFolderSetting,
                   .usualFolder = folders.exports,
                   .title = nameForSound(),
-                  .ending = ".wav"},
+                  .ending = isMp3 ? ".mp3" : ".wav"},
                  write,
                  tell});
 }
@@ -520,7 +551,7 @@ void SongDesk::exportTo(const Place& place, const Export& copy)
         return afterDeleting.push_back([this, place, copy] { exportTo(place, copy); });
     copy.write(place, [this, place, copy](const SaveEnd& end) {
         if (end.saved) {
-            rememberFolder(exportFolderSetting, place.file);
+            lastFolders.remember(exportFolderSetting, place.file);
             copy.tellThatItIsThere(place.file);
             return exportEnded();
         }
@@ -598,6 +629,13 @@ void SongDesk::showFilesLeft(const SaveEnd& end, const Then& then)
         then();
 }
 
+void SongDesk::tellAboutOldSong(const SaveEnd& end, const Then& then)
+{
+    if (end.oldSong.empty())
+        return then();
+    ask(questions::keptOldSong(end), {then});
+}
+
 void SongDesk::warnAboutLostParts(const Then& goOn, const Then& cancel)
 {
     if (savingLosesParts)
@@ -611,10 +649,11 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
     isChoosingFile = true;
     const auto fromTitle = toText(fileNameFor(name.title.toStdString())) + name.ending;
     background.run(
-        [name, fromTitle, last = lastFolder(name.folderSetting)] {
-            const auto wanted = name.besides != juce::File{} && name.besides.getParentDirectory().isDirectory()
-                                    ? name.besides
-                                    : folderToStartIn(last, name.usualFolder).getChildFile(fromTitle);
+        [this, name, fromTitle, last = lastFolders.find(name.folderSetting)] {
+            const auto besides = name.besides == juce::File{} ? juce::File{} : lastFolders.besides(name.besides);
+            const auto wanted = besides != juce::File{} && besides.getParentDirectory().isDirectory()
+                                    ? besides
+                                    : folderToStartIn(last(), name.usualFolder).getChildFile(fromTitle);
             return freeNameLike(wanted);
         },
         [this, name, then = std::move(then)](const juce::File& suggestion) {
@@ -669,17 +708,6 @@ void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)
                 std::exchange(afterLookInto, nullptr)();
             openWaiting();
         });
-}
-
-juce::File SongDesk::lastFolder(const juce::String& setting) const
-{
-    const auto path = settings.getValue(setting);
-    return juce::File::isAbsolutePath(path) ? juce::File{path} : juce::File{};
-}
-
-void SongDesk::rememberFolder(const juce::String& setting, const juce::File& used)
-{
-    settings.setValue(setting, used.getParentDirectory().getFullPathName());
 }
 
 // The list

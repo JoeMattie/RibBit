@@ -1,6 +1,7 @@
 // The song may change between a command and the callback that carries it out. A command then still means
 // the place and the pattern that were on screen.
 
+#include "core/playback/SongNames.h"
 #include "synth/engine/LiveEngine.h"
 #include "tests/support/Songs.h"
 
@@ -210,6 +211,33 @@ TEST_CASE("play starts at the first place that is left of a range, also when it 
     }
     stage.run(100);
     CHECK(stage.position() == start);
+}
+
+TEST_CASE("play counts what edits before the next callback bring into a range, whenever it was pressed")
+{
+    Stage stage({a, b, c, x});
+    stage.engine.setOptions({.loopPattern = true, .group = PlaceRange{2, 3}});
+    stage.run(100);
+    const Song before = stage.song;
+    int pressedAfter = 0; // This many edits.
+    SUBCASE("before both edits") {}
+    SUBCASE("between them") { pressedAfter = 1; }
+    SUBCASE("after both") { pressedAfter = 2; }
+
+    const Identity wanted = before.order[1].identity;
+    const auto playIfPressedNow = [&](int edits) {
+        if (edits == pressedAfter)
+            stage.engine.play({findPlace(stage.song.order, wanted), 2});
+    };
+    playIfPressedNow(0);
+    std::swap(stage.song.order[1], stage.song.order[2]); // Now it is in the range, which keeps its first and last place.
+    stage.show();
+    playIfPressedNow(1);
+    stage.song = before; // Undo makes it the first place of the range.
+    stage.show();
+    playIfPressedNow(2);
+    stage.run(100);
+    CHECK(stage.position() == PlayPosition{1, 2});
 }
 
 TEST_CASE("play never takes another place with the same pattern")

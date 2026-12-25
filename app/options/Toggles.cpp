@@ -16,6 +16,8 @@ constexpr std::array table{
     ToggleInfo{Toggle::hearTappedNote, "options.hearTappedNote", "Hear tap", "Hear a note when you tap it", true},
     ToggleInfo{Toggle::hearStep, "options.hearStep", "Hear step",
                "Hear every note in the step when you move with the Step buttons", true},
+    ToggleInfo{Toggle::tapSwitchesInstrument, "options.tapSwitchesInstrument", "Tap instr.",
+               "Tapping a note switches to its instrument", true},
     ToggleInfo{Toggle::velocityChangesSelection, "options.velocityChangesSelection", "Vel. to all",
                "The velocity slider changes every selected note. Off: only the note at the cursor", false},
     ToggleInfo{Toggle::tapMovesPlayhead, "options.tapMovesPlayhead", "Tap jumps",

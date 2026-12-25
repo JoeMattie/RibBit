@@ -178,8 +178,10 @@ SaveEnd SafeSave::save(const FileToSave& file)
     const Content there = contentOf(target);
     if (there.kind == Content::Kind::notReadable)
         return refused(problemOf(there.trouble));
-    const bool mayUseName = there.kind == Content::Kind::nothing || there.is(file.mayReplace.known) ||
-                            there.is(file.mayReplace.agreed);
+    const bool mayUseName =
+        there.kind == Content::Kind::nothing ||
+        (file.mayReplace.looked ? there.is(file.mayReplace.lookedContent)
+                                : there.is(file.mayReplace.known) || there.is(file.mayReplace.agreed));
     if (!mayUseName)
         return refused(nameTaken(file.mayReplace));
 
