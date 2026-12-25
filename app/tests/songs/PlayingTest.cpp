@@ -13,6 +13,7 @@ constexpr int patternSteps = stepCount;
 // A song that is being played, and stands in the middle of a step.
 struct PlayingRig : SongRig {
     explicit PlayingRig(const std::vector<int>& numbers) : SongRig(numbers) { start(); }
+    explicit PlayingRig(std::initializer_list<std::initializer_list<int>> columns) : SongRig(columns) { start(); }
 
     void start()
     {

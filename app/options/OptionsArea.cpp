@@ -12,7 +12,7 @@ namespace {
 constexpr int columns = 4;
 constexpr int gap = 4;
 constexpr int buttonWidth = 79;
-constexpr int buttonHeight = 51; // Three rows of these fit under the controls.
+constexpr int buttonHeight = 50; // Three rows of these fit under the controls.
 constexpr int widthOfPanelButton = 2 * buttonWidth + gap;
 
 int rowsOfSwitches(int count)

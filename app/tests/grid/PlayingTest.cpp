@@ -28,7 +28,7 @@ struct PlayingGrid : TestGrid {
         slots.at({0, 0}) = Note{.pitch = Pitch{48}};
         slots.at({5, 1}) = Note{.pitch = Pitch{55}};
         slots.at({5, 9}) = Note{.pitch = Pitch{57}};
-        fillColumn(song, 0, slots);
+        test::fillColumn(song, 0, slots);
         REQUIRE(context.editor.open(song).ok());
         context.workspace.togglePlay();
         playSteps(2);

@@ -5,7 +5,7 @@ namespace iconsequence {
 
 namespace {
 constexpr int titleGap = 4;
-constexpr int gapBetweenGroups = 16;
+constexpr int gapBetweenGroups = 14;
 constexpr int saveWidth = 84;
 constexpr int drumWidth = 88;
 constexpr int holdWidth = 124;

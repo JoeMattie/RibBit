@@ -420,8 +420,11 @@ TEST_CASE("dragging stays quick in a large song")
     song.order.clear();
     for (int number = 0; number < mostPatterns; ++number)
         song.patterns.push_back({.id = patternWithNumber(number)});
-    for (int place = 0; place < mostOrderEntries; ++place)
-        song.order.push_back(patternWithNumber(place % mostPatterns));
+    for (int place = 0; place < mostOrderEntries; ++place) {
+        auto& column = song.order.emplace_back();
+        for (int row = 0; row < rowCount; ++row)
+            column.at(row) = patternWithNumber((place * rowCount + row) % mostPatterns);
+    }
     REQUIRE(rig.app.editor.open(song).ok());
     rig.deliverChanges();
 
@@ -436,7 +439,7 @@ TEST_CASE("dragging stays quick in a large song")
     }
     mouse.release();
     const std::chrono::duration<double, std::milli> time = std::chrono::steady_clock::now() - start;
-    MESSAGE("One move of a fader, with 100 patterns and 500 places: ", time.count() / moves, " ms");
+    MESSAGE("One move of a fader, with 1,000 patterns and 500 columns: ", time.count() / moves, " ms");
     CHECK(time.count() / moves < oneScreenRefresh);
 }
 
