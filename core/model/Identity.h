@@ -14,6 +14,10 @@ class Identity {
 public:
     Identity();
 
+    /// A short form, for where the whole number does not fit. It is never 0, and comes again only after four billion
+    /// others.
+    std::uint32_t tag() const { return static_cast<std::uint32_t>(number % 0xffffffffu) + 1; }
+
     friend bool operator==(Identity, Identity) = default;
     friend auto operator<=>(Identity, Identity) = default;
 

@@ -124,9 +124,7 @@ Everything else is our own design. The project owner has approved it, but Louie 
 
 There are 24 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
 
-The panel is 1264 units wide and 300 high. The five blocks and the four gaps of 6 between them add up to 1264. Each knob or switch gets a cell 76 wide and 132 high, in two rows, with one cell to spare next to Roll and one under the LFO. The Sound block has five, so its cells are 88 high, in three rows, and Glide has the last row to itself.
-
-The first block has buttons only. From the top: a heading of 14, three rows of wave buttons of 54 by 49, a heading of 14, and two rows of chord buttons of 65 by 44. That is 263 of the 264 available, and no button is smaller than the 44 by 44 that a finger needs. The chord button may say Dim for Diminished.
+The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. The groups stand side by side there, each under its heading, with every wave and every chord as a button of its own. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
 
 **How controls respond.** `k` is the control's position, from 0 to 1.
 
@@ -323,7 +321,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **The slot of a sounding note is cut or cleared, or its note is undone** | The held voice carries on until the next note or stop on its track. **Decided** by Louie, 2026-12-23. Moving the note does the same, as a [proposal](feature-spec.md#how-long-notes-ring). | |
 | **Start command** | A command inside the engine, not a button. Every voice on every track is cut at once, and the first notes start on that same sample. So every start sounds the same. If the engine gets the command while it is already playing, it starts again in the same way. | |
 | **Play button** | While stopped, it gives the start command. While playing, it [stops the song and any take](feature-spec.md#live-recording) and lets go of every held voice, as in the next row. It never makes a playing song start again. | |
-| **Playback stops** | Every held voice is let go and fades by its own Release, also one from a piano key that is still down. None is cut, and nothing new starts. | |
+| **Playback stops** | Every held voice is let go and fades by its own Release, also one from a piano key that is still down. None is cut, and nothing new starts. One exception: when the song ends by itself, a note that the grid lets you hear [beside the track](#how-many-voices) sounds on until you let go or its Length is over. | |
 | **Tapping a note or using STEP** | STEP only while stopped, but a tapped note [also while the song plays](feature-spec.md#details-that-follow-from-those-decisions), where it sounds beside the track and has [voices of its own](#how-many-voices). Each note plays on its own track, so it sounds as it does in the song, but a glide note plays as a normal one. It is held [for as long as you hold the slot or button](feature-spec.md#details-that-follow-from-those-decisions), even for many beats. [Starting to drag](feature-spec.md#dragging-notes-move-or-copy) lets it go too. | |
 | **Letting go of a slot, button or key** | Lets go of the voice that this same press started, and of no other. If a newer note, a stop or the start command has already ended that voice, nothing happens. So every press needs its own number, and letting go must give that number, not just the track. A STEP can start several voices, and each is checked by itself. | |
 | **Very short presses** | A voice from a tap, STEP or key is held for at least 10 ms, so that one which begins and ends within the same audio block is still heard. A newer note on its track replaces it at once all the same. | |
@@ -469,8 +467,8 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 
 | Where | Most voices |
 |---|---|
-| Each of the 8 tracks | 5: at most 4 held or fading, and the rest being cut |
-| **Total** | **8 tracks × 5 = 40 voices** |
+| Each of the 16 tracks | 5: at most 4 held or fading, and the rest being cut |
+| **Total** | **16 tracks × 5 = 80 voices** |
 | Beside each track, for [what the grid lets you hear while the song plays](feature-spec.md#details-that-follow-from-those-decisions) | 5 more, by the same rules |
 
 These limits always hold, however fast the events come:
@@ -479,14 +477,15 @@ These limits always hold, however fast the events come:
 2. **A new note first lets the held voice go.** If 4 voices are then fading, the quietest is cut. That is the one with the lowest envelope × velocity.
 3. **The new voice always starts on its exact sample.** It is never late and never left out.
 4. **If all 5 voices are still in use,** the new one takes over the voice being cut whose output is lowest at that moment. The rest of that voice's fade is still heard. Work it out at once, with the controls as they are then, and add it to a short buffer that belongs to the track. The rest never lasts longer than 5 ms, so the buffer needs no more than that, however many voices are taken over.
-5. **A track has nothing left to play** when all its voices have ended and that buffer has been played to its end. The synth as a whole is finished when that is true for all 8 tracks. Do not go by loudness, because an LFO on the volume can silence a note for a moment.
+5. **A track has nothing left to play** when all its voices have ended and that buffer has been played to its end. The synth as a whole is finished when that is true for all 16 tracks. Do not go by loudness, because an LFO on the volume can silence a note for a moment.
 
 - **Do not shorten rule 4** by letting only the last output of the old voice die away. We tried that with a time constant of 1 ms. It was fine at C-2, but clicked at −31 dBFS at C-6.
 - **In a song, rule 4 is almost never needed.** The shortest possible step is about 27 ms (280 BPM at full shuffle), and a cut takes 5 ms. Only keys, taps, STEP and the start command can come faster than that.
-- **Worst case:** 40 voices × (4 chord notes + 1 sub) = 200 oscillators, and as many again beside the tracks. Set memory aside for all of them at the start.
-- **The voices beside the tracks cost nothing that can be measured until one sounds.** With the heaviest sound, all 40 voices of the song take 5.3% of the time that the sound thread has on the Mac we measured on. One note from the grid adds 0.2%, and a fast turn of the wheel, which fills all 5 voices of a track, adds 0.7%.
+- **Worst case:** 80 voices × (4 chord notes + 1 sub) = 400 oscillators, and as many again beside the tracks. Set memory aside for all of them at the start.
+- **The voices beside the tracks cost nothing that can be measured until one sounds.** All 80 voices of the song take 10.6% of the time that the sound thread has. One note from the grid adds 0.2%, and a fast turn of the wheel, which fills all 5 voices of a track, adds 0.7%.
+- **How we measured that,** on 2026-12-25: on an Apple M4 Mac, with an optimised build at 48 kHz and blocks of 512 samples. We took the processor time of 4 seconds of sound, and the lowest of 5 rounds. Every track had a new note on every step, with the heaviest sound we found: Bump with Chord Major 7, Sub 100%, Resonance 50%, an LFO of 20 Hz and a Release of 10 s.
 
-Eight loud tracks together can go above full scale, so the mixer needs a final safety limiter.
+Several loud tracks together can go above full scale, so the mixer needs a final safety limiter.
 
 ## What to save with a song
 
@@ -540,7 +539,7 @@ Do not build any of these yet.
 
 Every check renders to memory or a file, with no sound device. Run them at 44,100 and 48,000 samples per second on every change, and the Sample rates check at every rate it names.
 
-**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. The results are for the design as it was that day. Clap and Snare have changed since, and the project's own tests check them.
+**About the trial.** On 2026-12-23 we built this design as a throwaway program outside the project, to see whether the limits can be met. It ran on an Apple M4 Mac. It is not our app's code, and it has no mixer. It had 8 tracks, as the app had then, so its results for all tracks together, also the speed, are for 8. The results are for the design as it was that day. Clap and Snare have changed since, and the project's own tests check them.
 
 | Check | How | Pass | Trial result |
 |---|---|---|---|
@@ -568,15 +567,15 @@ Every check renders to memory or a file, with no sound device. Run them at 44,10
 | Same after saving | Save, reopen and render the [sound with no default values](#what-to-save-with-a-song) and 300 random ones | Every setting is the same, and every byte of the sound | Identical, with the trial's own reading and writing. The app's is not built yet. |
 | Same on other computers | Compare Windows, Mac, iPad and Android at 44,100 | No sample differs by more than −90 dBFS | Two processor types on one Mac: 9 of 705,600 samples differed, by −175 dBFS at most. Windows not tried. |
 | Any sound is safe | 300 random sounds, one track | No invalid numbers, peaks below +6 dBFS, exact silence at the end | All passed. The loudest was −3.3 dBFS. |
-| Voice limit, in a song | A new 4-note chord with sub on every step at 280 BPM, all 8 tracks, longest Release | Never above 40 voices or 200 oscillators, and no note lost | 40 and 200, none lost |
-| Voice limit, by hand | One minute of random notes, glides, stops and start commands on all tracks, 0 to 10 ms apart and often on the same sample. Also stop a track that has 3 voices fading, then play a note. | Never more than 5 voices on a track. Every new note starts on its sample. No invalid numbers, and exact silence at the end. | 34,569 events with 20,790 new notes. All passed. |
+| Voice limit, in a song | A new 4-note chord with sub on every step at 280 BPM, all tracks, longest Release | Never above 80 voices or 400 oscillators, and no note lost | With 8 tracks, the limits were 40 and 200. It reached both, and none was lost. |
+| Voice limit, by hand | One minute of random notes, glides, stops and start commands on all tracks, 0 to 10 ms apart and often on the same sample. Also stop a track that has 3 voices fading, then play a note. | Never more than 5 voices on a track, and 5 more beside it. Every new note starts on its sample. No invalid numbers, and exact silence at the end. | 34,569 events with 20,790 new notes. All passed. The trial had no voices beside the tracks. |
 | Start command | Give it while 4 voices sound on every track, and again while a song plays. | The first notes start on that sample. All older voices are gone 5 ms later. From 20 ms on, the sound is the same as after a start in silence, within −90 dBFS. | Passed, with no difference |
 | Play button | Press it while a song plays and a piano key is down. Then press it again. | The first press stops playback and the take. No voice is cut, none starts, and each held voice fades by its own Release. The second press gives the start command. | Passed. All 8 held voices fell by 6 dB in 100 ms with a Release of 1 s. The trial cannot record, so the take is not tested. |
 | Taps and STEP | Let go after 0, 1, 30 and 100 ms, and after 3 beats. Also STEP with three notes. | Held for 10 ms or until you let go, whichever is later. After 3 beats, the note is still at its full level when you let go. | Passed |
 | Letting go of an old press | Press a note, then replace it on the same track by a key, a tap, a STEP or the start command. Then let go of the first press, also within its first 10 ms. After that, one minute of random presses, let go in any order. | The newer note sounds as if the first press had never been let go, byte for byte. | 27 of 27 cases passed. When letting go gave only the track, 14 of them failed. In the random minute, 1,480 of 2,429 let-goes came after the note had been replaced, and none ended another note. |
 | Over the top frequency | See [Measuring clicks](#measuring-clicks) | Below −50 dBFS in both directions, and below −90 dBFS while above the limit | −73.5 dBFS for Tune, and −66.1 dBFS at worst for everything else. Without the fade, a click of −24 dBFS. |
 | Speed | The song from the first voice limit check | At least 4 times faster than real time on the hosted Windows machine | About 15 times, going by processor time |
-| Silence at the end | All 8 tracks sound, with different Releases, one of them the longest. Let go of everything and look at the finished mix, after the mixer. Then the same with one note that an LFO silences for a moment. | The synth says it is finished only once every track is. After that, and the limiter's 2 ms delay, every sample of the mix is exactly zero. A quiet moment does not count as the end. | All tracks added up: finished after 16.67 s, and exactly zero from then on. The note was silent for a moment, came back, and ended after 3.33 s with a Release of 2 s. |
+| Silence at the end | All tracks sound, with different Releases, one of them the longest. Let go of everything and look at the finished mix, after the mixer. Then the same with one note that an LFO silences for a moment. | The synth says it is finished only once every track is. After that, and the limiter's 2 ms delay, every sample of the mix is exactly zero. A quiet moment does not count as the end. | All 8 tracks added up: finished after 16.67 s, and exactly zero from then on. The note was silent for a moment, came back, and ended after 3.33 s with a Release of 2 s. |
 | Drums | The five drum presets | Each ends by itself without a stop. The kick falls below 60 Hz within 30 ms. The clap has at least three bursts, averaged over many notes. | All passed. The kick took under 20 ms, and the clap had four bursts. |
 
 ### Turning Length while an LFO plays

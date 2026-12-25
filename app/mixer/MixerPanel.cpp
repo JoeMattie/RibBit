@@ -4,9 +4,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int stripWidth = 118;
-constexpr int spaceBetween = 20;
-constexpr int spaceBeforeMaster = 44;
+constexpr int spaceBetween = 4;
 
 // The wheel and the arrow keys have no end that anyone hears of. A pause this long is taken for one.
 constexpr int pauseMilliseconds = 500;
@@ -107,24 +105,26 @@ void MixerPanel::showSong()
 
 void MixerPanel::paint(juce::Graphics& g)
 {
-    // Each number stands between two faders. The lines show which one it belongs to.
-    g.setColour(look::colour::divider);
-    for (const auto* track : tracks)
-        if (track != tracks.getLast())
-            g.fillRect(track->getRight() + spaceBetween / 2, 0, 1, getHeight());
-    g.setColour(look::colour::outline);
-    g.fillRect(master.getX() - spaceBeforeMaster / 2 - 1, 0, 2, getHeight());
+    // Each number stands between two faders. The lines show which one it belongs to, and the bright ones which tracks
+    // belong together.
+    for (int index = 0; index < tracks.size(); ++index) {
+        const bool endsGroup = (index + 1) % tracksInPattern == 0;
+        const int thickness = endsGroup ? 2 : 1;
+        g.setColour(endsGroup ? look::colour::textQuiet : look::colour::divider);
+        g.fillRect(tracks[index]->getRight() + (spaceBetween - thickness) / 2, 0, thickness, getHeight());
+    }
 }
 
 void MixerPanel::resized()
 {
     auto area = getLocalBounds();
-    for (auto* track : tracks) {
-        track->setBounds(area.removeFromLeft(stripWidth));
+    const auto place = [&area](mixer::VolumeControl& control) {
+        control.setBounds(area.removeFromLeft(mixer::VolumeControl::width));
         area.removeFromLeft(spaceBetween);
-    }
-    area.removeFromLeft(spaceBeforeMaster - spaceBetween);
-    master.setBounds(area.removeFromLeft(stripWidth));
+    };
+    for (auto* track : tracks)
+        place(*track);
+    place(master);
 }
 
 } // namespace iconsequence

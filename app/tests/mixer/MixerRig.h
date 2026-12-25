@@ -6,11 +6,13 @@
 
 namespace iconsequence::test {
 
+inline const int startVolume = TrackSettings{}.volume.value(); // Of every track in a new song.
+
 // The mixer without a window, as large as in the app.
 struct MixerRig : Rig {
     MixerRig()
     {
-        panel->setSize(1248, 172); // What a large panel gives its content.
+        panel->setSize(1248, 165); // What a large panel gives its content.
     }
 
     mixer::VolumeFader& fader(const juce::String& name) { return find<mixer::VolumeFader>(*panel, name + " volume"); }

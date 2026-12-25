@@ -54,7 +54,7 @@ struct PageWithNotes : Rig {
 
     void keepInEverySize(const juce::String& name)
     {
-        for (const auto& [width, height] : {std::pair{768, 480}, {1000, 700}, {1280, 800}, {2560, 1600}}) {
+        for (const auto& [width, height] : {std::pair{960, 600}, {1000, 700}, {1280, 800}, {2560, 1600}}) {
             page->setSize(width, height);
             keepToLookAt(*page, name + "-" + juce::String(width) + "x" + juce::String(height));
         }
@@ -79,8 +79,10 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing");
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("playing-synth-open");
+    click(*rig.page, "Options");
     pressText(*rig.page, "Sound settings");
     rig.keepInEverySize("playing-sound-settings-open");
+    click(*rig.page, "Options");
     pressText(*rig.page, "About");
     rig.keepInEverySize("playing-about-open");
     pressText(*rig.page, "Mixer");

@@ -49,10 +49,9 @@ TEST_CASE("a held note also ends when its release never arrives")
         Case{"another app comes to the front", [](auto& t) { t.grid.globalFocusChanged(nullptr); }},
         Case{"another window comes to the front", [&](auto& t) { t.grid.globalFocusChanged(&otherWindow); }},
         Case{"a key selects something else", [](auto& t) { t.type(KeyPress{KeyPress::downKey}); }},
-        Case{"another pattern comes on screen",
-             [](auto& t) { t.context.workspace.showPattern(t.addPattern(), std::nullopt); }},
+        Case{"another column comes on screen", [](auto& t) { t.context.workspace.showPlace(t.addColumn()); }},
         Case{"the grid leaves its window", [&](auto& t) { window.removeChildComponent(&t.grid); }},
-        Case{"the next press is on an empty slot", [](auto& t) { t.finger.press(t.centreOf({7, 31})); }},
+        Case{"the next press is on an empty slot", [](auto& t) { t.finger.press(t.centreOf(test::lastSlot)); }},
         Case{"the next press is on a track number",
              [](auto& t) { t.finger.press(t.grid.slotPlaces().trackLabel(5).getCentre()); }},
     };

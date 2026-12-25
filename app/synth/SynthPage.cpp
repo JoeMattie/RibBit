@@ -5,7 +5,7 @@ namespace iconsequence {
 
 namespace {
 constexpr int titleGap = 4;
-constexpr int gapBetweenGroups = 16;
+constexpr int gapBetweenGroups = 14;
 constexpr int saveWidth = 84;
 constexpr int drumWidth = 88;
 constexpr int holdWidth = 124;
@@ -226,6 +226,12 @@ void SynthPage::refresh()
         sounds.refresh();
     else
         controls.refresh();
+}
+
+// The next sound that somebody picks, or the name that they are typing, is meant for this instrument.
+bool SynthPage::keepsInstrument() const
+{
+    return sounds.isVisible() || title->naming.isVisible();
 }
 
 void SynthPage::startSavingAs()

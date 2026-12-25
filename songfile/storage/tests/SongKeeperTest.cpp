@@ -1107,14 +1107,22 @@ TEST_CASE("Save after opening a file replaces it, and Save as leaves it alone")
 TEST_CASE("a newer or repaired file is protected until the song has another name")
 {
     Rig rig;
-    const std::string damaged = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(),
-                                           "\"tempo\": 120", "\"tempo\": 9999");
-    rig.disk.put(song, damaged);
+    std::string original;
+    SUBCASE("of today")
+    {
+        original = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(), "\"tempo\": 120",
+                             "\"tempo\": 9999");
+    }
+    SUBCASE("with 8 tracks")
+    {
+        original = test::with(test::versionOneFile("Sample.rib"), "\"tempo\": 133", "\"tempo\": 9999");
+    }
+    rig.disk.put(song, original);
     rig.app->openFile(song);
     CHECK(!rig.dot());
     CHECK(rig.keeper().nextSave() == NextSave::asksForName);
     CHECK(rig.app->save(song).error.kind == ErrorKind::refused);
-    CHECK(rig.disk.at(song) == damaged);
+    CHECK(rig.disk.at(song) == original);
 
     // After a crash, too.
     rig.app->change("Changed");
@@ -1128,7 +1136,7 @@ TEST_CASE("a newer or repaired file is protected until the song has another name
 
     CHECK(rig.app->save(desktop / "New name.rib").saved);
     CHECK(rig.keeper().nextSave() == NextSave::goesAhead);
-    CHECK(rig.disk.at(song) == damaged);
+    CHECK(rig.disk.at(song) == original);
 }
 
 TEST_CASE("a repaired song whose list of saved files cannot be read still keeps its original unchanged")

@@ -1,9 +1,11 @@
 #include "../ButtonLook.h"
 #include "../synth/HiddenWindow.h"
 #include "PageRig.h"
+#include "files/Card.h"
 #include "files/Paths.h"
 #include "shell/Picture.h"
 #include "songfile/storage/SafeSave.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using test::PageRig;
@@ -46,20 +48,23 @@ struct PictureRig : PageRig {
 
     void saveBothSizes(const juce::String& name)
     {
-        save(name, {768, 480});
+        save(name, {960, 600});
         save(name);
     }
 
     // The page as it is right now, with an export that still runs.
     void saveWithoutWaiting(const juce::String& name)
     {
-        for (const juce::Point size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
+        for (const juce::Point size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
             page().setSize(size.x, size.y);
             const auto picture = pictureFolder().getChildFile(name + "-" + juce::String(size.x) + ".png");
             CHECK(savePicture(page(), picture).wasOk());
         }
     }
 };
+
+// Only one track is heard, and every other one plays notes too.
+const LeftOutTracks mostLeftOut{.muted = {0, 2, 4, 6, 8, 10, 12, 14}, .throughSolo = {1, 3, 5, 7, 9, 11, 13}};
 
 const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
 
@@ -96,6 +101,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
     end.leftThere = {pathOf("/Songs/Night bus backup 4f2a.rib")};
     auto endedWell = end;
     endedWell.saved = true;
+    auto withOldSong = endedWell;
+    withOldSong.oldSong = pathOf("/Songs/Night bus (8 tracks).rib");
     const auto trouble = [&](KeeperTrouble::Kind kind) {
         return questions::trouble({.kind = kind, .error = becauseFull, .save = end});
     };
@@ -116,8 +123,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"nothing-to-export", questions::nothingToExport({ErrorKind::refused, "There are no notes to export."})},
             {"exported", questions::exported(juce::File{"/Exports/Night bus.wav"}, {})},
             {"exported-without-tracks",
-             questions::exported(juce::File{"/Exports/Night bus.wav"},
-                                 questions::leftOut({.muted = {0, 1, 2, 3}, .throughSolo = {4, 5, 6}}))},
+             questions::exported(juce::File{"/Exports/Night bus.wav"}, questions::leftOut(mostLeftOut))},
             {"export-still-runs", questions::exportStillRuns("Night bus.wav")},
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
@@ -133,6 +139,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"no-recovery-copies", trouble(KeeperTrouble::Kind::noCopies)},
             {"save-not-finished", trouble(KeeperTrouble::Kind::saveNotFinished)},
             {"files-left-after-saving", questions::filesLeft(endedWell)},
+            {"kept-old-song", questions::keptOldSong(withOldSong)},
             {"sound-would-be-lost", questions::soundsWouldBeLost({"Night air"}, becauseFull)},
             {"sounds-would-be-lost", questions::soundsWouldBeLost({"Night air", "Night bass"}, becauseFull)},
             {"files-left", trouble(KeeperTrouble::Kind::filesLeft)},
@@ -292,6 +299,16 @@ TEST_CASE("every question fits in its box")
     }
 }
 
+TEST_CASE("the tracks that a running export leaves out fit in the two lines that it has for them")
+{
+    const AppStyle style;
+    juce::AttributedString text{questions::leftOut(mostLeftOut)};
+    text.setFont(look::font::body());
+    juce::TextLayout lines;
+    lines.createLayout(text, card::width - 2 * card::padding);
+    CHECK(lines.getNumLines() <= 2);
+}
+
 // Draws the files area, the SONG window and every question when this names a folder:
 //   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures*"
 TEST_CASE("pictures of the files area")
@@ -324,12 +341,12 @@ TEST_CASE("pictures of the files area")
     rig.saveBothSizes("window-songs");
 
     auto longSong = rig.app.editor.song();
-    longSong.patterns[0].at({2, 0}) = Note{};
-    longSong.patterns[0].at({4, 0}) = Note{};
-    longSong.patterns[0].at({5, 0}) = Note{};
+    slotIn(longSong, 0, {2, 0}) = Note{};
+    slotIn(longSong, 0, {4, 0}) = Note{};
+    slotIn(longSong, 0, {5, 0}) = Note{};
     longSong.tracks[4].mute = longSong.tracks[5].mute = true;
     while (longSong.order.size() < 100)
-        longSong.order.push_back(longSong.patterns[0].id);
+        longSong.order.push_back({.patterns = longSong.order[0].patterns});
     REQUIRE(rig.app.workspace.openSong(longSong));
     rig.desk.exportSound();
     rig.saveBothSizes("export-choices");

@@ -1,6 +1,7 @@
 // Tempo, shuffle and pattern edits while the song plays. A change counts from the start of the next
 // block, and the music goes on from the place it has reached.
 
+#include "tests/support/Songs.h"
 #include "tests/timing/Dice.h"
 #include "tests/timing/SequencerRun.h"
 
@@ -33,18 +34,23 @@ Song randomSong(Dice& dice)
     song.shuffle = Shuffle{dice.oneIn(3) ? 0 : dice.between(0, 100)};
     for (int extra = dice.between(0, 3); extra > 0; --extra)
         addTo(song);
+    const int patterns = static_cast<int>(song.patterns.size());
     for (Pattern& pattern : song.patterns)
-        for (int filled = dice.between(0, 60); filled > 0; --filled)
-            pattern.at({dice.between(0, 7), dice.between(0, 31)}) = randomSlot(dice);
-    for (int repeats = dice.between(0, 4); repeats > 0; --repeats)
-        song.order.push_back(song.patterns[dice.between(0, static_cast<int>(song.patterns.size()) - 1)].id);
+        for (int filled = dice.between(0, 30); filled > 0; --filled)
+            pattern.at({dice.between(0, tracksInPattern - 1), dice.between(0, 31)}) = randomSlot(dice);
+    for (int repeats = dice.between(0, 4); repeats > 0; --repeats) {
+        const auto anyPattern = [&] { return song.patterns[dice.between(0, patterns - 1)].id; };
+        song.order.push_back(Column::with(anyPattern(), dice.between(0, rowCount - 1)));
+        if (dice.oneIn(2))
+            song.order.back().at(dice.between(0, rowCount - 1)) = anyPattern();
+    }
     return song;
 }
 
 void editAtRandom(Song& song, Dice& dice)
 {
     Pattern& pattern = song.patterns[dice.between(0, static_cast<int>(song.patterns.size()) - 1)];
-    const SlotPosition position{dice.between(0, 7), dice.between(0, 31)};
+    const SlotPosition position{dice.between(0, tracksInPattern - 1), dice.between(0, 31)};
     switch (dice.between(0, 4)) {
     case 0: song.tempo = Tempo{dice.between(40, 280)}; break;
     case 1: song.tempo = Tempo::clamped(song.tempo.value() + dice.between(-2, 2)); break;
@@ -174,13 +180,13 @@ TEST_CASE("a note entered ahead of the playhead plays this time round, and one b
     SequencerRun run(48000);
     run.sequencer.play(placeInSong(song, 0));
     run.block(song, 6000 * 10);
-    song.patterns[0].at({3, 20}) = Note{};
-    song.patterns[0].at({3, 5}) = Note{};
+    slotIn(song, 0, {3, 20}) = Note{};
+    slotIn(song, 0, {3, 5}) = Note{};
     run.block(song, 6000 * 32);
     CHECK(startsOnTrack(run.events, 3) == std::vector<std::int64_t>{6000 * 20, 6000 * 37});
 }
 
-TEST_CASE("a break put on or before the step now playing ends the pattern after that step")
+TEST_CASE("a break put on or before the step now playing ends the column after that step")
 {
     for (const int breakStep : {0, 4, 9, 10}) {
         CAPTURE(breakStep);
@@ -198,7 +204,7 @@ TEST_CASE("a break put on or before the step now playing ends the pattern after 
     }
 }
 
-TEST_CASE("a break taken out ahead of the playhead lets the pattern go on")
+TEST_CASE("a break taken out ahead of the playhead lets the column go on")
 {
     Song song = fullSong(120, 0);
     song.patterns[0].at({0, 8}) = PatternBreak{};

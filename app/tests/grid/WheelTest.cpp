@@ -1,3 +1,4 @@
+#include "ExamplePatterns.h"
 #include "HiddenWindow.h"
 #include "TestGrid.h"
 
@@ -69,9 +70,9 @@ struct WheelGrid : test::TestGrid {
         for (int i = 0; i < std::abs(notches); ++i)
             turn(ordinary(notches > 0 ? 1 : -1), modifiers, slot);
     }
-    int pitchAt(SlotPosition slot) const { return std::get<Note>(pattern().at(slot)).pitch.value(); }
+    int pitchAt(SlotPosition slot) const { return std::get<Note>(slots().at(slot)).pitch.value(); }
     int pitch() const { return pitchAt(turned); }
-    int shownPitch() const { return std::get<Note>(grid.shownPicture().pattern.at(turned)).pitch.value(); }
+    int shownPitch() const { return std::get<Note>(grid.shownPicture().slots.at(turned)).pitch.value(); }
 
     int undoSteps()
     {
@@ -107,11 +108,11 @@ TEST_CASE("a notch of the wheel over a note is a semitone, with Shift an octave,
         CAPTURE(notches);
         CAPTURE(modifiers);
         WheelGrid t;
-        auto expected = t.pattern();
+        auto expected = t.slots();
         std::get<Note>(expected.at(turned)).pitch = Pitch{pitch};
         const auto playhead = t.context.workspace.playhead();
         t.turn(notches, modifiers);
-        CHECK(t.pattern() == expected); // And so it keeps its loudness, instrument and glide.
+        CHECK(t.slots() == expected); // And so it keeps its loudness, instrument and glide.
         CHECK(t.shownPitch() == pitch);
 
         const auto& workspace = t.context.workspace;
@@ -240,13 +241,13 @@ TEST_CASE("one run of the wheel over one note is one step to undo")
 {
     WheelGrid t;
     t.forgetHistory();
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.turn(3);
     t.turn(1, Mods::shiftModifier);
     t.turn(-1);
     REQUIRE(t.pitch() == 74);
     t.context.workspace.undo();
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
     CHECK_FALSE(t.context.editor.canUndo());
     t.context.workspace.redo();
     CHECK(t.pitch() == 74);
@@ -275,7 +276,7 @@ TEST_CASE("a run ends when the pointer leaves the note, when the wheel rests, or
           Case{"another edit of the same note",
                [](auto& t) {
                    t.context.workspace.change(
-                       setVelocity(t.context.workspace.shownPatternId(), SlotRect::single(turned), Velocity{20}));
+                       setVelocity(t.context.workspace.shownPlace(), SlotRect::single(turned), Velocity{20}));
                },
                3},
           Case{"a press on the grid", [](auto& t) { t.tap(selected); }, 2}}) {
@@ -452,7 +453,7 @@ TEST_CASE("through a window of JUCE, the wheel reaches a note that lies under th
     test::HiddenWindow window{t.grid};
     window.turnWheelAt(t.grid, t.centreOf({3, 0}).withX(t.grid.slotPlaces().slot({3, 0}).getX() + 1), ordinary(1),
                        5000);
-    CHECK(std::get<Note>(t.pattern().at({3, 0})).pitch.value() == 61);
+    CHECK(std::get<Note>(t.slots().at({3, 0})).pitch.value() == 61);
 }
 
 namespace {
@@ -463,10 +464,11 @@ struct PlayingGrid : test::TestGrid {
     explicit PlayingGrid(int silentTrack)
     {
         auto song = context.editor.song();
-        auto& pattern = song.patterns.front();
-        pattern.at({3, 0}) = Note{.pitch = Pitch{60}};
-        pattern.at({3, 12}) = Stop{};
-        pattern.at({0, 0}) = Note{.pitch = Pitch{48}};
+        SlotGrid slots;
+        slots.at({3, 0}) = Note{.pitch = Pitch{60}};
+        slots.at({3, 12}) = Stop{};
+        slots.at({0, 0}) = Note{.pitch = Pitch{48}};
+        test::fillColumn(song, 0, slots);
         song.tracks.at(silentTrack).volume = Volume{0};
         REQUIRE(context.workspace.openSong(song).ok());
         settle();
@@ -508,24 +510,21 @@ TEST_CASE("while the song plays, the wheel changes no sample of the other tracks
     }
 }
 
-TEST_CASE("when the song goes on to another pattern, the rest of the turn does not change a note there")
+TEST_CASE("when the song goes on to another column, the rest of the turn does not change a note there")
 {
     WheelGrid t;
-    const auto first = t.context.workspace.shownPatternId();
+    const auto first = t.context.workspace.shownPlace();
     auto song = t.context.editor.song();
-    auto second = song.patterns.front();
-    second.id = PatternId{7};
-    second.identity = Identity{};
-    song.patterns.push_back(second);
-    song.order.push_back(second.id);
+    const auto second = test::appendColumn(song);
+    test::fillColumn(song, second, t.slots());
     REQUIRE(t.context.editor.open(song).ok());
     t.settle();
     t.turn(2);
-    t.playUntilHeard(second.id);
-    REQUIRE(t.context.workspace.shownPatternId() == second.id);
+    t.playUntilHeard(second);
+    REQUIRE(t.context.workspace.shownPlace() == second);
     t.turn(3);
     CHECK(t.pitch() == 60);
-    CHECK(std::get<Note>(t.context.editor.song().findPattern(first)->at(turned)).pitch.value() == 62);
+    CHECK(std::get<Note>(t.slotsAt(first).at(turned)).pitch.value() == 62);
 
     waitUntilItRests();
     t.turn(1);
@@ -546,7 +545,8 @@ TEST_CASE("a song that is opened in the middle of a run is not changed by the re
     CHECK_FALSE(t.context.editor.canUndo());
 }
 
-TEST_CASE("a notch while the screen catches up to a place taken out of the order leaves no sound on and the next notches work")
+TEST_CASE("a notch while the screen catches up to a place taken out of the order is heard like any other, and the next "
+          "notches work")
 {
     test::TestGrid t;
     constexpr int stepFrames = 5513; // At 120 beats per minute.
@@ -559,41 +559,41 @@ TEST_CASE("a notch while the screen catches up to a place taken out of the order
         auto pattern = base;
         pattern.id = id;
         pattern.identity = Identity{};
-        pattern.at(turned) = Note{.pitch = Pitch{60 + static_cast<int>(id)}, .velocity = Velocity{90}};
+        pattern.at(inPattern(turned)) = Note{.pitch = Pitch{60 + static_cast<int>(id)}, .velocity = Velocity{90}};
         pattern.at({0, 4}) = PatternBreak{};
         song.patterns.push_back(pattern);
         if (id != PatternId{3})
-            song.order.push_back(id);
+            song.order.push_back(Column::with(id, rowOf(turned.track)));
     }
     REQUIRE(workspace.openSong(song).ok());
     t.settle();
-    REQUIRE(workspace.change(insertInOrder(2, PatternId{3})));
+    REQUIRE(workspace.change(insertInOrder(2, Column::with(PatternId{3}, rowOf(turned.track)))));
     t.settle();
-    workspace.showPattern(PatternId{2}, 1);
+    workspace.showPlace(1);
     workspace.togglePlay();
     t.hear(stepFrames);
 
     // The engine goes on into the third place before the screen hears of it.
     std::vector<float> left(3 * stepFrames), right(left.size());
     t.context.engine.process(left.data(), right.data(), static_cast<int>(left.size()));
-    REQUIRE(t.context.engine.playhead().position.pattern == PatternId{3});
+    REQUIRE(t.context.engine.playhead().position.place == 2);
 
     // Undo takes that place out of the order before the screen hears where playback went.
     workspace.undo();
     t.settle();
     t.hear(0);
-    REQUIRE(workspace.shownPatternId() == PatternId{2});
+    REQUIRE(workspace.shownPlace() == 1);
     workspace.togglePlay();
     REQUIRE_FALSE(workspace.isPlaying());
 
     t.finger.turnWheel(t.centreOf(turned), ordinary(1), Mods{});
     t.settle();
     const auto pitchIn = [&](PatternId id) {
-        return std::get<Note>(t.context.editor.song().findPattern(id)->at(turned)).pitch.value();
+        return std::get<Note>(t.context.editor.song().findPattern(id)->at(inPattern(turned))).pitch.value();
     };
     CHECK(pitchIn(PatternId{2}) == 63);
     CHECK(pitchIn(PatternId{3}) == 63);
-    CHECK_FALSE(t.isSounding());
+    CHECK(t.isSounding()); // Until the wheel rests.
 
     for (int extra = 0; extra < 2; ++extra) {
         t.finger.turnWheel(t.centreOf(turned), ordinary(1), Mods{});

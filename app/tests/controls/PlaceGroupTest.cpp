@@ -9,7 +9,7 @@ using namespace iconsequence;
 
 namespace {
 
-using Places = std::vector<SongPlace>;
+using Places = std::vector<Column>;
 
 /// Six places, a to f, whatever they play.
 struct Letters {
@@ -18,7 +18,7 @@ struct Letters {
     Letters()
     {
         for (int letter = 0; letter < 6; ++letter)
-            all.emplace_back(PatternId{1});
+            all.push_back(Column::with(PatternId{1}));
     }
 
     /// Any other letter is a new place.
@@ -27,7 +27,7 @@ struct Letters {
         Places places;
         for (const char letter : letters) {
             const bool isKnown = letter >= 'a' && letter <= 'f';
-            places.push_back(isKnown ? all.at(static_cast<std::size_t>(letter - 'a')) : SongPlace(PatternId{1}));
+            places.push_back(isKnown ? all.at(static_cast<std::size_t>(letter - 'a')) : Column::with(PatternId{1}));
         }
         return places;
     }
@@ -106,14 +106,14 @@ TEST_CASE("whatever happens to the order, a group is a range in it, with places 
             if (chosen == 0 && after.size() > 1)
                 after.erase(after.begin() + below(after.size()));
             else if (chosen == 1)
-                after.insert(after.begin() + below(after.size() + 1), SongPlace(PatternId{1}));
+                after.insert(after.begin() + below(after.size() + 1), Column::with(PatternId{1}));
             else
                 std::swap(after[static_cast<std::size_t>(below(after.size()))],
                           after[static_cast<std::size_t>(below(after.size()))]);
         }
 
-        const auto isMember = [&](const SongPlace& place) {
-            const auto found = std::ranges::find(before, place.identity, &SongPlace::identity) - before.begin();
+        const auto isMember = [&](const Column& place) {
+            const auto found = std::ranges::find(before, place.identity, &Column::identity) - before.begin();
             return found >= first && found <= last;
         };
         const auto group = groupAfterEdit({first, last}, before, after);

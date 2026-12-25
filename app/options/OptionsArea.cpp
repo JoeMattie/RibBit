@@ -1,4 +1,6 @@
 #include "OptionsArea.h"
+#include "../about/AboutPanel.h"
+#include "../sound/SoundSettings.h"
 
 #include <algorithm>
 #include <array>
@@ -7,9 +9,16 @@ namespace iconsequence {
 
 namespace {
 
-constexpr int columns = 4;
+constexpr int columns = 5;
 constexpr int gap = 4;
-constexpr int side = 79;
+constexpr int buttonWidth = 79;
+constexpr int buttonHeight = 50; // Three rows of these fit under the controls.
+constexpr int widthOfPanelButton = 2 * buttonWidth + gap;
+
+int rowsOfSwitches(int count)
+{
+    return (count + columns - 1) / columns;
+}
 
 Icon iconOf(Toggle toggle)
 {
@@ -24,6 +33,8 @@ Icon iconOf(Toggle toggle)
         return Icon::hearTap;
     case Toggle::hearStep:
         return Icon::hearStep;
+    case Toggle::tapSwitchesInstrument:
+        return Icon::noteToInstrument;
     case Toggle::velocityChangesSelection:
         return Icon::velocityToAll;
     case Toggle::tapMovesPlayhead:
@@ -38,7 +49,7 @@ struct StyleInfo {
     const char* fullName;
 };
 
-// The playhead square steps through these.
+// The playhead button steps through these.
 constexpr std::array styles{
     StyleInfo{PlayheadStyle::line, Icon::playheadLine, "Playhead: line"},
     StyleInfo{PlayheadStyle::box, Icon::playheadBox, "Playhead: box"},
@@ -59,21 +70,29 @@ OptionsArea::OptionsArea(AppContext& context) : toggles(context.toggles), playhe
     setFocusContainerType(FocusContainerType::focusContainer);
 
     for (const ToggleInfo& info : toggleTable()) {
-        auto* square = squares.add(new ToolButton(iconOf(info.toggle), info.label, info.label, info.explanation));
-        square->onClick = [this, toggle = info.toggle] { toggles.set(toggle, !toggles.isOn(toggle)); };
-        addAndMakeVisible(square);
+        auto* button = switches.add(new ToolButton(iconOf(info.toggle), info.label, info.label, info.explanation));
+        button->onClick = [this, toggle = info.toggle] { toggles.set(toggle, !toggles.isOn(toggle)); };
+        addAndMakeVisible(button);
     }
     playhead.onClick = [this] {
         toggles.setPlayheadStyle(styles[(indexOf(toggles.playheadStyle()) + 1) % styles.size()].style);
     };
     addAndMakeVisible(playhead);
 
+    // Opening a panel closes the drawer, and this area with it.
+    soundSettings.onClick = [&host = context.panels, &sound = context.sound] {
+        host.openPanel("Sound settings", std::make_unique<SoundSettings>(sound));
+    };
+    about.onClick = [&host = context.panels] { host.openPanel("About", std::make_unique<AboutPanel>()); };
+    addAndMakeVisible(soundSettings);
+    addAndMakeVisible(about);
+
     toggles.addListener(this);
     togglesChanged();
 
-    const int rows = (squares.size() + 1 + columns - 1) / columns;
-    const auto lengthOf = [](int count) { return count * (side + gap) - gap + 2 * look::size::gap; };
-    setSize(lengthOf(columns), lengthOf(rows));
+    const int rows = rowsOfSwitches(switches.size() + 1) + 1;
+    setSize(columns * (buttonWidth + gap) - gap + 2 * look::size::gap,
+            rows * (buttonHeight + gap) - gap + 2 * look::size::gap);
 }
 
 OptionsArea::~OptionsArea()
@@ -83,8 +102,8 @@ OptionsArea::~OptionsArea()
 
 void OptionsArea::togglesChanged()
 {
-    for (int index = 0; index < squares.size(); ++index)
-        squares[index]->setOn(toggles.isOn(toggleTable()[static_cast<std::size_t>(index)].toggle));
+    for (int index = 0; index < switches.size(); ++index)
+        switches[index]->setOn(toggles.isOn(toggleTable()[static_cast<std::size_t>(index)].toggle));
     const StyleInfo& style = styles[indexOf(toggles.playheadStyle())];
     playhead.change(style.icon, "Playhead", style.fullName, "Press for the next style");
 }
@@ -97,12 +116,16 @@ void OptionsArea::paint(juce::Graphics& g)
 void OptionsArea::resized()
 {
     juce::Array<juce::Component*> all;
-    for (auto* square : squares)
-        all.add(square);
+    for (auto* button : switches)
+        all.add(button);
     all.add(&playhead);
     for (int index = 0; index < all.size(); ++index)
-        all[index]->setBounds(look::size::gap + index % columns * (side + gap),
-                              look::size::gap + index / columns * (side + gap), side, side);
+        all[index]->setBounds(look::size::gap + index % columns * (buttonWidth + gap),
+                              look::size::gap + index / columns * (buttonHeight + gap), buttonWidth, buttonHeight);
+
+    const int top = look::size::gap + rowsOfSwitches(all.size()) * (buttonHeight + gap);
+    soundSettings.setBounds(look::size::gap, top, widthOfPanelButton, buttonHeight);
+    about.setBounds(soundSettings.getBounds().translated(widthOfPanelButton + gap, 0));
 }
 
 } // namespace iconsequence

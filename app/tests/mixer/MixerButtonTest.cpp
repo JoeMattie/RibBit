@@ -140,13 +140,15 @@ TEST_CASE("the Mixer button goes dark whatever closes the mixer")
         CHECK_FALSE(rig.isMixerOpen());
         CHECK_FALSE(rig.mixer().getToggleState());
     };
-    closesWith("Close", [&] { rig.pressText("Close"); });
     closesWith("Escape", [&] {
         rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
         deliverMessages();
     });
     closesWith("another panel", [&] { rig.pressText("Edit"); });
-    closesWith("Sound settings", [&] { rig.pressText("Sound settings"); });
+    closesWith("Sound settings", [&] {
+        rig.pressText("Options");
+        rig.pressText("Sound settings");
+    });
     CHECK(all<LargePanel>(rig.page).size() == 1);
 }
 
@@ -187,7 +189,7 @@ TEST_CASE("the Mixer button is at the right end of the controls, as tall as both
             CHECK_MESSAGE(other->getRight() < place.getX(), other->getTitle());
 
     rig.press(button);
-    for (const juce::Point size : {juce::Point{768, 480}, {1000, 700}, {1280, 800}, {1920, 1200}}) {
+    for (const juce::Point size : {juce::Point{960, 600}, {1000, 700}, {1280, 800}, {1920, 1200}}) {
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         CHECK(rig.page.getLocalBounds().contains(rig.onPage(button)));

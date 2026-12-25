@@ -9,7 +9,7 @@ class SongButton final : public juce::TextButton {
 public:
     // The name is for screen readers and starts the tooltip.
     SongButton(const juce::String& label, const juce::String& name, const juce::String& explanation);
-    // With an arrow above the label.
+    // With an arrow in place of the label.
     SongButton(Arrow, const juce::String& name, const juce::String& explanation);
 
     void explain(const juce::String& newExplanation);

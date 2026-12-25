@@ -21,6 +21,7 @@ constexpr int oneStep = 5513; // At 120 beats per minute.
 constexpr float silent = 0.001f;
 
 // On one track a long note, a glide that starts from it, and the note to edit, which has an instrument of its own.
+// A note on the track above makes a block with it.
 Song songToEdit(double volumeOfEdited)
 {
     auto song = makeNewSong();
@@ -30,6 +31,7 @@ Song songToEdit(double volumeOfEdited)
     pattern.at({track, 0}) = Note{.pitch = Pitch{48}};
     pattern.at({track, 8}) = Note{.pitch = Pitch{55}, .glide = true};
     pattern.at(edited) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}};
+    pattern.at({track - 1, 15}) = Note{.pitch = Pitch{67}, .instrument = InstrumentNumber{2}};
     pattern.at({track, 24}) = Stop{};
     return song;
 }
@@ -58,6 +60,14 @@ struct Player : TestGrid {
         constexpr float notch = 60.0f / 256.0f;
         finger.turnWheel(centreOf(slot),
                          {.deltaX = 0, .deltaY = notch, .isReversed = false, .isSmooth = true, .isInertial = false});
+    }
+    void dragEditedNote()
+    {
+        finger.press(centreOf(edited));
+        play(500);
+        finger.dragTo(centreOf({track, 17}));
+        play(500);
+        finger.release();
     }
     static void waitForABeat()
     {
@@ -111,13 +121,24 @@ const std::vector<Edit>& edits()
              t.play(1000);
              t.finger.release();
          }},
-        {"a move", true,
+        {"a double click", true,
          [](Player& t) {
-             t.finger.press(t.centreOf(edited));
+             t.tap(edited);
              t.play(500);
-             t.finger.dragTo(t.centreOf({track, 17}));
+             t.finger.press(t.centreOf(edited), 200);
              t.play(500);
              t.finger.release();
+         }},
+        {"a move", true, [](Player& t) { t.dragEditedNote(); }},
+        {"a copy by a drag", true,
+         [](Player& t) {
+             t.context.workspace.setDragAction(DragAction::copy);
+             t.dragEditedNote();
+         }},
+        {"a move of a block", true,
+         [](Player& t) {
+             t.context.workspace.select({.track = track - 1, .step = 13, .tracks = 2, .steps = 3});
+             t.dragEditedNote();
          }},
         {"a pitch drag", true,
          [](Player& t) {
@@ -125,6 +146,13 @@ const std::vector<Edit>& edits()
              t.play(500);
              t.finger.dragTo(t.centreOf(edited).translated(0, -50));
              t.play(500);
+             t.finger.release();
+         }},
+        {"Escape during a pitch drag", true,
+         [](Player& t) {
+             t.pressRightAndDragUp(edited, 20);
+             t.play(500);
+             t.type(KeyPress{KeyPress::escapeKey});
              t.finger.release();
          }},
         {"the wheel", true,
@@ -246,8 +274,7 @@ TEST_CASE("no note of the grid hangs when its press ends in another way while th
              }},
         Case{"another song is opened",
              [](auto& t) { REQUIRE(t.context.workspace.openSong(QuietPlayer::quietSong()).ok()); }},
-        Case{"another pattern comes on screen",
-             [](auto& t) { t.context.workspace.showPattern(t.addPattern(), std::nullopt); }},
+        Case{"another column comes on screen", [](auto& t) { t.context.workspace.showPlace(t.addColumn()); }},
     };
     for (const auto& begin : {&QuietPlayer::hold, &QuietPlayer::dragPitch})
         for (const auto& [whatHappens, happen] : cases) {
@@ -281,6 +308,20 @@ TEST_CASE("while the song plays, Stop and another song also end the sound of the
                 t.context.workspace.togglePlay();
             CHECK_FALSE(t.isSounding());
         }
+}
+
+TEST_CASE("a note that is held when the song ends by itself sounds on, and ends with the release")
+{
+    for (const auto& begin : {&QuietPlayer::hold, &QuietPlayer::dragPitch}) {
+        QuietPlayer t;
+        t.put({0, 0}, PatternBreak{}); // Nothing is left to play, so the song ends after this step.
+        (t.*begin)();
+        t.play(2 * oneStep);
+        REQUIRE_FALSE(t.context.workspace.isPlaying());
+        CHECK(t.isSounding());
+        t.finger.release();
+        CHECK_FALSE(t.isSounding());
+    }
 }
 
 TEST_CASE("a pitch drag that goes on after Stop is heard, and ends with the release")

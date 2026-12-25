@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/Workspace.h"
+#include "core/edit/SongCommands.h"
 
 namespace iconsequence {
 struct AppContext;
@@ -8,21 +9,23 @@ struct AppContext;
 
 namespace iconsequence::songs {
 
-// What the buttons do. "This position" is the one on screen.
+// What the buttons do. They act on what is selected in the arranger: one slot, or the whole column on screen. A new
+// column comes right after the one on screen. A new pattern goes into the slot to the right, or into a column of its own
+// when that slot is taken.
 enum class Action {
-    addNew,      // An empty pattern after this position
-    clone,       // A copy of this pattern after it
-    repeat,      // The same pattern again after it
-    remove,      // Takes out the group, or this position when no group is selected
-    numberDown,  // Plays the next lower pattern number at this position
+    addNew,      // An empty pattern. In an empty slot, it goes there. For a whole column, one in every row
+    clone,       // A copy
+    repeat,      // The same pattern or patterns again
+    remove,      // Takes out the group, or what is selected when there is no group
+    numberDown,  // Plays the next lower pattern number in this slot
     numberUp,    // Plays the next higher one
     copyGroup,   // Remembers the group
-    pasteClones, // Puts new copies of its patterns after this position
-    pasteRepeats // Puts the same patterns after this position
+    pasteClones, // Puts new copies of its patterns after this column
+    pasteRepeats // Puts the same patterns after this column
 };
 
-// Turns buttons and drags into commands for the core, which knows the rules, and afterwards shows the position
-// that the person expects to be on.
+// Turns buttons and drags into commands for the core, which knows the rules, and afterwards selects what the person
+// expects to go on with.
 class Arranger final {
 public:
     explicit Arranger(AppContext&);
@@ -33,8 +36,12 @@ public:
     // Does it, or says why not. What a button does while it is held down is one step to undo.
     void perform(Action, HeldSlider heldButton = nullptr);
 
-    // A box was dragged to another place.
-    void move(int from, int to);
+    // A column was dragged by its number to another place.
+    void moveColumn(int from, int to);
+
+    // A pattern was dragged to another slot. The place after the last column is allowed, too. The pattern is then
+    // selected.
+    void movePattern(OrderSlot from, OrderSlot to);
 
     // Call this after every change to the song. A group copied from another song cannot be pasted.
     void songChanged();
@@ -47,14 +54,15 @@ private:
     };
 
     Result<Plan> plan(Action) const;
-    Plan planToAdd(Command, int place, int count) const;
+    Result<Plan> planForSlot(Action, OrderSlot) const;
+    Result<Plan> planForColumn(Action) const;
     Plan planToRemove(const PlaceRange&) const;
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr);
     void rememberGroup();
 
     const Editor& editor; // Changes go through the Workspace.
     Workspace& workspace;
-    std::vector<Pattern> copied; // As they were when Copy was pressed
+    CopiedColumns copied; // As they were when Copy was pressed
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Arranger)
 };

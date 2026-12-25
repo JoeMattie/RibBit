@@ -55,14 +55,17 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
     checkButtons(rig.area);
 }
 
-TEST_CASE("the controls stand in two rows, with Play beside To start and Options beside the Mixer")
+TEST_CASE(
+    "the controls stand in two rows, with Play beside To start, a free place beside Loop, and Options beside the Mixer")
 {
     ControlsRig rig;
-    const auto checkRow = [&rig](std::initializer_list<const char*> titles) {
-        const auto placeOf = [&rig](const char* title) {
-            auto& control = find<juce::Component>(rig.area, title);
-            return rig.area.getLocalArea(&control, control.getLocalBounds());
-        };
+    const auto placeOf = [&rig](const char* title) { // A slider stands in a box with its label and its number.
+        const auto* part = &find<juce::Component>(rig.area, title);
+        while (part->getParentComponent() != &rig.area)
+            part = part->getParentComponent();
+        return part->getBounds();
+    };
+    const auto checkRow = [&](std::initializer_list<const char*> titles) {
         const auto top = placeOf(*titles.begin()).getY();
         int end = 0;
         for (const auto* title : titles) {
@@ -77,6 +80,12 @@ TEST_CASE("the controls stand in two rows, with Play beside To start and Options
     checkRow({"Back to start", "Play", "Loop", "Shuffle %", "Velocity", "Glide", "Undo", "Redo", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Rotate left", "Rotate right", "Select track",
               "Select all", "Dragging moves notes", "Options", "Mixer"});
+    CHECK(placeOf("Cut").getY() >= placeOf("Play").getBottom());
+
+    const auto freePlace = placeOf("Loop").withLeft(placeOf("Loop").getRight()).withRight(placeOf("Shuffle %").getX());
+    CHECK(freePlace.getWidth() >= 200); // For a slider with its number.
+    for (const auto* child : rig.area.getChildren())
+        CHECK_FALSE(child->getBounds().intersects(freePlace));
 }
 
 TEST_CASE("Play lights up and turns into Stop")
@@ -247,10 +256,10 @@ TEST_CASE("the selection and clipboard buttons do their jobs")
     CHECK(rig.noteAt(0, 0));
     CHECK(rig.canPress("Paste"));
     rig.press("Select all");
-    CHECK(rig.app.workspace.selection() == SlotRect::wholePattern());
+    CHECK(rig.app.workspace.selection() == SlotRect::wholeGrid());
     rig.press("Cut");
     CHECK_FALSE(rig.noteAt(0, 0));
-    if (!rig.coreCan(pasteSlots(PatternId{1}, {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+    if (!rig.coreCan(pasteSlots(0, {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
         return;
     rig.press("Paste");
     CHECK(rig.noteAt(0, 0));
@@ -336,13 +345,13 @@ TEST_CASE("rotate and glide change the notes")
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
 
-    if (rig.coreCan(rotateSlots(PatternId{1}, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
+    if (rig.coreCan(rotateSlots(0, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
         rig.press("Rotate left");
         CHECK(rig.noteAt(0, 3));
         rig.press("Rotate right");
         CHECK(rig.noteAt(0, 0));
     }
-    if (rig.coreCan(setGlide(PatternId{1}, SlotRect::single({0, 0}), true))) {
+    if (rig.coreCan(setGlide(0, SlotRect::single({0, 0}), true))) {
         rig.press("Glide");
         CHECK(rig.noteAt(0, 0)->glide);
         CHECK(rig.isLit("Glide"));

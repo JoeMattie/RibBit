@@ -34,7 +34,11 @@ UnknownValue asUnknown(const ControlValue& value)
 
 void finishPatterns(Song& song)
 {
-    const std::set<PatternId> played(song.order.begin(), song.order.end());
+    std::set<PatternId> played;
+    for (const Column& column : song.order)
+        for (const auto& pattern : column.patterns)
+            if (pattern)
+                played.insert(*pattern);
     std::erase_if(song.patterns, [&](const Pattern& pattern) {
         return !played.contains(pattern.id) && pattern == Pattern{.id = pattern.id};
     });

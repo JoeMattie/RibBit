@@ -6,7 +6,7 @@
 namespace iconsequence {
 
 namespace {
-constexpr int nameWidth = 260;
+constexpr int nameWidth = 212;   // A longer name scrolls. The message beside it has to be read in full.
 constexpr int acceptWidth = 104; // Room for Replace with its warning sign
 constexpr int cancelWidth = 88;
 } // namespace

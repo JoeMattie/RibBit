@@ -166,13 +166,13 @@ TEST_CASE("a key on a silent track is silent too, and is heard when the track co
     CHECK(rmsOf(tape.part(tape.framesIn(0.25), tape.framesIn(0.1))) > 0.05);
 }
 
-TEST_CASE("a break on a silent track still ends the pattern, and an export is what plays")
+TEST_CASE("a break on a silent track still ends the column, and an export is what plays")
 {
     for (const bool bySolo : {false, true}) {
         CAPTURE(bySolo);
         Song song = songOnAllTracks();
         write(song, {5, 7}, PatternBreak{});
-        song.order.push_back(song.order[0].pattern);
+        song.order.push_back({.patterns = song.order[0].patterns});
         if (bySolo)
             song.tracks[2].solo = true;
         else

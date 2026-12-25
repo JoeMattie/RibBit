@@ -1,6 +1,7 @@
 #include "core/edit/SlotCommands.h"
 #include "core/edit/Editor.h"
 #include "core/edit/tests/PatternText.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -14,29 +15,34 @@ namespace {
 
 using Rows = std::vector<std::string>;
 
-constexpr PatternId shown{1};
+constexpr int shown = 0;
+constexpr int lastTrack = trackCount - 1;
 
+/// A song with one place, where every row has a pattern.
 Editor editorWith(const Rows& rows)
 {
     Song song = makeNewSong();
-    song.patterns.at(0) = drawn(shown, rows);
+    const SlotGrid grid = drawn(rows);
+    for (int track = 0; track < trackCount; ++track)
+        for (int step = 0; step < stepCount; ++step)
+            slotIn(song, shown, {track, step}) = grid.at({track, step});
     return Editor{song};
 }
 
-const Pattern& patternIn(const Editor& editor)
+SlotGrid gridIn(const Editor& editor, int place = shown)
 {
-    return *editor.song().findPattern(shown);
+    return slotsOf(editor.song(), editor.song().order.at(place));
 }
 
 /// The top left corner of the grid, as large as the rows it is compared with.
 Rows corner(const Editor& editor, int tracks, int steps)
 {
-    return textOf(patternIn(editor), {.track = 0, .step = 0, .tracks = tracks, .steps = steps});
+    return textOf(gridIn(editor), {.track = 0, .step = 0, .tracks = tracks, .steps = steps});
 }
 
 std::string lastSteps(const Editor& editor, int track, int steps)
 {
-    return textOf(patternIn(editor), {.track = track, .step = stepCount - steps, .tracks = 1, .steps = steps}).at(0);
+    return textOf(gridIn(editor), {.track = track, .step = stepCount - steps, .tracks = 1, .steps = steps}).at(0);
 }
 
 std::string endingWith(const std::string& steps)
@@ -73,7 +79,7 @@ TEST_CASE("typing replaces all that was in the slot")
     Editor editor = editorWith({"b"});
     const Note typed{.pitch = Pitch{72}};
     REQUIRE(editor.apply(setSlot(shown, {0, 0}, typed)).ok());
-    CHECK(patternIn(editor).at({0, 0}) == Slot{typed});
+    CHECK(gridIn(editor).at({0, 0}) == Slot{typed});
 }
 
 TEST_CASE("stops, breaks and empty slots can be written over a note")
@@ -94,9 +100,9 @@ TEST_CASE("stops, breaks and empty slots can be written over a note")
 TEST_CASE("every corner of the grid can be written, and nothing beyond it")
 {
     Editor editor;
-    for (const SlotPosition position : {SlotPosition{0, 0}, {0, 31}, {7, 0}, {7, 31}})
+    for (const SlotPosition position : {SlotPosition{0, 0}, {0, 31}, {lastTrack, 0}, {lastTrack, 31}})
         CHECK(editor.apply(setSlot(shown, position, Stop{})).ok());
-    for (const SlotPosition position : {SlotPosition{-1, 0}, {0, -1}, {8, 0}, {0, 32}})
+    for (const SlotPosition position : {SlotPosition{-1, 0}, {0, -1}, {trackCount, 0}, {0, 32}})
         checkRefused(editor, setSlot(shown, position, Stop{}));
 }
 
@@ -111,8 +117,8 @@ TEST_CASE("clear and cut empty the selection and nothing else")
 
 TEST_CASE("copy keeps gaps, stops and breaks, and leaves the song alone")
 {
-    const Pattern pattern = drawn(shown, {"abcd", "e.-|"});
-    const SlotBlock block = copySlots(pattern, {.track = 0, .step = 1, .tracks = 2, .steps = 3});
+    const SlotGrid grid = drawn({"abcd", "e.-|"});
+    const SlotBlock block = copySlots(grid, {.track = 0, .step = 1, .tracks = 2, .steps = 3});
     CHECK(block.tracks == 2);
     CHECK(block.steps == 3);
     const std::vector<Slot> expected{
@@ -123,7 +129,7 @@ TEST_CASE("copy keeps gaps, stops and breaks, and leaves the song alone")
 TEST_CASE("paste")
 {
     Editor editor = editorWith({"zzzz", "zzzz", "zzzz"});
-    const SlotBlock block = copySlots(drawn(shown, {"a.", "-|"}), {.track = 0, .step = 0, .tracks = 2, .steps = 2});
+    const SlotBlock block = copySlots(drawn(Rows{"a.", "-|"}), {.track = 0, .step = 0, .tracks = 2, .steps = 2});
 
     SUBCASE("gaps erase what is under them, unless told otherwise")
     {
@@ -144,41 +150,128 @@ TEST_CASE("paste")
     }
     SUBCASE("tracks past the bottom are left out")
     {
-        REQUIRE(editor.apply(pasteSlots(shown, {7, 0}, block)).ok());
-        CHECK(textOf(patternIn(editor), {.track = 7, .step = 0, .tracks = 1, .steps = 3}) == Rows{"a.."});
+        REQUIRE(editor.apply(pasteSlots(shown, {lastTrack, 0}, block)).ok());
+        CHECK(textOf(gridIn(editor), {.track = lastTrack, .step = 0, .tracks = 1, .steps = 3}) == Rows{"a.."});
         CHECK(corner(editor, 3, 4) == Rows{"zzzz", "zzzz", "zzzz"});
     }
-    SUBCASE("a whole pattern pasted at the last slot leaves one slot")
+    SUBCASE("a whole grid pasted at the last slot leaves one slot")
     {
-        const Pattern full = drawn(shown, Rows(trackCount, std::string(stepCount, 'c')));
-        REQUIRE(editor.apply(pasteSlots(shown, {7, 31}, copySlots(full, SlotRect::wholePattern()))).ok());
-        CHECK(lastSteps(editor, 7, 2) == ".c");
-        CHECK(lastSteps(editor, 6, 2) == "..");
+        const SlotGrid full = drawn(Rows(trackCount, std::string(stepCount, 'c')));
+        REQUIRE(editor.apply(pasteSlots(shown, {lastTrack, 31}, copySlots(full, SlotRect::wholeGrid()))).ok());
+        CHECK(lastSteps(editor, lastTrack, 2) == ".c");
+        CHECK(lastSteps(editor, lastTrack - 1, 2) == "..");
     }
 }
 
 TEST_CASE("paste is refused outside the grid, or with nothing copied")
 {
     Editor editor = editorWith({"ab"});
-    const SlotBlock block = copySlots(patternIn(editor), {.track = 0, .step = 0, .tracks = 1, .steps = 2});
-    for (const SlotPosition position : {SlotPosition{-1, 0}, {0, -1}, {8, 0}, {0, 32}})
+    const SlotBlock block = copySlots(gridIn(editor), {.track = 0, .step = 0, .tracks = 1, .steps = 2});
+    for (const SlotPosition position : {SlotPosition{-1, 0}, {0, -1}, {trackCount, 0}, {0, 32}})
         checkRefused(editor, pasteSlots(shown, position, block));
     checkRefused(editor, pasteSlots(shown, {0, 0}, SlotBlock{}));
     checkRefused(editor, pasteSlots(shown, {0, 0}, SlotBlock{.tracks = 2, .steps = 2, .slots = block.slots}));
 }
 
-TEST_CASE("a block copied from one pattern can be pasted into another")
+TEST_CASE("a block copied from one place can be pasted into another")
 {
-    Song song = makeNewSong();
-    song.patterns.at(0) = drawn(shown, {"ab"});
+    Song song = songOf(drawn(PatternId{1}, {"ab"}));
     song.patterns.push_back(drawn(PatternId{2}, {"zz"}));
+    song.order.push_back(Column::with(PatternId{2}));
     Editor editor{song};
-    const SlotBlock block = copySlots(patternIn(editor), {.track = 0, .step = 0, .tracks = 1, .steps = 2});
-    REQUIRE(editor.apply(pasteSlots(PatternId{2}, {0, 1}, block)).ok());
-    CHECK(textOf(*editor.song().findPattern(PatternId{2}), {.track = 0, .step = 0, .tracks = 1, .steps = 3})
-        == Rows{"zab"});
+    const SlotBlock block = copySlots(gridIn(editor), {.track = 0, .step = 0, .tracks = 1, .steps = 2});
+    REQUIRE(editor.apply(pasteSlots(1, {0, 1}, block)).ok());
+    CHECK(textOf(gridIn(editor, 1), {.track = 0, .step = 0, .tracks = 1, .steps = 3}) == Rows{"zab"});
     CHECK(corner(editor, 1, 3) == Rows{"ab."});
-    CHECK(editor.undo()->pattern == PatternId{2});
+    CHECK(editor.undo()->place == 1);
+}
+
+TEST_CASE("a block can cover several patterns, and each gets its part")
+{
+    // Its two tracks are the last one of a row and the first one of the next.
+    const auto onLastTracks = [](int tracks, const std::string& above, const Rows& block) {
+        Rows rows(static_cast<std::size_t>(tracks - 1), above);
+        rows.insert(rows.end(), block.begin(), block.end());
+        return rows;
+    };
+    Editor editor = editorWith(onLastTracks(tracksInPattern, "", {"abc", "d-|"}));
+    const SlotRect block{.track = tracksInPattern - 1, .step = 0, .tracks = 2, .steps = 3};
+    REQUIRE(editor.apply(moveSlots(shown, block, {tracksInPattern, 1})).ok());
+    CHECK(corner(editor, 2 * tracksInPattern + 1, 4) == onLastTracks(2 * tracksInPattern, "....", {".abc", ".d-|"}));
+    const Song& song = editor.song();
+    CHECK(*song.findPattern(PatternId{1}) == drawn(PatternId{1}, {}));
+    CHECK(*song.findPattern(PatternId{2}) == drawn(PatternId{2}, onLastTracks(tracksInPattern, "", {".abc"})));
+    CHECK(*song.findPattern(PatternId{3}) == drawn(PatternId{3}, {".d-|"}));
+    CHECK(song.patterns.size() == 4);
+}
+
+TEST_CASE("what lands in an empty slot of the song puts a new pattern there, and Undo takes it out again")
+{
+    Song song = songOf(drawn(PatternId{1}, {"ab-|"}));
+    song.instruments.resize(2);
+    const SlotRect all{.track = 0, .step = 0, .tracks = 1, .steps = 4};
+    const SlotBlock block = copySlots(slotsOf(song, song.order.at(0)), all);
+    const Command edits[] = {
+        setSlot(0, {4, 1}, slotFor('b')),
+        pasteSlots(0, {4, 0}, block),
+        moveSlots(0, all, {4, 0}),
+        copySlots(0, all, {4, 0}),
+    };
+    for (const Command& edit : edits) {
+        CAPTURE(edit.label);
+        Editor editor{song};
+        REQUIRE(editor.apply(edit).ok());
+        CHECK(gridIn(editor).at({4, 1}) == slotFor('b'));
+        CHECK(editor.song().order.at(0) == Column{.patterns = {PatternId{1}, PatternId{2}}});
+        CHECK(editor.song().patterns.size() == 2);
+        REQUIRE(editor.undo().has_value());
+        CHECK(editor.song() == song);
+        CHECK_FALSE(editor.canUndo());
+    }
+}
+
+TEST_CASE("an edit that writes nothing into an empty slot of the song leaves it empty")
+{
+    Editor editor{songOf(drawn(PatternId{1}, {"ab"}))};
+    const SlotRect everything = SlotRect::wholeGrid();
+    checkChangesNothing(editor, setSlot(0, {5, 5}, Empty{}));
+    checkChangesNothing(editor, clearSlots(0, SlotRect::wholeTrack(9)));
+    checkChangesNothing(editor, moveSlots(0, SlotRect::single({7, 3}), {2, 2}));
+    REQUIRE(editor.apply(pasteSlots(0, {0, 0}, copySlots(gridIn(editor), everything))).ok());
+    REQUIRE(editor.apply(transposeSlots(0, everything, 1)).ok());
+    REQUIRE(editor.apply(rotateSlots(0, everything, 1)).ok());
+    CHECK(editor.song().order.at(0) == Column::with(PatternId{1}));
+    CHECK(editor.song().patterns.size() == 1);
+}
+
+TEST_CASE("a pattern that stands in two rows gets each change once and shows it in both")
+{
+    Song song = songOf(drawn(PatternId{1}, {"abc", "d"}));
+    song.order.at(0).at(2) = PatternId{1};
+    Editor editor{song};
+    constexpr int row3 = 2 * tracksInPattern; // Its first track.
+    const auto bothRows = [&](Rows tracks) {
+        tracks.resize(tracksInPattern, "....");
+        Rows expected = tracks;
+        expected.resize(row3, "....");
+        expected.insert(expected.end(), tracks.begin(), tracks.end());
+        CHECK(corner(editor, row3 + tracksInPattern, 4) == expected);
+    };
+    REQUIRE(editor.apply(setSlot(0, {row3 + 2, 0}, Stop{})).ok());
+    bothRows({"abc.", "d...", "-..."});
+    const SlotRect allRows{.track = 0, .step = 0, .tracks = row3 + tracksInPattern, .steps = 4};
+    REQUIRE(editor.apply(rotateSlots(0, allRows, 1)).ok());
+    bothRows({".abc", ".d..", ".-.."});
+    REQUIRE(editor.apply(transposeSlots(0, SlotRect::wholeGrid(), 1)).ok());
+    CHECK(std::get<Note>(gridIn(editor).at({0, 1})).pitch == Pitch{51});
+    CHECK(std::get<Note>(gridIn(editor).at({row3, 1})).pitch == Pitch{51});
+    editor.undo();
+    REQUIRE(editor.apply(clearSlots(0, SlotRect::single({row3, 2}))).ok());
+    bothRows({".a.c", ".d..", ".-.."});
+    // Two rows down lies the slot that the note comes from.
+    REQUIRE(editor.apply(moveSlots(0, SlotRect::single({0, 1}), {row3, 0})).ok());
+    bothRows({".a.c", ".d..", ".-.."});
+    CHECK(editor.song().patterns.size() == 1);
 }
 
 TEST_CASE("move")
@@ -224,11 +317,11 @@ TEST_CASE("a moved or copied block stops at each edge and loses nothing")
     const Edge edges[] = {
         {{0, 99}, {3, 29}},
         {{0, -99}, {3, 0}},
-        {{99, 0}, {6, 10}},
+        {{99, 0}, {lastTrack - 1, 10}},
         {{-99, 0}, {0, 10}},
-        {{99, 99}, {6, 29}},
+        {{99, 99}, {lastTrack - 1, 29}},
         {{-99, -99}, {0, 0}},
-        {{INT_MAX, INT_MIN}, {6, 0}},
+        {{INT_MAX, INT_MIN}, {lastTrack - 1, 0}},
         // It slides along an edge that it is touching.
         {{-1, 99}, {2, 29}},
     };
@@ -237,9 +330,9 @@ TEST_CASE("a moved or copied block stops at each edge and loses nothing")
             Editor editor = editorWith(start);
             REQUIRE(editor.apply(command).ok());
             const SlotRect landed{edge.topLeft.track, edge.topLeft.step, block.tracks, block.steps};
-            CHECK(textOf(patternIn(editor), landed) == Rows{"a.b", "-|c"});
+            CHECK(textOf(gridIn(editor), landed) == Rows{"a.b", "-|c"});
             REQUIRE(editor.undo().has_value());
-            CHECK(patternIn(editor) == drawn(shown, start));
+            CHECK(gridIn(editor) == drawn(start));
         }
     }
 }
@@ -265,10 +358,10 @@ TEST_CASE("copy by dragging")
     SUBCASE("a copied stop replaces the break it lands on, and the copied break moves the end of the pattern")
     {
         Editor editor = editorWith({"..-|"});
-        CHECK(playedStepCount(patternIn(editor)) == 3);
+        CHECK(playedStepCount(gridIn(editor)) == 3);
         REQUIRE(editor.apply(copySlots(shown, {.track = 0, .step = 2, .tracks = 1, .steps = 2}, {0, 1})).ok());
         CHECK(corner(editor, 1, 6) == Rows{"..--|."});
-        CHECK(playedStepCount(patternIn(editor)) == 4);
+        CHECK(playedStepCount(gridIn(editor)) == 4);
     }
     SUBCASE("a copy to the left can overlap too")
     {
@@ -280,7 +373,7 @@ TEST_CASE("copy by dragging")
     {
         Editor editor = editorWith({"ab"});
         checkChangesNothing(editor, copySlots(shown, {.track = 0, .step = 0, .tracks = 1, .steps = 2}, {0, 0}));
-        checkChangesNothing(editor, copySlots(shown, SlotRect::wholePattern(), {3, 5}));
+        checkChangesNothing(editor, copySlots(shown, SlotRect::wholeGrid(), {3, 5}));
     }
 }
 
@@ -294,7 +387,7 @@ TEST_CASE("a move that goes nowhere leaves nothing to undo")
 {
     Editor editor = editorWith({"ab"});
     checkChangesNothing(editor, moveSlots(shown, {.track = 0, .step = 0, .tracks = 1, .steps = 2}, {0, 0}));
-    checkChangesNothing(editor, moveSlots(shown, SlotRect::wholePattern(), {3, 5}));
+    checkChangesNothing(editor, moveSlots(shown, SlotRect::wholeGrid(), {3, 5}));
     checkChangesNothing(editor, moveSlots(shown, SlotRect::single({5, 5}), {1, 1}));
 }
 
@@ -303,12 +396,12 @@ TEST_CASE("transpose changes the pitch of selected notes and nothing else")
     for (const int semitones : {-5, -3, -2, -1, 1, 2, 3, 5}) {
         Editor editor = editorWith({"abc-|.d"});
         REQUIRE(editor.apply(transposeSlots(shown, {.track = 0, .step = 1, .tracks = 1, .steps = 5}, semitones)).ok());
-        Pattern expected = drawn(shown, {"abc-|.d"});
+        SlotGrid expected = drawn({"abc-|.d"});
         for (const int step : {1, 2}) {
             Note& note = std::get<Note>(expected.at({0, step}));
             note.pitch = Pitch{note.pitch.value() + semitones};
         }
-        CHECK(patternIn(editor) == expected);
+        CHECK(gridIn(editor) == expected);
     }
 }
 
@@ -317,15 +410,15 @@ TEST_CASE("transpose reaches the highest and lowest notes, and changes nothing w
     Editor editor;
     REQUIRE(editor.apply(setSlot(shown, {0, 0}, Note{.pitch = Pitch{Pitch::highest - 1}})).ok());
     REQUIRE(editor.apply(setSlot(shown, {1, 0}, Note{.pitch = Pitch{Pitch::lowest + 1}})).ok());
-    const SlotRect all = SlotRect::wholePattern();
+    const SlotRect all = SlotRect::wholeGrid();
     for (const int semitones : {2, -2, 5, -5, INT_MAX, INT_MIN})
         checkRefused(editor, transposeSlots(shown, all, semitones));
 
     REQUIRE(editor.apply(transposeSlots(shown, all, 1)).ok());
-    CHECK(std::get<Note>(patternIn(editor).at({0, 0})).pitch == Pitch{Pitch::highest});
+    CHECK(std::get<Note>(gridIn(editor).at({0, 0})).pitch == Pitch{Pitch::highest});
     checkRefused(editor, transposeSlots(shown, all, 1));
     REQUIRE(editor.apply(transposeSlots(shown, all, -2)).ok());
-    CHECK(std::get<Note>(patternIn(editor).at({1, 0})).pitch == Pitch{Pitch::lowest});
+    CHECK(std::get<Note>(gridIn(editor).at({1, 0})).pitch == Pitch{Pitch::lowest});
     checkRefused(editor, transposeSlots(shown, all, -1));
 }
 
@@ -346,16 +439,16 @@ TEST_CASE("transpose leaves drums alone unless told otherwise")
     // Nobody has made instrument 9 yet, so it is not a drum.
     song.patterns.at(0).at({0, 2}) = Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{9}};
     Editor editor{song};
-    const auto pitchAt = [&](int step) { return std::get<Note>(patternIn(editor).at({0, step})).pitch; };
+    const auto pitchAt = [&](int step) { return std::get<Note>(gridIn(editor).at({0, step})).pitch; };
 
     // The drum is at the top of the range, but it does not move, so it does not stop the others.
-    REQUIRE(editor.apply(transposeSlots(shown, SlotRect::wholePattern(), 1)).ok());
+    REQUIRE(editor.apply(transposeSlots(shown, SlotRect::wholeGrid(), 1)).ok());
     CHECK(pitchAt(0) == Pitch{61});
     CHECK(pitchAt(1) == Pitch{Pitch::highest});
     CHECK(pitchAt(2) == Pitch{61});
 
-    checkRefused(editor, transposeSlots(shown, SlotRect::wholePattern(), 1, {.includeDrums = true}));
-    REQUIRE(editor.apply(transposeSlots(shown, SlotRect::wholePattern(), -1, {.includeDrums = true})).ok());
+    checkRefused(editor, transposeSlots(shown, SlotRect::wholeGrid(), 1, {.includeDrums = true}));
+    REQUIRE(editor.apply(transposeSlots(shown, SlotRect::wholeGrid(), -1, {.includeDrums = true})).ok());
     CHECK(pitchAt(0) == Pitch{60});
     CHECK(pitchAt(1) == Pitch{Pitch::highest - 1});
 }
@@ -397,23 +490,28 @@ TEST_CASE("rotate")
     }
 }
 
-TEST_CASE("rotate works on a whole pattern")
+TEST_CASE("rotate works on all tracks")
 {
-    Editor editor = editorWith({"a", "", "", "", "", "", "", endingWith("-b")});
-    REQUIRE(editor.apply(rotateSlots(shown, SlotRect::wholePattern(), 1)).ok());
-    CHECK(corner(editor, 8, 2) == Rows{".a", "..", "..", "..", "..", "..", "..", "b."});
-    CHECK(lastSteps(editor, 7, 2) == ".-");
+    Rows tracks(trackCount);
+    tracks.front() = "a";
+    tracks.back() = endingWith("-b");
+    Editor editor = editorWith(tracks);
+    REQUIRE(editor.apply(rotateSlots(shown, SlotRect::wholeGrid(), 1)).ok());
+    Rows expected(trackCount, "..");
+    expected.front() = ".a";
+    expected.back() = "b.";
+    CHECK(corner(editor, trackCount, 2) == expected);
+    CHECK(lastSteps(editor, trackCount - 1, 2) == ".-");
 }
 
 TEST_CASE("velocity, glide and instrument change selected notes and nothing else")
 {
     const Rows start{"ab-|.c", "dddddd"};
     const SlotRect block{.track = 0, .step = 1, .tracks = 1, .steps = 5};
-    Song song = makeNewSong();
-    song.patterns.at(0) = drawn(shown, start);
+    Song song = editorWith(start).song();
     song.instruments.resize(4);
     Editor editor{song};
-    Pattern expected = patternIn(editor);
+    SlotGrid expected = gridIn(editor);
     Note& first = std::get<Note>(expected.at({0, 1}));
     Note& second = std::get<Note>(expected.at({0, 5}));
 
@@ -437,7 +535,7 @@ TEST_CASE("velocity, glide and instrument change selected notes and nothing else
         REQUIRE(editor.apply(setInstrumentOfNotes(shown, block, InstrumentNumber{4})).ok());
         first.instrument = second.instrument = InstrumentNumber{4};
     }
-    CHECK(patternIn(editor) == expected);
+    CHECK(gridIn(editor) == expected);
 }
 
 TEST_CASE("velocity can change a single note")
@@ -445,9 +543,9 @@ TEST_CASE("velocity can change a single note")
     for (const int velocity : {1, 64, 126}) {
         Editor editor = editorWith({"aaa"});
         REQUIRE(editor.apply(setVelocity(shown, SlotRect::single({0, 1}), Velocity{velocity})).ok());
-        Pattern expected = drawn(shown, {"aaa"});
+        SlotGrid expected = drawn({"aaa"});
         std::get<Note>(expected.at({0, 1})).velocity = Velocity{velocity};
-        CHECK(patternIn(editor) == expected);
+        CHECK(gridIn(editor) == expected);
     }
 }
 
@@ -455,7 +553,7 @@ TEST_CASE("notes cannot be given an instrument that the song does not have")
 {
     Editor editor = editorWith({"aaa"});
     const InstrumentNumber missing{2};
-    checkRefused(editor, setInstrumentOfNotes(shown, SlotRect::wholePattern(), missing));
+    checkRefused(editor, setInstrumentOfNotes(shown, SlotRect::wholeGrid(), missing));
     checkRefused(editor, setSlot(shown, {0, 0}, Note{.instrument = missing}));
     CHECK(editor.check(setSlot(shown, {0, 0}, Note{.instrument = missing})).error().message == "Choose a sound first.");
 }
@@ -466,7 +564,7 @@ TEST_CASE("notes that already name a missing instrument can still be edited, and
     Editor editor = editorWith({"b"});
     REQUIRE(editor.apply(moveSlots(shown, SlotRect::single({0, 0}), {0, 1})).ok());
     REQUIRE(editor.apply(copySlots(shown, SlotRect::single({0, 1}), {0, 1})).ok());
-    const SlotBlock block = copySlots(patternIn(editor), SlotRect::single({0, 1}));
+    const SlotBlock block = copySlots(gridIn(editor), SlotRect::single({0, 1}));
     REQUIRE(editor.apply(pasteSlots(shown, {0, 3}, block)).ok());
     CHECK(corner(editor, 1, 4) == Rows{".bbb"});
 }
@@ -474,33 +572,33 @@ TEST_CASE("notes that already name a missing instrument can still be edited, and
 TEST_CASE("edits of notes do nothing where there are no notes")
 {
     Editor editor = editorWith({"-|."});
-    const SlotRect all = SlotRect::wholePattern();
+    const SlotRect all = SlotRect::wholeGrid();
     checkChangesNothing(editor, transposeSlots(shown, all, 5));
     checkChangesNothing(editor, setVelocity(shown, all, Velocity{1}));
     checkChangesNothing(editor, setGlide(shown, all, true));
     checkChangesNothing(editor, setInstrumentOfNotes(shown, all, InstrumentNumber{1}));
 }
 
-TEST_CASE("every slot edit refuses a selection outside the grid and a pattern that is gone")
+TEST_CASE("every slot edit refuses a selection outside the grid and a place that is gone")
 {
-    const auto everyEdit = [](PatternId pattern, const SlotRect& rect) {
+    const auto everyEdit = [](int place, const SlotRect& rect) {
         return std::vector<Command>{
-            clearSlots(pattern, rect),
-            cutSlots(pattern, rect),
-            moveSlots(pattern, rect, {0, 1}),
-            copySlots(pattern, rect, {0, 1}),
-            transposeSlots(pattern, rect, 1),
-            rotateSlots(pattern, rect, 1),
-            setVelocity(pattern, rect, Velocity{1}),
-            setGlide(pattern, rect, true),
-            setInstrumentOfNotes(pattern, rect, InstrumentNumber{1}),
+            clearSlots(place, rect),
+            cutSlots(place, rect),
+            moveSlots(place, rect, {0, 1}),
+            copySlots(place, rect, {0, 1}),
+            transposeSlots(place, rect, 1),
+            rotateSlots(place, rect, 1),
+            setVelocity(place, rect, Velocity{1}),
+            setGlide(place, rect, true),
+            setInstrumentOfNotes(place, rect, InstrumentNumber{1}),
         };
     };
     Editor editor = editorWith(Rows(trackCount, std::string(stepCount, 'c')));
     const SlotRect outside[] = {
         {.track = -1, .step = 0, .tracks = 2, .steps = 2},
         {.track = 0, .step = -1, .tracks = 2, .steps = 2},
-        {.track = 7, .step = 0, .tracks = 2, .steps = 2},
+        {.track = lastTrack, .step = 0, .tracks = 2, .steps = 2},
         {.track = 0, .step = 31, .tracks = 2, .steps = 2},
         {.track = 0, .step = 0, .tracks = 0, .steps = 1},
         {.track = 0, .step = 0, .tracks = 1, .steps = 0},
@@ -510,9 +608,10 @@ TEST_CASE("every slot edit refuses a selection outside the grid and a pattern th
         for (const Command& command : everyEdit(shown, rect))
             checkRefused(editor, command);
 
-    const PatternId gone{77};
-    for (const Command& command : everyEdit(gone, SlotRect::wholePattern()))
-        checkRefused(editor, command);
-    checkRefused(editor, setSlot(gone, {0, 0}, Stop{}));
-    checkRefused(editor, pasteSlots(gone, {0, 0}, copySlots(patternIn(editor), SlotRect::wholePattern())));
+    for (const int gone : {-1, 1, INT_MAX, INT_MIN}) {
+        for (const Command& command : everyEdit(gone, SlotRect::wholeGrid()))
+            checkRefused(editor, command);
+        checkRefused(editor, setSlot(gone, {0, 0}, Stop{}));
+        checkRefused(editor, pasteSlots(gone, {0, 0}, copySlots(gridIn(editor), SlotRect::wholeGrid())));
+    }
 }

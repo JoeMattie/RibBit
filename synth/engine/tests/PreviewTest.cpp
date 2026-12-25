@@ -2,6 +2,7 @@
 
 #include "synth/engine/LiveEngine.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -32,13 +33,20 @@ Song busySong()
     song.instruments.resize(2);
     song.instruments[0].controls = {{"release", 700.0}, {"glide_time", 2.0}};
     song.instruments[1].controls = {{"volume", 0.0}, {"release", 900.0}};
-    Pattern& pattern = song.patterns[0];
     for (int each = 0; each < trackCount; ++each) {
-        pattern.at({each, 0}) = Note{.pitch = Pitch{40 + each}, .velocity = Velocity{40}};
-        pattern.at({each, 6 + each}) = Note{.pitch = Pitch{52 + each}, .velocity = Velocity{40}, .glide = true};
-        pattern.at({each, 20}) = Stop{};
-        pattern.at({each, 22}) = Note{.pitch = Pitch{45}, .velocity = Velocity{40}, .glide = true};
+        slotIn(song, 0, {each, 0}) = Note{.pitch = Pitch{40 + each}, .velocity = Velocity{40}};
+        slotIn(song, 0, {each, 6 + each % 12}) =
+            Note{.pitch = Pitch{52 + each}, .velocity = Velocity{40}, .glide = true};
+        slotIn(song, 0, {each, 20}) = Stop{};
+        slotIn(song, 0, {each, 22}) = Note{.pitch = Pitch{45}, .velocity = Velocity{40}, .glide = true};
     }
+    return song;
+}
+
+Song withoutNotesOn(int each, Song song)
+{
+    for (int step = 0; step < stepCount; ++step)
+        slotIn(song, 0, {each, step}) = Empty{};
     return song;
 }
 
@@ -95,8 +103,7 @@ TEST_CASE("a preview adds its sound to its track, and nothing of it is left afte
 {
     Song withoutNotes = busySong();
     for (int each = 0; each < trackCount; ++each)
-        for (int step = 0; step < stepCount; ++step)
-            withoutNotes.patterns[0].at({each, step}) = Empty{};
+        withoutNotes = withoutNotesOn(each, withoutNotes);
     Rig untouched(busySong()), alone(withoutNotes), rig(busySong());
     const auto check = [&](int frames) {
         const auto song = untouched.hear(frames), preview = alone.hear(frames), both = rig.hear(frames);
@@ -135,6 +142,7 @@ TEST_CASE("MUTE, SOLO and the fader of its track count for a preview")
          }) {
         CAPTURE(name);
         Song song = makeNewSong();
+        song.tracks[track].volume = Volume{80};
         Rig rig(song);
         rig.engine.previewDown(track, Note{});
         const float before = rig.levelLater();
@@ -147,7 +155,9 @@ TEST_CASE("MUTE, SOLO and the fader of its track count for a preview")
 
 TEST_CASE("stop lets a preview go, play cuts it off, and letting it go afterwards does nothing")
 {
-    const Song song = makeNewSong();
+    constexpr int longerThanACut = 1000, longerThanTheRelease = 20 * framesInStep;
+    Song song = makeNewSong();
+    song.instruments[0].controls = {{"release", 900.0}};
     for (const bool playsAgain : {false, true}) {
         CAPTURE(playsAgain);
         Rig rig(song);
@@ -157,10 +167,39 @@ TEST_CASE("stop lets a preview go, play cuts it off, and letting it go afterward
             rig.engine.play(startOfSong(song));
         else
             rig.engine.stop();
+        rig.hear(longerThanACut);
+        rig.engine.takeLevels();
+        rig.hear(framesInStep);
+        const bool stillFades = rig.engine.takeLevels().tracks[track] > 0;
+        CHECK(stillFades == !playsAgain);
+        rig.hear(longerThanTheRelease);
         CHECK(rig.levelLater() == 0);
         rig.engine.keyDown(track, Note{});
         rig.engine.previewUp(track);
         CHECK(rig.levelLater() > 0.01f);
+    }
+}
+
+TEST_CASE("when the song ends by itself, a preview sounds on until it is let go or its Length is over")
+{
+    constexpr int songFrames = stepCount * framesInStep, framesOfLength = 4 * framesInStep;
+    for (const bool hasLength : {false, true}) {
+        CAPTURE(hasLength);
+        Song song = makeNewSong();
+        if (hasLength)
+            song.instruments[0].controls = {{"length_ms", 1000.0 * framesOfLength / sampleRate}};
+        Rig rig(song);
+        rig.engine.setOptions({.repeatSong = false});
+        rig.hear(songFrames - framesInStep);
+        rig.engine.previewDown(track, Note{});
+        rig.hear(framesInStep + 1);
+        REQUIRE(rig.engine.playhead().state == PlayState::songEnded);
+        CHECK(rig.levelLater() > 0.01f);
+        if (hasLength)
+            rig.hear(framesOfLength);
+        else
+            rig.engine.previewUp(track);
+        CHECK(rig.levelLater() == 0);
     }
 }
 
@@ -236,7 +275,7 @@ TEST_CASE("the sound thread asks for no memory when its queue is full of preview
 
 TEST_CASE("previews come from another thread than the sound")
 {
-    Rig rig(busySong());
+    Rig rig(withoutNotesOn(track, busySong())); // So that only previews sound on that track.
     std::atomic<bool> isDone{false};
     std::thread sound([&] {
         std::vector<float> left(128), right(128);

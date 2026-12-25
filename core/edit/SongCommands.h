@@ -8,7 +8,7 @@
 namespace iconsequence {
 
 // These take songs in which findProblem() finds nothing, as Editor holds them. Patterns have ids from
-// lowestPatternId to this one, so two digits are enough to show any of them.
+// lowestPatternId to this one.
 inline constexpr PatternId highestPatternId = patternWithNumber(mostPatterns - 1);
 
 Command renameSong(std::string name);
@@ -22,35 +22,57 @@ Command setMuted(int track, bool isMuted);
 Command setSolo(int track, bool isSolo);
 Command setMasterVolume(Volume volume);
 
-/// Adds an empty pattern and plays it at this position in the order. It gets the lowest id that is not
-/// played and holds nothing. Afterwards song().order[orderIndex] is that id.
-Command addPattern(int orderIndex);
+// In the playing order, places and rows count from 0. A new pattern gets the lowest number that is not played and holds
+// nothing. A column that holds no pattern any more goes away. The last pattern of a song cannot be taken out.
+// A pattern that no longer plays keeps its notes.
 
-/// Adds a copy of a pattern, with an id chosen in the same way, and plays it at this position in the order.
-Command copyPattern(PatternId pattern, int orderIndex);
+/// Adds a column here, with an empty pattern in each row.
+Command addColumn(int place);
+/// Adds a column right after this one, with copies of its patterns. Empty slots stay empty, and a pattern that stands in
+/// two rows gives one copy that stands in both.
+Command copyColumn(int place);
+/// Adds a column here that plays these patterns.
+Command insertInOrder(int place, Column column);
+Command removeFromOrder(int place, int count = 1);
+/// The others shift, so that afterwards the moved column stands at toPlace.
+Command moveInOrder(int fromPlace, int toPlace);
 
-/// Removes a pattern and every position that plays it. Refused when nothing would be left to play.
+// For a single pattern. The first three put one in the slot to the right. When that is taken, a new column comes in
+// between, which holds only this one. Either way, it then stands at the next place, in the same row.
+Command addPatternAfter(OrderSlot slot);
+Command copyPattern(OrderSlot slot);
+Command repeatPattern(OrderSlot slot);
+/// Puts an empty pattern in a slot that has none.
+Command addPatternIn(OrderSlot slot);
+Command removeFromColumn(OrderSlot slot);
+/// Onto an empty slot, the pattern moves. Onto another pattern, the two swap. The place after the last column counts as
+/// an empty one. See slotAfterMove() for where the pattern stands then.
+Command movePattern(OrderSlot from, OrderSlot to);
+/// Plays another pattern in this slot. An id that is not in the song yet becomes an empty pattern.
+Command setInOrder(OrderSlot slot, PatternId pattern);
+
+/// The slot of the pattern that movePattern() moved. It is one place further left when its old column went away.
+OrderSlot slotAfterMove(const Song& before, OrderSlot from, OrderSlot to);
+
+/// Removes a pattern from the song and from every slot that plays it.
 Command removePattern(PatternId pattern);
 
-/// These change only the playing order. The first position is 0. A pattern that no longer plays keeps its notes.
-/// The only position that is left cannot be removed.
-Command insertInOrder(int orderIndex, PatternId pattern);
-Command removeFromOrder(int orderIndex, int count = 1);
-/// The others shift, so that afterwards the moved one stands at toIndex.
-Command moveInOrder(int fromIndex, int toIndex);
-/// Plays another pattern at this position. An id that is not in the song yet becomes an empty pattern.
-Command setInOrder(int orderIndex, PatternId pattern);
-
 /// Copies a stretch of the order, with the patterns as they are now. Later edits do not change the copy.
-/// Empty when there are no such positions.
-std::vector<Pattern> copyPositions(const Song& song, int orderIndex, int count);
+struct CopiedColumns {
+    std::vector<Column> columns;
+    std::vector<Pattern> patterns; ///< Each one once.
 
-/// Pastes what copyPositions() gave as new patterns, from this position on. A pattern that the group
-/// plays twice becomes one new pattern.
-Command pasteAsCopies(std::vector<Pattern> group, int orderIndex);
+    bool isEmpty() const { return columns.empty(); }
+};
+/// Empty when there are no such places.
+CopiedColumns copyPlaces(const Song& song, int place, int count);
 
-/// Plays the same pattern numbers again, from this position on. A number plays what it holds by then,
+/// Pastes what copyPlaces() gave with new patterns, from this place on. A pattern that the group plays twice becomes
+/// one new pattern.
+Command pasteAsCopies(CopiedColumns group, int place);
+
+/// Plays the same pattern numbers again, from this place on. A number plays what it holds by then,
 /// also when it was edited or reused after it was copied.
-Command insertGroupInOrder(int orderIndex, std::vector<PatternId> group);
+Command insertGroupInOrder(int place, std::vector<Column> group);
 
 } // namespace iconsequence

@@ -2,6 +2,7 @@
 
 #include "songfile/format/CleanText.h"
 #include "songfile/format/FileKind.h"
+#include "songfile/format/OldSongs.h"
 
 #include <algorithm>
 #include <utility>
@@ -19,12 +20,14 @@ std::string openingMessage(const ReadReport& report, const FileKind& kind)
 {
     const std::string noun(kind.noun);
     std::string message;
+    const auto addLine = [&](const std::string& line) { message += (message.empty() ? "" : "\n") + line; };
+    if (report.convertedShape)
+        addLine("This " + noun + " was made with " + std::to_string(oldTrackCount) + " tracks. It has "
+                + std::to_string(trackCount) + " now.");
     if (report.newer)
-        message = "This " + noun + " was made with a newer version. Some of it will be missing or sound different.";
-    if (report.newer && !report.repairs.empty())
-        message += '\n';
+        addLine("This " + noun + " was made with a newer version. Some of it will be missing or sound different.");
     if (!report.repairs.empty())
-        message += "Some of this " + noun + " was damaged and has been repaired.";
+        addLine("Some of this " + noun + " was damaged and has been repaired.");
     return message;
 }
 
@@ -44,10 +47,10 @@ std::string listOf(const NameList& names)
     return list;
 }
 
-void FileNotes::setFileVersion(int version)
+void FileNotes::setFileVersion(int version, const FileKind& kind)
 {
-    fileIsOlder = version < formatVersion;
-    fileIsNewer = version > formatVersion;
+    fileIsOlder = version < kind.version;
+    fileIsNewer = version > kind.version;
     report.newer = report.newer || fileIsNewer;
 }
 

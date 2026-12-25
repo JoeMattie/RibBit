@@ -24,11 +24,11 @@ TEST_CASE("an instrument can get another sound, and its notes stay")
 {
     SynthRig rig;
     rig.put(2, 3, test::noteWith(48));
-    const auto pattern = rig.app.workspace.shownPattern();
+    const auto slots = rig.app.workspace.shownSlots();
     rig.openPage();
     test::press(rig.page->titleRow(), "Next sound");
     CHECK(rig.sound() == test::smallPresets()[1].sound);
-    CHECK(rig.app.workspace.shownPattern() == pattern);
+    CHECK(rig.app.workspace.shownSlots() == slots);
 }
 
 TEST_CASE("a changed sound says so")
@@ -1405,7 +1405,7 @@ TEST_CASE("pictures of the page")
     juce::LookAndFeel::setDefaultLookAndFeel(&style);
     const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
     const auto sounds = juce::StringArray{"Kick", "Buzz Bass", "Major Pad"};
-    for (const auto size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
+    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         AppModel model{std::make_unique<juce::PropertySet>()};
         PageView view{model};
         view.setSize(size.x, size.y);

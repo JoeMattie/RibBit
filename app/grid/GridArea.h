@@ -10,7 +10,7 @@ namespace iconsequence {
 
 struct AppContext;
 
-// The 8 by 32 grid. It turns fingers, the mouse and keys into calls to the Workspace, and draws what the
+// The grid of all tracks and steps. It turns fingers, the mouse and keys into calls to the Workspace, and draws what the
 // Workspace holds. The rules for editing are in the core and in the Workspace, not here.
 class GridArea final : public juce::Component,
                        public juce::TooltipClient,
@@ -56,8 +56,7 @@ private:
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     struct GridPress {
         juce::MouseInputSource finger;
-        PatternId pattern;
-        Identity patternIdentity;
+        ShownPatterns patterns;
         SlotRect selectionBefore;
         SlotPosition from;
         SlotPosition to;
@@ -66,6 +65,7 @@ private:
         juce::Time pressed;
         int clickCounter = 0; // Of the whole app, so that a press on another control between two shows.
         PressKind kind;
+        bool isPlain = true; // No key was held.
 
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
         bool startsOnFilledSlot = false;
@@ -80,8 +80,7 @@ private:
     };
 
     struct Click {
-        PatternId pattern;
-        Identity patternIdentity;
+        ShownPatterns patterns;
         int clickCounter = 0;
         SlotPosition slot;
         juce::Time pressed;
@@ -91,7 +90,7 @@ private:
     // What the wheel does over one note until it rests. It is one step to undo.
     struct WheelRun {
         SlotPosition slot;
-        Identity patternIdentity;
+        ShownPatterns patterns;
         std::shared_ptr<const Song> song; // As the last notch left it, so that any other change shows.
         grid::PitchWheel wheel{};
     };
@@ -124,7 +123,7 @@ private:
     grid::GridPicture pictureNow() const;
     void refresh();
 
-    void shownPatternChanged() override;
+    void shownPlaceChanged() override;
     void selectionChanged() override;
     void playheadMoved() override { refresh(); }
     void modeChanged() override { refresh(); }

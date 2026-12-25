@@ -440,7 +440,9 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                          noteSaved(place.file);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          lookForSongs();
-                         return showFilesLeft(end, [then, song] { then(song); });
+                         return showFilesLeft(end, [this, end, then, song] {
+                             tellAboutOldSong(end, [then, song] { then(song); });
+                         });
                      }
                      showFilesLeft(end);
                      const auto isLeaving = isBusy && !isPartOfMore;
@@ -471,7 +473,7 @@ void SongDesk::exportProjectFile()
     const auto write = [this, song = keeper->songToExport()](const Place& place, const ThenEnd& then) {
         keeper->saveCopy(song, pathTo(place.file), place.agreed, [this, then](const SaveEnd& end) {
             showFilesLeft(end);
-            then(end);
+            tellAboutOldSong(end, [then, end] { then(end); });
         });
     };
     const auto tell = [this](const juce::File& file) {
@@ -625,6 +627,13 @@ void SongDesk::showFilesLeft(const SaveEnd& end, const Then& then)
             }});
     else if (then)
         then();
+}
+
+void SongDesk::tellAboutOldSong(const SaveEnd& end, const Then& then)
+{
+    if (end.oldSong.empty())
+        return then();
+    ask(questions::keptOldSong(end), {then});
 }
 
 void SongDesk::warnAboutLostParts(const Then& goOn, const Then& cancel)

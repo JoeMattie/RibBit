@@ -59,19 +59,19 @@ TEST_CASE("a right click erases what is in its slot, and moves neither the curso
             t.put(slot, erased);
             t.put({3, 3}, high);
             t.context.workspace.select(several);
-            const auto before = t.pattern();
+            const auto before = t.slots();
 
             t.rightClick(slot);
-            CHECK(t.pattern().at(slot) == empty);
-            CHECK(t.grid.shownPicture().pattern.at(slot) == empty);
-            CHECK(t.pattern().at({3, 3}) == Slot{high});
-            CHECK(t.pattern().at(original) == Slot{low});
+            CHECK(t.slots().at(slot) == empty);
+            CHECK(t.grid.shownPicture().slots.at(slot) == empty);
+            CHECK(t.slots().at({3, 3}) == Slot{high});
+            CHECK(t.slots().at(original) == Slot{low});
             CHECK(t.context.workspace.selection() == several);
             CHECK(t.context.workspace.cursor() == original);
             CHECK(t.context.workspace.playhead().step == 0);
 
             t.context.workspace.undo();
-            CHECK(t.pattern() == before);
+            CHECK(t.slots() == before);
         }
 }
 
@@ -83,22 +83,22 @@ TEST_CASE("right clicks on empty slots place exact copies of the selected note o
         t.context.toggles.set(Toggle::tapMovesPlayhead, true);
         t.context.toggles.set(Toggle::moveCursorAfterNote, true);
         t.context.workspace.setInstrument(InstrumentNumber{3}); // What a typed note would get.
-        const auto places = {SlotPosition{2, 3}, SlotPosition{2, 9}, SlotPosition{7, 31}};
+        const auto places = {SlotPosition{2, 3}, SlotPosition{2, 9}, test::lastSlot};
         for (const auto place : places) {
             t.rightClick(place);
-            CHECK(t.pattern().at(place) == selected);
+            CHECK(t.slots().at(place) == selected);
             CHECK(t.context.workspace.selection() == SlotRect::single(original));
             CHECK(t.context.workspace.cursor() == original);
             CHECK(t.context.workspace.playhead().step == 0);
         }
-        CHECK(t.pattern().at(original) == selected);
+        CHECK(t.slots().at(original) == selected);
 
         t.context.workspace.undo(); // One click at a time.
-        CHECK(t.pattern().at({7, 31}) == empty);
-        CHECK(t.pattern().at({2, 9}) == selected);
+        CHECK(t.slots().at(test::lastSlot) == empty);
+        CHECK(t.slots().at({2, 9}) == selected);
         t.context.workspace.undo();
-        CHECK(t.pattern().at({2, 9}) == empty);
-        CHECK(t.pattern().at({2, 3}) == selected);
+        CHECK(t.slots().at({2, 9}) == empty);
+        CHECK(t.slots().at({2, 3}) == selected);
     }
 }
 
@@ -111,13 +111,13 @@ TEST_CASE("a right click on an empty slot copies a selected note or stop in one 
             t.context.workspace.select(SlotRect::single(original));
             if (isPlaying)
                 t.context.workspace.togglePlay();
-            const auto before = t.pattern();
+            const auto before = t.slots();
             const auto song = t.context.editor.snapshot();
 
             t.rightClick({5, 5});
-            CHECK(t.pattern().at({5, 5}) == selected);
-            CHECK(t.grid.shownPicture().pattern.at({5, 5}) == selected);
-            CHECK(t.pattern().at(original) == selected);
+            CHECK(t.slots().at({5, 5}) == selected);
+            CHECK(t.grid.shownPicture().slots.at({5, 5}) == selected);
+            CHECK(t.slots().at(original) == selected);
             CHECK(t.context.workspace.selection() == SlotRect::single(original));
             CHECK(t.context.workspace.cursor() == original);
             CHECK(t.context.workspace.isPlaying() == isPlaying);
@@ -127,7 +127,7 @@ TEST_CASE("a right click on an empty slot copies a selected note or stop in one 
                 continue;
             }
             t.context.workspace.undo();
-            CHECK(t.pattern() == before);
+            CHECK(t.slots() == before);
         }
 }
 
@@ -138,11 +138,11 @@ TEST_CASE("with a stop selected, a right click on a filled slot erases it, also 
     t.put({4, 4}, high);
     t.context.workspace.select(SlotRect::single(original));
     t.rightClick({4, 4});
-    CHECK(t.pattern().at({4, 4}) == empty);
+    CHECK(t.slots().at({4, 4}) == empty);
     t.rightClick(original);
-    CHECK(t.pattern().at(original) == empty);
+    CHECK(t.slots().at(original) == empty);
     t.rightClick({4, 4}); // Nothing is left to copy.
-    CHECK(t.pattern().at({4, 4}) == empty);
+    CHECK(t.slots().at({4, 4}) == empty);
 }
 
 TEST_CASE("a right click on an empty slot does nothing unless the selected slot shows a note or a stop")
@@ -153,10 +153,10 @@ TEST_CASE("a right click on an empty slot does nothing unless the selected slot 
         t.context.workspace.select(SlotRect::single({5, 5}));
         t.put({4, 8}, selected);
         t.context.workspace.select(SlotRect::single({4, 8}));
-        const auto before = t.pattern();
+        const auto before = t.slots();
         const auto song = t.context.editor.snapshot();
         t.rightClick({6, 6});
-        CHECK(t.pattern() == before);
+        CHECK(t.slots() == before);
         CHECK(t.context.editor.snapshot() == song);
         CHECK(t.context.workspace.selection() == SlotRect::single({4, 8}));
     }
@@ -168,8 +168,8 @@ TEST_CASE("once the selected note is erased, there is nothing left to copy")
     t.rightClick(original);
     t.rightClick({2, 6});
     t.rightClick(original);
-    CHECK(t.pattern().at({2, 6}) == empty);
-    CHECK(t.pattern().at(original) == empty);
+    CHECK(t.slots().at({2, 6}) == empty);
+    CHECK(t.slots().at(original) == empty);
 }
 
 TEST_CASE("a copy has what the selected note has now")
@@ -179,7 +179,7 @@ TEST_CASE("a copy has what the selected note has now")
     t.context.workspace.setVelocity(Velocity{33});
     t.context.workspace.setGlideAtCursor(false);
     t.rightClick({2, 6});
-    CHECK(t.pattern().at({2, 6}) ==
+    CHECK(t.slots().at({2, 6}) ==
           Slot{Note{.pitch = Pitch{53}, .instrument = InstrumentNumber{7}, .velocity = Velocity{33}, .glide = false}});
 }
 
@@ -189,14 +189,14 @@ TEST_CASE("a right drag from a stop or a break copies it, from an empty slot it 
         GridWithSelectedNote t;
         t.put({4, 4}, dragged);
         t.drag({4, 4}, {4, 8});
-        CHECK(t.pattern().at({4, 4}) == dragged);
-        CHECK(t.pattern().at({4, 8}) == dragged);
+        CHECK(t.slots().at({4, 4}) == dragged);
+        CHECK(t.slots().at({4, 8}) == dragged);
     }
 
     GridWithSelectedNote t;
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.drag({5, 5}, {6, 6});
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
     CHECK(t.context.workspace.selection() == SlotRect::spanning({5, 5}, {6, 6}));
 }
 
@@ -206,7 +206,7 @@ TEST_CASE("a right click that leaves its slot does nothing, also when it comes b
     t.put({4, 4}, high);
     t.put({4, 8}, Stop{});
     t.put({0, 4}, Stop{});
-    const auto before = t.pattern();
+    const auto before = t.slots();
     for (const auto slot : {SlotPosition{4, 4}, SlotPosition{4, 8}, SlotPosition{5, 5}}) {
         t.finger.press(t.centreOf(slot));
         t.finger.dragTo(t.centreOf({slot.track, slot.step + 1}));
@@ -217,20 +217,20 @@ TEST_CASE("a right click that leaves its slot does nothing, also when it comes b
         t.finger.press(t.centreOf(slot));
         t.finger.releaseAt(t.centreOf(slot).withY(2));
     }
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
     CHECK(t.context.workspace.selection() == SlotRect::single(original));
 }
 
 TEST_CASE("Escape takes a right click back")
 {
     GridWithSelectedNote t;
-    const auto before = t.pattern();
+    const auto before = t.slots();
     for (const auto slot : {original, SlotPosition{5, 5}}) {
         t.finger.press(t.centreOf(slot));
         t.type(juce::KeyPress{juce::KeyPress::escapeKey});
         t.finger.release();
     }
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
 }
 
 TEST_CASE("Ctrl with a click is a right click on a Mac, and a plain tap elsewhere")
@@ -243,7 +243,7 @@ TEST_CASE("Ctrl with a click is a right click on a Mac, and a plain tap elsewher
     GridWithSelectedNote t;
     t.finger.held = Mods{Mods::leftButtonModifier | Mods::ctrlModifier};
     t.rightClick({5, 5});
-    CHECK((t.pattern().at({5, 5}) == Slot{low}) == isRightClick);
+    CHECK((t.slots().at({5, 5}) == Slot{low}) == isRightClick);
     CHECK((t.context.workspace.selection() == SlotRect::single(original)) == isRightClick);
 }
 
@@ -329,21 +329,20 @@ TEST_CASE("a copy that is placed while the song plays is heard at once")
     CHECK(t.listen(2000) > 0.001f);
 }
 
-TEST_CASE("while playing, a right click works in the pattern that was pressed, even if the song has moved on since")
+TEST_CASE("while playing, a right click works in the column that was pressed, even if the song has moved on since")
 {
     GridWithSelectedNote t;
-    const auto first = t.context.workspace.shownPatternId(), second = t.addPattern();
-    const auto patternNow = [&](PatternId id) { return *t.context.editor.song().findPattern(id); };
-    const auto secondBefore = patternNow(second);
+    const auto first = t.context.workspace.shownPlace(), second = t.addColumn();
+    const auto secondBefore = t.slotsAt(second);
     for (const auto& expected : {Slot{low}, empty}) { // Places a copy, and then erases it.
-        t.context.workspace.showPattern(first, 0);
+        t.context.workspace.showPlace(first);
         t.finger.press(t.centreOf({3, 8}));
         t.playUntilHeard(second);
         t.finger.release();
         t.settle();
-        CHECK(patternNow(first).at({3, 8}) == expected);
-        CHECK(patternNow(second) == secondBefore);
-        CHECK(t.context.workspace.shownPatternId() == second);
+        CHECK(t.slotsAt(first).at({3, 8}) == expected);
+        CHECK(t.slotsAt(second) == secondBefore);
+        CHECK(t.context.workspace.shownPlace() == second);
         CHECK(t.context.workspace.isPlaying());
         CHECK(t.context.workspace.selection() == SlotRect::single(original));
         t.playUntilHeard(first);

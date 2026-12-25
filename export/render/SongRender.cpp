@@ -34,9 +34,8 @@ std::int64_t songFrames(const Song& song, double sampleRate, std::optional<Posit
         return isInSong(*positions, song) ? songFrames(onlyPositions(song, *positions), sampleRate) : 0;
 
     std::int64_t ticks = 0;
-    for (const PatternId id : song.order)
-        if (const Pattern* pattern = song.findPattern(id))
-            ticks += stepStartTick(playedStepCount(*pattern), song.shuffle);
+    for (const Column& column : song.order)
+        ticks += stepStartTick(playedStepCount(song, column), song.shuffle);
     return std::llround(exactFrame(static_cast<double>(ticks), song.tempo, sampleRate));
 }
 

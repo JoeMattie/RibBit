@@ -26,7 +26,9 @@ const std::string newerParts = "Instrument 1: drawn_wave, oscillators, waveform,
 /// a setting that it knows.
 std::string writtenByUs(const std::string& laterText, bool isChanged = false)
 {
-    const std::string text = with(laterText, "\"formatVersion\": 2", "\"formatVersion\": 1");
+    const bool isSong = laterText.find("\"formatVersion\": 3") != std::string::npos;
+    const std::string text = isSong ? with(laterText, "\"formatVersion\": 3", "\"formatVersion\": 2")
+                                    : with(laterText, "\"formatVersion\": 2", "\"formatVersion\": 1");
     return test::withoutAppVersion(isChanged ? with(text, "\"cutoff\": 4321.5", "\"cutoff\": 987.5") : text);
 }
 

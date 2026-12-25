@@ -85,12 +85,9 @@ TEST_CASE("one sound file that is opened twice gives two sounds, which can stand
 
 TEST_CASE("only empty patterns that never play are left out")
 {
-    Song song = makeNewSong();
-    song.patterns.push_back({.id = PatternId{2}});
-    song.patterns.push_back({.id = PatternId{3}});
+    Song song = makeNewSong(); // It has patterns 1 to 4.
     song.patterns[2].at({0, 0}) = Stop{};
-    song.patterns.push_back({.id = PatternId{4}});
-    song.order.push_back(PatternId{4});
+    song.order = {Column::with(PatternId{1}), Column::with(PatternId{4}, 3)};
 
     const Song back = opened(textOf(song)).song;
     REQUIRE(back.patterns.size() == 3);
@@ -167,7 +164,8 @@ TEST_CASE("a song that is not sound is not written")
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
 
     song = makeNewSong();
-    song.patterns[0].id = song.order[0] = patternWithNumber(mostPatterns);
+    song.patterns[3].id = patternWithNumber(mostPatterns);
+    song.order[0].at(3) = song.patterns[3].id;
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
 }
 
@@ -176,7 +174,8 @@ TEST_CASE("sounds come back with every value the same, and keep what a newer app
     std::mt19937 random(5);
     for (int count = 0; count < 200; ++count) {
         CAPTURE(count);
-        for (const Instrument& sound : test::randomSong(random).instruments) {
+        for (Instrument sound : test::randomSong(random).instruments) {
+            sound.colour.reset(); // It belongs to the song, not to the sound.
             const auto text = soundToText(sound, test::synthRules());
             REQUIRE(text.ok());
             const auto back = soundFromText(text.value(), test::synthRules());

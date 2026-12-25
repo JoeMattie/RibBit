@@ -12,8 +12,7 @@ using namespace iconsequence;
 TEST_CASE("a note placed in the grid is heard from its exact sample")
 {
     Editor editor;
-    const PatternId pattern = editor.song().order[0];
-    REQUIRE(editor.apply(setSlot(pattern, {.track = 5, .step = 3}, Note{.pitch = Pitch{69}})).ok());
+    REQUIRE(editor.apply(setSlot(0, {.track = 5, .step = 3}, Note{.pitch = Pitch{69}})).ok());
 
     for (const int blockSize : {1, 441, 512, 30000}) {
         CAPTURE(blockSize);

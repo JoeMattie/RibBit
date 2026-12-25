@@ -84,9 +84,10 @@ private:
 
 bool isPossible(const Playhead& playhead, const Song& song)
 {
-    if (playhead.position.pattern == PatternId{})
-        return playhead.position.step == 0;
-    return song.findPattern(playhead.position.pattern) && playhead.position.step >= 0 && playhead.position.step < 32;
+    const auto [place, step] = playhead.position;
+    if (!place)
+        return step == 0;
+    return *place >= 0 && *place < static_cast<int>(song.order.size()) && step >= 0 && step < 32;
 }
 
 bool settlesSoon(const LiveEngine& engine)
@@ -127,7 +128,9 @@ TEST_CASE("wild editing on one thread never disturbs the sound on another")
                 while (!performer.finish())
                     std::this_thread::yield();
                 CHECK(settlesSoon(engine));
-                CHECK(engine.playhead().state == PlayState::stopped);
+                const PlayState state = engine.playhead().state;
+                // A song that has come to its end before the stop stays ended.
+                CHECK((state == PlayState::stopped || state == PlayState::songEnded));
             };
             bool playheadIsPossible = true;
             bool levelsAreSane = true;

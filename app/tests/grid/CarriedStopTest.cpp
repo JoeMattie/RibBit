@@ -36,10 +36,10 @@ struct GridWithNote : test::TestGrid {
     }
 };
 
-Pattern withStopAt(Pattern pattern, SlotPosition slot)
+SlotGrid withStopAt(SlotGrid slots, SlotPosition slot)
 {
-    pattern.at(slot) = Stop{};
-    return pattern;
+    slots.at(slot) = Stop{};
+    return slots;
 }
 } // namespace
 
@@ -50,14 +50,14 @@ TEST_CASE("a right drag sideways carries a stop out of a note, which lands on an
              {SlotPosition{3, 7}, SlotPosition{3, 31}, SlotPosition{3, 0}, SlotPosition{7, 9}, SlotPosition{0, 6}}) {
             GridWithNote t;
             t.context.workspace.setDragAction(action);
-            const auto before = t.pattern();
+            const auto before = t.slots();
             t.carryStopTo(target);
-            CHECK(t.pattern() == before); // The song waits for the release.
+            CHECK(t.slots() == before); // The song waits for the release.
             t.finger.release();
-            CHECK(t.pattern() == withStopAt(before, target)); // So the note is as it was.
+            CHECK(t.slots() == withStopAt(before, target)); // So the note is as it was.
             CHECK(t.context.workspace.selection() == SlotRect::single(target));
             t.context.workspace.undo();
-            CHECK(t.pattern() == before);
+            CHECK(t.slots() == before);
         }
 }
 
@@ -68,7 +68,7 @@ TEST_CASE("dropping a stop on a softer note leaves the loudness of the next note
     t.put(target, Note{.pitch = Pitch{72}, .velocity = Velocity{20}});
     t.carryStopTo(target);
     t.finger.release();
-    CHECK(t.pattern().at(target) == Slot{Stop{}});
+    CHECK(t.slots().at(target) == Slot{Stop{}});
     CHECK(t.context.workspace.selection() == SlotRect::single(target));
     CHECK(t.context.workspace.velocity() == Velocity{90});
 
@@ -76,7 +76,7 @@ TEST_CASE("dropping a stop on a softer note leaves the loudness of the next note
     t.finger.held = juce::ModifierKeys::leftButtonModifier;
     t.tap(empty);
     t.context.workspace.enterNote(Pitch{60});
-    CHECK(std::get<Note>(t.pattern().at(empty)).velocity == Velocity{90});
+    CHECK(std::get<Note>(t.slots().at(empty)).velocity == Velocity{90});
 }
 
 TEST_CASE("the slot under the pointer shows where the stop will land")
@@ -87,7 +87,7 @@ TEST_CASE("the slot under the pointer shows where the stop will land")
     CHECK(t.looksLike(before));
     for (const auto slot : {SlotPosition{3, 7}, SlotPosition{5, 20}, SlotPosition{0, 6}}) {
         t.finger.dragTo(t.centreOf(slot));
-        CHECK(t.grid.shownPicture().pattern == withStopAt(before.pattern, slot));
+        CHECK(t.grid.shownPicture().slots == withStopAt(before.slots, slot));
         CHECK(t.grid.shownPicture().selection == SlotRect::single(slot));
     }
     t.finger.dragTo(t.centreOf(origin));
@@ -99,30 +99,30 @@ TEST_CASE("the slot under the pointer shows where the stop will land")
 TEST_CASE("a stop can be dropped where only the release says it is")
 {
     GridWithNote t;
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.pressRight(origin);
     t.finger.releaseAt(t.centreOf({4, 9}));
-    CHECK(t.pattern() == withStopAt(before, {4, 9}));
+    CHECK(t.slots() == withStopAt(before, {4, 9}));
 }
 
 TEST_CASE("the first movement decides between the pitch and a stop")
 {
     GridWithNote t;
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.takeStop();
-    t.finger.dragTo(t.centreOf(origin) - juce::Point{0.0f, 17.0f});
-    CHECK(t.grid.shownPicture().pattern == before); // No other pitch.
+    t.finger.dragTo(t.centreOf(origin) - juce::Point{0.0f, 10.0f}); // Enough for a semitone, and still in the slot.
+    CHECK(t.grid.shownPicture().slots == before);
     t.finger.dragTo(t.centreOf({1, origin.step}));
     t.finger.release();
-    CHECK(t.pattern() == withStopAt(before, {1, origin.step}));
+    CHECK(t.slots() == withStopAt(before, {1, origin.step}));
 
     t.context.workspace.undo();
     t.pressRight(origin);
     t.finger.dragTo(t.centreOf(origin) - juce::Point{2.0f, 17.0f});
     t.finger.dragTo(t.centreOf({origin.track, 12}) - juce::Point{0.0f, 17.0f});
     t.finger.release();
-    CHECK(t.pattern().at({origin.track, 12}) == Slot{Empty{}}); // No stop.
-    CHECK(std::get<Note>(t.pattern().at(origin)).pitch == Pitch{62});
+    CHECK(t.slots().at({origin.track, 12}) == Slot{Empty{}}); // No stop.
+    CHECK(std::get<Note>(t.slots().at(origin)).pitch == Pitch{62});
 }
 
 TEST_CASE("a dropped stop replaces a note or a break, and on another stop it changes nothing")
@@ -131,17 +131,17 @@ TEST_CASE("a dropped stop replaces a note or a break, and on another stop it cha
     for (const auto& there : {Slot{Note{.pitch = Pitch{72}}}, Slot{PatternBreak{}}, Slot{Stop{}}}) {
         GridWithNote t;
         t.put(target, there);
-        const auto before = t.pattern();
+        const auto before = t.slots();
         const auto song = t.context.editor.snapshot();
         t.carryStopTo(target);
         t.finger.release();
-        CHECK(t.pattern() == withStopAt(before, target));
+        CHECK(t.slots() == withStopAt(before, target));
         if (there == Slot{Stop{}}) {
             CHECK(t.context.editor.snapshot() == song);
             continue;
         }
         t.context.workspace.undo();
-        CHECK(t.pattern() == before);
+        CHECK(t.slots() == before);
     }
 }
 
@@ -189,25 +189,24 @@ TEST_CASE("pressing the note, pulling a stop out of it and dropping that are sil
 TEST_CASE("while playing, a carried stop lands in the pattern where it was taken, even if the song has moved on since")
 {
     GridWithNote t;
-    const auto first = t.context.workspace.shownPatternId(), second = t.addPattern();
-    const auto patternNow = [&](PatternId id) { return *t.context.editor.song().findPattern(id); };
-    const auto firstBefore = patternNow(first), secondBefore = patternNow(second);
+    const auto first = t.context.workspace.shownPlace(), second = t.addColumn();
+    const auto firstBefore = t.slotsAt(first), secondBefore = t.slotsAt(second);
     t.carryStopTo({3, 8});
     t.playUntilHeard(second);
-    CHECK(t.grid.shownPicture().pattern == withStopAt(firstBefore, {3, 8}));
+    CHECK(t.grid.shownPicture().slots == withStopAt(firstBefore, {3, 8}));
     t.finger.release();
-    CHECK(patternNow(first) == withStopAt(firstBefore, {3, 8}));
-    CHECK(patternNow(second) == secondBefore);
-    CHECK(t.context.workspace.shownPatternId() == second);
+    CHECK(t.slotsAt(first) == withStopAt(firstBefore, {3, 8}));
+    CHECK(t.slotsAt(second) == secondBefore);
+    CHECK(t.context.workspace.shownPlace() == second);
 }
 
 TEST_CASE("keys wait while a stop is carried")
 {
     GridWithNote t;
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.carryStopTo({3, 8});
     t.type(KeyPress{KeyPress::deleteKey});
     t.type(KeyPress{KeyPress::rightKey});
     t.finger.release();
-    CHECK(t.pattern() == withStopAt(before, {3, 8}));
+    CHECK(t.slots() == withStopAt(before, {3, 8}));
 }

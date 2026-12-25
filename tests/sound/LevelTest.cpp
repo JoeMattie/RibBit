@@ -119,7 +119,7 @@ TEST_CASE("tracks do not disturb each other: together they are the sum of each a
     for (int track = 0; track < trackCount; ++track)
         for (int step = track % 3; step < 16; step += 3) {
             const Slot slot = step % 5 == 4 ? Slot{Stop{}}
-                                            : Slot{Note{.pitch = Pitch{45 + 5 * track + step}, .velocity = Velocity{20},
+                                            : Slot{Note{.pitch = Pitch{40 + 4 * track + step}, .velocity = Velocity{20},
                                                 .glide = step % 2 == 1}};
             write(all, {track, step}, slot);
             write(alone[static_cast<std::size_t>(track)], {track, step}, slot);
@@ -159,7 +159,7 @@ TEST_CASE("a note whose instrument does not exist is silent and lets the soundin
     CHECK(loudestIn(tape.part(tape.framesIn(0.35), tape.length())) == 0);
 }
 
-TEST_CASE("eight loud tracks at 100% stay loud, and no sample goes above -1 dBFS")
+TEST_CASE("all tracks, loud and at 100%, stay loud, and no sample goes above -1 dBFS")
 {
     Song song = songWith({{{"volume", 2.0}}});
     for (int track = 0; track < trackCount; ++track) {
@@ -204,8 +204,9 @@ Tape loudMoment(const std::vector<int>& tracks, double pan)
 
 constexpr double ceiling = 0.8912509; // -1 dBFS
 
-/// All tracks through the limiter, and the same sound as it is without one: each track alone is too soft for it.
+/// Eight tracks through the limiter, and the same sound as it is without one: each track alone is too soft for it.
 struct LimitedSound {
+    static constexpr int tracks = 8;
     Tape tape;
     std::vector<double> left;
     std::vector<double> right;
@@ -216,7 +217,7 @@ struct LimitedSound {
     explicit LimitedSound(double pan)
         : tape(loudMoment({0, 1, 2, 3, 4, 5, 6, 7}, pan)), left(tape.left.size()), right(tape.left.size())
     {
-        for (int track = 0; track < trackCount; ++track) {
+        for (int track = 0; track < tracks; ++track) {
             const Tape alone = loudMoment({track}, pan);
             REQUIRE(std::max(loudestIn(alone.left), loudestIn(alone.right)) < 0.8);
             for (std::size_t frame = 0; frame < left.size(); ++frame) {

@@ -83,7 +83,7 @@ SevenInstrumentGrid::SevenInstrumentGrid()
 
 void TestGrid::put(SlotPosition position, const Slot& slot)
 {
-    REQUIRE(context.editor.apply(setSlot(context.workspace.shownPatternId(), position, slot)).ok());
+    REQUIRE(context.editor.apply(setSlot(context.workspace.shownPlace(), position, slot)).ok());
     settle();
 }
 
@@ -92,24 +92,27 @@ void TestGrid::openBusyPattern()
     openPattern(busyPattern());
 }
 
-void TestGrid::openPattern(Pattern pattern)
+void TestGrid::openPattern(const SlotGrid& slots)
 {
     auto song = context.editor.song();
-    pattern.id = song.order.front();
-    song.patterns.front() = pattern;
+    fillColumn(song, 0, slots);
     REQUIRE(context.editor.open(song).ok());
     settle();
 }
 
-PatternId TestGrid::addPattern()
+int TestGrid::addColumn()
 {
     auto song = context.editor.song();
-    const auto added = patternWithNumber(static_cast<int>(song.patterns.size()));
-    song.patterns.push_back(Pattern{.id = added});
-    song.order.push_back(added);
+    const auto added = appendColumn(song);
     REQUIRE(context.editor.open(song).ok());
     settle();
     return added;
+}
+
+SlotGrid TestGrid::slotsAt(int place) const
+{
+    const auto& song = context.editor.song();
+    return slotsOf(song, song.order.at(static_cast<size_t>(place)));
 }
 
 void TestGrid::tap(SlotPosition slot)
@@ -151,13 +154,13 @@ void TestGrid::type(const juce::KeyPress& key)
     settle();
 }
 
-void TestGrid::playUntilHeard(PatternId pattern)
+void TestGrid::playUntilHeard(int place)
 {
     if (!context.workspace.isPlaying())
         context.workspace.togglePlay();
-    for (int block = 0; block < 1000 && context.heard.heard().position.pattern != pattern; ++block)
+    for (int block = 0; block < 1000 && context.heard.heard().position.place != place; ++block)
         listen(blockFrames);
-    REQUIRE(context.heard.heard().position.pattern == pattern);
+    REQUIRE(context.heard.heard().position.place == place);
 }
 
 float loudest(const std::vector<float>& sound)

@@ -5,7 +5,12 @@
 namespace iconsequence {
 
 namespace {
-constexpr int titleHeight = 24;
+constexpr int spaceAbove = 5;
+constexpr int logoHeight = 24;
+constexpr int titleTop = 31;
+constexpr int titleHeight = 20;
+constexpr int buttonHeight = 26;
+constexpr int gapBetweenButtons = 4;
 constexpr float dotSize = 10.0f;
 constexpr int dotWidth = 18;
 
@@ -98,6 +103,16 @@ FilesArea::~FilesArea()
     desk.changes.removeChangeListener(this);
 }
 
+juce::Rectangle<int> FilesArea::logoPlace(juce::Rectangle<int> area)
+{
+    return area.reduced(look::size::gap, 0).withTrimmedTop(spaceAbove).withHeight(logoHeight);
+}
+
+juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)
+{
+    return area.reduced(look::size::gap, 0).withTrimmedTop(titleTop).withHeight(titleHeight);
+}
+
 bool FilesArea::isShortcut(const juce::KeyPress& key)
 {
     return actionOf(key) != nullptr;
@@ -139,11 +154,10 @@ void FilesArea::paint(juce::Graphics& g)
 
 void FilesArea::resized()
 {
-    auto area = getLocalBounds().reduced(look::size::gap, look::size::gap / 2);
-    title->setBounds(area.removeFromTop(titleHeight));
-    auto buttons = area.removeFromBottom(look::size::touchTarget);
-    song.setBounds(buttons.removeFromLeft((buttons.getWidth() - look::size::gap) / 2));
-    buttons.removeFromLeft(look::size::gap);
+    title->setBounds(titlePlace(getLocalBounds()));
+    auto buttons = getLocalBounds().reduced(look::size::gap, spaceAbove).removeFromBottom(buttonHeight);
+    song.setBounds(buttons.removeFromLeft((buttons.getWidth() - gapBetweenButtons) / 2));
+    buttons.removeFromLeft(gapBetweenButtons);
     save.setBounds(buttons);
 }
 

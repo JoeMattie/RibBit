@@ -107,7 +107,7 @@ Song fourTones()
     pattern.at({1, 0}) = Note{.pitch = Pitch{55}, .instrument = InstrumentNumber{2}};
     pattern.at({0, 4}) = Note{.pitch = Pitch{62}, .instrument = InstrumentNumber{1}};
     pattern.at({1, 4}) = Note{.pitch = Pitch{69}, .instrument = InstrumentNumber{2}};
-    pattern.at({7, 8}) = PatternBreak{};
+    pattern.at({3, 8}) = PatternBreak{};
     return song;
 }
 

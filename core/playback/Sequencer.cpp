@@ -48,13 +48,13 @@ void Sequencer::play(const PlayPosition& from, RingingNotes ringing)
 void Sequencer::jumpTo(const PlayPosition& to)
 {
     if (playState == PlayState::playing)
-        jumpRequest = {to, to.orderIndex};
+        jumpRequest = {to.place, to.step};
 }
 
-void Sequencer::jumpToPlace(int orderIndex)
+void Sequencer::jumpToPlace(int place)
 {
     if (playState == PlayState::playing)
-        jumpRequest = {std::nullopt, orderIndex};
+        jumpRequest = {place, std::nullopt};
 }
 
 void Sequencer::stop()
@@ -112,7 +112,7 @@ void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>&
 
 std::int64_t Sequencer::framesLeftInStep(const Song& song) const
 {
-    return clock.framesUntil(patternStartTick + stepStartTick(current.step + 1, song.shuffle), song.tempo);
+    return clock.framesUntil(columnStartTick + stepStartTick(current.step + 1, song.shuffle), song.tempo);
 }
 
 std::size_t Sequencer::mostEvents(int frameCount, double sampleRate)
@@ -132,8 +132,8 @@ void Sequencer::followEdits(const Song& song)
     if (!places.isUpToDate(song.order)) {
         if (playingPlace)
             playingPlace = places.follow(*playingPlace, song.order);
-        if (waitingJump && waitingJump->place)
-            waitingJump->place = places.follow(*waitingJump->place, song.order);
+        if (waitingJump)
+            waitingJump->place = places.follow(waitingJump->place, song.order);
         if (options.group && !groupIsNew)
             options.group = places.follow(*options.group, song.order);
         places.remember(song.order);
@@ -141,33 +141,88 @@ void Sequencer::followEdits(const Song& song)
     groupIsNew = false;
     noteJump(song);
 
-    const Pattern* pattern = song.findPattern(playingPattern.id);
-    if (pattern && pattern->identity == playingPattern.identity)
-        playingPattern = *pattern;
-    showPosition(song);
+    followPatterns(song);
+    showPosition();
 }
 
 void Sequencer::noteJump(const Song& song)
 {
-    const auto request = std::exchange(jumpRequest, std::nullopt);
-    if (!request)
-        return;
-    waitingJump = Jump{request->toStep, std::nullopt, std::nullopt};
-    if (request->orderIndex)
-        waitingJump->place = placeAt(song, *request->orderIndex);
-    if (request->toStep)
-        if (const Pattern* pattern = song.findPattern(request->toStep->pattern))
-            waitingJump->pattern = pattern->identity;
+    if (const auto request = std::exchange(jumpRequest, std::nullopt))
+        waitingJump = Jump{placeAt(song, request->place.value_or(-1)), request->step};
 }
 
-void Sequencer::showPosition(const Song& song)
+void Sequencer::followPatterns(const Song& song)
 {
-    const Pattern* pattern = song.findPattern(playingPattern.id);
-    const bool isInSong = pattern && pattern->identity == playingPattern.identity;
-    current.pattern = isInSong ? playingPattern.id : PatternId{};
-    current.orderIndex.reset();
+    for (int row = 0; row < rowCount; ++row) {
+        followPattern(row, song);
+        if (!playingPatterns[static_cast<std::size_t>(row)] && !isPlayingElsewhere(row, song))
+            startPattern(row, song);
+    }
+}
+
+/// Takes over what changed in the pattern that this row plays, or drops the pattern when Undo took it away.
+void Sequencer::followPattern(int row, const Song& song)
+{
+    auto& playing = playingPatterns[static_cast<std::size_t>(row)];
+    if (!playing)
+        return;
+    const Pattern* pattern = song.findPattern(playing->id);
+    if (pattern && pattern->identity == playing->identity)
+        return playingSlots.setRow(row, *pattern);
+    if (wasUndone(row, song)) {
+        playing.reset();
+        playingSlots.setRow(row, {});
+    }
+}
+
+/// For a pattern that is not in the song any more: whether Undo of what made it in this column took it out.
+bool Sequencer::wasUndone(int row, const Song& song) const
+{
+    const PlayingPattern& playing = *playingPatterns[static_cast<std::size_t>(row)];
+    if (!playing.beganEmpty || !playingPlace || playingPlace->isGone)
+        return false;
+    // The other way out: an empty pattern that is not played loses its number to a newer one, which can stand anywhere.
+    // In this slot, it is what was written after Undo.
+    const Pattern* pattern = song.findPattern(playing.id);
+    const bool isReplaced = pattern && pattern->identity > playing.identity;
+    return !isReplaced || song.order[static_cast<std::size_t>(playingPlace->index)].at(row) == playing.id;
+}
+
+/// Whether the pattern in this slot of the playing column plays in another row, because it was moved from there.
+bool Sequencer::isPlayingElsewhere(int row, const Song& song) const
+{
+    if (!playingPlace || playingPlace->isGone)
+        return false;
+    const auto& id = song.order[static_cast<std::size_t>(playingPlace->index)].at(row);
+    const Pattern* pattern = id ? song.findPattern(*id) : nullptr;
+    return pattern && std::ranges::any_of(playingPatterns, [&](const auto& playing) {
+        return playing && playing->identity == pattern->identity;
+    });
+}
+
+/// Takes up what this slot of the playing column holds, if anything.
+void Sequencer::startPattern(int row, const Song& song)
+{
+    if (!playingPlace || playingPlace->isGone)
+        return;
+    const auto& id = song.order[static_cast<std::size_t>(playingPlace->index)].at(row);
+    const Pattern* pattern = id ? song.findPattern(*id) : nullptr;
+    if (!pattern)
+        return;
+    playingPatterns[static_cast<std::size_t>(row)] = {pattern->id, pattern->identity, pattern->beganEmpty};
+    playingSlots.setRow(row, *pattern);
+}
+
+void Sequencer::showPosition()
+{
+    current.place.reset();
     if (playingPlace && !playingPlace->isGone)
-        current.orderIndex = playingPlace->index;
+        current.place = playingPlace->index;
+}
+
+std::optional<Identity> Sequencer::playingColumn() const
+{
+    return playingPlace ? std::optional(playingPlace->identity) : std::nullopt;
 }
 
 void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
@@ -186,19 +241,19 @@ void Sequencer::begin(const Song& song, std::vector<NoteEvent>& events)
 void Sequencer::startClock(const Song& song)
 {
     clock.start();
-    patternStartTick = -stepStartTick(current.step, song.shuffle);
+    columnStartTick = -stepStartTick(current.step, song.shuffle);
 }
 
 void Sequencer::moveOn(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
     const int stepBefore = current.step;
-    const std::int64_t dueTick = patternStartTick + stepStartTick(stepBefore + 1, song.shuffle);
+    const std::int64_t dueTick = columnStartTick + stepStartTick(stepBefore + 1, song.shuffle);
     if (!goToNextStep(song)) {
-        const bool isEndOfSong = playingPlace && !options.loopPattern && nextPlayable(song, 0, {});
+        const bool isEndOfSong = !options.loopPattern && nextPlayable(song, 0, {});
         return end(isEndOfSong ? PlayState::songEnded : PlayState::nothingToPlay, frame, events);
     }
     if (current.step != stepBefore + 1)
-        patternStartTick = dueTick - stepStartTick(current.step, song.shuffle);
+        columnStartTick = dueTick - stepStartTick(current.step, song.shuffle);
     playStep(song, frame, events);
 }
 
@@ -207,57 +262,45 @@ bool Sequencer::goToNextStep(const Song& song)
 {
     if (const auto jump = std::exchange(waitingJump, std::nullopt)) {
         if (canHappen(*jump, song))
-            return jump->toStep ? goToStep(*jump, song) : goToPlace(jump->place->index, song);
+            return jump->step ? goTo(PlayPosition{jump->place.index, *jump->step}, song) : goToPlace(jump->place.index, song);
         jumpWasRefused = true;
     }
-    if (current.step + 1 < playedStepCount(playingPattern)) {
+    if (current.step + 1 < playedStepCount(playingSlots)) {
         ++current.step;
         return true;
     }
-    return goTo(afterPatternEnd(song), song);
+    return goTo(afterColumnEnd(song), song);
 }
 
 bool Sequencer::canHappen(const Jump& jump, const Song& song)
 {
-    if (jump.place && jump.place->isGone)
-        return false;
-    if (!jump.toStep)
-        return true;
-    const Pattern* pattern = song.findPattern(jump.toStep->pattern);
-    return pattern && jump.pattern == pattern->identity && canPlay(song, *jump.toStep);
+    return !jump.place.isGone && (!jump.step || canPlay(song, {jump.place.index, *jump.step}));
 }
 
-bool Sequencer::goToStep(const Jump& jump, const Song& song)
+bool Sequencer::goToPlace(int place, const Song& song)
 {
-    PlayPosition to = *jump.toStep;
-    if (jump.place)
-        to.orderIndex = jump.place->index;
-    return goTo(to, song);
-}
-
-bool Sequencer::goToPlace(int orderIndex, const Song& song)
-{
-    const PlayPosition sameStep{song.order[orderIndex], orderIndex, current.step + 1};
-    return goTo(canPlay(song, sameStep) ? sameStep : nextPlayable(song, orderIndex, options), song);
+    const PlayPosition sameStep{place, current.step + 1};
+    return goTo(canPlay(song, sameStep) ? sameStep : nextPlayable(song, place, options), song);
 }
 
 bool Sequencer::goTo(const std::optional<PlayPosition>& position, const Song& song)
 {
     if (!position)
         return false;
-    playingPattern = *song.findPattern(position->pattern);
-    playingPlace.reset();
-    if (position->orderIndex)
-        playingPlace = placeAt(song, *position->orderIndex);
+    playingPlace = placeAt(song, position->place.value_or(-1));
+    playingPatterns = {};
+    playingSlots = {};
+    for (int row = 0; row < rowCount; ++row)
+        startPattern(row, song);
     current.step = position->step;
-    showPosition(song);
+    showPosition();
     return true;
 }
 
-std::optional<PlayPosition> Sequencer::afterPatternEnd(const Song& song) const
+std::optional<PlayPosition> Sequencer::afterColumnEnd(const Song& song) const
 {
     if (!playingPlace)
-        return firstPlayable(song, {playingPattern.id, std::nullopt, 0}, options);
+        return std::nullopt;
     if (playingPlace->isGone)
         return nextPlayable(song, playingPlace->index, options);
     return nextPlayableAfter(song, playingPlace->index, options);
@@ -266,11 +309,11 @@ std::optional<PlayPosition> Sequencer::afterPatternEnd(const Song& song) const
 void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
     ++startedSteps;
-    const std::int64_t tick = patternStartTick + stepStartTick(current.step, song.shuffle);
+    const std::int64_t tick = columnStartTick + stepStartTick(current.step, song.shuffle);
     const double stepsLate = clock.ticksMovedByRounding(tick, frame, song.tempo) / ticksPerStep;
     const double stepLength = framesPerStep(song.tempo, sampleRate);
     for (int track = 0; track < trackCount; ++track) {
-        const Slot& slot = playingPattern.at({track, current.step});
+        const Slot& slot = playingSlots.at({track, current.step});
         if (const auto* note = std::get_if<Note>(&slot))
             events.push_back({frame, track, NoteStart{*note, stepLength, current.step, stepsLate}});
         else if (std::holds_alternative<Stop>(slot))

@@ -4,6 +4,7 @@
 #include "core/edit/SongCommands.h"
 #include "synth/engine/LiveEngine.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -53,10 +54,10 @@ TEST_CASE("the playhead follows play and stop")
 {
     const Editor editor;
     Rig rig(editor);
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.loudestOf(6000 * 3 + 1); // Three steps of 6000 samples, and into the fourth.
     CHECK(rig.engine.playhead().state == PlayState::playing);
-    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 3});
+    CHECK(rig.engine.playhead().position == PlayPosition{0, 3});
 
     rig.engine.stop();
     rig.loudestOf(480);
@@ -68,9 +69,9 @@ TEST_CASE("an edit made while playing is heard")
 {
     Editor editor;
     Rig rig(editor);
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     CHECK(rig.loudestOf(3000) == 0.0f);
-    REQUIRE(editor.apply(setSlot(firstPattern, {2, 1}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {2, 1}, Note{})).ok());
     rig.engine.setSong(editor.snapshot());
     CHECK(rig.loudestOf(3000) == 0.0f);
     CHECK(rig.loudestOf(3000) > 0.01f);
@@ -81,9 +82,9 @@ TEST_CASE("an edit made while playing is heard")
 TEST_CASE("a slot can be heard while stopped, for one beat")
 {
     Editor editor;
-    REQUIRE(editor.apply(setSlot(firstPattern, {0, 9}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {0, 9}, Note{})).ok());
     Rig rig(editor);
-    rig.engine.soundSlot(firstPattern, {0, 9});
+    rig.engine.soundSlot(0, {0, 9});
     CHECK(rig.loudestOf(24000) > 0.01f);
     rig.loudestOf(4800); // The fade-out.
     CHECK(rig.loudestOf(4800) == 0.0f);
@@ -98,7 +99,7 @@ struct TouchRig {
     {
         for (const int track : {0, 2})
             for (const int step : {9, 19})
-                REQUIRE(editor.apply(setSlot(firstPattern, {track, step}, Note{})).ok());
+                REQUIRE(editor.apply(setSlot(0, {track, step}, Note{})).ok());
         rig.engine.setSong(editor.snapshot());
     }
 
@@ -129,7 +130,7 @@ using Tracks = std::vector<int>;
 TEST_CASE("a slot sounds for as long as it is held")
 {
     TouchRig touch;
-    touch.engine.slotDown(firstPattern, {2, 9});
+    touch.engine.slotDown(0, {2, 9});
     CHECK(touch.tracksHeard() == Tracks{2});
     touch.engine.slotUp({2, 9});
     CHECK(touch.tracksHeard() == Tracks{});
@@ -139,7 +140,7 @@ TEST_CASE("a slot sounds for as long as it is held")
 TEST_CASE("the button of a step sounds all its notes for as long as it is held")
 {
     TouchRig touch;
-    touch.engine.stepDown(firstPattern, 9);
+    touch.engine.stepDown(0, 9);
     CHECK(touch.tracksHeard() == Tracks{0, 2});
     touch.engine.stepUp(9);
     CHECK(touch.tracksHeard() == Tracks{});
@@ -148,7 +149,7 @@ TEST_CASE("the button of a step sounds all its notes for as long as it is held")
 TEST_CASE("a slot that is tapped between two blocks is still heard")
 {
     TouchRig touch;
-    touch.engine.slotDown(firstPattern, {0, 9});
+    touch.engine.slotDown(0, {0, 9});
     touch.engine.slotUp({0, 9});
     CHECK(touch.rig.loudestOf(480) > 0.01f);
     CHECK(touch.tracksHeard() == Tracks{});
@@ -159,23 +160,23 @@ TEST_CASE("letting go ends only what the same slot, button or key started")
     TouchRig touch;
     SUBCASE("a newer slot on the same track sounds on")
     {
-        touch.engine.slotDown(firstPattern, {0, 9});
-        touch.engine.slotDown(firstPattern, {0, 19});
+        touch.engine.slotDown(0, {0, 9});
+        touch.engine.slotDown(0, {0, 19});
         touch.engine.slotUp({0, 9});
         CHECK(touch.tracksHeard() == Tracks{0});
         touch.engine.slotUp({0, 19});
     }
     SUBCASE("a newer slot in the held step sounds on")
     {
-        touch.engine.stepDown(firstPattern, 9);
-        touch.engine.slotDown(firstPattern, {2, 9});
+        touch.engine.stepDown(0, 9);
+        touch.engine.slotDown(0, {2, 9});
         touch.engine.stepUp(9);
         CHECK(touch.tracksHeard() == Tracks{2});
         touch.engine.slotUp({2, 9});
     }
     SUBCASE("a newer key sounds on")
     {
-        touch.engine.stepDown(firstPattern, 9);
+        touch.engine.stepDown(0, 9);
         touch.engine.keyDown(0, Note{});
         touch.engine.stepUp(9);
         CHECK(touch.tracksHeard() == Tracks{0});
@@ -184,7 +185,7 @@ TEST_CASE("letting go ends only what the same slot, button or key started")
     SUBCASE("a newer slot sounds on after the key")
     {
         touch.engine.keyDown(0, Note{});
-        touch.engine.slotDown(firstPattern, {0, 9});
+        touch.engine.slotDown(0, {0, 9});
         touch.engine.keyUp(0);
         CHECK(touch.tracksHeard() == Tracks{0});
         touch.engine.slotUp({0, 9});
@@ -195,11 +196,11 @@ TEST_CASE("letting go ends only what the same slot, button or key started")
 TEST_CASE("slots and steps are silent while the song plays, and leave a held key alone")
 {
     TouchRig touch;
-    touch.engine.play({firstPattern, 0, 20}); // Nothing is due for more than two seconds.
+    touch.engine.play({0, 20}); // Nothing is due for more than two seconds.
     touch.engine.keyDown(2, Note{});
-    touch.engine.slotDown(firstPattern, {0, 9});
-    touch.engine.slotDown(firstPattern, {2, 9});
-    touch.engine.stepDown(firstPattern, 19);
+    touch.engine.slotDown(0, {0, 9});
+    touch.engine.slotDown(0, {2, 9});
+    touch.engine.stepDown(0, 19);
     touch.engine.slotUp({2, 9});
     touch.engine.stepUp(19);
     touch.rig.loudestOf(4800);
@@ -213,8 +214,8 @@ TEST_CASE("slots and steps are silent while the song plays, and leave a held key
 TEST_CASE("a held slot sounds on when the song starts, until the song needs its track")
 {
     TouchRig touch;
-    touch.engine.slotDown(firstPattern, {2, 19});
-    touch.engine.play({firstPattern, 0, 7});
+    touch.engine.slotDown(0, {2, 19});
+    touch.engine.play({0, 7});
     touch.rig.loudestOf(6000);
     touch.engine.takeLevels();
     touch.rig.loudestOf(480);
@@ -232,8 +233,8 @@ TEST_CASE("a tapped glide note plays as a normal one, while a glide note of the 
 {
     const auto withTwoNotes = [](bool glide, const auto& sound) {
         Editor editor;
-        REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{.pitch = Pitch{60}})).ok());
-        REQUIRE(editor.apply(setSlot(firstPattern, {0, 1}, Note{.pitch = Pitch{72}, .glide = glide})).ok());
+        REQUIRE(editor.apply(setSlot(0, {0, 0}, Note{.pitch = Pitch{60}})).ok());
+        REQUIRE(editor.apply(setSlot(0, {0, 1}, Note{.pitch = Pitch{72}, .glide = glide})).ok());
         Rig rig(editor);
         sound(rig.engine, 0);
         rig.loudestOf(1000);
@@ -243,26 +244,26 @@ TEST_CASE("a tapped glide note plays as a normal one, while a glide note of the 
     };
     const auto soundOfSong = [](bool glide) {
         Editor editor;
-        REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{.pitch = Pitch{60}})).ok());
-        REQUIRE(editor.apply(setSlot(firstPattern, {0, 1}, Note{.pitch = Pitch{72}, .glide = glide})).ok());
+        REQUIRE(editor.apply(setSlot(0, {0, 0}, Note{.pitch = Pitch{60}})).ok());
+        REQUIRE(editor.apply(setSlot(0, {0, 1}, Note{.pitch = Pitch{72}, .glide = glide})).ok());
         Rig rig(editor);
-        rig.engine.play({firstPattern, 0, 0});
+        rig.engine.play({0, 0});
         rig.loudestOf(6000 + 3000);
         return std::vector<float>(rig.left.begin(), rig.left.begin() + 9000);
     };
     SUBCASE("a slot that is held")
     {
-        const auto slot = [](LiveEngine& engine, int step) { return engine.slotDown(firstPattern, {0, step}); };
+        const auto slot = [](LiveEngine& engine, int step) { return engine.slotDown(0, {0, step}); };
         CHECK(haveSameSamples(withTwoNotes(true, slot), withTwoNotes(false, slot)));
     }
     SUBCASE("a slot that sounds for a beat")
     {
-        const auto slot = [](LiveEngine& engine, int step) { return engine.soundSlot(firstPattern, {0, step}); };
+        const auto slot = [](LiveEngine& engine, int step) { return engine.soundSlot(0, {0, step}); };
         CHECK(haveSameSamples(withTwoNotes(true, slot), withTwoNotes(false, slot)));
     }
     SUBCASE("the button of a step")
     {
-        const auto stepButton = [](LiveEngine& engine, int step) { return engine.stepDown(firstPattern, step); };
+        const auto stepButton = [](LiveEngine& engine, int step) { return engine.stepDown(0, step); };
         CHECK(haveSameSamples(withTwoNotes(true, stepButton), withTwoNotes(false, stepButton)));
     }
     SUBCASE("a glide note of the song still glides")
@@ -271,13 +272,13 @@ TEST_CASE("a tapped glide note plays as a normal one, while a glide note of the 
     }
 }
 
-TEST_CASE("a slot outside the grid and a pattern that is gone are silent")
+TEST_CASE("a slot outside the grid and a place that is gone are silent")
 {
     TouchRig touch;
-    CHECK(touch.engine.slotDown(firstPattern, {trackCount, 9}));
+    CHECK(touch.engine.slotDown(0, {trackCount, 9}));
     CHECK(touch.engine.slotUp({-1, 9}));
-    CHECK(touch.engine.stepDown(firstPattern, stepCount));
-    CHECK(touch.engine.stepDown(PatternId{99}, 9));
+    CHECK(touch.engine.stepDown(0, stepCount));
+    CHECK(touch.engine.stepDown(99, 9));
     CHECK(touch.tracksHeard() == Tracks{});
 }
 
@@ -296,9 +297,9 @@ TEST_CASE("a key sounds until it is let go")
 TEST_CASE("a key that is let go late does not stop the song's own note")
 {
     Editor editor;
-    REQUIRE(editor.apply(setSlot(firstPattern, {4, 1}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {4, 1}, Note{})).ok());
     Rig rig(editor);
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.engine.keyDown(4, Note{.pitch = Pitch{72}});
     rig.loudestOf(6001); // The song's own note has just started.
     rig.engine.keyUp(4);
@@ -312,7 +313,7 @@ TEST_CASE("a playhead carries the number of the last command that it shows the e
     Rig rig(editor);
     CHECK(rig.engine.playhead().command == 0);
     rig.engine.keyDown(4, Note{});
-    rig.engine.play({firstPattern, 0, 7});
+    rig.engine.play({0, 7});
     const auto play = rig.engine.commandsSent();
     CHECK(play == 2);
     CHECK(rig.engine.playhead().command < play);
@@ -332,20 +333,20 @@ TEST_CASE("a playhead tells that a jump waits, until the step has ended")
 {
     const Editor editor;
     Rig rig(editor);
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.loudestOf(1);
     CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
-    rig.engine.jumpTo({firstPattern, 0, 9});
+    rig.engine.jumpTo({0, 9});
     CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
     rig.loudestOf(1);
     CHECK(rig.engine.playhead().isJumpWaiting);
     CHECK(rig.engine.playhead().state == PlayState::playing);
-    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 0});
+    CHECK(rig.engine.playhead().position == PlayPosition{0, 0});
     rig.loudestOf(6000);
     CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
-    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 0, 9});
+    CHECK(rig.engine.playhead().position == PlayPosition{0, 9});
 
-    rig.engine.jumpTo({firstPattern, 0, 3});
+    rig.engine.jumpTo({0, 3});
     rig.engine.stop();
     rig.loudestOf(1);
     CHECK_FALSE(rig.engine.playhead().isJumpWaiting);
@@ -375,7 +376,7 @@ TEST_CASE("the engine is settled when the playhead shows the effect of every com
     const Editor editor;
     Rig rig(editor);
     CHECK(rig.engine.settled());
-    rig.engine.play({firstPattern, 0, 7});
+    rig.engine.play({0, 7});
     rig.engine.setOptions({.loopPattern = true});
     CHECK_FALSE(rig.engine.settled());
     CHECK(rig.engine.playhead().state == PlayState::stopped);
@@ -384,7 +385,7 @@ TEST_CASE("the engine is settled when the playhead shows the effect of every com
     CHECK(rig.engine.playhead().state == PlayState::playing);
     CHECK(rig.engine.playhead().position.step == 7);
 
-    rig.engine.jumpTo({firstPattern, 0, 20});
+    rig.engine.jumpTo({0, 20});
     CHECK_FALSE(rig.engine.settled());
     rig.loudestOf(1);
     CHECK(rig.engine.settled());
@@ -396,7 +397,7 @@ TEST_CASE("the engine is settled when the playhead shows the effect of every com
 TEST_CASE("options can be sent while the sound device is being prepared")
 {
     Editor editor;
-    REQUIRE(editor.apply(setSlot(firstPattern, {0, 1}, PatternBreak{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {0, 1}, PatternBreak{})).ok());
     Rig rig(editor);
     rig.engine.setOptions({.loopPattern = false, .repeatSong = false});
     rig.loudestOf(1);
@@ -406,12 +407,12 @@ TEST_CASE("options can be sent while the sound device is being prepared")
         rig.engine.setOptions({.loopPattern = change % 2 == 1, .repeatSong = false});
     device.join();
 
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.loudestOf(20000);
     CHECK(rig.engine.playhead().state == PlayState::playing); // The last option was to loop.
 
     rig.engine.prepare(48000.0, 480);
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.loudestOf(20000);
     CHECK(rig.engine.playhead().state == PlayState::playing); // The option outlives a change of device.
 }
@@ -424,9 +425,9 @@ struct RateChange {
     RateChange()
     {
         for (const int step : {3, 4, 20})
-            REQUIRE(editor.apply(setSlot(firstPattern, {0, step}, Note{.velocity = Velocity{30}})).ok());
+            REQUIRE(editor.apply(setSlot(0, {0, step}, Note{.velocity = Velocity{30}})).ok());
         rig.engine.setSong(editor.snapshot());
-        rig.engine.play({firstPattern, 0, 0});
+        rig.engine.play({0, 0});
         rig.loudestOf(6000 * 3 + 4000);
         REQUIRE(step() == 3);
     }
@@ -479,7 +480,7 @@ TEST_CASE("a stopped song stays stopped where it is after a change of sample rat
 TEST_CASE("a jump that waits for the end of the step outlives a change of sample rate")
 {
     RateChange change;
-    change.rig.engine.jumpTo({firstPattern, 0, 20});
+    change.rig.engine.jumpTo({0, 20});
     SUBCASE("noted before the change") { change.rig.loudestOf(1); }
     SUBCASE("still in the queue") {}
     change.changeRate();
@@ -493,38 +494,38 @@ TEST_CASE("a group that loops outlives a change of sample rate")
 {
     Song song = makeNewSong();
     song.patterns[0].at({0, 1}) = PatternBreak{}; // One step, played at two places.
-    song.order.push_back(firstPattern);
+    song.order.push_back(Column::with(firstPattern));
     LiveEngine engine;
     engine.prepare(48000, 480);
     engine.setSong(std::make_shared<const Song>(song));
     engine.setOptions({.loopPattern = true, .group = PlaceRange{1, 1}});
-    engine.play({firstPattern, 1, 0});
+    engine.play({1, 0});
     std::vector<float> sound(6000);
     engine.process(sound.data(), sound.data(), 6000);
     engine.prepare(44100, 480);
     for (int block = 0; block < 4; ++block) {
         engine.process(sound.data(), sound.data(), 6000);
-        CHECK(engine.playhead().position == PlayPosition{firstPattern, 1, 0});
+        CHECK(engine.playhead().position == PlayPosition{1, 0});
     }
 }
 
 TEST_CASE("a tapped box goes on with the next step, also when an edit moves it at the same time")
 {
     Song song = makeNewSong();
-    song.order = {firstPattern, firstPattern, firstPattern};
+    song.order = inFirstRow({firstPattern, firstPattern, firstPattern});
     Rig rig{Editor()};
     rig.engine.setSong(std::make_shared<const Song>(song));
-    rig.engine.play({firstPattern, 0, 8});
+    rig.engine.play({0, 8});
     rig.loudestOf(480);
 
     rig.engine.jumpToPlace(2);
-    song.order.insert(song.order.begin(), firstPattern);
+    song.order.insert(song.order.begin(), Column::with(firstPattern));
     rig.engine.setSong(std::make_shared<const Song>(song));
     rig.loudestOf(480);
     CHECK(rig.engine.settled());
-    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 1, 8}); // It waits for the step to end.
+    CHECK(rig.engine.playhead().position == PlayPosition{1, 8}); // It waits for the step to end.
     rig.loudestOf(6000);
-    CHECK(rig.engine.playhead().position == PlayPosition{firstPattern, 3, 9});
+    CHECK(rig.engine.playhead().position == PlayPosition{3, 9});
     CHECK_FALSE(rig.engine.takeRefusedJump());
 }
 
@@ -534,8 +535,8 @@ TEST_CASE("the screen hears once about a jump that could not happen")
     song.patterns[0].at({0, 4}) = PatternBreak{};
     Rig rig{Editor()};
     rig.engine.setSong(std::make_shared<const Song>(song));
-    rig.engine.play({firstPattern, 0, 0});
-    rig.engine.jumpTo({firstPattern, 0, 4});
+    rig.engine.play({0, 0});
+    rig.engine.jumpTo({0, 4});
     rig.loudestOf(480);
     CHECK_FALSE(rig.engine.takeRefusedJump()); // The break may still go before the step ends.
     rig.loudestOf(6000);
@@ -560,7 +561,7 @@ TEST_CASE("commands in the queue follow after a change of sample rate")
     }
     SUBCASE("play from the step that plays")
     {
-        change.rig.engine.play({firstPattern, 0, 3});
+        change.rig.engine.play({0, 3});
         change.changeRate();
         change.rig.loudestOf(5512);
         CHECK(change.step() == 3);
@@ -597,11 +598,11 @@ TEST_CASE("a key that is held during a change of sample rate falls silent and le
 TEST_CASE("a sounded slot is let go after exactly one beat, in blocks of any size")
 {
     Editor editor;
-    REQUIRE(editor.apply(setSlot(firstPattern, {0, 9}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {0, 9}, Note{})).ok());
     std::vector<int> lastSounds;
     for (const int blockSize : {1, 480, 511, 512, 30000}) {
         Rig rig(editor);
-        rig.engine.soundSlot(firstPattern, {0, 9});
+        rig.engine.soundSlot(0, {0, 9});
         int lastSound = 0;
         for (int start = 0; start < 30000; start += blockSize) {
             rig.loudestOf(blockSize);
@@ -620,10 +621,10 @@ TEST_CASE("several sounded notes are all let go")
 {
     Editor editor;
     for (int track = 0; track < trackCount; ++track)
-        REQUIRE(editor.apply(setSlot(firstPattern, {track, 9}, Note{})).ok());
+        REQUIRE(editor.apply(setSlot(0, {track, 9}, Note{})).ok());
     Rig rig(editor);
     for (int track = 0; track < trackCount; ++track)
-        rig.engine.soundSlot(firstPattern, {track, 9});
+        rig.engine.soundSlot(0, {track, 9});
     for (int played = 0; played < 30000; played += 480) // One slice starts exactly where the beat ends.
         rig.loudestOf(480);
     CHECK(rig.loudestOf(480) == 0.0f);
@@ -635,7 +636,7 @@ TEST_CASE("a note does not come back when its instrument is undone and redone")
     Rig rig(editor);
     REQUIRE(editor.apply(addInstrument({.name = "Second", .isDrum = false, .controls = {}})).ok());
     rig.engine.setSong(editor.snapshot());
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.engine.keyDown(0, Note{.instrument = InstrumentNumber{2}});
     CHECK(rig.loudestOf(4800) > 0.01f);
 
@@ -652,11 +653,11 @@ TEST_CASE("a note does not come back when its instrument is undone and redone")
 TEST_CASE("play cuts off what still rings from before")
 {
     Editor editor;
-    REQUIRE(editor.apply(setSlot(firstPattern, {3, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {3, 0}, Note{})).ok());
     Rig rig(editor);
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     CHECK(rig.loudestOf(4800) > 0.01f);
-    rig.engine.play({firstPattern, 0, 1});
+    rig.engine.play({0, 1});
     rig.loudestOf(240 + rig.engine.delayFrames()); // 5 ms after the command.
     CHECK(rig.loudestOf(4800) == 0.0f);
 }
@@ -665,16 +666,16 @@ TEST_CASE("a jump back to the start with nothing to play lets go of every held n
 {
     Editor editor;
     REQUIRE(editor.apply(setTempo(Tempo{40})).ok());
-    REQUIRE(editor.apply(setSlot(firstPattern, {0, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {0, 0}, Note{})).ok());
     Rig rig(editor);
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     CHECK(rig.loudestOf(1000) > 0.01f);
     rig.engine.keyDown(1, Note{.pitch = Pitch{72}});
     rig.loudestOf(100);
 
-    REQUIRE(editor.apply(setSlot(firstPattern, {2, 0}, PatternBreak{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, PatternBreak{})).ok());
     rig.engine.setSong(editor.snapshot());
-    CHECK(rig.engine.jumpTo({firstPattern, 0, 0}));
+    CHECK(rig.engine.jumpTo({0, 0}));
     constexpr int stepFrames = 18000; // At 40 beats per minute.
     rig.loudestOf(stepFrames);
     rig.loudestOf(6000);
@@ -682,9 +683,9 @@ TEST_CASE("a jump back to the start with nothing to play lets go of every held n
     CHECK(rig.loudestOf(480) == 0.0f);
     rig.engine.keyUp(1);
 
-    REQUIRE(editor.apply(setSlot(firstPattern, {2, 0}, Empty{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Empty{})).ok());
     rig.engine.setSong(editor.snapshot());
-    CHECK(rig.engine.play({firstPattern, 0, 0}));
+    CHECK(rig.engine.play({0, 0}));
     CHECK(rig.loudestOf(480) > 0.01f);
     CHECK(rig.engine.playhead().state == PlayState::playing);
 }
@@ -692,8 +693,8 @@ TEST_CASE("a jump back to the start with nothing to play lets go of every held n
 TEST_CASE("play leaves a key alone that is held down, until the song needs its track")
 {
     Editor editor;
-    REQUIRE(editor.apply(setSlot(firstPattern, {3, 4}, Note{.pitch = Pitch{48}})).ok());
-    REQUIRE(editor.apply(setSlot(firstPattern, {5, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setSlot(0, {3, 4}, Note{.pitch = Pitch{48}})).ok());
+    REQUIRE(editor.apply(setSlot(0, {5, 0}, Note{})).ok());
     Rig rig(editor);
     const auto levelOf = [&](int track, int frames) {
         rig.engine.takeLevels();
@@ -705,12 +706,12 @@ TEST_CASE("play leaves a key alone that is held down, until the song needs its t
             CAPTURE(framesHeld);
             CAPTURE(isPlaying);
             if (isPlaying)
-                rig.engine.play({firstPattern, 0, 0});
+                rig.engine.play({0, 0});
             rig.loudestOf(480);
             rig.engine.keyDown(3, Note{.pitch = Pitch{72}});
             if (framesHeld > 0)
                 rig.loudestOf(framesHeld);
-            rig.engine.play({firstPattern, 0, 1});
+            rig.engine.play({0, 1});
             CHECK(levelOf(3, 240) > 0.0f);
             CHECK(levelOf(3, 6000 * 2) > 0.01f);
             CHECK(rig.engine.takeLevels().tracks[5] == 0.0f);
@@ -739,12 +740,12 @@ TEST_CASE("the sound thread never allocates")
     Editor editor;
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
-            REQUIRE(editor.apply(setSlot(firstPattern, {track, step}, Note{.glide = step % 3 == 0})).ok());
+            REQUIRE(editor.apply(setSlot(0, {track, step}, Note{.glide = step % 3 == 0})).ok());
     REQUIRE(editor.apply(setTempo(Tempo{280})).ok());
     REQUIRE(editor.apply(setShuffle(Shuffle{100})).ok());
     Rig rig(editor);
-    rig.engine.stepDown(firstPattern, 4);
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.stepDown(0, 4);
+    rig.engine.play({0, 0});
     rig.engine.keyDown(5, Note{});
     rig.engine.stepUp(4);
 
@@ -768,10 +769,10 @@ TEST_CASE("songs and commands can be sent while another thread plays")
     });
     for (int round = 0; round < 2000; ++round) {
         const Slot slot = round % 2 == 0 ? Slot{Note{}} : Slot{Empty{}};
-        REQUIRE(editor.apply(setSlot(firstPattern, {0, round / 2 % stepCount}, slot)).ok());
+        REQUIRE(editor.apply(setSlot(0, {0, round / 2 % stepCount}, slot)).ok());
         rig.engine.setSong(editor.snapshot());
         if (round % 50 == 0)
-            rig.engine.play({firstPattern, 0, round % stepCount});
+            rig.engine.play({0, round % stepCount});
         CHECK(rig.engine.playhead().position.step < stepCount);
         CHECK(rig.engine.soundClock().secondsMade >= 0);
         while (const auto crossing = rig.engine.nextStepCrossing())

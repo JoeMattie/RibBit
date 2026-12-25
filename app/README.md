@@ -1,20 +1,20 @@
 # The app
 
-One window, one page, no scrolling. The page is always **1280 by 800 units** and is scaled as a whole to fit the window, so your area always has the same size and nothing reflows.
+One window, one page, no scrolling. The page is always **1280 by 800 units** and is scaled as a whole to fit the window, so your area always has the same size and nothing reflows. The smallest window is 960 by 600. Look at your area in that size too.
 
 | Folder | What goes there | Size in units |
 |---|---|---|
-| `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
+| `grid` | 16 tracks by 32 steps with a line after every fourth track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 412 |
 | `controls` | Two rows with To start, Play, loop, tempo, Slower, Faster, shuffle, velocity, undo, the tools for whole selections and Options | 1264 x 104 |
-| | The button grid: Clear, Break, Stop note, two Step buttons and ten buttons that move notes up and down. The logo is under it | 344 x 240 |
-| `keyboard` | Piano keys | 912 x 140 |
-| `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 56 |
-| `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls` | 1248 x 172 |
-| `options` | Seven toggles and the playhead style, in four columns of two. They are in a [drawer](#large-panels) behind the Options button | 344 x 178 |
-| `songs` | Pattern positions in a row, and buttons that add, clone, repeat, delete and group them | 976 x 88 |
-| `files` | Title, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 280 x 88 |
+| | The button grid: Clear, Break, Stop note, two Step buttons and ten buttons that move notes up and down | 344 x 177 |
+| `keyboard` | Piano keys | 912 x 124 |
+| `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
+| `mixer` | A [large panel](#large-panels): a volume fader for each of the 16 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls`, and closes it too | 1248 x 165 |
+| `options` | Eight toggles and the playhead style, and under them the way to Sound settings and About. They are in a [drawer](#large-panels) behind the Options button | 344 x 174 |
+| `songs` | The song as columns with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat, delete and group them | 1049 x 83 |
+| `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 210 x 83 |
 | `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
-| `sound` | Sound device, sound bar, sound settings | |
+| `sound` | Sound device, sound settings, and the warning in place of the title when there is no sound or the computer cannot keep up | |
 | `about` | The logo, which version and commit this is, the licences, and the scripts that collect both | |
 | `logo` | The drawings of the frog and the logo, and the icon files made from them. See its [README](logo/README.md) | |
 | `shell` | Window, page layout, command line, what areas share | |
@@ -63,11 +63,11 @@ When an area is too small for something, such as every synth setting or the mixe
 context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(context));
 ```
 
-It covers the keyboard, synth strip, button grid and sound bar. The grid and the two rows of controls stay visible and usable, Play among them. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
+It covers the keyboard, the synth strip and the button grid. The grid, the upper row of the controls, Options and Mixer stay visible and usable, and so does Play. The panel draws the title and a Close button over the lower row of the controls, left of Options, and your content gets 1248 x 169 units. Escape closes it too. Only one panel is open at a time.
 
-To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns is made 44 units high and as wide as the title leaves free. It belongs to your content. The synth page has its presets and buttons there.
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does.
 
-When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 620 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
+When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
 For something small that belongs to one button, `openDrawer` opens it right under that button and keeps the button lit. The content brings its own size. Escape and a click beside it close it, and that click does nothing else. `openDrawer` does not close the drawer on a second press; the **Options** button closes it itself.
 

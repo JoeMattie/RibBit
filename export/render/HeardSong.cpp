@@ -6,8 +6,10 @@
 #include <array>
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace iconsequence {
 
@@ -16,12 +18,12 @@ namespace {
 /// `track` counts from 0.
 using NoteTest = std::function<bool(std::size_t track, const Note& note)>;
 
-bool hasNote(const Pattern& pattern, const NoteTest& isMeant)
+bool hasNote(const SlotGrid& grid, const NoteTest& isMeant)
 {
-    const auto played = static_cast<std::size_t>(playedStepCount(pattern));
-    for (std::size_t track = 0; track < pattern.slots.size(); ++track)
+    const auto played = static_cast<std::size_t>(playedStepCount(grid));
+    for (std::size_t track = 0; track < grid.slots.size(); ++track)
         for (std::size_t step = 0; step < played; ++step)
-            if (const auto* note = std::get_if<Note>(&pattern.slots[track][step]); note && isMeant(track, *note))
+            if (const auto* note = std::get_if<Note>(&grid.slots[track][step]); note && isMeant(track, *note))
                 return true;
     return false;
 }
@@ -29,12 +31,34 @@ bool hasNote(const Pattern& pattern, const NoteTest& isMeant)
 /// Whether a note like this plays in these positions.
 bool hasNote(const Song& song, const PositionRange& range, const NoteTest& isMeant)
 {
-    for (int position = range.first; position <= range.last; ++position) {
-        const Pattern* pattern = song.findPattern(song.order.at(static_cast<std::size_t>(position)));
-        if (pattern && hasNote(*pattern, isMeant))
+    for (int position = range.first; position <= range.last; ++position)
+        if (hasNote(slotsOf(song, song.order.at(static_cast<std::size_t>(position))), isMeant))
             return true;
-    }
     return false;
+}
+
+using LeftOutInRow = std::array<bool, tracksInPattern>;
+
+LeftOutInRow leftOutInRow(const Song& song, const std::array<bool, trackCount>& silent, int row)
+{
+    LeftOutInRow leftOut{};
+    for (std::size_t track = 0; track < leftOut.size(); ++track) {
+        const std::size_t inSong = static_cast<std::size_t>(row) * tracksInPattern + track;
+        leftOut[track] = silent[inSong] || song.tracks[inSong].volume.value() == 0;
+    }
+    return leftOut;
+}
+
+Pattern withoutTracks(Pattern pattern, const LeftOutInRow& leftOut, PatternId newId)
+{
+    pattern.id = newId;
+    pattern.identity = Identity();
+    for (std::size_t track = 0; track < leftOut.size(); ++track)
+        if (leftOut[track])
+            std::ranges::replace_if(
+                pattern.slots[track], [](const Slot& slot) { return !std::holds_alternative<PatternBreak>(slot); },
+                Slot{Empty{}});
+    return pattern;
 }
 
 PositionRange allOf(const Song& song)
@@ -58,13 +82,29 @@ LeftOutTracks leftOutTracks(const Song& song)
 
 Song withoutSilentTracks(Song song)
 {
+    // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
+    // its tracks are left out.
     const auto silent = silentTracks(song.tracks);
-    for (Pattern& pattern : song.patterns)
-        for (std::size_t track = 0; track < silent.size(); ++track)
-            if (silent[track] || song.tracks[track].volume.value() == 0)
-                std::ranges::replace_if(
-                    pattern.slots[track], [](const Slot& slot) { return !std::holds_alternative<PatternBreak>(slot); },
-                    Slot{Empty{}});
+    std::map<std::pair<PatternId, LeftOutInRow>, PatternId> madeFrom;
+    std::vector<Pattern> patterns;
+    std::vector<Column> order = song.order;
+    for (Column& column : order) {
+        for (int row = 0; row < rowCount; ++row) {
+            auto& id = column.at(row);
+            if (!id)
+                continue;
+            const LeftOutInRow leftOut = leftOutInRow(song, silent, row);
+            const auto [made, isNew] =
+                madeFrom.try_emplace({*id, leftOut}, patternWithNumber(static_cast<int>(patterns.size())));
+            if (isNew)
+                patterns.push_back(withoutTracks(*song.findPattern(*id), leftOut, made->second));
+            id = made->second;
+        }
+    }
+    if (patterns.size() > mostPatterns)
+        return song; // It sounds the same. Only the end may come later.
+    song.patterns = std::move(patterns);
+    song.order = std::move(order);
     return song;
 }
 

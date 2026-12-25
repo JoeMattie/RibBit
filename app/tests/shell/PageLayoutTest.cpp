@@ -13,7 +13,7 @@ namespace {
 std::vector<juce::Rectangle<int>> everyArea()
 {
     const auto a = layout::areaBounds();
-    return {a.files, a.songs, a.grid, a.controls, a.buttons, a.synth, a.keyboard, a.soundBar};
+    return {a.files, a.songs, a.grid, a.controls, a.buttons, a.synth, a.keyboard};
 }
 
 // Everything on the page that draws or can be pressed and holds nothing else.
@@ -34,11 +34,12 @@ TEST_CASE("areas fill the page without touching each other or the edge")
 {
     const juce::Rectangle<int> page{layout::pageWidth, layout::pageHeight};
     const auto areas = everyArea();
+    constexpr int smallestGap = 4;
 
     for (size_t i = 0; i < areas.size(); ++i) {
-        CHECK(page.reduced(look::size::gap).contains(areas[i]));
+        CHECK(page.reduced(look::size::gap, smallestGap).contains(areas[i]));
         for (size_t j = i + 1; j < areas.size(); ++j)
-            CHECK_FALSE(areas[i].expanded(look::size::gap / 2).intersects(areas[j].expanded(look::size::gap / 2)));
+            CHECK_FALSE(areas[i].expanded(smallestGap / 2).intersects(areas[j].expanded(smallestGap / 2)));
     }
 }
 
@@ -47,32 +48,42 @@ TEST_CASE("areas have the sizes their builders were promised")
 {
     const auto a = layout::areaBounds();
     CHECK(a.grid.getWidth() == 1264);
-    CHECK(a.grid.getHeight() == 328);
+    CHECK(a.grid.getHeight() == 412);
     CHECK(a.controls.getWidth() == 1264);
     CHECK(a.controls.getHeight() == 104);
     CHECK(a.keyboard.getWidth() == 912);
-    CHECK(a.keyboard.getHeight() == 140);
+    CHECK(a.keyboard.getHeight() == 124);
     CHECK(a.synth.getWidth() == 912);
-    CHECK(a.synth.getHeight() == 56);
+    CHECK(a.synth.getHeight() == 48);
     CHECK(a.buttons.getWidth() == 344);
-    CHECK(a.buttons.getHeight() == 240);
-    CHECK(a.songs.getWidth() == 976);
-    CHECK(a.songs.getHeight() == 88);
-    CHECK(a.files.getWidth() == 280);
-    CHECK(a.files.getHeight() == 88);
-    CHECK(a.soundBar.getWidth() == 912);
-    CHECK(a.soundBar.getHeight() == 28);
+    CHECK(a.buttons.getHeight() == 177);
+    CHECK(a.songs.getWidth() == 1049);
+    CHECK(a.songs.getHeight() == 83);
+    CHECK(a.files.getWidth() == 210);
+    CHECK(a.files.getHeight() == 83);
 }
 
 TEST_CASE("a window covers everything below the top row")
 {
     const auto a = layout::areaBounds();
     CHECK(a.window.getWidth() == 1264);
-    CHECK(a.window.getHeight() == 688);
+    CHECK(a.window.getHeight() == 703);
     CHECK_FALSE(a.window.intersects(a.files));
     CHECK_FALSE(a.window.intersects(a.songs));
-    for (const auto& area : {a.grid, a.controls, a.buttons, a.synth, a.keyboard, a.soundBar, a.largePanel})
+    for (const auto& area :
+         {a.grid, a.controls, a.buttons, a.synth, a.keyboard, a.largePanel, a.panelTitle, a.windowTitle})
         CHECK(a.window.contains(area));
+}
+
+TEST_CASE("the title of a large panel lies right above it, over the lower row of the controls")
+{
+    const auto a = layout::areaBounds();
+    CHECK_FALSE(a.panelTitle.intersects(a.grid));
+    CHECK(a.panelTitle.getBottom() == a.largePanel.getY());
+    CHECK(a.panelTitle.getX() == a.largePanel.getX());
+    CHECK(a.panelTitle.getRight() < a.largePanel.getRight());
+    constexpr int aboveUpperRow = 6;
+    CHECK(a.panelTitle.getY() >= a.controls.getY() + aboveUpperRow + look::size::touchTarget);
 }
 
 TEST_CASE("a large panel leaves the grid and controls in view")
@@ -85,26 +96,28 @@ TEST_CASE("a large panel leaves the grid and controls in view")
     CHECK(a.largePanel.contains(a.buttons));
 }
 
-TEST_CASE("the line about an overload covers no control, in the smallest window and in others")
+TEST_CASE("a warning about the sound covers the song's name and nothing else, in the smallest window and in others")
 {
     AppModel model{std::make_unique<juce::PropertySet>()};
     PageView page{model};
     std::vector<juce::Component*> parts;
     addInnermost(parts, page);
-    const auto isLine = [](juce::Component* part) { return dynamic_cast<OverloadLine*>(part) != nullptr; };
-    const auto found = std::ranges::find_if(parts, isLine);
+    const auto isWarning = [](juce::Component* part) { return dynamic_cast<OverloadLine*>(part) != nullptr; };
+    const auto found = std::ranges::find_if(parts, isWarning);
     REQUIRE(found != parts.end());
-    auto& line = **found;
-    line.setVisible(true);
+    auto& warning = **found;
+    warning.setVisible(true);
 
-    for (const juce::Point<int> size : {juce::Point{768, 480}, {1280, 800}, {1000, 900}, {2560, 1080}}) {
+    for (const juce::Point<int> size : {juce::Point{960, 600}, {1280, 800}, {1000, 900}, {2560, 1080}}) {
         page.setSize(size.x, size.y);
         const auto placeOf = [&](juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); };
-        CHECK(page.getLocalBounds().contains(placeOf(line)));
+        CHECK(page.getLocalBounds().contains(placeOf(warning)));
         for (auto* part : parts) {
             INFO(part->getTitle());
-            if (part != &line && part->isVisible())
-                CHECK_FALSE(placeOf(line).intersects(placeOf(*part)));
+            if (part->getTitle().startsWith("Song title"))
+                CHECK(placeOf(warning) == placeOf(*part));
+            else if (part != &warning && part->isVisible())
+                CHECK_FALSE(placeOf(warning).intersects(placeOf(*part)));
         }
     }
 }

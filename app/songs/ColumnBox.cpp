@@ -1,0 +1,263 @@
+#include "ColumnBox.h"
+
+namespace iconsequence::songs {
+
+namespace {
+constexpr float slotCorner = 3.5f;
+
+// A chip that is lit from above, with a line of light along its lower edge. Drawn as if it were 66 x 33. Light and
+// shade lie over the fill, so that they suit any.
+void paintChip(juce::Graphics& g, juce::Rectangle<float> area, const juce::FillType& fill)
+{
+    g.setFillType(fill);
+    g.fillRoundedRectangle(area, slotCorner);
+
+    const auto light = [](float share) { return juce::Colours::white.withAlpha(share); };
+    const auto shade = [](float share) { return juce::Colours::black.withAlpha(share); };
+    juce::ColourGradient shades{light(0.3f), area.getTopLeft(), shade(0.5f), area.getBottomLeft(), false};
+    shades.addColour(0.14, light(0));
+    shades.addColour(0.8, shade(0));
+    shades.addColour(0.9, shade(0.3f));
+    g.setGradientFill(shades);
+    g.fillRoundedRectangle(area, slotCorner);
+
+    juce::Path shine;
+    shine.startNewSubPath(4.0f, 22.0f);
+    shine.quadraticTo(4.5f, 26.8f, 9.0f, 26.8f);
+    shine.lineTo(57.0f, 26.8f);
+    shine.quadraticTo(61.5f, 26.8f, 62.0f, 22.0f);
+    const auto scale = area.getWidth() / 66.0f;
+    shine.applyTransform(juce::AffineTransform::scale(scale, area.getHeight() / 33.0f).translated(area.getPosition()));
+    g.setColour(light(0.5f));
+    g.strokePath(shine, juce::PathStrokeType{1.4f * scale});
+}
+
+// The end of a looped stretch, drawn like the repeat sign in sheet music.
+void paintRepeatSign(juce::Graphics& g, juce::Rectangle<float> bar, bool isStart)
+{
+    const auto draw = [&](float distance, float width, float top, float height) {
+        const auto x = isStart ? bar.getX() + distance : bar.getRight() - distance - width;
+        g.fillRect(juce::Rectangle{x, bar.getY() + top, width, height});
+    };
+    draw(2.0f, 2.0f, 2.0f, bar.getHeight() - 4.0f);
+    draw(5.0f, 1.5f, 3.5f, 1.5f);
+    draw(5.0f, 1.5f, bar.getHeight() - 5.0f, 1.5f);
+}
+
+void paintDashedEdge(juce::Graphics& g, juce::Rectangle<float> area)
+{
+    juce::Path edge, dashes;
+    edge.addRoundedRectangle(area.reduced(look::size::outline / 2), slotCorner);
+    const float pattern[]{4.0f, 3.0f};
+    juce::PathStrokeType{look::size::outline}.createDashedStroke(dashes, edge, pattern, 2);
+    g.fillPath(dashes);
+}
+
+// As in the pattern below, four columns are bright and the next four dark.
+juce::Colour colourOfEmptySlot(int place)
+{
+    constexpr int columnsOfOneShade = 4;
+    const bool isBright = place / columnsOfOneShade % 2 == 0;
+    return isBright ? look::colour::divider : look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
+}
+
+juce::String describe(const SlotFace& face)
+{
+    juce::StringArray words;
+    if (face.isSelected)
+        words.add("selected");
+    if (face.sharesSelectedPattern)
+        words.add("same pattern as the selected one");
+    return words.joinIntoString(", ");
+}
+
+juce::String describe(const NumberFace& face)
+{
+    juce::StringArray words;
+    if (face.isShown)
+        words.add("on screen");
+    if (face.isSelected)
+        words.add("selected");
+    if (face.playedSoFar)
+        words.add("playing");
+    if (face.span == NumberFace::Span::group)
+        words.add("in the selected group");
+    if (face.span == NumberFace::Span::loop)
+        words.add("repeats while Loop is on");
+    return words.joinIntoString(", ");
+}
+
+std::unique_ptr<juce::AccessibilityHandler> buttonHandler(juce::Component& box, std::function<void()> press)
+{
+    auto actions = juce::AccessibilityActions().addAction(juce::AccessibilityActionType::press, std::move(press));
+    return std::make_unique<juce::AccessibilityHandler>(box, juce::AccessibilityRole::button, std::move(actions));
+}
+} // namespace
+
+juce::String patternName(int number)
+{
+    return juce::String(number).paddedLeft('0', 2);
+}
+
+juce::String tracksOfRow(int row)
+{
+    const int first = row * tracksInPattern + 1;
+    return "tracks " + juce::String(first) + " to " + juce::String(first + tracksInPattern - 1);
+}
+
+SlotBox::SlotBox()
+{
+    setInterceptsMouseClicks(false, false);
+    setSize(width, height);
+}
+
+void SlotBox::show(const SlotFace& face)
+{
+    if (shown == face && getTitle().isNotEmpty())
+        return;
+    shown = face;
+    setTitle("Column " + juce::String(face.slot.place + 1) + ", " + tracksOfRow(face.slot.row) + ", " +
+             (face.number ? "pattern " + patternName(*face.number) : "empty"));
+    setDescription(describe(face));
+    setAccessible(face.isInSong);
+    repaint();
+}
+
+void SlotBox::paint(juce::Graphics& g)
+{
+    const auto tile = getLocalBounds().toFloat().reduced(1.0f, 0.5f);
+    const bool isEmpty = !shown.number.has_value();
+    const bool isFull = !isEmpty && !shown.isGap;
+    if (isFull) {
+        paintChip(g, tile, shown.fill);
+    } else {
+        g.setColour(colourOfEmptySlot(shown.slot.place));
+        g.fillRoundedRectangle(tile, slotCorner);
+    }
+
+    if (shown.isGap) {
+        g.setColour(look::colour::focus);
+        return paintDashedEdge(g, tile);
+    }
+
+    const auto drawEdge = [&](juce::Colour colour, float thickness) {
+        g.setColour(colour);
+        g.drawRoundedRectangle(tile.reduced(thickness / 2), slotCorner, thickness);
+    };
+    if (shown.isLifted) {
+        drawEdge(look::colour::focus, 2.0f);
+    } else if (shown.isSelected) { // The dark line keeps the green apart from any fill.
+        drawEdge(look::colour::page, 3.0f);
+        drawEdge(look::colour::active, 2.0f);
+    } else if (shown.sharesSelectedPattern) {
+        drawEdge(look::colour::active, 1.0f);
+    }
+
+    if (isEmpty)
+        return;
+    g.setColour(look::textOn(shown.fill.colour));
+    g.setFont(look::font::label().boldened());
+    g.drawText(patternName(*shown.number), tile.withTrimmedBottom(1.5f), juce::Justification::centred, false);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> SlotBox::createAccessibilityHandler()
+{
+    return buttonHandler(*this, [this] {
+        if (onAccessiblePress)
+            onAccessiblePress(shown.slot);
+    });
+}
+
+NumberBox::NumberBox()
+{
+    setInterceptsMouseClicks(false, false);
+    setSize(SlotBox::width, height);
+}
+
+void NumberBox::show(const NumberFace& face)
+{
+    if (shown == face && getTitle().isNotEmpty())
+        return;
+    shown = face;
+    setTitle("Column " + juce::String(face.place + 1));
+    setDescription(describe(face));
+    setAccessible(face.isInSong);
+    repaint();
+}
+
+void NumberBox::paint(juce::Graphics& g)
+{
+    const auto bar = getLocalBounds().withTrimmedBottom(1).toFloat();
+    auto ink = shown.isShown ? look::colour::text : look::colour::textQuiet;
+    const bool isLoop = shown.span == NumberFace::Span::loop;
+    if (shown.span != NumberFace::Span::none) {
+        const auto inset =
+            bar.withTrimmedLeft(shown.spanStarts ? 1.0f : 0.0f).withTrimmedRight(shown.spanEnds ? 1.0f : 0.0f);
+        juce::Path shape;
+        shape.addRoundedRectangle(inset.getX(), inset.getY(), inset.getWidth(), inset.getHeight(), slotCorner,
+                                  slotCorner, shown.spanStarts, shown.spanEnds, shown.spanStarts, shown.spanEnds);
+        g.setColour(isLoop ? look::colour::active : look::colour::textQuiet);
+        g.fillPath(shape);
+        ink = look::colour::textOnActive;
+        g.setColour(ink);
+        if (isLoop && shown.spanStarts)
+            paintRepeatSign(g, inset, true);
+        if (isLoop && shown.spanEnds)
+            paintRepeatSign(g, inset, false);
+    }
+
+    g.setColour(ink);
+    g.setFont(shown.isShown ? look::font::label().boldened() : look::font::label());
+    g.drawText(juce::String(shown.place + 1), bar, juce::Justification::centred, false);
+
+    if (shown.playedSoFar) { // A line that grows as the column plays.
+        g.setColour(shown.span != NumberFace::Span::none ? ink : look::colour::active);
+        const auto line = bar.reduced(1.0f, 0.0f).removeFromBottom(2.0f);
+        g.fillRect(line.withWidth(line.getWidth() * *shown.playedSoFar));
+    }
+}
+
+std::unique_ptr<juce::AccessibilityHandler> NumberBox::createAccessibilityHandler()
+{
+    return buttonHandler(*this, [this] {
+        if (onAccessiblePress)
+            onAccessiblePress(shown.place);
+    });
+}
+
+ColumnBox::ColumnBox()
+{
+    setInterceptsMouseClicks(false, false);
+    setSize(width, height);
+    addAndMakeVisible(number);
+    int y = NumberBox::height;
+    for (auto& slot : slots) {
+        addAndMakeVisible(slot);
+        slot.setTopLeftPosition(0, std::exchange(y, y + SlotBox::height));
+    }
+}
+
+void ColumnBox::show(const ColumnFace& face)
+{
+    number.show(face.number);
+    for (std::size_t row = 0; row < slots.size(); ++row)
+        slots[row].show(face.slots[row]);
+    if (std::exchange(isLifted, face.isLifted) != isLifted)
+        repaint();
+}
+
+void ColumnBox::paint(juce::Graphics& g)
+{
+    if (isLifted) // It covers the columns that it passes over.
+        g.fillAll(look::colour::panel);
+}
+
+void ColumnBox::paintOverChildren(juce::Graphics& g)
+{
+    if (!isLifted)
+        return;
+    g.setColour(look::colour::focus);
+    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), slotCorner, 2.0f);
+}
+
+} // namespace iconsequence::songs

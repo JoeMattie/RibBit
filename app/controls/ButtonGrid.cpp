@@ -9,10 +9,12 @@ namespace {
 
 constexpr int buttonsInRow = 5;
 constexpr int rowCount = 3;
-constexpr int gapInGrid = 7;
+constexpr int gapInRow = 7;
+constexpr int gapBetweenRows = 6;
+constexpr int marginAbove = 6;
 constexpr int rowHeight = 51;
 static_assert(rowHeight >= look::size::touchTarget);
-static_assert(ButtonGrid::height == look::size::gap + rowCount * rowHeight + (rowCount - 1) * gapInGrid);
+static_assert(ButtonGrid::height == 2 * marginAbove + rowCount * rowHeight + (rowCount - 1) * gapBetweenRows);
 
 // In semitones. The upper row goes up by these, the lower one down.
 constexpr std::array<int, buttonsInRow> intervals{1, 2, 3, 5, 12};
@@ -89,7 +91,7 @@ void ButtonGrid::addPitchButtons()
 
 void ButtonGrid::refresh()
 {
-    const auto selected = copySlots(workspace.shownPattern(), workspace.selection()).slots;
+    const auto selected = copySlots(workspace.shownSlots(), workspace.selection()).slots;
     clear.setEnabled(std::ranges::any_of(selected, holdsAnything));
     const bool isNoteSelected = workspace.isNoteSelected();
     for (auto* button : pitchButtons)
@@ -106,11 +108,11 @@ void ButtonGrid::resized()
     juce::Array<juce::Component*> all{&clear, &patternBreak, &stopNote, &stepBack, &stepForward};
     all.addArray(pitchButtons);
 
-    const auto area = getLocalBounds().reduced(look::size::gap);
-    const int width = (area.getWidth() - (buttonsInRow - 1) * gapInGrid) / buttonsInRow;
+    const auto area = getLocalBounds().reduced(look::size::gap, marginAbove);
+    const int width = (area.getWidth() - (buttonsInRow - 1) * gapInRow) / buttonsInRow;
     for (int index = 0; index < all.size(); ++index)
-        all[index]->setBounds(area.getX() + index % buttonsInRow * (width + gapInGrid),
-                              area.getY() + index / buttonsInRow * (rowHeight + gapInGrid), width, rowHeight);
+        all[index]->setBounds(area.getX() + index % buttonsInRow * (width + gapInRow),
+                              area.getY() + index / buttonsInRow * (rowHeight + gapBetweenRows), width, rowHeight);
 }
 
 } // namespace iconsequence

@@ -3,6 +3,7 @@
 #include "synth/engine/LiveEngine.h"
 #include "synth/engine/SongPlayer.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -39,7 +40,7 @@ Song fourLongNotes()
 {
     Song song = makeNewSong();
     for (int track = 0; track < 4; ++track)
-        song.patterns[0].at({track, 0}) = Note{.pitch = Pitch{48 + 5 * track}};
+        slotIn(song, 0, {track, 0}) = Note{.pitch = Pitch{48 + 5 * track}};
     return song;
 }
 
@@ -60,11 +61,10 @@ Song busyTrack()
 
 Song withoutNotesOn(Song song, const Tracks& tracks)
 {
-    for (Pattern& pattern : song.patterns)
-        for (const int track : tracks)
-            for (int step = 0; step < stepCount; ++step)
-                if (std::holds_alternative<Note>(pattern.at({track, step})))
-                    pattern.at({track, step}) = Empty{};
+    for (const int track : tracks)
+        for (int step = 0; step < stepCount; ++step)
+            if (Slot& slot = slotIn(song, 0, {track, step}); std::holds_alternative<Note>(slot))
+                slot = Empty{};
     return song;
 }
 
@@ -289,12 +289,11 @@ TEST_CASE("switching a track leaves the others as they are, sample for sample")
 TEST_CASE("keys, tapped slots and the step buttons are silent on a silent track, until it is switched on")
 {
     const Song song = fourLongNotes();
-    const PatternId pattern = song.patterns[0].id;
     const std::vector<std::pair<const char*, std::function<void(LiveEngine&)>>> waysToHear{
         {"key", [](LiveEngine& engine) { engine.keyDown(0, Note{}); }},
-        {"slot", [=](LiveEngine& engine) { engine.slotDown(pattern, {0, 0}); }},
-        {"slot for a beat", [=](LiveEngine& engine) { engine.soundSlot(pattern, {0, 0}); }},
-        {"step", [=](LiveEngine& engine) { engine.stepDown(pattern, 0); }},
+        {"slot", [=](LiveEngine& engine) { engine.slotDown(0, {0, 0}); }},
+        {"slot for a beat", [=](LiveEngine& engine) { engine.soundSlot(0, {0, 0}); }},
+        {"step", [=](LiveEngine& engine) { engine.stepDown(0, 0); }},
     };
     for (const auto& [name, hear] : waysToHear)
         for (const bool byMute : {true, false}) {
