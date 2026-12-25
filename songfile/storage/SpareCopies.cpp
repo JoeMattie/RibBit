@@ -104,9 +104,9 @@ SpareCopies::SpareCopies(Disk& usedDisk, fs::path itsFolder, HomeOfSongs itsHome
 {
 }
 
-void SpareCopies::start()
+bool SpareCopies::start()
 {
-    static_cast<void>(lock());
+    return lock() != nullptr || !isAnotherAtWork;
 }
 
 /// Only one copy of the app changes something here at a time. Nothing when another one does, and when the app cannot
@@ -115,7 +115,7 @@ std::unique_ptr<FolderLock> SpareCopies::lock(const std::string& changedHere)
 {
     std::unique_ptr<FolderLock> taken;
     static_cast<void>(disk.makeFolder(folder)); // If that fails, there is no lock either.
-    static_cast<void>(disk.lock(folder / "lock", taken));
+    isAnotherAtWork = disk.lock(folder / "lock", taken) == DiskResult::inUse;
     if (!taken || !given.read())
         return nullptr;
     if (!hasLooked) {
@@ -650,7 +650,16 @@ std::vector<LostSongs> SpareCopies::allIn(std::string_view group)
 
 // Bringing them back
 
-std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn)
+std::vector<std::string> SpareCopies::marksOfLost()
+{
+    std::vector<std::string> marks;
+    for (const LostSongs& lost : allIn(lostGroup))
+        if (std::ranges::find(marks, lost.mark) == marks.end())
+            marks.push_back(lost.mark);
+    return marks;
+}
+
+std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn, const std::string& onlyWithMark)
 {
     const auto locked = lock();
     if (!locked)
@@ -658,6 +667,8 @@ std::optional<SongsToBringBack> SpareCopies::nextToBringBack(const GoOn& goOn)
     BringOver over(disk, home, user, goOn);
     endListWithoutCopies(over);
     for (LostSongs& lost : allIn(lostGroup)) {
+        if (!onlyWithMark.empty() && lost.mark != onlyWithMark)
+            continue;
         if (!takeOutThoseWithoutQuestion(lost))
             return std::nullopt;
         if (!hasSongs(lost.copies)) { // All of them are in their place, also if the app could not note that.
@@ -818,7 +829,7 @@ DiskResult SpareCopies::drop(const SongsToBringBack& songs)
     const LostSongs& lost = songs.lost;
     const auto locked = lock();
     if (!locked)
-        return DiskResult::inUse;
+        return isAnotherAtWork ? DiskResult::inUse : DiskResult::failed;
     // This also ends a list that an earlier start has begun, but not one of another folder.
     BringOver over(disk, home, user);
     if (over.lookAt(lost.copies, true, Known::comesBack).from.folder == lost.copies.folder)

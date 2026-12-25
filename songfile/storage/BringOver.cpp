@@ -1159,7 +1159,7 @@ std::set<Checksum> SongsElsewhere::contents() const
     return all;
 }
 
-SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDrive, Known known)
+SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool mustAsk, Known known)
 {
     using Next = SongsElsewhere::Next;
     Homes homes(disk, goOn, to, user, known);
@@ -1195,8 +1195,8 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
         std::ranges::copy(homes.goneUnread(there), std::back_inserter(found.notReadable));
     if (!found.files.empty())
         found.givenUpUnread = homes.givenUpUnread();
-    const bool isNewCopy = homes.isNew() && (!homes.here.isThere || isMissingOrEmpty(disk, to.at(songsInHome)));
-    if (homes.wasAgreed() || (!found.files.empty() && isNewCopy && !isOnRemovableDrive))
+    found.isForNewCopy = homes.isNew() && (!homes.here.isThere || isMissingOrEmpty(disk, to.at(songsInHome)));
+    if (homes.wasAgreed() || (!found.files.empty() && found.isForNewCopy && !mustAsk))
         found.next = Next::bring;
     else if (!found.files.empty())
         found.next = Next::ask;

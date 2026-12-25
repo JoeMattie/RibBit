@@ -50,7 +50,7 @@ Result<std::vector<SongInFolder>> listSongs(Disk& disk, const std::filesystem::p
     std::vector<FileInFolder> files;
     std::vector<SongInFolder> songs;
     const DiskResult listed = disk.list(folder, files);
-    if (listed == DiskResult::missing || listed == DiskResult::unreachable)
+    if (listed == DiskResult::missing)
         return songs;
     if (listed != DiskResult::done)
         return Error{ErrorKind::cannotRead, "The folder with your songs could not be read."};

@@ -89,11 +89,15 @@ public:
     /// fewer are gone, somebody has probably deleted them, and the copies are only put aside.
     ///
     /// Every other function does this too if it comes first, but call this one before somebody can save something.
-    void start();
+    /// False while another running copy of the app is at work here: try again.
+    bool start();
+    /// Home folders that are gone and whose copies nobody has dropped or brought back, by their marks. The one with the
+    /// newest song comes first.
+    std::vector<std::string> marksOfLost();
     /// Then ask about one folder after the other, until there is none. Somebody who wants to decide later is asked
     /// again at the next start, and until then not about any other folder: the newest one knows best which songs were
-    /// deleted on purpose.
-    std::optional<SongsToBringBack> nextToBringBack(const GoOn& goOn = {});
+    /// deleted on purpose. With a mark, it is only about that home folder.
+    std::optional<SongsToBringBack> nextToBringBack(const GoOn& goOn = {}, const std::string& onlyWithMark = {});
     /// Nothing is replaced. The copies go only when all songs are here. Each one that is not here is in missing, unless
     /// somebody has closed the app.
     BroughtBack bringBack(const SongsToBringBack& songs, const GoOn& goOn = {});
@@ -227,6 +231,7 @@ private:
     bool hasLooked = false;
     bool isUnsure = false; ///< Look again whether songs are gone from the home folder in use.
     std::optional<std::uint64_t> missingRoom; ///< What the smallest new copy needs for which there was no room.
+    bool isAnotherAtWork = false;
     std::vector<Gone> notAside; ///< These have no place of their own yet.
 };
 
