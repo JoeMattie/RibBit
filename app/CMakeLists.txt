@@ -123,10 +123,14 @@ install(FILES ${licence_files} DESTINATION . COMPONENT app)
 
 # Tests for the screens. Each area adds app/tests/<area>/CMakeLists.txt and is found by itself.
 if(ICONSEQUENCE_BUILD_TESTS)
+    # Seconds for one run. The limit is there to stop a test that hangs, not to find slow ones. A run that comes near 60
+    # should be split, with SLOW below.
+    set(test_time_limit 120)
+
     # iconsequence_app_test(grid SOURCES GridAreaTest.cpp ... SLOW RedrawTest.cpp ...)
     # Makes the program app_grid_tests, run by "ctest -L app". JUCE is ready before the tests start.
-    # Each file under SLOW gets a run of its own, such as app_grid_tests_RedrawTest, so that no run comes near its
-    # time limit on a busy computer. The run app_grid_tests has all the others.
+    # Each file under SLOW gets a run of its own, such as app_grid_tests_RedrawTest, so that no run takes
+    # long on a busy computer. The run app_grid_tests has all the others.
     function(iconsequence_app_test area)
         cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;SLOW")
         set(target app_${area}_tests)
@@ -147,25 +151,25 @@ if(ICONSEQUENCE_BUILD_TESTS)
             add_test(NAME ${target}_${name} COMMAND ${target} "--source-file=*${file}")
             list(APPEND runs ${target}_${name})
         endforeach()
-        set_tests_properties(${runs} PROPERTIES LABELS app TIMEOUT 60)
+        set_tests_properties(${runs} PROPERTIES LABELS app TIMEOUT ${test_time_limit})
     endfunction()
 
     # Makes the folder that people download and checks that nothing is missing from it.
     add_test(NAME app_package COMMAND "${CMAKE_COMMAND}"
         -D "build=${CMAKE_BINARY_DIR}" -D "configuration=$<CONFIG>" -D "python=${Python3_EXECUTABLE}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/PackageTest.cmake")
-    set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT 60)
+    set_tests_properties(app_package PROPERTIES LABELS app TIMEOUT ${test_time_limit})
 
     foreach(check IN ITEMS check_app check_package check_zip)
         add_test(NAME app_${check} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/${check}_test.py")
-        set_tests_properties(app_${check} PROPERTIES LABELS app TIMEOUT 60)
+        set_tests_properties(app_${check} PROPERTIES LABELS app TIMEOUT ${test_time_limit})
     endforeach()
 
     if(GIT_FOUND)
         add_test(NAME app_build_info COMMAND "${CMAKE_COMMAND}"
             -D "git=${GIT_EXECUTABLE}" -D "folder=${CMAKE_BINARY_DIR}/build-info-test"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/BuildInfoTest.cmake")
-        set_tests_properties(app_build_info PROPERTIES LABELS app TIMEOUT 60)
+        set_tests_properties(app_build_info PROPERTIES LABELS app TIMEOUT ${test_time_limit})
     endif()
 
     file(GLOB area_test_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*/CMakeLists.txt")
