@@ -80,6 +80,16 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
 
 SongDesk::~SongDesk() = default;
 
+void SongDesk::finishBeforeClosing(OtherFiles& files)
+{
+    otherFiles = &files;
+    files.fileWasSaved = [this](const std::filesystem::path& file) { spare.saved(fileOf(file)); };
+    files.fileIsGone = [this](const std::filesystem::path& file, const std::optional<Checksum>& content) {
+        spare.deleted(fileOf(file), content);
+    };
+    spare.soundsCameBack = [&files] { files.lookForNew(); };
+}
+
 void SongDesk::start()
 {
     constexpr int millisecondsBetweenTicks = 1000;

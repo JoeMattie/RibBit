@@ -66,8 +66,8 @@ public:
     // Stops the song, asks about an export that runs, finishes the other files, asks about unsaved changes and then
     // calls this, unless the person cancels. It waits until everything that the app had to say was read.
     void close(std::function<void()> then);
-    // They have to be there for as long as close() can be called.
-    void finishBeforeClosing(OtherFiles& files) { otherFiles = &files; }
+    // They have to be there for as long as close() can be called. They get spare copies like songs.
+    void finishBeforeClosing(OtherFiles&);
 
     // For tests, which have to wait for it.
     bool isLookingAtDisk() const

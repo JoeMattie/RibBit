@@ -1,6 +1,5 @@
-#include "DeskRig.h"
+#include "SoundsRig.h"
 #include "files/LastFolders.h"
-#include "files/Paths.h"
 
 namespace iconsequence::test {
 
@@ -29,6 +28,14 @@ struct TwoCopies {
     }
     void deleteOlder() const { REQUIRE(older.deleteRecursively()); }
 
+    juce::StringArray keptSounds() const
+    {
+        juce::StringArray names;
+        for (const auto& file : in(newer).spareSongs.findChildFiles(juce::File::findFiles, true, "*.bit"))
+            names.add(file.getFileNameWithoutExtension());
+        names.sort(false);
+        return names;
+    }
     // What is in all copies that are kept, one after the other.
     juce::StringArray kept() const
     {
@@ -49,10 +56,25 @@ struct TwoCopies {
 };
 
 struct Started : DeskRig {
-    explicit Started(const TwoCopies& copies) : DeskRig(std::make_unique<juce::PropertySet>(), copies.in(copies.newer))
+    explicit Started(const TwoCopies& copies) : Started(copies, copies.newer) {}
+    Started(const TwoCopies& copies, const juce::File& home)
+        : DeskRig(std::make_unique<juce::PropertySet>(), copies.in(home))
     {
         desk.start();
         settle();
+    }
+
+    void saveSound(const char* name, double value = 0.25)
+    {
+        REQUIRE(app.ownPresets.save({soundCalled(name, value)}));
+        settle();
+    }
+    juce::String sounds() const
+    {
+        juce::StringArray names;
+        for (const auto& preset : app.ownPresets.all())
+            names.add(toText(preset.sound.name));
+        return names.joinIntoString(", ");
     }
 };
 
@@ -197,6 +219,70 @@ TEST_CASE("spare songs: a copy is kept after Save, and goes when the song is del
     rig.desk.deleteSong(rig.song("Bus"));
     rig.answer("Delete");
     CHECK(copies.kept().isEmpty());
+}
+
+TEST_CASE("spare songs: own sounds come back into the list")
+{
+    TwoCopies copies;
+    {
+        Started rig{copies, copies.older};
+        rig.saveSound("Bass");
+    }
+    CHECK(copies.keptSounds() == juce::StringArray{"Bass"});
+
+    SUBCASE("one sound")
+    {
+        copies.deleteOlder();
+        Started rig{copies};
+        CHECK(rig.asked() == "Bring back the sound " + questions::quoted("Bass") + "?");
+        CHECK(rig.askedText().contains("The folder that this sound was in is gone: "));
+        CHECK(rig.askedText().contains("into the folder Sounds beside the app. No other sound is replaced."));
+        CHECK(rig.sounds().isEmpty());
+        rig.answer("Bring back");
+        CHECK(rig.asked().isEmpty());
+        CHECK(rig.sounds() == "Bass");
+        // The list knows its file.
+        REQUIRE(rig.app.ownPresets.remove({"Bass"}));
+        rig.settle();
+        CHECK(rig.asked().isEmpty());
+        CHECK_FALSE(copies.newer.getChildFile("Sounds/Bass.bit").exists());
+        CHECK(copies.keptSounds().isEmpty());
+    }
+    SUBCASE("with songs, and one of each has another name now")
+    {
+        copies.saveInOlder("Bus", "bus");
+        copies.deleteOlder();
+        DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Bus.rib"), "another bus");
+        Started rig{copies};
+        REQUIRE(rig.asked() == "Bring back 1 song and 1 sound?");
+        CHECK(rig.askedText().contains("The folder that these songs and sounds were in is gone: "));
+        CHECK(rig.askedText().contains("the folders Songs and Sounds beside the app. No other song or sound is "));
+        CHECK(rig.desk.question()->lines.joinIntoString("\n").contains("Bass (sound), "));
+        rig.saveSound("Bass", 0.75); // While the person still decides.
+        rig.answer("Bring back");
+        CHECK(rig.asked() == "The songs and sounds are back, and some have new names.");
+        CHECK(rig.askedText().contains("Another song or sound has the old name. "));
+        CHECK(rig.askedText().contains(copies.newer.getFullPathName() + "."));
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Bus is now Bus 2", "Bass (sound) is now Bass 2"});
+        CHECK(rig.sounds() == "Bass, Bass 2");
+        CHECK(valueOf(rig.app.ownPresets.all()[0].sound) == valueOf(soundCalled("", 0.75)));
+        CHECK(valueOf(rig.app.ownPresets.all()[1].sound) == valueOf(soundCalled("")));
+    }
+}
+
+TEST_CASE("spare songs: the copy of an own sound follows what the person does with it")
+{
+    TwoCopies copies;
+    Started rig{copies};
+    rig.saveSound("Bass");
+    rig.saveSound("Air");
+    CHECK(copies.keptSounds() == juce::StringArray{"Air", "Bass"});
+    REQUIRE(rig.app.ownPresets.rename({"Bass"}, "Low bass"));
+    rig.settle();
+    CHECK(copies.keptSounds() == juce::StringArray{"Air", "Low bass"});
+    REQUIRE(rig.app.ownPresets.remove({"Air"}));
+    rig.settle();
+    CHECK(copies.keptSounds() == juce::StringArray{"Low bass"});
 }
 
 TEST_CASE("spare songs: a song that did not go to the Recycle Bin keeps its copy")

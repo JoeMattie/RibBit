@@ -11,8 +11,8 @@
 
 namespace iconsequence {
 
-// Keeps a copy of each saved song in the app's private folder. At the start, it asks whether to bring songs back whose
-// folder is gone.
+// Keeps a copy of each saved song and own sound in the app's private folder. At the start, it asks whether to bring
+// those back whose folder is gone.
 //
 // It has a thread of its own, so a slow drive holds up nothing else. Deleting it finishes the copies of what was saved.
 // Without a home folder it does nothing.
@@ -25,8 +25,9 @@ public:
     Ask ask;
     std::function<void(const juce::String&)> say; // For news that needs no answer.
     std::function<void()> songsCameBack;
+    std::function<void()> soundsCameBack = [] {};
 
-    // Before the first song is saved. It asks nothing yet.
+    // Before anything is saved. It asks nothing yet.
     void start();
     // Asks about one folder after the other.
     void askAboutLostSongs();
@@ -39,8 +40,8 @@ public:
     bool isWorking() const { return background.isRunning(); }
 
 private:
-    void bringBack(const LostSongs&);
-    void tellAbout(const LostSongs&, const BroughtOver&);
+    void bringBack(const SongsToBringBack&);
+    void tellAbout(const SongsToBringBack&, const BroughtOver&);
     void drop(const LostSongs&);
     void tidy();
     void timerCallback() override;

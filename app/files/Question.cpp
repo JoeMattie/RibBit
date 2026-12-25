@@ -61,17 +61,58 @@ juce::String copyFrom(const std::optional<std::filesystem::file_time_type>& save
                  : juce::String{"There is a copy, but it is not known from when."};
 }
 
-// "Band/Tour" for "Songs/Band/Tour.rib".
-juce::String songNameOf(const std::string& nameInHome)
+bool isOwnSound(const std::string& name)
 {
-    const auto name = toText(nameInHome).upToLastOccurrenceOf(".", false, false);
-    return name.startsWithIgnoreCase("Songs/") ? name.fromFirstOccurrenceOf("/", false, false) : name;
+    return toText(name).endsWithIgnoreCase(toText(soundFile.ending));
 }
 
-juce::String numberOfSongs(size_t number)
+// "Band/Tour" for "Songs/Band/Tour.rib".
+juce::String shortNameOf(const std::string& nameInHome)
 {
-    return juce::String{number} + (number == 1 ? " song" : " songs");
+    const auto name = toText(nameInHome).upToLastOccurrenceOf(".", false, false);
+    const auto isInside = name.startsWithIgnoreCase("Songs/") || name.startsWithIgnoreCase("Sounds/");
+    return isInside ? name.fromFirstOccurrenceOf("/", false, false) : name;
 }
+
+juce::String lineFor(const std::string& nameInHome)
+{
+    return shortNameOf(nameInHome) + (isOwnSound(nameInHome) ? " (sound)" : "");
+}
+
+// What a text calls songs, own sounds, or both.
+class Kinds {
+public:
+    explicit Kinds(const std::vector<std::string>& names)
+        : sounds(static_cast<size_t>(std::ranges::count_if(names, isOwnSound))), songs(names.size() - sounds)
+    {
+    }
+
+    juce::String one() const { return pick("song", "sound", "song or sound"); }
+    juce::String all() const { return pick("songs", "sounds", "songs and sounds"); }
+    juce::String folder() const { return pick("folder Songs", "folder Sounds", "folders Songs and Sounds"); }
+    juce::String is() const { return pick("is", "is", "are"); }
+    juce::String count() const
+    {
+        const auto countOf = [](size_t number, const char* what) {
+            return juce::String{number} + " " + what + (number == 1 ? "" : "s");
+        };
+        const auto both = countOf(songs, "song") + " and " + countOf(sounds, "sound");
+        return pick(countOf(songs, "song"), countOf(sounds, "sound"), both);
+    }
+    juce::String pathIn(const AppFolders& folders) const
+    {
+        return pick(folders.songs.getFullPathName(), folders.sounds.getFullPathName(), folders.home.getFullPathName());
+    }
+
+private:
+    juce::String pick(const juce::String& forSongs, const juce::String& forSounds, const juce::String& forBoth) const
+    {
+        return sounds == 0 ? forSongs : songs == 0 ? forSounds : forBoth;
+    }
+
+    size_t sounds;
+    size_t songs;
+};
 
 void addLines(juce::StringArray& all, const ReportLines& some)
 {
@@ -326,69 +367,74 @@ Question copyNotDeleted()
 
 Question bringBackSongs(const SongsToBringBack& found, const AppFolders& folders)
 {
-    const auto home = fileOf(found.lost.home.folder).getFullPathName();
-    const auto isInDocuments = folders.home == folders.homeInDocuments;
-    const auto target = isInDocuments ? "the folder " + folders.songs.getFullPathName() + "."
-                                      : juce::String{"the folder Songs beside the app."};
-    if (found.songs.size() == 1) {
-        const auto& song = found.songs.front();
-        const auto gone = found.lost.isHomeThere ? "The folder Songs in " + home + " is gone."
-                                                 : "The folder that this song was in is gone: " + home;
-        return {.title = "Bring back " + quoted(songNameOf(song.name)) + "?",
-                .text = gone + "\n" + copyFrom(song.changed) + "\nThe copy goes into " + target +
-                        " No other song is replaced.",
-                .lines = {},
-                .answers = {{"Bring back"}, {"Delete", true}, {"Later"}},
-                .escape = 2};
-    }
     juce::StringArray lines;
     for (const auto& song : found.songs)
-        lines.add(songNameOf(song.name) + (song.changed ? ", " + dayAndTime(timeOf(*song.changed)) : juce::String{}));
-    const auto gone = found.lost.isHomeThere ? "The folder Songs in " + home + " is gone."
-                                             : "The folder that these songs were in is gone: " + home;
-    return {.title = "Bring back " + numberOfSongs(found.songs.size()) + "?",
-            .text = gone + "\nThere is a copy of each one from when it was last saved.\nThe copies go into " + target +
-                    " No other song is replaced.",
-            .lines = lines,
+        lines.add(lineFor(song.name) + (song.changed ? ", " + dayAndTime(timeOf(*song.changed)) : juce::String{}));
+    const auto names = found.names();
+    const Kinds kinds{names};
+    const auto isOne = names.size() == 1;
+
+    const auto home = fileOf(found.lost.home.folder).getFullPathName();
+    const auto these = isOne ? "this " + kinds.one() + " was" : "these " + kinds.all() + " were";
+    const auto gone = found.lost.isHomeThere ? "The " + kinds.folder() + " in " + home + " " + kinds.is() + " gone."
+                                             : "The folder that " + these + " in is gone: " + home;
+    const auto made = isOne ? copyFrom(found.songs.front().changed)
+                            : juce::String{"There is a copy of each one from when it was last saved."};
+    const auto isInDocuments = folders.home == folders.homeInDocuments;
+    const auto target =
+        isInDocuments ? "the folder " + kinds.pathIn(folders) : "the " + kinds.folder() + " beside the app";
+    const auto one = juce::String{isOwnSound(names.front()) ? "the sound " : ""} + quoted(shortNameOf(names.front()));
+    return {.title = "Bring back " + (isOne ? one : kinds.count()) + "?",
+            .text = gone + "\n" + made + "\n" + (isOne ? "The copy goes" : "The copies go") + " into " + target +
+                    ". No other " + kinds.one() + " is replaced.",
+            .lines = isOne ? juce::StringArray{} : lines,
             .answers = {{"Bring back"}, {"Delete", true}, {"Later"}},
             .escape = 2};
 }
 
-Question songsAreBack(const BroughtOver& end, const AppFolders& folders)
+juce::String areBack(const SongsToBringBack& found)
 {
-    const auto place = "the folder " + folders.songs.getFullPathName() + ".";
-    if (end.files == 1 && end.newNames.size() == 1) {
-        const auto& name = end.newNames.front();
-        return message(quoted(songNameOf(name.wanted)) + " is back as " + quoted(songNameOf(name.got)) + ".",
-                       "Another song has the old name. Both are in " + place);
-    }
+    return "Brought back " + Kinds{found.names()}.count() + ".";
+}
+
+Question songsAreBack(const SongsToBringBack& found, const BroughtOver& end, const AppFolders& folders)
+{
+    std::vector<std::string> names;
     juce::StringArray lines;
-    for (const auto& name : end.newNames)
-        lines.add(songNameOf(name.wanted) + " is now " + songNameOf(name.got));
-    return message("The songs are back, and some have new names.",
-                   "Another song has the old name. All of them are in " + place, lines);
+    for (const auto& name : end.newNames) {
+        names.push_back(name.wanted);
+        lines.add(lineFor(name.wanted) + " is now " + shortNameOf(name.got));
+    }
+    const auto reason = "Another " + Kinds{names}.one() + " has the old name. ";
+    const Kinds kinds{found.names()};
+    const auto place = " in the folder " + kinds.pathIn(folders) + ".";
+    if (end.files == 1 && names.size() == 1)
+        return message(quoted(shortNameOf(names.front())) + " is back as " +
+                           quoted(shortNameOf(end.newNames.front().got)) + ".",
+                       reason + "Both are" + place);
+    return message("The " + kinds.all() + " are back, and some have new names.", reason + "All of them are" + place,
+                   lines);
 }
 
 Question songsNotBack(const BroughtOver& end)
 {
-    const auto& first = end.missing.front();
+    std::vector<std::string> names;
+    juce::StringArray lines;
+    for (const auto& missing : end.missing) {
+        names.push_back(textOf(missing.file.filename()));
+        lines.add(lineFor(names.back()));
+    }
+    const auto isOne = names.size() == 1;
     auto reason = juce::String{"A file could not be read or written."};
-    if (const auto why = end.stoppedBy.value_or(first.why); why == DiskResult::full)
+    if (const auto why = end.stoppedBy.value_or(end.missing.front().why); why == DiskResult::full)
         reason = toText(cannotSave(why).message);
     else if (why == DiskResult::notAllowed)
-        reason = "The app may not write in the folder Songs.";
-    if (end.missing.size() == 1)
-        return {.title = quoted(fileOf(first.file).getFileNameWithoutExtension()) + " could not be brought back.",
-                .text = reason + "\nThe copy is kept, and the app tries again next time.",
-                .lines = {},
-                .answers = {{"Try again"}, {"Later"}},
-                .escape = 1};
-    juce::StringArray lines;
-    for (const auto& missing : end.missing)
-        lines.add(fileOf(missing.file).getFileNameWithoutExtension());
-    return {.title = numberOfSongs(end.missing.size()) + " could not be brought back.",
-            .text = reason + "\nThe copies are kept, and the app tries again next time.",
-            .lines = lines,
+        reason = "The app may not write in the " + Kinds{names}.folder() + ".";
+    return {.title =
+                (isOne ? quoted(shortNameOf(names.front())) : Kinds{names}.count()) + " could not be brought back.",
+            .text = reason + (isOne ? "\nThe copy is kept" : "\nThe copies are kept") +
+                    ", and the app tries again next time.",
+            .lines = isOne ? juce::StringArray{} : lines,
             .answers = {{"Try again"}, {"Later"}},
             .escape = 1};
 }

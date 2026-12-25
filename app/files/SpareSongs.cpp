@@ -58,35 +58,39 @@ void SpareSongs::askAboutLostSongs()
                    [this](const std::optional<SongsToBringBack>& found) {
                        if (!found)
                            return tidy();
-                       const auto& lost = found->lost;
                        if (found->isAgreed)
-                           return bringBack(lost);
+                           return bringBack(*found);
                        ask(questions::bringBackSongs(*found, folders),
-                           {[this, lost] { bringBack(lost); }, [this, lost] { drop(lost); }, [this] { tidy(); }});
+                           {[this, songs = *found] { bringBack(songs); }, [this, lost = found->lost] { drop(lost); },
+                            [this] { tidy(); }});
                    });
 }
 
-void SpareSongs::bringBack(const LostSongs& lost)
+void SpareSongs::bringBack(const SongsToBringBack& songs)
 {
-    background.run([this, lost] { return copies->bringBack(lost, [this] { return !isClosing; }); },
-                   [this, lost](const BroughtOver& end) {
-                       if (end.files > 0)
+    background.run([this, lost = songs.lost] { return copies->bringBack(lost, [this] { return !isClosing; }); },
+                   [this, songs](const BroughtOver& end) {
+                       if (end.files > 0) {
                            songsCameBack();
-                       tellAbout(lost, end);
+                           soundsCameBack();
+                       }
+                       tellAbout(songs, end);
                    });
 }
 
-void SpareSongs::tellAbout(const LostSongs& lost, const BroughtOver& end)
+void SpareSongs::tellAbout(const SongsToBringBack& songs, const BroughtOver& end)
 {
     if (end.anotherIsAtIt) // That one tells it.
         return tidy();
     if (!end.missing.empty())
-        return ask(questions::songsNotBack(end), {[this, lost] { bringBack(lost); }, [this] { tidy(); }});
-    if (end.newNames.empty() && end.files > 0)
-        say("Brought back " + (end.files == 1 ? juce::String{"1 song."} : juce::String{end.files} + " songs."));
+        return ask(questions::songsNotBack(end), {[this, songs] { bringBack(songs); }, [this] { tidy(); }});
     if (!end.newNames.empty())
-        return ask(questions::songsAreBack(end, folders), {[this] { askAboutLostSongs(); }});
-    end.isComplete ? askAboutLostSongs() : tidy();
+        return ask(questions::songsAreBack(songs, end, folders), {[this] { askAboutLostSongs(); }});
+    if (!end.isComplete)
+        return tidy();
+    if (end.files > 0)
+        say(questions::areBack(songs));
+    askAboutLostSongs();
 }
 
 void SpareSongs::drop(const LostSongs& lost)
