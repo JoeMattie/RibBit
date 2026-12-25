@@ -68,6 +68,19 @@ const LeftOutTracks mostLeftOut{.muted = {0, 2, 4, 6, 8, 10, 12, 14}, .throughSo
 
 const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
 
+std::vector<std::pair<std::string, ExportOffer>> exportOffers()
+{
+    const auto without = [](const std::string& why) {
+        return ExportOffer{{}, Error{ErrorKind::encoderMissing, why}};
+    };
+    auto onWindows = without("This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's "
+                             "free Media Feature Pack and restart the computer.");
+    onWindows.mp3Help = juce::URL{"https://support.microsoft.com/"};
+    return {{"mp3", ExportOffer{{.format = SoundFormat::mp3}, std::nullopt}},
+            {"no-mp3", without("This computer cannot make MP3 files yet. WAV works.")},
+            {"no-mp3-on-windows", onWindows}};
+}
+
 std::vector<std::pair<std::string, Question>> everyQuestion()
 {
     ReadReport repaired;
@@ -167,27 +180,44 @@ TEST_CASE("no question makes it easy to lose something")
 
 TEST_CASE("Return and Escape never pick an answer that loses something")
 {
-    for (const auto& [name, question] : everyQuestion())
-        for (const auto key : {juce::KeyPress::returnKey, juce::KeyPress::escapeKey}) {
-            CAPTURE(name);
-            CAPTURE(key);
-            QuestionBox box{question};
-            box.setSize(layout::pageWidth, layout::pageHeight);
-            std::optional<size_t> given;
-            box.onAnswer = [&](int answer) { given = static_cast<size_t>(answer); };
-            test::HiddenWindow window{box};
-            REQUIRE(box.hasKeyboardFocus(true));
-
-            window.getPeer()->handleKeyPress(juce::KeyPress{key});
-            test::deliverMessages();
-            REQUIRE(given);
-            CHECK_FALSE(answersThatLose.contains(question.answers[*given].label));
-            if (key == juce::KeyPress::escapeKey)
-                CHECK(static_cast<int>(*given) == question.escape);
+    struct Asked {
+        explicit Asked(const Question& toAsk) : question(toAsk), box(toAsk), window(sized(box))
+        {
+            box.onAnswer = [this](int answer) { given = answer; };
         }
+        static QuestionBox& sized(QuestionBox& toSize)
+        {
+            toSize.setSize(layout::pageWidth, layout::pageHeight);
+            return toSize;
+        }
+
+        const Question question;
+        QuestionBox box;
+        std::optional<int> given;
+        test::HiddenWindow window;
+    };
+    const auto questions = everyQuestion();
+    for (const auto key : {juce::KeyPress::returnKey, juce::KeyPress::escapeKey}) {
+        CAPTURE(key);
+        std::vector<std::unique_ptr<Asked>> asked;
+        for (const auto& [name, question] : questions)
+            asked.push_back(std::make_unique<Asked>(question));
+        juce::Thread::sleep(600); // They have to have been there for half a second.
+        for (const auto& one : asked) {
+            CAPTURE(one->question.title);
+            one->box.visibilityChanged(); // As if it had just come, because the last one has the focus.
+            REQUIRE(one->box.hasKeyboardFocus(true));
+            one->window.getPeer()->handleKeyPress(juce::KeyPress{key});
+            test::deliverMessages();
+            REQUIRE(one->given);
+            CHECK_FALSE(answersThatLose.contains(one->question.answers[static_cast<size_t>(*one->given)].label));
+            if (key == juce::KeyPress::escapeKey)
+                CHECK(*one->given == one->question.escape);
+        }
+    }
 }
 
-TEST_CASE("an answer that loses something counts only when its question has been there for half a second")
+TEST_CASE("only the answer that changes nothing counts before its question has been there for half a second")
 {
     struct Asked {
         explicit Asked(const Question& question, const juce::String& label) : box(question), answer(label)
@@ -213,7 +243,8 @@ TEST_CASE("an answer that loses something counts only when its question has been
             auto& one = *asked.emplace_back(std::make_unique<Asked>(question, answer.label));
             one.pressByScreenReader();
             test::deliverMessages();
-            CHECK(one.isAnswered != answersThatLose.contains(answer.label));
+            const auto changesNothing = answer.label == question.answers[static_cast<size_t>(question.escape)].label;
+            CHECK(one.isAnswered == changesNothing);
         }
 
     juce::Thread::sleep(600);
@@ -314,12 +345,17 @@ TEST_CASE("pictures of the files area")
     while (longSong.order.size() < 100)
         longSong.order.push_back({.patterns = longSong.order[0].patterns});
     REQUIRE(rig.app.workspace.openSong(longSong));
-    rig.desk.exportWav();
+    rig.desk.exportSound();
     rig.saveBothSizes("export-choices");
     rig.answer("Cancel");
+    for (const auto& [name, offer] : exportOffers()) {
+        rig.desk.ask(questions::exportSound(offer), {});
+        rig.saveBothSizes(juce::String{"export-choices-"} + name);
+        rig.answer("Cancel");
+    }
     const auto wav = rig.folders.exports.getChildFile("Night bus.wav");
     const auto startExport = [&] {
-        rig.desk.exportWav();
+        rig.desk.exportSound();
         rig.answer("Export");
         rig.windows->choose(wav, false);
         REQUIRE(rig.desk.runningExport() != nullptr);

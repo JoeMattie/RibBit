@@ -2,8 +2,8 @@
 
 namespace iconsequence {
 
-// Lies behind the page and gets the clicks that the page refuses. They must change nothing. Without this they would go
-// on to the window, which takes the focus away from a field in which somebody types.
+// Lies behind the page and gets the clicks that the page refuses. They must change nothing. A number that somebody
+// types is modal and closes on a click anywhere else, so TypedNumber has to know these clicks from others.
 class RefusedClicks final : public juce::Component {
 public:
     RefusedClicks()

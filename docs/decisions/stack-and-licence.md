@@ -241,7 +241,7 @@ Its advantages were simpler licensing for volunteers and better automatic testin
 
 - **Volunteers under JUCE's terms**, as explained above. Only JUCE or a lawyer can settle it.
 - **Anything about real sound or builds.** Nothing has been built or measured yet.
-- **MP3 on hosted build machines.** They run Windows Server, and we haven't checked that the encoder is present there.
+- **MP3 on hosted build machines.** This was open when the page was written. Since 2026-12-25 we know that their Windows Server has the encoder: a test made an MP3 with it there.
 - **Apple's view of Apache-2.0.** We found no statement naming it. Apple's [developer agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) says open-source terms must be followed and must not conflict with app signing.
 - **Name and design.** Apple [rejects copycat apps and names](https://developer.apple.com/app-store/review/guidelines/) (section 4.1). Ours need a review before the iPad release.
 

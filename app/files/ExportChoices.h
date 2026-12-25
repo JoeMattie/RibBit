@@ -1,13 +1,18 @@
 #pragma once
 
+#include "export/mp3/Mp3Export.h"
 #include "export/render/RenderForExport.h"
 #include "export/wav/WavExport.h"
 
 namespace iconsequence {
 
+enum class SoundFormat { wav, mp3 };
+
 // What kind of sound file an export makes. The app remembers it between runs, and it is never part of a song.
 struct ExportChoices {
-    WavQuality wavQuality = WavQuality::bits16;
+    SoundFormat format = SoundFormat::wav;
+    WavQuality wavQuality = WavQuality::bits16; // Each format keeps its own, also while the other one is chosen.
+    Mp3Quality mp3Quality = Mp3Quality::high;
     SongEnd songEnd = SongEnd::soundsFadeOut;
 
     friend bool operator==(const ExportChoices&, const ExportChoices&) = default;
@@ -17,20 +22,41 @@ struct ExportChoices {
 ExportChoices rememberedExportChoices(const juce::PropertySet&);
 void rememberExportChoices(const ExportChoices&, juce::PropertySet&);
 
-// Everything to choose, in the box before an export. What a person picks goes into the choices at once, which have to
-// be there for as long as this is.
+// What the box before an export shows. The choices are those to begin with, and then those of the person.
+struct ExportOffer {
+    // Without an encoder for MP3, WAV is chosen, whatever the settings say.
+    ExportOffer(const ExportChoices& toBeginWith, const std::optional<Error>& noMp3Encoder);
+
+    ExportChoices choices;
+    juce::String whyNoMp3; // Empty when this computer can make MP3 files.
+    juce::URL mp3Help;     // Where to get what is missing. Empty when there is no such place.
+};
+
+// Everything to choose, in the box before an export. What a person picks goes into the offer at once, which has to be
+// there for as long as this is.
 class ExportChoicesView final : public juce::Component {
 public:
-    explicit ExportChoicesView(ExportChoices&);
+    explicit ExportChoicesView(ExportOffer&);
     ~ExportChoicesView() override;
 
-    int neededHeight() const;
+    int neededHeight(int width) const;
+    void paint(juce::Graphics&) override;
     void resized() override;
 
 private:
     class Row;
 
-    juce::OwnedArray<Row> rows; // From top to bottom. MP3 and its quality get rows of their own.
+    int reasonHeight(int width) const;
+    void showQualityOfFormat();
+
+    ExportOffer& offer;
+    std::unique_ptr<Row> format;
+    std::unique_ptr<Row> wavQuality; // These two share a place. Only the one of the chosen format shows.
+    std::unique_ptr<Row> mp3Quality;
+    std::unique_ptr<Row> songEnd;
+    juce::AttributedString reason; // Why MP3 is out of reach.
+    juce::Rectangle<int> reasonBounds;
+    juce::TextButton help{"Open Microsoft's page"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ExportChoicesView)
 };

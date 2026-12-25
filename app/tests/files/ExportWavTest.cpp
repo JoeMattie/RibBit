@@ -586,7 +586,7 @@ TEST_CASE("a song in which nothing can be heard is refused before anybody has to
         why = "All tracks with notes are muted, or silent because of SOLO.";
     }
     ExportRig rig{song};
-    rig.desk.exportWav();
+    rig.desk.exportSound();
     rig.settle();
     CHECK_FALSE(rig.windows->isOpen());
     CHECK(rig.askedText() == why);
@@ -716,7 +716,8 @@ TEST_CASE("the page shows how far the export is, and Save works meanwhile")
     rig.edit(150);
     const auto shownBox = [&] { return test::partOf<ExportBox>(rig.window); };
     test::Hold hold{rig.exportDisk, pathTo(rig.folders.exports)};
-    rig.press(rig.openSongWindow(), "Export WAV");
+    rig.press(rig.openSongWindow(), "Export WAV or MP3");
+    rig.rest();
     rig.press(*rig.box(), "Export");
     rig.windows->choose(rig.wav);
     rig.waitUntil([&] { return hold.isHeld() && shownBox() != nullptr; });

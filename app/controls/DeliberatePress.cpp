@@ -2,6 +2,10 @@
 
 namespace iconsequence {
 
+namespace {
+constexpr int shortestWait = 500;
+}
+
 DeliberatePress::DeliberatePress(juce::Button& watched) : button(watched)
 {
     button.addMouseListener(this, false);
@@ -17,29 +21,39 @@ DeliberatePress::~DeliberatePress()
 
 void DeliberatePress::warningAppears()
 {
-    warnsSince = juce::Time::getMillisecondCounterHiRes();
+    waitFor(isMeant ? waitAfterPress() : shortestWait);
     if (isMeant)
         isMeant = false;
 }
 
 bool DeliberatePress::wasMeant()
 {
-    const auto wasIt = isMeant.value_or(hasWaitedLongEnough());
+    if (!isMeant)
+        begin(); // Nobody saw it.
+    const auto wasIt = isMeant.value_or(false);
     if (!isHeldByMouse)
         isMeant.reset();
     return wasIt;
 }
 
-bool DeliberatePress::hasWaitedLongEnough() const
-{
-    constexpr double milliseconds = 500.0;
-    return juce::Time::getMillisecondCounterHiRes() - warnsSince >= milliseconds;
-}
-
 void DeliberatePress::begin()
 {
-    if (!isHeldByMouse)
-        isMeant = hasWaitedLongEnough();
+    if (isHeldByMouse)
+        return;
+    isMeant = juce::Time::getMillisecondCounterHiRes() >= countsFrom;
+    if (!*isMeant)
+        waitFor(waitAfterPress());
+}
+
+void DeliberatePress::waitFor(int milliseconds)
+{
+    countsFrom = juce::Time::getMillisecondCounterHiRes() + milliseconds;
+}
+
+int DeliberatePress::waitAfterPress()
+{
+    constexpr int longest = 1000; // The system's own time can be several seconds.
+    return juce::jlimit(shortestWait, longest, juce::MouseEvent::getDoubleClickTimeout());
 }
 
 void DeliberatePress::mouseDown(const juce::MouseEvent&)

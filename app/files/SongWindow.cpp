@@ -34,12 +34,12 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     save.onClick = [this] { desk.save(); };
     saveAs.onClick = [this] { desk.saveAs(); };
     exportFile.onClick = [this] { desk.exportProjectFile(); };
-    exportWav.onClick = [this] { desk.exportWav(); };
+    exportSound.onClick = [this] { desk.exportSound(); };
     newSong.setTooltip("Starts an empty song");
     save.setTooltip("Saves over the song's own file. The first time, it asks for a name.");
     saveAs.setTooltip("Saves under a new name, and goes on with that file");
     exportFile.setTooltip("Writes a copy to send to someone. You go on with your own file.");
-    exportWav.setTooltip("Makes a sound file of the whole song, which plays anywhere");
+    exportSound.setTooltip("Makes a sound file of the whole song, which plays anywhere");
 
     open.onClick = [this] {
         if (const auto song = songs.chosen())
@@ -57,7 +57,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
 
     for (auto* component :
          std::initializer_list<juce::Component*>{&title, &author, &comment, &newSong, &save, &saveAs, &exportFile,
-                                                 &exportWav, &songs, &open, &openOther, &remove})
+                                                 &exportSound, &songs, &open, &openOther, &remove})
         addAndMakeVisible(component);
     desk.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
@@ -152,7 +152,7 @@ void SongWindow::resized()
     };
     placeRow({&newSong, &save, &saveAs});
     placeRow({&exportFile});
-    placeRow({&exportWav}); // MP3 and MIDI go beside it.
+    placeRow({&exportSound}); // MIDI goes beside it.
 
     listHeading = area.removeFromTop(listHeadingHeight);
     auto buttons = area.removeFromBottom(look::size::touchTarget);

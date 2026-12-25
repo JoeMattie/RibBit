@@ -53,7 +53,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
-| Export WAV | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
+| Export WAV or MP3 | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
@@ -75,8 +75,18 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
 | More song files arrive while one is being opened | The last one is open at the end. A file that did not open can be tried again at once, also while the app still says why. |
-| A double click that closes the SONG window or a question | Its second click does nothing: not to the page, not to the SONG window behind a question, and not to a question that comes next. So no click counts for the system's double-click time, one second at most. Keys count at once, and after a key closed it, clicks do too. |
-| Clicks, or Return, that follow each other fast | They belong to what was there the first time. So a double or triple click on a song only opens it, and never answers "Save changes?" when that comes up under the pointer. The same goes for every panel, list and menu, and for the drawer: a double click on Edit does not press Close, which comes up in the same place. This lasts for the system's double-click time after the last click that did something, one second at most. While a question is in front, each lost click starts that time again, so clicking on and on never answers it. A button that stays where it is, such as Mixer or Options, takes every click, and so does a field that opens inside what was clicked. Clicks in other places count at once. A second Return within the double-click time does not answer a question that the first one brought. A key that is held down does not answer one either, if it was pressed in the app and repeats at least every two seconds. In a window of the system, such as the one for choosing a file, the app cannot hear keys. All other keys count at once. |
+| A double click that closes the SONG window or a question | Its second click does nothing: not to the page, not to the SONG window behind a question, and not to a question that comes next. So no click counts for the system's double-click time, one second at most. Keys count at once, and after a key closed it, clicks do too. The answers of a question also have [a rest of their own](#answers). |
+| Clicks, or Return, that follow each other fast | They belong to what was there the first time. So a double or triple click on a song only opens it, and never answers "Save changes?" when that comes up under the pointer. The same goes for every panel and list, for the drawer, and for what lies behind a menu that has closed: a double click on Edit does not press Close, which comes up in the same place. A menu itself is not covered: a second click can choose something in one that has just opened under the pointer. This lasts for the system's double-click time after the last click that did something, one second at most. While a question is in front, each lost click starts that time again, so clicking on and on never answers it. A button that stays where it is, such as Mixer or Options, takes every click, and so does a field that opens inside what was clicked. Clicks in other places count at once, except in the pause after something has closed, which the row above describes. A question that comes later than that, for example after a slow save, has [its own rest](#answers). A second Return within the double-click time does not answer a question that the first one brought. A key that is held down does not answer one either, if it was pressed in the app and repeats at least every two seconds. In a window of the system, such as the one for choosing a file, the app cannot hear keys. All other keys count at once. |
+
+### Answers
+
+A question can come when nobody expects it, and a click or Return can be on its way to what stood there before. So these rules hold for every question, however late it comes:
+
+| Topic | What ours does |
+|---|---|
+| Cancel, and any other answer that Escape gives | Counts at once, because it changes nothing. |
+| Every other answer, such as Save | Counts when the press began at least half a second after the question came. |
+| A press that comes too early | Does nothing and starts the wait again, so a run of clicks or of Return never answers. After a press, the wait is as long as the system's double-click time if that is longer than half a second, one second at most. |
 
 ### Beside the app, on Windows
 
@@ -529,7 +539,7 @@ Loading a preset copies it into the song, once the song with the preset in it ha
 |---|---|
 | The question | Delete turns into **Really delete?** in the same place, with a warning sign. The text above it asks "Really delete “Bass”?" with the whole name of the sound that goes. A screen reader gets that question, with the whole name, as the title of the button. |
 | Rename, beside it | It keeps its place and does nothing while the question is there. So a click there after a wrong one on Delete deletes nothing, and the question stays. |
-| What counts as yes | A press on Really delete? that began when the question had been there for half a second. Return and Escape never delete, unless somebody goes to that button with the keyboard first. |
+| What counts as yes | A press on Really delete? that began after a rest of half a second, as with [every question](#answers). It is as long as the system's double-click time if that is longer, one second at most. Every press that comes too early starts the rest again. So fast clicks on Delete never delete, however many they are. Return and Escape never delete, unless somebody goes to that button with the keyboard first. |
 | What takes the question back | Four seconds without an answer, or another sound. |
 
 ### Newer, older and damaged files
@@ -661,15 +671,17 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 ### Choices in the export window
 
-**Export WAV** in the SONG window opens a small window with the choices for a WAV, all of them in sight. After that, the system's window asks for the name and the place. MP3 follows as a step of its own, with its place in the same window. Until then, the window does not mention it.
+**Export WAV or MP3** in the SONG window opens a small window with the choices, all of them in sight. Only the quality of the chosen kind of file shows. After that, the system's window asks for the name and the place.
 
-- **Export** goes on, and so does the Return key, unless Cancel has the focus. **Cancel** and the Escape key close the window and change nothing.
+- **Export** goes on, and so does the Return key, unless the Tab key has led to Cancel or to the button for Microsoft's page. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
 - The Tab key goes from one choice to the next, and the arrow keys change it.
-- The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. They are not part of a song.
+- The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. WAV and MP3 each keep their own quality. They are not part of a song.
+- All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export that changes no choice writes nothing into the settings.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
 
 | Choice | Options | Default |
 |---|---|---|
+| Kind of file | WAV, or MP3 "a much smaller file" | WAV |
 | MP3 quality | High (320 kbps), Medium (192 kbps), Small file (128 kbps) | High |
 | WAV quality | 16-bit, or 24-bit "for editing in another program" | 16-bit, as in iSequence |
 | When the song ends | **Let the last sounds fade out**, or **Stop exactly at the last step** (both **Decided**) | Let them fade out |
@@ -719,6 +731,8 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 - **Windows N editions** lack it until the user adds the [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n). The app must still start there, so load the Windows media parts only when needed, for example with [delayed loading](https://learn.microsoft.com/en-us/cpp/build/reference/linker-support-for-delay-loaded-dlls).
 - **How to check:** when the export window opens, [ask Windows](https://learn.microsoft.com/en-us/windows/win32/api/mfapi/nf-mfapi-mftenumex) for an encoder that makes MP3. Do not go by the name of the edition.
 - **If there is none:** MP3 is greyed out and WAV is chosen. The text says: "This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's free Media Feature Pack and restart the computer." It includes a link to Microsoft's page.
+- **If there is more than one,** for example from another program, the first that takes our settings is used.
+- **If there is one, but it does not start,** or Windows does not start its media parts, as in safe mode: MP3 is greyed out and WAV is chosen. The text says: "The MP3 encoder of this computer does not start. WAV works." There is no link, because the Media Feature Pack would not help.
 
 ### Progress and cancel
 
@@ -756,8 +770,8 @@ Every message says what happened and what to do. If an export fails, an older fi
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program, so writing or renaming it is refused | "This file is in use by another program. Close it there, or choose another name." |
-| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV. With a typed name without the ending, it comes only for Export WAV. Try again asks again before replacing. |
-| No MP3 encoder | See [MP3 on Windows](#mp3-on-windows). |
+| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV or MP3. With a typed name without the ending, it comes only for Export WAV or MP3. Try again asks again before replacing. |
+| No MP3 encoder, or it does not start | See [MP3 on Windows](#mp3-on-windows). |
 | The encoder fails partway | "Making the MP3 failed. Try WAV." |
 | The synth produces an invalid number | The export stops: "Something went wrong while making the sound." Never write a broken file. This is a bug in our app, so log it. |
 
@@ -1011,13 +1025,14 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Note positions | A short click on every step appears where expected, to the sample. The first one is at the very first sample. |
 | Loud song | 8 loud tracks at 100% through the mixer stay at or below -1 dBFS, and no message appears. |
 | Safety net | A signal above 0 dBFS is put in after the limiter. The loudest sample in the file is at -1 dBFS, and the message gives the right amount. |
-| Choices | The first time, Export alone gives a 16-bit WAV that fades out. Whatever is chosen is in the file: the bits in its header, and exactly the length of the song with the last 5 ms fading to zero. The last choices are back after a restart. With a damaged or an old settings file, they are the defaults. Cancel and Escape leave no file and no setting. All of it works with the mouse and with the keyboard, at the usual size and at 768 x 480. |
+| Choices | The first time, Export alone gives a 16-bit WAV that fades out. Whatever is chosen is in the file: the bits in its header, and exactly the length of the song with the last 5 ms fading to zero. The last choices are back after a restart. With a damaged or an old settings file, they are the defaults. Cancel and Escape leave no file and no setting. All of it works with the mouse and with the keyboard, at the usual size and at 768 x 480. When a screen reader picks an option, the other ones of that row go off. |
 | Same bytes | Exporting twice gives identical WAV files. |
 | Cancel | Cancelling at 1%, 50% and 99% leaves no new file, and an older file is unchanged. On a Mac, before the user cancels, another program **replaces** the unfinished file: its file is kept, and the app says where it is. In another run it **writes into** the unfinished file without replacing it: the file is deleted, with what was written into it. On Windows, both attempts fail. |
 | MP3 | Read back with a separate decoder: right length within 0.1 seconds, clicks in the right places after allowing for the start gap, level within 1 dB. |
 | No MP3 encoder | A switch in the tests makes Windows' answer "none". The app still starts, WAV works and the message appears. |
+| An MP3 encoder that refuses | One that knows no MP3 is put first in Windows' list. The next one is used. |
 
-The MP3 tests need Windows with the encoder. It is not known whether the hosted Windows build machines have it. If it is missing, the test must report **skipped**, never passed.
+The MP3 tests need Windows with the encoder. The hosted Windows build machines have it, so the tests fail there without it. If it is missing on another computer, the tests in `export/mp3` must report **skipped**, never passed. If there is one that does not start, they fail everywhere.
 
 ## MIDI
 
@@ -1051,7 +1066,6 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
 - How renaming, deleting through the open file and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
-- Whether hosted Windows build machines have the MP3 encoder.
 - Whether Louie's computer has another program for `.rib` or `.bit` files. Then a double click on a song may start that one.
 - A song whose time cannot be read is left out of the song list. Nothing is lost on the disk.
 
