@@ -48,6 +48,13 @@ runs:
       shell: pwsh
       run: ctest --preset app-release --timeout 60
 
+    # ctest prints what a test says only when it fails.
+    - name: Say what the tests found out about this computer
+      shell: pwsh
+      run: >
+        Select-String -Path build/app-release/Testing/Temporary/LastTest.log -Pattern '^Found out: '
+        | ForEach-Object Line
+
     - name: Pack
       shell: pwsh
       run: cmake --install build/app-release --component app --prefix out/RibBit
