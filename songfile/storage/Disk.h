@@ -140,6 +140,11 @@ public:
     virtual DiskResult lock(const std::filesystem::path& file, std::unique_ptr<FolderLock>& lock) = 0;
 };
 
+/// False for a folder that nobody can reach, because its drive is out or for lack of rights. It may still be there.
+bool isDeleted(Disk& disk, std::filesystem::path folder);
+/// The same for a file.
+bool isFileDeleted(Disk& disk, const std::filesystem::path& file);
+
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);
 

@@ -26,6 +26,7 @@ constexpr std::string_view known = "known";
 constexpr std::string_view knownThrough = "knownThrough";
 constexpr std::string_view finished = "finished";
 constexpr std::string_view refused = "refused";
+constexpr std::string_view refusedThrough = "refusedThrough";
 constexpr std::string_view account = "account";
 constexpr std::string_view isAgreed = "agreed";
 constexpr std::string_view isOnlyOurs = "onlyOurs";
@@ -152,6 +153,11 @@ void addKnownThrough(const Line& line, FolderNote& note)
         before->contents.merge(next.contents);
 }
 
+FolderNote::Refused refusalIn(const Line& line)
+{
+    return {folderOf(line), valueOf(line, mark), contentsOf(line), valuesOf(line, notReadable)};
+}
+
 void apply(const Line& line, FolderNote& note)
 {
     if (line.empty())
@@ -168,8 +174,9 @@ void apply(const Line& line, FolderNote& note)
     else if (kind == knownThrough)
         addKnownThrough(line, note);
     else if (kind == refused)
-        note.refused.push_back(
-            {folderOf(line), valueOf(line, mark), contentsOf(line), valuesOf(line, notReadable)});
+        note.refused.push_back(refusalIn(line));
+    else if (kind == refusedThrough)
+        note.refusedThrough.push_back(refusalIn(line));
     if (kind == finished || kind == refused)
         note.unfinished.reset();
     if (kind == brought || kind == known)
@@ -190,6 +197,14 @@ std::string withContents(NoteLine line, const std::set<Checksum>& contents)
     for (const Checksum& each : contents)
         line.add(content, each.toText());
     return line.finish();
+}
+
+std::string withRefusal(NoteLine line, const FolderNote::Refused& all)
+{
+    line.add(mark, all.mark);
+    for (const std::string& each : all.notReadable)
+        line.add(notReadable, each);
+    return withContents(std::move(line), all.contents);
 }
 
 } // namespace
@@ -247,11 +262,12 @@ std::string finishedLine(const NotedFolder& from)
 
 std::string refusedLine(const FolderNote::Refused& all)
 {
-    NoteLine line = lineAbout(all.home, refused);
-    line.add(mark, all.mark);
-    for (const std::string& each : all.notReadable)
-        line.add(notReadable, each);
-    return withContents(std::move(line), all.contents);
+    return withRefusal(lineAbout(all.home, refused), all);
+}
+
+std::string refusedThroughLine(const FolderNote::Refused& all)
+{
+    return withRefusal(lineAbout(all.home, refusedThrough), all);
 }
 
 void addLines(FolderNote& note, std::string_view lines)

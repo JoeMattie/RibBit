@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace iconsequence {
@@ -37,6 +38,8 @@ public:
     /// Call this before anything is noted. Until it has worked once on this account, no folder in {Documents} or
     /// {User} is found again.
     DiskResult makeMark();
+    /// Where the mark is, and why it could not be read. done also when this account has none yet.
+    std::pair<std::filesystem::path, DiskResult> markFile() const { return {file, markRead}; }
 
     NotedFolder nameOf(const std::filesystem::path& folder) const;
     /// Nothing for a folder of another account.
@@ -49,9 +52,10 @@ private:
     };
 
     Disk& disk;
-    const std::filesystem::path markFile;
+    const std::filesystem::path file; ///< With the mark in it.
     std::vector<Word> words;
     std::string mark; ///< Of this account. It is a random one and has nothing to do with the user.
+    DiskResult markRead;
 };
 
 } // namespace iconsequence
