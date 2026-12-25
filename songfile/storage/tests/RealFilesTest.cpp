@@ -7,6 +7,7 @@
 #include "songfile/storage/BringOver.h"
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/FileSaver.h"
+#include "songfile/storage/FolderWork.h"
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/OwnSounds.h"
 #include "songfile/storage/RunFolder.h"
@@ -873,7 +874,8 @@ TEST_CASE("real files: songs may be behind a link to a drive that is out, but no
     homes.put("Songs/Bus.rib", "bus");
     fs::create_directories(homes.newer.at("Songs"));
     for (const HomeOfSongs& home : {homes.older, homes.newer})
-        if (!linkFolder(folder.path / "Deleted", home.at("Songs/Nothing")))
+        if (!linkFolder(folder.path / "Deleted", home.at("Songs/Nothing")) ||
+            !linkFolder(folder.path / "Deleted" / "Band", home.at("Songs/Nothing in there")))
             return; // Windows allows that only to some people.
     SongsElsewhere found = homes.app.lookAt(homes.older, false);
     CHECK(found.files == Names{"Songs/Bus.rib"});
@@ -905,6 +907,31 @@ TEST_CASE("real files: songs may be behind a link to a drive that is out, but no
             return;
         CHECK(homes.app.lookAt(homes.older, false).notReadable.size() == 1);
     }
+}
+
+TEST_CASE("real files: a link to nothing is no file and no folder, whatever error the system has for it")
+{
+    const TemporaryFolder folder;
+    const fs::path listed = folder.path / "Listed";
+    const fs::path deleted = folder.path / "Deleted";
+    fs::create_directories(listed / "Band");
+    put(listed / "Bus.rib", "bus");
+    std::error_code error;
+    fs::create_symlink(deleted / "Tram.rib", listed / "Tram.rib", error);
+    if (error || !linkFolder(deleted, listed / "Gone") || !linkFolder(deleted / "Tour", listed / "Gone, and more") ||
+        !linkFolder(awayOnDrive(), listed / "Away"))
+        return; // Windows allows that only to some people.
+    // Windows has the same one for a drive that is out and for something in a folder that somebody has deleted.
+    const auto likeWindows = [](int) { return DiskResult::unreachable; };
+    std::vector<FileInFolder> files;
+    std::vector<std::string> names;
+    CHECK(listFiles(listed, files, likeWindows) == DiskResult::done);
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].name == "Bus.rib");
+    CHECK(listFolderNames(listed, names, likeWindows) == DiskResult::done);
+    CHECK(names == Names{"Band"});
+    CHECK(namesOfLinksToMissingDrives(listed, names, likeWindows) == DiskResult::done);
+    CHECK(names == Names{"Away"});
 }
 
 TEST_CASE("real files: a drive that is out is not taken for a folder that somebody has deleted")
