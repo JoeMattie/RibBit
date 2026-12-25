@@ -10,6 +10,9 @@ namespace iconsequence {
 
 // Version 1 of the song file has patterns of 8 tracks, and one of them plays at a time.
 
+/// Whether they open. Otherwise they are refused, and the file stays as it is.
+inline constexpr bool opensOldSongs = true;
+
 inline constexpr int oldTrackCount = 8;
 inline constexpr int highestOldPatternNumber = 99;
 

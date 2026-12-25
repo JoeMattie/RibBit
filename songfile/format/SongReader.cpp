@@ -84,6 +84,10 @@ std::optional<Error> SongReader::read()
     if (auto refused = readHead(file, songFile, notes))
         return refused;
     isOld = notes.isFileOlder();
+    if constexpr (!opensOldSongs)
+        if (isOld)
+            return Error{ErrorKind::refused, "This song comes from an older version of " ICONSEQUENCE_PRODUCT_NAME
+                                             " and cannot be opened. The file stays as it is."};
     notes.report.convertedShape = isOld;
     if (!isOld)
         if (auto refused = readShape())
