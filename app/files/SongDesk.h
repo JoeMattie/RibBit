@@ -125,6 +125,7 @@ private:
 
     void replaceSong(const Source&);
     void putOnDesk(const Source&, const ReadSong&);
+    void showNotOpened(const Source&, const Error&);
     void leaveSong(std::function<void(const Leaving&)> then);
     void dropCopies(const Leaving&, const Then& then);
     bool isStillAgreed(const Leaving&);
