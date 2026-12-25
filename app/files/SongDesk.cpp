@@ -486,21 +486,21 @@ void SongDesk::exportProjectFile()
     warnAboutLostParts([this, copy = Export{name, write, tell}] { startExport(copy); }, {});
 }
 
-void SongDesk::exportWav()
+void SongDesk::exportSound()
 {
     if (!isFree() || sound->isRunning())
         return;
     const auto song = editor.snapshot();
     if (const auto why = whyNothingToExport(*song))
         return ask(questions::nothingToExport(*why), {});
-    const auto question = questions::exportWav(rememberedExportChoices(settings));
-    ask(question, {[this, song, picked = question.exportChoices] {
-            rememberExportChoices(*picked, settings);
-            exportWavAs(*picked, song);
+    const auto question = questions::exportSound({rememberedExportChoices(settings), sound->whyNoMp3()});
+    ask(question, {[this, song, offer = question.exportOffer] {
+            rememberExportChoices(offer->choices, settings);
+            exportSoundAs(offer->choices, song);
         }});
 }
 
-void SongDesk::exportWavAs(const ExportChoices& choices, const SongState& song)
+void SongDesk::exportSoundAs(const ExportChoices& choices, const SongState& song)
 {
     const auto write = [this, choices, song](const Place& place, const ThenEnd& then) {
         stopPlaying();
@@ -513,11 +513,12 @@ void SongDesk::exportWavAs(const ExportChoices& choices, const SongState& song)
     const auto tell = [this](const juce::File& file) {
         ask(questions::exported(file, sound->leftOut()), {{}, [this, file] { showInFolder(file); }});
     };
-    startExport({{.heading = "Export WAV",
+    const auto isMp3 = choices.format == SoundFormat::mp3;
+    startExport({{.heading = isMp3 ? "Export MP3" : "Export WAV",
                   .folderSetting = exportFolderSetting,
                   .usualFolder = folders.exports,
                   .title = nameForSound(),
-                  .ending = ".wav"},
+                  .ending = isMp3 ? ".mp3" : ".wav"},
                  write,
                  tell});
 }

@@ -75,7 +75,7 @@ TEST_CASE("the page has buttons to save and to open the SONG window")
     CHECK(window.getWidth() == 1248);
     CHECK(window.getHeight() == 620);
     for (const auto* text :
-         {"New", "Save", "Save as", "Export project file", "Export WAV", "Open", "Open other", "Delete"})
+         {"New", "Save", "Save as", "Export project file", "Export WAV or MP3", "Open", "Open other", "Delete"})
         CHECK(PageRig::button(*rig.songWindow(), text).getHeight() >= look::size::touchTarget);
 }
 
@@ -449,9 +449,9 @@ TEST_CASE("everything else in the SONG window leaves it open")
         rig.settle();
         CHECK(rig.keeper->allSaves.size() == 1);
     }
-    SUBCASE("Export WAV, with nothing to export yet")
+    SUBCASE("Export WAV or MP3, with nothing to export yet")
     {
-        rig.click(rig.placeOf("Export WAV"));
+        rig.click(rig.placeOf("Export WAV or MP3"));
         rig.answer("OK");
     }
     SUBCASE("Delete")

@@ -53,7 +53,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
-| Export WAV | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
+| Export WAV or MP3 | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
@@ -638,15 +638,17 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 ### Choices in the export window
 
-**Export WAV** in the SONG window opens a small window with the choices for a WAV, all of them in sight. After that, the system's window asks for the name and the place. MP3 follows as a step of its own, with its place in the same window. Until then, the window does not mention it.
+**Export WAV or MP3** in the SONG window opens a small window with the choices, all of them in sight. Only the quality of the chosen kind of file shows. After that, the system's window asks for the name and the place.
 
-- **Export** goes on, and so does the Return key, unless Cancel has the focus. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
+- **Export** goes on, and so does the Return key, unless the Tab key has led to Cancel or to the button for Microsoft's page. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
 - The Tab key goes from one choice to the next, and the arrow keys change it.
-- The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. They are not part of a song.
+- The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. WAV and MP3 each keep their own quality. They are not part of a song.
+- All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export that changes no choice writes nothing into the settings.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
 
 | Choice | Options | Default |
 |---|---|---|
+| Kind of file | WAV, or MP3 "a much smaller file" | WAV |
 | MP3 quality | High (320 kbps), Medium (192 kbps), Small file (128 kbps) | High |
 | WAV quality | 16-bit, or 24-bit "for editing in another program" | 16-bit, as in iSequence |
 | When the song ends | **Let the last sounds fade out**, or **Stop exactly at the last step** (both **Decided**) | Let them fade out |
@@ -733,7 +735,7 @@ Every message says what happened and what to do. If an export fails, an older fi
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program, so writing or renaming it is refused | "This file is in use by another program. Close it there, or choose another name." |
-| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV. With a typed name without the ending, it comes only for Export WAV. Try again asks again before replacing. |
+| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV or MP3. With a typed name without the ending, it comes only for Export WAV or MP3. Try again asks again before replacing. |
 | No MP3 encoder | See [MP3 on Windows](#mp3-on-windows). |
 | The encoder fails partway | "Making the MP3 failed. Try WAV." |
 | The synth produces an invalid number | The export stops: "Something went wrong while making the sound." Never write a broken file. This is a bug in our app, so log it. |
@@ -988,13 +990,13 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Note positions | A short click on every step appears where expected, to the sample. The first one is at the very first sample. |
 | Loud song | 8 loud tracks at 100% through the mixer stay at or below -1 dBFS, and no message appears. |
 | Safety net | A signal above 0 dBFS is put in after the limiter. The loudest sample in the file is at -1 dBFS, and the message gives the right amount. |
-| Choices | The first time, Export alone gives a 16-bit WAV that fades out. Whatever is chosen is in the file: the bits in its header, and exactly the length of the song with the last 5 ms fading to zero. The last choices are back after a restart. With a damaged or an old settings file, they are the defaults. Cancel and Escape leave no file and no setting. All of it works with the mouse and with the keyboard, at the usual size and at 768 x 480. |
+| Choices | The first time, Export alone gives a 16-bit WAV that fades out. Whatever is chosen is in the file: the bits in its header, and exactly the length of the song with the last 5 ms fading to zero. The last choices are back after a restart. With a damaged or an old settings file, they are the defaults. Cancel and Escape leave no file and no setting. All of it works with the mouse and with the keyboard, at the usual size and at 768 x 480. When a screen reader picks an option, the other ones of that row go off. |
 | Same bytes | Exporting twice gives identical WAV files. |
 | Cancel | Cancelling at 1%, 50% and 99% leaves no new file, and an older file is unchanged. On a Mac, before the user cancels, another program **replaces** the unfinished file: its file is kept, and the app says where it is. In another run it **writes into** the unfinished file without replacing it: the file is deleted, with what was written into it. On Windows, both attempts fail. |
 | MP3 | Read back with a separate decoder: right length within 0.1 seconds, clicks in the right places after allowing for the start gap, level within 1 dB. |
 | No MP3 encoder | A switch in the tests makes Windows' answer "none". The app still starts, WAV works and the message appears. |
 
-The MP3 tests need Windows with the encoder. It is not known whether the hosted Windows build machines have it. If it is missing, the test must report **skipped**, never passed.
+The MP3 tests need Windows with the encoder. The hosted Windows build machines have it, so the app's own test fails there without it. If it is missing on another computer, the tests in `export/mp3` must report **skipped**, never passed.
 
 ## MIDI
 
@@ -1028,7 +1030,6 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
 - How renaming, deleting through the open file and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
-- Whether hosted Windows build machines have the MP3 encoder.
 - Whether Louie's computer has another program for `.rib` or `.bit` files. Then a double click on a song may start that one.
 - A song whose time cannot be read is left out of the song list. Nothing is lost on the disk.
 

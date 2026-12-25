@@ -7,6 +7,7 @@ namespace {
 constexpr int lineHeight = 20;
 constexpr int mostLinesInView = 10;
 constexpr int answerWidth = 136;
+constexpr int contentWidth = card::width - 2 * card::padding;
 } // namespace
 
 QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
@@ -31,8 +32,8 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     addChildComponent(lines);
     lines.setVisible(!question.lines.isEmpty());
 
-    if (question.exportChoices != nullptr) {
-        choices = std::make_unique<ExportChoicesView>(*question.exportChoices);
+    if (question.exportOffer != nullptr) {
+        choices = std::make_unique<ExportChoicesView>(*question.exportOffer);
         addAndMakeVisible(*choices);
     }
 
@@ -87,7 +88,7 @@ bool QuestionBox::keyPressed(const juce::KeyPress& key)
 int QuestionBox::textHeight() const
 {
     juce::TextLayout layout;
-    layout.createLayout(text, static_cast<float>(card::width - 2 * card::padding));
+    layout.createLayout(text, static_cast<float>(contentWidth));
     return juce::roundToInt(std::ceil(layout.getHeight()));
 }
 
@@ -95,6 +96,11 @@ int QuestionBox::linesHeight() const
 {
     constexpr int fewest = 3; // Room for a long line that goes on below.
     return juce::jlimit(fewest, mostLinesInView, question.lines.size() + 1) * lineHeight;
+}
+
+int QuestionBox::choicesHeight() const
+{
+    return choices != nullptr ? choices->neededHeight(contentWidth) : 0;
 }
 
 juce::Rectangle<int> QuestionBox::box() const

@@ -63,6 +63,19 @@ struct PictureRig : PageRig {
 
 const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
 
+std::vector<std::pair<std::string, ExportOffer>> exportOffers()
+{
+    const auto without = [](const std::string& why) {
+        return ExportOffer{{}, Error{ErrorKind::encoderMissing, why}};
+    };
+    auto onWindows = without("This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's "
+                             "free Media Feature Pack and restart the computer.");
+    onWindows.mp3Help = juce::URL{"https://support.microsoft.com/"};
+    return {{"mp3", ExportOffer{{.format = SoundFormat::mp3}, std::nullopt}},
+            {"no-mp3", without("This computer cannot make MP3 files yet. WAV works.")},
+            {"no-mp3-on-windows", onWindows}};
+}
+
 std::vector<std::pair<std::string, Question>> everyQuestion()
 {
     ReadReport repaired;
@@ -318,12 +331,17 @@ TEST_CASE("pictures of the files area")
     while (longSong.order.size() < 100)
         longSong.order.push_back(longSong.patterns[0].id);
     REQUIRE(rig.app.workspace.openSong(longSong));
-    rig.desk.exportWav();
+    rig.desk.exportSound();
     rig.saveBothSizes("export-choices");
     rig.answer("Cancel");
+    for (const auto& [name, offer] : exportOffers()) {
+        rig.desk.ask(questions::exportSound(offer), {});
+        rig.saveBothSizes(juce::String{"export-choices-"} + name);
+        rig.answer("Cancel");
+    }
     const auto wav = rig.folders.exports.getChildFile("Night bus.wav");
     const auto startExport = [&] {
-        rig.desk.exportWav();
+        rig.desk.exportSound();
         rig.answer("Export");
         rig.windows->choose(wav, false);
         REQUIRE(rig.desk.runningExport() != nullptr);
