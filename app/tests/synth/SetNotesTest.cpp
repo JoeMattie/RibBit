@@ -1,0 +1,318 @@
+#include "SynthRig.h"
+#include "synth/SynthArea.h"
+#include "synth/ToText.h"
+
+using namespace iconsequence;
+using test::SynthRig;
+
+namespace {
+const juce::String setNotes = "Set notes";
+constexpr SlotRect block{.track = 0, .step = 0, .tracks = 3, .steps = 4};
+constexpr SlotPosition aNote{0, 0}, anotherNote{0, 1}, aStop{1, 0}, noteWithoutInstrument{1, 2}, aBreak{2, 3};
+constexpr SlotPosition anEmptySlot{2, 0}, noteBesideTheBlock{0, 5};
+
+enum class Place { strip, page };
+
+// A song with three instruments, and the row of buttons in one of its places. The block that is selected holds
+// every kind of slot, and a note whose instrument is not in the song.
+struct SetNotesRig : SynthRig {
+    explicit SetNotesRig(Place place)
+    {
+        auto song = makeNewSong();
+        song.instruments.clear();
+        for (const auto& preset : test::smallPresets())
+            song.instruments.push_back(preset.sound);
+        auto& pattern = song.patterns[0];
+        pattern.at(aNote) = Note{.pitch = Pitch{60}, .velocity = Velocity{100}};
+        pattern.at(anotherNote) =
+            Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{2}, .velocity = Velocity{40}, .glide = true};
+        pattern.at(aStop) = Stop{};
+        pattern.at(noteWithoutInstrument) = Note{.pitch = Pitch{67}, .instrument = InstrumentNumber{9}};
+        pattern.at(aBreak) = PatternBreak{};
+        pattern.at(noteBesideTheBlock) = Note{.pitch = Pitch{72}};
+        song.patterns.push_back({.id = PatternId{2}});
+        song.order.push_back(PatternId{2});
+        REQUIRE(workspace.openSong(song).ok());
+
+        if (place == Place::page) {
+            openPage();
+        } else {
+            const auto bounds = layout::areaBounds().synth;
+            strip = std::make_unique<SynthArea>(app);
+            strip->setSize(bounds.getWidth(), bounds.getHeight());
+        }
+        workspace.select(block);
+        settle();
+    }
+
+    juce::Component& row() { return strip != nullptr ? static_cast<juce::Component&>(*strip) : page->titleRow(); }
+
+    void choose(int instrumentNumber)
+    {
+        while (workspace.instrument().value() < instrumentNumber) {
+            test::press(row(), "Next instrument");
+            settle();
+        }
+    }
+
+    // What the pattern on screen is when these slots get this instrument.
+    Pattern patternWith(int instrumentNumber, const std::vector<SlotPosition>& notes) const
+    {
+        auto pattern = workspace.shownPattern();
+        for (const auto place : notes)
+            std::get<Note>(pattern.at(place)).instrument = InstrumentNumber{instrumentNumber};
+        return pattern;
+    }
+
+    Workspace& workspace = app.workspace;
+    Editor& editor = app.editor;
+    std::unique_ptr<SynthArea> strip;
+};
+
+// The row stands in the strip under the grid and in the title of the synth page.
+void inBothPlaces(const std::function<void(SetNotesRig&, juce::Component&)>& check)
+{
+    for (const auto place : {Place::strip, Place::page}) {
+        INFO((place == Place::strip ? "in the strip" : "on the page"));
+        SetNotesRig rig{place};
+        check(rig, rig.row());
+    }
+}
+
+juce::String readOut(juce::Component& component)
+{
+    const auto reader = component.createAccessibilityHandler();
+    return reader->getTitle() + ". " + reader->getHelp();
+}
+
+// Shows a list inside a component instead of in a window on the screen.
+class ListsInside final : public juce::LookAndFeel_V4 {
+public:
+    explicit ListsInside(juce::Component& component) : place(component) { setDefaultLookAndFeel(this); }
+    ~ListsInside() override { setDefaultLookAndFeel(nullptr); }
+
+    juce::Component* getParentComponentForMenuOptions(const juce::PopupMenu::Options&) override { return &place; }
+
+    void choose(const juce::String& line)
+    {
+        const std::function<bool(juce::Component&)> chooseIn = [&](juce::Component& parent) {
+            for (auto* child : parent.getChildren()) {
+                const auto reader = child->createAccessibilityHandler();
+                if (reader->getRole() == juce::AccessibilityRole::menuItem && reader->getTitle() == line)
+                    return reader->getActions().invoke(juce::AccessibilityActionType::press);
+                if (chooseIn(*child))
+                    return true;
+            }
+            return false;
+        };
+        REQUIRE_MESSAGE(chooseIn(place), "The list has no line ", line);
+    }
+
+private:
+    juce::Component& place;
+};
+
+// A text that is too long for its label ends with dots instead of its last words.
+bool isReadInFull(const juce::Label& label)
+{
+    const auto room = label.getBorderSize().subtractedFrom(label.getLocalBounds()).toFloat();
+    const auto lines = static_cast<int>(room.getHeight() / label.getFont().getHeight());
+    juce::GlyphArrangement drawn;
+    drawn.addFittedText(label.getFont(), label.getText(), room.getX(), room.getY(), room.getWidth(), room.getHeight(),
+                        label.getJustificationType(), lines, label.getMinimumHorizontalScale());
+    juce::String end;
+    for (int glyph = drawn.getNumGlyphs() - 4; glyph < drawn.getNumGlyphs(); ++glyph)
+        end += drawn.getGlyph(glyph).getCharacter();
+    return label.getText().endsWith(end);
+}
+} // namespace
+
+TEST_CASE("Set notes gives every selected note the current instrument in one step and changes nothing else")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        rig.choose(3);
+        const auto before = rig.workspace.shownPattern();
+        const auto wanted = rig.patternWith(3, {aNote, anotherNote, noteWithoutInstrument});
+        test::press(row, setNotes);
+        CHECK(rig.workspace.shownPattern() == wanted);
+        CHECK(rig.workspace.selection() == block);
+        CHECK(test::undoStepsIn(rig.editor) == 1);
+        rig.editor.undo();
+        CHECK(rig.workspace.shownPattern() == before);
+    });
+}
+
+TEST_CASE("the notes stay selected and unchanged while another instrument is chosen for them")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        const auto before = rig.editor.snapshot();
+        SUBCASE("with the arrows")
+        {
+            rig.choose(3);
+        }
+        SUBCASE("from the list")
+        {
+            juce::Component window;
+            window.setSize(1000, 700);
+            ListsInside lists{window};
+            test::press(row, "Instrument 1, Plain");
+            lists.choose("3   Thud");
+        }
+        rig.settle();
+        REQUIRE(rig.workspace.instrument() == InstrumentNumber{3});
+        CHECK(rig.workspace.selection() == block);
+        CHECK(rig.editor.snapshot() == before);
+
+        const auto wanted = rig.patternWith(3, {aNote, anotherNote, noteWithoutInstrument});
+        test::press(row, setNotes);
+        CHECK(rig.workspace.shownPattern() == wanted);
+    });
+}
+
+TEST_CASE("Set notes in the empty slot changes nothing and says why")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        rig.choose(4);
+        REQUIRE(rig.editor.song().findInstrument(rig.workspace.instrument()) == nullptr);
+        const auto before = rig.editor.snapshot();
+        const test::Ear ear{rig.workspace};
+        test::press(row, setNotes);
+        CHECK(rig.editor.snapshot() == before);
+        CHECK_FALSE(rig.editor.canUndo());
+        CHECK(ear.message == "Choose a sound first.");
+    });
+}
+
+TEST_CASE("Set notes is no step for Undo when the notes have the instrument already")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        rig.choose(2);
+        rig.workspace.tapSlot(anotherNote);
+        const auto before = rig.editor.snapshot();
+        const test::Ear ear{rig.workspace};
+        test::press(row, setNotes);
+        CHECK(rig.editor.snapshot() == before);
+        CHECK_FALSE(rig.editor.canUndo());
+        CHECK(ear.message.isEmpty());
+    });
+}
+
+TEST_CASE("Set notes is grey while no note is selected")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        const auto& button = test::buttonNamed(row, setNotes);
+        CHECK(button.isEnabled());
+        for (const auto place : {aStop, aBreak, anEmptySlot}) {
+            rig.workspace.tapSlot(place);
+            CHECK_FALSE(button.isEnabled());
+            rig.workspace.tapSlot(noteWithoutInstrument);
+            CHECK(button.isEnabled());
+        }
+        rig.workspace.clear();
+        rig.settle();
+        CHECK_FALSE(button.isEnabled());
+        rig.workspace.undo();
+        rig.settle();
+        CHECK(button.isEnabled());
+        rig.workspace.showPattern(PatternId{2}, 1);
+        CHECK_FALSE(button.isEnabled());
+        rig.workspace.showPattern(PatternId{1}, 0);
+        CHECK(button.isEnabled());
+    });
+}
+
+TEST_CASE("a screen reader says what Set notes does and why it is grey")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        auto& button = test::buttonNamed(row, setNotes);
+        CHECK(readOut(button) == "Set notes. Gives the selected notes this instrument");
+        rig.workspace.tapSlot(anEmptySlot);
+        CHECK(readOut(button) == "Set notes. Select a note first, to give it this instrument");
+    });
+}
+
+TEST_CASE("Set notes makes no sound of its own")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        rig.choose(2);
+        test::press(row, setNotes);
+        rig.settle();
+        CHECK(rig.run(48000) == 0.0f);
+    });
+}
+
+TEST_CASE("Set notes does nothing while a finger holds the grid, and leaves the arrow keys to the grid")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        rig.choose(2);
+        const auto before = rig.editor.snapshot();
+        rig.workspace.setDragging(true);
+        test::press(row, setNotes);
+        CHECK(rig.editor.snapshot() == before);
+        rig.workspace.setDragging(false);
+        test::press(row, setNotes);
+        CHECK_FALSE(rig.editor.snapshot() == before);
+        CHECK_FALSE(test::buttonNamed(row, setNotes).getMouseClickGrabsKeyboardFocus());
+    });
+}
+
+TEST_CASE("Set notes stands between the right arrow and Copy, and everything in the row has room")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        auto sound = test::smallPresets()[0].sound;
+        sound.name = std::string(longestInstrumentName, 'W');
+        REQUIRE(rig.workspace.change(replaceInstrument(InstrumentNumber{1}, sound)));
+        rig.settle();
+
+        auto& button = test::buttonNamed(row, setNotes);
+        const auto& picker = *button.getParentComponent();
+        const auto next = test::buttonNamed(row, "Next instrument").getBounds();
+        const auto copy = test::buttonNamed(row, "Copy").getBounds();
+        CHECK(next.getRight() < button.getX());
+        CHECK(button.getRight() < copy.getX());
+        for (const auto& part : {button.getBounds(), copy}) {
+            CHECK(picker.getLocalBounds().contains(part));
+            CHECK(part.getWidth() >= look::size::touchTarget);
+            CHECK(part.getHeight() >= look::size::touchTarget);
+        }
+        constexpr int margins = 12;
+        CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), setNotes) + margins <= button.getWidth());
+
+        constexpr int roomForAName = 240;
+        const auto name = "Sound: " + toText(sound.name);
+        CHECK(test::buttonNamed(row, name).getWidth() >= roomForAName);
+        for (const auto* one : row.getChildren())
+            for (const auto* other : row.getChildren())
+                if (one != other && one->isVisible() && other->isVisible())
+                    CHECK_FALSE(one->getBounds().intersects(other->getBounds()));
+    });
+}
+
+TEST_CASE("everything that the line for a name says can be read beside Set notes")
+{
+    SetNotesRig rig{Place::page};
+    auto& title = rig.row();
+    test::press(title, "Save as");
+    auto& name = test::find<juce::TextEditor>(title, "Name of the sound");
+    auto& line = *name.getParentComponent();
+    juce::Label* message = nullptr;
+    for (auto* child : line.getChildren()) {
+        CHECK(line.getLocalBounds().contains(child->getBounds()));
+        if (auto* label = dynamic_cast<juce::Label*>(child))
+            message = label;
+    }
+    REQUIRE(message != nullptr);
+    for (const juce::String text :
+         {"For now, your own sounds are gone when the app closes. The song keeps the ones it uses.",
+          "You already have a sound with this name. This replaces it.",
+          "Your sounds have changed just now. Look at the name again.",
+          "You have more than one sound with this name. Choose another name.",
+          "The last save of this sound is not finished yet. The app tells you when it is. Then you can try again.",
+          "This name is still in use while an earlier change is being saved. Try again in a moment, or choose another "
+          "name."}) {
+        CAPTURE(text);
+        CAPTURE(message->getWidth());
+        message->setText(text, juce::dontSendNotification);
+        CHECK(isReadInFull(*message));
+    }
+}
