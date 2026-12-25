@@ -115,6 +115,7 @@ bool SongDesk::isFree() const
 
 void SongDesk::finish()
 {
+    opening = juce::File{};
     isBusy = !leftCopies.empty();
     if (isBusy)
         askAboutNextCopy();
@@ -181,10 +182,12 @@ void SongDesk::chooseAndOpen()
 void SongDesk::open(const juce::File& song)
 {
     if (!isFree()) {
-        waitingToOpen = song;
+        if (song != opening) // A double click on Open asks twice.
+            waitingToOpen = song;
         return;
     }
     isBusy = true;
+    opening = song;
     const auto name = song.getFileName();
     replaceSong({.name = name,
                  .read = [this, song](const GiveSong& give) { keeper->read(pathTo(song), give); },
@@ -223,8 +226,10 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     keeper->songOpened(editor.snapshot(), read.origin);
     savingLosesParts = read.report.losesParts;
     leftCopies.clear(); // One song is enough to go on with. The others are offered again next time.
-    if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr)
+    if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
         rememberFolder(songFolderSetting, fileOf(read.origin.file));
+        ++openedFiles;
+    }
     if (questions::hasSomethingToSay(read.report))
         ask(questions::openedWithReport(source.name, read.report), {});
     finish();
