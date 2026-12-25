@@ -726,18 +726,21 @@ void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)
     }
 }
 
-// Once for the same files, and not at every start.
+// Once for each file and reason. The settings keep all that was told: a sound on a stick can be back at one start and
+// out again at the next.
 void OwnPresetsOnDisk::tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>& unreadable)
 {
-    juce::StringArray lines;
-    for (const auto& [file, error] : unreadable)
-        lines.add(fileOf(file).getFileName() + ": " + toText(error.message));
-    const auto all = lines.joinIntoString("\n");
-    if (settings.getValue(unreadableSoundsSetting) == all)
+    auto told = juce::StringArray::fromLines(settings.getValue(unreadableSoundsSetting));
+    juce::StringArray news;
+    for (const auto& [file, error] : unreadable) {
+        const auto line = fileOf(file).getFileName() + ": " + toText(error.message).replaceCharacter('\n', ' ');
+        if (told.addIfNotAlreadyThere(line))
+            news.add(line);
+    }
+    if (news.isEmpty())
         return;
-    settings.setValue(unreadableSoundsSetting, all);
-    if (!lines.isEmpty())
-        ask(questions::soundsNotOpened(lines), {});
+    settings.setValue(unreadableSoundsSetting, told.joinIntoString("\n"));
+    ask(questions::soundsNotOpened(news), {});
 }
 
 } // namespace iconsequence
