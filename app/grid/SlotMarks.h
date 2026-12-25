@@ -6,7 +6,7 @@ namespace iconsequence::grid {
 
 // A note leaves this much of its slot free on each side.
 inline constexpr float noteMargin = 1.0f;
-inline constexpr float noteCorner = 4.0f;
+inline constexpr float noteCorner = 5.25f;
 
 // "C-2" for middle C, "C#2" for the key above it.
 juce::String noteName(Pitch);

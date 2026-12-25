@@ -23,35 +23,64 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
     g.strokePath(curve, juce::PathStrokeType{2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
 }
 
-constexpr float borderThickness = 2.75f;
+// A note and a stop look like a small raised key: a body in the colour of the instrument, and on it the face, which
+// leaves a lip free below.
+constexpr float borderThickness = 2.5f, lipThickness = 3 * borderThickness, faceCorner = 3.5f;
 
-void drawBlock(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours)
+juce::Rectangle<float> faceOf(juce::Rectangle<float> body)
 {
-    const auto block = slotBounds.reduced(noteMargin);
-    g.setColour(colours.border);
-    g.fillRoundedRectangle(block, noteCorner);
+    return body.reduced(borderThickness, 0).withTrimmedTop(borderThickness).withTrimmedBottom(lipThickness);
+}
+
+// Lit from above, so the top edge is light and the bottom one dark.
+juce::ColourGradient shadedBody(juce::Colour colour, juce::Rectangle<float> body)
+{
+    const auto towards = [colour](juce::Colour other, float share) { return colour.interpolatedWith(other, share); };
+    auto shading = juce::ColourGradient::vertical(towards(juce::Colours::white, 0.22f), body.getY(),
+                                                  towards(juce::Colours::black, 0.5f), body.getBottom());
+    shading.addColour(0.12, colour);
+    shading.addColour(0.86, colour);
+    shading.addColour(0.93, towards(juce::Colours::black, 0.28f));
+    return shading;
+}
+
+void drawKey(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours)
+{
+    const auto body = slotBounds.reduced(noteMargin), face = faceOf(body);
+    g.setGradientFill(shadedBody(colours.border, body));
+    g.fillRoundedRectangle(body, noteCorner);
+    constexpr float lightLine = 1.0f; // What the face leaves free of it, below and around the lower corners
+    g.setColour(colours.border.interpolatedWith(juce::Colours::white, 0.5f));
+    g.fillRoundedRectangle(face.translated(0, lightLine), faceCorner);
     g.setColour(colours.fill);
-    g.fillRoundedRectangle(block.reduced(borderThickness), noteCorner - borderThickness);
+    g.fillRoundedRectangle(face, faceCorner);
+}
+
+void drawTextOnLine(juce::Graphics& g, const juce::Font& font, const juce::String& text,
+                    juce::Rectangle<float> lineAbove, juce::Justification justification)
+{
+    g.setFont(font);
+    g.drawText(text, lineAbove.withTop(lineAbove.getBottom() - font.getAscent()).withHeight(font.getHeight()),
+               justification.getOnlyHorizontalFlags() | juce::Justification::top, false);
 }
 
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note)
 {
     const auto colours = noteColours(note.pitch, note.instrument);
-    drawBlock(g, slotBounds, colours);
+    drawKey(g, slotBounds, colours);
 
-    auto block = slotBounds.reduced(noteMargin + borderThickness).reduced(1.25f, 0.75f);
-    const auto name = block.removeFromTop(15.5f);
-    const auto loudness = block.removeFromBottom(4.0f).withTrimmedBottom(0.5f);
-    auto details = block.withTrimmedBottom(0.5f);
-
+    // Where things stand, from the top of the body.
+    constexpr float nameLine = 14.75f, numberLine = 24.5f, loudnessTop = 25.25f, loudnessBottom = 28.0f;
+    const auto body = slotBounds.reduced(noteMargin), inside = body.reduced(4.0f, 0);
     g.setColour(colours.text);
-    g.setFont(look::font::readout());
-    g.drawText(noteName(note.pitch), name.expanded(3.0f, 0), juce::Justification::centred, false);
-    g.setFont(look::font::label());
-    g.drawText(juce::String{note.instrument.value()}, details, juce::Justification::centredLeft, false);
+    drawTextOnLine(g, look::font::readout().withPointHeight(13.0f), noteName(note.pitch), body.withHeight(nameLine),
+                   juce::Justification::horizontallyCentred);
+    drawTextOnLine(g, look::font::label().withPointHeight(10.0f), juce::String{note.instrument.value()},
+                   inside.withHeight(numberLine), juce::Justification::left);
     if (note.glide)
-        drawGlide(g, details.removeFromRight(15.0f).reduced(1.5f, 2.5f));
-    drawLoudness(g, loudness, note.velocity, colours.text);
+        drawGlide(g, inside.withTrimmedRight(1.5f).removeFromRight(12.0f).withTrimmedTop(17.5f).withHeight(5.0f));
+    drawLoudness(g, inside.withTrimmedTop(loudnessTop).withHeight(loudnessBottom - loudnessTop), note.velocity,
+                 colours.text);
 }
 
 // Grey, because it ends no note in this pattern.
@@ -88,18 +117,18 @@ BlockColours noteColours(Pitch pitch, InstrumentNumber instrument)
 
 void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours)
 {
-    drawBlock(g, slotBounds, colours);
+    drawKey(g, slotBounds, colours);
     g.setColour(colours.text);
-    g.fillRect(slotBounds.withSizeKeepingCentre(11.0f, 11.0f));
+    g.fillRect(faceOf(slotBounds.reduced(noteMargin)).withSizeKeepingCentre(11.0f, 11.0f));
 }
 
 void drawStopLine(juce::Graphics& g, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,
                   const BlockColours& note)
 {
-    constexpr float thickness = 6.0f, edge = 1.0f, underBlock = noteMargin + borderThickness / 2;
-    const auto top = noteSlot.getY() + std::floor((noteSlot.getHeight() - thickness) / 2); // Sharp at 100 %.
-    const auto line = juce::Rectangle<float>::leftTopRightBottom(noteSlot.getRight() - underBlock, top,
-                                                                 stopSlot.getX() + underBlock, top + thickness);
+    constexpr float thickness = 6.0f, edge = 1.0f, underKey = noteMargin + borderThickness / 2;
+    const auto middle = faceOf(noteSlot.reduced(noteMargin)).getCentreY();
+    const auto line = juce::Rectangle<float>::leftTopRightBottom(noteSlot.getRight() - underKey, middle - thickness / 2,
+                                                                 stopSlot.getX() + underKey, middle + thickness / 2);
     g.setColour(note.border);
     g.fillRect(line);
     g.setColour(note.fill);
