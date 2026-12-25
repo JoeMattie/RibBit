@@ -10,9 +10,15 @@ bool isWithinDoubleClick(juce::uint32 moment);
 // People click two or three times in a row, press Return twice and hold keys down. All of that is meant for what was
 // there the first time. It must not reach what has come up in its place since: a question, a panel, or whatever was
 // behind something that has closed.
-class LastInput final : private juce::MouseListener, private juce::KeyListener, private juce::FocusChangeListener {
+class LastInput final : private juce::MouseListener,
+                        private juce::KeyListener,
+                        private juce::FocusChangeListener,
+                        private juce::Timer {
 public:
     using FindQuestion = std::function<juce::Component*()>; // The one in front, or null.
+
+    // Whether this program is in front of all others. A test program never is, so the tests answer for it.
+    static inline bool (*isAppInFront)() = [] { return juce::Process::isForegroundProcess(); };
 
     // Hears every click in the app, and every key before the part that has the focus can use it.
     LastInput(juce::Component& page, FindQuestion);
@@ -21,8 +27,8 @@ public:
     bool wasClick() const { return clicksBeforeKey != clicks(); }
     void keyCame(); // For those that come while nothing has the focus.
 
-    // Call when a question has just taken the focus. JUCE tells about that a moment later, and a key can be faster.
-    void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
+    // Call when a question has just come and has asked for the focus.
+    void questionCame();
 
     // Whether a click on the page, here and now, would be a further one of a double or triple click on something else.
     bool wouldMissItsTarget(juce::Point<float> place) const;
@@ -33,8 +39,14 @@ private:
     bool isClickedPart(const juce::Component*) const;
     bool isRepeat(const juce::KeyPress&);
     bool isForOtherQuestion(const juce::KeyPress&);
+    bool isForPartBehind(const juce::KeyPress&, const juce::Component&) const;
+    void followFocus() { listenTo(juce::Component::getCurrentlyFocusedComponent()); }
     void listenTo(juce::Component*);
     void pressWasLost();
+
+    void lookForWindow();
+    void pressCame();
+    void windowWentBehind();
     void windowCameBack();
 
     void mouseDown(const juce::MouseEvent&) override;
@@ -42,6 +54,7 @@ private:
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     bool keyStateChanged(bool isKeyDown, juce::Component*) override;
     void globalFocusChanged(juce::Component*) override;
+    void timerCallback() override;
 
     juce::Component& page;
     const FindQuestion findQuestion;

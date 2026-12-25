@@ -1,96 +1,20 @@
-#include "../synth/HiddenWindow.h"
 #include "ClickRun.h"
-#include "PageRig.h"
-#include "files/QuestionBox.h"
+#include "QuickPage.h"
 #include "grid/GridArea.h"
 #include "mixer/TrackStrip.h"
 #include "options/OptionsArea.h"
 #include "shell/Drawer.h"
 #include "shell/LargePanel.h"
 #include "shell/LastInput.h"
-#include "shell/RefusedClicks.h"
 #include "synth/ControlTile.h"
 #include "synth/NameEntry.h"
 #include "synth/SynthArea.h"
 #include "synth/ToText.h"
 
 using namespace iconsequence;
+using test::AskingPage;
+using test::QuickPage;
 using test::partOf;
-
-namespace {
-// The whole page. Clicks go the whole way through JUCE, so each of them lands on whatever lies there by then.
-struct QuickPage : test::DeskRig {
-    QuickPage()
-    {
-        juce::MouseEvent::setDoubleClickTimeout(1000);
-        window.setWantsKeyboardFocus(true); // As the real one does.
-    }
-    ~QuickPage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
-
-    void put(int track, int step, const Slot& slot)
-    {
-        REQUIRE(app.editor.apply(setSlot(app.workspace.shownPlace(), {track, step}, slot)).ok());
-        settle();
-    }
-    Pitch pitchAt(int track, int step) const { return std::get<Note>(app.workspace.shownSlot({track, step})).pitch; }
-
-    juce::Button& button(const juce::String& text) { return test::PageRig::button(page, text); }
-    juce::String panel()
-    {
-        const auto* open = partOf<LargePanel>(page);
-        return open != nullptr ? open->getTitle() : juce::String{};
-    }
-
-    juce::Point<int> placeOf(const juce::Component& part) const
-    {
-        return page.getLocalPoint(&part, part.getLocalBounds().getCentre());
-    }
-    void click(juce::Point<int> place, int millisecondsLater = 5000)
-    {
-        time += millisecondsLater;
-        window.click(page, time, place - page.getLocalBounds().getCentre());
-        settle();
-    }
-    void clickTimes(int times, juce::Point<int> place)
-    {
-        for (int click = 0; click < times; ++click)
-            this->click(place, click == 0 ? 5000 : 150);
-    }
-
-    // Nothing on the page took the last press.
-    bool wasLost() const
-    {
-        auto* part = lastPress.part.getComponent();
-        return part == &page || dynamic_cast<RefusedClicks*>(part) != nullptr;
-    }
-
-    void type(const juce::KeyPress& key)
-    {
-        window.getPeer()->handleKeyPress(key);
-        settle();
-        window.getPeer()->handleKeyUpOrDown(false);
-    }
-    void type(const juce::String& text)
-    {
-        for (const auto letter : text)
-            type(juce::KeyPress{static_cast<int>(letter), {}, letter});
-    }
-    void wait(int milliseconds)
-    {
-        const auto start = juce::Time::getMillisecondCounter();
-        while (juce::Time::getMillisecondCounter() - start < static_cast<juce::uint32>(milliseconds)) {
-            settle();
-            juce::Thread::sleep(2);
-        }
-    }
-
-    const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
-    test::LastPress lastPress;
-    juce::int64 time = 1'000'000;
-    PageView page{model};
-    test::HiddenWindow window{page};
-};
-} // namespace
 
 TEST_CASE("a double or triple click on a button that opens a panel over itself presses nothing in the panel")
 {
@@ -489,34 +413,6 @@ TEST_CASE("a Return counts after a window of the system has got the release of t
         CHECK(partOf<QuestionBox>(rig.page) != nullptr);
     }
 }
-
-namespace {
-// "Save changes?" has just come. Remembers which answers have counted.
-struct AskingPage : QuickPage {
-    AskingPage()
-    {
-        const auto remember = [this](const char* answer) { return [this, answer] { given.add(answer); }; };
-        desk.ask(questions::saveChanges("Bus"), {remember("Save"), remember("Don't save"), remember("Cancel")});
-        settle();
-        REQUIRE(isAsking());
-        REQUIRE(answer("Save").hasKeyboardFocus(false));
-    }
-
-    bool isAsking() const { return desk.question() != nullptr; }
-    juce::Button& answer(const juce::String& text) { return test::PageRig::button(*partOf<QuestionBox>(page), text); }
-    void clickOn(const juce::String& text) { click(placeOf(answer(text))); }
-
-    // Comes again and again while the key is held.
-    void returnGoesDown()
-    {
-        window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
-        settle();
-    }
-    void returnGoesUp() { window.getPeer()->handleKeyUpOrDown(false); }
-
-    juce::StringArray given;
-};
-} // namespace
 
 TEST_CASE("a press on one answer that comes too early makes the other answers wait again too")
 {

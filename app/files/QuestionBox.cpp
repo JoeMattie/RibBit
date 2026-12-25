@@ -132,6 +132,15 @@ void QuestionBox::pressWasLost()
         press->pressWasLost();
 }
 
+// A key can still be held since before, and what comes now can be meant for the other window. So this is like a press
+// that was lost. JUCE gives the focus back to the part that had it, and that can lie behind this.
+void QuestionBox::windowCameBack()
+{
+    pressWasLost();
+    if (!hasKeyboardFocus(true))
+        focusSafeAnswer();
+}
+
 void QuestionBox::resized()
 {
     auto area = box().reduced(card::padding);

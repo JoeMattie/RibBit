@@ -131,7 +131,7 @@ private:
         question = std::move(newQuestion);
         questionLetsShortcutsPass = letsShortcutsPass;
         place(*question, getLocalBounds());
-        lastInput.followFocus();
+        lastInput.questionCame();
         guardKeys();
     }
 
