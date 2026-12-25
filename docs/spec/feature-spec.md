@@ -529,7 +529,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | A major chord | Its root is in the bottom row, the third at the top left of it, and the fifth in the top row, three keys to the right of the third. That is the same for all 12 roots. |
 | Names | Each key has the name of its note. The octave stands only in the overview above the keys. |
 | Gold circle | It is on every C in both rows, above the name, and never moves. |
-| Colours | As on a piano: naturals are light and sharps dark, in both rows. |
+| Colours | The notes of the chosen scale are light, and all others dark, in both rows. See [Root and scale](#root-and-scale). |
 | The computer's keys | While **Computer** is on, two rows of the computer's keyboard play the two rows. They go **by the place of the key, not by its letter**, so that the shapes of chords are the same on every keyboard, also on a German or a French one. |
 
 These details are **Proposal**:
@@ -554,6 +554,29 @@ These details are **Proposal**:
 - **On the page of a sound,** a chosen control takes digits, minus and full stop first, to type a number. Only the other keys play notes then. A German keyboard has the minus at the place of `/`.
 - **With Shift, Ctrl, Alt or Cmd,** the keys play nothing, so that shortcuts go on working.
 - **The piano goes by the letter,** as before: A, W, S, E and so on are laid out like its keys, and Z and X change the octave.
+
+### Root and scale
+
+**Decided** on 2026-12-25, as a wish of the first tester. Two choices colour [the two rows of keys](#two-rows-of-keys), so that somebody sees at once which notes fit. They stand to the left of the right **Octave** button, and are there only while the two rows are.
+
+- **Root** is one of the 12 notes. Its name is bold in both rows.
+- **Scale or chord** says which notes are light, counted in semitones from the root:
+
+| Choice | Light keys |
+|---|---|
+| Off | All 12. This is not the same as C Major. |
+| Major | 0 2 4 5 7 9 11 |
+| Minor | 0 2 3 5 7 8 10 |
+| 7 | 0 4 7 10 |
+| Maj7 | 0 4 7 11 |
+| Min7 | 0 3 7 10 |
+
+- **It starts with C Major,** which has the light and dark keys of a piano. Both choices are remembered.
+- **It only colours the keys.** Every key plays and writes its own note, whether it is light or dark.
+- **The gold circles stay on every C,** whatever is chosen, and have a dark edge.
+- **The piano does not change,** and has no such choices.
+
+These details are **Proposal**: with Off, the name of the root is bold too, because the root stays chosen. While the two choices are there, the overview is about two thirds as wide as with the piano, and works in the same way.
 
 ### Toggles and edit buttons
 
