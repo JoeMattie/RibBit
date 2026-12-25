@@ -1,21 +1,25 @@
 #pragma once
 
-#include "PianoLayout.h"
+#include "KeyLayout.h"
 
 #include <map>
 
 namespace iconsequence {
 
 /// The keys themselves. Works with the mouse and with several fingers. Sliding plays each key it touches.
+/// The layout says where they lie and what they look like.
 class Piano final : public juce::Component {
 public:
-    Piano();
+    explicit Piano(const KeyLayout&);
 
     /// A finger went to another key, or to none.
     std::function<void(int finger, std::optional<Pitch>)> onTouch;
 
-    int firstWhiteKey() const { return first; }
-    void setFirstWhiteKey(int);
+    Pitch firstKey() const { return first; }
+    /// Starts at the key nearest to this pitch, which may lie outside the range.
+    void showFrom(int pitch);
+    KeySpan keysInView() const { return layout.keysInView(first); }
+    bool canMoveBy(int semitones) const { return layout.nearestStart(first.value() + semitones) != first; }
 
     /// Letters drawn on the keys from here upwards, to show which key of the computer plays them. Empty for none.
     void showLetters(Pitch from, const juce::String& letters);
@@ -30,10 +34,10 @@ private:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
 
-    bool isPressed(Pitch) const;
-    void drawKey(juce::Graphics&, Pitch) const;
+    KeyState stateOf(Pitch) const;
 
-    int first;
+    const KeyLayout& layout;
+    Pitch first;
     juce::String lettersOnKeys;
     int firstLetterPitch = 0;
     std::map<int, Pitch> pressed; // By finger. The mouse is finger 0.

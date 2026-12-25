@@ -9,10 +9,10 @@ constexpr auto noteLetters = "AWSEDFTGYHUJKOLP;";
 constexpr int firstComputerFinger = 100; // Apart from real fingers, so that both can play.
 
 /// The lowest C that is in view.
-Pitch firstC(int firstWhiteKey)
+Pitch firstC(Pitch firstKey)
 {
-    const int octave = (firstWhiteKey + piano::whiteKeysPerOctave - 1) / piano::whiteKeysPerOctave;
-    return piano::pitchOfWhiteKey(octave * piano::whiteKeysPerOctave);
+    const int octave = (firstKey.value() - Pitch::lowest + semitonesPerOctave - 1) / semitonesPerOctave;
+    return Pitch(Pitch::lowest + octave * semitonesPerOctave);
 }
 
 int letterIndex(int keyCode)
@@ -29,9 +29,9 @@ KeyboardArea::KeyboardArea(AppContext& context) : workspace(context.workspace), 
     setFocusContainerType(FocusContainerType::focusContainer);
 
     piano.onTouch = [this](int finger, std::optional<Pitch> key) { play(finger, key); };
-    range.onMove = [this](int key) { showFrom(key); };
-    octaveDown.onClick = [this] { showFrom(piano.firstWhiteKey() - piano::whiteKeysPerOctave); };
-    octaveUp.onClick = [this] { showFrom(piano.firstWhiteKey() + piano::whiteKeysPerOctave); };
+    range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
+    octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
+    octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
     write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
 
     computerKeys.onClick = [this] { toggles.setComputerKeysPlayNotes(!toggles.computerKeysPlayNotes()); };
@@ -44,7 +44,7 @@ KeyboardArea::KeyboardArea(AppContext& context) : workspace(context.workspace), 
 
     workspace.addListener(this);
     toggles.addListener(this);
-    showFrom(piano.firstWhiteKey());
+    showFrom(piano.firstKey().value());
     modeChanged();
     togglesChanged();
 }
@@ -64,13 +64,13 @@ void KeyboardArea::play(int finger, std::optional<Pitch> key)
     workspace.letGo(std::exchange(presses[finger], press));
 }
 
-void KeyboardArea::showFrom(int firstWhiteKey)
+void KeyboardArea::showFrom(int pitch)
 {
-    piano.setFirstWhiteKey(firstWhiteKey);
-    range.show(piano.firstWhiteKey());
+    piano.showFrom(pitch);
+    range.show(piano.keysInView());
     togglesChanged();
-    octaveDown.setEnabled(piano.firstWhiteKey() > 0);
-    octaveUp.setEnabled(piano.firstWhiteKey() < piano::lastFirstKey);
+    octaveDown.setEnabled(piano.canMoveBy(-semitonesPerOctave));
+    octaveUp.setEnabled(piano.canMoveBy(semitonesPerOctave));
 }
 
 void KeyboardArea::modeChanged()
@@ -82,7 +82,7 @@ void KeyboardArea::togglesChanged()
 {
     const bool isOn = toggles.computerKeysPlayNotes();
     computerKeys.setOn(isOn);
-    piano.showLetters(firstC(piano.firstWhiteKey()), isOn ? noteLetters : "");
+    piano.showLetters(firstC(piano.firstKey()), isOn ? noteLetters : "");
 }
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& key)
@@ -91,7 +91,7 @@ bool KeyboardArea::pressComputerKey(const juce::KeyPress& key)
         return false;
     const int code = key.getKeyCode();
     if (const int letter = letterIndex(code); letter >= 0) {
-        const auto pitch = Pitch::from(firstC(piano.firstWhiteKey()).value() + letter);
+        const auto pitch = Pitch::from(firstC(piano.firstKey()).value() + letter);
         piano.touch(firstComputerFinger + code, pitch);
         return true;
     }

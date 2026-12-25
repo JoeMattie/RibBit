@@ -1,8 +1,10 @@
+#include "../synth/HiddenWindow.h"
 #include "Checks.h"
 
 #include "keyboard/KeyRange.h"
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
+#include "keyboard/PianoLayout.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -80,12 +82,32 @@ TEST_CASE("the octave buttons reach from C-0 to C-7")
         int presses = 0;
         while (find(rig.area, button).isEnabled() && ++presses < 20)
             click(rig.area, button);
-        return rig.piano().firstWhiteKey();
+        return rig.piano().keysInView();
     };
-    CHECK(piano::pitchOfWhiteKey(rig.piano().firstWhiteKey()) == Pitch(48));
-    CHECK(piano::pitchOfWhiteKey(showsAll("Octave down")) == Pitch(36));
-    CHECK(piano::pitchOfWhiteKey(showsAll("Octave up") + piano::whiteKeysShown - 1) == Pitch(120));
+    CHECK(rig.piano().keysInView().lowest == Pitch(48));
+    CHECK(showsAll("Octave down").lowest == Pitch(36));
+    CHECK(showsAll("Octave up").highest == Pitch(120));
     CHECK(find<KeyRange>(rig.area, "Range of the piano keys").getDescription() == "D-5 to C-7");
+}
+
+TEST_CASE("a press on the overview brings the keys under the mouse to the middle, up to both ends")
+{
+    KeyboardRig rig;
+    HiddenWindow window{rig.area};
+    auto& range = find<KeyRange>(rig.area, "Range of the piano keys");
+    const auto shownWithMouseOn = [&](int whiteKey) {
+        const float keyWidth = static_cast<float>(range.getWidth()) / piano::whiteKeyCount;
+        const int middle = juce::roundToInt((static_cast<float>(whiteKey) + 0.5f) * keyWidth);
+        window.click(range, 1000, {middle - range.getWidth() / 2, 0});
+        return range.getDescription();
+    };
+    CHECK(shownWithMouseOn(0) == "C-0 to B-1");
+    CHECK(shownWithMouseOn(7) == "C-0 to B-1");
+    CHECK(shownWithMouseOn(8) == "D-0 to C-2");
+    CHECK(shownWithMouseOn(24) == "F-2 to E-4");
+    CHECK(shownWithMouseOn(42) == "C-5 to B-6");
+    CHECK(shownWithMouseOn(43) == "D-5 to C-7");
+    CHECK(shownWithMouseOn(49) == "D-5 to C-7");
 }
 
 TEST_CASE("a key writes at the cursor and sounds until it is let go")

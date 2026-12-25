@@ -1,14 +1,14 @@
 #pragma once
 
-#include "core/model/Values.h"
+#include "KeyLayout.h"
 
-/// Where the keys lie. White keys count from 0, which is C-0, to 49, which is C-7.
-namespace iconsequence::piano {
+namespace iconsequence {
+
+/// Where the keys of a piano lie. White keys count from 0, which is C-0, to 49, which is C-7.
+namespace piano {
 
 inline constexpr int whiteKeyCount = 50;
 inline constexpr int whiteKeysPerOctave = 7;
-inline constexpr int whiteKeysShown = 14;
-inline constexpr int lastFirstKey = whiteKeyCount - whiteKeysShown;
 
 bool isBlack(Pitch);
 
@@ -25,4 +25,16 @@ juce::Rectangle<float> keyBounds(Pitch, int firstWhiteKey, int whiteKeysInArea, 
 /// The key at a point, black keys first. Empty outside the area.
 std::optional<Pitch> keyAt(juce::Point<float>, int firstWhiteKey, int whiteKeysInArea, juce::Rectangle<float> area);
 
-} // namespace iconsequence::piano
+} // namespace piano
+
+/// White keys with black ones in front of them, as on a piano. Shows 14 white keys and can start at any of them.
+class PianoLayout final : public KeyLayout {
+public:
+    Pitch nearestStart(int pitch) const override;
+    KeySpan keysInView(Pitch start) const override;
+    std::optional<Pitch> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const override;
+    void paint(juce::Graphics&, Pitch start, juce::Rectangle<float> area,
+               const std::function<KeyState(Pitch)>& stateOf) const override;
+};
+
+} // namespace iconsequence
