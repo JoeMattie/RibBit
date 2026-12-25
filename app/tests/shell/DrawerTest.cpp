@@ -490,12 +490,11 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
             rig.clickOn(play());
             CHECK(rig.app.workspace.isPlaying() == shouldPlay);
         }
-        rig.type(space);
-        CHECK(rig.app.workspace.isPlaying());
-        Rig::waitForTimers(); // Until the key counts as released.
-        rig.type(space);
-        CHECK_FALSE(rig.app.workspace.isPlaying());
-        Rig::waitForTimers();
+        for (const bool shouldPlay : {true, false}) {
+            rig.type(space);
+            rig.window.getPeer()->handleKeyUpOrDown(false);
+            CHECK(rig.app.workspace.isPlaying() == shouldPlay);
+        }
     };
 
     for (const juce::Point size : {juce::Point{768, 480}, {1280, 800}}) {
@@ -505,7 +504,7 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
         const auto place = rig.onPage(play());
         checkThatPlayWorks();
         for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
-            CAPTURE(panel);
+            CAPTURE(juce::String{panel});
             rig.openDrawer(); // Two of the panels are in there.
             rig.pressText(panel);
             CHECK_FALSE(rig.isDrawerOpen());
