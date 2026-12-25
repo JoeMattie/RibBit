@@ -311,6 +311,39 @@ TEST_CASE("the song's name and the line about the sound leave the buttons below 
             CHECK_FALSE(part->getBounds().intersects(name.getBounds()));
 }
 
+TEST_CASE("the line about the sound does not paint over the edges of Song and Save")
+{
+    for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
+        for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
+            CAPTURE(pixelsPerPoint);
+            CAPTURE(size.x);
+            Page page{size.x, size.y};
+            const auto* corner = find<FilesArea>(page.view);
+            auto* line = find<OverloadLine>(page.view);
+            REQUIRE(corner != nullptr);
+            REQUIRE(line != nullptr);
+            line->setVisible(false);
+            const auto without = page.pictureOf(*corner, pixelsPerPoint);
+            line->show({.overload = Overload::droppingOut, .averageLoad = 1.2});
+            REQUIRE(line->isVisible());
+            const auto with = page.pictureOf(*corner, pixelsPerPoint);
+
+            int buttons = 0;
+            for (const auto* part : corner->getChildren()) {
+                if (dynamic_cast<const juce::Button*>(part) == nullptr)
+                    continue;
+                ++buttons;
+                CAPTURE(part->getTitle().toStdString());
+                // Also the pixels that it covers only in part, because those are its edge.
+                const auto place = page.view.getLocalArea(part, part->getLocalBounds().toFloat()) * pixelsPerPoint;
+                const auto pixels = place.reduced(0.01f).getSmallestIntegerContainer() -
+                                    page.pixelsOf(*corner, pixelsPerPoint).getPosition();
+                CHECK(difference(without.getClippedImage(pixels), with.getClippedImage(pixels)).isEmpty());
+            }
+            CHECK(buttons == 2);
+        }
+}
+
 TEST_CASE("the music does not draw the logo again")
 {
     for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
