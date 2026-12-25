@@ -19,7 +19,9 @@ inline const juce::Colour text{0xfff6f8fb};
 inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
 inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
 inline const juce::Colour clearSign{0xffff4b4b};   // Only for the X of Clear
-inline const juce::Colour active = ribbitGreen;    // On, chosen or filled
+inline const juce::Colour mixerPink{0xffff4b7d};   // These two only for the faders on the Mixer button
+inline const juce::Colour mixerWhite{0xffe8edf2};
+inline const juce::Colour active = ribbitGreen; // On, chosen or filled
 inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn{0xffff655c}; // Only for MUTE. Messages have the orange below, never this red.
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
