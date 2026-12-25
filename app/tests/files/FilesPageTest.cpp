@@ -782,6 +782,7 @@ TEST_CASE("a double click on Save opens only the chosen song, also when saving t
     rig.edit();
     rig.click(rig.placeOf("Open"));
     const auto place = rig.placeOfAnswer("Save");
+    juce::Thread::sleep(600); // The question has to have been there for half a second.
     rig.keeper->events.clear();
     rig.keeper->holdsSavesBack = true;
     rig.click(place);
@@ -838,6 +839,7 @@ TEST_CASE("a double click on Save does not try again when saving has failed")
     rig.edit();
     rig.click(rig.placeOf("Open"));
     const auto place = rig.placeOf(PageRig::button(*rig.box(), "Save"));
+    juce::Thread::sleep(600); // The question has to have been there for half a second.
     rig.keeper->nextTroubles = {SaveTrouble::other};
     rig.click(place);
     REQUIRE(rig.asked().contains("was not saved"));

@@ -75,8 +75,18 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
 | More song files arrive while one is being opened | The last one is open at the end. A file that did not open can be tried again at once, also while the app still says why. |
-| A double click that closes the SONG window or a question | Its second click does nothing: not to the page, not to the SONG window behind a question, and not to a question that comes next. So no click counts for the system's double-click time, one second at most. Keys count at once, and after a key closed it, clicks do too. |
-| Clicks, or Return, that follow each other fast | They belong to what was there the first time. So a double or triple click on a song only opens it, and never answers "Save changes?" when that comes up under the pointer. The same goes for every panel, list and menu, and for the drawer: a double click on Edit does not press Close, which comes up in the same place. This lasts for the system's double-click time after the last click that did something, one second at most. While a question is in front, each lost click starts that time again, so clicking on and on never answers it. A button that stays where it is, such as Mixer or Options, takes every click, and so does a field that opens inside what was clicked. Clicks in other places count at once. A second Return within the double-click time does not answer a question that the first one brought. A key that is held down does not answer one either, if it was pressed in the app and repeats at least every two seconds. In a window of the system, such as the one for choosing a file, the app cannot hear keys. All other keys count at once. |
+| A double click that closes the SONG window or a question | Its second click does nothing: not to the page, not to the SONG window behind a question, and not to a question that comes next. So no click counts for the system's double-click time, one second at most. Keys count at once, and after a key closed it, clicks do too. The answers of a question also have [a rest of their own](#answers). |
+| Clicks, or Return, that follow each other fast | They belong to what was there the first time. So a double or triple click on a song only opens it, and never answers "Save changes?" when that comes up under the pointer. The same goes for every panel and list, for the drawer, and for what lies behind a menu that has closed: a double click on Edit does not press Close, which comes up in the same place. A menu itself is not covered: a second click can choose something in one that has just opened under the pointer. This lasts for the system's double-click time after the last click that did something, one second at most. While a question is in front, each lost click starts that time again, so clicking on and on never answers it. A button that stays where it is, such as Mixer or Options, takes every click, and so does a field that opens inside what was clicked. Clicks in other places count at once, except in the pause after something has closed, which the row above describes. A question that comes later than that, for example after a slow save, has [its own rest](#answers). A second Return within the double-click time does not answer a question that the first one brought. A key that is held down does not answer one either, if it was pressed in the app and repeats at least every two seconds. In a window of the system, such as the one for choosing a file, the app cannot hear keys. All other keys count at once. |
+
+### Answers
+
+A question can come when nobody expects it, and a click or Return can be on its way to what stood there before. So these rules hold for every question, however late it comes:
+
+| Topic | What ours does |
+|---|---|
+| Cancel, and any other answer that Escape gives | Counts at once, because it changes nothing. |
+| Every other answer, such as Save | Counts when the press began at least half a second after the question came. |
+| A press that comes too early | Does nothing and starts the wait again, so a run of clicks or of Return never answers. After a press, the wait is as long as the system's double-click time if that is longer than half a second, one second at most. |
 
 ### Beside the app, on Windows
 
@@ -435,7 +445,7 @@ Loading a preset copies it into the song, once the song with the preset in it ha
 |---|---|
 | The question | Delete turns into **Really delete?** in the same place, with a warning sign. The text above it asks "Really delete “Bass”?" with the whole name of the sound that goes. A screen reader gets that question, with the whole name, as the title of the button. |
 | Rename, beside it | It keeps its place and does nothing while the question is there. So a click there after a wrong one on Delete deletes nothing, and the question stays. |
-| What counts as yes | A press on Really delete? that began when the question had been there for half a second. Return and Escape never delete, unless somebody goes to that button with the keyboard first. |
+| What counts as yes | A press on Really delete? that began after a rest of half a second, as with [every question](#answers). It is as long as the system's double-click time if that is longer, one second at most. Every press that comes too early starts the rest again. So fast clicks on Delete never delete, however many they are. Return and Escape never delete, unless somebody goes to that button with the keyboard first. |
 | What takes the question back | Four seconds without an answer, or another sound. |
 
 ### Newer, older and damaged files

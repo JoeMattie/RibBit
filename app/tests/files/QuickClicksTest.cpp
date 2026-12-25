@@ -71,7 +71,8 @@ struct QuickPage : test::DeskRig {
     // Nothing on the page took the last press.
     bool wasLost() const
     {
-        return lastPress.part.getComponent() == &page || dynamic_cast<RefusedClicks*>(lastPress.part.getComponent()) != nullptr;
+        auto* part = lastPress.part.getComponent();
+        return part == &page || dynamic_cast<RefusedClicks*>(part) != nullptr;
     }
 
     void type(const juce::KeyPress& key)

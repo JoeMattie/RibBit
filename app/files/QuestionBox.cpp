@@ -36,8 +36,8 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
         auto* button = answers.add(std::make_unique<juce::TextButton>(answer.label));
         look::setWarning(*button, answer.losesSomething);
         button->onClick = [this, index] { give(index); };
-        if (answer.losesSomething) {
-            auto* press = losingPresses.add(std::make_unique<DeliberatePress>(*button));
+        if (index != question.escape) {
+            auto* press = deliberatePresses.add(std::make_unique<DeliberatePress>(*button));
             button->onClick = [this, index, press] {
                 if (press->wasMeant())
                     give(index);

@@ -40,7 +40,7 @@ struct TwoSongsLeft : AfterCrash {
     {
         settle();
         REQUIRE(asked().contains("One"));
-        // Without the pause after a click, so that only the half second for answers that lose something is at work.
+        // Without the pause after a click, so that only the half second of the answers is at work.
         juce::MouseEvent::setDoubleClickTimeout(0);
     }
     ~TwoSongsLeft() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
@@ -259,7 +259,7 @@ TEST_CASE("a key that goes on to the next question throws no recovered song away
     CHECK(rig.deleted() == "delete copy of One. delete copy of Two. ");
 }
 
-TEST_CASE("the answers about a recovered song that lose nothing wait only until a double click is over")
+TEST_CASE("Recover counts when the question has been there for half a second, and Later when a double click is over")
 {
     TwoSongsLeft rig;
     juce::MouseEvent::setDoubleClickTimeout(1000);
@@ -271,9 +271,22 @@ TEST_CASE("the answers about a recovered song that lose nothing wait only until 
     CHECK(rig.asked().contains("Two"));
 
     juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
-    rig.window.click(rig.answerButton("Recover"), 1200);
-    rig.settle();
-    CHECK(rig.app.editor.song().name == "Two");
+    SUBCASE("Later")
+    {
+        rig.window.click(rig.answerButton("Later"), 1200);
+        rig.settle();
+        CHECK(rig.desk.question() == nullptr);
+    }
+    SUBCASE("Recover")
+    {
+        rig.window.click(rig.answerButton("Recover"), 1200);
+        rig.settle();
+        CHECK(rig.asked().contains("Two"));
+        juce::Thread::sleep(600);
+        rig.window.click(rig.answerButton("Recover"), 2000);
+        rig.settle();
+        CHECK(rig.app.editor.song().name == "Two");
+    }
     CHECK(rig.deleted().empty());
 }
 
