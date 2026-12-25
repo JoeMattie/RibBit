@@ -29,11 +29,24 @@ Error nameIsStillInUse()
     return {ErrorKind::refused, "This name is still in use while an earlier change is being saved. "
                                 "Try again in a moment, or choose another name."};
 }
+
+// "Band/Horn.bit" for a sound in a folder of its own.
+juce::String nameInFolder(const std::string& folder, const std::filesystem::path& file)
+{
+    const auto name = fileOf(file).getFileName();
+    return folder.empty() ? name : toText(folder) + "/" + name;
+}
 } // namespace
+
+struct OwnPresetsOnDisk::Unreadable {
+    juce::String name; // Of a sound, or of a folder with sounds.
+    Error error;
+};
 
 struct OwnPresetsOnDisk::Found {
     std::vector<OwnPreset> sounds;
-    std::vector<SoundThatDidNotOpen> unreadable;
+    juce::StringArray opened; // The names of sounds and folders, as in Unreadable.
+    std::vector<Unreadable> unreadable;
     std::vector<SaveEnd> news;
     std::optional<Error> error;
 };
@@ -88,8 +101,10 @@ public:
             return found;
         }
         for (const auto& name : foldersInside())
-            if (const auto wasRead = read(name, found); !wasRead)
-                found.unreadable.push_back({pathOf(name), wasRead.error()});
+            if (const auto wasRead = read(name, found); wasRead)
+                found.opened.add(toText(name));
+            else
+                found.unreadable.push_back({toText(name), wasRead.error()});
         return found;
     }
 
@@ -439,8 +454,10 @@ private:
         auto read = readOwnSounds(disk, pathOf(folder), rules);
         if (!read)
             return read.error();
-        std::ranges::move(read.value().notOpened, std::back_inserter(found.unreadable));
+        for (const auto& [file, error] : read.value().notOpened)
+            found.unreadable.push_back({nameInFolder(folder, file), error});
         for (auto& own : read.value().sounds) {
+            found.opened.add(nameInFolder(folder, own.file));
             const auto number = static_cast<OwnPresetNumber>(found.sounds.size() + 1);
             found.sounds.push_back({own.sound, folder, own.report, number});
             known.insert_or_assign(number, KnownSound{std::move(own), folder});
@@ -495,6 +512,7 @@ void OwnPresetsOnDisk::show(const Found& found)
     changes.sendChangeMessage();
     if (found.error)
         ask(questions::soundsNotRead(*found.error), {});
+    forgetUnreadable(found.opened);
     tellAboutUnreadable(found.unreadable);
     tell(found.news);
 }
@@ -643,7 +661,9 @@ void OwnPresetsOnDisk::lookForNew()
     background.run([this] { return files->findNew(); },
                    [this](const std::vector<KnownSound>& found) {
                        std::map<OwnPresetNumber, KnownSound> numbered;
+                       juce::StringArray opened;
                        for (auto [own, folder] : found) {
+                           opened.add(nameInFolder(folder, own.file));
                            const auto isTaken = [&, inside = folder](const juce::String& name) {
                                return list.find(OwnPresetId{name.toStdString(), inside}) != nullptr;
                            };
@@ -655,6 +675,7 @@ void OwnPresetsOnDisk::lookForNew()
                        }
                        if (numbered.empty())
                            return;
+                       forgetUnreadable(opened);
                        changes.sendChangeMessage();
                        background.run([this, numbered] { return files->add(numbered), true; }, [](bool) {});
                    });
@@ -804,14 +825,14 @@ void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)
     }
 }
 
-// Once for each file and reason. The settings keep all that was told: a sound on a stick can be back at one start and
-// out again at the next.
-void OwnPresetsOnDisk::tellAboutUnreadable(const std::vector<SoundThatDidNotOpen>& unreadable)
+// Once for each file and reason, until the file opens again. The settings keep what was told: a sound on a stick can be
+// back at one start and out again at the next.
+void OwnPresetsOnDisk::tellAboutUnreadable(const std::vector<Unreadable>& unreadable)
 {
     auto told = juce::StringArray::fromLines(settings.getValue(unreadableSoundsSetting));
     juce::StringArray news;
-    for (const auto& [file, error] : unreadable) {
-        const auto line = fileOf(file).getFileName() + ": " + toText(error.message).replaceCharacter('\n', ' ');
+    for (const auto& [name, error] : unreadable) {
+        const auto line = name + ": " + toText(error.message).replaceCharacter('\n', ' ');
         if (told.addIfNotAlreadyThere(line))
             news.add(line);
     }
@@ -819,6 +840,17 @@ void OwnPresetsOnDisk::tellAboutUnreadable(const std::vector<SoundThatDidNotOpen
         return;
     settings.setValue(unreadableSoundsSetting, told.joinIntoString("\n"));
     ask(questions::soundsNotOpened(news), {});
+}
+
+void OwnPresetsOnDisk::forgetUnreadable(const juce::StringArray& opened)
+{
+    const auto told = juce::StringArray::fromLines(settings.getValue(unreadableSoundsSetting));
+    juce::StringArray left;
+    for (const auto& line : told)
+        if (std::ranges::none_of(opened, [&](const auto& name) { return line.startsWith(name + ": "); }))
+            left.add(line);
+    if (left.size() < told.size())
+        settings.setValue(unreadableSoundsSetting, left.joinIntoString("\n"));
 }
 
 } // namespace iconsequence

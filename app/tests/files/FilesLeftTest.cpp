@@ -280,6 +280,43 @@ TEST_CASE("the person hears once of an own sound that cannot be opened, also whe
     put("Tuba.bit");
     CHECK(toldAtStart() == juce::StringArray{"Tuba.bit"});
     CHECK(toldAtStart().isEmpty());
+
+    // Another one with the same name.
+    REQUIRE(rig.folders.sounds.getChildFile("Band").createDirectory().wasOk());
+    put("Band/Horn.bit");
+    CHECK(toldAtStart() == juce::StringArray{"Band/Horn.bit"});
+    CHECK(toldAtStart().isEmpty());
+}
+
+TEST_CASE("the person hears again of an own sound that was repaired and breaks a second time")
+{
+    SoundsWithOthers rig;
+    REQUIRE(rig.folders.sounds.getChildFile("Band").createDirectory().wasOk());
+    const auto horn = rig.folders.sounds.getChildFile("Band/Horn.bit");
+    const auto other = rig.folders.sounds.getChildFile("Horn.bit");
+    for (const auto& file : {horn, other})
+        REQUIRE(file.replaceWithText("not a sound"));
+    const auto linesAtStart = [&] {
+        rig.asked.clear();
+        rig.start();
+        return rig.asked.empty() ? 0 : rig.asked.front().first.lines.size();
+    };
+    CHECK(linesAtStart() == 2);
+    REQUIRE(horn.deleteFile());
+    REQUIRE(rig.air.copyFileTo(horn));
+    SUBCASE("a start finds it repaired")
+    {
+        CHECK(linesAtStart() == 0);
+    }
+    SUBCASE("the list finds it while the app runs")
+    {
+        rig.own->lookForNew();
+        rig.settle();
+    }
+    REQUIRE(horn.replaceWithText("not a sound"));
+    CHECK(linesAtStart() == 1);
+    REQUIRE(rig.asked.front().first.lines[0].startsWith("Band/Horn.bit: "));
+    CHECK(linesAtStart() == 0);
 }
 
 TEST_CASE("giving up on an own sound says which files stay")
