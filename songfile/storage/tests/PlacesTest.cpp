@@ -177,6 +177,73 @@ TEST_CASE("used folders: another stick with the same letter is not the one that 
     }
 }
 
+TEST_CASE("used folders: to start the app in a folder does not make it the one that was used last")
+{
+    Rig rig;
+    REQUIRE(rig.save(onComputer, "Songs/Bus.rib"));
+    REQUIRE(rig.save(onStick, "Songs/Bus.rib"));
+    UsedFolders folders(rig.disk, listFile);
+    const std::string list = *rig.disk.at(listFile);
+
+    SUBCASE("it is where it was")
+    {
+        CHECK(folders.isHere(onComputer));
+        CHECK(*rig.disk.at(listFile) == list);
+    }
+    SUBCASE("nothing was ever saved in it")
+    {
+        CHECK(folders.isHere(documents)); // Without a mark.
+        REQUIRE(!giveMark(rig.disk, documents.folder).empty());
+        CHECK(folders.isHere(documents));
+        CHECK(*rig.disk.at(listFile) == list);
+    }
+    SUBCASE("somebody has moved it")
+    {
+        rig.move(onComputer, onOtherLetter);
+        CHECK(rig.used() == Paths{onStick.folder});
+        CHECK(folders.isHere(onOtherLetter));
+        CHECK(rig.used() == Paths{onStick.folder, onOtherLetter.folder});
+        CHECK(folders.newestFirst().size() == 2); // The old place does not count any more.
+        const std::string longer = *rig.disk.at(listFile);
+        CHECK(folders.isHere(onOtherLetter));
+        CHECK(*rig.disk.at(listFile) == longer);
+
+        rig.move(onOtherLetter, onComputer); // And back again.
+        CHECK(folders.isHere(onComputer));
+        CHECK(rig.used() == Paths{onStick.folder, onComputer.folder});
+        CHECK(folders.newestFirst().size() == 2);
+        CHECK(rig.save(onComputer, "Songs/Tram.rib"));
+        CHECK(rig.used() == Paths{onComputer.folder, onStick.folder});
+    }
+    SUBCASE("songs are brought into it, or somebody says No there")
+    {
+        CHECK(folders.isInUse(onComputer));
+        CHECK(rig.used() == Paths{onComputer.folder, onStick.folder});
+        CHECK(folders.isInUse(onOtherLetter)); // This one had no mark.
+        CHECK(rig.used() == Paths{onOtherLetter.folder, onComputer.folder, onStick.folder});
+        CHECK(!folders.hasNo());
+        CHECK(folders.saidNo(onOtherLetter));
+        CHECK(folders.hasNo());
+        CHECK(rig.save(onStick, "Songs/Tram.rib"));
+        CHECK(folders.hasNo()); // For ever.
+    }
+    SUBCASE("the list cannot be read or written just now")
+    {
+        rig.move(onComputer, onOtherLetter);
+        for (const char* kind : {"read", "append"}) {
+            CAPTURE(kind);
+            rig.disk.failEvery(kind, "used", DiskResult::inUse);
+            CHECK(!folders.isHere(onOtherLetter));
+            CHECK(!folders.isInUse(onOtherLetter));
+            CHECK(!folders.saidNo(onOtherLetter));
+            CHECK(folders.hasNo() == (kind == std::string("read"))); // Nobody can tell.
+            rig.disk.repair();
+        }
+        CHECK(!folders.hasNo());
+        CHECK(rig.used() == Paths{onStick.folder});
+    }
+}
+
 TEST_CASE("used folders: a stop or a failure at any step loses no other folder, and the next save notes it")
 {
     for (const auto moment : {FakeDisk::Moment::before, FakeDisk::Moment::during, FakeDisk::Moment::after}) {

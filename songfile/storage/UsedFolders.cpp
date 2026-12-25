@@ -4,6 +4,10 @@
 #include "songfile/storage/Places.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -19,14 +23,18 @@ constexpr std::size_t longestList = 16 * 1024 * 1024;
 struct Entry {
     HomeOfSongs home;
     std::string mark;
+    bool wasOnlyMoved = false; ///< To this place, and nothing was saved.
+    bool hasNo = false;        ///< Somebody did not want the songs from another folder there.
 };
 
 std::string lineOf(const Entry& entry)
 {
     NoteLine line;
-    line.add("used", textOf(entry.home.folder)).add("mark", entry.mark);
+    line.add(entry.wasOnlyMoved ? "movedTo" : "used", textOf(entry.home.folder)).add("mark", entry.mark);
     if (entry.home.isOnlyOurs)
         line.add("onlyOurs", "yes");
+    if (entry.hasNo)
+        line.add("saidNo", "yes");
     return line.finish();
 }
 
@@ -37,17 +45,56 @@ std::vector<Entry> entriesIn(std::string_view text)
     for (const auto& line : linesOfNote(text)) {
         Entry entry;
         for (const auto& [name, value] : line) {
-            if (name == "used")
+            if (name == "used" || name == "movedTo")
                 entry.home.folder = pathOf(value);
+            entry.wasOnlyMoved = entry.wasOnlyMoved || name == "movedTo";
             if (name == "mark")
                 entry.mark = value;
             if (name == "onlyOurs")
                 entry.home.isOnlyOurs = true;
+            entry.hasNo = entry.hasNo || name == "saidNo";
         }
         if (!entry.home.folder.empty() && !entry.mark.empty())
             entries.push_back(std::move(entry));
     }
     return entries;
+}
+
+/// Nothing when it cannot be read just now.
+std::optional<std::vector<Entry>> readAll(Disk& disk, const fs::path& file)
+{
+    std::string text;
+    const auto canRead = [&] { return disk.read(file, longestList, text) == DiskResult::done; };
+    // When it is there after all, another copy of the app may have made it just now.
+    if (!canRead() && disk.look(file) == Found::file && !canRead())
+        return std::nullopt;
+    return entriesIn(text);
+}
+
+bool add(Disk& disk, const fs::path& file, const Entry& entry)
+{
+    static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
+    return addToNote(disk, file, lineOf(entry)) == DiskResult::done;
+}
+
+bool addAtEnd(Disk& disk, const fs::path& file, const Entry& entry)
+{
+    const auto entries = readAll(disk, file);
+    if (!entries)
+        return false;
+    const auto isKnown = [&](const Entry& last) {
+        return !last.wasOnlyMoved && last.mark == entry.mark && last.home.folder == entry.home.folder &&
+               (last.hasNo || !entry.hasNo);
+    };
+    return (!entries->empty() && isKnown(entries->back())) || add(disk, file, entry);
+}
+
+/// It gets a mark, and is made if nobody has done that yet.
+bool addWithMark(Disk& disk, const fs::path& file, const HomeOfSongs& home, bool hasNo)
+{
+    static_cast<void>(disk.makeFolder(home.folder)); // If that fails, giving it a mark fails too.
+    const std::string mark = giveMark(disk, home.folder);
+    return !mark.empty() && addAtEnd(disk, file, {.home = home, .mark = mark, .hasNo = hasNo});
 }
 
 } // namespace
@@ -60,46 +107,67 @@ bool UsedFolders::savedIn(const HomeOfSongs& home, const fs::path& saved)
     if (!name)
         return true;
     const std::string mark = giveMark(disk, home.folder);
-    return !mark.empty() && noteSavedIn(disk, home.folder, folderOfName(*name)) && addAtEnd(home, mark);
+    return !mark.empty() && noteSavedIn(disk, home.folder, folderOfName(*name)) &&
+           addAtEnd(disk, file, {.home = home, .mark = mark});
+}
+
+bool UsedFolders::isInUse(const HomeOfSongs& home)
+{
+    return addWithMark(disk, file, home, false);
+}
+
+bool UsedFolders::saidNo(const HomeOfSongs& home)
+{
+    return addWithMark(disk, file, home, true);
+}
+
+bool UsedFolders::hasNo()
+{
+    const auto entries = readAll(disk, file);
+    return !entries || std::ranges::any_of(*entries, &Entry::hasNo);
 }
 
 bool UsedFolders::isHere(const HomeOfSongs& home)
 {
     const std::string mark = markOf(disk, home.folder);
-    return !mark.empty() && addAtEnd(home, mark);
-}
-
-bool UsedFolders::addAtEnd(const HomeOfSongs& home, const std::string& mark)
-{
-    const Entry entry{home, mark};
-    std::string text;
-    const auto canRead = [&] { return disk.read(file, longestList, text) == DiskResult::done; };
-    // When it is there after all, another copy of the app may have made it just now.
-    if (!canRead() && disk.look(file) == Found::file && !canRead())
+    const auto entries = readAll(disk, file);
+    if (!entries)
         return false;
-    const auto entries = entriesIn(text);
-    if (!entries.empty() && entries.back().mark == entry.mark && entries.back().home.folder == home.folder)
+    const auto isIt = [&](const Entry& each) { return each.mark == mark; };
+    const auto isInThisPlace = [&](const Entry& each) { return isIt(each) && each.home.folder == home.folder; };
+    if (std::ranges::none_of(*entries, isIt) || std::ranges::any_of(*entries, isInThisPlace))
         return true;
-    static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
-    return addToNote(disk, file, lineOf(entry)) == DiskResult::done;
+    return add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
 }
 
 std::vector<UsedFolder> UsedFolders::newestFirst()
 {
-    std::string text;
-    static_cast<void>(disk.read(file, longestList, text));
-    auto entries = entriesIn(text);
-    std::ranges::reverse(entries);
-    std::vector<UsedFolder> folders;
-    std::set<std::pair<fs::path, std::string>> seen; // Two sticks can have had the same path.
-    std::set<std::string> marks;
-    for (Entry& entry : entries) {
-        const bool isThere = markOf(disk, entry.home.folder) == entry.mark;
-        // A folder that was moved has the same mark in its new place, and one that was copied has it in both.
-        const bool wasMoved = !marks.insert(entry.mark).second && !isThere;
-        if (seen.emplace(entry.home.folder, entry.mark).second && !wasMoved)
-            folders.push_back({std::move(entry.home), std::move(entry.mark), isThere});
+    const std::vector<Entry> entries = readAll(disk, file).value_or(std::vector<Entry>());
+    std::map<std::string, std::size_t> lastUse; // By mark. A folder that was only moved keeps its place in the row.
+    std::vector<std::pair<std::size_t, std::size_t>> row;
+    for (std::size_t at = 0; at < entries.size(); ++at) {
+        std::size_t& last = lastUse[entries[at].mark];
+        last = entries[at].wasOnlyMoved ? last : at;
+        row.emplace_back(last, at);
     }
+    std::ranges::sort(row, std::greater{});
+
+    std::vector<UsedFolder> folders;
+    std::set<std::string> marksThatAreThere;
+    std::set<std::pair<fs::path, std::string>> seen; // Two sticks can have had the same path.
+    for (const auto& [use, at] : row) {
+        const auto& [home, mark, wasOnlyMoved, hasNo] = entries[at];
+        if (!seen.emplace(home.folder, mark).second)
+            continue;
+        folders.push_back({home, mark, markOf(disk, home.folder) == mark});
+        if (folders.back().isThere)
+            marksThatAreThere.insert(mark);
+    }
+    // A folder that was moved has the same mark in its new place, and one that was copied has it in both.
+    std::set<std::string> marks;
+    std::erase_if(folders, [&](const UsedFolder& each) {
+        return !each.isThere && (marksThatAreThere.contains(each.mark) || !marks.insert(each.mark).second);
+    });
     return folders;
 }
 

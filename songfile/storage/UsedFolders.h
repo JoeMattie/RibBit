@@ -29,16 +29,23 @@ public:
     /// when it could not be noted. The next save tries again.
     bool savedIn(const HomeOfSongs& home, const std::filesystem::path& file);
 
-    /// This home folder is in use now, also if nothing is saved in it. So the app knows when somebody has moved it. It
-    /// must have a mark.
+    /// Call this before songs are brought into this home folder. It counts like a save, because the next copy of the
+    /// app has to know from there what has come.
+    bool isInUse(const HomeOfSongs& home);
+    /// The same when somebody does not want songs of another copy of the app in this home folder.
+    bool saidNo(const HomeOfSongs& home);
+
+    /// Whether anybody has ever said No, also in a folder that is gone now. True when nobody can tell.
+    bool hasNo();
+
+    /// The app runs in this home folder. If it is one of those above, and somebody has moved it, this notes the new
+    /// place. It does not count as a save: somebody can also just look into an old copy of the app.
     bool isHere(const HomeOfSongs& home);
 
     /// The one that was used last comes first.
     std::vector<UsedFolder> newestFirst();
 
 private:
-    bool addAtEnd(const HomeOfSongs& home, const std::string& mark);
-
     Disk& disk;
     const std::filesystem::path file;
 };
