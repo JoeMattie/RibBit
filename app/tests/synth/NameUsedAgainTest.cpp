@@ -139,6 +139,7 @@ TEST_CASE("Undo goes back to the sound that an instrument had, and every button 
             rig.deleteSound("Beta");
             CHECK(rig.kept() == "Alfa: 2");
             CHECK(rig.presetName() == "none");
+            CHECK(rig.shownSoundName() == "Alfa (changed)");
         }
         SUBCASE("Rename")
         {
@@ -204,6 +205,15 @@ TEST_CASE("the page and the strip call an instrument what the list calls its sou
     listChangesByItself("Beta", "Gamma");
     test::buttonNamed(view, "Sound: Gamma");
     test::buttonNamed(view, "Instrument 1, Gamma");
+
+    press(view, "Sound: Gamma");
+    auto& list = test::find<SynthPage>(view, "Edit instrument");
+    press(list, "Delete");
+    test::wait(600);
+    press(list, test::reallyDelete("Gamma"));
+    test::buttonNamed(list.titleRow(), "Sound: Alfa"); // What the song calls it, once the list has none for it.
+    press(view, "Close");
+    test::buttonNamed(view, "Sound: Alfa");
 }
 
 TEST_CASE("in an opened song the name decides, and the question before Delete names the sound that goes")
