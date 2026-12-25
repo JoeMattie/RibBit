@@ -15,6 +15,7 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     setTitle(question.title);
     setDescription(question.text);
     setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false);
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
 
     text.setWordWrap(juce::AttributedString::byWord);
@@ -132,11 +133,21 @@ void QuestionBox::pressWasLost()
         press->pressWasLost();
 }
 
-// JUCE gives the focus back to the part that had it, and that can lie behind this.
+// JUCE gives the focus back to the part that had it, and that can lie behind this. A click can come before that.
 void QuestionBox::windowCameBack()
 {
-    if (!hasKeyboardFocus(true))
+    if (!hasKeyboardFocus(true) && !focusLastPart())
         focusSafeAnswer();
+}
+
+bool QuestionBox::focusLastPart()
+{
+    const auto* window = getPeer();
+    auto* last = window != nullptr ? window->getLastFocusedSubcomponent() : nullptr;
+    if (!isParentOf(last))
+        return false;
+    last->grabKeyboardFocus();
+    return hasKeyboardFocus(true);
 }
 
 void QuestionBox::resized()

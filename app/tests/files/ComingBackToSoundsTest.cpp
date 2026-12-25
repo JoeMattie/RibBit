@@ -89,3 +89,32 @@ TEST_CASE("a Return that is held since before the window came back never presses
         CHECK(rig.hasDeleted() == (warning == reallyDelete));
     }
 }
+
+TEST_CASE("after a click on Replace or Really delete? that did not count, Return does what it did before the click")
+{
+    for (const juce::String warning : {replace, reallyDelete})
+        for (const bool wasBehind : {true, false}) {
+            CAPTURE(warning);
+            CAPTURE(wasBehind);
+            SoundPageBehind rig{true};
+            rig.warn(warning);
+            const auto* before = juce::Component::getCurrentlyFocusedComponent();
+            REQUIRE(before != nullptr);
+            if (warning == reallyDelete)
+                CHECK(before == &rig.button("Show controls")); // Where the click on Delete has led it.
+            else
+                CHECK(dynamic_cast<const juce::TextEditor*>(before) != nullptr);
+            if (wasBehind) {
+                rig.goBehind();
+                rig.waitUntilAnswersCount();
+                rig.comeInFront();
+                rig.hearOfFocus();
+            }
+            rig.press(warning);
+            CHECK(juce::Component::getCurrentlyFocusedComponent() == before);
+            rig.waitUntilAnswersCount();
+            rig.returnGoesDown();
+            CHECK_FALSE(rig.hasReplaced());
+            CHECK_FALSE(rig.hasDeleted());
+        }
+}

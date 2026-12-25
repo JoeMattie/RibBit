@@ -13,6 +13,7 @@ double millisecondsNow()
 
 DeliberatePress::DeliberatePress(juce::Button& watched) : button(watched)
 {
+    button.setMouseClickGrabsKeyboardFocus(false);
     button.addMouseListener(this, false);
     button.addListener(this);
     all.push_back(this);

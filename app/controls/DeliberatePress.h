@@ -12,6 +12,9 @@ namespace iconsequence {
 /// the mouse, keys and screen readers. While the mouse holds the button, every click belongs to the press that began
 /// first.
 ///
+/// A click leaves the keyboard focus where it is. Otherwise Return would press this button after a click that did not
+/// count.
+///
 /// Must go before its button does.
 class DeliberatePress final : private juce::MouseListener, private juce::Button::Listener {
 public:

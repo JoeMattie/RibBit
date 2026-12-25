@@ -10,8 +10,9 @@ namespace iconsequence {
 //
 // Tab goes from answer to answer and Return gives the one with the ring around it. Escape gives the one that
 // changes nothing. Every other answer does nothing in the first half second, because the press can be meant for what
-// was there before. A press that comes too early on one of them makes all of them wait again. With choices for an
-// export, Return presses the first answer unless the ring is around another one.
+// was there before. A press that comes too early on one of them makes all of them wait again. A click on such an answer
+// or beside them leaves the ring where it is. With choices for an export, Return presses the first answer unless the
+// ring is around another one.
 class QuestionBox final : public juce::Component {
 public:
     explicit QuestionBox(const Question&);
@@ -34,6 +35,7 @@ public:
 
 private:
     void focusSafeAnswer();
+    bool focusLastPart();
     void give(int answer);
     juce::Rectangle<int> box() const;
     int textHeight() const;

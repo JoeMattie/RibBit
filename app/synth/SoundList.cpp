@@ -243,6 +243,7 @@ void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
                                : "Deletes your own sound from this list. Songs that use it keep it.");
     rename.setEnabled(!isAsking); // It stays where it is, so that a click there by mistake does not delete.
     look::setWarning(remove, isAsking);
+    remove.setMouseClickGrabsKeyboardFocus(!isAsking); // A click that asks leads the focus to Show controls, see below.
     if (isAsking && remove.hasKeyboardFocus(false))
         done.grabKeyboardFocus(); // So that Return does not answer when it is held or pressed once more.
     if (isAsking)
