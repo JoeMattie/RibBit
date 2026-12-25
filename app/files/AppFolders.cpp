@@ -21,8 +21,13 @@ juce::File privateData()
 
 AppFolders AppFolders::ofThisUser()
 {
-    // Not HomeFolder::ofThisApp() yet: a release with that must also bring over the songs in Documents.
-    return in(HomeFolder::inDocuments());
+    return forApp(realDisk(), PlaceOfApp::ofThisApp());
+}
+
+AppFolders AppFolders::forApp(Disk&, const PlaceOfApp& place)
+{
+    // Not homeFolderFor() yet: a release with that must also bring over the songs in Documents.
+    return in(place.documents);
 }
 
 AppFolders AppFolders::in(const std::filesystem::path& folder)

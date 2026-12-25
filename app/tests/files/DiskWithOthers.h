@@ -24,6 +24,8 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
     std::function<void(const Path&)> beforeMakeFile;
     std::function<std::optional<DiskResult>(const Path&)> insteadOfMakeFile;
+    std::function<std::optional<DiskResult>(const Path&)> insteadOfList;
+    std::function<bool(const Path&)> cannotCompare;
     std::function<std::uint64_t(const Path& folder)> bytesFree; // Or else the real number.
     std::optional<int> writesUntilFull;                         // Into each new file. Or else it never gets full.
     bool isSafe = true;                                         // Or else it is a drive that cannot rename safely.
@@ -43,7 +45,11 @@ public:
         const auto answer = beforeChecksum ? beforeChecksum(path) : std::nullopt;
         return answer ? *answer : real.checksum(path, result);
     }
-    DiskResult list(const Path& folder, std::vector<FileInFolder>& files) override { return real.list(folder, files); }
+    DiskResult list(const Path& folder, std::vector<FileInFolder>& files) override
+    {
+        const auto answer = insteadOfList ? insteadOfList(folder) : std::nullopt;
+        return answer ? *answer : real.list(folder, files);
+    }
     DiskResult listFolders(const Path& folder, std::vector<std::string>& names) override
     {
         return real.listFolders(folder, names);
@@ -53,7 +59,11 @@ public:
     {
         return bytesFree ? std::optional{bytesFree(folder)} : real.freeSpace(folder);
     }
-    std::optional<bool> isSameFile(const Path& one, const Path& other) override { return real.isSameFile(one, other); }
+    std::optional<bool> isSameFile(const Path& one, const Path& other) override
+    {
+        const auto isUnknown = cannotCompare && (cannotCompare(one) || cannotCompare(other));
+        return isUnknown ? std::nullopt : real.isSameFile(one, other);
+    }
     DiskResult makeFile(const Path& path, std::unique_ptr<NewFile>& file) override
     {
         if (beforeMakeFile)
