@@ -1,6 +1,8 @@
 #include "SoundExport.h"
+#include "DriveName.h"
 #include "Paths.h"
 #include "export/render/BackgroundJob.h"
+#include "export/render/HeardSong.h"
 #include "export/render/RenderForExport.h"
 #include "export/wav/WavExport.h"
 
@@ -10,14 +12,20 @@ namespace {
 constexpr auto quality = WavQuality::bits16;
 constexpr double partForSound = 0.9; // The rest is for writing the file.
 
-SaveEnd noFile(const std::filesystem::path& target, const SaveProblem& problem)
+SaveEnd noFile(const juce::File& target, const SaveProblem& problem)
 {
-    return {.file = target, .trouble = problem.trouble, .error = problem.error};
+    return {.file = pathTo(target), .trouble = problem.trouble, .error = problem.error};
 }
 
-SaveProblem problemOf(const Error& error)
+// The sound is kept in the app's own folder until the file is written, so two drives can be too full.
+SaveProblem notEnoughSpace(const juce::File& place, std::uint64_t bytes)
 {
-    return {error.kind == ErrorKind::cancelled ? SaveTrouble::cancelled : SaveTrouble::other, error};
+    constexpr std::uint64_t megabyte = 1'000'000;
+    const auto name = driveNameOf(place);
+    const auto drive = name.isEmpty() ? juce::String{"this drive"} : questions::quoted(name);
+    const auto text = "Not enough space on " + drive + ". This export needs about " +
+                      juce::String{(bytes + megabyte - 1) / megabyte} + " MB there.";
+    return {SaveTrouble::driveIsFull, {ErrorKind::cannotWrite, text.toStdString()}};
 }
 } // namespace
 
@@ -37,20 +45,24 @@ void SoundExport::start(SongState song, const juce::File& target, const Agreed& 
     jassert(!running);
     running = true;
     name = target.getFileName();
+    leftOutText = questions::leftOut(leftOutTracks(*song));
     fraction = 0;
     shouldCancel = false;
     background.run(
-        [this, song = std::move(song), path = pathTo(target), agreed] {
+        [this, song = std::move(song), target, agreed]() -> Result<SaveEnd> {
             try {
-                return makeFile(*song, path, agreed);
+                return makeFile(*song, target, agreed);
             } catch (const std::exception&) { // Such as too little memory. Left alone, it would end the app.
-                return noFile(path, {SaveTrouble::other,
-                                     {ErrorKind::cannotWrite, "Something went wrong, so the export was stopped."}});
+                return noFile(target, {SaveTrouble::other,
+                                       {ErrorKind::cannotWrite, "Something went wrong, so the export was stopped."}});
             }
         },
-        [this, then = std::move(then)](const SaveEnd& end) {
+        [this, target, then = std::move(then)](const Result<SaveEnd>& made) {
             constexpr int millisecondsBetweenTries = 10'000;
             running = false;
+            const auto end = made ? made.value() : noFile(target, {SaveTrouble::cancelled, made.error()});
+            if (!made && made.error().kind == ErrorKind::refused)
+                ask(questions::nothingToExport(made.error()), {});
             if (!end.finished)
                 startTimer(millisecondsBetweenTries);
             tellAboutFilesOf(end);
@@ -58,33 +70,52 @@ void SoundExport::start(SongState song, const juce::File& target, const Agreed& 
         });
 }
 
-SaveEnd SoundExport::makeFile(const Song& song, const std::filesystem::path& target, const Agreed& agreed)
+Result<SaveEnd> SoundExport::makeFile(const Song& song, const juce::File& target, const Agreed& agreed)
 {
     const JobControl job{.onProgress = [this](double done) { fraction = done; },
                          .shouldCancel = [this] { return shouldCancel.load(); }};
     const ExportSoundOptions options{.scratchFolder = saver.scratchFolder()};
-
-    // Whatever can be known now is said before the long work.
-    if (const auto problem = saver.whyNot(target, wavBytes(mostFramesOf(song, options), quality)))
-        return noFile(target, *problem);
-    if (!agreed && disk.look(disk.resolved(target)) != Found::nothing)
-        return noFile(target,
-                      {SaveTrouble::nameIsTaken, {ErrorKind::cannotWrite, "There is already a file with this name."}});
     if (options.scratchFolder.empty())
         return noFile(target, {SaveTrouble::other, cannotStart(DiskResult::failed)});
 
+    // Whatever can be known now is said before the long work.
+    const auto path = pathTo(target);
+    const auto scratch = fileOf(options.scratchFolder);
+    const auto mostFrames = mostFramesOf(song, options);
+    const std::uint64_t soundBytes = scratchBytes(mostFrames), mostFileBytes = wavBytes(mostFrames, quality);
+    const auto isOneDrive = driveNameOf(scratch) == driveNameOf(target);
+    const auto bytesAtTarget = mostFileBytes + (isOneDrive ? soundBytes : 0);
+    if (const auto problem = saver.whyNot(path, bytesAtTarget))
+        return noFile(target,
+                      problem->trouble == SaveTrouble::driveIsFull ? notEnoughSpace(target, bytesAtTarget) : *problem);
+    const auto soundFits = [&] { return disk.freeSpace(options.scratchFolder).value_or(soundBytes) >= soundBytes; };
+    if (!soundFits())
+        return noFile(target, notEnoughSpace(scratch, soundBytes));
+    if (!agreed && disk.look(disk.resolved(path)) != Found::nothing)
+        return noFile(target,
+                      {SaveTrouble::nameIsTaken, {ErrorKind::cannotWrite, "There is already a file with this name."}});
+
     auto rendered = renderForExport(song, options, partOf(job, 0, partForSound));
-    if (!rendered)
-        return noFile(target, problemOf(rendered.error()));
+    if (!rendered) {
+        const auto& why = rendered.error();
+        if (why.kind == ErrorKind::cancelled || why.kind == ErrorKind::refused)
+            return why;
+        // Its own file is gone again, so this shows whether something else has filled the drive.
+        return noFile(target, soundFits() ? SaveProblem{SaveTrouble::other, why} : notEnoughSpace(scratch, soundBytes));
+    }
     auto sound = std::move(rendered).value();
     const auto write = [&](const WriteBytes& writeBytes) {
         return writeWav(sound, quality, tagsOf(song), writeBytes, partOf(job, partForSound, 1));
     };
-    return saver.save({.target = target,
-                       .mayReplace = {.agreed = agreed},
-                       .write = write,
-                       .expectedBytes = wavBytes(sound.frames(), quality),
-                       .shouldCancel = job.shouldCancel});
+    const auto fileBytes = wavBytes(sound.frames(), quality);
+    auto end = saver.save({.target = path,
+                           .mayReplace = {.agreed = agreed},
+                           .write = write,
+                           .expectedBytes = fileBytes,
+                           .shouldCancel = job.shouldCancel});
+    if (end.trouble == SaveTrouble::driveIsFull)
+        end.error = notEnoughSpace(target, fileBytes).error;
+    return end;
 }
 
 // What an export has left

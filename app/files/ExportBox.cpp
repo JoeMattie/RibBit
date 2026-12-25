@@ -8,12 +8,14 @@ namespace {
 constexpr int barHeight = 20;
 constexpr int percentageWidth = 56;
 constexpr int cancelWidth = 136;
+constexpr int leftOutHeight = 48; // Two lines, for many tracks and both reasons.
 constexpr int refreshesPerSecond = 10;
 } // namespace
 
 ExportBox::ExportBox(SoundExport& soundExport) : sound(soundExport), done(sound.fractionDone())
 {
     setTitle(questions::exporting(sound.fileName()));
+    setDescription(sound.leftOut());
     setWantsKeyboardFocus(true);
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
 
@@ -54,14 +56,17 @@ bool ExportBox::keyPressed(const juce::KeyPress& key)
 
 juce::Rectangle<int> ExportBox::box() const
 {
-    constexpr int height =
-        2 * card::padding + card::titleHeight + look::size::gap + barHeight + card::padding + look::size::touchTarget;
+    const auto height = 2 * card::padding + card::titleHeight + look::size::gap +
+                        (sound.leftOut().isEmpty() ? 0 : leftOutHeight) + barHeight + card::padding +
+                        look::size::touchTarget;
     return getLocalBounds().withSizeKeepingCentre(card::width, height);
 }
 
 void ExportBox::paint(juce::Graphics& g)
 {
-    card::draw(g, box(), getTitle());
+    auto area = card::draw(g, box(), getTitle());
+    g.setFont(look::font::body());
+    g.drawFittedText(sound.leftOut(), area.removeFromTop(leftOutHeight), juce::Justification::topLeft, 2, 1.0f);
 }
 
 void ExportBox::resized()

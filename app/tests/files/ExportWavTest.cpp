@@ -1,5 +1,6 @@
 #include "PageRig.h"
 #include "export/render/SongRender.h"
+#include "files/DriveName.h"
 #include "files/ExportBox.h"
 #include "files/Paths.h"
 
@@ -10,7 +11,7 @@ using test::DeskRig;
 using test::PageRig;
 
 namespace {
-// Several tracks, a glide, a stop and a break, below the limiter. It lasts for a good second.
+// Tracks 1 to 4, a glide, a stop and a break, below the limiter. It lasts for a good second.
 Song tune()
 {
     auto song = test::songCalled("Night bus");
@@ -113,7 +114,17 @@ using ExportPageRig = Exporting<PageRig>;
 
 TEST_CASE("an exported song sounds as the app plays it, with its title and author")
 {
-    ExportRig rig;
+    auto song = tune();
+    SUBCASE("all tracks") {}
+    SUBCASE("a muted track")
+    {
+        song.tracks[1].mute = true;
+    }
+    SUBCASE("a track on solo, and the break on one that is silent")
+    {
+        song.tracks[0].solo = true;
+    }
+    ExportRig rig{song};
     rig.exportTo(rig.wav);
     const auto wav = readWav(rig.wav);
     CHECK(wav.bits == 16);
@@ -305,15 +316,19 @@ TEST_CASE("Cancel leaves no file, says nothing, and works at every step")
 TEST_CASE("a full drive is said before the long work, and nothing is left behind")
 {
     ExportRig rig;
-    rig.exportDisk.bytesFree = 100'000;
+    // The file needs 2 MB at most, and the sound 4 MB in the app's own folder until the file is there.
+    rig.exportDisk.bytesFree = [](const auto&) { return 5'000'000; };
     rig.exportTo(rig.wav);
     CHECK(rig.asked().contains("was not saved"));
-    CHECK(rig.askedText().contains("Not enough space"));
+    const auto drive = driveNameOf(rig.wav);
+    REQUIRE(drive.isNotEmpty());
+    CHECK(rig.askedText() ==
+          "Not enough space on " + questions::quoted(drive) + ". This export needs about 6 MB there.");
     CHECK_FALSE(rig.wav.existsAsFile());
     CHECK(rig.scratchFiles() == 0);
     SUBCASE("Try again, once there is space")
     {
-        rig.exportDisk.bytesFree = std::nullopt;
+        rig.exportDisk.bytesFree = nullptr;
         rig.answer("Try again");
         CHECK(rig.asked().contains("Exported"));
         CHECK(rig.wav.existsAsFile());
@@ -331,6 +346,29 @@ TEST_CASE("a full drive is said before the long work, and nothing is left behind
     }
 }
 
+TEST_CASE("the drive with the app's own folder can be the one that is full")
+{
+    ExportRig rig;
+    rig.exportDisk.bytesFree = [exports = pathTo(rig.folders.exports)](const auto& folder) {
+        return folder == exports ? 1'000'000'000 : 1'000'000;
+    };
+    rig.exportTo(rig.wav);
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText().contains("needs about 4 MB there"));
+    CHECK_FALSE(rig.wav.existsAsFile());
+}
+
+TEST_CASE("a drive is called what Finder or Explorer calls it")
+{
+#if JUCE_WINDOWS
+    CHECK(driveNameOf(juce::File{"C:\\Songs\\Bus.wav"}).contains("C:"));
+    CHECK(driveNameOf(juce::File{"\\\\studio\\music\\Songs\\Bus.wav"}) == "\\\\studio\\music");
+#else
+    CHECK(driveNameOf(juce::File{"/Volumes/Blue stick/Songs/Bus.wav"}) == "Blue stick");
+    CHECK(driveNameOf(juce::File{"/Users/Shared/Bus.wav"}) == juce::File{"/"}.getVolumeLabel());
+#endif
+}
+
 TEST_CASE("a drive that gets full while the file is written keeps the older file and no part of the new one")
 {
     ExportRig rig;
@@ -338,7 +376,7 @@ TEST_CASE("a drive that gets full while the file is written keeps the older file
     rig.exportDisk.writesUntilFull = 5;
     rig.exportTo(rig.wav);
     CHECK(rig.asked().contains("was not saved"));
-    CHECK(rig.askedText().contains("Not enough space"));
+    CHECK(rig.askedText().startsWith("Not enough space on " + questions::quoted(driveNameOf(rig.wav))));
     CHECK(rig.wav.loadFileAsString() == "An older export");
     CHECK(rig.filesIn(rig.folders.exports) == 1);
 }
@@ -404,15 +442,69 @@ TEST_CASE("a file that changed after the person agreed to replace it is asked ab
     CHECK(rig.wav.loadFileAsString() == "Something that came later");
 }
 
-TEST_CASE("a song without notes is refused before anybody has to choose a name")
+TEST_CASE("a song in which nothing can be heard is refused before anybody has to choose a name")
 {
-    ExportRig rig{test::songCalled("Empty")};
+    auto song = test::songCalled("Quiet");
+    juce::String why;
+    SUBCASE("no notes")
+    {
+        why = "There are no notes to export.";
+    }
+    SUBCASE("only muted tracks")
+    {
+        song.patterns[0].at({2, 0}) = Note{};
+        song.tracks[2].mute = true;
+        why = "All tracks with notes are muted, or silent because of SOLO.";
+    }
+    ExportRig rig{song};
     rig.desk.exportWav();
     rig.settle();
     CHECK_FALSE(rig.windows->isOpen());
-    CHECK(rig.askedText() == "There are no notes to export.");
+    CHECK(rig.askedText() == why);
     rig.answer("OK");
     CHECK(rig.desk.question() == nullptr);
+}
+
+TEST_CASE("a song that turns out to be silent makes no file, and nobody is asked for another place")
+{
+    auto song = tune();
+    song.instruments[0].controls = {{"volume", 0.0}};
+    ExportRig rig{song};
+    DeskRig::putOnDisk(rig.wav, "An older export");
+    rig.exportTo(rig.wav);
+    CHECK(rig.askedText() == "Nothing in this song can be heard.");
+    REQUIRE(rig.desk.question()->answers.size() == 1);
+    rig.answer("OK");
+    CHECK(rig.desk.question() == nullptr);
+    CHECK(rig.wav.loadFileAsString() == "An older export");
+}
+
+TEST_CASE("the app names the tracks that are left out, while the export runs and at the end")
+{
+    auto song = tune();
+    song.tracks[1].mute = song.tracks[6].mute = true; // Nothing is on track 7.
+    juce::String expected = "Left out: track 2 (muted).";
+    SUBCASE("one muted track") {}
+    SUBCASE("several, for both reasons")
+    {
+        song.tracks[0].solo = true;
+        song.tracks[3].mute = true;
+        song.patterns[0].at({4, 0}) = Note{};
+        song.patterns[0].at({5, 0}) = Note{};
+        expected = "Left out: tracks 2 and 4 (muted), tracks 3, 5 and 6 (another track is on solo).";
+    }
+    ExportPageRig rig{song};
+    {
+        test::Hold hold{rig.exportDisk, pathTo(rig.folders.exports)};
+        rig.desk.exportWav();
+        rig.settle();
+        rig.windows->choose(rig.wav);
+        rig.waitUntil([&] { return test::partOf<ExportBox>(rig.window) != nullptr; });
+        CHECK(test::partOf<ExportBox>(rig.window)->getDescription() == expected);
+    }
+    rig.settle();
+    CHECK(rig.asked().contains("Exported"));
+    CHECK(rig.askedText().endsWith("\n" + expected));
 }
 
 TEST_CASE("closing the app asks about an export that runs")

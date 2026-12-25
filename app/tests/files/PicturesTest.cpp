@@ -100,7 +100,10 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"replace-with-recovered", questions::replaceWithRecovered(file)},
             {"saving-loses-parts", questions::savingLosesParts()},
             {"nothing-to-export", questions::nothingToExport({ErrorKind::refused, "There are no notes to export."})},
-            {"exported", questions::exported(juce::File{"/Exports/Night bus.wav"})},
+            {"exported", questions::exported(juce::File{"/Exports/Night bus.wav"}, {})},
+            {"exported-without-tracks",
+             questions::exported(juce::File{"/Exports/Night bus.wav"},
+                                 questions::leftOut({.muted = {0, 1, 2, 3}, .throughSolo = {4, 5, 6}}))},
             {"export-still-runs", questions::exportStillRuns("Night bus.wav")},
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
@@ -249,6 +252,9 @@ TEST_CASE("pictures of the files area")
 
     auto longSong = rig.app.editor.song();
     longSong.patterns[0].at({2, 0}) = Note{};
+    longSong.patterns[0].at({4, 0}) = Note{};
+    longSong.patterns[0].at({5, 0}) = Note{};
+    longSong.tracks[4].mute = longSong.tracks[5].mute = true;
     while (longSong.order.size() < 100)
         longSong.order.push_back(longSong.patterns[0].id);
     REQUIRE(rig.app.workspace.openSong(longSong));

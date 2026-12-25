@@ -542,7 +542,7 @@ The app remembers these choices. They are not part of a song.
 | Which part | The whole song once, from position 1 to the last. LOOP and the playhead make no difference. |
 | Only selected positions | Later. Build the export so that it takes a first and a last position. |
 | Sound | The same path as playback, with everything the mixer does, including the master volume (**Decided**) and the limiter. **What you hear is what you get.** |
-| Muted tracks | **Decided:** left out, and so are tracks that are silent because another one is on solo. In Louie's words: "so you can make various exports", for example one file for each part. The window says which: "Left out: tracks 3 and 5 (muted), track 6 (another track is on solo)." It names only tracks that have notes. A break on such a track still ends the pattern, as in playback. |
+| Muted tracks | **Decided:** left out, and so are tracks that are silent because another one is on solo. In Louie's words: "so you can make various exports", for example one file for each part. The app says which, during the export and at the end: "Left out: tracks 3 and 5 (muted), track 6 (another track is on solo)." It names only tracks that have notes. A break on such a track still ends the pattern, as in playback, but its sounds add nothing to the end of the file. |
 | Timing | The sequencer's own. Export has no timing rules of its own. |
 | Start | The first step starts at the first sample. Nothing is sounding before it. The limiter's 2 ms delay is [taken out](feature-spec.md#2-ours-tracks-instruments-and-mixing), so the length is exact too. |
 | Title and author | Written as tags into the MP3 and the WAV. Microsoft's MP3 file writer [adds its own ID3 header](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), so make sure the file ends up with only one. |
@@ -607,7 +607,10 @@ Every message says what happened and what to do. If an export fails, an older fi
 |---|---|
 | Nothing to export: no notes, or every position is skipped | "There are no notes to export." |
 | Every track with notes is left out | "All tracks with notes are muted, or silent because of SOLO." |
-| Not enough space | Checked before starting, and again if writing fails: "Not enough space on this drive. This export needs about 120 MB." |
+| No note has an instrument | "The notes have no instrument, so nothing can be heard." |
+| The master volume is at 0, or that of every track with notes | "The volume is at 0, so nothing can be heard." |
+| The finished sound is silent for any other reason, such as the volume of an instrument | "Nothing in this song can be heard." No file is made, and an older one is kept. |
+| Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program | "This file is in use by another program. Close it there, or choose another name." |
 | No MP3 encoder | See [MP3 on Windows](#mp3-on-windows). |
@@ -854,7 +857,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | WAV matches playback | The sequencer plays into memory. The WAV has the same samples, apart from rounding and the fade at the very end. |
 | Length, stop exactly | The file has the length worked out separately from tempo, shuffle and steps, within 1 sample, also for the longest song. |
 | Master volume | In a song that stays below the limiter, every sample at 50% is half of what it is at 100%, apart from rounding. |
-| Muted tracks | With track 3 muted, and then with track 5 on solo, the WAV has the same samples as playback. The window names the tracks left out. A break on a muted track still shortens its pattern. |
+| Muted tracks | With track 3 muted, and then with track 5 on solo, the WAV has the same samples as playback. The app names the tracks left out. A break on a muted track still shortens its pattern, and a long sound on it does not make the file longer. |
 | Length, fade out | A song ends on a held note. With a Release of 2 seconds, the file goes on for 3.33 seconds, within 0.1, until the voice has ended. With 10 seconds, it stops at the longest tail. |
 | Silent, then back | The song is one held note of 625 ms, with a square LFO on Volume at 1 Hz and 100%, and a Release of 2 seconds. It is silent when the song ends, and heard again from 1 second on. The file goes on for the same 3.33 seconds. |
 | Note positions | A short click on every step appears where expected, to the sample. The first one is at the very first sample. |

@@ -1,6 +1,6 @@
 #include "SongDesk.h"
 #include "Paths.h"
-#include "export/render/RenderForExport.h"
+#include "export/render/HeardSong.h"
 #include "songfile/storage/FileNames.h"
 
 #include <utility>
@@ -464,7 +464,7 @@ void SongDesk::exportWav()
         changed();
     };
     const auto tell = [this](const juce::File& file) {
-        ask(questions::exported(file), {{}, [this, file] { showInFolder(file); }});
+        ask(questions::exported(file, sound->leftOut()), {{}, [this, file] { showInFolder(file); }});
     };
     startExport({{.heading = "Export WAV",
                   .folderSetting = exportFolderSetting,
@@ -540,6 +540,7 @@ void SongDesk::askAfterFailedSave(const FailedSave& failed)
     case SaveTrouble::none:
     case SaveTrouble::cancelled:
         return failed.cancel();
+    case SaveTrouble::driveIsFull:
     case SaveTrouble::other:
         if (!failed.end.finished) // Whoever saves it tells about it, and goes on trying.
             return failed.cancel();

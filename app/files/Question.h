@@ -1,5 +1,6 @@
 #pragma once
 
+#include "export/render/HeardSong.h"
 #include "songfile/storage/SongKeeper.h"
 
 namespace iconsequence {
@@ -26,6 +27,8 @@ using Ask = std::function<void(Question, std::vector<std::function<void()>>)>;
 // SongDesk gives the answers their meaning by their place, so the comments list them in order.
 namespace questions {
 
+juce::String quoted(const juce::String&);
+
 // Save, Don't save, Cancel
 Question saveChanges(const juce::String& title);
 // Try again, Cancel, Close anyway
@@ -50,8 +53,10 @@ Question savingLosesParts();
 Question nothingToExport(const Error& why);
 // The title of the box while an export runs.
 juce::String exporting(const juce::String& fileName);
+// Such as "Left out: tracks 3 and 5 (muted)." Empty when none are.
+juce::String leftOut(const LeftOutTracks&);
 // OK, Show in folder
-Question exported(const juce::File&);
+Question exported(const juce::File&, const juce::String& leftOut);
 // Keep exporting, Cancel export
 Question exportStillRuns(const juce::String& fileName);
 
