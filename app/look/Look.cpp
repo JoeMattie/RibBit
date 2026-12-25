@@ -12,6 +12,7 @@ constexpr int mostLabelLines = 2;
 constexpr float neverSquashed = 1.0f;
 
 const juce::Identifier warningProperty{"warning"};
+const juce::Identifier smallWordsProperty{"smallWords"};
 
 bool hasWarning(const juce::Button& button)
 {
@@ -100,6 +101,11 @@ void setWarning(juce::Button& button, bool isOn)
     button.repaint();
 }
 
+void setSmallWords(juce::TextButton& button, bool areSmall)
+{
+    button.getProperties().set(smallWordsProperty, areSmall);
+}
+
 void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,
                      const juce::String& whatGoesHere)
 {
@@ -159,9 +165,9 @@ AppLookAndFeel::AppLookAndFeel()
     setColour(juce::TooltipWindow::outlineColourId, colour::outline);
 }
 
-juce::Font AppLookAndFeel::getTextButtonFont(juce::TextButton&, int)
+juce::Font AppLookAndFeel::getTextButtonFont(juce::TextButton& button, int)
 {
-    return font::body();
+    return button.getProperties()[smallWordsProperty] ? font::label() : font::body();
 }
 juce::Font AppLookAndFeel::getComboBoxFont(juce::ComboBox&)
 {
@@ -194,7 +200,7 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
 void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool, bool)
 {
     const auto isOn = button.getToggleState();
-    auto area = button.getLocalBounds().reduced(6, 2);
+    auto area = button.getLocalBounds().reduced(button.getProperties()[smallWordsProperty] ? 3 : 6, 2);
 
     const auto usual = button.findColour(isOn ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId);
     g.setColour((hasWarning(button) ? colour::warning : usual).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.6f));
