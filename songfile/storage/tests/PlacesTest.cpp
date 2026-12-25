@@ -134,6 +134,21 @@ TEST_CASE("used folders: another stick with the same letter is not the one that 
         CHECK(rig.save(onStick, "Songs/Bus.rib"));
         CHECK(rig.used() == Paths{onStick.folder, onComputer.folder});
     }
+    SUBCASE("songs were saved on both, and the first one is there again")
+    {
+        const std::string first = *rig.disk.at(noteIn(onStick.folder));
+        rig.disk.files.erase(noteIn(onStick.folder));
+        REQUIRE(rig.save(onStick, "Songs/Bus.rib"));
+        const std::string second = *rig.disk.at(noteIn(onStick.folder));
+        rig.disk.put(noteIn(onStick.folder), first);
+        CHECK(rig.used() == Paths{onStick.folder, onComputer.folder});
+        const auto folders = UsedFolders(rig.disk, listFile).newestFirst();
+        REQUIRE(folders.size() == 3);
+        CHECK(!folders[0].isThere); // The second stick.
+        CHECK(folders[1].isThere);
+        rig.disk.put(noteIn(onStick.folder), second);
+        CHECK(UsedFolders(rig.disk, listFile).newestFirst()[0].isThere);
+    }
     SUBCASE("no stick is there")
     {
         rig.disk.removedDrives = {fs::path("/") / "e"};
@@ -201,6 +216,20 @@ TEST_CASE("used folders: a stop or a failure at any step loses no other folder, 
         CHECK(rig.used() == Paths{onComputer.folder, documents.folder});
     }
     CHECK(steps > 10);
+}
+
+TEST_CASE("used folders: a list that cannot be read is not taken for a new one")
+{
+    Rig rig;
+    REQUIRE(rig.save(documents, "Songs/Bus.rib"));
+    REQUIRE(rig.save(onComputer, "Songs/Bus.rib"));
+    const std::string list = *rig.disk.at(listFile);
+    rig.disk.failEvery("read", "used-folders", DiskResult::inUse);
+    CHECK(!rig.save(onComputer, "Songs/Tram.rib"));
+    CHECK(rig.disk.at(listFile) == list);
+    rig.disk.repair();
+    CHECK(rig.save(documents, "Songs/Tram.rib"));
+    CHECK(rig.used() == Paths{documents.folder, onComputer.folder});
 }
 
 TEST_CASE("used folders: two copies of the app save their first song at the same moment")

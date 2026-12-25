@@ -82,13 +82,13 @@ std::vector<UsedFolder> UsedFolders::newestFirst()
     auto entries = entriesIn(text);
     std::ranges::reverse(entries);
     std::vector<UsedFolder> folders;
-    std::set<fs::path> paths;
+    std::set<std::pair<fs::path, std::string>> seen; // Two sticks can have had the same path.
     std::set<std::string> marks;
     for (Entry& entry : entries) {
         const bool isThere = markOf(disk, entry.home.folder) == entry.mark;
         // A folder that was moved has the same mark in its new place, and one that was copied has it in both.
         const bool wasMoved = !marks.insert(entry.mark).second && !isThere;
-        if (paths.insert(entry.home.folder).second && !wasMoved)
+        if (seen.emplace(entry.home.folder, entry.mark).second && !wasMoved)
             folders.push_back({std::move(entry.home), isThere});
     }
     return folders;
