@@ -59,9 +59,11 @@ TEST_CASE(
     "the controls stand in two rows, with Play beside To start, a free place beside Loop, and Options beside the Mixer")
 {
     ControlsRig rig;
-    const auto placeOf = [&rig](const char* title) {
-        auto& control = find<juce::Component>(rig.area, title);
-        return rig.area.getLocalArea(&control, control.getLocalBounds());
+    const auto placeOf = [&rig](const char* title) { // A slider stands in a box with its label and its number.
+        const auto* part = &find<juce::Component>(rig.area, title);
+        while (part->getParentComponent() != &rig.area)
+            part = part->getParentComponent();
+        return part->getBounds();
     };
     const auto checkRow = [&](std::initializer_list<const char*> titles) {
         const auto top = placeOf(*titles.begin()).getY();

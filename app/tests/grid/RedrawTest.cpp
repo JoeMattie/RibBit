@@ -13,6 +13,7 @@ using namespace iconsequence;
 using grid::GridPicture;
 
 namespace {
+constexpr float inSmallestWindow = 0.75f; // How large the grid is there.
 // The line is not here, because it is a component of its own. See PlayheadLineTest.cpp.
 const std::vector everyStyle{PlayheadStyle::box, PlayheadStyle::dash};
 
@@ -179,7 +180,7 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
     pictures.push_back(
         with(start, [](auto& p) { p.isSilent = {false, true, true, false, false, false, false, true}; }));
 
-    for (const auto scale : {1.0f, 0.6f, 1.5f})
+    for (const auto scale : {1.0f, inSmallestWindow, 1.5f})
         for (size_t i = 0; i < pictures.size(); ++i) {
             CAPTURE(scale);
             CAPTURE(i);
@@ -208,7 +209,7 @@ TEST_CASE("while a box is drawn, even a single slot that it selects lights up")
 
 TEST_CASE("redrawing only what changed keeps up with a selection box from its press to its end")
 {
-    for (const auto scale : {1.0f, 0.6f, 1.5f}) {
+    for (const auto scale : {1.0f, inSmallestWindow, 1.5f}) {
         test::TestGrid t;
         t.openBusyPattern();
         t.tap({4, 10}); // The first slot that the box selects, so that at first only the box is new.
@@ -273,7 +274,7 @@ TEST_CASE("drawing any narrow strip again, upright or lying, leaves the picture 
     }
 
     constexpr int narrow = 5;
-    for (const auto scale : {1.0f, 0.6f, 1.25f, 1.5f}) {
+    for (const auto scale : {1.0f, inSmallestWindow, 1.25f, 1.5f}) {
         CAPTURE(scale);
         const auto whole = test::drawGrid(picture, scale);
         auto image = whole.createCopy();
