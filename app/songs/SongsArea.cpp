@@ -32,6 +32,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onMoveColumn = whenUsable([this](int from, int to) { arranger.moveColumn(from, to); });
     strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.movePattern(from, to); });
     strip.onScroll = [this] { refreshScrolling(); };
+    strip.gradientOf = [this](PatternId pattern) { return pictures.of(pattern); };
     addAndMakeVisible(strip);
 
     connect(addNew, Action::addNew);
@@ -229,6 +230,7 @@ void SongsArea::refreshScrolling()
 
 void SongsArea::refreshStrip()
 {
+    pictures.show(context.editor.snapshot());
     strip.show(stripState());
 }
 

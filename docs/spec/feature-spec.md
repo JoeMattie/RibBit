@@ -1221,7 +1221,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Topic | What ours does |
 |---|---|
 | A column | Its number, and under it a slot for each of the 4 rows. A slot shows the number of its pattern, and an empty one is dark. |
-| A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It is grey. A colour for each pattern comes later. |
+| A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It shows [the colours of its notes](#the-colours-of-a-pattern), and its number is white. |
 | Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
 | Selected | A selected pattern has a thick green frame, with a dark line inside it, so that it shows on any chip. When a whole column is selected, all its patterns have the frame, and its empty slots stay dark (**Decided**). A selected empty slot has the frame too. |
 | The same pattern elsewhere | A thin green edge. |
@@ -1232,6 +1232,21 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | The buttons, from left to right | NEW, CLONE, REPEAT, DELETE; scroll left and right, ▼, ▲; GROUP, Copy, Paste clone, Paste repeat |
 | GROUP | The button says what comes next: "Tap the first", then "Tap the last". Another press cancels. After that, GROUP and DELETE name the columns that they are about, for example "GROUP 2-4". |
 | A button that cannot be pressed | It is grey, and its tooltip says why. A tap on it shows the same as a message. |
+
+### The colours of a pattern
+
+**Decided by Louie, 2026-12-25,** from a picture. The arranger is a small picture of the song in its own colours. The chip of a pattern shows a gradient of the colours of its notes, each in its place.
+
+1. **Place:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note is a point in the middle of its slot. A note that a stop ends is a point in each slot from the note to the stop, as [its line](#how-long-notes-ring) runs.
+2. **Colour of a point:** 68% [the fill of the note](#the-fill-of-a-note) and 32% [the colour of its instrument](#the-colours-of-the-instruments), mixed in the OKLab colour space.
+3. **Colour between the points:** everywhere on the chip, the average of all points in OKLab. The weight of a point is 1 / (*d*² + 7²)², where *d* is its distance on a chip of 132 × 66.
+4. **Without a note,** the chip is plain grey (`#5a6778`).
+
+The shading of the chip and its line of light lie over the gradient.
+
+The gradient changes at once with a note, a pitch or an instrument, also with Undo, and at every place where the pattern stands. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
+
+Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. A stop that ends no note has no colour here, as it is grey in the grid.
 
 ### What plays next
 

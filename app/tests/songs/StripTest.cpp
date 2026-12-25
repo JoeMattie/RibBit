@@ -20,6 +20,18 @@ juce::Image pictureOf(const songs::SlotFace& face)
     return box.createComponentSnapshot(box.getLocalBounds(), true, 2.0f);
 }
 
+// Two chips with these fills.
+bool looksLike(const juce::FillType& one, const juce::FillType& other)
+{
+    const auto first = pictureOf({.slot = {0, 0}, .number = 7, .fill = one}),
+               second = pictureOf({.slot = {0, 0}, .number = 7, .fill = other});
+    for (int y = 0; y < first.getHeight(); ++y)
+        for (int x = 0; x < first.getWidth(); ++x)
+            if (first.getPixelAt(x, y) != second.getPixelAt(x, y))
+                return false;
+    return true;
+}
+
 std::vector<int> longSong(int positions)
 {
     std::vector<int> numbers;
@@ -107,12 +119,62 @@ TEST_CASE("a pattern is a chip in its own colour, lit from above")
     CHECK(at(31).getPerceivedBrightness() < at(14).getPerceivedBrightness() - 0.1f);
 }
 
+TEST_CASE("a chip shows the colours of its pattern's notes at every place, and changes with them")
+{
+    SongRig rig({{0, 1}, {0, -1, 0}});
+    const auto fill = [&](OrderSlot slot) { return rig.slotInView(slot).fill; };
+    const auto before = fill({0, 0});
+    REQUIRE(before.isTiledImage());
+    CHECK(fill({1, 0}) == before);
+    CHECK(fill({1, 2}) == before); // In another row.
+    const auto ofOther = fill({0, 1});
+    CHECK(ofOther != before);
+
+    rig.app.workspace.change(setSlot(0, {2, 16}, Note{.pitch = Pitch{100}}));
+    rig.deliverChanges();
+    const auto after = fill({0, 0});
+    CHECK(after != before);
+    CHECK(fill({1, 2}) == after);
+    CHECK(fill({0, 1}) == ofOther);
+
+    rig.undo();
+    CHECK(fill({0, 0}) != after);
+    CHECK(looksLike(fill({0, 0}), before));
+}
+
+TEST_CASE("a pattern without notes is grey, and so is one that was just made")
+{
+    SongRig rig({{0, 1}});
+    rig.app.workspace.change(clearSlots(0, SlotRect::wholeTrack(0)));
+    rig.deliverChanges();
+    CHECK(rig.slotInView({0, 0}).fill == juce::FillType{look::colour::pattern});
+    CHECK(rig.slotInView({0, 1}).fill.isTiledImage());
+    rig.tap(OrderSlot{0, 1});
+    rig.press("New");
+    CHECK(rig.slotInView({1, 1}).fill == juce::FillType{look::colour::pattern});
+}
+
+TEST_CASE("the number is white on every chip")
+{
+    const auto brightest = [](const juce::Image& picture) {
+        float most = 0;
+        for (int y = 8; y < picture.getHeight() - 10; ++y)
+            for (int x = 20; x < picture.getWidth() - 20; ++x)
+                most = std::max(most, picture.getPixelAt(x, y).getPerceivedBrightness());
+        return most;
+    };
+    for (const auto colour : {look::colour::pattern, juce::Colour{0xffffd060}, juce::Colour{0xff104030}})
+        CHECK(brightest(pictureOf({.slot = {0, 0}, .number = 88, .fill = colour})) > 0.99f);
+}
+
 TEST_CASE("a selected pattern keeps what fills its chip and gets a green frame, which other places of it do not have")
 {
     SongRig rig(threeColumns);
+    rig.tap(OrderSlot{0, 1});
+    const auto fillBefore = rig.slotInView({0, 0}).fill;
     rig.tap(OrderSlot{0, 0});
     CHECK(rig.slotInView({0, 0}).isSelected);
-    CHECK(rig.slotInView({0, 0}).fill == rig.slotInView({0, 1}).fill);
+    CHECK(rig.slotInView({0, 0}).fill == fillBefore);
 
     juce::Image halves{juce::Image::RGB, songs::SlotBox::width, songs::SlotBox::height, true};
     halves.clear(halves.getBounds(), pink);
