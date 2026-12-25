@@ -12,6 +12,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `mixer` | A [large panel](#large-panels): a volume fader for each of the 16 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls`, and closes it too | 1248 x 165 |
 | `options` | Eight toggles and the playhead style, and under them the way to Sound settings and About. They are in a [drawer](#large-panels) behind the Options button | 344 x 174 |
 | `songs` | The song as columns with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat, delete and group them | 1049 x 83 |
+| `patterns` | The gradient of a pattern, calculated from its notes for the chips in `songs`, and kept until its colours change | |
 | `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 210 x 83 |
 | `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
 | `sound` | Sound device, sound settings, and the warning in place of the title when there is no sound or the computer cannot keep up | |
