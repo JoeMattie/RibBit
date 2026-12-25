@@ -13,14 +13,14 @@ juce::String noteName(Pitch);
 
 // Draws what a slot holds, and nothing for an empty one. Each kind has its own shape, so they can be
 // told apart without colour:
-//   note   a small raised key. On its face are the name, the instrument number, a loudness bar and a rising curve if it
-//          glides. The face shows the pitch, and the key around and below it has the colour of the instrument.
-//   stop   a small square, as on a stop button, on a grey key
+//   note   a small raised key with the name on its face, and a rising curve if it glides. The face shows the pitch, and
+//          the key around and below it has the colour of the instrument. The louder the note, the higher the key.
+//   stop   a small square, as on a stop button, on a low grey key
 //   break  a thick bar on the left, where the pattern ends, and the word END
 void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&, const Pixels&);
 
 struct BlockColours {
-    juce::Colour fill, border, text; // The text colour is also for the signs and the loudness bar.
+    juce::Colour fill, border, text; // The text colour is also for the signs.
 };
 BlockColours noteColours(Pitch, InstrumentNumber);
 

@@ -34,21 +34,6 @@ GridPicture with(GridPicture picture, Change change)
     return picture;
 }
 
-// The largest difference in any colour channel of any pixel, from 0 to 255.
-int largestDifference(const juce::Image& a, const juce::Image& b)
-{
-    REQUIRE(a.getBounds() == b.getBounds());
-    int largest = 0;
-    for (int y = 0; y < a.getHeight(); ++y)
-        for (int x = 0; x < a.getWidth(); ++x) {
-            const auto first = a.getPixelAt(x, y), second = b.getPixelAt(x, y);
-            largest = std::max({largest, std::abs(first.getRed() - second.getRed()),
-                                std::abs(first.getGreen() - second.getGreen()),
-                                std::abs(first.getBlue() - second.getBlue())});
-        }
-    return largest;
-}
-
 const auto playheadColour = juce::Colours::white;
 
 // The text on notes is as white as the playhead.
@@ -186,9 +171,9 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
             CAPTURE(i);
             auto image = test::drawGrid(start, scale);
             test::redrawChanges(image, start, pictures[i], scale);
-            CHECK(largestDifference(image, test::drawGrid(pictures[i], scale)) <= tooSmallToSee);
+            CHECK(test::largestDifference(image, test::drawGrid(pictures[i], scale)) <= tooSmallToSee);
             test::redrawChanges(image, pictures[i], start, scale);
-            CHECK(largestDifference(image, test::drawGrid(start, scale)) <= tooSmallToSee);
+            CHECK(test::largestDifference(image, test::drawGrid(start, scale)) <= tooSmallToSee);
         }
 }
 
@@ -219,7 +204,7 @@ TEST_CASE("redrawing only what changed keeps up with a selection box from its pr
             CAPTURE(scale);
             const auto after = t.grid.shownPicture();
             test::redrawChanges(image, before, after, scale);
-            CHECK(largestDifference(image, test::drawGrid(after, scale)) <= tooSmallToSee);
+            CHECK(test::largestDifference(image, test::drawGrid(after, scale)) <= tooSmallToSee);
             before = after;
         };
 
@@ -281,7 +266,7 @@ TEST_CASE("drawing any narrow strip again, upright or lying, leaves the picture 
         const auto area = (places.slot(selected).expanded(8.0f) * scale).getSmallestIntegerContainer();
         const auto differenceIn = [&](juce::Rectangle<int> strip) {
             test::redraw(image, picture, strip, scale);
-            return largestDifference(image.getClippedImage(strip), whole.getClippedImage(strip));
+            return test::largestDifference(image.getClippedImage(strip), whole.getClippedImage(strip));
         };
         int largest = 0;
         for (int x = area.getX(); x <= area.getRight() - narrow; ++x)

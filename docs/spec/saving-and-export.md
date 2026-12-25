@@ -317,7 +317,7 @@ The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter 
 
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
-| `number` | whole number | 1 to 99 | none | The number shown on the notes. It never changes, even if another instrument is removed. Missing, invalid or used twice: drop the later entry. |
+| `number` | whole number | 1 to 99 | none | The number that the notes refer to. It never changes, even if another instrument is removed. Missing, invalid or used twice: drop the later entry. |
 | `colour` | text | as in [`patterns[]`](#patterns) | none | A colour that somebody chose for this number. It stays when another sound is loaded, and a sound on its own does not have it. The app keeps it, but does not show it yet. |
 | `name` | text | up to 40 characters | `Instrument` and its number | |
 | `drum` | true or false | – | false | Marks a drum sound. It changes nothing you hear. The [transpose toggle](feature-spec.md#toggles-and-edit-buttons) uses it. |

@@ -14,6 +14,9 @@ void redrawChanges(juce::Image&, const grid::GridPicture& before, const grid::Gr
 // Draws only these pixels of an image again.
 void redraw(juce::Image&, const grid::GridPicture&, const juce::RectangleList<int>& pixels, float scale = 1.0f);
 
+// The largest difference in any colour channel of any pixel, from 0 to 255.
+int largestDifference(const juce::Image&, const juce::Image&);
+
 // The images below each other, to see one step after the other.
 juce::Image stacked(const std::vector<juce::Image>&);
 
