@@ -6,7 +6,6 @@
 #include "../keyboard/KeyboardArea.h"
 #include "../songs/SongsArea.h"
 #include "../sound/OverloadLine.h"
-#include "../sound/SoundBar.h"
 #include "../synth/SynthArea.h"
 #include "Drawer.h"
 #include "LargePanel.h"
@@ -79,12 +78,10 @@ public:
         place(buttons, bounds.buttons);
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
-        place(soundBar, bounds.soundBar);
         place(logo, bounds.logo);
-        overload.setBounds(bounds.overload);
-        addChildComponent(overload);
-        overload.onComeOrGo = [this](bool isShown) { logo.setVisible(!isShown); };
-        overload.announce = [](const juce::String& text) {
+        soundWarning.setBounds(bounds.soundWarning);
+        addChildComponent(soundWarning);
+        soundWarning.announce = [](const juce::String& text) {
             juce::AccessibilityHandler::postAnnouncement(text,
                                                          juce::AccessibilityHandler::AnnouncementPriority::medium);
         };
@@ -96,7 +93,7 @@ public:
     void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) override
     {
         isWindowOpen = false;
-        open(title, std::move(content), layout::areaBounds().largePanel);
+        open(title, std::move(content), layout::areaBounds().panelTitle, layout::areaBounds().largePanel);
     }
 
     void closePanel() override
@@ -110,7 +107,7 @@ public:
     void openWindow(const juce::String& title, std::unique_ptr<juce::Component> content) override
     {
         isWindowOpen = true;
-        open(title, std::move(content), layout::areaBounds().window);
+        open(title, std::move(content), layout::areaBounds().windowTitle, layout::areaBounds().window);
     }
 
     void openDrawer(juce::Button& button, std::unique_ptr<juce::Component> content) override
@@ -179,12 +176,14 @@ private:
         guardKeys();
     }
 
-    void open(const juce::String& title, std::unique_ptr<juce::Component> content, juce::Rectangle<int> bounds)
+    void open(const juce::String& title, std::unique_ptr<juce::Component> content, juce::Rectangle<int> titlePart,
+              juce::Rectangle<int> contentPart)
     {
         closeDrawer();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
-        place(*panel, bounds);
+        panel->place(titlePart, contentPart);
+        addAndMakeVisible(*panel);
         guardKeys();
         if (question != nullptr)
             question->toFront(false);
@@ -246,9 +245,8 @@ private:
     ButtonGrid buttons{context};
     SynthArea synth{context};
     KeyboardArea keyboard{context};
-    SoundBar soundBar{context};
-    Logo logo{juce::Justification::centred};
-    OverloadLine overload{context.sound};
+    Logo logo;
+    OverloadLine soundWarning{context.sound, OverloadLine::Room::fewWords};
     std::unique_ptr<LargePanel> panel;
     bool isWindowOpen = false;                 // The panel is one that covers the grid and the controls.
     std::unique_ptr<juce::Component> question; // Or the progress of something.

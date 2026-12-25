@@ -96,12 +96,13 @@ struct PageRig : Rig {
 const juce::KeyPress escape{juce::KeyPress::escapeKey};
 const juce::KeyPress space{juce::KeyPress::spaceKey, {}, ' '};
 
-std::vector<juce::String> squareTitlesOnScreen()
+std::vector<juce::String> buttonTitlesOnScreen()
 {
     std::vector<juce::String> titles;
     for (const ToggleInfo& info : toggleTable())
         titles.push_back(info.label);
-    titles.push_back("Playhead: line");
+    for (const char* title : {"Playhead: line", "Sound settings", "About"})
+        titles.push_back(title);
     return titles;
 }
 } // namespace
@@ -371,11 +372,11 @@ TEST_CASE("a screen reader's toggle opens and closes the drawer and the light fo
     }
 }
 
-TEST_CASE("Tab goes through the eight squares of the open drawer and stays inside it")
+TEST_CASE("Tab goes through the ten buttons of the open drawer and stays inside it")
 {
     PageRig rig;
-    const auto titles = squareTitlesOnScreen();
-    REQUIRE(titles.size() == 8u);
+    const auto titles = buttonTitlesOnScreen();
+    REQUIRE(titles.size() == 10u);
 
     SUBCASE("Tab reaches them in screen order and then starts again with the first")
     {
@@ -392,8 +393,8 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
             CHECK(rig.app.toggles.isOn(toggleTable()[index].toggle) == before[index]);
         CHECK(rig.app.toggles.playheadStyle() == styleBefore);
 
-        for (int press = 0; press < 9; ++press) {
-            const auto& expected = titles[static_cast<size_t>(press % 8)];
+        for (int press = 0; press < 11; ++press) {
+            const auto& expected = titles[static_cast<size_t>(press % 10)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(false);
@@ -405,8 +406,8 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
     SUBCASE("Shift+Tab goes the other way and stays inside")
     {
         rig.openWithReturn();
-        for (int press = 0; press < 9; ++press) {
-            const auto& expected = titles[static_cast<size_t>(7 - press % 8)];
+        for (int press = 0; press < 11; ++press) {
+            const auto& expected = titles[static_cast<size_t>(9 - press % 10)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(true);
@@ -415,7 +416,7 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
             CHECK(rig.focused() == &find(rig.page, expected));
         }
     }
-    SUBCASE("Return presses the square with the focus and Escape gives the focus back")
+    SUBCASE("Return presses the button with the focus and Escape gives the focus back")
     {
         rig.openWithReturn();
         rig.pressTab(false);
@@ -431,7 +432,7 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
         CHECK_FALSE(rig.isDrawerOpen());
         CHECK(rig.options().hasKeyboardFocus(false));
     }
-    SUBCASE("Escape closes from a square and Space is still Play while a square has the focus")
+    SUBCASE("Escape closes from a button and Space is still Play while a button has the focus")
     {
         rig.openWithReturn();
         rig.pressTab(false);
@@ -505,7 +506,9 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
         checkThatPlayWorks();
         for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
             CAPTURE(panel);
+            rig.openDrawer(); // Two of the panels are in there.
             rig.pressText(panel);
+            CHECK_FALSE(rig.isDrawerOpen());
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             CHECK(rig.onPage(play()) == place);
             checkThatPlayWorks();
