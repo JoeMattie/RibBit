@@ -76,7 +76,8 @@ SongFiles DeskRig::files()
     windows = newWindows.get();
     return {.folders = folders,
             .keeper = std::move(newKeeper),
-            .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
+            .sound = std::make_unique<SoundExport>(folders.saves, exportDisk,
+                                                   [this](int rate) { return mp3EncoderMaker(rate); }),
             .windows = std::move(newWindows),
             .showInFolder = [this](const juce::File& file) { shownInFolder.push_back(file); },
             .moveToRecycleBin =

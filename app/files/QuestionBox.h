@@ -30,7 +30,7 @@ private:
     juce::Rectangle<int> box() const;
     int textHeight() const;
     int linesHeight() const;
-    int choicesHeight() const { return choices != nullptr ? choices->neededHeight() : 0; }
+    int choicesHeight() const;
 
     const Question question;
     juce::AttributedString text;

@@ -1,14 +1,15 @@
-#include "../synth/HiddenWindow.h"
 #include "ExportRig.h"
-#include "PageRig.h"
-#include "files/ExportChoices.h"
-#include "files/Paths.h"
 
 using namespace iconsequence;
 using juce::KeyPress;
+using test::atEachPageSize;
+using test::bytesOf;
 using test::DeskRig;
+using test::ExportPage;
+using test::offeredBy;
 using test::PageRig;
 using test::readWav;
+using test::SettingsFile;
 using test::tune;
 
 namespace {
@@ -24,84 +25,6 @@ const KeyPress returnKey{KeyPress::returnKey}, escapeKey{KeyPress::escapeKey}, t
 constexpr int framesOfTune = 14 * 44100 * 60 / 180 / 4;
 constexpr int framesOfFade = 221; // 5 ms are 220.5 frames.
 
-// The two sizes at which every window has to work. The subcases of the test go inside.
-template <typename Test>
-void atEachPageSize(Test test)
-{
-    SUBCASE("at the usual size")
-    {
-        test(juce::Point{1280, 800});
-    }
-    SUBCASE("at 768 x 480")
-    {
-        test(juce::Point{768, 480});
-    }
-}
-
-// The page with the SONG window open. Clicks and keys go the whole way through JUCE, to whatever lies there or has the
-// focus by then.
-struct ExportPage : test::Exporting<DeskRig> {
-    explicit ExportPage(juce::Point<int> size = {1280, 800})
-    {
-        page.setSize(size.x, size.y);
-        window = std::make_unique<test::HiddenWindow>(page);
-        click(PageRig::button(page, "Song"));
-        REQUIRE(songWindow() != nullptr);
-    }
-
-    SongWindow* songWindow() { return test::partOf<SongWindow>(page); }
-    QuestionBox* box() { return test::partOf<QuestionBox>(page); }
-    juce::TextButton& button(const juce::String& text)
-    {
-        REQUIRE(box() != nullptr);
-        return PageRig::button(*box(), text);
-    }
-    bool isOn(const juce::String& text) { return button(text).getToggleState(); }
-
-    void click(const juce::Component& part, juce::Point<int> offset = {}, int millisecondsLater = 5000)
-    {
-        time += millisecondsLater;
-        window->click(part, time, offset);
-        settle();
-    }
-    void type(const KeyPress& key)
-    {
-        window->getPeer()->handleKeyPress(key);
-        settle();
-    }
-    void openWindow() { click(PageRig::button(*songWindow(), "Export WAV")); }
-
-    juce::int64 time = 1'000'000;
-    look::AppLookAndFeel style;
-    PageView page{model};
-    std::unique_ptr<test::HiddenWindow> window;
-};
-
-std::vector<char> bytesOf(const juce::File& file)
-{
-    juce::MemoryBlock block;
-    REQUIRE(file.loadFileAsData(block));
-    return {block.begin(), block.end()};
-}
-
-// The app's settings in a file, as between two runs.
-struct SettingsFile {
-    std::unique_ptr<juce::PropertySet> open() const
-    {
-        return std::make_unique<juce::PropertiesFile>(file, juce::PropertiesFile::Options{});
-    }
-
-    test::TemporaryFolder disk;
-    juce::File file = disk.folder.getChildFile("test.settings");
-};
-
-ExportChoices offeredBy(DeskRig& rig)
-{
-    REQUIRE(rig.desk.question() != nullptr);
-    REQUIRE(rig.desk.question()->exportChoices != nullptr);
-    return *rig.desk.question()->exportChoices;
-}
-
 // How far any sample is from the whole song, cut off at the last step with a fade over the last 5 ms.
 float furthestFromCutOff(const test::Wav& wav, const test::Wav& whole)
 {
@@ -116,18 +39,21 @@ float furthestFromCutOff(const test::Wav& wav, const test::Wav& whole)
 }
 constexpr float roundingAndDither = 4.0f / 32768;
 
-constexpr ExportChoices atFirst{WavQuality::bits16, SongEnd::soundsFadeOut};
-constexpr ExportChoices forLoops{WavQuality::bits24, SongEnd::stopAtLastStep};
+constexpr ExportChoices atFirst{.format = SoundFormat::wav,
+                                .wavQuality = WavQuality::bits16,
+                                .mp3Quality = Mp3Quality::high,
+                                .songEnd = SongEnd::soundsFadeOut};
+constexpr ExportChoices forLoops{.wavQuality = WavQuality::bits24, .songEnd = SongEnd::stopAtLastStep};
 } // namespace
 
-TEST_CASE("Export WAV first asks what kind of file to make, and offers the usual one")
+TEST_CASE("the export first asks what kind of file to make, and offers the usual one")
 {
     atEachPageSize([](juce::Point<int> size) {
         ExportPage rig{size};
         rig.openWindow();
         CHECK_FALSE(rig.windows->isOpen());
         REQUIRE(rig.box() != nullptr);
-        CHECK(rig.box()->getTitle() == "Export WAV");
+        CHECK(rig.box()->getTitle() == "Export WAV or MP3");
         CHECK(rig.isOn(bits16));
         CHECK_FALSE(rig.isOn(bits24));
         CHECK(rig.isOn(fadeOut));
@@ -196,11 +122,12 @@ TEST_CASE("the keyboard picks what the file is like, and Return exports from eve
         REQUIRE(rig.button("Export").hasKeyboardFocus(false));
         auto expected = atFirst;
         SUBCASE("at once") {}
-        SUBCASE("in the first row")
+        SUBCASE("in the row for the quality")
         {
             rig.type(tabKey);
             CHECK(rig.button("Cancel").hasKeyboardFocus(false));
-            rig.type(tabKey); // Goes round to the top.
+            rig.type(tabKey); // Goes round to the top, which is the kind of file.
+            rig.type(tabKey);
             rig.type(rightKey);
             CHECK(rig.isOn(bits24));
             CHECK_FALSE(rig.isOn(bits16));
@@ -208,7 +135,7 @@ TEST_CASE("the keyboard picks what the file is like, and Return exports from eve
             CHECK(rig.isOn(bits24));
             expected.wavQuality = WavQuality::bits24;
         }
-        SUBCASE("in the second row")
+        SUBCASE("in the last row")
         {
             rig.type(KeyPress{KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0});
             rig.type(rightKey);
@@ -219,6 +146,7 @@ TEST_CASE("the keyboard picks what the file is like, and Return exports from eve
         }
         SUBCASE("there and back")
         {
+            rig.type(tabKey);
             rig.type(tabKey);
             rig.type(tabKey);
             rig.type(rightKey);
@@ -276,15 +204,15 @@ TEST_CASE("Escape and Cancel close the window and change nothing")
         CHECK_FALSE(rig.folders.exports.exists());
         CHECK(rig.scratchFiles() == 0);
 
-        rig.desk.exportWav();
+        rig.desk.exportSound();
         CHECK(offeredBy(rig) == atFirst);
     });
 }
 
-TEST_CASE("the next click of a double click on Export WAV picks nothing")
+TEST_CASE("the next click of a double click on Export WAV or MP3 picks nothing")
 {
     ExportPage rig;
-    const auto& button = PageRig::button(*rig.songWindow(), "Export WAV");
+    const auto& button = PageRig::button(*rig.songWindow(), "Export WAV or MP3");
     for (const auto side : {-1, 0, 1}) {
         CAPTURE(side);
         const juce::Point<int> place{side * (button.getWidth() / 2 - 4), 0};
@@ -311,12 +239,12 @@ TEST_CASE("both choices reach the file")
         test::Exporting<DeskRig> rig;
         SUBCASE("the sounds fade out")
         {
-            rig.exportTo(rig.wav, ExportChoices{quality, SongEnd::soundsFadeOut});
+            rig.exportTo(rig.wav, ExportChoices{.wavQuality = quality});
             CHECK(readWav(rig.wav).sound.getNumSamples() == whole.sound.getNumSamples());
         }
         SUBCASE("the song stops at the last step")
         {
-            rig.exportTo(rig.wav, ExportChoices{quality, SongEnd::stopAtLastStep});
+            rig.exportTo(rig.wav, ExportChoices{.wavQuality = quality, .songEnd = SongEnd::stopAtLastStep});
             const auto wav = readWav(rig.wav);
             REQUIRE(wav.sound.getNumSamples() == framesOfTune);
             CHECK(furthestFromCutOff(wav, whole) <= roundingAndDither);
@@ -364,14 +292,14 @@ TEST_CASE("the app remembers the last choice, also after a restart, and for ever
         test::Exporting<DeskRig> rig{tune(), settings.open()};
         rig.exportTo(rig.wav, forLoops);
         rig.answer("OK");
-        rig.desk.exportWav();
+        rig.desk.exportSound();
         CHECK(offeredBy(rig) == forLoops);
     }
     {
         auto other = tune();
         other.name = "Another song";
         test::Exporting<DeskRig> rig{other, settings.open()};
-        rig.desk.exportWav();
+        rig.desk.exportSound();
         CHECK(offeredBy(rig) == forLoops);
         rig.answer("Export"); // Without touching anything.
         rig.windows->choose(rig.wav);
@@ -379,14 +307,14 @@ TEST_CASE("the app remembers the last choice, also after a restart, and for ever
         CHECK(readWav(rig.wav).bits == 24);
         CHECK(readWav(rig.wav).sound.getNumSamples() == framesOfTune);
         rig.answer("OK");
-        rig.desk.exportWav();
-        *rig.desk.question()->exportChoices = atFirst;
+        rig.desk.exportSound();
+        offeredBy(rig) = atFirst;
         rig.answer("Export"); // The choice counts, also when the system's window is cancelled.
         rig.windows->cancel();
         rig.settle();
     }
     test::Exporting<DeskRig> rig{tune(), settings.open()};
-    rig.desk.exportWav();
+    rig.desk.exportSound();
     CHECK(offeredBy(rig) == atFirst);
 }
 
@@ -425,7 +353,7 @@ TEST_CASE("a damaged or an old settings file gives the usual choices")
         expected.songEnd = SongEnd::stopAtLastStep;
     }
     test::Exporting<DeskRig> rig{tune(), settings.open()};
-    rig.desk.exportWav();
+    rig.desk.exportSound();
     CHECK(offeredBy(rig) == expected);
 }
 
