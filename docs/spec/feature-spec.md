@@ -712,7 +712,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 | Topic | Rule |
 |---|---|
-| Toggle panel | **Decided:** a drawer behind the Options button, in the lower row of controls. It opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click. Opening and closing it never stops the song. |
+| Toggle panel | **Decided:** a drawer behind the Options button, in the lower row of controls. It opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
 | Toggle panel: details | It opens under its button, over the instrument row and the piano, and never covers the notes. The Options button is lit while it is open. Every key except Escape works as it does without the drawer. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |

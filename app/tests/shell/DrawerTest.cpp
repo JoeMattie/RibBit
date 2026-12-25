@@ -252,6 +252,11 @@ TEST_CASE("the click that closes the drawer enters and erases nothing, and neith
     const auto place = grid.slotPlaces().slot({3, 10}).getCentre();
 
     rig.openDrawer();
+    SUBCASE("right after the drawer has opened") {}
+    SUBCASE("after a key")
+    {
+        rig.type(juce::KeyPress{juce::KeyPress::F12Key}); // Does nothing by itself.
+    }
     for (int click = 1; click <= 2; ++click) {
         CAPTURE(click);
         rig.clickAt(grid, place);
@@ -261,6 +266,17 @@ TEST_CASE("the click that closes the drawer enters and erases nothing, and neith
     }
     PageRig::waitForDoubleClickTime();
     rig.clickAt(grid, place);
+    CHECK(rig.app.workspace.cursor() == SlotPosition{3, 10});
+}
+
+TEST_CASE("a click counts at once after Escape has closed the drawer")
+{
+    PageRig rig;
+    rig.openDrawer();
+    rig.type(escape);
+    REQUIRE_FALSE(rig.isDrawerOpen());
+    auto& grid = rig.grid();
+    rig.clickAt(grid, grid.slotPlaces().slot({3, 10}).getCentre());
     CHECK(rig.app.workspace.cursor() == SlotPosition{3, 10});
 }
 
