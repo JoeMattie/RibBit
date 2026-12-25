@@ -3,3 +3,4 @@
 #include "KeyboardArea.cpp"
 #include "Piano.cpp"
 #include "PianoLayout.cpp"
+#include "TwoRowLayout.cpp"

@@ -12,5 +12,6 @@ iconsequence_app_test(controls SOURCES
     PlacesTest.cpp
     TogglesTest.cpp
     TransportModelTest.cpp
+    TwoRowKeyboardTest.cpp
     WorkspacePlayingTest.cpp
     WorkspaceTest.cpp)

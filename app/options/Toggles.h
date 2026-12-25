@@ -17,7 +17,8 @@ enum class Toggle {
     hearStep,
     tapSwitchesInstrument,
     velocityChangesSelection,
-    tapMovesPlayhead
+    tapMovesPlayhead,
+    twoRowKeyboard
 };
 
 struct ToggleInfo {

@@ -1,41 +1,11 @@
 #include "../synth/HiddenWindow.h"
 #include "Checks.h"
-
-#include "keyboard/KeyRange.h"
-#include "keyboard/KeyboardArea.h"
-#include "keyboard/Piano.h"
-#include "keyboard/PianoLayout.h"
+#include "KeyboardRig.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-
-constexpr float silent = 0.0001f;
-
-struct KeyboardRig : Rig {
-    KeyboardRig()
-    {
-        const auto place = layout::areaBounds().keyboard;
-        area.setSize(place.getWidth(), place.getHeight());
-    }
-
-    /// Presses a key of the computer, or lets go of all of them. Returns whether it was used.
-    bool type(char key)
-    {
-        area.windowKeys().isKeyDown = [](int) { return true; };
-        return area.windowKeys().keyPressed(juce::KeyPress(key), nullptr);
-    }
-    void letGo()
-    {
-        area.windowKeys().isKeyDown = [](int) { return false; };
-        area.windowKeys().keyStateChanged(false, nullptr);
-    }
-
-    Piano& piano() { return find<Piano>(area, "Piano keys"); }
-
-    KeyboardArea area{app};
-};
 
 std::optional<Pitch> keyAt(float x, float y)
 {
@@ -87,14 +57,14 @@ TEST_CASE("the octave buttons reach from C-0 to C-7")
     CHECK(rig.piano().keysInView().lowest == Pitch(48));
     CHECK(showsAll("Octave down").lowest == Pitch(36));
     CHECK(showsAll("Octave up").highest == Pitch(120));
-    CHECK(find<KeyRange>(rig.area, "Range of the piano keys").getDescription() == "D-5 to C-7");
+    CHECK(rig.range().getDescription() == "D-5 to C-7");
 }
 
 TEST_CASE("a press on the overview brings the keys under the mouse to the middle, up to both ends")
 {
     KeyboardRig rig;
     HiddenWindow window{rig.area};
-    auto& range = find<KeyRange>(rig.area, "Range of the piano keys");
+    auto& range = rig.range();
     const auto shownWithMouseOn = [&](int whiteKey) {
         const float keyWidth = static_cast<float>(range.getWidth()) / piano::whiteKeyCount;
         const int middle = juce::roundToInt((static_cast<float>(whiteKey) + 0.5f) * keyWidth);

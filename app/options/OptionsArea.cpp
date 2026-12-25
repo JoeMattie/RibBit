@@ -39,6 +39,8 @@ Icon iconOf(Toggle toggle)
         return Icon::velocityToAll;
     case Toggle::tapMovesPlayhead:
         return Icon::tapJumps;
+    case Toggle::twoRowKeyboard:
+        return Icon::twoRowsOfKeys;
     }
     return Icon::clear;
 }

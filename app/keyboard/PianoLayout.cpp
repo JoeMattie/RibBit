@@ -11,7 +11,7 @@ namespace {
 
 constexpr std::array whiteKeyOfSemitone{0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
 constexpr std::array semitoneOfWhiteKey{0, 2, 4, 5, 7, 9, 11};
-constexpr std::array semitoneNames{"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+constexpr std::array semitoneNames{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
 constexpr float blackKeyWidth = 0.6f; // Of a white key.
 constexpr float blackKeyHeight = 0.6f;
@@ -35,6 +35,11 @@ bool isBlack(Pitch pitch)
            semitone;
 }
 
+bool isC(Pitch pitch)
+{
+    return semitoneOf(pitch) == 0;
+}
+
 int whiteKeyOf(Pitch pitch)
 {
     return octaveOf(pitch) * whiteKeysPerOctave + whiteKeyOfSemitone[static_cast<std::size_t>(semitoneOf(pitch))];
@@ -49,7 +54,12 @@ Pitch pitchOfWhiteKey(int whiteKey)
 
 juce::String nameOf(Pitch pitch)
 {
-    return semitoneNames[static_cast<std::size_t>(semitoneOf(pitch))] + juce::String(octaveOf(pitch));
+    return noteNameOf(pitch) + (isBlack(pitch) ? "" : "-") + juce::String(octaveOf(pitch));
+}
+
+juce::String noteNameOf(Pitch pitch)
+{
+    return semitoneNames[static_cast<std::size_t>(semitoneOf(pitch))];
 }
 
 juce::Rectangle<float> keyBounds(Pitch pitch, int firstWhiteKey, int whiteKeysInArea, juce::Rectangle<float> area)
@@ -99,10 +109,9 @@ void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, 
     }
 
     const auto names = whole.withTop(whole.getBottom() - keyNameHeight);
-    const bool isC = (pitch.value() - Pitch::lowest) % semitonesPerOctave == 0;
     g.setColour(look::colour::textOnActive);
     g.setFont(look::font::heading());
-    if (isC || (state.isDown && !black))
+    if (piano::isC(pitch) || (state.isDown && !black))
         g.drawText(piano::nameOf(pitch), names, juce::Justification::centredTop, false);
 
     if (state.letter.isNotEmpty()) {
@@ -125,13 +134,13 @@ KeySpan PianoLayout::keysInView(Pitch start) const
     return {start, piano::pitchOfWhiteKey(piano::whiteKeyOf(start) + whiteKeysShown - 1)};
 }
 
-std::optional<Pitch> PianoLayout::keyAt(juce::Point<float> point, Pitch start, juce::Rectangle<float> area) const
+std::optional<Key> PianoLayout::keyAt(juce::Point<float> point, Pitch start, juce::Rectangle<float> area) const
 {
     return piano::keyAt(point, piano::whiteKeyOf(start), whiteKeysShown, area);
 }
 
 void PianoLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> area,
-                        const std::function<KeyState(Pitch)>& stateOf) const
+                        const std::function<KeyState(Key)>& stateOf) const
 {
     for (const bool blackKeys : {false, true})
         for (int value = Pitch::lowest; value <= Pitch::highest; ++value) {

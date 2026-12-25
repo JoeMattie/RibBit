@@ -6,6 +6,19 @@ namespace iconsequence {
 
 inline constexpr int semitonesPerOctave = 12;
 
+/// A piano has all its keys in the bottom row: the black ones lie in front, but no note is there twice.
+enum class KeyRow { bottom, top };
+
+/// Two rows can each have a key for the same note, so the note alone does not say which key is meant.
+struct Key {
+    Key(Pitch pitchOfKey, KeyRow rowOfKey = KeyRow::bottom) : pitch(pitchOfKey), row(rowOfKey) {}
+
+    Pitch pitch;
+    KeyRow row;
+
+    friend bool operator==(const Key&, const Key&) = default;
+};
+
 /// What a key shows besides its name.
 struct KeyState {
     bool isDown = false;
@@ -19,22 +32,22 @@ struct KeySpan {
 
 /// Where the keys lie and what they look like. Everything else about playing them is the same for every layout.
 ///
-/// A view shows about two octaves. It is named by the key that it starts at.
+/// A view shows about two octaves. It is named by the note that it starts at.
 class KeyLayout {
 public:
     virtual ~KeyLayout() = default;
 
-    /// The key nearest to this pitch that a view can start at. The pitch may lie outside the range.
+    /// The note nearest to this pitch that a view can start at. The pitch may lie outside the range.
     virtual Pitch nearestStart(int pitch) const = 0;
 
-    /// The keys that a view reaches from end to end.
+    /// The lowest and the highest note that can be played in a view.
     virtual KeySpan keysInView(Pitch start) const = 0;
 
     /// The key at a point of the area. Empty where there is none.
-    virtual std::optional<Pitch> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const = 0;
+    virtual std::optional<Key> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const = 0;
 
     virtual void paint(juce::Graphics&, Pitch start, juce::Rectangle<float> area,
-                       const std::function<KeyState(Pitch)>& stateOf) const = 0;
+                       const std::function<KeyState(Key)>& stateOf) const = 0;
 };
 
 } // namespace iconsequence

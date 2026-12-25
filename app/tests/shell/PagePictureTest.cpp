@@ -70,6 +70,15 @@ TEST_CASE("pictures of the page to check by eye")
 {
     PageWithNotes rig;
     rig.keepInEverySize("page");
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    rig.keepInEverySize("two-rows");
+    rig.app.toggles.setComputerKeysPlayNotes(true);
+    rig.keepInEverySize("two-rows-letters");
+    rig.app.toggles.setComputerKeysPlayNotes(false);
+    click(*rig.page, "Options");
+    rig.keepInEverySize("two-rows-options-open");
+    click(*rig.page, "Options");
+    rig.app.toggles.set(Toggle::twoRowKeyboard, false);
     click(*rig.page, "Options");
     rig.keepInEverySize("options-open");
     click(*rig.page, "Options");
