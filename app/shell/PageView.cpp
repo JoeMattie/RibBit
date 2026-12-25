@@ -107,8 +107,14 @@ public:
         const auto hadFocus = drawer != nullptr && drawer->hasKeyboardFocus(true);
         drawer.reset();
         guardKeys();
-        if (hadFocus && focusedBeforeDrawer != nullptr)
+        if (!hadFocus || focusedBeforeDrawer == nullptr)
+            return;
+        // A toggle can have taken it off the page. JUCE would then leave the focus nowhere, where Tab does nothing, or
+        // give it to the first button of the page.
+        if (focusedBeforeDrawer->isShowing())
             focusedBeforeDrawer->grabKeyboardFocus();
+        else
+            grid.grabKeyboardFocus();
     }
 
     bool isDrawerOpen() const override { return drawer != nullptr; }
