@@ -82,7 +82,8 @@ TEST_CASE(
 
     const auto freePlace = placeOf("Loop").withLeft(placeOf("Loop").getRight()).withRight(placeOf("Shuffle %").getX());
     CHECK(freePlace.getWidth() >= 200); // For a slider with its number.
-    CHECK(rig.area.getComponentAt(freePlace.getCentre()) == &rig.area);
+    for (const auto* child : rig.area.getChildren())
+        CHECK_FALSE(child->getBounds().intersects(freePlace));
 }
 
 TEST_CASE("Play lights up and turns into Stop")
