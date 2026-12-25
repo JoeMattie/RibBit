@@ -131,9 +131,12 @@ HomeOfSongs SpareCopies::copiesOf(const std::string& mark) const
 /// When only Songs or Sounds was deleted, all that was in there counts as lost, also what came from an older release.
 Known SpareCopies::knownFor(const LostSongs& lost)
 {
-    const bool isOurs =
-        lost.home.folder == home.folder || disk.isSameFile(lost.home.folder, home.folder).value_or(false);
-    return isOurs && lost.isHomeThere ? Known::comesBack : Known::staysAway;
+    if (!lost.isHomeThere)
+        return Known::staysAway;
+    const std::string mark = markOf(disk, home.folder); // Somebody can have moved the folder since then.
+    const bool isOurs = lost.home.folder == home.folder || (!mark.empty() && markOf(disk, lost.copies.folder) == mark) ||
+                        disk.isSameFile(lost.home.folder, home.folder).value_or(false);
+    return isOurs ? Known::comesBack : Known::staysAway;
 }
 
 // Files

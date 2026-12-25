@@ -294,6 +294,34 @@ TEST_CASE("spare copies: only the Songs folder is gone")
     }
 }
 
+TEST_CASE("spare copies: only the Songs folder is gone, and then somebody moves the rest or copies it")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Tram.rib", "tram"));
+    CHECK(rig.save(older, "Songs/Car.rib", "car"));
+    CHECK(BringOver(rig.disk, newer, user).bring(older).isComplete);
+    CHECK(rig.save(newer, "Songs/Bus.rib", "bus"));
+    rig.app(newer).tidy();
+    CHECK(rig.deleteInApp(newer, "Songs/Car.rib"));
+    rig.deleteFolder(older.folder);
+    rig.deleteFolder(newer.at("Songs"));
+    REQUIRE(rig.askedAt(newer) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
+    SUBCASE("they are offered in the new place")
+    {
+        rig.moveFolder(newer, moved);
+        rig.deleteFolder(moved.at("Songs"));
+        CHECK(rig.askedAt(moved) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
+        CHECK(rig.bringAllBack(moved).empty());
+        CHECK(rig.songsIn(moved.folder) == Songs{{"Songs/Bus.rib", "bus"}, {"Songs/Tram.rib", "tram"}});
+    }
+    SUBCASE("they are offered in a copy of the folder, too, because both have the same spare copies")
+    {
+        rig.put(moved, "about-this-folder.txt", *rig.disk.at(noteIn(newer.folder)));
+        CHECK(rig.askedAt(moved) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
+        CHECK(rig.askedAt(newer) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
+    }
+}
+
 TEST_CASE("spare copies: nobody is asked when the folder was moved")
 {
     Rig rig;
@@ -437,6 +465,41 @@ TEST_CASE("spare copies: a song that was deleted in the app never comes back")
         rig.deleteFolder(older.folder);
         CHECK(rig.askedAt(newer) == Names{"Songs/Tram.rib"});
     }
+}
+
+TEST_CASE("spare copies: a song that somebody deletes in the app and takes out of the Recycle Bin is not deleted")
+{
+    const std::string bus = "Songs/Bus.rib";
+    for (const HomeOfSongs& last : {older, newer, moved}) // Where the app runs at the end.
+        for (const std::string& comesFromOlder : {bus, std::string("Songs/Car.rib")})
+            for (const bool isStarted : {true, false}) // Before the folder goes.
+                for (const fs::path& goes : {newer.folder, newer.at("Songs")})
+                    for (const bool isOlderGone : {true, false}) {
+                        CAPTURE(last.folder);
+                        CAPTURE(comesFromOlder);
+                        CAPTURE(isStarted);
+                        CAPTURE(goes);
+                        CAPTURE(isOlderGone);
+                        Rig rig;
+                        rig.makeFolder(moved.folder);
+                        CHECK(rig.save(older, comesFromOlder, "bus"));
+                        CHECK(BringOver(rig.disk, newer, user).bring(older).isComplete);
+                        CHECK(rig.save(newer, bus, "bus"));
+                        CHECK(rig.deleteInApp(newer, bus));
+                        rig.put(newer, bus, "bus");
+                        if (isStarted)
+                            CHECK(rig.bringAllBack(newer).empty());
+                        if (isOlderGone)
+                            rig.deleteFolder(older.folder);
+                        rig.deleteFolder(goes);
+                        const Names copies = rig.copies();
+                        REQUIRE(std::ranges::find(copies, "bus") != copies.end());
+                        rig.bringAllBack(last);
+                        // Without a start in between, the app only knows that somebody has deleted it there.
+                        const bool isUnknown = !isStarted && goes != newer.folder && last.folder == newer.folder;
+                        CHECK((countOf(rig.songsIn(last.folder), "bus") > 0 || !isOlderGone || isUnknown));
+                        CHECK((countOf(rig.songsIn(computer / "user"), "bus") > 0 || isUnknown));
+                    }
 }
 
 TEST_CASE("spare copies: what somebody does in Explorer counts from the next start on")
