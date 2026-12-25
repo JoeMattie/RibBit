@@ -77,6 +77,8 @@ public:
     void goToSlot(OrderSlot slot) { goTo(slot.place, slot.row); }
     /// The selected places. Through every edit of the order they stay the same positions.
     std::optional<PlaceRange> group() const;
+    /// The group that DELETE takes out: the group while it was chosen last, otherwise nothing.
+    std::optional<PlaceRange> groupToDelete() const;
     /// Empty to select none.
     void setGroup(std::optional<PlaceRange>);
 
@@ -293,6 +295,7 @@ private:
     bool writing = true;
 
     std::optional<PlaceRange> selectedGroup; // Counts in knownOrder. An edit can move it, so read group().
+    bool groupWasChosenLast = false;        // The group, not a place, was chosen last. DELETE goes by this.
     std::vector<Column> knownOrder;
 
     bool looping = false;

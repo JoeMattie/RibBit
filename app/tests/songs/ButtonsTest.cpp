@@ -679,16 +679,16 @@ TEST_CASE("a pasted clone holds the notes from when Copy was pressed, and a repe
     CHECK(rig.at(0, 0) == Slot{Stop{}});
 }
 
-TEST_CASE("with a group selected and the frame in it, DELETE takes out the group")
+TEST_CASE("with a group selected, DELETE takes out the group")
 {
     SongRig rig({0, 1, 2, 3, 4});
+    rig.tap(4);
     rig.selectGroup(1, 2);
-    rig.tap(1);
     auto& remove = test::find(rig.area, "Delete");
     CHECK(remove.getButtonText() == "DELETE 2-3");
     rig.press("Delete");
     CHECK(rig.order() == "00 03 04");
-    CHECK(rig.shown() == 1); // Still pattern 03.
+    CHECK(rig.shown() == 2); // Still pattern 04.
     CHECK(remove.getButtonText() == "DELETE");
     CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
 }

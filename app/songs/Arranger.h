@@ -16,7 +16,7 @@ enum class Action {
     addNew,      // An empty pattern. In an empty slot, it goes there. For a whole column, one in every row
     clone,       // A copy
     repeat,      // The same pattern or patterns again
-    remove,      // Takes out the group while the selected place is in it, or else what is selected
+    remove,      // Takes out whichever the person chose last, the group or the selected place
     numberDown,  // Plays the next lower pattern number in this slot
     numberUp,    // Plays the next higher one
     copyGroup,   // Remembers the group
@@ -33,7 +33,7 @@ public:
     // Why this cannot be done now, in words for the person. Empty when it can.
     std::optional<juce::String> whyNot(Action) const;
 
-    // The group that DELETE takes out now: only while the selected place, the one with the green frame, is in it.
+    // The group that DELETE takes out now: the group while it was chosen last, otherwise nothing.
     std::optional<PlaceRange> deleteGroup() const;
 
     // Does it, or says why not. What a button does while it is held down is one step to undo.

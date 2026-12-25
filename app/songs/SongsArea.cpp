@@ -196,7 +196,7 @@ void SongsArea::explainButtons()
 void SongsArea::refreshGroupButtons()
 {
     const auto selected = workspace.group();
-    const auto toDelete = arranger.deleteGroup();
+    const auto toDelete = workspace.groupToDelete();
     remove.setButtonText(toDelete ? "DELETE " + namesOf(*toDelete, "-") : "DELETE");
     look::setSmallWords(remove, toDelete.has_value());
     if (toDelete)

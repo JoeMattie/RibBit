@@ -32,10 +32,7 @@ Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(cont
 
 std::optional<PlaceRange> Arranger::deleteGroup() const
 {
-    const auto group = workspace.group();
-    if (group && contains(*group, workspace.shownPlace()))
-        return group;
-    return std::nullopt;
+    return workspace.groupToDelete();
 }
 
 std::optional<juce::String> Arranger::whyNot(Action action) const

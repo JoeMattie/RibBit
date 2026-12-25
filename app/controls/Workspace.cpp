@@ -109,9 +109,11 @@ void Workspace::selectInOrder(int place, std::optional<int> row)
         return;
     const bool isOtherRow = std::exchange(chosenRow, row) != row;
     showPlace(place);
+    const auto selected = group();
+    const bool wasChosen = std::exchange(groupWasChosenLast, selected && contains(*selected, place));
     if (row)
         moveCursorTo(*row);
-    if (isOtherRow)
+    if (isOtherRow || wasChosen != groupWasChosenLast)
         tellModeChanged();
 }
 
@@ -129,8 +131,13 @@ void Workspace::goTo(int place, std::optional<int> row)
 {
     if (!identityAt(editor.song().order, place))
         return;
+    const auto selected = group();
+    const bool leavesGroup = selected && !contains(*selected, place);
+    // selectInOrder() would tell listeners of the same change that setGroup() tells them of below.
+    if (leavesGroup)
+        groupWasChosenLast = false;
     selectInOrder(place, row);
-    if (const auto selected = group(); selected && !contains(*selected, place))
+    if (leavesGroup)
         setGroup(std::nullopt);
     if (playing)
         jump(place, [&] { return engine.jumpToPlace(place); });
@@ -144,14 +151,25 @@ std::optional<PlaceRange> Workspace::group() const
     return groupAfterEdit(*selectedGroup, knownOrder, order);
 }
 
+std::optional<PlaceRange> Workspace::groupToDelete() const
+{
+    if (!groupWasChosenLast)
+        return std::nullopt;
+    return group();
+}
+
 void Workspace::setGroup(std::optional<PlaceRange> places)
 {
     const auto& order = editor.song().order;
     if (places && (places->first < 0 || places->last < places->first || places->last >= std::ssize(order)))
         return;
     followSong();
-    if (std::exchange(selectedGroup, places) == places)
+    const bool wasChosen = std::exchange(groupWasChosenLast, places.has_value());
+    if (std::exchange(selectedGroup, places) == places) {
+        if (wasChosen != groupWasChosenLast)
+            tellModeChanged();
         return;
+    }
     sendPlayOptions();
     tellModeChanged();
 }

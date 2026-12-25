@@ -442,6 +442,36 @@ TEST_CASE("a tap on an empty slot leaves the group that loops, and a tap on a pa
     CHECK(placesHeard(rig, 2) == std::vector{3, 3});
 }
 
+TEST_CASE("playing out of a group leaves DELETE for the group")
+{
+    PlayingRig rig({0, 1, 2, 3, 4});
+    rig.selectGroup(1, 2);
+    auto& remove = test::find(rig.area, "Delete");
+    CHECK(remove.getButtonText() == "DELETE 2-3");
+    while (rig.shown() != 3)
+        rig.runSteps(1);
+    CHECK(remove.getButtonText() == "DELETE 2-3");
+    rig.press("Delete");
+    CHECK(rig.order() == "00 03 04");
+}
+
+TEST_CASE("a tap on an empty slot outside a group keeps DELETE for the green frame when playback enters the group")
+{
+    PlayingRig rig({{0}, {1, 2}, {3, 4}, {5}});
+    rig.selectGroup(1, 2);
+    auto& remove = test::find(rig.area, "Delete");
+    CHECK(remove.getButtonText() == "DELETE 2-3");
+    rig.tap(OrderSlot{0, 1});
+    CHECK(remove.getButtonText() == "DELETE");
+    while (rig.shown() != 1)
+        rig.runSteps(1);
+    CHECK(remove.getButtonText() == "DELETE");
+    CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+    rig.press("Delete");
+    CHECK(rig.order() == "00 01 03/04 05");
+    CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+}
+
 TEST_CASE("Loop repeats the column on screen when no group is selected")
 {
     PlayingRig rig({0, 1, 2});
