@@ -52,7 +52,7 @@ TEST_CASE("one turn of a knob is one undo step")
 TEST_CASE("a refused change leaves the song and the history alone")
 {
     Editor editor;
-    const Status status = editor.apply(setSlot(0, {.track = 12, .step = 0}, Note{}));
+    const Status status = editor.apply(setSlot(0, {.track = trackCount, .step = 0}, Note{}));
     REQUIRE_FALSE(status.ok());
     CHECK(status.error().kind == ErrorKind::refused);
     CHECK(editor.song() == makeNewSong());
@@ -89,7 +89,7 @@ TEST_CASE("a refused change keeps what can be redone, and a real one clears it")
     Editor editor;
     REQUIRE(editor.apply(setTempo(Tempo{90})).ok());
     editor.undo();
-    CHECK_FALSE(editor.apply(setSlot(0, {.track = 12, .step = 0}, Note{})).ok());
+    CHECK_FALSE(editor.apply(setSlot(0, {.track = trackCount, .step = 0}, Note{})).ok());
     CHECK(editor.canRedo());
     REQUIRE(editor.apply(setTempo(Tempo{120})).ok());
     CHECK(editor.canRedo());

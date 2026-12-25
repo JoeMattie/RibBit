@@ -27,17 +27,27 @@ std::vector<int> silentWith(const std::vector<int>& muted, const std::vector<int
 
 using Tracks = std::vector<int>;
 
+/// Every track but these.
+Tracks allBut(const Tracks& left)
+{
+    Tracks tracks;
+    for (int track = 0; track < trackCount; ++track)
+        if (std::ranges::find(left, track) == left.end())
+            tracks.push_back(track);
+    return tracks;
+}
+
 } // namespace
 
 TEST_CASE("mute silences a track, solo all the others, and mute wins over solo")
 {
     CHECK(silentWith({}, {}) == Tracks{});
     CHECK(silentWith({2, 7}, {}) == Tracks{2, 7});
-    CHECK(silentWith({}, {0}) == Tracks{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
-    CHECK(silentWith({}, {1, 3, 6, 11}) == Tracks{0, 2, 4, 5, 7, 8, 9, 10});
-    CHECK(silentWith({3, 4}, {1, 3, 6}) == Tracks{0, 2, 3, 4, 5, 7, 8, 9, 10, 11});
-    CHECK(silentWith({5}, {5}) == Tracks{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
-    CHECK(silentWith({}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}) == Tracks{});
+    CHECK(silentWith({}, {0}) == allBut({0}));
+    CHECK(silentWith({}, {1, 3, 6, 11}) == allBut({1, 3, 6, 11}));
+    CHECK(silentWith({3, 4}, {1, 3, 6}) == allBut({1, 6}));
+    CHECK(silentWith({5}, {5}) == allBut({}));
+    CHECK(silentWith({}, allBut({})) == Tracks{});
 }
 
 TEST_CASE("a volume of 0 is not mute")

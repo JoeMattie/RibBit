@@ -435,7 +435,7 @@ private:
         const int row = static_cast<int>(std::ranges::find(numbers, std::optional(number)) - numbers.begin());
         const SlotPosition slot{between(0, 1), between(0, 1)};
         const Slot content = clears ? Slot{} : Slot{Note{.pitch = Pitch{between(36, 60)}}};
-        return apply("a note", setSlot(place, {row * 3 + slot.track, slot.step}, content), [&](PaperSong& song) {
+        return apply("a note", setSlot(place, {row * 4 + slot.track, slot.step}, content), [&](PaperSong& song) {
             song.patterns.at(number).slots.write(slot, content);
             return true;
         });

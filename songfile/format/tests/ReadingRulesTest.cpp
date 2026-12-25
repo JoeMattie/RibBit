@@ -35,7 +35,7 @@ std::string tracksWith(int count)
 const std::string plain =
     R"({"format":"pattern-song","formatVersion":2,"oldestReader":2,"savedBy":"test",)"
     R"("song":{"title":"Title","author":"Author","comment":"Comment","tempo":133,"shuffle":37},)"
-    R"("shape":{"rows":4,"tracksInPattern":3,"steps":32},)"
+    R"("shape":{"rows":4,"tracksInPattern":4,"steps":32},)"
     R"("tracks":[)" +
     tracksWith(trackCount) +
     R"(],"master":{"volume":90},)"
@@ -215,7 +215,7 @@ TEST_CASE("a slot that cannot be placed is left out, and a note keeps the neares
 {
     for (const auto& [old, wrong] : std::vector<std::pair<std::string, std::string>>{
              {"\"track\":2", "\"track\":0"},
-             {"\"track\":2", "\"track\":4"},
+             {"\"track\":2", "\"track\":5"},
              {"\"track\":2", "\"track\":\"2\""},
              {"\"step\":3", "\"step\":0"},
              {"\"step\":3", "\"step\":33"},
@@ -309,19 +309,19 @@ TEST_CASE("a place that is only partly right keeps what is right, and that is on
 TEST_CASE("a song with another number of rows, tracks or steps is refused, and the person learns why")
 {
     const auto messageFor = [](const std::string& shape) {
-        const auto song = read(with(plain, "\"shape\":{\"rows\":4,\"tracksInPattern\":3,\"steps\":32}", shape));
+        const auto song = read(with(plain, "\"shape\":{\"rows\":4,\"tracksInPattern\":4,\"steps\":32}", shape));
         REQUIRE_FALSE(song.ok());
         CHECK(song.error().kind == ErrorKind::refused);
         return song.error().message;
     };
     const std::string own = " This version of " ICONSEQUENCE_PRODUCT_NAME
-                            " opens songs that have 4 rows of 3 tracks with 32 steps. The file stays as it is.";
+                            " opens songs that have 4 rows of 4 tracks with 32 steps. The file stays as it is.";
     CHECK(messageFor(R"("shape":{"rows":2,"tracksInPattern":4,"steps":32})")
         == "This song has 2 rows of 4 tracks with 32 steps." + own);
     CHECK(messageFor(R"("shape":{"rows":1,"tracksInPattern":1,"steps":64})")
         == "This song has 1 row of 1 track with 64 steps." + own);
-    CHECK(messageFor(R"("shape":{"rows":4,"tracksInPattern":3,"steps":16})")
-        == "This song has 4 rows of 3 tracks with 16 steps." + own);
+    CHECK(messageFor(R"("shape":{"rows":4,"tracksInPattern":4,"steps":16})")
+        == "This song has 4 rows of 4 tracks with 16 steps." + own);
 }
 
 TEST_CASE("without the parts that make a song, the file is damaged")
@@ -337,7 +337,7 @@ TEST_CASE("without the parts that make a song, the file is damaged")
              {"\"shape\":", "\"shapes\":"},
              {"\"rows\":4,", ""},
              {"\"rows\":4", "\"rows\":0"},
-             {"\"tracksInPattern\":3", "\"tracksInPattern\":\"3\""},
+             {"\"tracksInPattern\":4", "\"tracksInPattern\":\"4\""},
              {"\"steps\":32", "\"steps\":1e999"},
              {wholeOrder, "\"order\":0"},
              {wholeOrder, "\"order\":[]"},
@@ -379,15 +379,17 @@ TEST_CASE("without tracks, master or instruments, the song gets the defaults")
 
 TEST_CASE("missing tracks get the default, and extra ones are left out")
 {
-    const OpenedSong fewer = opened(with(plain, "," + trackWith(22), ""));
-    CHECK(fewer.song.tracks[10].volume == Volume{21});
-    CHECK(fewer.song.tracks[11].volume == Volume{65});
+    constexpr Volume usual = TrackSettings{}.volume;
+    constexpr int last = 10 + trackCount; // The volume of the last track.
+    const OpenedSong fewer = opened(with(plain, "," + trackWith(last), ""));
+    CHECK(fewer.song.tracks[trackCount - 2].volume == Volume{last - 1});
+    CHECK(fewer.song.tracks[trackCount - 1].volume == usual);
     CHECK(fewer.report.repairs.count() == 1);
-    const OpenedSong more = opened(with(plain, trackWith(22), trackWith(22) + "," + trackWith(23)));
-    CHECK(more.song.tracks[11].volume == Volume{22});
+    const OpenedSong more = opened(with(plain, trackWith(last), trackWith(last) + "," + trackWith(last + 1)));
+    CHECK(more.song.tracks[trackCount - 1].volume == Volume{last});
     CHECK(more.report.repairs.count() == 1);
     const OpenedSong wrong = opened(with(plain, trackWith(13), "13"));
-    CHECK(wrong.song.tracks[2].volume == Volume{65});
+    CHECK(wrong.song.tracks[2].volume == usual);
     CHECK(wrong.song.tracks[3].volume == Volume{14});
     CHECK(wrong.report.repairs.count() == 1);
 }

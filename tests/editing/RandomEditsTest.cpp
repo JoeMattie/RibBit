@@ -79,14 +79,14 @@ private:
 
     int between(int low, int high) { return low + static_cast<int>(dice() % static_cast<unsigned>(high - low + 1)); }
     bool coin() { return between(0, 1) == 1; }
-    SlotPosition anywhere() { return {between(0, 11), between(0, 31)}; }
+    SlotPosition anywhere() { return {between(0, 15), between(0, 31)}; }
 
     SlotRect anyRect()
     {
         if (between(0, 9) == 0)
             return SlotRect::wholeGrid();
         const SlotPosition corner = anywhere();
-        return {.track = corner.track, .step = corner.step, .tracks = between(1, 12 - corner.track),
+        return {.track = corner.track, .step = corner.step, .tracks = between(1, 16 - corner.track),
             .steps = between(1, between(0, 2) == 0 ? 32 - corner.step : std::min(6, 32 - corner.step))};
     }
 

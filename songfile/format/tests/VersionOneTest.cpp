@@ -75,7 +75,7 @@ const Note lastNote{.pitch = Pitch{120}, .instrument = InstrumentNumber{99}, .ve
 
 } // namespace
 
-TEST_CASE("the song of format version 1 opens with 12 tracks, without repairs and with every value")
+TEST_CASE("the song of format version 1 opens with the tracks of today, without repairs and with every value")
 {
     const auto opened = songFromText(test::versionOneFile("Sample.rib"), test::synthRules());
     REQUIRE(opened.ok());
@@ -86,24 +86,24 @@ TEST_CASE("the song of format version 1 opens with 12 tracks, without repairs an
     CHECK(report.convertedShape);
     CHECK(report.keepOriginal());
     CHECK(report.savedBy == "PatternSequencer 0.1.0");
-    CHECK(openingMessage(report, songFile) == "This song was made with 8 tracks. It has 12 now.");
+    CHECK(openingMessage(report, songFile) == "This song was made with 8 tracks. It has 16 now.");
 
     const Song& song = opened.value().song;
     checkSample(song);
-    for (std::size_t track = 8; track < 12; ++track)
-        CHECK(song.tracks[track] == TrackSettings{.volume = Volume{65}});
+    for (std::size_t track = 8; track < song.tracks.size(); ++track)
+        CHECK(song.tracks[track] == TrackSettings{});
 
-    // The last note was on track 8, which is the second one of row 3 now.
+    // The last note was on track 8, which is the last one of row 2 now.
     REQUIRE(song.patterns.size() == 4);
     CHECK(song.patterns[0] == firstNotes());
     Pattern second{.id = patternWithNumber(1)};
-    second.at({1, 31}) = lastNote;
+    second.at({3, 31}) = lastNote;
     CHECK(song.patterns[1] == second);
     Pattern third{.id = patternWithNumber(2)};
     third.at({1, 16}) = PatternBreak{};
     CHECK(song.patterns[2] == third);
     CHECK(song.patterns[3] == Pattern{.id = patternWithNumber(3)});
-    const Column first{.patterns = {patternWithNumber(0), std::nullopt, patternWithNumber(1)}};
+    const Column first{.patterns = {patternWithNumber(0), patternWithNumber(1)}};
     CHECK(song.order
         == std::vector{first, first, Column::with(patternWithNumber(2)), Column::with(patternWithNumber(3))});
 }
@@ -127,10 +127,14 @@ TEST_CASE("the song of format version 2 opens without repairs and with every val
     CHECK(song.tracks[9] == TrackSettings{.volume = Volume{12}, .mute = true});
     CHECK(song.tracks[10] == TrackSettings{.volume = Volume{64}});
     CHECK(song.tracks[11] == TrackSettings{.volume = Volume{100}, .solo = true});
+    CHECK(song.tracks[12] == TrackSettings{.volume = Volume{33}, .mute = true, .solo = true});
+    CHECK(song.tracks[13] == TrackSettings{.volume = Volume{0}});
+    CHECK(song.tracks[14] == TrackSettings{.volume = Volume{77}});
+    CHECK(song.tracks[15] == TrackSettings{.volume = Volume{5}, .mute = true});
 
     REQUIRE(song.patterns.size() == 3);
     Pattern first = firstNotes();
-    first.at({2, 31}) = lastNote;
+    first.at({3, 31}) = lastNote;
     CHECK(song.patterns[0] == first);
     Pattern second{.id = patternWithNumber(3)};
     second.at({1, 16}) = PatternBreak{};

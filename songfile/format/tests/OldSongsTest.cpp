@@ -125,7 +125,7 @@ TEST_CASE("in an old song, every place plays the same slots on the same tracks, 
             CHECK(columns.emplace(old.order[place], song.order[place]).first->second == song.order[place]);
         }
         for (int track = 0; track < trackCount; ++track)
-            CHECK(song.tracks.at(track) == TrackSettings{.volume = Volume{track < 8 ? 20 + track : 65}});
+            CHECK(song.tracks.at(track) == (track < 8 ? TrackSettings{.volume = Volume{20 + track}} : TrackSettings{}));
 
         // As a song of today, it is saved and opened like any other.
         const auto saved = songToText(song, test::synthRules());
@@ -147,7 +147,7 @@ TEST_CASE("the patterns of an old song that never play keep their notes")
     REQUIRE(opened.ok());
     const Song& song = opened.value().song;
     REQUIRE(song.patterns.size() == 2);
-    CHECK(song.patterns[0].at({1, 31}) == Slot{Note{}});
+    CHECK(song.patterns[0].at(inPattern({7, 31})) == Slot{Note{}});
     CHECK(song.patterns[1].at({0, 0}) == Slot{Note{}});
     CHECK(song.order == std::vector{Column::with(patternWithNumber(1))});
 }
@@ -162,6 +162,6 @@ TEST_CASE("an old song with 100 full patterns fits")
     }
     const auto opened = songFromText(textOf(old), test::synthRules());
     REQUIRE(opened.ok());
-    CHECK(opened.value().song.patterns.size() == 300);
+    CHECK(opened.value().song.patterns.size() == 100 * (rowOf(7) + 1));
     CHECK(opened.value().song.order.size() == 100);
 }

@@ -463,13 +463,18 @@ struct FourRows {
 
 using HeardByTrack = std::map<int, int>;
 
+// The first track of each row.
+constexpr int row2 = tracksInPattern;
+constexpr int row3 = 2 * tracksInPattern;
+constexpr int row4 = 3 * tracksInPattern;
+
 } // namespace
 
 TEST_CASE("the patterns of a place play together, each on the tracks of its row")
 {
     FourRows session;
-    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {3, 20}, {9, 30}});
-    CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {9, 31}});
+    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {row2, 20}, {row4, 30}});
+    CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}, {row4, 31}});
 }
 
 TEST_CASE("a break in any row ends the whole place, for the rows without one too")
@@ -483,7 +488,7 @@ TEST_CASE("a break in any row ends the whole place, for the rows without one too
     }
     for (int step = 0; step < 4; ++step)
         session.hearStep();
-    CHECK(session.hearStep() == HeardByTrack{{3, 40}});
+    CHECK(session.hearStep() == HeardByTrack{{row2, 40}});
     CHECK(session.sequencer.position() == PlayPosition{1, 0});
 }
 
@@ -493,7 +498,7 @@ TEST_CASE("loop repeats all rows of a place together")
     session.sequencer.setOptions({.loopPattern = true});
     for (int step = 0; step < 4; ++step)
         session.hearStep();
-    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {3, 20}, {9, 30}});
+    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {row2, 20}, {row4, 30}});
     CHECK(session.sequencer.position() == PlayPosition{0, 0});
 }
 
@@ -501,7 +506,7 @@ TEST_CASE("a pattern that stands in two rows plays in both")
 {
     FourRows session;
     session.song.order[0].at(2) = numbered(1);
-    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {3, 20}, {6, 10}, {9, 30}});
+    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {row2, 20}, {row3, 10}, {row4, 30}});
 }
 
 TEST_CASE("the arranger can change the place that plays, row by row")
@@ -513,37 +518,37 @@ TEST_CASE("the arranger can change the place that plays, row by row")
     SUBCASE("a pattern put into an empty slot joins in at once")
     {
         place.at(2) = numbered(5);
-        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {6, 51}, {9, 31}});
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}, {row3, 51}, {row4, 31}});
     }
     SUBCASE("a pattern that is taken out plays to the end of the place, and then no more")
     {
         place.at(1).reset();
-        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {9, 31}});
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}, {row4, 31}});
         session.sequencer.setOptions({.loopPattern = true});
         for (int step = 2; step < 6; ++step)
             session.hearStep();
-        CHECK(session.hearStep() == HeardByTrack{{0, 10}, {9, 30}});
+        CHECK(session.hearStep() == HeardByTrack{{0, 10}, {row4, 30}});
     }
     SUBCASE("a pattern that moves to another row of the place stays on its tracks until the end")
     {
         std::swap(place.at(1), place.at(2));
         session.sequencer.setOptions({.loopPattern = true});
-        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {9, 31}});
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}, {row4, 31}});
         for (int step = 2; step < 6; ++step)
             session.hearStep();
-        CHECK(session.hearStep() == HeardByTrack{{0, 10}, {6, 20}, {9, 30}});
+        CHECK(session.hearStep() == HeardByTrack{{0, 10}, {row3, 20}, {row4, 30}});
     }
     SUBCASE("edits of its notes count at once in every row")
     {
         session.pattern(3).at({0, 1}) = Empty{};
-        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}});
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}});
     }
     SUBCASE("a break that a pattern brings along ends the place")
     {
         session.pattern(5) = makePattern(5, 2, 5);
         place.at(2) = numbered(5);
-        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {6, 51}, {9, 31}});
-        CHECK(session.hearStep() == HeardByTrack{{3, 40}});
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {row2, 21}, {row3, 51}, {row4, 31}});
+        CHECK(session.hearStep() == HeardByTrack{{row2, 40}});
     }
 }
 

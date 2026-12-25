@@ -103,9 +103,9 @@ TEST_CASE("a selection can be dragged in any direction")
     CHECK(SlotRect::spanning({4, 11}, {2, 5}) == wanted);
     CHECK(SlotRect::spanning({2, 11}, {4, 5}) == wanted);
     CHECK(SlotRect::spanning({4, 5}, {2, 11}) == wanted);
-    CHECK(SlotRect::spanning({10, 30}, {99, 99}) == SlotRect{.track = 10, .step = 30, .tracks = 2, .steps = 2});
+    CHECK(SlotRect::spanning({14, 30}, {99, 99}) == SlotRect{.track = 14, .step = 30, .tracks = 2, .steps = 2});
     CHECK(SlotRect::wholeTrack(3) == SlotRect{.track = 3, .step = 0, .tracks = 1, .steps = 32});
-    CHECK(SlotRect::wholeGrid() == SlotRect{.track = 0, .step = 0, .tracks = 12, .steps = 32});
+    CHECK(SlotRect::wholeGrid() == SlotRect{.track = 0, .step = 0, .tracks = 16, .steps = 32});
 }
 
 TEST_CASE("clear and cut empty the selection and nothing else")
@@ -143,10 +143,10 @@ TEST_CASE("what is pasted past the right or bottom edge is dropped and does not 
     Desk desk;
     desk.write(0, "C2 D2 E2");
     desk.write(1, "F2 G2 A2");
-    desk.apply(pasteSlots(firstPlace, {11, 30}, desk.copy({.track = 0, .step = 0, .tracks = 2, .steps = 3})));
-    CHECK(desk.slot(11, 30) == Slot{Note{.pitch = Pitch{60}}});
-    CHECK(desk.slot(11, 31) == Slot{Note{.pitch = Pitch{62}}});
-    CHECK(desk.read(11) == ". . . . . .");
+    desk.apply(pasteSlots(firstPlace, {15, 30}, desk.copy({.track = 0, .step = 0, .tracks = 2, .steps = 3})));
+    CHECK(desk.slot(15, 30) == Slot{Note{.pitch = Pitch{60}}});
+    CHECK(desk.slot(15, 31) == Slot{Note{.pitch = Pitch{62}}});
+    CHECK(desk.read(15) == ". . . . . .");
     CHECK(desk.read(0) == "C2 D2 E2 . . .");
 }
 
@@ -212,7 +212,7 @@ TEST_CASE("three notes dragged past an edge all end up beside it, moved and copi
     const std::vector<Drag> drags{
         {{.steps = 25}, {1, 29}},
         {{.steps = -25}, {1, 0}},
-        {{.tracks = 13}, {11, 10}},
+        {{.tracks = 17}, {15, 10}},
         {{.tracks = -9}, {0, 10}},
     };
     const std::vector<Slot> notes{Note{.pitch = Pitch{60}}, Note{.pitch = Pitch{62}}, Note{.pitch = Pitch{64}}};
@@ -243,12 +243,12 @@ TEST_CASE("a dragged block stops at all four edges, with its empty slots, and sl
     const std::vector<Drag> drags{
         {{.steps = 99}, {3, 29}},
         {{.steps = -99}, {3, 0}},
-        {{.tracks = 99}, {10, 10}},
+        {{.tracks = 99}, {14, 10}},
         {{.tracks = -99}, {0, 10}},
         {{.tracks = 2, .steps = 20}, {5, 29}}, // One step past the right edge.
-        {{.tracks = 8, .steps = -4}, {10, 6}}, // One track past the bottom edge.
+        {{.tracks = 12, .steps = -4}, {14, 6}}, // One track past the bottom edge.
         {{.tracks = -99, .steps = 99}, {0, 29}},
-        {{.tracks = 99, .steps = -99}, {10, 0}},
+        {{.tracks = 99, .steps = -99}, {14, 0}},
     };
     const Slot upper = Note{.pitch = Pitch{50}};
     const Slot lower = Note{.pitch = Pitch{70}};
@@ -401,11 +401,11 @@ TEST_CASE("an edit of a place that is gone, or outside the grid, is refused and 
     };
     for (const Command& command : everyEdit(77, {0, 0}, steps(0, 0, 2)))
         desk.refuses(command);
-    for (const SlotPosition position : {SlotPosition{-1, 0}, SlotPosition{12, 0}, SlotPosition{0, -1}, SlotPosition{0, 32}})
+    for (const SlotPosition position : {SlotPosition{-1, 0}, SlotPosition{16, 0}, SlotPosition{0, -1}, SlotPosition{0, 32}})
         for (const Command& command : everyEdit(firstPlace, position, {.track = position.track, .step = position.step}))
             desk.refuses(command);
     for (const SlotRect& rect : {steps(0, 31, 2), steps(0, 0, 0), steps(0, 0, -3), steps(0, 0, 2147483647),
-             SlotRect{.track = 11, .step = 0, .tracks = 2, .steps = 1}})
+             SlotRect{.track = 15, .step = 0, .tracks = 2, .steps = 1}})
         for (const Command& command : everyEdit(firstPlace, {-1, -1}, rect))
             desk.refuses(command);
     desk.refuses(pasteSlots(firstPlace, {0, 0}, SlotBlock{}));
