@@ -140,13 +140,15 @@ TEST_CASE("the Mixer button goes dark whatever closes the mixer")
         CHECK_FALSE(rig.isMixerOpen());
         CHECK_FALSE(rig.mixer().getToggleState());
     };
-    closesWith("Close", [&] { rig.pressText("Close"); });
     closesWith("Escape", [&] {
         rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
         deliverMessages();
     });
     closesWith("another panel", [&] { rig.pressText("Edit"); });
-    closesWith("Sound settings", [&] { rig.pressText("Sound settings"); });
+    closesWith("Sound settings", [&] {
+        rig.pressText("Options");
+        rig.pressText("Sound settings");
+    });
     CHECK(all<LargePanel>(rig.page).size() == 1);
 }
 

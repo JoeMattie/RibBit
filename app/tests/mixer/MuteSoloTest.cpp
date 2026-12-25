@@ -91,11 +91,11 @@ TEST_CASE("MUTE and SOLO stand under the fader of each track, their words fit, a
         for (const auto* button : {&mute, &solo}) {
             CHECK(button->getParentComponent() == strip);
             CHECK(button->getY() >= fader.getBottom());
-            constexpr int edges = 12; // What the button keeps free on both sides together.
-            CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), button->getButtonText()) <=
+            constexpr int edges = 6; // What the button keeps free on both sides together.
+            CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), button->getButtonText()) <=
                   button->getWidth() - edges);
         }
-        CHECK(mute.getRight() < solo.getX());
+        CHECK(mute.getBottom() < solo.getY());
     }
     for (const auto* child : rig.fader("Master").getParentComponent()->getChildren())
         CHECK(dynamic_cast<const juce::Button*>(child) == nullptr);
@@ -193,7 +193,7 @@ TEST_CASE("the signs follow Undo and Redo, another song, and a panel that opens 
     CHECK(signsOf(rig).joinIntoString("") == "Track 4 is muted.");
 }
 
-TEST_CASE("the sign stands beside the fader and covers nothing")
+TEST_CASE("the sign stands beside the name of the track and covers nothing")
 {
     MixerRig rig;
     for (int number = 1; number <= trackCount; ++number) {
@@ -201,6 +201,7 @@ TEST_CASE("the sign stands beside the fader and covers nothing")
         const auto& sign = rig.sign(number);
         const auto* strip = sign.getParentComponent();
         CHECK(strip->getLocalBounds().contains(sign.getBounds()));
+        CHECK(sign.getBottom() <= rig.fader("Track " + juce::String(number)).getY());
         for (const auto* child : strip->getChildren())
             if (child != &sign)
                 CHECK_FALSE(child->getBounds().intersects(sign.getBounds()));

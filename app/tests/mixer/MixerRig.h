@@ -10,7 +10,7 @@ namespace iconsequence::test {
 struct MixerRig : Rig {
     MixerRig()
     {
-        panel->setSize(1248, 172); // What a large panel gives its content.
+        panel->setSize(1248, 165); // What a large panel gives its content.
     }
 
     mixer::VolumeFader& fader(const juce::String& name) { return find<mixer::VolumeFader>(*panel, name + " volume"); }
