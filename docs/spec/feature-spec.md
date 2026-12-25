@@ -486,13 +486,13 @@ Everything is on one page. That all 12 tracks are visible at any time is **Decid
 
 - **A line after every third track** shows which tracks belong to one pattern: 1 to 3, 4 to 6, 7 to 9 and 10 to 12. A click on such a line counts for the track above it.
 - **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large.
-- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer) has no heading and leaves both rows free. **The song and all 12 tracks stay in view and in reach with each of them.** Only the SONG window covers more.
+- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 12 tracks stay in view and in reach with each of them.** Only the SONG window covers more.
 - **The logo** is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels.
 - **Trouble with the sound** stands in place of the song's name, for as long as it lasts: that there is no sound, or that [the computer cannot keep up](#when-the-computer-cannot-keep-up).
 
 ### The two rows of controls
 
-**Decided** by Louie, 2026-12-25: the places of Play, Tempo and Pattern break. The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer) button at their right end, as tall as both.
+**Decided** by Louie, 2026-12-25: the places of Play, Tempo and Pattern break. The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer-1) button at their right end, as tall as both.
 
 | | From left to right |
 |---|---|
