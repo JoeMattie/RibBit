@@ -248,7 +248,7 @@ What cannot be read comes at a later start, such as a file that is only in the c
 |---|---|
 | The folder where Open, Save as or an export was last | In the settings. A folder elsewhere counts only for the copy of the app in which the person chose it, until that copy is moved. So after an update, Open, Save as and the exports begin in the home folder that counts now. They also never begin in the home folder of an old copy, but in the same folder of the own one, or in Songs or Exports if there is no such folder. For Save as, the same is true of a song that was opened from the old one. |
 | The song that a recovery copy belongs to | In the notes of the copy, with the mark. The song is where it was if its home folder there still has the mark. If not, it is in the home folder of this program if that has the mark. If neither has it, but another folder is in the old place, the app does not suggest a file, and Save asks for a name. |
-| The home folders where songs and sounds were saved | In a small file in the app's private folder. If that fails, the app tries again until it closes. The last one comes first when songs are brought over. It is not in the settings, because each running copy of the app writes those as a whole. Opening a song or exporting one does not count, because somebody who looks into an old release has not gone back to it. |
+| The home folders where songs and sounds were saved | In a small file in the app's private folder. If that fails, the app tries again until it closes. The last one comes first when songs are brought over. Opening a song or exporting one does not count, because somebody who looks into an old release has not gone back to it. |
 | Other folders in a home folder where songs were saved | In its `about-this-folder.txt`. |
 
 Songs that are being brought over from a stick with a mark only come from the one with the same mark, whatever its letter is. For a stick without a mark, [other rules](#bringing-songs-over) tell whether it is the same one.
@@ -678,8 +678,9 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 - **Export** goes on, and so does the Return key, unless the Tab key has led to Cancel or to the button for Microsoft's page. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
 - The Tab key goes from one choice to the next, and the arrow keys change it.
 - The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. WAV and MP3 each keep their own quality. They are not part of a song.
-- All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export that changes no choice writes nothing into the settings.
+- All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export that changes no choice stores none of them, only its folder.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
+- A running copy writes only the settings that it has changed itself, a moment after the change. All others stay as they are in the file, so two open copies do not undo each other's changes. This holds for every setting of the app. If the file is gone or damaged by then, it gets all settings that this copy knows.
 
 | Choice | Options | Default |
 |---|---|---|

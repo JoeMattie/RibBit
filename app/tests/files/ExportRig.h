@@ -4,6 +4,7 @@
 #include "PageRig.h"
 #include "files/ExportChoices.h"
 #include "files/Paths.h"
+#include "files/SharedSettings.h"
 #include "tests/support/Songs.h"
 
 namespace iconsequence::test {
@@ -184,7 +185,7 @@ inline std::vector<char> bytesOf(const juce::File& file)
 struct SettingsFile {
     std::unique_ptr<juce::PropertySet> open() const
     {
-        return std::make_unique<juce::PropertiesFile>(file, juce::PropertiesFile::Options{});
+        return std::make_unique<SharedSettings>(file);
     }
 
     TemporaryFolder disk;
