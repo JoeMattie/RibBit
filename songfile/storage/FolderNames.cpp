@@ -21,6 +21,12 @@ constexpr std::string_view markName = "mark";
 constexpr std::string_view keyName = "key";
 constexpr std::size_t longestMark = 64 * 1024;
 
+/// Windows takes / as well as its own separator. A folder must have the same name in the note either way.
+fs::path withOneSeparator(fs::path path)
+{
+    return path.make_preferred();
+}
+
 /// The rest of the path with "/" before each name. Nothing when it is not inside.
 std::optional<std::string> restInside(const fs::path& folder, const fs::path& path)
 {
@@ -54,15 +60,15 @@ std::optional<std::string> restInside(Disk& disk, const fs::path& folder, fs::pa
 /// A link or a short name can hide where a folder is, also when it is gone and only one further up is still there.
 fs::path withLinksFollowed(Disk& disk, const fs::path& path)
 {
-    if (fs::path real = disk.resolved(path); real != path)
-        return real;
+    if (const fs::path real = disk.resolved(path); real != path)
+        return withOneSeparator(real);
     fs::path there = path;
     fs::path gone;
     while (there.has_relative_path() && disk.look(there) != Found::folder) {
         gone = gone.empty() ? there.filename() : there.filename() / gone;
         there = there.parent_path();
     }
-    return gone.empty() ? disk.resolved(there) : disk.resolved(there) / gone;
+    return withOneSeparator(gone.empty() ? disk.resolved(there) : disk.resolved(there) / gone);
 }
 
 /// The same after such a word. Nothing for any other name.
@@ -106,12 +112,12 @@ bool goesBack(const fs::path& path)
 } // namespace
 
 FolderNames::FolderNames(Disk& usedDisk, UserFolders folders)
-    : disk(usedDisk), file(std::move(folders.places) / "account"), user(folders.user)
+    : disk(usedDisk), file(std::move(folders.places) / "account"), user(withOneSeparator(folders.user))
 {
     if (!folders.documents.empty())
-        words.push_back({inDocuments, std::move(folders.documents)});
-    if (!folders.user.empty())
-        words.push_back({inUser, std::move(folders.user)});
+        words.push_back({inDocuments, withOneSeparator(std::move(folders.documents))});
+    if (!user.empty())
+        words.push_back({inUser, user});
     markRead = readMark(disk, file, mark, key);
     if (!mark.empty() || markRead == DiskResult::missing || isFileDeleted(disk, file))
         markRead = DiskResult::done;
@@ -178,8 +184,9 @@ std::string FolderNames::wholePath(const fs::path& folder) const
     return textOf(name);
 }
 
-NotedFolder FolderNames::nameOf(const fs::path& given) const
+NotedFolder FolderNames::nameOf(const fs::path& path) const
 {
+    const fs::path given = withOneSeparator(path);
     const bool isStraight = !goesBack(given);
     const fs::path real = isStraight ? withLinksFollowed(disk, given) : disk.resolved(given).lexically_normal();
     const fs::path& folder = isStraight ? given : real;

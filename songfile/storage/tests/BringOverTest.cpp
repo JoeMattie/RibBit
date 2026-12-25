@@ -3345,7 +3345,7 @@ public:
         for (const HomeOfSongs& home : homes) {
             const std::string note = rig.disk.at(noteIn(home.folder)).value_or("");
             for (const fs::path& folder : {thisUser.user, thisUser.documents})
-                CHECK(note.find(textOf(folder)) == std::string::npos);
+                CHECK(note.find(textOf(fs::path(folder).make_preferred())) == std::string::npos);
         }
     }
 
@@ -3580,7 +3580,8 @@ private:
     Rig rig;
     std::mt19937 random;
     const std::vector<HomeOfSongs> homes{documents, older, newer, newest};
-    const Names homesInNote{documentsInNote, olderInNote, textOf(newer.folder), textOf(newest.folder)};
+    const Names homesInNote{documentsInNote, olderInNote, textOf(fs::path(newer.folder).make_preferred()),
+                            textOf(fs::path(newest.folder).make_preferred())};
     std::set<std::string> everyText; ///< Of all songs that were ever saved.
     std::map<std::size_t, std::set<std::string>> had; ///< Every song that the app ever saw in a folder.
     std::map<std::size_t, std::map<std::size_t, std::set<std::string>>> through;
