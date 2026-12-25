@@ -575,7 +575,7 @@ TEST_CASE("a number that is being typed is dropped when the amount changes elsew
     }
     SUBCASE("an edit that the page has not heard of yet")
     {
-        REQUIRE(rig.app.workspace.change(setTrackVolume(0, Volume{60})));
+        REQUIRE(rig.app.workspace.change(setTrackVolume(0, Volume{50})));
         number.hideEditor(false);
     }
     const int changed = rig.track(0);

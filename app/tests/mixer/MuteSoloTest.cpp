@@ -133,7 +133,8 @@ TEST_CASE("a track that MUTE or SOLO silences has the sign and says why, and a t
         CHECK(signsOf(rig).joinIntoString("|") == expected.joinIntoString("|"));
     };
     juce::StringArray none;
-    none.insertMultiple(0, "", trackCount);
+    for (int track = 0; track < trackCount; ++track)
+        none.add("");
     check(none);
 
     rig.button(3, "mute").onClick();

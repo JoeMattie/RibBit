@@ -82,18 +82,27 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 
 **Decided** on 2026-12-24: on Windows, the folders **Songs**, **Exports** and **Sounds** are beside `RibBit.exe`. In Louie's words: "in a folder relative to the exe, like a portable exe instead of an installed program". Later, settings let a person choose another place. A Mac keeps them in Documents. The parts below come one by one and are switched on together, in one release. **Until then, everything stays in Documents.**
 
-The folder that holds the three is the **home folder**. The app looks for it at every start, so songs come along when a person moves the folder or a USB stick gets another letter. For a new copy of the app, it is the folder of the app, unless one of these is true. Then it is `RibBit` in Documents, and the app says why. The first that is true counts:
+Louie has said no more than that. **All that follows in this section is a Proposal.**
+
+The folder that holds the three is the **home folder**. The app looks for it at every start, so songs come along when a person moves the folder or a USB stick gets another letter. For a new copy of the app, which has no songs or sounds beside it yet, it is the folder of the app, unless one of these is true. Then it is `RibBit` in Documents, and the app says why. The first that is true counts:
 
 | Reason | How the app knows |
 |---|---|
 | It was started inside the zip | Its folder is inside the one that [Windows names for temporary files][ms-temp]. We expect programs for zips to put an app there that somebody starts without unpacking. That page does not say so, and it is not tested yet with Explorer. The app compares the folders themselves and not their names, because short names, links and other drive letters can hide where a folder is. If Windows does not tell which folder is the one for temporary files, the app acts as if it was started inside the zip, and says that it cannot tell. |
 | It is without the other files of its zip | One of the three licence texts is not beside it. So a program that somebody dragged onto the desktop makes no folders there, whatever else is beside it. |
+| It is among the programs of Windows | Its folder is inside one of those that Windows names for programs, `Program Files` and `Program Files (x86)`. Usually only an administrator can write there. So the app does not even try: one start as administrator could write, and then every later start would be tied to a place where it cannot. |
 | Its path is too long | More than 141 letters leave no room for a song name of 100 letters, because many parts of Windows [stop at 260][ms-paths]. If the folder has a second, longer name, that one counts. An emoji counts as two letters, and a folder inside Songs needs room too, so a path can still get longer. RibBit can save and open such a song, but a window of Windows or another program may refuse it. |
-| It cannot write there | It tries in each of the three folders that is there already, and in the home folder if one of them is missing. Because a virus scanner or a program that syncs can hold a folder for a moment, it goes on trying for about a second. Asking for rights is not enough: a stick can be write-protected, and Windows Security can protect folders. A full drive does not count, because Save says that by itself. |
+| It was started with "Run as administrator" | Windows says whether a program has [the raised one of an administrator's two sets of rights][ms-raised]. Such a start can write where a usual one cannot, and that is not only so in `Program Files`. Whoever has only one set, for example because User Account Control is off, always starts with the same rights, so this does not count. If Windows does not answer, it does not count either. After a usual start, the songs come over from Documents. Nobody has tried this on a real computer yet. |
+| It cannot write there | It tries in each of the three folders that is there already, and in the home folder if one of them is missing. One that takes no files is enough. Because a virus scanner or a program that syncs can hold a folder for a moment, it goes on trying for a second. Only a drive that answers slowly can make that longer. Asking for rights is not enough: a stick can be write-protected, and Windows Security can protect folders. A full drive does not count, because Save says that by itself. |
 
-**Songs beside the app never seem to be gone.** If there is a song in Songs or a sound in Sounds, or in a folder directly inside one of them, the home folder stays beside the app, and none of the reasons above counts. The one exception is an app that was certainly started inside the zip, because the folder for temporary files does not last. If the app cannot write there, it opens and lists the songs all the same. It says once that it cannot write, and Save offers another place. A folder that cannot be read counts as one with songs. An empty one does not. So one start as administrator in Program Files does not tie all later starts to a place where they cannot write.
+**Songs beside the app never seem to be gone.** If there is a song in Songs or a sound in Sounds, or in a folder directly inside one of them, the home folder stays beside the app, and none of the reasons above counts. The one exception is an app that was certainly started inside the zip, because the folder for temporary files does not last. A folder that cannot be read counts as one with songs. An empty one does not, and neither does a song two folders deep or a home folder with nothing but exports. Those files stay where they are, but with one of the reasons above the app does not show them. Open other finds them.
 
-**What the try leaves behind.** Nothing, unless the app crashes in that moment. Then an empty `RibBit write test.tmp` stays until the next start. Each try changes the date of the folder. So whoever looks for the place where something was saved last goes by the dates of the files, and never by those of the folders.
+| When | What the person is told, and what happens |
+|---|---|
+| Songs lie beside an app that was started inside the zip, because somebody has zipped the whole folder | The app says that it does not show the songs in the zip, and how to get them: choose Extract All and start RibBit from the new folder. Until then, new songs go to Documents. |
+| Songs lie beside the app, but it cannot write there | It says so once at the start. One folder of the three is enough for that, even Exports alone. The app lists and opens the songs all the same. Save as and exports ask for a place anyway, so they begin in `RibBit` in Documents. Save still replaces a file if it can, and offers Save as if not. A new sound of one's own has no window for a place. So the app says that it was not saved as a file. It stays in the list until the app closes, and a song that uses it keeps it. |
+
+**What the try leaves behind.** Nothing, unless the app crashes in that moment. Then an empty `RibBit write test.tmp` stays in one of the four folders. A later start removes it in the background, because a file that another program holds can take seconds. A file of that name with something in it belongs to somebody else and stays. Either way, the app tries with the next name, such as `RibBit write test 2.tmp`. Each try changes the date of the folder. So whoever looks for the place where something was saved last goes by the dates of the files, and never by those of the folders.
 
 **The zip** always holds one folder called `RibBit`, without the version, with the app and its licence texts and nothing else. So a person can close RibBit and unpack a new release over the one before. Only the program is replaced. The release text says so from 0.1.0-test.23 on.
 
@@ -254,7 +263,7 @@ The numbers stand in the file so that a later version can have others. This vers
 | `song.comment` | text | up to 1,000 characters, line breaks allowed | empty |
 | `song.tempo` | whole number | 40 to 280 BPM | 120 |
 | `song.shuffle` | whole number | 0 to 100 percent | 0 |
-| `tracks[].volume` | whole number | 0 to 100 percent | 65 |
+| `tracks[].volume` | whole number | 0 to 100 percent | 60 |
 | `tracks[].mute` | true or false | – | false |
 | `tracks[].solo` | true or false | – | false |
 | `master.volume` | whole number | 0 to 100 percent | 100 |
@@ -381,14 +390,14 @@ A complete small song. To keep it short, only some synth settings are listed and
     { "volume": 80, "mute": false, "solo": false },
     { "volume": 80, "mute": false, "solo": false },
     { "volume": 80, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false }
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false }
   ],
   "master": { "volume": 100 },
   "instruments": [
@@ -497,7 +506,7 @@ They were made with test builds up to 27. A pattern had all 8 tracks, one patter
 - Tracks 1 to 4 and 5 to 8 of each pattern become patterns in rows 1 and 2. So every note stays on its track, and the song sounds the same. Rows 3 and 4 stay empty.
 - A part without anything in it leaves its slot empty, but each old pattern gives at least one new one.
 - The new patterns are numbered in this order: by their old number, then by row. Equal parts are not joined.
-- Tracks 1 to 8 keep their volume, MUTE and SOLO. Tracks 9 to 16 start at 65%.
+- Tracks 1 to 8 keep their volume, MUTE and SOLO. Tracks 9 to 16 start at 60%.
 - One line in the code, `opensOldSongs`, can switch this off. Then such a song is refused: "This song comes from an older version of RibBit and cannot be opened. The file stays as it is."
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, raises `formatVersion` by 1. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else. An app always writes its own version number, even when it keeps settings it does not know.
@@ -518,12 +527,12 @@ Files may come from strangers. The app must never crash on one, and never run or
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
 | Settings and choices this app does not know, for each instrument and each saved sound | 262,144 bytes (256 KB). Count how much shorter the song file would be without them. |
 | The whole song | 134,217,728 bytes (128 MB) |
-| Values in a file that is read, each name counted as one | 15 million. A song within the other limits has fewer than 14 million. |
+| Values in a file that is read, each name counted as one | 17 million. A song within the other limits has fewer than 16 million. |
 
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
 - **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 23,000 zeros that take 253,000 bytes in a preset take 299,000 in a song.
-- **Editing cannot break a limit.** 1,000 full patterns take about 26 MB, 99 instruments at most 27 MB more, and 200 saved sounds at most 53 MB. That leaves about 28 of the 134 million bytes for new parts of a song, such as curves.
+- **Editing cannot break a limit.** 1,000 full patterns take about 25 MB, 99 instruments at most 27 MB more, and 200 saved sounds at most 53 MB. That leaves about 29 of the 134 million bytes for new parts of a song, such as curves.
 - **Later versions** must keep new settings within these limits, so that older ones can open their songs.
 
 ### Room for later features
@@ -1011,6 +1020,7 @@ Building goes on with the suggested answer until you say otherwise. Questions 6 
 [fl-misc]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/chansettings_misc.htm
 [fl-ppq]: https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/songsettings_settings.htm
 [ms-temp]: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppath2w
+[ms-raised]: https://learn.microsoft.com/en-us/windows/win32/api/winnt/ne-winnt-token_elevation_type
 [ms-paths]: https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation
 [ms-move]: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
 [ms-delete]: https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle

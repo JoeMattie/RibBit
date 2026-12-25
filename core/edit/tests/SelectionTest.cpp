@@ -16,7 +16,7 @@ TEST_CASE("a dragged block stops at the edge of the grid")
 {
     const SlotRect block{.track = trackCount - 2, .step = 28, .tracks = 1, .steps = 3};
     CHECK(limitToGrid(block, {.tracks = 9, .steps = 9}) == SlotDistance{.tracks = 1, .steps = 1});
-    CHECK(limitToGrid(block, {.tracks = -99, .steps = -99}) == SlotDistance{.tracks = -10, .steps = -28});
+    CHECK(limitToGrid(block, {.tracks = -99, .steps = -99}) == SlotDistance{.tracks = 2 - trackCount, .steps = -28});
     CHECK(limitToGrid(block, {.tracks = -1, .steps = 1}) == SlotDistance{.tracks = -1, .steps = 1});
 }
 

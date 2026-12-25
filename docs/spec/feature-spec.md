@@ -1227,8 +1227,8 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | A column | Its number, and under it a slot for each of the 4 rows. A slot shows the number of its pattern, and an empty one is dark. |
 | A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It is grey. A colour for each pattern comes later. |
 | Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
-| Selected | A selected pattern is filled with green. When a whole column is selected, all its patterns are green, and its empty slots stay dark (**Decided**). A selected empty slot has only a green edge. |
-| The same pattern elsewhere | A green edge. |
+| Selected | A selected pattern has a thick green frame, with a dark line inside it, so that it shows on any chip. When a whole column is selected, all its patterns have the frame, and its empty slots stay dark (**Decided**). A selected empty slot has the frame too. |
+| The same pattern elsewhere | A thin green edge. |
 | The column that plays | A line under its number grows with the steps that have played. |
 | A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
 | A song that is longer than the strip | It scrolls sideways: with the two arrow buttons, the wheel or a finger. While the song plays, the column that is heard stays in view, together with the next one. |
@@ -1366,9 +1366,9 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Topic | What ours does | When |
 |---|---|---|
 | Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over [the lowest part of the page](#the-page). The song, the grid and both rows of controls stay in view above it. The button is lit while the mixer is open. Pressing it again closes the mixer, and so does Escape. The panel has no heading and no Close of its own (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds a narrow strip for each of the 16 tracks, with its fader, its number, MUTE and SOLO, and the master at the right end. The faders are only 25 wide, so that all strips stand side by side. The numbers and the buttons keep the 44 by 44 that a finger needs. A brighter line after every fourth strip shows which tracks belong to one pattern, as in the grid. | First version |
-| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **65%** in a new song, because 16 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
+| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **60%** in a new song, because 16 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
-| Setting it exactly | Double-click or double-tap puts it back to 65%. Tapping the number lets you type one. | First version |
+| Setting it exactly | Double-click or double-tap puts it back to 60%. Tapping the number lets you type one. | First version |
 | Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
 | Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
 | Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |
