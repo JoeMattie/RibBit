@@ -6,8 +6,11 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 
 // The first save of a song with 8 tracks keeps its file, because apps from before cannot open the new one.
 
@@ -74,6 +77,24 @@ struct Rig {
     FakeDisk disk;
     std::optional<TestApp> app;
 };
+
+/// Changes the file just after the look that keepOldSongIn makes, before SafeSave looks again.
+void changeAfterTheLook(FakeDisk& disk, const fs::path& file, std::function<void()> change)
+{
+    disk.beforeCall = [file, change = std::move(change), wasRead = false, isDone = false](
+                          const std::string& kind, const fs::path& path) mutable {
+        if (wasRead && !isDone) {
+            isDone = true;
+            change();
+        }
+        wasRead = wasRead || (kind == "read" && path == file);
+    };
+}
+
+bool hasBytes(const FakeDisk& disk, const std::string& bytes)
+{
+    return std::ranges::any_of(disk.files, [&](const auto& file) { return file.second.contents == bytes; });
+}
 
 } // namespace
 
@@ -267,4 +288,97 @@ TEST_CASE("an app that is killed at any moment of the first save leaves the old 
             CHECK(after.has(song));
         }
     }
+}
+
+TEST_CASE("a song file missing at the look and back at the save is not replaced")
+{
+    Rig rig;
+    rig.open();
+    rig.disk.takeAway(song);
+    changeAfterTheLook(rig.disk, song, [&] { rig.disk.put(song, rig.old); });
+    const SaveEnd end = rig.app->save(song);
+    rig.disk.beforeCall = {};
+    CHECK_FALSE(end.saved);
+    CHECK(end.trouble == SaveTrouble::nameIsTaken);
+    CHECK(end.error.message == "This file has been changed since you opened or saved it.");
+    CHECK(end.oldSong.empty());
+    CHECK(rig.disk.at(song) == rig.old);
+    CHECK(hasBytes(rig.disk, rig.old));
+    CHECK(rig.app->keeper->hasUnsavedChanges());
+}
+
+TEST_CASE("a song file with other contents at the look and the known ones at the save is not replaced")
+{
+    Rig rig;
+    rig.open();
+    const std::string other = test::with(rig.old, "\"tempo\": 133", "\"tempo\": 99");
+    rig.disk.put(song, other);
+    changeAfterTheLook(rig.disk, song, [&] { rig.disk.put(song, rig.old); });
+    const SaveEnd end = rig.app->save(song);
+    rig.disk.beforeCall = {};
+    CHECK_FALSE(end.saved);
+    CHECK(end.trouble == SaveTrouble::nameIsTaken);
+    CHECK(end.error.message == "This file has been changed since you opened or saved it.");
+    CHECK(end.oldSong.empty());
+    CHECK(rig.disk.at(song) == rig.old);
+    CHECK(hasBytes(rig.disk, rig.old));
+    CHECK(rig.app->keeper->hasUnsavedChanges());
+}
+
+TEST_CASE("a song file known at the look and missing at the save is saved with its copy")
+{
+    Rig rig;
+    rig.open();
+    changeAfterTheLook(rig.disk, song, [&] { rig.disk.takeAway(song); });
+    const SaveEnd end = rig.app->save(song);
+    rig.disk.beforeCall = {};
+    rig.checkThatItWasKeptIn(kept, end);
+    CHECK(end.trouble == SaveTrouble::none);
+    CHECK(end.error.message.empty());
+    CHECK(hasBytes(rig.disk, rig.old));
+    CHECK_FALSE(rig.app->keeper->hasUnsavedChanges());
+}
+
+TEST_CASE("a missing agreed file that is back at the save is not replaced")
+{
+    Rig rig;
+    rig.open();
+    REQUIRE(rig.app->save(songs / "Other.rib").saved);
+    rig.app->change("Changed again");
+    const Agreed agreed = rig.app->agree(song);
+    REQUIRE(agreed.has_value());
+    CHECK(*agreed == checksumOf(rig.old));
+    rig.disk.takeAway(song);
+    changeAfterTheLook(rig.disk, song, [&] { rig.disk.put(song, rig.old); });
+    const SaveEnd end = rig.app->save(song, agreed);
+    rig.disk.beforeCall = {};
+    CHECK_FALSE(end.saved);
+    CHECK(end.trouble == SaveTrouble::nameIsTaken);
+    CHECK(end.error.message == "There is already a file with this name.");
+    CHECK(end.oldSong.empty());
+    CHECK(rig.disk.at(song) == rig.old);
+    CHECK(hasBytes(rig.disk, rig.old));
+    CHECK(rig.app->keeper->hasUnsavedChanges());
+}
+
+TEST_CASE("an agreed old song that is copied and then replaced by the known one is not replaced")
+{
+    Rig rig;
+    rig.open();
+    const std::string other = test::with(rig.old, "\"tempo\": 133", "\"tempo\": 99");
+    rig.disk.put(song, other);
+    const Agreed agreed = rig.app->agree(song);
+    REQUIRE(agreed.has_value());
+    CHECK(*agreed == checksumOf(other));
+    changeAfterTheLook(rig.disk, song, [&] { rig.disk.put(song, rig.old); });
+    const SaveEnd end = rig.app->save(song, agreed);
+    rig.disk.beforeCall = {};
+    CHECK_FALSE(end.saved);
+    CHECK(end.trouble == SaveTrouble::nameIsTaken);
+    CHECK(end.error.message == "This file has been changed since you opened or saved it.");
+    CHECK(end.oldSong.empty());
+    CHECK(rig.disk.at(song) == rig.old);
+    CHECK(rig.disk.at(kept) == other);
+    CHECK(hasBytes(rig.disk, rig.old));
+    CHECK(rig.app->keeper->hasUnsavedChanges());
 }
