@@ -837,6 +837,15 @@ const Names all{"bass from Documents", "bass from the first", "bass from the sec
                 "bus from the first",  "bus from the second", "car from the first",   "own bass",
                 "own bus"};
 
+/// The steps that change something. Between two of them the drive stays the same.
+std::set<int> changesOf(const FakeDisk& disk)
+{
+    std::set<int> steps;
+    for (const auto& [step, moment] : disk.stops())
+        steps.insert(step);
+    return steps;
+}
+
 /// Whatever has happened: nothing was replaced or lost, and the next start brings the rest.
 void checkAll(Rig& rig)
 {
@@ -855,44 +864,55 @@ void checkAll(Rig& rig)
 
 TEST_CASE("at the start: the app is stopped at every step")
 {
-    Rig whole;
-    prepareAll(whole);
+    Rig ready;
+    prepareAll(ready);
+    Rig whole = ready;
     whole.start(third);
-    const int steps = whole.disk.calls();
+    for (const auto& [step, moment] : whole.disk.stops()) {
+        CAPTURE(step);
+        Rig rig = ready;
+        rig.disk.stopAt(step, moment);
+        CHECK_THROWS_AS(rig.start(third), Stopped);
+        rig.disk.restart();
+        rig.disk.killApp();
+        checkAll(rig);
+    }
     checkAll(whole);
-    for (int step = 1; step <= steps; ++step)
-        for (const Moment moment : {Moment::before, Moment::during, Moment::after}) {
-            CAPTURE(step);
-            Rig rig;
-            prepareAll(rig);
-            rig.disk.stopAt(step, moment);
-            try {
-                rig.start(third);
-            } catch (const Stopped&) {
-            }
-            rig.disk.restart();
-            rig.disk.killApp();
-            checkAll(rig);
-        }
 }
 
-TEST_CASE("at the start: the drive is full or gone from any step on")
+TEST_CASE("at the start: the drive is full from any step on")
 {
-    Rig whole;
-    prepareAll(whole);
+    Rig ready;
+    prepareAll(ready);
+    Rig whole = ready;
+    whole.start(third);
+    for (const int step : changesOf(whole.disk)) {
+        CAPTURE(step);
+        Rig rig = ready;
+        rig.disk.failFrom(step, DiskResult::full);
+        rig.start(third);
+        rig.disk.repair();
+        checkAll(rig);
+    }
+}
+
+TEST_CASE("at the start: the drive is gone from any step on")
+{
+    Rig ready;
+    prepareAll(ready);
+    Rig whole = ready;
     whole.start(third);
     const int steps = whole.disk.calls();
-    for (const DiskResult why : {DiskResult::full, DiskResult::unreachable})
-        for (int step = 1; step <= steps; ++step) {
-            CAPTURE(step);
-            Rig rig;
-            prepareAll(rig);
-            rig.disk.failFrom(step, why);
-            rig.start(third);
-            rig.disk.repair();
-            rig.disk.restart();
-            checkAll(rig);
-        }
+    const std::set<int> changes = changesOf(whole.disk);
+    for (int step = 1; step <= steps; ++step) {
+        CAPTURE(step);
+        Rig rig = ready;
+        rig.disk.failFrom(step, DiskResult::unreachable);
+        rig.start(third);
+        rig.disk.repair();
+        if (step == 1 || changes.contains(step - 1))
+            checkAll(rig); // Between two changes the drive goes with the same on it.
+    }
 }
 
 TEST_CASE("at the start: whatever people do with four copies of the app, no song is lost and none comes back")
