@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -90,6 +91,9 @@ public:
     std::optional<PlaceRange> groupToDelete() const;
     /// Empty to select none. DELETE takes out a new group. When it only replaces another, DELETE stays as it was.
     void setGroup(std::optional<PlaceRange>);
+    /// Says where the group is after a drag that could be seen in two ways. It stays the group that was selected, so
+    /// Undo gives it back the places that it had.
+    void correctGroup(const PlaceRange&);
 
     /// Opens another song and starts afresh: first column, all of it selected, cursor at the top left, stopped.
     /// Lets go of every note that is held. On an Error the open song stays as it was, and so do playback and the held
@@ -250,7 +254,11 @@ private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void playTriedPitches();
     void forgetTriedPitches();
-    void followSong();
+    void followSong() { followSong(group()); }
+    void followSong(std::optional<PlaceRange> groupNow);
+    void rememberGroup();
+    std::optional<PlaceRange> groupInHistory() const;
+    void replaceGroup(std::optional<PlaceRange>);
     void followPlayback();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
@@ -311,6 +319,12 @@ private:
     // DELETE takes out the group. Only a choice or something new in the song changes this, no other edit.
     bool groupWasChosenLast = false;
     std::vector<Column> knownOrder;
+    /// Where the group was in the orders that it has been through since it was selected.
+    struct GroupInOrder {
+        std::vector<Column> order;
+        PlaceRange places;
+    };
+    std::deque<GroupInOrder> earlierGroups;
 
     bool looping = false;
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
