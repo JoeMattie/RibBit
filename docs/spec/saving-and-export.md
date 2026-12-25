@@ -18,7 +18,7 @@ The labels, and the Keep / change / skip column for Louie, are those of the [fea
 - **Observed** here means seen by the worker who drove iSequence for the feature spec, or measured in the files exported then. iSequence was not opened again for this document.
 - **Read** also covers the official documentation of other programs, always with a link.
 
-Steps are counted 1 to 32 and tracks 1 to 8. In the MIDI part, "row" means one of the grid's 8 tracks, because a MIDI file has tracks of its own.
+Steps are counted 1 to 32 and tracks 1 to 12. In the MIDI part, "row" means one of the grid's 12 tracks, because a MIDI file has tracks of its own. In the rest, it means one of the [4 rows of patterns](feature-spec.md#2-ours-patterns-and-songs).
 
 ---
 
@@ -220,18 +220,29 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
-| `formatVersion` | whole number | 1 or more | none | The version of these rules the file was written with. Now 1. Missing or invalid: damaged. |
-| `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 1. |
+| `formatVersion` | whole number | 1 or more | none | The version of these rules the file was written with. Now 2. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
+| `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 2, so an app from before the 12 tracks refuses it and leaves it alone. |
 | `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
-| `tracks` | list | exactly 8 | all defaults | In order, track 1 first. Extra ones are dropped. |
+| `shape` | object | – | none | How many patterns play together, and how large they are. [See below](#shape). Missing: damaged. |
+| `tracks` | list | exactly 12 | all defaults | In order, track 1 first. Extra ones are dropped. |
 | `master` | object | – | all defaults | |
 | `instruments` | list | 1 to 99 | one starting sound | |
 | `savedSounds` | list | up to 200 | empty | [Room for a later feature](#savedsounds). Written only when it holds something, so a file without it is not damaged. |
-| `patterns` | list | up to 100 | none | Missing: damaged. There are only 100 [numbers](#patterns), so any others are dropped as a repair. |
-| `order` | list of whole numbers | 1 to 500 entries | none | The pattern number at each position. An entry that is not a valid pattern number is dropped as a repair. Missing, or empty after that: damaged. More than 500: refused. |
+| `patterns` | list | up to 1,000 | none | Missing: damaged. There are only 1,000 [numbers](#patterns), so any others are dropped as a repair. |
+| `order` | list of lists | 1 to 500 entries | none | One list for each column of the song: the 4 pattern numbers from the top row down, with `null` for an empty slot. Anything else in a slot leaves it empty, as a repair. A column without any pattern is dropped as a repair. Missing, or empty after that: damaged. More than 500: refused. |
 
 Apart from the one for `savedSounds`, these limits are those of the [feature spec](feature-spec.md#2-ours-patterns-and-songs), and they are the same in the app and in the file. A later version that allows more must raise `oldestReader`, because this one would drop the added patterns or refuse the song.
+
+### `shape`
+
+| Field | Kind | In this version |
+|---|---|---|
+| `rows` | whole number | 4 |
+| `tracksInPattern` | whole number | 3 |
+| `steps` | whole number | 32 |
+
+The numbers stand in the file so that a later version can have others. This version opens only songs with these. Another shape is refused, and nothing is repaired or cut off: "This song has 8 rows of patterns with 3 tracks and 32 steps. …" A shape that is missing or makes no sense means damaged.
 
 ### `song`, `tracks` and `master`
 
@@ -242,7 +253,7 @@ Apart from the one for `savedSounds`, these limits are those of the [feature spe
 | `song.comment` | text | up to 1,000 characters, line breaks allowed | empty |
 | `song.tempo` | whole number | 40 to 280 BPM | 120 |
 | `song.shuffle` | whole number | 0 to 100 percent | 0 |
-| `tracks[].volume` | whole number | 0 to 100 percent | 80 |
+| `tracks[].volume` | whole number | 0 to 100 percent | 65 |
 | `tracks[].mute` | true or false | – | false |
 | `tracks[].solo` | true or false | – | false |
 | `master.volume` | whole number | 0 to 100 percent | 100 |
@@ -315,8 +326,8 @@ When file and app do not match:
 
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
-| `number` | whole number | 0 to 99 | none | The number shown in the song strip, as 00 to 99. Missing, invalid or used twice: drop the later entry. |
-| `cells` | list | up to 256 | empty | Only filled slots. A slot that is not listed is empty. |
+| `number` | whole number | 0 to 999 | none | The number that the person sees. Missing, invalid or used twice: drop the later entry. |
+| `cells` | list | up to 96 | empty | Only filled slots. A slot that is not listed is empty. |
 
 - **What to write:** every pattern in `order`, and every pattern that holds anything. A pattern taken out of the song keeps its notes this way.
 - **A number in `order` that is not in `patterns`** is an empty pattern of 32 steps. The reader adds it. That is not damage.
@@ -325,7 +336,7 @@ When file and app do not match:
 
 | Field | Kind | Range | Default | In which cells |
 |---|---|---|---|---|
-| `track` | whole number | 1 to 8 | none | All |
+| `track` | whole number | 1 to 3 | none | All. Counted within the pattern: the row decides which tracks of the song these are. |
 | `step` | whole number | 1 to 32 | none | All |
 | `type` | text | `note`, `stop` or `break` | none | All |
 | `pitch` | whole number | 36 to 120 (C-0 to C-7) | none | Notes |
@@ -338,7 +349,7 @@ When file and app do not match:
 - **Velocity 0 does not exist** in our songs, as the [feature spec](feature-spec.md#details-that-follow-from-those-decisions) says, and the app never writes it. If a file holds 0 or less, the reader makes it 1 and reports a repair, like any value outside its range. The note keeps its place and still ends the one before it. It is 42 dB quieter than a full note, so almost silent.
 - **Cannot be placed:** a cell whose `track`, `step` or `type` is missing or not allowed, or a note without a `pitch`, is dropped as a repair. If two cells share a slot, the first one stays.
 - **A number with no instrument behind it:** the note stays, and is silent until that instrument exists.
-- **Break:** it ends the pattern for all 8 tracks. Cells after it are kept in the file but do not play.
+- **Break:** it ends the column for all 12 tracks. Cells after it are kept in the file but do not play.
 
 ### Example
 
@@ -347,8 +358,8 @@ A complete small song. To keep it short, only some synth settings are listed and
 ```json
 {
   "format": "pattern-song",
-  "formatVersion": 1,
-  "oldestReader": 1,
+  "formatVersion": 2,
+  "oldestReader": 2,
   "savedBy": "PatternSequencer 0.1.0",
   "song": {
     "title": "Example",
@@ -357,6 +368,7 @@ A complete small song. To keep it short, only some synth settings are listed and
     "tempo": 120,
     "shuffle": 50
   },
+  "shape": { "rows": 4, "tracksInPattern": 3, "steps": 32 },
   "tracks": [
     { "volume": 80, "mute": false, "solo": false },
     { "volume": 80, "mute": false, "solo": false },
@@ -365,7 +377,11 @@ A complete small song. To keep it short, only some synth settings are listed and
     { "volume": 80, "mute": false, "solo": false },
     { "volume": 80, "mute": false, "solo": false },
     { "volume": 80, "mute": false, "solo": false },
-    { "volume": 80, "mute": false, "solo": false }
+    { "volume": 80, "mute": false, "solo": false },
+    { "volume": 65, "mute": false, "solo": false },
+    { "volume": 65, "mute": false, "solo": false },
+    { "volume": 65, "mute": false, "solo": false },
+    { "volume": 65, "mute": false, "solo": false }
   ],
   "master": { "volume": 100 },
   "instruments": [
@@ -398,11 +414,11 @@ A complete small song. To keep it short, only some synth settings are listed and
       ]
     }
   ],
-  "order": [0, 0, 1]
+  "order": [[0, null, null, null], [0, null, null, null], [1, null, null, null]]
 }
 ```
 
-It plays pattern 00 twice, cut to 11 steps by the break, and then all 32 steps of pattern 01. That takes about 6.8 seconds, plus the fade-out. The [MIDI section](#worked-example) shows its notes one by one.
+It uses only the top row. It plays pattern 00 twice, cut to 11 steps by the break, and then all 32 steps of pattern 01. That takes about 6.8 seconds, plus the fade-out. The [MIDI section](#worked-example) shows its notes one by one.
 
 ### Writing rules
 
@@ -454,7 +470,8 @@ Read in this order, and stop at the first problem:
 | File | What happens | Message |
 |---|---|---|
 | Same version | Opens. | None |
-| Older | Always opens. Saving writes the current version. | None |
+| Older | Opens. Saving writes the current version. A song of version 1 gets [12 tracks](#songs-of-version-1). | For a song of version 1: "This song was made with 8 tracks. It has 12 now." |
+| Another [shape](#shape) | Refused. | It names both shapes, and says that the file stays as it is. |
 | Newer, or with any setting, choice or `synthVersion` this app does not know | Opens, if `oldestReader` is no newer than this app's version. | "This song was made with a newer version. Some of it will be missing or sound different." It lists the sounds and patterns concerned. |
 | Newer, and `oldestReader` is newer too | Refused. | "This song needs a newer version of RibBit." |
 | Not one of our files | Refused. | "This is not a RibBit song." |
@@ -464,7 +481,17 @@ Read in this order, and stop at the first problem:
 
 **A newer sound on its own** gets the same message, with "sound" for "song", but without the list. One of the person's own sounds plays at once, and the message stands beside the controls for a few seconds. Nobody has to close it, so going through the list with the arrows stays quick. It comes once each time that such a sound is loaded, and goes when another sound is open. For a sound inside a song, the message of the song is enough. **Later:** a message about a sound on its own that was damaged and has been repaired. So far it opens without one.
 
-**Protecting the original.** After opening a newer or repaired file, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
+**Protecting the original.** After opening a newer or repaired file, or a song of version 1, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
+
+### Songs of version 1
+
+They were made with test builds up to 27. A pattern had all 8 tracks, one pattern played at a time, and `order` was a list of plain numbers from 0 to 99.
+
+- Tracks 1 to 3, 4 to 6, and 7 and 8 of each pattern become patterns in rows 1, 2 and 3. So every note stays on its track, and the song sounds the same. Row 4 stays empty.
+- A part without anything in it leaves its slot empty, but each old pattern gives at least one new one.
+- The new patterns are numbered in this order: by their old number, then by row. Equal parts are not joined.
+- Tracks 1 to 8 keep their volume, MUTE and SOLO. Tracks 9 to 12 start at 65%.
+- One line in the code, `opensOldSongs`, can switch this off. Then such a song is refused: "This song comes from an older version of RibBit and cannot be opened. The file stays as it is."
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, raises `formatVersion` by 1. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else. An app always writes its own version number, even when it keeps settings it does not know.
 
@@ -478,8 +505,8 @@ Files may come from strangers. The app must never crash on one, and never run or
 
 | What | At most |
 |---|---|
-| Patterns | 100. The numbers 0 to 99 allow no more. |
-| Positions in `order` | 500 |
+| Patterns | 1,000. The numbers 0 to 999 allow no more. |
+| Columns in `order` | 500 |
 | Sounds in `savedSounds` | 200 |
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
 | Settings and choices this app does not know, for each instrument and each saved sound | 262,144 bytes (256 KB). Count how much shorter the song file would be without them. |
@@ -489,7 +516,7 @@ Files may come from strangers. The app must never crash on one, and never run or
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
 - **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 23,000 zeros that take 253,000 bytes in a preset take 299,000 in a song.
-- **Editing cannot break a limit.** 100 full patterns take about 5 MB, 99 instruments at most 27 MB more, and 200 saved sounds at most 53 MB. That leaves about 50 of the 134 million bytes for new parts of a song, such as curves.
+- **Editing cannot break a limit.** 1,000 full patterns take about 19 MB, 99 instruments at most 27 MB more, and 200 saved sounds at most 53 MB. That leaves about 35 of the 134 million bytes for new parts of a song, such as curves.
 - **Later versions** must keep new settings within these limits, so that older ones can open their songs.
 
 ### Room for later features
@@ -725,7 +752,7 @@ Times are counted from the start of the song and rounded only once. iSequence ro
 | Tempo | One tempo event at the start. |
 | Time signature | One 4/4 at the start. Shortened patterns do not change it, so bar lines after them no longer match the patterns. |
 | Repeated patterns | Written out in full each time, in song order. MIDI has no "play again". |
-| Position markers | A text marker at the start of each position, such as `Pattern 03`. It does no harm if a program ignores it. |
+| Position markers | A text marker at the start of each column with the numbers of its patterns, such as `Patterns 03, 07`. It does no harm if a program ignores it. |
 | Pattern breaks | As played. Nothing after the break is written, and the next pattern follows at once. A pattern with a break on step 1 is skipped. |
 | Shuffle | In the position of each note, as played. For straight notes, set shuffle to 0 before exporting. |
 | Velocity | The stored number, 1 to 127. Instrument and track volume do not change it. |
@@ -849,10 +876,10 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Same bytes, any language | Saving a song twice gives identical files, also with the computer set to a language that uses decimal commas. |
 | Same sound | Audio made before saving and after opening is identical, sample for sample. |
 | The example in this document | Opens without repairs and gives the MIDI notes in the table above. |
-| Range of each field | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. Velocity 0 becomes 1 and is reported. A pattern with the number 100 is dropped and reported, and so is every position that names it. |
-| Largest song | 100 full patterns, 500 positions, 99 instruments and 200 saved sounds, each sound with unknown settings at the limit. It opens, saves and opens again. So does the one with the most values: every unknown setting is full of empty lists. |
+| Range of each field | For every field: lowest, highest, just outside, missing and wrong kind each give the result in the tables. Velocity 0 becomes 1 and is reported. A pattern with the number 1,000 is dropped and reported, and so is every slot that names it. |
+| Largest song | 1,000 full patterns, 500 columns, 99 instruments and 200 saved sounds, each sound with unknown settings at the limit. It opens, saves and opens again. So does the one with the most values: every unknown setting is full of empty lists. |
 | At the limit | Unknown settings of exactly 262,144 bytes and 32 levels, measured in the song. As a song and as a preset, they load, save and open again with every value the same. |
-| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 23,000 zeros. In a song: 501 positions, and 100,000 levels. |
+| Over a limit | Each is refused, and the song, its undo list, the dot and all files stay as they were. In a song and in a preset: one byte or one level more. In a preset: 32 levels of its own, and 23,000 zeros. In a song: 501 columns, and 100,000 levels. |
 | Later features | A file with an unknown control holding a list, an unknown waveform and a newer `synthVersion` opens and plays. All three are reported, and all are still there after saving. The same goes for a song and a sound with four oscillators, each with a drawn wave of 1,024 points, also after another setting of the sound was changed. |
 | Permanent ids | The ids of all controls and choices are compared with a list kept in the tests. Adding one is fine. The test fails if one is renamed or removed. |
 | Mute and solo | For every track, both come back as they were saved. Changing one shows the dot. |

@@ -435,6 +435,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
+| Tracks | 8, and one pattern has them all | **12 in 4 rows.** A pattern has 3 tracks, and 4 of them play together (decided by Louie, 2026-12-25). See [patterns and songs](#2-ours-patterns-and-songs). | First version |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none, but a line shows which note a stop ends. See [How long notes ring](#how-long-notes-ring). | First version |
@@ -919,9 +920,9 @@ After Undo has taken back a take, Redo brings all of it back, with the changes b
 
 All of this is **Proposal**, for the first version. iSequence obeys a break only when the playhead reaches it, so it can play steps that lie after a break. Ours follows one simple rule instead:
 
-> **A step on or after the pattern's break never starts playing.** The break that counts is the earliest one on any of the 8 tracks. A break on step N leaves N − 1 steps.
+> **A step on or after the break never starts playing.** The break that counts is the earliest one on any of the 12 tracks. It ends all four patterns of the column. A break on step N leaves N − 1 steps.
 
-The app checks this each time a step ends, using the pattern as it is at that moment.
+The app checks this each time a step ends, using the patterns as they are at that moment. In this section and the next one, "the pattern" on screen or playing means the four patterns of a column together.
 
 | Situation | What ours does |
 |---|---|
@@ -944,11 +945,11 @@ This applies while playing, with "Tapping the grid moves the playhead" on. The p
 
 | Question | Answer |
 |---|---|
-| What does the app remember? | The song position, pattern and step you tapped, as they were when you let go. What the screen shows after that does not change where the jump goes. The app remembers this for the jump and for the pattern it starts, but not for what comes after that pattern. |
+| What does the app remember? | The song position and the step you tapped, as they were when you let go. What the screen shows after that does not change where the jump goes. If the position moves in the song meanwhile, the jump follows it, and if it is gone, there is no jump. |
 | When does it jump? | When the step that is playing as you let go ends. The tapped step comes next, before anything else that was due. |
-| When is the break checked? | At that same moment, using the earliest break in the **remembered** pattern as it is then. If the tapped step is on or after that break, there is no jump, and playback goes on as if you had not tapped. |
+| When is the break checked? | At that same moment, using the earliest break at the **remembered** position as it is then. If the tapped step is on or after that break, there is no jump, and playback goes on as if you had not tapped. |
 | What does a break block? | **Only the jump.** The rest of the tap still happens when you let go: the cursor moves, the slot is selected, the velocity slider follows, and the instrument switches if that toggle is on. |
-| What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or on a box in the song strip. |
+| What if you tap twice before the step ends? | The last tap counts, whether it was on the grid or in the song. |
 | What happens to notes still sounding? | They carry on, as at any change of pattern. Once [live recording](#live-recording) is built, a recorded note that is still waiting is written in the step that plays after the jump. A waiting stop looks at that step's slot, as under [letting go](#live-recording): it goes into an empty slot, and waits on after a glide. |
 | Where does the song go afterwards? | The pattern plays from the tapped step to its end. What follows comes from [What plays next](#what-plays-next), as after any other pattern. With LOOP off, that is the position after the tapped one. With LOOP on and no group, it is the position **on screen at that moment**. With a looping group, it is the next position in the group, or the first one if the tapped position is not in it. |
 
@@ -1116,57 +1117,86 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 
 ## 2. Ours: patterns and songs
 
-Everything here is **Proposal**. The first version includes multiple patterns and song arrangement.
+**Decided** by Louie, 2026-12-25: a song is a grid of patterns, 4 rows high. Louie: "it is a grid where you can slot patterns, and it is a 4 rows actually, and each pattern is 3 tracks high, so you have 12 total tracks visible at any time." And: "with the 4 track version you can make just a few patterns and accomplish same thing". The rest of this section is **Proposal** unless a row says **Decided**.
 
 ### Rules
 
-- A song is a list of positions. Each position holds only a pattern number. The notes belong to the pattern.
-- A song always has at least one position.
-- Limits: **100 patterns** (00 to 99) and **500 positions**. At 120 BPM, 500 full patterns last about 33 minutes. At a limit, the button is greyed out and says why.
+- **Decided:** a pattern is 3 tracks by 32 steps. A song has 4 rows. The pattern in row 1 plays on tracks 1 to 3, the one in row 2 on tracks 4 to 6, then 7 to 9 and 10 to 12. All 12 tracks are visible at once.
+- A song is a list of **columns**, played from left to right. The four patterns of a column play together. The number above a column is its place in the song, counted from 1.
+- A slot of the grid holds only a pattern number, or nothing. The notes belong to the pattern. The same pattern can stand in several slots, also in different rows, and an edit changes it everywhere.
+- **Decided:** patterns have plain numbers, and one list for all rows. Any pattern can go into any row.
+- An empty slot is allowed. A column with nothing in it is not: it disappears. A song always has at least one pattern.
+- **Decided:** a pattern break in any row ends the whole column.
+- Limits: **1,000 patterns** (0 to 999, shown with at least two digits) and **500 columns**. At 120 BPM, 500 full columns last about 33 minutes. At a limit, the button is greyed out and says why.
+- A new song has one column with four blank patterns, and the whole column is selected.
 - Every change here can be undone.
-- An action happens completely or not at all. If it would leave no positions, or go past a limit, nothing changes and a message says why.
+- An action happens completely or not at all. If it would leave no pattern in the song, or go past a limit, nothing changes and a message says why.
+
+### Selecting
+
+| Topic | What ours does |
+|---|---|
+| A click on a pattern | Selects this one. Its column comes to the screen, and the cursor moves into its row, so that the keys write there. |
+| A click on the number above a column | **Decided:** selects the whole column. |
+| An empty slot | Can be selected, too. |
+| A click in the grid of notes | Does not change what is selected in the song. |
+| When playback moves on to the next column | The selected row stays selected there. |
 
 ### Actions
 
-| Action | What ours does | When |
+| Action | With one pattern selected | With the whole column selected |
 |---|---|---|
-| Strip, NEW, CLONE, REPEAT, ▲ and ▼ | As in iSequence, except that ▲ stops at 99. | First version |
-| New number for NEW and CLONE | The lowest number that is empty **and** not used anywhere in the song. A pattern with notes in it is never overwritten. iSequence does not reuse numbers. Ours does, because it has a limit. | First version |
-| No free number left | NEW and CLONE are greyed out. REPEAT still works. | First version |
-| Repeated patterns | When the current pattern is used more than once, the strip marks its other positions. This warns you that an edit changes them all. | First version |
-| Move a position | Drag its box to a new place. The others shift to make room. | First version |
-| DELETE | Removes the position, not the pattern. No confirmation, because undo brings it back. | First version |
-| DELETE on the only position, or on a group that is the whole song | Greyed out. In iSequence, DELETE on the only position does nothing. | First version |
-| A pattern no longer in the song | Keeps its notes, as in iSequence, and is saved with the song. ▲ and ▼ can bring it back. | First version |
-| Selecting a group | GROUP, then tap the first and last positions. Tapping a box outside the group ends the selection. Tapping one inside keeps it. | First version |
-| Copy, Paste (clone), Paste (repeat), Delete on a group | As in iSequence, plus delete. Paste goes after the current position. | First version |
-| Paste (clone) when a pattern appears twice in the group | It is copied once, and both places use the copy. So 01 01 02 becomes 03 03 04. | First version |
-| Pasting a group that does not fit | If the song would go past 500 positions, or Paste (clone) needs more free pattern numbers than there are, nothing is pasted. For example, 2 positions cannot be pasted into a song of 499. | First version |
-| Naming patterns or sections | Not included. | Later, if Louie wants it |
+| NEW | Puts an empty pattern into the slot to the right, in the same row. If that is taken, a new column comes in between, with nothing in its other rows. On an empty slot, it fills that slot. | Adds a column with four empty patterns right after it. |
+| CLONE | **Decided:** the same with a copy that has a new number. | **Decided:** adds a column right after it, in which each pattern is a copy with a new number. |
+| REPEAT | **Decided:** the same with the same number. | **Decided:** adds a column right after it with the same numbers. |
+| DELETE | Empties the slot. | Removes the column. |
+| ▲ and ▼ | Show the next higher or lower number in this slot. Numbers that are not used yet appear as empty patterns. | Greyed out: "Tap one pattern in the song first." |
+| Dragging | Onto an empty slot, the pattern moves. Onto another pattern, the two change places. Both work in any row. Behind the last column, it gets a column of its own. | Dragging the number above a column moves the column. The others shift to make room. |
+
+After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
+
+| Topic | What ours does |
+|---|---|
+| Empty slots of a column that is cloned or repeated | **Decided:** they stay empty. |
+| One pattern in two rows of a column that is cloned | Both slots get the same new number, as they shared it before. |
+| CLONE, REPEAT, ▲ and ▼ on an empty slot | Greyed out: "There is no pattern here." |
+| Writing a note into an empty row | Makes a pattern there. Undo takes both away. |
+| New number for NEW and CLONE | The lowest number that is empty **and** not used anywhere in the song. A pattern with notes in it is never overwritten. iSequence does not reuse numbers. Ours does, because it has a limit. |
+| No free number left | NEW and CLONE are greyed out. REPEAT still works. |
+| Repeated patterns | The song marks the other slots with the same number. This warns you that an edit changes them all. |
+| DELETE | Takes the pattern out of the slot, not out of the song. No confirmation, because undo brings it back. The last pattern of a song cannot be deleted. |
+| A pattern no longer in any slot | Keeps its notes, as in iSequence, and is saved with the song. ▲ and ▼ can bring it back. |
+| Selecting a group | GROUP, then tap the first and the last column. A group always holds whole columns. Tapping a column outside the group ends the selection. Tapping one inside keeps it. |
+| Copy, Paste (clone), Paste (repeat), Delete on a group | As in iSequence, plus delete. Paste goes after the current column. |
+| Paste (clone) when a pattern appears twice in the group | It is copied once, and all its places use the copy. So 01 01 02 becomes 03 03 04. |
+| Pasting a group that does not fit | If the song would go past 500 columns, or Paste (clone) needs more free pattern numbers than there are, nothing is pasted. For example, 2 columns cannot be pasted into a song of 499. |
+| Naming patterns or sections | Not included. Later, if Louie wants it. |
 
 ### What plays next
 
 Playing, looping and skipping all follow the same two steps.
 
+A **position** is a column with its number.
+
 **1. The playing order** is the list of positions that can come up:
 
 | LOOP | Group selected? | Playing order |
 |---|---|---|
-| Off | Either | Every position in the song |
-| On | No | The position on screen only |
-| On | Yes | The positions in the group |
+| Off | Either | Every column of the song |
+| On | No | The column on screen only |
+| On | Yes | The columns in the group |
 
-**2. The search.** Given a position to start from, look at it first, then at the ones after it in the playing order. After the last, go on from the first. Stop after one full round. The first position whose pattern has at least one step is the **next playable position**. If there is none, nothing can play: playback stops, or does not start, and a message says why. Because each position is looked at once at most, the search always ends.
+**2. The search.** Given a position to start from, look at it first, then at the ones after it in the playing order. After the last, go on from the first. Stop after one full round. The first position that has at least one step, so no break on step 1 in any of its rows, is the **next playable position**. If there is none, nothing can play: playback stops, or does not start, and a message says why. Because each position is looked at once at most, the search always ends.
 
-**With LOOP on and no group selected, the position on screen loops.** (**Proposal**) NEW, CLONE and REPEAT bring a new position to the screen. So the pattern that is playing goes on to its end, and then the new position plays and loops. It makes no difference how the playing pattern was started, for example by a [tap on the grid](#jumping-by-tapping-the-grid).
+**With LOOP on and no group selected, the position on screen loops.** (**Proposal**) NEW, CLONE and REPEAT bring a new position to the screen. So the column that is playing goes on to its end, and then the new position plays and loops. It makes no difference how the playing column was started, for example by a [tap on the grid](#jumping-by-tapping-the-grid).
 
 This is the only rule for what plays next. Only the starting point differs:
 
 | When | The search starts from |
 |---|---|
-| A pattern ends | With LOOP on and no group selected: the position on screen at that moment. Otherwise: the position after the one that just played. |
+| A column ends | With LOOP on and no group selected: the position on screen at that moment. Otherwise: the position after the one that just played. |
 | You press play | The position on screen |
-| You tap a box while playing | The tapped position |
+| You tap a pattern or the number of a column while playing | The tapped position |
 | The position that was playing has been deleted | The position that took its place, or position 1 if it was the last |
 | The starting point is not in the playing order, for example because you selected a group elsewhere | The first position in the playing order |
 
@@ -1175,11 +1205,12 @@ This is the only rule for what plays next. Only the starting point differs:
 | Topic | What ours does | When |
 |---|---|---|
 | No gaps, and notes carrying over from one pattern to the next | As in iSequence. This includes going back to the start of the song, a group or a single pattern. | First version |
-| Changing the song while it plays | NEW, CLONE, REPEAT, ▲, ▼, DELETE, moving, pasting, LOOP and undo show at once in the strip and grid. For the sound, they count **when the pattern now playing ends**. Until then it plays on, even if it was deleted. This is simpler than iSequence, where a deletion is heard at once. | First version |
+| Changing the song while it plays | NEW, CLONE, REPEAT, ▲, ▼, DELETE, moving, pasting, LOOP and undo show at once in the strip and grid. For the sound, they count **when the column now playing ends**. Until then its patterns play on, even if they were deleted. This is simpler than iSequence, where a deletion is heard at once. | First version |
+| Changing the column that plays | A pattern that is put into an empty row of it joins at once, at the step that plays. One that is taken out, or replaced by another number, plays on to the end of the column. One that is moved to another row stays on its tracks until then. | First version |
 | Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
-| Playhead while another pattern is on screen | Hidden. It shows only when the pattern on screen is the one playing. | First version |
-| Tapping a box while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped pattern. If that pattern has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding carry on. | First version |
-| Tapping a box while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
+| Playhead while another column is on screen | Hidden. It shows only when the column on screen is the one playing. | First version |
+| Tapping a pattern or a column while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped column. If that column has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding carry on. | First version |
+| Tapping a column while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
 | Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
 
 ---
@@ -1270,14 +1301,14 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Topic | What ours does | When |
 |---|---|---|
 | Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over the lower part of the window. The grid and the button stay visible above it. The button is lit while the mixer is open, and pressing it again closes the mixer (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds the 8 track faders, with MUTE and SOLO under each, and the master. | First version |
-| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **80%**, as in iSequence. | First version |
+| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **65%** in a new song, because 12 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
-| Setting it exactly | Double-click or double-tap puts it back to 80%. Tapping the number lets you type one. | First version |
+| Setting it exactly | Double-click or double-tap puts it back to 65%. Tapping the number lets you type one. | First version |
 | Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
 | Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
 | Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |
 | Master volume and export | **Decided:** it does count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
-| Limiter | Always on, with no button. Eight tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
+| Limiter | Always on, with no button. Twelve tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
 | Limiter delay | Looking ahead makes everything come out 2 ms later, rounded to whole samples: 88 at 44,100 a second and 96 at 48,000. That is the same for every sound, so notes stay in time with each other. | First version |
 | Limiter delay in playback | Counted as part of the total sound delay, together with the sound device's. The playhead on screen, and the timing of live recording, both allow for the total. | First version |
 | Another sound device, or closing the app | The sound fades out over 5 ms, and on the next device it fades in the same way. So nothing clicks, and the song goes on where it was. The app waits for the fade for 0.2 seconds at most, also when the computer cannot keep up. A device with a longer delay than 0.2 seconds can still click. With blocks of 4,096 frames, a delay of about 0.1 seconds can already click. | First version |
