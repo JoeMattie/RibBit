@@ -94,10 +94,11 @@ public:
     void hearSlot(SlotPosition);
     /// The same whatever the toggle says. For the wheel, which has just changed the pitch of this note.
     void soundSlot(SlotPosition);
-    /// For a drag that will change the pitch of this note: sounds it at the new pitch, until letGoOfNotes(). Until
-    /// setDragging(false), the song also plays it at that pitch, through any edit. The open song stays as it is.
-    void tryPitch(SlotPosition, Pitch);
-    /// Ends what hearSlot(), soundSlot() or tryPitch() sounds. For a press that turns into a drag, and for the wheel.
+    /// For a drag that will give these notes new pitches: sounds the first one, which is under the pointer, until
+    /// letGoOfNotes(). Until setDragging(false), the song also plays all of them at these pitches, through any edit,
+    /// unless the first one has gone. The open song stays as it is.
+    void tryPitches(const std::vector<NotePitch>&);
+    /// Ends what hearSlot(), soundSlot() or tryPitches() sounds. For a press that turns into a drag, and for the wheel.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
     void soundSlotForABeat(SlotPosition);
@@ -126,7 +127,7 @@ public:
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
-    /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitch() does.
+    /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() does.
     void setDragging(bool);
     /// Buttons outside the grid that edit, or change the selection, do nothing while this is true.
     bool isDragging() const { return dragging; }
@@ -228,7 +229,7 @@ public:
     void removeListener(Listener* listener) { listeners.remove(listener); }
 
 private:
-    /// The pitch that a drag has reached, in a pattern that was on screen.
+    /// The pitch that a note has reached in a drag, in a pattern that was on screen.
     struct TriedPitch {
         Identity pattern;
         SlotPosition slot;
@@ -236,8 +237,8 @@ private:
     };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
-    void playTriedPitch();
-    void forgetTriedPitch();
+    void playTriedPitches();
+    void forgetTriedPitches();
     void followSong();
     void followPlayback();
     void followTo(const Playhead&);
@@ -311,7 +312,7 @@ private:
 
     HeldNotes held;
     Press slotPress = Press::none;
-    std::optional<TriedPitch> triedPitch; // While there is one, the engine has a song of its own.
+    std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider groupedSlider = nullptr;         // Whose undo group is open.

@@ -36,6 +36,13 @@ int afterEdit(int place, const std::vector<Column>& before, const std::vector<Co
     return identity ? findPlace(after, *identity).value_or(place) : place;
 }
 
+/// Null when the pattern has gone, or the slot holds something else.
+Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
+{
+    const auto found = std::ranges::find(song.patterns, pattern, &Pattern::identity);
+    return found == song.patterns.end() ? nullptr : std::get_if<Note>(&found->at(inPattern(position)));
+}
+
 } // namespace
 
 Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, const HeardPlayhead& heardToUse,
@@ -244,40 +251,44 @@ void Workspace::soundSlot(SlotPosition position)
     held.letGo(std::exchange(slotPress, holdNotes(SlotRect::single(position))));
 }
 
-void Workspace::tryPitch(SlotPosition position, Pitch pitch)
+void Workspace::tryPitches(const std::vector<NotePitch>& notes)
 {
     letGoOfNotes();
-    const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(position.track)));
-    if (!pattern)
+    const auto patterns = shownPatterns().patterns;
+    std::vector<TriedPitch> tried;
+    for (const auto& [position, pitch] : notes)
+        if (const auto& pattern = patterns.at(static_cast<std::size_t>(rowOf(position.track))))
+            tried.push_back({*pattern, position, pitch});
+    if (tried.empty() || tried.front().slot != notes.front().slot)
         return;
-    triedPitch = TriedPitch{*pattern, position, pitch};
-    playTriedPitch();
+    triedPitches = std::move(tried);
+    playTriedPitches();
+    const auto& [position, pitch] = notes.front();
     if (const Note* note = noteAt(position)) {
-        Note tried = *note;
-        tried.pitch = pitch;
+        Note heardNote = *note;
+        heardNote.pitch = pitch;
         slotPress = held.newPress();
-        held.sound(slotPress, position.track, tried, layerOfGrid());
+        held.sound(slotPress, position.track, heardNote, layerOfGrid());
     }
 }
 
-/// Gives the engine a copy of the song with that pitch. Only the engine gets it, so undo and files never see it.
-void Workspace::playTriedPitch()
+/// Gives the engine a copy of the song with those pitches. Only the engine gets it, so undo and files never see it.
+void Workspace::playTriedPitches()
 {
-    if (!triedPitch)
+    if (triedPitches.empty())
         return;
     auto song = std::make_shared<Song>(editor.song());
-    const auto pattern = std::ranges::find(song->patterns, triedPitch->pattern, &Pattern::identity);
-    if (pattern == song->patterns.end())
-        return;
-    if (Note* note = std::get_if<Note>(&pattern->at(inPattern(triedPitch->slot)))) {
-        note->pitch = triedPitch->pitch;
-        engine.setSong(std::move(song));
-    }
+    if (const auto& dragged = triedPitches.front(); !findNote(*song, dragged.pattern, dragged.slot))
+        return; // The drag changes nothing any more, and the engine has the open song.
+    for (const auto& [pattern, position, pitch] : triedPitches)
+        if (Note* note = findNote(*song, pattern, position))
+            note->pitch = pitch;
+    engine.setSong(std::move(song));
 }
 
-void Workspace::forgetTriedPitch()
+void Workspace::forgetTriedPitches()
 {
-    if (std::exchange(triedPitch, std::nullopt))
+    if (!std::exchange(triedPitches, {}).empty())
         engine.setSong(editor.snapshot());
 }
 
@@ -339,7 +350,7 @@ void Workspace::setDragging(bool isDragging)
     dragging = isDragging;
     if (!dragging) {
         letGoOfNotes();
-        forgetTriedPitch();
+        forgetTriedPitches();
     }
     followPlayback();
 }
@@ -629,7 +640,7 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
 /// stays at its number.
 void Workspace::followSong()
 {
-    playTriedPitch(); // Because the engine has just got the song without it.
+    playTriedPitches(); // Because the engine has just got the song without them.
     const auto& order = editor.song().order;
     const int before = shown;
     if (watchesPlayback())
