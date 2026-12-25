@@ -1,14 +1,17 @@
-# Builds one commit for our testers on Windows and publishes it as a pre-release:
-#   gh workflow run release.yml -f version=0.1.0-test.2 -f commit=<all 40 characters> -F notes=@notes.md
+# Builds one commit of RibBit Grid Trial for Windows and publishes it as a pre-release beside the normal ones:
+#   gh workflow run release.yml --ref JoeMattie/trial-release -f number=1 -f commit=<all 40 characters> -F notes=@notes.md
 # If anything fails, no draft and no tag stay behind, or the run names what is left.
+#
+# This file is only on this branch, and the commit to build must have the workflow files of main. GitHub can refuse to
+# publish one with others. The run on main takes a version and no number, so nobody can start the wrong one by mistake.
 name: Release
-run-name: Test release ${{ inputs.version }}
+run-name: Grid trial ${{ inputs.number }}
 
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: A test version, such as 0.1.0-test.2
+      number:
+        description: The number of the trial, such as 1 for 0.1.0-grid-trial.1
         required: true
       commit:
         description: All 40 characters of the commit to build, which must be on a branch here
@@ -19,7 +22,7 @@ on:
 
 # A second run for the same version waits for the first one and is then refused.
 concurrency:
-  group: release-${{ inputs.version }}
+  group: release-grid-trial-${{ inputs.number }}
 
 permissions:
   contents: read
@@ -29,8 +32,10 @@ defaults:
     shell: bash
 
 env:
-  VERSION: ${{ inputs.version }}
-  ZIP: RibBit-${{ inputs.version }}-Windows.zip
+  APP: RibBit Grid Trial
+  NUMBER: ${{ inputs.number }}
+  VERSION: 0.1.0-grid-trial.${{ inputs.number }}
+  ZIP: RibBit-Grid-Trial-${{ inputs.number }}-Windows.zip
 
 jobs:
   request:
@@ -57,9 +62,7 @@ jobs:
             exit 1
           }
 
-          number='(0|[1-9][0-9]*)'
-          [[ $VERSION =~ ^$number\.$number\.$number-test\.[1-9][0-9]*$ ]] ||
-            refuse "'$VERSION' is not a test version such as 0.1.0-test.2."
+          [[ $NUMBER =~ ^[1-9][0-9]*$ ]] || refuse "'$NUMBER' is not the number of a trial, such as 1."
           if git show-ref --quiet --verify "refs/tags/$VERSION"; then
             refuse "$VERSION is already used. Choose the next number."
           fi
@@ -73,6 +76,9 @@ jobs:
             refuse "Commit $COMMIT is too old: it has no .github/actions/windows-app to build it with."
           [[ -n $(git ls-tree "$COMMIT" app/standalone/check_zip.py) ]] ||
             refuse "Commit $COMMIT is too old: it has no app/standalone/check_zip.py to check its zip with."
+
+          [[ -n $(git ls-tree "$COMMIT" app/standalone/InfoGridTrial.plist.in) ]] ||
+            refuse "Commit $COMMIT is the normal RibBit and not the trial."
 
           # GitHub refuses our tag at the end unless some branch has the same workflow files now.
           workflows=$(git rev-parse "$COMMIT:.github/workflows")
@@ -98,12 +104,15 @@ jobs:
       # The commit's own way to build, test, pack and check the app.
       - uses: ./.github/actions/windows-app
         with:
-          version: ${{ inputs.version }}
+          version: ${{ env.VERSION }}
 
-      # Without the version in the name of the folder, so that a new release can go over the one before.
+      # Without the number in the name of the folder, so that a new trial can go over the one before, and never over the
+      # normal app.
       - name: Zip it as one folder
         shell: pwsh
-        run: Compress-Archive out/RibBit $env:ZIP
+        run: |
+          Rename-Item out/RibBit $env:APP
+          Compress-Archive "out/$env:APP" $env:ZIP
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -155,7 +164,7 @@ jobs:
       - name: Start the app, compare its version and commit, and close it
         env:
           COMMIT: ${{ needs.request.outputs.commit }}
-        run: python source/app/standalone/check_app.py unpacked/RibBit --commit "$COMMIT" --version "$VERSION"
+        run: python source/app/standalone/check_app.py "unpacked/$APP" --commit "$COMMIT" --version "$VERSION"
 
   # The only job that can change the repository, so nothing from the commit may run in it.
   publish:
@@ -183,7 +192,7 @@ jobs:
         run: |
           printf '%s\n\n---\n\nVersion %s, commit %s\n%s\n' "$NOTES" "$VERSION" "$COMMIT" "$MARK" > text.md
           gh api "$API/releases" -f tag_name="$VERSION" -f target_commitish="$COMMIT" \
-            -f name="RibBit $VERSION" -F body=@text.md -F draft=true -F prerelease=true \
+            -f name="$APP $NUMBER" -F body=@text.md -F draft=true -F prerelease=true \
             --jq '"id=\(.id)"' >> "$GITHUB_OUTPUT"
 
       - name: Attach the zip and compare it with the one that was checked
