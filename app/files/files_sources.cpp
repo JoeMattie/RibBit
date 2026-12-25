@@ -7,6 +7,7 @@
 #include "FileWindows.cpp"
 #include "FilesArea.cpp"
 #include "HomeFolder.cpp"
+#include "LastFolders.cpp"
 #include "OwnPresetsOnDisk.cpp"
 #include "Question.cpp"
 #include "QuestionBox.cpp"

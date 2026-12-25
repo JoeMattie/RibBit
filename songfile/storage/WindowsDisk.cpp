@@ -251,6 +251,8 @@ public:
         });
     }
 
+    std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(longPath(path)); }
+
     DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
     {
         return listFiles(folder, files, resultOf);
@@ -261,16 +263,22 @@ public:
         return listFolderNames(folder, names, resultOf);
     }
 
+    DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return namesOfLinksToMissingDrives(folder, names, resultOf);
+    }
+
     bool canRenameSafely(const fs::path&) override { return true; }
     std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return freeSpaceIn(folder); }
     std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }
 
     bool isLink(const fs::path& path) override
     {
-        const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
+        const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING,
+                             FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS);
         if (!named)
             return look(path) != Found::nothing; // Not there is no link. There and unable to be judged is a link.
-        const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING);
+        const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
         if (!followed)
             return true; // A link that leads nowhere is still a link.
         return nameIsAnotherFile(areSameFile(named, followed), isMarkedAsLink(path));
@@ -287,17 +295,25 @@ public:
 
     DiskResult append(const fs::path& path, std::string_view contents) override
     {
-        const OpenFile file(path, GENERIC_WRITE, FILE_SHARE_READ, OPEN_EXISTING);
-        if (!file || !::SetFilePointerEx(file.get(), LARGE_INTEGER{}, nullptr, FILE_END))
-            return lastResult();
-        const DiskResult written = writeAll(file, contents);
-        return written == DiskResult::done ? flushToDisk(file) : written;
+        return patience.tryUntilFree(path, [&] {
+            // Until this is closed, nobody else can write, so that no line gets into the middle of another one.
+            const OpenFile file(path, GENERIC_WRITE, FILE_SHARE_READ, OPEN_EXISTING);
+            if (!file || !::SetFilePointerEx(file.get(), LARGE_INTEGER{}, nullptr, FILE_END))
+                return lastResult();
+            const DiskResult written = writeAll(file, contents);
+            return written == DiskResult::done ? flushToDisk(file) : written;
+        });
     }
 
     DiskResult flush(const fs::path& path) override
     {
         const OpenFile file(path, GENERIC_WRITE, everyoneMayRead, OPEN_EXISTING);
         return file ? flushToDisk(file) : lastResult();
+    }
+
+    DiskResult setChanged(const fs::path& path, fs::file_time_type time) override
+    {
+        return setTimeOfChange(longPath(path), time, resultOf);
     }
 
     DiskResult rename(const fs::path& from, const fs::path& to) override

@@ -13,7 +13,7 @@ namespace iconsequence {
 
 /// The folder of one running copy of the app, and what saves songs with it.
 struct SongFolder {
-    SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder);
+    SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder, const std::filesystem::path& home);
     SongFolder(const SongFolder&) = delete;
     SongFolder& operator=(const SongFolder&) = delete;
 
@@ -35,10 +35,13 @@ struct LeftBehind {
 };
 
 /// Settles the saves of all runs of the app that have ended, and then looks for songs to recover. Folders with
-/// nothing left in them are removed, and those that cannot be read just now stay for the next start.
-LeftBehind findLeftBehind(Disk& disk, const std::filesystem::path& allFolders);
+/// nothing left in them are removed, and those that cannot be read just now stay for the next start. The home folder is
+/// that of this copy of the app.
+LeftBehind findLeftBehind(Disk& disk, const std::filesystem::path& allFolders,
+                          const std::filesystem::path& home = {});
 
 /// Moves a copy with otherWorkStays into a folder of its own, because the app deletes older copies where it goes on.
-Result<LeftCopy> moveToOwnFolder(Disk& disk, const std::filesystem::path& allFolders, LeftCopy copy);
+Result<LeftCopy> moveToOwnFolder(Disk& disk, const std::filesystem::path& allFolders, LeftCopy copy,
+                                 const std::filesystem::path& home = {});
 
 } // namespace iconsequence

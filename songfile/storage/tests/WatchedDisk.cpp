@@ -169,6 +169,11 @@ DiskResult WatchedDisk::checksum(const fs::path& path, Checksum& result)
     return Call(*calls, "check", path)->checksum(path, result);
 }
 
+std::optional<std::uint64_t> WatchedDisk::sizeOf(const fs::path& path)
+{
+    return Call(*calls, "get the size of", path)->sizeOf(path);
+}
+
 DiskResult WatchedDisk::list(const fs::path& folder, std::vector<FileInFolder>& files)
 {
     return Call(*calls, "list", folder)->list(folder, files);
@@ -177,6 +182,11 @@ DiskResult WatchedDisk::list(const fs::path& folder, std::vector<FileInFolder>& 
 DiskResult WatchedDisk::listFolders(const fs::path& folder, std::vector<std::string>& names)
 {
     return Call(*calls, "list folders in", folder)->listFolders(folder, names);
+}
+
+DiskResult WatchedDisk::listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names)
+{
+    return Call(*calls, "list links in", folder)->listLinksToMissingDrives(folder, names);
 }
 
 bool WatchedDisk::canRenameSafely(const fs::path& folder)
@@ -215,6 +225,11 @@ DiskResult WatchedDisk::append(const fs::path& path, std::string_view contents)
 DiskResult WatchedDisk::flush(const fs::path& path)
 {
     return Call(*calls, "flush", path)->flush(path);
+}
+
+DiskResult WatchedDisk::setChanged(const fs::path& path, fs::file_time_type time)
+{
+    return Call(*calls, "set the date of", path)->setChanged(path, time);
 }
 
 DiskResult WatchedDisk::rename(const fs::path& from, const fs::path& to)
