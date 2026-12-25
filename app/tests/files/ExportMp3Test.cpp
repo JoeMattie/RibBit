@@ -1,0 +1,440 @@
+#include "ExportRig.h"
+#include "FileToDelete.h"
+#include "export/mp3/Id3Tag.h"
+
+#include <iostream>
+
+using namespace iconsequence;
+using juce::KeyPress;
+using test::atEachPageSize;
+using test::bytesOf;
+using test::DeskRig;
+using test::ExportPage;
+using test::offeredBy;
+using test::readWav;
+using test::SettingsFile;
+using test::tune;
+
+namespace {
+const juce::String wavFile = "WAV";
+const juce::String mp3File = "MP3, a much smaller file";
+const juce::String wavQuality = "24-bit, for editing in another program";
+const juce::String high = "High, 320 kbps";
+const juce::String medium = "Medium, 192 kbps";
+const juce::String smallFile = "Small file, 128 kbps";
+
+const KeyPress returnKey{KeyPress::returnKey}, tabKey{KeyPress::tabKey}, rightKey{KeyPress::rightKey};
+
+constexpr ExportChoices asMp3{.format = SoundFormat::mp3};
+
+using MadeEncoder = Result<std::unique_ptr<Mp3Encoder>>;
+
+// What export/mp3 says on a Mac, and on an edition of Windows without the encoder.
+const Error noneOnMac{ErrorKind::encoderMissing, "This computer cannot make MP3 files yet. WAV works."};
+const Error noneOnWindows{ErrorKind::encoderMissing,
+                          "This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's free "
+                          "Media Feature Pack and restart the computer."};
+
+// Keeps the qualities that the app asks an encoder for.
+struct Mp3Page : ExportPage {
+    explicit Mp3Page(juce::Point<int> size = {1280, 800}) : ExportPage(size)
+    {
+        mp3EncoderMaker = [this, usual = mp3EncoderMaker](int kilobits) {
+            askedFor.push_back(kilobits);
+            return usual(kilobits);
+        };
+    }
+
+    std::vector<int> askedFor;
+    const juce::File mp3 = folders.exports.getChildFile("Night bus.mp3");
+};
+
+bool shows(ExportPage& rig, const juce::String& text)
+{
+    const auto& button = rig.button(text);
+    return button.getParentComponent()->isVisible() && button.isVisible();
+}
+
+// The samples of a 16-bit WAV, which come last in the file.
+std::vector<char> samplesIn(const std::vector<char>& wav, std::int64_t frames)
+{
+    const auto bytes =
+        static_cast<std::ptrdiff_t>(wavBytes(frames, WavQuality::bits16) - wavBytes(0, WavQuality::bits16));
+    const std::string all{wav.begin(), wav.end()};
+    const auto start = static_cast<std::ptrdiff_t>(all.find("data")) + 8;
+    REQUIRE(start + bytes <= std::ssize(wav));
+    return {wav.begin() + start, wav.begin() + start + bytes};
+}
+
+struct Heard {
+    double seconds;
+    float decibels;
+};
+
+Heard heardIn(const juce::AudioBuffer<float>& sound)
+{
+    const auto frames = sound.getNumSamples();
+    return {frames / 44100.0, juce::Decibels::gainToDecibels(sound.getRMSLevel(0, 0, frames))};
+}
+
+// Read by JUCE's own decoder, which needs nothing from the computer.
+Heard heardInMp3(const juce::File& file)
+{
+    juce::MP3AudioFormat format;
+    const std::unique_ptr<juce::AudioFormatReader> reader{
+        format.createReaderFor(new juce::FileInputStream{file}, true)};
+    REQUIRE(reader != nullptr);
+    CHECK(reader->sampleRate == 44100);
+    CHECK(reader->numChannels == 2);
+    juce::AudioBuffer<float> sound{2, static_cast<int>(reader->lengthInSamples)};
+    // JUCE works the length out from the size, so the last moment may be missing. It is silent then.
+    reader->read(&sound, 0, sound.getNumSamples(), 0, true, true);
+    return heardIn(sound);
+}
+} // namespace
+
+TEST_CASE("the mouse picks MP3 and its quality, which takes the place of the one for WAV")
+{
+    atEachPageSize([](juce::Point<int> size) {
+        Mp3Page rig{size};
+        rig.openWindow();
+        CHECK(rig.isOn(wavFile));
+        CHECK(shows(rig, wavQuality));
+        CHECK_FALSE(shows(rig, high));
+
+        rig.click(rig.button(mp3File));
+        CHECK(rig.isOn(mp3File));
+        CHECK_FALSE(rig.isOn(wavFile));
+        CHECK_FALSE(shows(rig, wavQuality));
+        CHECK(rig.isOn(high)); // At first.
+        for (const auto& text : {wavFile, mp3File, high, medium, smallFile}) {
+            CAPTURE(text);
+            const auto& button = rig.button(text);
+            CHECK(shows(rig, text));
+            CHECK(button.getHeight() >= look::size::touchTarget);
+            CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), text) < button.getWidth() - 12);
+        }
+
+        auto kilobits = 320;
+        SUBCASE("High") {}
+        SUBCASE("Medium")
+        {
+            rig.click(rig.button(medium));
+            kilobits = 192;
+        }
+        SUBCASE("Small file")
+        {
+            rig.click(rig.button(smallFile));
+            kilobits = 128;
+        }
+        SUBCASE("back to WAV")
+        {
+            rig.click(rig.button(wavFile));
+            CHECK(shows(rig, wavQuality));
+            CHECK_FALSE(shows(rig, high));
+            rig.rest();
+            rig.click(rig.button("Export"));
+            CHECK(rig.windows->heading == "Export WAV");
+            CHECK(rig.windows->startedAt == rig.wav);
+            return;
+        }
+        rig.rest();
+        rig.click(rig.button("Export"));
+        CHECK(rig.windows->heading == "Export MP3");
+        CHECK(rig.windows->startedAt == rig.mp3);
+        rig.windows->choose(rig.mp3);
+        rig.settle();
+        CHECK(rig.asked().contains("Exported"));
+        CHECK(rig.mp3.existsAsFile());
+        CHECK(rig.askedFor.back() == kilobits);
+    });
+}
+
+TEST_CASE("the keyboard picks MP3 and its quality")
+{
+    atEachPageSize([](juce::Point<int> size) {
+        Mp3Page rig{size};
+        rig.openWindow();
+        rig.type(tabKey);
+        rig.type(tabKey); // Goes round to the top.
+        rig.type(rightKey);
+        CHECK(rig.isOn(mp3File));
+        rig.type(tabKey);
+        rig.type(rightKey);
+        CHECK(rig.isOn(medium));
+        rig.type(rightKey);
+        CHECK(rig.isOn(smallFile));
+        CHECK(offeredBy(rig) == ExportChoices{.format = SoundFormat::mp3, .mp3Quality = Mp3Quality::smallFile});
+        rig.rest();
+        rig.type(returnKey);
+        CHECK(rig.box() == nullptr);
+        CHECK(rig.windows->heading == "Export MP3");
+    });
+}
+
+TEST_CASE("a screen reader picks an option in every row, can go back, and hears what is chosen")
+{
+    using Action = juce::AccessibilityActionType;
+    Mp3Page rig;
+    rig.openWindow();
+    const auto pick = [&rig](Action action, const juce::String& text) {
+        const auto handler = static_cast<juce::Component&>(rig.button(text)).createAccessibilityHandler();
+        REQUIRE(handler->getActions().invoke(action));
+        rig.settle();
+    };
+    const auto rowOf = [&rig](const juce::String& text) {
+        return rig.button(text).getParentComponent()->createAccessibilityHandler();
+    };
+    const std::vector<std::vector<juce::String>> rows{
+        {wavFile, mp3File},
+        {"16-bit", wavQuality},
+        {high, medium, smallFile},
+        {"Let the last sounds fade out", "Stop exactly at the last step"},
+    };
+    for (const auto action : {Action::toggle, Action::press})
+        for (const auto& row : rows) {
+            pick(action, row == rows[2] ? mp3File : wavFile); // So that the row shows.
+            for (const auto& chosen : {row.back(), row.front(), row[1], row.front()}) {
+                CAPTURE(chosen);
+                pick(action, chosen);
+                for (const auto& option : row)
+                    CHECK(rig.isOn(option) == (option == chosen));
+                CHECK(rowOf(chosen)->getValueInterface()->getCurrentValueAsString() == chosen);
+            }
+        }
+    CHECK(offeredBy(rig) == ExportChoices{});
+
+    pick(Action::toggle, wavQuality);
+    pick(Action::toggle, "Stop exactly at the last step");
+    CHECK(offeredBy(rig) == ExportChoices{.wavQuality = WavQuality::bits24, .songEnd = SongEnd::stopAtLastStep});
+}
+
+TEST_CASE("an MP3 is made from the same sound as a 16-bit WAV, with the title and the author")
+{
+    auto choices = asMp3;
+    SUBCASE("the sounds fade out") {}
+    SUBCASE("the song stops at the last step")
+    {
+        choices.songEnd = SongEnd::stopAtLastStep;
+    }
+    test::Exporting<DeskRig> rig;
+    const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
+    rig.exportTo(mp3, choices);
+    rig.answer("OK");
+    rig.exportTo(rig.wav, ExportChoices{.songEnd = choices.songEnd});
+
+    const auto frames = test::readWav(rig.wav).sound.getNumSamples();
+    std::vector<char> expected;
+    for (const auto byte : makeId3Tag(tagsOf(tune())))
+        expected.push_back(static_cast<char>(byte));
+    const auto samples = samplesIn(bytesOf(rig.wav), frames);
+    expected.insert(expected.end(), samples.begin(), samples.end());
+    CHECK(bytesOf(mp3) == expected);
+}
+
+TEST_CASE("the app remembers MP3 after a restart, and each kind of file keeps its quality")
+{
+    const SettingsFile settings;
+    const ExportChoices chosen{.format = SoundFormat::mp3,
+                               .wavQuality = WavQuality::bits24,
+                               .mp3Quality = Mp3Quality::smallFile,
+                               .songEnd = SongEnd::stopAtLastStep};
+    {
+        test::Exporting<DeskRig> rig{tune(), settings.open()};
+        rig.exportTo(rig.folders.exports.getChildFile("Night bus.mp3"), chosen);
+    }
+    test::Exporting<DeskRig> rig{tune(), settings.open()};
+    rig.desk.exportSound();
+    CHECK(offeredBy(rig) == chosen);
+}
+
+TEST_CASE("a computer without an MP3 encoder says why, and makes a WAV")
+{
+    const auto check = [](const Error& why) {
+        atEachPageSize([&why](juce::Point<int> size) {
+            Mp3Page rig{size};
+            rig.mp3EncoderMaker = [&why](int) -> MadeEncoder { return why; };
+            rememberExportChoices(asMp3, rig.app.settings); // As after a move to this computer.
+            rig.openWindow();
+            CHECK(rig.desk.question()->exportOffer->whyNoMp3 == juce::String{why.message});
+            CHECK(rig.isOn(wavFile));
+            CHECK_FALSE(rig.button(mp3File).isEnabled());
+            CHECK(rig.button(mp3File).getParentComponent()->getDescription() == juce::String{why.message});
+            CHECK(rig.box()->getLocalBounds().contains(
+                rig.box()->getLocalArea(&rig.button("Export"), rig.button("Export").getLocalBounds())));
+
+            rig.click(rig.button(mp3File));
+            rig.type(tabKey);
+            rig.type(tabKey);
+            rig.type(rightKey);
+            CHECK(rig.isOn(wavFile));
+            CHECK_FALSE(rig.isOn(mp3File));
+            rig.rest();
+            rig.type(returnKey);
+            REQUIRE(rig.windows->isOpen());
+            rig.windows->choose(rig.wav);
+            rig.settle();
+            CHECK(test::readWav(rig.wav).bits == 16);
+        });
+    };
+    SUBCASE("a Mac")
+    {
+        check(noneOnMac);
+    }
+    SUBCASE("an edition of Windows without it")
+    {
+        check(noneOnWindows);
+    }
+}
+
+TEST_CASE("only an edition of Windows without an encoder has a way to get one")
+{
+    CHECK(ExportOffer{asMp3, std::nullopt}.mp3Help.isEmpty());
+    const Error failed{ErrorKind::cannotWrite, "Making the MP3 failed. Try WAV."}; // There is one, and it is broken.
+    CHECK(ExportOffer{asMp3, failed}.mp3Help.isEmpty());
+#if JUCE_WINDOWS
+    CHECK(ExportOffer{asMp3, noneOnWindows}.mp3Help.getDomain() == "support.microsoft.com");
+#else
+    CHECK(ExportOffer{asMp3, noneOnMac}.mp3Help.isEmpty());
+#endif
+
+    ExportOffer offer{asMp3, noneOnWindows};
+    const auto isThere = [&offer] {
+        ExportChoicesView view{offer};
+        return test::PageRig::button(view, "Open Microsoft's page").isVisible();
+    };
+    offer.mp3Help = juce::URL{};
+    CHECK_FALSE(isThere());
+    offer.mp3Help = juce::URL{"https://example.com/"};
+    CHECK(isThere());
+}
+
+TEST_CASE("a click on the button for Microsoft's page leaves the focus on Export")
+{
+    ExportOffer offer{asMp3, noneOnWindows};
+    offer.mp3Help = juce::URL{"https://example.com/"};
+    QuestionBox box{questions::exportSound(offer)};
+    box.setSize(1280, 800);
+    test::HiddenWindow window{box};
+    const auto& page = test::PageRig::button(box, "Open Microsoft's page");
+    const auto& exporting = test::PageRig::button(box, "Export");
+    REQUIRE(exporting.hasKeyboardFocus(false));
+    window.press(page, 1000);
+    REQUIRE(page.isDown());
+    CHECK(exporting.hasKeyboardFocus(false));
+    window.release(exporting, 1050); // Beside the button, so that no browser opens.
+}
+
+TEST_CASE("the focus stays in the window when the other kind of file takes the place of its row")
+{
+    Mp3Page rig;
+    rig.openWindow();
+    for (int times = 0; times < 3; ++times) // Round to the kind of file, and on to the quality.
+        rig.type(tabKey);
+    REQUIRE(rig.button(wavQuality).getParentComponent()->hasKeyboardFocus(false));
+    rig.click(rig.button(mp3File));
+    REQUIRE(shows(rig, high));
+    CHECK(rig.button(mp3File).getParentComponent()->hasKeyboardFocus(false));
+    rig.type(tabKey);
+    CHECK(rig.button(high).getParentComponent()->hasKeyboardFocus(false));
+    rig.rest();
+    rig.type(returnKey);
+    CHECK(rig.windows->heading == "Export MP3");
+}
+
+TEST_CASE("a row always knows what is chosen, also in the moment in which none of its buttons is on")
+{
+    Mp3Page rig;
+    rig.openWindow();
+    auto& chosen = rig.button(wavFile);
+    chosen.setToggleState(false, juce::dontSendNotification);
+    const auto row = chosen.getParentComponent()->createAccessibilityHandler();
+    CHECK(row->getValueInterface()->getCurrentValueAsString() == wavFile);
+}
+
+TEST_CASE("this computer's own encoder makes an MP3, or the window says why there is none")
+{
+    test::Exporting<DeskRig> rig;
+    rig.mp3EncoderMaker = makeMp3Encoder;
+    rig.desk.exportSound();
+    const auto works = canExportMp3();
+    CHECK(rig.desk.question()->exportOffer->whyNoMp3 == juce::String{works ? "" : works.error().message});
+    rig.answer("Cancel");
+    if (!works) {
+        REQUIRE_FALSE(test::isAtGitHub()); // The Windows there has one. Nobody would see that this was left out.
+        MESSAGE("Not tested, because this computer has no MP3 encoder");
+        return;
+    }
+
+    constexpr auto quality = Mp3Quality::medium;
+    const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
+    rig.exportTo(mp3, ExportChoices{.format = SoundFormat::mp3, .mp3Quality = quality});
+    CHECK(rig.asked().contains("Exported"));
+    CHECK(bytesOf(mp3).at(0) == 'I'); // The start of the tag.
+    rig.answer("OK");
+    rig.exportTo(rig.wav, ExportChoices{});
+
+    const auto heard = heardInMp3(mp3), expected = heardIn(readWav(rig.wav).sound);
+    CHECK(std::abs(heard.seconds - expected.seconds) < 0.15); // An MP3 has a little silence around the sound.
+    CHECK(std::abs(heard.decibels - expected.decibels) < 1.0f);
+    const auto kilobits = static_cast<double>(mp3.getSize()) * 8 / 1000 / heard.seconds;
+    CHECK(kilobits == doctest::Approx(kilobitsPerSecond(quality)).epsilon(0.05));
+
+    // The log of a run at GitHub shows the lines that start like this one.
+    std::cout << "Found out: MP3 made and read back, " << mp3.getSize() << " bytes, " << kilobitsPerSecond(quality)
+              << " kbit/s, " << juce::String{heard.seconds, 2} << " seconds, and the WAV has "
+              << juce::String{expected.seconds, 2} << std::endl;
+}
+
+TEST_CASE("when the encoder fails partway, the app says so and an older file stays")
+{
+    class Failing final : public Mp3Encoder {
+        Status encode(std::span<const std::int16_t> samples, const ByteReceiver& receive) override
+        {
+            return ++calls < 3 ? receive(std::as_bytes(samples))
+                               : Status{Error{ErrorKind::cannotWrite, "Making the MP3 failed. Try WAV."}};
+        }
+        Status finish(const ByteReceiver&) override { return Done{}; }
+        int calls = 0;
+    };
+    test::Exporting<DeskRig> rig;
+    rig.mp3EncoderMaker = [](int) -> MadeEncoder { return std::unique_ptr<Mp3Encoder>{std::make_unique<Failing>()}; };
+    const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
+    DeskRig::putOnDisk(mp3, "An older export");
+    rig.exportTo(mp3, asMp3); // The system's window has asked whether to replace it.
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText().contains("Making the MP3 failed. Try WAV."));
+    CHECK(mp3.loadFileAsString() == "An older export");
+    CHECK(rig.filesIn(rig.folders.exports) == 1);
+    CHECK(rig.scratchFiles() == 0);
+}
+
+TEST_CASE("when the encoder has gone since the window opened, the app says so and an older file stays")
+{
+    test::Exporting<DeskRig> rig;
+    const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
+    DeskRig::putOnDisk(mp3, "An older export");
+    rig.askForName(asMp3);
+    rig.mp3EncoderMaker = [](int) -> MadeEncoder { return noneOnWindows; };
+    rig.windows->choose(mp3); // The system's window has asked whether to replace it.
+    rig.settle();
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText().contains(juce::String{noneOnWindows.message}));
+    CHECK(mp3.loadFileAsString() == "An older export");
+    CHECK(rig.filesIn(rig.folders.exports) == 1);
+    CHECK(rig.scratchFiles() == 0);
+}
+
+TEST_CASE("an MP3 needs less space than a WAV")
+{
+    test::Exporting<DeskRig> rig;
+    const auto frames = mostFramesOf(tune(), {});
+    const auto enoughForMp3 = scratchBytes(frames) + mp3Bytes(frames, Mp3Quality::high);
+    REQUIRE(enoughForMp3 + 1'000'000 < scratchBytes(frames) + wavBytes(frames, WavQuality::bits16));
+    rig.exportDisk.bytesFree = [=](const auto&) { return enoughForMp3 + 100'000; };
+    rig.exportTo(rig.wav, ExportChoices{});
+    CHECK(rig.askedText().contains("Not enough space"));
+    rig.answer("Cancel");
+    rig.exportTo(rig.folders.exports.getChildFile("Night bus.mp3"), asMp3);
+    CHECK(rig.asked().contains("Exported"));
+}
