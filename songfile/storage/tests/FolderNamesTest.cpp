@@ -55,6 +55,21 @@ TEST_CASE("folder names: a note does not say what the user is called, and the ap
     CHECK(names.find(names.nameOf(somebody.documents)) == somebody.documents);
 }
 
+TEST_CASE("folder names: a note does not say what the user is called when the folder and the one around it are gone")
+{
+    FakeDisk disk = withPrivateFolder();
+    REQUIRE(disk.makeFolder(somebody.documents) == DiskResult::done);
+    REQUIRE(disk.makeFolder(users) == DiskResult::done);
+    disk.links[users / "SOMEBO~1"] = somebody.user; // On Windows, folders can have such a name, too.
+    disk.links[stick / "Papers of Somebody"] = somebody.documents;
+    REQUIRE(disk.makeFolder(stick) == DiskResult::done);
+    FolderNames names(disk, somebody);
+    REQUIRE(names.makeMark() == DiskResult::done);
+    CHECK(names.nameOf(users / "SOMEBO~1" / "Downloads" / "App").name == "{User}/Downloads/App");
+    CHECK(names.nameOf(users / "SOMEBO~1").name == "{User}");
+    CHECK(names.nameOf(stick / "Papers of Somebody" / "Old" / "App").name == "{Documents}/Old/App");
+}
+
 TEST_CASE("folder names: a folder that belongs to no user has its whole path, and everybody finds it")
 {
     FakeDisk disk = withPrivateFolder();

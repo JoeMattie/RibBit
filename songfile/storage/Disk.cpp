@@ -45,6 +45,21 @@ Checksum checksumOf(std::string_view bytes)
     return result;
 }
 
+bool isDeleted(Disk& disk, std::filesystem::path folder)
+{
+    Found found = disk.look(folder);
+    while (found == Found::unreachable && folder.has_relative_path()) {
+        folder = folder.parent_path();
+        found = disk.look(folder);
+    }
+    return found == Found::nothing || (found == Found::file && !disk.isLink(folder));
+}
+
+bool isFileDeleted(Disk& disk, const std::filesystem::path& file)
+{
+    return disk.look(file) != Found::file && isDeleted(disk, file);
+}
+
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents)
 {
     std::unique_ptr<NewFile> file;

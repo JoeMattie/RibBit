@@ -31,6 +31,9 @@ bool isLinkToNothing(const fs::directory_entry& entry)
 fs::path topOfDrive(const fs::path& path)
 {
     const fs::path inside = path.relative_path();
+    // On Windows, "\\Server\" alone is no folder. Each shared folder on it counts as a drive.
+    if (path.root_name().native().size() > 2 && !inside.empty())
+        return path.root_path() / *inside.begin() / "";
     auto name = inside.begin();
     // On a Mac, each drive but its own has a folder in this one.
     const bool isInVolumes = !path.has_root_name() && name != inside.end() && *name == fs::path("Volumes");
@@ -44,15 +47,16 @@ bool isOnMissingDrive(const fs::path& path, int mostLinks = 40)
     if (isDriveOut(path))
         return true;
     std::error_code error;
-    fs::path at;
-    for (auto part = path.begin(); part != path.end(); ++part) {
+    fs::path at = topOfDrive(path);
+    const fs::path inside = path.lexically_relative(at);
+    for (auto part = inside.begin(); part != inside.end(); ++part) {
         at /= *part;
         if (fs::exists(at, error))
             continue;
         fs::path target = at.parent_path() / fs::read_symlink(at, error);
         if (error || mostLinks == 0)
             return false;
-        while (++part != path.end())
+        while (++part != inside.end())
             target /= *part;
         return isOnMissingDrive(target.lexically_normal(), mostLinks - 1);
     }

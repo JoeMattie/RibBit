@@ -35,6 +35,35 @@ std::optional<std::string> restInside(const fs::path& folder, const fs::path& pa
     return rest;
 }
 
+/// The same, but the system tells what is inside. On a Mac, /System/Volumes/Data/Users is the same folder as /Users,
+/// and neither of these names leads to the other.
+std::optional<std::string> restInside(Disk& disk, const fs::path& folder, fs::path path)
+{
+    std::string rest;
+    while (!disk.isSameFile(folder, path).value_or(false)) {
+        if (!path.has_relative_path())
+            return std::nullopt;
+        if (path.has_filename())
+            rest = "/" + textOf(path.filename()) + rest;
+        path = path.parent_path();
+    }
+    return rest;
+}
+
+/// A link or a short name can hide where a folder is, also when it is gone and only one further up is still there.
+fs::path withLinksFollowed(Disk& disk, const fs::path& path)
+{
+    if (fs::path real = disk.resolved(path); real != path)
+        return real;
+    fs::path there = path;
+    fs::path gone;
+    while (there.has_relative_path() && disk.look(there) != Found::folder) {
+        gone = gone.empty() ? there.filename() : there.filename() / gone;
+        there = there.parent_path();
+    }
+    return gone.empty() ? disk.resolved(there) : disk.resolved(there) / gone;
+}
+
 /// The same after such a word. Nothing for any other name.
 std::optional<std::string> restAfter(std::string_view word, std::string_view name)
 {
@@ -58,33 +87,38 @@ DiskResult readMark(Disk& disk, const fs::path& file, std::string& mark)
 } // namespace
 
 FolderNames::FolderNames(Disk& usedDisk, UserFolders folders)
-    : disk(usedDisk), markFile(std::move(folders.places) / "account")
+    : disk(usedDisk), file(std::move(folders.places) / "account")
 {
     if (!folders.documents.empty())
         words.push_back({inDocuments, std::move(folders.documents)});
     if (!folders.user.empty())
         words.push_back({inUser, std::move(folders.user)});
-    static_cast<void>(readMark(disk, markFile, mark));
+    markRead = readMark(disk, file, mark);
+    if (!mark.empty() || markRead == DiskResult::missing || isFileDeleted(disk, file))
+        markRead = DiskResult::done;
 }
 
 DiskResult FolderNames::makeMark()
 {
     if (!mark.empty())
         return DiskResult::done;
-    static_cast<void>(disk.makeFolder(markFile.parent_path())); // If that fails, writing fails too.
+    static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
     const std::string line = NoteLine().add(markName, randomLetters() + randomLetters()).finish();
-    if (const DiskResult added = addToNote(disk, markFile, line); added != DiskResult::done)
+    if (const DiskResult added = addToNote(disk, file, line); added != DiskResult::done)
         return added;
-    const DiskResult read = readMark(disk, markFile, mark);
+    const DiskResult read = readMark(disk, file, mark);
     return read == DiskResult::done && mark.empty() ? DiskResult::failed : read;
 }
 
 NotedFolder FolderNames::nameOf(const fs::path& folder) const
 {
+    const fs::path real = withLinksFollowed(disk, folder);
     for (const auto& [word, stands] : words) {
         auto rest = restInside(stands, folder);
-        if (!rest) // A link or a short name can hide where it is.
-            rest = restInside(disk.resolved(stands), disk.resolved(folder));
+        if (!rest)
+            rest = restInside(withLinksFollowed(disk, stands), real);
+        if (!rest)
+            rest = restInside(disk, stands, real);
         if (rest)
             return {std::string(word) + *rest, mark};
     }
