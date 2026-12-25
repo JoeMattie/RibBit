@@ -97,6 +97,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
                  {ErrorKind::refused, "Files cannot be saved safely on this drive. Save somewhere else, then copy the "
                                       "finished file here in Finder."})},
             {"could-not-save", questions::couldNotSave(file, becauseFull)},
+            {"could-not-replace", questions::couldNotReplace(file)},
             {"replace-with-recovered", questions::replaceWithRecovered(file)},
             {"saving-loses-parts", questions::savingLosesParts()},
             {"nothing-to-export", questions::nothingToExport({ErrorKind::refused, "There are no notes to export."})},
@@ -321,7 +322,7 @@ TEST_CASE("pictures of the files area")
     for (const auto& [name, question] : everyQuestion()) {
         rig.desk.ask(question, {});
         rig.settle();
-        if (std::ranges::any_of(question.answers, &Question::Answer::losesSomething))
+        if (std::ranges::any_of(question.answers, &Question::Answer::losesSomething) || question.answers.size() == 3)
             rig.saveBothSizes(juce::String{"question-"} + name);
         else
             rig.save(juce::String{"question-"} + name);
