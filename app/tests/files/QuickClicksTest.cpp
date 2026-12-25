@@ -36,10 +36,7 @@ struct QuickPage : test::DeskRig {
 
     void put(int track, int step, const Slot& slot)
     {
-        const SlotPosition place{track, step};
-        const auto pattern = app.workspace.shownColumn().at(rowOf(track));
-        REQUIRE(pattern.has_value());
-        REQUIRE(app.editor.apply(setSlot(*pattern, inPattern(place), slot)).ok());
+        REQUIRE(app.editor.apply(setSlot(app.workspace.shownPlace(), {track, step}, slot)).ok());
         settle();
     }
     Pitch pitchAt(int track, int step) const { return std::get<Note>(app.workspace.shownSlot({track, step})).pitch; }

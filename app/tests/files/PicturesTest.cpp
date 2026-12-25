@@ -5,6 +5,7 @@
 #include "files/Paths.h"
 #include "shell/Picture.h"
 #include "songfile/storage/SafeSave.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 using test::PageRig;

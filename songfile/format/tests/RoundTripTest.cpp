@@ -174,7 +174,8 @@ TEST_CASE("sounds come back with every value the same, and keep what a newer app
     std::mt19937 random(5);
     for (int count = 0; count < 200; ++count) {
         CAPTURE(count);
-        for (const Instrument& sound : test::randomSong(random).instruments) {
+        for (Instrument sound : test::randomSong(random).instruments) {
+            sound.colour.reset(); // It belongs to the song, not to the sound.
             const auto text = soundToText(sound, test::synthRules());
             REQUIRE(text.ok());
             const auto back = soundFromText(text.value(), test::synthRules());
