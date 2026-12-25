@@ -34,6 +34,18 @@ public:
         release(target, time + 50, offset, source);
     }
 
+    // As when a window of the system comes in front and goes again. In between, that one gets the keys, also a release.
+    void loseFocus()
+    {
+        isInFront = false;
+        getPeer()->handleFocusLoss();
+    }
+    void regainFocus()
+    {
+        isInFront = true;
+        getPeer()->handleFocusGain();
+    }
+
 private:
     void point(const juce::Component& target, juce::ModifierKeys buttons, juce::int64 time, juce::Point<int> offset,
                juce::MouseInputSource::InputSourceType source)
@@ -58,7 +70,7 @@ private:
         }
         bool contains(juce::Point<int> place, bool) const override { return window.getLocalBounds().contains(place); }
         bool isShowing() const override { return true; }
-        bool isFocused() const override { return true; }
+        bool isFocused() const override { return window.isInFront; }
 
         void* getNativeHandle() const override { return nullptr; }
         void setVisible(bool) override {}
@@ -93,6 +105,7 @@ private:
     }
 
     juce::Point<float> pointer;
+    bool isInFront = true;
 };
 
 } // namespace iconsequence::test

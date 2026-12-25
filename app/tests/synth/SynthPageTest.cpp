@@ -1,4 +1,5 @@
 #include "../ButtonLook.h"
+#include "../DoubleClickTime.h"
 #include "HiddenWindow.h"
 #include "SynthRig.h"
 #include "shell/Picture.h"
@@ -645,11 +646,11 @@ TEST_CASE("fast clicks on Delete never delete an own sound, however many they ar
     struct Run {
         int clicks, pause, doubleClick;
     };
-    const auto timeBefore = juce::MouseEvent::getDoubleClickTimeout();
-    for (const auto& run :
-         {Run{5, 150, 500}, Run{4, 200, 500}, Run{3, 280, 500}, Run{3, 400, 500}, Run{2, 600, 900}}) {
+    // A busy computer can make each pause up to 400 ms longer. After the first click of a run, a click would count if
+    // those that come too early did not start the wait again.
+    for (const auto& run : {Run{8, 150, 1000}, Run{6, 250, 1000}, Run{4, 400, 1000}, Run{2, 600, 1000}}) {
         CAPTURE(run.pause);
-        juce::MouseEvent::setDoubleClickTimeout(run.doubleClick);
+        const test::DoubleClickTime time{run.doubleClick};
         TwoOwnSounds rig;
         test::HiddenWindow window{*rig.page};
         auto& remove = test::buttonNamed(*rig.page, "Delete");
@@ -661,7 +662,28 @@ TEST_CASE("fast clicks on Delete never delete an own sound, however many they ar
         CHECK(rig.ownNames() == "A B");
         CHECK(test::nameOf(remove) == test::reallyDelete("A"));
     }
-    juce::MouseEvent::setDoubleClickTimeout(timeBefore);
+}
+
+TEST_CASE("a screen reader that presses Delete twice, no faster than a slow double click, keeps the sound")
+{
+    const test::DoubleClickTime time{1000};
+    TwoOwnSounds rig;
+    test::HiddenWindow window{*rig.page};
+    auto& remove = test::buttonNamed(*rig.page, "Delete");
+    const auto press = [&] {
+        const auto handler = static_cast<juce::Component&>(remove).createAccessibilityHandler();
+        REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+        test::deliverMessages();
+    };
+    press();
+    REQUIRE(test::nameOf(remove) == test::reallyDelete("A"));
+    test::wait(600);
+    press();
+    CHECK(rig.ownNames() == "A B");
+    test::wait(1100);
+    press();
+    rig.settle();
+    CHECK(rig.ownNames() == "B");
 }
 
 TEST_CASE("a click on the place of Rename while Really delete? is there deletes nothing, and the question stays")

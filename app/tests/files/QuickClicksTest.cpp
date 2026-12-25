@@ -18,14 +18,6 @@ using namespace iconsequence;
 using test::partOf;
 
 namespace {
-// Remembers what the last press in the app reached.
-struct LastPress final : juce::MouseListener {
-    LastPress() { juce::Desktop::getInstance().addGlobalMouseListener(this); }
-    ~LastPress() override { juce::Desktop::getInstance().removeGlobalMouseListener(this); }
-    void mouseDown(const juce::MouseEvent& event) override { part = event.eventComponent; }
-    juce::Component::SafePointer<juce::Component> part;
-};
-
 // The whole page. Clicks go the whole way through JUCE, so each of them lands on whatever lies there by then.
 struct QuickPage : test::DeskRig {
     QuickPage()
@@ -96,7 +88,7 @@ struct QuickPage : test::DeskRig {
     }
 
     const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
-    LastPress lastPress;
+    test::LastPress lastPress;
     juce::int64 time = 1'000'000;
     PageView page{model};
     test::HiddenWindow window{page};
@@ -419,26 +411,83 @@ TEST_CASE("a click in the margin beside the page still ends typing")
     CHECK(rig.app.editor.song().tempo == Tempo{77});
 }
 
+namespace {
+// A part of a page that can go and come again, always in the same memory.
+class PartInOnePlace {
+public:
+    explicit PartInOnePlace(juce::Component& pageToJoin) : page(pageToJoin) { comeUp(); }
+    ~PartInOnePlace() { part->~Component(); }
+
+    juce::Component& comeUpAnew()
+    {
+        part->~Component();
+        comeUp();
+        return *part;
+    }
+
+private:
+    void comeUp()
+    {
+        part = new (memory.data()) juce::Component;
+        page.addAndMakeVisible(part);
+    }
+
+    juce::Component& page;
+    alignas(juce::Component) std::array<std::byte, sizeof(juce::Component)> memory;
+    juce::Component* part = nullptr;
+};
+} // namespace
+
 TEST_CASE("a part that comes up in the memory of one that has gone counts as new")
 {
-    alignas(juce::Component) std::array<std::byte, sizeof(juce::Component)> memory;
     juce::Component page, button;
     page.setSize(200, 100);
     page.addAndMakeVisible(button);
     button.setBounds(0, 0, 100, 100);
-    auto* panel = new (memory.data()) juce::Component;
-    page.addAndMakeVisible(panel);
+    PartInOnePlace panel{page};
     LastInput input{page, [] { return nullptr; }};
     test::HiddenWindow window{page};
     window.click(button, 1000, {49, 0});
     REQUIRE_FALSE(input.wouldMissItsTarget({99, 50}));
 
-    panel->~Component();
-    panel = new (memory.data()) juce::Component;
-    page.addAndMakeVisible(panel);
-    panel->setBounds(100, 0, 100, 100);
+    panel.comeUpAnew().setBounds(100, 0, 100, 100);
     CHECK(input.wouldMissItsTarget({101, 50}));
-    panel->~Component();
+}
+
+TEST_CASE("a Return counts after a window of the system has got the release of the one before")
+{
+    QuickPage rig;
+    const auto ask = [&] {
+        rig.desk.ask({.title = "Done.", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
+        rig.settle();
+        REQUIRE(partOf<QuestionBox>(rig.page) != nullptr);
+    };
+    const juce::KeyPress returnKey{juce::KeyPress::returnKey};
+    ask();
+    rig.window.getPeer()->handleKeyPress(returnKey);
+    rig.settle();
+    REQUIRE(partOf<QuestionBox>(rig.page) == nullptr);
+    SUBCASE("with such a window in between")
+    {
+        REQUIRE(juce::Component::getCurrentlyFocusedComponent() != nullptr); // Or else JUCE tells nobody.
+        rig.window.loseFocus();
+        rig.settle();
+        rig.window.regainFocus();
+        rig.settle();
+        ask();
+        juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+        rig.window.getPeer()->handleKeyPress(returnKey);
+        rig.settle();
+        CHECK(partOf<QuestionBox>(rig.page) == nullptr);
+    }
+    SUBCASE("without one, so that it is still held")
+    {
+        ask();
+        juce::MouseEvent::setDoubleClickTimeout(0);
+        rig.window.getPeer()->handleKeyPress(returnKey);
+        rig.settle();
+        CHECK(partOf<QuestionBox>(rig.page) != nullptr);
+    }
 }
 
 TEST_CASE("while a panel has just opened, clicks anywhere else count at once")
