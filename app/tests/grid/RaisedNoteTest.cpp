@@ -558,7 +558,7 @@ TEST_CASE("in a window of any size, drawing a part of the grid again changes not
 
 TEST_CASE("a key can have a tile of any size, with borders as thick as always")
 {
-    const auto body = juce::Colours::orange, face = juce::Colours::darkblue, behind = juce::Colours::black;
+    const auto body = juce::Colours::orange, face = juce::Colours::darkblue, behind = juce::Colours::lightgrey;
     const auto draw = [&](juce::Rectangle<float> tile, float lip) {
         juce::Image image{juce::Image::RGB, 240, 240, true};
         juce::Graphics g{image};
@@ -589,9 +589,54 @@ TEST_CASE("a key can have a tile of any size, with borders as thick as always")
             CHECK(difference(at({x, faceBottom - 0.3f}), face) <= 2);
             CHECK(difference(at({x, faceBottom + 0.3f}), body) <= 12);
             CHECK(difference(at({x, tile.getBottom() - 0.2f}), mixed(body, black, 0.5f)) <= 12);
-            for (const auto& outside : {juce::Point{tile.getX(), top}, tile.getBottomRight().translated(-0.2f, -0.2f)})
+            for (const auto& outside : {juce::Point{tile.getX(), top}, tile.getBottomRight().translated(-0.2f, -0.2f),
+                                        tile.getBottomRight().translated(0.4f, -5.0f)})
                 CHECK(at(outside) == behind);
         }
+}
+
+TEST_CASE("the shading lies exactly on its key, wherever the key lies inside a pixel")
+{
+    const auto body = juce::Colours::orange, behind = juce::Colours::white;
+    constexpr float lip = 14.0f; // Higher than any in the grid, so that the sides are dark above the round corners.
+    const juce::Rectangle tile{10.0f, 19.75f, 37.0f, 22.25f}; // The key is 30 high then, and ends at 42.
+
+    // A key lies at the nearest quarter of a pixel, or at the nearest half when a unit has 2 pixels.
+    struct Place {
+        float perUnit, asked, drawn;
+    };
+    for (const auto& [perUnit, asked, drawn] :
+         {Place{1, 0, 0}, {1, 0.12f, 0}, {1, 0.13f, 0.25f}, {1, 0.4f, 0.5f}, {1, 0.75f, 0.75f}, {1, 0.9f, 1},
+          Place{2, 0, 0}, {2, 0.2f, 0}, {2, 0.3f, 0.5f}, {2, 0.8f, 1}}) {
+        CAPTURE(perUnit);
+        CAPTURE(asked);
+        juce::Image image{juce::Image::RGB, 120, 120, true};
+        {
+            juce::Graphics g{image};
+            g.fillAll(behind);
+            g.addTransform(juce::AffineTransform::scale(perUnit));
+            const grid::Pixels pixels{.perUnit = perUnit, .origin = {}};
+            grid::drawRaisedKey(g, {tile + juce::Point{asked, asked} / perUnit, lip, pixels}, body, body, pixels);
+        }
+        const auto left = tile.getX() * perUnit + drawn, right = tile.getRight() * perUnit + drawn;
+        const auto bottom = tile.getBottom() * perUnit + drawn, middle = (left + right) / 2;
+        // The body and its shading cover the same part of each pixel.
+        const auto check = [&](float x, float y, float covered) {
+            CAPTURE(x);
+            CAPTURE(y);
+            const auto below = std::min(1.0f, (lip - (bottom - y) / perUnit) / lip);
+            const auto dark = 0.12f + 0.4f * (below - 0.45f) / 0.55f;
+            const auto wanted = behind.interpolatedWith(body, covered);
+            const auto shown = image.getPixelAt(static_cast<int>(x), static_cast<int>(y));
+            CHECK(difference(shown, mixed(wanted, black, dark * covered)) <= 6);
+        };
+        const auto firstColumn = std::floor(left) + 0.5f, lastColumn = std::ceil(right) - 0.5f;
+        const auto lastRow = std::ceil(bottom) - 0.5f, aboveCorners = std::floor(bottom - 5.0f * perUnit) + 0.5f;
+        check(firstColumn, aboveCorners, firstColumn + 0.5f - left);
+        check(lastColumn, aboveCorners, right - lastColumn + 0.5f);
+        check(middle, lastRow, bottom - lastRow + 0.5f);
+        check(middle, aboveCorners, 1);
+    }
 }
 
 TEST_CASE("pictures of raised notes, close up")
