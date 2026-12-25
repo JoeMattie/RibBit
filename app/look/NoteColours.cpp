@@ -9,7 +9,7 @@ struct Rule {
     double lowestBrightness = 36.0, highestBrightness = 85.0;
     double brightnessCurve = 1.75; // With 1 it rises evenly, and with more it rises later.
     double lowestSaturation = 0.235, highestSaturation = 0.19; // OKLCH chroma, or as much as the screen can show.
-    double instrumentShare = 0.2; // Of the hue: 0 is that of the pitch alone, 1 that of the instrument alone.
+    double instrumentShare = 0.3; // Of the hue: 0 is that of the pitch alone, 1 that of the instrument alone.
 };
 constexpr Rule rule{};
 

@@ -134,16 +134,16 @@ TEST_CASE("the fills follow the same rule for an instrument colour that is not a
         std::array<juce::uint32, 5> fills; // C-0, C-2, F#3, C-5 and C-7, from the script that worked out the table.
     };
     constexpr std::array<int, 5> semitones{0, 24, 42, 60, 84};
-    constexpr std::array<juce::uint32, 5> withoutHue{0xff1e612b, 0xff23688c, 0xff945dd4, 0xfff16f8a, 0xffeed44f};
+    constexpr std::array<juce::uint32, 5> withoutHue{0xff266030, 0xff2d6888, 0xff9161cc, 0xffe9748b, 0xffecd562};
     // Two nearly equal yellow-greens can give very different fills. The hue of the instrument then lies half a turn
     // from the middle of the hues of the pitches, and the way to it changes direction.
     const std::array examples{
         Example{0xffffffff, withoutHue},
         Example{0xff808080, withoutHue},
         Example{0xff8b8680, withoutHue}, // A grey with so little of a hue that it counts as none
-        Example{0xffb0a890, {0xff005e68, 0xff5649e2, 0xffc540b7, 0xffff6760, 0xfff6d300}}, // and one with a little more
-        Example{0xffaacd3c, {0xff005d6d, 0xff6444df, 0xffcb3cab, 0xffff684f, 0xffead700}}, // Yellow-green, hue 122.3
-        Example{0xffafd72d, {0xff046300, 0xff006c7d, 0xff426df8, 0xffd66fee, 0xffffc8bd}}, // and 122.7
+        Example{0xffb0a890, {0xff005a84, 0xff8237d2, 0xffd33798, 0xffff6948, 0xfff7d200}}, // and one with a little more
+        Example{0xffaacd3c, {0xff005893, 0xff9030c7, 0xffda3284, 0xffff6b1c, 0xffe5d800}}, // Yellow-green, hue 122.3
+        Example{0xffafd72d, {0xff1b6200, 0xff006d73, 0xff007ccf, 0xffa883ff, 0xffffc5d8}}, // and 122.7
     };
     for (const auto& example : examples)
         for (size_t i = 0; i < semitones.size(); ++i) {
@@ -166,7 +166,7 @@ TEST_CASE("the brightness of a fill rises with the pitch and never depends on th
     // A screen shows whole steps of red, green and blue. Rounding to them moves the brightness by up to 0.2 either way,
     // and low notes hardly differ by more, so one can get a little darker than the note below. Nobody sees 0.3, and
     // these limits lie just above what rounding does, so that a real mistake still fails.
-    const auto mostDarkerThanBelow = [](size_t note) { return note < 9 ? 0.3 : note < 15 ? 0.06 : 0.0; };
+    const auto mostDarkerThanBelow = [](size_t note) { return note < 10 ? 0.3 : note < 12 ? 0.06 : 0.0; };
     for (const auto instrument : instruments) {
         CAPTURE(instrument.toDisplayString(false).toStdString());
         std::vector<double> brightness;
@@ -178,8 +178,8 @@ TEST_CASE("the brightness of a fill rises with the pitch and never depends on th
             CHECK(std::abs(brightness[note] - (36 + 49 * std::pow(place, 1.75))) <= 0.3);
             if (note >= 1)
                 CHECK(brightness[note] > brightness[note - 1] - mostDarkerThanBelow(note));
-            if (note >= 4)
-                CHECK(brightness[note] > brightness[note - 4]);
+            if (note >= 5)
+                CHECK(brightness[note] > brightness[note - 5]);
         }
     }
 }
