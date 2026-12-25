@@ -189,7 +189,12 @@ All **Proposal**.
 
 ## 6. Skins
 
-**Later.** A skin gives the app other colours. It may change the **saturation** of the notes, but not their hue or lightness, because those show [the pitch](feature-spec.md#decided-by-louie). The text on a note stays white or near black, whichever is easier to read on the fill it then has. For this, the first version keeps the hue, saturation and lightness of these colours as separate values, all in one place.
+**Later.** A skin gives the app other colours. It may change the **saturation** of the notes, but not their hue or brightness, because those show [the pitch](feature-spec.md#the-fill-of-a-note). The text on a note stays white. For this, the first version keeps the values for hue, saturation and brightness separate, all in one place.
+
+**Also later** (Louie, 2026-12-24): people pick the colour of each instrument, and a settings page has sliders for the values behind the fill of a note. Two things need a look then:
+
+- Two nearly equal yellow-greens, on either side of hue 122.5, give very different notes.
+- A nearly grey colour changes the notes suddenly when it becomes a real grey. It should fade towards that.
 
 ## 7. Questions for Louie
 
