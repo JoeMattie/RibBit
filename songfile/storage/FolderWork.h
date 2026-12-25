@@ -19,8 +19,10 @@ std::optional<bool> leadToSameFile(const std::filesystem::path& one, const std::
 /// Whether the name leads to another file than the handle: sameFile and markedAsLink are empty when unknown.
 bool nameIsAnotherFile(std::optional<bool> sameFile, std::optional<bool> markedAsLink);
 std::optional<std::uint64_t> freeSpaceIn(const std::filesystem::path& folder);
+std::optional<std::uint64_t> sizeOfFile(const std::filesystem::path& file);
 DiskResult listFiles(const std::filesystem::path& folder, std::vector<FileInFolder>& files, ResultOfError resultOf);
 DiskResult listFolderNames(const std::filesystem::path& folder, std::vector<std::string>& names, ResultOfError resultOf);
+DiskResult setTimeOfChange(const std::filesystem::path& file, std::filesystem::file_time_type time, ResultOfError resultOf);
 DiskResult makeFolders(const std::filesystem::path& folder, ResultOfError resultOf);
 
 } // namespace iconsequence

@@ -68,6 +68,8 @@ public:
     std::set<std::filesystem::path> drivesThatCannotRename;
     /// Other names that lead to a file, such as a link, or other upper and lower case.
     std::map<std::filesystem::path, std::filesystem::path> links;
+    /// As on Windows and on most Macs, "bus" is the same name as "Bus" there.
+    std::set<std::filesystem::path> drivesThatIgnoreCase;
     std::optional<std::uint64_t> space;
 
     std::filesystem::path resolved(const std::filesystem::path& path) override
@@ -79,6 +81,7 @@ public:
     bool canChange(const std::filesystem::path& path) override { return !readOnly.contains(path); }
     DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) override;
     DiskResult checksum(const std::filesystem::path& path, Checksum& result) override;
+    std::optional<std::uint64_t> sizeOf(const std::filesystem::path& path) override;
     DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& found) override;
     DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& found) override;
     bool canRenameSafely(const std::filesystem::path& folder) override { return !drivesThatCannotRename.contains(folder); }
@@ -88,6 +91,7 @@ public:
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
     DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
     DiskResult flush(const std::filesystem::path& path) override;
+    DiskResult setChanged(const std::filesystem::path& path, std::filesystem::file_time_type changed) override;
     DiskResult rename(const std::filesystem::path& from, const std::filesystem::path& to) override;
     DiskResult remove(const std::filesystem::path& path) override;
     DiskResult removeOurs(const std::filesystem::path& path, const Checksum& content) override;
@@ -121,6 +125,8 @@ private:
     std::optional<DiskResult> failureOf(const std::string& kind, const std::filesystem::path& path) const;
     bool isReachable(const std::filesystem::path& folder) const;
     std::filesystem::path nameOf(int identity) const;
+    /// The path as it is spelled on the disk, if something is there.
+    std::filesystem::path there(const std::filesystem::path& path) const;
 
     int callCount = 0;
     std::vector<std::string> history;

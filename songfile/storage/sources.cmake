@@ -1,18 +1,23 @@
 set(sources
+    BringOver.cpp
     Disk.cpp
     FileNames.cpp
     FileSaver.cpp
+    FolderNote.cpp
     FolderWork.cpp
     LeftCopies.cpp
+    NoteLines.cpp
     NumberedName.cpp
     OwnSounds.cpp
     Patience.cpp
+    Places.cpp
     RecoveryFolder.cpp
     RunFolder.cpp
     SafeSave.cpp
     SaveNote.cpp
     SongFile.cpp
     SongKeeper.cpp
+    UsedFolders.cpp
     WorkQueue.cpp)
 if(WIN32)
     list(APPEND sources WindowsDisk.cpp)
@@ -20,6 +25,7 @@ else()
     list(APPEND sources PosixDisk.cpp)
 endif()
 set(tests
+    tests/BringOverTest.cpp
     tests/FakeDisk.cpp
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
@@ -28,6 +34,7 @@ set(tests
     tests/OtherProgramsTest.cpp
     tests/OtherVersionsTest.cpp
     tests/PatienceTest.cpp
+    tests/PlacesTest.cpp
     tests/RealFilesTest.cpp
     tests/RecoveryFolderTest.cpp
     tests/SafeSaveTest.cpp

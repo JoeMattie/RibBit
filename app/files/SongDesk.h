@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BackgroundWork.h"
+#include "LastFolders.h"
 #include "OtherFiles.h"
 #include "Question.h"
 #include "SongFiles.h"
@@ -138,6 +139,7 @@ private:
     void askAboutRecoveredReplace(const ThenIfSaved&, bool afterUnreadable);
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
+    void noteSaved(const juce::File& song);
     void startExport(const Export&);
     void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);
@@ -160,15 +162,13 @@ private:
 
     void stopPlaying();
     juce::String nameForSound() const;
-    juce::File lastFolder(const juce::String& setting) const; // Empty when there is none.
-    void rememberFolder(const juce::String& setting, const juce::File& used);
     void changed() { changes.sendChangeMessage(); }
     void timerCallback() override { keeper->tick(); }
 
     Editor& editor;
     Workspace& workspace;
-    juce::PropertySet& settings;
     const AppFolders folders;
+    LastFolders lastFolders;
     const std::function<bool(const juce::File&)> moveToRecycleBin;
     const std::function<void(const juce::File&)> showInFolder;
     OtherFiles* otherFiles = nullptr;

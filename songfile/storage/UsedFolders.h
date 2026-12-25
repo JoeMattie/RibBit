@@ -1,0 +1,37 @@
+#pragma once
+
+#include "songfile/storage/Disk.h"
+#include "songfile/storage/FolderNote.h"
+
+#include <filesystem>
+#include <vector>
+
+namespace iconsequence {
+
+struct UsedFolder {
+    HomeOfSongs home;
+    /// False when its drive is not there, somebody has moved it, or another stick has the same letter now.
+    bool isThere = false;
+};
+
+/// The home folders in which songs and sounds were saved on this computer, so that a new copy of the app knows from
+/// where to bring them. This is one small file in the app's private folder. It is not in the settings, because every
+/// running copy of the app writes those as a whole, and the last one would win.
+class UsedFolders {
+public:
+    UsedFolders(Disk& disk, std::filesystem::path file);
+
+    /// Call this after a song or a sound was saved, but not after an export: somebody who only looks into an old copy
+    /// of the app and exports a song has not gone back to it. A file outside the home folder changes nothing. False
+    /// when it could not be noted. The next save tries again.
+    bool savedIn(const HomeOfSongs& home, const std::filesystem::path& file);
+
+    /// The one that was used last comes first.
+    std::vector<UsedFolder> newestFirst();
+
+private:
+    Disk& disk;
+    const std::filesystem::path file;
+};
+
+} // namespace iconsequence
