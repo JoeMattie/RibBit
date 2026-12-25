@@ -70,10 +70,8 @@ bool UsedFolders::savedIn(const HomeOfSongs& home, const fs::path& saved)
     const auto entries = entriesIn(text);
     if (!entries.empty() && entries.back().mark == entry.mark && entries.back().home.folder == home.folder)
         return true;
-    if (read == DiskResult::done)
-        return disk.append(file, lineOf(entry)) == DiskResult::done;
     static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
-    return writeNewFile(disk, file, lineOf(entry)) == DiskResult::done;
+    return addToNote(disk, file, lineOf(entry)) == DiskResult::done;
 }
 
 std::vector<UsedFolder> UsedFolders::newestFirst()
