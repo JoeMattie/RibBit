@@ -109,8 +109,8 @@ TEST_CASE("each half of the notes goes once round the colour wheel, dark below a
     const auto fill = [](int semitonesAboveTheLowest) {
         return look::pitchColour(Pitch{Pitch::lowest + semitonesAboveTheLowest});
     };
-    CHECK(fill(0) == juce::Colour{0xffc33d3c});  // C-0
-    CHECK(fill(41) == juce::Colour{0xffc23c4f}); // F-3
+    CHECK(fill(0) == juce::Colour{0xffd8514e});  // C-0
+    CHECK(fill(41) == juce::Colour{0xffd75060}); // F-3
     CHECK(fill(42) == juce::Colour{0xffff8078}); // F#3
     CHECK(fill(84) == juce::Colour{0xffff7e88}); // C-7
 
@@ -125,7 +125,7 @@ TEST_CASE("within each half of the notes, every fill looks equally bright")
 {
     for (const auto pitch : everyPitch()) {
         CAPTURE(pitch.value());
-        const auto wanted = pitch.value() < Pitch::lowest + darkNotes ? 46.0 : 68.0;
+        const auto wanted = pitch.value() < Pitch::lowest + darkNotes ? 53.0 : 68.0;
         const auto brightness = cielab(look::pitchColour(pitch), Sight::full)[0];
         CHECK(std::abs(brightness - wanted) <= 1.0);
     }
@@ -133,8 +133,8 @@ TEST_CASE("within each half of the notes, every fill looks equally bright")
 
 TEST_CASE("the text is near black on every dark note and white on every light one")
 {
-    // Lower than for any other text, on purpose: telling the halves apart comes before reading the names.
-    constexpr double enoughOnDark = 3.7, enoughOnLight = 2.4;
+    // On light notes lower than for any other text, on purpose: telling the halves apart comes before reading names.
+    constexpr double enoughOnDark = 4.79, enoughOnLight = 2.43;
     for (const auto pitch : everyPitch()) {
         CAPTURE(pitch.value());
         const auto isDark = pitch.value() < Pitch::lowest + darkNotes;
@@ -148,6 +148,13 @@ TEST_CASE("the text on any other colour is white or near black, whichever is eas
 {
     CHECK(look::textOn(juce::Colours::black) == look::colour::textOnDark);
     CHECK(look::textOn(juce::Colours::white) == look::colour::textOnBright);
+    for (int number = 1; number <= look::numInstrumentColours; ++number) {
+        CAPTURE(number);
+        const auto colour = look::instrumentColour(number);
+        const auto whiteIsEasier =
+            contrast(look::colour::textOnDark, colour) > contrast(look::colour::textOnBright, colour);
+        CHECK(look::textOn(colour) == (whiteIsEasier ? look::colour::textOnDark : look::colour::textOnBright));
+    }
 }
 
 TEST_CASE("the instrument colours differ clearly from each other and from the grid, also for colour-blind players")

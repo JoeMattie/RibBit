@@ -4,7 +4,7 @@
 //
 // Two rules keep the app readable for everyone:
 //  1. Text on any surface in `colour` has a contrast of at least 7:1, and on any instrument's colour at least 4.4:1
-//     (tested). Only on a note it is lower, on purpose. See textOnNote().
+//     (tested). Only on a light note it is lower, on purpose. See textOnNote().
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
@@ -53,7 +53,7 @@ juce::Font fixedWidth(); // Licence texts, whose columns only line up when all l
 juce::Colour pitchColour(Pitch);
 
 // The name and every sign on that fill: near black on the dark half and white on the light half. This contrast is low
-// on purpose, about 3.8:1 and 2.4:1 (tested), because telling the halves apart comes before reading the names.
+// on purpose, about 4.8:1 and 2.4:1 (tested), because telling the halves apart comes before reading the names.
 juce::Colour textOnNote(Pitch);
 
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as

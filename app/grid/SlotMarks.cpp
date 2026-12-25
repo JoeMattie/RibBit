@@ -6,7 +6,9 @@ namespace {
 void drawLoudness(juce::Graphics& g, juce::Rectangle<float> bar, Velocity velocity, juce::Colour colour)
 {
     const auto share = static_cast<float>(velocity.value()) / static_cast<float>(Velocity::highest);
-    g.setColour(colour.withAlpha(0.28f));
+    // On a light note, more would hide where the loudness ends, and less would hide the empty part.
+    constexpr float emptyPart = 0.2f;
+    g.setColour(colour.withAlpha(emptyPart));
     g.fillRect(bar);
     g.setColour(colour);
     g.fillRect(bar.withWidth(bar.getWidth() * share));

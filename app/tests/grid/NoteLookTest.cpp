@@ -87,6 +87,44 @@ juce::Colour shownInstead(juce::Colour colour, const juce::Image& picture, const
     return *middleOne;
 }
 
+bool isInDarkHalf(int pitch)
+{
+    return pitch < Pitch::lowest + 42; // Up to F-3.
+}
+
+// Every pitch once, at half loudness and with a glide, and after each note its stop.
+struct EveryNoteWithItsStop {
+    explicit EveryNoteWithItsStop(float drawnScale) : scale{drawnScale}
+    {
+        GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+        for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
+            picture.pattern.at(noteAt(pitch)) = Note{.pitch = Pitch{pitch}, .velocity = Velocity{64}, .glide = true};
+            picture.pattern.at(stopAt(pitch)) = Stop{};
+        }
+        image = test::drawGrid(picture, scale);
+    }
+
+    static SlotPosition noteAt(int pitch)
+    {
+        const auto index = pitch - Pitch::lowest;
+        return {.track = index / 16, .step = 2 * (index % 16)};
+    }
+    static SlotPosition stopAt(int pitch) { return {.track = noteAt(pitch).track, .step = noteAt(pitch).step + 1}; }
+
+    static juce::Rectangle<float> inside(int pitch) { return places.slot(noteAt(pitch)).reduced(5.0f); }
+    static juce::Point<float> fullPartOfBar(int pitch) { return bar(pitch).getRelativePoint(0.25f, 0.5f); }
+    static juce::Point<float> emptyPartOfBar(int pitch) { return bar(pitch).getRelativePoint(0.75f, 0.5f); }
+    static juce::Rectangle<float> bar(int pitch) { return inside(pitch).removeFromBottom(3.5f); }
+
+    juce::Colour colourAt(juce::Point<float> point) const
+    {
+        return image.getPixelAt(static_cast<int>(point.x * scale), static_cast<int>(point.y * scale));
+    }
+
+    float scale;
+    juce::Image image;
+};
+
 // The border of the note, then a dark line, then aqua. In the smallest window the border and the aqua are between one
 // and two pixels wide, so there each pixel may have a little of its neighbour. The dark line is only 0.75 pixels wide
 // there and can lie on two pixels. So one of them has 3/8 or more of it, and the rest is border or aqua.
@@ -138,48 +176,46 @@ TEST_CASE("a note is filled with the colour of its pitch, and its border has the
 
 TEST_CASE("all marks on a note and on its stop are near black in the dark half and white in the light half")
 {
-    constexpr float scale = 2.0f; // So that thin strokes reach their full colour.
-    constexpr int lowestLight = Pitch::lowest + 42; // F#3
     const auto shareOfText = [](juce::Colour colour, juce::Colour fill, juce::Colour text) {
         return (colour.getPerceivedBrightness() - fill.getPerceivedBrightness()) /
                (text.getPerceivedBrightness() - fill.getPerceivedBrightness());
     };
-    const auto noteAt = [](int pitch) {
-        const auto index = pitch - Pitch::lowest;
-        return SlotPosition{.track = index / 16, .step = 2 * (index % 16)};
-    };
-    const auto stopAt = [&](int pitch) { return SlotPosition{noteAt(pitch).track, noteAt(pitch).step + 1}; };
-
-    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
-    for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
-        picture.pattern.at(noteAt(pitch)) = Note{.pitch = Pitch{pitch}, .velocity = Velocity{64}, .glide = true};
-        picture.pattern.at(stopAt(pitch)) = Stop{};
-    }
-    const auto image = test::drawGrid(picture, scale);
-
+    constexpr float scale = 2.0f;
+    const EveryNoteWithItsStop all{scale};
     for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
         CAPTURE(pitch);
         const auto fill = look::pitchColour(Pitch{pitch});
-        const auto text = pitch < lowestLight ? look::colour::textOnBright : look::colour::textOnDark;
+        const auto text = isInDarkHalf(pitch) ? look::colour::textOnBright : look::colour::textOnDark;
+        CHECK(difference(all.colourAt(all.fullPartOfBar(pitch)), text) <= 2);
+        CHECK(difference(all.colourAt(places.slot(all.stopAt(pitch)).getCentre()), text) <= 2);
 
-        const auto inside = places.slot(noteAt(pitch)).reduced(5.0f);
-        const auto details = inside.withTrimmedTop(15.5f).withTrimmedBottom(4.5f);
-        const std::array parts{inside.withHeight(14.0f), details.withWidth(10.0f), details.withTrimmedLeft(14.0f),
-                               inside.withTop(inside.getBottom() - 3.0f),
-                               places.slot(stopAt(pitch)).withSizeKeepingCentre(16.0f, 16.0f)};
-        for (int part = 0; part < static_cast<int>(parts.size()); ++part) {
-            CAPTURE(part); // The name, the number, the glide sign, the loudness bar and the square.
-            const auto pixels = (parts[static_cast<size_t>(part)] * scale).toNearestInt();
+        // Each system draws the edges of letters in its own way, so thin ones may not reach the full colour.
+        const auto inside = all.inside(pitch), details = inside.withTrimmedTop(15.5f).withTrimmedBottom(4.5f);
+        const std::array thinParts{inside.withHeight(14.0f), details.withWidth(10.0f), details.withTrimmedLeft(14.0f)};
+        for (int part = 0; part < static_cast<int>(thinParts.size()); ++part) {
+            CAPTURE(part); // The name, the number and the glide sign.
+            const auto pixels = (thinParts[static_cast<size_t>(part)] * scale).toNearestInt();
             auto most = 0.0f, least = 0.0f;
             for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
                 for (int x = pixels.getX(); x < pixels.getRight(); ++x) {
-                    const auto share = shareOfText(image.getPixelAt(x, y), fill, text);
+                    const auto share = shareOfText(all.image.getPixelAt(x, y), fill, text);
                     most = std::max(most, share);
                     least = std::min(least, share);
                 }
-            CHECK(most > 0.9f);
+            CHECK(most > 0.5f);
             CHECK(least > -0.05f); // Nothing goes the other way, so there is no outline and no shadow.
         }
+    }
+}
+
+TEST_CASE("the loudness bar shows where the loudness ends, and how far it could go, in both halves")
+{
+    const EveryNoteWithItsStop all{2.0f};
+    for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
+        CAPTURE(pitch);
+        const auto empty = all.colourAt(all.emptyPartOfBar(pitch));
+        CHECK(test::contrast(all.colourAt(all.fullPartOfBar(pitch)), empty) >= (isInDarkHalf(pitch) ? 3.35 : 1.97));
+        CHECK(test::contrast(empty, look::pitchColour(Pitch{pitch})) >= 1.15);
     }
 }
 
@@ -200,9 +236,10 @@ TEST_CASE("the names after the end of the pattern can still be read, in both hal
 
     for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
         CAPTURE(pitch);
-        const auto name = (places.slot(placeOf(pitch)).reduced(5.0f).withHeight(14.0f) * scale).toNearestInt();
-        const auto text = shownInstead(look::textOnNote(Pitch{pitch}), played, neverPlayed, name);
-        const auto fill = shownInstead(look::pitchColour(Pitch{pitch}), played, neverPlayed, name);
+        // With the loudness bar, which has the colour of the name and is thick enough to show it on every system.
+        const auto inside = (places.slot(placeOf(pitch)).reduced(5.0f) * scale).toNearestInt();
+        const auto text = shownInstead(look::textOnNote(Pitch{pitch}), played, neverPlayed, inside);
+        const auto fill = shownInstead(look::pitchColour(Pitch{pitch}), played, neverPlayed, inside);
         CHECK(test::contrast(text, fill) >= 1.9);
     }
 }

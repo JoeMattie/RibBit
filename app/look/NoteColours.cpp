@@ -12,7 +12,7 @@ struct Half {
 constexpr int allNotes = Pitch::highest - Pitch::lowest + 1, darkNotes = allNotes / 2;
 const Half darkHalf{.lowest = Pitch::lowest,
                     .noteCount = darkNotes,
-                    .brightness = 46.0,
+                    .brightness = 53.0,
                     .mostChroma = 0.17,
                     .text = colour::textOnBright};
 const Half lightHalf{.lowest = Pitch::lowest + darkNotes,
