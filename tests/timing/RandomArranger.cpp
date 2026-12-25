@@ -1,5 +1,6 @@
 #include "tests/timing/RandomArranger.h"
 
+#include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
 #include "tests/timing/ReferencePlayer.h"
 
@@ -83,8 +84,10 @@ void RandomArranger::editSlots()
     const std::string where = " at " + nameOf(slot);
     const bool hasRoom = places() < mostPlaces;
     const bool isLast = places() == 1 && patternsAt(slot.place) == 1;
-    const int kind = between(0, 7);
-    if (kind == 0 && hasRoom)
+    const int kind = between(0, 9);
+    if (kind >= 8)
+        write(other);
+    else if (kind == 0 && hasRoom)
         apply("new" + where, addPatternAfter(slot));
     else if (kind == 1 && hasRoom)
         apply("clone" + where, copyPattern(slot));
@@ -204,6 +207,14 @@ Command RandomArranger::changeSlots(PatternId pattern)
                 changedPattern.at(slot) = content;
                 return Done{};
             }};
+}
+
+/// In an empty slot, it is the first note or break of a new pattern.
+void RandomArranger::write(OrderSlot slot)
+{
+    const SlotPosition position{slot.row * tracksInPattern + 1, between(1, 9)};
+    const Slot content = oneIn(4) ? Slot{PatternBreak{}} : Slot{Note{.pitch = Pitch{between(36, 120)}}};
+    apply("write at " + nameOf(slot), setSlot(slot.place, position, content));
 }
 
 /// Over one or more places before the button is let go. It is one step for undo.
