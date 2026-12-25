@@ -93,6 +93,7 @@ private:
     juce::String wantedDevice() const;
     bool isPlayingOn(const juce::String& deviceName) const;
     void connect();
+    void fadeOut();
     void connectIfNeeded();
     juce::AudioIODevice* playingDevice() const;
     void measureDelay();
@@ -101,6 +102,7 @@ private:
     void countDropouts();
     void watchOverload();
     void play(float* const* outputs, int outputCount, int frameCount, SoundSource::Clock::time_point askedFor);
+    void applyVolume(float* const* outputs, int outputCount, int frameCount);
 
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const* outputs, int outputCount,
                                           int frameCount, const juce::AudioIODeviceCallbackContext&) override;
@@ -124,6 +126,11 @@ private:
     std::atomic<std::int64_t> nanosecondsTaken{0};
     std::atomic<std::int64_t> framesMade{0};
     double delay = 0; // In seconds. Asking the device takes too long to do it at every refresh.
+    // While this is true, the sound fades out and the source then rests. So the sound thread is on time again, however
+    // slow the song is, and soon lets go of the locks that JUCE needs to stop a device.
+    std::atomic<bool> isChangingDevice{false};
+    std::atomic<int> silentFrames{0};        // Since the sound has faded out.
+    juce::LinearSmoothedValue<float> volume; // For the sound thread. Each device starts at 0.
     bool isOpen = false;
     juce::String lastDevice; // The one in use, or the last one that was tried.
     int checksUntilRetry = 0;
