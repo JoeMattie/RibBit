@@ -15,7 +15,7 @@ using grid::GridPicture;
 
 namespace {
 constexpr std::array everyScale{1.0f, 0.75f, 2.0f, 3.0f}; // 0.75 is the smallest window, 960 x 600, and 3 a 4K screen.
-constexpr SlotPosition place{7, 9}; // Its lower edge is on a whole pixel at each of these.
+constexpr SlotPosition place{7, 9};                       // Its lower edge is on a whole pixel at each of these.
 const grid::GridLayout places{layout::areaBounds().grid.withZeroOrigin()};
 
 // The sizes from the spec.
@@ -86,7 +86,8 @@ struct Tile {
     {
         const auto x = static_cast<int>((bounds.getX() + 5.0f) * scale);
         const auto empty = test::drawGrid(pictureOf({0, 5}, Empty{}), scale);
-        for (auto y = juce::roundToInt((bounds.getY() - 1.0f) * scale); y < bounds.getBottom() * scale; ++y)
+        for (auto y = juce::roundToInt((bounds.getY() - 1.0f) * scale);
+             static_cast<float>(y) < bounds.getBottom() * scale; ++y)
             if (difference(image.getPixelAt(x, y), empty.getPixelAt(x, y)) > 20)
                 return bounds.getBottom() - static_cast<float>(y) / scale;
         return 0;

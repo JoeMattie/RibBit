@@ -80,7 +80,8 @@ TEST_CASE("several tracks can be on solo and muted at the same time")
     rig.checkThatThePanelShowsTheSong();
 }
 
-TEST_CASE("MUTE and SOLO stand under the fader of each track, their words fit, and the master has none")
+TEST_CASE(
+    "MUTE and SOLO stand beside the fader of each track and under its number, their words fit, and the master has none")
 {
     MixerRig rig;
     for (int number = 1; number <= trackCount; ++number) {
@@ -91,7 +92,8 @@ TEST_CASE("MUTE and SOLO stand under the fader of each track, their words fit, a
         const auto& solo = rig.button(number, "solo");
         for (const auto* button : {&mute, &solo}) {
             CHECK(button->getParentComponent() == strip);
-            CHECK(button->getY() >= fader.getBottom());
+            CHECK(button->getX() >= fader.getRight());
+            CHECK(button->getY() >= rig.number("Track " + juce::String(number)).getBottom());
             constexpr int edges = 6; // What the button keeps free on both sides together.
             CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), button->getButtonText()) <=
                   button->getWidth() - edges);
