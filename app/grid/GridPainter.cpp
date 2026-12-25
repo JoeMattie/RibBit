@@ -104,7 +104,7 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
     });
 }
 
-void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const SlotGrid& slots)
+void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const SlotGrid& slots, const Pixels& pixels)
 {
     const auto lines = stopLines(slots);
     for (const auto& line : lines)
@@ -113,21 +113,22 @@ void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const SlotG
 
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         if (const auto line = std::ranges::find(lines, position, &StopLine::to); line != lines.end())
-            drawStop(g, bounds, noteColours(line->pitch, line->instrument));
+            drawStop(g, bounds, noteColours(line->pitch, line->instrument), pixels);
         else
-            drawSlotMark(g, bounds, slots.at(position));
+            drawSlotMark(g, bounds, slots.at(position), pixels);
     });
 }
 
 // The slots that hold the break, which stay bright so that it is clear what ends the pattern.
-void paintEndOfPattern(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, int playedSteps)
+void paintEndOfPattern(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, int playedSteps,
+                       const Pixels& pixels)
 {
     if (playedSteps == stepCount)
         return;
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition position{track, playedSteps};
             std::holds_alternative<PatternBreak>(picture.slots.at(position)))
-            drawSlotMark(g, layout.slot(position), PatternBreak{});
+            drawSlotMark(g, layout.slot(position), PatternBreak{}, pixels);
 }
 
 // Dark, with stripes, so that it does not depend on seeing the difference in brightness.
@@ -179,12 +180,12 @@ void drawDarkPart(juce::Graphics& g, const GridLayout& layout, const Frame& fram
     constexpr float both = Frame::dark + Frame::bright;
     static_assert(both - noteMargin <= outlineReach);
     g.setColour(look::colour::page);
-    drawRoundedEdge(g, layout.slots(frame.slots).reduced(noteMargin).expanded(both / 2), noteCorner + both / 2, both);
+    drawRoundedEdge(g, layout.slots(frame.slots).reduced(noteMargin).expanded(both / 2), keyCorner + both / 2, both);
 }
 
 void drawBrightPart(juce::Graphics& g, const GridLayout& layout, const Frame& frame)
 {
-    constexpr float bright = Frame::bright, middle = Frame::dark + bright / 2, corner = noteCorner + middle;
+    constexpr float bright = Frame::bright, middle = Frame::dark + bright / 2, corner = keyCorner + middle;
     const auto line = layout.slots(frame.slots).reduced(noteMargin).expanded(middle);
     g.setColour(frame.colour);
     if (frame.edge == FrameEdge::solid)
@@ -268,18 +269,18 @@ void paintPlayhead(juce::Graphics& g, const GridLayout& layout, const GridPictur
 }
 } // namespace
 
-void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
+void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
 {
     paintBeatNumbers(g, layout, picture);
     paintSlots(g, layout, picture);
     paintGroupLines(g, layout);
     paintSelectionTint(g, layout, picture);
 
-    paintNotesAndStops(g, layout, picture.slots);
+    paintNotesAndStops(g, layout, picture.slots, pixels);
 
     const auto playedSteps = playedStepCount(picture.slots);
     paintStepsThatNeverPlay(g, layout, playedSteps);
-    paintEndOfPattern(g, layout, picture, playedSteps);
+    paintEndOfPattern(g, layout, picture, playedSteps, pixels);
     if (picture.playheadStep)
         paintPlayhead(g, layout, picture);
     for (const auto& frame : framesIn(picture)) {
