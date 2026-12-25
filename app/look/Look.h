@@ -39,9 +39,8 @@ inline const juce::Colour textOnNote{0xffffffff};
 // to fit the window, so a size here never changes from one screen to another.
 namespace size {
 inline constexpr int gap = 8;
-inline constexpr int touchTarget = 44;  // Smallest height and width for anything tapped
-inline constexpr int smallControl = 28; // Mouse-first controls only, such as the sound bar
-inline constexpr int warningSign = 16;  // On a button, a gap before its words
+inline constexpr int touchTarget = 44; // Smallest height and width for anything tapped
+inline constexpr int warningSign = 16; // On a button, a gap before its words
 inline constexpr float corner = 6.0f;
 inline constexpr float outline = 1.5f;
 inline constexpr float focusRing = 2.5f;

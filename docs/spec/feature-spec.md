@@ -471,6 +471,25 @@ Louie's words:
 - **The full list of toggles and buttons:** "ok yes those are good"
 - **Drums and samples:** "minibit just has a noise waveform for making drum type sounds. could use something like that, maybe have some default snare, kick, hat, clap, cymbal sounds which are presets on the synth, but then allow user to edit or change the envelope and the synth basically. want to avoid samples completely"
 
+### The page
+
+Everything is on one page. That all 16 tracks are visible at any time is **Decided** (Louie, 2026-12-25). The places and the sizes are a **Proposal**.
+
+| Where | What stands there |
+|---|---|
+| **Top left** | The logo, the name of the song under it, then **Song** and **Save** |
+| **Top** | The song, with its buttons at the right end |
+| **Middle** | The 16 tracks of the column on screen, by 32 steps. The slots are wider than high, 37 by 22 at the usual size |
+| **Under the grid** | [The two rows of controls](#the-two-rows-of-controls) |
+| **Bottom left** | [The button grid](#the-button-grid) |
+| **Bottom right** | The instrument row, and the piano under it |
+
+- **A line after every fourth track** shows which tracks belong to one pattern: 1 to 4, 5 to 8, 9 to 12 and 13 to 16. A click on such a line counts for the track above it.
+- **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large.
+- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page.
+- **The logo** is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels.
+- **Trouble with the sound** stands in place of the song's name, for as long as it lasts: that there is no sound, or that [the computer cannot keep up](#when-the-computer-cannot-keep-up).
+
 ### The two rows of controls
 
 **Decided** by Louie, 2026-12-25: the places of Play, Tempo and Pattern break. The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer-1) button at their right end, as tall as both.
@@ -480,7 +499,7 @@ Louie's words:
 | **Upper row** | To start, Play, Loop; a free place; Shuffle; Velocity, Glide; Undo, Redo |
 | **Lower row** | Cut, Copy, Paste; Tempo, Slower, Faster; Rotate left, Rotate right; Track, All, Move/Copy; Options |
 
-- **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window covers these rows, as it does everything below the top row.
+- **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window, a question and the progress of an export cover this row.
 - **Colours:** the triangle of Play is the green of the frog. Only the sign has the colour, not the button. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has.
 - **The free place** is as wide as a slider with its number. What comes there is not decided.
 
