@@ -3,7 +3,8 @@
 // Every shared colour, size and font. Areas use these and never invent their own.
 //
 // Two rules keep the app readable for everyone:
-//  1. Text on any surface in `colour` has a contrast of at least 7:1, and on any note at least 4.4:1 (tested).
+//  1. Text on any surface in `colour` and on the instrument colours below has a contrast of at least 7:1 (tested).
+//     Only on a note it is lower, on purpose. See `textOnNote`.
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
@@ -25,6 +26,9 @@ inline const juce::Colour warning{0xffffc069}; // Always with words beside it
 inline const juce::Colour focus{0xffffffff};   // Ring around the focused control
 inline const juce::Colour textOnDark{0xffffffff};
 inline const juce::Colour textOnBright{0xff0a0d12};
+// The name and every sign on a note. Hard to read on the highest, about 2:1 at C-6 and 1.5:1 at C-7. That is decided,
+// and follows from how light these notes are.
+inline const juce::Colour textOnNote{0xffffffff};
 } // namespace colour
 
 // Sizes are in page units. The page is always 1280 x 800 units and is scaled
@@ -47,23 +51,17 @@ juce::Font readout();    // Numbers that must be read quickly. Digits do not jum
 juce::Font fixedWidth(); // Licence texts, whose columns only line up when all letters are equally wide.
 } // namespace font
 
-// Hue in degrees, saturation and lightness from 0 to 1. They are separate, so that a skin can change one of them
-// for all notes and leave the others.
-struct Hsl {
-    float hue, saturation, lightness;
-    juce::Colour colour() const { return juce::Colour::fromHSL(hue / 360.0f, saturation, lightness, 1.0f); }
-};
-
-// What fills a note, a different colour for each pitch. The lower half of the notes goes once round the colour
-// wheel in dark colours, the upper half once in bright ones.
-Hsl pitchColour(Pitch);
+// What fills a note. It shows the pitch, from dark for the lowest to light for the highest. Its hue is that of the
+// pitch, moved a little towards that of the instrument's colour, which can be any colour. Only for the message
+// thread, because it keeps what it worked out.
+juce::Colour noteFill(Pitch, juce::Colour instrument);
 
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
 // on screen. The colours repeat after the last one, so always show the number as well.
 inline constexpr int numInstrumentColours = 20;
 juce::Colour instrumentColour(int instrumentNumber);
 
-// White or near black, whichever is easier to read on this colour.
+// White or near black, whichever is easier to read on this colour. At least 4.4:1 on any. Not for notes.
 juce::Colour textOn(juce::Colour background);
 
 // Rounded background that every area starts with.

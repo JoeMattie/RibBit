@@ -1,62 +1,189 @@
 namespace iconsequence::look {
 
 namespace {
-// The contrast ratio of the WCAG 2 accessibility guidelines, from 1 to 21.
-float contrast(juce::Colour a, juce::Colour b)
+// How the colours of the notes follow from the pitch and from the colour of the instrument. Everything to tune is
+// here. What changes from the lowest note to the highest has a value for both. Hues are degrees in OKLCH, and
+// brightness is CIE L*, from 0 for black to 100 for white.
+struct Rule {
+    double lowestHue = 147.0, highestHue = 458.0; // From green through blue, purple and red to yellow, 98 + 360.
+    double lowestBrightness = 36.0, highestBrightness = 85.0;
+    double brightnessCurve = 1.75; // With 1 it rises evenly, and with more it rises later.
+    double lowestSaturation = 0.235, highestSaturation = 0.19; // OKLCH chroma, or as much as the screen can show.
+    double instrumentShare = 0.2; // Of the hue: 0 is that of the pitch alone, 1 that of the instrument alone.
+};
+constexpr Rule rule{};
+
+double between(double lowest, double highest, double place)
 {
-    const auto luminance = [](juce::Colour colour) {
-        const auto linear = [](float channel) {
-            return channel <= 0.04045f ? channel / 12.92f : std::pow((channel + 0.055f) / 1.055f, 2.4f);
-        };
-        return 0.2126f * linear(colour.getFloatRed()) + 0.7152f * linear(colour.getFloatGreen()) +
-               0.0722f * linear(colour.getFloatBlue());
+    return lowest + (highest - lowest) * place;
+}
+
+// Red, green and blue without the curve of the screen, which can show 0 to 1.
+using Light = std::array<double, 3>;
+
+double luminance(const Light& light)
+{
+    return 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2];
+}
+
+Light lightOf(juce::Colour colour)
+{
+    const auto linear = [](float channel) {
+        return channel <= 0.04045f ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
     };
-    const auto [darker, lighter] = std::minmax({luminance(a), luminance(b)});
-    return (lighter + 0.05f) / (darker + 0.05f);
+    return {linear(colour.getFloatRed()), linear(colour.getFloatGreen()), linear(colour.getFloatBlue())};
+}
+
+// Where a hue lies from grey in OKLab, for a chroma of 1.
+struct Direction {
+    double a, b;
+};
+
+Direction directionOf(double hue)
+{
+    const auto angle = juce::degreesToRadians(hue);
+    return {std::cos(angle), std::sin(angle)};
+}
+
+// In OKLCH, hues that are equally far apart also look so. The numbers are from OKLab (Ottosson, 2020).
+Light lightOf(double lightness, double chroma, Direction hue)
+{
+    const auto a = chroma * hue.a, b = chroma * hue.b;
+    const auto cube = [](double value) { return value * value * value; };
+    const auto l = cube(lightness + 0.3963377774 * a + 0.2158037573 * b);
+    const auto m = cube(lightness - 0.1055613458 * a - 0.0638541728 * b);
+    const auto s = cube(lightness - 0.0894841775 * a - 1.2914855480 * b);
+    return {4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s};
+}
+
+// The same the other way round. White and greys have no hue.
+std::optional<double> hueOf(juce::Colour colour)
+{
+    const auto [red, green, blue] = lightOf(colour);
+    const auto l = std::cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+    const auto m = std::cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+    const auto s = std::cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+    const auto a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+    const auto b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    constexpr double leastChroma = 0.02;
+    if (std::hypot(a, b) < leastChroma)
+        return std::nullopt;
+    return juce::radiansToDegrees(std::atan2(b, a));
+}
+
+// The largest value up to `most` that passes, if all smaller ones do too.
+template <typename Test>
+double largest(double most, Test passes)
+{
+    auto good = 0.0;
+    for (int halving = 0; halving < 24; ++halving) {
+        const auto middle = (good + most) / 2;
+        if (passes(middle))
+            good = middle;
+        else
+            most = middle;
+    }
+    return good;
+}
+
+Light withBrightness(double brightness, double chroma, Direction hue)
+{
+    const auto wanted = std::pow((brightness + 16) / 116, 3); // The luminance that has this CIE L*.
+    const auto isDarker = [&](double lightness) { return luminance(lightOf(lightness, chroma, hue)) < wanted; };
+    return lightOf(largest(1.0, isDarker), chroma, hue);
+}
+
+double mostChromaOnScreen(double brightness, Direction hue, double wanted)
+{
+    return largest(wanted, [&](double chroma) {
+        constexpr double tolerance = 0.0001;
+        return std::ranges::all_of(withBrightness(brightness, chroma, hue), [](double channel) {
+            return channel >= -tolerance && channel <= 1 + tolerance;
+        });
+    });
+}
+
+juce::Colour onScreen(const Light& light)
+{
+    const auto channel = [](double share) {
+        const auto curved = share <= 0.0031308 ? 12.92 * share : 1.055 * std::pow(share, 1 / 2.4) - 0.055;
+        return static_cast<juce::uint8>(juce::roundToInt(255 * juce::jlimit(0.0, 1.0, curved)));
+    };
+    return {channel(light[0]), channel(light[1]), channel(light[2])};
+}
+
+// From one hue to another there are two ways round. The hues of the pitches run past 360, so the hue of the instrument
+// counts as the one within half a turn of their middle.
+double nearTheMiddle(double hue)
+{
+    constexpr auto middle = (rule.lowestHue + rule.highestHue) / 2;
+    while (hue < middle - 180)
+        hue += 360;
+    return hue;
+}
+
+// The brightness comes from the pitch alone, so that low notes are dark and high ones light with every instrument.
+juce::Colour workOutFill(double place, std::optional<double> instrumentHue)
+{
+    const auto brightness =
+        between(rule.lowestBrightness, rule.highestBrightness, std::pow(place, rule.brightnessCurve));
+    const auto ownHue = between(rule.lowestHue, rule.highestHue, place);
+    const auto wanted = between(rule.lowestSaturation, rule.highestSaturation, place);
+    if (!instrumentHue) { // Then the instrument shows by taking saturation away.
+        const auto hue = directionOf(ownHue);
+        const auto chroma = mostChromaOnScreen(brightness, hue, wanted) * (1 - 0.8 * rule.instrumentShare);
+        return onScreen(withBrightness(brightness, chroma, hue));
+    }
+    const auto hue = directionOf(between(ownHue, nearTheMiddle(*instrumentHue), rule.instrumentShare));
+    return onScreen(withBrightness(brightness, mostChromaOnScreen(brightness, hue, wanted), hue));
+}
+
+using FillOfEachNote = std::array<juce::Colour, Pitch::highest - Pitch::lowest + 1>;
+
+FillOfEachNote workOutFills(juce::Colour instrument)
+{
+    FillOfEachNote fills;
+    const auto hue = hueOf(instrument);
+    for (size_t note = 0; note < fills.size(); ++note)
+        fills[note] = workOutFill(static_cast<double>(note) / static_cast<double>(fills.size() - 1), hue);
+    return fills;
+}
+
+// The contrast ratio of the WCAG 2 accessibility guidelines, from 1 to 21.
+double contrast(juce::Colour a, juce::Colour b)
+{
+    const auto [darker, lighter] = std::minmax({luminance(lightOf(a)), luminance(lightOf(b))});
+    return (lighter + 0.05) / (darker + 0.05);
 }
 } // namespace
 
-Hsl pitchColour(Pitch pitch)
+juce::Colour noteFill(Pitch pitch, juce::Colour instrument)
 {
-    constexpr int noteCount = Pitch::highest - Pitch::lowest + 1, darkCount = noteCount / 2;
-    const auto note = pitch.value() - Pitch::lowest;
-    const auto hue = [](int index, int count) {
-        return 360.0f * static_cast<float>(index) / static_cast<float>(count);
-    };
-    if (note < darkCount)
-        return {hue(note, darkCount), 0.74f, 0.2775f};
-    return {hue(note - darkCount, noteCount - darkCount), 0.82f, 0.54f};
+    // Working them out takes much longer than drawing them, so they are kept. The limit is for a day when people can
+    // drag through colours: it is more than the instruments of a song.
+    constexpr size_t mostKept = 200;
+    static_assert(mostKept > InstrumentNumber::highest);
+    static std::map<juce::uint32, FillOfEachNote> kept;
+
+    auto fills = kept.find(instrument.getARGB());
+    if (fills == kept.end()) {
+        if (kept.size() == mostKept)
+            kept.clear();
+        fills = kept.emplace(instrument.getARGB(), workOutFills(instrument)).first;
+    }
+    return fills->second[static_cast<size_t>(pitch.value() - Pitch::lowest)];
 }
 
 juce::Colour instrumentColour(int instrumentNumber)
 {
-    // Found by a search that keeps any two of them far apart, for people with full colour vision and with each kind of
-    // colour blindness. The first nine are the furthest apart, because most songs need no more. None is near the aqua
-    // of the selection.
-    static constexpr std::array<Hsl, numInstrumentColours> colours{{
-        {204, 0.70f, 0.52f}, // Blue
-        {36, 1.00f, 0.52f},  // Orange
-        {336, 1.00f, 0.68f}, // Pink
-        {66, 1.00f, 0.52f},  // Lime
-        {264, 1.00f, 0.60f}, // Violet
-        {120, 0.50f, 0.36f}, // Green
-        {0, 1.00f, 0.48f},   // Red
-        {324, 0.30f, 0.80f}, // Mauve
-        {18, 0.30f, 0.56f},  // Tan
-        {12, 0.85f, 0.80f},  // Peach
-        {348, 0.30f, 0.48f}, // Rosewood
-        {54, 0.30f, 0.52f},  // Olive
-        {318, 1.00f, 0.40f}, // Magenta
-        {300, 1.00f, 0.64f}, // Fuchsia
-        {228, 0.30f, 0.72f}, // Steel blue
-        {0, 0.00f, 0.55f},   // Grey
-        {36, 0.50f, 0.88f},  // Cream
-        {42, 1.00f, 0.72f},  // Gold
-        {192, 1.00f, 0.64f}, // Cyan
-        {246, 0.30f, 0.56f}, // Slate violet
-    }};
+    static constexpr std::array<juce::uint32, numInstrumentColours> colours{
+        0xff85d2ff, 0xffffb378, 0xffff9ec9, 0xfffff160, 0xffc8aaff, 0xff97f68e, 0xffff9b94,
+        0xffffffff, 0xff99c190, 0xff60fff6, 0xffd4ca45, 0xff00cacb, 0xfff2cafc, 0xffffe5b1,
+        0xffbee1ac, 0xff1dc3ff, 0xff97d871, 0xffffcbc2, 0xffe9ab2b, 0xff32dfb2};
     const auto index = juce::negativeAwareModulo(instrumentNumber - 1, numInstrumentColours);
-    return colours[static_cast<size_t>(index)].colour();
+    return juce::Colour{colours[static_cast<size_t>(index)]};
 }
 
 juce::Colour textOn(juce::Colour background)

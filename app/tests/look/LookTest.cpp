@@ -1,10 +1,10 @@
 #include "../Contrast.h"
+#include "ChosenFills.h"
 #include "synth/TextField.h"
 
 #include <doctest/doctest.h>
 
 #include <numeric>
-#include <set>
 #include <vector>
 
 using namespace iconsequence;
@@ -49,6 +49,12 @@ double distance(juce::Colour a, juce::Colour b, Sight sight)
     return std::hypot(one[0] - other[0], one[1] - other[1], one[2] - other[2]);
 }
 
+int channelDifference(juce::Colour a, juce::Colour b)
+{
+    return std::max({std::abs(a.getRed() - b.getRed()), std::abs(a.getGreen() - b.getGreen()),
+                     std::abs(a.getBlue() - b.getBlue())});
+}
+
 std::vector<Pitch> everyPitch()
 {
     std::vector<Pitch> all;
@@ -58,8 +64,7 @@ std::vector<Pitch> everyPitch()
 }
 
 constexpr double easyToRead = 7.0;
-constexpr double easyInLargeText = 4.4; // Bold and on a full colour. The guidelines ask for 3 there.
-constexpr double easyToSee = 3.0;       // For edges and shapes rather than text
+constexpr double easyToSee = 3.0; // For edges and shapes rather than text
 } // namespace
 
 TEST_CASE("text is easy to read on every surface")
@@ -103,68 +108,152 @@ TEST_CASE("MUTE and SOLO also differ in lightness, for people who cannot tell re
     CHECK(contrast(look::colour::muteOn, look::colour::soloOn) >= 2.0);
 }
 
-TEST_CASE("each half of the notes goes once round the colour wheel, dark below and bright above")
+TEST_CASE("every note has the fill that was chosen for it, with each of the default instrument colours")
 {
-    const auto fill = [](int semitonesAboveTheLowest) {
-        return look::pitchColour(Pitch{Pitch::lowest + semitonesAboveTheLowest}).colour();
-    };
-    CHECK(fill(0) == juce::Colour{0xff7b1212});  // C-0
-    CHECK(fill(41) == juce::Colour{0xff7b1221}); // F-3
-    CHECK(fill(42) == juce::Colour{0xffea2a2a}); // F#3
-    CHECK(fill(84) == juce::Colour{0xffea2a44}); // C-7
-
-    CHECK(everyPitch().size() == 85);
-    std::set<juce::uint32> different;
+    REQUIRE(everyPitch().size() == test::chosenFills.size());
+    REQUIRE(static_cast<int>(test::chosenFills.front().size()) == look::numInstrumentColours);
+    int roundedOtherwise = 0;
     for (const auto pitch : everyPitch())
-        different.insert(look::pitchColour(pitch).colour().getARGB());
-    CHECK(different.size() == everyPitch().size());
+        for (int number = 1; number <= look::numInstrumentColours; ++number) {
+            CAPTURE(pitch.value());
+            CAPTURE(number);
+            const auto chosen = test::chosenFills[static_cast<size_t>(pitch.value() - Pitch::lowest)]
+                                                 [static_cast<size_t>(number - 1)];
+            const auto difference = channelDifference(look::noteFill(pitch, look::instrumentColour(number)),
+                                                      juce::Colour{0xff000000 | chosen});
+            CHECK(difference <= 1);
+            roundedOtherwise += difference;
+        }
+    CHECK(roundedOtherwise <= 5); // Of 1,700 fills.
 }
 
-TEST_CASE("the text on a note is white or near black, whichever is easier to read")
+TEST_CASE("the fills follow the same rule for an instrument colour that is not a default")
 {
-    CHECK(look::textOn(juce::Colours::black) == look::colour::textOnDark);
-    CHECK(look::textOn(juce::Colours::white) == look::colour::textOnBright);
-    auto lowest = 21.0;
-    juce::Colour hardest;
-    for (const auto pitch : everyPitch()) {
-        CAPTURE(pitch.value());
-        const auto fill = look::pitchColour(pitch).colour();
-        const auto onDark = contrast(look::colour::textOnDark, fill);
-        const auto onBright = contrast(look::colour::textOnBright, fill);
-        CHECK(look::textOn(fill) == (onDark > onBright ? look::colour::textOnDark : look::colour::textOnBright));
-        if (const auto better = std::max(onDark, onBright); better < lowest) {
-            lowest = better;
-            hardest = fill;
+    struct Example {
+        juce::uint32 instrument;
+        std::array<juce::uint32, 5> fills; // C-0, C-2, F#3, C-5 and C-7, from the script that worked out the table.
+    };
+    constexpr std::array<int, 5> semitones{0, 24, 42, 60, 84};
+    constexpr std::array<juce::uint32, 5> withoutHue{0xff1e612b, 0xff23688c, 0xff945dd4, 0xfff16f8a, 0xffeed44f};
+    // Two nearly equal yellow-greens can give very different fills. The hue of the instrument then lies half a turn
+    // from the middle of the hues of the pitches, and the way to it changes direction.
+    const std::array examples{
+        Example{0xffffffff, withoutHue},
+        Example{0xff808080, withoutHue},
+        Example{0xff8b8680, withoutHue}, // A grey with so little of a hue that it counts as none
+        Example{0xffb0a890, {0xff005e68, 0xff5649e2, 0xffc540b7, 0xffff6760, 0xfff6d300}}, // and one with a little more
+        Example{0xffaacd3c, {0xff005d6d, 0xff6444df, 0xffcb3cab, 0xffff684f, 0xffead700}}, // Yellow-green, hue 122.3
+        Example{0xffafd72d, {0xff046300, 0xff006c7d, 0xff426df8, 0xffd66fee, 0xffffc8bd}}, // and 122.7
+    };
+    for (const auto& example : examples)
+        for (size_t i = 0; i < semitones.size(); ++i) {
+            const juce::Colour instrument{example.instrument};
+            CAPTURE(instrument.toDisplayString(false).toStdString());
+            CAPTURE(semitones[i]);
+            const auto fill = look::noteFill(Pitch{Pitch::lowest + semitones[i]}, instrument);
+            CHECK(channelDifference(fill, juce::Colour{example.fills[i]}) <= 1);
+        }
+}
+
+TEST_CASE("the brightness of a fill rises with the pitch and never depends on the instrument")
+{
+    std::vector<juce::Colour> instruments{juce::Colour{0xff808080}, juce::Colour{0xff8b8680}, juce::Colour{0xffb0a890},
+                                          juce::Colour{0xffaacd3c}, juce::Colour{0xffafd72d}, juce::Colours::black,
+                                          juce::Colours::red,       juce::Colours::lime,      juce::Colours::blue};
+    for (int number = 1; number <= look::numInstrumentColours; ++number)
+        instruments.push_back(look::instrumentColour(number));
+
+    // A screen shows whole steps of red, green and blue. Rounding to them moves the brightness by up to 0.2 either way,
+    // and low notes hardly differ by more, so one can get a little darker than the note below. Nobody sees 0.3, and
+    // these limits lie just above what rounding does, so that a real mistake still fails.
+    const auto mostDarkerThanBelow = [](size_t note) { return note < 9 ? 0.3 : note < 15 ? 0.06 : 0.0; };
+    for (const auto instrument : instruments) {
+        CAPTURE(instrument.toDisplayString(false).toStdString());
+        std::vector<double> brightness;
+        for (const auto pitch : everyPitch())
+            brightness.push_back(cielab(look::noteFill(pitch, instrument), Sight::full)[0]);
+        for (size_t note = 0; note < brightness.size(); ++note) {
+            CAPTURE(note);
+            const auto place = static_cast<double>(note) / static_cast<double>(brightness.size() - 1);
+            CHECK(std::abs(brightness[note] - (36 + 49 * std::pow(place, 1.75))) <= 0.3);
+            if (note >= 1)
+                CHECK(brightness[note] > brightness[note - 1] - mostDarkerThanBelow(note));
+            if (note >= 4)
+                CHECK(brightness[note] > brightness[note - 4]);
         }
     }
-    MESSAGE("The lowest contrast is ", lowest, " to 1, on ", hardest.toDisplayString(false).toStdString());
-    CHECK(lowest >= easyInLargeText);
 }
 
-TEST_CASE("the instrument colours differ clearly from each other and from the grid, also for colour-blind players")
+TEST_CASE("the text on a note is white, which only high notes make hard to read")
 {
-    // Distances in the CIELAB colour space, where about 2 is the smallest that people see side by side.
-    constexpr double clear = 18.0, clearWhenColourBlind = 10.0;
-    for (const auto sight : {Sight::full, Sight::withoutRed, Sight::withoutGreen, Sight::withoutBlue}) {
-        CAPTURE(static_cast<int>(sight));
-        const auto enough = sight == Sight::full ? clear : clearWhenColourBlind;
-        for (int number = 1; number <= look::numInstrumentColours; ++number) {
-            CAPTURE(number);
-            const auto colour = look::instrumentColour(number);
-            for (int other = 1; other < number; ++other) {
-                CAPTURE(other);
-                CHECK(distance(colour, look::instrumentColour(other), sight) > enough);
+    CHECK(look::colour::textOnNote == juce::Colours::white);
+    const auto lowestUpTo = [](int semitones) {
+        auto lowest = 21.0;
+        for (int note = 0; note <= semitones; ++note)
+            for (int number = 1; number <= look::numInstrumentColours; ++number) {
+                const auto fill = look::noteFill(Pitch{Pitch::lowest + note}, look::instrumentColour(number));
+                lowest = std::min(lowest, contrast(look::colour::textOnNote, fill));
             }
-            for (const auto behind : {look::colour::divider, look::colour::control, look::colour::panel})
-                CHECK(distance(colour, behind, sight) > enough);
-        }
+        return lowest;
+    };
+    CHECK(lowestUpTo(24) >= 6.0);  // C-2
+    CHECK(lowestUpTo(48) >= 3.8);  // C-4
+    CHECK(lowestUpTo(60) >= 2.8);  // C-5
+    CHECK(lowestUpTo(72) >= 2.0);  // C-6
+    CHECK(lowestUpTo(84) >= 1.45); // C-7
+}
+
+TEST_CASE("the text on any other colour is white or near black, whichever is easier to read")
+{
+    for (const juce::uint32 dark : {0xff000000, 0xff266030, 0xff1b40da, 0xffb00020, 0xff8237d2, 0xff707070}) {
+        CAPTURE(dark);
+        CHECK(look::textOn(juce::Colour{dark}) == look::colour::textOnDark);
+    }
+    for (const juce::uint32 bright : {0xff808080, 0xff00a040, 0xffff6948, 0xffa883ff, 0xffffffff}) {
+        CAPTURE(bright);
+        CHECK(look::textOn(juce::Colour{bright}) == look::colour::textOnBright);
     }
     for (int number = 1; number <= look::numInstrumentColours; ++number) {
         CAPTURE(number);
         const auto colour = look::instrumentColour(number);
-        CHECK(distance(colour, look::colour::active, Sight::full) > 2 * clear); // The frame around a selected note.
+        const auto whiteIsEasier =
+            contrast(look::colour::textOnDark, colour) > contrast(look::colour::textOnBright, colour);
+        CHECK(look::textOn(colour) == (whiteIsEasier ? look::colour::textOnDark : look::colour::textOnBright));
+    }
+}
+
+TEST_CASE("the instrument colours are the ones that were chosen")
+{
+    constexpr std::array<juce::uint32, 20> chosen{
+        0xff85d2ff, 0xffffb378, 0xffff9ec9, 0xfffff160, 0xffc8aaff, 0xff97f68e, 0xffff9b94,
+        0xffffffff, 0xff99c190, 0xff60fff6, 0xffd4ca45, 0xff00cacb, 0xfff2cafc, 0xffffe5b1,
+        0xffbee1ac, 0xff1dc3ff, 0xff97d871, 0xffffcbc2, 0xffe9ab2b, 0xff32dfb2};
+    REQUIRE(static_cast<int>(chosen.size()) == look::numInstrumentColours);
+    for (size_t i = 0; i < chosen.size(); ++i) {
+        CAPTURE(i + 1);
+        CHECK(look::instrumentColour(static_cast<int>(i) + 1) == juce::Colour{chosen[i]});
+    }
+}
+
+TEST_CASE("the instrument colours differ from each other and stand out from the grid, also for colour-blind players")
+{
+    // Distances in the CIELAB colour space, where about 2 is the smallest that people see side by side. Colour-blind
+    // players cannot tell some of these colours apart, so the number of the instrument is on every note.
+    constexpr double different = 11.5, clear = 40.0;
+    for (int number = 1; number <= look::numInstrumentColours; ++number) {
+        CAPTURE(number);
+        const auto colour = look::instrumentColour(number);
+        for (int other = 1; other < number; ++other) {
+            CAPTURE(other);
+            CHECK(distance(colour, look::instrumentColour(other), Sight::full) > different);
+        }
+        for (const auto sight : {Sight::full, Sight::withoutRed, Sight::withoutGreen, Sight::withoutBlue})
+            for (const auto behind : {look::colour::divider, look::colour::control, look::colour::panel})
+                CHECK(distance(colour, behind, sight) > clear);
         CHECK(contrast(colour, look::colour::panel) >= easyToSee);
-        CHECK(contrast(look::textOn(colour), colour) >= easyInLargeText); // The number in the synth strip.
+        CHECK(contrast(look::textOn(colour), colour) >= easyToRead); // The number in the synth strip.
+        // The frame around a selected note. Instrument 20 is close to it, and a dark line lies between them.
+        CHECK(distance(colour, look::colour::active, Sight::full) > 6.0);
     }
 }
 
