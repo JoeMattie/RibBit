@@ -116,10 +116,12 @@ RootAndScale Toggles::rootAndScale() const
 
 void Toggles::setRootAndScale(RootAndScale wanted)
 {
-    if (rootAndScale() == wanted)
-        return;
-    stored.setValue(rootKey, wanted.root);
-    store(scaleKey, scaleTable()[static_cast<std::size_t>(wanted.scale)].key);
+    // Only what changes, because another open copy of the app may have stored the other one.
+    const RootAndScale before = rootAndScale();
+    if (wanted.root != before.root)
+        store(rootKey, wanted.root);
+    if (wanted.scale != before.scale)
+        store(scaleKey, scaleTable()[static_cast<std::size_t>(wanted.scale)].key);
 }
 
 void Toggles::store(const char* key, const juce::var& value)
