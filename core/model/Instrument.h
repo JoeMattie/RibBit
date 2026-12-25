@@ -4,6 +4,7 @@
 #include "core/model/Values.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <variant>
@@ -36,6 +37,9 @@ struct Instrument {
     /// Kept as it is when it is newer than the synth. The synth then plays by its newest rules.
     SynthVersion synthVersion{1};
     std::map<std::string, ControlValue> controls;
+    /// Belongs to the number in the song and not to the sound, so a file with only a sound does not have it.
+    /// The app keeps it, but does not show it yet.
+    std::optional<OwnColour> colour{};
 
     /// Tells whether this is still the same sound. It stays when a setting or the name changes. Whoever
     /// puts another sound in its place gives that one an Identity() of its own.
@@ -44,8 +48,8 @@ struct Instrument {
     /// Compares what is saved, so not the identity.
     friend bool operator==(const Instrument& one, const Instrument& other)
     {
-        return std::tie(one.name, one.isDrum, one.synthVersion, one.controls)
-            == std::tie(other.name, other.isDrum, other.synthVersion, other.controls);
+        return std::tie(one.name, one.isDrum, one.synthVersion, one.controls, one.colour)
+            == std::tie(other.name, other.isDrum, other.synthVersion, other.controls, other.colour);
     }
 };
 
