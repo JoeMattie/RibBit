@@ -1,0 +1,92 @@
+#pragma once
+
+#include "DeskRig.h"
+#include "files/Paths.h"
+#include "files/SynthRules.h"
+
+namespace iconsequence::test {
+
+// The app with the real keeper and real files, in a folder that is there for one test.
+struct RealRig {
+    explicit RealRig(const AppFolders& usedFolders) : folders(usedFolders), model(settings(), files())
+    {
+        model.songDesk().start();
+    }
+
+    static std::unique_ptr<juce::PropertySet> settings() { return std::make_unique<juce::PropertySet>(); }
+
+    SongFiles files()
+    {
+        auto fakeWindows = std::make_unique<FakeWindows>();
+        windows = fakeWindows.get();
+        return {.folders = folders,
+                .keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()),
+                                         [](auto work) { juce::MessageManager::callAsync(std::move(work)); }),
+                .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
+                .windows = std::move(fakeWindows),
+                .showInFolder = [](const juce::File&) {},
+                .moveToRecycleBin = [](const juce::File&) { return false; }};
+    }
+
+    template <typename Test>
+    bool waitUntil(Test test, int milliseconds = 10'000)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
+        while (!test() && juce::Time::getMillisecondCounter() < end) {
+            deliverMessages();
+            juce::Thread::sleep(1);
+        }
+        return test();
+    }
+
+    void waitForQuestion()
+    {
+        REQUIRE(waitUntil([this] { return desk.question() != nullptr; }));
+    }
+
+    void answer(const juce::String& label)
+    {
+        waitForQuestion();
+        const auto& answers = desk.question()->answers;
+        const auto found = std::ranges::find(answers, label, &Question::Answer::label);
+        REQUIRE_MESSAGE(found != answers.end(), "No answer is called ", label, " in: ", desk.question()->title);
+        desk.answer(static_cast<int>(found - answers.begin()));
+    }
+
+    void saveIn(const juce::File& file) { saveIn(file, file); }
+
+    void saveIn(const juce::File& file, const juce::File& real)
+    {
+        const auto isAsked = [this] {
+            desk.saveAs(); // Does nothing while the desk still looks for songs that a crash left behind.
+            return windows->isOpen();
+        };
+        REQUIRE(waitUntil(isAsked));
+        windows->choose(file);
+        const auto isSaved = waitUntil([&] { return desk.file() == real && !desk.hasUnsavedChanges(); }, 5000);
+        CAPTURE(desk.file().getFullPathName());
+        CAPTURE(desk.hasUnsavedChanges());
+        CAPTURE(desk.isSaving());
+        CAPTURE((desk.question() != nullptr ? desk.question()->title + " " + desk.question()->text : juce::String{}));
+        REQUIRE(isSaved);
+    }
+
+    void open(const juce::File& file)
+    {
+        desk.open(file);
+        REQUIRE(waitUntil([&] { return desk.file() == file; }));
+    }
+
+    void edit(int tempo) { REQUIRE(app.workspace.change(setTempo(Tempo{tempo}))); }
+    Tempo tempo() const { return app.editor.song().tempo; }
+
+    const AppFolders folders;
+    FakeWindows* windows = nullptr;
+    DiskWithOthers exportDisk;
+    Rig::NoPanels panels;
+    AppModel model;
+    AppContext app = model.contextWith(panels);
+    SongDesk& desk = model.songDesk();
+};
+
+} // namespace iconsequence::test

@@ -27,6 +27,7 @@ public:
             }
             owner.instrument.set(owner.info, choice);
             owner.refresh();
+            owner.onChoose();
         };
     }
 
@@ -135,16 +136,25 @@ void ChoiceButtons::paintOverChildren(juce::Graphics& g)
 
 void ChoiceButtons::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
 {
+    const auto before = chosen();
     turn.turnWheel(wheel);
-    refresh();
+    afterTurn(before);
 }
 
 bool ChoiceButtons::keyPressed(const juce::KeyPress& key)
 {
+    const auto before = chosen();
     if (!turn.pressKey(key, inRow))
         return false;
-    refresh();
+    afterTurn(before);
     return true;
+}
+
+void ChoiceButtons::afterTurn(int chosenBefore)
+{
+    refresh();
+    if (chosen() != chosenBefore)
+        onChoose();
 }
 
 std::unique_ptr<juce::AccessibilityHandler> ChoiceButtons::createAccessibilityHandler()

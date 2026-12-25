@@ -36,7 +36,7 @@ struct Page {
         if (where == Where::underButtons) {
             logo = find<Logo>(view);
         } else {
-            auto* host = dynamic_cast<PanelHost*>(view.getChildComponent(0));
+            auto* host = find<PanelHost>(view);
             REQUIRE(host != nullptr);
             host->openPanel("About", std::make_unique<AboutPanel>());
             logo = find<Logo>(*find<AboutPanel>(view));
