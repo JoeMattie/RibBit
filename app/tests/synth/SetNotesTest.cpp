@@ -180,6 +180,7 @@ TEST_CASE("a tap on a note shows the number, the name and the colour of its inst
         const auto colour = look::instrumentColour(2);
         rig.choose(4); // The empty slot, which has no colour.
         CHECK(test::pointsIn(test::buttonNamed(row, "Instrument 4, new"), colour) == 0);
+        rig.workspace.select(SlotRect::single(anEmptySlot)); // A tap on one of several selected notes does not switch.
         rig.workspace.tapSlot(anotherNote);
         auto& badge = test::buttonNamed(row, "Instrument 2, Low");
         CHECK(test::pointsIn(badge, colour) > badge.getWidth() * badge.getHeight() / 2);
