@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <set>
 
 namespace iconsequence {
 
@@ -19,6 +20,8 @@ std::optional<bool> isInside(Disk& disk, const fs::path& folder, const fs::path&
 {
     if (around.empty())
         return std::nullopt;
+    if (around == around.root_path()) // Somebody has given temporary files a drive that has other things on it, too.
+        return false;
     if (disk.look(around) == Found::nothing)
         return false;
     for (auto at = disk.resolved(folder); !at.empty(); at = at.parent_path()) {
@@ -102,20 +105,23 @@ bool canWriteIn(Disk& disk, const fs::path& folder)
     return made == DiskResult::done || made == DiskResult::full; // Saving tells the person when a drive is full.
 }
 
-bool canHoldSongs(Disk& disk, const fs::path& home)
+// Those that will take songs, exports and sounds. The home folder itself does if one of the three is still missing.
+std::set<fs::path> foldersToWriteIn(Disk& disk, const fs::path& home)
 {
+    std::set<fs::path> all;
     const auto folders = AppFolders::in(home);
-    return std::ranges::all_of(std::array{folders.songs, folders.exports, folders.sounds}, [&](const juce::File& each) {
-        const auto theirs = pathTo(each);
-        return canWriteIn(disk, disk.look(theirs) == Found::nothing ? home : theirs);
-    });
+    for (const auto& each : {pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)})
+        all.insert(disk.look(each) == Found::nothing ? home : each);
+    return all;
 }
 
-// A virus scanner, a program that syncs or a slow stick can hold a folder for a moment.
-bool canHoldSongsSoon(Disk& disk, const fs::path& home, const Clock& clock)
+// A virus scanner, a program that syncs or a slow stick can hold a folder for a moment. The scanner can also hold the
+// file of a try that has worked, and Windows then refuses the next one. So no folder has to do it twice.
+bool canHoldSongs(Disk& disk, const fs::path& home, const Clock& clock)
 {
+    auto left = foldersToWriteIn(disk, home);
     const auto end = clock.now() + std::chrono::seconds{1};
-    while (!canHoldSongs(disk, home)) {
+    while (std::erase_if(left, [&](const fs::path& folder) { return canWriteIn(disk, folder); }), !left.empty()) {
         if (clock.now() >= end)
             return false;
         clock.wait(std::chrono::milliseconds{250});
@@ -127,7 +133,8 @@ bool canHoldSongsSoon(Disk& disk, const fs::path& home, const Clock& clock)
 HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock)
 {
     const auto inDocuments = [&](WhyDocuments why) {
-        return HomeFolder{.folder = place.documents, .whyDocuments = why};
+        return HomeFolder{
+            .folder = place.documents, .whyDocuments = why, .isOfOtherPerson = place.isOtherAdministrator};
     };
     if (!place.isOnWindows)
         return inDocuments(WhyDocuments::notOnWindows);
@@ -150,10 +157,10 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock
             return inDocuments(WhyDocuments::amongPrograms);
         if (!hasRoomForNames(disk, place.app))
             return inDocuments(WhyDocuments::pathTooLong);
-        if (place.rights == Rights::raised)
+        if (place.rights == Rights::raised || place.isOtherAdministrator)
             return inDocuments(WhyDocuments::asAdministrator);
     }
-    const auto canWrite = canHoldSongsSoon(disk, place.app, clock);
+    const auto canWrite = canHoldSongs(disk, place.app, clock);
     if (isNewCopy && !canWrite)
         return inDocuments(WhyDocuments::cannotWrite);
     return {.folder = place.app, .whyDocuments = {}, .canWrite = canWrite};
@@ -161,6 +168,8 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock
 
 void removeLeftTries(Disk& disk, const PlaceOfApp& place)
 {
+    if (!place.isOnWindows || !place.app.is_absolute()) // Nobody has tried it there, and it could be any folder.
+        return;
     const auto folders = AppFolders::in(place.app);
     for (const auto& each : {place.app, pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)})
         for (const auto& attempt : triesIn(each))
@@ -190,6 +199,7 @@ PlaceOfApp PlaceOfApp::ofThisApp()
     place.programs = {pathTo(juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory)),
                       pathTo(juce::File::getSpecialLocation(juce::File::globalApplicationsDirectoryX86))};
     place.rights = rightsOfThisApp();
+    place.isOtherAdministrator = isRunByOtherAdministrator();
 #endif
     return place;
 }

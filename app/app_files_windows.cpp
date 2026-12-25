@@ -6,9 +6,17 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <lmcons.h>
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
+#include <wtsapi32.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <string>
 
 namespace iconsequence {
 
@@ -105,15 +113,62 @@ void askWindowsToRecycle(const std::filesystem::path& file)
     work->Unadvise(advice);
 }
 
+template <typename Fact>
+std::optional<Fact> factOfThisApp(TOKEN_INFORMATION_CLASS kind)
+{
+    Fact fact{};
+    DWORD size = 0;
+    const auto isKnown = GetTokenInformation(GetCurrentProcessToken(), kind, &fact, sizeof(fact), &size) != FALSE;
+    return isKnown ? std::optional{fact} : std::nullopt;
+}
+
+// Nobody may write these to a file, a log or the output of a test.
+struct Account {
+    std::wstring domain; // Or the name of the computer.
+    std::wstring name;
+};
+
+// Empty when Windows does not tell.
+Account accountOfThisApp()
+{
+    alignas(TOKEN_USER) std::array<std::byte, sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE> user{};
+    std::array<wchar_t, UNLEN + 1> name{};
+    std::array<wchar_t, UNLEN + 1> domain{};
+    auto size = static_cast<DWORD>(user.size());
+    auto lettersInName = static_cast<DWORD>(name.size());
+    auto lettersInDomain = static_cast<DWORD>(domain.size());
+    SID_NAME_USE kind{};
+    if (!GetTokenInformation(GetCurrentProcessToken(), TokenUser, user.data(), size, &size) ||
+        !LookupAccountSidW(nullptr, reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid, name.data(),
+                           &lettersInName, domain.data(), &lettersInDomain, &kind))
+        return {};
+    return {.domain = domain.data(), .name = name.data()};
+}
+
+std::wstring factOfSession(WTS_INFO_CLASS kind)
+{
+    wchar_t* text = nullptr;
+    DWORD bytes = 0;
+    if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, kind, &text, &bytes))
+        return {};
+    std::wstring fact = text;
+    WTSFreeMemory(text);
+    return fact;
+}
+
+// Whatever the capitals are, also in letters with accents. Windows can cut off what is longer in a session.
+bool areEqual(const std::wstring& own, const std::wstring& ofSession, std::size_t longest)
+{
+    const auto lettersOf = [&](const std::wstring& name) { return static_cast<int>(std::min(name.size(), longest)); };
+    return CompareStringOrdinal(own.c_str(), lettersOf(own), ofSession.c_str(), lettersOf(ofSession), TRUE) ==
+           CSTR_EQUAL;
+}
+
 } // namespace
 
 Rights rightsOfThisApp()
 {
-    TOKEN_ELEVATION_TYPE type{};
-    DWORD size = 0;
-    if (!GetTokenInformation(GetCurrentProcessToken(), TokenElevationType, &type, sizeof(type), &size))
-        return Rights::unknown;
-    switch (type) {
+    switch (factOfThisApp<TOKEN_ELEVATION_TYPE>(TokenElevationType).value_or(TOKEN_ELEVATION_TYPE{})) {
     case TokenElevationTypeDefault:
         return Rights::onlyOneSet;
     case TokenElevationTypeLimited:
@@ -122,6 +177,24 @@ Rights rightsOfThisApp()
         return Rights::raised;
     }
     return Rights::unknown;
+}
+
+std::optional<bool> isAccountOfSession()
+{
+    const auto own = accountOfThisApp();
+    const Account ofSession{.domain = factOfSession(WTSDomainName), .name = factOfSession(WTSUserName)};
+    for (const auto* each : {&own.domain, &own.name, &ofSession.domain, &ofSession.name})
+        if (each->empty())
+            return std::nullopt;
+    return areEqual(own.domain, ofSession.domain, DOMAIN_LENGTH - 1) &&
+           areEqual(own.name, ofSession.name, USERNAME_LENGTH);
+}
+
+bool isRunByOtherAdministrator()
+{
+    // Everybody else has started it as usual, however Windows writes their names.
+    const auto rights = factOfThisApp<TOKEN_ELEVATION>(TokenElevation);
+    return rights && rights->TokenIsElevated != 0 && isAccountOfSession() == false;
 }
 
 bool moveToRecycleBin(const std::filesystem::path& file)
