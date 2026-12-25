@@ -265,6 +265,21 @@ TEST_CASE("a sound file that does not open is named, and the others are there")
     CHECK(!found.notOpened[0].error.message.empty());
 }
 
+TEST_CASE("a sound behind a link to a drive that is out is named, and one that somebody has deleted is not")
+{
+    Rig rig;
+    rig.save("Bass");
+    rig.disk.links[folder / "Air.bit"] = fs::path("/") / "stick" / "Air.bit";
+    rig.disk.links[folder / "Band"] = fs::path("/") / "stick" / "Band";
+    rig.disk.links[folder / "Old.bit"] = fs::path("/") / "documents" / "Old.bit";
+    rig.disk.removedDrives = {fs::path("/") / "stick"};
+    const auto found = readOwnSounds(rig.disk, folder, synthRules()).value();
+    CHECK(found.sounds.size() == 1);
+    REQUIRE(found.notOpened.size() == 1);
+    CHECK(found.notOpened[0].file == folder / "Air.bit");
+    CHECK(found.notOpened[0].error.message == "This sound cannot be found. Its drive may have been taken out.");
+}
+
 TEST_CASE("saving or renaming a sound fails at any call: no sound is lost")
 {
     for (const bool renames : {false, true})

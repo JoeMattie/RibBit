@@ -70,6 +70,36 @@ TEST_CASE("folder names: a note does not say what the user is called when the fo
     CHECK(names.nameOf(stick / "Papers of Somebody" / "Old" / "App").name == "{Documents}/Old/App");
 }
 
+TEST_CASE("folder names: a link leads out of the user's folder, which has a second name with the user in it")
+{
+    FakeDisk disk = withPrivateFolder();
+    REQUIRE(disk.makeFolder(somebody.user) == DiskResult::done);
+    REQUIRE(disk.makeFolder(stick / "Out" / "App") == DiskResult::done);
+    // On a Mac, all of it also has names that begin with /System/Volumes/Data.
+    const fs::path second = fs::path("/") / "volumes" / "users" / "Somebody";
+    disk.links[second] = somebody.user;
+    disk.links[second / "Out"] = stick / "Out";
+    disk.links[second / "Out" / "App"] = stick / "Out" / "App";
+    for (const fs::path& link : {second, second / "Out", second / "Out" / "App"})
+        REQUIRE(disk.makeFolder(link) == DiskResult::done);
+    FolderNames names(disk, somebody);
+    REQUIRE(names.makeMark() == DiskResult::done);
+    CHECK(names.nameOf(second / "Out" / "App").name == "{User}/Out/App");
+    CHECK(names.nameOf(second / "Out" / "Gone").name == "{User}/Out/Gone");
+    CHECK(names.nameOf(stick / "Out" / "App").name == textOf(stick / "Out" / "App"));
+}
+
+TEST_CASE("folder names: Documents are behind a link, and nobody has made them yet")
+{
+    FakeDisk disk = withPrivateFolder();
+    REQUIRE(disk.makeFolder(somebody.documents.parent_path()) == DiskResult::done);
+    REQUIRE(disk.makeFolder(stick / "Cloud") == DiskResult::done);
+    disk.links[somebody.documents.parent_path()] = stick / "Cloud";
+    FolderNames names(disk, somebody);
+    REQUIRE(names.makeMark() == DiskResult::done);
+    CHECK(names.nameOf(stick / "Cloud" / "Documents" / "App").name == "{Documents}/App");
+}
+
 TEST_CASE("folder names: a folder that belongs to no user has its whole path, and everybody finds it")
 {
     FakeDisk disk = withPrivateFolder();

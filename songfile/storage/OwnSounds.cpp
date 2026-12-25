@@ -100,6 +100,11 @@ Result<SoundsInFolder> readOwnSounds(Disk& disk, const fs::path& folder, const S
         name = nameNotIn(names, name);
         names.insert(withSmallLetters(name));
     }
+    std::vector<std::string> links; // These are not among the files.
+    static_cast<void>(disk.listLinksToMissingDrives(folder, links));
+    for (const std::string& name : links)
+        if (isNamedLike(soundFile, name))
+            found.notOpened.push_back({folder / pathOf(name), whyNotRead(DiskResult::unreachable, soundFile)});
     return found;
 }
 

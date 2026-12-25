@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -83,6 +84,20 @@ std::string nameInCloud(std::string_view fileName)
     return std::string(fileName.substr(1, fileName.size() - ending.size() - 1));
 }
 
+bool isNothing(DiskResult result)
+{
+    return result == DiskResult::missing || result == DiskResult::unreachable;
+}
+
+/// A link that leads to something deleted, when it has just led to nothing. Its drive can have been out for a moment
+/// only, so look comes once more at the end.
+bool leadsToSomethingDeleted(Disk& disk, const fs::path& link, const std::function<DiskResult()>& look)
+{
+    std::vector<std::string> away;
+    return disk.isLink(link) && disk.listLinksToMissingDrives(link.parent_path(), away) == DiskResult::done &&
+           std::ranges::find(away, textOf(link.filename())) == away.end() && isNothing(look());
+}
+
 /// Walks through the folders that can hold songs of ours, and reads the songs and sounds in them.
 class Walk {
 public:
@@ -125,56 +140,71 @@ private:
         const bool leadsBack = !name.empty() && isInside(disk.resolved(home.at(folderOfName(name))), real);
         if (leadsBack || isOfTheOther(real) || !lookedAt.insert(real).second)
             return;
-        lookAtFiles(name);
-        if (depth != Depth::onlyThis)
-            lookAtFolders(name, depth);
+        std::map<std::string, std::optional<fs::file_time_type>> files;
+        std::set<std::string> further;
+        if (const DiskResult listed = list(name, depth, files, further); listed != DiskResult::done)
+            cannotList(name, listed);
+        for (const auto& [file, changed] : files)
+            lookAtFile(name, file, changed);
+        for (const std::string& each : further)
+            if (depth != Depth::allButExports || withSmallLetters(each) != withSmallLetters(exportsInHome))
+                look(joined(name, each), Depth::all);
     }
 
-    void lookAtFiles(const std::string& folder)
+    /// further has the folders, and the links to a drive that is out: each of them may lead to a song or to a folder
+    /// with songs. When the drive is out for a moment, a link can be missing in any one of the lists. So the first two
+    /// come once more.
+    DiskResult list(const std::string& name, Depth depth,
+                    std::map<std::string, std::optional<fs::file_time_type>>& files, std::set<std::string>& further)
     {
-        std::vector<FileInFolder> files;
-        if (const DiskResult listed = disk.list(home.at(folder), files); listed != DiskResult::done)
-            return cannotList(folder, listed);
-        for (const FileInFolder& file : files) {
-            const std::string name = joined(folder, file.name);
-            if (isOurs(file.name))
-                read(name, file.changed);
-            else if (const std::string itsName = nameInCloud(file.name); isOurs(itsName))
-                found.notReadable.push_back({joined(folder, itsName), DiskResult::failed, {}});
-            else if (file.name.ends_with(unfinishedEnding))
-                found.unfinished.push_back(name);
+        const fs::path folder = home.at(name);
+        std::vector<FileInFolder> someFiles;
+        std::vector<std::string> some;
+        DiskResult listed = DiskResult::done;
+        for (const bool isFirst : {true, false}) {
+            listed = disk.list(folder, someFiles);
+            for (const FileInFolder& file : someFiles)
+                if (auto& changed = files[file.name]; file.changed)
+                    changed = file.changed;
+            if (listed == DiskResult::done && depth != Depth::onlyThis) {
+                listed = disk.listFolders(folder, some);
+                further.insert(some.begin(), some.end());
+            }
+            if (listed == DiskResult::done && isFirst) {
+                listed = disk.listLinksToMissingDrives(folder, some);
+                if (depth == Depth::onlyThis) // Then folders do not count, and only the name of a link says what it is.
+                    std::erase_if(some, [](const std::string& link) { return !isOurs(link); });
+                further.insert(some.begin(), some.end());
+            }
+            if (listed != DiskResult::done)
+                break;
         }
+        std::erase_if(further, [&](const std::string& each) { return files.contains(each); });
+        return listed;
     }
 
-    void lookAtFolders(const std::string& folder, Depth depth)
+    void lookAtFile(const std::string& folder, const std::string& file, std::optional<fs::file_time_type> changed)
     {
-        std::vector<std::string> names;
-        std::vector<std::string> links; // Each of them may lead to a folder with songs.
-        DiskResult listed = disk.listFolders(home.at(folder), names);
-        if (listed == DiskResult::done)
-            listed = disk.listLinksToMissingDrives(home.at(folder), links);
-        if (listed != DiskResult::done)
-            return cannotList(folder, listed);
-        names.insert(names.end(), links.begin(), links.end());
-        for (const std::string& name : names)
-            if (depth != Depth::allButExports || withSmallLetters(name) != withSmallLetters(exportsInHome))
-                look(joined(folder, name), Depth::all);
+        const std::string name = joined(folder, file);
+        if (isOurs(file))
+            read(name, changed);
+        else if (const std::string itsName = nameInCloud(file); isOurs(itsName))
+            found.notReadable.push_back({joined(folder, itsName), DiskResult::failed, {}});
+        else if (file.ends_with(unfinishedEnding))
+            found.unfinished.push_back(name);
     }
 
     void cannotList(const std::string& folder, DiskResult why)
     {
+        const fs::path path = home.at(folder);
+        std::vector<FileInFolder> files;
+        const auto listAgain = [&] {
+            const DiskResult listed = disk.list(path, files);
+            return isNothing(listed) && disk.sizeOf(path) ? DiskResult::failed : listed; // It is a song and no folder.
+        };
         // Often nobody has made it yet, or somebody has deleted a folder in which a song was saved once.
-        const bool isNothing = why == DiskResult::missing || why == DiskResult::unreachable;
-        if (!isDeleted(disk, home.at(folder)) && !(isNothing && leadsToSomethingDeleted(home.at(folder))))
-            found.notReadable.push_back({folder, why, {}});
-    }
-
-    /// For a link that leads to nothing.
-    bool leadsToSomethingDeleted(const fs::path& link)
-    {
-        std::vector<std::string> away;
-        return disk.isLink(link) && disk.listLinksToMissingDrives(link.parent_path(), away) == DiskResult::done &&
-               std::ranges::find(away, textOf(link.filename())) == away.end();
+        if (!isDeleted(disk, path) && !leadsToSomethingDeleted(disk, path, listAgain))
+            found.notReadable.push_back({folder, why == DiskResult::missing ? DiskResult::unreachable : why, {}});
     }
 
     void read(const std::string& name, std::optional<fs::file_time_type> changed)
@@ -182,13 +212,19 @@ private:
         found.wasStopped = found.wasStopped || (goOn && !goOn());
         if (found.wasStopped)
             return;
+        const fs::path path = home.at(name);
         std::string contents;
-        const DiskResult result = disk.read(home.at(name), largestFile, contents);
+        DiskResult result = disk.read(path, largestFile, contents);
+        const auto readAgain = [&] { return result = disk.read(path, largestFile, contents); };
+        if (isNothing(result) && leadsToSomethingDeleted(disk, path, readAgain))
+            return;
+        if (result == DiskResult::missing && disk.isLink(path))
+            result = DiskResult::unreachable;
         if (result == DiskResult::done)
             found.files.push_back({name, changed, checksumOf(contents)});
         // One that is too big belongs to another program with the same ending.
         else if (result != DiskResult::missing && result != DiskResult::tooBig)
-            found.notReadable.push_back({name, result, disk.sizeOf(home.at(name))});
+            found.notReadable.push_back({name, result, disk.sizeOf(path)});
     }
 
     Disk& disk;
@@ -271,6 +307,8 @@ struct Homes {
             for (const auto& [name, content] : note.unfinished->files)
                 folders.insert(folderOfName(name));
         here = Walk(disk, goOn, to, from).walk(folders);
+        if (!here.isThere && !isDeleted(disk, to.folder)) // Its drive is out, so any song could be in there.
+            here.notReadable.push_back({"", DiskResult::unreachable, {}});
         known = here.contents();
         known.insert(note.known.begin(), note.known.end());
         // If somebody goes back to an old state in that folder, it counts, also when other releases have given it up.
@@ -341,10 +379,13 @@ struct Homes {
     std::vector<NotBrought> goneUnread(const FoundFiles& there) const
     {
         std::vector<NotBrought> gone;
+        const auto isTold = [&](const std::string& name) { // Itself or a folder around it.
+            return std::ranges::any_of(there.notReadable, [&](const NotReadable& each) {
+                return each.name.empty() || name == each.name || name.starts_with(each.name + "/");
+            });
+        };
         const auto isGone = [&](const std::string& name) {
-            const bool isStillThere =
-                std::ranges::find(there.notReadable, name, &NotReadable::name) != there.notReadable.end();
-            return name != nameOfNote() && !isStillThere && isFileDeleted(disk, from.at(name));
+            return name != nameOfNote() && !isTold(name) && isFileDeleted(disk, from.at(name));
         };
         if (note.unfinished)
             for (const std::string& name : note.unfinished->notReadable)
@@ -780,9 +821,13 @@ private:
             return DiskResult::taken;
         // When it cannot be read, nobody knows whether it is the same. Then a later start brings it.
         Checksum there;
-        if (const DiskResult read = disk.checksum(target, there); read != DiskResult::done) {
+        DiskResult read = disk.checksum(target, there);
+        const auto readAgain = [&] { return read = disk.checksum(target, there); };
+        if (isNothing(read) && leadsToSomethingDeleted(disk, target, readAgain))
+            return DiskResult::taken;
+        if (read != DiskResult::done) {
             couldBeTheSame = target;
-            return read;
+            return read == DiskResult::missing ? DiskResult::unreachable : read; // The song itself is not missing.
         }
         return there == checksumOf(contents) ? DiskResult::done : DiskResult::taken;
     }
