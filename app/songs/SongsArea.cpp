@@ -246,7 +246,8 @@ songs::StripState SongsArea::stripState() const
                             .selectedRow = workspace.selectedRow(),
                             .playing = std::nullopt,
                             .group = workspace.group(),
-                            .looped = workspace.loopedPlaces()};
+                            .looped = workspace.loopedPlaces(),
+                            .staysAtEmptySlot = workspace.staysAtEmptySlot()};
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};
     if (const auto place = playingPlace()) {

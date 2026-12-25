@@ -94,6 +94,7 @@ void Workspace::showPlace(int place)
     if (shownPlace() == place || !identityAt(editor.song().order, place))
         return;
     shown = place;
+    columnToFill.reset();
     sendPlayOptions();
     listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
 }
@@ -116,6 +117,13 @@ void Workspace::selectNew(int place, std::optional<int> row)
 void Workspace::selectByTap(int place, std::optional<int> row)
 {
     select(place, row, isInGroup(place));
+    const bool isEmptySlot = chosenRow && !shownColumn().at(*chosenRow);
+    columnToFill = playing && isEmptySlot ? std::optional(shownColumn().identity) : std::nullopt;
+}
+
+bool Workspace::staysAtEmptySlot() const
+{
+    return columnToFill == shownColumn().identity && chosenRow && !shownColumn().at(*chosenRow);
 }
 
 /// Everything is set before the first listener hears of it.
@@ -726,7 +734,7 @@ void Workspace::followTo(const Playhead& now)
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
     const bool screenLeads = looping && !group();
-    if (std::exchange(hasEnteredColumn, false) && !screenLeads)
+    if (std::exchange(hasEnteredColumn, false) && !screenLeads && !staysAtEmptySlot())
         showPlace(*place);
 }
 
@@ -812,6 +820,7 @@ void Workspace::startPlaying()
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep))
         return sayEngineIsBehind();
     playing = true;
+    columnToFill.reset();
     waitAt(*firstStep);
     if (const auto column = identityAt(editor.song().order, firstStep->place))
         followed = column->tag();
@@ -827,6 +836,7 @@ bool Workspace::jump(std::optional<int> place, const std::function<bool()>& askE
         sayEngineIsBehind();
         return false;
     }
+    columnToFill.reset(); // The music comes to the screen, or goes on with it.
     jumpCommand = engine.commandsSent();
     rememberGoal(place);
     return true;
