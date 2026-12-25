@@ -8,7 +8,7 @@ namespace iconsequence {
 namespace {
 
 struct Cell {
-    juce::Component* component;
+    juce::Component* component; // Null for a place that stays free.
     int width;
 };
 using Group = std::vector<Cell>;
@@ -27,7 +27,9 @@ void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
 
     for (const Group& group : groups) {
         for (const Cell& cell : group) {
-            cell.component->setBounds(row.removeFromLeft(cell.width));
+            const auto place = row.removeFromLeft(cell.width);
+            if (cell.component != nullptr)
+                cell.component->setBounds(place);
             if (&cell != &group.back())
                 row.removeFromLeft(gapInGroup);
         }
@@ -100,7 +102,6 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     connectNumbers();
     connectNoteTools();
     connectOptions();
-    addChildComponent(play);
     addAndMakeVisible(mixer);
     addChildComponent(*message);
 
@@ -136,6 +137,7 @@ void ControlsArea::connectEdit(ToolButton& button, std::function<void()> action)
 void ControlsArea::connectPlaying()
 {
     connect(toStart, [this] { workspace.backToStart(); });
+    addAndMakeVisible(play);
     connect(loop, [this] { workspace.setLooping(!workspace.isLooping()); });
     connectEdit(undo, [this] { workspace.undo(); });
     connectEdit(redo, [this] { workspace.redo(); });
@@ -169,7 +171,6 @@ void ControlsArea::connectNoteTools()
         if (const auto note = workspace.noteAtCursor())
             workspace.setGlideAtCursor(!note->glide);
     });
-    connectEdit(patternBreak, [this] { workspace.enterBreak(); });
     connectEdit(cut, [this] { workspace.cut(); });
     connectEdit(copy, [this] { workspace.copy(); });
     connectEdit(paste, [this] { workspace.paste(); });
@@ -249,18 +250,16 @@ void ControlsArea::resized()
     mixer.setBounds(area.removeFromRight(93)); // As tall as both rows.
     area.removeFromRight(12);
     const auto top = area.removeFromTop(look::size::touchTarget);
-    auto bottom = area.removeFromBottom(look::size::touchTarget);
+    const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    // The only thing that says where Play stands while something covers the ButtonGrid.
-    play.setBounds(bottom.removeFromRight(285).withSizeKeepingCentre(88, bottom.getHeight()));
-
-    placeRow(top, {{{&toStart, button}, {&loop, button}},
-                   {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
-                   {{&shuffle, 176}},
+    constexpr int freePlace = 233; // For one more slider, if it is wanted.
+    placeRow(top, {{{&toStart, button}, {&play, button}, {&loop, button}},
+                   {{nullptr, freePlace}},
+                   {{&shuffle, 164}},
                    {{&velocity, 240}, {&glide, button}},
                    {{&undo, button}, {&redo, button}}});
     placeRow(bottom, {{{&cut, 56}, {&copy, 56}, {&paste, 56}},
-                      {{&patternBreak, 88}},
+                      {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
                       {{&rotateLeft, button}, {&rotateRight, button}},
                       {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}},
                       {{&options, button}}});

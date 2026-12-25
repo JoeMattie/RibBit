@@ -79,6 +79,10 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing");
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("playing-synth-open");
+    pressText(*rig.page, "Sound settings");
+    rig.keepInEverySize("playing-sound-settings-open");
+    pressText(*rig.page, "About");
+    rig.keepInEverySize("playing-about-open");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("playing-mixer-open");
     click(*rig.page, "Options");

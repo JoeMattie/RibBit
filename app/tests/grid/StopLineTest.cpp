@@ -74,6 +74,12 @@ juce::Colour fillOf(const Note& note)
     return look::noteFill(note.pitch, borderOf(note));
 }
 
+// The face of a note and a stop is higher than the middle of the slot, because of the lip below it.
+juce::Point<float> middleOfFace(juce::Rectangle<float> slot)
+{
+    return slot.getCentre().translated(0, -2.5f);
+}
+
 // What the grid shows after each change has to be what a fresh drawing of it shows.
 struct WatchedGrid : test::SevenInstrumentGrid {
     juce::Image image = test::drawGrid(grid.shownPicture());
@@ -139,18 +145,19 @@ TEST_CASE("the line and the stop have the colours of the note, without its name,
         const auto image = test::drawGrid(pictureOf(onOneTrack({{2, note}, {6, Stop{}}})));
         for (const auto step : {3, 4, 5}) {
             CAPTURE(step);
-            const auto slot = places.slot({track, step});
-            CHECK(difference(at(image, slot.getCentre()), fillOf(note)) <= 2);
-            CHECK(difference(at(image, slot.getCentre().translated(0, -3.0f)), borderOf(note)) <= 2);
-            CHECK(difference(at(image, slot.getCentre().translated(0, 2.0f)), borderOf(note)) <= 2);
-            CHECK(difference(at(image, slot.getCentre().translated(0, -6.0f)), borderOf(note)) > 30); // Still empty.
+            const auto middle = middleOfFace(places.slot({track, step}));
+            CHECK(difference(at(image, middle), fillOf(note)) <= 2);
+            CHECK(difference(at(image, middle.translated(0, -3.0f)), borderOf(note)) <= 2);
+            CHECK(difference(at(image, middle.translated(0, 2.0f)), borderOf(note)) <= 2);
+            for (const auto beside : {-4.0f, 3.0f})
+                CHECK(difference(at(image, middle.translated(0, beside)), borderOf(note)) > 30); // Still empty.
         }
 
         const auto stop = places.slot({track, 6});
-        CHECK(difference(at(image, stop.getCentre()), look::colour::textOnNote) <= 2);
-        CHECK(difference(at(image, {stop.getCentreX(), stop.getY() + 2.0f}), borderOf(note)) <= 2);
-        const auto square = stop.withSizeKeepingCentre(11.0f, 11.0f).expanded(1.0f);
-        for (auto y = stop.getY() + 5.0f; y < stop.getBottom() - 5.0f; ++y)
+        CHECK(difference(at(image, middleOfFace(stop)), look::colour::textOnNote) <= 2);
+        CHECK(difference(at(image, {stop.getX() + 2.0f, stop.getCentreY()}), borderOf(note)) <= 2);
+        const auto square = juce::Rectangle{13.0f, 13.0f}.withCentre(middleOfFace(stop));
+        for (auto y = stop.getY() + 5.0f; y < stop.getBottom() - 10.0f; ++y)
             for (auto x = stop.getX() + 5.0f; x < stop.getRight() - 5.0f; ++x)
                 if (!square.contains(x, y))
                     CHECK(difference(at(image, {x, y}), fillOf(note)) <= 2);
@@ -165,7 +172,7 @@ TEST_CASE("the line has no gap at the note or at the stop, at every size")
             CAPTURE(lastStep);
             const auto image = test::drawGrid(pictureOf(onOneTrack({{2, lead}, {lastStep, Stop{}}})), scale);
             const auto from = places.slot({track, 2}), to = places.slot({track, lastStep});
-            const auto y = from.getCentreY() * scale;
+            const auto y = middleOfFace(from).y * scale;
             for (auto x = (from.getRight() - 3.0f) * scale; x < (to.getX() + 3.0f) * scale; ++x) {
                 const auto colour = at(image, {x, y});
                 const auto isBetween = [](int value, int one, int other) {
@@ -312,7 +319,8 @@ TEST_CASE("on a silent track, the line and the stop keep their colours")
     const auto plain = test::drawGrid(picture);
     picture.isSilent[track] = true;
     const auto silent = test::drawGrid(picture);
-    const auto wholeLine = places.slot({track, 2}).getUnion(places.slot({track, 6})).withSizeKeepingCentre(4 * 39, 4);
+    const auto wholeLine =
+        juce::Rectangle{4.0f * 39.0f, 4.0f}.withCentre(middleOfFace(places.slot({track, 4})));
     CHECK(largestDifference(plain.getClippedImage(wholeLine.toNearestInt()),
                             silent.getClippedImage(wholeLine.toNearestInt())) == 0);
     const auto besideTheLine = places.slot({track, 4}).getCentre().translated(0, -18.0f);

@@ -5,8 +5,8 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | Folder | What goes there | Size in units |
 |---|---|---|
 | `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
-| `controls` | Two rows with tempo, shuffle, velocity, undo and the tools for whole selections | 1264 x 104 |
-| | The button grid: step, Play, Clear, Stop note and ten buttons that move notes up and down. The logo is under it | 344 x 240 |
+| `controls` | Two rows with Play, loop, tempo, shuffle, velocity, undo and the tools for whole selections | 1264 x 104 |
+| | The button grid: Clear, Break, Stop note, step and ten buttons that move notes up and down. The logo is under it | 344 x 240 |
 | `keyboard` | Piano keys | 912 x 140 |
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 56 |
 | `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls` | 1248 x 172 |
@@ -63,7 +63,7 @@ When an area is too small for something, such as every synth setting or the mixe
 context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(context));
 ```
 
-It covers the keyboard, synth strip, button grid and sound bar. The grid and the two rows of controls stay visible and usable, and Play moves into them for that time. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
+It covers the keyboard, synth strip, button grid and sound bar. The grid and the two rows of controls stay visible and usable, Play among them. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
 
 To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns is made 44 units high and as wide as the title leaves free. It belongs to your content. The synth page has its presets and buttons there.
 
@@ -79,12 +79,13 @@ For something small that belongs to one button, `openDrawer` opens it right unde
 | `Question.cpp` | The words of every question and message |
 | `FilesArea`, `SongWindow`, `SongList`, `QuestionBox` | Show what the desk says, and pass on what the person chooses |
 | `SongFiles` | What the desk uses outside the app: folders, disk, the system's file windows and the Recycle Bin |
+| `ExportChoices` | What a person can choose for a WAV: its quality and how the song ends. One table has the words for the settings file and the labels. `QuestionBox` shows the choices in the window before an export |
 | `SoundExport` | Makes a WAV file of the whole song on a thread and with a `FileSaver` of its own, so saving and the recovery copies go on during an export. It names the tracks with notes left out by MUTE or SOLO |
 | `ExportBox` | Shows how far an export as sound has got, with Cancel and the names of any tracks left out. It covers the whole page until the export ends or there is a question |
 | `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
 | `OtherFiles` | What else has to be on the disk before the app closes. `SongDesk` finishes it first and asks about what would be lost |
 
-Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and the first export starts in `Exports`; later exports start in the last folder used. Recovery copies and settings are in the app's private `PatternSequencer` folders: on Windows, recovery copies are in Local AppData and settings in Roaming AppData. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot. **Export WAV** makes a 16-bit WAV of the whole song through `SoundExport`: it stops playback, shows the box in the middle of the page with the percentage and Cancel, and names the tracks with notes left out by MUTE or SOLO. It refuses a song with nothing to export before asking for a name, and a song that is still silent when rendered, such as with an instrument's own volume at 0, after the name is asked; an older file of the same name stays whole until the new one is finished. Like Export project file, it changes neither the open song's file nor its dot. Once a song from a file is open, the SONG window closes and the grid shows the song; if it does not open or the person cancels, the window stays.
+Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and the first export starts in `Exports`; later exports start in the last folder used. Recovery copies and settings are in the app's private `PatternSequencer` folders: on Windows, recovery copies are in Local AppData and settings in Roaming AppData. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot. **Export WAV** makes a WAV of the whole song through `SoundExport`. It first asks for 16 or 24 bits, and whether the last sounds fade out or the file stops exactly at the last step. The app's settings keep the last choice. Then it asks for the name, stops playback, shows the box in the middle of the page with the percentage and Cancel, and names the tracks with notes left out by MUTE or SOLO. It refuses a song with nothing to export before asking anything, and a song that is still silent when rendered, such as with an instrument's own volume at 0, after the name is asked; an older file of the same name stays whole until the new one is finished. Like Export project file, it changes neither the open song's file nor its dot. Once a song from a file is open, the SONG window closes and the grid shows the song; if it does not open or the person cancels, the window stays.
 
 When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
 

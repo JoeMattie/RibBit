@@ -1,35 +1,15 @@
 #include "songfile/storage/SaveNote.h"
 
-#include "songfile/format/JsonTree.h"
-#include "songfile/format/JsonWriter.h"
+#include "songfile/storage/NoteLines.h"
 
 #include <charconv>
 #include <system_error>
-#include <utility>
 
 namespace iconsequence {
 
 namespace {
 
 constexpr std::string_view noFile = "none";
-
-/// One line of the form {"name":"value","name":"value"}. Numbers are written as text too, to keep every digit.
-class Line {
-public:
-    Line& add(std::string_view name, std::string_view value)
-    {
-        text += text.empty() ? "\n{" : ",";
-        appendQuoted(text, name);
-        text += ':';
-        appendQuoted(text, value);
-        return *this;
-    }
-
-    std::string finish() { return std::move(text) + "}\n"; }
-
-private:
-    std::string text;
-};
 
 std::optional<std::uint64_t> numberFrom(const std::string& text)
 {
@@ -63,7 +43,7 @@ void apply(std::string_view name, const std::string& value, SaveNote& note)
 
 std::string firstLine(const SaveNote& note)
 {
-    Line line;
+    NoteLine line;
     line.add("folder", textOf(note.folder))
         .add("name", note.name)
         .add("temporary", note.temporary)
@@ -76,27 +56,20 @@ std::string firstLine(const SaveNote& note)
 
 std::string checkedLine(const Checksum& checksum)
 {
-    return Line().add("checked", checksum.toText()).finish();
+    return NoteLine().add("checked", checksum.toText()).finish();
 }
 
 std::string savedLine()
 {
-    return Line().add("result", "saved").finish();
+    return NoteLine().add("result", "saved").finish();
 }
 
 std::optional<SaveNote> noteFromText(std::string_view text)
 {
     SaveNote note;
-    for (std::size_t end = text.find('\n'); end != std::string_view::npos; end = text.find('\n')) {
-        JsonProblem problem{};
-        const auto line = JsonTree::read(text.substr(0, end), problem);
-        text.remove_prefix(end + 1);
-        if (!line)
-            continue;
-        for (const JsonMember& member : line->root().members())
-            if (const auto value = member.value.text())
-                apply(member.name, std::string(*value), note);
-    }
+    for (const auto& line : linesOfNote(text))
+        for (const auto& [name, value] : line)
+            apply(name, value, note);
     if (note.folder.empty() || note.name.empty() || note.temporary.empty() || note.backup.empty())
         return std::nullopt;
     return note;

@@ -21,7 +21,60 @@ DiskResult visit(const fs::path& folder, ResultOfError resultOf, Take take)
     return error ? resultOf(error.value()) : DiskResult::done;
 }
 
+bool isLinkToNothing(const fs::directory_entry& entry)
+{
+    std::error_code ignored;
+    return fs::exists(entry.symlink_status(ignored)) && !fs::exists(entry.status(ignored));
+}
+
+/// The folder that is only there as long as the drive is.
+fs::path topOfDrive(const fs::path& path)
+{
+    const fs::path inside = path.relative_path();
+    auto name = inside.begin();
+    // On a Mac, each drive but its own has a folder in this one.
+    const bool isInVolumes = !path.has_root_name() && name != inside.end() && *name == fs::path("Volumes");
+    return isInVolumes && ++name != inside.end() ? path.root_path() / "Volumes" / *name : path.root_path();
+}
+
+/// Nothing is there. Whether that is because a drive is out, and not because somebody has deleted it. The system does
+/// not say where a link to nothing leads, so this follows them itself.
+bool isOnMissingDrive(const fs::path& path, int mostLinks = 40)
+{
+    if (isDriveOut(path))
+        return true;
+    std::error_code error;
+    fs::path at;
+    for (auto part = path.begin(); part != path.end(); ++part) {
+        at /= *part;
+        if (fs::exists(at, error))
+            continue;
+        fs::path target = at.parent_path() / fs::read_symlink(at, error);
+        if (error || mostLinks == 0)
+            return false;
+        while (++part != path.end())
+            target /= *part;
+        return isOnMissingDrive(target.lexically_normal(), mostLinks - 1);
+    }
+    return false;
+}
+
+/// Not even a file or folder that cannot be read. Windows can have the same error for a link to something deleted, for
+/// one to a drive that is out and for a folder that nobody can reach, so the error alone does not tell.
+bool leadsToNothing(const fs::directory_entry& entry, DiskResult whyUnknown)
+{
+    std::error_code ignored;
+    return whyUnknown == DiskResult::missing || entry.status(ignored).type() == fs::file_type::not_found ||
+           (isLinkToNothing(entry) && isOnMissingDrive(entry.path()));
+}
+
 } // namespace
+
+bool isDriveOut(const fs::path& path)
+{
+    std::error_code error;
+    return path.is_absolute() && !fs::exists(topOfDrive(path), error);
+}
 
 fs::path withLinksFollowed(const fs::path& path)
 {
@@ -56,6 +109,13 @@ std::optional<std::uint64_t> freeSpaceIn(const fs::path& folder)
     return error ? std::nullopt : std::optional<std::uint64_t>(space.available);
 }
 
+std::optional<std::uint64_t> sizeOfFile(const fs::path& file)
+{
+    std::error_code error;
+    const std::uintmax_t size = fs::file_size(file, error);
+    return error ? std::nullopt : std::optional<std::uint64_t>(size);
+}
+
 DiskResult listFiles(const fs::path& folder, std::vector<FileInFolder>& files, ResultOfError resultOf)
 {
     files.clear();
@@ -66,7 +126,7 @@ DiskResult listFiles(const fs::path& folder, std::vector<FileInFolder>& files, R
         std::error_code kindError;
         const bool isFile = entry.is_regular_file(kindError);
         if (kindError) {
-            if (resultOf(kindError.value()) != DiskResult::missing)
+            if (!leadsToNothing(entry, resultOf(kindError.value())))
                 files.push_back({std::move(name), std::nullopt});
             return;
         }
@@ -92,14 +152,26 @@ DiskResult listFolderNames(const fs::path& folder, std::vector<std::string>& nam
             return;
         std::error_code error;
         const bool isFolder = entry.is_directory(error);
-        if (error) {
-            if (resultOf(error.value()) != DiskResult::missing)
-                names.push_back(std::move(name));
-            return;
-        }
-        if (isFolder)
+        if (isFolder || (error && !leadsToNothing(entry, resultOf(error.value()))))
             names.push_back(std::move(name));
     });
+}
+
+DiskResult namesOfLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names, ResultOfError resultOf)
+{
+    names.clear();
+    return visit(folder, resultOf, [&](const fs::directory_entry& entry) {
+        std::string name = textOf(entry.path().filename());
+        if (!name.empty() && isLinkToNothing(entry) && isOnMissingDrive(entry.path()))
+            names.push_back(std::move(name));
+    });
+}
+
+DiskResult setTimeOfChange(const fs::path& file, fs::file_time_type time, ResultOfError resultOf)
+{
+    std::error_code error;
+    fs::last_write_time(file, time, error);
+    return error ? resultOf(error.value()) : DiskResult::done;
 }
 
 DiskResult makeFolders(const fs::path& folder, ResultOfError resultOf)

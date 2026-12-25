@@ -15,6 +15,7 @@ iconsequence_app_test(grid SOURCES
     PitchDragTest.cpp
     PlayheadLineTest.cpp
     PlayingTest.cpp
+    RaisedNoteTest.cpp
     SecondPressTest.cpp
     RightClickBlockTest.cpp
     RightClickTest.cpp
