@@ -75,6 +75,9 @@ class ExportChoicesView::Row final : public juce::Component {
 public:
     template <typename Value>
     Row(const Choice<Value>& choice, ExportChoices& choices)
+        : isChosen([&options = choice.options, &chosen = choices.*choice.chosen](int option) {
+              return options[static_cast<std::size_t>(option)].value == chosen;
+          })
     {
         setTitle(choice.label);
         setWantsKeyboardFocus(true);
@@ -85,14 +88,13 @@ public:
             button->setToggleable(true);
             button->setWantsKeyboardFocus(false);
             button->setMouseClickGrabsKeyboardFocus(false);
-            button->setToggleState(choices.*choice.chosen == option.value, juce::dontSendNotification);
-            button->onClick = [this, button, &chosen = choices.*choice.chosen, value = option.value] {
+            button->onClick = [this, &chosen = choices.*choice.chosen, value = option.value] {
                 chosen = value;
-                button->setToggleState(true, juce::dontSendNotification); // Switches the others off.
-                repaint();
+                refresh();
             };
             addAndMakeVisible(button);
         }
+        refresh();
     }
 
     void paint(juce::Graphics& g) override
@@ -135,16 +137,44 @@ public:
     void focusLost(FocusChangeType) override { repaint(); }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
     {
-        return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
+        return std::make_unique<juce::AccessibilityHandler>(
+            *this, juce::AccessibilityRole::group, juce::AccessibilityActions{},
+            juce::AccessibilityHandler::Interfaces{std::make_unique<ChosenOption>(*this)});
     }
 
 private:
-    int chosen() const
+    // The arrow keys change what is chosen while the row has the focus, so a screen reader asks the row.
+    class ChosenOption final : public juce::AccessibilityTextValueInterface {
+    public:
+        explicit ChosenOption(const Row& toRead) : row(toRead) {}
+        bool isReadOnly() const override { return true; }
+        juce::String getCurrentValueAsString() const override { return row.buttons[row.chosen()]->getButtonText(); }
+        void setValueAsString(const juce::String&) override {}
+
+    private:
+        const Row& row;
+    };
+
+    // Every button, because JUCE also clicks the one that goes off when a screen reader picks another one.
+    void refresh()
     {
-        const auto isOn = [](const juce::Button* button) { return button->getToggleState(); };
-        return static_cast<int>(std::ranges::find_if(buttons, isOn) - buttons.begin());
+        for (int option = 0; option < buttons.size(); ++option)
+            buttons[option]->setToggleState(isChosen(option), juce::dontSendNotification);
+        repaint();
+        if (auto* handler = getAccessibilityHandler())
+            handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     }
 
+    // Not from the buttons: while they change, there is a moment in which none of them is on.
+    int chosen() const
+    {
+        int option = 0;
+        while (option < buttons.size() - 1 && !isChosen(option))
+            ++option;
+        return option;
+    }
+
+    const std::function<bool(int option)> isChosen;
     juce::OwnedArray<juce::TextButton> buttons;
 };
 

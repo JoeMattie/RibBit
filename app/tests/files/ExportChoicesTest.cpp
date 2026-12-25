@@ -240,6 +240,34 @@ TEST_CASE("the keyboard picks what the file is like, and Return exports from eve
     });
 }
 
+TEST_CASE("a screen reader picks an option in both rows, can go back, and hears what is chosen")
+{
+    using Action = juce::AccessibilityActionType;
+    ExportPage rig;
+    rig.openWindow();
+    const auto pick = [&rig](Action action, const juce::String& text) {
+        const auto handler = static_cast<juce::Component&>(rig.button(text)).createAccessibilityHandler();
+        REQUIRE(handler->getActions().invoke(action));
+        rig.settle();
+    };
+    const std::vector<std::vector<juce::String>> rows{{bits16, bits24}, {fadeOut, lastStep}};
+    for (const auto action : {Action::toggle, Action::press})
+        for (const auto& row : rows)
+            for (const auto& chosen : {row[1], row[0], row[1], row[0]}) {
+                CAPTURE(chosen);
+                pick(action, chosen);
+                for (const auto& option : row)
+                    CHECK(rig.isOn(option) == (option == chosen));
+                const auto reader = rig.button(chosen).getParentComponent()->createAccessibilityHandler();
+                CHECK(reader->getValueInterface()->getCurrentValueAsString() == chosen);
+            }
+    CHECK(offeredBy(rig) == ExportChoices{});
+
+    pick(Action::toggle, bits24);
+    pick(Action::toggle, lastStep);
+    CHECK(offeredBy(rig) == ExportChoices{WavQuality::bits24, SongEnd::stopAtLastStep});
+}
+
 TEST_CASE("Escape and Cancel close the window and change nothing")
 {
     atEachPageSize([](juce::Point<int> size) {
