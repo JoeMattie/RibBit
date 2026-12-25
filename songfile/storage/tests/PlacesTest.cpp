@@ -49,7 +49,7 @@ struct Rig {
     void copy(const HomeOfSongs& from, const HomeOfSongs& to)
     {
         for (const fs::path& file : disk.filesIn(from.folder))
-            put(to.folder / file.lexically_relative(from.folder), *disk.at(file));
+            put(to.folder / file.lexically_relative(from.folder).generic_u8string(), *disk.at(file));
     }
     static bool isIn(const fs::path& path, const fs::path& folder)
     {
@@ -201,6 +201,56 @@ TEST_CASE("used folders: a stop or a failure at any step loses no other folder, 
         CHECK(rig.used() == Paths{onComputer.folder, documents.folder});
     }
     CHECK(steps > 10);
+}
+
+TEST_CASE("used folders: two copies of the app save their first song at the same moment")
+{
+    bool wereTwo = true;
+    for (int step = 1; wereTwo; ++step) {
+        CAPTURE(step);
+        Rig rig;
+        rig.put(onStick.at("Songs/Bus.rib"), "song");
+        rig.put(onComputer.at("Songs/Bus.rib"), "song");
+        int calls = 0;
+        wereTwo = false;
+        rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+            if (wereTwo || ++calls != step)
+                return;
+            wereTwo = true;
+            CHECK(UsedFolders(rig.disk, listFile).savedIn(onComputer, onComputer.at("Songs/Bus.rib")));
+        };
+        CHECK(UsedFolders(rig.disk, listFile).savedIn(onStick, onStick.at("Songs/Bus.rib")));
+        rig.disk.beforeCall = {};
+        const Paths used = rig.used();
+        CHECK(std::ranges::count(used, onStick.folder) == 1);
+        CHECK(std::ranges::count(used, onComputer.folder) == (wereTwo ? 1 : 0));
+    }
+}
+
+TEST_CASE("used folders: two copies of the app in the same folder save their first song at the same moment")
+{
+    bool wereTwo = true;
+    for (int step = 1; wereTwo; ++step) {
+        CAPTURE(step);
+        Rig rig;
+        rig.put(onStick.at("Band/Bus.rib"), "song");
+        rig.put(onStick.at("Films/Car.rib"), "song");
+        int calls = 0;
+        wereTwo = false;
+        rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+            if (wereTwo || ++calls != step)
+                return;
+            wereTwo = true;
+            CHECK(UsedFolders(rig.disk, listFile).savedIn(onStick, onStick.at("Band/Bus.rib")));
+        };
+        CHECK(UsedFolders(rig.disk, listFile).savedIn(onStick, onStick.at("Films/Car.rib")));
+        rig.disk.beforeCall = {};
+        CHECK(rig.used() == Paths{onStick.folder});
+        FolderNote note;
+        REQUIRE(readFolderNote(rig.disk, onStick.folder, note) == DiskResult::done);
+        CHECK(note.otherFolders.contains("Films"));
+        CHECK(note.otherFolders.contains("Band") == wereTwo);
+    }
 }
 
 TEST_CASE("places: a file in a home folder is found again when the folder has been moved")
