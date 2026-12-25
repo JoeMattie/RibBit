@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <vector>
 
@@ -81,13 +82,14 @@ struct Tile {
         return bounds.getBottom() - (std::floor((bounds.getBottom() - up) * scale) + 0.5f) / scale;
     }
 
-    // How high the key in this tile stands, from the pixels in its middle.
+    // How high the key in this tile stands. The next slot is empty and has the same colour behind it.
     float heightOfKey() const
     {
-        const auto x = static_cast<int>((bounds.getX() + 5.0f) * scale);
-        const auto empty = test::drawGrid(pictureOf({0, 5}, Empty{}), scale);
-        for (auto y = juce::roundToInt((bounds.getY() - 1.0f) * scale); y < bounds.getBottom() * scale; ++y)
-            if (difference(image.getPixelAt(x, y), empty.getPixelAt(x, y)) > 20)
+        const auto x = static_cast<int>((bounds.getX() + 5.0f) * scale), next = juce::roundToInt(39.0f * scale);
+        const auto top = juce::roundToInt((bounds.getY() - 1.0f) * scale);
+        const auto bottom = juce::roundToInt(bounds.getBottom() * scale);
+        for (auto y = top; y < bottom; ++y)
+            if (difference(image.getPixelAt(x, y), image.getPixelAt(x + next, y)) > 20)
                 return bounds.getBottom() - static_cast<float>(y) / scale;
         return 0;
     }
@@ -231,7 +233,7 @@ TEST_CASE("the corners of the body and of the face are round")
                     return difference(tile.at(x(inwards), up(inwards)), colour) <= 12;
                 };
                 CHECK_FALSE(isBody(outsideBody));
-                CHECK((isLow && velocity != loud || isBody(insideBody))); // A low note has its face there.
+                CHECK(((isLow && velocity != loud) || isBody(insideBody))); // A low note has its face there.
             }
             const auto faceTop = tall - topBorder;
             CHECK(difference(tile.at(x(sideBorder + outsideFace), faceTop - outsideFace), face) > 20);
