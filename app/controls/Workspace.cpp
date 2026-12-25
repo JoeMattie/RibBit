@@ -194,7 +194,7 @@ void Workspace::tryPitch(SlotPosition position, Pitch pitch)
         Note tried = *note;
         tried.pitch = pitch;
         slotPress = held.newPress();
-        held.sound(slotPress, position.track, tried);
+        held.sound(slotPress, position.track, tried, layerOfGrid());
     }
 }
 
@@ -230,7 +230,7 @@ void Workspace::soundSlotForABeat(SlotPosition position)
     if (!note) // Such a slot must not take its track from a key that is held.
         return;
     const double beat = stepsPerBeat * framesPerStep(editor.song().tempo, millisecondsPerSecond);
-    held.sound(beatPreviews, position.track, *note, std::chrono::milliseconds(std::lround(beat)));
+    held.sound(beatPreviews, position.track, *note, layerOfGrid(), std::chrono::milliseconds(std::lround(beat)));
 }
 
 void Workspace::step(int steps)
@@ -254,7 +254,7 @@ Press Workspace::pressStep(int steps)
 Press Workspace::pressNote(const Note& note)
 {
     const Press press = held.newPress();
-    held.sound(press, cursorPosition.track, note);
+    held.sound(press, cursorPosition.track, note, Layer::main);
     return press;
 }
 
@@ -351,7 +351,7 @@ void Workspace::hearChosenSound(const Note& note)
 {
     if (playing || held.isHeld(cursorPosition.track))
         return;
-    held.sound(beatPreviews, cursorPosition.track, note, chosenSoundLength);
+    held.sound(beatPreviews, cursorPosition.track, note, Layer::main, chosenSoundLength);
 }
 
 bool Workspace::isNoteSelected() const
@@ -792,8 +792,14 @@ Press Workspace::holdNotes(const SlotRect& slots)
     const Press press = held.newPress();
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
         if (const Note* note = noteAt({track, slots.step}))
-            held.sound(press, track, *note);
+            held.sound(press, track, *note, layerOfGrid());
     return press;
+}
+
+/// While the song plays, what the grid lets hear sounds beside it, so that the song loses nothing.
+Layer Workspace::layerOfGrid() const
+{
+    return playing ? Layer::preview : Layer::main;
 }
 
 const Note* Workspace::noteAt(SlotPosition position) const

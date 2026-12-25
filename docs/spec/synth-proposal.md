@@ -324,7 +324,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Start command** | A command inside the engine, not a button. Every voice on every track is cut at once, and the first notes start on that same sample. So every start sounds the same. If the engine gets the command while it is already playing, it starts again in the same way. | |
 | **Play button** | While stopped, it gives the start command. While playing, it [stops the song and any take](feature-spec.md#live-recording) and lets go of every held voice, as in the next row. It never makes a playing song start again. | |
 | **Playback stops** | Every held voice is let go and fades by its own Release, also one from a piano key that is still down. None is cut, and nothing new starts. | |
-| **Tapping a note or using STEP** | STEP only while stopped, but a tapped note [also while the song plays](feature-spec.md#details-that-follow-from-those-decisions), where it behaves like a piano key. Each note plays on its own track, so it sounds as it does in the song, but a glide note plays as a normal one. It is held [for as long as you hold the slot or button](feature-spec.md#details-that-follow-from-those-decisions), even for many beats. [Starting to drag](feature-spec.md#dragging-notes-move-or-copy) lets it go too. | |
+| **Tapping a note or using STEP** | STEP only while stopped, but a tapped note [also while the song plays](feature-spec.md#details-that-follow-from-those-decisions), where it sounds beside the track and has [voices of its own](#how-many-voices). Each note plays on its own track, so it sounds as it does in the song, but a glide note plays as a normal one. It is held [for as long as you hold the slot or button](feature-spec.md#details-that-follow-from-those-decisions), even for many beats. [Starting to drag](feature-spec.md#dragging-notes-move-or-copy) lets it go too. | |
 | **Letting go of a slot, button or key** | Lets go of the voice that this same press started, and of no other. If a newer note, a stop or the start command has already ended that voice, nothing happens. So every press needs its own number, and letting go must give that number, not just the track. A STEP can start several voices, and each is checked by itself. | |
 | **Very short presses** | A voice from a tap, STEP or key is held for at least 10 ms, so that one which begins and ends within the same audio block is still heard. A newer note on its track replaces it at once all the same. | |
 | **Piano keys and HOLD TO HEAR** | Play on the cursor's track for as long as you hold them, and behave there like a note in the song: they let go what is held, and the next note or stop of the song ends them. HOLD TO HEAR plays the note under the cursor, or C-2 if there is none. During a take, [Live recording](feature-spec.md#live-recording) says when a key is let go. | |
@@ -471,6 +471,7 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 |---|---|
 | Each of the 8 tracks | 5: at most 4 held or fading, and the rest being cut |
 | **Total** | **8 tracks × 5 = 40 voices** |
+| Beside each track, for [what the grid lets you hear while the song plays](feature-spec.md#details-that-follow-from-those-decisions) | 5 more, by the same rules |
 
 These limits always hold, however fast the events come:
 
@@ -482,7 +483,8 @@ These limits always hold, however fast the events come:
 
 - **Do not shorten rule 4** by letting only the last output of the old voice die away. We tried that with a time constant of 1 ms. It was fine at C-2, but clicked at −31 dBFS at C-6.
 - **In a song, rule 4 is almost never needed.** The shortest possible step is about 27 ms (280 BPM at full shuffle), and a cut takes 5 ms. Only keys, taps, STEP and the start command can come faster than that.
-- **Worst case:** 40 voices × (4 chord notes + 1 sub) = 200 oscillators. Set memory aside for all of them at the start.
+- **Worst case:** 40 voices × (4 chord notes + 1 sub) = 200 oscillators, and as many again beside the tracks. Set memory aside for all of them at the start.
+- **The voices beside the tracks cost nothing that can be measured until one sounds.** With the heaviest sound, all 40 voices of the song take 5.3% of the time that the sound thread has on the Mac we measured on. One note from the grid adds 0.2%, and a fast turn of the wheel, which fills all 5 voices of a track, adds 0.7%.
 
 Eight loud tracks together can go above full scale, so the mixer needs a final safety limiter.
 

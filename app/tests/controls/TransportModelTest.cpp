@@ -3,6 +3,7 @@
 
 #include "Rig.h"
 
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <random>
@@ -72,6 +73,7 @@ struct Order {
     Spot spot{};
     Range range{};
     int track = 0;
+    Layer layer = Layer::main;
 };
 
 /// What the engine makes of the orders that it accepted.
@@ -93,7 +95,16 @@ struct ModelEngine {
         bool sounds = false;
         int steadyFor = 0; // In frames, since the last press or release at the latest.
     };
-    std::array<Track, trackCount> tracks{};
+    using Tracks = std::array<Track, trackCount>;
+    Tracks tracks{};
+    Tracks besideSong{}; // The preview layer.
+
+    Track soundOn(int track) const
+    {
+        const Track& main = tracks.at(static_cast<std::size_t>(track));
+        const Track& preview = besideSong.at(static_cast<std::size_t>(track));
+        return {main.sounds || preview.sounds, std::min(main.steadyFor, preview.steadyFor)};
+    }
 
     std::size_t room() const { return SongPlayer::mostWaiting - waiting.size(); }
 
@@ -115,19 +126,20 @@ struct ModelEngine {
             frames -= framesLeft;
             goOn(lengths);
             if (now.state != PlayState::playing)
-                letGoOfAll(blockLength - frames);
+                letGoOfAll(tracks, blockLength - frames);
         }
         framesLeft -= frames;
         now.jumpWaits = jump.has_value();
-        for (Track& track : tracks)
-            track.steadyFor += blockLength;
+        for (Tracks* layer : {&tracks, &besideSong})
+            for (Track& track : *layer)
+                track.steadyFor += blockLength;
     }
 
 private:
     /// The block's whole length is added at its end, so what happens later in it starts below zero.
-    void letGoOfAll(int framesIntoBlock)
+    static void letGoOfAll(Tracks& layer, int framesIntoBlock)
     {
-        for (Track& track : tracks)
+        for (Track& track : layer)
             track = {.steadyFor = -framesIntoBlock};
     }
 
@@ -135,8 +147,11 @@ private:
     {
         const bool plays = now.state == PlayState::playing;
         const bool isJump = order.kind == Order::Kind::jumpToStep || order.kind == Order::Kind::jumpToPlace;
+        if (order.kind == Order::Kind::play || order.kind == Order::Kind::stop)
+            letGoOfAll(besideSong, 0);
         if (order.kind == Order::Kind::keyDown || order.kind == Order::Kind::keyUp) {
-            tracks.at(static_cast<std::size_t>(order.track)) = {.sounds = order.kind == Order::Kind::keyDown};
+            Tracks& layer = order.layer == Layer::preview ? besideSong : tracks;
+            layer.at(static_cast<std::size_t>(order.track)) = {.sounds = order.kind == Order::Kind::keyDown};
         } else if (order.kind == Order::Kind::play) {
             goTo(lengths.whereToStart(order.spot, range));
             framesLeft = stepFrames;
@@ -144,7 +159,7 @@ private:
         } else if (order.kind == Order::Kind::stop && plays) {
             now.state = PlayState::stopped;
             jump.reset();
-            letGoOfAll(0);
+            letGoOfAll(tracks, 0);
         } else if (isJump && plays) {
             jump = order;
         } else if (order.kind == Order::Kind::range) {
@@ -183,27 +198,34 @@ private:
 /// A finger or the mouse that holds down a note.
 struct ModelPress {
     int track;
+    Layer layer = Layer::main;
     bool isHeld = false;
     bool owesKeyUp = false;
 
     bool hold(ModelEngine& engine)
     {
-        const bool isAccepted = engine.accept({.kind = Order::Kind::keyDown, .track = track});
+        const bool isAccepted = engine.accept({.kind = Order::Kind::keyDown, .track = track, .layer = layer});
         if (isAccepted)
-            *this = {.track = track, .isHeld = true};
+            *this = {.track = track, .layer = layer, .isHeld = true};
         return isAccepted;
     }
 
     void letGo(ModelEngine& engine)
     {
         if (isHeld)
-            *this = {.track = track, .owesKeyUp = !engine.accept({.kind = Order::Kind::keyUp, .track = track})};
+            *this = {.track = track, .layer = layer, .owesKeyUp = !sendKeyUp(engine)};
     }
 
     void sendLateKeyUp(ModelEngine& engine)
     {
         if (owesKeyUp)
-            owesKeyUp = !engine.accept({.kind = Order::Kind::keyUp, .track = track});
+            owesKeyUp = !sendKeyUp(engine);
+    }
+
+private:
+    bool sendKeyUp(ModelEngine& engine) const
+    {
+        return engine.accept({.kind = Order::Kind::keyUp, .track = track, .layer = layer});
     }
 };
 
@@ -221,6 +243,7 @@ struct ModelScreen {
     int notResponding = 0;
     ModelPress key{keyTrack};
     ModelPress slot{slotTrack};
+    ModelPress slotBesideSong{slotTrack, Layer::preview};
 
     ModelScreen(ModelEngine& engineToAsk, Clock::duration wayToTheEars) : engine(engineToAsk), delay(wayToTheEars) {}
 
@@ -252,10 +275,10 @@ struct ModelScreen {
         if (!start)
             return static_cast<void>(++nothingToPlay);
         // All or nothing: a refused Play leaves the slot sounding.
-        const std::size_t needed = slot.isHeld ? 2 : 1;
+        const std::size_t needed = slot.isHeld || slotBesideSong.isHeld ? 2 : 1;
         if (!sendRange() || engine.room() < needed)
             return static_cast<void>(++notResponding);
-        slot.letGo(engine);
+        letGoOfSlot();
         engine.accept({Order::Kind::play, *start});
         playing = true;
         lastPlay = engine.accepted;
@@ -283,10 +306,19 @@ struct ModelScreen {
         }
     }
 
+    /// While the song plays, the note sounds beside it.
     void pressSlot()
     {
-        if (!slot.hold(engine))
-            slot.letGo(engine);
+        ModelPress& pressed = playing ? slotBesideSong : slot;
+        if (!pressed.hold(engine))
+            pressed.letGo(engine);
+        (playing ? slot : slotBesideSong).letGo(engine);
+    }
+
+    void letGoOfSlot()
+    {
+        slot.letGo(engine);
+        slotBesideSong.letGo(engine);
     }
 
     void tapStep(int step)
@@ -323,7 +355,7 @@ struct ModelScreen {
     {
         dragging = isDown;
         if (!isDown)
-            slot.letGo(engine);
+            letGoOfSlot();
         follow();
     }
 
@@ -496,7 +528,7 @@ public:
     }
     void letGoOfSlot()
     {
-        screen.slot.letGo(model);
+        screen.letGoOfSlot();
         workspace.letGoOfNotes();
         check();
     }
@@ -585,7 +617,7 @@ public:
     /// A note that is let go while the queue is full ends a moment later. Call it when the queue is empty.
     void sendLateKeyUps()
     {
-        for (ModelPress* press : {&screen.key, &screen.slot})
+        for (ModelPress* press : {&screen.key, &screen.slot, &screen.slotBesideSong})
             press->sendLateKeyUp(model);
         for (int tries = 0; tries < 50 && engine.commandsSent() < model.accepted; ++tries)
             Rig::waitForTimers(20);
@@ -601,7 +633,7 @@ private:
     {
         const Levels levels = engine.takeLevels();
         for (const int track : {keyTrack, slotTrack}) {
-            const auto& wanted = model.tracks.at(static_cast<std::size_t>(track));
+            const auto wanted = model.soundOn(track);
             if (wanted.steadyFor <= longestFade + newFrames)
                 continue;
             CAPTURE(track);
