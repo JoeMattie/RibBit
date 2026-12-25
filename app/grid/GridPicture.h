@@ -2,6 +2,7 @@
 
 #include "../options/Toggles.h"
 #include "GridLayout.h"
+#include "RaisedKey.h"
 #include "core/model/Pattern.h"
 
 namespace iconsequence::grid {
@@ -36,7 +37,7 @@ juce::RectangleList<int> changedAreas(const GridLayout&, const GridPicture& befo
 juce::Rectangle<float> copySign(const GridLayout&, const SlotRect& landingPlace);
 
 // Draws whatever touches the clip region of the Graphics.
-void paintGrid(juce::Graphics&, const GridLayout&, const GridPicture&);
+void paintGrid(juce::Graphics&, const GridLayout&, const GridPicture&, const Pixels&);
 
 // The playhead line lies on top of the grid and covers the side of a frame at the same step. This draws the bright part
 // of the frames over it again, and leaves the rest of the line in sight beside them.
