@@ -40,6 +40,18 @@ char32_t systemLetterAt(char place)
     return letterOn(GetKeyboardLayout(thisThread), place);
 }
 
+bool isFromNumberPad(int keyCode)
+{
+    // As of the message that is being handled. GetAsyncKeyState would miss a key that has gone up since.
+    const auto isDown = [](int virtualKey) { return GetKeyState(virtualKey) < 0; };
+    if (isDown(VkKeyScanW(static_cast<WCHAR>(keyCode)) & 0xff))
+        return false;
+    for (int onPad = VK_MULTIPLY; onPad <= VK_DIVIDE; ++onPad)
+        if (isDown(onPad))
+            return true;
+    return false;
+}
+
 char32_t systemLetterAt(char place, const char* keyboard)
 {
     std::array<HKL, 32> inUse{};

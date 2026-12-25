@@ -2,7 +2,10 @@
 #include "../controls/Rig.h"
 #include "../grid/HiddenWindow.h"
 #include "keyboard/ComputerKeyboard.h"
+#include "keyboard/ComputerKeys.h"
 #include "synth/ControlTile.h"
+
+#include <string_view>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -43,10 +46,16 @@ struct SoundPage : Rig {
         return tune;
     }
 
-    void type(char32_t letter)
+    /// The key at a place of the lowest row, as JUCE reports it on the keyboard that this computer uses now.
+    void typeAt(char place)
+    {
+        const auto keys = computerKeysForTwoRows(Pitch(48), [](char at) { return systemLetterAt(at); });
+        type(keys.at(std::string_view{"ZXCVBNM,./"}.find(place)).keyCode, systemLetterAt(place));
+    }
+    void type(int keyCode, char32_t letter)
     {
         const auto character = static_cast<juce::juce_wchar>(letter);
-        window.getPeer()->handleKeyPress(juce::KeyPress{static_cast<int>(letter), {}, character});
+        window.getPeer()->handleKeyPress(juce::KeyPress{keyCode, {}, character});
         window.getPeer()->handleKeyUpOrDown(false);
         deliverMessages();
     }
@@ -63,7 +72,7 @@ TEST_CASE("a chosen control of a sound takes digits, minus and full stop, and th
         CAPTURE(static_cast<char>(key));
         SoundPage rig;
         auto& control = rig.chosenControl();
-        rig.type(key);
+        rig.type(static_cast<int>(key), key);
         CHECK(control.isTyping());
         CHECK(rig.noteAt(0, 0) == nullptr);
     }
@@ -73,7 +82,7 @@ TEST_CASE("while no control of the sound is chosen, the key of the full stop pla
 {
     SoundPage rig;
     rig.window.grabKeyboardFocus();
-    rig.type(systemLetterAt('.')); // What it says on this computer.
+    rig.typeAt('.');
     REQUIRE(rig.noteAt(0, 0) != nullptr);
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(56)); // G#1
 }
@@ -82,7 +91,7 @@ TEST_CASE("a chosen control of a sound leaves the letters to the two rows")
 {
     SoundPage rig;
     auto& control = rig.chosenControl();
-    rig.type(systemLetterAt('Z'));
+    rig.typeAt('Z');
     CHECK_FALSE(control.isTyping());
     REQUIRE(rig.noteAt(0, 0) != nullptr);
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));

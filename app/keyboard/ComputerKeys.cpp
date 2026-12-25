@@ -90,6 +90,10 @@ char32_t systemLetterAt(char, const char*)
 {
     return 0;
 }
+bool isFromNumberPad(int)
+{
+    return false;
+}
 #endif
 
 } // namespace iconsequence

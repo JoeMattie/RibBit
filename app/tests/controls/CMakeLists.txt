@@ -4,6 +4,7 @@ iconsequence_app_test(controls SOURCES
     ComputerKeysTest.cpp
     ControlsAreaTest.cpp
     DeliberatePressTest.cpp
+    HeldLettersTest.cpp
     HeldNotesTest.cpp
     KeyboardTest.cpp
     MessagesTest.cpp

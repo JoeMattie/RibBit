@@ -38,15 +38,21 @@ private:
     void showView();
     void showLetters();
     std::vector<ComputerKey> keysOfComputer() const;
-    void timerCallback() override { showLetters(); }
+    bool noticeKeyboard();
+    void timerCallback() override { noticeKeyboard(); }
     void play(int finger, std::optional<Key>);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
+    void stopPressed() override { keys.letGoOfAll(); }
     void togglesChanged() override;
 
     Workspace& workspace;
     Toggles& toggles;
     std::function<char32_t(char place)> letterOnComputer;
+    /// What stood on it when we last asked.
+    std::vector<ComputerKey> knownKeyboard;
+    /// A key was held when the keyboard changed, and can repeat as another letter now.
+    bool isWaitingForRelease = false;
     std::map<int, Press> presses; // By finger.
     PianoLayout pianoLayout;
     TwoRowLayout twoRowLayout;

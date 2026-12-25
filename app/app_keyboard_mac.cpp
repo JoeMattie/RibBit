@@ -53,6 +53,11 @@ char32_t systemLetterAt(char place)
     return letterOn(keyboard.get(), place);
 }
 
+bool isFromNumberPad(int)
+{
+    return false;
+}
+
 char32_t systemLetterAt(char place, const char* keyboard)
 {
     const Owned<CFStringRef> name{CFStringCreateWithCString(nullptr, keyboard, kCFStringEncodingUTF8)};

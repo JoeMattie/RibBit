@@ -192,6 +192,24 @@ TEST_CASE("a copy that could not write does not try again behind its own back")
     CHECK(inFile(settings, "key") == "new");
 }
 
+TEST_CASE("a root chosen in one open copy and a scale chosen in another are both there after a restart")
+{
+    constexpr RootAndScale atFirst{};
+    constexpr RootAndScale onlyRoot{.root = 2}, onlyScale{.scale = Scale::minor};
+    for (const bool rootIsWrittenLast : {true, false}) {
+        CAPTURE(rootIsWrittenLast);
+        const SettingsFile settings;
+        {
+            const auto last = settings.open(), first = settings.open();
+            REQUIRE(Toggles{*first}.rootAndScale() == atFirst);
+            Toggles{*first}.setRootAndScale(rootIsWrittenLast ? onlyScale : onlyRoot);
+            Toggles{*last}.setRootAndScale(rootIsWrittenLast ? onlyRoot : onlyScale);
+        } // The first of the two closes last.
+        const auto afterRestart = settings.open();
+        CHECK(Toggles{*afterRestart}.rootAndScale() == RootAndScale{onlyRoot.root, onlyScale.scale});
+    }
+}
+
 TEST_CASE("the sound device, its buffer and its mode in the file always come from the same copy")
 {
     const SettingsFile settings;

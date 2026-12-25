@@ -40,8 +40,8 @@ enum class PlayheadStyle { line, box, dash };
 
 /// How the person likes the app to work. Remembered between runs, and never part of a song.
 ///
-/// Every change goes straight into the storage. Give it a juce::PropertiesFile to remember things, or
-/// a plain juce::PropertySet for pictures and tests, which then always start from the defaults.
+/// Every change goes straight into the storage. Give it SharedSettings to remember things, or a plain
+/// juce::PropertySet for pictures and tests, which then always start from the defaults.
 class Toggles {
 public:
     explicit Toggles(juce::PropertySet& storage);
