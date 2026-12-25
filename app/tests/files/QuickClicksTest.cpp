@@ -401,6 +401,22 @@ TEST_CASE("a click that the page refuses changes nothing, not even for somebody 
     CHECK(dynamic_cast<juce::TextEditor*>(field.getComponent())->getText() == "77");
 }
 
+TEST_CASE("a click in the margin beside the page still ends typing")
+{
+    QuickPage rig;
+    rig.page.setSize(layout::pageWidth, layout::pageHeight + 200);
+    rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
+    auto& tempo = test::find<juce::Label>(rig.page, "Tempo number");
+    tempo.showEditor();
+    rig.settle();
+    rig.type("77");
+    REQUIRE(tempo.isBeingEdited());
+    rig.click({600, 20});
+    REQUIRE(rig.lastPress.part == &rig.page);
+    CHECK_FALSE(tempo.isBeingEdited());
+    CHECK(rig.app.editor.song().tempo == Tempo{77});
+}
+
 TEST_CASE("while a panel has just opened, clicks anywhere else count at once")
 {
     QuickPage rig;
