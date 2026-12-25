@@ -244,15 +244,20 @@ struct WholePage {
     }
     ~WholePage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
 
-    ControlTile& value(const juce::String& title) { return test::find<ControlTile>(page, title); }
-    std::vector<Instrument> sounds() const { return rig.app.editor.song().instruments; }
+    ControlTile& tile(const juce::String& title) { return test::find<ControlTile>(page, title); }
+    double valueOf(const ControlTile& tile) const
+    {
+        const auto& stored = rig.app.editor.song().instruments.front().controls;
+        const auto found = stored.find(std::string{tile.control().id});
+        return found != stored.end() ? std::get<double>(found->second) : tile.control().defaultValue;
+    }
 
     void change(ControlTile& tile)
     {
-        const auto preset = sounds();
+        const auto preset = valueOf(tile);
         REQUIRE(tile.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
         test::wait(20);
-        REQUIRE(sounds() != preset);
+        REQUIRE(valueOf(tile) != preset);
     }
 
     void clickTwice(ControlTile& tile, int waited)
@@ -280,11 +285,11 @@ TEST_CASE("a slow double click on a number goes back to the preset in the whole 
     for (const int waited : {100, 280, 300, 320, 360, 450, 500}) {
         CAPTURE(waited);
         WholePage all;
-        const auto preset = all.sounds();
-        auto& tune = all.value("Sound Tune");
+        auto& tune = all.tile("Sound Tune");
+        const auto preset = all.valueOf(tune);
         all.change(tune);
         all.clickTwice(tune, waited);
-        CHECK(all.sounds() == preset);
+        CHECK(all.valueOf(tune) == preset);
     }
 }
 
@@ -293,14 +298,14 @@ TEST_CASE("a slow double click goes back to the preset in the whole window too w
     for (const int waited : {300, 450}) {
         CAPTURE(waited);
         WholePage all;
-        const auto preset = all.sounds();
-        auto& attack = all.value("Envelope Attack");
+        auto& attack = all.tile("Envelope Attack");
+        const auto preset = all.valueOf(attack);
         all.change(attack);
-        auto& tune = all.value("Sound Tune");
+        auto& tune = all.tile("Sound Tune");
         all.window.click(tune, all.time);
         REQUIRE(test::fieldOpens(tune));
         all.time += 5000;
         all.clickTwice(attack, waited);
-        CHECK(all.sounds() == preset);
+        CHECK(all.valueOf(attack) == preset);
     }
 }

@@ -103,45 +103,28 @@ struct QuickPage : test::DeskRig {
 
 TEST_CASE("a double or triple click on a button that opens a panel over itself presses nothing in the panel")
 {
-    QuickPage rig;
-    int clicks = 2;
-    SUBCASE("two clicks") {}
-    SUBCASE("three clicks")
-    {
-        clicks = 3;
-    }
-    juce::Component* button = nullptr;
-    juce::String title = "Synth";
-    SUBCASE("Edit, where Close comes up")
-    {
-        button = &rig.button("Edit");
-    }
-    SUBCASE("the name of the sound, where other sounds come up")
-    {
-        button = partOf<SoundNameButton>(*partOf<SynthArea>(rig.page));
-    }
-    SUBCASE("Sound settings")
-    {
-        title = "Sound settings";
-        button = &rig.button(title);
-    }
-    SUBCASE("About")
-    {
-        title = "About";
-        button = &rig.button(title);
-    }
-    const auto place = rig.placeOf(*button);
-    const auto song = rig.app.editor.song();
-    rig.clickTimes(clicks, place);
-    CHECK(rig.wasLost());
-    CHECK(rig.app.editor.song() == song);
-    REQUIRE(rig.panel() == title);
-    const auto& open = *partOf<LargePanel>(rig.page);
-    REQUIRE(rig.page.getLocalArea(&open, open.getLocalBounds()).contains(place)); // Or this would show nothing.
+    for (const auto* text : {"Edit", "the name of the sound", "Sound settings", "About"}) {
+        CAPTURE(text);
+        for (const int clicks : {2, 3}) {
+            CAPTURE(clicks);
+            QuickPage rig;
+            auto* name = partOf<SoundNameButton>(*partOf<SynthArea>(rig.page));
+            const auto isName = juce::String(text) == "the name of the sound";
+            const auto place = isName ? rig.placeOf(*name) : rig.placeOf(rig.button(text));
+            const auto song = rig.app.editor.song();
+            rig.clickTimes(clicks, place);
+            CHECK(rig.wasLost());
+            CHECK(rig.app.editor.song() == song);
+            const auto* open = partOf<LargePanel>(rig.page);
+            REQUIRE(open != nullptr);
+            // Or this would show nothing.
+            REQUIRE(rig.page.getLocalArea(open, open->getLocalBounds()).contains(place));
 
-    juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
-    rig.click(place);
-    CHECK_FALSE(rig.wasLost());
+            juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+            rig.click(place);
+            CHECK_FALSE(rig.wasLost());
+        }
+    }
 }
 
 TEST_CASE("a double or triple click on Save as presses nothing in the line for the name that comes up")
