@@ -6,15 +6,15 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 |---|---|---|
 | `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
 | `controls` | Two rows with Play, loop, tempo, shuffle, velocity, undo and the tools for whole selections | 1264 x 104 |
-| | The button grid: Clear, Break, Stop note, step and ten buttons that move notes up and down. The logo is under it | 344 x 240 |
+| | The button grid: Clear, Break, Stop note, step and ten buttons that move notes up and down | 344 x 177 |
 | `keyboard` | Piano keys | 912 x 124 |
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
 | `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls` | 1248 x 172 |
 | `options` | Seven toggles and the playhead style, in four columns of two. They are in a [drawer](#large-panels) behind the Options button | 344 x 178 |
 | `songs` | Pattern positions in a row, and buttons that add, clone, repeat, delete and group them | 976 x 88 |
-| `files` | Title, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 280 x 88 |
+| `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 210 x 83 |
 | `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
-| `sound` | Sound device, sound bar, sound settings | |
+| `sound` | Sound device, sound settings, and the warning in place of the title when there is no sound or the computer cannot keep up | |
 | `about` | The logo, which version and commit this is, the licences, and the scripts that collect both | |
 | `logo` | The drawings of the frog and the logo, and the icon files made from them. See its [README](logo/README.md) | |
 | `shell` | Window, page layout, command line, what areas share | |

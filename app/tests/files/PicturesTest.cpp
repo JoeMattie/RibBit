@@ -1,6 +1,7 @@
 #include "../ButtonLook.h"
 #include "../synth/HiddenWindow.h"
 #include "PageRig.h"
+#include "files/Card.h"
 #include "files/Paths.h"
 #include "shell/Picture.h"
 #include "songfile/storage/SafeSave.h"
@@ -47,20 +48,23 @@ struct PictureRig : PageRig {
 
     void saveBothSizes(const juce::String& name)
     {
-        save(name, {768, 480});
+        save(name, {960, 600});
         save(name);
     }
 
     // The page as it is right now, with an export that still runs.
     void saveWithoutWaiting(const juce::String& name)
     {
-        for (const juce::Point size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
+        for (const juce::Point size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
             page().setSize(size.x, size.y);
             const auto picture = pictureFolder().getChildFile(name + "-" + juce::String(size.x) + ".png");
             CHECK(savePicture(page(), picture).wasOk());
         }
     }
 };
+
+// Only one track is heard, and every other one plays notes too.
+const LeftOutTracks mostLeftOut{.muted = {0, 2, 4, 6, 8, 10, 12, 14}, .throughSolo = {1, 3, 5, 7, 9, 11, 13}};
 
 const Error becauseFull{ErrorKind::cannotWrite, "The disk is full."};
 
@@ -104,8 +108,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"nothing-to-export", questions::nothingToExport({ErrorKind::refused, "There are no notes to export."})},
             {"exported", questions::exported(juce::File{"/Exports/Night bus.wav"}, {})},
             {"exported-without-tracks",
-             questions::exported(juce::File{"/Exports/Night bus.wav"},
-                                 questions::leftOut({.muted = {0, 1, 2, 3}, .throughSolo = {4, 5, 6}}))},
+             questions::exported(juce::File{"/Exports/Night bus.wav"}, questions::leftOut(mostLeftOut))},
             {"export-still-runs", questions::exportStillRuns("Night bus.wav")},
             {"could-not-open", questions::couldNotOpen(file, {ErrorKind::damagedFile, "This is not a song file."})},
             {"opened-repaired", questions::openedWithReport(file, repaired)},
@@ -260,6 +263,16 @@ TEST_CASE("every question fits in its box")
             CHECK(sign + juce::GlyphArrangement::getStringWidthInt(font, answer.label) < button.getWidth());
         }
     }
+}
+
+TEST_CASE("the tracks that a running export leaves out fit in the two lines that it has for them")
+{
+    const AppStyle style;
+    juce::AttributedString text{questions::leftOut(mostLeftOut)};
+    text.setFont(look::font::body());
+    juce::TextLayout lines;
+    lines.createLayout(text, card::width - 2 * card::padding);
+    CHECK(lines.getNumLines() <= 2);
 }
 
 // Draws the files area, the SONG window and every question when this names a folder:

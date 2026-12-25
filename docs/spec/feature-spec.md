@@ -516,8 +516,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
 - **Break** writes a pattern break at the cursor. The long name does not fit on the button, so the help text and screen readers say "Pattern break" (Proposal).
 - **Colours:** the X of Clear is red. Only the sign has the colour, not the button. A button that cannot be pressed has a grey sign like all others.
-- **The logo** stands in the middle of the field under the grid, on the plain panel, with nothing around it. It is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels. [The line about an overload](#when-the-computer-cannot-keep-up) takes its place for as long as it is shown.
-- **These buttons are nowhere else.** They are out of reach while the synth panel, the mixer, Sound settings or About covers the grid.
+- **These buttons are nowhere else.** They are out of reach while the synth panel, the mixer, Sound settings or About covers them.
 
 ### Toggles and edit buttons
 
@@ -1376,15 +1375,16 @@ Changes in the mixer and to instruments can be undone. One turn of a knob or fad
 
 ### When the computer cannot keep up
 
-Each short block of sound has to be ready before the one before it has played. A slow computer, a small buffer, a very full song or another program can make that too tight, and then the sound has gaps. One line under the button grid says so, so that nobody has to wonder about crackling sound.
+Each short block of sound has to be ready before the one before it has played. A slow computer, a small buffer, a very full song or another program can make that too tight, and then the sound has gaps. A few words at the top left of the page say so, so that nobody has to wonder about crackling sound.
 
 | Topic | What ours does | When |
 |---|---|---|
-| Close to the limit | "Sound is at 75% of what this computer can do." The number is the real one: the time that the blocks of the last second took, as a share of the time they play. The line comes when that is 60% or more for two seconds, and goes when it has been below 50% for two seconds. The number shown stays at the last one that was 50% or more. | First version |
-| Dropping out | "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once." The line comes with the third dropout in five seconds, if the number above is 50% or more. It goes five seconds after the last dropout. | First version |
+| Close to the limit | "Sound at 75% of the limit". The whole sentence is: "Sound is at 75% of what this computer can do." The number is the real one: the time that the blocks of the last second took, as a share of the time they play. The line comes when that is 60% or more for two seconds, and goes when it has been below 50% for two seconds. The number shown stays at the last one that was 50% or more. | First version |
+| Dropping out | "Sound is dropping out". The whole sentence is: "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once." The line comes with the third dropout in five seconds, if the number above is 50% or more. It goes five seconds after the last dropout. | First version |
 | What it does not do | It stops no sound, takes nothing away and changes no setting. It does not say that the song is at fault, because another program can cause the same. | First version |
-| Where | In the field under [the button grid](#the-button-grid), in place of the logo. It never moves or covers a control. A large panel covers the field, so Sound settings has the line as well. | First version |
-| Screen readers | They can read the line at any time. They hear each text once when it appears, and again only after a minute without trouble. | First version |
+| No sound at all | "No sound". The whole sentence says what is wrong with the sound device. | First version |
+| Where | At the top left, [in place of the song's name](#the-page), in few words. The whole sentence is its tooltip, and stands in Sound settings. No panel covers it, and it never moves or covers a control. | First version |
+| Screen readers | They can read the whole sentence at any time. They hear each one once when it appears, and again only after a minute without trouble. | First version |
 
 ---
 

@@ -1,6 +1,6 @@
 #include "FakeDevices.h"
-#include "sound/SoundBar.h"
 #include "sound/SoundSettings.h"
+#include "sound/SoundStatusText.h"
 
 #include <doctest/doctest.h>
 

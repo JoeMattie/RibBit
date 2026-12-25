@@ -67,7 +67,8 @@ struct QuickPage : test::DeskRig {
     // Nothing on the page took the last press.
     bool wasLost() const
     {
-        return lastPress.part.getComponent() == &page || dynamic_cast<RefusedClicks*>(lastPress.part.getComponent()) != nullptr;
+        return lastPress.part.getComponent() == &page ||
+               dynamic_cast<RefusedClicks*>(lastPress.part.getComponent()) != nullptr;
     }
 
     void type(const juce::KeyPress& key)
@@ -107,6 +108,9 @@ TEST_CASE("a double or triple click on a button that opens a panel over itself p
             QuickPage rig;
             auto* name = partOf<SoundNameButton>(*partOf<SynthArea>(rig.page));
             const auto isName = juce::String(text) == "the name of the sound";
+            const auto isInDrawer = juce::String(text) == "Sound settings" || juce::String(text) == "About";
+            if (isInDrawer)
+                rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options")));
             const auto place = isName ? rig.placeOf(*name) : rig.placeOf(rig.button(text));
             const auto song = rig.app.editor.song();
             rig.clickTimes(clicks, place);

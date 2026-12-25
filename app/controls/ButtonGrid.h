@@ -14,8 +14,8 @@ public:
     explicit ButtonGrid(AppContext&);
     ~ButtonGrid() override;
 
-    /// What the rows need, with the margin above them. Anything below that is free for the page.
-    static constexpr int height = 175;
+    /// What the rows need, with the margins above and below them.
+    static constexpr int height = 177;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -34,7 +34,8 @@ private:
     juce::ChangeBroadcaster& songChanges;
 
     ToolButton clear{Icon::clear, "Clear", "Clear", "Empties the selected slots"};
-    ToolButton patternBreak{Icon::patternBreak, "Break", "Pattern break", "Ends the whole pattern before this step"};
+    ToolButton patternBreak{Icon::patternBreak, "Break", "Pattern break",
+                            "Ends the whole column before this step, on all tracks"};
     ToolButton stopNote{Icon::stopNote, "Stop note", "Stop note", "Ends the note playing on this track"};
     ToolButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
     ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};

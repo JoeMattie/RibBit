@@ -2,7 +2,7 @@
 
 #include "about/AboutPanel.h"
 #include "about/Logo.h"
-#include "controls/ButtonGrid.h"
+#include "files/FilesArea.h"
 #include "sound/OverloadLine.h"
 
 #include <doctest/doctest.h>
@@ -22,7 +22,7 @@ Kind* find(juce::Component& parent)
     return nullptr;
 }
 
-enum class Where { underButtons, inAbout };
+enum class Where { inTheCorner, inAbout };
 
 // The whole page in a window of this size.
 struct Page {
@@ -33,7 +33,7 @@ struct Page {
     Page(int width, int height, Where where)
     {
         view.setSize(width, height);
-        if (where == Where::underButtons) {
+        if (where == Where::inTheCorner) {
             logo = find<Logo>(view);
         } else {
             auto* host = find<PanelHost>(view);
@@ -55,7 +55,7 @@ struct Page {
             g.addTransform(juce::AffineTransform::scale(pixelsPerPoint));
             view.paintEntireComponent(g, true);
         }
-        const auto place = view.getLocalArea(logo, logo->getLocalBounds().toFloat().expanded(4.0f)) * pixelsPerPoint;
+        const auto place = view.getLocalArea(logo, logo->getLocalBounds().toFloat().expanded(2.0f)) * pixelsPerPoint;
         return picture.getClippedImage(place.getSmallestIntegerContainer());
     }
 };
@@ -102,17 +102,18 @@ Measured measure(const juce::Image& picture)
 
 TEST_CASE("both logos are made of whole pixels in a window of any size, on any screen")
 {
-    auto where = Where::underButtons;
-    SUBCASE("under the button grid") {}
+    auto where = Where::inTheCorner;
+    SUBCASE("in the corner of the page") {}
     SUBCASE("in About")
     {
         where = Where::inAbout;
     }
+    const auto height = where == Where::inAbout ? 44.0 : 24.0; // Of its room, on a page of full size.
     for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
-        for (const auto [width, height] : {std::pair{768, 480}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
+        for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
             CAPTURE(pixelsPerPoint);
-            CAPTURE(width);
-            Page page{width, height, where};
+            CAPTURE(size.x);
+            Page page{size.x, size.y, where};
             const auto logo = measure(page.pictureOfLogo(pixelsPerPoint));
 
             // Each square has the same number of pixels, and they are as large as the room for the logo allows.
@@ -121,7 +122,7 @@ TEST_CASE("both logos are made of whole pixels in a window of any size, on any s
             const auto gap = withGaps ? juce::jmax(1, juce::roundToInt(0.075 * step)) : 0;
             CHECK(logo.bounds.getWidth() == Logo::columns * step - gap);
             CHECK(logo.bounds.getHeight() == Logo::rows * step - gap);
-            CHECK(step >= static_cast<int>((44.0 * width / layout::pageWidth * pixelsPerPoint - 1) / Logo::rows));
+            CHECK(step >= static_cast<int>((height * size.x / layout::pageWidth * pixelsPerPoint - 1) / Logo::rows));
 
             for (const auto& [colour, count] : squares) {
                 const auto whole = count * (step - gap) * (step - gap);
@@ -134,45 +135,36 @@ TEST_CASE("both logos are made of whole pixels in a window of any size, on any s
         }
 }
 
-TEST_CASE("the logo under the button grid is in the middle of its field, in a window of any size")
+TEST_CASE("the logo stands in the corner of the page above the song's name, and nobody can press it")
 {
-    for (const auto [width, height] : {std::pair{768, 480}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
-        CAPTURE(width);
-        Page page{width, height, Where::underButtons};
-        const auto picture = page.pictureOfLogo(1);
-        const auto logo = measure(picture).bounds;
-        CHECK(std::abs(logo.getX() - (picture.getWidth() - logo.getRight())) <= 2);
-        CHECK(std::abs(logo.getY() - (picture.getHeight() - logo.getBottom())) <= 2);
-    }
-
     const auto areas = layout::areaBounds();
-    const auto field = areas.buttons.withTrimmedTop(ButtonGrid::height);
-    CHECK(areas.logo.getCentreX() == field.getCentreX());
-    CHECK(std::abs(areas.logo.getCentreY() - field.getCentreY()) <= 1);
-    CHECK(field.reduced(look::size::gap).contains(areas.logo)); // Room around it.
+    CHECK(areas.files.contains(areas.logo));
+    CHECK(areas.logo.getX() == areas.soundWarning.getX());
+    CHECK(areas.logo.getBottom() <= areas.soundWarning.getY());
+
+    Page page{1280, 800, Where::inTheCorner};
+    page.view.setVisible(true); // Otherwise nothing is found anywhere.
+    const auto middle = page.view.getLocalPoint(page.logo, page.logo->getLocalBounds().getCentre());
+    CHECK(dynamic_cast<FilesArea*>(page.view.getComponentAt(middle)) != nullptr); // Only the plain panel.
 }
 
-TEST_CASE("the logo makes room for the line about an overload, and nobody can press it")
+TEST_CASE("a warning about the sound leaves the logo where it is")
 {
-    Page page{1280, 800, Where::underButtons};
+    Page page{1280, 800, Where::inTheCorner};
     auto* line = find<OverloadLine>(page.view);
     REQUIRE(line != nullptr);
-    CHECK(page.logo->isVisible());
     for (const auto overload : {Overload::droppingOut, Overload::none}) {
         line->show({.overload = overload, .averageLoad = 0.7});
         CHECK(line->isVisible() == (overload != Overload::none));
-        CHECK(page.logo->isVisible() != line->isVisible());
+        CHECK(page.logo->isVisible());
+        CHECK_FALSE(line->getBounds().intersects(page.logo->getBounds()));
     }
-
-    page.view.setVisible(true); // Otherwise nothing is found anywhere.
-    const auto middle = page.view.getLocalPoint(page.logo, page.logo->getLocalBounds().getCentre());
-    CHECK(dynamic_cast<ButtonGrid*>(page.view.getComponentAt(middle)) != nullptr); // Only the plain panel.
 }
 
 TEST_CASE("nothing in About covers anything else, and the logo has room around it")
 {
     AboutPanel about;
-    about.setBounds(0, 0, 1248, 172);
+    about.setBounds(0, 0, 1248, 169);
     const auto* logo = find<Logo>(about);
     REQUIRE(logo != nullptr);
     CHECK(about.getLocalBounds().contains(logo->getBounds()));
