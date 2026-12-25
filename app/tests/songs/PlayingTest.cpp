@@ -165,6 +165,54 @@ TEST_CASE("the empty slot that was tapped stays the one with the frame when Undo
     CHECK(rig.order() == "00/01 02/03 04/07 05/06");
 }
 
+TEST_CASE("Undo and Redo while an empty slot holds the screen")
+{
+    PlayingRig rig({{0, 1}, {2, 3}, {4}, {5, 6}});
+    SUBCASE("when they empty and fill this slot, it holds the screen while it is empty")
+    {
+        rig.tap(OrderSlot{2, 1});
+        rig.press("New");
+        REQUIRE(rig.order() == "00/01 02/03 04/07 05/06");
+        rig.undo();
+        rig.runSteps(patternSteps + 1);
+        REQUIRE(rig.playingBoxes() == std::vector{1});
+        CHECK(rig.selected() == "3:2");
+        rig.redo();
+        CHECK(rig.order() == "00/01 02/03 04/07 05/06");
+        CHECK(rig.selected() == "3:2");
+        rig.runSteps(2 * patternSteps);
+        REQUIRE(rig.playingBoxes() == std::vector{3});
+        CHECK(rig.selected() == "4:2");
+    }
+    SUBCASE("a column that comes back elsewhere is shown, and then the screen follows the music again")
+    {
+        REQUIRE(rig.app.workspace.change(removeFromOrder(1)));
+        rig.deliverChanges();
+        rig.tap(OrderSlot{1, 1});
+        rig.undo();
+        REQUIRE(rig.order() == "00/01 02/03 04 05/06");
+        CHECK(rig.selected() == "2:2");
+        rig.runSteps(2 * patternSteps + 1);
+        REQUIRE(rig.playingBoxes() == std::vector{2});
+        CHECK(rig.selected() == "3:2");
+    }
+    SUBCASE("a column that goes away before it leaves the frame on the same slot")
+    {
+        REQUIRE(rig.app.workspace.change(removeFromOrder(1)));
+        rig.deliverChanges();
+        rig.undo();
+        rig.tap(OrderSlot{2, 1});
+        rig.redo();
+        REQUIRE(rig.order() == "00/01 04 05/06");
+        CHECK(rig.selected() == "2:2");
+        rig.runSteps(2 * patternSteps + 1);
+        REQUIRE(rig.playingBoxes() == std::vector{2});
+        CHECK(rig.selected() == "2:2");
+        rig.press("New");
+        CHECK(rig.order() == "00/01 04/07 05/06");
+    }
+}
+
 TEST_CASE("an empty slot that was tapped before Play does not hold the screen")
 {
     SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}});
