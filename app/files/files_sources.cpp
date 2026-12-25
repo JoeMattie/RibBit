@@ -12,6 +12,7 @@
 #include "Question.cpp"
 #include "QuestionBox.cpp"
 #include "RecycleBin.cpp"
+#include "SharedSettings.cpp"
 #include "SongDesk.cpp"
 #include "SongFiles.cpp"
 #include "SongList.cpp"

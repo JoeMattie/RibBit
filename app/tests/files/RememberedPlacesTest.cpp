@@ -76,6 +76,24 @@ TEST_CASE("remembered places: a folder elsewhere counts only for the copy of the
           homes.disk.folder.getChildFile("App 3/Songs"));
 }
 
+TEST_CASE("remembered places: with two open copies, the folder of the one that wrote last counts")
+{
+    Homes homes;
+    const SettingsFile file;
+    const auto exports = homes.newer.getChildFile("Exports"), stick = homes.disk.folder.getChildFile("Stick");
+    const auto afterExportsTo = [&](const juce::File& first, const juce::File& last) {
+        auto one = file.open(), other = file.open(); // Neither knows what the other one does.
+        LastFolders{*one, homes.in(homes.newer)}.remember(setting, first.getChildFile("Bus.wav"));
+        LastFolders{*other, homes.in(homes.newer)}.remember(setting, last.getChildFile("Bus.wav"));
+        one.reset(); // It writes when it closes.
+        other.reset();
+        return LastFolders{*file.open(), homes.in(homes.newer)}.find(setting)();
+    };
+    CHECK(afterExportsTo(exports, stick) == stick);
+    CHECK(afterExportsTo(stick.getChildFile("Band"), exports) == exports);
+    CHECK(afterExportsTo(exports.getChildFile("Band"), stick) == stick);
+}
+
 TEST_CASE("remembered places: a new copy of the app does not start in the folder of an old one")
 {
     Homes homes;
