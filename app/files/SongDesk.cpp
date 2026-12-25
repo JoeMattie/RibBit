@@ -46,7 +46,7 @@ juce::File freeNameLike(const juce::File& wanted)
 } // namespace
 
 struct SongDesk::Deleted {
-    std::optional<Checksum> content; // From just before. Nothing when it could not be read.
+    std::optional<Checksum> content; // From just before. Only for the spare copies, and only if it can be read.
     bool isGone;
 };
 
@@ -752,7 +752,10 @@ void SongDesk::deleteSong(const juce::File& song)
         return;
     const auto goAhead = [this, song] {
         background.run(
-            [song, move = moveToRecycleBin] { return Deleted{contentNow(realDisk(), pathTo(song)), move(song)}; },
+            [song, move = moveToRecycleBin, isForCopies = spare.keepsCopies()] {
+                // Nobody else needs it, and a song that is only in the cloud would have to come from there first.
+                return Deleted{isForCopies ? contentNow(realDisk(), pathTo(song)) : std::nullopt, move(song)};
+            },
             [this, song](const Deleted& end) {
                 lookForSongs();
                 if (end.isGone) {

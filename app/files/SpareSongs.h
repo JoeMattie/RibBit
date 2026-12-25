@@ -27,6 +27,8 @@ public:
     std::function<void()> songsCameBack;
     std::function<void()> soundsCameBack = [] {};
 
+    bool keepsCopies() const { return copies != nullptr; } // Only with a home folder.
+
     // Before anything is saved. It asks nothing yet.
     void start();
     // Asks about one folder after the other.
