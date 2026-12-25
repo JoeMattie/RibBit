@@ -61,13 +61,11 @@ public:
     {
         isWindowOpen = false;
         open(title, std::move(content), layout::areaBounds().largePanel);
-        controls.showPlay(true);
     }
 
     void closePanel() override
     {
         panel.reset();
-        controls.showPlay(false);
         if (std::exchange(isWindowOpen, false))
             pauseClicks();
         guardKeys();
