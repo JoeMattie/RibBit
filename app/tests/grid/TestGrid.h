@@ -48,6 +48,7 @@ public:
 
     void tap(SlotPosition);
     void pressTwice(SlotPosition); // As fast as a double click, and still down after it.
+    void pressRight(SlotPosition); // Holds the right button down, also for whatever the finger does next.
     void dragToPoint(SlotPosition from, juce::Point<float> to);
     void drag(SlotPosition from, SlotPosition to) { dragToPoint(from, centreOf(to)); }
     void dragHolding(int modifiers, SlotPosition from, SlotPosition to);

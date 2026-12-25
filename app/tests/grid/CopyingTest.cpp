@@ -76,7 +76,7 @@ TEST_CASE("the button keeps its setting from one drag to the next")
     CHECK(t.pattern().at({5, 5}) == Slot{low});
 }
 
-TEST_CASE("Ctrl, the right button, and Option on a Mac copy whatever the button says")
+TEST_CASE("Ctrl, and Option on a Mac, copy whatever the button says")
 {
 #if JUCE_MAC
     constexpr bool optionCopies = true;
@@ -89,8 +89,8 @@ TEST_CASE("Ctrl, the right button, and Option on a Mac copy whatever the button 
         bool copies;
     };
     for (const auto& [held, modifiers, copies] :
-         {Case{"Ctrl", left | Mods::ctrlModifier, true}, Case{"right button", Mods::rightButtonModifier, true},
-          Case{"Option or Alt", left | Mods::altModifier, optionCopies}, Case{"nothing", left, false}})
+         {Case{"Ctrl", left | Mods::ctrlModifier, true}, Case{"Option or Alt", left | Mods::altModifier, optionCopies},
+          Case{"nothing", left, false}})
         for (const auto button : {DragAction::move, DragAction::copy}) {
             CAPTURE(held);
             SevenInstrumentGrid t;

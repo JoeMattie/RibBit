@@ -3,6 +3,7 @@
 
 #include "tests/sound/Measuring.h"
 #include "tests/sound/Tape.h"
+#include "tests/sound/ThreadCheck.h"
 
 #include <doctest/doctest.h>
 
@@ -11,15 +12,6 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
-
-#if defined(__has_feature)
-#if __has_feature(thread_sanitizer)
-#define IS_THREAD_CHECK true
-#endif
-#endif
-#ifndef IS_THREAD_CHECK
-#define IS_THREAD_CHECK false
-#endif
 
 using namespace iconsequence;
 
@@ -54,7 +46,7 @@ double slideSeconds(const Tape& tape, double slideStart, double from, double to)
 }
 
 /// The thread check is about a hundred times slower and has a time limit, and all of this runs on one thread. So
-/// there, the test of stray tones tries every seventh note.
+/// there, these tests try every seventh note.
 constexpr int notesApart = IS_THREAD_CHECK ? 7 : 1;
 
 /// The waves that have a pitch. The other three are noise.
@@ -80,7 +72,7 @@ TEST_CASE("all 85 notes are in tune within half a cent, as a sine and as the sta
 {
     for (const Settings& settings : {sine(), Settings{}})
         for (const double sampleRate : {44100.0, 96000.0})
-            for (int note = Pitch::lowest; note <= Pitch::highest; note += sampleRate == 44100 ? 1 : 7) {
+            for (int note = Pitch::lowest; note <= Pitch::highest; note += sampleRate == 44100 ? notesApart : 7) {
                 CAPTURE(sampleRate);
                 CAPTURE(note);
                 Tape tape(songWith({settings}), sampleRate);
@@ -103,6 +95,25 @@ TEST_CASE("notes bring in no tones that do not belong to them, down to 80 dB bel
     }
     for (const std::string& wave : wavesWithPitch)
         checkStrayTones(wave, Pitch::highest, 44100);
+}
+
+// All tones of a wave that is an octave too high belong to the right note as well, so the tests above let it pass.
+// But then none of them is a stray for the higher note.
+TEST_CASE("no wave sounds twice or three times as high as its note")
+{
+    for (const std::string& wave : wavesWithPitch)
+        for (int note = Pitch::lowest; note <= 96; note += 12 * notesApart) {
+            CAPTURE(wave);
+            CAPTURE(note);
+            Tape tape(songWith({{{"waveform", wave}}}));
+            tape.player.sound(0, Note{.pitch = Pitch{note}});
+            tape.record(40000);
+            const double hertz = hertzOfNote(note) / (wave == "metal" ? 2 : 1); // Its loop lasts two cycles.
+            for (const int times : {2, 3}) {
+                CAPTURE(times);
+                CHECK(strayTones(tape.part(7000, 32768), times * hertz, tape.sampleRate) > -40);
+            }
+        }
 }
 
 // Run it by hand after a change to the waves, in a release build: sound_tests --no-skip -tc="every wave*"
@@ -190,7 +201,8 @@ TEST_CASE("a tempo change halfway through a glide makes the rest of it faster")
     const double wanted = low * (start - 0.1) + slide + high * 0.05;
     const double cycles = cyclesBetween(
         tape.left, 0.1 * tape.sampleRate, (start + first + second + 0.05) * tape.sampleRate);
-    CHECK(std::abs(cycles - wanted) < 0.065); // As far as a slide that ends a millisecond early or late.
+    // As far as a slide that ends a millisecond early or late. Half of the way was left when the tempo changed.
+    CHECK(std::abs(cycles - wanted) < (high - low) / 4 * 0.001);
 
     // It also stays on its line, and does not wait and then jump.
     for (const double share : {0.25, 0.5, 0.75}) {

@@ -1,4 +1,3 @@
-#include "HiddenWindow.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
@@ -24,10 +23,10 @@ struct GridWithNote : test::TestGrid {
         return grid::changedAreas(grid.slotPlaces(), picture, grid.shownPicture()).isEmpty();
     }
 
-    // The second press, and a movement that decides for the stop before it leaves the slot.
+    // A movement that decides for the stop before it leaves the slot.
     void takeStop()
     {
-        pressTwice(origin);
+        pressRight(origin);
         finger.dragTo(centreOf(origin) + juce::Point{5.0f, 2.0f});
     }
     void carryStopTo(SlotPosition slot)
@@ -44,7 +43,7 @@ Pattern withStopAt(Pattern pattern, SlotPosition slot)
 }
 } // namespace
 
-TEST_CASE("after the second press, a movement sideways carries a stop, which lands on any slot and is one undo step")
+TEST_CASE("a right drag sideways carries a stop out of a note, which lands on any slot and is one undo step")
 {
     for (const auto action : {DragAction::move, DragAction::copy}) // That button is about notes.
         for (const auto target :
@@ -62,33 +61,6 @@ TEST_CASE("after the second press, a movement sideways carries a stop, which lan
         }
 }
 
-TEST_CASE("a click on another control between the two presses ends the pair, so the drag copies the note")
-{
-    test::TestGrid t;
-    t.put(origin, note);
-    juce::Component board;
-    juce::TextButton copyButton{"Move"};
-    copyButton.onClick = [&] { t.context.workspace.setDragAction(DragAction::copy); };
-    board.setSize(t.grid.getWidth() + 100, t.grid.getHeight());
-    board.addAndMakeVisible(t.grid);
-    board.addAndMakeVisible(copyButton);
-    t.grid.setBounds(0, 0, t.grid.getWidth(), t.grid.getHeight());
-    copyButton.setBounds(t.grid.getWidth() + 10, 10, 80, 30);
-    test::HiddenWindow window{board};
-
-    constexpr juce::int64 start = 1'000'000;
-    constexpr SlotPosition target{origin.track, origin.step + 2};
-    window.clickAt(t.grid, t.centreOf(origin), start);
-    window.clickAt(copyButton, copyButton.getLocalBounds().getCentre().toFloat(), start + 100);
-    CHECK(t.context.workspace.dragAction() == DragAction::copy);
-    window.pressAt(t.grid, t.centreOf(origin), start + 200);
-    window.dragTo(t.grid, t.centreOf(target), start + 220);
-    window.releaseAt(t.grid, t.centreOf(target), start + 240);
-
-    CHECK(t.pattern().at(origin) == Slot{note});
-    CHECK(t.pattern().at(target) == Slot{note});
-}
-
 TEST_CASE("dropping a stop on a softer note leaves the loudness of the next note alone")
 {
     GridWithNote t;
@@ -101,6 +73,7 @@ TEST_CASE("dropping a stop on a softer note leaves the loudness of the next note
     CHECK(t.context.workspace.velocity() == Velocity{90});
 
     constexpr SlotPosition empty{6, 20};
+    t.finger.held = juce::ModifierKeys::leftButtonModifier;
     t.tap(empty);
     t.context.workspace.enterNote(Pitch{60});
     CHECK(std::get<Note>(t.pattern().at(empty)).velocity == Velocity{90});
@@ -127,7 +100,7 @@ TEST_CASE("a stop can be dropped where only the release says it is")
 {
     GridWithNote t;
     const auto before = t.pattern();
-    t.pressTwice(origin);
+    t.pressRight(origin);
     t.finger.releaseAt(t.centreOf({4, 9}));
     CHECK(t.pattern() == withStopAt(before, {4, 9}));
 }
@@ -144,7 +117,7 @@ TEST_CASE("the first movement decides between the pitch and a stop")
     CHECK(t.pattern() == withStopAt(before, {1, origin.step}));
 
     t.context.workspace.undo();
-    t.pressTwice(origin);
+    t.pressRight(origin);
     t.finger.dragTo(t.centreOf(origin) - juce::Point{2.0f, 17.0f});
     t.finger.dragTo(t.centreOf({origin.track, 12}) - juce::Point{0.0f, 17.0f});
     t.finger.release();
@@ -201,11 +174,11 @@ TEST_CASE("Escape, and letting go outside the grid or on the slot of the note, c
     }
 }
 
-TEST_CASE("the note is let go when it gives a stop, and dropping the stop is silent")
+TEST_CASE("pressing the note, pulling a stop out of it and dropping that are silent")
 {
     GridWithNote t;
-    t.pressTwice(origin);
-    CHECK(t.isSounding());
+    t.pressRight(origin);
+    CHECK_FALSE(t.isSounding());
     t.finger.dragTo(t.centreOf(origin) + juce::Point{5.0f, 0.0f});
     CHECK_FALSE(t.isSounding());
     t.finger.dragTo(t.centreOf({3, 9}));

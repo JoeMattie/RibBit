@@ -4,6 +4,7 @@ namespace iconsequence {
 
 namespace {
 constexpr int pickerGap = 4;
+constexpr int setNotesWidth = 88;
 constexpr int copyWidth = 68;
 } // namespace
 
@@ -32,21 +33,33 @@ private:
     const OpenInstrument& instrument;
 };
 
-InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument)
-    : instrument(openInstrument), badge(std::make_unique<NumberBadge>(openInstrument))
+InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, Workspace& workspaceToEdit)
+    : instrument(openInstrument), workspace(workspaceToEdit), badge(std::make_unique<NumberBadge>(openInstrument))
 {
     setTitle("Instrument");
     previous.onClick = [this] { instrument.open(instrument.number().value() - 1); };
     next.onClick = [this] { instrument.open(instrument.number().value() + 1); };
     badge->onClick = [this] { openList(); };
+    setNotes.onClick = [this] {
+        if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
+            workspace.setInstrumentOfNotes();
+    };
+    setNotes.setMouseClickGrabsKeyboardFocus(false); // The grid keeps the arrow keys.
     copy.onClick = [this] { instrument.addCopy(); };
     copy.setTooltip("Adds a new instrument with the same sound");
 
     addAndMakeVisible(previous);
     addAndMakeVisible(*badge);
     addAndMakeVisible(next);
+    addAndMakeVisible(setNotes);
     addAndMakeVisible(copy);
+    workspace.addListener(this);
     refresh();
+}
+
+InstrumentPicker::~InstrumentPicker()
+{
+    workspace.removeListener(this);
 }
 
 void InstrumentPicker::refresh()
@@ -61,6 +74,15 @@ void InstrumentPicker::refresh()
     badge->setTitle("Instrument " + juce::String(number) + ", " + name);
     badge->setTooltip(badge->getTitle() + ". Tap to see all instruments.");
     badge->repaint();
+    refreshSetNotes();
+}
+
+void InstrumentPicker::refreshSetNotes()
+{
+    const auto isNoteSelected = workspace.isNoteSelected();
+    setNotes.setEnabled(isNoteSelected);
+    setNotes.setTooltip(isNoteSelected ? "Gives the selected notes this instrument"
+                                       : "Select a note first, to give it this instrument");
 }
 
 void InstrumentPicker::resized()
@@ -74,6 +96,7 @@ void InstrumentPicker::resized()
     place(*badge, look::size::touchTarget + pickerGap);
     place(next, look::size::touchTarget);
     area.removeFromLeft(pickerGap);
+    place(setNotes, setNotesWidth);
     place(copy, copyWidth);
 }
 

@@ -35,8 +35,11 @@ public:
 
 class SynthPage::TitleRow final : public juce::Component {
 public:
-    TitleRow(OpenInstrument& openInstrument, NotePreview& notePreview)
-        : naming(openInstrument.presets()), instrument(openInstrument), picker(openInstrument), hold(notePreview)
+    TitleRow(OpenInstrument& openInstrument, Workspace& workspace, NotePreview& notePreview)
+        : naming(openInstrument.presets()),
+          instrument(openInstrument),
+          picker(openInstrument, workspace),
+          hold(notePreview)
     {
         setTitle("Sound");
         const auto step = [this, &notePreview](int direction) {
@@ -155,7 +158,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
       preview(context),
       controls(openInstrument),
       sounds(openInstrument, preview),
-      title(std::make_unique<TitleRow>(openInstrument, preview)),
+      title(std::make_unique<TitleRow>(openInstrument, workspace, preview)),
       wanted(showsFirst)
 {
     setTitle("Edit instrument");
