@@ -4,7 +4,7 @@ using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-constexpr int lastStep = stepCount - 1;
+constexpr int lastStep = stepCount - 1, lastTrack = trackCount - 1;
 }
 
 TEST_CASE("a note goes in at the cursor, which stays put")
@@ -234,11 +234,11 @@ TEST_CASE("a moved block stops at the edge, and the cursor and selection go with
     workspace.select(block);
     if (!rig.coreCan(moveSlots(workspace.shownPlace(), block, {.tracks = 1, .steps = 1})))
         return;
-    workspace.dropSelection({.tracks = 9, .steps = 9}, DragAction::move);
-    CHECK(rig.noteAt(11, 30));
+    workspace.dropSelection({.tracks = trackCount, .steps = 9}, DragAction::move);
+    CHECK(rig.noteAt(lastTrack, 30));
     CHECK_FALSE(rig.noteAt(6, 28));
-    CHECK(workspace.selection() == SlotRect::spanning({11, 30}, {11, 31}));
-    CHECK(workspace.cursor() == SlotPosition{11, 30});
+    CHECK(workspace.selection() == SlotRect::spanning({lastTrack, 30}, {lastTrack, 31}));
+    CHECK(workspace.cursor() == SlotPosition{lastTrack, 30});
 }
 
 TEST_CASE("a copied block leaves the first one where it was, and the selection goes with the copy")
@@ -346,12 +346,13 @@ TEST_CASE("a tap on a pattern in the song selects it, and the cursor goes into i
     workspace.goToSlot({1, 2});
     CHECK(workspace.selectedSlot() == OrderSlot{1, 2});
     CHECK(workspace.shownPlace() == 1);
-    CHECK(workspace.cursor() == SlotPosition{7, 7});
-    CHECK(workspace.selection() == SlotRect::single({7, 7}));
+    constexpr int sameTrackInRow = 2 * tracksInPattern + 1;
+    CHECK(workspace.cursor() == SlotPosition{sameTrackInRow, 7});
+    CHECK(workspace.selection() == SlotRect::single({sameTrackInRow, 7}));
     CHECK(ear.modeChanges > 0);
 
     workspace.enterNote(Pitch(60)); // The slot was empty, so it gets a pattern.
-    CHECK(rig.noteAt(7, 7));
+    CHECK(rig.noteAt(sameTrackInRow, 7));
     CHECK(workspace.shownColumn().at(2).has_value());
 
     workspace.goToSlot({1, 0});
@@ -376,11 +377,11 @@ TEST_CASE("a click in the grid leaves the selected pattern alone, and so does a 
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     workspace.goToSlot({0, 1});
-    workspace.tapSlot({11, 3});
+    workspace.tapSlot({lastTrack, 3});
     CHECK(workspace.selectedSlot() == OrderSlot{0, 1});
     workspace.goToSlot({5, 2});
     CHECK(workspace.selectedSlot() == OrderSlot{0, 1});
-    CHECK(workspace.cursor() == SlotPosition{11, 3});
+    CHECK(workspace.cursor() == SlotPosition{lastTrack, 3});
 }
 
 TEST_CASE("the selected row stays when playback goes on to the next column")

@@ -24,11 +24,11 @@ TEST_CASE("an instrument can get another sound, and its notes stay")
 {
     SynthRig rig;
     rig.put(2, 3, test::noteWith(48));
-    const auto pattern = rig.app.workspace.shownPattern();
+    const auto slots = rig.app.workspace.shownSlots();
     rig.openPage();
     test::press(rig.page->titleRow(), "Next sound");
     CHECK(rig.sound() == test::smallPresets()[1].sound);
-    CHECK(rig.app.workspace.shownPattern() == pattern);
+    CHECK(rig.app.workspace.shownSlots() == slots);
 }
 
 TEST_CASE("a changed sound says so")
