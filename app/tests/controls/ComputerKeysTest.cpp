@@ -1,3 +1,4 @@
+#include "../Messages.h"
 #include "Checks.h"
 #include "KeyboardRig.h"
 
@@ -272,5 +273,31 @@ TEST_CASE("the area asks the system when nobody brings a keyboard")
     const auto keys = computerKeysForTwoRows(Pitch(48), [](char place) { return systemLetterAt(place); });
     CHECK(area.windowKeys().keyPressed(juce::KeyPress(keys.front().keyCode), nullptr));
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(48));
+}
+#endif
+
+#if JUCE_WINDOWS
+// JUCE reports a key by its letter. To see whether it is still down, it asks Windows for the key of that letter.
+TEST_CASE("Windows finds the held key again from its letter, on a US, a German and a French keyboard")
+{
+    constexpr std::array<UINT, places.size()> scanCodes{0x10, 0x11, 0x1e, 0x1f, 0x20, 0x21, 0x22, 0x23,
+                                                        0x24, 0x25, 0x26, 0x27, 0x2c, 0x2d, 0x2e, 0x2f,
+                                                        0x30, 0x31, 0x32, 0x33, 0x34, 0x35};
+    std::array<HKL, 32> inUse{};
+    GetKeyboardLayoutList(static_cast<int>(inUse.size()), inUse.data());
+    for (const char* name : {"00000409", "00000407", "0000040C"}) {
+        const HKL keyboard = LoadKeyboardLayoutA(name, KLF_NOTELLSHELL);
+        REQUIRE(keyboard != nullptr);
+        for (std::size_t index = 0; index < places.size(); ++index) {
+            CAPTURE(name);
+            CAPTURE(places[index]);
+            const UINT held = MapVirtualKeyExW(scanCodes[index], MAPVK_VSC_TO_VK, keyboard);
+            const auto letter = static_cast<WCHAR>(LOWORD(MapVirtualKeyExW(held, MAPVK_VK_TO_CHAR, keyboard)));
+            REQUIRE(letter != 0);
+            CHECK(static_cast<UINT>(VkKeyScanExW(letter, keyboard) & 0xff) == held);
+        }
+        if (std::ranges::find(inUse, keyboard) == inUse.end())
+            UnloadKeyboardLayout(keyboard); // Or it would stay in the person's list of keyboards.
+    }
 }
 #endif
