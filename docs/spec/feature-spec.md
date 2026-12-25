@@ -660,7 +660,7 @@ These details are **Proposal**, for the first version:
 | Which movement decides | The first one that is longer than the shaking of a hand, about a tenth of a slot. Up or down changes the pitch, also when the pointer never leaves the slot. Sideways takes a stop, which can then go in any direction. |
 | A drag is never a [right click](#right-click-erase-or-place-a-copy) | Once the movement has decided, letting go never erases the note. That also holds when the pointer comes back to where it began, when the pitch ends where it started, and after Escape. |
 | Several selected notes | A pitch drag or the wheel on one of them moves all of them by the same number of semitones, so the distances between them stay. That goes for all patterns that the selection covers. Stops, breaks and empty slots in it stay as they are. On a note outside the selection, only that note changes. A sideways drag still carries one stop. |
-| Drums among the selected notes | **Proposal:** they move as well, as when one drum note is dragged. The transpose buttons leave drums alone. |
+| Drums among the selected notes | They move as well, as when one drum note is dragged. The transpose buttons leave drums alone. |
 | What a pitch drag leaves alone | The selection, the cursor and the playhead stay where they are, as for the wheel. |
 | With a finger | There is no right button, so a finger cannot drag a pitch or carry a stop yet. How it will on the iPad is open. |
 | How far to drag for a semitone | A fifth of a slot, so that the pointer stays near the note. Up is higher. |
