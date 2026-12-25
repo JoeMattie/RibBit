@@ -20,7 +20,7 @@ namespace iconsequence {
 /// What happens to the original when notes are dragged to another place.
 enum class DragAction { move, copy };
 
-/// A slider that is being dragged, or null for any other edit.
+/// A slider that is being dragged, or the grid while the wheel turns over a note. Null for any other edit.
 using HeldSlider = const juce::Component*;
 
 /// What the grid, the note tools and the piano keys share, and that is not part of the song: where the
@@ -69,10 +69,12 @@ public:
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
     /// While the song plays, the note takes over its track like a piano key.
     void hearSlot(SlotPosition);
+    /// The same whatever the toggle says. For the wheel, which has just changed the pitch of this note.
+    void soundSlot(SlotPosition);
     /// For a drag that will change the pitch of this note: sounds it at the new pitch, until letGoOfNotes(). Until
     /// setDragging(false), the song also plays it at that pitch, through any edit. The open song stays as it is.
     void tryPitch(SlotPosition, Pitch);
-    /// Ends what hearSlot() or tryPitch() sounds. For a press that turns into a drag.
+    /// Ends what hearSlot(), soundSlot() or tryPitch() sounds. For a press that turns into a drag, and for the wheel.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
     void soundSlotForABeat(SlotPosition);
