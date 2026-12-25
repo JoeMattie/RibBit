@@ -28,8 +28,8 @@ std::optional<int> indexIn(const std::vector<Identity>& order, Identity wanted)
 std::vector<Identity> identitiesOf(const Song& song)
 {
     std::vector<Identity> identities;
-    for (const SongPlace& place : song.order)
-        identities.push_back(place.identity);
+    for (const Column& column : song.order)
+        identities.push_back(column.identity);
     return identities;
 }
 
@@ -41,9 +41,11 @@ const Pattern* patternWith(const Song& song, Identity identity)
     return nullptr;
 }
 
-const Pattern& patternAt(const Song& song, int place)
+/// Null for an empty slot.
+const Pattern* patternAt(const Song& song, int place, int row)
 {
-    return *std::ranges::find(song.patterns, song.order.at(place).pattern, &Pattern::id);
+    const auto id = song.order.at(place).patterns[row];
+    return id ? &*std::ranges::find(song.patterns, *id, &Pattern::id) : nullptr;
 }
 
 } // namespace
@@ -52,19 +54,19 @@ void ArrangementPlayer::play(const Song& seen, int place, int step)
 {
     letGoDue = letGoDue || now == State::playing;
     refusedStart = false;
-    start = Jump{placeIn(seen, place), patternAt(seen, place).identity, step};
+    start = Jump{placeIn(seen, place), step};
 }
 
 void ArrangementPlayer::jumpToStep(const Song& seen, int place, int step)
 {
     if (now == State::playing)
-        jump = Jump{placeIn(seen, place), patternAt(seen, place).identity, step};
+        jump = Jump{placeIn(seen, place), step};
 }
 
 void ArrangementPlayer::jumpToBox(const Song& seen, int place)
 {
     if (now == State::playing)
-        jump = Jump{placeIn(seen, place), patternAt(seen, place).identity, std::nullopt};
+        jump = Jump{placeIn(seen, place), std::nullopt};
 }
 
 void ArrangementPlayer::stop()
@@ -115,12 +117,6 @@ bool ArrangementPlayer::takeRefusal()
     return std::exchange(refusedStart, false) || jumpToo;
 }
 
-PatternId ArrangementPlayer::pattern(const Song& song) const
-{
-    const Pattern* inSong = patternWith(song, playing.identity);
-    return inSong ? inSong->id : PatternId{};
-}
-
 std::optional<int> ArrangementPlayer::place(const Song& song) const
 {
     return indexIn(identitiesOf(song), playingPlace.own);
@@ -163,14 +159,37 @@ void ArrangementPlayer::followEdits(const Song& song)
         follow(start->place, order);
     if (jump) {
         follow(jump->place, order);
-        const bool isGone = jump->place.isGone() || (jump->step && !patternWith(song, jump->pattern));
-        jump->isLost = jump->isLost || (std::exchange(jump->isNew, false) && isGone);
+        jump->isLost = jump->isLost || (std::exchange(jump->isNew, false) && jump->place.isGone());
     }
     followGroup(song);
     if (std::exchange(groupIsGone, false))
         group.reset();
-    if (const Pattern* inSong = patternWith(song, playing.identity))
-        playing = *inSong;
+    followPatterns(song);
+}
+
+void ArrangementPlayer::followPatterns(const Song& song)
+{
+    const auto place = this->place(song);
+    for (int row = 0; row < rowCount; ++row) {
+        if (playing[row]) {
+            if (const Pattern* inSong = patternWith(song, playing[row]->identity))
+                playing[row] = *inSong;
+            continue;
+        }
+        const Pattern* inSlot = place ? patternAt(song, *place, row) : nullptr;
+        const auto isTheSame = [&](const auto& other) { return other && other->identity == inSlot->identity; };
+        if (inSlot && std::ranges::none_of(playing, isTheSame))
+            playing[row] = *inSlot;
+    }
+}
+
+Tracks ArrangementPlayer::playingTracks() const
+{
+    Tracks tracks;
+    for (int track = 0; track < trackCount; ++track)
+        if (const auto& pattern = playing[track / tracksInPattern])
+            tracks[track] = pattern->slots[track % tracksInPattern];
+    return tracks;
 }
 
 ArrangementPlayer::Place ArrangementPlayer::placeIn(const Song& seen, int index)
@@ -235,7 +254,7 @@ bool ArrangementPlayer::startAtNextPlayable(const Song& song, int from)
     else if (!goesRound)
         return false;
     for (const int place : order)
-        if (stepsBeforeBreak(patternAt(song, place)) > 0) {
+        if (stepsBeforeBreak(tracksAt(song, place)) > 0) {
             startAt(song, place, 0);
             return true;
         }
@@ -244,7 +263,10 @@ bool ArrangementPlayer::startAtNextPlayable(const Song& song, int from)
 
 void ArrangementPlayer::startAt(const Song& song, int place, int step)
 {
-    playing = patternAt(song, place);
+    for (int row = 0; row < rowCount; ++row) {
+        const Pattern* pattern = patternAt(song, place, row);
+        playing[row] = pattern ? std::optional(*pattern) : std::nullopt;
+    }
     playingPlace = placeIn(song, place);
     currentStep = step;
 }
@@ -254,8 +276,7 @@ bool ArrangementPlayer::begin(const Song& song)
     const auto wanted = std::exchange(start, std::nullopt);
     if (!wanted)
         return false;
-    const Pattern* pattern = patternWith(song, wanted->pattern);
-    refusedStart = wanted->place.isGone() || !pattern;
+    refusedStart = wanted->place.isGone();
     if (refusedStart)
         return false;
 
@@ -263,9 +284,9 @@ bool ArrangementPlayer::begin(const Song& song)
     jump.reset();
     const int place = indexToLookFrom(wanted->place, song);
     const std::vector<int> order = playingOrder(song, place);
-    if (std::ranges::count(order, place) > 0 && stepsBeforeBreak(*pattern) > 0) {
-        startAt(song, place, *wanted->step < stepsBeforeBreak(*pattern) ? *wanted->step : 0);
-        playing = *pattern; // The place may have got another one since.
+    const int steps = stepsBeforeBreak(tracksAt(song, place));
+    if (std::ranges::count(order, place) > 0 && steps > 0) {
+        startAt(song, place, *wanted->step < steps ? *wanted->step : 0);
     } else if (!startAtNextPlayable(song, place)) {
         now = State::nothingToPlay;
     }
@@ -279,7 +300,7 @@ void ArrangementPlayer::endStep(const Song& song)
             return carryOut(*wanted, song);
         refusedJump = true;
     }
-    if (currentStep + 1 < stepsBeforeBreak(playing)) {
+    if (currentStep + 1 < stepsBeforeBreak(playingTracks())) {
         ++currentStep;
         return;
     }
@@ -293,8 +314,7 @@ bool ArrangementPlayer::canHappen(const Jump& wanted, const Song& song) const
 {
     if (wanted.isLost || wanted.place.isGone())
         return false;
-    const Pattern* pattern = patternWith(song, wanted.pattern);
-    return !wanted.step || (pattern && *wanted.step < stepsBeforeBreak(*pattern));
+    return !wanted.step || *wanted.step < stepsBeforeBreak(tracksAt(song, indexToLookFrom(wanted.place, song)));
 }
 
 void ArrangementPlayer::carryOut(const Jump& wanted, const Song& song)
@@ -302,8 +322,7 @@ void ArrangementPlayer::carryOut(const Jump& wanted, const Song& song)
     const int place = indexToLookFrom(wanted.place, song);
     if (wanted.step) {
         startAt(song, place, *wanted.step);
-        playing = *patternWith(song, wanted.pattern);
-    } else if (currentStep + 1 < stepsBeforeBreak(patternAt(song, place))) {
+    } else if (currentStep + 1 < stepsBeforeBreak(tracksAt(song, place))) {
         startAt(song, place, currentStep + 1);
     } else if (!startAtNextPlayable(song, place)) {
         end(song);
@@ -314,14 +333,15 @@ void ArrangementPlayer::end(const Song& song)
 {
     bool somethingCanPlay = false;
     for (int place = 0; place < static_cast<int>(song.order.size()); ++place)
-        somethingCanPlay = somethingCanPlay || stepsBeforeBreak(patternAt(song, place)) > 0;
+        somethingCanPlay = somethingCanPlay || stepsBeforeBreak(tracksAt(song, place)) > 0;
     now = somethingCanPlay && !loops ? State::songEnded : State::nothingToPlay;
 }
 
 void ArrangementPlayer::playStep(std::vector<Expected>& events) const
 {
+    const Tracks tracks = playingTracks();
     for (int track = 0; track < trackCount; ++track) {
-        const Slot& slot = playing.slots[track][currentStep];
+        const Slot& slot = tracks[track][currentStep];
         if (std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot))
             events.push_back({frame, track, slot});
     }

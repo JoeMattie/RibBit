@@ -3,6 +3,7 @@
 
 #include "synth/engine/LiveEngine.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -69,24 +70,25 @@ public:
             .glide = below(3) == 0};
     }
 
-    /// Four patterns with few notes. One is empty, and the others may have a break on any step.
+    /// Four places with few notes. The first is empty, and the others may have a break on any step.
     Song song(Tempo tempo)
     {
         Song song = makeNewSong();
         song.tempo = tempo;
         song.patterns.clear();
         song.order.clear();
-        for (int number = 1; number <= 4; ++number) {
-            Pattern pattern;
-            pattern.id = PatternId{static_cast<std::uint32_t>(number)};
-            for (int track = 0; track < trackCount && number > 1; ++track)
+        for (int place = 0; place < 4; ++place) {
+            Column& column = song.order.emplace_back();
+            for (auto& slot : column.patterns) {
+                slot = patternWithNumber(static_cast<int>(song.patterns.size()));
+                song.patterns.push_back({.id = *slot});
+            }
+            for (int track = 0; track < trackCount && place > 0; ++track)
                 for (int step = 0; step < stepCount; ++step)
                     if (const int kind = below(8); kind < 2)
-                        pattern.at({track, step}) = kind == 0 ? Slot{note()} : Slot{Stop{}};
-            if (number > 1 && below(3) > 0)
-                pattern.at({below(trackCount), below(stepCount)}) = PatternBreak{};
-            song.patterns.push_back(pattern);
-            song.order.push_back(pattern.id);
+                        slotIn(song, place, {track, step}) = kind == 0 ? Slot{note()} : Slot{Stop{}};
+            if (place > 0 && below(3) > 0)
+                slotIn(song, place, {below(trackCount), below(stepCount)}) = PatternBreak{};
         }
         REQUIRE_FALSE(findProblem(song));
         return song;
@@ -94,8 +96,7 @@ public:
 
     PlayPosition position()
     {
-        const int index = below(4);
-        return {PatternId{static_cast<std::uint32_t>(index + 1)}, index, below(stepCount)};
+        return {below(4), below(stepCount)};
     }
 
     Request command()
@@ -188,15 +189,13 @@ bool isSame(const Playhead& one, const Playhead& other)
     return one.state == other.state && one.position == other.position;
 }
 
-constexpr PatternId emptyPattern{1};
-
 } // namespace
 
 TEST_CASE("a key pressed after stop sounds, and stop silences a key pressed before it")
 {
     Player player;
     player.engine.setSong(std::make_shared<const Song>(makeNewSong()));
-    player.engine.play({emptyPattern, 0, 0});
+    player.engine.play({0, 0});
     player.play(480);
 
     player.engine.stop();
@@ -204,7 +203,7 @@ TEST_CASE("a key pressed after stop sounds, and stop silences a key pressed befo
     CHECK(player.loudestOf(512) > 0.01f);
     CHECK(player.loudestOf(4800) > 0.01f);
 
-    player.engine.play({emptyPattern, 0, 0});
+    player.engine.play({0, 0});
     player.play(480);
     player.engine.keyDown(0, Note{});
     player.engine.stop();
@@ -218,7 +217,7 @@ TEST_CASE("play cuts off a key that went down and up just before it")
     player.engine.setSong(std::make_shared<const Song>(makeNewSong()));
     player.engine.keyDown(0, Note{});
     player.engine.keyUp(0);
-    player.engine.play({emptyPattern, 0, 0});
+    player.engine.play({0, 0});
     player.play(240); // 5 ms.
     CHECK(player.loudestOf(4800) == 0.0f);
 }
@@ -227,14 +226,14 @@ TEST_CASE("play is not settled before the playhead shows it, also after an empty
 {
     Player player;
     player.engine.setSong(std::make_shared<const Song>(makeNewSong()));
-    player.engine.play({emptyPattern, 0, 7});
+    player.engine.play({0, 7});
     player.play(0);
     CHECK_FALSE(player.engine.settled());
     CHECK(player.engine.playhead().state == PlayState::stopped);
     player.play(1);
     CHECK(player.engine.settled());
     CHECK(player.engine.playhead().state == PlayState::playing);
-    CHECK(player.engine.playhead().position == PlayPosition{emptyPattern, 0, 7});
+    CHECK(player.engine.playhead().position == PlayPosition{0, 7});
 }
 
 TEST_CASE("a command that changes nothing leaves the notes after it alone")
@@ -247,7 +246,7 @@ TEST_CASE("a command that changes nothing leaves the notes after it alone")
         Player disturbed;
         for (Player* player : {&plain, &disturbed}) {
             player->engine.setSong(std::make_shared<const Song>(song));
-            player->engine.play({emptyPattern, 0, 0});
+            player->engine.play({0, 0});
             player->play(6000);
             player->play(sinceNote);
         }
@@ -292,7 +291,7 @@ TEST_CASE("the song does not glide from a short tap that was let go")
         player.engine.setSong(std::make_shared<const Song>(song));
         player.engine.keyDown(0, Note{.pitch = Pitch{48}});
         player.engine.keyUp(0);
-        player.engine.play({emptyPattern, 0, 0});
+        player.engine.play({0, 0});
         player.play(3000);
         return player.left;
     };
@@ -326,7 +325,7 @@ TEST_CASE("a full queue is carried out without allocating")
     std::vector<float> right(512);
     Song loud = makeNewSong();
     for (int track = 0; track < trackCount; ++track)
-        loud.patterns[0].at({track, 0}) = Note{};
+        slotIn(loud, 0, {track, 0}) = Note{};
 
     // Seed 0 sends what makes the most notes: a tap on a track, and the whole step again and again.
     for (unsigned seed = 0; seed <= 20; ++seed) {
@@ -344,7 +343,7 @@ TEST_CASE("a full queue is carried out without allocating")
                     return dice.command();
                 return sent % 3 == 0 ? Dice::keyDown(0, Note{})
                     : sent % 3 == 1  ? Dice::keyUp(0)
-                                     : Dice::play({emptyPattern, 0, 0});
+                                     : Dice::play({0, 0});
             };
             while (next().send(engine))
                 ++sent;

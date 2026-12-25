@@ -21,10 +21,11 @@ Settings sine(Settings others = {});
 /// Every control somewhere, quite often at one of its ends.
 Settings anySettings(std::mt19937& dice);
 
-/// A new song in which these are the instruments, starting with number 1.
+/// A new song in which these are the instruments, starting with number 1. All faders are at 80%, where a
+/// full note comes out at -18 dBFS.
 Song songWith(const std::vector<Settings>& instruments);
 
-/// Writes a slot in the first pattern.
+/// Writes a slot in the first column.
 void write(Song& song, SlotPosition position, const Slot& slot);
 
 /// Records what comes out of the whole player: sequencer, voices, faders and limiter. The limiter looks ahead, so

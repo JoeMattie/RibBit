@@ -146,12 +146,12 @@ bool settlesSoon(const LiveEngine& engine)
     return engine.settled();
 }
 
-/// Once nobody touches anything, a song that plays shows a place, and the pattern that is there.
+/// Once nobody touches anything, a song that plays shows a place, and the column that is there.
 bool showsWhatPlays(const Playhead& playhead, const Song& song)
 {
-    const auto [pattern, place, step] = playhead.position;
+    const auto [place, step] = playhead.position;
     return playhead.state == PlayState::playing && step >= 0 && step < stepCount && place && *place >= 0
-        && *place < static_cast<int>(song.order.size()) && song.order[*place].pattern == pattern;
+        && *place < static_cast<int>(song.order.size()) && song.order[*place].identity.tag() == playhead.column;
 }
 
 } // namespace

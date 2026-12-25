@@ -3,6 +3,7 @@
 #include "core/model/Song.h"
 #include "tests/timing/ReferencePlayer.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -20,7 +21,8 @@ public:
     explicit ArrangementPlayer(int sampleRate) : unitsPerTick(std::int64_t{sampleRate} * 60) {}
 
     // `seen` is the song on the screen when somebody did this. Call render() after each one, with no frames
-    // if need be. It may get a later song. A place or pattern that is gone by then is refused.
+    // if need be. It may get a later song. A place that is gone by then is refused. Otherwise it does not matter
+    // which patterns the place has by then.
     void play(const Song& seen, int place, int step);
     void jumpToStep(const Song& seen, int place, int step);
     void jumpToBox(const Song& seen, int place);
@@ -42,8 +44,6 @@ public:
 
     State state() const { return now; }
     int step() const { return currentStep; }
-    /// The number of the pattern that plays. 0 while it is not in the song.
-    PatternId pattern(const Song& song) const;
     /// Empty while the place that plays is not in the song.
     std::optional<int> place(const Song& song) const;
     /// True once after a jump or a start that could not happen.
@@ -69,7 +69,6 @@ private:
     };
     struct Jump {
         Place place;
-        Identity pattern;
         std::optional<int> step; ///< Empty for a tap on a box.
         bool isNew = true;
         bool isLost = false; ///< What is gone when the first block comes stays refused, also after undo.
@@ -81,6 +80,10 @@ private:
     static void follow(Place& place, const Order& order);
     static void follow(Group& places, const Order& order);
     void followEdits(const Song& song);
+    /// Each row keeps the pattern it began with, as the song last had it. Only a row without one takes up what comes
+    /// into its slot, but not a pattern that was moved there from another row and still plays in that one.
+    void followPatterns(const Song& song);
+    Tracks playingTracks() const;
     /// The place to look from first. After the last one when nothing stands in for it.
     int indexToLookFrom(const Place& place, const Song& song) const;
     std::vector<int> playingOrder(const Song& song, int place) const;
@@ -108,7 +111,7 @@ private:
     std::optional<Jump> start;
     std::optional<Jump> jump;
 
-    Pattern playing; ///< As the song last had it.
+    std::array<std::optional<Pattern>, rowCount> playing;
     Place playingPlace;
     int currentStep = 0;
 

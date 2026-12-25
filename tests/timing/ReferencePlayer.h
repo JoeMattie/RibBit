@@ -2,6 +2,7 @@
 
 #include "core/model/Song.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -16,6 +17,10 @@ struct Expected {
 
     friend bool operator==(const Expected&, const Expected&) = default;
 };
+
+/// What the tracks of all rows hold in one place of the playing order.
+using Tracks = std::array<std::array<Slot, stepCount>, trackCount>;
+Tracks tracksAt(const Song& song, int place);
 
 struct Options {
     bool loopPattern = false;
@@ -74,7 +79,7 @@ private:
 };
 
 /// The steps that play before the first break on any track.
-int stepsBeforeBreak(const Pattern& pattern);
+int stepsBeforeBreak(const Tracks& tracks);
 
 /// The frame of a point that lies this many whole steps, and this many hundredths of the greatest
 /// delay, after the start of playback. The tempo must be steady.

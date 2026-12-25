@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <stdexcept>
 #include <variant>
 
 namespace iconsequence {
@@ -49,7 +50,7 @@ std::vector<std::int64_t> startsOnTrack(std::span<const reference::Expected> eve
 
 void fillWithNotes(Pattern& pattern)
 {
-    for (int track = 0; track < trackCount; ++track)
+    for (int track = 0; track < tracksInPattern; ++track)
         for (int step = 0; step < stepCount; ++step)
             pattern.at({track, step}) = Note{
                 .pitch = Pitch{40 + step},
@@ -62,7 +63,8 @@ Song fullSong(int tempo, int shuffle)
     Song song = makeNewSong();
     song.tempo = Tempo{tempo};
     song.shuffle = Shuffle{shuffle};
-    fillWithNotes(song.patterns[0]);
+    for (Pattern& pattern : song.patterns)
+        fillWithNotes(pattern);
     return song;
 }
 
@@ -70,13 +72,20 @@ Pattern& addTo(Song& song)
 {
     Pattern pattern;
     pattern.id = patternWithNumber(static_cast<int>(song.patterns.size()));
-    song.order.push_back(pattern.id);
+    song.order.push_back(Column::with(pattern.id));
     return song.patterns.emplace_back(pattern);
 }
 
-PlayPosition placeInSong(const Song& song, int orderIndex, int step)
+PlayPosition placeInSong(const Song& song, int place, int step)
 {
-    return {song.order.at(orderIndex), orderIndex, step};
+    if (place < 0 || place >= static_cast<int>(song.order.size()))
+        throw std::logic_error("the test song has no such place");
+    return {place, step};
+}
+
+Column again(const Column& column)
+{
+    return {.patterns = column.patterns};
 }
 
 } // namespace iconsequence

@@ -9,14 +9,22 @@
 #include <cstdint>
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 namespace iconsequence {
 
 namespace {
 
+constexpr int mostPlaces = 9;
+
 std::string nameOf(PatternId pattern)
 {
     return std::to_string(static_cast<std::uint32_t>(pattern));
+}
+
+std::string nameOf(OrderSlot slot)
+{
+    return "place " + std::to_string(slot.place) + " row " + std::to_string(slot.row);
 }
 
 } // namespace
@@ -25,9 +33,9 @@ RandomArranger::RandomArranger(unsigned seed, const SampleRates& ratesOfDevices)
     : dice(seed), sampleRates(ratesOfDevices)
 {
     apply("tempo", setTempo(Tempo{between(180, 280)}));
-    apply("fill", fill(lowestPatternId));
+    fillColumn(0);
     for (int extra = between(0, 3); extra > 0; --extra)
-        addFilledPattern(between(0, places()));
+        addFilledColumn(between(0, places()));
 }
 
 int RandomArranger::between(int low, int high)
@@ -37,34 +45,76 @@ int RandomArranger::between(int low, int high)
 
 void RandomArranger::edit()
 {
+    switch (between(0, 6)) {
+    case 0:
+    case 1: return editColumns();
+    case 2:
+    case 3: return editSlots();
+    case 4:
+    case 5: return editPatterns();
+    default: undoOrRedo();
+    }
+}
+
+void RandomArranger::editColumns()
+{
     const int place = anyPlace();
     const int count = between(1, std::min(2, places() - place));
-    const PatternId pattern = anyPattern();
-    const int kind = between(0, 14);
-    if (kind == 0 && places() < 9)
-        addFilledPattern(place);
-    else if (kind == 1 && places() < 9)
-        apply("clone", copyPattern(pattern, place));
-    else if (kind == 2 && places() < 9)
-        apply("repeat", insertInOrder(place, pattern));
-    else if (kind <= 4 && places() > count)
+    const bool hasRoom = places() < mostPlaces;
+    const int kind = between(0, 7);
+    if (kind == 0 && hasRoom)
+        addFilledColumn(place);
+    else if (kind == 1 && hasRoom)
+        apply("clone column", copyColumn(place));
+    else if (kind == 2 && hasRoom)
+        apply("repeat column", insertInOrder(place, song().order[static_cast<std::size_t>(place)]));
+    else if (kind == 3 && hasRoom)
+        apply("paste copies", pasteAsCopies(copyPlaces(song(), place, count), anyPlace()));
+    else if (kind <= 5 && places() > count)
         apply("delete " + std::to_string(count), removeFromOrder(place, count));
-    else if (kind == 5)
+    else
         dragPlace();
-    else if (kind == 6)
-        apply("choose", setInOrder(place, pattern));
-    else if (kind == 7 && std::ranges::any_of(song().order, [&](const SongPlace& any) { return any != pattern; }))
-        apply("remove", removePattern(pattern));
-    else if (kind == 8 && places() < 9)
-        apply("paste copies", pasteAsCopies(copyPositions(song(), place, count), anyPlace()));
-    else if (kind == 9)
-        apply("change", changeSlots(pattern));
-    else if (kind == 10)
+}
+
+void RandomArranger::editSlots()
+{
+    const OrderSlot slot = anyFullSlot();
+    const OrderSlot other = anySlot();
+    const std::string where = " at " + nameOf(slot);
+    const bool hasRoom = places() < mostPlaces;
+    const bool isLast = places() == 1 && patternsAt(slot.place) == 1;
+    const int kind = between(0, 7);
+    if (kind == 0 && hasRoom)
+        apply("new" + where, addPatternAfter(slot));
+    else if (kind == 1 && hasRoom)
+        apply("clone" + where, copyPattern(slot));
+    else if (kind == 2 && hasRoom)
+        apply("repeat" + where, repeatPattern(slot));
+    else if (kind == 3 && !isLast)
+        apply("delete" + where, removeFromColumn(slot));
+    else if (kind == 4 && !song().order[static_cast<std::size_t>(other.place)].at(other.row))
+        apply("new in the empty slot at " + nameOf(other), addPatternIn(other));
+    else if (kind == 5)
+        apply("choose" + where, setInOrder(slot, anyPattern()));
+    else
+        dragPattern(slot);
+}
+
+void RandomArranger::editPatterns()
+{
+    const PatternId pattern = anyPattern();
+    const auto playsAnother = [&](const Column& column) {
+        return std::ranges::any_of(column.patterns, [&](const auto& any) { return any && *any != pattern; });
+    };
+    const int kind = between(0, 5);
+    if (kind == 0 && std::ranges::any_of(song().order, playsAnother))
+        apply("remove " + nameOf(pattern), removePattern(pattern));
+    else if (kind == 1)
         apply("tempo", setTempo(Tempo{between(180, 280)}));
-    else if (kind == 11)
+    else if (kind == 2)
         apply("shuffle", setShuffle(Shuffle{oneIn(2) ? 0 : between(0, 100)}));
     else
-        undoOrRedo();
+        apply("change " + nameOf(pattern), changeSlots(pattern));
 }
 
 void RandomArranger::apply(const std::string& what, const Command& command)
@@ -99,12 +149,33 @@ PatternId RandomArranger::anyPattern()
     return song().patterns[static_cast<std::size_t>(between(0, static_cast<int>(song().patterns.size()) - 1))].id;
 }
 
-void RandomArranger::addFilledPattern(int place)
+int RandomArranger::patternsAt(int place) const
+{
+    return static_cast<int>(std::ranges::count_if(
+        song().order[static_cast<std::size_t>(place)].patterns, [](const auto& pattern) { return pattern.has_value(); }));
+}
+
+OrderSlot RandomArranger::anyFullSlot()
+{
+    while (true)
+        if (const OrderSlot slot = anySlot(); song().order[static_cast<std::size_t>(slot.place)].at(slot.row))
+            return slot;
+}
+
+void RandomArranger::addFilledColumn(int place)
 {
     editor.beginGroup();
-    apply("new", addPattern(place));
-    apply("fill", fill(song().order[static_cast<std::size_t>(place)]));
+    apply("new column", addColumn(place));
+    fillColumn(place);
     editor.endGroup();
+}
+
+void RandomArranger::fillColumn(int place)
+{
+    const int alwaysFilled = between(0, rowCount - 1);
+    for (int row = 0; row < rowCount; ++row)
+        if (row == alwaysFilled || oneIn(3))
+            apply("fill row " + std::to_string(row), fill(*song().order[static_cast<std::size_t>(place)].at(row)));
 }
 
 Command RandomArranger::fill(PatternId pattern)
@@ -112,11 +183,11 @@ Command RandomArranger::fill(PatternId pattern)
     lastTag = lastTag % 127 + 1;
     const Velocity tag{lastTag};
     const int end = oneIn(8) ? 0 : between(1, 9);
-    return {"Fill", pattern, [=](Song& changed) -> Status {
+    return {"Fill", std::nullopt, [=](Song& changed) -> Status {
                 Pattern& filled = *changed.findPattern(pattern);
                 for (int step = 0; step < stepCount; ++step)
                     filled.at({0, step}) = Note{.pitch = Pitch{40 + step}, .velocity = tag};
-                filled.at({7, end}) = PatternBreak{};
+                filled.at({2, end}) = PatternBreak{};
                 return Done{};
             }};
 }
@@ -124,12 +195,12 @@ Command RandomArranger::fill(PatternId pattern)
 Command RandomArranger::changeSlots(PatternId pattern)
 {
     const int end = oneIn(10) ? 0 : between(1, 9);
-    const SlotPosition slot{between(1, 6), between(0, 9)};
+    const SlotPosition slot{1, between(0, 9)};
     const Slot content = oneIn(4) ? Slot{Stop{}} : Slot{Note{.pitch = Pitch{between(36, 120)}}};
-    return {"Change", pattern, [=](Song& changed) -> Status {
+    return {"Change", std::nullopt, [=](Song& changed) -> Status {
                 Pattern& changedPattern = *changed.findPattern(pattern);
-                changedPattern.slots[7].fill(Empty{});
-                changedPattern.at({7, end}) = PatternBreak{};
+                changedPattern.slots[2].fill(Empty{});
+                changedPattern.at({2, end}) = PatternBreak{};
                 changedPattern.at(slot) = content;
                 return Done{};
             }};
@@ -144,6 +215,20 @@ void RandomArranger::dragPlace()
         const int to = anyPlace();
         apply("move " + std::to_string(at) + " to " + std::to_string(to), moveInOrder(at, to));
         at = to;
+    }
+    editor.endGroup();
+}
+
+/// Also over several slots before the button is let go, and past the last column.
+void RandomArranger::dragPattern(OrderSlot slot)
+{
+    editor.beginGroup();
+    for (int moves = between(1, 3); moves > 0; --moves) {
+        const bool canGrow = places() < mostPlaces;
+        const OrderSlot to{between(0, places() - (canGrow ? 0 : 1)), between(0, rowCount - 1)};
+        const OrderSlot next = slotAfterMove(song(), slot, to);
+        apply("drag from " + nameOf(slot) + " to " + nameOf(to), movePattern(slot, to));
+        slot = next;
     }
     editor.endGroup();
 }
@@ -168,9 +253,12 @@ std::string RandomArranger::story() const
     for (std::size_t index = told.size() > 12 ? told.size() - 12 : 0; index < told.size(); ++index)
         text += "  " + told[index] + "\n";
     text += "  order now:";
-    for (const SongPlace& place : song().order)
-        text += " " + nameOf(place.pattern) + "("
-            + std::to_string(reference::stepsBeforeBreak(*song().findPattern(place.pattern))) + ")";
+    for (int place = 0; place < places(); ++place) {
+        const char* before = " ";
+        for (const auto& pattern : song().order[static_cast<std::size_t>(place)].patterns)
+            text += std::exchange(before, "/") + (pattern ? nameOf(*pattern) : ".");
+        text += "(" + std::to_string(reference::stepsBeforeBreak(reference::tracksAt(song(), place))) + ")";
+    }
     return text;
 }
 

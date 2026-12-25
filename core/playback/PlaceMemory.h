@@ -21,17 +21,17 @@ class PlaceMemory {
 public:
     PlaceMemory() { known.reserve(mostOrderEntries); }
 
-    bool isUpToDate(const std::vector<SongPlace>& order) const;
+    bool isUpToDate(const std::vector<Column>& order) const;
 
     /// Finds a place in the new order. If it is gone, the next one that is still there took its place.
     /// The index is then the size of the order when none is left after it.
-    FollowedPlace follow(const FollowedPlace& place, const std::vector<SongPlace>& order) const;
+    FollowedPlace follow(const FollowedPlace& place, const std::vector<Column>& order) const;
 
     /// Follows both ends of a group. A place that was added in between belongs to it, and one that was
     /// deleted no longer does. Empty when none is left.
-    std::optional<PlaceRange> follow(const PlaceRange& group, const std::vector<SongPlace>& order) const;
+    std::optional<PlaceRange> follow(const PlaceRange& group, const std::vector<Column>& order) const;
 
-    void remember(const std::vector<SongPlace>& order);
+    void remember(const std::vector<Column>& order);
 
 private:
     std::vector<Identity> known;

@@ -1,5 +1,6 @@
 #include "core/playback/Sequencer.h"
 #include "core/playback/Timing.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -187,7 +188,7 @@ TEST_CASE("a step that is late because the shuffle was turned down counts from w
 TEST_CASE("a break ends the pattern early and the next one starts there")
 {
     Song song = songWithNoteOnEveryStep();
-    song.patterns[0].at({5, 3}) = PatternBreak{};
+    slotIn(song, 0, {5, 3}) = PatternBreak{};
     Sequencer sequencer(44100.0);
     sequencer.play(startOfSong(song));
     std::vector<NoteEvent> events;
@@ -212,7 +213,7 @@ TEST_CASE("an edit that puts a break before the playhead moves on to the next pa
 {
     Song song = songWithNoteOnEveryStep();
     Sequencer sequencer(44100.0);
-    sequencer.play({song.order[0], 0, 10});
+    sequencer.play({0, 10});
     std::vector<NoteEvent> events;
     sequencer.render(song, 512, events);
     REQUIRE(sequencer.position().step == 10);
@@ -243,11 +244,12 @@ struct TwoPatterns {
     TwoPatterns()
     {
         song = songWithNoteOnEveryStep();
-        song.patterns.push_back(song.patterns[0]);
-        song.patterns[1].id = second;
-        song.patterns[1].identity = Identity();
-        song.order = {first, second};
-        sequencer.play({first, 0, 0});
+        Pattern second = song.patterns[0];
+        second.id = PatternId{2};
+        second.identity = Identity();
+        song.patterns = {song.patterns[0], second};
+        song.order = inFirstRow({song.patterns[0].id, second.id});
+        sequencer.play({0, 0});
     }
 
     /// Plays this many samples and gives the frame of each note start, counted from Play.
@@ -263,8 +265,6 @@ struct TwoPatterns {
         return starts;
     }
 
-    static constexpr PatternId first{1};
-    static constexpr PatternId second{2};
     Song song;
     Sequencer sequencer{48000.0};
     std::vector<NoteEvent> events;
@@ -277,21 +277,21 @@ TEST_CASE("a jump waits for the step that plays now to end")
 {
     TwoPatterns two;
     two.play(6100); // Into step 2.
-    two.sequencer.jumpTo({TwoPatterns::first, 0, 20});
+    two.sequencer.jumpTo({0, 20});
     CHECK(two.play(5900).empty());
     CHECK(two.sequencer.position().step == 1);
     CHECK(two.play(6001) == std::vector{12000, 18000});
-    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 21});
+    CHECK(two.sequencer.position() == PlayPosition{0, 21});
 }
 
 TEST_CASE("a jump to a step on or after a break is ignored, and playback goes on in order")
 {
     TwoPatterns two;
     two.play(100);
-    two.sequencer.jumpTo({TwoPatterns::first, 0, 9});
-    two.song.patterns[0].at({7, 9}) = PatternBreak{}; // Put there after the tap, before the step ends.
+    two.sequencer.jumpTo({0, 9});
+    two.song.patterns[0].at({2, 9}) = PatternBreak{}; // Put there after the tap, before the step ends.
     two.play(6000);
-    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 1});
+    CHECK(two.sequencer.position() == PlayPosition{0, 1});
     two.play(6000);
     CHECK(two.sequencer.position().step == 2);
 }
@@ -303,18 +303,18 @@ TEST_CASE("a jump into another pattern counts only the break in that pattern")
     two.song.patterns[1].at({0, 9}) = PatternBreak{};
     two.play(6100); // Step 2 of the first pattern.
 
-    two.sequencer.jumpTo({TwoPatterns::second, 1, 9}); // On the break of the second pattern.
+    two.sequencer.jumpTo({1, 9}); // On the break of the second pattern.
     two.play(6000);
-    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 2});
+    CHECK(two.sequencer.position() == PlayPosition{0, 2});
 
-    two.sequencer.jumpTo({TwoPatterns::second, 1, 7}); // After the break of the first, before that of the second.
+    two.sequencer.jumpTo({1, 7}); // After the break of the first, before that of the second.
     two.play(5800);
-    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 2});
+    CHECK(two.sequencer.position() == PlayPosition{0, 2});
     CHECK(two.play(200) == std::vector{18000});
-    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::second, 1, 7});
+    CHECK(two.sequencer.position() == PlayPosition{1, 7});
 
     two.play(6000 * 2); // The second pattern ends, and the song goes round to its start.
-    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+    CHECK(two.sequencer.position() == PlayPosition{0, 0});
 }
 
 TEST_CASE("after a jump to a late step, the shuffle stays in place")
@@ -322,17 +322,17 @@ TEST_CASE("after a jump to a late step, the shuffle stays in place")
     TwoPatterns two;
     two.song.shuffle = Shuffle{100};
     CHECK(two.play(1) == std::vector{0});
-    two.sequencer.jumpTo({TwoPatterns::second, 1, 5}); // Step 6 is a short one.
+    two.sequencer.jumpTo({1, 5}); // Step 6 is a short one.
     CHECK(two.play(23000) == std::vector{9000, 12000, 21000});
 }
 
 TEST_CASE("play on or after a break starts at step 1 of the same pattern")
 {
     TwoPatterns two;
-    two.song.patterns[0].at({3, 10}) = PatternBreak{};
-    two.sequencer.play({TwoPatterns::first, 0, 10});
+    two.song.patterns[0].at({1, 10}) = PatternBreak{};
+    two.sequencer.play({0, 10});
     two.play(1);
-    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+    CHECK(two.sequencer.position() == PlayPosition{0, 0});
 }
 
 TEST_CASE("a jump while stopped does nothing")
@@ -340,10 +340,10 @@ TEST_CASE("a jump while stopped does nothing")
     TwoPatterns two;
     two.play(100);
     two.sequencer.stop();
-    two.sequencer.jumpTo({TwoPatterns::second, 1, 4});
+    two.sequencer.jumpTo({1, 4});
     two.play(12000);
     CHECK(two.sequencer.state() == PlayState::stopped);
-    CHECK(two.sequencer.position() == PlayPosition{TwoPatterns::first, 0, 0});
+    CHECK(two.sequencer.position() == PlayPosition{0, 0});
 }
 
 TEST_CASE("each note says which step it stands on")
@@ -365,14 +365,14 @@ TEST_CASE("carrying on from another sequencer replaces what was asked before")
     const Sequencer stopped(48000);
 
     Sequencer waitsToStart(48000);
-    waitsToStart.play({song.order[0], 0, 7});
+    waitsToStart.play({0, 7});
     waitsToStart.carryOnFrom(stopped);
     waitsToStart.render(song, 1, events);
     CHECK(events.empty());
     CHECK(waitsToStart.state() == PlayState::stopped);
 
     Sequencer waitsToRelease(48000);
-    waitsToRelease.play({song.order[0], 0, 7});
+    waitsToRelease.play({0, 7});
     waitsToRelease.stop();
     waitsToRelease.carryOnFrom(stopped);
     waitsToRelease.render(song, 1, events);

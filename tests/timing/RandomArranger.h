@@ -19,8 +19,8 @@ struct Act {
     int sampleRate = 0;
 };
 
-/// Somebody who changes the playing order and the patterns of a song at random, with undo and redo. Every new
-/// pattern has a tag of its own, which is the velocity of all its notes on track 1, and ends early.
+/// Somebody who changes the playing order and the patterns of a song at random, with undo and redo. Every filled
+/// pattern has a tag of its own, which is the velocity of all its notes on the first of its tracks, and ends early.
 class RandomArranger {
 public:
     using SampleRates = std::array<int, 4>; ///< Of the devices that somebody changes between.
@@ -44,12 +44,21 @@ private:
     int places() const { return static_cast<int>(song().order.size()); }
     int anyPlace() { return between(0, places() - 1); }
     PatternId anyPattern();
+    OrderSlot anySlot() { return {anyPlace(), between(0, rowCount - 1)}; }
+    /// One that has a pattern.
+    OrderSlot anyFullSlot();
+    int patternsAt(int place) const;
+    void editColumns();
+    void editSlots();
+    void editPatterns();
     void apply(const std::string& what, const Command& command);
-    /// Adds a pattern with notes of its own. It is one step for undo.
-    void addFilledPattern(int place);
+    /// Adds a column whose patterns have notes of their own, but not always all of them. It is one step for undo.
+    void addFilledColumn(int place);
+    void fillColumn(int place);
     Command fill(PatternId pattern);
     Command changeSlots(PatternId pattern);
     void dragPlace();
+    void dragPattern(OrderSlot slot);
     void undoOrRedo();
     void tell(const std::string& what) { told.push_back(what); }
 

@@ -4,21 +4,20 @@
 
 #include <doctest/doctest.h>
 
-#include <optional>
 #include <vector>
 
 using namespace iconsequence;
 
-TEST_CASE("T4: taking the playing pattern out of the order does not trap playback in it")
+TEST_CASE("T4: taking the playing column out of the order does not trap playback in it")
 {
     Song song = fullSong(120, 0);
-    const Pattern& second = addTo(song);
+    addTo(song);
     SequencerRun run(48000);
     run.sequencer.play(placeInSong(song, 0));
     run.block(song, 6000 * 3);
     song.order.erase(song.order.begin());
     run.block(song, 6000 * 100);
-    CHECK(run.sequencer.position().pattern == second.id);
+    CHECK(run.sequencer.position().place == 0);
 }
 
 TEST_CASE("T6: after a tempo change, a step due exactly between two samples still takes the later one")
@@ -33,13 +32,11 @@ TEST_CASE("T6: after a tempo change, a step due exactly between two samples stil
     CHECK(startsOnTrack(run.events, 0) == std::vector<std::int64_t>{0, 1536 + 4233});
 }
 
-TEST_CASE("T7: a pattern played outside the order says that there is nothing to play, not that the song ended")
+TEST_CASE("T7: a song that has no steps left says that there is nothing to play, not that it ended")
 {
     Song song = fullSong(120, 0);
-    const PatternId shown = addTo(song).id;
-    song.order.pop_back();
-    SequencerRun run(48000);
-    run.sequencer.play({shown, std::nullopt, 0});
+    SequencerRun run(48000, {.repeatSong = false});
+    run.sequencer.play(placeInSong(song, 0));
     run.block(song, 100);
     song.patterns[1].at({0, 0}) = PatternBreak{};
     run.block(song, 6000);
