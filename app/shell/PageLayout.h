@@ -8,19 +8,22 @@ inline constexpr int pageWidth = 1280;
 inline constexpr int pageHeight = 800;
 
 struct AreaBounds {
-    juce::Rectangle<int> files, songs, grid, controls, buttons, synth, keyboard, soundBar;
+    juce::Rectangle<int> files, songs, grid, controls, buttons, synth, keyboard;
 
-    // In the middle of the field under the button grid.
+    // In the corner of `files`, above the song's name.
     juce::Rectangle<int> logo;
 
-    // Where the page says that the computer cannot keep up: in the same field, in place of the logo.
-    juce::Rectangle<int> overload;
+    // Where the page says that something is wrong with the sound: in place of the song's name.
+    juce::Rectangle<int> soundWarning;
 
     // Where a large panel opens: over everything below the controls.
     juce::Rectangle<int> largePanel;
 
-    // Where a window opens: over everything below the top row.
-    juce::Rectangle<int> window;
+    // Where a large panel has its title: over the lower row of the controls, up to the Options button.
+    juce::Rectangle<int> panelTitle;
+
+    // Where a window opens: over everything below the top row, with its title at the top of that.
+    juce::Rectangle<int> window, windowTitle;
 };
 
 AreaBounds areaBounds();

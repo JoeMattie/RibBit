@@ -10,8 +10,8 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// The loop, tempo, shuffle, velocity, undo, the note tools for whole selections and the way to the mixer. What edits
-/// step by step is in the ButtonGrid.
+/// Play, the loop, tempo, shuffle, velocity, undo, the note tools for whole selections and the way to the mixer. No
+/// large panel covers it, so Play is always in reach. What edits step by step is in the ButtonGrid.
 class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ControlsArea(AppContext&);
@@ -19,9 +19,6 @@ public:
 
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }
-
-    /// Shows Play here as well, for as long as something covers the ButtonGrid.
-    void showPlay(bool isNeeded) { play.setVisible(isNeeded); }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -50,6 +47,7 @@ private:
     Workspace& workspace;
 
     ToolButton toStart{Icon::toStart, "To start", "Back to start"};
+    PlayButton play;
     ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats the selected group, or else the pattern on screen"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
@@ -66,8 +64,6 @@ private:
     ToolButton cut{Icon::cut, "Cut", "Cut"};
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};
-    ToolButton patternBreak{Icon::patternBreak, "Pattern break", "Pattern break",
-                            "Ends the whole pattern before this step"};
     ToolButton rotateLeft{Icon::rotateLeft, "Rotate", "Rotate left",
                           "Moves the selected steps one left. The first comes back at the end"};
     ToolButton rotateRight{Icon::rotateRight, "Rotate", "Rotate right",
@@ -76,7 +72,6 @@ private:
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
     ToolButton options{Icon::options, "Options", "Options", "Shows the switches for editing and for the playhead"};
-    PlayButton play; // Out of sight while the ButtonGrid can be seen, because that has one too.
     MixerButton mixer;
 
     std::unique_ptr<Message> message;

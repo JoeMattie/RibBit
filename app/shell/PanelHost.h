@@ -9,12 +9,13 @@ class PanelHost {
 public:
     virtual ~PanelHost() = default;
 
-    // Opens a large panel over the lower part of the page. The grid and all the controls stay visible and
-    // usable. Only one panel or window is open at a time.
+    // Opens a large panel over the lower part of the page. The grid, the upper row of controls, Options and Mixer stay
+    // visible and usable. Only one panel or window is open at a time.
     //
-    // Shows this content under a title and a Close button. Replaces a panel that is already open.
-    // The content is given 1248 x 172 units and is deleted when the panel closes. When it is also a
-    // PanelTitleRow, its row goes beside the title.
+    // Shows this content under a title and a Close button, which lie over the lower row of controls. Replaces a panel
+    // that is already open. The content is given 1248 x 169 units and is deleted when the panel closes. When it is
+    // also a PanelTitleRow, its row stands in place of the title. When it is a PanelWithoutTitle, there is neither a
+    // title nor a Close button, and the whole lower row of controls stays usable too.
     virtual void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) = 0;
 
     // The Close button and the Escape key do the same.
@@ -22,7 +23,7 @@ public:
     // a second at most. That goes for a window behind it and for the next question too. Keys count at once.
     virtual void closePanel() = 0;
 
-    // The same, but over everything below the top row, for content that needs more room: 1248 x 620 units.
+    // The same, but over everything below the top row, for content that needs more room: 1248 x 637 units.
     // While it is open, no key reaches the grid, the transport or the piano. Only the shortcuts for song files and
     // for closing the app work, because nobody would see what the others do.
     virtual void openWindow(const juce::String& /*title*/, std::unique_ptr<juce::Component> /*content*/) {}
@@ -42,13 +43,20 @@ public:
     virtual void closeQuestion() {} // Either of them.
 };
 
-// For panel content that has buttons of its own to put between the title and the Close button.
+// For panel content that has buttons of its own to put beside the Close button. Its title is only for screen readers.
 class PanelTitleRow {
 public:
     virtual ~PanelTitleRow() = default;
 
-    // Belongs to the content. It is made 44 units high and as wide as the title leaves free.
+    // Belongs to the content. It is made 44 units high and as wide as the Close button leaves free.
     virtual juce::Component& titleRow() = 0;
+};
+
+// For panel content that needs no title, because the button that opened it is lit and closes it again. Escape closes it
+// too. Its title is only for screen readers.
+class PanelWithoutTitle {
+public:
+    virtual ~PanelWithoutTitle() = default;
 };
 
 } // namespace iconsequence

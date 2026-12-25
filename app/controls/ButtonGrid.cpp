@@ -9,10 +9,12 @@ namespace {
 
 constexpr int buttonsInRow = 5;
 constexpr int rowCount = 3;
-constexpr int gapInGrid = 7;
+constexpr int gapInRow = 7;
+constexpr int gapBetweenRows = 6;
+constexpr int marginAbove = 6;
 constexpr int rowHeight = 51;
 static_assert(rowHeight >= look::size::touchTarget);
-static_assert(ButtonGrid::height == look::size::gap + rowCount * rowHeight + (rowCount - 1) * gapInGrid);
+static_assert(ButtonGrid::height == 2 * marginAbove + rowCount * rowHeight + (rowCount - 1) * gapBetweenRows);
 
 // In semitones. The upper row goes up by these, the lower one down.
 constexpr std::array<int, buttonsInRow> intervals{1, 2, 3, 5, 12};
@@ -32,18 +34,17 @@ bool holdsAnything(const Slot& slot)
 
 } // namespace
 
-ButtonGrid::ButtonGrid(AppContext& context)
-    : workspace(context.workspace), songChanges(context.songChanges), play(context.workspace)
+ButtonGrid::ButtonGrid(AppContext& context) : workspace(context.workspace), songChanges(context.songChanges)
 {
-    setTitle("Edit and play");
+    setTitle("Edit notes");
     setFocusContainerType(FocusContainerType::focusContainer);
 
     clear.setSignColour(look::colour::clearSign);
     connect(clear, [this] { workspace.clear(); });
-    connectStepButton(stepBack, -1, stepBackPress);
-    addAndMakeVisible(play);
-    connectStepButton(stepForward, 1, stepForwardPress);
+    connect(patternBreak, [this] { workspace.enterBreak(); });
     connect(stopNote, [this] { workspace.enterStop(); });
+    connectStepButton(stepBack, -1, stepBackPress);
+    connectStepButton(stepForward, 1, stepForwardPress);
     addPitchButtons();
 
     workspace.addListener(this);
@@ -104,14 +105,14 @@ void ButtonGrid::paint(juce::Graphics& g)
 
 void ButtonGrid::resized()
 {
-    juce::Array<juce::Component*> all{&clear, &stepBack, &play, &stepForward, &stopNote};
+    juce::Array<juce::Component*> all{&clear, &patternBreak, &stopNote, &stepBack, &stepForward};
     all.addArray(pitchButtons);
 
-    const auto area = getLocalBounds().reduced(look::size::gap);
-    const int width = (area.getWidth() - (buttonsInRow - 1) * gapInGrid) / buttonsInRow;
+    const auto area = getLocalBounds().reduced(look::size::gap, marginAbove);
+    const int width = (area.getWidth() - (buttonsInRow - 1) * gapInRow) / buttonsInRow;
     for (int index = 0; index < all.size(); ++index)
-        all[index]->setBounds(area.getX() + index % buttonsInRow * (width + gapInGrid),
-                              area.getY() + index / buttonsInRow * (rowHeight + gapInGrid), width, rowHeight);
+        all[index]->setBounds(area.getX() + index % buttonsInRow * (width + gapInRow),
+                              area.getY() + index / buttonsInRow * (rowHeight + gapBetweenRows), width, rowHeight);
 }
 
 } // namespace iconsequence

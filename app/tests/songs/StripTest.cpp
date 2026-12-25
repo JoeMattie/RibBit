@@ -3,79 +3,118 @@
 #include "core/edit/SongCommands.h"
 
 using namespace iconsequence;
+using test::ColumnNumbers;
 using test::SongRig;
-using Span = songs::BoxFace::Span;
 
 namespace {
+const std::vector<ColumnNumbers> threeColumns{{0, 1}, {2, -1, 3}, {0, 4}};
+
 std::vector<int> longSong(int positions)
 {
     std::vector<int> numbers;
     for (int place = 0; place < positions; ++place)
-        numbers.push_back(place % 100);
+        numbers.push_back(place);
     return numbers;
 }
 
 int placeOf(const SongRig& rig, int number)
 {
     const auto& order = rig.app.editor.song().order;
-    return static_cast<int>(std::ranges::find(order, test::numbered(number), &SongPlace::pattern) - order.begin());
+    const auto found =
+        std::ranges::find_if(order, [&](const Column& column) { return column.holds(test::numbered(number)); });
+    return static_cast<int>(found - order.begin());
 }
 
 int boxesMade(juce::Component& parent)
 {
     int count = 0;
     for (auto* child : parent.getChildren())
-        count += (dynamic_cast<songs::PositionBox*>(child) ? 1 : 0) + boxesMade(*child);
+        count += (dynamic_cast<songs::ColumnBox*>(child) ? 1 : 0) + boxesMade(*child);
     return count;
 }
 } // namespace
 
-TEST_CASE("each position has a box with its pattern number")
+TEST_CASE("each column has its number, and a slot for each row with its pattern number")
 {
-    SongRig rig({0, 0, 1, 2, 1});
-    CHECK(rig.boxesInView() == "00 00 01 02 01");
-    CHECK(rig.boxInView(2)->getTitle() == "Position 3, pattern 01");
+    SongRig rig(threeColumns);
+    CHECK(rig.boxesInView() == "00/01 02/--/03 00/04");
+    auto* box = rig.columnInView(1);
+    CHECK(box->number.getTitle() == "Column 2");
+    CHECK(box->slots[0].getTitle() == "Column 2, tracks 1 to 3, pattern 02");
+    CHECK(box->slots[1].getTitle() == "Column 2, tracks 4 to 6, empty");
+    CHECK(box->slots[2].getTitle() == "Column 2, tracks 7 to 9, pattern 03");
 }
 
-TEST_CASE("the strip marks the position on screen and the other places of its pattern")
+TEST_CASE("behind the last column there are only empty places, which screen readers leave out")
 {
-    SongRig rig({0, 0, 1, 2, 1});
-    rig.tap(2);
-    CHECK(rig.boxInView(2)->face().isShown);
-    CHECK_FALSE(rig.boxInView(2)->face().sharesShownPattern);
-    CHECK(rig.boxInView(4)->face().sharesShownPattern);
-    CHECK_FALSE(rig.boxInView(0)->face().sharesShownPattern);
-    CHECK(rig.boxInView(4)->getDescription() == "same pattern as on screen");
+    SongRig rig(threeColumns);
+    CHECK(rig.numberInView(2).isInSong);
+    CHECK_FALSE(rig.numberInView(3).isInSong);
+    CHECK_FALSE(rig.slotInView({3, 0}).number);
+    CHECK(rig.columnInView(2)->slots[0].isAccessible());
+    CHECK_FALSE(rig.columnInView(3)->slots[0].isAccessible());
+    CHECK_FALSE(rig.columnInView(3)->number.isAccessible());
+    rig.tap(5);
+    rig.tap(OrderSlot{5, 1});
+    CHECK(rig.selected() == "1");
 }
 
-TEST_CASE("the strip marks a selected group from its first to its last box")
+TEST_CASE("a song opens with its whole first column selected")
 {
-    SongRig rig({0, 1, 2, 3, 4});
-    rig.selectGroup(1, 3);
-    const auto face = [&](int place) { return rig.boxInView(place)->face(); };
-    CHECK(face(0).span == Span::none);
-    CHECK((face(1).span == Span::group && face(1).spanStarts && !face(1).spanEnds));
-    CHECK((face(2).span == Span::group && !face(2).spanStarts && !face(2).spanEnds));
-    CHECK((face(3).span == Span::group && !face(3).spanStarts && face(3).spanEnds));
-    CHECK(face(4).span == Span::none);
+    SongRig rig(threeColumns);
+    CHECK(rig.selected() == "1");
+    CHECK(rig.selectedInView() == "1");
+    CHECK(rig.slotInView({0, 0}).isSelected);
+    CHECK(rig.slotInView({0, 1}).isSelected);
+    CHECK_FALSE(rig.slotInView({0, 2}).isSelected); // Empty, so it stays dark.
+}
+
+TEST_CASE("a tap on a pattern selects only that one, and a tap on the number the whole column")
+{
+    SongRig rig(threeColumns);
+    rig.tap(OrderSlot{1, 2});
+    CHECK(rig.selected() == "2:3");
+    CHECK(rig.selectedInView() == "2:3");
+    CHECK(rig.numberInView(1).isShown);
+    CHECK_FALSE(rig.numberInView(1).isSelected);
+    rig.tap(1);
+    CHECK(rig.selected() == "2");
+    CHECK(rig.selectedInView() == "2");
+    rig.tap(OrderSlot{1, 1}); // An empty slot, where NEW can put a pattern.
+    CHECK(rig.selected() == "2:2");
+    CHECK(rig.selectedInView() == "2:2");
+}
+
+TEST_CASE("the strip marks the other places that play a selected pattern")
+{
+    SongRig rig({{0, 1}, {0, 2, 1}, {3}});
+    const auto shares = [&](OrderSlot slot) { return rig.slotInView(slot).sharesSelectedPattern; };
+    CHECK(shares({1, 0}));
+    CHECK(shares({1, 2})); // In another row.
+    CHECK_FALSE(shares({0, 0}));
+    CHECK_FALSE(shares({1, 1}));
+    rig.tap(OrderSlot{0, 1});
+    CHECK_FALSE(shares({1, 0}));
+    CHECK(shares({1, 2}));
+    CHECK(rig.columnInView(1)->slots[2].getDescription() == "same pattern as the selected one");
 }
 
 TEST_CASE("the strip marks what Loop repeats")
 {
     SongRig rig({0, 1, 2});
     rig.tap(1);
-    CHECK(rig.boxInView(1)->face().span == Span::none);
+    CHECK_FALSE(rig.numberInView(1).isLooped);
     rig.app.workspace.setLooping(true);
-    const auto face = rig.boxInView(1)->face();
-    CHECK((face.span == Span::loop && face.spanStarts && face.spanEnds));
-    CHECK(rig.boxInView(0)->face().span == Span::none);
+    const auto face = rig.numberInView(1);
+    CHECK((face.isLooped && face.loopStarts && face.loopEnds));
+    CHECK_FALSE(rig.numberInView(0).isLooped);
     rig.app.workspace.setLooping(false);
-    CHECK(rig.boxInView(1)->face().span == Span::none);
+    CHECK_FALSE(rig.numberInView(1).isLooped);
 }
 
 TEST_CASE("the strip follows undo and redo of every kind of change")
 {
-    SongRig rig({0, 1, 2});
+    SongRig rig(threeColumns);
     const auto check = [&](const std::string& before, const std::string& after) {
         CHECK(rig.boxesInView() == after);
         rig.undo();
@@ -84,36 +123,96 @@ TEST_CASE("the strip follows undo and redo of every kind of change")
         CHECK(rig.boxesInView() == after);
         CHECK(rig.boxesInView() == rig.order());
     };
-    rig.press("New pattern");
-    check("00 01 02", "00 03 01 02");
+    rig.tap(OrderSlot{0, 0});
+    rig.press("New");
+    check("00/01 02/--/03 00/04", "00/01 05 02/--/03 00/04");
     rig.press("Higher pattern number");
-    check("00 03 01 02", "00 04 01 02");
+    check("00/01 05 02/--/03 00/04", "00/01 06 02/--/03 00/04");
     rig.drag(1, 3);
-    check("00 04 01 02", "00 01 02 04");
+    check("00/01 06 02/--/03 00/04", "00/01 02/--/03 00/04 06");
+    rig.drag(OrderSlot{0, 1}, OrderSlot{1, 1});
+    check("00/01 02/--/03 00/04 06", "00 02/01/03 00/04 06");
     rig.press("Delete");
-    check("00 01 02 04", "00 01 02");
+    check("00 02/01/03 00/04 06", "00 02/--/03 00/04 06");
 }
 
-TEST_CASE("a dragged box shows where it will land, and lands there")
+TEST_CASE("a dragged column shows where it will land, and lands there")
 {
-    SongRig rig({0, 1, 2, 3, 4});
+    SongRig rig({{0}, {1, 5}, {2}, {3}, {4}});
     rig.mouse.press(rig.middleOf(1));
     rig.mouse.dragTo(rig.middleOf(3));
-    CHECK(rig.boxesInView() == "00 02 03 __ 04");
-    CHECK(rig.order() == "00 01 02 03 04"); // Nothing has changed yet.
+    CHECK(rig.boxesInView() == "00 02 03 __/__/__/__ 04");
+    CHECK(rig.order() == "00 01/05 02 03 04"); // Nothing has changed yet.
     rig.mouse.dragTo(rig.middleOf(2));
-    CHECK(rig.boxesInView() == "00 02 __ 03 04");
+    CHECK(rig.boxesInView() == "00 02 __/__/__/__ 03 04");
     rig.mouse.release();
     rig.deliverChanges();
-    CHECK(rig.boxesInView() == "00 02 01 03 04");
-    CHECK(rig.order() == "00 02 01 03 04");
-    CHECK(rig.shown() == 0); // Dragging does not choose what is on screen.
+    CHECK(rig.boxesInView() == "00 02 01/05 03 04");
+    CHECK(rig.order() == "00 02 01/05 03 04");
+    CHECK(rig.selected() == "1"); // Dragging a column does not choose what is on screen.
     rig.undo();
-    CHECK(rig.order() == "00 01 02 03 04");
+    CHECK(rig.order() == "00 01/05 02 03 04");
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
-TEST_CASE("a box can be dragged to both ends, and further out than the strip")
+TEST_CASE("a pattern dragged onto an empty slot moves there, in any row, and is then selected")
+{
+    SongRig rig(threeColumns);
+    rig.mouse.press(rig.middleOf(OrderSlot{0, 1}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 3}));
+    CHECK(rig.boxesInView() == "00 02/--/03/__ 00/04");
+    CHECK(rig.order() == "00/01 02/--/03 00/04");
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "00 02/--/03/01 00/04");
+    CHECK(rig.boxesInView() == rig.order());
+    CHECK(rig.selected() == "2:4");
+    rig.undo();
+    CHECK(rig.order() == "00/01 02/--/03 00/04");
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a pattern dragged onto another one swaps with it, in any row")
+{
+    SongRig rig(threeColumns);
+    rig.mouse.press(rig.middleOf(OrderSlot{0, 1}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 2}));
+    CHECK(rig.boxesInView() == "00/03 02/--/__ 00/04"); // The other one already shows where it goes.
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "00/03 02/--/01 00/04");
+    CHECK(rig.selected() == "2:3");
+}
+
+TEST_CASE("a pattern can be dragged behind the last column")
+{
+    SongRig rig(threeColumns);
+    rig.drag(OrderSlot{0, 1}, OrderSlot{3, 2});
+    CHECK(rig.order() == "00 02/--/03 00/04 --/--/01");
+    CHECK(rig.selected() == "4:3");
+}
+
+TEST_CASE("a column goes away with its last pattern, and what was dragged stays selected")
+{
+    SongRig rig({{0}, {1}, {-1, 2}});
+    rig.mouse.press(rig.middleOf(OrderSlot{0, 0}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 0}));
+    CHECK(rig.boxesInView() == "-- 01 __/02");
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "01 00/02");
+    CHECK(rig.selected() == "2:1");
+}
+
+TEST_CASE("an empty slot cannot be dragged")
+{
+    SongRig rig(threeColumns);
+    rig.drag(OrderSlot{1, 1}, OrderSlot{0, 0});
+    CHECK(rig.order() == "00/01 02/--/03 00/04");
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("a column can be dragged to both ends, and further out than the strip")
 {
     SongRig rig({0, 1, 2, 3});
     rig.drag(2, 0);
@@ -131,27 +230,31 @@ TEST_CASE("a box can be dragged to both ends, and further out than the strip")
     CHECK(rig.order() == "01 03 02 00");
 }
 
-TEST_CASE("the position on screen stays on screen when a box is dragged")
+TEST_CASE("the column on screen stays on screen when another one is dragged")
 {
     SongRig rig({0, 1, 2, 3});
-    rig.tap(2);
+    rig.tap(OrderSlot{2, 0});
     rig.drag(0, 3);
-    CHECK(rig.shown() == 1);
-    CHECK(rig.app.workspace.shownPatternId() == test::numbered(2));
+    CHECK(rig.selected() == "2:1");
+    CHECK(rig.order() == "01 02 03 00");
     rig.drag(1, 0);
-    CHECK(rig.shown() == 0);
+    CHECK(rig.selected() == "1:1");
 }
 
 TEST_CASE("letting go where the drag began changes nothing")
 {
     SongRig rig({0, 1, 2});
-    rig.mouse.press(rig.middleOf(1));
-    rig.mouse.dragTo(rig.middleOf(2));
-    rig.mouse.dragTo(rig.middleOf(1));
-    rig.mouse.release();
-    CHECK(rig.order() == "00 01 02");
-    CHECK(rig.shown() == 0);
-    CHECK_FALSE(rig.app.editor.canUndo());
+    const auto thereAndBack = [&](auto from, auto to) {
+        rig.mouse.press(rig.middleOf(from));
+        rig.mouse.dragTo(rig.middleOf(to));
+        rig.mouse.dragTo(rig.middleOf(from));
+        rig.mouse.release();
+        CHECK(rig.order() == "00 01 02");
+        CHECK(rig.selected() == "1");
+        CHECK_FALSE(rig.app.editor.canUndo());
+    };
+    thereAndBack(1, 2);
+    thereAndBack(OrderSlot{1, 0}, OrderSlot{2, 2});
 }
 
 TEST_CASE("a click that slips a little is still a tap")
@@ -160,37 +263,45 @@ TEST_CASE("a click that slips a little is still a tap")
     rig.mouse.press(rig.middleOf(1));
     rig.mouse.dragTo(rig.middleOf(1) + juce::Point{3.0f, 0.0f});
     rig.mouse.release();
-    CHECK(rig.shown() == 1);
+    CHECK(rig.selected() == "2");
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
-TEST_CASE("a box held at the edge scrolls the strip, to the last and to the first position")
+TEST_CASE("what is held at the edge scrolls the strip, to the last and to the first column")
 {
-    SongRig rig(longSong(100));
-    const auto rightEdge = rig.middleOf(17) + juce::Point{30.0f, 0.0f};
-    const auto leftEdge = rig.middleOf(0) - juce::Point{30.0f, 0.0f};
+    for (const bool isPattern : {false, true}) {
+        CAPTURE(isPattern);
+        SongRig rig(longSong(100));
+        const auto middle = [&](int place) {
+            return isPattern ? rig.middleOf(OrderSlot{place, 0}) : rig.middleOf(place);
+        };
+        const auto isGap = [&](int place) { return rig.slotInView({place, 0}).isGap; };
+        const auto rightEdge = middle(19) + juce::Point{15.0f, 0.0f};
+        const auto leftEdge = middle(0) - juce::Point{15.0f, 0.0f};
 
-    rig.mouse.press(rig.middleOf(2));
-    rig.mouse.dragTo(rightEdge);
-    rig.mouse.hold(5000);
-    CHECK(rig.boxInView(99)->face().isGap);
-    rig.mouse.release();
-    rig.deliverChanges();
-    CHECK(placeOf(rig, 2) == 99);
+        rig.mouse.press(middle(2));
+        rig.mouse.dragTo(rightEdge);
+        rig.mouse.hold(5000);
+        const int last = isPattern ? 100 : 99; // A pattern can also go behind the last column.
+        CHECK(isGap(last));
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(placeOf(rig, 2) == 99);
 
-    rig.mouse.press(rig.middleOf(99));
-    rig.mouse.dragTo(leftEdge);
-    rig.mouse.hold(5000);
-    CHECK(rig.boxInView(0)->face().isGap);
-    rig.mouse.release();
-    rig.deliverChanges();
-    CHECK(placeOf(rig, 2) == 0);
+        rig.mouse.press(middle(99));
+        rig.mouse.dragTo(leftEdge);
+        rig.mouse.hold(5000);
+        CHECK(isGap(0));
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(placeOf(rig, 2) == 0);
+    }
 }
 
 TEST_CASE("a drag ends when the order changes under it")
 {
     SongRig rig({0, 1, 2, 3});
-    rig.press("Repeat pattern");
+    rig.press("Repeat");
     rig.mouse.press(rig.middleOf(4));
     rig.mouse.dragTo(rig.middleOf(1));
     rig.undo();
@@ -200,13 +311,12 @@ TEST_CASE("a drag ends when the order changes under it")
     CHECK(rig.order() == "00 01 02 03");
 }
 
-TEST_CASE("a drag ends when undo swaps two equal patterns under it")
+TEST_CASE("a drag ends when undo swaps two equal columns under it")
 {
     for (const bool deliverBeforeRelease : {true, false}) {
         CAPTURE(deliverBeforeRelease);
         SongRig rig({0, 0, 1});
         rig.drag(0, 1);
-        rig.selectGroup(1, 1);
         rig.mouse.press(rig.middleOf(1));
         rig.mouse.dragTo(rig.middleOf(2));
         rig.app.workspace.undo();
@@ -217,11 +327,10 @@ TEST_CASE("a drag ends when undo swaps two equal patterns under it")
         CHECK(rig.order() == "00 00 01");
         CHECK(rig.boxesInView() == "00 00 01");
         CHECK(rig.app.editor.canRedo());
-        CHECK(test::find(rig.area, "Group").getButtonText() == "GROUP 1 to 1");
     }
 }
 
-TEST_CASE("a drag does nothing when undo swapped two equal patterns and nothing on screen tells the strip")
+TEST_CASE("a drag does nothing when undo swapped two equal columns and nothing on screen tells the strip")
 {
     const auto identities = [](const SongRig& rig) {
         std::vector<Identity> places;
@@ -234,7 +343,7 @@ TEST_CASE("a drag does nothing when undo swapped two equal patterns and nothing 
     rig.drag(0, 1);
     const auto swapped = identities(rig);
     REQUIRE(swapped != original);
-    rig.tap(2); // The page stays on this position, so only the check on release can stop the drag.
+    rig.tap(2); // The page stays on this column, so only the check on release can stop the drag.
     rig.mouse.press(rig.middleOf(0));
     rig.mouse.dragTo(rig.middleOf(2));
     rig.app.workspace.undo();
@@ -249,8 +358,8 @@ TEST_CASE("a drag does nothing when undo swapped two equal patterns and nothing 
 TEST_CASE("a gesture that ends on a song that has just changed does nothing")
 {
     SongRig rig({0, 1, 2});
-    rig.tap(2);
-    rig.press("New pattern");
+    rig.tap(OrderSlot{2, 0});
+    rig.press("New");
     REQUIRE(rig.order() == "00 01 02 03");
 
     SUBCASE("a tap")
@@ -266,7 +375,7 @@ TEST_CASE("a gesture that ends on a song that has just changed does nothing")
         rig.mouse.press(last);
         rig.mouse.release();
     }
-    SUBCASE("a drag")
+    SUBCASE("a drag of a column")
     {
         const auto first = rig.middleOf(0);
         rig.mouse.press(rig.middleOf(1));
@@ -274,11 +383,20 @@ TEST_CASE("a gesture that ends on a song that has just changed does nothing")
         rig.app.workspace.undo();
         rig.mouse.release();
     }
+    SUBCASE("a drag of a pattern")
+    {
+        const auto free = rig.middleOf(OrderSlot{0, 2});
+        rig.mouse.press(rig.middleOf(OrderSlot{1, 0}));
+        rig.mouse.dragTo(free);
+        rig.app.workspace.undo();
+        rig.mouse.release();
+    }
     SUBCASE("a press by a screen reader")
     {
-        auto* last = rig.boxInView(3);
+        auto* last = rig.columnInView(3);
         rig.app.workspace.undo();
-        last->onAccessiblePress(3);
+        last->number.onAccessiblePress(3);
+        last->slots[0].onAccessiblePress({3, 0});
     }
     rig.deliverChanges();
     CHECK(rig.order() == "00 01 02");
@@ -286,36 +404,19 @@ TEST_CASE("a gesture that ends on a song that has just changed does nothing")
     CHECK(rig.shown() == 2);
 }
 
-TEST_CASE("a tap for a group that ends on a song that has just changed does not count")
+TEST_CASE("a screen reader selects a pattern and a whole column")
 {
-    SongRig rig({0, 1, 2});
-    auto& group = test::find(rig.area, "Group");
-    rig.tap(2);
-    rig.press("New pattern");
-    rig.press("Group");
-
-    SUBCASE("the first one")
-    {
-        rig.mouse.press(rig.middleOf(3));
-        rig.app.workspace.undo();
-        rig.mouse.release();
-        rig.deliverChanges();
-        CHECK(group.getButtonText().contains("first"));
-    }
-    SUBCASE("the last one")
-    {
-        rig.tap(1);
-        rig.mouse.press(rig.middleOf(3));
-        rig.app.workspace.undo();
-        rig.mouse.release();
-        rig.deliverChanges();
-        CHECK(group.getButtonText().contains("last"));
-        rig.tap(2);
-        CHECK(group.getButtonText() == "GROUP 2 to 3");
-    }
+    SongRig rig(threeColumns);
+    const auto press = [](juce::Component& box) {
+        REQUIRE(box.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::press));
+    };
+    press(rig.columnInView(1)->slots[2]);
+    CHECK(rig.selected() == "2:3");
+    press(rig.columnInView(2)->number);
+    CHECK(rig.selected() == "3");
 }
 
-TEST_CASE("a finger holds a box for a moment to pick it up")
+TEST_CASE("a finger holds something for a moment to pick it up")
 {
     SongRig rig({0, 1, 2, 3});
     rig.strip.isFinger = [](const juce::MouseEvent&) { return true; };
@@ -327,16 +428,32 @@ TEST_CASE("a finger holds a box for a moment to pick it up")
         rig.mouse.hold(1000);
         rig.mouse.release();
         CHECK(rig.order() == "00 01 02 03");
-        CHECK(rig.shown() == 0);
+        CHECK(rig.selected() == "1");
     }
-    SUBCASE("a box that was held can be dragged")
+    SUBCASE("neither does a swipe that begins on an empty slot")
+    {
+        rig.mouse.press(rig.middleOf(OrderSlot{1, 2}));
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 2}));
+        rig.mouse.release();
+        CHECK(rig.selected() == "1");
+    }
+    SUBCASE("a column that was held can be dragged")
     {
         rig.mouse.press(rig.middleOf(1));
         rig.mouse.hold(320);
-        CHECK(rig.boxesInView() == "00 __ 02 03");
+        CHECK(rig.boxesInView() == "00 __/__/__/__ 02 03");
         rig.mouse.dragTo(rig.middleOf(3));
         rig.mouse.release();
         CHECK(rig.order() == "00 02 03 01");
+    }
+    SUBCASE("a pattern that was held can be dragged")
+    {
+        rig.mouse.press(rig.middleOf(OrderSlot{1, 0}));
+        rig.mouse.hold(320);
+        CHECK(rig.boxesInView() == "00 __ 02 03");
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 1}));
+        rig.mouse.release();
+        CHECK(rig.order() == "00 02 03/01");
     }
     SUBCASE("a slow tap is still a tap")
     {
@@ -344,28 +461,31 @@ TEST_CASE("a finger holds a box for a moment to pick it up")
         rig.mouse.hold(1000);
         rig.mouse.release();
         CHECK(rig.order() == "00 01 02 03");
-        CHECK(rig.shown() == 1);
+        CHECK(rig.selected() == "2");
     }
 }
 
-TEST_CASE("a long song makes only the boxes that are in view")
+TEST_CASE("a long song makes only the columns that are in view")
 {
     SongRig rig(longSong(mostOrderEntries));
-    CHECK(boxesMade(rig.area) <= 22);
-    CHECK(rig.boxInView(0) != nullptr);
-    CHECK(rig.boxInView(100) == nullptr);
+    CHECK(boxesMade(rig.area) <= 23); // Twenty, two that can be in part, and the one for dragging.
+    CHECK(rig.columnInView(0) != nullptr);
+    CHECK(rig.columnInView(100) == nullptr);
 }
 
-TEST_CASE("the arrows beside the strip scroll it, and are greyed out at the ends")
+TEST_CASE("20 columns are in view, and the arrows scroll the strip and are greyed out at the ends")
 {
-    SongRig rig(longSong(40));
+    SongRig rig(longSong(45));
+    CHECK(rig.strip.isInView(19));
+    CHECK_FALSE(rig.strip.isInView(20));
     CHECK(rig.isGreyedOut("Scroll back"));
     rig.press("Scroll forward");
     CHECK_FALSE(rig.strip.isInView(0));
-    CHECK(rig.strip.isInView(17)); // One box stays in view.
+    CHECK(rig.strip.isInView(19)); // One column stays in view.
     CHECK_FALSE(rig.isGreyedOut("Scroll back"));
     rig.press("Scroll forward");
-    CHECK(rig.strip.isInView(39));
+    rig.press("Scroll forward");
+    CHECK(rig.strip.isInView(44));
     CHECK(rig.isGreyedOut("Scroll forward"));
 
     SongRig shortSong({0, 1});
@@ -373,18 +493,25 @@ TEST_CASE("the arrows beside the strip scroll it, and are greyed out at the ends
     CHECK(shortSong.isGreyedOut("Scroll forward"));
 }
 
-TEST_CASE("a new position past the visible part comes into view")
+TEST_CASE("a new column past the visible part comes into view")
 {
-    SongRig rig(longSong(18));
-    rig.tap(17);
-    rig.press("Repeat pattern");
-    CHECK(rig.shown() == 18);
-    CHECK(rig.strip.isInView(18));
+    SongRig rig(longSong(20));
+    rig.tap(19);
+    rig.press("Repeat");
+    CHECK(rig.shown() == 20);
+    CHECK(rig.strip.isInView(20));
 }
 
-TEST_CASE("the tooltip of a box warns when an edit would change other positions too")
+TEST_CASE("the tooltip says what a place is, and warns when an edit would change other places too")
 {
-    SongRig rig({0, 1, 0});
-    CHECK(rig.strip.tooltipFor(1) == "Position 2 plays pattern 01. Tap to show it. Drag to move it.");
-    CHECK(rig.strip.tooltipFor(2).contains("plays at 2 positions. An edit changes them all."));
+    SongRig rig({{0, 1}, {0}});
+    const auto tooltipAt = [&](int place, std::optional<int> row) {
+        const int y = row ? songs::NumberBox::height + *row * songs::SlotBox::height + 5 : 5;
+        return rig.strip.tooltipAt({place * songs::ColumnBox::width + 5, y});
+    };
+    CHECK(tooltipAt(0, std::nullopt) == "Column 1. Tap to select all its patterns. Drag to move the column.");
+    CHECK(tooltipAt(0, 1) == "Column 1, tracks 4 to 6, pattern 01. Tap to select it. Drag to move it.");
+    CHECK(tooltipAt(1, 0).contains("plays in 2 places. An edit changes them all."));
+    CHECK(tooltipAt(1, 1).contains("No pattern plays here."));
+    CHECK(tooltipAt(2, 0).isEmpty());
 }

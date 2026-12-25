@@ -3,8 +3,8 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int faderWidth = 52;
-constexpr int labelHeight = 24;
+constexpr int faderWidth = 46;
+constexpr int labelHeight = 17;
 constexpr auto digits = "0123456789";
 } // namespace
 
@@ -28,7 +28,8 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
 
     number.setTitle(name + " number");
     number.setTooltip(name + ". Click to type a number from 0 to 100.");
-    number.setFont(look::font::readout());
+    number.setFont(look::font::heading()); // The next larger one has no room for 100%.
+    number.setBorderSize(juce::BorderSize<int>{1});
     number.setJustificationType(juce::Justification::centred);
     number.setColour(juce::Label::backgroundColourId, look::colour::page);
     number.setColour(juce::Label::outlineColourId, look::colour::outline);
@@ -92,22 +93,24 @@ void VolumeControl::paint(juce::Graphics& g)
 {
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
-    g.drawText(getName(), number.getBounds().withY(0).withHeight(labelHeight), juce::Justification::centred, false);
+    g.drawText(getName(), getLocalBounds().removeFromTop(labelHeight), juce::Justification::centredRight, false);
 }
 
-// The master has nothing under its fader, but it is as long as the others, so that the same height means the same
-// volume.
 void VolumeControl::resized()
 {
-    auto area = getLocalBounds().withTrimmedBottom(look::size::touchTarget + look::size::gap);
+    auto area = getLocalBounds().withTrimmedTop(labelHeight);
     fader.setBounds(area.removeFromLeft(faderWidth));
-    area.removeFromLeft(look::size::gap / 2);
-    number.setBounds(area.withTrimmedTop(labelHeight).withHeight(look::size::touchTarget));
+    number.setBounds(area.removeFromRight(look::size::touchTarget).withHeight(look::size::touchTarget));
 }
 
 juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
 {
-    return number.getBounds().withTop(number.getBottom()).withBottom(fader.getBottom());
+    return number.getBounds().withTop(number.getBottom()).withBottom(getHeight());
+}
+
+juce::Rectangle<int> VolumeControl::spaceAboveFader() const
+{
+    return fader.getBounds().withTop(0).withBottom(fader.getY());
 }
 
 } // namespace iconsequence::mixer

@@ -1,29 +1,25 @@
 #include "OverloadLine.h"
+#include "SoundStatusText.h"
 
 namespace iconsequence {
 
 namespace {
 constexpr int quietSecondsBeforeRepeating = 60;
 constexpr double lowestCloseLoad = 0.5;
+
+juce::String inFewWords(const SoundStatus& status)
+{
+    if (status.problem.isNotEmpty())
+        return "No sound";
+    return status.overload == Overload::droppingOut
+               ? "Sound is dropping out"
+               : "Sound at " + juce::String(juce::roundToInt(100 * status.averageLoad)) + "% of the limit";
+}
 } // namespace
 
-juce::String describeOverload(const SoundStatus& status)
+OverloadLine::OverloadLine(const SoundOutput& output, Room roomForText) : sound(output), room(roomForText)
 {
-    switch (status.overload) {
-    case Overload::none:
-        return {};
-    case Overload::closeToLimit:
-        return "Sound is at " + juce::String(juce::roundToInt(100 * status.averageLoad)) +
-               "% of what this computer can do.";
-    case Overload::droppingOut:
-        return "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once.";
-    }
-    return {};
-}
-
-OverloadLine::OverloadLine(const SoundOutput& output) : sound(output)
-{
-    setInterceptsMouseClicks(false, false);
+    setInterceptsMouseClicks(room == Room::fewWords, false); // For its tooltip.
     startTimerHz(1);
     show(sound.status());
 }
@@ -38,20 +34,17 @@ void OverloadLine::show(const SoundStatus& now)
     } else {
         lastCloseLoad = 0;
     }
-    const auto text = describeOverload(status);
+    const auto isSilent = room == Room::fewWords && now.problem.isNotEmpty();
+    const auto text = isSilent ? describe(now) : describeOverload(status);
     if (text != getTitle()) {
         setTitle(text);
-        colour = now.overload == Overload::droppingOut ? look::colour::warning : look::colour::text;
+        words = room == Room::fewWords ? inFewWords(status) : text;
+        const auto isBad = isSilent || now.overload == Overload::droppingOut;
+        colour = isBad ? look::colour::warning : look::colour::text;
         repaint();
     }
     setVisible(text.isNotEmpty());
     announceWhenNew(now.overload);
-}
-
-void OverloadLine::visibilityChanged()
-{
-    if (onComeOrGo)
-        onComeOrGo(isVisible());
 }
 
 void OverloadLine::announceWhenNew(Overload overload)
@@ -75,9 +68,11 @@ void OverloadLine::announceWhenNew(Overload overload)
 
 void OverloadLine::paint(juce::Graphics& g)
 {
+    if (room == Room::fewWords)
+        g.fillAll(look::colour::panel);
     g.setColour(colour);
-    g.setFont(look::font::label());
-    g.drawFittedText(getTitle(), getLocalBounds(), juce::Justification::centredLeft, 2, 1.0f);
+    g.setFont(room == Room::fewWords ? look::font::heading() : look::font::label());
+    g.drawFittedText(words, getLocalBounds(), juce::Justification::centredLeft, room == Room::fewWords ? 1 : 2, 1.0f);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> OverloadLine::createAccessibilityHandler()

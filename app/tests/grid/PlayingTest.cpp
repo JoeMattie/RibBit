@@ -1,3 +1,4 @@
+#include "ExamplePatterns.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
@@ -20,13 +21,14 @@ struct PlayingGrid : TestGrid {
     {
         auto song = context.editor.song();
         song.tracks.at(pressed.track).volume = volumeOfTrack;
-        auto& pattern = song.patterns.front();
-        pattern.at(pressed) = Note{.pitch = Pitch{72}};
-        pattern.at({pressed.track, songNote}) = Note{.pitch = Pitch{60}};
-        pattern.at({pressed.track, songStop}) = Stop{};
-        pattern.at({0, 0}) = Note{.pitch = Pitch{48}};
-        pattern.at({5, 1}) = Note{.pitch = Pitch{55}};
-        pattern.at({5, 9}) = Note{.pitch = Pitch{57}};
+        SlotGrid slots;
+        slots.at(pressed) = Note{.pitch = Pitch{72}};
+        slots.at({pressed.track, songNote}) = Note{.pitch = Pitch{60}};
+        slots.at({pressed.track, songStop}) = Stop{};
+        slots.at({0, 0}) = Note{.pitch = Pitch{48}};
+        slots.at({5, 1}) = Note{.pitch = Pitch{55}};
+        slots.at({5, 9}) = Note{.pitch = Pitch{57}};
+        fillColumn(song, 0, slots);
         REQUIRE(context.editor.open(song).ok());
         context.workspace.togglePlay();
         playSteps(2);

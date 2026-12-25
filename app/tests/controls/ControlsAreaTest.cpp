@@ -1,3 +1,4 @@
+#include "../ButtonLook.h"
 #include "Checks.h"
 
 #include "controls/ControlsArea.h"
@@ -52,6 +53,51 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
 {
     ControlsRig rig;
     checkButtons(rig.area);
+}
+
+TEST_CASE("the controls stand in two rows, with Play beside To start and Options beside the Mixer")
+{
+    ControlsRig rig;
+    const auto checkRow = [&rig](std::initializer_list<const char*> titles) {
+        const auto placeOf = [&rig](const char* title) {
+            auto& control = find<juce::Component>(rig.area, title);
+            return rig.area.getLocalArea(&control, control.getLocalBounds());
+        };
+        const auto top = placeOf(*titles.begin()).getY();
+        int end = 0;
+        for (const auto* title : titles) {
+            INFO(title);
+            const auto place = placeOf(title);
+            CHECK(place.getX() > end);
+            if (juce::String(title) != "Mixer")
+                CHECK(place.getY() == top);
+            end = place.getRight();
+        }
+    };
+    checkRow({"Back to start", "Play", "Loop", "Shuffle %", "Velocity", "Glide", "Undo", "Redo", "Mixer"});
+    checkRow({"Cut", "Copy", "Paste", "Tempo", "Slower", "Faster", "Rotate left", "Rotate right", "Select track",
+              "Select all", "Dragging moves notes", "Options", "Mixer"});
+}
+
+TEST_CASE("Play lights up and turns into Stop")
+{
+    ControlsRig rig;
+    rig.press("Play");
+    CHECK(rig.app.workspace.isPlaying());
+    auto& stop = find(rig.area, "Stop");
+    CHECK(stop.getToggleState());
+    CHECK(pointsIn(stop, look::colour::textOnActive) > 100); // The square of Stop has no colour of its own.
+    CHECK(pointsIn(stop, look::colour::active) > stop.getWidth() * stop.getHeight() / 2);
+    rig.runSteps(3);
+    rig.press("Stop");
+    CHECK_FALSE(rig.app.workspace.isPlaying());
+    CHECK_FALSE(find(rig.area, "Play").getToggleState());
+}
+
+TEST_CASE("the triangle of Play is green, and nothing else on the button has a colour")
+{
+    ControlsRig rig;
+    checkSign(find(rig.area, "Play"), look::colour::ribbitGreen, find(rig.area, "Back to start"));
 }
 
 TEST_CASE("back to start and loop do their jobs")
@@ -190,37 +236,6 @@ TEST_CASE("undo and redo can be pressed only when there is something to bring ba
     CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
 }
 
-TEST_CASE("Pattern break ends the pattern at the cursor")
-{
-    ControlsRig rig;
-    rig.press("Pattern break");
-    CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 0)));
-}
-
-TEST_CASE("Play stands in the free place beside Options when asked to, and nothing else moves")
-{
-    ControlsRig rig;
-    std::vector<juce::Rectangle<int>> before;
-    for (const auto* child : rig.area.getChildren())
-        before.push_back(child->getBounds());
-    auto& play = find(rig.area, "Play");
-    CHECK_FALSE(play.isVisible());
-
-    rig.area.showPlay(true);
-    CHECK(play.isVisible());
-    checkButtons(rig.area); // It covers nothing.
-    CHECK(play.getX() > find(rig.area, "Options").getRight());
-    for (int index = 0; index < rig.area.getNumChildComponents(); ++index)
-        CHECK(rig.area.getChildComponent(index)->getBounds() == before[static_cast<std::size_t>(index)]);
-    rig.press("Play");
-    CHECK(rig.app.workspace.isPlaying());
-    CHECK(rig.isLit("Stop"));
-
-    rig.area.showPlay(false);
-    CHECK_FALSE(play.isVisible());
-    CHECK(rig.app.workspace.isPlaying());
-}
-
 TEST_CASE("the selection and clipboard buttons do their jobs")
 {
     ControlsRig rig;
@@ -235,7 +250,7 @@ TEST_CASE("the selection and clipboard buttons do their jobs")
     CHECK(rig.app.workspace.selection() == SlotRect::wholeGrid());
     rig.press("Cut");
     CHECK_FALSE(rig.noteAt(0, 0));
-    if (!rig.coreCan(pasteSlots(PatternId{1}, {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+    if (!rig.coreCan(pasteSlots(0, {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
         return;
     rig.press("Paste");
     CHECK(rig.noteAt(0, 0));
@@ -254,7 +269,7 @@ TEST_CASE("one button switches dragging between move and copy")
     CHECK(rig.app.workspace.dragAction() == DragAction::move);
 }
 
-TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing, and Loop still works")
+TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing, and Loop and Play still work")
 {
     ControlsRig rig;
     Workspace& workspace = rig.app.workspace;
@@ -271,8 +286,8 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     const SlotRect selected = workspace.selection();
 
     workspace.setDragging(true);
-    for (const auto* title : {"Undo", "Redo", "Glide", "Pattern break", "Cut", "Copy", "Paste", "Rotate left",
-                              "Rotate right", "Select track", "Select all"}) {
+    for (const auto* title : {"Undo", "Redo", "Glide", "Cut", "Copy", "Paste", "Rotate left", "Rotate right",
+                              "Select track", "Select all"}) {
         INFO(title);
         rig.press(title);
         CHECK(rig.song() == before);
@@ -286,6 +301,10 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
 
     rig.press("Loop");
     CHECK(workspace.isLooping());
+    rig.press("Play");
+    CHECK(workspace.isPlaying());
+    rig.press("Stop");
+    CHECK_FALSE(workspace.isPlaying());
 
     workspace.setDragging(false);
     rig.press("Cut");
@@ -317,13 +336,13 @@ TEST_CASE("rotate and glide change the notes")
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
 
-    if (rig.coreCan(rotateSlots(PatternId{1}, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
+    if (rig.coreCan(rotateSlots(0, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
         rig.press("Rotate left");
         CHECK(rig.noteAt(0, 3));
         rig.press("Rotate right");
         CHECK(rig.noteAt(0, 0));
     }
-    if (rig.coreCan(setGlide(PatternId{1}, SlotRect::single({0, 0}), true))) {
+    if (rig.coreCan(setGlide(0, SlotRect::single({0, 0}), true))) {
         rig.press("Glide");
         CHECK(rig.noteAt(0, 0)->glide);
         CHECK(rig.isLit("Glide"));

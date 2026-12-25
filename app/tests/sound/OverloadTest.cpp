@@ -33,6 +33,8 @@ public:
     int milliseconds = 0;
 };
 
+constexpr int widthInSoundSettings = 1200;
+
 struct Line {
     FakeComputer computer;
     SlowSource source;
@@ -42,7 +44,7 @@ struct Line {
 
     Line()
     {
-        line.setSize(layout::areaBounds().overload.getWidth(), OverloadLine::height);
+        line.setSize(widthInSoundSettings, OverloadLine::height);
         line.announce = [this](const juce::String& text) { announced.push_back(text); };
     }
 
@@ -295,8 +297,7 @@ TEST_CASE("the line never shows a number below 50 while close to the limit is up
             went = true;
             break;
         }
-        const auto percentage =
-            rig.line.getTitle().fromFirstOccurrenceOf("Sound is at ", false, false).getIntValue();
+        const auto percentage = rig.line.getTitle().fromFirstOccurrenceOf("Sound is at ", false, false).getIntValue();
         CHECK(percentage >= 50);
         CHECK(rig.line.isVisible());
     }
@@ -347,4 +348,35 @@ TEST_CASE("both texts fit in the line")
         CHECK(lines.getNumLines() <= 2);
         CHECK(lines.getHeight() <= static_cast<float>(rig.line.getHeight()));
     }
+}
+
+TEST_CASE("the page says in a few words what is wrong, also that there is no sound, and the tooltip has the sentence")
+{
+    Line rig;
+    OverloadLine corner{rig.output, OverloadLine::Room::fewWords};
+    corner.setBounds(layout::areaBounds().soundWarning.withZeroOrigin());
+    corner.show({});
+    CHECK_FALSE(corner.isVisible());
+    CHECK(corner.getTooltip().isEmpty());
+
+    corner.show({.overload = Overload::closeToLimit, .averageLoad = 0.748});
+    CHECK(corner.isVisible());
+    CHECK(corner.getTooltip() == "Sound is at 75% of what this computer can do.");
+    corner.show({.overload = Overload::droppingOut, .averageLoad = 1.2});
+    CHECK(corner.getTooltip().startsWith("Sound is dropping out. Try a larger buffer"));
+    corner.show({.problem = "No sound device found"});
+    CHECK(corner.isVisible());
+    CHECK(corner.getTooltip() == "No sound: No sound device found");
+
+    rig.line.show({.problem = "No sound device found"});
+    CHECK_FALSE(rig.line.isVisible()); // Sound settings says it above this line.
+    corner.show({});
+    CHECK_FALSE(corner.isVisible());
+}
+
+TEST_CASE("the few words fit in the place of the song's name")
+{
+    const auto room = static_cast<float>(layout::areaBounds().soundWarning.getWidth());
+    for (const auto* words : {"No sound", "Sound is dropping out", "Sound at 100% of the limit"})
+        CHECK(juce::GlyphArrangement::getStringWidth(look::font::heading(), words) <= room);
 }

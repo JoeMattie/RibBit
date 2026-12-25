@@ -41,9 +41,10 @@ public:
 
     void put(SlotPosition, const Slot&);
     void openBusyPattern();
-    void openPattern(Pattern);
-    PatternId addPattern(); // An empty one, at the end of the song.
-    const Pattern& pattern() const { return context.workspace.shownPattern(); }
+    void openPattern(const SlotGrid&);
+    int addColumn(); // Four empty patterns, at the end of the song. Returns their place.
+    SlotGrid slots() const { return context.workspace.shownSlots(); }
+    SlotGrid slotsAt(int place) const;
     juce::Point<float> centreOf(SlotPosition slot) const { return grid.slotPlaces().slot(slot).getCentre(); }
 
     void tap(SlotPosition);
@@ -64,8 +65,8 @@ public:
     // Half a second, which is longer than any fade-out, and then whether anything can still be heard.
     bool isSounding();
 
-    // Plays from the start of the song, without a sound device, until this pattern is heard.
-    void playUntilHeard(PatternId);
+    // Plays from the start of the song, without a sound device, until this place is heard.
+    void playUntilHeard(int place);
 
     // Delivers the change messages that the app would get from its message loop.
     void settle();

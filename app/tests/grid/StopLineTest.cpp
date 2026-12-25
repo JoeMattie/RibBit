@@ -25,12 +25,12 @@ struct InStep {
     Slot slot;
 };
 
-Pattern onOneTrack(std::initializer_list<InStep> slots)
+SlotGrid onOneTrack(std::initializer_list<InStep> slots)
 {
-    Pattern pattern;
+    SlotGrid grid;
     for (const auto& [step, slot] : slots)
-        pattern.at({track, step}) = slot;
-    return pattern;
+        grid.at({track, step}) = slot;
+    return grid;
 }
 
 StopLine line(int from, int to, const Note& note)
@@ -38,9 +38,9 @@ StopLine line(int from, int to, const Note& note)
     return {{track, from}, {track, to}, note.pitch, note.instrument};
 }
 
-GridPicture pictureOf(const Pattern& pattern)
+GridPicture pictureOf(const SlotGrid& slots)
 {
-    return {.pattern = pattern, .cursor = {7, 31}, .selection = SlotRect::single({7, 31})};
+    return {.slots = slots, .cursor = {11, 31}, .selection = SlotRect::single({11, 31})};
 }
 
 int difference(juce::Colour a, juce::Colour b)
@@ -85,7 +85,7 @@ struct WatchedGrid : test::SevenInstrumentGrid {
         before = grid.shownPicture();
         CHECK(largestDifference(image, test::drawGrid(before)) <= 8); // Clipping can round a soft edge differently.
     }
-    std::vector<StopLine> lines() const { return stopLines(grid.shownPicture().pattern); }
+    std::vector<StopLine> lines() const { return stopLines(grid.shownPicture().slots); }
 };
 } // namespace
 
@@ -103,7 +103,7 @@ TEST_CASE("a line runs from the last note before a stop to that stop")
 
 TEST_CASE("a note without a stop has no line, and a stop without a note has none either")
 {
-    CHECK(stopLines(Pattern{}).empty());
+    CHECK(stopLines(SlotGrid{}).empty());
     CHECK(stopLines(onOneTrack({{2, bass}, {5, lead}})).empty());
     CHECK(stopLines(onOneTrack({{4, Stop{}}, {5, lead}})).empty());
     CHECK(stopLines(onOneTrack({{2, bass}, {4, Stop{}}, {6, Stop{}}})) == std::vector{line(2, 4, bass)});
@@ -180,7 +180,7 @@ TEST_CASE("the line has no gap at the note or at the stop, at every size")
 
 TEST_CASE("a stop that ends no note is grey, also after another stop and after the end of the pattern")
 {
-    const auto isGrey = [](const Pattern& pattern, int step) {
+    const auto isGrey = [](const SlotGrid& pattern, int step) {
         const auto block = places.slot({track, step});
         const auto colour = at(test::drawGrid(pictureOf(pattern)), block.getTopLeft().translated(8.0f, 8.0f));
         return colour.getSaturationHSL() < 0.25f;
@@ -242,7 +242,7 @@ TEST_CASE("while a pitch is dragged, the line has the colour of the pitch that s
     t.pressRight({track, 4});
     for (const auto up : {9.0f, 25.0f, 60.0f, -30.0f}) {
         t.finger.dragTo(t.centreOf({track, 4}) - juce::Point{0.0f, up});
-        const auto shown = std::get<Note>(t.grid.shownPicture().pattern.at({track, 4}));
+        const auto shown = std::get<Note>(t.grid.shownPicture().slots.at({track, 4}));
         CHECK(shown.pitch != bass.pitch);
         CHECK(t.lines() == std::vector{line(4, 12, shown)});
         t.checkRedraw();
@@ -289,21 +289,21 @@ TEST_CASE("a slot under a line is an empty slot for a click, a right click, a dr
 
     t.tap(under);
     CHECK(t.context.workspace.cursor() == under);
-    CHECK(t.pattern().slots == pattern.slots);
+    CHECK(t.slots() == pattern);
 
     t.drag(under, {track + 1, 10}); // There is nothing to move, so this draws a box.
     CHECK(t.context.workspace.selection() == SlotRect{.track = track, .step = 8, .tracks = 2, .steps = 3});
-    CHECK(t.pattern().slots == pattern.slots);
+    CHECK(t.slots() == pattern);
 
     t.selectBox({track, 6}, {track + 1, 9});
     CHECK(t.context.workspace.selection() == SlotRect{.track = track, .step = 6, .tracks = 2, .steps = 4});
-    CHECK(t.pattern().slots == pattern.slots);
+    CHECK(t.slots() == pattern);
 
     t.context.workspace.select(SlotRect::single({track, 4}));
     t.finger.held = juce::ModifierKeys::rightButtonModifier;
     t.tap(under); // Which puts a copy of the selected note there.
-    CHECK(std::get<Note>(t.pattern().at(under)) == bass);
-    CHECK(stopLines(t.pattern()) == std::vector{line(8, 12, bass)});
+    CHECK(std::get<Note>(t.slots().at(under)) == bass);
+    CHECK(stopLines(t.slots()) == std::vector{line(8, 12, bass)});
 }
 
 TEST_CASE("on a silent track, the line and the stop keep their colours")

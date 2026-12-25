@@ -32,13 +32,17 @@ void keepWholePage(SongRig& rig, const juce::String& name)
     }
 }
 
-std::vector<int> longSong()
+std::vector<test::ColumnNumbers> longSong()
 {
-    std::vector<int> numbers;
+    std::vector<test::ColumnNumbers> columns;
     for (int place = 0; place < mostOrderEntries; ++place)
-        numbers.push_back(place / 4 % 100);
-    return numbers;
+        columns.push_back({place / 4 % 100, 100 + place / 2 % 100, 200 + place / 8 % 50, 250 + place % 100});
+    return columns;
 }
+
+// Rows that come and go, as in a real song.
+const std::vector<test::ColumnNumbers> shortSong{{0},          {0, 1},       {0, 1, 2},    {0, 1, 2}, {0, 1, 6, 3},
+                                                 {0, 5, 6, 7}, {4, 5, 2, 3}, {4, 1, 2, 8}, {0, 1, 6}, {-1, -1, 6}};
 
 void play(SongRig& rig, int steps)
 {
@@ -61,60 +65,52 @@ TEST_CASE("pictures to check by eye")
     SUBCASE("a long song")
     {
         SongRig rig(longSong());
-        rig.app.workspace.showPattern(test::numbered(62), 250);
+        rig.app.workspace.showPlace(250);
         rig.deliverChanges();
         keepToLookAt(rig.area, "long-song");
     }
-    SUBCASE("a selected group while playing")
+    SUBCASE("a selected pattern, and a whole column, while playing")
     {
-        SongRig rig({0, 1, 1, 2, 3, 1, 4, 5});
-        rig.tap(1);
-        rig.selectGroup(3, 5);
+        SongRig rig(shortSong);
+        rig.tap(OrderSlot{4, 3});
         play(rig, 20);
-        keepToLookAt(rig.area, "group-while-playing");
+        keepToLookAt(rig.area, "pattern-while-playing");
         rig.app.workspace.setLooping(true);
         keepToLookAt(rig.area, "loop-while-playing");
+        rig.tap(4);
+        keepToLookAt(rig.area, "column-while-playing");
         keepWholePage(rig, "page-while-playing");
     }
-    SUBCASE("a looped group")
+    SUBCASE("a looped stretch, and an empty slot that is selected")
     {
-        SongRig rig({0, 1, 1, 2, 3, 1, 4, 5});
-        rig.strip.show({.order = patternsInOrder(rig.app.editor.song()),
+        SongRig rig(shortSong);
+        rig.strip.show({.order = rig.app.editor.song().order,
                         .shownPlace = 4,
+                        .selectedRow = 3,
                         .playing = songs::StripState::Playing{.place = 4, .soFar = 0.6f},
-                        .group = PlaceRange{3, 5},
                         .looped = PlaceRange{3, 5}});
-        keepToLookAt(rig.area, "looped-group");
+        keepToLookAt(rig.area, "looped-stretch");
+        rig.tap(OrderSlot{1, 2});
+        keepToLookAt(rig.area, "empty-slot");
     }
-    SUBCASE("a box being dragged")
+    SUBCASE("a pattern and a column being dragged")
     {
-        SongRig rig({0, 1, 1, 2, 3, 1, 4, 5});
-        rig.mouse.press(rig.middleOf(1));
-        rig.mouse.dragTo(rig.middleOf(4) + juce::Point{9.0f, 0.0f});
-        keepToLookAt(rig.area, "dragging");
-        rig.mouse.release();
-    }
-    SUBCASE("the box that plays is dragged elsewhere")
-    {
-        SongRig rig({0, 1, 2, 3, 1, 4});
-        play(rig, 12);
-        keepWholePage(rig, "page-before-the-drag");
-        rig.drag(0, 3);
-        keepWholePage(rig, "page-just-dropped");
-        rig.runSteps(1);
-        keepWholePage(rig, "page-one-step-after-the-drag");
-    }
-    SUBCASE("choosing a group")
-    {
-        SongRig rig({0, 1, 2, 3});
-        rig.press("Group");
-        rig.tap(2);
-        keepToLookAt(rig.area, "choosing-the-last");
+        SongRig rig(shortSong);
+        const auto keepDragging = [&](auto from, auto to, const char* name) {
+            rig.mouse.press(rig.middleOf(from));
+            rig.mouse.dragTo(rig.middleOf(to) + juce::Point{9.0f, 3.0f});
+            keepToLookAt(rig.area, name);
+            rig.mouse.dragTo(rig.middleOf(from));
+            rig.mouse.release();
+        };
+        keepDragging(OrderSlot{4, 3}, OrderSlot{2, 3}, "dragging-onto-an-empty-slot");
+        keepDragging(OrderSlot{4, 3}, OrderSlot{6, 1}, "dragging-onto-a-pattern");
+        keepDragging(1, 4, "dragging-a-column");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
 
-TEST_CASE("the strip stays quick with 500 positions while playing")
+TEST_CASE("the strip stays quick with 500 columns while playing")
 {
     using Clock = std::chrono::steady_clock;
     const auto milliseconds = [](Clock::duration time) {
@@ -151,7 +147,7 @@ TEST_CASE("the strip stays quick with 500 positions while playing")
     rig.undo();
     const auto edited = Clock::now() - editStart;
 
-    MESSAGE("500 positions, average of ", steps, " steps: ", milliseconds(updating) / steps,
+    MESSAGE("500 columns, average of ", steps, " steps: ", milliseconds(updating) / steps,
             " ms to make one step of sound and update, ", milliseconds(drawing) / steps,
             " ms to draw the whole area, slowest ", milliseconds(slowest), " ms. The first time: ", milliseconds(first),
             " ms. Delete and undo together: ", milliseconds(edited), " ms");

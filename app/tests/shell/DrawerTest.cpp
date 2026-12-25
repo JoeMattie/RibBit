@@ -1,7 +1,6 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../grid/HiddenWindow.h"
-#include "controls/ButtonGrid.h"
 #include "controls/ControlsArea.h"
 #include "grid/GridArea.h"
 #include "options/OptionsArea.h"
@@ -97,12 +96,13 @@ struct PageRig : Rig {
 const juce::KeyPress escape{juce::KeyPress::escapeKey};
 const juce::KeyPress space{juce::KeyPress::spaceKey, {}, ' '};
 
-std::vector<juce::String> squareTitlesOnScreen()
+std::vector<juce::String> buttonTitlesOnScreen()
 {
     std::vector<juce::String> titles;
     for (const ToggleInfo& info : toggleTable())
         titles.push_back(info.label);
-    titles.push_back("Playhead: line");
+    for (const char* title : {"Playhead: line", "Sound settings", "About"})
+        titles.push_back(title);
     return titles;
 }
 } // namespace
@@ -260,7 +260,7 @@ TEST_CASE("Options again, Escape and a click outside close the drawer, and the s
     }
     SUBCASE("a click on Stop")
     {
-        rig.clickOn(find(*partOf<ButtonGrid>(rig.page), "Stop"));
+        rig.clickOn(find(rig.page, "Stop"));
     }
     CHECK_FALSE(rig.isDrawerOpen());
     CHECK_FALSE(rig.options().getToggleState());
@@ -372,11 +372,11 @@ TEST_CASE("a screen reader's toggle opens and closes the drawer and the light fo
     }
 }
 
-TEST_CASE("Tab goes through the eight squares of the open drawer and stays inside it")
+TEST_CASE("Tab goes through the ten buttons of the open drawer and stays inside it")
 {
     PageRig rig;
-    const auto titles = squareTitlesOnScreen();
-    REQUIRE(titles.size() == 8u);
+    const auto titles = buttonTitlesOnScreen();
+    REQUIRE(titles.size() == 10u);
 
     SUBCASE("Tab reaches them in screen order and then starts again with the first")
     {
@@ -393,8 +393,8 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
             CHECK(rig.app.toggles.isOn(toggleTable()[index].toggle) == before[index]);
         CHECK(rig.app.toggles.playheadStyle() == styleBefore);
 
-        for (int press = 0; press < 9; ++press) {
-            const auto& expected = titles[static_cast<size_t>(press % 8)];
+        for (int press = 0; press < 11; ++press) {
+            const auto& expected = titles[static_cast<size_t>(press % 10)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(false);
@@ -406,8 +406,8 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
     SUBCASE("Shift+Tab goes the other way and stays inside")
     {
         rig.openWithReturn();
-        for (int press = 0; press < 9; ++press) {
-            const auto& expected = titles[static_cast<size_t>(7 - press % 8)];
+        for (int press = 0; press < 11; ++press) {
+            const auto& expected = titles[static_cast<size_t>(9 - press % 10)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(true);
@@ -416,7 +416,7 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
             CHECK(rig.focused() == &find(rig.page, expected));
         }
     }
-    SUBCASE("Return presses the square with the focus and Escape gives the focus back")
+    SUBCASE("Return presses the button with the focus and Escape gives the focus back")
     {
         rig.openWithReturn();
         rig.pressTab(false);
@@ -432,7 +432,7 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
         CHECK_FALSE(rig.isDrawerOpen());
         CHECK(rig.options().hasKeyboardFocus(false));
     }
-    SUBCASE("Escape closes from a square and Space is still Play while a square has the focus")
+    SUBCASE("Escape closes from a button and Space is still Play while a button has the focus")
     {
         rig.openWithReturn();
         rig.pressTab(false);
@@ -478,46 +478,60 @@ TEST_CASE("the drawer closes when a panel opens")
     CHECK_FALSE(rig.options().getToggleState());
 }
 
-TEST_CASE("exactly one Play can be seen, whatever covers the button grid, and it works")
+TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
 {
     PageRig rig;
-    auto& buttons = *partOf<ButtonGrid>(rig.page);
-    auto& controls = *partOf<ControlsArea>(rig.page);
-    const auto playIn = [&](juce::Component& area) -> juce::Button& {
-        return find(area, rig.app.workspace.isPlaying() ? "Stop" : "Play");
+    const auto play = [&]() -> juce::Button& {
+        return find(rig.page, rig.app.workspace.isPlaying() ? "Stop" : "Play");
     };
-    const auto canBeSeen = [&](juce::Component& area) {
-        auto& play = playIn(area);
-        const auto* panel = partOf<LargePanel>(rig.page);
-        const auto isCovered =
-            panel != nullptr && rig.page.getLocalArea(panel, panel->getLocalBounds()).intersects(rig.onPage(play));
-        return play.isShowing() && !isCovered;
-    };
-    const auto checkOnly = [&](juce::Component& shown, juce::Component& hidden) {
+    const auto checkThatPlayWorks = [&] {
         for (const bool shouldPlay : {true, false}) {
-            CHECK(canBeSeen(shown));
-            CHECK_FALSE(canBeSeen(hidden));
-            rig.clickOn(playIn(shown));
+            CHECK(rig.page.getComponentAt(rig.onPage(play()).getCentre()) == &play());
+            rig.clickOn(play());
+            CHECK(rig.app.workspace.isPlaying() == shouldPlay);
+        }
+        for (const bool shouldPlay : {true, false}) {
+            rig.type(space);
+            rig.window.getPeer()->handleKeyUpOrDown(false);
             CHECK(rig.app.workspace.isPlaying() == shouldPlay);
         }
     };
 
-    checkOnly(buttons, controls);
-    for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
-        INFO(panel);
-        rig.pressText(panel);
-        REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
-        checkOnly(controls, buttons);
-        rig.openDrawer();
-        CHECK(canBeSeen(controls));
-        rig.type(escape);
-        rig.type(escape);
-        REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
-        checkOnly(buttons, controls);
+    for (const juce::Point size : {juce::Point{768, 480}, {1280, 800}}) {
+        CAPTURE(size.x);
+        rig.page.setSize(size.x, size.y);
+        rig.window.setSize(size.x, size.y);
+        const auto place = rig.onPage(play());
+        checkThatPlayWorks();
+        for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
+            CAPTURE(juce::String{panel});
+            rig.openDrawer(); // Two of the panels are in there.
+            rig.pressText(panel);
+            CHECK_FALSE(rig.isDrawerOpen());
+            REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+            CHECK(rig.onPage(play()) == place);
+            checkThatPlayWorks();
+            rig.openDrawer();
+            CHECK(rig.page.getComponentAt(place.getCentre()) == partOf<Drawer>(rig.page));
+            CHECK_FALSE(rig.onPage(*partOf<OptionsArea>(rig.page)).intersects(place));
+            rig.type(escape);
+            rig.type(escape);
+            REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
+        }
     }
-    rig.pressText("Mixer");
-    rig.pressText("Edit"); // One panel takes the place of the other.
-    checkOnly(controls, buttons);
-    rig.pressText("Close");
-    checkOnly(buttons, controls);
+}
+
+TEST_CASE("only one button says Play")
+{
+    PageRig rig;
+    int found = 0;
+    const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+        for (auto* child : component.getChildren()) {
+            if (auto* button = dynamic_cast<juce::Button*>(child); button && button->getButtonText() == "Play")
+                ++found;
+            search(*child);
+        }
+    };
+    search(rig.page);
+    CHECK(found == 1);
 }

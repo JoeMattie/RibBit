@@ -4,14 +4,14 @@
 
 namespace iconsequence::mixer {
 
-// Stands beside the fader of a track that MUTE or SOLO silences.
+// Stands beside the name of a track that MUTE or SOLO silences.
 class SilentSign final : public juce::Component, public juce::SettableTooltipClient {
 public:
     void paint(juce::Graphics&) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 };
 
-// The strip of one track: its volume, with MUTE and SOLO under the fader.
+// The strip of one track: its volume, with MUTE and SOLO under the number.
 class TrackStrip final : public VolumeControl {
 public:
     // The number counts from 1, as on screen.

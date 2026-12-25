@@ -39,15 +39,15 @@ inline const juce::Colour textOnNote{0xffffffff};
 // to fit the window, so a size here never changes from one screen to another.
 namespace size {
 inline constexpr int gap = 8;
-inline constexpr int touchTarget = 44;  // Smallest height and width for anything tapped
-inline constexpr int smallControl = 28; // Mouse-first controls only, such as the sound bar
-inline constexpr int warningSign = 16;  // On a button, a gap before its words
+inline constexpr int touchTarget = 44; // Smallest height and width for anything tapped
+inline constexpr int warningSign = 16; // On a button, a gap before its words
 inline constexpr float corner = 6.0f;
 inline constexpr float outline = 1.5f;
 inline constexpr float focusRing = 2.5f;
 } // namespace size
 
 namespace font {
+juce::Font tiny();       // Only where a label does not fit, such as beside the rows of the arranger
 juce::Font label();      // Small labels and units
 juce::Font body();       // Buttons and most text
 juce::Font heading();    // Area titles
@@ -82,6 +82,9 @@ void drawSilentSign(juce::Graphics&, juce::Rectangle<float> area, juce::Colour);
 // words and its edge get the warning colour. So nobody takes it for the safe one beside it, also without seeing
 // colours.
 void setWarning(juce::Button&, bool isOn);
+
+// For a button too narrow for words of the usual size.
+void setSmallWords(juce::TextButton&);
 
 // Marks an area nobody has built yet.
 void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::String& title,

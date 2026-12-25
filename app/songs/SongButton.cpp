@@ -75,14 +75,8 @@ void SongButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 
     getLookAndFeel().drawButtonBackground(g, *this, look::colour::control, isHovered, isPressed);
     constexpr float disabledStrength = 0.6f;
-    constexpr int labelHeight = 16;
     g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
-    auto area = getLocalBounds().reduced(2, 5);
-    if (getButtonText().isNotEmpty()) {
-        g.setFont(look::font::label());
-        g.drawText(getButtonText(), area.removeFromBottom(labelHeight), juce::Justification::centred, false);
-    }
-    g.fillPath(arrowPath(*arrow, area.toFloat()));
+    g.fillPath(arrowPath(*arrow, getLocalBounds().toFloat()));
 }
 
 } // namespace iconsequence::songs

@@ -13,7 +13,7 @@ using test::keepToLookAt;
 
 TEST_CASE("pictures to check by eye")
 {
-    GridPicture picture{.pattern = test::busyPattern(),
+    GridPicture picture{.slots = test::busyPattern(),
                         .cursor = {2, 5},
                         .selection = {.track = 2, .step = 5, .tracks = 3, .steps = 6},
                         .playheadStep = 12,
@@ -24,13 +24,13 @@ TEST_CASE("pictures to check by eye")
     keepToLookAt(drawGrid(picture, 0.6f), "busy-box-smallest");
     picture.playheadStyle = PlayheadStyle::dash;
     keepToLookAt(drawGrid(picture, 2.0f), "busy-dash");
-    keepToLookAt(drawGrid(GridPicture{.pattern = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
+    keepToLookAt(drawGrid(GridPicture{.slots = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
 }
 
 TEST_CASE("pictures of the playhead, the selection and the end of the pattern together")
 {
     const auto scene = [](const SlotRect& selection, int playhead) {
-        return drawGrid({.pattern = test::busyPattern(),
+        return drawGrid({.slots = test::busyPattern(),
                          .cursor = {selection.track, selection.step},
                          .selection = selection,
                          .playheadStep = playhead,

@@ -4,7 +4,7 @@
 using namespace iconsequence;
 
 namespace {
-const juce::Rectangle<int> page{0, 0, 1248, 172};
+const juce::Rectangle<int> page{0, 0, 1248, 169};
 
 std::vector<const ControlInfo*> pointersTo(std::span<const ControlInfo> table)
 {

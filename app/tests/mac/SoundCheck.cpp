@@ -52,7 +52,7 @@ struct Options {
 };
 
 // Track 1 plays short notes with silence between them, which are easy to find in the output. The other
-// seven tracks play on every step, on the right side only, to give the processor real work.
+// eleven tracks play on every step, on the right side only, to give the processor real work.
 Song busySong()
 {
     Song song = makeNewSong();
@@ -60,13 +60,13 @@ Song busySong()
     song.instruments = {Instrument{.name = "Click", .controls = {{"pan", -100.0}, {"release", 10.0}}},
                         Instrument{.name = "Busy", .controls = {{"pan", 100.0}, {"release", 2000.0}}}};
     for (int step = 0; step < stepCount; ++step) {
-        auto& pattern = song.patterns.front();
+        auto& firstRow = song.patterns.front();
         if (step % stepsBetweenClicks == 0)
-            pattern.at({0, step}) = Note{.pitch = Pitch{84}};
+            firstRow.at({0, step}) = Note{.pitch = Pitch{84}};
         else
-            pattern.at({0, step}) = Stop{};
+            firstRow.at({0, step}) = Stop{};
         for (int track = 1; track < trackCount; ++track)
-            pattern.at({track, step}) = Note{
+            song.patterns.at(static_cast<size_t>(rowOf(track))).at(inPattern({track, step})) = Note{
                 .pitch = Pitch{40 + 5 * track + step % 7}, .instrument = InstrumentNumber{2}, .glide = step % 4 == 3};
     }
     return song;
