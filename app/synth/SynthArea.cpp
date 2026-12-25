@@ -10,7 +10,7 @@ SynthArea::SynthArea(AppContext& appContext)
     : context(appContext),
       presets(builtInPresets(), appContext.ownPresets),
       instrument(appContext, controlTable(), presets),
-      picker(instrument)
+      picker(instrument, appContext.workspace)
 {
     setTitle("Synth");
     sound.onClick = [this] { openPage(SynthPage::Shows::sounds); };

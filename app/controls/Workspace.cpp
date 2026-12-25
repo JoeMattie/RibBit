@@ -347,6 +347,12 @@ void Workspace::hearChosenSound(const Note& note)
     held.sound(beatPreviews, cursorPosition.track, note, chosenSoundLength);
 }
 
+bool Workspace::isNoteSelected() const
+{
+    return std::ranges::any_of(copySlots(shownPattern(), selectedSlots).slots,
+                               [](const Slot& slot) { return std::holds_alternative<Note>(slot); });
+}
+
 void Workspace::clear()
 {
     change(clearSlots(shownPatternId(), selectedSlots));
@@ -394,6 +400,11 @@ void Workspace::transpose(int semitones)
 void Workspace::rotate(int steps)
 {
     change(rotateSlots(shownPatternId(), selectedSlots, steps));
+}
+
+void Workspace::setInstrumentOfNotes()
+{
+    change(iconsequence::setInstrumentOfNotes(shownPatternId(), selectedSlots, currentInstrument));
 }
 
 void Workspace::undo()
