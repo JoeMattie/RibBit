@@ -482,6 +482,7 @@ Louie's words:
 
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
 - **Colours:** the triangle of Play is the green of the frog, and the X of Clear is red. Only the sign has the colour, not the button. A button that cannot be pressed has a grey sign like all others. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has.
+- **The logo** stands in the middle of the field under the grid, on the plain panel, with nothing around it. It is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels. [The line about an overload](#when-the-computer-cannot-keep-up) takes its place for as long as it is shown.
 - **These buttons are nowhere else.** Pattern break is in the lower row of controls, with cut, copy, paste, rotate, the selection buttons, Move/Copy and Options.
 - **While the synth panel, the mixer, Sound settings or About covers the grid** (Proposal): Play stands in the lower row of controls, beside Options, so that it stays in reach while you work on a sound. That place is empty at all other times, so nothing else moves. The other buttons come back when the panel closes. The space bar works all the time.
 
@@ -1282,7 +1283,7 @@ Each short block of sound has to be ready before the one before it has played. A
 | Close to the limit | "Sound is at 75% of what this computer can do." The number is the real one: the time that the blocks of the last second took, as a share of the time they play. The line comes when that is 60% or more for two seconds, and goes when it has been below 50% for two seconds. The number shown stays at the last one that was 50% or more. | First version |
 | Dropping out | "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once." The line comes with the third dropout in five seconds, if the number above is 50% or more. It goes five seconds after the last dropout. | First version |
 | What it does not do | It stops no sound, takes nothing away and changes no setting. It does not say that the song is at fault, because another program can cause the same. | First version |
-| Where | In the field under [the button grid](#the-button-grid). It never moves or covers a control. A large panel covers the field, so Sound settings has the line as well. | First version |
+| Where | In the field under [the button grid](#the-button-grid), in place of the logo. It never moves or covers a control. A large panel covers the field, so Sound settings has the line as well. | First version |
 | Screen readers | They can read the line at any time. They hear each text once when it appears, and again only after a minute without trouble. | First version |
 
 ---
