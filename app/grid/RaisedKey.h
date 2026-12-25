@@ -12,12 +12,19 @@ struct Pixels {
     static Pixels under(const juce::Component&, const juce::Graphics&);
 };
 
-inline constexpr float keyCorner = 5.25f;
+inline constexpr float keyCorner = 4.5f;
 
-// A note and a stop look like a small raised key: a body in the colour of the instrument, and on it the face, which
-// leaves a lip free below. The key can have any width and height.
-juce::Rectangle<float> faceOf(juce::Rectangle<float> body);
-void drawRaisedKey(juce::Graphics&, juce::Rectangle<float> body, juce::Colour bodyColour, juce::Colour faceColour,
-                   const Pixels&);
+// A note and a stop look like a small raised key that stands on the lower edge of its tile: a body in the colour of
+// the instrument, and on it the face. What shows of the body below the face is the lip. The thicker it is, the higher
+// the face stands. The tile can have any width and height.
+struct RaisedKey {
+    static constexpr float highestLip = 6.25f; // With it, the key is as high as its tile.
+
+    RaisedKey(juce::Rectangle<float> tile, float lip, const Pixels&);
+
+    juce::Rectangle<float> body, face;
+};
+
+void drawRaisedKey(juce::Graphics&, const RaisedKey&, juce::Colour bodyColour, juce::Colour faceColour, const Pixels&);
 
 } // namespace iconsequence::grid

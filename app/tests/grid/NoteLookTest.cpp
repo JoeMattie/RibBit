@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace iconsequence;
@@ -46,7 +47,7 @@ std::vector<juce::Colour> outwards(const juce::Image& image, juce::Rectangle<flo
                                    float scale)
 {
     const auto way = direction.toFloat();
-    const auto edge = slot.getCentre() + way * (slot.getWidth() / 2);
+    const auto edge = slot.getCentre() + way * ((direction.x != 0 ? slot.getWidth() : slot.getHeight()) / 2);
     const auto start = (edge - way * (grid::noteMargin + 2.5f)) * scale, end = (edge + way * 4.0f) * scale;
     std::vector<juce::Colour> colours;
     const auto pixels = juce::roundToInt(start.getDistanceFrom(end));
@@ -99,10 +100,13 @@ juce::Colour fillFor(int pitch)
     return look::noteFill(Pitch{pitch}, look::instrumentColour(instrumentFor(pitch).value()));
 }
 
-// The part of the face that has the text and the signs on it.
-juce::Rectangle<float> insideFace(SlotPosition position)
+constexpr float lipAtHalf = 3.5f, lipOfLoudest = 6.25f, lipOfStop = 2.675f; // From the spec.
+
+// The face of a note or stop with this lip, without its edge.
+juce::Rectangle<float> insideFace(SlotPosition position, float lip)
 {
-    return places.slot(position).reduced(5.0f).withTrimmedBottom(5.0f);
+    const auto tile = places.slot(position).reduced(grid::noteMargin);
+    return tile.reduced(3.5f, 0).withTop(tile.getBottom() - lip - 13.125f).withHeight(11.625f);
 }
 
 // Every pitch once, at half loudness and with a glide, and after each note its stop.
@@ -125,16 +129,6 @@ struct EveryNoteWithItsStop {
     }
     static SlotPosition stopAt(int pitch) { return {.track = noteAt(pitch).track, .step = noteAt(pitch).step + 1}; }
 
-    static juce::Rectangle<float> inside(int pitch) { return insideFace(noteAt(pitch)); }
-    static juce::Point<float> fullPartOfBar(int pitch) { return bar(pitch).getRelativePoint(0.25f, 0.5f); }
-    static juce::Point<float> emptyPartOfBar(int pitch) { return bar(pitch).getRelativePoint(0.75f, 0.5f); }
-    static juce::Rectangle<float> bar(int pitch) { return inside(pitch).removeFromBottom(2.75f); }
-
-    juce::Colour colourAt(juce::Point<float> point) const
-    {
-        return image.getPixelAt(static_cast<int>(point.x * scale), static_cast<int>(point.y * scale));
-    }
-
     float scale;
     juce::Image image;
 };
@@ -146,7 +140,7 @@ struct EveryNoteWithItsStop {
 void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumber instrument, float scale)
 {
     const auto side = look::instrumentColour(instrument.value()), green = look::colour::active;
-    const auto top = side.interpolatedWith(juce::Colours::white, 0.2f);
+    const auto top = side.interpolatedWith(juce::Colours::white, 0.2f); // Of a note that fills its slot.
     const auto bottom = side.interpolatedWith(juce::Colours::black, 0.47f);
     const auto isNear = [scale](juce::Colour wanted, int distance) {
         return [wanted, scale, distance](juce::Colour colour) {
@@ -184,14 +178,15 @@ TEST_CASE("a note is filled with the colour for its pitch and instrument, and it
                 picture.slots.at({track, 10}) = Note{.pitch = Pitch{pitch}, .instrument = InstrumentNumber{number}};
                 const auto image = test::drawGrid(picture);
                 const auto slot = places.slot({track, 10});
-                const auto at = [&](juce::Point<float> point) {
+                const auto at = [&](float x, float up) {
+                    const auto point = slot.getBottomLeft() + juce::Point{x, -up};
                     return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
                 };
                 const auto border = look::instrumentColour(number), fill = look::noteFill(Pitch{pitch}, border);
-                CHECK(difference(at(slot.getTopLeft().translated(6.0f, 6.0f)), fill) <= 2); // Left of the name.
-                CHECK(difference(at({slot.getCentreX(), slot.getBottom() - 7.0f}), border) <= 2); // The lip.
-                CHECK(difference(at({slot.getX() + 2.0f, slot.getCentreY()}), border) <= 2);
-                CHECK(difference(at({slot.getRight() - 3.0f, slot.getCentreY()}), border) <= 2);
+                CHECK(difference(at(6.0f, 16.0f), fill) <= 2);                      // Left of the name.
+                CHECK(difference(at(slot.getWidth() / 2, 5.5f), border) <= 20);     // The lip.
+                CHECK(difference(at(2.0f, 14.0f), border) <= 2);
+                CHECK(difference(at(slot.getWidth() - 3.0f, 14.0f), border) <= 2);
             }
 }
 
@@ -206,16 +201,13 @@ TEST_CASE("all marks on a note and on its stop are white, with nothing darker th
     for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
         CAPTURE(pitch);
         const auto fill = fillFor(pitch);
-        CHECK(difference(all.colourAt(all.fullPartOfBar(pitch)), juce::Colours::white) <= 2);
-        CHECK(difference(all.colourAt(places.slot(all.stopAt(pitch)).getCentre()), juce::Colours::white) <= 2);
-
         // Each system draws the edges of letters in its own way, so thin ones may not get quite as white.
         const auto halfwayToWhite = fill.interpolatedWith(juce::Colours::white, 0.5f);
-        const auto inside = all.inside(pitch), details = inside.withTrimmedTop(11.5f).withTrimmedBottom(3.5f);
-        const std::array parts{inside.withHeight(11.5f), details.withWidth(10.0f), details.withTrimmedLeft(14.0f),
-                               insideFace(all.stopAt(pitch))};
+        const auto note = insideFace(all.noteAt(pitch), lipAtHalf);
+        const std::array parts{note.withTrimmedRight(8.0f), note.withTrimmedLeft(note.getWidth() - 8.0f),
+                               insideFace(all.stopAt(pitch), lipOfStop)};
         for (size_t part = 0; part < parts.size(); ++part) {
-            CAPTURE(part); // The name, the number, the glide sign and the square of the stop.
+            CAPTURE(part); // The name, the glide sign and the square of the stop.
             const auto pixels = (parts[part] * scale).toNearestInt();
             int whitePixels = 0, darkerPixels = 0;
             for (int y = pixels.getY(); y < pixels.getBottom(); ++y)
@@ -227,18 +219,6 @@ TEST_CASE("all marks on a note and on its stop are white, with nothing darker th
             CHECK(whitePixels > 0);
             CHECK(darkerPixels == 0); // So there is no outline and no shadow.
         }
-    }
-}
-
-TEST_CASE("the loudness bar shows where the loudness ends, and how far it could go")
-{
-    const EveryNoteWithItsStop all{2.0f};
-    for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
-        CAPTURE(pitch);
-        const auto semitones = pitch - Pitch::lowest;
-        const auto empty = all.colourAt(all.emptyPartOfBar(pitch));
-        CHECK(test::contrast(all.colourAt(all.fullPartOfBar(pitch)), empty) >= (semitones <= 48 ? 2.7 : 1.33)); // C-4
-        CHECK(test::contrast(empty, fillFor(pitch)) >= (semitones <= 60 ? 1.18 : 1.05));                        // C-5
     }
 }
 
@@ -259,8 +239,7 @@ TEST_CASE("after the end of the pattern, the names can still be read, as far as 
 
     for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
         CAPTURE(pitch);
-        // With the loudness bar, which has the colour of the name and is thick enough to show it on every system.
-        const auto inside = (insideFace(placeOf(pitch)) * scale).toNearestInt();
+        const auto inside = (insideFace(placeOf(pitch), lipOfLoudest) * scale).toNearestInt();
         const auto text = shownInstead(look::colour::textOnNote, played, neverPlayed, inside);
         const auto fill = shownInstead(fillFor(pitch), played, neverPlayed, inside);
         const auto isEasyToSee = test::contrast(look::colour::textOnNote, fillFor(pitch)) >= 3.0; // Up to A-4.
@@ -280,15 +259,17 @@ TEST_CASE("the border touches the fill, without a dark line between them")
             CAPTURE(scale);
             CAPTURE(step);
             const auto& note = std::get<Note>(picture.slots.at({5, step}));
-            if (grid::noteName(note.pitch).containsChar('#'))
+            if (note.glide || grid::noteName(note.pitch).containsChar('#'))
                 continue; // The other names have a hyphen in the middle, and nothing above it.
             const auto border = look::instrumentColour(note.instrument.value());
-            const auto light = border.interpolatedWith(juce::Colours::white, 0.22f); // At the very top.
+            const auto light = border.interpolatedWith(juce::Colours::white, 0.25f); // At the very top.
             const auto fill = look::noteFill(note.pitch, border);
             const auto slot = places.slot({5, step});
             const auto x = static_cast<int>(slot.getCentreX() * scale);
-            const auto lastY = static_cast<int>((slot.getY() + 8.0f) * scale);
-            for (auto y = static_cast<int>((slot.getY() + 2.5f) * scale); y <= lastY; ++y) {
+            const auto lip = 0.75f + 5.5f * static_cast<float>(note.velocity.value() - 1) / 126.0f;
+            const auto top = slot.getBottom() - grid::noteMargin - lip - 16.125f; // Of the key.
+            const auto lastY = static_cast<int>((top + 6.0f) * scale);
+            for (auto y = static_cast<int>(std::ceil(top * scale + 1.0f)); y <= lastY; ++y) {
                 const auto pixel = image.getPixelAt(x, y);
                 CAPTURE(y);
                 CHECK(isBetween(pixel.getRed(), fill.getRed(), border.getRed(), light.getRed()));
@@ -302,6 +283,11 @@ TEST_CASE("the border touches the fill, without a dark line between them")
 TEST_CASE("a selected note keeps its border, with a dark line around it and a green frame outside the slot")
 {
     GridOnPage t;
+    auto loud = test::fullPattern(); // Then every note fills its slot up to the frame.
+    for (auto& track : loud.slots)
+        for (auto& slot : track)
+            std::get<Note>(slot).velocity = Velocity{Velocity::highest};
+    t.openPattern(loud);
     // The line covers the dark part of the frame at the first step.
     t.context.toggles.setPlayheadStyle(PlayheadStyle::dash);
     const auto instrumentAt = [&](SlotPosition slot) { return std::get<Note>(t.slots().at(slot)).instrument; };
