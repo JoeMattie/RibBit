@@ -5,8 +5,8 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | Folder | What goes there | Size in units |
 |---|---|---|
 | `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
-| `controls` | Two rows with Play, loop, tempo, shuffle, velocity, undo and the tools for whole selections | 1264 x 104 |
-| | The button grid: Clear, Break, Stop note, step and ten buttons that move notes up and down. The logo is under it | 344 x 240 |
+| `controls` | Two rows with To start, Play, loop, tempo, Slower, Faster, shuffle, velocity, undo, the tools for whole selections and Options | 1264 x 104 |
+| | The button grid: Clear, Break, Stop note, two Step buttons and ten buttons that move notes up and down. The logo is under it | 344 x 240 |
 | `keyboard` | Piano keys | 912 x 140 |
 | `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 56 |
 | `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls` | 1248 x 172 |
