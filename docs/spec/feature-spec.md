@@ -429,9 +429,9 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
 | Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 8 rows, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
-| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is aqua**, and so is the frame of the one selected slot. | First version |
-| Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. Each of the 85 notes has its own fill. C-0 to F-3 go once round the colour wheel in dark colours, and F#3 to C-7 once more in bright ones. The border touches the fill. The name, number, glide line and loudness bar are white or near black, whichever is easier to read on that fill. | First version |
-| Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the aqua frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
+| Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). | First version |
+| Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. **Low notes are dark and high notes are light,** alike with every instrument, and the fill also has some of its instrument's hue. [How it is worked out](#the-fill-of-a-note) is below. The border touches the fill. The name, number, glide line and loudness bar, and the square of a stop, are **white on every note**, plain, with no outline or shadow. On the highest notes, white has little contrast: about 2 to 1 at C-6 and 1.5 to 1 at C-7. That is part of the choice. Louie chose all this from pictures on 2026-12-24. Notes after END lie under a dark cover of 60%, a default that Louie can change. It leaves the names from C-0 to A-4 a contrast of 1.9 to 1 or more. | First version |
+| Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the green frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
@@ -489,9 +489,18 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
-| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | No. Add it when there is more than one instrument. |
+| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | Yes, as **Set notes** in the instrument row |
 | Rotate left | Moves the selection's contents 1 step left. | Yes |
 | Rotate right | Moves the selection's contents 1 step right. | Yes |
+
+**How Set instrument works.** What it does is decided. Its place, its name and when it is grey are defaults that are easy to change.
+
+- **Where:** in the instrument row, between the right arrow and Copy, under the name **Set notes**. The row stands under the grid and at the top of the synth panel, so the button is in both.
+- **How to use it:** select notes, choose an instrument with the arrows or the list, and press the button. Choosing an instrument changes no note, and the notes stay selected.
+- **It is one Undo step.** When all selected notes have the current instrument already, nothing changes and there is no step.
+- **It makes no sound.** While the song plays, each note uses the new instrument from its next start.
+- **It is grey while no note is selected.** Its tooltip, which a screen reader reads out, then says to select a note first.
+- **Notes with an instrument that the song does not have** get the current one too.
 
 **How rotate works.** That there are two rotate buttons is decided. These details are **Proposal**, because Louie has not been asked about them.
 
@@ -510,12 +519,25 @@ after    E-2  C-2  .    D-2
 
 **What was under MORE in iSequence is still unknown.** The manual lists four commands (see [MORE menu](#more-menu)), while Louie remembers toggles: "im pretty sure it was exactly these type of toggle buttons that were under the more". Louie will check on an iPad. This does not hold up our app, because ours has no MORE menu.
 
+### The fill of a note
+
+**Decided by Louie, 2026-12-24.** Here *n* is the number of semitones above C-0, so C-7 has 84. Hues and saturation are those of the OKLCH colour space.
+
+1. **Brightness** (CIE L\*): 36 + 49 × (*n* / 84)^1.75. It never depends on the instrument.
+2. **Hue of the pitch:** 147 + 311 × *n* / 84 degrees. It goes from green through blue, purple and red to yellow.
+3. **Hue of the instrument:** that of its colour, or 360 more, whichever is nearer to 302.5.
+4. **Hue of the fill:** 0.75 × the hue of the pitch + 0.25 × the hue of the instrument. This 0.25 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.25 as the default, after seeing 0, 0.2, 0.3 and 0.5 as well. So the colour inside a note stands for its pitch and says little about its instrument: instruments 4 and 11, 6 and 9, and 15 and 17 look the same there on every note. The border and the number tell the instruments apart.
+5. **Saturation:** as high as a screen can show, but at most 0.235 at C-0, falling evenly to 0.19 at C-7.
+6. **An instrument without a hue,** white or grey, with a saturation under 0.02: the note keeps the hue of its pitch, at 80% of its saturation. That is 1 − 0.8 × the blend. With a blend of 0 it would keep all of it, and a note would have the same fill with every instrument.
+
+The rule works for any instrument colour, not only for the defaults. Its values are together at the top of `app/look/NoteColours.cpp`.
+
 ### How long notes ring
 
 **Decided** by Louie, for the first version. Stop notes stay for good (2026-12-24). Louie tried notes of one step with hold marks, and they are dropped. The other points are from 2026-12-23.
 
 - **A note rings until the next note or a stop on its track.** A [glide note](#glide-and-instruments) does not end it, but bends it.
-- **A line shows it** (2026-12-24). It runs from a note through the middle of the slots to the stop that ends it. The line and the stop have the [colours of that note](#decided-by-louie), and the stop still shows only its square, in white or near black. The note is the last one before the stop on its track, glide notes included. A note that rings until the next note has no line. A stop that ends no note in the pattern is grey: one with no note before it, a second one after another stop, or one after END when its note is before END. No line crosses END. The slots under a line are empty, and everything works on them as before. The line follows from the pattern, so it is not saved, not an undo step and not in exports. It goes to the stop even if the sound's Length ends the note earlier.
+- **A line shows it** (2026-12-24). It runs from a note through the middle of the slots to the stop that ends it. The line and the stop have the [colours of that note](#decided-by-louie), and the stop still shows only its square, in white. The note is the last one before the stop on its track, glide notes included. A note that rings until the next note has no line. A stop that ends no note in the pattern is grey: one with no note before it, a second one after another stop, or one after END when its note is before END. No line crosses END. The slots under a line are empty, and everything works on them as before. The line follows from the pattern, so it is not saved, not an undo step and not in exports. It goes to the stop even if the sound's Length ends the note earlier.
 - **The STOP NOTE button** puts a stop at the cursor. A slot holds a note, a stop or a pattern break, or it is empty.
 - **Cutting, clearing or undoing a note while it sounds lets it ring** until the next note or stop. Louie wants that for playing live.
 - **A note's pitch can be dragged with the right button** (2026-12-24). Louie: "right mouse dragging shifts the note value up or down just like the mouse scroll". The pitch changes a semitone for each step, or an octave with Shift. The whole drag is one undo step ([except during live recording](#undo)), and Escape brings the old pitch back.
@@ -688,7 +710,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | **Decided:** the button goes from the line to the box, then to the dash, and back to the line. It takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | How the line moves | **Decided:** it follows what you hear, so it allows for the sound delay. With shuffle it crosses the long steps more slowly and the short ones faster. A new tempo changes its speed at once, also in the middle of a step. After a pattern break, a loop, a jump or the end of a pattern, it goes on at the left edge of the step that is heard next. It lies in front of the notes. |
-| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends, and the stops. The row number of the cursor is aqua, like the cursor. |
+| Other marks in the grid | The line and the END mark where the pattern ends are quieter than the playhead, so that nobody mistakes them for it. Notes and stops also have white on them: the text and signs, and the border of instrument 8. All of this stays inside their slots, except the line from a note of instrument 8 to its stop: it has thin white edges and runs across the slots between them. The playhead runs over all tracks or stands above them. The row number of the cursor is green, like the cursor. |
 | Playhead when stopped | Stays visible where it stopped. The line stands at the left edge of that step. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
@@ -962,7 +984,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Dragging a note's pitch, and carrying a stop out of a note | First version (Decided) |
 | Dragging notes, with the Move/Copy button | First version (Decided) |
 | Rotate left and right | First version (Decided) |
-| Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
+| Set instrument on the selected notes, with the Set notes button | First version (Decided) |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
 | Tempo and shuffle | First version |
 | Live recording on one row | First version (Decided), after the first build Louie plays. Until then, notes can still be entered while the song plays. |
@@ -1194,11 +1216,11 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one puts it in the slot at once, and plays it for a moment, but **only while playback is stopped** (**Decided** by Louie, 2026-12-23). While the song plays, choosing an instrument or a sound is silent. The list stays open so that you can try others. Undo brings the old sound back. | First version |
 | Replacing a sound that is in use | Every note with that number uses the new sound from its next start. A note already sounding finishes with the old one. | First version |
 | Giving a note an instrument | **Typing, live recording and Set instrument only ever give a note an instrument that exists in the song.** If no instrument has the current number, as in the empty "new" slot, they change nothing, and a message says: "Choose a sound first." Selected notes keep their instrument. EDIT and Copy are greyed out. | First version |
-| A note in an opened song whose instrument does not exist | It is kept as it is, with its number, and is silent, as [saving-and-export.md](saving-and-export.md) says. Moving or copying it keeps the number too. Tapping it selects the slot as usual, but makes no sound and never changes the current instrument. A message says, for example: "This song has no instrument 04." To make it sound, choose an instrument that exists and press Set instrument. If an instrument with its number is added later, the note plays with that one. | First version |
+| A note in an opened song whose instrument does not exist | It is kept as it is, with its number, and is silent, as [saving-and-export.md](saving-and-export.md) says. Moving or copying it keeps the number too. Tapping it selects the slot as usual, but makes no sound and never changes the current instrument. A message says, for example: "This song has no instrument 04." To make it sound, choose an instrument that exists and press Set notes. If an instrument with its number is added later, the note plays with that one. | First version |
 | Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
-| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the instrument's number in the synth strip. The fill shows the pitch, as [the grid section](#decided-by-louie) says. There are 20 instrument colours before they repeat, chosen to stay apart for colour-blind players too. The number is always shown as well, so nobody has to rely on colour. | First version |
+| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the button with the instrument's number in the synth strip. **The number is black (`#0a0d12`) when that colour is bright enough, and white (`#ffffff`) otherwise.** Bright enough means a CIE L\* of 68 or more. This limit is our default and still open. The fill shows the pitch, as [the grid section](#decided-by-louie) says. There are 20 default colours before they repeat, light pastels that Louie chose on 2026-12-24. Number 20 was then moved away from RibBit green, to `#32dfb2`. **That change is still open.** Colour-blind players cannot tell all of them apart, so the number is always shown as well, and nobody has to rely on colour. Songs do not save colours. | First version |
 | Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
 ### Mixer

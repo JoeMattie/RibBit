@@ -102,11 +102,11 @@ juce::Range<int> whiteColumns(const juce::Image& image, juce::Rectangle<int> slo
 
 constexpr std::array everyStyle{PlayheadStyle::line, PlayheadStyle::box, PlayheadStyle::dash};
 
-bool isAqua(juce::Colour colour)
+bool isGreen(juce::Colour colour)
 {
-    const auto aqua = look::colour::active;
-    return std::abs(colour.getRed() - aqua.getRed()) <= 2 && std::abs(colour.getGreen() - aqua.getGreen()) <= 2 &&
-           std::abs(colour.getBlue() - aqua.getBlue()) <= 2;
+    const auto green = look::colour::active;
+    return std::abs(colour.getRed() - green.getRed()) <= 2 && std::abs(colour.getGreen() - green.getGreen()) <= 2 &&
+           std::abs(colour.getBlue() - green.getBlue()) <= 2;
 }
 
 // The frame around a selected slot when no playhead is near: its bright pixels, counted from the corner of the slot.
@@ -119,7 +119,7 @@ std::vector<juce::Point<int>> wholeFrame(const grid::GridLayout& places)
     const auto area = bounds.expanded(4);
     for (int y = area.getY(); y < area.getBottom(); ++y)
         for (int x = area.getX(); x < area.getRight(); ++x)
-            if (isAqua(image.getPixelAt(x, y)))
+            if (isGreen(image.getPixelAt(x, y)))
                 pixels.push_back(juce::Point{x, y} - bounds.getTopLeft());
     return pixels;
 }
@@ -132,7 +132,7 @@ int gapsInFrame(Playing& t, SlotPosition selected, const std::vector<juce::Point
     const auto image = t.grid.createComponentSnapshot(area);
     return static_cast<int>(std::ranges::count_if(frame, [&](juce::Point<int> pixel) {
         const auto place = pixel + bounds.getTopLeft() - area.getTopLeft();
-        return !isAqua(image.getPixelAt(place.x, place.y));
+        return !isGreen(image.getPixelAt(place.x, place.y));
     }));
 }
 } // namespace
@@ -325,8 +325,8 @@ TEST_CASE("the frame around several slots is whole beside the line too")
     int checked = 0;
     for (int y = selected.getY() + 6; y < selected.getBottom() - 6; ++y)
         for (const int x : {selected.getX() - 3, selected.getX() - 2})
-            if (isAqua(withoutLine.getPixelAt(x, y))) {
-                CHECK(isAqua(withLine.getPixelAt(x, y)));
+            if (isGreen(withoutLine.getPixelAt(x, y))) {
+                CHECK(isGreen(withLine.getPixelAt(x, y)));
                 ++checked;
             }
     CHECK(checked > 200);

@@ -153,6 +153,30 @@ TEST_CASE("pictures of the first look of the app, in the usual and in the smalle
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
 
+TEST_CASE("the page shows the green of the frog, and neither the aqua it had before nor the blue of JUCE")
+{
+    look::AppLookAndFeel appLook;
+    juce::LookAndFeel::setDefaultLookAndFeel(&appLook);
+    {
+        test::TestGrid t;
+        t.openBusyPattern();
+        PageView page{t.model};
+        page.setSize(1280, 800);
+        const auto image = page.createComponentSnapshot(page.getLocalBounds());
+        const auto pixelsOf = [&](juce::Colour colour) {
+            int count = 0;
+            for (int y = 0; y < image.getHeight(); ++y)
+                for (int x = 0; x < image.getWidth(); ++x)
+                    count += image.getPixelAt(x, y) == colour ? 1 : 0;
+            return count;
+        };
+        CHECK(pixelsOf(look::colour::ribbitGreen) > 1000);
+        CHECK(pixelsOf(juce::Colour{0xff5fe3b5}) == 0);
+        CHECK(pixelsOf(juce::Colour{0xff42a2c8}) == 0);
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
 TEST_CASE("a picture of the whole page with notes")
 {
     test::TestGrid t;

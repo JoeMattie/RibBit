@@ -148,6 +148,17 @@ Question couldNotSave(const juce::String& fileName, const Error& error)
             .escape = 2};
 }
 
+Question couldNotReplace(const juce::String& fileName)
+{
+    return {.title = "Nothing was saved.",
+            .text = quoted(fileName) +
+                    " cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there "
+                    "and try again, or choose another name.",
+            .lines = {},
+            .answers = {{"Try again"}, {"Other name"}, {"Cancel"}},
+            .escape = 2};
+}
+
 Question replaceWithRecovered(const juce::String& fileName)
 {
     return {.title = "Replace " + quoted(fileName) + " with the recovered song?",
@@ -344,8 +355,7 @@ Question soundNotSaved(const juce::String& name, const Error& error)
 Question soundGotOtherName(const juce::String& name, const juce::String& newName)
 {
     return message("The new sound is called " + quoted(newName) + ".",
-                   "You already have a sound called " + quoted(name) +
-                       ", and it was not replaced. The instrument in the song is still called " + quoted(name) + ".");
+                   "You already have a sound called " + quoted(name) + ", and it was not replaced.");
 }
 
 Question soundNotRenamed(const juce::String& name, const Error& error)

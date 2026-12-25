@@ -651,6 +651,44 @@ TEST_CASE("a file that arrives while a question is open waits for the answer")
     CHECK(rig.app.editor.song().name == "Tram");
 }
 
+TEST_CASE("of the files that arrive while a song is being read, the last one is open at the end")
+{
+    DeskRig rig;
+    const auto tram = rig.addSong("Tram");
+    const auto bus = rig.addSong("Bus");
+    rig.desk.open(tram);
+    rig.desk.open(bus);
+    SUBCASE("another one")
+    {
+        rig.settle();
+        CHECK(rig.app.editor.song().name == "Bus");
+    }
+    SUBCASE("the one that is being read")
+    {
+        rig.desk.open(tram);
+        rig.settle();
+        CHECK(rig.app.editor.song().name == "Tram");
+        CHECK(std::ranges::count(rig.keeper->events, "opened") == 1);
+    }
+}
+
+TEST_CASE("a file that has been repaired opens when it arrives again while the app says that it did not")
+{
+    DeskRig rig;
+    const auto tram = rig.addSong("Tram");
+    const auto whole = std::exchange(rig.keeper->files, {});
+    rig.desk.open(tram);
+    rig.settle();
+    REQUIRE(rig.asked().contains("was not opened"));
+
+    rig.keeper->files = whole;
+    rig.desk.open(tram);
+    rig.settle();
+    rig.answer("OK");
+    CHECK(rig.app.editor.song().name == "Tram");
+    CHECK(rig.desk.question() == nullptr);
+}
+
 TEST_CASE("the list holds the songs in the folder, the newest first")
 {
     DeskRig rig;

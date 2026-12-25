@@ -7,7 +7,8 @@ namespace iconsequence::grid {
 namespace {
 constexpr float playheadThickness = 3.0f;
 
-// White is only for the playhead, and aqua only for the cursor and the selection. Other marks are quieter.
+// Green is only for the cursor and the selection. The text on notes and the border of instrument 8 are as white as the
+// playhead. The line and END where the pattern ends are quieter.
 const auto playheadColour = look::colour::focus;
 const auto selectionColour = look::colour::active;
 
@@ -127,7 +128,8 @@ void paintStepsThatNeverPlay(juce::Graphics& g, const GridLayout& layout, int pl
     const juce::Graphics::ScopedSaveState state{g};
     if (!g.reduceClipRegion(area.getSmallestIntegerContainer()))
         return;
-    g.setColour(look::colour::page.withAlpha(0.7f));
+    constexpr float cover = 0.6f; // With more, the names of the notes in the middle would be too hard to read.
+    g.setColour(look::colour::page.withAlpha(cover));
     g.fillRect(area);
 
     constexpr float stripeGap = 13.0f;

@@ -182,8 +182,8 @@ void SongDesk::chooseAndOpen()
 void SongDesk::open(const juce::File& song)
 {
     if (!isFree()) {
-        if (song != opening) // A double click on Open asks twice.
-            waitingToOpen = song;
+        // The last one counts. A double click on Open asks twice for the one that is on its way.
+        waitingToOpen = song == opening ? std::nullopt : std::optional{song};
         return;
     }
     isBusy = true;
@@ -199,10 +199,8 @@ void SongDesk::replaceSong(const Source& source)
 {
     leaveSong([this, source](const Leaving& leaving) {
         source.read([this, source, leaving](Result<ReadSong> read) {
-            if (!read) {
-                ask(source.couldNotRead(read.error()), {[this] { finish(); }});
-                return;
-            }
+            if (!read)
+                return showNotOpened(source, read.error());
             if (!isStillAgreed(leaving))
                 return replaceSong(source);
             const auto song = std::make_shared<const ReadSong>(std::move(read).value());
@@ -220,8 +218,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     isPuttingSong = false;
     if (!opened) {
         keeper->songChanged(editor.snapshot()); // It stays, and may need its recovery copies again.
-        ask(source.couldNotRead(opened.error()), {[this] { finish(); }});
-        return;
+        return showNotOpened(source, opened.error());
     }
     keeper->songOpened(editor.snapshot(), read.origin);
     savingLosesParts = read.report.losesParts;
@@ -233,6 +230,12 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     if (questions::hasSomethingToSay(read.report))
         ask(questions::openedWithReport(source.name, read.report), {});
     finish();
+}
+
+void SongDesk::showNotOpened(const Source& source, const Error& error)
+{
+    opening = juce::File{}; // The file can be repaired and arrive again before anybody answers.
+    ask(source.couldNotRead(error), {[this] { finish(); }});
 }
 
 // Whether they still agree. If they went on editing after the answer, it was about another song, and this one stays.
@@ -366,14 +369,25 @@ void SongDesk::saveThen(const ThenIfSaved& then)
     case NextSave::goesAhead:
         return saveTo({.file = file(), .agreed = {}}, then);
     case NextSave::asksToReplace:
-        return lookInto(file(), [this, then](const Place& place) {
-            ask(questions::replaceWithRecovered(place.file.getFileName()),
-                {[this, then] { saveAsThen(then); }, [this, place, then] { saveTo(place, then); },
-                 [then] { then(nullptr); }});
-        });
+        return askAboutRecoveredReplace(then, false);
     case NextSave::asksForName:
         return saveAsThen(then);
     }
+}
+
+void SongDesk::askAboutRecoveredReplace(const ThenIfSaved& then, bool afterUnreadable)
+{
+    lookInto(file(), [this, then, afterUnreadable](const Place& place) {
+        if (!place.agreed && place.isThere)
+            return ask(questions::couldNotReplace(place.file.getFileName()),
+                       {[this, then] { askAboutRecoveredReplace(then, true); },
+                        [this, then] { saveAsThen(then); }, [then] { then(nullptr); }});
+        if (afterUnreadable && !place.agreed) // The file is gone, so the save goes on.
+            return saveTo(place, then);
+        ask(questions::replaceWithRecovered(place.file.getFileName()),
+            {[this, then] { saveAsThen(then); }, [this, place, then] { saveTo(place, then); },
+             [then] { then(nullptr); }});
+    });
 }
 
 void SongDesk::saveAsThen(const ThenIfSaved& then)
@@ -537,18 +551,34 @@ void SongDesk::exportEnded()
         std::exchange(afterExports, nullptr)();
 }
 
+void SongDesk::askAboutReplacing(const Place& place, Then replaceIt, Then elsewhere, Then cancel)
+{
+    const auto name = place.file.getFileName();
+    if (place.file == file())
+        ask(questions::fileChangedOnDisk(name), {elsewhere, replaceIt, cancel});
+    else
+        ask(questions::nameIsTaken(name), {replaceIt, elsewhere, cancel});
+}
+
+void SongDesk::askAboutNameIsTaken(const FailedSave& failed, bool afterUnreadable)
+{
+    const auto name = failed.place.file.getFileName();
+    lookInto(failed.place.file, [this, failed, name, afterUnreadable](const Place& now) {
+        if (!now.agreed && now.isThere)
+            return ask(questions::couldNotReplace(name),
+                       {[this, failed] { askAboutNameIsTaken(failed, true); }, failed.elsewhere, failed.cancel});
+        if (afterUnreadable && !now.agreed) // The file is gone, so the save or export goes on.
+            return failed.again(now);
+        askAboutReplacing(now, [again = failed.again, now] { again(now); }, failed.elsewhere, failed.cancel);
+    });
+}
+
 void SongDesk::askAfterFailedSave(const FailedSave& failed)
 {
     const auto name = failed.place.file.getFileName();
     switch (failed.end.trouble) {
     case SaveTrouble::nameIsTaken:
-        return lookInto(failed.place.file, [this, failed, name](const Place& now) {
-            const auto replaceIt = [again = failed.again, now] { again(now); };
-            if (now.file == file())
-                ask(questions::fileChangedOnDisk(name), {failed.elsewhere, replaceIt, failed.cancel});
-            else
-                ask(questions::nameIsTaken(name), {replaceIt, failed.elsewhere, failed.cancel});
-        });
+        return askAboutNameIsTaken(failed);
     case SaveTrouble::mayNotBeChanged:
         return ask(questions::fileIsReadOnly(name), {failed.elsewhere, failed.cancel});
     case SaveTrouble::driveIsNotSafe:
@@ -600,29 +630,57 @@ void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const st
             return freeNameLike(wanted);
         },
         [this, name, then = std::move(then)](const juce::File& suggestion) {
-            windows->chooseWhereToSave(name.heading, suggestion,
-                                       [this, then](const std::optional<FileToWrite>& chosen) {
-                                           isChoosingFile = false;
-                                           if (chosen && chosen->mayReplace)
-                                               lookInto(chosen->file, then);
-                                           else
-                                               then(chosen ? std::optional{Place{chosen->file, {}}} : std::nullopt);
-                                           openWaiting();
-                                       });
+            windows->chooseWhereToSave(
+                name.heading, suggestion, [this, name, then](const std::optional<FileToWrite>& chosen) {
+                    isChoosingFile = false;
+                    if (chosen && chosen->mayReplace)
+                        lookInto(chosen->file, [this, name, then](const Place& place) {
+                            chooseWithPlace(name, then, place);
+                        });
+                    else
+                        then(chosen ? std::optional{Place{chosen->file, {}}} : std::nullopt);
+                    openWaiting();
+                });
         });
+}
+
+void SongDesk::chooseWithPlace(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then,
+                               const Place& place, bool afterUnreadable)
+{
+    if (!place.agreed && place.isThere)
+        return ask(questions::couldNotReplace(place.file.getFileName()),
+                   {[this, name, then, file = place.file] {
+                        lookInto(file, [this, name, then](const Place& now) {
+                            chooseWithPlace(name, then, now, true);
+                        });
+                    },
+                    [this, name, then] { chooseName(name, then); },
+                    [then] { then(std::nullopt); }});
+    if (afterUnreadable && place.agreed)
+        return askAboutReplacing(place, [then, place] { then(place); }, [this, name, then] { chooseName(name, then); },
+                                 [then] { then(std::nullopt); });
+    then(place);
 }
 
 void SongDesk::lookInto(const juce::File& file, std::function<void(const Place&)> then)
 {
+    struct Looked {
+        Agreed agreed;
+        bool isThere;
+    };
     ++filesToLookInto;
-    background.run([path = pathTo(file)] { return contentNow(realDisk(), path); },
-                   [this, file, then = std::move(then)](const Agreed& found) {
-                       --filesToLookInto;
-                       then({file, found});
-                       if (filesToLookInto == 0 && afterLookInto)
-                           std::exchange(afterLookInto, nullptr)();
-                       openWaiting();
-                   });
+    background.run(
+        [path = pathTo(file)] {
+            const auto found = realDisk().look(path);
+            return Looked{contentNow(realDisk(), path), found == Found::file};
+        },
+        [this, file, then = std::move(then)](const Looked& found) {
+            --filesToLookInto;
+            then({file, found.agreed, found.isThere});
+            if (filesToLookInto == 0 && afterLookInto)
+                std::exchange(afterLookInto, nullptr)();
+            openWaiting();
+        });
 }
 
 // The list

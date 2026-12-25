@@ -12,24 +12,15 @@ constexpr int soundGap = 4;
 constexpr int shelfHeadingHeight = 15;
 constexpr int gapBeforeOwn = 14;
 constexpr int secondsToConfirm = 4;
-constexpr int nameInQuestionWidth = 140; // One line of the button, beside its warning sign.
 
 juce::String quoted(const juce::String& name)
 {
     return juce::String::fromUTF8("“") + name + juce::String::fromUTF8("”");
 }
 
-// The spaces in the name never end a line. A long name keeps its end, because that is where a number stands.
-juce::String askToDelete(const juce::String& name)
+juce::String askToDelete(const OwnPresetId& id)
 {
-    auto line = quoted(name) + "?";
-    for (int left = name.length() - 1;
-         left > 0 && juce::GlyphArrangement::getStringWidthInt(look::font::body(), line) > nameInQuestionWidth; --left)
-        line = quoted(name.substring(0, left - left / 3).trimEnd() + juce::String::fromUTF8("…") +
-                      name.getLastCharacters(left / 3).trimStart()) +
-               "?";
-    constexpr juce::juce_wchar noBreakSpace = 0xa0;
-    return "Really delete " + line.replaceCharacter(' ', noBreakSpace);
+    return "Really delete " + quoted(toText(id.name)) + "?";
 }
 } // namespace
 
@@ -188,14 +179,27 @@ void SoundList::refresh()
     builtIn->refresh();
     own->refresh();
     const auto ownInUse = ownSoundInUse();
+    rename.setVisible(ownInUse.has_value());
     remove.setVisible(ownInUse.has_value());
     if (soundToDelete && !(ownInUse && isSamePreset(*soundToDelete, *ownInUse)))
         askBeforeDeleting(std::nullopt);
-    rename.setVisible(ownInUse && !soundToDelete);
     done.setEnabled(!instrument.isEmptySlot());
     heading.setText((instrument.isEmptySlot() ? "Choose a sound for the new instrument " : "Sound for instrument ") +
                         juce::String(instrument.number().value()),
                     juce::dontSendNotification);
+}
+
+// The question stands in the place of the heading. A label would cut off the end of a name in one long word.
+void SoundList::paint(juce::Graphics& g)
+{
+    if (!soundToDelete)
+        return;
+    juce::AttributedString question{askToDelete(*soundToDelete)};
+    question.setFont(look::font::body());
+    question.setColour(look::colour::text);
+    question.setJustification(juce::Justification::centredLeft);
+    question.setWordWrap(juce::AttributedString::byChar); // Between words, and inside those longer than a line.
+    question.draw(g, heading.getBorderSize().subtractedFrom(heading.getBounds()).toFloat());
 }
 
 void SoundList::resized()
@@ -207,10 +211,8 @@ void SoundList::resized()
     done.setBounds(side.removeFromBottom(look::size::touchTarget));
     side.removeFromBottom(look::size::gap);
     auto ownRow = side.removeFromBottom(look::size::touchTarget);
-    if (!soundToDelete) { // Or else the question needs the room.
-        rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - look::size::gap) / 2));
-        ownRow.removeFromLeft(look::size::gap);
-    }
+    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - look::size::gap) / 2));
+    ownRow.removeFromLeft(look::size::gap);
     remove.setBounds(ownRow);
 
     own->setBounds(area.removeFromRight(ownShelfWidth));
@@ -233,12 +235,13 @@ void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
     if (isNewQuestion)
         deleting.warningAppears();
     const auto isAsking = soundToDelete.has_value();
-    const auto name = isAsking ? toText(soundToDelete->name) : juce::String{};
-    remove.setButtonText(isAsking ? askToDelete(name) : "Delete");
-    remove.setTooltip(isAsking ? "Tap again to delete " + quoted(name) + " for good"
+    heading.setVisible(!isAsking);
+    repaint();
+    remove.setButtonText(isAsking ? "Really delete?" : "Delete");
+    remove.setTitle(isAsking ? askToDelete(*soundToDelete) : juce::String{}); // For a screen reader.
+    remove.setTooltip(isAsking ? "Tap again to delete " + quoted(toText(soundToDelete->name)) + " for good"
                                : "Deletes your own sound from this list. Songs that use it keep it.");
-    rename.setVisible(!isAsking && ownSoundInUse());
-    resized();
+    rename.setEnabled(!isAsking); // It stays where it is, so that a click there by mistake does not delete.
     look::setWarning(remove, isAsking);
     if (isAsking && remove.hasKeyboardFocus(false))
         done.grabKeyboardFocus(); // So that Return does not answer when it is held or pressed once more.

@@ -57,11 +57,6 @@ void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
     }
 }
 
-bool isNote(const Slot& slot)
-{
-    return std::holds_alternative<Note>(slot);
-}
-
 bool isFilled(const Slot& slot)
 {
     return !std::holds_alternative<Empty>(slot);
@@ -262,8 +257,9 @@ void ControlsArea::refresh()
     rotateLeft.setEnabled(canRotate);
     rotateRight.setEnabled(canRotate);
     clear.setEnabled(std::ranges::any_of(selected, isFilled));
+    const bool isNoteSelected = workspace.isNoteSelected();
     for (auto* transpose : transposes)
-        transpose->setEnabled(std::ranges::any_of(selected, isNote));
+        transpose->setEnabled(isNoteSelected);
 }
 
 void ControlsArea::refreshDragAction()

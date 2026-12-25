@@ -74,7 +74,8 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
-| A double click that closes the SONG window or a question | Its second click does nothing to the page behind it. |
+| More song files arrive while one is being opened | The last one is open at the end. A file that did not open can be tried again at once, also while the app still says why. |
+| A double click that closes the SONG window or a question | Its second click does nothing: not to the page, not to the SONG window behind a question, and not to a question that comes next. So no click counts for the system's double-click time, one second at most. Keys count at once, and after a key closed it, clicks do too. |
 
 ### Beside the app, on Windows
 
@@ -478,6 +479,15 @@ Loading a preset copies it into the song, once the song with the preset in it ha
 
 **A new sound never replaces an older one.** While an older sound is being renamed or deleted, its name is not free yet, and the app asks for another try in a moment or another name. If a name turns out to be taken all the same while the sound is written, it gets the next free one, such as "Bass 2", and the app says so. Only **Replace** changes the file of an older sound, and only of the one that had the name when it was clicked.
 
+**Deleting an own sound asks first,** because it is gone for good. The file does not go to the Recycle Bin, and undo does not bring it back.
+
+| Part | Value |
+|---|---|
+| The question | Delete turns into **Really delete?** in the same place, with a warning sign. The text above it asks "Really delete “Bass”?" with the whole name of the sound that goes. A screen reader gets that question, with the whole name, as the title of the button. |
+| Rename, beside it | It keeps its place and does nothing while the question is there. So a click there after a wrong one on Delete deletes nothing, and the question stays. |
+| What counts as yes | A press on Really delete? that began when the question had been there for half a second. Return and Escape never delete, unless somebody goes to that button with the keyboard first. |
+| What takes the question back | Four seconds without an answer, or another sound. |
+
 ### Newer, older and damaged files
 
 Read in this order, and stop at the first problem:
@@ -687,7 +697,8 @@ Every message says what happened and what to do. If an export fails, an older fi
 | The finished sound is silent for any other reason, such as the volume of an instrument | "Nothing in this song can be heard." No file is made, and an older one is kept. |
 | Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
-| The old file is open in another program | "This file is in use by another program. Close it there, or choose another name." |
+| The old file is open in another program, so writing or renaming it is refused | "This file is in use by another program. Close it there, or choose another name." |
+| The old file is there but cannot be read, for example because another program has locked it | "“Bus.wav” cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there and try again, or choose another name." After the system's window asked about the name, this comes for Save as, Export project file and Export WAV. With a typed name without the ending, it comes only for Export WAV. Try again asks again before replacing. |
 | No MP3 encoder | See [MP3 on Windows](#mp3-on-windows). |
 | The encoder fails partway | "Making the MP3 failed. Try WAV." |
 | The synth produces an invalid number | The export stops: "Something went wrong while making the sound." Never write a broken file. This is a bug in our app, so log it. |
