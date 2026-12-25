@@ -6,7 +6,8 @@ namespace iconsequence {
 // so the logo stays sharp in a window of any size.
 class Logo final : public juce::Component {
 public:
-    Logo();
+    // Says where the logo is within its bounds, because it only fills them when they are a multiple of its squares.
+    explicit Logo(juce::Justification = juce::Justification::topLeft);
 
     void paint(juce::Graphics&) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
@@ -28,6 +29,7 @@ private:
 
     static Drawing read(const char* svg);
 
+    juce::Justification justification;
     Drawing plain, withGaps;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Logo)
