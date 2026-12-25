@@ -1,6 +1,7 @@
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
+#include "grid/RaisedKey.h"
 #include "grid/SlotMarks.h"
 
 #include <doctest/doctest.h>
@@ -235,7 +236,9 @@ TEST_CASE("nothing of a note or a stop is drawn outside its tile")
 {
     auto loud = noteOf(1, Pitch::highest);
     loud.glide = true;
-    for (const auto scale : everyScale)
+    // At sizes in between, a body can lie up to a quarter of a pixel beside its place.
+    for (const auto& [scale, allowed] :
+         {std::pair{1.0f, 0}, {0.6f, 0}, {2.0f, 0}, {3.0f, 0}, {1.35f, 32}, {1.7f, 32}, {2.7f, 64}})
         for (const auto& slot : {Slot{loud}, Slot{noteOf(23, 46)}, Slot{Stop{}}}) {
             CAPTURE(scale);
             const auto empty = test::drawGrid(pictureOf(place, Empty{}), scale);
@@ -245,8 +248,8 @@ TEST_CASE("nothing of a note or a stop is drawn outside its tile")
             const auto around = tile.expanded(tile.getWidth());
             for (int y = around.getY(); y < around.getBottom(); ++y)
                 for (int x = around.getX(); x < around.getRight(); ++x)
-                    if (drawn.getPixelAt(x, y) != empty.getPixelAt(x, y))
-                        ++(tile.contains(x, y) ? changed : changedOutside);
+                    if (const auto change = difference(drawn.getPixelAt(x, y), empty.getPixelAt(x, y)); change > 0)
+                        ++(tile.contains(x, y) || change <= allowed ? changed : changedOutside);
             CHECK(changed > 0);
             CHECK(changedOutside == 0);
         }
@@ -293,6 +296,100 @@ TEST_CASE("the lip of a note belongs to it for a click, a drag, the right button
         t.finger.turnWheel(pointIn(place), {.deltaX = 0, .deltaY = 60.0f / 256.0f, .isReversed = false,
                                             .isSmooth = true, .isInertial = false});
     });
+}
+
+TEST_CASE("every note of a pattern has the same shape, wherever it lies between the pixels")
+{
+    const auto instrument = look::instrumentColour(5);
+    const auto fill = look::noteFill(Pitch{60}, instrument);
+    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    for (auto& track : picture.pattern.slots)
+        track.fill(Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{5}});
+    for (const auto scale : {0.6f, 1.35f, 1.7f, 2.7f, 4.6f}) {
+        CAPTURE(scale);
+        const auto image = test::drawGrid(picture, scale);
+        for (int track = 0; track < trackCount; ++track)
+            for (int step = 0; step < stepCount; ++step) {
+                CAPTURE(track);
+                CAPTURE(step);
+                const auto tile = tileAt({track, step});
+                const auto at = [&](float x, float y) {
+                    const auto point = (tile.getPosition() + juce::Point{x, y}) * scale;
+                    return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
+                };
+                CHECK(difference(at(18.5f, 4.4f), fill) <= 2);
+                CHECK(difference(at(18.5f, 32.0f), instrument) <= 30); // The lip, near the light line.
+                CHECK(at(18.5f, 35.0f).getBrightness() < instrument.getBrightness() * 0.85f);
+                CHECK(at(-1.0f, 18.5f) != instrument);
+            }
+    }
+}
+
+TEST_CASE("a grid looks as before after it was on a screen with another sharpness")
+{
+    const GridPicture picture{.pattern = test::fullPattern(), .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
+    for (const auto scale : {0.6f, 1.35f, 2.0f}) {
+        CAPTURE(scale);
+        const auto before = test::drawGrid(picture, scale), sharper = test::drawGrid(picture, 2.0f * scale);
+        const auto after = test::drawGrid(picture, scale);
+        int changed = 0;
+        for (int y = 0; y < before.getHeight(); ++y)
+            for (int x = 0; x < before.getWidth(); ++x)
+                changed += before.getPixelAt(x, y) != after.getPixelAt(x, y) ? 1 : 0;
+        CHECK(changed == 0);
+        CHECK(sharper.getWidth() >= 2 * before.getWidth() - 1);
+    }
+}
+
+TEST_CASE("the notes know where the grid lies on the screen")
+{
+    struct Watched : juce::Component {
+        void paint(juce::Graphics& g) override { seen = grid::Pixels::under(*this, g); }
+        grid::Pixels seen;
+    } watched;
+    juce::Component window, page;
+    window.setSize(1730, 1080);
+    page.setSize(1280, 800);
+    page.setTransform(juce::AffineTransform::scale(1.35f).translated(1.0f, 0.0f));
+    window.addAndMakeVisible(page);
+    watched.setBounds(9, 104, 1262, 328);
+    page.addAndMakeVisible(watched);
+    for (const auto sharpness : {1.0f, 2.0f}) {
+        window.createComponentSnapshot(window.getLocalBounds(), true, sharpness);
+        CHECK(watched.seen.perUnit == doctest::Approx(1.35f * sharpness).epsilon(0.0001));
+        CHECK(watched.seen.origin.x == doctest::Approx((9 * 1.35f + 1.0f) * sharpness).epsilon(0.0001));
+        CHECK(watched.seen.origin.y == doctest::Approx(104 * 1.35f * sharpness).epsilon(0.0001));
+    }
+}
+
+TEST_CASE("a key can have any width and height, with borders as thick as always")
+{
+    const auto body = juce::Colours::orange, face = juce::Colours::darkblue, behind = juce::Colours::black;
+    const auto draw = [&](juce::Rectangle<float> bounds) {
+        juce::Image image{juce::Image::RGB, 240, 240, true};
+        juce::Graphics g{image};
+        g.fillAll(behind);
+        g.addTransform(juce::AffineTransform::scale(4.0f));
+        grid::drawRaisedKey(g, bounds, body, face, {.perUnit = 4.0f, .origin = {}});
+        return image;
+    };
+    for (const auto& bounds : {juce::Rectangle{5.0f, 5.0f, 50.0f, 28.0f}, juce::Rectangle{5.0f, 5.0f, 24.0f, 44.0f}}) {
+        const auto image = draw(bounds);
+        const auto at = [&](juce::Point<float> point) {
+            return image.getPixelAt(static_cast<int>(point.x * 4.0f), static_cast<int>(point.y * 4.0f));
+        };
+        const auto middle = bounds.getCentre();
+        CHECK(difference(at({bounds.getX() + 2.2f, middle.y}), body) <= 2);
+        CHECK(difference(at({bounds.getX() + 2.8f, middle.y}), face) <= 2);
+        CHECK(difference(at({bounds.getRight() - 2.2f, middle.y}), body) <= 2);
+        CHECK(difference(at({bounds.getRight() - 2.8f, middle.y}), face) <= 2);
+        CHECK(difference(at({middle.x, bounds.getY() + 2.8f}), face) <= 2);
+        CHECK(difference(at({middle.x, bounds.getBottom() - 7.8f}), face) <= 2);
+        CHECK(difference(at({middle.x, bounds.getBottom() - 7.0f}), mixed(body, white, 0.5f)) <= 2);
+        CHECK(difference(at({middle.x, bounds.getBottom() - 0.2f}), mixed(body, black, 0.5f)) <= 8);
+        for (const auto& outside : {bounds.getTopLeft(), bounds.getBottomRight().translated(-0.2f, -0.2f)})
+            CHECK(at(outside) == behind);
+    }
 }
 
 TEST_CASE("pictures of raised notes, close up")

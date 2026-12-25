@@ -23,39 +23,6 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
     g.strokePath(curve, juce::PathStrokeType{2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
 }
 
-// A note and a stop look like a small raised key: a body in the colour of the instrument, and on it the face, which
-// leaves a lip free below.
-constexpr float borderThickness = 2.5f, lipThickness = 3 * borderThickness, faceCorner = 3.5f;
-
-juce::Rectangle<float> faceOf(juce::Rectangle<float> body)
-{
-    return body.reduced(borderThickness, 0).withTrimmedTop(borderThickness).withTrimmedBottom(lipThickness);
-}
-
-// Lit from above, so the top edge is light and the bottom one dark.
-juce::ColourGradient shadedBody(juce::Colour colour, juce::Rectangle<float> body)
-{
-    const auto towards = [colour](juce::Colour other, float share) { return colour.interpolatedWith(other, share); };
-    auto shading = juce::ColourGradient::vertical(towards(juce::Colours::white, 0.22f), body.getY(),
-                                                  towards(juce::Colours::black, 0.5f), body.getBottom());
-    shading.addColour(0.12, colour);
-    shading.addColour(0.86, colour);
-    shading.addColour(0.93, towards(juce::Colours::black, 0.28f));
-    return shading;
-}
-
-void drawKey(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours)
-{
-    const auto body = slotBounds.reduced(noteMargin), face = faceOf(body);
-    g.setGradientFill(shadedBody(colours.border, body));
-    g.fillRoundedRectangle(body, noteCorner);
-    constexpr float lightLine = 1.0f; // What the face leaves free of it, below and around the lower corners
-    g.setColour(colours.border.interpolatedWith(juce::Colours::white, 0.5f));
-    g.fillRoundedRectangle(face.translated(0, lightLine), faceCorner);
-    g.setColour(colours.fill);
-    g.fillRoundedRectangle(face, faceCorner);
-}
-
 void drawTextOnLine(juce::Graphics& g, const juce::Font& font, const juce::String& text,
                     juce::Rectangle<float> lineAbove, juce::Justification justification)
 {
@@ -64,14 +31,14 @@ void drawTextOnLine(juce::Graphics& g, const juce::Font& font, const juce::Strin
                justification.getOnlyHorizontalFlags() | juce::Justification::top, false);
 }
 
-void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note)
+void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note, const Pixels& pixels)
 {
     const auto colours = noteColours(note.pitch, note.instrument);
-    drawKey(g, slotBounds, colours);
+    const auto body = slotBounds.reduced(noteMargin), inside = body.reduced(4.0f, 0);
+    drawRaisedKey(g, body, colours.border, colours.fill, pixels);
 
     // Where things stand, from the top of the body.
     constexpr float nameLine = 14.75f, numberLine = 24.5f, loudnessTop = 25.25f, loudnessBottom = 28.0f;
-    const auto body = slotBounds.reduced(noteMargin), inside = body.reduced(4.0f, 0);
     g.setColour(colours.text);
     drawTextOnLine(g, look::font::readout().withPointHeight(13.0f), noteName(note.pitch), body.withHeight(nameLine),
                    juce::Justification::horizontallyCentred);
@@ -84,10 +51,11 @@ void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& 
 }
 
 // Grey, because it ends no note in this pattern.
-void drawLoneStop(juce::Graphics& g, juce::Rectangle<float> slotBounds)
+void drawLoneStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Pixels& pixels)
 {
     const auto fill = look::colour::outline.interpolatedWith(look::colour::control, 0.4f);
-    drawStop(g, slotBounds, {.fill = fill, .border = look::colour::outline, .text = look::colour::textQuiet});
+    const BlockColours grey{.fill = fill, .border = look::colour::outline, .text = look::colour::textQuiet};
+    drawStop(g, slotBounds, grey, pixels);
 }
 
 void drawBreak(juce::Graphics& g, juce::Rectangle<float> slotBounds)
@@ -115,17 +83,18 @@ BlockColours noteColours(Pitch pitch, InstrumentNumber instrument)
     return {.fill = look::noteFill(pitch, border), .border = border, .text = look::colour::textOnNote};
 }
 
-void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours)
+void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours, const Pixels& pixels)
 {
-    drawKey(g, slotBounds, colours);
+    const auto body = slotBounds.reduced(noteMargin);
+    drawRaisedKey(g, body, colours.border, colours.fill, pixels);
     g.setColour(colours.text);
-    g.fillRect(faceOf(slotBounds.reduced(noteMargin)).withSizeKeepingCentre(11.0f, 11.0f));
+    g.fillRect(faceOf(body).withSizeKeepingCentre(11.0f, 11.0f));
 }
 
 void drawStopLine(juce::Graphics& g, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,
                   const BlockColours& note)
 {
-    constexpr float thickness = 6.0f, edge = 1.0f, underKey = noteMargin + borderThickness / 2;
+    constexpr float thickness = 6.0f, edge = 1.0f, underKey = noteMargin + 1.25f;
     const auto middle = faceOf(noteSlot.reduced(noteMargin)).getCentreY();
     const auto line = juce::Rectangle<float>::leftTopRightBottom(noteSlot.getRight() - underKey, middle - thickness / 2,
                                                                  stopSlot.getX() + underKey, middle + thickness / 2);
@@ -135,12 +104,12 @@ void drawStopLine(juce::Graphics& g, juce::Rectangle<float> noteSlot, juce::Rect
     g.fillRect(line.reduced(0, edge));
 }
 
-void drawSlotMark(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Slot& slot)
+void drawSlotMark(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Slot& slot, const Pixels& pixels)
 {
     if (const auto* note = std::get_if<Note>(&slot))
-        drawNote(g, slotBounds, *note);
+        drawNote(g, slotBounds, *note, pixels);
     else if (std::holds_alternative<Stop>(slot))
-        drawLoneStop(g, slotBounds);
+        drawLoneStop(g, slotBounds, pixels);
     else if (std::holds_alternative<PatternBreak>(slot))
         drawBreak(g, slotBounds);
 }
