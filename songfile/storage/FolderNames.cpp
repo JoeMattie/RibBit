@@ -119,6 +119,8 @@ NotedFolder FolderNames::nameOf(const fs::path& folder) const
             rest = restInside(withLinksFollowed(disk, stands), real);
         if (!rest)
             rest = restInside(disk, stands, real);
+        if (!rest) // A link in there leads out, and the user folder has another name in this path.
+            rest = restInside(disk, stands, folder);
         if (rest)
             return {std::string(word) + *rest, mark};
     }
