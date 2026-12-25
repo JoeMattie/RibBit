@@ -68,6 +68,8 @@ public:
     std::set<std::filesystem::path> drivesThatCannotRename;
     /// Other names that lead to a file, such as a link, or other upper and lower case.
     std::map<std::filesystem::path, std::filesystem::path> links;
+    /// As on Windows and on most Macs, "bus" is the same name as "Bus" there.
+    std::set<std::filesystem::path> drivesThatIgnoreCase;
     std::optional<std::uint64_t> space;
 
     std::filesystem::path resolved(const std::filesystem::path& path) override
@@ -88,6 +90,7 @@ public:
     DiskResult makeFile(const std::filesystem::path& path, std::unique_ptr<NewFile>& file) override;
     DiskResult append(const std::filesystem::path& path, std::string_view contents) override;
     DiskResult flush(const std::filesystem::path& path) override;
+    DiskResult setChanged(const std::filesystem::path& path, std::filesystem::file_time_type changed) override;
     DiskResult rename(const std::filesystem::path& from, const std::filesystem::path& to) override;
     DiskResult remove(const std::filesystem::path& path) override;
     DiskResult removeOurs(const std::filesystem::path& path, const Checksum& content) override;
@@ -121,6 +124,8 @@ private:
     std::optional<DiskResult> failureOf(const std::string& kind, const std::filesystem::path& path) const;
     bool isReachable(const std::filesystem::path& folder) const;
     std::filesystem::path nameOf(int identity) const;
+    /// The path as it is spelled on the disk, if something is there.
+    std::filesystem::path there(const std::filesystem::path& path) const;
 
     int callCount = 0;
     std::vector<std::string> history;

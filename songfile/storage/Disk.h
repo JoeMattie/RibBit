@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -50,7 +51,7 @@ struct Checksum {
     std::string toText() const;
     static std::optional<Checksum> fromText(std::string_view text);
 
-    friend bool operator==(const Checksum&, const Checksum&) = default;
+    friend auto operator<=>(const Checksum&, const Checksum&) = default;
 };
 
 Checksum checksumOf(std::string_view bytes);
@@ -114,6 +115,8 @@ public:
     virtual DiskResult append(const std::filesystem::path& path, std::string_view contents) = 0;
     /// Puts what the system still holds in memory for this file on the disk.
     virtual DiskResult flush(const std::filesystem::path& path) = 0;
+    /// Gives a file this date of its last change. After a power cut it may have the old one again.
+    virtual DiskResult setChanged(const std::filesystem::path& path, std::filesystem::file_time_type time) = 0;
 
     /// Never replaces anything. When the new name is taken, nothing changes.
     virtual DiskResult rename(const std::filesystem::path& from, const std::filesystem::path& to) = 0;

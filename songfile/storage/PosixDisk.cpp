@@ -341,6 +341,11 @@ public:
         return file ? flushToDisk(file.get()) : resultFor(path, errno);
     }
 
+    DiskResult setChanged(const fs::path& path, fs::file_time_type time) override
+    {
+        return setTimeOfChange(path, time, resultOf);
+    }
+
     DiskResult rename(const fs::path& from, const fs::path& to) override
     {
         const DiskResult result = renameWithoutReplacing(from, to);

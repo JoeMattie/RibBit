@@ -267,10 +267,11 @@ public:
 
     bool isLink(const fs::path& path) override
     {
-        const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT);
+        const OpenFile named(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING,
+                             FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS);
         if (!named)
             return look(path) != Found::nothing; // Not there is no link. There and unable to be judged is a link.
-        const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING);
+        const OpenFile followed(path, FILE_READ_ATTRIBUTES, everyoneMayRead, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
         if (!followed)
             return true; // A link that leads nowhere is still a link.
         return nameIsAnotherFile(areSameFile(named, followed), isMarkedAsLink(path));
@@ -298,6 +299,11 @@ public:
     {
         const OpenFile file(path, GENERIC_WRITE, everyoneMayRead, OPEN_EXISTING);
         return file ? flushToDisk(file) : lastResult();
+    }
+
+    DiskResult setChanged(const fs::path& path, fs::file_time_type time) override
+    {
+        return setTimeOfChange(longPath(path), time, resultOf);
     }
 
     DiskResult rename(const fs::path& from, const fs::path& to) override

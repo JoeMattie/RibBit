@@ -90,7 +90,7 @@ struct NumberField {
 const std::vector<NumberField> numberFields{
     {"tempo", "133", 40, 280, 120, [](const Song& song) { return song.tempo.value(); }},
     {"shuffle", "37", 0, 100, 0, [](const Song& song) { return song.shuffle.value(); }},
-    {"volume", "13", 0, 100, 65, [](const Song& song) { return song.tracks[2].volume.value(); }},
+    {"volume", "13", 0, 100, 60, [](const Song& song) { return song.tracks[2].volume.value(); }},
     {"volume", "90", 0, 100, 100, [](const Song& song) { return song.masterVolume.value(); }},
     {"synthVersion", "7", 1, 999'999, 1, [](const Song& song) { return song.instruments[0].synthVersion.value(); }},
     {"instrument", "5", 1, 99, 1, [](const Song& song) { return onlyNote(song).instrument.value(); }},
