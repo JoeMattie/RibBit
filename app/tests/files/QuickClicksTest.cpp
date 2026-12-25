@@ -18,14 +18,6 @@ using namespace iconsequence;
 using test::partOf;
 
 namespace {
-// Remembers what the last press in the app reached.
-struct LastPress final : juce::MouseListener {
-    LastPress() { juce::Desktop::getInstance().addGlobalMouseListener(this); }
-    ~LastPress() override { juce::Desktop::getInstance().removeGlobalMouseListener(this); }
-    void mouseDown(const juce::MouseEvent& event) override { part = event.eventComponent; }
-    juce::Component::SafePointer<juce::Component> part;
-};
-
 // The whole page. Clicks go the whole way through JUCE, so each of them lands on whatever lies there by then.
 struct QuickPage : test::DeskRig {
     QuickPage()
@@ -93,7 +85,7 @@ struct QuickPage : test::DeskRig {
     }
 
     const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
-    LastPress lastPress;
+    test::LastPress lastPress;
     juce::int64 time = 1'000'000;
     PageView page{model};
     test::HiddenWindow window{page};
@@ -216,7 +208,7 @@ TEST_CASE("clicks that go on after an answer never answer the question that come
         CHECK(answers == 2);
         return true;
     };
-    for (const int pause : {150, 250, 400}) {
+    for (const int pause : {150, 300, 400}) { // Five clicks with the last two take longer than a double click.
         CAPTURE(pause);
         for (int tries = 1;; ++tries) {
             QuickPage rig;
@@ -419,26 +411,218 @@ TEST_CASE("a click in the margin beside the page still ends typing")
     CHECK(rig.app.editor.song().tempo == Tempo{77});
 }
 
+namespace {
+// A part of a page that can go and come again, always in the same memory.
+class PartInOnePlace {
+public:
+    explicit PartInOnePlace(juce::Component& pageToJoin) : page(pageToJoin) { comeUp(); }
+    ~PartInOnePlace() { part->~Component(); }
+
+    juce::Component& comeUpAnew()
+    {
+        part->~Component();
+        comeUp();
+        return *part;
+    }
+
+private:
+    void comeUp()
+    {
+        part = new (memory.data()) juce::Component;
+        page.addAndMakeVisible(part);
+    }
+
+    juce::Component& page;
+    alignas(juce::Component) std::array<std::byte, sizeof(juce::Component)> memory;
+    juce::Component* part = nullptr;
+};
+} // namespace
+
 TEST_CASE("a part that comes up in the memory of one that has gone counts as new")
 {
-    alignas(juce::Component) std::array<std::byte, sizeof(juce::Component)> memory;
     juce::Component page, button;
     page.setSize(200, 100);
     page.addAndMakeVisible(button);
     button.setBounds(0, 0, 100, 100);
-    auto* panel = new (memory.data()) juce::Component;
-    page.addAndMakeVisible(panel);
+    PartInOnePlace panel{page};
     LastInput input{page, [] { return nullptr; }};
     test::HiddenWindow window{page};
     window.click(button, 1000, {49, 0});
     REQUIRE_FALSE(input.wouldMissItsTarget({99, 50}));
 
-    panel->~Component();
-    panel = new (memory.data()) juce::Component;
-    page.addAndMakeVisible(panel);
-    panel->setBounds(100, 0, 100, 100);
+    panel.comeUpAnew().setBounds(100, 0, 100, 100);
     CHECK(input.wouldMissItsTarget({101, 50}));
-    panel->~Component();
+}
+
+TEST_CASE("a Return counts after a window of the system has got the release of the one before")
+{
+    QuickPage rig;
+    const auto ask = [&] {
+        rig.desk.ask({.title = "Done.", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
+        rig.settle();
+        REQUIRE(partOf<QuestionBox>(rig.page) != nullptr);
+    };
+    const juce::KeyPress returnKey{juce::KeyPress::returnKey};
+    ask();
+    rig.window.getPeer()->handleKeyPress(returnKey);
+    rig.settle();
+    REQUIRE(partOf<QuestionBox>(rig.page) == nullptr);
+    SUBCASE("with such a window in between")
+    {
+        REQUIRE(juce::Component::getCurrentlyFocusedComponent() != nullptr); // Or else JUCE tells nobody.
+        rig.window.loseFocus();
+        rig.settle();
+        rig.window.regainFocus();
+        rig.settle();
+        ask();
+        juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+        rig.window.getPeer()->handleKeyPress(returnKey);
+        rig.settle();
+        CHECK(partOf<QuestionBox>(rig.page) == nullptr);
+    }
+    SUBCASE("without one, so that it is still held")
+    {
+        ask();
+        juce::MouseEvent::setDoubleClickTimeout(0);
+        rig.window.getPeer()->handleKeyPress(returnKey);
+        rig.settle();
+        CHECK(partOf<QuestionBox>(rig.page) != nullptr);
+    }
+}
+
+namespace {
+// "Save changes?" has just come. Remembers which answers have counted.
+struct AskingPage : QuickPage {
+    AskingPage()
+    {
+        const auto remember = [this](const char* answer) { return [this, answer] { given.add(answer); }; };
+        desk.ask(questions::saveChanges("Bus"), {remember("Save"), remember("Don't save"), remember("Cancel")});
+        settle();
+        REQUIRE(isAsking());
+        REQUIRE(answer("Save").hasKeyboardFocus(false));
+    }
+
+    bool isAsking() const { return desk.question() != nullptr; }
+    juce::Button& answer(const juce::String& text) { return test::PageRig::button(*partOf<QuestionBox>(page), text); }
+    void clickOn(const juce::String& text) { click(placeOf(answer(text))); }
+
+    // Comes again and again while the key is held.
+    void returnGoesDown()
+    {
+        window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
+        settle();
+    }
+    void returnGoesUp() { window.getPeer()->handleKeyUpOrDown(false); }
+
+    juce::StringArray given;
+};
+} // namespace
+
+TEST_CASE("a press on one answer that comes too early makes the other answers wait again too")
+{
+    AskingPage rig;
+    juce::String first = "Save", second = "Don't save";
+    SUBCASE("Save, and then Don't save") {}
+    SUBCASE("Don't save, and then Save")
+    {
+        std::swap(first, second);
+    }
+    rig.clickOn(first);
+    rig.wait(520); // The question has been there for half a second now, and the double-click time is a whole one.
+    rig.clickOn(second);
+    CHECK(rig.given.isEmpty());
+    REQUIRE(rig.isAsking());
+    rig.wait(1100);
+    rig.clickOn(second);
+    CHECK(rig.given == juce::StringArray{second});
+}
+
+TEST_CASE("right after a Return that was held, the next one does not answer either")
+{
+    AskingPage rig;
+    for (int repeat = 0; repeat < 5; ++repeat) { // Longer than the wait that the first one has started.
+        rig.returnGoesDown();
+        rig.wait(repeat < 4 ? 300 : 0);
+    }
+    rig.returnGoesUp();
+    rig.returnGoesDown();
+    CHECK(rig.given.isEmpty());
+    REQUIRE(rig.isAsking());
+    rig.returnGoesUp();
+    rig.wait(1100);
+    rig.returnGoesDown();
+    CHECK(rig.given == juce::StringArray{"Save"});
+}
+
+TEST_CASE("when the app comes back from behind another window, the question in front waits again")
+{
+    AskingPage rig;
+    juce::MouseEvent::setDoubleClickTimeout(0); // So the wait after this Return is only half a second.
+    rig.returnGoesDown();
+    rig.window.loseFocus(); // From now on the app cannot hear whether the key is released.
+    rig.settle();
+    rig.wait(600);
+    juce::MouseEvent::setDoubleClickTimeout(1000);
+    rig.window.regainFocus();
+    SUBCASE("Return, which is still held, until there has been a rest")
+    {
+        rig.settle();
+        for (int repeat = 0; repeat < 3; ++repeat)
+            rig.returnGoesDown();
+        CHECK(rig.given.isEmpty());
+        REQUIRE(rig.isAsking());
+        rig.returnGoesUp();
+        rig.wait(1100);
+        rig.returnGoesDown();
+        CHECK(rig.given == juce::StringArray{"Save"});
+    }
+    SUBCASE("Return, before JUCE has told about the focus")
+    {
+        rig.returnGoesDown();
+        CHECK(rig.given.isEmpty());
+    }
+    SUBCASE("the click that brings it back")
+    {
+        rig.clickOn("Save");
+        CHECK(rig.given.isEmpty());
+    }
+}
+
+TEST_CASE("what changes nothing counts at once, also while the other answers wait again")
+{
+    const auto pressTooEarly = [](AskingPage& rig) { rig.clickOn("Save"); };
+    const auto goAwayAndComeBack = [](AskingPage& rig) {
+        rig.window.loseFocus();
+        rig.settle();
+        rig.window.regainFocus();
+        rig.settle();
+    };
+    const auto clickOnCancel = [](AskingPage& rig) { rig.clickOn("Cancel"); };
+    const auto pressEscape = [](AskingPage& rig) { rig.type(juce::KeyPress{juce::KeyPress::escapeKey}); };
+    using Step = std::function<void(AskingPage&)>;
+    for (const auto& startToWait : {Step{pressTooEarly}, Step{goAwayAndComeBack}})
+        for (const auto& cancel : {Step{clickOnCancel}, Step{pressEscape}}) {
+            AskingPage rig;
+            startToWait(rig);
+            REQUIRE(rig.given.isEmpty());
+            cancel(rig);
+            CHECK(rig.given == juce::StringArray{"Cancel"});
+        }
+}
+
+TEST_CASE("a held Return closes a plain message at once when the app comes back from behind another window")
+{
+    QuickPage rig;
+    rig.desk.ask({.title = "Done.", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
+    rig.settle();
+    REQUIRE(partOf<QuestionBox>(rig.page) != nullptr);
+    rig.window.loseFocus();
+    rig.settle();
+    rig.window.regainFocus();
+    rig.settle();
+    rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
+    rig.settle();
+    CHECK(partOf<QuestionBox>(rig.page) == nullptr);
 }
 
 TEST_CASE("while a panel has just opened, clicks anywhere else count at once")

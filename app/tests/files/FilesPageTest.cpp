@@ -699,7 +699,6 @@ struct LateQuestion : LongListPage {
         keeper->holdsSavesBack = true;
         desk.save();
         edit(98);
-        juce::MouseEvent::setDoubleClickTimeout(500);
         click(place);
         clickAgain(place);
         juce::Thread::sleep(1100);
@@ -746,10 +745,51 @@ TEST_CASE("a question that comes late is not answered by presses that were made 
         press();
         CHECK(rig.saves() == 1);
         REQUIRE(rig.isAsking());
-        juce::Thread::sleep(number < presses ? 300 : 700);
+        juce::Thread::sleep(number < presses ? 300 : 1100); // The first is far below the double-click time of a second.
     }
     press();
     CHECK(rig.saves() == 2);
+}
+
+TEST_CASE("an uneven run of presses does not save, also when the double-click time is short")
+{
+    LongListPage rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit(97);
+    const auto place = rig.page.getLocalPoint(&rig.list(), rig.list().getRowPosition(5, true).getTopLeft() +
+                                                               juce::Point{60, 22});
+    rig.click(place);
+    std::function<void(int)> press = [&](int pause) { rig.click(place, pause); };
+    SUBCASE("clicks")
+    {
+        press(100); // The second click opens the song.
+    }
+    SUBCASE("Return")
+    {
+        press = [&](int) { rig.type(KeyPress{KeyPress::returnKey}); };
+        press(0);
+    }
+    REQUIRE(rig.asked().startsWith("Save changes"));
+    REQUIRE(rig.box() != nullptr);
+    const auto& save = PageRig::button(*rig.box(), "Save");
+    REQUIRE(rig.page.getLocalArea(&save, save.getLocalBounds()).contains(place));
+
+    // The page refuses the first ones. The last one comes just later than a double click, and more than half a second
+    // after the question.
+    const auto pressInVain = [&](int pause) {
+        CAPTURE(pause);
+        juce::Thread::sleep(pause);
+        press(pause);
+        CHECK(rig.keeper->allSaves.empty());
+        REQUIRE(rig.box() != nullptr);
+    };
+    pressInVain(300);
+    pressInVain(300);
+    juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+    pressInVain(50);
+    juce::Thread::sleep(700);
+    press(700);
+    CHECK(rig.keeper->allSaves.size() == 1);
 }
 
 TEST_CASE("a question that comes late takes Return after a short rest, and Cancel and Escape at once")
@@ -825,7 +865,7 @@ TEST_CASE("a double click on an answer does not answer the next question too")
     SUBCASE("a click on an answer that loses something counts when that time and the half second are over")
     {
         const auto place = ask({{"Keep"}, {"Delete", true}});
-        juce::Thread::sleep(600);
+        juce::Thread::sleep(1100); // The click that did not count began a wait of its own.
         juce::MouseEvent::setDoubleClickTimeout(500);
         rig.click(place);
         CHECK(rig.box() == nullptr);

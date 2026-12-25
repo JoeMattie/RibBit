@@ -34,12 +34,14 @@ private:
     bool isRepeat(const juce::KeyPress&);
     bool isForOtherQuestion(const juce::KeyPress&);
     void listenTo(juce::Component*);
+    void pressWasLost();
+    void windowCameBack();
 
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     bool keyStateChanged(bool isKeyDown, juce::Component*) override;
-    void globalFocusChanged(juce::Component*) override { followFocus(); }
+    void globalFocusChanged(juce::Component*) override;
 
     juce::Component& page;
     const FindQuestion findQuestion;
@@ -47,6 +49,7 @@ private:
     int clicksBeforeKey = 0;
     int heldKey = 0;
     juce::uint32 heldKeyCameAt = 0;
+    bool isOtherWindowInFront = false; // One of the system or of another program.
 
     // The first click of a run, and when the last one was that reached something or was lost on a question.
     std::optional<juce::Point<float>> clickedPlace;
