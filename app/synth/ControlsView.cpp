@@ -21,7 +21,8 @@ ChoiceButtons::DrawPicture pictureFor(const ControlInfo& info)
 }
 } // namespace
 
-ControlsView::ControlsView(OpenInstrument& openInstrument) : instrument(openInstrument)
+ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePreview)
+    : instrument(openInstrument), preview(notePreview)
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -89,9 +90,12 @@ juce::Component& ControlsView::componentFor(const synthpage::ControlPlace& place
     const auto isForThis = [&](const auto& component) { return &component->control() == place.control; };
     if (place.control->choicesInView) {
         auto found = std::ranges::find_if(buttons, isForThis);
-        if (found == buttons.end())
+        if (found == buttons.end()) {
             found = buttons.insert(
                 found, std::make_unique<ChoiceButtons>(instrument, *place.control, pictureFor(*place.control)));
+            if (place.control->control == Control::waveform)
+                (*found)->onChoose = [this] { preview.hearChosenSound(); };
+        }
         (*found)->setButtonsInRow(place.choicesInRow);
         return **found;
     }
