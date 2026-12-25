@@ -956,6 +956,20 @@ TEST_CASE("bringing over: another program takes the name at the last moment")
     CHECK(rig.namesIn(newer).size() == 2);
 }
 
+TEST_CASE("bringing over: a folder takes the name at the last moment")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "rename")
+            rig.makeFolder(newer.at("Songs/Bus.rib"));
+    };
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(end.isComplete);
+    CHECK(end.newNames == std::vector<NewName>{{"Songs/Bus.rib", "Songs/Bus 2.rib"}});
+    CHECK(rig.at(newer, "Songs/Bus 2.rib") == "bus");
+}
+
 TEST_CASE("bringing over: a half file of a stopped copy goes, and one that somebody else made stays")
 {
     Rig rig;
@@ -1302,8 +1316,8 @@ TEST_CASE("bringing over: a link in the new folder has the name of a song")
         SUBCASE("only when the song comes")
         {
             rig.disk.put(link, "bus of somebody else");
-            rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
-                if (kind == "append")
+            rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+                if (kind == "append" && path == noteIn(newer.folder)) // It has looked at everything here before.
                     takeOut();
             };
         }
@@ -2717,7 +2731,7 @@ TEST_CASE("bringing over: one song that finds no place does not keep the others 
     rig.put(older, "Songs/Band/2024/Tour.rib", "tour");
     rig.put(older, "Songs/Bus.rib", "bus");
     rig.put(older, "Songs/Tram.rib", "tram");
-    rig.put(newer, "Songs/Band", "a file with the name of a folder");
+    rig.disk.failEvery("make folder", "2024", DiskResult::notAllowed);
     const BroughtOver end = rig.bring(older, newer);
     CHECK(!end.isComplete);
     CHECK(!end.stoppedBy);
@@ -2725,6 +2739,71 @@ TEST_CASE("bringing over: one song that finds no place does not keep the others 
     CHECK(missingIn(end) == Names{"Tour.rib"});
     CHECK(rig.at(newer, "Songs/Bus.rib") == "bus");
     CHECK(rig.at(newer, "Songs/Tram.rib") == "tram");
+}
+
+TEST_CASE("bringing over: something here has the name of a folder, so its songs come into one with the next name")
+{
+    Rig rig;
+    rig.put(older, "Songs/Band/2024/Tour.rib", "tour");
+    rig.put(older, "Songs/Band/Car.rib", "car");
+    rig.put(older, "Songs/Band 2/Car.rib", "another car");
+    rig.put(older, "Work/Bus.rib", "bus");
+    REQUIRE(noteSavedIn(rig.disk, older.folder, "Work"));
+    SUBCASE("a file")
+    {
+        for (const std::string name : {"Songs/Band", "Work"})
+            rig.put(newer, name, "a file");
+    }
+    SUBCASE("a link to something deleted")
+    {
+        rig.makeFolder(newer.at("Songs"));
+        for (const std::string name : {"Songs/Band", "Work"})
+            rig.disk.links[newer.at(name)] = documents.at("Deleted");
+    }
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(end.isComplete);
+    CHECK(end.missing.empty());
+    CHECK(end.newNames.size() == 3);
+    CHECK(rig.at(newer, "Songs/Band 2/2024/Tour.rib") == "tour");
+    CHECK(rig.at(newer, "Songs/Band 2/Car.rib") == "another car"); // It can keep its own name.
+    CHECK(rig.at(newer, "Songs/Band 2/Car 2.rib") == "car");
+    CHECK(rig.at(newer, "Work 2/Bus.rib") == "bus");
+    CHECK(rig.look(older, newer).isSettled);
+    CHECK(rig.look(newer, newest).files.size() == 4); // The next release knows the new folders.
+}
+
+TEST_CASE("bringing over: a file has the name of the Songs folder, and nobody would see what is in Songs 2")
+{
+    Rig rig;
+    rig.put(older, "Songs/Band/Bus.rib", "bus");
+    rig.put(newer, "Songs", "a file");
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(missingIn(end) == Names{"Bus.rib"});
+    CHECK(rig.namesIn(newer) == Names{"Songs"});
+    rig.disk.takeAway(newer.at("Songs"));
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.at(newer, "Songs/Band/Bus.rib") == "bus");
+}
+
+TEST_CASE("bringing over: a song that nobody could read is deleted while its folder is closed for one start")
+{
+    Rig rig;
+    REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    rig.put(older, "Songs/Band/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    rig.disk.failEvery("read", "Bus", DiskResult::notAllowed);
+    CHECK(missingIn(rig.bring(older, newer)) == Names{"Bus.rib"});
+    rig.disk.repair();
+    rig.disk.takeAway(older.at("Songs/Band/Bus.rib"));
+    rig.disk.failEvery("list", "Band", DiskResult::notAllowed);
+    CHECK(missingIn(rig.bring(older, newer)) == Names{"Band"});
+    rig.disk.repair();
+    const SongsElsewhere found = rig.look(older, newer);
+    REQUIRE(found.notReadable.size() == 1);
+    CHECK(found.notReadable[0].file == older.at("Songs/Band/Bus.rib"));
+    CHECK(found.notReadable[0].why == DiskResult::missing);
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.look(older, newer).notReadable.empty());
 }
 
 TEST_CASE("bringing over: the folder of an earlier start has another path now")

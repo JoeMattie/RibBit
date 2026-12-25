@@ -278,6 +278,18 @@ std::optional<bool> areTheSame(Disk& disk, const fs::path& one, const fs::path& 
     return areBothThere ? std::nullopt : std::optional(false);
 }
 
+/// Whether one of the names is a folder around this one. The home folder itself is the empty name.
+template <typename AnyThing>
+bool isInsideAny(const std::map<std::string, AnyThing>& names, std::string name)
+{
+    while (!name.empty()) {
+        name = folderOfName(name);
+        if (names.contains(name))
+            return true;
+    }
+    return false;
+}
+
 /// What is in the other home folder and not in this one.
 struct Missing {
     std::vector<FoundFile> files;
@@ -403,11 +415,10 @@ struct Homes {
     std::vector<NotBrought> goneUnread(const FoundFiles& there) const
     {
         std::vector<NotBrought> gone;
-        const auto isTold = [&](const std::string& name) { // Itself or a folder around it.
-            return std::ranges::any_of(there.notReadable, [&](const NotReadable& each) {
-                return each.name.empty() || name == each.name || name.starts_with(each.name + "/");
-            });
-        };
+        std::map<std::string, NotReadable> told;
+        for (const NotReadable& each : there.notReadable)
+            told.insert({each.name, each});
+        const auto isTold = [&](const std::string& name) { return told.contains(name) || isInsideAny(told, name); };
         const auto isGone = [&](const std::string& name) {
             return name != nameOfNote() && !isTold(name) && isFileDeleted(disk, from.at(name));
         };
@@ -431,6 +442,10 @@ struct Homes {
         }
         for (const auto& [name, why] : missing.notReadable)
             list.notReadable.insert(name);
+        if (note.unfinished) // A folder that is closed now hides what nobody could read in it before.
+            for (const std::string& name : note.unfinished->notReadable)
+                if (isInsideAny(missing.notReadable, name))
+                    list.notReadable.insert(name);
         return list;
     }
 
@@ -831,20 +846,52 @@ private:
 
     DiskResult bring(const FoundFile& file, const std::string& contents, int lastPlace)
     {
-        if (const DiskResult made = disk.makeFolder(homes.to.at(folderOfName(file.name))); made != DiskResult::done)
+        const std::string folder = folderOfName(file.name);
+        std::string folderHere = folder;
+        DiskResult made = disk.makeFolder(homes.to.at(folder));
+        if (made != DiskResult::done && (folderHere = freeFolder(folder)) != folder)
+            made = disk.makeFolder(homes.to.at(folderHere));
+        if (made != DiskResult::done)
             return made;
-        removeUnfinished(file.name, contents);
+        FoundFile wanted = file;
+        wanted.name = joined(folderHere, file.name.substr(folder.empty() ? 0 : folder.size() + 1));
+        removeUnfinished(wanted.name, contents);
         for (int place = 1; place <= lastPlace; ++place) {
-            const std::string name = nameInRow(file.name, place);
-            if (place > 1 && isStillToCome(name))
+            const std::string name = nameInRow(wanted.name, place);
+            if (name != file.name && isStillToCome(name))
                 continue;
-            const DiskResult result = putAt(file, contents, name);
+            const DiskResult result = putAt(wanted, contents, name);
             if (result == DiskResult::done)
                 noteBrought({file.name, name}, checksumOf(contents));
             if (result != DiskResult::taken)
                 return result;
         }
         return DiskResult::taken;
+    }
+
+    /// A file or a link to something deleted can have the name of a folder here. Then its songs come into "Band 2".
+    /// Songs and Sounds keep their names, because nobody would see what is in "Songs 2".
+    std::string freeFolder(const std::string& folder) const
+    {
+        const auto isIt = [&](std::string_view name) { return withSmallLetters(folder) == withSmallLetters(name); };
+        if (folder.empty() || isIt(songsInHome) || isIt(soundsInHome))
+            return folder;
+        const std::string around = folderOfName(folder);
+        const std::string wanted = joined(freeFolder(around), folder.substr(around.empty() ? 0 : around.size() + 1));
+        std::string name = wanted;
+        for (int place = 2; canBeNoFolder(homes.to.at(name)) && place <= longestRow; ++place) {
+            name = nameInRow(wanted + ".", place); // As a file with an empty ending.
+            name.pop_back();
+        }
+        return name;
+    }
+
+    bool canBeNoFolder(const fs::path& path) const
+    {
+        if (!disk.isLink(path))
+            return disk.look(path) == Found::file;
+        std::vector<std::string> names;
+        return leadsToSomethingDeleted(disk, path, [&] { return disk.listFolders(path, names); });
     }
 
     /// Whether another file there has this name, so that it stays free for that one.
