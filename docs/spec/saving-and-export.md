@@ -74,6 +74,7 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
+| A double click that closes the SONG window or a question | Its second click does nothing to the page behind it. |
 
 ### Six rules that are always true
 

@@ -457,6 +457,63 @@ TEST_CASE("everything else in the SONG window leaves it open")
     CHECK(rig.songWindow() != nullptr);
 }
 
+TEST_CASE("the next click of a double click does not reach what was behind the SONG window")
+{
+    ClickedPage rig;
+    juce::Point<int> place;
+    SUBCASE("Close, which lies over the grid")
+    {
+        place = rig.placeOf(PageRig::button(rig.page, "Close"));
+        rig.click(place);
+    }
+    SUBCASE("Open, which lies over the piano")
+    {
+        place = rig.placeOf("Open").translated(0, -16);
+        rig.click(place);
+    }
+    SUBCASE("a third click in the list, which lies over the grid")
+    {
+        place = rig.placeOfOld();
+        rig.click(place);
+        rig.clickAgain(place);
+    }
+    SUBCASE("in the system's window for files")
+    {
+        place = {900, 300};
+        rig.click(rig.placeOf("Open other"));
+        rig.windows->choose(rig.song("Old"));
+        rig.settle();
+    }
+    SUBCASE("Don't save")
+    {
+        rig.edit();
+        rig.click(rig.placeOf("Open"));
+        place = rig.placeOf(PageRig::button(*rig.box(), "Don't save")).translated(0, -16);
+        rig.answer("Don't save");
+    }
+    SUBCASE("OK, after the app has said something about the song")
+    {
+        ReadReport report;
+        report.newer = true;
+        rig.addSong("Old", report);
+        rig.click(rig.placeOf("Open"));
+        place = rig.placeOf(PageRig::button(*rig.box(), "OK")).translated(0, -16);
+        rig.answer("OK");
+    }
+    REQUIRE(rig.songWindow() == nullptr);
+    REQUIRE(rig.box() == nullptr);
+
+    const auto song = rig.app.editor.song();
+    const auto selection = rig.app.workspace.selection();
+    rig.clickAgain(place);
+    CHECK(rig.app.editor.song() == song);
+    CHECK(rig.app.workspace.selection() == selection);
+
+    juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+    rig.click({900, 300});
+    CHECK(rig.app.workspace.selection() != selection);
+}
+
 TEST_CASE("a double click on Open opens the song once, also when it takes a while to read")
 {
     ClickedPage rig;
