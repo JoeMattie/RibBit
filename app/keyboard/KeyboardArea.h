@@ -6,6 +6,7 @@
 #include "../options/Toggles.h"
 #include "KeyRange.h"
 #include "Piano.h"
+#include "PianoLayout.h"
 
 #include <map>
 
@@ -25,7 +26,7 @@ public:
     void resized() override;
 
 private:
-    void showFrom(int firstWhiteKey);
+    void showFrom(int pitch);
     void play(int finger, std::optional<Pitch>);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
@@ -34,7 +35,8 @@ private:
     Workspace& workspace;
     Toggles& toggles;
     std::map<int, Press> presses; // By finger.
-    Piano piano;
+    PianoLayout layout;
+    Piano piano{layout};
     KeyRange range;
     ToolButton octaveDown{Icon::stepBack, "Octave", "Octave down", "Shows lower keys"};
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};

@@ -5,19 +5,18 @@
 namespace iconsequence {
 
 namespace {
-constexpr Pitch firstShownAtStart{48}; // C-1, so that C-2, middle C, begins the right half.
-constexpr int keyNameHeight = 22;
+constexpr int firstShownAtStart = 48; // C-1, so that C-2, middle C, begins the right half.
 } // namespace
 
-Piano::Piano() : first(piano::whiteKeyOf(firstShownAtStart))
+Piano::Piano(const KeyLayout& layoutOfKeys) : layout(layoutOfKeys), first(layout.nearestStart(firstShownAtStart))
 {
     setTitle("Piano keys");
     setOpaque(true);
 }
 
-void Piano::setFirstWhiteKey(int key)
+void Piano::showFrom(int pitch)
 {
-    const int wanted = juce::jlimit(0, piano::lastFirstKey, key);
+    const Pitch wanted = layout.nearestStart(pitch);
     if (std::exchange(first, wanted) != wanted)
         repaint();
 }
@@ -46,8 +45,7 @@ void Piano::touch(int finger, std::optional<Pitch> key)
 
 void Piano::mouseDrag(const juce::MouseEvent& event)
 {
-    touch(event.source.getIndex(),
-          piano::keyAt(event.position, first, piano::whiteKeysShown, getLocalBounds().toFloat()));
+    touch(event.source.getIndex(), layout.keyAt(event.position, first, getLocalBounds().toFloat()));
 }
 
 void Piano::mouseUp(const juce::MouseEvent& event)
@@ -55,52 +53,17 @@ void Piano::mouseUp(const juce::MouseEvent& event)
     touch(event.source.getIndex(), std::nullopt);
 }
 
-bool Piano::isPressed(Pitch pitch) const
+KeyState Piano::stateOf(Pitch pitch) const
 {
-    return std::ranges::any_of(pressed, [pitch](const auto& finger) { return finger.second == pitch; });
+    const int letter = pitch.value() - firstLetterPitch;
+    return {.isDown = std::ranges::any_of(pressed, [pitch](const auto& finger) { return finger.second == pitch; }),
+            .letter = letter >= 0 ? lettersOnKeys.substring(letter, letter + 1) : juce::String{}};
 }
 
 void Piano::paint(juce::Graphics& g)
 {
     g.fillAll(look::colour::page);
-    for (const bool blackKeys : {false, true})
-        for (int value = Pitch::lowest; value <= Pitch::highest; ++value)
-            if (const Pitch pitch(value); piano::isBlack(pitch) == blackKeys)
-                drawKey(g, pitch);
-}
-
-void Piano::drawKey(juce::Graphics& g, Pitch pitch) const
-{
-    const auto whole = piano::keyBounds(pitch, first, piano::whiteKeysShown, getLocalBounds().toFloat());
-    if (!g.getClipBounds().toFloat().intersects(whole))
-        return;
-
-    const bool black = piano::isBlack(pitch);
-    const bool down = isPressed(pitch);
-    // Keys hang from the top edge, so only their lower corners look round.
-    auto key = whole.reduced(1.0f, 0).withTop(-look::size::corner);
-    if (down)
-        key.removeFromBottom(3.0f);
-    g.setColour(down ? look::colour::active : (black ? look::colour::page : look::colour::text));
-    g.fillRoundedRectangle(key, look::size::corner);
-    if (black) {
-        g.setColour(look::colour::outline);
-        g.drawRoundedRectangle(key, look::size::corner, look::size::outline);
-    }
-
-    const auto names = whole.withTop(whole.getBottom() - keyNameHeight);
-    const bool isC = (pitch.value() - Pitch::lowest) % 12 == 0;
-    g.setColour(look::colour::textOnActive);
-    g.setFont(look::font::heading());
-    if (isC || (down && !black))
-        g.drawText(piano::nameOf(pitch), names, juce::Justification::centredTop, false);
-
-    if (const int letter = pitch.value() - firstLetterPitch; juce::isPositiveAndBelow(letter, lettersOnKeys.length())) {
-        g.setColour(black && !down ? look::colour::textQuiet : look::colour::textOnActive);
-        g.setFont(look::font::label());
-        g.drawText(lettersOnKeys.substring(letter, letter + 1), names.translated(0, black ? 0.0f : -18.0f),
-                   juce::Justification::centredTop, false);
-    }
+    layout.paint(g, first, getLocalBounds().toFloat(), [this](Pitch pitch) { return stateOf(pitch); });
 }
 
 } // namespace iconsequence

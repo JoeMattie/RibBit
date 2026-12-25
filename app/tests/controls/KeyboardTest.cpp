@@ -4,6 +4,7 @@
 #include "keyboard/KeyRange.h"
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
+#include "keyboard/PianoLayout.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -81,11 +82,11 @@ TEST_CASE("the octave buttons reach from C-0 to C-7")
         int presses = 0;
         while (find(rig.area, button).isEnabled() && ++presses < 20)
             click(rig.area, button);
-        return rig.piano().firstWhiteKey();
+        return rig.piano().keysInView();
     };
-    CHECK(piano::pitchOfWhiteKey(rig.piano().firstWhiteKey()) == Pitch(48));
-    CHECK(piano::pitchOfWhiteKey(showsAll("Octave down")) == Pitch(36));
-    CHECK(piano::pitchOfWhiteKey(showsAll("Octave up") + piano::whiteKeysShown - 1) == Pitch(120));
+    CHECK(rig.piano().keysInView().lowest == Pitch(48));
+    CHECK(showsAll("Octave down").lowest == Pitch(36));
+    CHECK(showsAll("Octave up").highest == Pitch(120));
     CHECK(find<KeyRange>(rig.area, "Range of the piano keys").getDescription() == "D-5 to C-7");
 }
 
