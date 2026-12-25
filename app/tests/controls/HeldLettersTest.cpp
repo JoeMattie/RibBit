@@ -5,6 +5,7 @@
 #include <array>
 #include <initializer_list>
 #include <set>
+#include <string>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -145,7 +146,7 @@ TEST_CASE("a held letter that the new keyboard does not have ends too, and its r
 TEST_CASE("Stop, Computer off and another window in front let go of every letter, until it is pressed again")
 {
     struct End {
-        const char* name;
+        std::string name;
         std::function<void(HeldLetters&)> use;
     };
     const std::array ends{End{"Stop", [](auto& rig) { rig.app.workspace.togglePlay(); }},
@@ -164,12 +165,16 @@ TEST_CASE("Stop, Computer off and another window in front let go of every letter
         HeldLetters rig;
         rig.app.workspace.togglePlay();
         REQUIRE(rig.app.workspace.isPlaying());
+        const auto keysAtRest = rig.pictureOfKeys();
+        const auto everything = keysAtRest.getBounds().toFloat();
         rig.press('D');
         rig.press('G');
         REQUIRE(rig.sounds());
+        REQUIRE_FALSE(isSame(rig.pictureOfKeys(), keysAtRest, everything));
 
         end.use(rig);
         CHECK_FALSE(rig.sounds());
+        CHECK(isSame(rig.pictureOfKeys(), keysAtRest, everything)); // None is drawn as held any more.
         rig.repeat('G');
         Rig::waitForTimers();
         rig.repeat('G');
