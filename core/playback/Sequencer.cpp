@@ -154,15 +154,26 @@ void Sequencer::noteJump(const Song& song)
 void Sequencer::followPatterns(const Song& song)
 {
     for (int row = 0; row < rowCount; ++row) {
-        const auto& playing = playingPatterns[static_cast<std::size_t>(row)];
-        if (!playing) {
-            if (!isPlayingElsewhere(row, song))
-                startPattern(row, song);
-            continue;
-        }
-        const Pattern* pattern = song.findPattern(playing->id);
-        if (pattern && pattern->identity == playing->identity)
-            playingSlots.setRow(row, *pattern);
+        followPattern(row, song);
+        if (!playingPatterns[static_cast<std::size_t>(row)] && !isPlayingElsewhere(row, song))
+            startPattern(row, song);
+    }
+}
+
+/// Takes over what changed in the pattern that this row plays, or drops the pattern when its first note was undone.
+void Sequencer::followPattern(int row, const Song& song)
+{
+    auto& playing = playingPatterns[static_cast<std::size_t>(row)];
+    if (!playing)
+        return;
+    const Pattern* pattern = song.findPattern(playing->id);
+    if (pattern && pattern->identity == playing->identity)
+        return playingSlots.setRow(row, *pattern);
+    const bool isColumnInSong = playingPlace && !playingPlace->isGone;
+    // An empty pattern whose number was used again goes, too. Nobody can hear that.
+    if (playing->cameWithWriting && isColumnInSong) {
+        playing.reset();
+        playingSlots.setRow(row, {});
     }
 }
 
@@ -187,7 +198,7 @@ void Sequencer::startPattern(int row, const Song& song)
     const Pattern* pattern = id ? song.findPattern(*id) : nullptr;
     if (!pattern)
         return;
-    playingPatterns[static_cast<std::size_t>(row)] = {pattern->id, pattern->identity};
+    playingPatterns[static_cast<std::size_t>(row)] = {pattern->id, pattern->identity, pattern->cameWithWriting};
     playingSlots.setRow(row, *pattern);
 }
 

@@ -105,6 +105,25 @@ TEST_CASE("play starts at step 1 when a break was put before the place where it 
     CHECK(workspace.playhead().step == 0);
 }
 
+TEST_CASE("no place plays when the last one is deleted after Play, before anything is heard")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    openTwoPatterns(rig);
+    workspace.showPlace(1);
+    workspace.togglePlay();
+    REQUIRE(workspace.playhead().place == 1);
+    REQUIRE(rig.app.editor.apply(removeFromOrder(1)).ok());
+    CHECK(workspace.isPlaying());
+    CHECK_FALSE(workspace.playhead().place);
+    rig.deliverChanges();
+    CHECK_FALSE(workspace.playhead().place);
+
+    REQUIRE(rig.app.editor.undo());
+    rig.deliverChanges();
+    CHECK(workspace.playhead().place == 1);
+}
+
 TEST_CASE("back to start goes to the first pattern, also while playing")
 {
     Rig rig;

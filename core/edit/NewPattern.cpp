@@ -36,6 +36,7 @@ Status putNewPattern(Song& song, std::optional<PatternId>& slot, Pattern pattern
         return refused("A song can have " + std::to_string(mostPatterns) + " patterns at most.");
     pattern.id = *id;
     pattern.identity = Identity();
+    pattern.cameWithWriting = false;
     slot = id;
     if (Pattern* existing = song.findPattern(*id))
         *existing = std::move(pattern);
