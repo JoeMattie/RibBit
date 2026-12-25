@@ -1,36 +1,14 @@
 #include "ControlsArea.h"
+#include "../options/OptionsArea.h"
 
-#include <algorithm>
-#include <numeric>
 #include <vector>
 
 namespace iconsequence {
 
 namespace {
 
-constexpr auto spaceDoesTheSame = "The space bar does the same";
-
-struct TransposeButton {
-    int semitones;
-    const char* label;
-    const char* fullName;
-};
-
-// Any interval can be reached by pressing again. To offer others, change this list.
-constexpr std::array transposeButtons{
-    TransposeButton{-12, "Octave", "Transpose down an octave"},
-    TransposeButton{-1, "Semi", "Transpose down a semitone"},
-    TransposeButton{1, "Semi", "Transpose up a semitone"},
-    TransposeButton{12, "Octave", "Transpose up an octave"},
-};
-
-juce::String withSign(int semitones)
-{
-    return (semitones < 0 ? minusSign() : juce::String("+")) + juce::String(std::abs(semitones));
-}
-
 struct Cell {
-    juce::Component* component;
+    juce::Component* component; // None for a place that stays empty.
     int width;
 };
 using Group = std::vector<Cell>;
@@ -49,22 +27,14 @@ void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
 
     for (const Group& group : groups) {
         for (const Cell& cell : group) {
-            cell.component->setBounds(row.removeFromLeft(cell.width));
+            const auto place = row.removeFromLeft(cell.width);
+            if (cell.component != nullptr)
+                cell.component->setBounds(place);
             if (&cell != &group.back())
                 row.removeFromLeft(gapInGroup);
         }
         row.removeFromLeft(gapBetween);
     }
-}
-
-bool isNote(const Slot& slot)
-{
-    return std::holds_alternative<Note>(slot);
-}
-
-bool isFilled(const Slot& slot)
-{
-    return !std::holds_alternative<Empty>(slot);
 }
 
 } // namespace
@@ -119,7 +89,10 @@ private:
 };
 
 ControlsArea::ControlsArea(AppContext& contextToUse)
-    : context(contextToUse), workspace(contextToUse.workspace), message(std::make_unique<Message>())
+    : context(contextToUse),
+      workspace(contextToUse.workspace),
+      play(contextToUse.workspace),
+      message(std::make_unique<Message>())
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -127,6 +100,8 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     connectPlaying();
     connectNumbers();
     connectNoteTools();
+    connectOptions();
+    addChildComponent(play);
     addChildComponent(*message);
 
     keys.onDown = [this](const juce::KeyPress& key) {
@@ -153,20 +128,14 @@ void ControlsArea::connect(ToolButton& button, std::function<void()> action)
     addAndMakeVisible(button);
 }
 
-// These do nothing while a finger holds the grid. A second finger would edit what the first one is dragging,
-// or the selection from before it.
 void ControlsArea::connectEdit(ToolButton& button, std::function<void()> action)
 {
-    connect(button, [this, edit = std::move(action)] {
-        if (!workspace.isDragging())
-            edit();
-    });
+    connect(button, unlessDragging(workspace, std::move(action)));
 }
 
 void ControlsArea::connectPlaying()
 {
     connect(toStart, [this] { workspace.backToStart(); });
-    connect(play, [this] { workspace.togglePlay(); });
     connect(loop, [this] { workspace.setLooping(!workspace.isLooping()); });
     connectEdit(undo, [this] { workspace.undo(); });
     connectEdit(redo, [this] { workspace.redo(); });
@@ -200,18 +169,10 @@ void ControlsArea::connectNoteTools()
         if (const auto note = workspace.noteAtCursor())
             workspace.setGlideAtCursor(!note->glide);
     });
-    connectStepButton(stepBack, -1, stepBackPress);
-    connectStepButton(stepForward, 1, stepForwardPress);
-    connectEdit(stopNote, [this] { workspace.enterStop(); });
     connectEdit(patternBreak, [this] { workspace.enterBreak(); });
-    connectEdit(clear, [this] { workspace.clear(); });
     connectEdit(cut, [this] { workspace.cut(); });
     connectEdit(copy, [this] { workspace.copy(); });
     connectEdit(paste, [this] { workspace.paste(); });
-    for (const TransposeButton& info : transposeButtons)
-        connectEdit(*transposes.add(new ToolButton(withSign(info.semitones), info.label, info.fullName,
-                                                   "Changes the selected notes")),
-                    [this, semitones = info.semitones] { workspace.transpose(semitones); });
     connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
     connectEdit(rotateRight, [this] { workspace.rotate(1); });
     connectEdit(selectTrack, [this] { workspace.selectTrack(); });
@@ -221,15 +182,15 @@ void ControlsArea::connectNoteTools()
     });
 }
 
-// The step sounds for as long as the button is held.
-void ControlsArea::connectStepButton(ToolButton& button, int steps, Press& press)
+void ControlsArea::connectOptions()
 {
-    button.setTriggeredOnMouseDown(true);
-    button.onStateChange = [this, &button, &press] {
-        if (!button.isDown())
-            workspace.letGo(std::exchange(press, Press::none));
-    };
-    connectEdit(button, [this, steps, &press] { press = workspace.pressStep(steps); });
+    options.setOn(false);
+    connect(options, [this] {
+        if (options.getToggleState())
+            context.panels.closeDrawer();
+        else
+            context.panels.openDrawer(options, std::make_unique<OptionsArea>(context));
+    });
 }
 
 void ControlsArea::refresh()
@@ -241,11 +202,6 @@ void ControlsArea::refresh()
     shuffle.show(song.shuffle.value());
     velocity.show(workspace.velocity().value());
 
-    if (workspace.isPlaying())
-        play.change(Icon::stop, "Stop", "Stop", spaceDoesTheSame);
-    else
-        play.change(Icon::play, "Play", "Play", spaceDoesTheSame);
-    play.setOn(workspace.isPlaying());
     loop.setOn(workspace.isLooping());
     refreshDragAction();
 
@@ -257,13 +213,9 @@ void ControlsArea::refresh()
     redo.setEnabled(context.editor.canRedo());
     paste.setEnabled(workspace.canPaste());
 
-    const auto selected = copySlots(workspace.shownPattern(), workspace.selection()).slots;
     const bool canRotate = workspace.selection().steps > 1;
     rotateLeft.setEnabled(canRotate);
     rotateRight.setEnabled(canRotate);
-    clear.setEnabled(std::ranges::any_of(selected, isFilled));
-    for (auto* transpose : transposes)
-        transpose->setEnabled(std::ranges::any_of(selected, isNote));
 }
 
 void ControlsArea::refreshDragAction()
@@ -293,26 +245,25 @@ void ControlsArea::resized()
 {
     constexpr int button = 60;
     constexpr int narrow = 48;
-    auto area = getLocalBounds().reduced(look::size::gap, 6);
+    constexpr int kept = 105;      // At the right end of both rows, for the way to the mixer.
+    constexpr int freePlace = 232; // Beside Options.
+    auto area = getLocalBounds().reduced(look::size::gap, 6).withTrimmedRight(kept);
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    placeRow(top, {{{&toStart, button}, {&play, 88}, {&loop, button}},
+    placeRow(top, {{{&toStart, button}, {&loop, button}},
                    {{&tempo, 200}, {&slower, narrow}, {&faster, narrow}},
                    {{&shuffle, 176}},
                    {{&velocity, 240}, {&glide, button}},
                    {{&undo, button}, {&redo, button}}});
-
-    Group transposeGroup;
-    for (auto* transpose : transposes)
-        transposeGroup.push_back({transpose, 52});
-    placeRow(bottom, {{{&stepBack, 56}, {&stepForward, 56}},
-                      {{&stopNote, 72}, {&patternBreak, 88}, {&clear, button}},
-                      {{&cut, 56}, {&copy, 56}, {&paste, 56}},
-                      transposeGroup,
+    placeRow(bottom, {{{&cut, 56}, {&copy, 56}, {&paste, 56}},
+                      {{&patternBreak, 88}},
                       {{&rotateLeft, button}, {&rotateRight, button}},
-                      {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}}});
+                      {{&selectTrack, 56}, {&selectAll, 56}, {&dragAction, 76}},
+                      {{&options, button}},
+                      {{nullptr, freePlace}}});
 
+    play.setBounds(bottom.withLeft(bottom.getRight() - freePlace).withSizeKeepingCentre(88, bottom.getHeight()));
     message->setBounds(top.withLeft(shuffle.getX()).withRight(glide.getRight()));
 }
 

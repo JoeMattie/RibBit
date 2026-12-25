@@ -1,12 +1,13 @@
+#include "../controls/ButtonGrid.h"
 #include "../controls/ControlsArea.h"
 #include "../files/FilesArea.h"
 #include "../grid/GridArea.h"
 #include "../keyboard/KeyboardArea.h"
-#include "../options/OptionsArea.h"
 #include "../songs/SongsArea.h"
 #include "../sound/OverloadLine.h"
 #include "../sound/SoundBar.h"
 #include "../synth/SynthArea.h"
+#include "Drawer.h"
 #include "LargePanel.h"
 #include "songfile/storage/FileNames.h"
 
@@ -37,7 +38,7 @@ public:
         place(songs, bounds.songs);
         place(grid, bounds.grid);
         place(controls, bounds.controls);
-        place(options, bounds.options);
+        place(buttons, bounds.buttons);
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(soundBar, bounds.soundBar);
@@ -56,11 +57,13 @@ public:
     {
         isWindowOpen = false;
         open(title, std::move(content), layout::areaBounds().largePanel);
+        controls.showPlay(true);
     }
 
     void closePanel() override
     {
         panel.reset();
+        controls.showPlay(false);
         if (std::exchange(isWindowOpen, false))
             uncovered = juce::Time::getMillisecondCounter();
         guardKeys();
@@ -70,6 +73,31 @@ public:
     {
         isWindowOpen = true;
         open(title, std::move(content), layout::areaBounds().window);
+    }
+
+    void openDrawer(juce::Button& button, std::unique_ptr<juce::Component> content) override
+    {
+        focusedBeforeDrawer = getCurrentlyFocusedComponent();
+        drawer = std::make_unique<Drawer>(button, std::move(content));
+        drawer->onEscape = [this] { closeDrawer(); };
+        drawer->onClickOutside = [this] {
+            uncovered = juce::Time::getMillisecondCounter();
+            closeDrawer();
+        };
+        addAndMakeVisible(*drawer);
+        drawer->setBounds(getLocalBounds());
+        guardKeys();
+        if (drawer->isShowing())
+            drawer->grabKeyboardFocus();
+    }
+
+    void closeDrawer() override
+    {
+        const auto hadFocus = drawer != nullptr && drawer->hasKeyboardFocus(true);
+        drawer.reset();
+        guardKeys();
+        if (hadFocus && focusedBeforeDrawer != nullptr)
+            focusedBeforeDrawer->grabKeyboardFocus();
     }
 
     void showQuestion(std::unique_ptr<juce::Component> newQuestion) override { cover(std::move(newQuestion), false); }
@@ -90,13 +118,14 @@ public:
     {
         constexpr int longest = 1000; // The system's own time can be several seconds.
         const auto doubleClick = std::min(juce::MouseEvent::getDoubleClickTimeout(), longest);
-        return isWindowOpen || question != nullptr ||
+        return isWindowOpen || question != nullptr || drawer != nullptr ||
                juce::Time::getMillisecondCounter() - uncovered >= static_cast<juce::uint32>(doubleClick);
     }
 
 private:
     void cover(std::unique_ptr<juce::Component> newQuestion, bool letsShortcutsPass)
     {
+        closeDrawer();
         question = std::move(newQuestion);
         questionLetsShortcutsPass = letsShortcutsPass;
         place(*question, getLocalBounds());
@@ -105,6 +134,7 @@ private:
 
     void open(const juce::String& title, std::unique_ptr<juce::Component> content, juce::Rectangle<int> bounds)
     {
+        closeDrawer();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
         place(*panel, bounds);
@@ -127,7 +157,7 @@ private:
     void guardKeys()
     {
         listenForKeys(nullptr);
-        if (question != nullptr || isWindowOpen)
+        if (question != nullptr || isWindowOpen || drawer != nullptr)
             listenForKeys(getTopLevelComponent());
     }
 
@@ -146,6 +176,8 @@ private:
         if (key.isKeyCode(juce::KeyPress::tabKey)) // Goes from one control to the next.
             return false;
         // The focus can be nowhere, and Escape has to work all the same.
+        if (drawer != nullptr)
+            return drawer->keyPressed(key);
         auto& inFront = question != nullptr ? *question : *panel;
         const auto mayPass =
             (question == nullptr || questionLetsShortcutsPass) && (FilesArea::isShortcut(key) || closesTheApp(key));
@@ -163,7 +195,7 @@ private:
     SongsArea songs{context};
     GridArea grid{context};
     ControlsArea controls{context};
-    OptionsArea options{context};
+    ButtonGrid buttons{context};
     SynthArea synth{context};
     KeyboardArea keyboard{context};
     SoundBar soundBar{context};
@@ -173,6 +205,8 @@ private:
     std::unique_ptr<juce::Component> question; // Or the progress of something.
     bool questionLetsShortcutsPass = false;
     SafePointer<juce::Component> guarded;
+    std::unique_ptr<Drawer> drawer; // Never open together with a window or a question.
+    SafePointer<juce::Component> focusedBeforeDrawer;
     juce::uint32 uncovered = 0; // When the last window or question went away, in JUCE's milliseconds.
     juce::VBlankAttachment everyRefresh;
     juce::TooltipWindow tooltips{this};

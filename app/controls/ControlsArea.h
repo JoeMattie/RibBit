@@ -1,7 +1,7 @@
 #pragma once
 
 #include "NumberControl.h"
-#include "ToolButton.h"
+#include "PlayButton.h"
 #include "WindowKeys.h"
 #include "Workspace.h"
 
@@ -9,7 +9,8 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// Playing, tempo, shuffle, velocity, undo and all the note tools. Nothing is hidden in a menu.
+/// The loop, tempo, shuffle, velocity, undo and the note tools for whole selections. What edits step by step is in the
+/// ButtonGrid.
 class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ControlsArea(AppContext&);
@@ -17,6 +18,9 @@ public:
 
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }
+
+    /// Puts Play into the free place beside Options, for as long as something covers the ButtonGrid.
+    void showPlay(bool isNeeded) { play.setVisible(isNeeded); }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -30,7 +34,7 @@ private:
     void connectPlaying();
     void connectNumbers();
     void connectNoteTools();
-    void connectStepButton(ToolButton&, int steps, Press&);
+    void connectOptions();
     void refresh();
     void refreshDragAction();
 
@@ -45,7 +49,6 @@ private:
     Workspace& workspace;
 
     ToolButton toStart{Icon::toStart, "To start", "Back to start"};
-    ToolButton play{Icon::play, "", ""}; // refresh() names it.
     ToolButton loop{Icon::loop, "Loop", "Loop", "Repeats the selected group, or else the pattern on screen"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
@@ -59,18 +62,11 @@ private:
     ToolButton undo{Icon::undo, "Undo", "Undo"};
     ToolButton redo{Icon::redo, "Redo", "Redo"};
 
-    ToolButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
-    ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
-    Press stepBackPress = Press::none;
-    Press stepForwardPress = Press::none;
-    ToolButton stopNote{Icon::stopNote, "Stop note", "Stop note", "Ends the note playing on this track"};
-    ToolButton patternBreak{Icon::patternBreak, "Pattern break", "Pattern break",
-                            "Ends the whole pattern before this step"};
-    ToolButton clear{Icon::clear, "Clear", "Clear", "Empties the selected slots"};
     ToolButton cut{Icon::cut, "Cut", "Cut"};
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};
-    juce::OwnedArray<ToolButton> transposes;
+    ToolButton patternBreak{Icon::patternBreak, "Pattern break", "Pattern break",
+                            "Ends the whole pattern before this step"};
     ToolButton rotateLeft{Icon::rotateLeft, "Rotate", "Rotate left",
                           "Moves the selected steps one left. The first comes back at the end"};
     ToolButton rotateRight{Icon::rotateRight, "Rotate", "Rotate right",
@@ -78,6 +74,8 @@ private:
     ToolButton selectTrack{Icon::selectTrack, "Track", "Select track"};
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
+    ToolButton options{Icon::options, "Options", "Options", "Shows the switches for editing and for the playhead"};
+    PlayButton play;
 
     std::unique_ptr<Message> message;
     WindowKeys keys{*this};

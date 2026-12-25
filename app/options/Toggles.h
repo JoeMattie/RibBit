@@ -4,9 +4,9 @@
 
 namespace iconsequence {
 
-/// The editing switches in the small panel, in the order it shows them.
+/// The editing switches behind the Options button, in the order it shows them.
 ///
-/// To add one, add a name here and a row to the table in Toggles.cpp. The panel finds room for it.
+/// To add one, add a name here and a row to the table in Toggles.cpp. The drawer finds room for it.
 /// Three are still to come, because what they act on does not exist yet: a tapped note switches to its
 /// instrument, transpose also changes drums, and live recording wipes old notes.
 enum class Toggle {
@@ -22,7 +22,7 @@ enum class Toggle {
 struct ToggleInfo {
     Toggle toggle;
     const char* key;         ///< Names it in the settings file. Never change it once a release has used it.
-    const char* label;       ///< Short, for the panel.
+    const char* label;       ///< Short, for its square.
     const char* explanation; ///< A full sentence, for the tooltip and screen readers.
     bool onAtFirst;
 };

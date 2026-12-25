@@ -5,11 +5,12 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | Folder | What goes there | Size in units |
 |---|---|---|
 | `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
-| `controls` | Transport, tempo, shuffle, note tools, undo | 1264 x 104 |
+| `controls` | Two rows with tempo, shuffle, velocity, undo and the tools for whole selections | 1264 x 104 |
+| | The button grid: step, Play, Clear, Stop note and ten buttons that move notes up and down | 344 x 240 |
 | `keyboard` | Piano keys | 912 x 140 |
 | `synth` | Slim strip: instrument choice and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 56 |
 | `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song | 1248 x 172 |
-| `options` | Seven toggles and the playhead style, in four columns of two | 344 x 240 |
+| `options` | Seven toggles and the playhead style, in four columns of two. They are in a [drawer](#large-panels) behind the Options button | 344 x 178 |
 | `songs` | Pattern positions in a row, and buttons that add, clone, repeat, delete and group them | 976 x 88 |
 | `files` | Title, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 280 x 88 |
 | `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
@@ -45,7 +46,7 @@ Your area's constructor gets an `AppContext`, described in `shell/AppContext.h`.
 | `heardChanges` | Add yourself as a change listener to redraw when `heard` moves |
 | `songChanges` | Add yourself as a change listener to redraw after an edit, undo, redo or another song |
 | `workspace` | The cursor, selection, shown pattern and transport. Shared by the grid, controls and keys |
-| `toggles` | The switches in the options area |
+| `toggles` | The switches behind the Options button |
 | `sound` | The sound device, its delay and its dropouts |
 | `settings` | Values to remember between runs that are not part of a song |
 | `panels` | [Large panels, windows and questions](#large-panels) |
@@ -62,11 +63,13 @@ When an area is too small for something, such as every synth setting or the mixe
 context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(context));
 ```
 
-It covers the keyboard, synth strip, options and sound bar. The grid and all the controls stay visible and usable. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
+It covers the keyboard, synth strip, button grid and sound bar. The grid and the two rows of controls stay visible and usable, and Play moves into them for that time. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
 
 To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns is made 44 units high and as wide as the title leaves free. It belongs to your content. The synth page has its presets and buttons there.
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 620 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
+
+For something small that belongs to one button, `openDrawer` opens it right under that button and keeps the button lit. The content brings its own size. Escape and a click beside it close it, and that click does nothing else.
 
 ## Song files
 

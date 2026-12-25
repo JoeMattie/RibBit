@@ -54,14 +54,13 @@ TEST_CASE("the controls are named, explained, large enough to tap and do not ove
     checkButtons(rig.area);
 }
 
-TEST_CASE("play lights up and turns into stop")
+TEST_CASE("back to start and loop do their jobs")
 {
     ControlsRig rig;
-    rig.press("Play");
-    CHECK(rig.isLit("Stop"));
+    rig.app.workspace.togglePlay();
     rig.runSteps(3);
-    rig.press("Stop");
-    CHECK_FALSE(rig.isLit("Play"));
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.app.workspace.playhead().step != 0);
     rig.press("Back to start");
     CHECK(rig.app.workspace.playhead().step == 0);
     rig.press("Loop");
@@ -155,7 +154,7 @@ TEST_CASE("two sliders held at once, and undo during a drag, keep their steps ap
 
     rig.drag("Shuffle %", {70, 80});
     rig.letGoOf("Shuffle %");
-    rig.press("Stop note");
+    rig.app.workspace.enterStop();
     rig.app.workspace.undo();
     CHECK(rig.song().shuffle == Shuffle(80));
     rig.app.workspace.undo();
@@ -181,7 +180,8 @@ TEST_CASE("undo and redo can be pressed only when there is something to bring ba
     ControlsRig rig;
     CHECK_FALSE(rig.canPress("Undo"));
     CHECK_FALSE(rig.canPress("Redo"));
-    rig.press("Stop note");
+    rig.app.workspace.enterStop();
+    rig.deliverChanges();
     CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
     rig.press("Undo");
     CHECK(std::holds_alternative<Empty>(rig.at(0, 0)));
@@ -190,18 +190,35 @@ TEST_CASE("undo and redo can be pressed only when there is something to bring ba
     CHECK(std::holds_alternative<Stop>(rig.at(0, 0)));
 }
 
-TEST_CASE("the slot buttons fill and empty slots")
+TEST_CASE("Pattern break ends the pattern at the cursor")
 {
     ControlsRig rig;
-    CHECK_FALSE(rig.canPress("Clear"));
     rig.press("Pattern break");
     CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 0)));
-    rig.press("Clear");
-    CHECK(std::holds_alternative<Empty>(rig.at(0, 0)));
-    rig.press("Step forward");
-    CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
-    rig.press("Step back");
-    CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+}
+
+TEST_CASE("Play stands in the free place beside Options when asked to, and nothing else moves")
+{
+    ControlsRig rig;
+    std::vector<juce::Rectangle<int>> before;
+    for (const auto* child : rig.area.getChildren())
+        before.push_back(child->getBounds());
+    auto& play = find(rig.area, "Play");
+    CHECK_FALSE(play.isVisible());
+
+    rig.area.showPlay(true);
+    CHECK(play.isVisible());
+    checkButtons(rig.area); // It covers nothing.
+    CHECK(play.getX() > find(rig.area, "Options").getRight());
+    for (int index = 0; index < rig.area.getNumChildComponents(); ++index)
+        CHECK(rig.area.getChildComponent(index)->getBounds() == before[static_cast<std::size_t>(index)]);
+    rig.press("Play");
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK(rig.isLit("Stop"));
+
+    rig.area.showPlay(false);
+    CHECK_FALSE(play.isVisible());
+    CHECK(rig.app.workspace.isPlaying());
 }
 
 TEST_CASE("the selection and clipboard buttons do their jobs")
@@ -237,7 +254,7 @@ TEST_CASE("one button switches dragging between move and copy")
     CHECK(rig.app.workspace.dragAction() == DragAction::move);
 }
 
-TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing, and playing still works")
+TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing, and Loop still works")
 {
     ControlsRig rig;
     Workspace& workspace = rig.app.workspace;
@@ -254,9 +271,8 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     const SlotRect selected = workspace.selection();
 
     workspace.setDragging(true);
-    for (const auto* title : {"Undo", "Redo", "Glide", "Step back", "Step forward", "Stop note", "Pattern break",
-                              "Clear", "Cut", "Copy", "Paste", "Transpose up a semitone", "Transpose down an octave",
-                              "Rotate left", "Rotate right", "Select track", "Select all"}) {
+    for (const auto* title : {"Undo", "Redo", "Glide", "Pattern break", "Cut", "Copy", "Paste", "Rotate left",
+                              "Rotate right", "Select track", "Select all"}) {
         INFO(title);
         rig.press(title);
         CHECK(rig.song() == before);
@@ -268,13 +284,11 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     workspace.letGo(workspace.pressKey(Pitch(72)));
     CHECK(rig.song() == before);
 
-    rig.press("Play");
-    CHECK(workspace.isPlaying());
-    rig.press("Stop");
-    CHECK_FALSE(workspace.isPlaying());
+    rig.press("Loop");
+    CHECK(workspace.isLooping());
 
     workspace.setDragging(false);
-    rig.press("Clear");
+    rig.press("Cut");
     CHECK_FALSE(rig.noteAt(0, 0));
 }
 
@@ -295,23 +309,14 @@ TEST_CASE("the space bar plays and stops, once for each press")
     CHECK_FALSE(keys.keyPressed(juce::KeyPress('a'), nullptr));
 }
 
-TEST_CASE("transpose, rotate and glide change the notes")
+TEST_CASE("rotate and glide change the notes")
 {
     ControlsRig rig;
-    for (const auto* title : {"Transpose up a semitone", "Rotate left", "Rotate right", "Glide"})
+    for (const auto* title : {"Rotate left", "Rotate right", "Glide"})
         CHECK_FALSE(rig.canPress(title));
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
 
-    if (rig.coreCan(transposeSlots(PatternId{1}, SlotRect::single({0, 0}), 1))) {
-        rig.press("Transpose up a semitone");
-        CHECK(rig.noteAt(0, 0)->pitch == Pitch(61));
-        rig.press("Transpose up an octave");
-        CHECK(rig.noteAt(0, 0)->pitch == Pitch(73));
-        rig.press("Transpose down a semitone");
-        rig.press("Transpose down an octave");
-        CHECK(rig.noteAt(0, 0)->pitch == Pitch(60));
-    }
     if (rig.coreCan(rotateSlots(PatternId{1}, SlotRect::spanning({0, 0}, {0, 3}), 1))) {
         rig.press("Rotate left");
         CHECK(rig.noteAt(0, 3));

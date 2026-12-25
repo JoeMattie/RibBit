@@ -27,6 +27,7 @@ enum class Icon {
     selectAll,
     dragMoves,
     dragCopies,
+    options,
     // Keyboard
     write,
     computerKeys,

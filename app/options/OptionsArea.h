@@ -7,9 +7,10 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// The small grid of square buttons for the editing toggles and the playhead style. Each shows its state.
+/// The square buttons in the drawer of the Options button: the editing toggles and the playhead style. Each shows its
+/// state.
 ///
-/// It lays out as many as the table in Toggles.cpp holds. All ten toggles and the playhead style fit.
+/// It makes itself as large as the table in Toggles.cpp needs.
 class OptionsArea final : public juce::Component, private Toggles::Listener {
 public:
     explicit OptionsArea(AppContext&);

@@ -12,7 +12,7 @@ namespace {
 std::vector<juce::Rectangle<int>> everyArea()
 {
     const auto a = layout::areaBounds();
-    return {a.files, a.songs, a.grid, a.controls, a.options, a.synth, a.keyboard, a.soundBar};
+    return {a.files, a.songs, a.grid, a.controls, a.buttons, a.synth, a.keyboard, a.soundBar};
 }
 
 // Everything on the page that draws or can be pressed and holds nothing else.
@@ -51,8 +51,8 @@ TEST_CASE("areas have the sizes their builders were promised")
     CHECK(a.keyboard.getHeight() == 140);
     CHECK(a.synth.getWidth() == 912);
     CHECK(a.synth.getHeight() == 56);
-    CHECK(a.options.getWidth() == 344);
-    CHECK(a.options.getHeight() == 240);
+    CHECK(a.buttons.getWidth() == 344);
+    CHECK(a.buttons.getHeight() == 240);
     CHECK(a.songs.getWidth() == 976);
     CHECK(a.songs.getHeight() == 88);
     CHECK(a.files.getWidth() == 280);
@@ -68,7 +68,7 @@ TEST_CASE("a window covers everything below the top row")
     CHECK(a.window.getHeight() == 688);
     CHECK_FALSE(a.window.intersects(a.files));
     CHECK_FALSE(a.window.intersects(a.songs));
-    for (const auto& area : {a.grid, a.controls, a.options, a.synth, a.keyboard, a.soundBar, a.largePanel})
+    for (const auto& area : {a.grid, a.controls, a.buttons, a.synth, a.keyboard, a.soundBar, a.largePanel})
         CHECK(a.window.contains(area));
 }
 
@@ -79,7 +79,7 @@ TEST_CASE("a large panel leaves the grid and controls in view")
     CHECK_FALSE(a.largePanel.intersects(a.controls));
     CHECK(a.largePanel.contains(a.keyboard));
     CHECK(a.largePanel.contains(a.synth));
-    CHECK(a.largePanel.contains(a.options));
+    CHECK(a.largePanel.contains(a.buttons));
 }
 
 TEST_CASE("the line about an overload covers no control, in the smallest window and in others")
