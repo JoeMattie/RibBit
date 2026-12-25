@@ -51,7 +51,7 @@ struct ExportPage : test::Exporting<DeskRig> {
 
     SongWindow* songWindow() { return test::partOf<SongWindow>(page); }
     QuestionBox* box() { return test::partOf<QuestionBox>(page); }
-    juce::TextButton& button(const juce::String& text)
+    juce::Button& button(const juce::String& text)
     {
         REQUIRE(box() != nullptr);
         return PageRig::button(*box(), text);
@@ -67,6 +67,7 @@ struct ExportPage : test::Exporting<DeskRig> {
     void type(const KeyPress& key)
     {
         window->getPeer()->handleKeyPress(key);
+        window->getPeer()->handleKeyUpOrDown(false);
         settle();
     }
     void openWindow() { click(PageRig::button(*songWindow(), "Export WAV")); }

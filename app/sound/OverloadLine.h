@@ -15,12 +15,16 @@ public:
     // For screen readers: gets each text once when it appears, and again only after all has been well for a minute.
     std::function<void(const juce::String&)> announce;
 
+    // The line comes and goes. What stands in the same place has to make room.
+    std::function<void(bool isShown)> onComeOrGo;
+
     // Runs by itself once a second, no faster, so that the number can be read.
     void show(const SoundStatus&);
 
     void paint(juce::Graphics&) override;
 
 private:
+    void visibilityChanged() override;
     void timerCallback() override { show(sound.status()); }
     void announceWhenNew(Overload);
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;

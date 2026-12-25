@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../mixer/MixerButton.h"
 #include "NumberControl.h"
 #include "PlayButton.h"
 #include "WindowKeys.h"
@@ -9,8 +10,8 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// The loop, tempo, shuffle, velocity, undo and the note tools for whole selections. What edits step by step is in the
-/// ButtonGrid.
+/// The loop, tempo, shuffle, velocity, undo, the note tools for whole selections and the way to the mixer. What edits
+/// step by step is in the ButtonGrid.
 class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ControlsArea(AppContext&);
@@ -76,6 +77,7 @@ private:
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
     ToolButton options{Icon::options, "Options", "Options", "Shows the switches for editing and for the playhead"};
     PlayButton play; // Out of sight while the ButtonGrid can be seen, because that has one too.
+    MixerButton mixer;
 
     std::unique_ptr<Message> message;
     WindowKeys keys{*this};
