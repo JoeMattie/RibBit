@@ -35,7 +35,8 @@ std::vector<std::vector<NoteValue>> linesOfNote(std::string_view text);
 /// Adds the lines at the end. When there is no such note yet, it begins with this text.
 ///
 /// Two copies of the app can do this at the same moment, also with a new note, and none of their lines is lost. This
-/// is why it does not use writeNewFile(), which takes a file away again when it finds something else in it.
+/// is why it does not use writeNewFile(), which takes a file away again when it finds something else in it. If the note
+/// is in use for longer than the disk waits, the result says so, and the lines are not in it.
 DiskResult addToNote(Disk& disk, const std::filesystem::path& note, std::string_view lines,
                      std::string_view beginning = {});
 

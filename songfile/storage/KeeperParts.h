@@ -25,6 +25,8 @@ struct KeeperParts {
     Lane screen;
     std::function<std::chrono::milliseconds()> clock; ///< Never goes back.
     std::function<std::int64_t()> secondsSince1970;
+    /// Where this copy of the app has its songs. Without one, recovery copies know their songs by the whole path only.
+    std::filesystem::path home = {};
 };
 
 std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts);

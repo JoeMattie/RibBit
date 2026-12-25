@@ -251,6 +251,8 @@ public:
         });
     }
 
+    std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(longPath(path)); }
+
     DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
     {
         return listFiles(folder, files, resultOf);
@@ -259,6 +261,11 @@ public:
     DiskResult listFolders(const fs::path& folder, std::vector<std::string>& names) override
     {
         return listFolderNames(folder, names, resultOf);
+    }
+
+    DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return namesOfLinksToMissingDrives(folder, names, resultOf);
     }
 
     bool canRenameSafely(const fs::path&) override { return true; }
@@ -288,11 +295,14 @@ public:
 
     DiskResult append(const fs::path& path, std::string_view contents) override
     {
-        const OpenFile file(path, GENERIC_WRITE, FILE_SHARE_READ, OPEN_EXISTING);
-        if (!file || !::SetFilePointerEx(file.get(), LARGE_INTEGER{}, nullptr, FILE_END))
-            return lastResult();
-        const DiskResult written = writeAll(file, contents);
-        return written == DiskResult::done ? flushToDisk(file) : written;
+        return patience.tryUntilFree(path, [&] {
+            // Until this is closed, nobody else can write, so that no line gets into the middle of another one.
+            const OpenFile file(path, GENERIC_WRITE, FILE_SHARE_READ, OPEN_EXISTING);
+            if (!file || !::SetFilePointerEx(file.get(), LARGE_INTEGER{}, nullptr, FILE_END))
+                return lastResult();
+            const DiskResult written = writeAll(file, contents);
+            return written == DiskResult::done ? flushToDisk(file) : written;
+        });
     }
 
     DiskResult flush(const fs::path& path) override

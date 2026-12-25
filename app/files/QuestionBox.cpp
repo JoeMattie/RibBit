@@ -31,6 +31,11 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     addChildComponent(lines);
     lines.setVisible(!question.lines.isEmpty());
 
+    if (question.exportChoices != nullptr) {
+        choices = std::make_unique<ExportChoicesView>(*question.exportChoices);
+        addAndMakeVisible(*choices);
+    }
+
     for (int index = 0; index < static_cast<int>(question.answers.size()); ++index) {
         const auto& answer = question.answers[static_cast<size_t>(index)];
         auto* button = answers.add(std::make_unique<juce::TextButton>(answer.label));
@@ -69,9 +74,10 @@ void QuestionBox::focusSafeAnswer()
 
 bool QuestionBox::keyPressed(const juce::KeyPress& key)
 {
-    if (key != juce::KeyPress::escapeKey)
+    const auto isReturn = key == juce::KeyPress::returnKey && choices != nullptr;
+    if (key != juce::KeyPress::escapeKey && !isReturn)
         return false;
-    give(question.escape);
+    give(isReturn ? 0 : question.escape);
     return true;
 }
 
@@ -92,7 +98,7 @@ juce::Rectangle<int> QuestionBox::box() const
 {
     const auto details = lines.isVisible() ? linesHeight() + 2 * look::size::gap : 0;
     const auto height = 2 * card::padding + card::titleHeight + look::size::gap + textHeight() + details +
-                        card::padding + look::size::touchTarget;
+                        choicesHeight() + card::padding + look::size::touchTarget;
     return getLocalBounds().withSizeKeepingCentre(card::width, height);
 }
 
@@ -111,6 +117,8 @@ void QuestionBox::resized()
         row.removeFromLeft(look::size::gap);
     }
     area.removeFromBottom(card::padding);
+    if (choices != nullptr)
+        choices->setBounds(area.removeFromBottom(choicesHeight()));
     lines.setBounds(area.removeFromBottom(linesHeight()));
 }
 

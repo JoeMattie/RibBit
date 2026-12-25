@@ -39,11 +39,11 @@ bool isOver(const SaveEnd& end)
 }
 
 /// A save in one folder can wait for a newer one in another. So what is not over is settled once more.
-std::vector<EarlierRun> settleAll(Disk& disk, std::vector<std::unique_ptr<RunFolder>> folders)
+std::vector<EarlierRun> settleAll(Disk& disk, std::vector<std::unique_ptr<RunFolder>> folders, const fs::path& home)
 {
     std::vector<EarlierRun> runs;
     for (auto& itsFolder : folders) {
-        const auto folder = std::make_shared<SongFolder>(disk, std::move(itsFolder));
+        const auto folder = std::make_shared<SongFolder>(disk, std::move(itsFolder), home);
         runs.push_back({folder, folder->saves.settle()});
     }
     for (EarlierRun& run : runs) {
@@ -113,14 +113,14 @@ void lookInto(Disk& disk, const EarlierRun& run, LeftBehind& left)
 
 } // namespace
 
-SongFolder::SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder)
-    : copies(disk, std::move(folder)), saves(disk, copies.notes())
+SongFolder::SongFolder(Disk& disk, std::unique_ptr<RunFolder> folder, const fs::path& home)
+    : copies(disk, std::move(folder), home), saves(disk, copies.notes())
 {
     saves.dropCopies = [this](std::uint64_t newest, const fs::path& file) { return copies.saved(newest, file); };
     saves.otherNotes = [this] { return copies.notesOfOthers(); };
 }
 
-LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
+LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders, const fs::path& home)
 {
     LeftBehind left;
     auto folders = RunFolder::leftBehind(disk, allFolders, &left.notReadable);
@@ -128,17 +128,17 @@ LeftBehind findLeftBehind(Disk& disk, const fs::path& allFolders)
         left.notReadable.push_back(allFolders);
         return left;
     }
-    for (const EarlierRun& run : settleAll(disk, std::move(*folders)))
+    for (const EarlierRun& run : settleAll(disk, std::move(*folders), home))
         lookInto(disk, run, left);
     return left;
 }
 
-Result<LeftCopy> moveToOwnFolder(Disk& disk, const fs::path& allFolders, LeftCopy copy)
+Result<LeftCopy> moveToOwnFolder(Disk& disk, const fs::path& allFolders, LeftCopy copy, const fs::path& home)
 {
     auto made = RunFolder::make(disk, allFolders);
     if (!made)
         return cannotStart(DiskResult::failed);
-    const auto own = std::make_shared<SongFolder>(disk, std::move(made));
+    const auto own = std::make_shared<SongFolder>(disk, std::move(made), home);
     const CopyFacts facts{.title = copy.title,
                           .original = copy.original,
                           .keepOriginal = copy.keepOriginal,
