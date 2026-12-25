@@ -7,8 +7,9 @@ namespace iconsequence::songs {
 // What one slot of the strip shows.
 struct SlotFace {
     OrderSlot slot;
-    std::optional<int> number; // The pattern's, as people see it. None in an empty slot
-    bool isInSong = true;      // False after the last column
+    std::optional<int> number;                   // The pattern's, as people see it. None in an empty slot
+    juce::Colour colour = look::colour::pattern; // The pattern's. The number on it suits any
+    bool isInSong = true;                        // False after the last column
 
     bool isSelected = false;
     bool sharesSelectedPattern = false; // Plays a selected pattern at another place

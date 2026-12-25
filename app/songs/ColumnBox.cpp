@@ -3,7 +3,30 @@
 namespace iconsequence::songs {
 
 namespace {
-constexpr float slotCorner = 3.0f;
+constexpr float slotCorner = 3.5f;
+
+// A chip that is lit from above, with a line of light along its lower edge. Drawn as if it were 66 x 33.
+void paintChip(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)
+{
+    const auto lighter = [&](float share) { return colour.interpolatedWith(juce::Colours::white, share); };
+    const auto darker = [&](float share) { return colour.interpolatedWith(juce::Colours::black, share); };
+    juce::ColourGradient shades{lighter(0.3f), area.getTopLeft(), darker(0.5f), area.getBottomLeft(), false};
+    shades.addColour(0.14, colour);
+    shades.addColour(0.8, colour);
+    shades.addColour(0.9, darker(0.3f));
+    g.setGradientFill(shades);
+    g.fillRoundedRectangle(area, slotCorner);
+
+    juce::Path shine;
+    shine.startNewSubPath(4.0f, 22.0f);
+    shine.quadraticTo(4.5f, 26.8f, 9.0f, 26.8f);
+    shine.lineTo(57.0f, 26.8f);
+    shine.quadraticTo(61.5f, 26.8f, 62.0f, 22.0f);
+    const auto scale = area.getWidth() / 66.0f;
+    shine.applyTransform(juce::AffineTransform::scale(scale, area.getHeight() / 33.0f).translated(area.getPosition()));
+    g.setColour(lighter(0.5f));
+    g.strokePath(shine, juce::PathStrokeType{1.4f * scale});
+}
 
 // The end of a looped stretch, drawn like the repeat sign in sheet music.
 void paintRepeatSign(juce::Graphics& g, juce::Rectangle<float> bar, bool isStart)
@@ -101,12 +124,13 @@ void SlotBox::paint(juce::Graphics& g)
     const auto tile = getLocalBounds().toFloat().reduced(1.0f, 0.5f);
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
-    const bool isGreen = shown.isSelected && isFull;
-
-    const auto fill =
-        isGreen ? look::colour::active : (isFull ? look::colour::control : colourOfEmptySlot(shown.slot.place));
-    g.setColour(shown.isLifted ? fill.interpolatedWith(look::colour::text, 0.15f) : fill);
-    g.fillRoundedRectangle(tile, slotCorner);
+    const auto chip = shown.isLifted ? shown.colour.interpolatedWith(look::colour::text, 0.15f) : shown.colour;
+    if (isFull) {
+        paintChip(g, tile, chip);
+    } else {
+        g.setColour(colourOfEmptySlot(shown.slot.place));
+        g.fillRoundedRectangle(tile, slotCorner);
+    }
 
     if (shown.isGap) {
         g.setColour(look::colour::focus);
@@ -119,16 +143,14 @@ void SlotBox::paint(juce::Graphics& g)
     };
     if (shown.isLifted)
         drawEdge(look::colour::focus, 2.0f);
-    else if (shown.isSelected || shown.sharesSelectedPattern)
+    else if (shown.sharesSelectedPattern || (shown.isSelected && isEmpty))
         drawEdge(look::colour::active, look::size::outline);
-    else if (isFull)
-        drawEdge(look::colour::outline, 1.0f);
 
     if (isEmpty)
         return;
-    g.setColour(isGreen ? look::colour::textOnActive : look::colour::text);
-    g.setFont(look::font::heading());
-    g.drawText(patternName(*shown.number), tile, juce::Justification::centred, false);
+    g.setColour(look::textOn(chip));
+    g.setFont(look::font::label().boldened());
+    g.drawText(patternName(*shown.number), tile.withTrimmedBottom(1.5f), juce::Justification::centred, false);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> SlotBox::createAccessibilityHandler()

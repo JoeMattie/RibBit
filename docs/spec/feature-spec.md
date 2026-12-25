@@ -5,7 +5,7 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer. It 
 **Settled already (Louie):**
 
 - The pattern is one fixed page that never scrolls. A playhead moves across it from left to right.
-- Rows are tracks, not pitches. Each slot holds a note value. All 8 tracks are visible at once.
+- Rows are tracks, not pitches. Each slot holds a note value. All 12 tracks are visible at once. In iSequence, there are 8.
 - Patterns and pages, not a full music workstation. Simplicity and constraints are the point.
 - No samples of any kind. All sounds come from the synth, and drums are ordinary synth presets that you can open and edit. See [synth-proposal.md](synth-proposal.md).
 - Louie has also answered questions about the playhead, play, undo, pattern length, chords, the cursor, pasting, moving, loudness, how long notes ring and live recording. The answers are in [Ours: the grid](#7-ours-the-grid). Those about MUTE and SOLO, instruments and the master volume are in [Ours: tracks, instruments and mixing](#2-ours-tracks-instruments-and-mixing).
@@ -27,7 +27,7 @@ Labels for our own app:
 |---|---|
 | **Decided** | Louie has answered. It needs no further approval. |
 | **Proposal** | Our suggestion for our app. Louie can still change it. |
-| **First version** / **Later** | When we build it. The first version is: the fixed 8 by 32 grid, a synth, multiple patterns, song arrangement, save and load, volume, MUTE and SOLO for each track, the project file, and MP3, WAV and MIDI export. |
+| **First version** / **Later** | When we build it. The first version is: the fixed grid of 12 tracks by 32 steps, a synth, multiple patterns, song arrangement, save and load, volume, MUTE and SOLO for each track, the project file, and MP3, WAV and MIDI export. |
 
 - **Keep / change / skip** is empty for Louie to fill in.
 - Steps are counted 1 to 32 and tracks 1 to 8, from the top left.
@@ -428,7 +428,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 
 | Topic | iSequence | Ours (**Decided**) | When |
 |---|---|---|---|
-| Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 8 rows, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
+| Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 12 tracks, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
 | Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). | First version |
 | Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. **Low notes are dark and high notes are light,** alike with every instrument, and the fill also has some of its instrument's hue. [How it is worked out](#the-fill-of-a-note) is below. The border touches the fill. The name, number, glide line and loudness bar, and the square of a stop, are **white on every note**, plain, with no outline or shadow. On the highest notes, white has little contrast: about 2 to 1 at C-6 and 1.5 to 1 at C-7. That is part of the choice. Louie chose all this from pictures on 2026-12-24. Notes after END lie under a dark cover of 60%, a default that Louie can change. It leaves the names from C-0 to A-4 a contrast of 1.9 to 1 or more. | First version |
 | Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the green frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
@@ -471,16 +471,35 @@ Louie's words:
 - **The full list of toggles and buttons:** "ok yes those are good"
 - **Drums and samples:** "minibit just has a noise waveform for making drum type sounds. could use something like that, maybe have some default snare, kick, hat, clap, cymbal sounds which are presets on the synth, but then allow user to edit or change the envelope and the synth basically. want to avoid samples completely"
 
+### The page
+
+Everything is on one page. That all 12 tracks are visible at any time is **Decided** (Louie, 2026-12-25). The places and the sizes are a **Proposal**.
+
+| Where | What stands there |
+|---|---|
+| **Top left** | The logo, the name of the song under it, then **Song** and **Save** |
+| **Top** | [The song](#how-the-song-looks): 4 rows of patterns, with its buttons at the right end |
+| **Middle** | The 12 tracks of the column on screen, by 32 steps |
+| **Under the grid** | [The two rows of controls](#the-two-rows-of-controls) |
+| **Bottom left** | [The button grid](#the-button-grid) |
+| **Bottom right** | The instrument row, and the piano under it |
+
+- **A line after every third track** shows which tracks belong to one pattern: 1 to 3, 4 to 6, 7 to 9 and 10 to 12. A click on such a line counts for the track above it.
+- **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large.
+- **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 12 tracks stay in view and in reach with each of them.** Only the SONG window covers more.
+- **The logo** is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels.
+- **Trouble with the sound** stands in place of the song's name, for as long as it lasts: that there is no sound, or that [the computer cannot keep up](#when-the-computer-cannot-keep-up).
+
 ### The two rows of controls
 
-**Decided** by Louie, 2026-12-25: the places of Play, Tempo and Pattern break. The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer) button at their right end, as tall as both.
+**Decided** by Louie, 2026-12-25: the places of Play, Tempo and Pattern break. The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer-1) button at their right end, as tall as both.
 
 | | From left to right |
 |---|---|
 | **Upper row** | To start, Play, Loop; a free place; Shuffle; Velocity, Glide; Undo, Redo |
 | **Lower row** | Cut, Copy, Paste; Tempo, Slower, Faster; Rotate left, Rotate right; Track, All, Move/Copy; Options |
 
-- **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window covers these rows, as it does everything below the top row.
+- **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window covers this row, as it does everything below the song.
 - **Colours:** the triangle of Play is the green of the frog. Only the sign has the colour, not the button. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has.
 - **The free place** is as wide as a slider with its number. What comes there is not decided.
 
@@ -497,8 +516,7 @@ Louie's words:
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
 - **Break** writes a pattern break at the cursor. The long name does not fit on the button, so the help text and screen readers say "Pattern break" (Proposal).
 - **Colours:** the X of Clear is red. Only the sign has the colour, not the button. A button that cannot be pressed has a grey sign like all others.
-- **The logo** stands in the middle of the field under the grid, on the plain panel, with nothing around it. It is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels. [The line about an overload](#when-the-computer-cannot-keep-up) takes its place for as long as it is shown.
-- **These buttons are nowhere else.** They are out of reach while the synth panel, the mixer, Sound settings or About covers the grid.
+- **These buttons are nowhere else.** They are out of reach while the synth panel, the mixer, Sound settings or About covers them.
 
 ### Toggles and edit buttons
 
@@ -740,6 +758,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Topic | Rule |
 |---|---|
 | Toggle panel | **Decided:** a drawer behind the Options button, at the right end of [the lower row of controls](#the-two-rows-of-controls). It opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
+| Toggle panel: the last row | **Sound settings** and **About**, as two wide buttons under the toggles. Each closes the drawer and opens its panel. |
 | Toggle panel: details | It opens under its button, over the instrument row and the piano, and never covers the notes. The Options button is lit while it is open. Every key except Escape works as it does without the drawer. Tab and Shift+Tab go round its switches and stay inside it. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
@@ -1020,7 +1039,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 
 | Grid feature | When |
 |---|---|
-| The 8 by 32 grid, cursor, selecting, notes, stops, pattern breaks, clear | First version |
+| The grid of 12 tracks by 32 steps, cursor, selecting, notes, stops, pattern breaks, clear | First version |
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
@@ -1172,6 +1191,23 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Pasting a group that does not fit | If the song would go past 500 columns, or Paste (clone) needs more free pattern numbers than there are, nothing is pasted. For example, 2 columns cannot be pasted into a song of 499. |
 | Naming patterns or sections | Not included. Later, if Louie wants it. |
 
+### How the song looks
+
+| Topic | What ours does |
+|---|---|
+| A column | Its number, and under it a slot for each of the 4 rows. A slot shows the number of its pattern, and an empty one is dark. |
+| A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It is grey. A colour for each pattern comes later. |
+| Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
+| Selected | A selected pattern is filled with green. When a whole column is selected, all its patterns are green, and its empty slots stay dark (**Decided**). A selected empty slot has only a green edge. |
+| The same pattern elsewhere | A green edge. |
+| The column that plays | A line under its number grows with the steps that have played. |
+| A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
+| A song that is longer than the strip | It scrolls sideways: with the two arrow buttons, the wheel or a finger. While the song plays, the column that is heard stays in view, together with the next one. |
+| After the last column | The places are drawn, but hold nothing. A pattern can be dropped into the first of them. |
+| The buttons, from left to right | NEW, CLONE, REPEAT, DELETE; scroll left and right, ▼, ▲; GROUP, Copy, Paste clone, Paste repeat |
+| GROUP | The button says what comes next: "Tap the first", then "Tap the last". Another press cancels. After that, GROUP and DELETE name the columns that they are about, for example "GROUP 2-4". |
+| A button that cannot be pressed | It is grey, and its tooltip says why. A tap on it shows the same as a message. |
+
 ### What plays next
 
 Playing, looping and skipping all follow the same two steps.
@@ -1300,7 +1336,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 
 | Topic | What ours does | When |
 |---|---|---|
-| Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over the lower part of the window. The grid and the button stay visible above it. The button is lit while the mixer is open, and pressing it again closes the mixer (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds the 8 track faders, with MUTE and SOLO under each, and the master. | First version |
+| Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over [the lowest part of the page](#the-page). The song, the grid and both rows of controls stay in view above it. The button is lit while the mixer is open. Pressing it again closes the mixer, and so does Escape. The panel has no heading and no Close of its own (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds a narrow strip for each of the 12 tracks, with its fader, its number, MUTE and SOLO, and the master at the right end. A brighter line after every third strip shows which tracks belong to one pattern, as in the grid. | First version |
 | Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **65%** in a new song, because 12 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
 | Setting it exactly | Double-click or double-tap puts it back to 65%. Tapping the number lets you type one. | First version |
@@ -1314,7 +1350,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Another sound device, or closing the app | The sound fades out over 5 ms, and on the next device it fades in the same way. So nothing clicks, and the song goes on where it was. The app waits for the fade for 0.2 seconds at most, also when the computer cannot keep up. A device with a longer delay than 0.2 seconds can still click. With blocks of 4,096 frames, a delay of about 0.1 seconds can already click. | First version |
 | Limiter delay in export | Removed. Throw away the first 88 samples that come out, and at the end feed in 88 samples of silence to push the last ones through. So step 1 starts at the first sample of the file, nothing at the end is lost, and a loop has exactly the right length. | First version |
 | MUTE and SOLO | **Decided:** every track has both, under its fader in the mixer. A muted track is silent. If any track is on solo, only solo tracks that are not muted are heard, so mute wins over solo. Playback carries on underneath, so a track comes back in time. Both are saved with the song. MUTE lights up **red** and SOLO **yellow** (decided by Louie, 2026-12-24). The words stay on the buttons, and a bar shows "on" as well, so the colour is never the only sign. | First version |
-| Seeing which tracks are silent | **Decided:** the grid marks every silent track with a sign, not by colour alone. That includes tracks that are silent because another one is on solo. The mixer shows the same sign beside the fader of the track (decided by Louie, 2026-12-24). A track that is heard has none, also when its fader is at 0. **Proposal** for how it looks: a crossed-out loudspeaker under the number of the track, and hollow slots where the track is empty. Notes and stops look as always. A tooltip on the number in the grid and on the sign in the mixer, and a screen reader, say why the track is silent: it is muted, or another track is on solo. | First version |
+| Seeing which tracks are silent | **Decided:** the grid marks every silent track with a sign, not by colour alone. That includes tracks that are silent because another one is on solo. The mixer shows the same sign (decided by Louie, 2026-12-24), beside the name of the track. A track that is heard has none, also when its fader is at 0. **Proposal** for how it looks: a crossed-out loudspeaker under the number of the track, and hollow slots where the track is empty. Notes and stops look as always. A tooltip on the number in the grid and on the sign in the mixer, and a screen reader, say why the track is silent: it is muted, or another track is on solo. | First version |
 | Muted tracks and export | **Decided:** they are left out of the file, and the app says which. The details are in [saving-and-export.md](saving-and-export.md). | First version |
 | Level meters | Not in the first version. | Later |
 | Pan for each track | Not included. Pan belongs to the instrument. | Later, if Louie wants it |
@@ -1326,21 +1362,22 @@ Changes in the mixer and to instruments can be undone. One turn of a knob or fad
 
 | Test | How | Passes when |
 |---|---|---|
-| Limiter | Play 8 loud tracks at 100% through the mixer | The loudest sample is at or below -1 dBFS, and export shows no warning |
+| Limiter | Play 12 loud tracks at 100% through the mixer | The loudest sample is at or below -1 dBFS, and export shows no warning |
 | Limiter delay | Export a loop with a click on step 1 and on the last step | Both clicks are at the exact sample, and the length is exact |
 | Export safety net | Put a signal above 0 dBFS in **after** the limiter | The file is turned down and the warning appears |
 
 ### When the computer cannot keep up
 
-Each short block of sound has to be ready before the one before it has played. A slow computer, a small buffer, a very full song or another program can make that too tight, and then the sound has gaps. One line under the button grid says so, so that nobody has to wonder about crackling sound.
+Each short block of sound has to be ready before the one before it has played. A slow computer, a small buffer, a very full song or another program can make that too tight, and then the sound has gaps. A few words at the top left of the page say so, so that nobody has to wonder about crackling sound.
 
 | Topic | What ours does | When |
 |---|---|---|
-| Close to the limit | "Sound is at 75% of what this computer can do." The number is the real one: the time that the blocks of the last second took, as a share of the time they play. The line comes when that is 60% or more for two seconds, and goes when it has been below 50% for two seconds. The number shown stays at the last one that was 50% or more. | First version |
-| Dropping out | "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once." The line comes with the third dropout in five seconds, if the number above is 50% or more. It goes five seconds after the last dropout. | First version |
+| Close to the limit | "Sound at 75% of the limit". The whole sentence is: "Sound is at 75% of what this computer can do." The number is the real one: the time that the blocks of the last second took, as a share of the time they play. The line comes when that is 60% or more for two seconds, and goes when it has been below 50% for two seconds. The number shown stays at the last one that was 50% or more. | First version |
+| Dropping out | "Sound is dropping out". The whole sentence is: "Sound is dropping out. Try a larger buffer in Sound settings, or use fewer notes at once." The line comes with the third dropout in five seconds, if the number above is 50% or more. It goes five seconds after the last dropout. | First version |
 | What it does not do | It stops no sound, takes nothing away and changes no setting. It does not say that the song is at fault, because another program can cause the same. | First version |
-| Where | In the field under [the button grid](#the-button-grid), in place of the logo. It never moves or covers a control. A large panel covers the field, so Sound settings has the line as well. | First version |
-| Screen readers | They can read the line at any time. They hear each text once when it appears, and again only after a minute without trouble. | First version |
+| No sound at all | "No sound". The whole sentence says what is wrong with the sound device. | First version |
+| Where | At the top left, [in place of the song's name](#the-page), in few words. The whole sentence is its tooltip, and stands in Sound settings. No panel covers it, and it never moves or covers a control. | First version |
+| Screen readers | They can read the whole sentence at any time. They hear each one once when it appears, and again only after a minute without trouble. | First version |
 
 ---
 
