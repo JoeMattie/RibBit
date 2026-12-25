@@ -987,7 +987,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | No MP3 encoder | A switch in the tests makes Windows' answer "none". The app still starts, WAV works and the message appears. |
 | An MP3 encoder that refuses | One that knows no MP3 is put first in Windows' list. The next one is used. |
 
-The MP3 tests need Windows with the encoder. It is not known whether the hosted Windows build machines have it. If it is missing, the test must report **skipped**, never passed.
+The MP3 tests need Windows with the encoder. The hosted Windows build machines have it, so the tests fail there without it. If it is missing on another computer, the tests in `export/mp3` must report **skipped**, never passed. If there is one that does not start, they fail everywhere.
 
 ## MIDI
 
@@ -1021,7 +1021,6 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
 - How renaming, deleting through the open file and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
-- Whether hosted Windows build machines have the MP3 encoder.
 - Whether Louie's computer has another program for `.rib` or `.bit` files. Then a double click on a song may start that one.
 - A song whose time cannot be read is left out of the song list. Nothing is lost on the disk.
 

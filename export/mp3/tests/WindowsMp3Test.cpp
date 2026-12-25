@@ -1,5 +1,5 @@
 // Makes MP3 files with the encoder of Windows and reads them back with its decoder. On a Windows without
-// them, ctest reports these as skipped. See export/CMakeLists.txt.
+// them, ctest reports these as skipped, but at GitHub they fail. See export/CMakeLists.txt.
 
 #include "export/mp3/Mp3Export.h"
 #include "export/mp3/WindowsMp3Encoder.h"
@@ -156,6 +156,21 @@ double loudness(std::span<const float> sound)
     return 10 * std::log10(sum / static_cast<double>(sound.size()));
 }
 
+/// Only a Windows without an encoder may leave these tests out. The one at GitHub has one, and nobody would see there
+/// that they were left out.
+bool hasEncoder()
+{
+    const Status works = canExportMp3();
+    if (works)
+        return true;
+    INFO(works.error().message);
+    REQUIRE(works.error().kind == ErrorKind::encoderMissing);
+    const bool isAtGitHub = GetEnvironmentVariableW(L"GITHUB_ACTIONS", nullptr, 0) > 0;
+    REQUIRE_FALSE(isAtGitHub);
+    MESSAGE("This Windows has no MP3 encoder"); // ctest looks for these words. See export/CMakeLists.txt.
+    return false;
+}
+
 } // namespace
 
 TEST_CASE("a Windows without the encoder is told how to get it")
@@ -168,22 +183,18 @@ TEST_CASE("a Windows without the encoder is told how to get it")
 
 TEST_SUITE_BEGIN("windows-mp3");
 
-#define SKIP_WITHOUT_ENCODER()                           \
-    if (!canExportMp3()) {                               \
-        MESSAGE("This Windows has no MP3 encoder");      \
-        return;                                          \
-    }
-
 TEST_CASE("an encoder that refuses does not stand in the way of the next one" * doctest::skip())
 {
-    SKIP_WITHOUT_ENCODER();
+    if (!hasEncoder())
+        return;
     const WrongEncoderFirst wrong;
     CHECK(canExportMp3().ok());
 }
 
 TEST_CASE("nobody is sent to the Media Feature Pack when there is an encoder that refuses" * doctest::skip())
 {
-    SKIP_WITHOUT_ENCODER();
+    if (!hasEncoder())
+        return;
     const auto encoder = makeWindowsMp3Encoder(7); // No MP3 has this quality.
     REQUIRE_FALSE(encoder.ok());
     CHECK(encoder.error().kind == ErrorKind::cannotWrite);
@@ -192,7 +203,8 @@ TEST_CASE("nobody is sent to the Media Feature Pack when there is an encoder tha
 
 TEST_CASE("clicks are where they belong in an MP3 file, and the length is right" * doctest::skip())
 {
-    SKIP_WITHOUT_ENCODER();
+    if (!hasEncoder())
+        return;
     constexpr std::size_t apart = 11025;
     constexpr std::size_t clickFrames = 220;
     std::vector<float> clicks(3 * sampleRate + 500);
@@ -223,7 +235,8 @@ TEST_CASE("clicks are where they belong in an MP3 file, and the length is right"
 
 TEST_CASE("the last sound of a song is in the MP3 file, whatever the length of the song" * doctest::skip())
 {
-    SKIP_WITHOUT_ENCODER();
+    if (!hasEncoder())
+        return;
     constexpr std::size_t clickFrames = 220;
     constexpr std::size_t mp3Frame = 1152;
     constexpr std::size_t block = 4096; // The song reaches the encoder in blocks of this size.
@@ -249,7 +262,8 @@ TEST_CASE("the last sound of a song is in the MP3 file, whatever the length of t
 
 TEST_CASE("an MP3 file is as loud as the song" * doctest::skip())
 {
-    SKIP_WITHOUT_ENCODER();
+    if (!hasEncoder())
+        return;
     std::vector<float> tone(2 * sampleRate);
     for (std::size_t i = 0; i < tone.size(); ++i)
         tone[i] = 0.5f * sineAt(i, 440);
@@ -263,7 +277,8 @@ TEST_CASE("an MP3 file is as loud as the song" * doctest::skip())
 
 TEST_CASE("an MP3 file has one tag, and then the sound at the chosen rate" * doctest::skip())
 {
-    SKIP_WITHOUT_ENCODER();
+    if (!hasEncoder())
+        return;
     for (const Mp3Quality quality : allQualities) {
         CAPTURE(kilobitsPerSecond(quality));
         const std::vector<std::byte> file = throughMp3(std::vector<float>(sampleRate, 0.1f), quality).file;
