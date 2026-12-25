@@ -252,7 +252,7 @@ What cannot be read comes at a later start, such as a file that is only in the c
 
 Songs that are being brought over from a stick with a mark only come from the one with the same mark, whatever its letter is. For a stick without a mark, [other rules](#bringing-songs-over) tell whether it is the same one.
 
-**Known limit:** a save that a crash cut short is put right only in its old place. If the stick has another letter at the next start, the backup and the temporary file stay next to the song until the old letter is back. The recovery copy is offered all the same.
+**Known limit:** a save that a crash cut short is put right only in its old place. If the stick has another letter at the next start, the backup and the temporary file stay next to the song until the old letter is back. If another stick has the old letter meanwhile, nothing happens to that one, and the save waits. The note of a save has the mark for this. The recovery copy is offered all the same.
 
 ---
 
