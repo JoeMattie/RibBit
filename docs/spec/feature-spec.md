@@ -489,9 +489,18 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
-| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | No. Add it when there is more than one instrument. |
+| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | Yes, as **Set notes** in the instrument row |
 | Rotate left | Moves the selection's contents 1 step left. | Yes |
 | Rotate right | Moves the selection's contents 1 step right. | Yes |
+
+**How Set instrument works.** What it does is decided. Its place, its name and when it is grey are defaults that are easy to change.
+
+- **Where:** in the instrument row, between the right arrow and Copy, under the name **Set notes**. The row stands under the grid and at the top of the synth panel, so the button is in both.
+- **How to use it:** select notes, choose an instrument with the arrows or the list, and press the button. Choosing an instrument changes no note, and the notes stay selected.
+- **It is one Undo step.** When all selected notes have the current instrument already, nothing changes and there is no step.
+- **It makes no sound.** While the song plays, each note uses the new instrument from its next start.
+- **It is grey while no note is selected.** Its tooltip, which a screen reader reads out, then says to select a note first.
+- **Notes with an instrument that the song does not have** get the current one too.
 
 **How rotate works.** That there are two rotate buttons is decided. These details are **Proposal**, because Louie has not been asked about them.
 
@@ -517,9 +526,9 @@ after    E-2  C-2  .    D-2
 1. **Brightness** (CIE L\*): 36 + 49 × (*n* / 84)^1.75. It never depends on the instrument.
 2. **Hue of the pitch:** 147 + 311 × *n* / 84 degrees. It goes from green through blue, purple and red to yellow.
 3. **Hue of the instrument:** that of its colour, or 360 more, whichever is nearer to 302.5.
-4. **Hue of the fill:** halfway between the two.
+4. **Hue of the fill:** 0.7 × the hue of the pitch + 0.3 × the hue of the instrument. This 0.3 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.3 after seeing 0.2, 0.3 and 0.5 side by side. So the colour inside a note stands for its pitch and says little about its instrument: instruments 4 and 11, 6 and 9, and 15 and 17 look the same there on every note. The border and the number tell the instruments apart.
 5. **Saturation:** as high as a screen can show, but at most 0.235 at C-0, falling evenly to 0.19 at C-7.
-6. **An instrument without a hue,** white or grey, with a saturation under 0.02: the note keeps the hue of its pitch, at 60% of its saturation.
+6. **An instrument without a hue,** white or grey, with a saturation under 0.02: the note keeps the hue of its pitch, at 76% of its saturation. That is 1 − 0.8 × the blend.
 
 The rule works for any instrument colour, not only for the defaults. Its values are together at the top of `app/look/NoteColours.cpp`.
 
@@ -701,7 +710,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 | Tapping the grid while stopped, playhead toggle on | The playhead moves to that step. Play uses it only if "Play from the start of the pattern" is off. |
 | Changing the playhead style | **Decided:** the button goes from the line to the box, then to the dash, and back to the line. It takes effect at once, also during playback. The app remembers it. It is not part of a song. |
 | How the line moves | **Decided:** it follows what you hear, so it allows for the sound delay. With shuffle it crosses the long steps more slowly and the short ones faster. A new tempo changes its speed at once, also in the middle of a step. After a pattern break, a loop, a jump or the end of a pattern, it goes on at the left edge of the step that is heard next. It lies in front of the notes. |
-| Other marks in the grid | Quieter than the playhead, so that nobody mistakes them for it: the line and END mark where the pattern ends, and the stops. The row number of the cursor is green, like the cursor. |
+| Other marks in the grid | The line and the END mark where the pattern ends are quieter than the playhead, so that nobody mistakes them for it. Notes and stops also have white on them: the text and signs, and the border of instrument 8. All of this stays inside their slots, except the line from a note of instrument 8 to its stop: it has thin white edges and runs across the slots between them. The playhead runs over all tracks or stands above them. The row number of the cursor is green, like the cursor. |
 | Playhead when stopped | Stays visible where it stopped. The line stands at the left edge of that step. |
 | Play from the start is off: which step | The step that was playing when it stopped is played again from its beginning. Notes from earlier steps are not restarted. |
 | Play from the start is off: after choosing another pattern | Play starts at step 1 of the pattern now on screen, because the old position belongs to a different one. |
@@ -975,7 +984,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 | Dragging a note's pitch, and carrying a stop out of a note | First version (Decided) |
 | Dragging notes, with the Move/Copy button | First version (Decided) |
 | Rotate left and right | First version (Decided) |
-| Set instrument on the selected notes | First version (Decided), once there is more than one instrument |
+| Set instrument on the selected notes, with the Set notes button | First version (Decided) |
 | Play, stop, rewind, clock, LOOP on the current pattern | First version |
 | Tempo and shuffle | First version |
 | Live recording on one row | First version (Decided), after the first build Louie plays. Until then, notes can still be entered while the song plays. |
@@ -1207,11 +1216,11 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one puts it in the slot at once, and plays it for a moment, but **only while playback is stopped** (**Decided** by Louie, 2026-12-23). While the song plays, choosing an instrument or a sound is silent. The list stays open so that you can try others. Undo brings the old sound back. | First version |
 | Replacing a sound that is in use | Every note with that number uses the new sound from its next start. A note already sounding finishes with the old one. | First version |
 | Giving a note an instrument | **Typing, live recording and Set instrument only ever give a note an instrument that exists in the song.** If no instrument has the current number, as in the empty "new" slot, they change nothing, and a message says: "Choose a sound first." Selected notes keep their instrument. EDIT and Copy are greyed out. | First version |
-| A note in an opened song whose instrument does not exist | It is kept as it is, with its number, and is silent, as [saving-and-export.md](saving-and-export.md) says. Moving or copying it keeps the number too. Tapping it selects the slot as usual, but makes no sound and never changes the current instrument. A message says, for example: "This song has no instrument 04." To make it sound, choose an instrument that exists and press Set instrument. If an instrument with its number is added later, the note plays with that one. | First version |
+| A note in an opened song whose instrument does not exist | It is kept as it is, with its number, and is silent, as [saving-and-export.md](saving-and-export.md) says. Moving or copying it keeps the number too. Tapping it selects the slot as usual, but makes no sound and never changes the current instrument. A message says, for example: "This song has no instrument 04." To make it sound, choose an instrument that exists and press Set notes. If an instrument with its number is added later, the note plays with that one. | First version |
 | Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
-| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the instrument's number in the synth strip. The fill shows the pitch, as [the grid section](#decided-by-louie) says. There are 20 default colours before they repeat, light pastels that Louie chose on 2026-12-24. Colour-blind players cannot tell all of them apart, so the number is always shown as well, and nobody has to rely on colour. Songs do not save colours. | First version |
+| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the instrument's number in the synth strip. The fill shows the pitch, as [the grid section](#decided-by-louie) says. There are 20 default colours before they repeat, light pastels that Louie chose on 2026-12-24. Number 20 was then moved away from RibBit green, to `#32dfb2`. **That change is still open.** Colour-blind players cannot tell all of them apart, so the number is always shown as well, and nobody has to rely on colour. Songs do not save colours. | First version |
 | Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
 ### Mixer

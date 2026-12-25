@@ -9,7 +9,7 @@ struct Rule {
     double lowestBrightness = 36.0, highestBrightness = 85.0;
     double brightnessCurve = 1.75; // With 1 it rises evenly, and with more it rises later.
     double lowestSaturation = 0.235, highestSaturation = 0.19; // OKLCH chroma, or as much as the screen can show.
-    double instrumentShare = 0.5; // Of the hue: 0 is that of the pitch alone, 1 that of the instrument alone.
+    double instrumentShare = 0.3; // Of the hue: 0 is that of the pitch alone, 1 that of the instrument alone.
 };
 constexpr Rule rule{};
 
@@ -34,11 +34,21 @@ Light lightOf(juce::Colour colour)
     return {linear(colour.getFloatRed()), linear(colour.getFloatGreen()), linear(colour.getFloatBlue())};
 }
 
-// In OKLCH, hues that are equally far apart also look so. The numbers are from OKLab (Ottosson, 2020).
-Light lightOf(double lightness, double chroma, double hue)
+// Where a hue lies from grey in OKLab, for a chroma of 1.
+struct Direction {
+    double a, b;
+};
+
+Direction directionOf(double hue)
 {
     const auto angle = juce::degreesToRadians(hue);
-    const auto a = chroma * std::cos(angle), b = chroma * std::sin(angle);
+    return {std::cos(angle), std::sin(angle)};
+}
+
+// In OKLCH, hues that are equally far apart also look so. The numbers are from OKLab (Ottosson, 2020).
+Light lightOf(double lightness, double chroma, Direction hue)
+{
+    const auto a = chroma * hue.a, b = chroma * hue.b;
     const auto cube = [](double value) { return value * value * value; };
     const auto l = cube(lightness + 0.3963377774 * a + 0.2158037573 * b);
     const auto m = cube(lightness - 0.1055613458 * a - 0.0638541728 * b);
@@ -78,14 +88,14 @@ double largest(double most, Test passes)
     return good;
 }
 
-Light withBrightness(double brightness, double chroma, double hue)
+Light withBrightness(double brightness, double chroma, Direction hue)
 {
     const auto wanted = std::pow((brightness + 16) / 116, 3); // The luminance that has this CIE L*.
     const auto isDarker = [&](double lightness) { return luminance(lightOf(lightness, chroma, hue)) < wanted; };
     return lightOf(largest(1.0, isDarker), chroma, hue);
 }
 
-double mostChromaOnScreen(double brightness, double hue, double wanted)
+double mostChromaOnScreen(double brightness, Direction hue, double wanted)
 {
     return largest(wanted, [&](double chroma) {
         constexpr double tolerance = 0.0001;
@@ -104,7 +114,7 @@ juce::Colour onScreen(const Light& light)
     return {channel(light[0]), channel(light[1]), channel(light[2])};
 }
 
-// Halfway between two hues there are two answers. The hues of the pitches run past 360, so the hue of the instrument
+// From one hue to another there are two ways round. The hues of the pitches run past 360, so the hue of the instrument
 // counts as the one within half a turn of their middle.
 double nearTheMiddle(double hue)
 {
@@ -122,10 +132,11 @@ juce::Colour workOutFill(double place, std::optional<double> instrumentHue)
     const auto ownHue = between(rule.lowestHue, rule.highestHue, place);
     const auto wanted = between(rule.lowestSaturation, rule.highestSaturation, place);
     if (!instrumentHue) { // Then the instrument shows by taking saturation away.
-        const auto chroma = mostChromaOnScreen(brightness, ownHue, wanted) * (1 - 0.8 * rule.instrumentShare);
-        return onScreen(withBrightness(brightness, chroma, ownHue));
+        const auto hue = directionOf(ownHue);
+        const auto chroma = mostChromaOnScreen(brightness, hue, wanted) * (1 - 0.8 * rule.instrumentShare);
+        return onScreen(withBrightness(brightness, chroma, hue));
     }
-    const auto hue = between(ownHue, nearTheMiddle(*instrumentHue), rule.instrumentShare);
+    const auto hue = directionOf(between(ownHue, nearTheMiddle(*instrumentHue), rule.instrumentShare));
     return onScreen(withBrightness(brightness, mostChromaOnScreen(brightness, hue, wanted), hue));
 }
 

@@ -52,9 +52,9 @@ juce::Font readout();    // Numbers that must be read quickly. Digits do not jum
 juce::Font fixedWidth(); // Licence texts, whose columns only line up when all letters are equally wide.
 } // namespace font
 
-// What fills a note. It shows the pitch, from dark for the lowest to light for the highest. Its hue is halfway between
-// one for the pitch and that of the instrument's colour, which can be any colour. Only for the message thread, because
-// it keeps what it worked out.
+// What fills a note. It shows the pitch, from dark for the lowest to light for the highest. Its hue is that of the
+// pitch, moved some of the way to that of the instrument's colour, which can be any colour. Only for the message
+// thread, because it keeps what it worked out.
 juce::Colour noteFill(Pitch, juce::Colour instrument);
 
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
