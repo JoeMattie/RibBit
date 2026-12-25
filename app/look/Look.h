@@ -3,8 +3,8 @@
 // Every shared colour, size and font. Areas use these and never invent their own.
 //
 // Two rules keep the app readable for everyone:
-//  1. Text on any surface in `colour` and on the instrument colours below has a contrast of at least 7:1 (tested).
-//     Only on a note it is lower, on purpose. See `textOnNote`.
+//  1. Text on any surface in `colour` has a contrast of at least 7:1 (tested). Notes and instrument colours have
+//     rules of their own: `textOnNote` and `textOn`.
 //  2. Colour never carries meaning alone. Pair it with a label, shape or fill.
 
 namespace iconsequence::look {
@@ -57,12 +57,15 @@ juce::Font fixedWidth(); // Licence texts, whose columns only line up when all l
 // thread, because it keeps what it worked out.
 juce::Colour noteFill(Pitch, juce::Colour instrument);
 
+// The same with another share of the instrument's hue. With 0, a note has the same fill with every instrument.
+juce::Colour noteFill(Pitch, juce::Colour instrument, double instrumentShare);
+
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
 // on screen. The colours repeat after the last one, so always show the number as well.
 inline constexpr int numInstrumentColours = 20;
 juce::Colour instrumentColour(int instrumentNumber);
 
-// White or near black, whichever is easier to read on this colour. At least 4.4:1 on any. Not for notes.
+// For the number on an instrument's colour: near black on a bright one, white on any other. Not for notes.
 juce::Colour textOn(juce::Colour background);
 
 // Rounded background that every area starts with.

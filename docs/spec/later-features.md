@@ -191,7 +191,7 @@ All **Proposal**.
 
 **Later.** A skin gives the app other colours. It may change the **saturation** of the notes, but not their hue or brightness, because those show [the pitch](feature-spec.md#the-fill-of-a-note). The text on a note stays white. For this, the first version keeps the values for hue, saturation and brightness separate, all in one place.
 
-**Also later** (Louie, 2026-12-24): people can pick the colour of an instrument, and there is "a small theming section where you can adjust the sliders for these exact values", the ones behind the fill of a note. Two things need a look then:
+**Also later** (Louie, 2026-12-24): people can pick the colour of an instrument, and there is "a small theming section where you can adjust the sliders for these exact values", the ones behind the fill of a note. It also gets "a toggle to disable blend", so that a note has the same fill with every instrument. Two things need a look then:
 
 - Two nearly equal yellow-greens, on either side of hue 122.5, give very different notes.
 - A nearly grey colour changes the notes suddenly when it becomes a real grey. It should fade towards that.
