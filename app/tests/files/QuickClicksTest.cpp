@@ -70,7 +70,7 @@ struct QuickPage : test::DeskRig {
     // Nothing on the page took the last press.
     bool wasLost() const
     {
-        return lastPress.part == &page || dynamic_cast<RefusedClicks*>(lastPress.part.getComponent()) != nullptr;
+        return lastPress.part.getComponent() == &page || dynamic_cast<RefusedClicks*>(lastPress.part.getComponent()) != nullptr;
     }
 
     void type(const juce::KeyPress& key)
@@ -412,7 +412,7 @@ TEST_CASE("a click in the margin beside the page still ends typing")
     rig.type("77");
     REQUIRE(tempo.isBeingEdited());
     rig.click({600, 20});
-    REQUIRE(rig.lastPress.part == &rig.page);
+    REQUIRE(rig.lastPress.part.getComponent() == &rig.page);
     CHECK_FALSE(tempo.isBeingEdited());
     CHECK(rig.app.editor.song().tempo == Tempo{77});
 }
