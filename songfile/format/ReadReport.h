@@ -38,14 +38,15 @@ struct ReadReport {
     /// Each thing that was wrong and has been put right.
     ReportLines repairs;
 
-    /// The song comes from a file with patterns of 8 tracks, and now has the shape of this app.
+    /// The song comes from a file with patterns of 8 tracks, and now has the shape of this app. Nothing is lost, and the
+    /// first save keeps a copy of that file.
     bool convertedShape = false;
 
     /// Which app wrote the file, for information only.
     std::string savedBy;
 
     /// The first save must then ask for a new name, so that the file stays as it was.
-    bool keepOriginal() const { return newer || convertedShape || !repairs.empty(); }
+    bool keepOriginal() const { return newer || !repairs.empty(); }
 };
 
 /// What to tell the person above the lines of the report. Empty when all is well.

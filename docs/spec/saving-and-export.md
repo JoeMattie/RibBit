@@ -71,6 +71,7 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | The file changed on disk since it was opened or saved | Its checksum shows it. Save says so and offers **Save as** or **Replace**. This protects a song edited in two places. |
 | The file is read-only or gone | Read-only: Save becomes Save as. Gone: Save writes it again. |
 | The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. It says so before it starts, and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." For an own sound, nobody can choose a place, so the message says that a song keeps the sounds it uses. |
+| A save replaces a song file that still has 8 tracks | It opens without a message. Older versions of RibBit cannot open what is saved now. So the first Save puts a copy of the file beside it, "Night loop (8 tracks).rib", with exactly the same content. If the name is taken, a number follows, because nothing is ever replaced. Only then does it save, and it says once where the copy is. **No copy, no save:** if the copy cannot be made, the file stays as it was, and Save says why. The same goes for every other way to replace such a file: Save in "Save changes to *title*?", Save after recovery, Save as and Export project file over an old song, and a file that changed on disk. Under a new name, nothing is replaced, so it needs no copy. |
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
 | Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
@@ -559,7 +560,7 @@ Read in this order, and stop at the first problem:
 | File | What happens | Message |
 |---|---|---|
 | Same version | Opens. | None |
-| Older | Opens. Saving writes the current version. A song of version 1 gets [16 tracks](#songs-of-version-1). | For a song of version 1: "This song was made with 8 tracks. It has 16 now." |
+| Older | Opens. Saving writes the current version. A song of version 1 gets [16 tracks](#songs-of-version-1), and the first Save [keeps its file](#rules). | None. Save says where the old file is. |
 | Another [shape](#shape) | Refused. | It names both shapes, and says that the file stays as it is. |
 | Newer, or with any setting, choice or `synthVersion` this app does not know | Opens, if `oldestReader` is no newer than this app's version. | "This song was made with a newer version. Some of it will be missing or sound different." It lists the sounds and patterns concerned. |
 | Newer, and `oldestReader` is newer too | Refused. | "This song needs a newer version of RibBit." |
@@ -570,16 +571,17 @@ Read in this order, and stop at the first problem:
 
 **A newer sound on its own** gets the same message, with "sound" for "song", but without the list. One of the person's own sounds plays at once, and the message stands beside the controls for a few seconds. Nobody has to close it, so going through the list with the arrows stays quick. It comes once each time that such a sound is loaded, and goes when another sound is open. For a sound inside a song, the message of the song is enough. **Later:** a message about a sound on its own that was damaged and has been repaired. So far it opens without one.
 
-**Protecting the original.** After opening a newer or repaired file, or a song of version 1, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
+**Protecting the original.** After opening a newer or repaired file, the first Save works as Save as and suggests a new name. The original stays exactly as it was.
 
 ### Songs of version 1
 
-They were made with test builds up to 27. A pattern had all 8 tracks, one pattern played at a time, and `order` was a list of plain numbers from 0 to 99.
+Every release before the one with 16 tracks made them. A pattern had all 8 tracks, one pattern played at a time, and `order` was a list of plain numbers from 0 to 99.
 
 - Tracks 1 to 4 and 5 to 8 of each pattern become patterns in rows 1 and 2. So every note stays on its track, and the song sounds the same. Rows 3 and 4 stay empty.
 - A part without anything in it leaves its slot empty, but each old pattern gives at least one new one.
 - The new patterns are numbered in this order: by their old number, then by row. Equal parts are not joined.
 - Tracks 1 to 8 keep their volume, MUTE and SOLO. Tracks 9 to 16 start at 60%.
+- The first Save [keeps a copy of the file](#rules), because older versions of RibBit cannot open the new one.
 - One line in the code, `opensOldSongs`, can switch this off. Then such a song is refused: "This song comes from an older version of RibBit and cannot be opened. The file stays as it is."
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, raises `formatVersion` by 1. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else. An app always writes its own version number, even when it keeps settings it does not know.

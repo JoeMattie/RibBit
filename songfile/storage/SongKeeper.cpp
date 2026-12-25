@@ -1,8 +1,10 @@
 #include "songfile/storage/SongKeeper.h"
 
+#include "songfile/format/FileLimits.h"
 #include "songfile/format/SongText.h"
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/LeftCopies.h"
+#include "songfile/storage/OldSongCopy.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/WorkQueue.h"
 
@@ -36,6 +38,7 @@ struct OwnFile {
     std::optional<Checksum> content;
     const SongFolder* folder = nullptr;
     std::uint64_t savedBy = 0; ///< The number of the note in that folder. Older ones do not matter any more.
+    bool isFromHere = false;   ///< This run of the app has written the content.
 
     void open(const SongOrigin& origin, const Folder& itsFolder)
     {
@@ -44,6 +47,7 @@ struct OwnFile {
         content = origin.keepOriginal || origin.originalUnknown ? std::nullopt : origin.content;
         folder = itsFolder.get();
         savedBy = itsFolder ? itsFolder->saves.newestNote() : 0;
+        isFromHere = false;
     }
 
     /// The song can be older than the app's folder. Then its first save is the first one in there.
@@ -61,6 +65,7 @@ struct OwnFile {
         file = end.file;
         content = end.content;
         savedBy = end.number;
+        isFromHere = true;
     }
 };
 
@@ -107,6 +112,25 @@ std::optional<bool> leadsTo(Disk& disk, const fs::path& name, const fs::path& ot
     return false;
 }
 
+/// The file that is about to be replaced can still have 8 tracks. Then it gets a copy first. Gives the name of the copy, if
+/// there is one.
+Result<fs::path> keepOldSongIn(Disk& disk, const SaveRequest& request, const MayReplace& mayReplace,
+                               const SoundRules& rules)
+{
+    const fs::path file = disk.resolved(request.file);
+    std::string contents;
+    const DiskResult read = disk.read(file, largestFile, contents);
+    // No song is as big as that.
+    if (read == DiskResult::missing || read == DiskResult::tooBig)
+        return fs::path{};
+    if (read != DiskResult::done)
+        return cannotSave(read);
+    const Checksum content = checksumOf(contents);
+    if (content != mayReplace.known && content != mayReplace.agreed)
+        return fs::path{}; // The save is going to refuse this file.
+    return keepOldSong(disk, request.folder->saves, file, contents, rules);
+}
+
 SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules, const OwnFile& own)
 {
     const auto isOriginal = leadsTo(disk, request.file, request.original);
@@ -131,6 +155,15 @@ SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules
     const bool mustNotReplace = request.originalUnknown && !isOwnFile;
     const MayReplace mayReplace{.known = isOwnFile ? own.content : std::nullopt,
                                 .agreed = mustNotReplace ? Agreed{} : request.agreed};
+    fs::path oldSong;
+    if (mayReplace.agreed || (isOwnFile && !own.isFromHere)) {
+        if (auto problem = whyNotSave(disk, request.file, 0))
+            return {.file = request.file, .trouble = problem->trouble, .error = std::move(problem->error)};
+        auto kept = keepOldSongIn(disk, request, mayReplace, rules);
+        if (!kept)
+            return notSaved(request.file, kept.error());
+        oldSong = std::move(kept).value();
+    }
     const auto write = [&](const WriteBytes& bytes) { return bytes(std::as_bytes(std::span(text.value()))); };
     SaveEnd end = request.folder->saves.save({.target = request.file,
                                               .mayReplace = mayReplace,
@@ -142,6 +175,8 @@ SaveEnd saveSong(Disk& disk, const SaveRequest& request, const SoundRules& rules
         end.trouble = SaveTrouble::other;
         end.error = cannotTellOriginal();
     }
+    if (end.saved)
+        end.oldSong = std::move(oldSong);
     return end;
 }
 
