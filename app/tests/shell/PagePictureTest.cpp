@@ -1,0 +1,86 @@
+#include "../Messages.h"
+#include "../controls/Rig.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+// Saves an image for people to look at, when ICONSEQUENCE_PICTURES names a folder.
+void keepToLookAt(juce::Component& component, const juce::String& name)
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    const auto image = component.createComponentSnapshot(component.getLocalBounds());
+    const auto file = juce::File{folder}.getChildFile(name + ".png");
+    file.deleteFile();
+    juce::FileOutputStream stream{file};
+    REQUIRE(stream.openedOk());
+    REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, stream));
+}
+
+void pressText(juce::Component& parent, const juce::String& text)
+{
+    juce::TextButton* found = nullptr;
+    const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+        for (auto* child : component.getChildren()) {
+            if (auto* button = dynamic_cast<juce::TextButton*>(child); button && button->getButtonText() == text)
+                found = button;
+            search(*child);
+        }
+    };
+    search(parent);
+    REQUIRE_MESSAGE(found, "No button says ", text);
+    found->onClick();
+}
+
+// The whole page with a few notes, one of them selected.
+struct PageWithNotes : Rig {
+    PageWithNotes()
+    {
+        juce::LookAndFeel::setDefaultLookAndFeel(&look);
+        page = std::make_unique<PageView>(model);
+        for (int step = 0; step < stepCount; step += 4)
+            put(0, step, noteWith(36));
+        for (int step = 2; step < stepCount; step += 4)
+            put(1, step, noteWith(66, 80));
+        int step = 0;
+        for (const int pitch : {60, 64, 67, 72, 71, 67, 64, 62})
+            put(3, 4 * step++, noteWith(pitch));
+        app.workspace.tapSlot({3, 8});
+        deliverMessages();
+    }
+    ~PageWithNotes() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+
+    void keepInEverySize(const juce::String& name)
+    {
+        for (const auto& [width, height] : {std::pair{768, 480}, {1000, 700}, {1280, 800}, {2560, 1600}}) {
+            page->setSize(width, height);
+            keepToLookAt(*page, name + "-" + juce::String(width) + "x" + juce::String(height));
+        }
+        page->setSize(layout::pageWidth, layout::pageHeight);
+    }
+
+    look::AppLookAndFeel look;
+    std::unique_ptr<PageView> page;
+};
+} // namespace
+
+TEST_CASE("pictures of the page to check by eye")
+{
+    PageWithNotes rig;
+    rig.keepInEverySize("page");
+    click(*rig.page, "Options");
+    rig.keepInEverySize("options-open");
+    click(*rig.page, "Options");
+
+    rig.app.workspace.togglePlay();
+    deliverMessages();
+    rig.keepInEverySize("playing");
+    pressText(*rig.page, "Edit");
+    rig.keepInEverySize("playing-synth-open");
+    pressText(*rig.page, "Mixer");
+    rig.keepInEverySize("playing-mixer-open");
+    click(*rig.page, "Options");
+    rig.keepInEverySize("mixer-and-options-open");
+}

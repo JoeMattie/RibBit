@@ -2,6 +2,8 @@
 #include "PageRig.h"
 #include "grid/GridArea.h"
 #include "mixer/TrackStrip.h"
+#include "options/OptionsArea.h"
+#include "shell/Drawer.h"
 #include "shell/LargePanel.h"
 #include "synth/NameEntry.h"
 #include "synth/SynthArea.h"
@@ -102,17 +104,63 @@ TEST_CASE("a slow triple click is still one")
 {
     QuickPage rig;
     juce::MouseEvent::setDoubleClickTimeout(800);
+    auto place = rig.placeOf(rig.button("Mixer"));
+    SUBCASE("on Mixer") {}
+    SUBCASE("beside the open drawer, which goes away with the first click")
+    {
+        rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options")));
+        REQUIRE(partOf<Drawer>(rig.page) != nullptr);
+        place = {900, 300};
+    }
     const auto song = rig.app.editor.song();
-    const auto place = rig.placeOf(rig.button("Mixer"));
+    const auto selection = rig.app.workspace.selection();
     for (int click = 0; click < 3; ++click) {
         rig.click(place, click == 0 ? 5000 : 500);
         CHECK(rig.app.editor.song() == song);
+        CHECK(rig.app.workspace.selection() == selection);
         juce::Thread::sleep(500);
     }
 
     juce::Thread::sleep(400);
     rig.click(place);
-    CHECK(rig.app.editor.song() != song);
+    CHECK((rig.app.editor.song() != song || rig.app.workspace.selection() != selection));
+}
+
+TEST_CASE("a double click at the edge of Options presses no switch of the drawer that comes up beside it")
+{
+    QuickPage rig;
+    auto& options = test::find<juce::Button>(rig.page, "Options");
+    const auto button = rig.page.getLocalArea(&options, options.getLocalBounds());
+    rig.click(button.getCentre());
+    REQUIRE(partOf<Drawer>(rig.page) != nullptr);
+    juce::Rectangle<int> under; // A switch.
+    for (auto* child : partOf<OptionsArea>(rig.page)->getChildren())
+        if (const auto area = rig.page.getLocalArea(child, child->getLocalBounds());
+            under.isEmpty() && area.getX() < button.getRight() - 1 && area.getRight() > button.getX() + 1)
+            under = area;
+    REQUIRE_FALSE(under.isEmpty());
+    rig.click(button.getCentre());
+    REQUIRE(partOf<Drawer>(rig.page) == nullptr);
+
+    const auto switches = [&] {
+        std::vector<int> all{static_cast<int>(rig.app.toggles.playheadStyle())};
+        for (const auto& info : toggleTable())
+            all.push_back(rig.app.toggles.isOn(info.toggle));
+        return all;
+    };
+    const auto before = switches();
+    const auto x = std::max(button.getX(), under.getX()) + 1;
+    const juce::Point edge{x, button.getBottom() - 1}, onSwitch{x, under.getY() + 2};
+    REQUIRE(onSwitch.y - edge.y < 25);
+    rig.click(edge);
+    REQUIRE(partOf<Drawer>(rig.page) != nullptr);
+    rig.click(onSwitch, 150);
+    CHECK(partOf<Drawer>(rig.page) != nullptr);
+    CHECK(switches() == before);
+
+    juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+    rig.click(onSwitch);
+    CHECK(switches() != before);
 }
 
 TEST_CASE("while a panel has just opened, clicks anywhere else count at once")

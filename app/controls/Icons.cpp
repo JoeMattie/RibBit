@@ -70,6 +70,10 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M13 13 L20 20 M20 14 V20 H14", .solid = "M3 3 H12 V12 H3 Z"};
     case Icon::dragCopies:
         return {.lines = "M12 12 H21 V21 H12 Z M18 3 V9 M15 6 H21", .solid = "M3 3 H10 V10 H3 Z"};
+    case Icon::options:
+        return {.solid = "M2 12 A2.5 2.5 0 1 0 7 12 A2.5 2.5 0 1 0 2 12 Z "
+                         "M9.5 12 A2.5 2.5 0 1 0 14.5 12 A2.5 2.5 0 1 0 9.5 12 Z "
+                         "M17 12 A2.5 2.5 0 1 0 22 12 A2.5 2.5 0 1 0 17 12 Z"};
     case Icon::cursorMovesOn:
         return {.lines = "M3 8 H11 V16 H3 Z M14 12 H21 M18 9 L21 12 L18 15"};
     case Icon::gapsErase:

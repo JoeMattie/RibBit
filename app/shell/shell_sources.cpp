@@ -1,6 +1,7 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "AppModel.cpp"
 #include "DoubleClickTime.cpp"
+#include "Drawer.cpp"
 #include "LargePanel.cpp"
 #include "LastInput.cpp"
 #include "LaunchOptions.cpp"

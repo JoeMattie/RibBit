@@ -1,4 +1,5 @@
 #include "ToolButton.h"
+#include "Workspace.h"
 
 namespace iconsequence {
 
@@ -27,6 +28,12 @@ void ToolButton::change(Icon newIcon, const juce::String& label, const juce::Str
     repaint();
 }
 
+void ToolButton::setSignColour(juce::Colour colour)
+{
+    signColour = colour;
+    repaint();
+}
+
 void ToolButton::setOn(bool isOn)
 {
     setToggleable(true);
@@ -52,9 +59,13 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 
     auto area = getLocalBounds().reduced(3, 4);
     constexpr int labelHeight = 14;
-    g.setFont(look::font::label());
-    g.drawFittedText(getButtonText(), area.removeFromBottom(labelHeight), juce::Justification::centred, 1);
+    if (getButtonText().isNotEmpty()) {
+        g.setFont(look::font::label());
+        g.drawFittedText(getButtonText(), area.removeFromBottom(labelHeight), juce::Justification::centred, 1);
+    }
 
+    if (signColour && isEnabled() && !isOn)
+        g.setColour(*signColour);
     if (icon)
         drawIcon(g, *icon, area.toFloat());
     else {
@@ -65,6 +76,14 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     // Says "on" to anyone who cannot tell the two fills apart.
     if (isOn)
         g.fillRect(getLocalBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
+}
+
+std::function<void()> unlessDragging(const Workspace& workspace, std::function<void()> action)
+{
+    return [&workspace, act = std::move(action)] {
+        if (!workspace.isDragging())
+            act();
+    };
 }
 
 } // namespace iconsequence

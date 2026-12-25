@@ -3,15 +3,20 @@
 namespace iconsequence {
 
 namespace {
-// What a click would reach if the page took it.
-juce::Component* partAt(juce::Component& page, juce::Point<float> place)
+// What a click would reach if the page took it, and which child of the page that is in.
+struct Target {
+    juce::Component* part;
+    juce::Component* area;
+};
+
+Target targetAt(juce::Component& page, juce::Point<float> place)
 {
     for (int index = page.getNumChildComponents(); --index >= 0;) {
-        auto* child = page.getChildComponent(index);
-        if (auto* part = child->getComponentAt(child->getLocalPoint(&page, place)))
-            return part;
+        auto* area = page.getChildComponent(index);
+        if (auto* part = area->getComponentAt(area->getLocalPoint(&page, place)))
+            return {part, area};
     }
-    return &page;
+    return {&page, nullptr};
 }
 } // namespace
 
@@ -39,7 +44,11 @@ LastInput::~LastInput()
 
 bool LastInput::wouldMissItsTarget(juce::Point<float> place) const
 {
-    return isSameClick(place) && partAt(page, *clickedPlace) != clickedPart;
+    if (!isSameClick(place))
+        return false;
+    auto* area = targetAt(page, place).area;
+    const auto isNew = area != nullptr && !areasThen.contains(area); // It can come up right beside the clicked part.
+    return isNew || targetAt(page, *clickedPlace).part != clickedPart;
 }
 
 bool LastInput::isSameClick(juce::Point<float> place) const
@@ -56,11 +65,14 @@ void LastInput::mouseDown(const juce::MouseEvent& event)
     returnedAt.reset();
     const auto place = event.getEventRelativeTo(&page).position;
     const auto isLost = event.eventComponent == page.getParentComponent(); // The page did not take it.
-    if (isLost && !isSameClick(place))
-        return;
-    if (!isLost) {
+    // Nobody tells us of the click that closes the drawer. Then a run begins with its second one.
+    const auto isFirst = !isLost || (event.getNumberOfClicks() > 1 && !isSameClick(place));
+    if (isFirst) {
         clickedPlace = place;
-        clickedPart = event.eventComponent;
+        clickedPart = isLost ? nullptr : event.eventComponent;
+        areasThen = page.getChildren();
+    } else if (!isSameClick(place)) {
+        return;
     }
     clickedAt = juce::Time::getMillisecondCounter();
 }

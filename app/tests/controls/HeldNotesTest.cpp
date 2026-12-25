@@ -1,6 +1,6 @@
 #include "Rig.h"
 
-#include "controls/ControlsArea.h"
+#include "controls/ButtonGrid.h"
 #include "core/edit/SongCommands.h"
 #include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
@@ -91,12 +91,12 @@ TEST_CASE("a key that the engine has no room for leaves the note before it alone
 TEST_CASE("letting go of a step button does not end a key pressed since on the same track")
 {
     HeldRig rig;
-    ControlsArea controls(rig.app);
+    ButtonGrid buttons(rig.app);
     KeyboardArea keyboard(rig.app);
     rig.put(0, 1, noteWith(60));
     rig.put(4, 1, noteWith(67));
     rig.workspace.setWriting(false);
-    auto& step = find(controls, "Step forward");
+    auto& step = find(buttons, "Step forward");
     auto& piano = find<Piano>(keyboard, "Piano keys");
 
     step.onClick();

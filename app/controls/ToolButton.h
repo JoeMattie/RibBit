@@ -4,6 +4,8 @@
 
 namespace iconsequence {
 
+class Workspace;
+
 /// The real minus sign, which is as wide as a plus.
 inline juce::String minusSign()
 {
@@ -11,10 +13,11 @@ inline juce::String minusSign()
     return juce::String::charToString(code);
 }
 
-/// A touch-sized button with a picture, or a few large letters, above a short label.
+/// A touch-sized button with a picture, or a few large letters, above a short label. Without a label, they have the
+/// whole button.
 ///
 /// It never takes the keyboard focus from the grid when clicked, but Tab still reaches it.
-class ToolButton final : public juce::Button {
+class ToolButton : public juce::Button {
 public:
     /// The name is what a screen reader says, and the first words of the tooltip.
     ToolButton(Icon, const juce::String& label, const juce::String& fullName, const juce::String& explanation = {});
@@ -23,6 +26,10 @@ public:
 
     /// For a button that changes with what it shows, such as Play and Stop.
     void change(Icon, const juce::String& label, const juce::String& fullName, const juce::String& explanation = {});
+
+    /// Gives the picture a colour of its own, but not the label or the button. While the button is lit or cannot be
+    /// pressed, the picture looks like any other.
+    void setSignColour(juce::Colour);
 
     /// Shows it lit, and tells screen readers that it can be on or off.
     void setOn(bool);
@@ -33,8 +40,13 @@ private:
 
     std::optional<Icon> icon;
     juce::String letters;
+    std::optional<juce::Colour> signColour;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)
 };
+
+/// For a button that edits or selects: an action that does nothing while a finger holds the grid. A second finger would
+/// edit what the first one is dragging, or the selection from before it.
+std::function<void()> unlessDragging(const Workspace&, std::function<void()> action);
 
 } // namespace iconsequence
