@@ -34,7 +34,7 @@ tap -> Editor::apply(command) -> new Song -> onChange -> LiveEngine::setSong(sna
                                                               |  screen's thread
 ------------------------------------------------------------- | --------------------
                                                               v  sound thread
-                      Sequencer -> note events -> Synth -> 12 tracks -> Mixer -> sound card
+                      Sequencer -> note events -> Synth -> 16 tracks -> Mixer -> sound card
 ```
 
 **Changing the song.** `Editor` holds the open song and is the only way to change it. A command is a label and a function that changes a copy. When it succeeds and the result passes `findProblem()`, the copy becomes the song and the old one goes on the undo list. Undo therefore covers every command without code of its own. Everything between `beginGroup()` and `endGroup()` is one undo step, for a drag or a turn of a knob.
@@ -73,7 +73,7 @@ Musical time is counted in whole ticks, 200 to a step, so 1% of shuffle is exact
 
 ## Decisions that others rely on
 
-- **The shape of a song** is in `core/model/Pattern.h`: `rowCount` rows of patterns with `tracksInPattern` tracks and `stepCount` steps. `Song::order` is a list of `Column`, which holds a pattern or nothing for each row. A place in the grid is a `SlotPosition` with one of the 12 tracks; `rowOf()` and `inPattern()` say which row and which slot of the pattern that is. A place in the arranger is an `OrderSlot`. The file names the shape, and another one is refused.
+- **The shape of a song** is in `core/model/Pattern.h`: `rowCount` rows of patterns with `tracksInPattern` tracks and `stepCount` steps. `Song::order` is a list of `Column`, which holds a pattern or nothing for each row. A place in the grid is a `SlotPosition` with one of the 16 tracks; `rowOf()` and `inPattern()` say which row and which slot of the pattern that is. A place in the arranger is an `OrderSlot`. The file names the shape, and another one is refused.
 - **A slot holds one thing:** nothing, one note, a stop or a pattern break. `Slot` cannot hold anything else.
 - **Values cannot be out of range.** `Pitch`, `Tempo` and the others check once, when they are made. Use `from()` for data read from a file and `clamped()` for a knob.
 - **Tracks and steps count from 0** in code, and from 1 on screen. Instrument numbers count from 1 in both.

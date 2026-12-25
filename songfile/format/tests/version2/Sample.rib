@@ -12,7 +12,7 @@
   },
   "shape": {
     "rows": 4,
-    "tracksInPattern": 3,
+    "tracksInPattern": 4,
     "steps": 32
   },
   "tracks": [
@@ -75,6 +75,26 @@
       "volume": 100,
       "mute": false,
       "solo": true
+    },
+    {
+      "volume": 33,
+      "mute": true,
+      "solo": true
+    },
+    {
+      "volume": 0,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 77,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 5,
+      "mute": true,
+      "solo": false
     }
   ],
   "master": {
@@ -183,7 +203,7 @@
           "type": "stop"
         },
         {
-          "track": 3,
+          "track": 4,
           "step": 32,
           "type": "note",
           "pitch": 120,

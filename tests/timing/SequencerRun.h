@@ -37,7 +37,7 @@ std::vector<reference::Expected> everyTrackLetGo(std::int64_t frame);
 std::vector<std::int64_t> startsOnTrack(std::span<const reference::Expected> events, int track);
 
 /// Every slot of the pattern holds a note that occurs nowhere else in the song: the pitch says which
-/// step it is, the instrument which of its three tracks and the velocity which pattern.
+/// step it is, the instrument which of its tracks and the velocity which pattern.
 void fillWithNotes(Pattern& pattern);
 
 /// One column with four patterns full of notes, played in a loop.

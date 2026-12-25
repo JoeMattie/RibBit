@@ -31,7 +31,7 @@ PaperGrid::Cell PaperGrid::cellOf(const Slot& slot)
 PaperGrid PaperGrid::from(const SlotGrid& slots)
 {
     PaperGrid grid;
-    for (int track = 0; track < 12; ++track)
+    for (int track = 0; track < 16; ++track)
         for (int step = 0; step < 32; ++step)
             grid.cells[track][step] = cellOf(slots.at({track, step}));
     return grid;
@@ -40,7 +40,7 @@ PaperGrid PaperGrid::from(const SlotGrid& slots)
 template <typename Change>
 void PaperGrid::eachNote(const SlotRect& rect, Change change)
 {
-    for (int track = 0; track < 12; ++track)
+    for (int track = 0; track < 16; ++track)
         for (int step = 0; step < 32; ++step) {
             const bool inside = track >= rect.track && track < rect.track + rect.tracks && step >= rect.step
                 && step < rect.step + rect.steps;
@@ -77,7 +77,7 @@ void PaperGrid::paste(SlotPosition topLeft, const SlotBlock& block, bool gapsEra
     for (int track = 0; track < block.tracks; ++track)
         for (int step = 0; step < block.steps; ++step) {
             const Cell cell = cellOf(block.slots.at(track * block.steps + step));
-            const bool fallsOff = topLeft.track + track > 11 || topLeft.step + step > 31;
+            const bool fallsOff = topLeft.track + track > 15 || topLeft.step + step > 31;
             if (!fallsOff && (gapsErase || cell.kind != ' '))
                 cells[topLeft.track + track][topLeft.step + step] = cell;
         }
@@ -86,7 +86,7 @@ void PaperGrid::paste(SlotPosition topLeft, const SlotBlock& block, bool gapsEra
 void PaperGrid::drag(const SlotRect& rect, int tracksDown, int stepsRight, bool copies)
 {
     SlotRect now = rect;
-    for (; tracksDown > 0 && now.track + now.tracks < 12; --tracksDown)
+    for (; tracksDown > 0 && now.track + now.tracks < 16; --tracksDown)
         ++now.track;
     for (; tracksDown < 0 && now.track > 0; ++tracksDown)
         --now.track;

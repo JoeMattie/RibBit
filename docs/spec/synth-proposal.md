@@ -466,8 +466,8 @@ Tune, a glide, the sweep, the LFO and Roll can all take an oscillator over the t
 
 | Where | Most voices |
 |---|---|
-| Each of the 12 tracks | 5: at most 4 held or fading, and the rest being cut |
-| **Total** | **12 tracks × 5 = 60 voices** |
+| Each of the 16 tracks | 5: at most 4 held or fading, and the rest being cut |
+| **Total** | **16 tracks × 5 = 80 voices** |
 
 These limits always hold, however fast the events come:
 
@@ -475,11 +475,11 @@ These limits always hold, however fast the events come:
 2. **A new note first lets the held voice go.** If 4 voices are then fading, the quietest is cut. That is the one with the lowest envelope × velocity.
 3. **The new voice always starts on its exact sample.** It is never late and never left out.
 4. **If all 5 voices are still in use,** the new one takes over the voice being cut whose output is lowest at that moment. The rest of that voice's fade is still heard. Work it out at once, with the controls as they are then, and add it to a short buffer that belongs to the track. The rest never lasts longer than 5 ms, so the buffer needs no more than that, however many voices are taken over.
-5. **A track has nothing left to play** when all its voices have ended and that buffer has been played to its end. The synth as a whole is finished when that is true for all 12 tracks. Do not go by loudness, because an LFO on the volume can silence a note for a moment.
+5. **A track has nothing left to play** when all its voices have ended and that buffer has been played to its end. The synth as a whole is finished when that is true for all 16 tracks. Do not go by loudness, because an LFO on the volume can silence a note for a moment.
 
 - **Do not shorten rule 4** by letting only the last output of the old voice die away. We tried that with a time constant of 1 ms. It was fine at C-2, but clicked at −31 dBFS at C-6.
 - **In a song, rule 4 is almost never needed.** The shortest possible step is about 27 ms (280 BPM at full shuffle), and a cut takes 5 ms. Only keys, taps, STEP and the start command can come faster than that.
-- **Worst case:** 60 voices × (4 chord notes + 1 sub) = 300 oscillators. Set memory aside for all of them at the start.
+- **Worst case:** 80 voices × (4 chord notes + 1 sub) = 400 oscillators. Set memory aside for all of them at the start.
 
 Eight loud tracks together can go above full scale, so the mixer needs a final safety limiter.
 

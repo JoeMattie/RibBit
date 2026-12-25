@@ -159,7 +159,7 @@ TEST_CASE("a note whose instrument does not exist is silent and lets the soundin
     CHECK(loudestIn(tape.part(tape.framesIn(0.35), tape.length())) == 0);
 }
 
-TEST_CASE("twelve loud tracks at 100% stay loud, and no sample goes above -1 dBFS")
+TEST_CASE("all tracks, loud and at 100%, stay loud, and no sample goes above -1 dBFS")
 {
     Song song = songWith({{{"volume", 2.0}}});
     for (int track = 0; track < trackCount; ++track) {

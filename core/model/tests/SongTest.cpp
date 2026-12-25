@@ -45,7 +45,7 @@ TEST_CASE("a place in the order may have empty slots, but not only those")
     CHECK(findProblem(song) == "A place in the playing order has no pattern.");
 }
 
-TEST_CASE("the patterns of a place lie below each other, three tracks each")
+TEST_CASE("the patterns of a place lie below each other")
 {
     Song song = makeNewSong();
     song.order.push_back(Column{.patterns = {PatternId{2}, std::nullopt, PatternId{1}, PatternId{2}}});
@@ -53,8 +53,8 @@ TEST_CASE("the patterns of a place lie below each other, three tracks each")
     song.findPattern(PatternId{2})->at({2, 7}) = Note{};
 
     SlotGrid expected;
-    expected.at({6, 5}) = Stop{};
-    expected.at({2, 7}) = expected.at({11, 7}) = Note{};
+    expected.at({2 * tracksInPattern, 5}) = Stop{};
+    expected.at({2, 7}) = expected.at({3 * tracksInPattern + 2, 7}) = Note{};
     CHECK(slotsOf(song, song.order[1]) == expected);
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
@@ -79,7 +79,7 @@ TEST_CASE("the earliest break in any row ends the whole place")
     CHECK(played() == 32);
     slotIn(song, 0, {.track = 1, .step = 20}) = PatternBreak{};
     CHECK(played() == 20);
-    slotIn(song, 0, {.track = 11, .step = 9}) = PatternBreak{};
+    slotIn(song, 0, {.track = trackCount - 1, .step = 9}) = PatternBreak{};
     CHECK(played() == 9);
     song.order[0].at(3).reset();
     CHECK(played() == 20);

@@ -684,7 +684,7 @@ TEST_CASE("texts, tempo, shuffle and volumes")
     CHECK(editor.song().tempo == Tempo{280});
     CHECK(editor.song().shuffle == Shuffle{67});
     CHECK(editor.song().tracks.at(7).volume == Volume{0});
-    CHECK(editor.song().tracks.at(6).volume == Volume{65});
+    CHECK(editor.song().tracks.at(6).volume == TrackSettings{}.volume);
     CHECK(editor.song().masterVolume == Volume{100});
     REQUIRE(editor.apply(setMasterVolume(Volume{35})).ok());
     CHECK(editor.song().masterVolume == Volume{35});

@@ -12,7 +12,7 @@ namespace iconsequence {
 
 // The shape of a song. The file holds these three numbers, and the app opens only songs that have the same.
 inline constexpr int rowCount = 4;        ///< How many patterns can play together.
-inline constexpr int tracksInPattern = 3; ///< The row of a pattern decides which tracks of the song these are.
+inline constexpr int tracksInPattern = 4; ///< The row of a pattern decides which tracks of the song these are.
 inline constexpr int stepCount = 32;
 
 inline constexpr int trackCount = rowCount * tracksInPattern;
@@ -70,7 +70,7 @@ constexpr SlotPosition inPattern(SlotPosition position)
     return {position.track % tracksInPattern, position.step};
 }
 
-/// The notes of three tracks. It can stand in any row, and in many places of the song.
+/// The notes of a few tracks. It can stand in any row, and in many places of the song.
 struct Pattern {
     PatternId id{};
     /// Tells the pattern from another one that gets the same id later. A pattern that is edited keeps it.

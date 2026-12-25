@@ -68,7 +68,7 @@ TEST_CASE("one note at full velocity plays 18 dB below full scale")
     CHECK(std::abs(decibels(powerOf(std::span(sound.left).subspan(4410))) + 18) < 0.2);
 }
 
-TEST_CASE("eight loud tracks stay at or below -1 dBFS")
+TEST_CASE("all tracks, as loud as they go, stay at or below -1 dBFS")
 {
     const Sound sound = playSong(busySong(), 5, 512);
     CHECK(peakOf(sound.left) <= static_cast<double>(Limiter::ceiling));

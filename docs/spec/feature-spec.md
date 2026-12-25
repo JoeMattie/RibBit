@@ -435,7 +435,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
-| Tracks | 8, and one pattern has them all | **12 in 4 rows.** A pattern has 3 tracks, and 4 of them play together (decided by Louie, 2026-12-25). See [patterns and songs](#2-ours-patterns-and-songs). | First version |
+| Tracks | 8, and one pattern has them all | **16 in 4 rows.** A pattern has 4 tracks, and 4 patterns play together (decided by Louie, 2026-12-25). See [patterns and songs](#2-ours-patterns-and-songs). | First version |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none, but a line shows which note a stop ends. See [How long notes ring](#how-long-notes-ring). | First version |
@@ -939,7 +939,7 @@ After Undo has taken back a take, Redo brings all of it back, with the changes b
 
 All of this is **Proposal**, for the first version. iSequence obeys a break only when the playhead reaches it, so it can play steps that lie after a break. Ours follows one simple rule instead:
 
-> **A step on or after the break never starts playing.** The break that counts is the earliest one on any of the 12 tracks. It ends all four patterns of the column. A break on step N leaves N − 1 steps.
+> **A step on or after the break never starts playing.** The break that counts is the earliest one on any of the 16 tracks. It ends all four patterns of the column. A break on step N leaves N − 1 steps.
 
 The app checks this each time a step ends, using the patterns as they are at that moment. In this section and the next one, "the pattern" on screen or playing means the four patterns of a column together.
 
@@ -1136,11 +1136,11 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 
 ## 2. Ours: patterns and songs
 
-**Decided** by Louie, 2026-12-25: a song is a grid of patterns, 4 rows high. Louie: "it is a grid where you can slot patterns, and it is a 4 rows actually, and each pattern is 3 tracks high, so you have 12 total tracks visible at any time." And: "with the 4 track version you can make just a few patterns and accomplish same thing". The rest of this section is **Proposal** unless a row says **Decided**.
+**Decided** by Louie, 2026-12-25: a song is a grid of patterns, 4 rows high. Louie: "it is a grid where you can slot patterns, and it is a 4 rows actually". He first named 3 tracks for each pattern, and then 4, for chords: "we want the pattern to all be the same so they can be moved easily between rows in the grid. so the easiest is to just make them all 4 and let them have extra. 4x4 has to be enough." The rest of this section is **Proposal** unless a row says **Decided**.
 
 ### Rules
 
-- **Decided:** a pattern is 3 tracks by 32 steps. A song has 4 rows. The pattern in row 1 plays on tracks 1 to 3, the one in row 2 on tracks 4 to 6, then 7 to 9 and 10 to 12. All 12 tracks are visible at once.
+- **Decided:** a pattern is 4 tracks by 32 steps. A song has 4 rows. The pattern in row 1 plays on tracks 1 to 4, the one in row 2 on tracks 5 to 8, then 9 to 12 and 13 to 16. All 16 tracks are visible at once.
 - A song is a list of **columns**, played from left to right. The four patterns of a column play together. The number above a column is its place in the song, counted from 1.
 - A slot of the grid holds only a pattern number, or nothing. The notes belong to the pattern. The same pattern can stand in several slots, also in different rows, and an edit changes it everywhere.
 - **Decided:** patterns have plain numbers, and one list for all rows. Any pattern can go into any row.
@@ -1337,14 +1337,14 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Topic | What ours does | When |
 |---|---|---|
 | Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over [the lowest part of the page](#the-page). The song, the grid and both rows of controls stay in view above it. The button is lit while the mixer is open. Pressing it again closes the mixer, and so does Escape. The panel has no heading and no Close of its own (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds a narrow strip for each of the 12 tracks, with its fader, its number, MUTE and SOLO, and the master at the right end. A brighter line after every third strip shows which tracks belong to one pattern, as in the grid. | First version |
-| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **65%** in a new song, because 12 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
+| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **65%** in a new song, because 16 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
 | Setting it exactly | Double-click or double-tap puts it back to 65%. Tapping the number lets you type one. | First version |
 | Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
 | Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
 | Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |
 | Master volume and export | **Decided:** it does count, so the file is as loud as the song you hear. To listen more quietly without changing the song, use the computer's own volume. | First version |
-| Limiter | Always on, with no button. Twelve tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
+| Limiter | Always on, with no button. 16 tracks together can easily go past full scale, which would sound harsh. It keeps every sample at or below -1 dBFS, looks 2 ms ahead, and recovers over 100 ms. It works the same in playback and export. | First version |
 | Limiter delay | Looking ahead makes everything come out 2 ms later, rounded to whole samples: 88 at 44,100 a second and 96 at 48,000. That is the same for every sound, so notes stay in time with each other. | First version |
 | Limiter delay in playback | Counted as part of the total sound delay, together with the sound device's. The playhead on screen, and the timing of live recording, both allow for the total. | First version |
 | Another sound device, or closing the app | The sound fades out over 5 ms, and on the next device it fades in the same way. So nothing clicks, and the song goes on where it was. The app waits for the fade for 0.2 seconds at most, also when the computer cannot keep up. A device with a longer delay than 0.2 seconds can still click. With blocks of 4,096 frames, a delay of about 0.1 seconds can already click. | First version |

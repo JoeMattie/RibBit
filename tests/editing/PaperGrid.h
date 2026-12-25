@@ -8,7 +8,7 @@
 
 namespace iconsequence {
 
-/// The twelve tracks of a column written down by hand, with every edit done in the plainest way the spec allows. It shares
+/// The 16 tracks of a column written down by hand, with every edit done in the plainest way the spec allows. It shares
 /// no code with the real commands, so a mistake there shows up as a difference.
 ///
 /// The rules come from sections 2, 4 and 7 of docs/spec/feature-spec.md.
@@ -49,7 +49,7 @@ private:
     template <typename Change>
     void eachNote(const SlotRect& rect, Change change);
 
-    std::array<std::array<Cell, 32>, 12> cells;
+    std::array<std::array<Cell, 32>, 16> cells;
 };
 
 /// One track of a column, written as "C2 . stop break G2~". A tilde marks a glide note. It is filled from step 1. The
