@@ -39,6 +39,12 @@ Error noEncoder()
         "Feature Pack and restart the computer."};
 }
 
+/// For a Windows that has the parts for media. The Media Feature Pack would not help there.
+Error encoderDoesNotStart()
+{
+    return {ErrorKind::cannotWrite, "The MP3 encoder of this computer does not start. WAV works."};
+}
+
 Error encoderFailed()
 {
     return {ErrorKind::cannotWrite, "Making the MP3 failed. Try WAV."};
@@ -72,11 +78,12 @@ public:
         const bool foundAll = find(startUp, "MFStartup") && find(shutDown, "MFShutdown")
             && find(findTransforms, "MFTEnumEx") && find(createMediaType, "MFCreateMediaType")
             && find(createSample, "MFCreateSample") && find(createBuffer, "MFCreateMemoryBuffer");
-        isStarted = foundAll && SUCCEEDED(startUp(MF_VERSION, MFSTARTUP_LITE));
+        if (foundAll)
+            started = startUp(MF_VERSION, MFSTARTUP_LITE);
     }
     ~MediaFoundation()
     {
-        if (isStarted)
+        if (isReady())
             shutDown();
         if (module)
             FreeLibrary(module);
@@ -84,7 +91,11 @@ public:
     MediaFoundation(const MediaFoundation&) = delete;
     MediaFoundation& operator=(const MediaFoundation&) = delete;
 
-    bool isReady() const { return isStarted; }
+    bool isReady() const { return SUCCEEDED(started); }
+
+    /// Whether this edition of Windows is without it. Any other reason not to start is one of this computer, such
+    /// as the safe mode.
+    bool isMissing() const { return started == E_NOTIMPL; }
 
     decltype(&MFTEnumEx) findTransforms = nullptr;
     decltype(&MFCreateMediaType) createMediaType = nullptr;
@@ -102,7 +113,7 @@ private:
     HMODULE module;
     decltype(&MFStartup) startUp = nullptr;
     decltype(&MFShutdown) shutDown = nullptr;
-    bool isStarted = false;
+    HRESULT started = E_NOTIMPL; ///< Also what Windows itself answers without the parts for media.
 };
 
 class WindowsMp3Encoder final : public Mp3Encoder {
@@ -111,14 +122,21 @@ public:
 
     Status open(int kilobitsPerSecond)
     {
-        if (!media.isReady() || !findEncoder())
+        if (media.isMissing())
             return noEncoder();
-        const bool isSetUp = setOutput(kilobitsPerSecond) && setInput()
-            && SUCCEEDED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0))
-            && SUCCEEDED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0));
-        if (!isSetUp)
-            return encoderFailed();
-        return Done{};
+        if (!media.isReady())
+            return encoderDoesNotStart();
+        std::vector<ComPtr<IMFActivate>> all;
+        if (!findEncoders(all))
+            return encoderDoesNotStart();
+        if (all.empty())
+            return noEncoder();
+        // One from another program can come first and not work.
+        for (const ComPtr<IMFActivate>& one : all)
+            if (SUCCEEDED(one->ActivateObject(IID_PPV_ARGS(encoder.ReleaseAndGetAddressOf())))
+                && setUp(kilobitsPerSecond))
+                return Done{};
+        return encoderDoesNotStart();
     }
 
     Status encode(std::span<const std::int16_t> samples, const ByteReceiver& receive) override
@@ -145,7 +163,8 @@ public:
     }
 
 private:
-    bool findEncoder()
+    /// False when Windows could not look. Finding none is not that.
+    bool findEncoders(std::vector<ComPtr<IMFActivate>>& all) const
     {
         const MFT_REGISTER_TYPE_INFO wanted{MFMediaType_Audio, MFAudioFormat_MP3};
         constexpr UINT32 flags = MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_LOCALMFT | MFT_ENUM_FLAG_SORTANDFILTER;
@@ -153,13 +172,18 @@ private:
         UINT32 count = 0;
         if (FAILED(media.findTransforms(MFT_CATEGORY_AUDIO_ENCODER, flags, nullptr, &wanted, &found, &count)))
             return false;
-        for (UINT32 i = 0; i < count; ++i) {
-            if (!encoder)
-                found[i]->ActivateObject(IID_PPV_ARGS(encoder.GetAddressOf()));
-            found[i]->Release();
-        }
+        all.resize(count);
+        for (UINT32 i = 0; i < count; ++i)
+            all[i].Attach(found[i]);
         CoTaskMemFree(found);
-        return encoder != nullptr;
+        return true;
+    }
+
+    bool setUp(int kilobitsPerSecond)
+    {
+        return setOutput(kilobitsPerSecond) && setInput()
+            && SUCCEEDED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0))
+            && SUCCEEDED(encoder->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0));
     }
 
     /// Takes the form with the right quality from the encoder's own list, because it holds details that only
