@@ -190,9 +190,12 @@ bool linkFolder(const fs::path& target, const fs::path& link)
     std::error_code error;
     fs::create_directory_symlink(target, link, error);
 #ifdef _WIN32
-    if (error)
-        return ::_wsystem((L"mklink /J \"" + link.wstring() + L"\" \"" + target.wstring() + L"\" > NUL").c_str()) == 0;
+    const std::wstring joint = L"mklink /J \"" + link.wstring() + L"\" \"" + target.wstring() + L"\" > NUL";
+    if (error && ::_wsystem(joint.c_str()) == 0)
+        return true;
 #endif
+    if (error)
+        MESSAGE("Left out, because this person may not make links here: ", error.message());
     return !error;
 }
 
@@ -910,6 +913,29 @@ TEST_CASE("real files: songs may be behind a link to a drive that is out, but no
     }
 }
 
+TEST_CASE("real files: a drive is out, but the system gives up before it gets there")
+{
+    const TemporaryFolder folder;
+    fs::create_directories(folder.path / "Listed");
+    fs::path target = awayOnDrive();
+    for (int number = 0; number < 36; ++number) { // A Mac follows 32, and the app a few more.
+        const fs::path link = folder.path / ("Link " + std::to_string(number));
+        if (!linkFolder(target, link))
+            return;
+        target = link;
+    }
+    if (!linkFolder(target, folder.path / "Listed" / "Away"))
+        return;
+    std::vector<FileInFolder> files;
+    std::vector<std::string> names;
+    CHECK(realDisk().list(folder.path / "Listed", files) == DiskResult::done);
+    CHECK(files.empty());
+    CHECK(realDisk().listFolders(folder.path / "Listed", names) == DiskResult::done);
+    CHECK(names.empty());
+    CHECK(realDisk().listLinksToMissingDrives(folder.path / "Listed", names) == DiskResult::done);
+    CHECK(names == Names{"Away"});
+}
+
 TEST_CASE("real files: Songs or a folder with songs is itself a link to nothing")
 {
     const TemporaryFolder folder;
@@ -934,8 +960,10 @@ TEST_CASE("real files: Songs or a folder with songs is itself a link to nothing"
         const SongsElsewhere found = homes.app.lookAt(homes.older, false);
         CHECK(found.files.empty() == isAway);
         REQUIRE(found.notReadable.size() == (isAway ? 1U : 0U));
-        if (isAway)
+        if (isAway) {
             CHECK(found.notReadable[0].because == link);
+            CHECK(found.notReadable[0].why == DiskResult::unreachable);
+        }
         fs::remove(link);
     }
 }
@@ -949,6 +977,8 @@ TEST_CASE("real files: a link to nothing is no file and no folder, whatever erro
     put(listed / "Bus.rib", "bus");
     std::error_code error;
     fs::create_symlink(deleted / "Tram.rib", listed / "Tram.rib", error);
+    if (error)
+        MESSAGE("Left out, because this person may not make links to files here: ", error.message());
     if (error || !linkFolder(deleted, listed / "Gone") || !linkFolder(deleted / "Tour", listed / "Gone, and more") ||
         !linkFolder(awayOnDrive(), listed / "Away"))
         return; // Windows allows that only to some people.
@@ -982,7 +1012,7 @@ TEST_CASE("real files: in a network folder, a link to something deleted is not o
     std::vector<std::string> names;
     CHECK(realDisk().listLinksToMissingDrives(shared / "Songs", names) == DiskResult::done);
     CHECK(names == Names{"Away"});
-    CHECK(realDisk().look(shared / "Nothing") == Found::nothing);
+    CHECK(realDisk().look(shared / "Songs" / "Nothing") == Found::folder); // The link itself.
 }
 #endif
 
@@ -993,16 +1023,22 @@ TEST_CASE("real files: a note does not say what the user is called, whatever pat
     fs::create_directories(user / "Papers");
     REQUIRE(linkFolder(user, folder.path / "Somebody's folder"));
     REQUIRE(linkFolder(user / "Papers", folder.path / "Somebody's papers"));
+    fs::create_directories(folder.path / "Other" / "App");
+    REQUIRE(linkFolder(folder.path / "Other", user / "Out"));
     FolderNames names(realDisk(), {user, {}, folder.path / "Places"});
     REQUIRE(names.makeMark() == DiskResult::done);
     CHECK(names.nameOf(folder.path / "Somebody's folder" / "Gone" / "App").name == "{User}/Gone/App");
     CHECK(names.nameOf(folder.path / "Somebody's papers" / "Gone" / "App").name == "{User}/Papers/Gone/App");
+    CHECK(names.nameOf(folder.path / "Somebody's folder" / "Out" / "App").name == "{User}/Out/App");
+    CHECK(names.nameOf(folder.path / "Somebody's folder" / "Out" / "Gone").name == "{User}/Out/Gone");
 #ifdef __APPLE__
     const fs::path same = "/System/Volumes/Data" / user.relative_path();
     if (!fs::exists(same)) // Not before macOS 10.15.
         return;
     CHECK(names.nameOf(same).name == "{User}");
     CHECK(names.nameOf(same / "Gone" / "App").name == "{User}/Gone/App");
+    CHECK(names.nameOf(same / "Out" / "App").name == "{User}/Out/App");
+    CHECK(names.nameOf(same / "Out" / "Gone").name == "{User}/Out/Gone");
 #endif
 }
 

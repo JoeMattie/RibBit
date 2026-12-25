@@ -32,6 +32,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onMoveColumn = whenUsable([this](int from, int to) { arranger.moveColumn(from, to); });
     strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.movePattern(from, to); });
     strip.onScroll = [this] { refreshScrolling(); };
+    strip.gradientOf = [this](PatternId pattern) { return pictures.of(pattern); };
     addAndMakeVisible(strip);
 
     connect(addNew, Action::addNew);
@@ -121,7 +122,7 @@ void SongsArea::tap(int place, std::optional<int> row)
         else if (column.at(*row))
             workspace.goToSlot({place, *row});
         else
-            workspace.selectInOrder(place, row); // There is nothing to hear in it, so what plays goes on.
+            workspace.selectByTap(place, row); // There is nothing to hear in it, so what plays goes on.
     } else if (const auto first = firstOfNewGroup()) {
         isChoosingGroup = false;
         chosenFirst.reset();
@@ -196,10 +197,11 @@ void SongsArea::explainButtons()
 void SongsArea::refreshGroupButtons()
 {
     const auto selected = workspace.group();
-    remove.setButtonText(selected ? "DELETE " + namesOf(*selected, "-") : "DELETE");
-    look::setSmallWords(remove, selected.has_value());
-    if (selected)
-        remove.explain("Takes columns " + namesOf(*selected, " to ") +
+    const auto toDelete = workspace.groupToDelete();
+    remove.setButtonText(toDelete ? "DELETE " + namesOf(*toDelete, "-") : "DELETE");
+    look::setSmallWords(remove, toDelete.has_value());
+    if (toDelete)
+        remove.explain("Takes columns " + namesOf(*toDelete, " to ") +
                        " out of the song. The patterns keep their notes.");
 
     group.setToggleState(isChoosingGroup || selected, juce::dontSendNotification);
@@ -232,6 +234,7 @@ void SongsArea::refreshScrolling()
 
 void SongsArea::refreshStrip()
 {
+    pictures.show(context.editor.snapshot());
     strip.show(stripState());
 }
 

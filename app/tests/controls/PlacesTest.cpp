@@ -224,6 +224,40 @@ TEST_CASE("a tap inside the group keeps it, and a tap outside ends it")
     CHECK(ear.modeChanges == 2);
 }
 
+TEST_CASE("listeners hear once when a tap changes only what DELETE takes out")
+{
+    FourPlaces song;
+    song.workspace.selectByTap(0, 1);
+    song.workspace.setGroup(PlaceRange{1, 2});
+    CHECK(song.workspace.groupToDelete() == Range({1, 2}));
+    const Ear ear(song.workspace);
+    song.workspace.selectByTap(0, 1); // Selected already.
+    CHECK_FALSE(song.workspace.groupToDelete());
+    CHECK(song.workspace.group() == Range({1, 2}));
+    CHECK(ear.modeChanges == 1);
+    song.workspace.selectByTap(0, 1);
+    CHECK(ear.modeChanges == 1);
+}
+
+TEST_CASE("when listeners hear of another place, what DELETE takes out is right already")
+{
+    struct Watcher final : Workspace::Listener {
+        explicit Watcher(Workspace& workspaceToHear) : workspace(workspaceToHear) { workspace.addListener(this); }
+        ~Watcher() override { workspace.removeListener(this); }
+        void shownPlaceChanged() override { seen.push_back(workspace.groupToDelete()); }
+
+        Workspace& workspace;
+        std::vector<Range> seen;
+    };
+    FourPlaces song;
+    song.workspace.setGroup(PlaceRange{1, 2});
+    const Watcher watcher(song.workspace);
+    song.workspace.selectByTap(3, 1);
+    song.workspace.selectByTap(2, 1);
+    song.workspace.selectNew(0, 1);
+    CHECK(watcher.seen == std::vector<Range>{std::nullopt, Range({1, 2}), std::nullopt});
+}
+
 TEST_CASE("loop repeats the group, and starts with its first position from anywhere else")
 {
     FourPlaces song;

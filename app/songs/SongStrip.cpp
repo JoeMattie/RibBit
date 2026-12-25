@@ -1,4 +1,5 @@
 #include "SongStrip.h"
+#include "../patterns/PatternGradient.h"
 
 #include <cmath>
 
@@ -380,6 +381,8 @@ SlotFace SongStrip::slotFace(OrderSlot shownAt, OrderSlot slot) const
     face.isSelected = isSelected(slot);
     if (const auto pattern = patternIn(slot)) {
         face.number = shownNumber(*pattern);
+        if (const auto gradient = gradientOf(*pattern); gradient.isValid())
+            face.fill = patterns::fillWith(gradient, SlotBox::chip());
         for (int row = 0; row < rowCount && !face.isSelected; ++row) {
             const OrderSlot other{state.shownPlace, row};
             face.sharesSelectedPattern |= isSelected(other) && patternIn(other) == pattern;

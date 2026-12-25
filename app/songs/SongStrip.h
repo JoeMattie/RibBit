@@ -56,6 +56,9 @@ public:
 
     bool isInView(int place) const;
 
+    // The gradient that fills the chips of a pattern. Without one they are grey.
+    std::function<juce::Image(PatternId)> gradientOf = [](PatternId) { return juce::Image{}; };
+
     // Empty beside the columns of the song.
     juce::String tooltipAt(juce::Point<int> pointInColumns) const;
 

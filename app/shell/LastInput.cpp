@@ -1,4 +1,5 @@
 #include "LastInput.h"
+#include "../files/QuestionBox.h"
 #include "RefusedClicks.h"
 
 namespace iconsequence {
@@ -74,12 +75,14 @@ bool LastInput::isSameClick(juce::Point<float> place) const
 
 void LastInput::mouseDown(const juce::MouseEvent& event)
 {
+    pressCame();
     returnedAt.reset();
     const auto place = event.getEventRelativeTo(&page).position;
     if (dynamic_cast<RefusedClicks*>(event.eventComponent) != nullptr) {
         // An answer can throw work away, so a question waits until the clicking ends. Any other button would seem dead.
         if (findQuestion() != nullptr && isSameClick(place))
             clickedAt = juce::Time::getMillisecondCounter();
+        pressWasLost();
         return;
     }
     const auto goesOn = isSameClick(place) && targetAt(page, *clickedPlace).part == event.eventComponent;
@@ -98,22 +101,85 @@ void LastInput::mouseUp(const juce::MouseEvent& event)
         clickedAt = juce::Time::getMillisecondCounter();
 }
 
+// The question in front never sees this press. Without knowing of it, an answer could take the next one of an uneven run.
+void LastInput::pressWasLost()
+{
+    if (auto* question = dynamic_cast<QuestionBox*>(findQuestion()))
+        question->pressWasLost();
+}
+
+// The window behind others, and in front again
+
+void LastInput::questionCame()
+{
+    constexpr int millisecondsBetweenLooks = 100;
+    followFocus(); // JUCE tells about it a moment later, and a key can be faster.
+    lookForWindow();
+    startTimer(millisecondsBetweenLooks);
+}
+
+void LastInput::timerCallback()
+{
+    if (findQuestion() != nullptr)
+        lookForWindow();
+    else
+        stopTimer();
+}
+
+// What JUCE tells about the focus is not enough. A question that comes while another program is in front asks for the
+// focus, and JUCE can tell of that as if the window were back. When no part has the focus, JUCE may tell nothing.
+void LastInput::lookForWindow()
+{
+    const auto* window = page.getPeer();
+    if (!isAppInFront())
+        windowWentBehind();
+    else if (window != nullptr && window->isFocused())
+        windowCameBack();
+}
+
+// This click or key can be what brings the window back, and nobody has told us yet.
+void LastInput::pressCame()
+{
+    if (!isAppInFront())
+        windowWentBehind();
+    windowCameBack();
+}
+
+void LastInput::windowWentBehind()
+{
+    heldKey = 0; // The other window gets the release.
+    isOtherWindowInFront = true;
+}
+
+void LastInput::windowCameBack()
+{
+    if (!std::exchange(isOtherWindowInFront, false))
+        return;
+    if (auto* question = dynamic_cast<QuestionBox*>(findQuestion()))
+        question->windowCameBack();
+}
+
 // Keys
 
 void LastInput::keyCame()
 {
+    pressCame();
     clicksBeforeKey = clicks();
     clickedPlace.reset();
 }
 
-bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component*)
+bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
 {
     const auto isHeld = isRepeat(key);
     if (!isHeld)
         keyCame();
     const auto isForOther = isForOtherQuestion(key);
     const auto isAnswer = key.isKeyCode(juce::KeyPress::returnKey) || key.isKeyCode(juce::KeyPress::escapeKey);
-    return isAnswer && findQuestion() != nullptr && (isHeld || isForOther);
+    const auto isLost =
+        isAnswer && findQuestion() != nullptr && (isHeld || isForOther || isForPartBehind(key, *part));
+    if (isLost)
+        pressWasLost();
+    return isLost;
 }
 
 // Whether the key has not been released since the last time. JUCE does not say so, and another window can get the
@@ -141,11 +207,28 @@ bool LastInput::isForOtherQuestion(const juce::KeyPress& key)
     return isOther;
 }
 
+// When the window has just come back, the focus can still be behind the question for a moment. Return would press a
+// button there. Escape goes on to the question.
+bool LastInput::isForPartBehind(const juce::KeyPress& key, const juce::Component& part) const
+{
+    const auto* question = findQuestion();
+    return key.isKeyCode(juce::KeyPress::returnKey) && question != &part && !question->isParentOf(&part);
+}
+
 bool LastInput::keyStateChanged(bool, juce::Component*)
 {
     if (!juce::KeyPress::isKeyCurrentlyDown(heldKey))
         heldKey = 0;
     return false;
+}
+
+void LastInput::globalFocusChanged(juce::Component* part)
+{
+    // It can also be a window of this program, such as the one for choosing a file.
+    if (const auto* window = page.getPeer(); part == nullptr && window != nullptr && !window->isFocused())
+        windowWentBehind();
+    lookForWindow();
+    followFocus();
 }
 
 void LastInput::listenTo(juce::Component* part)

@@ -6,9 +6,9 @@ namespace iconsequence {
 
 namespace {
 constexpr int spaceAbove = 5;
-constexpr int logoHeight = 24;
-constexpr int titleTop = 31;
-constexpr int titleHeight = 20;
+constexpr int logoHeight = 33; // Four pixels for each of its 8 rows, and three in the smallest window.
+constexpr int titleTop = logoHeight;
+constexpr int titleHeight = 16;
 constexpr int buttonHeight = 26;
 constexpr int gapBetweenButtons = 4;
 constexpr float dotSize = 10.0f;
@@ -105,7 +105,7 @@ FilesArea::~FilesArea()
 
 juce::Rectangle<int> FilesArea::logoPlace(juce::Rectangle<int> area)
 {
-    return area.reduced(look::size::gap, 0).withTrimmedTop(spaceAbove).withHeight(logoHeight);
+    return area.reduced(look::size::gap, 0).withHeight(logoHeight);
 }
 
 juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)

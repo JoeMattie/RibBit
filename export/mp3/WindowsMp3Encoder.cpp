@@ -70,11 +70,14 @@ private:
 /// on an edition of Windows without it if it were linked in the normal way.
 class MediaFoundation {
 public:
-    explicit MediaFoundation(const wchar_t* library)
-        : module(LoadLibraryExW(library, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
+    explicit MediaFoundation(const PartsOfWindows& from)
+        : parts(from), module(LoadLibraryExW(from.library, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
     {
-        if (!module)
+        if (!module) {
+            if (GetLastError() == ERROR_MOD_NOT_FOUND)
+                started = E_NOTIMPL; // As Windows itself answers without the parts for media.
             return;
+        }
         const bool foundAll = find(startUp, "MFStartup") && find(shutDown, "MFShutdown")
             && find(findTransforms, "MFTEnumEx") && find(createMediaType, "MFCreateMediaType")
             && find(createSample, "MFCreateSample") && find(createBuffer, "MFCreateMemoryBuffer");
@@ -94,7 +97,7 @@ public:
     bool isReady() const { return SUCCEEDED(started); }
 
     /// Whether this edition of Windows is without it. Any other reason not to start is one of this computer, such
-    /// as the safe mode.
+    /// as the safe mode or a damaged file.
     bool isMissing() const { return started == E_NOTIMPL; }
 
     decltype(&MFTEnumEx) findTransforms = nullptr;
@@ -106,19 +109,21 @@ private:
     template <typename Function>
     bool find(Function& function, const char* name)
     {
-        function = reinterpret_cast<Function>(reinterpret_cast<void*>(GetProcAddress(module, name)));
+        void* const other = parts.insteadOf ? parts.insteadOf(name) : nullptr;
+        function = reinterpret_cast<Function>(other ? other : reinterpret_cast<void*>(GetProcAddress(module, name)));
         return function != nullptr;
     }
 
+    PartsOfWindows parts;
     HMODULE module;
     decltype(&MFStartup) startUp = nullptr;
     decltype(&MFShutdown) shutDown = nullptr;
-    HRESULT started = E_NOTIMPL; ///< Also what Windows itself answers without the parts for media.
+    HRESULT started = E_FAIL;
 };
 
 class WindowsMp3Encoder final : public Mp3Encoder {
 public:
-    explicit WindowsMp3Encoder(const wchar_t* library) : media(library) {}
+    explicit WindowsMp3Encoder(const PartsOfWindows& parts) : media(parts) {}
 
     Status open(int kilobitsPerSecond)
     {
@@ -132,10 +137,12 @@ public:
         if (all.empty())
             return noEncoder();
         // One from another program can come first and not work.
-        for (const ComPtr<IMFActivate>& one : all)
-            if (SUCCEEDED(one->ActivateObject(IID_PPV_ARGS(encoder.ReleaseAndGetAddressOf())))
-                && setUp(kilobitsPerSecond))
+        for (const ComPtr<IMFActivate>& one : all) {
+            if (SUCCEEDED(one->ActivateObject(IID_PPV_ARGS(encoder.GetAddressOf()))) && setUp(kilobitsPerSecond))
                 return Done{};
+            one->ShutdownObject(); // Whoever starts one has to end it, too.
+            encoder.Reset();
+        }
         return encoderDoesNotStart();
     }
 
@@ -334,9 +341,9 @@ private:
 
 } // namespace
 
-Result<std::unique_ptr<Mp3Encoder>> makeWindowsMp3Encoder(int kilobitsPerSecond, const wchar_t* library)
+Result<std::unique_ptr<Mp3Encoder>> makeWindowsMp3Encoder(int kilobitsPerSecond, const PartsOfWindows& parts)
 {
-    auto encoder = std::make_unique<WindowsMp3Encoder>(library);
+    auto encoder = std::make_unique<WindowsMp3Encoder>(parts);
     if (const Status opened = encoder->open(kilobitsPerSecond); !opened)
         return opened.error();
     return std::unique_ptr<Mp3Encoder>(std::move(encoder));
