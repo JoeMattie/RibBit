@@ -934,6 +934,27 @@ TEST_CASE("real files: a link to nothing is no file and no folder, whatever erro
     CHECK(names == Names{"Away"});
 }
 
+#ifdef _WIN32
+TEST_CASE("real files: in a network folder, a link to something deleted is not one to a drive that is out")
+{
+    const TemporaryFolder folder;
+    // This computer can open its own drives as network folders, if the user may do that.
+    const std::string drive = textOf(folder.path).substr(0, 1);
+    const fs::path shared = fs::path("\\\\localhost\\" + drive + "$\\") / folder.path.relative_path();
+    std::error_code error;
+    if (!fs::exists(shared, error))
+        return;
+    fs::create_directories(folder.path / "Songs");
+    if (!linkFolder(folder.path / "Deleted", folder.path / "Songs" / "Nothing") ||
+        !linkFolder(awayOnDrive(), folder.path / "Songs" / "Away"))
+        return;
+    std::vector<std::string> names;
+    CHECK(realDisk().listLinksToMissingDrives(shared / "Songs", names) == DiskResult::done);
+    CHECK(names == Names{"Away"});
+    CHECK(realDisk().look(shared / "Nothing") == Found::nothing);
+}
+#endif
+
 TEST_CASE("real files: a drive that is out is not taken for a folder that somebody has deleted")
 {
     const TemporaryFolder folder;
