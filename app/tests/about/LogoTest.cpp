@@ -218,7 +218,7 @@ TEST_CASE("both logos have the thin gaps of the drawing in a window of any size,
                   static_cast<int>((height * size.x / layout::pageWidth * pixelsPerPoint - 1) / Logo::rows));
             CHECK(logo.coloursInTheMiddle() == drawn);
 
-            constexpr float rounding = 0.14f; // Of a pixel. Windows puts each edge on an eighth of one.
+            constexpr float rounding = 0.15f; // Of a pixel. Windows puts each edge on an eighth of one: up to 0.148.
             const auto wanted = gapInDrawing * static_cast<float>(logo.step);
             CHECK(logo.gaps().getStart() >= wanted - rounding);
             CHECK(logo.gaps().getEnd() <= wanted + rounding);
