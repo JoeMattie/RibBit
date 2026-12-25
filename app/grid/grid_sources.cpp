@@ -9,5 +9,6 @@
 #include "PitchDrag.cpp"
 #include "PitchWheel.cpp"
 #include "PlayheadLine.cpp"
+#include "RaisedKey.cpp"
 #include "SlotMarks.cpp"
 #include "StopLines.cpp"
