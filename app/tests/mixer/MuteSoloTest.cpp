@@ -6,6 +6,7 @@
 using namespace iconsequence;
 using test::FaderMouse;
 using test::MixerRig;
+using test::startVolume;
 
 namespace {
 bool isSilence(const std::vector<float>& sound)
@@ -79,7 +80,8 @@ TEST_CASE("several tracks can be on solo and muted at the same time")
     rig.checkThatThePanelShowsTheSong();
 }
 
-TEST_CASE("MUTE and SOLO stand under the fader of each track, their words fit, and the master has none")
+TEST_CASE(
+    "MUTE and SOLO stand beside the fader of each track and under its number, their words fit, and the master has none")
 {
     MixerRig rig;
     for (int number = 1; number <= trackCount; ++number) {
@@ -90,12 +92,13 @@ TEST_CASE("MUTE and SOLO stand under the fader of each track, their words fit, a
         const auto& solo = rig.button(number, "solo");
         for (const auto* button : {&mute, &solo}) {
             CHECK(button->getParentComponent() == strip);
-            CHECK(button->getY() >= fader.getBottom());
-            constexpr int edges = 12; // What the button keeps free on both sides together.
-            CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), button->getButtonText()) <=
+            CHECK(button->getX() >= fader.getRight());
+            CHECK(button->getY() >= rig.number("Track " + juce::String(number)).getBottom());
+            constexpr int edges = 6; // What the button keeps free on both sides together.
+            CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), button->getButtonText()) <=
                   button->getWidth() - edges);
         }
-        CHECK(mute.getRight() < solo.getX());
+        CHECK(mute.getBottom() < solo.getY());
     }
     for (const auto* child : rig.fader("Master").getParentComponent()->getChildren())
         CHECK(dynamic_cast<const juce::Button*>(child) == nullptr);
@@ -131,7 +134,9 @@ TEST_CASE("a track that MUTE or SOLO silences has the sign and says why, and a t
     const auto check = [&rig](const juce::StringArray& expected) {
         CHECK(signsOf(rig).joinIntoString("|") == expected.joinIntoString("|"));
     };
-    const juce::StringArray none{"", "", "", "", "", "", "", ""};
+    juce::StringArray none;
+    for (int track = 0; track < trackCount; ++track)
+        none.add("");
     check(none);
 
     rig.button(3, "mute").onClick();
@@ -140,8 +145,8 @@ TEST_CASE("a track that MUTE or SOLO silences has the sign and says why, and a t
     check(expected);
 
     rig.button(5, "solo").onClick();
-    for (const int number : {1, 2, 4, 6, 7, 8})
-        expected.set(number - 1, throughSolo(number));
+    for (int number = 1; number <= trackCount; ++number)
+        expected.set(number - 1, number == 5 ? juce::String{} : throughSolo(number));
     expected.set(2, "Track 3 is muted, and another track is on solo.");
     check(expected);
 
@@ -193,7 +198,7 @@ TEST_CASE("the signs follow Undo and Redo, another song, and a panel that opens 
     CHECK(signsOf(rig).joinIntoString("") == "Track 4 is muted.");
 }
 
-TEST_CASE("the sign stands beside the fader and covers nothing")
+TEST_CASE("the sign stands beside the name of the track and covers nothing")
 {
     MixerRig rig;
     for (int number = 1; number <= trackCount; ++number) {
@@ -201,6 +206,7 @@ TEST_CASE("the sign stands beside the fader and covers nothing")
         const auto& sign = rig.sign(number);
         const auto* strip = sign.getParentComponent();
         CHECK(strip->getLocalBounds().contains(sign.getBounds()));
+        CHECK(sign.getBottom() <= rig.fader("Track " + juce::String(number)).getY());
         for (const auto* child : strip->getChildren())
             if (child != &sign)
                 CHECK_FALSE(child->getBounds().intersects(sign.getBounds()));
@@ -263,7 +269,7 @@ TEST_CASE("MUTE while a fader is held is a step of its own, and the fader goes o
     CHECK_FALSE(rig.settings(0).mute);
     CHECK(rig.track(0) == first);
     rig.app.workspace.undo();
-    CHECK(rig.track(0) == 80);
+    CHECK(rig.track(0) == startVolume);
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
