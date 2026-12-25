@@ -289,6 +289,8 @@ public:
         });
     }
 
+    std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(path); }
+
     DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
     {
         return listFiles(folder, files, resultOf);
@@ -339,6 +341,11 @@ public:
     {
         const OpenFile file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));
         return file ? flushToDisk(file.get()) : resultFor(path, errno);
+    }
+
+    DiskResult setChanged(const fs::path& path, fs::file_time_type time) override
+    {
+        return setTimeOfChange(path, time, resultOf);
     }
 
     DiskResult rename(const fs::path& from, const fs::path& to) override

@@ -1,0 +1,172 @@
+#include "DeskRig.h"
+#include "SoundsRig.h"
+#include "files/LastFolders.h"
+#include "files/Paths.h"
+#include "songfile/storage/UsedFolders.h"
+
+namespace iconsequence::test {
+
+namespace {
+const juce::String setting = "files.songFolder";
+
+// Several copies of the app on this computer, and Documents.
+struct Homes {
+    AppFolders in(const juce::File& home) const
+    {
+        return {.songs = home.getChildFile("Songs"),
+                .exports = home.getChildFile("Exports"),
+                .sounds = home.getChildFile("Sounds"),
+                .recovery = disk.folder.getChildFile("Recovery"),
+                .saves = disk.folder.getChildFile("Saves"),
+                .home = home,
+                .homeInDocuments = documents,
+                .usedHomes = disk.folder.getChildFile("Places/used-homes")};
+    }
+    juce::File make(const juce::File& folder) const
+    {
+        REQUIRE(folder.createDirectory().wasOk());
+        return folder;
+    }
+    void giveMarkTo(const juce::File& home) const { REQUIRE(!giveMark(realDisk(), pathTo(make(home))).empty()); }
+    std::vector<UsedFolder> used() const { return UsedFolders{realDisk(), pathTo(in(newer).usedHomes)}.newestFirst(); }
+
+    TemporaryFolder disk;
+    juce::File older = disk.folder.getChildFile("App 1");
+    juce::File newer = disk.folder.getChildFile("App 2");
+    juce::File documents = disk.folder.getChildFile("Documents/App");
+    juce::PropertySet settings;
+};
+} // namespace
+
+TEST_CASE("remembered places: a folder beside the app is remembered from there")
+{
+    Homes homes;
+    LastFolders last{homes.settings, homes.in(homes.older)};
+    CHECK(last.find(setting)() == juce::File{});
+    last.remember(setting, homes.older.getChildFile("Songs/Band/Bus.rib"));
+    CHECK(last.find(setting)() == homes.older.getChildFile("Songs/Band"));
+    // The folder has been moved, or its stick has another letter, or this is the next copy of the app.
+    CHECK(LastFolders{homes.settings, homes.in(homes.newer)}.find(setting)() == homes.newer.getChildFile("Songs/Band"));
+    last.remember(setting, homes.older.getChildFile("Beside the app.rib"));
+    CHECK(LastFolders{homes.settings, homes.in(homes.newer)}.find(setting)() == homes.newer);
+}
+
+TEST_CASE("remembered places: a folder elsewhere counts only for the copy of the app in which somebody chose it")
+{
+    Homes homes;
+    LastFolders older{homes.settings, homes.in(homes.older)};
+    LastFolders newer{homes.settings, homes.in(homes.newer)};
+    const auto music = homes.disk.folder.getChildFile("Music");
+    older.remember(setting, music.getChildFile("Bus.rib"));
+    CHECK(older.find(setting)() == music);
+    CHECK(newer.find(setting)() == juce::File{}); // It begins in its own Songs folder.
+    newer.remember(setting, music.getChildFile("Bus.rib"));
+    CHECK(newer.find(setting)() == music);
+    newer.remember(setting, homes.newer.getChildFile("Songs/Bus.rib"));
+    CHECK(newer.find(setting)() == homes.newer.getChildFile("Songs"));
+
+    // A copy from before there were such folders, and one of today that goes on beside the new one.
+    AppFolders without = homes.in(homes.documents);
+    without.home = juce::File{};
+    LastFolders before{homes.settings, without};
+    before.remember(setting, music.getChildFile("Bus.rib"));
+    CHECK(before.find(setting)() == music);
+    CHECK(newer.find(setting)() == homes.newer.getChildFile("Songs"));
+    CHECK(LastFolders{homes.settings, homes.in(homes.disk.folder.getChildFile("App 3"))}.find(setting)() ==
+          homes.disk.folder.getChildFile("App 3/Songs"));
+}
+
+TEST_CASE("remembered places: a new copy of the app does not start in the folder of an old one")
+{
+    Homes homes;
+    homes.giveMarkTo(homes.older);
+    LastFolders last{homes.settings, homes.in(homes.newer)};
+    const auto placeAfterOpening = [&](const juce::File& song) {
+        last.remember(setting, song);
+        return last.find(setting)();
+    };
+    CHECK(placeAfterOpening(homes.older.getChildFile("Songs/Band/Bus.rib")) == homes.newer.getChildFile("Songs/Band"));
+    CHECK(placeAfterOpening(homes.older.getChildFile("Bus.rib")) == homes.newer);
+    CHECK(placeAfterOpening(homes.documents.getChildFile("Songs/Bus.rib")) == homes.newer.getChildFile("Songs"));
+
+    CHECK(last.besides(homes.older.getChildFile("Songs/Bus.rib")) == homes.newer.getChildFile("Songs/Bus.rib"));
+    CHECK(last.besides(homes.newer.getChildFile("Songs/Bus.rib")) == homes.newer.getChildFile("Songs/Bus.rib"));
+}
+
+TEST_CASE("remembered places: after the switch, Open, Save and exports begin beside the app")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    // What the releases until now have written down, and both folders are still there.
+    auto settings = std::make_unique<juce::PropertySet>();
+    settings->setValue(setting, homes.make(homes.documents.getChildFile("Songs")).getFullPathName());
+    settings->setValue("files.exportFolder", homes.make(homes.disk.folder.getChildFile("Music")).getFullPathName());
+    DeskRig rig{std::move(settings), homes.in(homes.newer)};
+    rig.desk.chooseAndOpen();
+    rig.settle();
+    CHECK(rig.windows->startedAt == homes.newer.getChildFile("Songs"));
+    rig.windows->cancel();
+    rig.desk.saveAs();
+    rig.settle();
+    CHECK(rig.windows->startedAt.getParentDirectory() == homes.newer.getChildFile("Songs"));
+    rig.windows->cancel();
+    rig.desk.exportProjectFile();
+    rig.settle();
+    CHECK(rig.windows->startedAt.getParentDirectory() == homes.newer.getChildFile("Exports"));
+    rig.windows->cancel();
+}
+
+TEST_CASE("remembered places: Save as for a song from an old copy of the app goes beside the new one")
+{
+    Homes homes;
+    homes.giveMarkTo(homes.older);
+    homes.make(homes.newer.getChildFile("Songs"));
+    DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
+    const auto old = homes.older.getChildFile("Songs/Bus.rib");
+    rig.keeper->files.insert_or_assign(pathTo(old), ReadSong{songCalled("Bus"), {}, {}});
+    rig.desk.open(old);
+    rig.settle();
+    REQUIRE(rig.desk.file() == old);
+    rig.desk.saveAs();
+    rig.settle();
+    CHECK(rig.windows->startedAt == homes.newer.getChildFile("Songs/Bus.rib"));
+    rig.windows->cancel();
+    rig.desk.chooseAndOpen();
+    rig.settle();
+    CHECK(rig.windows->startedAt == homes.newer.getChildFile("Songs"));
+    rig.windows->cancel();
+}
+
+TEST_CASE("remembered places: the app notes where a song was saved, but not where one was opened or exported")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
+    rig.desk.open(rig.addSong("Bus"));
+    rig.settle();
+    rig.desk.exportProjectFile();
+    rig.settle();
+    rig.windows->choose(homes.newer.getChildFile("Exports/Bus.rib"));
+    rig.settle();
+    CHECK(homes.used().empty());
+
+    rig.edit();
+    rig.saveOpenSongAs("Bus 2");
+    rig.settle();
+    const auto used = homes.used();
+    REQUIRE(used.size() == 1);
+    CHECK(fileOf(used[0].home.folder) == homes.newer);
+    CHECK(used[0].isThere);
+    CHECK_FALSE(used[0].home.isOnlyOurs);
+}
+
+TEST_CASE("remembered places: without folders beside the app, nothing is written but the settings")
+{
+    DeskRig rig;
+    rig.saveOpenSongAs("Bus");
+    rig.settle();
+    CHECK(rig.disk.folder.findChildFiles(juce::File::findFiles, true, "*.txt").isEmpty());
+    CHECK_FALSE(rig.disk.folder.getChildFile("Places").exists());
+}
+
+} // namespace iconsequence::test

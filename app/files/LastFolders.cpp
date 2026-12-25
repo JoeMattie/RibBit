@@ -1,0 +1,100 @@
+#include "LastFolders.h"
+#include "Paths.h"
+#include "songfile/storage/UsedFolders.h"
+
+namespace iconsequence {
+
+namespace {
+// Copies of the app without a home folder of their own use the setting itself, and only that. All copies share the
+// settings, and what somebody chose in another one does not count here.
+juce::String nameInHomeSetting(const juce::String& setting)
+{
+    return setting + "InHome";
+}
+juce::String elsewhereSetting(const juce::String& setting)
+{
+    return setting + "Elsewhere";
+}
+juce::String chosenInSetting(const juce::String& setting) // The home folder of the copy that chose it.
+{
+    return setting + "ChosenIn";
+}
+
+bool isInside(const juce::File& folder, const juce::File& home)
+{
+    return home != juce::File{} && (folder == home || folder.isAChildOf(home));
+}
+
+bool isHome(const juce::File& folder)
+{
+    return realDisk().look(noteIn(pathTo(folder))) == Found::file;
+}
+
+// The home folder of any copy of the app that this one is in. Empty when there is none.
+juce::File homeAround(const juce::File& folder, const juce::File& homeInDocuments)
+{
+    if (isInside(folder, homeInDocuments))
+        return homeInDocuments;
+    auto around = folder;
+    while (!isHome(around) && !around.isRoot())
+        around = around.getParentDirectory();
+    return isHome(around) ? around : juce::File{};
+}
+
+juce::File inOwnHome(const juce::File& folder, const juce::File& home, const juce::File& homeInDocuments)
+{
+    if (home == juce::File{} || folder == juce::File{} || isInside(folder, home))
+        return folder;
+    const auto other = homeAround(folder, homeInDocuments);
+    return other == juce::File{} ? folder : home.getChildFile(folder.getRelativePathFrom(other));
+}
+} // namespace
+
+LastFolders::LastFolders(juce::PropertySet& appSettings, const AppFolders& folders)
+    : settings(appSettings), home(folders.home), homeInDocuments(folders.homeInDocuments)
+{
+}
+
+void LastFolders::remember(const juce::String& setting, const juce::File& used)
+{
+    const auto folder = used.getParentDirectory();
+    if (home == juce::File{})
+        return settings.setValue(setting, folder.getFullPathName());
+    if (isInside(folder, home)) {
+        settings.setValue(nameInHomeSetting(setting), folder.getRelativePathFrom(home).replaceCharacter('\\', '/'));
+        settings.removeValue(elsewhereSetting(setting));
+        settings.removeValue(chosenInSetting(setting));
+    } else {
+        settings.setValue(elsewhereSetting(setting), folder.getFullPathName());
+        settings.setValue(chosenInSetting(setting), home.getFullPathName());
+        settings.removeValue(nameInHomeSetting(setting));
+    }
+}
+
+std::function<juce::File()> LastFolders::find(const juce::String& setting) const
+{
+    const auto name = settings.getValue(nameInHomeSetting(setting));
+    if (home != juce::File{} && name.isNotEmpty())
+        return [folder = home.getChildFile(name)] { return folder; };
+    const auto path = settings.getValue(home == juce::File{} ? setting : elsewhereSetting(setting));
+    const auto counts = home == juce::File{} || settings.getValue(chosenInSetting(setting)) == home.getFullPathName();
+    if (!counts || !juce::File::isAbsolutePath(path))
+        return [] { return juce::File{}; };
+    return [folder = juce::File{path}, own = home, documents = homeInDocuments] {
+        return inOwnHome(folder, own, documents);
+    };
+}
+
+juce::File LastFolders::besides(const juce::File& file) const
+{
+    return inOwnHome(file.getParentDirectory(), home, homeInDocuments).getChildFile(file.getFileName());
+}
+
+void noteUsedHome(Disk& disk, const AppFolders& folders, const std::filesystem::path& saved)
+{
+    if (folders.home != juce::File{}) // When it fails, the next save tries again.
+        juce::ignoreUnused(UsedFolders{disk, pathTo(folders.usedHomes)}.savedIn(
+            {pathTo(folders.home), folders.home == folders.homeInDocuments}, saved));
+}
+
+} // namespace iconsequence
