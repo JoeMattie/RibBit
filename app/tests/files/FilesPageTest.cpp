@@ -267,6 +267,7 @@ struct ClickedPage : test::DeskRig {
     void type(const KeyPress& key)                                 // Goes to the part that has the focus.
     {
         window.getPeer()->handleKeyPress(key);
+        window.getPeer()->handleKeyUpOrDown(false);
         settle();
     }
 
@@ -625,6 +626,67 @@ TEST_CASE("a click counts at once after a key has answered a question")
     const auto chosen = rig.list().getSelectedRow();
     rig.click(place);
     CHECK(rig.list().getSelectedRow() != chosen);
+}
+
+TEST_CASE("a click counts at once after a key has closed the SONG window, also right after a click on an answer")
+{
+    LongListPage rig;
+    rig.click(rig.placeOf("Delete"));
+    rig.click(rig.placeOfAnswer("Cancel"));
+    REQUIRE(rig.box() == nullptr);
+    rig.type(escapeKey);
+    REQUIRE(rig.songWindow() == nullptr);
+
+    const auto selection = rig.app.workspace.selection();
+    rig.click({900, 300});
+    CHECK(rig.app.workspace.selection() != selection);
+}
+
+TEST_CASE("only a second Return waits, and only when the first one has brought the question")
+{
+    LongListPage rig;
+    rig.edit();
+    SUBCASE("Escape counts at once")
+    {
+        rig.type(KeyPress{KeyPress::returnKey});
+        REQUIRE(rig.box() != nullptr);
+        rig.type(escapeKey);
+        CHECK(rig.box() == nullptr);
+        CHECK(rig.desk.hasUnsavedChanges());
+    }
+    SUBCASE("Return counts at once after a click")
+    {
+        rig.click(rig.placeOf("Delete"));
+        REQUIRE(rig.box() != nullptr);
+        rig.type(KeyPress{KeyPress::returnKey});
+        CHECK(rig.box() == nullptr);
+    }
+    SUBCASE("Return counts at once after another key")
+    {
+        rig.type(KeyPress{KeyPress::returnKey});
+        rig.type(escapeKey);
+        REQUIRE(rig.box() == nullptr);
+        rig.list().grabKeyboardFocus();
+        rig.type(KeyPress{KeyPress::deleteKey});
+        REQUIRE(rig.asked().contains("Move"));
+        rig.type(KeyPress{KeyPress::returnKey});
+        CHECK(rig.box() == nullptr);
+    }
+    SUBCASE("a held Escape answers nothing")
+    {
+        rig.type(KeyPress{KeyPress::returnKey});
+        rig.window.getPeer()->handleKeyPress(escapeKey);
+        rig.settle();
+        REQUIRE(rig.box() == nullptr);
+        rig.desk.ask({.title = "Next?", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
+        rig.settle();
+        rig.window.getPeer()->handleKeyPress(escapeKey);
+        rig.settle();
+        CHECK(rig.box() != nullptr);
+        rig.window.getPeer()->handleKeyUpOrDown(false);
+        rig.type(escapeKey);
+        CHECK(rig.box() == nullptr);
+    }
 }
 
 TEST_CASE("a double click on Save opens only the chosen song, also when saving takes a while")

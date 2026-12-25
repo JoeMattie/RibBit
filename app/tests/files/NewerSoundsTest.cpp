@@ -63,7 +63,7 @@ struct NewerSoundsRig {
 
     SynthPage& page() { return *test::partOf<SynthPage>(app->window); }
 
-    juce::TextButton& inList(const juce::String& sound)
+    juce::Button& inList(const juce::String& sound)
     {
         page().show(SynthPage::Shows::sounds);
         app->settle();
