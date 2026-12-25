@@ -156,7 +156,7 @@ private:
     };
 
     void carryOutWaiting(const Song& song);
-    void giveGroupsTheirNewestEnds();
+    void giveGroupsTheirNewestEnds(const Song& song);
     void carryOut(const PlayFromStep& command, const Song& song);
     void carryOut(const StopPlaying& command, const Song& song);
     void carryOut(const JumpToStep& command, const Song& song);

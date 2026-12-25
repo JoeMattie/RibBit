@@ -199,7 +199,7 @@ public:
     /// What Loop repeats: the group, or else the place on screen. Empty while Loop is off.
     std::optional<PlaceRange> loopedPlaces() const;
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
-    /// Draw it only when isPlayheadShown().
+    /// Draw it only when isPlayheadShown(). The place is empty while it is not in the song.
     PlayPosition playhead() const;
     /// Whether the playhead lies in the column on screen.
     bool isPlayheadShown() const;
