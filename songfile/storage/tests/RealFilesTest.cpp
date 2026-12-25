@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <deque>
 #include <fstream>
+#include <iostream>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -1022,7 +1023,10 @@ TEST_CASE("real files: in a network folder, a link to something deleted is not o
     const std::string drive = textOf(folder.path).substr(0, 1);
     const fs::path shared = fs::path("\\\\localhost\\" + drive + "$\\") / folder.path.relative_path();
     std::error_code error;
-    if (!fs::exists(shared, error))
+    const bool isOpen = fs::exists(shared, error);
+    std::cout << "Found out: this computer can " << (isOpen ? "" : "not ")
+              << "open its own drive as a network folder" << std::endl;
+    if (!isOpen)
         return;
     fs::create_directories(folder.path / "Songs");
     if (!linkFolder(folder.path / "Deleted", folder.path / "Songs" / "Nothing") ||
