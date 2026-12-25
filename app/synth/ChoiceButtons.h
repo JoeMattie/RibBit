@@ -14,6 +14,9 @@ public:
 
     ChoiceButtons(OpenInstrument&, const ControlInfo&, DrawPicture = {});
 
+    // Somebody clicked a choice, also the one that is chosen already, or got to another one by wheel or keys.
+    std::function<void()> onChoose = [] {};
+
     const ControlInfo& control() const { return info; }
     void setButtonsInRow(int);
 
@@ -33,6 +36,7 @@ private:
 
     // -1 when the song holds a choice that only a newer version of the app has.
     int chosen() const { return instrument.isReadable(info) ? juce::roundToInt(instrument.value(info)) : -1; }
+    void afterTurn(int chosenBefore);
 
     OpenInstrument& instrument;
     const ControlInfo& info;
