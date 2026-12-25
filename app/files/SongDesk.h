@@ -8,6 +8,7 @@
 #include "songfile/storage/SongFile.h"
 
 #include <deque>
+#include <set>
 
 namespace iconsequence {
 
@@ -163,7 +164,7 @@ private:
     void stopPlaying();
     juce::String nameForSound() const;
     void changed() { changes.sendChangeMessage(); }
-    void timerCallback() override { keeper->tick(); }
+    void timerCallback() override;
 
     Editor& editor;
     Workspace& workspace;
@@ -193,6 +194,7 @@ private:
     std::vector<SongInFolder> songsInFolder;
     bool isPuttingSong = false;
     bool savingLosesParts = false;
+    std::set<juce::File> notNoted; // Saved songs that the next copy of the app would not look for.
 
     // Last, so that they go first. No answer arrives after that.
     BackgroundWork background;

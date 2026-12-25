@@ -9,6 +9,9 @@ namespace {
 
 namespace fs = std::filesystem;
 
+/// So many recovery copies do without a mark before the drive is asked for one again.
+constexpr int betweenTries = 10;
+
 /// The home folder that the path had when it was noted. Empty when the name does not fit it.
 fs::path homeBefore(fs::path path, const std::string& name)
 {
@@ -48,9 +51,9 @@ std::optional<PlaceInHome> Places::placeOf(const fs::path& file)
     const auto& name = names[file];
     if (!name || name->empty())
         return std::nullopt;
-    if (!mark)
+    if (mark.empty() && asked++ % betweenTries == 0)
         mark = giveMark(disk, home);
-    return mark->empty() ? std::nullopt : std::optional(PlaceInHome{*mark, *name});
+    return mark.empty() ? std::nullopt : std::optional(PlaceInHome{mark, *name});
 }
 
 std::optional<fs::path> Places::find(const fs::path& path, const PlaceInHome& place)

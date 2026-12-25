@@ -3,6 +3,8 @@
 #include "Paths.h"
 #include "songfile/format/SoundText.h"
 
+#include <set>
+
 namespace iconsequence {
 
 namespace {
@@ -188,6 +190,7 @@ public:
 
     std::vector<SaveEnd> settle()
     {
+        noteWhatIsLeft();
         settleSaver();
         return takeNews();
     }
@@ -196,6 +199,7 @@ public:
     // must not hold up the person for them.
     std::vector<SaveEnd> settleOwn()
     {
+        noteWhatIsLeft();
         if (std::ranges::any_of(waiting, [](const auto& one) { return one.second.number > 0 && one.second.isOpen(); }))
             settleSaver();
         return takeNews();
@@ -407,12 +411,24 @@ private:
             newestKnown[preset.number] = number;
         }
         if (saved.end.saved)
-            noteUsedHome(disk, folders, saved.end.file);
+            noteSaved(saved.end.file);
         if (saved.end.finished) // Or else it is told first, and tried again later.
             settleSaver();
         else if (!saved.end.note.empty())
             waiting.insert_or_assign(saved.end.note, WaitingSave{saved.end, preset, number});
         return {std::move(saved), takeNews(), nameOf(preset.number).value_or(preset.sound.name)};
+    }
+
+    void noteSaved(const std::filesystem::path& file)
+    {
+        if (!noteUsedHome(disk, folders, file))
+            notNoted.insert(file);
+    }
+
+    void noteWhatIsLeft()
+    {
+        for (const auto& file : std::exchange(notNoted, {}))
+            noteSaved(file);
     }
 
     Disk& disk;
@@ -425,6 +441,7 @@ private:
     std::uint64_t newestSave = 0;
     std::map<OwnPresetNumber, std::uint64_t> newestKnown; // The save that `known` is from.
     std::vector<SaveEnd> news;
+    std::set<std::filesystem::path> notNoted; // Saved sounds that the next copy of the app would not look for.
 };
 
 OwnPresetsOnDisk::OwnPresetsOnDisk(const AppFolders& folders, SoundRules rules, juce::PropertySet& appSettings,

@@ -90,11 +90,12 @@ juce::File LastFolders::besides(const juce::File& file) const
     return inOwnHome(file.getParentDirectory(), home, homeInDocuments).getChildFile(file.getFileName());
 }
 
-void noteUsedHome(Disk& disk, const AppFolders& folders, const std::filesystem::path& saved)
+bool noteUsedHome(Disk& disk, const AppFolders& folders, const std::filesystem::path& saved)
 {
-    if (folders.home != juce::File{}) // When it fails, the next save tries again.
-        juce::ignoreUnused(UsedFolders{disk, pathTo(folders.usedHomes)}.savedIn(
-            {pathTo(folders.home), folders.home == folders.homeInDocuments}, saved));
+    if (folders.home == juce::File{})
+        return true;
+    const HomeOfSongs home{pathTo(folders.home), folders.home == folders.homeInDocuments};
+    return UsedFolders{disk, pathTo(folders.usedHomes)}.savedIn(home, saved);
 }
 
 } // namespace iconsequence

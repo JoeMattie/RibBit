@@ -410,12 +410,19 @@ void SongDesk::saveAsThen(const ThenIfSaved& then)
 
 void SongDesk::noteSaved(const juce::File& song)
 {
-    background.run(
-        [this, path = pathTo(song)] {
-            noteUsedHome(realDisk(), folders, path);
-            return true;
-        },
-        [](bool) {});
+    background.run([this, path = pathTo(song)] { return noteUsedHome(realDisk(), folders, path); },
+                   [this, song](bool isNoted) {
+                       if (!isNoted)
+                           notNoted.insert(song);
+                   });
+}
+
+void SongDesk::timerCallback()
+{
+    keeper->tick();
+    if (!background.isRunning()) // A slow drive must not collect a queue of these.
+        for (const auto& song : std::exchange(notNoted, {}))
+            noteSaved(song);
 }
 
 void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs)

@@ -41,8 +41,9 @@ private:
     const std::filesystem::path home;
     std::mutex mutex;
     // Recovery copies are written all the time and must not wait for a slow drive each time. So it is asked only once,
-    // also when that fails. Then the whole path has to do.
-    std::optional<std::string> mark;
+    // and when that fails, only now and then. Until it works, the whole path has to do.
+    std::string mark;
+    int asked = 0;
     std::map<std::filesystem::path, std::optional<std::string>> names;
 };
 

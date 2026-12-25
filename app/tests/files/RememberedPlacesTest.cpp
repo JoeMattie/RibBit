@@ -160,6 +160,44 @@ TEST_CASE("remembered places: the app notes where a song was saved, but not wher
     CHECK_FALSE(used[0].home.isOnlyOurs);
 }
 
+TEST_CASE("remembered places: the app tries again when it could not note where a song was saved")
+{
+    Homes homes;
+    homes.make(homes.newer.getChildFile("Songs"));
+    const auto inPlaceOfTheList = homes.make(homes.in(homes.newer).usedHomes);
+    DeskRig rig{std::make_unique<juce::PropertySet>(), homes.in(homes.newer)};
+    rig.desk.start(); // From now on it tries once a second.
+    rig.settle();
+    rig.saveOpenSongAs("Bus");
+    CHECK(homes.used().empty());
+    REQUIRE(inPlaceOfTheList.deleteFile());
+    const auto end = juce::Time::getMillisecondCounter() + 5000;
+    while (homes.used().empty() && juce::Time::getMillisecondCounter() < end) {
+        juce::Thread::sleep(10);
+        deliverMessages();
+    }
+    CHECK(homes.used().size() == 1);
+}
+
+TEST_CASE("remembered places: the app tries again before it closes when it could not note where a sound was saved")
+{
+    SoundsRig rig;
+    rig.folders.home = rig.disk.folder;
+    rig.folders.usedHomes = rig.disk.folder.getChildFile("Places/used-homes");
+    rig.restart();
+    REQUIRE(rig.folders.usedHomes.createDirectory().wasOk()); // In the place of the file.
+    REQUIRE(rig.own->save({soundCalled("Air")}));
+    rig.settle();
+    const auto used = [&] { return UsedFolders{realDisk(), pathTo(rig.folders.usedHomes)}.newestFirst().size(); };
+    CHECK(used() == 0);
+    REQUIRE(rig.folders.usedHomes.deleteFile());
+    auto mayClose = false;
+    rig.own->finish([&](bool may) { mayClose = may; });
+    rig.settle();
+    CHECK(mayClose);
+    CHECK(used() == 1);
+}
+
 TEST_CASE("remembered places: without folders beside the app, nothing is written but the settings")
 {
     DeskRig rig;

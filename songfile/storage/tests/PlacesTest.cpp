@@ -384,7 +384,7 @@ TEST_CASE("places: a recovery copy still knows the file that must stay as it is"
     CHECK(left.protectedFile == rig.songOnOtherLetter);
 }
 
-TEST_CASE("places: a drive that refuses the mark is asked only once, and recovery copies are written all the same")
+TEST_CASE("places: a drive that refuses the mark is asked only now and then, and copies are written all the same")
 {
     UnsavedOnStick rig;
     rig.disk.takeAway(noteIn(onStick.folder));
@@ -392,12 +392,21 @@ TEST_CASE("places: a drive that refuses the mark is asked only once, and recover
     Places places(rig.disk, onStick.folder);
     CHECK(!places.placeOf(rig.song));
     const int calls = rig.disk.calls();
-    CHECK(!places.placeOf(rig.song));
+    for (int copy = 2; copy <= 10; ++copy)
+        CHECK(!places.placeOf(rig.song));
     CHECK(rig.disk.calls() == calls);
+    CHECK(!places.placeOf(rig.song));
+    CHECK(rig.disk.calls() > calls);
 
     rig.changeAndStop();
     CHECK(!rig.disk.has(noteIn(onStick.folder)));
     CHECK(rig.leftFor(onStick).original == rig.song);
+
+    rig.disk.repair(); // Another program had the note open.
+    bool isKnown = false;
+    for (int copy = 1; copy <= 10; ++copy)
+        isKnown = places.placeOf(rig.song).has_value();
+    CHECK(isKnown);
 }
 
 TEST_CASE("places: files outside the home folder have none, and without a home folder nothing is written")

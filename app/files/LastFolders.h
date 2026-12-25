@@ -27,7 +27,7 @@ private:
 };
 
 // A song or a sound was saved in this file. The next copy of the app looks where that was last, to bring the songs
-// over. Call it on another thread.
-void noteUsedHome(Disk&, const AppFolders&, const std::filesystem::path& saved);
+// over. When this says no, try again later. Call it on another thread.
+bool noteUsedHome(Disk&, const AppFolders&, const std::filesystem::path& saved);
 
 } // namespace iconsequence
