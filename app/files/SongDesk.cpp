@@ -182,8 +182,8 @@ void SongDesk::chooseAndOpen()
 void SongDesk::open(const juce::File& song)
 {
     if (!isFree()) {
-        if (song != opening) // A double click on Open asks twice.
-            waitingToOpen = song;
+        // The last one counts. A double click on Open asks twice for the one that is on its way.
+        waitingToOpen = song == opening ? std::nullopt : std::optional{song};
         return;
     }
     isBusy = true;
@@ -199,10 +199,8 @@ void SongDesk::replaceSong(const Source& source)
 {
     leaveSong([this, source](const Leaving& leaving) {
         source.read([this, source, leaving](Result<ReadSong> read) {
-            if (!read) {
-                ask(source.couldNotRead(read.error()), {[this] { finish(); }});
-                return;
-            }
+            if (!read)
+                return showNotOpened(source, read.error());
             if (!isStillAgreed(leaving))
                 return replaceSong(source);
             const auto song = std::make_shared<const ReadSong>(std::move(read).value());
@@ -220,8 +218,7 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     isPuttingSong = false;
     if (!opened) {
         keeper->songChanged(editor.snapshot()); // It stays, and may need its recovery copies again.
-        ask(source.couldNotRead(opened.error()), {[this] { finish(); }});
-        return;
+        return showNotOpened(source, opened.error());
     }
     keeper->songOpened(editor.snapshot(), read.origin);
     savingLosesParts = read.report.losesParts;
@@ -233,6 +230,12 @@ void SongDesk::putOnDesk(const Source& source, const ReadSong& read)
     if (questions::hasSomethingToSay(read.report))
         ask(questions::openedWithReport(source.name, read.report), {});
     finish();
+}
+
+void SongDesk::showNotOpened(const Source& source, const Error& error)
+{
+    opening = juce::File{}; // The file can be repaired and arrive again before anybody answers.
+    ask(source.couldNotRead(error), {[this] { finish(); }});
 }
 
 // Whether they still agree. If they went on editing after the answer, it was about another song, and this one stays.

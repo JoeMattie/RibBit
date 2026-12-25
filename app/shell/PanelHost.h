@@ -18,7 +18,8 @@ public:
     virtual void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) = 0;
 
     // The Close button and the Escape key do the same.
-    // After a window or a question, the page takes no clicks for as long as a double click can last.
+    // When a click has closed a window or a question, nothing takes clicks for as long as a double click can last,
+    // a second at most. That goes for a window behind it and for the next question too. Keys count at once.
     virtual void closePanel() = 0;
 
     // The same, but over everything below the top row, for content that needs more room: 1248 x 620 units.

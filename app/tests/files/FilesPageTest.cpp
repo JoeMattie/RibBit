@@ -264,6 +264,11 @@ struct ClickedPage : test::DeskRig {
         settle();
     }
     void clickAgain(juce::Point<int> place) { click(place, 150); } // The next one of a double click.
+    void type(const KeyPress& key)                                 // Goes to the part that has the focus.
+    {
+        window.getPeer()->handleKeyPress(key);
+        settle();
+    }
 
     void openSongWindow()
     {
@@ -500,6 +505,14 @@ TEST_CASE("the next click of a double click does not reach what was behind the S
         place = rig.placeOf(PageRig::button(*rig.box(), "OK")).translated(0, -16);
         rig.answer("OK");
     }
+    SUBCASE("OK, when the window had been closed before")
+    {
+        rig.type(escapeKey);
+        rig.desk.ask({.title = "Done.", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
+        rig.settle();
+        place = rig.placeOf(PageRig::button(*rig.box(), "OK")).translated(0, -16);
+        rig.click(place);
+    }
     REQUIRE(rig.songWindow() == nullptr);
     REQUIRE(rig.box() == nullptr);
 
@@ -512,6 +525,179 @@ TEST_CASE("the next click of a double click does not reach what was behind the S
     juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
     rig.click({900, 300});
     CHECK(rig.app.workspace.selection() != selection);
+}
+
+namespace {
+// Enough songs that the answers of a question lie over rows of the list. "Old" stays chosen.
+struct LongListPage : ClickedPage {
+    LongListPage()
+    {
+        for (const auto* name : {"Three", "Four", "Five", "Six", "Seven", "Eight"}) {
+            addSong(name);
+            REQUIRE(song(name).create().wasOk());
+        }
+        desk.lookForSongs();
+        settle();
+        REQUIRE(list().getListBoxModel()->getNumRows() == 8);
+    }
+
+    juce::Point<int> placeOfAnswer(const juce::String& label)
+    {
+        REQUIRE(box() != nullptr);
+        return placeOf(PageRig::button(*box(), label));
+    }
+};
+} // namespace
+
+TEST_CASE("the next click of a double click on an answer does not reach the SONG window behind the question")
+{
+    LongListPage rig;
+    juce::String label = "Cancel";
+    SUBCASE("OK, when a song was not opened")
+    {
+        rig.keeper->files.erase(pathTo(rig.song("Old")));
+        rig.click(rig.placeOf("Open"));
+        label = "OK";
+    }
+    SUBCASE("Cancel, when the open song is not saved")
+    {
+        rig.edit();
+        rig.click(rig.placeOf("Open"));
+    }
+    SUBCASE("Cancel, before a song is deleted")
+    {
+        rig.click(rig.placeOf("Delete"));
+    }
+    SUBCASE("Delete")
+    {
+        rig.click(rig.placeOf("Delete"));
+        juce::Thread::sleep(600); // The question has to have been there for half a second.
+        label = "Delete";
+    }
+    const auto place = rig.placeOfAnswer(label);
+    const auto song = rig.app.editor.song();
+    const auto chosen = rig.list().getSelectedRow();
+    rig.click(place);
+    REQUIRE(rig.box() == nullptr);
+
+    rig.clickAgain(place);
+    CHECK(rig.box() == nullptr);
+    CHECK(rig.app.editor.song() == song);
+    REQUIRE(rig.songWindow() != nullptr);
+    CHECK(rig.list().getSelectedRow() == chosen);
+
+    juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+    rig.click(place);
+    CHECK(rig.list().getSelectedRow() != chosen);
+}
+
+TEST_CASE("a click counts at once after a key has closed the SONG window")
+{
+    ClickedPage rig;
+    SUBCASE("Escape, after a click in the list") {}
+    SUBCASE("Return, which opens a song")
+    {
+        rig.type(KeyPress{KeyPress::returnKey});
+        CHECK(rig.app.editor.song().name == "Old");
+    }
+    rig.type(escapeKey);
+    REQUIRE(rig.songWindow() == nullptr);
+
+    const auto selection = rig.app.workspace.selection();
+    rig.click({900, 300});
+    CHECK(rig.app.workspace.selection() != selection);
+}
+
+TEST_CASE("a click counts at once after a key has answered a question")
+{
+    LongListPage rig;
+    rig.click(rig.placeOf("Delete"));
+    const auto place = rig.placeOfAnswer("Cancel");
+    SUBCASE("Escape")
+    {
+        rig.type(escapeKey);
+    }
+    SUBCASE("Return")
+    {
+        rig.type(KeyPress{KeyPress::returnKey});
+    }
+    REQUIRE(rig.box() == nullptr);
+    const auto chosen = rig.list().getSelectedRow();
+    rig.click(place);
+    CHECK(rig.list().getSelectedRow() != chosen);
+}
+
+TEST_CASE("a double click on Save opens only the chosen song, also when saving takes a while")
+{
+    LongListPage rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit();
+    rig.click(rig.placeOf("Open"));
+    const auto place = rig.placeOfAnswer("Save");
+    rig.keeper->events.clear();
+    rig.keeper->holdsSavesBack = true;
+    rig.click(place);
+    rig.clickAgain(place);
+    rig.keeper->endSaveWell();
+    rig.settle();
+    CHECK(rig.app.editor.song().name == "Old");
+    CHECK(std::ranges::count(rig.keeper->events, "opened") == 1);
+}
+
+TEST_CASE("a double click on an answer does not answer the next question too")
+{
+    ClickedPage rig;
+    const auto isNextOneThere = [&] { return rig.box() != nullptr && rig.box()->getTitle() == "Next?"; };
+    const auto ask = [&](std::vector<Question::Answer> answers) {
+        rig.desk.ask({.title = "First?", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
+        rig.desk.ask({.title = "Next?", .text = "Text", .lines = {}, .answers = std::move(answers)}, {});
+        rig.settle();
+        const auto place = rig.placeOf(PageRig::button(*rig.box(), "OK"));
+        rig.click(place);
+        REQUIRE(isNextOneThere());
+        rig.clickAgain(place);
+        CHECK(isNextOneThere());
+        return place;
+    };
+    SUBCASE("a key counts at once")
+    {
+        ask({{"OK"}});
+        rig.window.getPeer()->handleKeyPress(KeyPress{KeyPress::returnKey});
+        rig.settle();
+        CHECK(rig.box() == nullptr);
+    }
+    SUBCASE("a click counts later")
+    {
+        const auto place = ask({{"OK"}});
+        juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+        rig.click(place);
+        CHECK(rig.box() == nullptr);
+    }
+    SUBCASE("a click on an answer that loses something counts when that time and the half second are over")
+    {
+        const auto place = ask({{"Keep"}, {"Delete", true}});
+        juce::Thread::sleep(600);
+        juce::MouseEvent::setDoubleClickTimeout(500);
+        rig.click(place);
+        CHECK(rig.box() == nullptr);
+    }
+}
+
+TEST_CASE("a double click on Save does not try again when saving has failed")
+{
+    ClickedPage rig;
+    rig.saveOpenSongAs("Bus");
+    rig.edit();
+    rig.click(rig.placeOf("Open"));
+    const auto place = rig.placeOf(PageRig::button(*rig.box(), "Save"));
+    rig.keeper->nextTroubles = {SaveTrouble::other};
+    rig.click(place);
+    REQUIRE(rig.asked().contains("was not saved"));
+    const auto& again = PageRig::button(*rig.box(), "Try again");
+    REQUIRE(rig.page.getLocalArea(&again, again.getLocalBounds()).contains(place));
+    rig.clickAgain(place);
+    CHECK(rig.keeper->allSaves.size() == 1);
+    CHECK(rig.asked().contains("was not saved"));
 }
 
 TEST_CASE("a double click on Open opens the song once, also when it takes a while to read")
