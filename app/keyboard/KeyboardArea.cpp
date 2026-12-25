@@ -1,11 +1,11 @@
 #include "KeyboardArea.h"
 
+#include <algorithm>
+
 namespace iconsequence {
 
 namespace {
 
-// Two rows of the computer's keyboard laid out like piano keys, starting at a C.
-constexpr auto noteLetters = "AWSEDFTGYHUJKOLP;";
 constexpr int firstComputerFinger = 100; // Apart from real fingers, so that both can play.
 
 /// The lowest C that is in view.
@@ -15,15 +15,10 @@ Pitch firstC(Pitch firstKey)
     return Pitch(Pitch::lowest + octave * semitonesPerOctave);
 }
 
-int letterIndex(int keyCode)
-{
-    return juce::String(noteLetters)
-        .indexOfChar(juce::CharacterFunctions::toUpperCase(static_cast<juce::juce_wchar>(keyCode)));
-}
-
 } // namespace
 
-KeyboardArea::KeyboardArea(AppContext& context) : workspace(context.workspace), toggles(context.toggles)
+KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char place)> letterAt)
+    : workspace(context.workspace), toggles(context.toggles), letterOnComputer(std::move(letterAt))
 {
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -74,7 +69,26 @@ void KeyboardArea::showView()
     range.show(piano.keysInView());
     octaveDown.setEnabled(piano.canMoveBy(-semitonesPerOctave));
     octaveUp.setEnabled(piano.canMoveBy(semitonesPerOctave));
-    piano.showLetters(firstC(piano.firstKey()), toggles.computerKeysPlayNotes() ? noteLetters : "");
+    showLetters();
+}
+
+std::vector<ComputerKey> KeyboardArea::keysOfComputer() const
+{
+    const Pitch from = firstC(piano.firstKey());
+    return toggles.isOn(Toggle::twoRowKeyboard) ? computerKeysForTwoRows(from, letterOnComputer)
+                                                : computerKeysLikeAPiano(from);
+}
+
+void KeyboardArea::showLetters()
+{
+    const auto all = keysOfComputer();
+    const auto letterFor = [&all](int octaves) {
+        return std::ranges::find(all, octaves, &ComputerKey::octaves)->label;
+    };
+    computerKeys.change(Icon::computerKeys, "Computer", "Computer keys",
+                        "Letters on the computer's keyboard play the notes marked on the keys. " + letterFor(-1) +
+                            " and " + letterFor(1) + " change the octave");
+    piano.showLetters(toggles.computerKeysPlayNotes() ? all : std::vector<ComputerKey>{});
 }
 
 void KeyboardArea::modeChanged()
@@ -87,26 +101,29 @@ void KeyboardArea::togglesChanged()
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
     piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout);
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
-    computerKeys.setOn(toggles.computerKeysPlayNotes());
+    const bool hasLetters = toggles.computerKeysPlayNotes();
+    computerKeys.setOn(hasLetters);
     showView();
+    // Somebody can choose another keyboard at any time. Asking is simpler than each system's own message about it.
+    constexpr int everySecond = 1000;
+    if (hasTwoRows && hasLetters)
+        startTimer(everySecond);
+    else
+        stopTimer();
 }
 
-bool KeyboardArea::pressComputerKey(const juce::KeyPress& key)
+bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
 {
-    if (!toggles.computerKeysPlayNotes() || key.getModifiers().isAnyModifierKeyDown())
+    if (!toggles.computerKeysPlayNotes() || press.getModifiers().isAnyModifierKeyDown())
         return false;
-    const int code = key.getKeyCode();
-    if (const int letter = letterIndex(code); letter >= 0) {
-        const auto pitch = Pitch::from(firstC(piano.firstKey()).value() + letter);
-        piano.touch(firstComputerFinger + code, pitch);
-        return true;
-    }
-    if (key.isKeyCode('Z') || key.isKeyCode('z'))
-        octaveDown.onClick();
-    else if (key.isKeyCode('X') || key.isKeyCode('x'))
-        octaveUp.onClick();
+    const auto all = keysOfComputer();
+    const auto key = std::ranges::find_if(all, [&press](const auto& one) { return one.isPressedBy(press); });
+    if (key == all.end())
+        return false;
+    if (key->octaves != 0)
+        showFrom(piano.firstKey().value() + key->octaves * semitonesPerOctave);
     else
-        return false;
+        piano.touch(firstComputerFinger + press.getKeyCode(), key->plays);
     return true;
 }
 

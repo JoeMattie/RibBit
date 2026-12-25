@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ComputerKeys.h"
 #include "KeyLayout.h"
 
 #include <map>
@@ -24,9 +25,8 @@ public:
     KeySpan keysInView() const { return layout->keysInView(first); }
     bool canMoveBy(int semitones) const { return layout->nearestStart(first.value() + semitones) != first; }
 
-    /// Letters drawn on the keys of the bottom row from here upwards, to show which key of the computer plays them.
-    /// Empty for none.
-    void showLetters(Pitch from, const juce::String& letters);
+    /// Shows on each key which key of the computer plays it. Empty for none.
+    void showLetters(std::vector<ComputerKey>);
 
     /// Presses another key with this finger, or none. A finger holds one key at a time.
     void touch(int finger, std::optional<Key>);
@@ -42,8 +42,7 @@ private:
 
     const KeyLayout* layout;
     Pitch first;
-    juce::String lettersOnKeys;
-    int firstLetterPitch = 0;
+    std::vector<ComputerKey> letters;
     std::map<int, Key> pressed; // By finger. The mouse is finger 0.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Piano)

@@ -32,11 +32,10 @@ void Piano::showFrom(int pitch)
         repaint();
 }
 
-void Piano::showLetters(Pitch from, const juce::String& letters)
+void Piano::showLetters(std::vector<ComputerKey> wanted)
 {
-    firstLetterPitch = from.value();
-    lettersOnKeys = letters;
-    repaint();
+    if (std::exchange(letters, std::move(wanted)) != letters)
+        repaint();
 }
 
 void Piano::touch(int finger, std::optional<Key> key)
@@ -66,9 +65,9 @@ void Piano::mouseUp(const juce::MouseEvent& event)
 
 KeyState Piano::stateOf(Key key) const
 {
-    const int letter = key.row == KeyRow::bottom ? key.pitch.value() - firstLetterPitch : -1;
+    const auto letter = std::ranges::find(letters, std::optional(key), &ComputerKey::plays);
     return {.isDown = std::ranges::any_of(pressed, [key](const auto& finger) { return finger.second == key; }),
-            .letter = letter >= 0 ? lettersOnKeys.substring(letter, letter + 1) : juce::String{}};
+            .letter = letter != letters.end() ? letter->label : juce::String{}};
 }
 
 void Piano::paint(juce::Graphics& g)

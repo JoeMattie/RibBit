@@ -54,15 +54,26 @@ KeyColours coloursOf(Key key, bool isDown)
     return {isTop ? look::colour::topKeyDark : look::colour::bottomKeyDark, look::colour::textOnDark};
 }
 
+constexpr float circleSize = 12.0f;
+
 void drawCircleOfC(juce::Graphics& g, juce::Point<float> centre)
 {
-    constexpr float size = 12.0f;
     constexpr float edge = 1.0f;
-    const auto circle = juce::Rectangle<float>{size, size}.withCentre(centre);
+    const auto circle = juce::Rectangle<float>{circleSize, circleSize}.withCentre(centre);
     g.setColour(look::colour::goldOfC);
     g.fillEllipse(circle);
     g.setColour(look::colour::goldOfCEdge);
     g.drawEllipse(circle.reduced(edge / 2), edge);
+}
+
+/// Looks like a key of the computer, so that nobody takes its letter for the name of a note.
+void drawComputerKey(juce::Graphics& g, const juce::String& letter, juce::Rectangle<float> area)
+{
+    constexpr float width = 14.0f;
+    constexpr float height = 13.0f;
+    const auto cap = area.withSizeKeepingCentre(width, height);
+    g.drawRoundedRectangle(cap, 3.0f, 1.0f);
+    g.drawText(letter, cap, juce::Justification::centred, false);
 }
 
 void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, const KeyState& state)
@@ -91,7 +102,8 @@ void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, cons
     g.setColour(colours.text);
     g.setFont(look::font::label());
     if (state.letter.isNotEmpty())
-        g.drawText(state.letter, name.removeFromRight(name.getWidth() * 0.45f), juce::Justification::centred, false);
+        drawComputerKey(g, state.letter,
+                        isTop ? words.withTrimmedBottom(circleSize) : name.removeFromRight(name.getWidth() * 0.47f));
     g.drawText(piano::noteNameOf(key.pitch), name, juce::Justification::centred, false);
 }
 
