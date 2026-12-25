@@ -22,7 +22,7 @@ public:
     // Call it for a click or a key that the page has refused while this is in front. The answers start to wait again.
     void pressWasLost();
 
-    // Call it when the app comes back from behind another window.
+    // Call it when the app comes back from behind another window. DeliberatePress hears of that by itself.
     void windowCameBack();
 
     void paint(juce::Graphics&) override;

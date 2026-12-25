@@ -1,48 +1,12 @@
-#include "QuickPage.h"
-#include "shell/LastInput.h"
+#include "PageBehind.h"
 
 using namespace iconsequence;
 using test::AskingPage;
+using test::PageBehind;
 using AskingBehind = test::HiddenWindow::AskingBehind;
 
 namespace {
 constexpr std::array everyWay{AskingBehind::doesNothing, AskingBehind::isTold, AskingBehind::getsFocus};
-
-// Another program comes in front of the page and goes again.
-struct PageBehind : test::QuestionPage {
-    PageBehind(AskingBehind asking, bool hasFocus) : isSomethingFocused(hasFocus)
-    {
-        juce::MouseEvent::setDoubleClickTimeout(0); // So that every wait is half a second.
-        window.askingBehind = asking;
-        button("Song").grabKeyboardFocus();
-        settle();
-    }
-    ~PageBehind() { comeInFront(); }
-
-    void goBehind()
-    {
-        if (!isSomethingFocused)
-            juce::Component::unfocusAllComponents(); // JUCE tells nobody then.
-        settle();
-        REQUIRE((juce::Component::getCurrentlyFocusedComponent() != nullptr) == isSomethingFocused);
-        LastInput::isAppInFront = [] { return false; };
-        window.loseFocus();
-        settle();
-    }
-    void comeInFront()
-    {
-        LastInput::isAppInFront = [] { return true; };
-        window.comeInFront();
-    }
-    void hearOfFocus()
-    {
-        window.regainFocus();
-        settle();
-    }
-    void waitUntilAnswersCount() { wait(520); }
-
-    const bool isSomethingFocused;
-};
 } // namespace
 
 TEST_CASE("a click that brings the window back never answers the question that came or was there behind")
