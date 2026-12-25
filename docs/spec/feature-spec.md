@@ -438,7 +438,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none, but a line shows which note a stop ends. See [How long notes ring](#how-long-notes-ring). | First version |
-| STOP NOTE button | Writes a stop | **The same.** It is in [the button grid](#the-button-grid), at the end of the first row (decided by Louie, 2026-12-24). | First version |
+| STOP NOTE button | Writes a stop | **The same.** It is in [the button grid](#the-button-grid), in the middle of the first row (decided by Louie, 2026-12-25). | First version |
 | Cutting, clearing or undoing a note while it sounds | Not known | **It rings on** until the next note or stop (decided by Louie, 2026-12-23). | First version |
 | Dragging a note with the right button | Not possible | **Up or down changes the pitch, and sideways carries a stop** to the slot where you let go (decided by Louie, 2026-12-24). See [How long notes ring](#how-long-notes-ring). | First version |
 | Clicking a note, pressing it again right away and dragging | Not possible | **Clones the note** to the slot where you let go (decided by Louie, 2026-12-24). See [Dragging notes](#dragging-notes-move-or-copy). | First version |
@@ -470,21 +470,34 @@ Louie's words:
 - **The full list of toggles and buttons:** "ok yes those are good"
 - **Drums and samples:** "minibit just has a noise waveform for making drum type sounds. could use something like that, maybe have some default snare, kick, hat, clap, cymbal sounds which are presets on the synth, but then allow user to edit or change the envelope and the synth basically. want to avoid samples completely"
 
+### The two rows of controls
+
+**Decided** by Louie, 2026-12-25: the places of Play, Tempo and Pattern break. The other places are a **Proposal**. The two rows are right under the grid, with the big [Mixer](#mixer-1) button at their right end, as tall as both.
+
+| | From left to right |
+|---|---|
+| **Upper row** | To start, Play, Loop; a free place; Shuffle; Velocity, Glide; Undo, Redo |
+| **Lower row** | Cut, Copy, Paste; Tempo, Slower, Faster; Rotate left, Rotate right; Track, All, Move/Copy; Options |
+
+- **Play always stands in the same place,** and the synth panel, the mixer, Sound settings and About never cover it. Louie: it "needs to be seen with mixer open". The space bar works while they are open, too. There is no second Play. Only the SONG window covers these rows, as it does everything below the top row.
+- **Colours:** the triangle of Play is the green of the frog. Only the sign has the colour, not the button. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has.
+- **The free place** is as wide as a slider with its number. What comes there is not decided.
+
 ### The button grid
 
-**Decided** by Louie, 2026-12-24. The bottom left of the window has the buttons for changing a pattern step by step. Louie: "this way people can easily edit with that grid by stepping around and then changing notes around. and playing and stopping of course." The editing toggles had this place before. They "seem so important. but the functions they do are not important or commonly used."
+**Decided** by Louie, 2026-12-24, and the top row on 2026-12-25. The bottom left of the window has the buttons for changing a pattern step by step. Louie: "this way people can easily edit with that grid by stepping around and then changing notes around. and playing and stopping of course." Play has moved to [the two rows of controls](#the-two-rows-of-controls) since. The editing toggles had this place before. They "seem so important. but the functions they do are not important or commonly used."
 
 | | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
-| **Top row** | Clear | Step left | Play | Step right | Stop note |
+| **Top row** | Clear | Break | Stop note | Step left | Step right |
 | **Middle row** | +1 | +2 | +3 | +5 | +12 |
 | **Bottom row** | -1 | -2 | -3 | -5 | -12 |
 
 - **The ten pitch buttons** move every selected note up or down by that many semitones. One press is one Undo step. They make no sound, and are grey while no note is selected. They show only the number, but a screen reader and the help text say, for example, "Transpose up 2 semitones" or "Transpose down an octave".
-- **Colours:** the triangle of Play is the green of the frog, and the X of Clear is red. Only the sign has the colour, not the button. A button that cannot be pressed has a grey sign like all others. While the song plays, Play is lit and shows the square of Stop, in the dark colour that every lit button has.
+- **Break** writes a pattern break at the cursor. The long name does not fit on the button, so the help text and screen readers say "Pattern break" (Proposal).
+- **Colours:** the X of Clear is red. Only the sign has the colour, not the button. A button that cannot be pressed has a grey sign like all others.
 - **The logo** stands in the middle of the field under the grid, on the plain panel, with nothing around it. It is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels. [The line about an overload](#when-the-computer-cannot-keep-up) takes its place for as long as it is shown.
-- **These buttons are nowhere else.** Pattern break is in the lower row of controls, with cut, copy, paste, rotate, the selection buttons, Move/Copy and Options.
-- **While the synth panel, the mixer, Sound settings or About covers the grid** (Proposal): Play stands in the lower row of controls, beside Options, so that it stays in reach while you work on a sound. That place is empty at all other times, so nothing else moves. The other buttons come back when the panel closes. The space bar works all the time.
+- **These buttons are nowhere else.** They are out of reach while the synth panel, the mixer, Sound settings or About covers the grid.
 
 ### Toggles and edit buttons
 
@@ -725,7 +738,7 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 | Topic | Rule |
 |---|---|
-| Toggle panel | **Decided:** a drawer behind the Options button, in the lower row of controls. It opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
+| Toggle panel | **Decided:** a drawer behind the Options button, at the right end of [the lower row of controls](#the-two-rows-of-controls). It opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
 | Toggle panel: details | It opens under its button, over the instrument row and the piano, and never covers the notes. The Options button is lit while it is open. Every key except Escape works as it does without the drawer. Tab and Shift+Tab go round its switches and stay inside it. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
