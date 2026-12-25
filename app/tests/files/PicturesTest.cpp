@@ -251,7 +251,7 @@ TEST_CASE("every question fits in its box")
         QuestionBox box{question};
         box.setSize(layout::pageWidth, layout::pageHeight);
         for (const auto& answer : question.answers) {
-            auto& button = PageRig::button(box, answer.label);
+            auto& button = dynamic_cast<juce::TextButton&>(PageRig::button(box, answer.label));
             CHECK(button.getHeight() >= look::size::touchTarget);
             const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
             const auto sign = answer.losesSomething ? look::size::warningSign + look::size::gap : 0;

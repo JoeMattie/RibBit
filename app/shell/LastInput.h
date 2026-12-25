@@ -30,6 +30,7 @@ public:
 private:
     static int clicks() { return juce::Desktop::getInstance().getMouseButtonClickCounter(); }
     bool isSameClick(juce::Point<float> place) const;
+    bool isClickedPart(const juce::Component*) const;
     bool isRepeat(const juce::KeyPress&);
     bool isForOtherQuestion(const juce::KeyPress&);
     void listenTo(juce::Component*);
@@ -47,7 +48,7 @@ private:
     int heldKey = 0;
     juce::uint32 heldKeyCameAt = 0;
 
-    // The first click of a run, and when the last one was.
+    // The first click of a run, and when the last one was that reached something.
     std::optional<juce::Point<float>> clickedPlace;
     juce::Component::SafePointer<juce::Component> clickedPart;
     juce::Array<juce::Component*> areasThen; // The children of the page. Only to compare, because they may be gone.

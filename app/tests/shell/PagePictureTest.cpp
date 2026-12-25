@@ -21,10 +21,10 @@ void keepToLookAt(juce::Component& component, const juce::String& name)
 
 void pressText(juce::Component& parent, const juce::String& text)
 {
-    juce::TextButton* found = nullptr;
+    juce::Button* found = nullptr;
     const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
         for (auto* child : component.getChildren()) {
-            if (auto* button = dynamic_cast<juce::TextButton*>(child); button && button->getButtonText() == text)
+            if (auto* button = dynamic_cast<juce::Button*>(child); button && button->getButtonText() == text)
                 found = button;
             search(*child);
         }

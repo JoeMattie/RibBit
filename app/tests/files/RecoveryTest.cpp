@@ -45,7 +45,7 @@ struct TwoSongsLeft : AfterCrash {
     }
     ~TwoSongsLeft() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
 
-    juce::TextButton& answerButton(const juce::String& label)
+    juce::Button& answerButton(const juce::String& label)
     {
         auto* box = test::partOf<QuestionBox>(page);
         REQUIRE(box != nullptr);

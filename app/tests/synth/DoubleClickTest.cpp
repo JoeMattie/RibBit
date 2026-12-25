@@ -230,3 +230,36 @@ TEST_CASE("a third quick click after a slow double click changes nothing more")
     CHECK(rig.valueOf("tune") == -12);
     CHECK_FALSE(rig.tune->isTyping());
 }
+
+// The page loses clicks that follow another one and would press something else. The field is not something else.
+TEST_CASE("a slow double click on a number goes back to the preset in the whole window too")
+{
+    const auto timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    juce::MouseEvent::setDoubleClickTimeout(600);
+    for (const int waited : {100, 300, 360, 450, 500}) {
+        CAPTURE(waited);
+        test::Rig rig;
+        PageView page{rig.model};
+        test::HiddenWindow window{page};
+        test::find<juce::Button>(page, "Edit").onClick();
+        test::wait(20);
+        auto& tune = test::find<ControlTile>(page, "Sound Tune");
+        const auto instruments = [&] { return rig.app.editor.song().instruments; };
+        const auto preset = instruments();
+        REQUIRE(tune.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+        test::wait(20);
+        REQUIRE(instruments() != preset);
+
+        constexpr juce::int64 start = 1'000'000;
+        const auto pressed = juce::Time::getMillisecondCounter();
+        window.click(tune, start);
+        if (waited > 300)
+            REQUIRE(test::fieldOpens(tune));
+        test::wait(waited - static_cast<int>(juce::Time::getMillisecondCounter() - pressed));
+        window.click(tune, start + waited);
+        test::wait(20);
+        CHECK(instruments() == preset);
+        CHECK_FALSE(tune.isTyping());
+    }
+    juce::MouseEvent::setDoubleClickTimeout(timeBefore);
+}

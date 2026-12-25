@@ -47,12 +47,24 @@ void ToolButton::setWords(const juce::String& fullName, const juce::String& expl
     setMouseClickGrabsKeyboardFocus(false);
 }
 
-void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+void ToolButton::paintBody(juce::Graphics& g, bool isHovered, bool isPressed)
 {
     const bool isOn = getToggleState();
     getLookAndFeel().drawButtonBackground(g, *this, isOn ? look::colour::active : look::colour::control, isHovered,
                                           isPressed);
 
+    // Says "on" to anyone who cannot tell the two fills apart.
+    if (isOn) {
+        g.setColour(look::colour::textOnActive);
+        g.fillRect(getLocalBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
+    }
+}
+
+void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    paintBody(g, isHovered, isPressed);
+
+    const bool isOn = getToggleState();
     constexpr float disabledStrength = 0.4f;
     const auto ink = isOn ? look::colour::textOnActive : look::colour::text;
     g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
@@ -72,10 +84,6 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.setFont(look::font::readout());
         g.drawText(letters, area, juce::Justification::centred, false);
     }
-
-    // Says "on" to anyone who cannot tell the two fills apart.
-    if (isOn)
-        g.fillRect(getLocalBounds().removeFromTop(4).withTrimmedTop(2).reduced(10, 0));
 }
 
 std::function<void()> unlessDragging(const Workspace& workspace, std::function<void()> action)

@@ -1,5 +1,6 @@
 #include "../synth/HiddenWindow.h"
 #include "PageRig.h"
+#include "files/QuestionBox.h"
 #include "grid/GridArea.h"
 #include "mixer/TrackStrip.h"
 #include "options/OptionsArea.h"
@@ -12,6 +13,14 @@ using namespace iconsequence;
 using test::partOf;
 
 namespace {
+// Remembers what the last press in the app reached.
+struct LastPress final : juce::MouseListener {
+    LastPress() { juce::Desktop::getInstance().addGlobalMouseListener(this); }
+    ~LastPress() override { juce::Desktop::getInstance().removeGlobalMouseListener(this); }
+    void mouseDown(const juce::MouseEvent& event) override { part = event.eventComponent; }
+    juce::Component::SafePointer<juce::Component> part;
+};
+
 // The whole page. Clicks go the whole way through JUCE, so each of them lands on whatever lies there by then.
 struct QuickPage : test::DeskRig {
     QuickPage() { juce::MouseEvent::setDoubleClickTimeout(1000); }
@@ -40,14 +49,18 @@ struct QuickPage : test::DeskRig {
             this->click(place, click == 0 ? 5000 : 150);
     }
 
+    // Nothing on the page took the last press.
+    bool wasLost() const { return lastPress.part == &page; }
+
     const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    LastPress lastPress;
     juce::int64 time = 1'000'000;
     PageView page{model};
     test::HiddenWindow window{page};
 };
 } // namespace
 
-TEST_CASE("a double or triple click on a button that opens a panel presses nothing in the panel")
+TEST_CASE("a double or triple click on a button that opens a panel over itself presses nothing in the panel")
 {
     QuickPage rig;
     int clicks = 2;
@@ -56,35 +69,67 @@ TEST_CASE("a double or triple click on a button that opens a panel presses nothi
     {
         clicks = 3;
     }
-    const auto song = rig.app.editor.song();
-    SUBCASE("Mixer, where MUTE of a track comes up")
-    {
-        const auto place = rig.placeOf(rig.button("Mixer"));
-        rig.clickTimes(clicks, place);
-        CHECK(rig.panel() == "Mixer");
-        CHECK(rig.app.editor.song() == song);
-
-        juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
-        rig.click(place);
-        CHECK(rig.app.editor.song().tracks != song.tracks);
-    }
+    juce::Component* button = nullptr;
+    juce::String title = "Synth";
     SUBCASE("Edit, where Close comes up")
     {
-        rig.clickTimes(clicks, rig.placeOf(rig.button("Edit")));
-        CHECK(rig.panel() == "Synth");
+        button = &rig.button("Edit");
     }
     SUBCASE("the name of the sound, where other sounds come up")
     {
-        rig.clickTimes(clicks, rig.placeOf(*partOf<SoundNameButton>(*partOf<SynthArea>(rig.page))));
-        CHECK(rig.panel() == "Synth");
+        button = partOf<SoundNameButton>(*partOf<SynthArea>(rig.page));
     }
-    SUBCASE("Save as, where the line for the name comes up")
+    SUBCASE("Sound settings")
     {
-        rig.click(rig.placeOf(rig.button("Edit")));
-        rig.clickTimes(clicks, rig.placeOf(test::PageRig::button(*partOf<LargePanel>(rig.page), "Save as")));
-        CHECK(partOf<NameEntry>(rig.page)->isVisible());
+        title = "Sound settings";
+        button = &rig.button(title);
     }
-    CHECK(rig.app.editor.song().instruments == song.instruments);
+    SUBCASE("About")
+    {
+        title = "About";
+        button = &rig.button(title);
+    }
+    const auto place = rig.placeOf(*button);
+    const auto song = rig.app.editor.song();
+    rig.clickTimes(clicks, place);
+    CHECK(rig.wasLost());
+    CHECK(rig.app.editor.song() == song);
+    REQUIRE(rig.panel() == title);
+    const auto& open = *partOf<LargePanel>(rig.page);
+    REQUIRE(rig.page.getLocalArea(&open, open.getLocalBounds()).contains(place)); // Or this would show nothing.
+
+    juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+    rig.click(place);
+    CHECK_FALSE(rig.wasLost());
+}
+
+TEST_CASE("a double or triple click on Save as presses nothing in the line for the name that comes up")
+{
+    for (const int clicks : {2, 3}) {
+        CAPTURE(clicks);
+        QuickPage rig;
+        rig.click(rig.placeOf(rig.button("Edit")));
+        const auto song = rig.app.editor.song();
+        rig.clickTimes(clicks, rig.placeOf(test::PageRig::button(*partOf<LargePanel>(rig.page), "Save as")));
+        CHECK(rig.wasLost());
+        CHECK(partOf<NameEntry>(rig.page)->isVisible());
+        CHECK(rig.app.editor.song() == song);
+    }
+}
+
+// The button stays where it is, so each click is meant for it.
+TEST_CASE("fast clicks on Mixer open and close it, and change nothing in the song")
+{
+    for (const int clicks : {2, 3, 4}) {
+        CAPTURE(clicks);
+        QuickPage rig;
+        const auto song = rig.app.editor.song();
+        const auto selection = rig.app.workspace.selection();
+        rig.clickTimes(clicks, rig.placeOf(rig.button("Mixer")));
+        CHECK(rig.panel() == (clicks % 2 == 1 ? "Mixer" : ""));
+        CHECK(rig.app.editor.song() == song);
+        CHECK(rig.app.workspace.selection() == selection);
+    }
 }
 
 TEST_CASE("a double or triple click on Close opens nothing again")
@@ -100,30 +145,83 @@ TEST_CASE("a double or triple click on Close opens nothing again")
     }
 }
 
-TEST_CASE("a slow triple click is still one")
+TEST_CASE("a question that comes up by itself is not answered by the second click on what was there before")
 {
     QuickPage rig;
-    juce::MouseEvent::setDoubleClickTimeout(800);
-    auto place = rig.placeOf(rig.button("Mixer"));
-    SUBCASE("on Mixer") {}
-    SUBCASE("beside the open drawer, which goes away with the first click")
+    juce::Point<int> place;
+    SUBCASE("on the notes")
     {
-        rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options")));
-        REQUIRE(partOf<Drawer>(rig.page) != nullptr);
-        place = {900, 300};
+        const auto& grid = *partOf<GridArea>(rig.page);
+        place = rig.page.getLocalPoint(&grid, juce::Point{grid.getWidth() / 2, grid.getHeight() - 20});
     }
-    const auto song = rig.app.editor.song();
-    const auto selection = rig.app.workspace.selection();
-    for (int click = 0; click < 3; ++click) {
-        rig.click(place, click == 0 ? 5000 : 500);
-        CHECK(rig.app.editor.song() == song);
-        CHECK(rig.app.workspace.selection() == selection);
-        juce::Thread::sleep(500);
+    SUBCASE("on the page itself, between its parts")
+    {
+        place = {2, 2};
     }
-
-    juce::Thread::sleep(400);
     rig.click(place);
-    CHECK((rig.app.editor.song() != song || rig.app.workspace.selection() != selection));
+    REQUIRE_FALSE(rig.wasLost());
+    rig.desk.ask({.title = "Next?", .text = "Text", .lines = {}, .answers = {{"OK"}}}, {});
+    rig.settle();
+    REQUIRE(partOf<QuestionBox>(rig.page) != nullptr);
+    rig.click(place, 150);
+    CHECK(rig.wasLost());
+    CHECK(partOf<QuestionBox>(rig.page) != nullptr);
+}
+
+namespace {
+juce::uint32 now()
+{
+    return juce::Time::getMillisecondCounter();
+}
+} // namespace
+
+TEST_CASE("clicks on another button count again when the pause after closing the SONG window ends")
+{
+    constexpr juce::uint32 pause = 500;
+    QuickPage rig;
+    juce::MouseEvent::setDoubleClickTimeout(pause);
+    rig.put(0, 0, test::noteWith(40));
+    rig.app.workspace.tapSlot({0, 0});
+    rig.button("Song").onClick();
+    rig.settle();
+    REQUIRE(rig.panel() == "Song");
+
+    const auto beforeClosing = now();
+    rig.click(rig.placeOf(rig.button("Close")));
+    const auto closed = now();
+    REQUIRE(rig.panel().isEmpty());
+    const auto up = rig.placeOf(test::find<juce::Button>(rig.page, "Transpose up a semitone"));
+    while (now() - closed < 2000) {
+        juce::Thread::sleep(150);
+        const auto pitch = rig.noteAt(0, 0)->pitch;
+        const auto pressed = now();
+        CAPTURE(pressed - closed);
+        rig.click(up, 150);
+        const auto counts = rig.noteAt(0, 0)->pitch != pitch;
+        if (pressed - closed >= pause)
+            CHECK(counts);
+        if (now() - beforeClosing < pause)
+            CHECK_FALSE(counts);
+    }
+}
+
+TEST_CASE("somebody who goes on clicking where a panel has come up gets through after the double-click time")
+{
+    constexpr juce::uint32 doubleClick = 500;
+    QuickPage rig;
+    juce::MouseEvent::setDoubleClickTimeout(doubleClick);
+    const auto place = rig.placeOf(rig.button("Edit"));
+    const auto before = now();
+    rig.click(place);
+    const auto opened = now();
+    REQUIRE(rig.panel() == "Synth");
+    do {
+        juce::Thread::sleep(150);
+        rig.click(place, 150);
+        if (now() - before < doubleClick)
+            CHECK(rig.wasLost());
+    } while (rig.wasLost() && now() - opened < 2000);
+    CHECK_FALSE(rig.wasLost());
 }
 
 TEST_CASE("a double click at the edge of Options presses no switch of the drawer that comes up beside it")

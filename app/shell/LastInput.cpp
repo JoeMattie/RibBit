@@ -48,7 +48,15 @@ bool LastInput::wouldMissItsTarget(juce::Point<float> place) const
         return false;
     auto* area = targetAt(page, place).area;
     const auto isNew = area != nullptr && !areasThen.contains(area); // It can come up right beside the clicked part.
-    return isNew || targetAt(page, *clickedPlace).part != clickedPart;
+    return isNew || !isClickedPart(targetAt(page, *clickedPlace).part);
+}
+
+// Also what has opened inside the clicked part, such as the field in which a number is typed. It expects the second
+// click. Everything is inside the page, so that does not count.
+bool LastInput::isClickedPart(const juce::Component* part) const
+{
+    const auto* clicked = clickedPart.getComponent();
+    return part == clicked || (clicked != &page && clicked != nullptr && clicked->isParentOf(part));
 }
 
 bool LastInput::isSameClick(juce::Point<float> place) const
@@ -63,16 +71,14 @@ bool LastInput::isSameClick(juce::Point<float> place) const
 void LastInput::mouseDown(const juce::MouseEvent& event)
 {
     returnedAt.reset();
+    if (event.eventComponent == page.getParentComponent()) // The page did not take it. That must not last for longer
+        return;                                            // because somebody goes on clicking.
     const auto place = event.getEventRelativeTo(&page).position;
-    const auto isLost = event.eventComponent == page.getParentComponent(); // The page did not take it.
-    // Nobody tells us of the click that closes the drawer. Then a run begins with its second one.
-    const auto isFirst = !isLost || (event.getNumberOfClicks() > 1 && !isSameClick(place));
-    if (isFirst) {
+    const auto goesOn = isSameClick(place) && targetAt(page, *clickedPlace).part == event.eventComponent;
+    if (!goesOn) {
         clickedPlace = place;
-        clickedPart = isLost ? nullptr : event.eventComponent;
+        clickedPart = event.eventComponent;
         areasThen = page.getChildren();
-    } else if (!isSameClick(place)) {
-        return;
     }
     clickedAt = juce::Time::getMillisecondCounter();
 }
@@ -80,7 +86,7 @@ void LastInput::mouseDown(const juce::MouseEvent& event)
 // It can take a while to build what the click has opened.
 void LastInput::mouseUp(const juce::MouseEvent& event)
 {
-    if (event.eventComponent == clickedPart)
+    if (isClickedPart(event.eventComponent))
         clickedAt = juce::Time::getMillisecondCounter();
 }
 
