@@ -1,5 +1,6 @@
 #include "ExportRig.h"
 
+#include <atomic>
 #include <thread>
 
 using namespace iconsequence;
@@ -94,6 +95,30 @@ TEST_CASE("an older release in the other window can undo a change, but never bre
     settings.open()->setValue("from newer", "last");
     CHECK(inFile(settings, "from older") == "last");
     CHECK(inFile(settings, "from newer") == "last");
+}
+
+TEST_CASE("a copy that starts while an older release writes has all settings")
+{
+    const SettingsFile settings;
+    juce::PropertiesFile::Options onlyWhenAsked;
+    onlyWhenAsked.millisecondsBeforeSaving = -1;
+    juce::PropertiesFile older{settings.file, onlyWhenAsked};
+    older.setValue("old", "from the start");
+    REQUIRE(older.save());
+
+    std::atomic<bool> isOpen{true};
+    std::thread otherWindow{[&] {
+        for (int i = 0; isOpen; ++i) { // Now a long file, now a short one.
+            older.setValue("length", juce::String::repeatedString("x", i % 2 == 0 ? 7000 : 1));
+            older.save();
+        }
+    }};
+    int withoutOld = 0;
+    for (int i = 0; i < 1000; ++i)
+        withoutOld += inFile(settings, "old") != "from the start";
+    isOpen = false;
+    otherWindow.join();
+    CHECK(withoutOld == 0);
 }
 
 TEST_CASE("a change is in the file a moment later, while the app still runs")
