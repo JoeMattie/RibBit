@@ -63,6 +63,9 @@ std::vector<Pitch> everyPitch()
     return all;
 }
 
+// C-0, C-2, F#3, C-5 and C-7. Their fills in the tests are from the script that worked out the table.
+constexpr std::array<int, 5> exampleSemitones{0, 24, 42, 60, 84};
+
 constexpr double easyToRead = 7.0;
 constexpr double easyToSee = 3.0; // For edges and shapes rather than text
 } // namespace
@@ -148,28 +151,46 @@ TEST_CASE("the fills follow the same rule for an instrument colour that is not a
 {
     struct Example {
         juce::uint32 instrument;
-        std::array<juce::uint32, 5> fills; // C-0, C-2, F#3, C-5 and C-7, from the script that worked out the table.
+        std::array<juce::uint32, 5> fills; // Of the example notes.
     };
-    constexpr std::array<int, 5> semitones{0, 24, 42, 60, 84};
-    constexpr std::array<juce::uint32, 5> withoutHue{0xff266030, 0xff2d6888, 0xff9161cc, 0xffe9748b, 0xffecd562};
+    constexpr std::array<juce::uint32, 5> withoutHue{0xff22612d, 0xff28688a, 0xff925fd0, 0xffed728b, 0xffedd459};
     // Two nearly equal yellow-greens can give very different fills. The hue of the instrument then lies half a turn
     // from the middle of the hues of the pitches, and the way to it changes direction.
     const std::array examples{
         Example{0xffffffff, withoutHue},
         Example{0xff808080, withoutHue},
         Example{0xff8b8680, withoutHue}, // A grey with so little of a hue that it counts as none
-        Example{0xffb0a890, {0xff005a84, 0xff8237d2, 0xffd33798, 0xffff6948, 0xfff7d200}}, // and one with a little more
-        Example{0xffaacd3c, {0xff005893, 0xff9030c7, 0xffda3284, 0xffff6b1c, 0xffe5d800}}, // Yellow-green, hue 122.3
-        Example{0xffafd72d, {0xff1b6200, 0xff006d73, 0xff007ccf, 0xffa883ff, 0xffffc5d8}}, // and 122.7
+        Example{0xffb0a890, {0xff005d74, 0xff6e40dc, 0xffcd3ba8, 0xffff6855, 0xfff7d200}}, // and one with a little more
+        Example{0xffaacd3c, {0xff005c7b, 0xff7c3ad6, 0xffd43798, 0xffff6a3b, 0xffe8d800}}, // Yellow-green, hue 122.3
+        Example{0xffafd72d, {0xff136300, 0xff006c78, 0xff0074f4, 0xffc277ff, 0xffffc6ca}}, // and 122.7
     };
     for (const auto& example : examples)
-        for (size_t i = 0; i < semitones.size(); ++i) {
+        for (size_t i = 0; i < exampleSemitones.size(); ++i) {
             const juce::Colour instrument{example.instrument};
             CAPTURE(instrument.toDisplayString(false).toStdString());
-            CAPTURE(semitones[i]);
-            const auto fill = look::noteFill(Pitch{Pitch::lowest + semitones[i]}, instrument);
+            CAPTURE(exampleSemitones[i]);
+            const auto fill = look::noteFill(Pitch{Pitch::lowest + exampleSemitones[i]}, instrument);
             CHECK(channelDifference(fill, juce::Colour{example.fills[i]}) <= 1);
         }
+}
+
+TEST_CASE("without any of the instrument's hue, a note keeps its own hue and saturation with every instrument")
+{
+    constexpr std::array<juce::uint32, 5> fills{0xff006320, 0xff006994, 0xff9a54e6, 0xffff6287, 0xfff4d300};
+    for (size_t i = 0; i < exampleSemitones.size(); ++i) {
+        CAPTURE(exampleSemitones[i]);
+        const auto fill = look::noteFill(Pitch{Pitch::lowest + exampleSemitones[i]}, juce::Colours::red, 0.0);
+        CHECK(channelDifference(fill, juce::Colour{fills[i]}) <= 1);
+    }
+    for (const auto pitch : everyPitch()) {
+        CAPTURE(pitch.value());
+        const auto fill = look::noteFill(pitch, juce::Colours::red, 0.0);
+        CHECK(look::noteFill(pitch, juce::Colour{0xff808080}, 0.0) == fill);
+        for (int number = 1; number <= look::numInstrumentColours; ++number) {
+            CAPTURE(number);
+            CHECK(look::noteFill(pitch, look::instrumentColour(number), 0.0) == fill);
+        }
+    }
 }
 
 TEST_CASE("the brightness of a fill rises with the pitch and never depends on the instrument")

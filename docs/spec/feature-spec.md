@@ -526,9 +526,9 @@ after    E-2  C-2  .    D-2
 1. **Brightness** (CIE L\*): 36 + 49 × (*n* / 84)^1.75. It never depends on the instrument.
 2. **Hue of the pitch:** 147 + 311 × *n* / 84 degrees. It goes from green through blue, purple and red to yellow.
 3. **Hue of the instrument:** that of its colour, or 360 more, whichever is nearer to 302.5.
-4. **Hue of the fill:** 0.7 × the hue of the pitch + 0.3 × the hue of the instrument. This 0.3 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.3 after seeing 0.2, 0.3 and 0.5 side by side. So the colour inside a note stands for its pitch and says little about its instrument: instruments 4 and 11, 6 and 9, and 15 and 17 look the same there on every note. The border and the number tell the instruments apart.
+4. **Hue of the fill:** 0.75 × the hue of the pitch + 0.25 × the hue of the instrument. This 0.25 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.25 as the default, after seeing 0, 0.2, 0.3 and 0.5 as well. So the colour inside a note stands for its pitch and says little about its instrument: instruments 4 and 11, 6 and 9, and 15 and 17 look the same there on every note. The border and the number tell the instruments apart.
 5. **Saturation:** as high as a screen can show, but at most 0.235 at C-0, falling evenly to 0.19 at C-7.
-6. **An instrument without a hue,** white or grey, with a saturation under 0.02: the note keeps the hue of its pitch, at 76% of its saturation. That is 1 − 0.8 × the blend.
+6. **An instrument without a hue,** white or grey, with a saturation under 0.02: the note keeps the hue of its pitch, at 80% of its saturation. That is 1 − 0.8 × the blend. With a blend of 0 it would keep all of it, and a note would have the same fill with every instrument.
 
 The rule works for any instrument colour, not only for the defaults. Its values are together at the top of `app/look/NoteColours.cpp`.
 

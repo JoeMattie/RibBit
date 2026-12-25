@@ -9,7 +9,7 @@ struct Rule {
     double lowestBrightness = 36.0, highestBrightness = 85.0;
     double brightnessCurve = 1.75; // With 1 it rises evenly, and with more it rises later.
     double lowestSaturation = 0.235, highestSaturation = 0.19; // OKLCH chroma, or as much as the screen can show.
-    double instrumentShare = 0.3; // Of the hue: 0 is that of the pitch alone, 1 that of the instrument alone.
+    double instrumentShare = 0.25; // Of the hue: 0 is that of the pitch alone, 1 that of the instrument alone.
 };
 constexpr Rule rule{};
 
@@ -125,18 +125,20 @@ double nearTheMiddle(double hue)
 }
 
 // The brightness comes from the pitch alone, so that low notes are dark and high ones light with every instrument.
-juce::Colour workOutFill(double place, std::optional<double> instrumentHue)
+juce::Colour workOutFill(Pitch pitch, std::optional<double> instrumentHue, double instrumentShare)
 {
+    constexpr double steps = Pitch::highest - Pitch::lowest;
+    const auto place = (pitch.value() - Pitch::lowest) / steps;
     const auto brightness =
         between(rule.lowestBrightness, rule.highestBrightness, std::pow(place, rule.brightnessCurve));
     const auto ownHue = between(rule.lowestHue, rule.highestHue, place);
     const auto wanted = between(rule.lowestSaturation, rule.highestSaturation, place);
     if (!instrumentHue) { // Then the instrument shows by taking saturation away.
         const auto hue = directionOf(ownHue);
-        const auto chroma = mostChromaOnScreen(brightness, hue, wanted) * (1 - 0.8 * rule.instrumentShare);
+        const auto chroma = mostChromaOnScreen(brightness, hue, wanted) * (1 - 0.8 * instrumentShare);
         return onScreen(withBrightness(brightness, chroma, hue));
     }
-    const auto hue = directionOf(between(ownHue, nearTheMiddle(*instrumentHue), rule.instrumentShare));
+    const auto hue = directionOf(between(ownHue, nearTheMiddle(*instrumentHue), instrumentShare));
     return onScreen(withBrightness(brightness, mostChromaOnScreen(brightness, hue, wanted), hue));
 }
 
@@ -147,7 +149,7 @@ FillOfEachNote workOutFills(juce::Colour instrument)
     FillOfEachNote fills;
     const auto hue = hueOf(instrument);
     for (size_t note = 0; note < fills.size(); ++note)
-        fills[note] = workOutFill(static_cast<double>(note) / static_cast<double>(fills.size() - 1), hue);
+        fills[note] = workOutFill(Pitch{Pitch::lowest + static_cast<int>(note)}, hue, rule.instrumentShare);
     return fills;
 }
 
@@ -173,6 +175,11 @@ juce::Colour noteFill(Pitch pitch, juce::Colour instrument)
         fills = kept.emplace(instrument.getARGB(), workOutFills(instrument)).first;
     }
     return fills->second[static_cast<size_t>(pitch.value() - Pitch::lowest)];
+}
+
+juce::Colour noteFill(Pitch pitch, juce::Colour instrument, double instrumentShare)
+{
+    return workOutFill(pitch, hueOf(instrument), instrumentShare);
 }
 
 juce::Colour instrumentColour(int instrumentNumber)

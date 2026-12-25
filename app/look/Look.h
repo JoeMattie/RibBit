@@ -57,6 +57,9 @@ juce::Font fixedWidth(); // Licence texts, whose columns only line up when all l
 // thread, because it keeps what it worked out.
 juce::Colour noteFill(Pitch, juce::Colour instrument);
 
+// The same with another share of the instrument's hue. With 0, a note has the same fill with every instrument.
+juce::Colour noteFill(Pitch, juce::Colour instrument, double instrumentShare);
+
 // The border of an instrument's notes, and the instrument's number in the synth strip. Instruments count from 1, as
 // on screen. The colours repeat after the last one, so always show the number as well.
 inline constexpr int numInstrumentColours = 20;
