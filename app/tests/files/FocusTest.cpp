@@ -2,6 +2,7 @@
 
 #include "QuickPage.h"
 #include "grid/GridArea.h"
+#include "shell/Drawer.h"
 
 using namespace iconsequence;
 using test::partOf;
@@ -183,4 +184,44 @@ TEST_CASE("when nothing had the keyboard before a window, nothing has it afterwa
     rig.type(escape);
     REQUIRE(rig.panel() == nullptr);
     CHECK(rig.focused() == nullptr);
+}
+
+TEST_CASE("when Options takes the button away that had the keyboard, the grid gets it")
+{
+    for (const auto* name : {"Root", "Scale or chord"})
+        for (const bool isByMouse : {false, true}) {
+            CAPTURE(std::string{name});
+            CAPTURE(isByMouse);
+            FocusPage rig;
+            rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+            rig.put(0, 1, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
+            auto& choice = rig.button(name);
+            choice.grabKeyboardFocus();
+            rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options"))); // Which does not take the keyboard.
+            REQUIRE(partOf<Drawer>(rig.page) != nullptr);
+
+            auto& twoRows = rig.button("Two rows");
+            if (isByMouse) {
+                rig.click(rig.placeOf(twoRows));
+                rig.clickInGrid(5, 8); // Only closes the drawer.
+            } else {
+                twoRows.grabKeyboardFocus();
+                rig.type(returnKey);
+                rig.type(escape);
+            }
+            REQUIRE_FALSE(choice.isShowing());
+            REQUIRE(partOf<Drawer>(rig.page) == nullptr);
+            CHECK(rig.focused() == partOf<GridArea>(rig.page));
+
+            REQUIRE(rig.app.workspace.cursor() == SlotPosition{});
+            rig.type(rightKey);
+            CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
+            rig.type(deleteKey);
+            CHECK(rig.app.workspace.shownSlot({0, 1}) == Slot{});
+            rig.type(returnKey);
+            CHECK(rig.panel() == nullptr);
+            auto* before = rig.focused();
+            rig.type(tab);
+            CHECK(rig.focused() != before);
+        }
 }
