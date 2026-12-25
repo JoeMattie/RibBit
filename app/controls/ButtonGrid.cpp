@@ -32,18 +32,17 @@ bool holdsAnything(const Slot& slot)
 
 } // namespace
 
-ButtonGrid::ButtonGrid(AppContext& context)
-    : workspace(context.workspace), songChanges(context.songChanges), play(context.workspace)
+ButtonGrid::ButtonGrid(AppContext& context) : workspace(context.workspace), songChanges(context.songChanges)
 {
-    setTitle("Edit and play");
+    setTitle("Edit notes");
     setFocusContainerType(FocusContainerType::focusContainer);
 
     clear.setSignColour(look::colour::clearSign);
     connect(clear, [this] { workspace.clear(); });
-    connectStepButton(stepBack, -1, stepBackPress);
-    addAndMakeVisible(play);
-    connectStepButton(stepForward, 1, stepForwardPress);
+    connect(patternBreak, [this] { workspace.enterBreak(); });
     connect(stopNote, [this] { workspace.enterStop(); });
+    connectStepButton(stepBack, -1, stepBackPress);
+    connectStepButton(stepForward, 1, stepForwardPress);
     addPitchButtons();
 
     workspace.addListener(this);
@@ -104,7 +103,7 @@ void ButtonGrid::paint(juce::Graphics& g)
 
 void ButtonGrid::resized()
 {
-    juce::Array<juce::Component*> all{&clear, &stepBack, &play, &stepForward, &stopNote};
+    juce::Array<juce::Component*> all{&clear, &patternBreak, &stopNote, &stepBack, &stepForward};
     all.addArray(pitchButtons);
 
     const auto area = getLocalBounds().reduced(look::size::gap);
