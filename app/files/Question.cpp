@@ -344,8 +344,7 @@ Question soundNotSaved(const juce::String& name, const Error& error)
 Question soundGotOtherName(const juce::String& name, const juce::String& newName)
 {
     return message("The new sound is called " + quoted(newName) + ".",
-                   "You already have a sound called " + quoted(name) +
-                       ", and it was not replaced. The instrument in the song is still called " + quoted(name) + ".");
+                   "You already have a sound called " + quoted(name) + ", and it was not replaced.");
 }
 
 Question soundNotRenamed(const juce::String& name, const Error& error)

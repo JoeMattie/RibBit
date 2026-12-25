@@ -102,6 +102,24 @@ struct AlfaRig : SynthRig {
 
     juce::TextEditor& nameField() { return test::find<juce::TextEditor>(page->titleRow(), "Name of the sound"); }
 };
+
+// The question before Delete stands there.
+juce::Image aboveRenameAndDelete(SynthRig& rig)
+{
+    const auto& rename = test::buttonNamed(*rig.page, "Rename");
+    const auto& underneath = test::buttonNamed(*rig.page, "Show controls"); // As wide as both.
+    return rename.getParentComponent()->createComponentSnapshot(
+        underneath.getBounds().withTop(0).withBottom(rename.getY()));
+}
+
+bool looksTheSame(const juce::Image& one, const juce::Image& other)
+{
+    for (int y = 0; y < one.getHeight(); ++y)
+        for (int x = 0; x < one.getWidth(); ++x)
+            if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+                return false;
+    return one.getBounds() == other.getBounds();
+}
 } // namespace
 
 TEST_CASE("Undo goes back to the sound that an instrument had, and every button works on that one")
@@ -121,6 +139,7 @@ TEST_CASE("Undo goes back to the sound that an instrument had, and every button 
             rig.deleteSound("Beta");
             CHECK(rig.kept() == "Alfa: 2");
             CHECK(rig.presetName() == "none");
+            CHECK(rig.shownSoundName() == "Alfa (changed)");
         }
         SUBCASE("Rename")
         {
@@ -186,6 +205,15 @@ TEST_CASE("the page and the strip call an instrument what the list calls its sou
     listChangesByItself("Beta", "Gamma");
     test::buttonNamed(view, "Sound: Gamma");
     test::buttonNamed(view, "Instrument 1, Gamma");
+
+    press(view, "Sound: Gamma");
+    auto& list = test::find<SynthPage>(view, "Edit instrument");
+    press(list, "Delete");
+    test::wait(600);
+    press(list, test::reallyDelete("Gamma"));
+    test::buttonNamed(list.titleRow(), "Sound: Alfa"); // What the song calls it, once the list has none for it.
+    press(view, "Close");
+    test::buttonNamed(view, "Sound: Alfa");
 }
 
 TEST_CASE("in an opened song the name decides, and the question before Delete names the sound that goes")
@@ -309,7 +337,7 @@ TEST_CASE("after Rename and Undo, an instrument that only had the name still has
     CHECK(rig.kept().empty());
 }
 
-TEST_CASE("the question before Delete fits on its button, and says the whole name to a screen reader")
+TEST_CASE("the question before Delete says the whole name to a screen reader, and goes away for another sound")
 {
     AlfaRig rig;
     const juce::String name = "A long name that a person gave a bass 12"; // As long as it may be.
@@ -317,19 +345,41 @@ TEST_CASE("the question before Delete fits on its button, and says the whole nam
     REQUIRE(rig.instrument.renamePreset(name).ok());
     rig.settle();
     auto& button = test::buttonNamed(*rig.page, "Delete");
+    const auto usual = aboveRenameAndDelete(rig);
     test::press(*rig.page, "Delete");
-    CHECK(button.getButtonText().startsWith(test::reallyDelete("A long").dropLastCharacters(2)));
-    CHECK(button.getButtonText().endsWith(test::reallyDelete("12").getLastCharacters(4)));
-    const auto widthInside = button.getWidth() - 2 * 6 - look::size::warningSign - look::size::gap;
-    const auto nameLine = button.getButtonText().fromLastOccurrenceOf(" ", false, false);
-    CHECK(nameLine == button.getButtonText().fromFirstOccurrenceOf("Really delete ", false, false));
-    CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), nameLine) <= widthInside);
+    CHECK(test::nameOf(button) == test::reallyDelete(name));
     CHECK(button.getTooltip().contains(name));
-    CHECK_FALSE(rig.offers("Rename")); // The question needs its room.
+    CHECK_FALSE(looksTheSame(aboveRenameAndDelete(rig), usual));
+
     rig.choose("Low");
     rig.choose(name.toRawUTF8());
-    CHECK(rig.offers("Rename"));
-    CHECK(button.getButtonText() == "Delete");
+    CHECK(test::nameOf(button) == "Delete");
+    CHECK(test::buttonNamed(*rig.page, "Rename").isEnabled());
+    CHECK(looksTheSame(aboveRenameAndDelete(rig), usual));
+}
+
+// So that nobody takes "Bass 12" for "Bass 13", however long the name is.
+TEST_CASE("the question before Delete shows every part of the name")
+{
+    const auto questionAbout = [](const juce::String& name) {
+        AlfaRig rig;
+        REQUIRE(rig.instrument.renamePreset(name).ok());
+        rig.settle();
+        test::press(*rig.page, "Delete");
+        return aboveRenameAndDelete(rig);
+    };
+    for (const auto& name : {juce::String{"A long name that a person gave a bass 12"},
+                             juce::String{"ELECTROMECHANICAL INSTRUMENTATION PADS 1"},
+                             juce::String{"Donaudampfschifffahrtsgesellschaft12"},
+                             juce::String::repeatedString("W", PresetList::longestName)}) {
+        CAPTURE(name);
+        const auto question = questionAbout(name);
+        CHECK(looksTheSame(question, questionAbout(name)));
+        for (const auto place : {0, name.length() / 2, name.length() - 1}) {
+            CAPTURE(place);
+            CHECK_FALSE(looksTheSame(question, questionAbout(name.replaceSection(place, 1, "3"))));
+        }
+    }
 }
 
 TEST_CASE("saving a sound again after it was deleted is no step for Undo")
