@@ -678,7 +678,8 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 - **Export** goes on, and so does the Return key, unless the Tab key has led to Cancel or to the button for Microsoft's page. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
 - The Tab key goes from one choice to the next, and the arrow keys change it.
 - The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. WAV and MP3 each keep their own quality. They are not part of a song.
-- All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export that changes no choice writes nothing into the settings.
+- All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export stores only the choices that are not as the window offered them. But a running copy writes its settings as a whole, also when only the folder of the export is new. So it can still undo what was picked in another copy since its own start.
+- While [MP3 is greyed out](#mp3-on-windows), an export leaves the remembered kind of file alone. So the window begins with MP3 again once there is an encoder.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
 
 | Choice | Options | Default |
@@ -733,8 +734,8 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 - **Windows N editions** lack it until the user adds the [Media Feature Pack](https://support.microsoft.com/en-us/windows/experience/platform-variants/media-feature-pack-for-windows-n). The app must still start there, so load the Windows media parts only when needed, for example with [delayed loading](https://learn.microsoft.com/en-us/cpp/build/reference/linker-support-for-delay-loaded-dlls).
 - **How to check:** when the export window opens, [ask Windows](https://learn.microsoft.com/en-us/windows/win32/api/mfapi/nf-mfapi-mftenumex) for an encoder that makes MP3. Do not go by the name of the edition.
 - **If there is none:** MP3 is greyed out and WAV is chosen. The text says: "This edition of Windows has no MP3 encoder. WAV works. To add MP3, install Microsoft's free Media Feature Pack and restart the computer." It includes a link to Microsoft's page.
-- **If there is more than one,** for example from another program, the first that takes our settings is used.
-- **If there is one, but it does not start,** or Windows does not start its media parts, as in safe mode: MP3 is greyed out and WAV is chosen. The text says: "The MP3 encoder of this computer does not start. WAV works." There is no link, because the Media Feature Pack would not help.
+- **If there is more than one,** for example from another program, the first that takes our settings is used. The window tries only the best quality. Microsoft's encoder has all three. Another one that lacks the best is greyed out, and one that lacks only a lower one fails after the song has been worked out.
+- **If there is one, but it does not start,** or Windows does not start its media parts, as in safe mode or with a damaged file: MP3 is greyed out and WAV is chosen. The text says: "The MP3 encoder of this computer does not start. WAV works." There is no link, because the Media Feature Pack would not help.
 
 ### Progress and cancel
 
