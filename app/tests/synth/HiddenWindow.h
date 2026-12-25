@@ -38,12 +38,8 @@ private:
     void point(const juce::Component& target, juce::ModifierKeys buttons, juce::int64 time, juce::Point<int> offset,
                juce::MouseInputSource::InputSourceType source)
     {
-        const auto place = getLocalPoint(&target, target.getLocalBounds().getCentre() + offset);
-        // JUCE also asks where the real mouse is. So the window lies where that is over the first place. It stays
-        // there, because JUCE counts two clicks as one double click only at the same place of the screen.
-        if (!std::exchange(isPlaced, true))
-            corner = juce::Desktop::getMousePosition() - place;
-        getPeer()->handleMouseEvent(source, place.toFloat(), buttons, juce::MouseInputSource::defaultPressure,
+        pointer = getLocalPoint(&target, target.getLocalBounds().getCentre() + offset).toFloat();
+        getPeer()->handleMouseEvent(source, pointer, buttons, juce::MouseInputSource::defaultPressure,
                                     juce::MouseInputSource::defaultOrientation, time);
     }
 
@@ -51,9 +47,15 @@ private:
     public:
         Peer(HiddenWindow& owner, int styleFlags) : juce::ComponentPeer(owner, styleFlags), window(owner) {}
 
-        juce::Rectangle<int> getBounds() const override { return window.getLocalBounds() + window.corner; }
-        juce::Point<float> localToGlobal(juce::Point<float> place) override { return place + window.corner.toFloat(); }
-        juce::Point<float> globalToLocal(juce::Point<float> place) override { return place - window.corner.toFloat(); }
+        juce::Rectangle<int> getBounds() const override { return window.getLocalBounds() + corner; }
+        juce::Point<float> localToGlobal(juce::Point<float> place) override { return place + corner.toFloat(); }
+        // JUCE also asks where the real mouse is, which somebody may be using. That is far from this window, and counts
+        // as the place of the last press or release.
+        juce::Point<float> globalToLocal(juce::Point<float> place) override
+        {
+            const auto isOnScreen = place.x < static_cast<float>(corner.x) / 2;
+            return isOnScreen ? window.pointer : place - corner.toFloat();
+        }
         bool contains(juce::Point<int> place, bool) const override { return window.getLocalBounds().contains(place); }
         bool isShowing() const override { return true; }
         bool isFocused() const override { return true; }
@@ -80,6 +82,8 @@ private:
         void textInputRequired(juce::Point<int>, juce::TextInputTarget&) override {}
 
     private:
+        static constexpr juce::Point<int> corner{100'000, 100'000};
+
         HiddenWindow& window;
     };
 
@@ -88,8 +92,7 @@ private:
         return new Peer(*this, options.getStyleFlags());
     }
 
-    juce::Point<int> corner;
-    bool isPlaced = false;
+    juce::Point<float> pointer;
 };
 
 } // namespace iconsequence::test

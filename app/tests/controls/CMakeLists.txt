@@ -1,6 +1,7 @@
 iconsequence_app_test(controls SOURCES
     ChosenSoundTest.cpp
     ControlsAreaTest.cpp
+    DeliberatePressTest.cpp
     HeldNotesTest.cpp
     KeyboardTest.cpp
     MovedPlaceTest.cpp
