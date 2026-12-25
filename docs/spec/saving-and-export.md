@@ -53,7 +53,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
-| Export WAV | Makes a [sound file](#3-mp3-and-wav) of the whole song. It asks for a name and place first. |
+| Export WAV | Makes a [sound file](#3-mp3-and-wav) of the whole song. It first asks [what kind](#choices-in-the-export-window), then for a name and place. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
@@ -565,9 +565,12 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 ### Choices in the export window
 
-The first step has no such window. **Export WAV** in the SONG window asks only for the name and the place, and takes the defaults for a WAV. MP3, 24-bit and the exact stop follow as steps of their own, and the window comes with the first of them.
+**Export WAV** in the SONG window opens a small window with the choices for a WAV, all of them in sight. After that, the system's window asks for the name and the place. MP3 follows as a step of its own, with its place in the same window. Until then, the window does not mention it.
 
-The app remembers these choices. They are not part of a song.
+- **Export** goes on, and so does the Return key, unless Cancel has the focus. **Cancel** and the Escape key close the window and change nothing.
+- The Tab key goes from one choice to the next, and the arrow keys change it.
+- The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. They are not part of a song.
+- If the settings file is damaged or says something that this version does not know, that choice is back at its default.
 
 | Choice | Options | Default |
 |---|---|---|
@@ -908,6 +911,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | Note positions | A short click on every step appears where expected, to the sample. The first one is at the very first sample. |
 | Loud song | 8 loud tracks at 100% through the mixer stay at or below -1 dBFS, and no message appears. |
 | Safety net | A signal above 0 dBFS is put in after the limiter. The loudest sample in the file is at -1 dBFS, and the message gives the right amount. |
+| Choices | The first time, Export alone gives a 16-bit WAV that fades out. Whatever is chosen is in the file: the bits in its header, and exactly the length of the song with the last 5 ms fading to zero. The last choices are back after a restart. With a damaged or an old settings file, they are the defaults. Cancel and Escape leave no file and no setting. All of it works with the mouse and with the keyboard, at the usual size and at 768 x 480. |
 | Same bytes | Exporting twice gives identical WAV files. |
 | Cancel | Cancelling at 1%, 50% and 99% leaves no new file, and an older file is unchanged. On a Mac, before the user cancels, another program **replaces** the unfinished file: its file is kept, and the app says where it is. In another run it **writes into** the unfinished file without replacing it: the file is deleted, with what was written into it. On Windows, both attempts fail. |
 | MP3 | Read back with a separate decoder: right length within 0.1 seconds, clicks in the right places after allowing for the start gap, level within 1 dB. |

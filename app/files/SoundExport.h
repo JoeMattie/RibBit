@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BackgroundWork.h"
+#include "ExportChoices.h"
 #include "Question.h"
 #include "songfile/storage/FileSaver.h"
 
@@ -23,7 +24,8 @@ public:
 
     // Call it only while none is running. An older file with this name stays whole until the new one is finished, and
     // it is replaced only if its content is the one that the person agreed to.
-    void start(SongState, const juce::File& target, const Agreed&, std::function<void(const SaveEnd&)> then);
+    void start(SongState, const ExportChoices&, const juce::File& target, const Agreed&,
+               std::function<void(const SaveEnd&)> then);
     // Asks it to stop, which takes a moment. Once the file has its name, it stays.
     void cancel() { shouldCancel = true; }
 
@@ -38,7 +40,7 @@ public:
 
 private:
     // An Error means that there is no file, whatever the place: the person has cancelled, or nothing can be heard.
-    Result<SaveEnd> makeFile(const Song&, const juce::File& target, const Agreed&);
+    Result<SaveEnd> makeFile(const Song&, const ExportChoices&, const juce::File& target, const Agreed&);
     void tell(const std::vector<SaveEnd>& news);
     void tellAboutFilesOf(const SaveEnd&);
     void timerCallback() override;
