@@ -4,6 +4,7 @@
 #include "../controls/WindowKeys.h"
 #include "../controls/Workspace.h"
 #include "../options/Toggles.h"
+#include "ChoiceButton.h"
 #include "ComputerKeyboard.h"
 #include "KeyRange.h"
 #include "Piano.h"
@@ -53,6 +54,8 @@ private:
     KeyRange range;
     ToolButton octaveDown{Icon::stepBack, "Octave", "Octave down", "Shows lower keys"};
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
+    ChoiceButton root;
+    ChoiceButton scale;
     ToolButton computerKeys{Icon::computerKeys, "Computer", "Computer keys"};
     ToolButton write{Icon::write, "Write", "Write notes", "The keys put notes at the cursor. Off: they only play"};
 

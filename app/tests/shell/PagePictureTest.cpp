@@ -72,6 +72,13 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("page");
     rig.app.toggles.set(Toggle::twoRowKeyboard, true);
     rig.keepInEverySize("two-rows");
+    for (const auto& [name, chosen] : {std::pair{"d-minor", RootAndScale{.root = 2, .scale = Scale::minor}},
+                                       std::pair{"g-7", RootAndScale{.root = 7, .scale = Scale::seventh}},
+                                       std::pair{"off", RootAndScale{.scale = Scale::off}}}) {
+        rig.app.toggles.setRootAndScale(chosen);
+        rig.keepInEverySize("two-rows-" + juce::String(name));
+    }
+    rig.app.toggles.setRootAndScale({});
     rig.app.toggles.setComputerKeysPlayNotes(true);
     rig.keepInEverySize("two-rows-letters");
     rig.app.toggles.setComputerKeysPlayNotes(false);

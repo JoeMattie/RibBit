@@ -1,4 +1,5 @@
 #include "Toggles.h"
+#include "../keyboard/KeyLayout.h"
 
 #include <array>
 
@@ -37,6 +38,8 @@ static_assert(isInListOrder());
 
 constexpr auto playheadKey = "options.playheadStyle";
 constexpr auto computerKeysKey = "keyboard.computerKeysPlayNotes";
+constexpr auto rootKey = "keyboard.root";
+constexpr auto scaleKey = "keyboard.scale";
 
 // The settings file holds words, so a new style can go anywhere in the list.
 constexpr std::array playheadStyleNames{
@@ -98,6 +101,25 @@ void Toggles::setComputerKeysPlayNotes(bool shouldPlay)
 {
     if (computerKeysPlayNotes() != shouldPlay)
         store(computerKeysKey, shouldPlay);
+}
+
+RootAndScale Toggles::rootAndScale() const
+{
+    RootAndScale chosen;
+    chosen.root = juce::jlimit(0, semitonesPerOctave - 1, stored.getIntValue(rootKey, chosen.root));
+    const auto name = stored.getValue(scaleKey);
+    for (const ScaleInfo& info : scaleTable())
+        if (name == info.key)
+            chosen.scale = info.scale;
+    return chosen;
+}
+
+void Toggles::setRootAndScale(RootAndScale wanted)
+{
+    if (rootAndScale() == wanted)
+        return;
+    stored.setValue(rootKey, wanted.root);
+    store(scaleKey, scaleTable()[static_cast<std::size_t>(wanted.scale)].key);
 }
 
 void Toggles::store(const char* key, const juce::var& value)

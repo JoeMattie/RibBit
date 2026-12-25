@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../keyboard/RootAndScale.h"
+
 #include <span>
 
 namespace iconsequence {
@@ -53,6 +55,10 @@ public:
     /// Whether letters on the computer's keyboard play notes. Off at first. The switch is by the piano keys.
     bool computerKeysPlayNotes() const;
     void setComputerKeysPlayNotes(bool);
+
+    /// Which of the two rows' keys are light. C Major at first, as on a piano. The choices are by the keys.
+    RootAndScale rootAndScale() const;
+    void setRootAndScale(RootAndScale);
 
     class Listener {
     public:

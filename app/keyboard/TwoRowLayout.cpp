@@ -33,23 +33,17 @@ juce::Rectangle<float> boundsOf(KeyRow row, int place, juce::Rectangle<float> ar
     return {left + width - topWidth / 2, area.getY(), topWidth, area.getHeight() * topKeyHeight};
 }
 
-/// Whether this is one of the light keys. So far they are the white ones of a piano.
-bool isLight(Pitch pitch)
-{
-    return !piano::isBlack(pitch);
-}
-
 struct KeyColours {
     juce::Colour fill;
     juce::Colour text;
 };
 
-KeyColours coloursOf(Key key, bool isDown)
+KeyColours coloursOf(Key key, bool isLight, bool isDown)
 {
     if (isDown)
         return {look::colour::active, look::colour::textOnActive};
     const bool isTop = key.row == KeyRow::top;
-    if (isLight(key.pitch))
+    if (isLight)
         return {isTop ? look::colour::topKeyLight : look::colour::bottomKeyLight, look::colour::textOnBright};
     return {isTop ? look::colour::topKeyDark : look::colour::bottomKeyDark, look::colour::textOnDark};
 }
@@ -76,10 +70,11 @@ void drawComputerKey(juce::Graphics& g, const juce::String& letter, juce::Rectan
     g.drawText(letter, cap, juce::Justification::centred, false);
 }
 
-void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, const KeyState& state)
+void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, const RootAndScale& scale,
+                  const KeyState& state)
 {
     const bool isTop = key.row == KeyRow::top;
-    const auto colours = coloursOf(key, state.isDown);
+    const auto colours = coloursOf(key, scale.contains(key.pitch), state.isDown);
     // Keys hang from the top edge, so only their lower corners look round.
     constexpr float cornerOfKey = 3.0f;
     auto shape = whole.reduced(0.5f, 0).withTop(-look::size::corner);
@@ -104,6 +99,8 @@ void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, cons
     if (state.letter.isNotEmpty())
         drawComputerKey(g, state.letter,
                         isTop ? words.withTrimmedBottom(circleSize) : name.removeFromRight(name.getWidth() * 0.47f));
+    if (scale.isRoot(key.pitch))
+        g.setFont(look::font::label().boldened());
     g.drawText(piano::noteNameOf(key.pitch), name, juce::Justification::centred, false);
 }
 
@@ -145,7 +142,7 @@ void TwoRowLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> 
             const auto pitch = noteAt(row, place, start);
             const auto bounds = boundsOf(row, place, area);
             if (pitch && g.getClipBounds().toFloat().intersects(bounds))
-                drawKeyInRow(g, Key(*pitch, row), bounds, stateOf(Key(*pitch, row)));
+                drawKeyInRow(g, Key(*pitch, row), bounds, scale, stateOf(Key(*pitch, row)));
         }
 }
 
