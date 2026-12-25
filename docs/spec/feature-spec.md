@@ -554,7 +554,8 @@ These details are **Proposal**:
 - **On the page of a sound,** a chosen control takes digits, minus and full stop first, to type a number. Only the other keys play notes then. A German keyboard has the minus at the place of `/`.
 - **With Shift, Ctrl, Alt or Cmd,** the keys play nothing, so that shortcuts go on working.
 - **The number pad plays nothing,** also where it types the same as one of the keys, such as `/` or `.`.
-- **The piano goes by the letter,** as before: A, W, S, E and so on are laid out like its keys, and Z and X change the octave.
+- **A held letter ends when you let go of it.** It also ends when somebody presses Stop, switches **Computer** off, brings another window to the front or chooses another keyboard. A key that is still held then plays nothing until it is pressed again.
+- **The piano goes by the letter,** as before: A, W, S, E and so on are laid out like its keys, and Z and X change the octave. What is said here about shortcuts, the number pad and held letters is the same for it.
 
 ### Root and scale
 
