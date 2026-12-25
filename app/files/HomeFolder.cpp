@@ -40,22 +40,26 @@ bool isNoFolder(Disk& disk, const fs::path& folder)
     return found == Found::nothing || found == Found::file;
 }
 
-// Also when the folder does not let anybody look.
+// Also when the folder does not let anybody look, or when one of them is behind a link to a drive that is out.
 bool mayHold(Disk& disk, const fs::path& folder, const FileKind& kind)
 {
     std::vector<FileInFolder> files;
+    std::vector<std::string> away;
+    const auto isOne = [&](const std::string& name) { return isNamedLike(kind, name); };
     return !isNoFolder(disk, folder) &&
-           (disk.list(folder, files) != DiskResult::done ||
-            std::ranges::any_of(files, [&](const FileInFolder& file) { return isNamedLike(kind, file.name); }));
+           (disk.list(folder, files) != DiskResult::done || std::ranges::any_of(files, isOne, &FileInFolder::name) ||
+            disk.listLinksToMissingDrives(folder, away) != DiskResult::done || std::ranges::any_of(away, isOne));
 }
 
 bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind)
 {
     std::vector<std::string> inside;
+    std::vector<std::string> away; // Each of them may lead to a folder with songs, whatever its name is.
     const auto holdsOne = [&](const std::string& name) { return mayHold(disk, folder / pathOf(name), kind); };
     return !isNoFolder(disk, folder) &&
            (mayHold(disk, folder, kind) || disk.listFolders(folder, inside) != DiskResult::done ||
-            std::ranges::any_of(inside, holdsOne));
+            std::ranges::any_of(inside, holdsOne) || disk.listLinksToMissingDrives(folder, away) != DiskResult::done ||
+            !away.empty());
 }
 
 bool mayHoldSongsOrSounds(Disk& disk, const fs::path& home)

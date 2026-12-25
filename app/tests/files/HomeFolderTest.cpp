@@ -595,7 +595,42 @@ TEST_CASE("a folder for songs that cannot be read counts as one with songs")
     {
         computer.disk.insteadOfListFolders = refuse;
     }
+    SUBCASE("only the links in it")
+    {
+        computer.disk.insteadOfListLinks = [&](const auto& folder, auto&) { return refuse(folder); };
+    }
     computer.checkThatItIsBesideTheAppButTakesNoFiles();
+}
+
+TEST_CASE("links to a drive that is out count as songs, because nobody can tell what is behind them")
+{
+    struct Link {
+        const char* folder;
+        const char* name;
+        bool counts = true;
+    };
+    for (const auto& link : {Link{"Songs", "Bus.rib"}, Link{"Songs", "Band"}, Link{"Songs/2026", "Bus.rib"},
+                             Link{"Sounds", "Alfa.bit"}, Link{"Sounds", "Leads"}, Link{"Sounds/Leads", "Alfa.bit"},
+                             Link{"Songs/2026", "Band", false}, Link{"Exports", "Bus.rib", false}}) {
+        CAPTURE(link.folder);
+        CAPTURE(link.name);
+        Computer computer;
+        computer.removeLicences(); // Only songs or sounds keep the home folder of this copy beside it.
+        const auto folder = computer.app.getChildFile(link.folder);
+        REQUIRE(folder.createDirectory());
+        computer.checkThatItIsInDocuments(WhyDocuments::withoutItsFiles);
+
+        computer.disk.insteadOfListLinks = [&](const auto& listed, auto& names) {
+            if (listed != pathTo(folder))
+                return std::optional<DiskResult>{};
+            names = {link.name};
+            return std::optional{DiskResult::done};
+        };
+        if (link.counts)
+            computer.checkThatItIsBesideTheApp();
+        else
+            computer.checkThatItIsInDocuments(WhyDocuments::withoutItsFiles);
+    }
 }
 
 TEST_CASE("a file with the name of the test file does not keep the app from trying")
