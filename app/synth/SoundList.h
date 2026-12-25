@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/DeliberatePress.h"
 #include "NotePreview.h"
 #include "OpenInstrument.h"
 
@@ -20,8 +21,6 @@ public:
     void refresh();
 
     void resized() override;
-    void mouseDown(const juce::MouseEvent&) override; // Of the button too.
-    void mouseUp(const juce::MouseEvent&) override;
 
 private:
     class SoundButton;
@@ -29,8 +28,6 @@ private:
 
     std::optional<OwnPresetId> ownSoundInUse() const;
     void deleteOwn();
-    bool questionHasWaitedLongEnough() const;
-    void beginPress();
     // Asks about this one sound only. Choosing another one, or waiting, takes the question back.
     void askBeforeDeleting(std::optional<OwnPresetId>);
     void timerCallback() override { askBeforeDeleting(std::nullopt); }
@@ -41,10 +38,8 @@ private:
     juce::TextButton done{"Show controls"};
     juce::TextButton rename{"Rename"};
     juce::TextButton remove;
+    DeliberatePress deleting{remove};
     std::optional<OwnPresetId> soundToDelete; // While the question is open.
-    double questionShownSince = 0;
-    std::optional<bool> pressMayDelete; // Whether the question had shown long enough when a press began.
-    bool isHeldByMouse = false;
     std::unique_ptr<Shelf> builtIn, own;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundList)

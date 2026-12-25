@@ -9,7 +9,6 @@ namespace {
 constexpr int nameWidth = 260;
 constexpr int acceptWidth = 104; // Room for Replace with its warning sign
 constexpr int cancelWidth = 88;
-constexpr double replaceWarningMilliseconds = 500.0; // How long Replace must show before a press can replace.
 } // namespace
 
 NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
@@ -23,17 +22,10 @@ NameEntry::NameEntry(const PresetList& allPresets) : presets(allPresets)
             accept();
     };
     name.onEscapeKey = [this] { onClose(); };
-    acceptButton.addMouseListener(this, false);
-    acceptButton.onStateChange = [this] { // JUCE puts it down for a key too, and once more when the mouse lets go.
-        if (acceptButton.isDown() && !isHeldByMouse)
-            beginPress();
-    };
     acceptButton.onClick = [this] {
-        const auto mayReplace = std::exchange(pressMayReplace, std::nullopt);
-        const auto mayReplaceNow = warningHasWaitedLongEnough() ? toReplace : std::vector<OwnPresetNumber>{};
-        const auto allowed = mayReplace.value_or(mayReplaceNow);
         showWhatNameMeans();
-        if (toReplace.empty() || toReplace == allowed)
+        const auto mayReplace = replacing.wasMeant();
+        if (toReplace.empty() || mayReplace)
             accept();
     };
     cancelButton.onClick = [this] { onClose(); };
@@ -64,7 +56,6 @@ void NameEntry::open(const juce::String& suggestion, Accept whatToDo)
 {
     acceptName = std::move(whatToDo);
     toReplace.clear(); // Nobody has been warned yet since the line is open.
-    pressMayReplace.reset();
     name.setText(suggestion, false);
     showWhatNameMeans();
     if (isShowing())
@@ -82,7 +73,7 @@ void NameEntry::showWhatNameMeans()
         isTaken && !renamedFrom ? presets.ownNamed(typed.toStdString()) : std::vector<OwnPresetNumber>{};
     if (others != toReplace) { // A warning about another sound is a new one.
         toReplace = others;
-        warningShownSince = juce::Time::getMillisecondCounterHiRes();
+        replacing.warningAppears();
     }
     look::setWarning(acceptButton, !toReplace.empty());
     acceptButton.setEnabled(!problem && !(isTaken && renamedFrom));
@@ -98,31 +89,6 @@ void NameEntry::showWhatNameMeans()
         say("For now, your own sounds are gone when the app closes. The song keeps the ones it uses.");
     else
         say({});
-}
-
-void NameEntry::mouseDown(const juce::MouseEvent& event)
-{
-    if (event.eventComponent != &acceptButton)
-        return;
-    isHeldByMouse = true;
-    beginPress();
-}
-
-void NameEntry::mouseUp(const juce::MouseEvent& event)
-{
-    if (event.eventComponent == &acceptButton)
-        isHeldByMouse = false;
-}
-
-bool NameEntry::warningHasWaitedLongEnough() const
-{
-    return !toReplace.empty() &&
-           juce::Time::getMillisecondCounterHiRes() - warningShownSince >= replaceWarningMilliseconds;
-}
-
-void NameEntry::beginPress()
-{
-    pressMayReplace = warningHasWaitedLongEnough() ? toReplace : std::vector<OwnPresetNumber>{};
 }
 
 void NameEntry::accept()
