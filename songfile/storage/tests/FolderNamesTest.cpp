@@ -105,11 +105,86 @@ TEST_CASE("folder names: a folder that belongs to no user has its whole path, an
     FakeDisk disk = withPrivateFolder();
     FolderNames names(disk, somebody);
     REQUIRE(names.makeMark() == DiskResult::done);
-    for (const fs::path& folder : {stick / "App", users / "Somebody else" / "App", users}) {
+    for (const fs::path& folder : {stick / "App", users}) {
         CAPTURE(folder);
         CHECK(names.nameOf(folder) == NotedFolder{textOf(folder), ""});
         CHECK(FolderNames(disk, {{}, {}, stick}).find(names.nameOf(folder)) == folder);
     }
+}
+
+TEST_CASE("folder names: a note has no e-mail address and no name of a user, whatever the path is")
+{
+    const std::vector<fs::path> folders{
+        somebody.user / "Cloud" / "Drive-me.myself@example.com" / "App",
+        somebody.documents / "me@example.com" / "SOMEBODY's songs" / "App",
+        stick / "Drive-me@example.com" / "App",
+        stick / "Papers of somebody" / "App",
+        users / "Another" / "App",
+        users / "me@example.com",
+    };
+    for (const fs::path& folder : folders) {
+        CAPTURE(folder);
+        FakeDisk disk = withPrivateFolder();
+        for (const fs::path& each : folders)
+            REQUIRE(disk.makeFolder(each) == DiskResult::done);
+        FolderNames names(disk, somebody);
+        REQUIRE(names.makeMark() == DiskResult::done);
+        const NotedFolder noted = names.nameOf(folder);
+        for (const char* who : {"@", "example", "body", "BODY", "nother"})
+            CHECK(noted.name.find(who) == std::string::npos);
+        CHECK(names.find(noted) == folder);
+        CHECK(FolderNames(disk, somebody).find(noted) == folder); // At the next start.
+
+        // The same name on another account has another fingerprint. Nobody else can try whether a name fits.
+        UserFolders there = somebody;
+        there.places = fs::path("/") / "private" / "of the other";
+        FolderNames others(disk, there);
+        REQUIRE(others.makeMark() == DiskResult::done);
+        CHECK(others.nameOf(folder).name != noted.name);
+        CHECK(!others.find(noted));
+
+        // Nobody finds it while its drive is out, but it keeps its name in the note.
+        const auto all = disk.folders;
+        std::erase_if(disk.folders, [&](const fs::path& each) { return each != users && each != stick; });
+        const auto gone = names.find(noted);
+        REQUIRE(gone);
+        CHECK(*gone != folder);
+        CHECK(disk.look(*gone) != Found::folder);
+        CHECK(names.nameOf(*gone) == noted);
+        disk.folders = all;
+        CHECK(names.find(noted) == folder);
+    }
+}
+
+TEST_CASE("folder names: a path that goes back is made straight first")
+{
+    FakeDisk disk = withPrivateFolder();
+    FolderNames names(disk, somebody);
+    REQUIRE(names.makeMark() == DiskResult::done);
+    const fs::path straight = somebody.user / "Music" / "App";
+    CHECK(names.nameOf(somebody.user / ".." / "Somebody" / "Music" / "App") == names.nameOf(straight));
+    CHECK(names.nameOf(stick / ".." / "users" / "Somebody" / "Music" / "App").name == "{User}/Music/App");
+    CHECK(names.nameOf(somebody.user / ".." / ".." / "stick" / "App").name == textOf(stick / "App"));
+}
+
+TEST_CASE("folder names: when a folder has several names, the one that was given counts first")
+{
+    FakeDisk disk = withPrivateFolder();
+    const fs::path music = somebody.user / "Music";
+    const fs::path second = fs::path("/") / "volumes" / "users" / "Somebody"; // As /System/Volumes/Data on a Mac.
+    disk.links[second] = somebody.user;
+    disk.links[second / "Tunes"] = music;
+    disk.links[second / "Tunes" / "App"] = music / "App";
+    disk.links[somebody.user / "Tunes" / "App"] = music / "App";
+    disk.links[somebody.user / "Papers" / "App"] = somebody.documents / "App";
+    for (const fs::path& each : {music / "App", second / "Tunes" / "App", somebody.user / "Tunes" / "App",
+                                 somebody.documents / "App", somebody.user / "Papers" / "App"})
+        REQUIRE(disk.makeFolder(each) == DiskResult::done);
+    FolderNames names(disk, somebody);
+    REQUIRE(names.makeMark() == DiskResult::done);
+    CHECK(names.nameOf(somebody.user / "Tunes" / "App").name == "{User}/Tunes/App");
+    CHECK(names.nameOf(second / "Tunes" / "App").name == "{User}/Music/App");
+    CHECK(names.nameOf(somebody.user / "Papers" / "App").name == "{Documents}/App");
 }
 
 TEST_CASE("folder names: another account finds nothing, also if its user has the same name")

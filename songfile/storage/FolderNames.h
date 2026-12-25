@@ -12,11 +12,14 @@
 namespace iconsequence {
 
 /// A folder of songs, as the note in another one names it. Somebody may give that other one away, and nobody should
-/// read in it what the user is called. Most paths have the user's name in them.
+/// read in it what the user is called or what the e-mail address is. Most paths have the user's name in them, and the
+/// folder of a cloud can have the address.
 struct NotedFolder {
-    /// "{Documents}/RibBit" or "{User}/Downloads/RibBit". A folder that is in neither of them has its whole path.
+    /// "{Documents}/RibBit" or "{User}/Downloads/RibBit". A folder that is in neither of them has its whole path. In
+    /// the place of a name that tells who somebody is, there is a fingerprint of it, such as {0123456789abcdef}.
     std::string name;
-    /// Tells from which account on which computer {Documents} and {User} are. Empty with a whole path.
+    /// Tells on which account on which computer {Documents}, {User} and the fingerprints count. Empty with a whole path
+    /// that has none of them.
     std::string account;
 
     friend bool operator==(const NotedFolder&, const NotedFolder&) = default;
@@ -42,7 +45,8 @@ public:
     std::pair<std::filesystem::path, DiskResult> markFile() const { return {file, markRead}; }
 
     NotedFolder nameOf(const std::filesystem::path& folder) const;
-    /// Nothing for a folder of another account.
+    /// Nothing for a folder of another account. For a fingerprint, this looks for the name in the folder around it. If
+    /// it is not there, the fingerprint stays in the path.
     std::optional<std::filesystem::path> find(const NotedFolder& noted) const;
 
 private:
@@ -51,10 +55,18 @@ private:
         std::filesystem::path stands;
     };
 
+    bool tellsWho(const std::string& name) const;
+    std::string fingerprintOf(const std::string& name) const;
+    std::string withFingerprints(const std::string& rest) const;
+    std::string wholePath(const std::filesystem::path& folder) const;
+    std::filesystem::path follow(std::filesystem::path folder, const std::filesystem::path& rest) const;
+
     Disk& disk;
-    const std::filesystem::path file; ///< With the mark in it.
+    const std::filesystem::path file; ///< With the mark and the key in it.
+    const std::filesystem::path user;
     std::vector<Word> words;
     std::string mark; ///< Of this account. It is a random one and has nothing to do with the user.
+    std::string key;  ///< No note has it. Without it nobody can try whether a fingerprint fits a name.
     DiskResult markRead;
 };
 
