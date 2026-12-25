@@ -716,6 +716,7 @@ TEST_CASE("the page shows how far the export is, and Save works meanwhile")
     const auto shownBox = [&] { return test::partOf<ExportBox>(rig.window); };
     test::Hold hold{rig.exportDisk, pathTo(rig.folders.exports)};
     rig.press(rig.openSongWindow(), "Export WAV or MP3");
+    rig.rest();
     rig.press(*rig.box(), "Export");
     rig.windows->choose(rig.wav);
     rig.waitUntil([&] { return hold.isHeld() && shownBox() != nullptr; });

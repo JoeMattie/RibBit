@@ -689,6 +689,92 @@ TEST_CASE("only a second Return waits, and only when the first one has brought t
     }
 }
 
+namespace {
+// "Save changes?" comes more than a second after a double click in the list, because a save was still running.
+struct LateQuestion : LongListPage {
+    LateQuestion()
+    {
+        saveOpenSongAs("Bus");
+        edit(97);
+        keeper->holdsSavesBack = true;
+        desk.save();
+        edit(98);
+        juce::MouseEvent::setDoubleClickTimeout(500);
+        click(place);
+        clickAgain(place);
+        juce::Thread::sleep(1100);
+        REQUIRE(box() == nullptr);
+        REQUIRE(saves() == 1);
+        keeper->endSaveWell();
+        settle();
+        REQUIRE(isAsking());
+        const auto& save = PageRig::button(*box(), "Save");
+        REQUIRE(page.getLocalArea(&save, save.getLocalBounds()).contains(place));
+    }
+
+    bool isAsking() { return asked().startsWith("Save changes") && box() != nullptr; }
+    size_t saves() const { return keeper->allSaves.size(); }
+
+    const juce::Point<int> place =
+        page.getLocalPoint(&list(), list().getRowPosition(5, true).getTopLeft() + juce::Point{60, 22});
+};
+} // namespace
+
+TEST_CASE("a question that comes late is not answered by presses that were made for what stood there before")
+{
+    LateQuestion rig;
+    const auto clickOnSave = [&] { rig.click(rig.place, 1200); };
+    const auto pressReturn = [&] { rig.type(KeyPress{KeyPress::returnKey}); };
+    std::function<void()> press = clickOnSave;
+    int presses = 1;
+    SUBCASE("a click") {}
+    SUBCASE("a click, and then more of them")
+    {
+        presses = 5;
+    }
+    SUBCASE("Return")
+    {
+        press = pressReturn;
+    }
+    SUBCASE("Return, and then again and again")
+    {
+        press = pressReturn;
+        presses = 5;
+    }
+    for (int number = 1; number <= presses; ++number) {
+        CAPTURE(number);
+        press();
+        CHECK(rig.saves() == 1);
+        REQUIRE(rig.isAsking());
+        juce::Thread::sleep(number < presses ? 300 : 700);
+    }
+    press();
+    CHECK(rig.saves() == 2);
+}
+
+TEST_CASE("a question that comes late takes Return after a short rest, and Cancel and Escape at once")
+{
+    LateQuestion rig;
+    SUBCASE("Return")
+    {
+        juce::Thread::sleep(700);
+        rig.type(KeyPress{KeyPress::returnKey});
+        CHECK(rig.saves() == 2);
+    }
+    SUBCASE("Cancel")
+    {
+        rig.click(rig.placeOfAnswer("Cancel"));
+        CHECK(rig.box() == nullptr);
+        CHECK(rig.saves() == 1);
+    }
+    SUBCASE("Escape")
+    {
+        rig.type(escapeKey);
+        CHECK(rig.box() == nullptr);
+        CHECK(rig.saves() == 1);
+    }
+}
+
 TEST_CASE("a double click on Save opens only the chosen song, also when saving takes a while")
 {
     LongListPage rig;
@@ -696,6 +782,7 @@ TEST_CASE("a double click on Save opens only the chosen song, also when saving t
     rig.edit();
     rig.click(rig.placeOf("Open"));
     const auto place = rig.placeOfAnswer("Save");
+    juce::Thread::sleep(600); // The question has to have been there for half a second.
     rig.keeper->events.clear();
     rig.keeper->holdsSavesBack = true;
     rig.click(place);
@@ -752,6 +839,7 @@ TEST_CASE("a double click on Save does not try again when saving has failed")
     rig.edit();
     rig.click(rig.placeOf("Open"));
     const auto place = rig.placeOf(PageRig::button(*rig.box(), "Save"));
+    juce::Thread::sleep(600); // The question has to have been there for half a second.
     rig.keeper->nextTroubles = {SaveTrouble::other};
     rig.click(place);
     REQUIRE(rig.asked().contains("was not saved"));

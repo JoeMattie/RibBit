@@ -132,11 +132,13 @@ TEST_CASE("the mouse picks MP3 and its quality, which takes the place of the one
             rig.click(rig.button(wavFile));
             CHECK(shows(rig, wavQuality));
             CHECK_FALSE(shows(rig, high));
+            rig.rest();
             rig.click(rig.button("Export"));
             CHECK(rig.windows->heading == "Export WAV");
             CHECK(rig.windows->startedAt == rig.wav);
             return;
         }
+        rig.rest();
         rig.click(rig.button("Export"));
         CHECK(rig.windows->heading == "Export MP3");
         CHECK(rig.windows->startedAt == rig.mp3);
@@ -163,6 +165,7 @@ TEST_CASE("the keyboard picks MP3 and its quality")
         rig.type(rightKey);
         CHECK(rig.isOn(smallFile));
         CHECK(offeredBy(rig) == ExportChoices{.format = SoundFormat::mp3, .mp3Quality = Mp3Quality::smallFile});
+        rig.rest();
         rig.type(returnKey);
         CHECK(rig.box() == nullptr);
         CHECK(rig.windows->heading == "Export MP3");
@@ -266,6 +269,7 @@ TEST_CASE("a computer without an MP3 encoder says why, and makes a WAV")
             rig.type(rightKey);
             CHECK(rig.isOn(wavFile));
             CHECK_FALSE(rig.isOn(mp3File));
+            rig.rest();
             rig.type(returnKey);
             REQUIRE(rig.windows->isOpen());
             rig.windows->choose(rig.wav);

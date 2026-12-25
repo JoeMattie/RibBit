@@ -48,7 +48,10 @@ bool LastInput::wouldMissItsTarget(juce::Point<float> place) const
     if (!isSameClick(place))
         return false;
     auto* area = targetAt(page, place).area;
-    const auto isNew = area != nullptr && !areasThen.contains(area); // It can come up right beside the clicked part.
+    // It can come up right beside the clicked part.
+    const auto isNew = area != nullptr && std::ranges::none_of(areasThen, [area](const auto& then) {
+        return then.getComponent() == area;
+    });
     return isNew || !isClickedPart(targetAt(page, *clickedPlace).part);
 }
 
@@ -83,7 +86,7 @@ void LastInput::mouseDown(const juce::MouseEvent& event)
     if (!goesOn) {
         clickedPlace = place;
         clickedPart = event.eventComponent;
-        areasThen = page.getChildren();
+        areasThen.assign(page.getChildren().begin(), page.getChildren().end());
     }
     clickedAt = juce::Time::getMillisecondCounter();
 }
