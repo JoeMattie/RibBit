@@ -41,8 +41,8 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
         auto* button = answers.add(std::make_unique<juce::TextButton>(answer.label));
         look::setWarning(*button, answer.losesSomething);
         button->onClick = [this, index] { give(index); };
-        if (answer.losesSomething) {
-            auto* press = losingPresses.add(std::make_unique<DeliberatePress>(*button));
+        if (index != question.escape) {
+            auto* press = deliberatePresses.add(std::make_unique<DeliberatePress>(*button));
             button->onClick = [this, index, press] {
                 if (press->wasMeant())
                     give(index);
@@ -74,10 +74,13 @@ void QuestionBox::focusSafeAnswer()
 
 bool QuestionBox::keyPressed(const juce::KeyPress& key)
 {
-    const auto isReturn = key == juce::KeyPress::returnKey && choices != nullptr;
-    if (key != juce::KeyPress::escapeKey && !isReturn)
+    if (key == juce::KeyPress::escapeKey) {
+        give(question.escape);
+        return true;
+    }
+    if (key != juce::KeyPress::returnKey || choices == nullptr)
         return false;
-    give(isReturn ? 0 : question.escape);
+    answers.getFirst()->triggerClick(); // Not give(), because Return has to wait like any other press.
     return true;
 }
 

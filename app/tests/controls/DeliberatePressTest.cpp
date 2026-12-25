@@ -134,3 +134,27 @@ TEST_CASE("a warning that comes while the mouse holds the button does not take t
     rig.pressReturn();
     CHECK(rig.losses == 1);
 }
+
+TEST_CASE("somebody who goes on pressing loses nothing until there has been a rest")
+{
+    WarningButton rig;
+    std::function<void()> press = [&] { rig.window.click(rig.button, 1000); };
+    SUBCASE("with the mouse") {}
+    SUBCASE("with Return")
+    {
+        press = [&] { rig.pressReturn(); };
+    }
+    SUBCASE("with a screen reader")
+    {
+        press = [&] { rig.pressByScreenReader(); };
+    }
+    for (int number = 1; number <= 4; ++number) {
+        rig.wait(250);
+        press();
+        CHECK(rig.clicks == number);
+        CHECK(rig.losses == 0);
+    }
+    rig.wait(600);
+    press();
+    CHECK(rig.losses == 1);
+}

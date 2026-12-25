@@ -167,6 +167,7 @@ TEST_CASE("the mouse picks what the file is like")
         CHECK_FALSE(rig.isOn(fadeOut));
         CHECK(rig.isOn(bits24));
 
+        rig.rest();
         SUBCASE("Export")
         {
             rig.click(rig.button("Export"));
@@ -234,6 +235,7 @@ TEST_CASE("the keyboard picks what the file is like, and Return exports from eve
             CHECK_FALSE(rig.button("Export").hasKeyboardFocus(false));
         }
         CHECK(offeredBy(rig) == expected);
+        rig.rest();
         rig.type(returnKey);
         CHECK(rig.box() == nullptr);
         CHECK(rig.windows->isOpen());
@@ -266,6 +268,67 @@ TEST_CASE("a screen reader picks an option in both rows, can go back, and hears 
     pick(Action::toggle, bits24);
     pick(Action::toggle, lastStep);
     CHECK(offeredBy(rig) == ExportChoices{WavQuality::bits24, SongEnd::stopAtLastStep});
+}
+
+namespace {
+// Presses that come too early start the wait again, for as long as a double click.
+struct UsualDoubleClick {
+    UsualDoubleClick() { juce::MouseEvent::setDoubleClickTimeout(500); }
+    ~UsualDoubleClick() { juce::MouseEvent::setDoubleClickTimeout(before); }
+    const int before = juce::MouseEvent::getDoubleClickTimeout();
+};
+} // namespace
+
+TEST_CASE("Return exports only after a rest, wherever the focus is")
+{
+    const UsualDoubleClick doubleClick;
+    ExportPage rig;
+    rig.openWindow();
+    SUBCASE("on Export")
+    {
+        REQUIRE(rig.button("Export").hasKeyboardFocus(false));
+    }
+    SUBCASE("on a choice")
+    {
+        rig.type(KeyPress{KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0});
+        REQUIRE_FALSE(rig.button("Export").hasKeyboardFocus(false));
+    }
+    SUBCASE("beside the box")
+    {
+        rig.click(*rig.box(), {0, -350});
+        REQUIRE_FALSE(rig.button("Export").hasKeyboardFocus(false));
+    }
+    for (int number = 1; number <= 4; ++number) {
+        CAPTURE(number);
+        rig.type(returnKey);
+        REQUIRE(rig.box() != nullptr);
+        CHECK_FALSE(rig.windows->isOpen());
+        juce::Thread::sleep(250);
+    }
+    rig.rest();
+    rig.type(returnKey);
+    CHECK(rig.box() == nullptr);
+    CHECK(rig.windows->isOpen());
+}
+
+TEST_CASE("a Return that is held down since the button before does not export")
+{
+    const UsualDoubleClick doubleClick;
+    ExportPage rig;
+    PageRig::button(*rig.songWindow(), "Export WAV").grabKeyboardFocus();
+    for (int number = 1; number <= 5; ++number) {
+        CAPTURE(number);
+        rig.window->getPeer()->handleKeyPress(returnKey);
+        rig.settle();
+        REQUIRE(rig.box() != nullptr);
+        CHECK_FALSE(rig.windows->isOpen());
+        juce::Thread::sleep(250);
+    }
+    rig.window->getPeer()->handleKeyUpOrDown(false);
+    rig.rest();
+    rig.type(returnKey);
+    CHECK(rig.box() == nullptr);
+    CHECK(rig.windows->isOpen());
 }
 
 TEST_CASE("Escape and Cancel close the window and change nothing")

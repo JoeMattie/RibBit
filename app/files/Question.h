@@ -11,7 +11,7 @@ struct ExportChoices;
 struct Question {
     struct Answer {
         juce::String label;
-        bool losesSomething = false; // Then it has a warning on it, and a quick press of Return never picks it.
+        bool losesSomething = false; // Then it has a warning on it, and it never gets the focus by itself.
     };
 
     juce::String title;

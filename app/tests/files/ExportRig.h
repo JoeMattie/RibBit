@@ -88,6 +88,9 @@ struct Exporting : Rig {
         this->settle();
     }
 
+    // Export counts only when the question has been there for half a second.
+    static void rest() { juce::Thread::sleep(600); }
+
     // Goes on until this is so, while an export runs.
     template <typename Test>
     void waitUntil(Test test)
