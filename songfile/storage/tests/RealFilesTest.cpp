@@ -7,6 +7,7 @@
 #include "songfile/storage/BringOver.h"
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/FileSaver.h"
+#include "songfile/storage/FolderNames.h"
 #include "songfile/storage/FolderWork.h"
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/OwnSounds.h"
@@ -909,6 +910,36 @@ TEST_CASE("real files: songs may be behind a link to a drive that is out, but no
     }
 }
 
+TEST_CASE("real files: Songs or a folder with songs is itself a link to nothing")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    REQUIRE(noteSavedIn(homes.disk, homes.newer.folder, "Band"));
+    fs::path target = folder.path / "Deleted" / "Songs";
+    bool isAway = false;
+    SUBCASE("that somebody has deleted")
+    {
+    }
+    SUBCASE("on a drive that is out")
+    {
+        target = awayOnDrive();
+        isAway = true;
+    }
+    for (const char* name : {"Songs", "Band"}) {
+        CAPTURE(name);
+        const fs::path link = homes.newer.at(name);
+        if (!linkFolder(target, link))
+            return; // Windows allows that only to some people.
+        const SongsElsewhere found = homes.app.lookAt(homes.older, false);
+        CHECK(found.files.empty() == isAway);
+        REQUIRE(found.notReadable.size() == (isAway ? 1U : 0U));
+        if (isAway)
+            CHECK(found.notReadable[0].because == link);
+        fs::remove(link);
+    }
+}
+
 TEST_CASE("real files: a link to nothing is no file and no folder, whatever error the system has for it")
 {
     const TemporaryFolder folder;
@@ -954,6 +985,26 @@ TEST_CASE("real files: in a network folder, a link to something deleted is not o
     CHECK(realDisk().look(shared / "Nothing") == Found::nothing);
 }
 #endif
+
+TEST_CASE("real files: a note does not say what the user is called, whatever path leads to the folder")
+{
+    const TemporaryFolder folder;
+    const fs::path user = fs::canonical(folder.path) / "Somebody";
+    fs::create_directories(user / "Papers");
+    REQUIRE(linkFolder(user, folder.path / "Somebody's folder"));
+    REQUIRE(linkFolder(user / "Papers", folder.path / "Somebody's papers"));
+    FolderNames names(realDisk(), {user, {}, folder.path / "Places"});
+    REQUIRE(names.makeMark() == DiskResult::done);
+    CHECK(names.nameOf(folder.path / "Somebody's folder" / "Gone" / "App").name == "{User}/Gone/App");
+    CHECK(names.nameOf(folder.path / "Somebody's papers" / "Gone" / "App").name == "{User}/Papers/Gone/App");
+#ifdef __APPLE__
+    const fs::path same = "/System/Volumes/Data" / user.relative_path();
+    if (!fs::exists(same)) // Not before macOS 10.15.
+        return;
+    CHECK(names.nameOf(same).name == "{User}");
+    CHECK(names.nameOf(same / "Gone" / "App").name == "{User}/Gone/App");
+#endif
+}
 
 TEST_CASE("real files: a drive that is out is not taken for a folder that somebody has deleted")
 {

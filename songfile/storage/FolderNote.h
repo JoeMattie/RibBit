@@ -82,6 +82,8 @@ struct FolderNote {
         std::set<std::string> notReadable; ///< Files and folders there. An empty name is the whole home folder.
     };
     std::vector<Refused> refused;
+    /// The same answer, but given in another copy of the app, from which songs came or could have come.
+    std::vector<Refused> refusedThrough;
 
     /// Folders with songs or sounds in them, besides Songs and Sounds. An empty name is the home folder itself.
     std::set<std::string> otherFolders;
@@ -100,6 +102,8 @@ std::string knownThroughLine(const FolderNote::KnownThrough& known);
 std::string finishedLine(const NotedFolder& from);
 /// Nothing from there is wanted any more.
 std::string refusedLine(const FolderNote::Refused& refused);
+/// This does not end the list.
+std::string refusedThroughLine(const FolderNote::Refused& refused);
 
 void addLines(FolderNote& note, std::string_view lines);
 FolderNote folderNoteFromText(std::string_view text);

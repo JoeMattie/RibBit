@@ -25,14 +25,19 @@ struct NotBrought {
 struct SongsElsewhere {
     enum class Next {
         nothing,
-        ask,     ///< "2 songs in … are not here. Bring them over?"
+        ask,     ///< "2 songs in … are not here. Bring them over?" If nobody answers now, call remember().
         bring,   ///< Without asking: this is a new copy of the app, or an earlier start has not finished.
         remember ///< Call remember(). No song can come now, but the app has something to note.
     };
     Next next = Next::nothing;
     HomeOfSongs from; ///< Where an earlier start has not finished, this is still the folder of that one.
     std::vector<std::string> files; ///< Names in that folder. Their endings tell songs from sounds.
-    std::vector<NotBrought> notReadable; ///< Nobody can say whether these are here. Say so, whatever comes next.
+    /// Nobody can say whether these are here. Say so, whatever comes next. One with the reason missing could never be
+    /// read and is gone now. The app hears of it only until it has done what comes next.
+    std::vector<NotBrought> notReadable;
+    /// Nothing is left to do for this folder, and what it knew is noted here. Only then look into an older one, also at
+    /// a later start. Otherwise a song that somebody deleted in this folder could come from the older one.
+    bool isSettled = false;
 };
 
 struct BroughtOver {
@@ -48,6 +53,15 @@ struct BroughtOver {
     /// Why nothing more could come, if it was not a single file. When nothing is missing, it is why the app could not
     /// note that. Until the next start has done so, a song that somebody deletes here can come again.
     std::optional<DiskResult> stoppedBy;
+};
+
+struct LeftThere {
+    /// Say once where they are, so that Open other can find them.
+    std::vector<std::filesystem::path> files;
+    /// Why the app could not note the answer. Say so and try again before the app closes. Until that has worked, the
+    /// next start knows nothing of it. Then it asks again, or it even brings the songs if it does not have to ask: into
+    /// a new copy, or when somebody had agreed to that before.
+    std::optional<DiskResult> notNoted;
 };
 
 /// Brings songs and sounds from the home folder of one copy of the app into that of another, such as from the last
@@ -73,10 +87,10 @@ public:
     /// gone. If one of the songs can be read by now, the next start asks.
     void remember(const HomeOfSongs& from);
 
-    /// The person does not want them, or they cannot come any more. The app does not ask for them again. They stay
-    /// where they are: say once where that is, so that Open other can find them. If their folder is away now, the same
-    /// songs from another one are still offered.
-    std::vector<std::filesystem::path> leaveThere(const HomeOfSongs& from);
+    /// The person does not want them, or they cannot come any more. The app does not ask for them again, and neither
+    /// does a later release that brings songs from this one. If their folder is away now, the same songs from another
+    /// one are still offered.
+    LeftThere leaveThere(const HomeOfSongs& from);
 
 private:
     BroughtOver work(const HomeOfSongs& from, bool isAgreed);
