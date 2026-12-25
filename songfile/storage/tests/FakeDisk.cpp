@@ -245,6 +245,8 @@ std::optional<DiskResult> FakeDisk::failureOf(const std::string& kind, const fs:
     };
     if (std::ranges::any_of(links, isBehindIt))
         return DiskResult::unreachable;
+    if (textOf(path.filename()).size() > 255)
+        return DiskResult::failed; // No drive takes a longer name.
     for (const Failing& each : failing)
         if ((each.kind.empty() || each.kind == kind) &&
             textOf(path.filename()).find(each.partOfName) != std::string::npos)

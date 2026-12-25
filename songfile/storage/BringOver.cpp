@@ -644,6 +644,20 @@ std::vector<std::string> namesOf(const std::vector<FoundFile>& files)
     return names;
 }
 
+/// Cuts the name of a file between two letters, so that the end fits. No drive takes more than 255 letters, and some
+/// count bytes.
+std::string cutFor(const std::string& end, std::string start)
+{
+    const std::string folder = folderOfName(start);
+    std::size_t length = (folder.empty() ? 0 : folder.size() + 1) + 255 - end.size();
+    if (length >= start.size())
+        return start;
+    while ((static_cast<unsigned char>(start[length]) & 0xc0) == 0x80)
+        --length;
+    start.resize(length);
+    return start;
+}
+
 /// The name itself comes first, and then "Bus 2", "Bus 3" and so on. "Bus 2" goes on with "Bus 3", but "Tour 2024" with
 /// "Tour 2024 2".
 std::string nameInRow(const std::string& name, int place)
@@ -659,7 +673,8 @@ std::string nameInRow(const std::string& name, int place)
         number = std::stoi(last) + place - 1;
         start.resize(space);
     }
-    return start + " " + std::to_string(number) + name.substr(ending);
+    const std::string end = " " + std::to_string(number) + name.substr(ending);
+    return cutFor(end, start) + end;
 }
 
 /// The beginning of the name that a file has while it is written.

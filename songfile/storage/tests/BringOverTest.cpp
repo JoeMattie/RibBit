@@ -500,6 +500,23 @@ TEST_CASE("bringing over: the names of songs that have a number already")
         CHECK(rig.at(newer, name.got) == "old " + name.wanted);
 }
 
+TEST_CASE("bringing over: a name without room for a number is cut, between two letters")
+{
+    Rig rig;
+    const std::string start(248, 'a');
+    const Names old{"Songs/" + start + "éb.rib", "Songs/" + start + "éc.rib"}; // No drive takes a longer name.
+    for (const std::string& name : old) {
+        rig.put(older, name, "old " + name);
+        rig.put(newer, name, "new " + name);
+    }
+    const std::vector<NewName> names{{old[0], "Songs/" + start + " 2.rib"}, {old[1], "Songs/" + start + " 3.rib"}};
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(end.isComplete);
+    CHECK(end.newNames == names);
+    for (const NewName& name : names)
+        CHECK(rig.at(newer, name.got) == "old " + name.wanted);
+}
+
 TEST_CASE("bringing over: a song that has to get another name does not take that of one that can keep its own")
 {
     Rig rig;
@@ -2802,6 +2819,22 @@ TEST_CASE("bringing over: what a moved release knew counts for it, and not for a
     CHECK(rig.look(older, newer).files.empty());
 }
 
+TEST_CASE("bringing over: a song that is in both folders and then deleted here stays away while another cannot be read")
+{
+    Rig rig;
+    for (const HomeOfSongs& home : {older, newer})
+        rig.put(home, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    rig.disk.failEvery("read", "Tram", DiskResult::notAllowed);
+    CHECK(missingIn(rig.bring(older, newer)) == Names{"Tram.rib"});
+    rig.disk.takeAway(newer.at("Songs/Bus.rib"));
+    CHECK(rig.bring(older, newer).files == 0);
+    CHECK(rig.namesIn(newer).empty());
+    rig.disk.repair();
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.namesIn(newer) == Names{"Songs/Tram.rib"});
+}
+
 TEST_CASE("bringing over: two equal songs stay two when their name is taken")
 {
     Rig rig;
@@ -2905,6 +2938,64 @@ TEST_CASE("bringing over: a drive that could replace a file when it renames one 
     CHECK(rig.namesIn(newer) == here);
 }
 
+TEST_CASE("bringing over: a drive that keeps something else than what was written")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+        if (kind == "read back")
+            rig.disk.files.at(path).contents = "but";
+    };
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(!end.isComplete);
+    CHECK(missingIn(end) == Names{"Bus.rib"});
+    CHECK(rig.namesIn(newer).empty());
+
+    rig.disk.beforeCall = {};
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.at(newer, "Songs/Bus.rib") == "bus");
+}
+
+TEST_CASE("bringing over: the app also tells the new names from a start that did not finish")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "old bus");
+    rig.put(older, "Songs/Tram.rib", "old tram");
+    rig.put(newer, "Songs/Bus.rib", "new bus");
+    rig.put(newer, "Songs/Tram.rib", "new tram");
+    const NewName bus{"Songs/Bus.rib", "Songs/Bus 2.rib"};
+    const NewName tram{"Songs/Tram.rib", "Songs/Tram 2.rib"};
+    rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+    CHECK(rig.bring(older, newer).newNames == std::vector<NewName>{bus});
+    rig.disk.repair();
+    CHECK(rig.bring(older, newer).newNames == std::vector<NewName>{bus, tram});
+}
+
+TEST_CASE("bringing over: the note of the old folder cannot be read, and only it knows of a third folder")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Band/Tour.rib", "tour");
+    rig.disk.put(noteIn(older.folder), savedInLine("Band"));
+    rig.disk.beforeCall = [&](const std::string&, const fs::path& path) {
+        rig.disk.repair();
+        if (path == noteIn(older.folder))
+            rig.disk.failEvery("read", "about-this-folder", DiskResult::failed);
+    };
+    const SongsElsewhere found = rig.look(older, newer);
+    REQUIRE(found.notReadable.size() == 1);
+    CHECK(found.notReadable[0].file == older.folder);
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(!end.isComplete);
+    CHECK(missingIn(end) == Names{textOf(older.folder.filename())});
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
+
+    rig.disk.beforeCall = {};
+    rig.disk.repair();
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.namesIn(newer) == Names{"Band/Tour.rib", "Songs/Bus.rib"});
+}
+
 TEST_CASE("bringing over: a song that changes before it is copied gets its new date")
 {
     Rig rig;
@@ -3004,6 +3095,23 @@ TEST_CASE("the note of a home folder: two copies of the app begin it, and no lin
         CHECK(folders.contains("Films"));
         CHECK(folders.contains("Band") == wereTwo);
     }
+}
+
+TEST_CASE("the note of a home folder: it begins with words for people, and its name is safe before anything is in it")
+{
+    Rig rig;
+    CHECK(addToFolderNote(rig.disk, newer.folder, savedInLine("Band")) == DiskResult::done);
+    std::vector<std::string> calls;
+    for (int number = 1; number <= rig.disk.calls(); ++number)
+        calls.push_back(rig.disk.call(number));
+    const std::string name = " " + textOf(noteIn({}));
+    CHECK(calls == std::vector<std::string>{"append" + name, "make file" + name, "flush" + name, "append" + name});
+
+    CHECK(addToFolderNote(rig.disk, newer.folder, savedInLine("Films")) == DiskResult::done);
+    const std::string text = rig.at(newer, textOf(noteIn({})));
+    const std::size_t lines = text.find(savedInLine("Band") + savedInLine("Films"));
+    REQUIRE(lines != std::string::npos);
+    CHECK(text.substr(0, lines).starts_with("This file belongs to the songs in this folder."));
 }
 
 TEST_CASE("the note of a home folder: lines that are cut short or changed by hand do no harm")

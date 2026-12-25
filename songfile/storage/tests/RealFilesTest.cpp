@@ -231,6 +231,25 @@ TEST_CASE("real files: no call replaces or removes a file that it should not")
     CHECK(disk.removeEmptyFolder(folder.path / "a" / "b") == DiskResult::done);
 }
 
+TEST_CASE("real files: a sound that another program has open is deleted on a Mac, and stays whole on Windows")
+{
+    const TemporaryFolder folder;
+    const fs::path sound = folder.path / "Bass.bit";
+    put(sound, "a bass");
+    std::ifstream other(sound, std::ios::binary);
+    REQUIRE(other.is_open());
+    const DiskResult whileOpen = realDisk().removeOurs(sound, checksumOf("a bass"));
+    if constexpr (fs::path::preferred_separator == '/') {
+        CHECK(whileOpen == DiskResult::done);
+    } else {
+        CHECK(whileOpen == DiskResult::inUse);
+        other.close();
+        CHECK(textIn(sound) == "a bass");
+        CHECK(realDisk().removeOurs(sound, checksumOf("a bass")) == DiskResult::done);
+    }
+    CHECK(namesIn(folder.path).empty());
+}
+
 TEST_CASE("real files: a link is told from an ordinary folder and an ordinary file")
 {
     const TemporaryFolder folder;
