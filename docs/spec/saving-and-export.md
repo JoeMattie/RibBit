@@ -53,6 +53,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
+| Export WAV | Makes a [sound file](#3-mp3-and-wav) of the whole song. It asks for a name and place first. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
@@ -520,6 +521,8 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 ### Choices in the export window
 
+The first step has no such window. **Export WAV** in the SONG window asks only for the name and the place, and takes the defaults for a WAV. MP3, 24-bit and the exact stop follow as steps of their own, and the window comes with the first of them.
+
 The app remembers these choices. They are not part of a song.
 
 | Choice | Options | Default |
@@ -539,7 +542,7 @@ The app remembers these choices. They are not part of a song.
 | Which part | The whole song once, from position 1 to the last. LOOP and the playhead make no difference. |
 | Only selected positions | Later. Build the export so that it takes a first and a last position. |
 | Sound | The same path as playback, with everything the mixer does, including the master volume (**Decided**) and the limiter. **What you hear is what you get.** |
-| Muted tracks | **Decided:** left out, and so are tracks that are silent because another one is on solo. In Louie's words: "so you can make various exports", for example one file for each part. The window says which: "Left out: tracks 3 and 5 (muted), track 6 (another track is on solo)." It names only tracks that have notes. A break on such a track still ends the pattern, as in playback. |
+| Muted tracks | **Decided:** left out, and so are tracks that are silent because another one is on solo. In Louie's words: "so you can make various exports", for example one file for each part. The app says which, during the export and at the end: "Left out: tracks 3 and 5 (muted), track 6 (another track is on solo)." It names only tracks that have notes. A break on such a track still ends the pattern, as in playback, but its sounds add nothing to the end of the file. |
 | Timing | The sequencer's own. Export has no timing rules of its own. |
 | Start | The first step starts at the first sample. Nothing is sounding before it. The limiter's 2 ms delay is [taken out](feature-spec.md#2-ours-tracks-instruments-and-mixing), so the length is exact too. |
 | Title and author | Written as tags into the MP3 and the WAV. Microsoft's MP3 file writer [adds its own ID3 header](https://learn.microsoft.com/en-us/windows/win32/api/mfidl/nf-mfidl-mfcreatemp3mediasink), so make sure the file ends up with only one. |
@@ -578,17 +581,17 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 
 | Topic | What ours does |
 |---|---|
-| Start | Playback stops. The export works in the background from a copy of the song. |
-| Progress | A window with a bar, a percentage and Cancel. |
+| Start | A song with nothing to export is refused before anything is asked. Once the name is chosen, playback stops. The export works in the background from the song as it was when the button was pressed, and it changes neither the open song nor its dot. |
+| Progress | A box in the middle of the page with the name of the file, a bar, a percentage and Cancel. The Escape key cancels too. The page behind it is out of reach, but Save, the other shortcuts for files and closing the app work, and the recovery copies go on. |
 | Cancel | The export stops within half a second. Then its unfinished file is deleted, with anything that another program has [written into it](#six-rules-that-are-always-true). If another program has put its own file in that place, that file is kept, and the app says where it is. An older file with the same name stays as it was. |
-| Finished | A short message with the file name and **Show in folder**. |
-| Closing the app during an export | Asks whether to cancel the export. |
+| Finished | The box says "Exported" with the name of the file and its folder, with **OK** and **Show in folder**. It stays until it is answered, because a long export ends when nobody looks. |
+| Closing the app during an export | Asks whether to cancel the export: **Keep exporting** or **Cancel export**. |
 
 ### File names
 
 Used for the first save of a song and for every export:
 
-1. Start with the title. For an export of a saved song, start with the song's file name.
+1. Start with the title. For a sound file of a song without one, start with the name of the song's file, or with `New song` if there is none.
 2. Replace `< > : " / \ | ? *` and control characters with `-`.
 3. Remove spaces and points at the end. If nothing is left, use `Untitled`.
 4. If the result is a name Windows reserves, such as `CON`, `NUL` or `COM1`, add `_`.
@@ -604,7 +607,10 @@ Every message says what happened and what to do. If an export fails, an older fi
 |---|---|
 | Nothing to export: no notes, or every position is skipped | "There are no notes to export." |
 | Every track with notes is left out | "All tracks with notes are muted, or silent because of SOLO." |
-| Not enough space | Checked before starting, and again if writing fails: "Not enough space on this drive. This export needs about 120 MB." |
+| No note has an instrument | "The notes have no instrument, so nothing can be heard." |
+| The master volume is at 0, or that of every track with notes | "The volume is at 0, so nothing can be heard." |
+| The finished sound is silent for any other reason, such as the volume of an instrument | "Nothing in this song can be heard." No file is made, and an older one is kept. |
+| Not enough space | Checked before starting, and again if writing fails: "Not enough space on “Blue stick”. This export needs about 120 MB there." The message names the drive, because the app also needs room in its own folder during an export: about twice the size of a 16-bit WAV. |
 | Not allowed to write there | "Windows does not allow saving in this folder. Choose another one." The save window opens again. |
 | The old file is open in another program | "This file is in use by another program. Close it there, or choose another name." |
 | No MP3 encoder | See [MP3 on Windows](#mp3-on-windows). |
@@ -851,7 +857,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | WAV matches playback | The sequencer plays into memory. The WAV has the same samples, apart from rounding and the fade at the very end. |
 | Length, stop exactly | The file has the length worked out separately from tempo, shuffle and steps, within 1 sample, also for the longest song. |
 | Master volume | In a song that stays below the limiter, every sample at 50% is half of what it is at 100%, apart from rounding. |
-| Muted tracks | With track 3 muted, and then with track 5 on solo, the WAV has the same samples as playback. The window names the tracks left out. A break on a muted track still shortens its pattern. |
+| Muted tracks | With track 3 muted, and then with track 5 on solo, the WAV has the same samples as playback. The app names the tracks left out. A break on a muted track still shortens its pattern, and a long sound on it does not make the file longer. |
 | Length, fade out | A song ends on a held note. With a Release of 2 seconds, the file goes on for 3.33 seconds, within 0.1, until the voice has ended. With 10 seconds, it stops at the longest tail. |
 | Silent, then back | The song is one held note of 625 ms, with a square LFO on Volume at 1 Hz and 100%, and a Release of 2 seconds. It is silent when the song ends, and heard again from 1 second on. The file goes on for the same 3.33 seconds. |
 | Note positions | A short click on every step appears where expected, to the sample. The first one is at the very first sample. |

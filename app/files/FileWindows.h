@@ -16,6 +16,7 @@ public:
     virtual ~FileWindows() = default;
 
     virtual void chooseSongToOpen(const juce::File& folder, std::function<void(std::optional<juce::File>)> then) = 0;
+    // The file gets the ending of the suggestion.
     virtual void chooseWhereToSave(const juce::String& heading, const juce::File& suggestion,
                                    std::function<void(std::optional<FileToWrite>)> then) = 0;
 };
@@ -34,8 +35,8 @@ private:
     JUCE_DECLARE_WEAK_REFERENCEABLE(SystemFileWindows)
 };
 
-// Our ending added where it is missing. The system asked about the name without it, so that says nothing about
-// the name with it.
-FileToWrite withSongEnding(const juce::File& chosen);
+// The ending, such as ".rib", added where it is missing. The system asked about the name without it, so that says
+// nothing about the name with it.
+FileToWrite withEnding(const juce::String& ending, const juce::File& chosen);
 
 } // namespace iconsequence

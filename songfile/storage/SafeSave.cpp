@@ -47,10 +47,12 @@ SaveNote noteFor(const fs::path& target)
 
 SaveProblem problemOf(DiskResult reason, std::uint64_t expectedBytes = 0)
 {
-    if (reason != DiskResult::full || expectedBytes == 0)
+    if (reason != DiskResult::full)
         return {SaveTrouble::other, cannotSave(reason)};
+    if (expectedBytes == 0)
+        return {SaveTrouble::driveIsFull, cannotSave(reason)};
     const std::uint64_t megabytes = std::max<std::uint64_t>(1, (expectedBytes + 500'000) / 1'000'000);
-    return {SaveTrouble::other,
+    return {SaveTrouble::driveIsFull,
             {ErrorKind::cannotWrite, "Not enough space on this drive. This export needs about " +
                                          std::to_string(megabytes) + " MB."}};
 }

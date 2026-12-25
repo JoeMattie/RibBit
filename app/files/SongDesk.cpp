@@ -1,5 +1,6 @@
 #include "SongDesk.h"
 #include "Paths.h"
+#include "export/render/HeardSong.h"
 #include "songfile/storage/FileNames.h"
 
 #include <utility>
@@ -50,7 +51,9 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       settings(appSettings),
       folders(std::move(files.folders)),
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
+      showInFolder(std::move(files.showInFolder)),
       windows(std::move(files.windows)),
+      sound(std::move(files.sound)),
       keeper(std::move(files.keeper))
 {
     keeper->onChange = [this] { changed(); };
@@ -60,6 +63,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
         else
             ask(questions::trouble(trouble), {{}, [this, save = trouble.number] { keeper->giveUp(save); }});
     };
+    sound->ask = [this](Question question, std::vector<Then> then) { ask(std::move(question), std::move(then)); };
     keeper->songOpened(editor.snapshot(), {}); // The new song that the app starts with.
 }
 
@@ -240,9 +244,25 @@ void SongDesk::close(std::function<void()> then)
     if (!isFree())
         return;
     isBusy = true;
+    stopPlaying();
+    leaveExport(then);
+}
+
+void SongDesk::stopPlaying()
+{
     if (workspace.isPlaying())
         workspace.togglePlay();
-    finishOtherFiles(then);
+}
+
+void SongDesk::leaveExport(const Then& close)
+{
+    if (!sound->isRunning())
+        return finishOtherFiles(close);
+    const auto cancelIt = [this, close] {
+        sound->cancel();
+        finishOtherFiles(close);
+    };
+    ask(questions::exportStillRuns(sound->fileName()), {[this] { finish(); }, cancelIt});
 }
 
 void SongDesk::finishOtherFiles(const Then& close)
@@ -356,7 +376,12 @@ void SongDesk::saveAsThen(const ThenIfSaved& then)
     const auto cancel = [then] { then(nullptr); };
     warnAboutLostParts(
         [this, then, cancel] {
-            const NameToSuggest name{"Save the song as", songFolderSetting, folders.songs, title(), file()};
+            const NameToSuggest name{.heading = "Save the song as",
+                                     .folderSetting = songFolderSetting,
+                                     .usualFolder = folders.songs,
+                                     .title = title(),
+                                     .ending = toText(songFile.ending),
+                                     .besides = file()};
             chooseName(name, [this, then, cancel](const std::optional<Place>& chosen) {
                 chosen ? saveTo(*chosen, then, true) : cancel();
             });
@@ -403,35 +428,87 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
 
 void SongDesk::exportProjectFile()
 {
-    if (isFree())
-        warnAboutLostParts([this, copy = Export{keeper->songToExport(), title()}] { choosePlaceFor(copy, true); }, {});
+    if (!isFree())
+        return;
+    const auto write = [this, song = keeper->songToExport()](const Place& place, const ThenEnd& then) {
+        keeper->saveCopy(song, pathTo(place.file), place.agreed, [this, then](const SaveEnd& end) {
+            showFilesLeft(end);
+            then(end);
+        });
+    };
+    const auto tell = [this](const juce::File& file) {
+        workspace.say("Exported " + file.getFileName() + ".");
+        lookForSongs(); // A person can export into the Songs folder too.
+    };
+    const NameToSuggest name{.heading = "Export a project file",
+                             .folderSetting = exportFolderSetting,
+                             .usualFolder = folders.exports,
+                             .title = title(),
+                             .ending = toText(songFile.ending)};
+    warnAboutLostParts([this, copy = Export{name, write, tell}] { startExport(copy); }, {});
 }
 
-void SongDesk::choosePlaceFor(const Export& copy, bool isNew)
+void SongDesk::exportWav()
 {
-    if (isNew)
-        ++exportsRunning;
-    const NameToSuggest name{"Export a project file", exportFolderSetting, folders.exports, copy.title, {}};
-    chooseName(name,
+    if (!isFree() || sound->isRunning())
+        return;
+    const auto song = editor.snapshot();
+    if (const auto why = whyNothingToExport(*song))
+        return ask(questions::nothingToExport(*why), {});
+    const auto write = [this, song](const Place& place, const ThenEnd& then) {
+        stopPlaying();
+        sound->start(song, place.file, place.agreed, [this, then](const SaveEnd& end) {
+            changed();
+            then(end);
+        });
+        changed();
+    };
+    const auto tell = [this](const juce::File& file) {
+        ask(questions::exported(file, sound->leftOut()), {{}, [this, file] { showInFolder(file); }});
+    };
+    startExport({{.heading = "Export WAV",
+                  .folderSetting = exportFolderSetting,
+                  .usualFolder = folders.exports,
+                  .title = nameForSound(),
+                  .ending = ".wav"},
+                 write,
+                 tell});
+}
+
+juce::String SongDesk::nameForSound() const
+{
+    const auto name = toText(editor.song().name).trim();
+    if (name.isNotEmpty())
+        return name;
+    return file() != juce::File{} ? file().getFileNameWithoutExtension() : juce::String{"New song"};
+}
+
+void SongDesk::startExport(const Export& copy)
+{
+    ++exportsRunning;
+    choosePlaceFor(copy);
+}
+
+void SongDesk::choosePlaceFor(const Export& copy)
+{
+    chooseName(copy.name,
                [this, copy](const std::optional<Place>& chosen) { chosen ? exportTo(*chosen, copy) : exportEnded(); });
 }
 
 void SongDesk::exportTo(const Place& place, const Export& copy)
 {
-    if (isDeleting)
+    if (isDeleting) // It could be the same file.
         return afterDeleting.push_back([this, place, copy] { exportTo(place, copy); });
-    keeper->saveCopy(copy.song, pathTo(place.file), place.agreed, [this, place, copy](const SaveEnd& end) {
-        showFilesLeft(end);
+    copy.write(place, [this, place, copy](const SaveEnd& end) {
         if (end.saved) {
             rememberFolder(exportFolderSetting, place.file);
-            workspace.say("Exported " + place.file.getFileName() + ".");
-            lookForSongs(); // A person can export into the Songs folder too.
+            copy.tellThatItIsThere(place.file);
             return exportEnded();
         }
         askAfterFailedSave({.end = end,
                             .place = place,
                             .again = [this, copy](const Place& now) { exportTo(now, copy); },
-                            .elsewhere = [this, copy] { choosePlaceFor(copy, false); },
+                            .elsewhere = [this, copy] { choosePlaceFor(copy); },
                             .cancel = [this] { exportEnded(); }});
     });
 }
@@ -463,8 +540,9 @@ void SongDesk::askAfterFailedSave(const FailedSave& failed)
     case SaveTrouble::none:
     case SaveTrouble::cancelled:
         return failed.cancel();
+    case SaveTrouble::driveIsFull:
     case SaveTrouble::other:
-        if (!failed.end.finished) // The keeper tells about it, and goes on trying.
+        if (!failed.end.finished) // Whoever saves it tells about it, and goes on trying.
             return failed.cancel();
         if (failed.end.error.kind == ErrorKind::refused) // Such as an export over the song's own file.
             return ask(questions::cannotSaveThere(failed.end.error), {failed.elsewhere, failed.cancel});
@@ -496,7 +574,7 @@ void SongDesk::warnAboutLostParts(const Then& goOn, const Then& cancel)
 void SongDesk::chooseName(const NameToSuggest& name, std::function<void(const std::optional<Place>&)> then)
 {
     isChoosingFile = true;
-    const auto fromTitle = toText(fileNameFor(name.title.toStdString()) + std::string{songFile.ending});
+    const auto fromTitle = toText(fileNameFor(name.title.toStdString())) + name.ending;
     background.run(
         [name, fromTitle, last = lastFolder(name.folderSetting)] {
             const auto wanted = name.besides != juce::File{} && name.besides.getParentDirectory().isDirectory()

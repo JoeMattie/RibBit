@@ -390,12 +390,14 @@ TEST_CASE("whether there is enough space is known before the work starts")
     CHECK(!whyNotSave(rig.disk, target, 119'000'000));
     const auto problem = whyNotSave(rig.disk, target, 120'400'000);
     REQUIRE(problem);
+    CHECK(problem->trouble == SaveTrouble::driveIsFull);
     CHECK(problem->error.message == "Not enough space on this drive. This export needs about 120 MB.");
 
     FileToSave file = rig.file();
     file.expectedBytes = 120'400'000;
     rig.disk.failEvery("write", ".saving", DiskResult::full);
     const auto end = rig.save(file);
+    CHECK(end->trouble == SaveTrouble::driveIsFull);
     CHECK(end->error.message == problem->error.message);
     rig.checkSettled();
     CHECK(rig.temporary().empty());

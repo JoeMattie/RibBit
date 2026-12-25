@@ -1,5 +1,6 @@
 #pragma once
 
+#include "export/render/HeardSong.h"
 #include "songfile/storage/SongKeeper.h"
 
 namespace iconsequence {
@@ -18,10 +19,15 @@ struct Question {
     int escape = 0; // Which answer the Escape key gives. Always one that changes nothing.
 };
 
+// Asks the person something. There is one thing to do for each answer, or none.
+using Ask = std::function<void(Question, std::vector<std::function<void()>>)>;
+
 // Every question and message about song files. The words are here and nowhere else.
 //
 // SongDesk gives the answers their meaning by their place, so the comments list them in order.
 namespace questions {
+
+juce::String quoted(const juce::String&);
 
 // Save, Don't save, Cancel
 Question saveChanges(const juce::String& title);
@@ -42,6 +48,17 @@ Question couldNotSave(const juce::String& fileName, const Error&);
 Question replaceWithRecovered(const juce::String& fileName);
 // Save as, Cancel
 Question savingLosesParts();
+
+// OK
+Question nothingToExport(const Error& why);
+// The title of the box while an export runs.
+juce::String exporting(const juce::String& fileName);
+// Such as "Left out: tracks 3 and 5 (muted)." Empty when none are.
+juce::String leftOut(const LeftOutTracks&);
+// OK, Show in folder
+Question exported(const juce::File&, const juce::String& leftOut);
+// Keep exporting, Cancel export
+Question exportStillRuns(const juce::String& fileName);
 
 // OK
 Question couldNotOpen(const juce::String& fileName, const Error&);
