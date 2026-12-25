@@ -2,12 +2,14 @@
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <numeric>
 #include <optional>
 #include <random>
@@ -19,8 +21,6 @@
 using namespace iconsequence;
 
 namespace {
-
-constexpr PatternId patternIds[] = {PatternId{1}, PatternId{2}, PatternId{3}};
 
 /// Makes the same choices on every computer, so a failure can be repeated from its seed.
 class Dice {
@@ -80,50 +80,66 @@ SlotBlock anyBlock(Dice& dice)
     return block;
 }
 
-/// Three full patterns and three instruments, of which the second is a drum.
+/// Ten full patterns in three places, the last with two empty slots, and three instruments, of which the second is a
+/// drum.
 Song busySong(Dice& dice)
 {
     Song song = makeNewSong();
     song.instruments.resize(3);
     song.instruments.at(1).isDrum = true;
-    song.patterns.resize(std::size(patternIds));
-    song.order.assign(std::begin(patternIds), std::end(patternIds));
-    for (std::size_t index = 0; index < song.patterns.size(); ++index) {
-        song.patterns[index].id = patternIds[index];
-        for (auto& track : song.patterns[index].slots)
+    song.patterns.clear();
+    song.order = std::vector<Column>(3);
+    for (int number = 0; number < 10; ++number) {
+        Pattern& pattern = song.patterns.emplace_back();
+        pattern.id = patternWithNumber(number);
+        song.order.at(number / rowCount).at(number % rowCount) = pattern.id;
+        for (auto& track : pattern.slots)
             for (Slot& slot : track)
                 slot = anySlot(dice);
     }
     return song;
 }
 
+/// A place of the song. Now and then it is one that is not there.
+int anyPlaceThatPlays(Dice& dice, const Song& song)
+{
+    const int places = static_cast<int>(song.order.size());
+    return dice.oneIn(30) ? places : dice.between(0, places - 1);
+}
+
+/// It may be empty, and now and then it is not in the song. One place past the end counts for a dragged pattern.
+OrderSlot anyOrderSlot(Dice& dice, const Song& song)
+{
+    return {dice.between(0, static_cast<int>(song.order.size())), dice.between(0, dice.oneIn(30) ? rowCount : rowCount - 1)};
+}
+
 /// A pattern of the song. Now and then it is one that is not there.
 PatternId anyPattern(Dice& dice, const Song& song)
 {
     if (dice.oneIn(30))
-        return PatternId{101};
+        return PatternId{1001};
     return song.patterns.at(dice.between(0, static_cast<int>(song.patterns.size()) - 1)).id;
 }
 
 Command anySlotEdit(Dice& dice, const Song& song)
 {
-    const PatternId pattern = anyPattern(dice, song);
+    const int place = anyPlaceThatPlays(dice, song);
     SlotRect rect = anyRect(dice);
     if (dice.oneIn(30))
         rect.steps = stepCount + 1;
 
     switch (dice.between(0, 11)) {
-    case 0: return clearSlots(pattern, rect);
-    case 1: return cutSlots(pattern, rect);
-    case 2: return pasteSlots(pattern, anyPosition(dice), anyBlock(dice), {.gaps = anyGaps(dice)});
-    case 3: return moveSlots(pattern, rect, anyDistance(dice));
-    case 4: return transposeSlots(pattern, rect, dice.between(-5, 5), {.includeDrums = dice.oneIn(2)});
-    case 5: return rotateSlots(pattern, rect, dice.between(-40, 40));
-    case 6: return setVelocity(pattern, rect, Velocity{dice.between(1, 127)});
-    case 7: return setGlide(pattern, rect, dice.oneIn(2));
-    case 8: return setInstrumentOfNotes(pattern, rect, InstrumentNumber{dice.between(1, 4)});
-    case 9: return copySlots(pattern, rect, anyDistance(dice));
-    default: return setSlot(pattern, anyPosition(dice), anySlot(dice));
+    case 0: return clearSlots(place, rect);
+    case 1: return cutSlots(place, rect);
+    case 2: return pasteSlots(place, anyPosition(dice), anyBlock(dice), {.gaps = anyGaps(dice)});
+    case 3: return moveSlots(place, rect, anyDistance(dice));
+    case 4: return transposeSlots(place, rect, dice.between(-5, 5), {.includeDrums = dice.oneIn(2)});
+    case 5: return rotateSlots(place, rect, dice.between(-40, 40));
+    case 6: return setVelocity(place, rect, Velocity{dice.between(1, 127)});
+    case 7: return setGlide(place, rect, dice.oneIn(2));
+    case 8: return setInstrumentOfNotes(place, rect, InstrumentNumber{dice.between(1, 4)});
+    case 9: return copySlots(place, rect, anyDistance(dice));
+    default: return setSlot(place, anyPosition(dice), anySlot(dice));
     }
 }
 
@@ -132,21 +148,24 @@ Command anySongEdit(Dice& dice, const Song& song)
     const PatternId pattern = anyPattern(dice, song);
     // One past the end is a place where a pattern can be added, but not one that plays.
     const auto anyPlace = [&] { return dice.between(0, static_cast<int>(song.order.size())); };
-    const std::vector<PatternId> group{pattern, anyPattern(dice, song), pattern};
+    const auto anySlotOfSong = [&] { return anyOrderSlot(dice, song); };
+    Column mixed = Column::with(pattern);
+    mixed.at(2) = anyPattern(dice, song);
+    const std::vector<Column> group{mixed, Column::with(pattern, 3), mixed};
 
     // Songs that keep growing would make the test slow and find nothing more.
-    if (song.patterns.size() > 5)
+    if (song.patterns.size() > 20)
         return removePattern(pattern);
-    switch (dice.between(0, 18)) {
-    case 0: return addPattern(anyPlace());
-    case 1: return copyPattern(pattern, anyPlace());
+    switch (dice.between(0, 25)) {
+    case 0: return addColumn(anyPlace());
+    case 1: return copyColumn(anyPlace());
     case 2: return removePattern(pattern);
-    case 3: return insertInOrder(anyPlace(), pattern);
+    case 3: return insertInOrder(anyPlace(), mixed);
     case 4: return removeFromOrder(anyPlace(), dice.between(1, 4));
     case 5: return moveInOrder(anyPlace(), anyPlace());
-    case 6: return setInOrder(anyPlace(), PatternId{static_cast<std::uint32_t>(dice.between(0, 101))});
+    case 6: return setInOrder(anySlotOfSong(), PatternId{static_cast<std::uint32_t>(dice.between(0, 1001))});
     case 7: return insertGroupInOrder(anyPlace(), group);
-    case 8: return pasteAsCopies(copyPositions(song, anyPlace(), dice.between(1, 3)), anyPlace());
+    case 8: return pasteAsCopies(copyPlaces(song, anyPlace(), dice.between(1, 3)), anyPlace());
     case 9: return setTempo(Tempo{dice.between(Tempo::lowest, Tempo::highest)});
     case 10: return setShuffle(Shuffle{dice.between(Shuffle::lowest, Shuffle::highest)});
     case 11: return setTrackVolume(dice.between(0, trackCount), Volume{dice.between(0, 100)});
@@ -155,6 +174,13 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 14: return setComment("Comment " + std::to_string(dice.between(0, 9)));
     case 15: return setMuted(dice.between(0, trackCount), dice.oneIn(2));
     case 16: return setSolo(dice.between(0, trackCount), dice.oneIn(2));
+    case 17: return addPatternAfter(anySlotOfSong());
+    case 18: return copyPattern(anySlotOfSong());
+    case 19: return repeatPattern(anySlotOfSong());
+    case 20: return addPatternIn(anySlotOfSong());
+    case 21: return removeFromColumn(anySlotOfSong());
+    case 22:
+    case 23: return movePattern(anySlotOfSong(), anySlotOfSong());
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }
@@ -201,11 +227,11 @@ void dragSomething(Editor& editor, Dice& dice)
     editor.endGroup();
 }
 
-/// The pattern that an edit should give, when slotAfter says what each of its slots should then hold.
+/// The grid that an edit should give, when slotAfter says what each of its slots should then hold.
 template <typename SlotAfter>
-Pattern patternWhere(const Pattern& before, SlotAfter slotAfter)
+SlotGrid gridWhere(SlotAfter slotAfter)
 {
-    Pattern after = before;
+    SlotGrid after;
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
             after.at({track, step}) = slotAfter(SlotPosition{track, step});
@@ -217,8 +243,12 @@ bool isEmpty(const Slot& slot)
     return std::holds_alternative<Empty>(slot);
 }
 
-/// A song as another program might have saved it: nearly full or full, with the patterns in any order.
-/// Some hold nothing, and some never play.
+SlotGrid gridAt(const Editor& editor, int place)
+{
+    return slotsOf(editor.song(), editor.song().order.at(place));
+}
+
+/// A song as another program might have saved it: nearly full or full. Some patterns hold nothing, and some never play.
 Song oddlyNumberedSong(Dice& dice)
 {
     std::vector<std::uint32_t> ids(mostPatterns);
@@ -226,7 +256,8 @@ Song oddlyNumberedSong(Dice& dice)
     for (std::size_t index = ids.size() - 1; index > 0; --index)
         std::swap(ids[index], ids.at(dice.between(0, static_cast<int>(index))));
     ids.resize(dice.oneIn(2) ? mostPatterns : dice.between(mostPatterns - 8, mostPatterns));
-    const int fullness = dice.between(1, 60);
+    std::ranges::sort(ids);
+    const int fullness = dice.between(1, 600);
 
     Song song = makeNewSong();
     song.patterns.clear();
@@ -235,10 +266,14 @@ Song oddlyNumberedSong(Dice& dice)
         Pattern pattern;
         pattern.id = PatternId{id};
         if (!dice.oneIn(fullness))
-            pattern.at(anyPosition(dice)) = Note{.pitch = Pitch{dice.between(Pitch::lowest, Pitch::highest)}};
+            pattern.at(inPattern(anyPosition(dice))) = Note{.pitch = Pitch{dice.between(Pitch::lowest, Pitch::highest)}};
         song.patterns.push_back(pattern);
-        if (song.order.empty() || dice.oneIn(2))
-            song.order.push_back(pattern.id);
+        if (!song.order.empty() && dice.oneIn(2))
+            continue;
+        const int row = dice.between(0, rowCount - 1);
+        if (song.order.empty() || song.order.back().at(row))
+            song.order.emplace_back();
+        song.order.back().at(row) = pattern.id;
     }
     return song;
 }
@@ -265,21 +300,22 @@ TEST_CASE("random moves and copies put every slot where it belongs")
     for (int round = 0; round < 1000; ++round) {
         CAPTURE(round);
         Editor editor{busySong(dice)};
-        const Pattern before = editor.song().patterns.at(0);
+        const int place = dice.between(0, 2);
+        const SlotGrid before = gridAt(editor, place);
         const SlotRect rect = anyRect(dice);
         const SlotDistance wanted = anyDistance(dice);
         const SlotDistance moved = limitToGrid(rect, wanted);
         const bool copies = dice.oneIn(2);
-        const Command command = copies ? copySlots(before.id, rect, wanted) : moveSlots(before.id, rect, wanted);
+        const Command command = copies ? copySlots(place, rect, wanted) : moveSlots(place, rect, wanted);
         REQUIRE(editor.apply(command).ok());
 
-        const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
+        const SlotGrid expected = gridWhere([&](SlotPosition here) -> Slot {
             const SlotPosition source{here.track - moved.tracks, here.step - moved.steps};
             if (rect.contains(source) && !isEmpty(before.at(source)))
                 return before.at(source);
             return rect.contains(here) && !copies ? Slot{Empty{}} : before.at(here);
         });
-        CHECK(editor.song().patterns.at(0) == expected);
+        CHECK(gridAt(editor, place) == expected);
     }
 }
 
@@ -292,27 +328,35 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         Editor editor{oddlyNumberedSong(dice)};
         const Song before = editor.song();
 
-        // What every new position should play.
-        std::vector<Pattern> expected{Pattern{}};
-        Command command = addPattern(0);
+        // What the new places should hold: copies of these patterns, or empty ones when there is no group.
+        CopiedColumns group;
+        std::set<PatternId> originals;
+        Command command = addColumn(0);
+        int wanted = rowCount;
         if (!dice.oneIn(4)) {
-            expected.clear();
-            for (int size = dice.between(1, 6); size > 0; --size) {
-                expected.push_back(before.patterns.at(dice.between(0, static_cast<int>(before.patterns.size()) - 1)));
-                if (dice.oneIn(3))
-                    expected.push_back(expected.front());
+            for (int size = dice.between(1, 3); size > 0; --size) {
+                Column& column = group.columns.emplace_back();
+                for (int count = dice.between(1, rowCount); count > 0; --count) {
+                    const PatternId original = !originals.empty() && dice.oneIn(3)
+                        ? *originals.begin()
+                        : before.patterns.at(dice.between(0, static_cast<int>(before.patterns.size()) - 1)).id;
+                    column.at(dice.between(0, rowCount - 1)) = original;
+                }
+                for (const auto& original : column.patterns)
+                    if (original)
+                        originals.insert(*original);
             }
-            command = pasteAsCopies(expected, 0);
+            for (const PatternId original : originals)
+                group.patterns.push_back(*before.findPattern(original));
+            command = pasteAsCopies(group, 0);
+            wanted = static_cast<int>(originals.size());
         }
 
-        const auto isNeeded = [&](const Pattern& pattern) {
-            return !holdsNothing(pattern) || std::ranges::count(before.order, pattern.id, &SongPlace::pattern) > 0;
+        const auto plays = [&](PatternId id) {
+            return std::ranges::any_of(before.order, [id](const Column& column) { return column.holds(id); });
         };
+        const auto isNeeded = [&](const Pattern& pattern) { return !holdsNothing(pattern) || plays(pattern.id); };
         const int room = mostPatterns - static_cast<int>(std::ranges::count_if(before.patterns, isNeeded));
-        std::set<PatternId> originals;
-        for (const Pattern& pattern : expected)
-            originals.insert(pattern.id);
-        const int wanted = static_cast<int>(originals.size());
 
         const bool done = editor.apply(command).ok();
         CHECK(done == (wanted <= room));
@@ -326,11 +370,28 @@ TEST_CASE("random new patterns and copies use up only what nobody needs, and nev
         for (const Pattern& pattern : before.patterns)
             if (isNeeded(pattern))
                 CHECK(*after.findPattern(pattern.id) == pattern);
-        for (std::size_t place = 0; place < expected.size(); ++place) {
-            const Pattern& added = *after.findPattern(after.order.at(place));
-            CHECK(added.slots == expected[place].slots);
-            CHECK(std::ranges::count(before.order, added.id, &SongPlace::pattern) == 0);
+
+        const std::size_t newPlaces = after.order.size() - before.order.size();
+        REQUIRE(newPlaces == std::max<std::size_t>(group.columns.size(), 1));
+        std::map<PatternId, PatternId> copies;
+        for (std::size_t place = 0; place < newPlaces; ++place) {
+            for (int row = 0; row < rowCount; ++row) {
+                const auto& added = after.order.at(place).at(row);
+                if (group.isEmpty()) {
+                    CHECK(holdsNothing(*after.findPattern(added.value())));
+                    CHECK_FALSE(plays(*added));
+                    continue;
+                }
+                const auto& original = group.columns.at(place).at(row);
+                REQUIRE(added.has_value() == original.has_value());
+                if (!added)
+                    continue;
+                CHECK(after.findPattern(*added)->slots == before.findPattern(*original)->slots);
+                CHECK_FALSE(plays(*added));
+                CHECK(copies.emplace(*original, *added).first->second == *added);
+            }
         }
+        CHECK(copies.size() == originals.size());
     }
     CHECK(refusals > 25);
     CHECK(refusals < 375);
@@ -342,20 +403,21 @@ TEST_CASE("random pastes put every slot where it belongs")
     for (int round = 0; round < 500; ++round) {
         CAPTURE(round);
         Editor editor{busySong(dice)};
-        const Pattern before = editor.song().patterns.at(0);
-        const Pattern source = editor.song().patterns.at(1);
+        const int place = dice.between(0, 2);
+        const SlotGrid before = gridAt(editor, place);
+        const SlotGrid source = gridAt(editor, dice.between(0, 2));
         const SlotRect copied = anyRect(dice);
         const SlotPosition topLeft = anyPosition(dice);
         const Gaps gaps = anyGaps(dice);
-        REQUIRE(editor.apply(pasteSlots(before.id, topLeft, copySlots(source, copied), {.gaps = gaps})).ok());
+        REQUIRE(editor.apply(pasteSlots(place, topLeft, copySlots(source, copied), {.gaps = gaps})).ok());
 
-        const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
+        const SlotGrid expected = gridWhere([&](SlotPosition here) -> Slot {
             const SlotPosition from{copied.track + here.track - topLeft.track, copied.step + here.step - topLeft.step};
             if (copied.contains(from) && (gaps == Gaps::erase || !isEmpty(source.at(from))))
                 return source.at(from);
             return before.at(here);
         });
-        CHECK(editor.song().patterns.at(0) == expected);
+        CHECK(gridAt(editor, place) == expected);
     }
 }
 
@@ -365,20 +427,59 @@ TEST_CASE("random rotations put every slot where it belongs")
     for (int round = 0; round < 500; ++round) {
         CAPTURE(round);
         Editor editor{busySong(dice)};
-        const Pattern before = editor.song().patterns.at(0);
+        const int place = dice.between(0, 2);
+        const SlotGrid before = gridAt(editor, place);
         const SlotRect rect = anyRect(dice);
         const int steps = dice.between(-70, 70);
-        REQUIRE(editor.apply(rotateSlots(before.id, rect, steps)).ok());
+        REQUIRE(editor.apply(rotateSlots(place, rect, steps)).ok());
 
-        const Pattern expected = patternWhere(before, [&](SlotPosition here) -> Slot {
+        const SlotGrid expected = gridWhere([&](SlotPosition here) -> Slot {
             if (!rect.contains(here))
                 return before.at(here);
             const int column = here.step - rect.step - steps;
             const int wrapped = (column % rect.steps + rect.steps) % rect.steps;
             return before.at({here.track, rect.step + wrapped});
         });
-        CHECK(editor.song().patterns.at(0) == expected);
+        CHECK(gridAt(editor, place) == expected);
     }
+}
+
+TEST_CASE("random drags of a pattern move or swap it, and it is found where slotAfterMove() says")
+{
+    Dice dice{7};
+    int moves = 0;
+    for (int round = 0; round < 2000; ++round) {
+        CAPTURE(round);
+        Song song = makeNewSong();
+        song.order.clear();
+        for (int place = dice.between(1, 4); place > 0; --place) {
+            Column& column = song.order.emplace_back(Column::with(PatternId{1}, dice.between(0, rowCount - 1)));
+            for (int row = 0; row < rowCount; ++row)
+                if (dice.oneIn(4))
+                    column.at(row) = PatternId{2};
+        }
+        Editor editor{song};
+        const OrderSlot from = anyOrderSlot(dice, song);
+        const OrderSlot to = anyOrderSlot(dice, song);
+        const int places = static_cast<int>(song.order.size());
+        const bool allowed = from.place < places && from.row < rowCount && to.row < rowCount
+            && song.order.at(from.place).at(from.row).has_value();
+        REQUIRE(editor.apply(movePattern(from, to)).ok() == allowed);
+        if (!allowed)
+            continue;
+        ++moves;
+
+        // The same, done by hand on a song that is one place longer.
+        std::vector<Column> expected = song.order;
+        expected.emplace_back();
+        std::swap(expected.at(from.place).at(from.row), expected.at(to.place).at(to.row));
+        const auto emptyBefore = std::count_if(
+            expected.begin(), expected.begin() + to.place, [](const Column& column) { return column.isEmpty(); });
+        std::erase_if(expected, [](const Column& column) { return column.isEmpty(); });
+        CHECK(editor.song().order == expected);
+        CHECK(slotAfterMove(song, from, to) == OrderSlot{to.place - static_cast<int>(emptyBefore), to.row});
+    }
+    CHECK(moves > 500);
 }
 
 TEST_CASE("undoing a long run of random edits gives back the first song, and redoing gives back the last")

@@ -1,5 +1,7 @@
 #include "tests/editing/PaperGrid.h"
 
+#include "tests/support/Songs.h"
+
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
@@ -26,19 +28,19 @@ PaperGrid::Cell PaperGrid::cellOf(const Slot& slot)
     return {};
 }
 
-PaperGrid PaperGrid::from(const Pattern& pattern)
+PaperGrid PaperGrid::from(const SlotGrid& slots)
 {
     PaperGrid grid;
-    for (int track = 0; track < 8; ++track)
+    for (int track = 0; track < 16; ++track)
         for (int step = 0; step < 32; ++step)
-            grid.cells[track][step] = cellOf(pattern.at({track, step}));
+            grid.cells[track][step] = cellOf(slots.at({track, step}));
     return grid;
 }
 
 template <typename Change>
 void PaperGrid::eachNote(const SlotRect& rect, Change change)
 {
-    for (int track = 0; track < 8; ++track)
+    for (int track = 0; track < 16; ++track)
         for (int step = 0; step < 32; ++step) {
             const bool inside = track >= rect.track && track < rect.track + rect.tracks && step >= rect.step
                 && step < rect.step + rect.steps;
@@ -75,7 +77,7 @@ void PaperGrid::paste(SlotPosition topLeft, const SlotBlock& block, bool gapsEra
     for (int track = 0; track < block.tracks; ++track)
         for (int step = 0; step < block.steps; ++step) {
             const Cell cell = cellOf(block.slots.at(track * block.steps + step));
-            const bool fallsOff = topLeft.track + track > 7 || topLeft.step + step > 31;
+            const bool fallsOff = topLeft.track + track > 15 || topLeft.step + step > 31;
             if (!fallsOff && (gapsErase || cell.kind != ' '))
                 cells[topLeft.track + track][topLeft.step + step] = cell;
         }
@@ -84,7 +86,7 @@ void PaperGrid::paste(SlotPosition topLeft, const SlotBlock& block, bool gapsEra
 void PaperGrid::drag(const SlotRect& rect, int tracksDown, int stepsRight, bool copies)
 {
     SlotRect now = rect;
-    for (; tracksDown > 0 && now.track + now.tracks < 8; --tracksDown)
+    for (; tracksDown > 0 && now.track + now.tracks < 16; --tracksDown)
         ++now.track;
     for (; tracksDown < 0 && now.track > 0; ++tracksDown)
         --now.track;
@@ -154,12 +156,12 @@ void PaperGrid::setInstrument(const SlotRect& rect, int instrument)
     eachNote(rect, [=](Cell& cell) { cell.instrument = instrument; });
 }
 
-void writeTrack(Pattern& pattern, int track, const std::string& text)
+void writeTrack(Song& song, int place, int track, const std::string& text)
 {
     std::istringstream words(text);
     int step = 0;
     for (std::string word; words >> word; ++step) {
-        Slot& slot = pattern.at({track, step});
+        Slot& slot = slotIn(song, place, {track, step});
         if (word == ".")
             slot = Empty{};
         else if (word == "stop")
@@ -182,11 +184,11 @@ void writeTrack(Pattern& pattern, int track, const std::string& text)
     }
 }
 
-std::string readTrack(const Pattern& pattern, int track, int steps)
+std::string readTrack(const SlotGrid& slots, int track, int steps)
 {
     std::string text;
     for (int step = 0; step < steps; ++step) {
-        const Slot& slot = pattern.at({track, step});
+        const Slot& slot = slots.at({track, step});
         if (step > 0)
             text += ' ';
         if (std::holds_alternative<Empty>(slot))

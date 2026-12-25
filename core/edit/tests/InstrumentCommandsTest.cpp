@@ -105,6 +105,17 @@ TEST_CASE("an instrument that is replaced or added is a new sound, and one that 
     CHECK(editor.song().instruments.back().sound != loaded);
 }
 
+TEST_CASE("another sound takes over the colour of the instrument's number")
+{
+    Song song = withThreeInstruments().song();
+    const OwnColour green{55, 201, 113};
+    song.instruments[1].colour = green;
+    Editor editor(song);
+    REQUIRE(editor.apply(replaceInstrument(InstrumentNumber{2}, bass)).ok());
+    CHECK(editor.song().instruments[1].name == bass.name);
+    CHECK(editor.song().instruments[1].colour == green);
+}
+
 TEST_CASE("an instrument that is replaced by an equal one is a new sound too, with an undo step")
 {
     const InstrumentNumber second{2};
@@ -144,11 +155,10 @@ TEST_CASE("only the last instrument can be removed, and never the only one")
 TEST_CASE("notes of a removed instrument stay in the song")
 {
     Editor editor = withThreeInstruments();
-    const PatternId pattern = editor.song().order.at(0);
     const Note note{.pitch = Pitch{40}, .instrument = InstrumentNumber{3}};
-    REQUIRE(editor.apply(setSlot(pattern, {0, 0}, note)).ok());
+    REQUIRE(editor.apply(setSlot(0, {0, 0}, note)).ok());
     REQUIRE(editor.apply(removeInstrument(InstrumentNumber{3})).ok());
-    CHECK(editor.song().findPattern(pattern)->at({0, 0}) == Slot{note});
+    CHECK(slotAt(editor.song(), editor.song().order.at(0), {0, 0}) == Slot{note});
 }
 
 TEST_CASE("an instrument that does not exist cannot be changed")

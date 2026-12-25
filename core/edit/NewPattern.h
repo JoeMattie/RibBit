@@ -1,0 +1,14 @@
+#pragma once
+
+#include "core/model/Song.h"
+#include "core/support/Result.h"
+
+#include <optional>
+
+namespace iconsequence {
+
+/// Puts a pattern into a slot of the playing order, under the lowest number that is free, with an identity of its own.
+/// A number is free when no pattern has it, or an empty one that is not played.
+Status putNewPattern(Song& song, std::optional<PatternId>& slot, Pattern pattern);
+
+} // namespace iconsequence
