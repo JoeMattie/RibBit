@@ -279,8 +279,8 @@ std::optional<bool> areTheSame(Disk& disk, const fs::path& one, const fs::path& 
 }
 
 /// Whether one of the names is a folder around this one. The home folder itself is the empty name.
-template <typename AnyThing>
-bool isInsideAny(const std::map<std::string, AnyThing>& names, std::string name)
+template <typename Names>
+bool isInsideAny(const Names& names, std::string name)
 {
     while (!name.empty()) {
         name = folderOfName(name);
@@ -368,7 +368,8 @@ struct Homes {
         if (!isAnother)
             isAnother = note.unfinished && !isTheSameAsBefore(*note.unfinished, there);
         // Somebody can put another stick in at any moment, also after some songs have come. Only a mark tells that.
-        const bool wasExchanged = !noteThere.mark.empty() && markOf(disk, from.folder) != noteThere.mark;
+        const bool canTell = !noteThere.mark.empty() || (noteThereIsReadable && !from.isOnlyOurs);
+        const bool wasExchanged = canTell && markOf(disk, from.folder) != noteThere.mark;
         if (*isAnother || wasExchanged)
             return {};
         if (!noteThereIsReadable)
@@ -394,6 +395,26 @@ struct Homes {
                 missing.files.push_back(file);
         }
         return missing;
+    }
+
+    /// Without a mark, nobody can tell whether another stick is there by now. So only what somebody has agreed to may
+    /// come from there. This takes out the rest, and the app asks about that. There is no stick in Documents.
+    std::vector<FoundFile> takeOutStrangers(Missing& missing) const
+    {
+        std::vector<FoundFile> strangers;
+        if (!wasAgreed() || !noteThere.mark.empty() || from.isOnlyOurs)
+            return strangers;
+        const FolderNote::Unfinished& list = *note.unfinished;
+        const bool hidFolders = list.notReadable.contains(nameOfNote()); // Those that only the note there names.
+        const auto isAgreed = [&](const FoundFile& file) {
+            return list.contents.contains(file.content) || list.notReadable.contains(file.name) ||
+                   isInsideAny(list.notReadable, file.name) ||
+                   (hidFolders && noteThere.otherFolders.contains(folderOfName(file.name)));
+        };
+        const auto rest = std::ranges::stable_partition(missing.files, isAgreed);
+        strangers.assign(rest.begin(), rest.end());
+        missing.files.erase(rest.begin(), rest.end());
+        return strangers;
     }
 
     /// What cannot come while that folder is not there, as far as an earlier start has noted it.
@@ -548,6 +569,8 @@ private:
     {
         if (!mark.empty() && !isAway)
             return mark == noteThere.mark;
+        if (home == fromInNote) // Nobody finds the name for a fingerprint while the folder around it is out.
+            return true;
         const auto folder = folderNames.find(home);
         return folder && disk.isSameFile(*folder, from.folder).value_or(false);
     }
@@ -618,7 +641,8 @@ private:
         const bool isMoved = !begun.mark.empty() && begun.mark != note.mark &&
                              (!before || markOf(disk, *before) != begun.mark) &&
                              markOf(disk, wanted.folder) == begun.mark;
-        if (isMoved)
+        // While a drive is out, nobody finds the name for a fingerprint in the path, but it can be the wanted one.
+        if (isMoved || folderNames.nameOf(wanted.folder) == begun.from)
             return HomeOfSongs{wanted.folder, begun.isOnlyOurs || wanted.isOnlyOurs};
         return before ? std::optional(HomeOfSongs{*before, begun.isOnlyOurs}) : std::nullopt;
     }
@@ -733,8 +757,11 @@ private:
                 return;
             if (!there.isThere)
                 return allAreMissing();
-            const Missing missing = homes.missingOf(there);
+            Missing missing = homes.missingOf(there);
+            const auto strangers = isAgreed ? homes.takeOutStrangers(missing) : std::vector<FoundFile>();
             end.missing = missing.whyNotReadable();
+            if (missing.files.empty() && !strangers.empty())
+                return leaveForQuestion(there, std::move(missing), strangers);
             if (missing.isEmpty())
                 return finish(there);
             if (!noteWhatIsToCome(missing))
@@ -746,9 +773,22 @@ private:
                 return tellAll(missing.files, DiskResult::inUse);
             mustLookAgain = false;
             copy(missing.files);
-            if (wasStopped || (!end.missing.empty() && !mustLookAgain))
+            if (wasStopped)
                 return;
+            if (!end.missing.empty() && !mustLookAgain)
+                return tellAll(strangers, DiskResult::failed); // They wait for the others.
         }
+    }
+
+    /// All that somebody has agreed to is here, as far as it could be read. The next look asks about the rest.
+    void leaveForQuestion(const FoundFiles& there, Missing missing, const std::vector<FoundFile>& strangers)
+    {
+        missing.files = strangers;
+        FolderNote::Unfinished list = homes.listOf(missing, false);
+        list.isAgreed = false;
+        end.isComplete = end.missing.empty();
+        end.stoppedBy.reset();
+        addToNote(homes.whatIsKnown(there) + finishedLine(homes.fromInNote) + toBringLine(list));
     }
 
     void allAreMissing()
@@ -1033,7 +1073,8 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
     const FoundFiles there = homes.lookThere();
     if (homes.here.wasStopped || there.wasStopped)
         return found;
-    const Missing missing = homes.missingOf(there);
+    Missing missing = homes.missingOf(there);
+    static_cast<void>(homes.takeOutStrangers(missing));
     found.files = namesOf(missing.files);
     found.notReadable = there.isThere ? missing.whyNotReadable() : homes.missingWithoutFolder();
     if (there.isThere)

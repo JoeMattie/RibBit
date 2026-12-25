@@ -92,6 +92,9 @@ public:
 
     /// If an earlier start has not finished, this only goes on with that one, also when it was another folder. Then
     /// look again. When that folder has another path now, give the new one, and the app knows it by its mark.
+    ///
+    /// Look again in any case. From a folder without a mark, only what was there at the first look comes, because
+    /// another stick could be there by now. If anything else is there, the app asks.
     BroughtOver bring(const HomeOfSongs& from, Known known = Known::staysAway);
 
     /// Only notes what is missing and what must not come again, so that the app still knows it when that folder is
