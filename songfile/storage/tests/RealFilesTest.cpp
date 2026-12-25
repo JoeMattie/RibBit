@@ -4,9 +4,13 @@
 #include "songfile/format/SoundText.h"
 #include "songfile/format/tests/Environment.h"
 #include "songfile/format/tests/TestSongs.h"
+#include "songfile/storage/BringOver.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/FileSaver.h"
+#include "songfile/storage/FolderWork.h"
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/OwnSounds.h"
+#include "songfile/storage/RunFolder.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongKeeper.h"
 #include "songfile/storage/WorkQueue.h"
@@ -16,12 +20,16 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <deque>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <system_error>
@@ -175,6 +183,18 @@ public:
     std::unique_ptr<SongKeeper> keeper; ///< It goes first, and its threads still use the rest until then.
 };
 
+/// Windows lets everybody make a junction, but not a link.
+bool linkFolder(const fs::path& target, const fs::path& link)
+{
+    std::error_code error;
+    fs::create_directory_symlink(target, link, error);
+#ifdef _WIN32
+    if (error)
+        return ::_wsystem((L"mklink /J \"" + link.wstring() + L"\" \"" + target.wstring() + L"\" > NUL").c_str()) == 0;
+#endif
+    return !error;
+}
+
 } // namespace
 
 TEST_CASE("real files: no call replaces or removes a file that it should not")
@@ -205,6 +225,26 @@ TEST_CASE("real files: no call replaces or removes a file that it should not")
     CHECK(disk.rename(two, folder.path / "a") == DiskResult::taken);
     CHECK(disk.removeEmptyFolder(folder.path / "a") == DiskResult::taken);
     CHECK(disk.removeEmptyFolder(folder.path / "a" / "b") == DiskResult::done);
+}
+
+TEST_CASE("real files: a link is told from an ordinary folder and an ordinary file")
+{
+    const TemporaryFolder folder;
+    Disk& disk = realDisk();
+    const fs::path subfolder = folder.path / "Folder";
+    const fs::path file = folder.path / "File.txt";
+    fs::create_directories(subfolder);
+    put(file, "content");
+    CHECK(!disk.isLink(folder.path));
+    CHECK(!disk.isLink(subfolder));
+    CHECK(!disk.isLink(file));
+
+    const fs::path toFolder = folder.path / "Link to folder";
+    const fs::path toNothing = folder.path / "Link to nothing";
+    REQUIRE(linkFolder(subfolder, toFolder));
+    REQUIRE(linkFolder(folder.path / "Nothing", toNothing));
+    CHECK(disk.isLink(toFolder));
+    CHECK(disk.isLink(toNothing));
 }
 
 TEST_CASE("real files: a link in the place of a backup stays, and so does what it leads to")
@@ -711,4 +751,349 @@ TEST_CASE("crash: a real process is killed at random moments of its saves")
     }
     MESSAGE(runs, " runs within ", longest.count() / 1'000, " ms, ", withoutOwnFile,
             " killed before the first save was done, ", unfinished, " with an unfinished file");
+}
+
+namespace {
+
+/// The home folders of an older and a newer copy of the app, and a private folder for both.
+struct TwoHomes {
+    explicit TwoHomes(const fs::path& folder)
+        : older{folder / "Older"}, newer{folder / "Newer"},
+          app(disk, newer, {folder, folder / "Documents", folder / "private"})
+    {
+        fs::create_directories(newer.folder);
+    }
+
+    void put(const std::string& name, const std::string& text) const
+    {
+        fs::create_directories(older.at(name).parent_path());
+        ::put(older.at(name), text);
+    }
+
+    WatchedDisk disk;
+    const HomeOfSongs older;
+    const HomeOfSongs newer;
+    BringOver app;
+};
+
+/// A folder on a drive that is out.
+fs::path awayOnDrive()
+{
+#ifdef _WIN32
+    std::error_code error;
+    fs::path drive = "Z:\\";
+    for (char letter = 'Z'; letter > 'C' && fs::exists(drive, error); --letter)
+        drive = std::string(1, letter) + ":\\";
+#else
+    const fs::path drive = "/Volumes/" + randomLetters();
+#endif
+    return drive / "Away";
+}
+
+constexpr int songsToBring = 12;
+
+std::string songToBring(int number)
+{
+    return std::string(static_cast<std::size_t>(number) * 3'000, static_cast<char>('a' + number));
+}
+
+} // namespace
+
+TEST_CASE("real files: songs and sounds are brought over with their dates")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    homes.put("Songs/Bänd/2024/Tour ♫.rib", "tour");
+    homes.put("Songs/Car.rib", "old car");
+    homes.put("Sounds/Horn.bit", "horn");
+    fs::create_directories(homes.newer.at("Songs"));
+    put(homes.newer.at("Songs/CAR.rib"), "new car");
+    const auto date = fs::last_write_time(homes.older.at("Songs/Bus.rib")) - std::chrono::hours(1'000);
+    fs::last_write_time(homes.older.at("Songs/Bus.rib"), date);
+
+    CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::ask);
+    {
+        std::unique_ptr<FolderLock> lock;
+        fs::create_directories(folder.path / "private");
+        REQUIRE(realDisk().lock(folder.path / "private" / "bringing", lock) == DiskResult::done);
+        CHECK(homes.app.bring(homes.older).anotherIsAtIt);
+    }
+    const BroughtOver end = homes.app.bring(homes.older);
+    CHECK(end.isComplete);
+    CHECK(end.files == 4);
+    CHECK(textIn(homes.newer.at("Songs/Bus.rib")) == "bus");
+    CHECK(textIn(homes.newer.at("Songs/Bänd/2024/Tour ♫.rib")) == "tour");
+    CHECK(textIn(homes.newer.at("Sounds/Horn.bit")) == "horn");
+    CHECK(textIn(homes.newer.at("Songs/CAR.rib")) == "new car");
+    if (fs::exists(homes.older.at("Songs/CAR.rib"))) { // On a drive where both names are the same.
+        CHECK(end.newNames == std::vector<NewName>{{"Songs/Car.rib", "Songs/Car 2.rib"}});
+        CHECK(textIn(homes.newer.at("Songs/Car 2.rib")) == "old car");
+    }
+    const auto difference = fs::last_write_time(homes.newer.at("Songs/Bus.rib")) - date;
+    CHECK((std::chrono::abs(difference) < std::chrono::seconds(3))); // The test library cannot print these.
+    CHECK(textIn(homes.older.at("Songs/Bus.rib")) == "bus");
+    CHECK((fs::last_write_time(homes.older.at("Songs/Bus.rib")) == date));
+    CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
+}
+
+TEST_CASE("real files: songs are brought over from folders with links that lead out of them and back into them")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    homes.put("Songs/Band/Tour.rib", "tour");
+    homes.put("Somebody's film.rib", "not a song");
+    fs::create_directories(folder.path / "Shared" / "Choir");
+    put(folder.path / "Shared" / "Choir" / "Mass.rib", "mass");
+    REQUIRE(linkFolder(folder.path / "Shared", homes.older.at("Songs/Shared")));
+    REQUIRE(linkFolder(homes.older.folder, homes.older.at("Songs/Home")));
+    REQUIRE(linkFolder(homes.older.at("Songs"), homes.older.at("Songs/Band/Around")));
+    REQUIRE(linkFolder(homes.older.at("Songs/Band"), homes.older.at("Songs/Tours")));
+    REQUIRE(linkFolder(homes.newer.folder, homes.older.at("Songs/Newer")));
+    REQUIRE(linkFolder(folder.path / "Shared", folder.path / "Shared" / "Choir" / "Around"));
+    REQUIRE(realDisk().isLink(homes.older.at("Songs/Shared")));
+
+    const SongsElsewhere found = homes.app.lookAt(homes.older, false);
+    CHECK(found.notReadable.empty());
+    const auto has = [&](const std::string& name) { return std::ranges::count(found.files, name) == 1; };
+    CHECK(found.files.size() == 3);
+    CHECK(has("Songs/Bus.rib"));
+    CHECK(has("Songs/Shared/Choir/Mass.rib"));
+    CHECK((has("Songs/Band/Tour.rib") || has("Songs/Tours/Tour.rib"))); // The system says which one it lists first.
+    CHECK(homes.app.bring(homes.older).isComplete);
+    CHECK(textIn(homes.newer.at("Songs/Shared/Choir/Mass.rib")) == "mass");
+    CHECK(!realDisk().isLink(homes.newer.at("Songs/Shared")));
+    CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
+}
+
+TEST_CASE("real files: songs may be behind a link to a drive that is out, but not behind one to something deleted")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    fs::create_directories(homes.newer.at("Songs"));
+    for (const HomeOfSongs& home : {homes.older, homes.newer})
+        if (!linkFolder(folder.path / "Deleted", home.at("Songs/Nothing")) ||
+            !linkFolder(folder.path / "Deleted" / "Band", home.at("Songs/Nothing in there")))
+            return; // Windows allows that only to some people.
+    SongsElsewhere found = homes.app.lookAt(homes.older, false);
+    CHECK(found.files == Names{"Songs/Bus.rib"});
+    CHECK(found.notReadable.empty());
+
+    SUBCASE("in the old folder")
+    {
+        if (!linkFolder(awayOnDrive(), homes.older.at("Songs/Away")))
+            return;
+        found = homes.app.lookAt(homes.older, false);
+        CHECK(found.files == Names{"Songs/Bus.rib"});
+        REQUIRE(found.notReadable.size() == 1);
+        CHECK(found.notReadable[0].file == homes.older.at("Songs/Away"));
+    }
+    SUBCASE("in the new one, so that the song can be there already")
+    {
+        if (!linkFolder(awayOnDrive(), homes.newer.at("Songs/Away")))
+            return;
+        found = homes.app.lookAt(homes.older, false);
+        CHECK(found.files.empty());
+        REQUIRE(found.notReadable.size() == 1);
+        CHECK(found.notReadable[0].file == homes.older.at("Songs/Bus.rib"));
+        CHECK(found.notReadable[0].because == homes.newer.at("Songs/Away"));
+    }
+    SUBCASE("through another link")
+    {
+        if (!linkFolder(awayOnDrive(), folder.path / "Near") ||
+            !linkFolder(folder.path / "Near" / "Songs", homes.older.at("Songs/Away")))
+            return;
+        CHECK(homes.app.lookAt(homes.older, false).notReadable.size() == 1);
+    }
+}
+
+TEST_CASE("real files: a link to nothing is no file and no folder, whatever error the system has for it")
+{
+    const TemporaryFolder folder;
+    const fs::path listed = folder.path / "Listed";
+    const fs::path deleted = folder.path / "Deleted";
+    fs::create_directories(listed / "Band");
+    put(listed / "Bus.rib", "bus");
+    std::error_code error;
+    fs::create_symlink(deleted / "Tram.rib", listed / "Tram.rib", error);
+    if (error || !linkFolder(deleted, listed / "Gone") || !linkFolder(deleted / "Tour", listed / "Gone, and more") ||
+        !linkFolder(awayOnDrive(), listed / "Away"))
+        return; // Windows allows that only to some people.
+    // Windows has the same one for a drive that is out and for something in a folder that somebody has deleted.
+    const auto likeWindows = [](int) { return DiskResult::unreachable; };
+    std::vector<FileInFolder> files;
+    std::vector<std::string> names;
+    CHECK(listFiles(listed, files, likeWindows) == DiskResult::done);
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].name == "Bus.rib");
+    CHECK(listFolderNames(listed, names, likeWindows) == DiskResult::done);
+    CHECK(names == Names{"Band"});
+    CHECK(namesOfLinksToMissingDrives(listed, names, likeWindows) == DiskResult::done);
+    CHECK(names == Names{"Away"});
+}
+
+TEST_CASE("real files: a drive that is out is not taken for a folder that somebody has deleted")
+{
+    const TemporaryFolder folder;
+    const TwoHomes homes(folder.path);
+    Disk& disk = realDisk();
+    BringOver app(disk, homes.newer, {folder.path, {}, folder.path / "private"});
+    const fs::path away = awayOnDrive();
+    CHECK(disk.look(folder.path / "Nothing") == Found::nothing);
+    for (const fs::path& home : {away, away.parent_path()}) {
+        CAPTURE(home);
+        CHECK(disk.look(home) == Found::unreachable);
+        const SongsElsewhere found = app.lookAt({home}, false);
+        REQUIRE(found.notReadable.size() == 1);
+        CHECK(found.notReadable[0].file == home);
+    }
+    CHECK(app.lookAt(homes.older, false).notReadable.empty());
+}
+
+TEST_CASE("real files: a link to nothing in the app's private folder is no folder of another copy of the app")
+{
+    const TemporaryFolder folder;
+    const auto mine = RunFolder::make(realDisk(), folder.path);
+    REQUIRE(mine);
+    if (!linkFolder(folder.path / "Deleted", folder.path / "Nothing"))
+        return; // Windows allows that only to some people.
+    static_cast<void>(linkFolder(awayOnDrive(), folder.path / "Away"));
+    const auto others = mine->notesOfOthers();
+    REQUIRE(others);
+    CHECK(others->empty());
+    std::vector<fs::path> notReadable;
+    CHECK(RunFolder::leftBehind(realDisk(), folder.path, &notReadable));
+    CHECK(notReadable.empty());
+}
+
+TEST_CASE("real files: closed folders and songs are told when songs are brought over, and come later")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    homes.put("Songs/Tram.rib", "a long tram");
+    homes.put("Band/2024/Tour.rib", "tour");
+    REQUIRE(noteSavedIn(homes.disk, homes.older.folder, "Band/2024"));
+    const fs::path band = homes.older.at("Band");
+    const fs::path here = homes.newer.at("Songs/My bus.rib");
+    fs::create_directories(here.parent_path());
+    put(here, "bus");
+    fs::permissions(band, fs::perms::none);
+    fs::permissions(here, fs::perms::none);
+    std::string text;
+    const bool areClosed = realDisk().look(band / "2024") == Found::unreachable &&
+                           realDisk().read(here, 100, text) == DiskResult::notAllowed;
+    const BroughtOver first = homes.app.bring(homes.older);
+    fs::permissions(band, fs::perms::owner_all);
+    fs::permissions(here, fs::perms::owner_all);
+    if (areClosed) { // Not on Windows, where these only keep somebody from writing.
+        CHECK(!first.isComplete);
+        CHECK(first.files == 1);
+        REQUIRE(first.missing.size() == 2);
+        CHECK(first.missing[0].file == homes.older.at("Band/2024"));
+        CHECK(first.missing[1].file == homes.older.at("Songs/Bus.rib"));
+        CHECK(first.missing[1].because == here);
+    }
+    CHECK(homes.app.bring(homes.older).isComplete);
+    CHECK(textIn(homes.newer.at("Band/2024/Tour.rib")) == "tour");
+    CHECK(namesIn(homes.newer.at("Songs")) == Names{"My bus.rib", "Tram.rib"});
+}
+
+TEST_CASE("real files: two copies of the app begin the note of a folder at the same moment")
+{
+    const TemporaryFolder folder;
+    for (int round = 0; round < 20; ++round) {
+        CAPTURE(round);
+        const fs::path home = folder.path / std::to_string(round);
+        fs::create_directories(home);
+        std::atomic<int> ready = 0;
+        const auto add = [&](const std::string& name) {
+            for (++ready; ready < 2;)
+                std::this_thread::yield();
+            return addToFolderNote(realDisk(), home, savedInLine(name));
+        };
+        DiskResult others = DiskResult::failed;
+        std::thread other([&] { others = add("Band"); });
+        const DiskResult mine = add("Films");
+        other.join();
+        FolderNote note;
+        REQUIRE(readFolderNote(realDisk(), home, note) == DiskResult::done);
+        CHECK(mine == DiskResult::done); // Windows lets only one of them write, so the other one waits.
+        CHECK(others == DiskResult::done);
+        CHECK(note.otherFolders == std::set<std::string>{"Band", "Films"});
+    }
+}
+
+TEST_CASE("real files: two copies of the app add many lines to the same note, and none is lost")
+{
+    constexpr int lines = 10;
+    const TemporaryFolder folder;
+    std::atomic<int> ready = 0;
+    const auto addAll = [&](const std::string& name) {
+        for (++ready; ready < 2;)
+            std::this_thread::yield();
+        int added = 0;
+        for (int number = 0; number < lines; ++number) {
+            const std::string line = savedInLine(name + std::to_string(number));
+            added += addToFolderNote(realDisk(), folder.path, line) == DiskResult::done;
+        }
+        return added;
+    };
+    int others = 0;
+    std::thread other([&] { others = addAll("Band "); });
+    const int mine = addAll("Films ");
+    other.join();
+    CHECK(mine == lines);
+    CHECK(others == lines);
+    FolderNote note;
+    REQUIRE(readFolderNote(realDisk(), folder.path, note) == DiskResult::done);
+    CHECK(note.otherFolders.size() == 2 * lines);
+}
+
+TEST_CASE("to be killed: songs are brought over" * doctest::skip())
+{
+    if (!test::willBeKilled())
+        return;
+    TwoHomes homes(fs::current_path());
+    test::timeStartsNow();
+    homes.app.bring(homes.older);
+    std::this_thread::sleep_for(std::chrono::minutes(1));
+}
+
+TEST_CASE("crash: a real process is killed at random moments while it brings songs over")
+{
+    std::mt19937 random(std::random_device{}());
+    std::chrono::microseconds longest{};
+    int inTheMiddle = 0;
+    constexpr int runs = 12;
+    for (int run = 0; run <= runs; ++run) {
+        const TemporaryFolder folder;
+        TwoHomes homes(folder.path);
+        for (int number = 1; number <= songsToBring; ++number)
+            homes.put("Songs/" + std::to_string(number) + ".rib", songToBring(number));
+        const auto start = std::chrono::steady_clock::now();
+        if (run > 0)
+            test::killTestCase("to be killed: songs are brought over", folder.path,
+                               longest * static_cast<int>(random() % 1'000) / 1'000);
+        const auto isWhole = [&](const std::string& name) {
+            return textIn(homes.newer.at("Songs/" + name)) == textIn(homes.older.at("Songs/" + name));
+        };
+        Names here;
+        if (fs::exists(homes.newer.at("Songs")))
+            here = namesIn(homes.newer.at("Songs"));
+        for (const std::string& name : here)
+            CHECK((name.ends_with(".bringing") || isWhole(name)));
+        inTheMiddle += !here.empty() && here.size() < songsToBring;
+
+        const BroughtOver end = homes.app.bring(homes.older);
+        CHECK(end.isComplete);
+        here = namesIn(homes.newer.at("Songs"));
+        CHECK(here == namesIn(homes.older.at("Songs")));
+        CHECK(std::ranges::all_of(here, isWhole));
+        if (run == 0) // This one was not killed.
+            longest = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start);
+    }
+    MESSAGE(runs, " runs within ", longest.count() / 1'000, " ms, ", inTheMiddle, " killed between two songs");
 }

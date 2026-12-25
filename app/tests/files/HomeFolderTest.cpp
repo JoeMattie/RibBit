@@ -3,6 +3,8 @@
 #include "files/HomeFolder.h"
 #include "files/Paths.h"
 
+#include <map>
+
 using namespace iconsequence;
 
 namespace {
@@ -58,7 +60,8 @@ struct Computer {
                 .temporary = pathTo(temporary),
                 .programs = {pathTo(programs), pathTo(olderPrograms)},
                 .documents = pathTo(documents),
-                .rights = rights};
+                .rights = rights,
+                .isOtherAdministrator = isOtherAdministrator};
     }
 
     // From now on, these folders take no new files.
@@ -116,6 +119,7 @@ struct Computer {
     test::DiskWithOthers disk;
     bool isOnWindows = true;
     Rights rights = Rights::smaller;
+    bool isOtherAdministrator = false;
     std::chrono::milliseconds passed{}; // On the clock of the test.
     std::function<void()> duringWait = [] {};
 };
@@ -216,6 +220,13 @@ TEST_CASE("when the system names no folder for temporary files, nobody can tell 
     Computer computer;
     computer.temporary = juce::File{};
     computer.checkThatItIsInDocuments(WhyDocuments::maybeInsideZip);
+}
+
+TEST_CASE("a whole drive for temporary files is no zip, because it has other things on it, too")
+{
+    Computer computer;
+    computer.temporary = fileOf(pathTo(computer.app).root_path());
+    computer.checkThatItIsBesideTheApp();
 }
 
 TEST_CASE("a drive whose folders cannot be compared is not the one for temporary files")
@@ -357,36 +368,97 @@ TEST_CASE("whoever has only one set of rights, or rights that Windows does not t
     }
 }
 
+TEST_CASE(
+    "the app of another administrator makes no new home folder, and the person has to know whose Documents it uses")
+{
+    Computer computer;
+    CHECK_FALSE(computer.home().isOfOtherPerson);
+    computer.rights = Rights::raised;
+    computer.checkThatItIsInDocuments(WhyDocuments::asAdministrator);
+    CHECK_FALSE(computer.home().isOfOtherPerson); // Whoever types no other password stays in their own Documents.
+    computer.isOtherAdministrator = true;
+    for (const auto rights : {Rights::raised, Rights::onlyOneSet}) { // The second one after the built-in Administrator.
+        computer.rights = rights;
+        computer.checkThatItIsInDocuments(WhyDocuments::asAdministrator);
+        CHECK(computer.home().isOfOtherPerson);
+    }
+    SUBCASE("also for another reason")
+    {
+        computer.removeLicences();
+        computer.checkThatItIsInDocuments(WhyDocuments::withoutItsFiles);
+        CHECK(computer.home().isOfOtherPerson);
+    }
+    SUBCASE("but songs beside the app are there for everybody")
+    {
+        computer.putFile("Songs/Bus.rib");
+        computer.checkThatItIsBesideTheApp();
+        CHECK_FALSE(computer.home().isOfOtherPerson);
+    }
+}
+
+TEST_CASE("the person is told the reason that has to go first")
+{
+    Computer computer;
+    const auto shortName = computer.app;
+    computer.app = computer.temporary.getChildFile("Programs").getChildFile(juce::String::repeatedString("a", 150));
+    REQUIRE(computer.app.createDirectory());
+    computer.programs = computer.app.getParentDirectory();
+    computer.rights = Rights::raised;
+    computer.lock({computer.app, shortName});
+
+    computer.checkThatItIsInDocuments(WhyDocuments::insideZip);
+    computer.temporary = juce::File{};
+    computer.checkThatItIsInDocuments(WhyDocuments::maybeInsideZip);
+    computer.temporary = computer.root.folder.getChildFile("not there");
+    computer.checkThatItIsInDocuments(WhyDocuments::withoutItsFiles);
+    Computer::putLicences(computer.app);
+    computer.checkThatItIsInDocuments(WhyDocuments::amongPrograms);
+    computer.programs = computer.olderPrograms;
+    computer.checkThatItIsInDocuments(WhyDocuments::pathTooLong);
+    computer.app = shortName;
+    computer.checkThatItIsInDocuments(WhyDocuments::asAdministrator);
+    computer.rights = Rights::smaller;
+    computer.checkThatItIsInDocuments(WhyDocuments::cannotWrite);
+    computer.lock({});
+    computer.checkThatItIsBesideTheApp();
+}
+
 TEST_CASE("usual starts and those with Run as administrator find the songs of each other, whichever comes first")
 {
-    for (const auto everybodyCanWrite : {true, false})
-        for (const auto first : {Rights::raised, Rights::smaller}) {
-            CAPTURE(everybodyCanWrite);
-            CAPTURE(first == Rights::raised);
-            Computer computer;
-            juce::StringArray saved;
-            for (const auto* song : {"First", "Second", "Third"}) {
-                const auto isRaised = (saved.size() % 2 == 0) == (first == Rights::raised);
-                computer.rights = isRaised ? Rights::raised : Rights::smaller;
-                computer.lock(isRaised || everybodyCanWrite
-                                  ? std::vector<juce::File>{}
-                                  : std::vector{computer.app, computer.app.getChildFile("Songs")});
-                const auto home = computer.home();
-                CHECK(home.canWrite);
+    for (const auto isEmptyFolderThere : {false, true})
+        for (const auto everybodyCanWrite : {true, false})
+            for (const auto first : {Rights::raised, Rights::smaller}) {
+                CAPTURE(isEmptyFolderThere);
+                CAPTURE(everybodyCanWrite);
+                CAPTURE(first == Rights::raised);
+                Computer computer;
+                if (isEmptyFolderThere) // As a cancelled window for a file name leaves it.
+                    REQUIRE(computer.app.getChildFile("Songs").createDirectory());
+                juce::StringArray saved;
+                for (const auto* song : {"First", "Second", "Third"}) {
+                    const auto isRaised = (saved.size() % 2 == 0) == (first == Rights::raised);
+                    computer.rights = isRaised ? Rights::raised : Rights::smaller;
+                    computer.lock(isRaised || everybodyCanWrite
+                                      ? std::vector<juce::File>{}
+                                      : std::vector{computer.app, computer.app.getChildFile("Songs")});
+                    const auto home = computer.home();
+                    CHECK(home.canWrite);
 
-                // In place of BringOver, which brings the songs from Documents when there is no Songs folder here.
-                const auto songs = fileOf(home.folder).getChildFile("Songs");
-                const auto inDocuments = computer.documents.getChildFile("Songs");
-                if (!songs.exists() && inDocuments.exists())
-                    REQUIRE(inDocuments.copyDirectoryTo(songs));
+                    // In place of BringOver, which brings the songs from Documents when there is no Songs folder here,
+                    // or an empty one.
+                    const auto songs = fileOf(home.folder).getChildFile("Songs");
+                    const auto inDocuments = computer.documents.getChildFile("Songs");
+                    const auto isEmpty = songs.getNumberOfChildFiles(juce::File::findFilesAndDirectories) == 0;
+                    if (isEmpty && inDocuments.exists())
+                        REQUIRE(inDocuments.copyDirectoryTo(songs));
 
-                for (const auto& each : saved)
-                    CHECK(songs.getChildFile(each + ".rib").existsAsFile());
-                REQUIRE(songs.createDirectory());
-                REQUIRE(songs.getChildFile(juce::String{song} + ".rib").replaceWithText("a song"));
-                saved.add(song);
+                    for (const auto& each : saved)
+                        CHECK(songs.getChildFile(each + ".rib").existsAsFile());
+                    REQUIRE(songs.createDirectory());
+                    REQUIRE(songs.getChildFile(juce::String{song} + ".rib").replaceWithText("a song"));
+                    saved.add(song);
+                }
             }
-        }
 }
 
 TEST_CASE("a folder that refuses files sends the home folder of a new copy to Documents")
@@ -438,6 +510,33 @@ TEST_CASE("the folder of the app may refuse files when the person's own folders 
         REQUIRE(computer.app.getChildFile(name).createDirectory());
     computer.lock({computer.app});
     computer.checkThatItIsBesideTheApp();
+}
+
+TEST_CASE("no folder has to take a file twice, because a virus scanner can still hold the last one")
+{
+    Computer computer;
+    std::map<std::filesystem::path, int> tries;
+    auto isBusy = std::filesystem::path{};
+    computer.disk.insteadOfMakeFile = [&](const auto& file) {
+        const auto folder = file.parent_path();
+        ++tries[folder];
+        return folder == isBusy ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    const auto app = pathTo(computer.app);
+    SUBCASE("the home folder for all three that are missing")
+    {
+        computer.checkThatItIsBesideTheApp();
+        CHECK(tries == decltype(tries){{app, 1}});
+    }
+    SUBCASE("the others while one is busy")
+    {
+        isBusy = app / "Sounds";
+        for (const auto* name : {"Exports", "Sounds"})
+            REQUIRE(computer.app.getChildFile(name).createDirectory());
+        computer.duringWait = [&] { isBusy.clear(); };
+        computer.checkThatItIsBesideTheApp();
+        CHECK(tries == decltype(tries){{app, 1}, {app / "Exports", 1}, {app / "Sounds", 2}});
+    }
 }
 
 TEST_CASE("a folder that is only busy for a moment is tried again")
@@ -541,6 +640,24 @@ TEST_CASE("what crashes left behind while the app tried to write goes later, but
     REQUIRE(files.size() == 1);
     CHECK(files[0] == notes);
     CHECK(notes.loadFileAsString() == "notes of a person");
+}
+
+TEST_CASE("nobody looks for files left behind where the app has not tried to write")
+{
+    Computer computer;
+    computer.disk.beforeRemoveOurs = [](const auto&) -> std::optional<DiskResult> {
+        FAIL("it looked");
+        return {};
+    };
+    SUBCASE("on a Mac, also in the folder of the app")
+    {
+        computer.isOnWindows = false;
+    }
+    SUBCASE("when the system does not tell the folder of the app")
+    {
+        computer.app = juce::File{};
+    }
+    removeLeftTries(computer.disk, computer.placeOf(computer.app));
 }
 
 TEST_CASE("a full drive stays the home of its songs")

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <random>
 
 namespace iconsequence {
 
@@ -62,6 +63,15 @@ std::string fileNameFor(std::string_view title, std::string_view fallback)
     if (isReserved(device))
         name.insert(device.size(), "_");
     return std::string(withoutEnd(firstCharacters(name, mostCharacters)));
+}
+
+std::string randomLetters()
+{
+    std::random_device random;
+    std::string letters;
+    for (int count = 0; count < 8; ++count)
+        letters += static_cast<char>('a' + random() % 26);
+    return letters;
 }
 
 bool isNamedLike(const FileKind& kind, std::string_view fileName)

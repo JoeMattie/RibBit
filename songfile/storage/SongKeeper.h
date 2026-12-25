@@ -164,8 +164,9 @@ public:
 
 /// The real one, with two threads of its own. The folder is the app's private one for recovery copies. runOnScreen is
 /// called on any of the three threads. It must do what it is given later on the screen's thread, one after the other,
-/// and never at once. Going away waits until all file work is done.
+/// and never at once. Going away waits until all file work is done. For the home folder see KeeperParts.
 std::unique_ptr<SongKeeper> makeSongKeeper(const std::filesystem::path& folder, SoundRules rules,
-                                           std::function<void(std::function<void()>)> runOnScreen);
+                                           std::function<void(std::function<void()>)> runOnScreen,
+                                           const std::filesystem::path& home = {});
 
 } // namespace iconsequence

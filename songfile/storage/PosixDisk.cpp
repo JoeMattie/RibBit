@@ -264,7 +264,8 @@ public:
         // A link that leads nowhere takes the name all the same.
         if (::lstat(path.c_str(), &facts) == 0)
             return Found::file;
-        return resultFor(path, errno) == DiskResult::missing ? Found::nothing : Found::unreachable;
+        const bool isMissing = resultFor(path, errno) == DiskResult::missing && !isDriveOut(path);
+        return isMissing ? Found::nothing : Found::unreachable;
     }
 
     bool canChange(const fs::path& path) override { return ::access(path.c_str(), W_OK) == 0; }
@@ -289,6 +290,8 @@ public:
         });
     }
 
+    std::optional<std::uint64_t> sizeOf(const fs::path& path) override { return sizeOfFile(path); }
+
     DiskResult list(const fs::path& folder, std::vector<FileInFolder>& files) override
     {
         return listFiles(folder, files, resultOf);
@@ -297,6 +300,11 @@ public:
     DiskResult listFolders(const fs::path& folder, std::vector<std::string>& names) override
     {
         return listFolderNames(folder, names, resultOf);
+    }
+
+    DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return namesOfLinksToMissingDrives(folder, names, resultOf);
     }
 
     bool canRenameSafely(const fs::path& folder) override
@@ -339,6 +347,11 @@ public:
     {
         const OpenFile file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));
         return file ? flushToDisk(file.get()) : resultFor(path, errno);
+    }
+
+    DiskResult setChanged(const fs::path& path, fs::file_time_type time) override
+    {
+        return setTimeOfChange(path, time, resultOf);
     }
 
     DiskResult rename(const fs::path& from, const fs::path& to) override

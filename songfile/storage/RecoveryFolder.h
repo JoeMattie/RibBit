@@ -3,6 +3,7 @@
 #include "core/support/Result.h"
 #include "songfile/storage/Disk.h"
 #include "songfile/storage/NumberedName.h"
+#include "songfile/storage/Places.h"
 #include "songfile/storage/RunFolder.h"
 
 #include <cstdint>
@@ -17,7 +18,8 @@
 
 namespace iconsequence {
 
-/// What is known about a recovery copy without opening it.
+/// What is known about a recovery copy without opening it. The files in it are where they are now, also when the home
+/// folder has been moved since the copy was made.
 struct CopyFacts {
     std::string title;
     std::filesystem::path original; ///< The file the song is suggested to go to. Empty when it is not known.
@@ -53,7 +55,8 @@ struct NotedSave {
 /// Only the copy with the highest number counts.
 class RecoveryFolder {
 public:
-    RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder);
+    /// The home folder is that of this copy of the app. Without one, files are known by their whole path only.
+    RecoveryFolder(Disk& usedDisk, std::unique_ptr<RunFolder> itsFolder, std::filesystem::path home = {});
 
     const std::filesystem::path& path() const { return folder->path(); }
     std::filesystem::path notes() const { return folder->notes(); }
@@ -113,6 +116,7 @@ private:
     DiskResult writeFiles(std::uint64_t number, std::string_view songText, CopyFacts facts);
 
     Disk& disk;
+    mutable Places places;
     std::unique_ptr<RunFolder> folder;
 
     std::uint64_t newestFound = 0;

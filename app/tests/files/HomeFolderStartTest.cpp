@@ -1,10 +1,10 @@
-#include "DiskWithOthers.h"
 #include "FileToDelete.h"
 #include "files/HomeFolder.h"
 #include "files/Paths.h"
 #include "songfile/storage/FileNames.h"
 #include "songfile/storage/SongFile.h"
 
+#include <array>
 #include <cstdlib>
 #include <iostream>
 
@@ -195,6 +195,7 @@ TEST_CASE("this copy answers where its home folder is" * doctest::skip())
     const auto rights = juce::SystemStats::getEnvironmentVariable(rightsVariable, {});
     auto place = PlaceOfApp::ofThisApp();
     place.rights = rights == "raised" ? Rights::raised : Rights::smaller;
+    place.isOtherAdministrator = false;
     const auto home = rights.isEmpty() ? HomeFolder::ofThisApp() : homeFolderFor(realDisk(), place);
     juce::StringArray lines{fileOf(home.folder).getFullPathName(),
                             inWords(home.whyDocuments) + (home.canWrite ? "" : ", but it takes no files"),
@@ -224,7 +225,15 @@ TEST_CASE("an app that was started with Run as administrator has its home folder
     const std::array names{"unknown", "only one set", "the smaller set", "the raised set"};
     std::cout << "Found out: the rights of this program are " << names[static_cast<std::size_t>(rights)] << std::endl;
     CHECK(rights != Rights::unknown);
-    CHECK(startFrom(folder.place, {}).why == (rights == Rights::raised ? "as administrator" : "beside the app"));
+    // Never the names of the accounts.
+    const auto isSame = isAccountOfSession();
+    std::cout << "Found out: the accounts of this program and of the session are: "
+              << (!isSame   ? "no answer"
+                  : *isSame ? "same"
+                            : "different")
+              << std::endl;
+    const auto isUsual = rights != Rights::raised && !isRunByOtherAdministrator();
+    CHECK(startFrom(folder.place, {}).why == (isUsual ? "beside the app" : "as administrator"));
 }
 
 TEST_CASE("an app in the folder for temporary files has its home folder in Documents")
@@ -238,20 +247,18 @@ TEST_CASE("an app in the folder for temporary files has its home folder in Docum
     checkThatItIsInDocuments(letter.drive().getChildFile("RibBit"), "inside the zip");
 }
 
-TEST_CASE("a whole drive for temporary files does not hold an app on another drive, but nobody may have to guess that")
+TEST_CASE("a whole drive for temporary files is no zip, neither for an app on it nor for one on another drive")
 {
-    const Folder drive;
     const Folder folder;
-    unpackInto(folder.place);
-    const OtherLetter letter{drive.place};
-    test::DiskWithOthers disk;
-    const PlaceOfApp place{.isOnWindows = true,
-                           .app = pathTo(folder.place),
-                           .temporary = pathTo(letter.drive()),
-                           .documents = HomeFolder::inDocuments()};
-    CHECK(inWords(homeFolderFor(disk, place).whyDocuments) == "beside the app");
-    disk.cannotCompare = [&](const auto& path) { return path == place.temporary; };
-    CHECK(inWords(homeFolderFor(disk, place).whyDocuments) == "maybe inside the zip");
+    unpackInto(folder.place.getChildFile("RibBit"));
+    const OtherLetter letter{folder.place};
+    for (const auto& around : {letter.drive(), folder.place}) {
+        const PlaceOfApp place{.isOnWindows = true,
+                               .app = pathTo(around.getChildFile("RibBit")),
+                               .temporary = pathTo(letter.drive()),
+                               .documents = HomeFolder::inDocuments()};
+        CHECK(inWords(homeFolderFor(realDisk(), place).whyDocuments) == "beside the app");
+    }
 }
 
 TEST_CASE("the home folder comes along when its drive gets another letter")
