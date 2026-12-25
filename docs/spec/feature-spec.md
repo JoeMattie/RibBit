@@ -543,10 +543,12 @@ after    E-2  C-2  .    D-2
 2. **Hue of the pitch:** 147 + 311 × *n* / 84 degrees. It goes from green through blue, purple and red to yellow.
 3. **Hue of the instrument:** that of its colour, or 360 more, whichever is nearer to 302.5.
 4. **Saturation of the instrument,** *s*: that of its colour, as a share of the most that a screen can show at the same brightness and hue, up to 0.235. White, grey and black have 0. More than 0.985 counts as 1.
-5. **Hue of the fill:** the hue of the pitch, moved towards that of the instrument by 0.25 × min(1, *s* / 0.2) of the way. This 0.25 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.25 as the default, after seeing 0, 0.2, 0.3 and 0.5 as well. So the colour inside a note stands for its pitch and says little about its instrument: some instruments, such as 68 and 80, look nearly the same there on every note. The border and the number tell the instruments apart.
+5. **Hue of the fill:** the hue of the pitch, moved towards that of the instrument by 0.25 × min(1, *s* / 0.2) of the way. This 0.25 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.25 as the default, after seeing 0, 0.2, 0.3 and 0.5 as well. So the colour inside a note stands for its pitch and says little about its instrument: some instruments, such as 68 and 80, look nearly the same there on every note. The border often tells them apart, and the number always does.
 6. **Saturation of the fill:** as high as a screen can show, but at most 0.235 at C-0, falling evenly to 0.19 at C-7. Then times 1 − 0.8 × the blend × (1 − *s*).
 
 So a pale instrument has paler notes. White and grey are no special case: their notes keep the hue of the pitch, at 80% of its saturation. With a blend of 0, a note would have the same fill with every instrument.
+
+A screen can show a colour when its red, green and blue, before the curve of the screen, all lie from 0 to 1. Here each may be 0.0001 outside. That decides a single step now and then, such as in the colour of instrument 77.
 
 The rule works for any instrument colour, not only for the defaults. Its values are together at the top of `app/look/NoteColours.cpp`.
 
