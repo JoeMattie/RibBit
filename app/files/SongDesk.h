@@ -57,7 +57,7 @@ public:
     void saveAs();
     void exportProjectFile();
     // Asks what kind of file, then stops the song and makes a sound file of it. Save and the rest go on meanwhile.
-    void exportWav();
+    void exportSound();
     // Null while no export as sound runs. `changes` tells when it starts and when it ends.
     SoundExport* runningExport() const { return sound->isRunning() ? sound.get() : nullptr; }
     void deleteSong(const juce::File&);
@@ -141,7 +141,7 @@ private:
     void saveAsThen(const ThenIfSaved&);
     void saveTo(const Place&, const ThenIfSaved&, bool isSaveAs = false);
     void noteSaved(const juce::File& song);
-    void exportWavAs(const ExportChoices&, const SongState&);
+    void exportSoundAs(const ExportChoices&, const SongState&);
     void startExport(const Export&);
     void choosePlaceFor(const Export&);
     void exportTo(const Place&, const Export&);

@@ -4,11 +4,13 @@
 
 namespace iconsequence {
 
-/// Tells whether a press on a button that throws something away was meant.
+/// Tells whether a press on a button that changes or throws something away was meant.
 ///
-/// It was when the warning had been there for half a second when the press began. The second click of a double click,
-/// or a key that is held, can meet a question that has only just come. Works for the mouse, keys and screen readers.
-/// While the mouse holds the button, every click belongs to the press that began first.
+/// It was when the warning or the question had been there for half a second when the press began. A press that comes
+/// earlier can be meant for what stood there before, and starts the wait again, so that a run of clicks never counts.
+/// After a press on this button, the wait is as long as a double click if that is longer, a second at most. Works for
+/// the mouse, keys and screen readers. While the mouse holds the button, every click belongs to the press that began
+/// first.
 ///
 /// Must go before its button does.
 class DeliberatePress final : private juce::MouseListener, private juce::Button::Listener {
@@ -24,15 +26,16 @@ public:
     bool wasMeant();
 
 private:
-    bool hasWaitedLongEnough() const;
     void begin();
+    void waitFor(int milliseconds);
+    static int waitAfterPress();
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void buttonClicked(juce::Button*) override {}
     void buttonStateChanged(juce::Button*) override;
 
     juce::Button& button;
-    double warnsSince = 0;
+    double countsFrom = 0; // In JUCE's milliseconds.
     std::optional<bool> isMeant; // The press that has begun, until it has ended. Nothing when nobody saw one begin.
     bool isHeldByMouse = false;
 

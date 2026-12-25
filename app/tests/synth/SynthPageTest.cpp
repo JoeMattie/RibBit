@@ -640,6 +640,30 @@ TEST_CASE("a double click on Delete keeps the sound, and the button still asks")
     CHECK(test::nameOf(remove) == test::reallyDelete("A"));
 }
 
+TEST_CASE("fast clicks on Delete never delete an own sound, however many they are")
+{
+    struct Run {
+        int clicks, pause, doubleClick;
+    };
+    const auto timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    for (const auto& run :
+         {Run{5, 150, 500}, Run{4, 200, 500}, Run{3, 280, 500}, Run{3, 400, 500}, Run{2, 600, 900}}) {
+        CAPTURE(run.pause);
+        juce::MouseEvent::setDoubleClickTimeout(run.doubleClick);
+        TwoOwnSounds rig;
+        test::HiddenWindow window{*rig.page};
+        auto& remove = test::buttonNamed(*rig.page, "Delete");
+        for (int number = 0; number < run.clicks; ++number) {
+            test::wait(number == 0 ? 0 : run.pause);
+            window.click(remove, 1000 + number * run.pause);
+        }
+        rig.settle();
+        CHECK(rig.ownNames() == "A B");
+        CHECK(test::nameOf(remove) == test::reallyDelete("A"));
+    }
+    juce::MouseEvent::setDoubleClickTimeout(timeBefore);
+}
+
 TEST_CASE("a click on the place of Rename while Really delete? is there deletes nothing, and the question stays")
 {
     TwoOwnSounds rig;

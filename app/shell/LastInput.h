@@ -51,7 +51,7 @@ private:
     // The first click of a run, and when the last one was that reached something or was lost on a question.
     std::optional<juce::Point<float>> clickedPlace;
     juce::Component::SafePointer<juce::Component> clickedPart;
-    juce::Array<juce::Component*> areasThen; // The children of the page. Only to compare, because they may be gone.
+    std::vector<juce::Component::SafePointer<juce::Component>> areasThen; // The children of the page.
     juce::uint32 clickedAt = 0;
 
     // The same for Return.

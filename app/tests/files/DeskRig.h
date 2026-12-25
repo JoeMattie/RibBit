@@ -26,6 +26,16 @@ private:
     std::function<void(std::optional<FileToWrite>)> toSave;
 };
 
+// Stands in for the computer's MP3 encoder. The "MP3" holds the 16-bit samples as they came.
+class FakeMp3Encoder final : public Mp3Encoder {
+public:
+    Status encode(std::span<const std::int16_t> samples, const ByteReceiver& receive) override
+    {
+        return receive(std::as_bytes(samples));
+    }
+    Status finish(const ByteReceiver&) override { return Done{}; }
+};
+
 // A folder that is there for one test.
 struct TemporaryFolder {
     TemporaryFolder();
@@ -70,6 +80,9 @@ struct DeskRig {
     FakeWindows* windows = nullptr;
     std::vector<juce::File> recycled;
     DiskWithOthers exportDisk; // For exports as sound only.
+    Mp3EncoderMaker mp3EncoderMaker = [](int) -> Result<std::unique_ptr<Mp3Encoder>> {
+        return std::unique_ptr<Mp3Encoder>{std::make_unique<FakeMp3Encoder>()};
+    };
     std::vector<juce::File> shownInFolder;
     bool recycleBinWorks = true;
     std::function<bool(const juce::File&)> realRecycleBin; // If given, it gets the files instead.

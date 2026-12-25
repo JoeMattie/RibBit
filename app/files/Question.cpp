@@ -185,14 +185,14 @@ Question nothingToExport(const Error& why)
     return message("There is nothing to export yet.", toText(why.message));
 }
 
-Question exportWav(const ExportChoices& choices)
+Question exportSound(const ExportOffer& offer)
 {
-    return {.title = "Export WAV",
+    return {.title = "Export WAV or MP3",
             .text = {},
             .lines = {},
             .answers = {{"Export"}, {"Cancel"}},
             .escape = 1,
-            .exportChoices = std::make_shared<ExportChoices>(choices)};
+            .exportOffer = std::make_shared<ExportOffer>(offer)};
 }
 
 juce::String exporting(const juce::String& fileName)
