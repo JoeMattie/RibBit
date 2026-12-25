@@ -108,7 +108,9 @@ float VolumeFader::heightOf(double amount) const
 void VolumeFader::paint(juce::Graphics& g)
 {
     const auto area = getLocalBounds().toFloat();
-    const auto middle = area.getCentreX();
+    constexpr float arrowWidth = 5.0f;
+    const auto besideArrow = area.withTrimmedLeft(arrowWidth + 1.0f);
+    const auto middle = besideArrow.getCentreX();
     const auto top = heightOf(Volume::highest);
     const auto bottom = heightOf(Volume::lowest);
     const auto capY = heightOf(getValue());
@@ -123,20 +125,20 @@ void VolumeFader::paint(juce::Graphics& g)
     g.fillRoundedRectangle(slot.withTop(capY), slotWidth / 2);
 
     // A short line for every quarter of the amount, and an arrow at the usual one.
-    constexpr float nearSlot = 8.0f;
-    constexpr float tickLength = 6.0f;
+    constexpr float nearSlot = 4.5f;
+    constexpr float tickLength = 4.0f;
     g.setColour(look::colour::outline);
     for (const int amount : {0, 25, 50, 75, 100})
         for (const auto x : {middle - nearSlot - tickLength, middle + nearSlot})
             g.fillRect(juce::Rectangle{x, heightOf(amount) - 0.5f, tickLength, 1.0f});
     juce::Path arrow;
     const auto usualY = heightOf(usual);
-    arrow.addTriangle({area.getX(), usualY - 4.0f}, {area.getX(), usualY + 4.0f}, {area.getX() + 6.0f, usualY});
+    arrow.addTriangle({area.getX(), usualY - 4.0f}, {area.getX(), usualY + 4.0f}, {area.getX() + arrowWidth, usualY});
     g.setColour(look::colour::textQuiet);
     g.fillPath(arrow);
 
     const bool isFocused = hasKeyboardFocus(false);
-    const auto cap = juce::Rectangle{area.getWidth() - 14.0f, capHeight}.withCentre({middle, capY});
+    const auto cap = juce::Rectangle{besideArrow.getWidth() - 1.0f, capHeight}.withCentre({middle, capY});
     const auto thickness = isFocused ? look::size::focusRing : look::size::outline;
     const auto shade = isMouseButtonDown() ? 0.25f : (isMouseOver() ? 0.1f : 0.0f);
     g.setColour(look::colour::control.interpolatedWith(look::colour::text, shade));
@@ -144,7 +146,7 @@ void VolumeFader::paint(juce::Graphics& g)
     g.setColour(isFocused ? look::colour::focus : look::colour::outline);
     g.drawRoundedRectangle(cap.reduced(thickness / 2), 4.0f, thickness);
     g.setColour(look::colour::text);
-    g.fillRect(cap.withSizeKeepingCentre(cap.getWidth() - 10.0f, 2.0f));
+    g.fillRect(cap.withSizeKeepingCentre(cap.getWidth() - 8.0f, 2.0f));
 }
 
 } // namespace iconsequence::mixer

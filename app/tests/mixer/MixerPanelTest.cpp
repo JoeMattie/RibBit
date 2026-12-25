@@ -600,17 +600,18 @@ TEST_CASE("typing goes on while something else in the song changes")
     CHECK(rig.track(0) == 35);
 }
 
-TEST_CASE("every control has a name of its own, a tooltip, and room for a finger")
+TEST_CASE("every control has a name of its own and a tooltip, and all but the narrow faders have room for a finger")
 {
     MixerRig rig;
     juce::StringArray names;
-    const auto check = [&](juce::Component& control, const juce::String& tooltip) {
+    const auto check = [&](juce::Component& control, const juce::String& tooltip,
+                           int narrowest = look::size::touchTarget) {
         CAPTURE(control.getTitle());
         CHECK(control.getTitle().isNotEmpty());
         CHECK_FALSE(names.contains(control.getTitle()));
         names.add(control.getTitle());
         CHECK(tooltip.isNotEmpty());
-        CHECK(control.getWidth() >= look::size::touchTarget);
+        CHECK(control.getWidth() >= narrowest);
         CHECK(control.getHeight() >= look::size::touchTarget);
         CHECK(rig.panel->getLocalBounds().contains(rig.panel->getLocalArea(&control, control.getLocalBounds())));
     };
@@ -618,7 +619,8 @@ TEST_CASE("every control has a name of its own, a tooltip, and room for a finger
     for (int track = 1; track <= trackCount; ++track)
         strips.add("Track " + juce::String(track));
     for (const auto& strip : strips) {
-        check(rig.fader(strip), rig.fader(strip).getTooltip());
+        constexpr int faderWidth = 25; // Decided, so that 16 tracks and the master stand side by side.
+        check(rig.fader(strip), rig.fader(strip).getTooltip(), faderWidth);
         check(rig.number(strip), rig.number(strip).getTooltip());
     }
     for (int track = 1; track <= trackCount; ++track)
