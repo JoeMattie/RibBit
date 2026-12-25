@@ -3,6 +3,7 @@
 #include "Paths.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/FolderNames.h"
 #include "songfile/storage/SafeSave.h"
 
 namespace iconsequence::questions {
@@ -26,11 +27,23 @@ juce::String nameOf(const std::filesystem::path& path)
     return fileOf(path).getFileName();
 }
 
+// A path from a note can have names in it that nobody can read.
+juce::String placeOf(const std::filesystem::path& folder)
+{
+    const auto [readable, isOfOtherAccount, isCut] = readablePartOf(folder);
+    const auto path =
+        isOfOtherAccount ? toText(textOf(readable)).replaceCharacter('\\', '/') : fileOf(readable).getFullPathName();
+    const auto place = !isCut           ? path
+                       : path.isEmpty() ? juce::String{"a folder that cannot be listed"}
+                                        : "a folder in " + path + " that cannot be listed";
+    return place + (isOfOtherAccount ? " of another user or computer" : "");
+}
+
 juce::StringArray namesOf(const std::vector<std::filesystem::path>& paths)
 {
     juce::StringArray names;
     for (const auto& path : paths)
-        names.add(fileOf(path).getFullPathName());
+        names.add(placeOf(path));
     return names;
 }
 
@@ -171,7 +184,7 @@ Question haveNewNames(const std::vector<std::string>& arrivedNames, const Brough
 juce::String nameIn(const HomeOfSongs& home, const std::filesystem::path& file)
 {
     const auto name = juce::String{toText(textOf(file.lexically_relative(home.folder)))};
-    return name.isEmpty() || name.startsWith("..") ? fileOf(file).getFullPathName() : name.replaceCharacter('\\', '/');
+    return name.isEmpty() || name.startsWith("..") ? placeOf(file) : name.replaceCharacter('\\', '/');
 }
 
 // What a text calls songs and sounds that did not come. Nobody knows what is in a folder that cannot be read.
@@ -550,7 +563,7 @@ Question bringOverSongs(const SongsElsewhere& found, const AppFolders& folders)
     juce::StringArray lines;
     for (const auto& name : found.files)
         lines.add(lineFor(name));
-    const auto from = fileOf(found.from.folder).getFullPathName();
+    const auto from = placeOf(found.from.folder);
     const auto these = isOne ? "This " + kinds.one() + " is" : "These " + kinds.all() + " are";
     auto text = these + " in " + from + " and not here.\n" + (isOne ? "A copy goes" : "Copies go") + " into " +
                 kinds.target(folders) + ". No other " + kinds.one() +
@@ -576,7 +589,7 @@ Question songsAreOver(const SongsElsewhere& found, const BroughtOver& end, const
 {
     if (!end.newNames.empty())
         return haveNewNames(found.files, end, folders, "here");
-    return message(areOver(end.files, found), "They come from " + fileOf(found.from.folder).getFullPathName() +
+    return message(areOver(end.files, found), "They come from " + placeOf(found.from.folder) +
                                                   ", where the last copy of the app kept them. Now they are in " +
                                                   Kinds{found.files}.target(folders) +
                                                   ".\nThe old folder stays as it is.");
@@ -586,7 +599,7 @@ Question songsNotOver(const HomeOfSongs& from, const std::vector<NotBrought>& mi
                       std::optional<DiskResult> stoppedBy)
 {
     const auto isAllOfIt = [&](const NotBrought& each) { return each.file == from.folder; };
-    const auto folder = fileOf(from.folder).getFullPathName();
+    const auto folder = placeOf(from.folder);
     const std::vector<Question::Answer> answers{{"Try again"}, {"Leave them there"}, {"Later"}};
     if (std::ranges::any_of(missing, isAllOfIt))
         return {.title = "A folder with songs cannot be read.",
@@ -609,8 +622,8 @@ Question songsNotOver(const HomeOfSongs& from, const std::vector<NotBrought>& mi
 
 Question songsStayThere(const HomeOfSongs& from)
 {
-    return message("The songs stay where they are.", "They are in " + fileOf(from.folder).getFullPathName() +
-                                                         ". To open one of them there, choose Open other.");
+    return message("The songs stay where they are.",
+                   "They are in " + placeOf(from.folder) + ". To open one of them there, choose Open other.");
 }
 
 Question answerNotNoted(DiskResult why)
@@ -624,7 +637,7 @@ Question answerNotNoted(DiskResult why)
 Question songsWereNeverRead(const GoneUnread& gone)
 {
     const NotOver songs{gone.from, gone.files};
-    const auto folder = fileOf(gone.from.folder).getFullPathName();
+    const auto folder = placeOf(gone.from.folder);
     return message(songs.title,
                    songs.isOne
                        ? "It was in " + folder + ". The app could not read it at an earlier start, and now it " +

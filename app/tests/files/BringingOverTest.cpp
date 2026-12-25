@@ -358,6 +358,30 @@ TEST_CASE("bringing over: the words name the songs and where they are or were")
     CHECK(question.lines == juce::StringArray{"Bus", "Tram"});
 }
 
+TEST_CASE("bringing over: a message has no fingerprint in a path and no word that only the note uses")
+{
+    const auto placeIn = [](const std::filesystem::path& folder) {
+        const auto text = questions::songsStayThere({folder}).text;
+        return text.fromFirstOccurrenceOf("They are in ", false, false)
+            .upToFirstOccurrenceOf(". To open", false, false);
+    };
+    TwoCopies copies;
+    const auto around = copies.newer.getParentDirectory();
+    const std::string fingerprint = "{0123456789abcdef}";
+    CHECK(placeIn(pathTo(copies.newer)) == copies.newer.getFullPathName());
+    CHECK(placeIn(pathTo(around) / fingerprint / "App") ==
+          "a folder in " + around.getFullPathName() + " that cannot be listed");
+    CHECK(placeIn(pathOf("{Documents}/App")) == "Documents/App of another user or computer");
+    CHECK(placeIn(pathOf("{User}/Downloads/App")) == "Downloads/App of another user or computer");
+    CHECK(placeIn(pathOf("{User}/" + fingerprint + "/App")) ==
+          "a folder that cannot be listed of another user or computer");
+
+    const HomeOfSongs from{pathTo(around) / fingerprint / "App"};
+    const auto question = questions::songsNotOver(from, {{from.folder, DiskResult::unreachable, {}}}, {});
+    CHECK(question.text.contains("a folder in " + around.getFullPathName() + " that cannot be listed"));
+    CHECK_FALSE((question.text + question.lines.joinIntoString(" ")).contains("{"));
+}
+
 TEST_CASE("where the songs are: each reason has its words, and those that last are told once for each folder")
 {
     TwoCopies copies;
