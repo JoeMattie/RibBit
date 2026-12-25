@@ -64,8 +64,9 @@ bool UsedFolders::savedIn(const HomeOfSongs& home, const fs::path& saved)
         return false;
 
     std::string text;
-    const DiskResult read = disk.read(file, longestList, text);
-    if (read != DiskResult::done && disk.look(file) == Found::file)
+    const auto canRead = [&] { return disk.read(file, longestList, text) == DiskResult::done; };
+    // When it is there after all, another copy of the app may have made it just now.
+    if (!canRead() && disk.look(file) == Found::file && !canRead())
         return false;
     const auto entries = entriesIn(text);
     if (!entries.empty() && entries.back().mark == entry.mark && entries.back().home.folder == home.folder)
