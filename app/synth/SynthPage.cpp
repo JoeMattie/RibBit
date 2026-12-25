@@ -156,7 +156,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
       workspace(context.workspace),
       songChanges(context.songChanges),
       preview(context),
-      controls(openInstrument),
+      controls(openInstrument, preview),
       sounds(openInstrument, preview),
       title(std::make_unique<TitleRow>(openInstrument, workspace, preview)),
       wanted(showsFirst)
