@@ -72,6 +72,168 @@ struct HeldLetters : ChosenKeyboard, KeyboardRig {
 
 } // namespace
 
+TEST_CASE("a held letter ends within a second when somebody chooses another keyboard")
+{
+    for (const bool hasTwoRows : {true, false}) {
+        CAPTURE(hasTwoRows);
+        HeldLetters rig(hasTwoRows);
+        rig.press('Y');
+        REQUIRE(rig.sounds());
+
+        rig.isGerman = false;
+        for (int wait = 0; wait < 12; ++wait) // One long wait would hold up the timers, see waitForTimers.
+            Rig::waitForTimers();
+        CHECK_FALSE(rig.sounds());
+    }
+}
+
+TEST_CASE("the repeats of a held letter under another name end it, and play nothing themselves")
+{
+    for (const bool hasTwoRows : {true, false}) {
+        CAPTURE(hasTwoRows);
+        HeldLetters rig(hasTwoRows);
+        const auto view = rig.range().getDescription();
+        rig.press('Y');
+        REQUIRE(rig.sounds());
+
+        rig.isGerman = false;
+        rig.heldForSystem.insert('Z'); // The name of the same key now. Y stays held for the system.
+        rig.repeat('Z');
+        CHECK_FALSE(rig.sounds());
+        CHECK(rig.range().getDescription() == view); // On the piano, Z changes the octave.
+
+        rig.letGoOf('Z');
+        rig.press('D');
+        CHECK(rig.sounds());
+        rig.letGoOf('D');
+        CHECK_FALSE(rig.sounds());
+    }
+}
+
+TEST_CASE("a letter that goes up under another name ends at once, and the next press counts")
+{
+    for (const bool hasTwoRows : {true, false}) {
+        CAPTURE(hasTwoRows);
+        HeldLetters rig(hasTwoRows);
+        rig.press('Y');
+        REQUIRE(rig.sounds());
+
+        rig.isGerman = false;
+        rig.letGoOf('Z');
+        CHECK_FALSE(rig.sounds());
+        rig.press('D');
+        CHECK(rig.sounds());
+    }
+}
+
+TEST_CASE("a held letter that the new keyboard does not have ends too, and its repeats do not count")
+{
+    constexpr int oWithDots = 0xf6;
+    HeldLetters rig;
+    rig.press(oWithDots);
+    REQUIRE(rig.sounds());
+
+    rig.isGerman = false;
+    rig.heldForSystem = {';'}; // Windows finds no key for the old letter now.
+    Rig::waitForTimers();
+    CHECK_FALSE(rig.sounds());
+    rig.repeat(';');
+    CHECK_FALSE(rig.sounds());
+
+    rig.letGoOf(';');
+    rig.press(';');
+    CHECK(rig.sounds());
+}
+
+TEST_CASE("Stop, Computer off and another window in front let go of every letter, until it is pressed again")
+{
+    struct End {
+        const char* name;
+        std::function<void(HeldLetters&)> use;
+    };
+    const std::array ends{End{"Stop", [](auto& rig) { rig.app.workspace.togglePlay(); }},
+                          End{"Computer off and on again",
+                              [](auto& rig) {
+                                  click(rig.area, "Computer keys");
+                                  click(rig.area, "Computer keys");
+                              }},
+                          End{"Another window", [](auto& rig) {
+                                  rig.window.loseFocus();
+                                  Rig::waitForTimers();
+                                  rig.window.regainFocus();
+                              }}};
+    for (const auto& end : ends) {
+        CAPTURE(end.name);
+        HeldLetters rig;
+        rig.app.workspace.togglePlay();
+        REQUIRE(rig.app.workspace.isPlaying());
+        rig.press('D');
+        rig.press('G');
+        REQUIRE(rig.sounds());
+
+        end.use(rig);
+        CHECK_FALSE(rig.sounds());
+        rig.repeat('G');
+        Rig::waitForTimers();
+        rig.repeat('G');
+        CHECK_FALSE(rig.sounds());
+
+        rig.press('J'); // Another letter does not have to wait.
+        CHECK(rig.sounds());
+        rig.letGoOf('J');
+        CHECK_FALSE(rig.sounds());
+
+        rig.letGoOf('G');
+        rig.press('G');
+        CHECK(rig.sounds());
+        rig.letGoOf('G');
+        CHECK_FALSE(rig.sounds());
+    }
+}
+
+TEST_CASE("a letter that only the system still takes for held leaves its shortcuts to others")
+{
+    HeldLetters rig;
+    rig.press('Y');
+    rig.app.toggles.setComputerKeysPlayNotes(false);
+    const juce::KeyPress redo('Y', juce::ModifierKeys::ctrlModifier, 0);
+    CHECK_FALSE(rig.area.windowKeys().keyPressed(redo, nullptr));
+}
+
+TEST_CASE("a key that the system never reports as down plays once, however long it repeats")
+{
+    HeldLetters rig;
+    rig.app.workspace.setWriting(true);
+    rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+    const auto notesWritten = [&] {
+        rig.deliverChanges();
+        int notes = 0;
+        for (int step = 0; step < stepCount; ++step)
+            notes += rig.noteAt(0, step) != nullptr ? 1 : 0;
+        return notes;
+    };
+    const auto repeatForAWhile = [&] {
+        rig.repeat('D');
+        Rig::waitForTimers();
+        rig.repeat('D');
+    };
+    repeatForAWhile();
+    CHECK(notesWritten() == 1);
+    CHECK(rig.sounds());
+
+    click(rig.area, "Computer keys");
+    click(rig.area, "Computer keys");
+    repeatForAWhile();
+    CHECK(notesWritten() == 1);
+    CHECK_FALSE(rig.sounds());
+
+    rig.letGoOf('D');
+    repeatForAWhile();
+    CHECK(notesWritten() == 2);
+    rig.letGoOf('D');
+    CHECK_FALSE(rig.sounds());
+}
+
 TEST_CASE("the number pad plays nothing where JUCE has codes of its own for it")
 {
     HeldLetters rig;
