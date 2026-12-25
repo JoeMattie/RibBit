@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -444,4 +445,28 @@ TEST_CASE("pictures of raised notes, close up")
         const auto image = test::drawGrid(picture, scale);
         test::keepToLookAt(image.getClippedImage((part * scale).getSmallestIntegerContainer()), name);
     }
+}
+
+TEST_CASE("found out: the lip of every track in the smallest window")
+{
+    constexpr float scale = 0.6f;
+    const auto instrument = look::instrumentColour(5);
+    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    for (auto& track : picture.pattern.slots)
+        track.fill(Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{5}});
+    const auto image = test::drawGrid(picture, scale);
+    for (int track = 0; track < trackCount; ++track) {
+        const auto tile = tileAt({track, 9});
+        const auto x = static_cast<int>((tile.getX() + 18.5f) * scale);
+        const auto lip = static_cast<int>((tile.getY() + 32.0f) * scale);
+        std::string line = "Found out: lip on track " + std::to_string(track) + ", tile from " +
+                           std::to_string(tile.getY() * scale) + ", instrument " +
+                           instrument.toDisplayString(false).toStdString() + ", looked at row " + std::to_string(lip) +
+                           ":";
+        for (int y = lip - 3; y <= lip + 5; ++y)
+            line += " " + std::to_string(y) + "=" + image.getPixelAt(x, y).toDisplayString(false).toStdString() + "/" +
+                    std::to_string(difference(image.getPixelAt(x, y), instrument));
+        MESSAGE(line);
+    }
+    test::keepToLookAt(image, "trial-lip");
 }

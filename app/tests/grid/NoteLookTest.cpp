@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -403,4 +404,30 @@ TEST_CASE("pictures of the note colours: a full pattern, a selected note close u
         }
     test::keepToLookAt(test::stacked({silent[0], silent[1]}), "notes-silent-usual");
     test::keepToLookAt(test::stacked({silent[2], silent[3]}), "notes-silent-smallest");
+}
+
+TEST_CASE("found out: the frame around the last slots in the smallest window")
+{
+    GridOnPage t;
+    t.context.toggles.setPlayheadStyle(PlayheadStyle::dash);
+    constexpr float scale = 0.6f;
+    const auto green = look::colour::active, page = look::colour::page;
+    const auto hex = [](juce::Colour colour) { return colour.toDisplayString(false).toStdString(); };
+    for (const auto slot :
+         {SlotPosition{7, 31}, SlotPosition{7, 0}, SlotPosition{7, 30}, SlotPosition{0, 31}, middle}) {
+        t.context.workspace.select(SlotRect::single(slot));
+        const auto image = t.draw(scale);
+        const auto instrument = std::get<Note>(t.pattern().at(slot)).instrument.value();
+        const auto edge = look::instrumentColour(instrument).interpolatedWith(juce::Colours::black, 0.47f);
+        const auto darker = std::min(edge.getPerceivedBrightness(), green.getPerceivedBrightness());
+        const auto limit = darker + (page.getPerceivedBrightness() - darker) * 0.375f;
+        std::string line = "Found out: frame below track " + std::to_string(slot.track) + " step " +
+                           std::to_string(slot.step) + ", instrument " + std::to_string(instrument) + ", edge " +
+                           hex(edge) + ", dark below " + std::to_string(limit) + ":";
+        for (const auto& colour : outwards(image, GridOnPage::slot(slot), {0, 1}, scale))
+            line += " " + hex(colour) + "=" + std::to_string(colour.getPerceivedBrightness()).substr(0, 5) + "/" +
+                    std::to_string(difference(colour, edge)) + "/" + std::to_string(difference(colour, green));
+        MESSAGE(line);
+        test::keepToLookAt(image, "trial-frame-" + juce::String{slot.track} + "-" + juce::String{slot.step});
+    }
 }

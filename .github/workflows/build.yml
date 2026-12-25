@@ -37,25 +37,30 @@ jobs:
         shell: bash
         run: echo "Built from commit $(git rev-parse HEAD). The app shows its first 7 characters under About." >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: ./.github/actions/windows-app
+      # A trial, never for merging: only the grid tests, to see what Windows draws in the smallest window.
+      - uses: ./.github/actions/windows-build-folder
 
-      # As in a release, so that a mistake there shows here first.
-      - name: Zip it as one folder, and check that nothing else is in it
+      - name: Configure
+        shell: pwsh
+        run: cmake --preset app-release --fresh -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+
+      - name: Build the grid tests
+        shell: pwsh
+        run: cmake --build --preset app-release --target app_grid_tests -- -k 0
+
+      - name: Draw and print
         shell: pwsh
         run: |
-          Compress-Archive out/RibBit RibBit-Windows.zip
-          python app/standalone/check_zip.py RibBit-Windows.zip
+          $pictures = New-Item -ItemType Directory trial-pictures
+          $env:ICONSEQUENCE_PICTURES = $pictures.FullName
+          $test = Get-ChildItem build/app-release -Recurse -Filter app_grid_tests.exe | Select-Object -First 1
+          & $test.FullName "--test-case=found out*,a selected note keeps*,every note of a pattern*"
+          exit $LASTEXITCODE
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          path: RibBit-Windows.zip
-          archive: false # It keeps its own name and is not zipped again.
-          if-no-files-found: error
-          retention-days: 14
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Picture-of-the-app-on-Windows
-          path: out/RibBit-on-Windows.png
+          name: Trial-pictures-of-the-grid
+          path: trial-pictures/trial-*.png
           if-no-files-found: error
           retention-days: 14
