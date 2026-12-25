@@ -6,12 +6,7 @@ namespace iconsequence {
 
 StepName nameStep(const Song& seen, const PlayPosition& position)
 {
-    StepName name{.place = std::nullopt, .pattern = Identity(), .step = position.step};
-    if (position.orderIndex)
-        name.place = namePlace(seen, *position.orderIndex);
-    if (const Pattern* pattern = seen.findPattern(position.pattern))
-        name.pattern = pattern->identity;
-    return name;
+    return {position.place ? namePlace(seen, *position.place) : Identity(), position.step};
 }
 
 Identity namePlace(const Song& seen, int orderIndex)
@@ -29,21 +24,13 @@ GroupName nameGroup(const Song& seen, const PlaceRange& group)
 
 std::optional<PlayPosition> findStep(const Song& song, const StepName& name)
 {
-    const auto pattern = std::ranges::find(song.patterns, name.pattern, &Pattern::identity);
-    if (pattern == song.patterns.end())
-        return std::nullopt;
-    PlayPosition position{pattern->id, std::nullopt, name.step};
-    if (name.place) {
-        position.orderIndex = findPlace(song.order, *name.place);
-        if (!position.orderIndex)
-            return std::nullopt;
-    }
-    return position;
+    const auto place = findPlace(song.order, name.place);
+    return place ? std::optional(PlayPosition{place, name.step}) : std::nullopt;
 }
 
-std::optional<int> findPlace(const std::vector<SongPlace>& order, Identity place)
+std::optional<int> findPlace(const std::vector<Column>& order, Identity place)
 {
-    const auto found = std::ranges::find(order, place, &SongPlace::identity);
+    const auto found = std::ranges::find(order, place, &Column::identity);
     if (found == order.end())
         return std::nullopt;
     return static_cast<int>(found - order.begin());

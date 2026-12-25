@@ -12,10 +12,9 @@ namespace iconsequence {
 // whatever the person chose on screen travels by name. An edit in between can move it, but it can never
 // make it mean something else: what is still in the song is found, and what is gone is not.
 
-/// A step as it was seen: the place, the pattern that stood there, and the step.
+/// A step as it was seen.
 struct StepName {
-    std::optional<Identity> place; ///< Empty for a pattern on its own, outside the playing order.
-    Identity pattern;
+    Identity place;
     int step = 0;
 };
 
@@ -34,7 +33,7 @@ GroupName nameGroup(const Song& seen, const PlaceRange& group);
 
 // And looked up in the song of the moment. These are safe on the sound thread.
 std::optional<PlayPosition> findStep(const Song& song, const StepName& name);
-std::optional<int> findPlace(const std::vector<SongPlace>& order, Identity place);
+std::optional<int> findPlace(const std::vector<Column>& order, Identity place);
 
 /// With one end gone, the other one alone. Empty when both are.
 std::optional<PlaceRange> findGroup(const Song& song, const GroupName& name);

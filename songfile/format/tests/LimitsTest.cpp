@@ -26,7 +26,7 @@ Song songWith(const UnknownValue& unknown)
 
 std::string songTextWith(const std::string& setting)
 {
-    const std::string text = test::versionOneFile("Sample.rib");
+    const std::string text = test::sampleSong();
     return test::with(text, "\"waveform\": \"chime\"", "\"waveform\": \"chime\", \"later_steps\": " + setting);
 }
 
@@ -106,7 +106,7 @@ TEST_CASE("an unknown choice counts towards the limit too")
 
 TEST_CASE("a long text counts as a choice, but in the place of a number it is only repaired")
 {
-    const std::string text = test::versionOneFile("Sample.rib");
+    const std::string text = test::sampleSong();
     const std::string longText = '"' + std::string(mostUnknownBytes, 'a') + '"';
     checkTooBig(songFromText(test::with(text, "\"waveform\": \"chime\"", "\"waveform\": " + longText), rules), "song");
     const auto repaired = songFromText(test::with(text, "\"attack\": 12.5", "\"attack\": " + longText), rules);
@@ -146,7 +146,7 @@ TEST_CASE("every pattern and place that a song can have fits, and one more place
     CHECK(song.value().song.patterns.size() == mostPatterns);
     CHECK(song.value().song.order.size() == mostOrderEntries);
     CHECK(song.value().report.repairs.empty());
-    checkTooBig(songFromText(test::with(text, "\"order\": [", "\"order\": [0,"), rules), "song");
+    checkTooBig(songFromText(test::with(text, "\"order\": [", "\"order\": [[0,null,null,null],"), rules), "song");
 }
 
 TEST_CASE("a pattern with a number above the highest is left out, and so is every place that names it")
@@ -155,7 +155,7 @@ TEST_CASE("a pattern with a number above the highest is left out, and so is ever
     const std::string tooHigh = std::to_string(mostPatterns);
     const std::string pattern = "{\"number\":" + tooHigh + R"(,"cells":[{"track":1,"step":1,"type":"stop"}]},)";
     // These places do not count towards the limit either.
-    const std::string more = test::with(text, "\"order\": [", "\"order\": [" + tooHigh + "," + tooHigh + ",");
+    const std::string more = test::with(text, "\"order\": [", "\"order\": [[" + tooHigh + ",null,null,null],[null," + tooHigh + ",null,null],");
     const auto song = songFromText(test::with(more, "\"patterns\": [", "\"patterns\": [" + pattern), rules);
     REQUIRE(song.ok());
     CHECK(song.value().song == songFromText(text, rules).value().song);
@@ -169,7 +169,7 @@ TEST_CASE("empty patterns that never play are left out")
     std::string many;
     for (int number = 20; number < mostPatterns; ++number)
         many += "{\"number\":" + std::to_string(number) + ",\"cells\":[]},";
-    const std::string text = test::versionOneFile("Sample.rib");
+    const std::string text = test::sampleSong();
     const auto song = songFromText(test::with(text, "\"patterns\": [", "\"patterns\": [" + many), rules);
     REQUIRE(song.ok());
     CHECK(song.value().song.patterns.size() == 3);
@@ -179,7 +179,7 @@ TEST_CASE("a file of more than 128 MB is refused, whatever it holds")
 {
     for (const std::string& mark : {std::string(), std::string("\xef\xbb\xbf")}) {
         CAPTURE(mark.size());
-        std::string song = mark + test::versionOneFile("Sample.rib");
+        std::string song = mark + test::sampleSong();
         song.append(largestFile - song.size(), ' ');
         CHECK(songFromText(song, rules).ok());
         checkTooBig(songFromText(song + ' ', rules), "song");

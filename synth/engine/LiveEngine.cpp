@@ -15,29 +15,29 @@ static_assert(std::atomic<double>::is_always_lock_free);
 static_assert(std::atomic<LiveEngine::Clock::rep>::is_always_lock_free);
 
 // A playhead fits in one 64-bit number, so the screen can never read half of an old one and half of a
-// new one: 32 bits for the pattern, 16 for the place in the order, 8 for the step, 1 for a jump that waits
+// new one: 32 bits for the column, 16 for its place in the order, 8 for the step, 1 for a jump that waits
 // and 7 for the state.
 constexpr std::uint64_t notInOrder = 0xffff;
 static_assert(mostOrderEntries < notInOrder);
 
-std::uint64_t pack(PlayState state, const PlayPosition& position, bool isJumpWaiting = false)
+std::uint64_t pack(const Playhead& playhead)
 {
-    const std::uint64_t orderIndex =
-        position.orderIndex ? static_cast<std::uint64_t>(*position.orderIndex) : notInOrder;
-    return static_cast<std::uint64_t>(position.pattern) << 32 | orderIndex << 16
-        | static_cast<std::uint64_t>(position.step) << 8 | static_cast<std::uint64_t>(isJumpWaiting) << 7
-        | static_cast<std::uint64_t>(state);
+    const PlayPosition& position = playhead.position;
+    const std::uint64_t place = position.place ? static_cast<std::uint64_t>(*position.place) : notInOrder;
+    return static_cast<std::uint64_t>(playhead.column) << 32 | place << 16
+        | static_cast<std::uint64_t>(position.step) << 8 | static_cast<std::uint64_t>(playhead.isJumpWaiting) << 7
+        | static_cast<std::uint64_t>(playhead.state);
 }
 
 Playhead unpack(std::uint64_t packed)
 {
-    const std::uint64_t orderIndex = packed >> 16 & 0xffff;
+    const std::uint64_t place = packed >> 16 & 0xffff;
     Playhead playhead;
     playhead.state = static_cast<PlayState>(packed & 0x7f);
     playhead.isJumpWaiting = (packed >> 7 & 1) != 0;
-    playhead.position.pattern = static_cast<PatternId>(packed >> 32);
-    if (orderIndex != notInOrder)
-        playhead.position.orderIndex = static_cast<int>(orderIndex);
+    playhead.column = static_cast<std::uint32_t>(packed >> 32);
+    if (place != notInOrder)
+        playhead.position.place = static_cast<int>(place);
     playhead.position.step = static_cast<int>(packed >> 8 & 0xff);
     return playhead;
 }
@@ -51,7 +51,7 @@ void keepLoudest(std::atomic<float>& loudest, float level) noexcept
 
 } // namespace
 
-LiveEngine::LiveEngine() : packedPlayhead(pack(PlayState::stopped, {})) {}
+LiveEngine::LiveEngine() : packedPlayhead(pack({})) {}
 
 void LiveEngine::prepare(double sampleRate, int)
 {
@@ -126,11 +126,11 @@ bool LiveEngine::jumpTo(const PlayPosition& to)
     return inbox.send(command);
 }
 
-bool LiveEngine::jumpToPlace(int orderIndex)
+bool LiveEngine::jumpToPlace(int place)
 {
-    JumpToPlace command{orderIndex};
+    JumpToPlace command{place};
     if (songOnScreen)
-        command.name = namePlace(*songOnScreen, orderIndex);
+        command.name = namePlace(*songOnScreen, place);
     return inbox.send(command);
 }
 
@@ -155,9 +155,9 @@ bool LiveEngine::setOptions(const PlayOptions& options)
     return inbox.send(command);
 }
 
-bool LiveEngine::slotDown(PatternId pattern, SlotPosition position)
+bool LiveEngine::slotDown(int place, SlotPosition position)
 {
-    return sound(pattern, position, {Touch::Kind::slot, position.step});
+    return sound(place, position, {Touch::Kind::slot, position.step});
 }
 
 bool LiveEngine::slotUp(SlotPosition position)
@@ -165,11 +165,11 @@ bool LiveEngine::slotUp(SlotPosition position)
     return !isInGrid(position) || inbox.send(LetGoOfNote{position.track, {Touch::Kind::slot, position.step}});
 }
 
-bool LiveEngine::stepDown(PatternId pattern, int step)
+bool LiveEngine::stepDown(int place, int step)
 {
     bool allSent = true;
     for (int track = 0; track < trackCount; ++track)
-        allSent = sound(pattern, {track, step}, {Touch::Kind::stepButton, step}) && allSent;
+        allSent = sound(place, {track, step}, {Touch::Kind::stepButton, step}) && allSent;
     return allSent;
 }
 
@@ -181,17 +181,18 @@ bool LiveEngine::stepUp(int step)
     return allSent;
 }
 
-bool LiveEngine::soundSlot(PatternId pattern, SlotPosition position)
+bool LiveEngine::soundSlot(int place, SlotPosition position)
 {
-    return sound(pattern, position, {Touch::Kind::slot, position.step}, stepsPerBeat);
+    return sound(place, position, {Touch::Kind::slot, position.step}, stepsPerBeat);
 }
 
-bool LiveEngine::sound(PatternId id, SlotPosition position, Touch by, std::optional<int> steps)
+bool LiveEngine::sound(int place, SlotPosition position, Touch by, std::optional<int> steps)
 {
-    const Pattern* pattern = songOnScreen ? songOnScreen->findPattern(id) : nullptr;
-    if (!pattern || !isInGrid(position))
+    const bool isInSong = songOnScreen && place >= 0 && place < static_cast<int>(songOnScreen->order.size());
+    if (!isInSong || !isInGrid(position))
         return true;
-    const auto* note = std::get_if<Note>(&pattern->at(position));
+    const Column& column = songOnScreen->order[static_cast<std::size_t>(place)];
+    const auto* note = std::get_if<Note>(&slotAt(*songOnScreen, column, position));
     if (!note)
         return true;
     Note tapped = *note;
@@ -252,8 +253,12 @@ Levels LiveEngine::takeLevels()
 
 void LiveEngine::publishPlayhead() noexcept
 {
-    const std::uint64_t packed = pack(player->state(), player->position(), player->isJumpWaiting());
-    packedPlayhead.store(packed, std::memory_order_release);
+    const auto column = player->playingColumn();
+    const Playhead now{.state = player->state(),
+        .position = player->position(),
+        .column = column ? column->tag() : 0,
+        .isJumpWaiting = player->isJumpWaiting()};
+    packedPlayhead.store(pack(now), std::memory_order_release);
 }
 
 void LiveEngine::publishSoundClock(Clock::time_point now, double secondsBefore) noexcept

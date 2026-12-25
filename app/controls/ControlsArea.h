@@ -41,7 +41,7 @@ private:
 
     void modeChanged() override { refresh(); }
     void selectionChanged() override { refresh(); }
-    void shownPatternChanged() override { refresh(); }
+    void shownPlaceChanged() override { refresh(); }
     void messageToShow(const juce::String&) override;
     void messageToTakeBack(const juce::String&) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }

@@ -18,8 +18,6 @@ namespace {
 constexpr double sampleRate = 48000;
 constexpr double stepSeconds = 0.125; // At 120 beats per minute.
 constexpr double halfASample = 0.51 / sampleRate;
-constexpr PatternId firstPattern{1};
-
 /// The engine, played by hand. It collects what the screen would be told.
 struct Rig {
     explicit Rig(int blockFramesToUse = 480, double rate = sampleRate) : blockFrames(blockFramesToUse)
@@ -73,12 +71,12 @@ TEST_CASE("the screen is told when each step starts and ends, for blocks of any 
             CAPTURE(shuffle);
             Rig rig(blockFrames);
             rig.change(setShuffle(Shuffle{shuffle}));
-            rig.engine.play({firstPattern, 0, 0});
+            rig.engine.play({0, 0});
             rig.hear(4.5); // One time round is 4 seconds.
             REQUIRE(rig.crossings.size() >= 36);
             for (int index = 0; index < 36; ++index) {
                 const StepCrossing& crossing = rig.crossings[static_cast<std::size_t>(index)];
-                CHECK(crossing.position == PlayPosition{firstPattern, 0, index % stepCount});
+                CHECK(crossing.position == PlayPosition{0, index % stepCount});
                 CHECK(crossing.from == 0);
                 CHECK(std::abs(crossing.start - startOf(index, shuffle)) < halfASample);
                 CHECK(std::abs(crossing.end - startOf(index + 1, shuffle)) < halfASample);
@@ -98,7 +96,7 @@ TEST_CASE("the screen is told of every step at the low sample rates of a headset
                 Rig rig(blockFrames, rate);
                 rig.change(setTempo(Tempo{280}));
                 rig.change(setShuffle(Shuffle{shuffle}));
-                rig.engine.play({firstPattern, 0, 0});
+                rig.engine.play({0, 0});
                 rig.hear(3.5, rate);
                 REQUIRE(rig.crossings.size() >= 60);
                 for (int index = 0; index < 60; ++index) {
@@ -121,7 +119,7 @@ TEST_CASE("a crossing without any length has a place at every time")
 TEST_CASE("a new tempo in the middle of a step changes only the speed of the rest")
 {
     Rig rig;
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.hear(2.5 * stepSeconds);
     rig.change(setTempo(Tempo{60}));
     rig.hear(2 * stepSeconds);
@@ -140,7 +138,7 @@ TEST_CASE("a new tempo in the middle of a step changes only the speed of the res
 TEST_CASE("a new shuffle in the middle of a step moves its end, and the playhead goes on from where it is")
 {
     Rig rig;
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.hear(0.5 * stepSeconds);
     rig.change(setShuffle(Shuffle{100}));
     rig.hear(1.5 * stepSeconds);
@@ -155,9 +153,9 @@ TEST_CASE("a new shuffle in the middle of a step moves its end, and the playhead
 TEST_CASE("an edit that leaves tempo and shuffle alone tells the screen nothing new")
 {
     Rig rig;
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.hear(0.5 * stepSeconds);
-    rig.change(setSlot(firstPattern, {3, 9}, Note{}));
+    rig.change(setSlot(0, {3, 9}, Note{}));
     rig.engine.keyDown(2, Note{});
     rig.hear(0.4 * stepSeconds);
     CHECK(rig.crossings.size() == 1);
@@ -166,11 +164,11 @@ TEST_CASE("an edit that leaves tempo and shuffle alone tells the screen nothing 
 TEST_CASE("after a pattern break or a jump the next step follows without a gap")
 {
     Rig rig(8192);
-    rig.change(setSlot(firstPattern, {5, 3}, PatternBreak{}));
+    rig.change(setSlot(0, {5, 3}, PatternBreak{}));
     rig.change(setTempo(Tempo{280}));
-    rig.engine.play({firstPattern, 0, 1});
+    rig.engine.play({0, 1});
     rig.hear(0.2);
-    rig.engine.jumpTo({firstPattern, 0, 2});
+    rig.engine.jumpTo({0, 2});
     rig.hear(1);
 
     REQUIRE(rig.crossings.size() > 15);
@@ -189,14 +187,14 @@ TEST_CASE("every Play begins a run of its own, also on the step that plays alrea
 {
     Rig rig;
     rig.engine.keyDown(1, Note{});
-    rig.engine.play({firstPattern, 0, 6});
+    rig.engine.play({0, 6});
     const auto firstPlay = rig.engine.commandsSent();
     rig.hear(0.4 * stepSeconds);
-    rig.engine.play({firstPattern, 0, 6});
+    rig.engine.play({0, 6});
     rig.hear(0.4 * stepSeconds);
     rig.engine.stop();
     rig.hear(3 * stepSeconds);
-    rig.engine.play({firstPattern, 0, 6});
+    rig.engine.play({0, 6});
     rig.hear(0.4 * stepSeconds);
 
     REQUIRE(rig.crossings.size() == 3); // Nothing comes while playback is stopped.
@@ -212,7 +210,7 @@ TEST_CASE("every Play begins a run of its own, also on the step that plays alrea
 TEST_CASE("the time of the sound goes on when the sample rate changes, and the step starts again")
 {
     Rig rig;
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     rig.hear(1.5 * stepSeconds);
     rig.engine.prepare(44100, 480);
     rig.hear(1.5 * stepSeconds, 44100);
@@ -246,7 +244,7 @@ TEST_CASE("steps that nobody looked at do not get in the way of new ones for lon
 {
     Rig rig(8192);
     rig.change(setTempo(Tempo{280}));
-    rig.engine.play({firstPattern, 0, 0});
+    rig.engine.play({0, 0});
     for (int block = 0; block < 600; ++block) // Well over a thousand steps.
         rig.process(8192);
     rig.hear(0);

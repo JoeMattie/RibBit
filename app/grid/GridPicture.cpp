@@ -9,8 +9,8 @@ void addArea(juce::RectangleList<int>& areas, juce::Rectangle<float> area)
     areas.add(area.expanded(outlineReach).getSmallestIntegerContainer());
 }
 
-void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, const Pattern& before,
-                     const Pattern& after)
+void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, const SlotGrid& before,
+                     const SlotGrid& after)
 {
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step)
@@ -19,8 +19,8 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
 }
 
 // One note can change how all slots up to its stop look.
-void addChangedLines(juce::RectangleList<int>& areas, const GridLayout& layout, const Pattern& before,
-                     const Pattern& after)
+void addChangedLines(juce::RectangleList<int>& areas, const GridLayout& layout, const SlotGrid& before,
+                     const SlotGrid& after)
 {
     if (before.slots == after.slots)
         return;
@@ -35,8 +35,8 @@ void addChangedLines(juce::RectangleList<int>& areas, const GridLayout& layout, 
 }
 
 // Moving the end of the pattern dims or brightens every step in between.
-void addChangedEnd(juce::RectangleList<int>& areas, const GridLayout& layout, const Pattern& before,
-                   const Pattern& after)
+void addChangedEnd(juce::RectangleList<int>& areas, const GridLayout& layout, const SlotGrid& before,
+                   const SlotGrid& after)
 {
     const auto [first, last] = std::minmax({playedStepCount(before), playedStepCount(after)});
     if (first != last)
@@ -73,9 +73,9 @@ juce::Rectangle<float> copySign(const GridLayout& layout, const SlotRect& landin
 juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPicture& before, const GridPicture& after)
 {
     juce::RectangleList<int> areas;
-    addChangedSlots(areas, layout, before.pattern, after.pattern);
-    addChangedLines(areas, layout, before.pattern, after.pattern);
-    addChangedEnd(areas, layout, before.pattern, after.pattern);
+    addChangedSlots(areas, layout, before.slots, after.slots);
+    addChangedLines(areas, layout, before.slots, after.slots);
+    addChangedEnd(areas, layout, before.slots, after.slots);
 
     for (int track = 0; track < trackCount; ++track)
         if (const auto index = static_cast<size_t>(track); before.isSilent[index] != after.isSilent[index]) {

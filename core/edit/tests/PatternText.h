@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/edit/Selection.h"
+#include "core/model/Column.h"
 #include "core/model/Pattern.h"
 
 #include <doctest/doctest.h>
@@ -10,7 +11,7 @@
 
 namespace iconsequence {
 
-/// Lets a test draw a pattern as text, one string for each track and one character for each step:
+/// Lets a test draw slots as text, one string for each track and one character for each step:
 ///   .     empty
 ///   a-z   a note. Each letter has its own pitch, instrument, velocity and glide.
 ///   -     a stop
@@ -35,14 +36,29 @@ inline Slot slotFor(char character)
     }
 }
 
-inline Pattern drawn(PatternId id, const std::vector<std::string>& rows)
+template <typename Slots>
+void draw(Slots& slots, const std::vector<std::string>& tracks)
+{
+    for (int track = 0; track < static_cast<int>(tracks.size()); ++track)
+        for (int step = 0; step < static_cast<int>(tracks[track].size()); ++step)
+            slots.at({track, step}) = slotFor(tracks[track][step]);
+}
+
+/// At most three tracks.
+inline Pattern drawn(PatternId id, const std::vector<std::string>& tracks)
 {
     Pattern pattern;
     pattern.id = id;
-    for (int track = 0; track < static_cast<int>(rows.size()); ++track)
-        for (int step = 0; step < static_cast<int>(rows[track].size()); ++step)
-            pattern.at({track, step}) = slotFor(rows[track][step]);
+    draw(pattern, tracks);
     return pattern;
+}
+
+/// All tracks of a place in the song.
+inline SlotGrid drawn(const std::vector<std::string>& tracks)
+{
+    SlotGrid grid;
+    draw(grid, tracks);
+    return grid;
 }
 
 inline char characterFor(const Slot& slot)
@@ -54,13 +70,14 @@ inline char characterFor(const Slot& slot)
 }
 
 /// The slots of a rectangle, one string for each track. A note that no letter stands for becomes '?'.
-inline std::vector<std::string> textOf(const Pattern& pattern, const SlotRect& rect)
+template <typename Slots>
+std::vector<std::string> textOf(const Slots& slots, const SlotRect& rect)
 {
     std::vector<std::string> rows;
     for (int track = rect.track; track < rect.track + rect.tracks; ++track) {
         std::string& row = rows.emplace_back();
         for (int step = rect.step; step < rect.step + rect.steps; ++step)
-            row += characterFor(pattern.at({track, step}));
+            row += characterFor(slots.at({track, step}));
     }
     return rows;
 }

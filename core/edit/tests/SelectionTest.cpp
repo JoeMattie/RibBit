@@ -14,9 +14,9 @@ TEST_CASE("a selection can be dragged in any direction")
 
 TEST_CASE("a dragged block stops at the edge of the grid")
 {
-    const SlotRect block{.track = 6, .step = 28, .tracks = 1, .steps = 3};
+    const SlotRect block{.track = 10, .step = 28, .tracks = 1, .steps = 3};
     CHECK(limitToGrid(block, {.tracks = 9, .steps = 9}) == SlotDistance{.tracks = 1, .steps = 1});
-    CHECK(limitToGrid(block, {.tracks = -9, .steps = -99}) == SlotDistance{.tracks = -6, .steps = -28});
+    CHECK(limitToGrid(block, {.tracks = -99, .steps = -99}) == SlotDistance{.tracks = -10, .steps = -28});
     CHECK(limitToGrid(block, {.tracks = -1, .steps = 1}) == SlotDistance{.tracks = -1, .steps = 1});
 }
 

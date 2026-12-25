@@ -124,6 +124,16 @@ Pattern randomPattern(Dice& dice, PatternId id)
     return pattern;
 }
 
+/// It holds at least one pattern. The same one can be in several rows.
+Column randomColumn(Dice& dice, const std::vector<Pattern>& patterns)
+{
+    Column column = Column::with(dice.pick(patterns).id, dice.from(0, rowCount - 1));
+    for (auto& slot : column.patterns)
+        if (dice.oneIn(3))
+            slot = dice.pick(patterns).id;
+    return column;
+}
+
 std::string testFile(const std::string& name)
 {
     std::ifstream file(SONGFILE_FORMAT_TESTS "/" + name, std::ios::binary);
@@ -188,6 +198,11 @@ std::string versionOneFile(std::string_view name)
     return testFile("version1/" + std::string(name));
 }
 
+std::string sampleSong()
+{
+    return testFile("version2/Sample.rib");
+}
+
 std::string laterFile(std::string_view name)
 {
     return testFile("later/" + std::string(name));
@@ -203,7 +218,7 @@ std::string songWithSavedSound()
     for (std::size_t line = sound.find('\n'); line != std::string::npos; line = sound.find('\n', line + 1))
         sound.insert(line + 1, "  ");
     const std::string patterns = "  \"patterns\": [";
-    return with(versionOneFile("Sample.rib"), patterns,
+    return with(sampleSong(), patterns,
                 "  \"savedSounds\": [\n    " + sound + "\n  ],\n" + patterns);
 }
 
@@ -241,10 +256,11 @@ Song randomSong(std::mt19937& random)
     std::iota(numbers.begin(), numbers.end(), 0);
     std::ranges::shuffle(numbers, random);
     numbers.resize(static_cast<std::size_t>(dice.from(1, dice.oneIn(20) ? mostPatterns : 12)));
+    std::ranges::sort(numbers);
     for (const int number : numbers)
         song.patterns.push_back(randomPattern(dice, patternWithNumber(number)));
     for (int count = dice.from(1, dice.oneIn(20) ? mostOrderEntries : 30); count > 0; --count)
-        song.order.push_back(dice.pick(song.patterns).id);
+        song.order.push_back(randomColumn(dice, song.patterns));
     for (int count = dice.from(0, 3); count > 0; --count) {
         song.savedSounds.push_back(randomInstrument(dice));
         song.savedSounds.back().name = std::to_string(count) + randomText(dice, longestInstrumentName - 1);
@@ -272,14 +288,17 @@ Song largestSong(bool withUnknownSettings)
         song.savedSounds.back().name.replace(0, 3, std::to_string(number));
     }
     for (int count = 0; count < mostPatterns; ++count) {
-        Pattern pattern{.id = patternWithNumber(mostPatterns - 1 - count)};
+        Pattern pattern{.id = patternWithNumber(count)};
         for (auto& track : pattern.slots)
             for (Slot& slot : track)
                 slot = randomNote(dice);
         song.patterns.push_back(pattern);
     }
-    for (std::size_t place = 0; place < mostOrderEntries; ++place)
-        song.order.push_back(song.patterns[place % song.patterns.size()].id);
+    for (std::size_t slot = 0; slot < mostOrderEntries * rowCount; ++slot) {
+        if (slot % rowCount == 0)
+            song.order.emplace_back();
+        song.order.back().at(static_cast<int>(slot % rowCount)) = song.patterns[slot % song.patterns.size()].id;
+    }
     return song;
 }
 

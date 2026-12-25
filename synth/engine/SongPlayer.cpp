@@ -170,7 +170,7 @@ void SongPlayer::carryOut(const JumpToStep& command, const Song& song)
 void SongPlayer::carryOut(const JumpToPlace& command, const Song& song)
 {
     constexpr int nowhere = -1;
-    const auto place = command.name ? findPlace(song.order, *command.name) : command.orderIndex;
+    const auto place = command.name ? findPlace(song.order, *command.name) : command.place;
     sequencer.jumpToPlace(place.value_or(nowhere));
 }
 

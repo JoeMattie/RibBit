@@ -232,7 +232,7 @@ TEST_CASE("the selection and clipboard buttons do their jobs")
     CHECK(rig.noteAt(0, 0));
     CHECK(rig.canPress("Paste"));
     rig.press("Select all");
-    CHECK(rig.app.workspace.selection() == SlotRect::wholePattern());
+    CHECK(rig.app.workspace.selection() == SlotRect::wholeGrid());
     rig.press("Cut");
     CHECK_FALSE(rig.noteAt(0, 0));
     if (!rig.coreCan(pasteSlots(PatternId{1}, {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))

@@ -1,20 +1,20 @@
 #pragma once
 
 #include "core/edit/SlotCommands.h"
-#include "core/model/Pattern.h"
+#include "core/model/Song.h"
 
 #include <array>
 #include <string>
 
 namespace iconsequence {
 
-/// A pattern written down by hand, with every edit done in the plainest way the spec allows. It shares
+/// The twelve tracks of a column written down by hand, with every edit done in the plainest way the spec allows. It shares
 /// no code with the real commands, so a mistake there shows up as a difference.
 ///
 /// The rules come from sections 2, 4 and 7 of docs/spec/feature-spec.md.
 class PaperGrid {
 public:
-    static PaperGrid from(const Pattern& pattern);
+    static PaperGrid from(const SlotGrid& slots);
 
     void write(SlotPosition position, const Slot& slot);
     void clear(const SlotRect& rect);
@@ -49,13 +49,14 @@ private:
     template <typename Change>
     void eachNote(const SlotRect& rect, Change change);
 
-    std::array<std::array<Cell, 32>, 8> cells;
+    std::array<std::array<Cell, 32>, 12> cells;
 };
 
-/// One track, written as "C2 . stop break G2~". A tilde marks a glide note. Tracks are filled from step 1.
-void writeTrack(Pattern& pattern, int track, const std::string& text);
+/// One track of a column, written as "C2 . stop break G2~". A tilde marks a glide note. It is filled from step 1. The
+/// column must have a pattern in that row.
+void writeTrack(Song& song, int place, int track, const std::string& text);
 
 /// The same, read back from the first `steps` steps.
-std::string readTrack(const Pattern& pattern, int track, int steps);
+std::string readTrack(const SlotGrid& slots, int track, int steps);
 
 } // namespace iconsequence

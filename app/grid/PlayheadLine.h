@@ -45,7 +45,7 @@ private:
     std::optional<float> placeNow() const;
     void refresh();
 
-    void shownPatternChanged() override { refresh(); }
+    void shownPlaceChanged() override { refresh(); }
     void playheadMoved() override { refresh(); }
     void modeChanged() override { refresh(); }
     void togglesChanged() override { refresh(); }

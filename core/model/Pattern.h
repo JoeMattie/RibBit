@@ -9,8 +9,12 @@
 
 namespace iconsequence {
 
-inline constexpr int trackCount = 8;
+// The shape of a song. The file holds these three numbers, and the app opens only songs that have the same.
+inline constexpr int rowCount = 4;        ///< How many patterns can play together.
+inline constexpr int tracksInPattern = 3; ///< The row of a pattern decides which tracks of the song these are.
 inline constexpr int stepCount = 32;
+
+inline constexpr int trackCount = rowCount * tracksInPattern;
 inline constexpr int stepsPerBeat = 4;
 
 struct Note {
@@ -31,14 +35,17 @@ struct Stop {
     friend bool operator==(const Stop&, const Stop&) = default;
 };
 
-/// Ends the pattern before this step, on every track.
+/// Ends the pattern before this step, on every track. Patterns that play together all end with it.
 struct PatternBreak {
     friend bool operator==(const PatternBreak&, const PatternBreak&) = default;
 };
 
 using Slot = std::variant<Empty, Note, Stop, PatternBreak>;
 
+using TrackSlots = std::array<Slot, stepCount>;
+
 /// One slot of the grid. Both count from 0, so the slot at the top left is {0, 0}.
+/// In a Pattern, the track counts in the pattern. Everywhere else it counts through all rows.
 struct SlotPosition {
     int track = 0;
     int step = 0;
@@ -51,13 +58,25 @@ constexpr bool isInGrid(SlotPosition position)
     return position.track >= 0 && position.track < trackCount && position.step >= 0 && position.step < stepCount;
 }
 
+constexpr int rowOf(int track)
+{
+    return track / tracksInPattern;
+}
+
+/// Where a slot of the whole grid lies in the pattern of its row.
+constexpr SlotPosition inPattern(SlotPosition position)
+{
+    return {position.track % tracksInPattern, position.step};
+}
+
+/// The notes of three tracks. It can stand in any row, and in many places of the song.
 struct Pattern {
     PatternId id{};
     /// Tells the pattern from another one that gets the same id later. A pattern that is edited keeps it.
     Identity identity{};
-    std::array<std::array<Slot, stepCount>, trackCount> slots{};
+    std::array<TrackSlots, tracksInPattern> slots{};
 
-    /// Throws std::out_of_range when the position is outside the grid.
+    /// Throws std::out_of_range when the position is outside the pattern.
     Slot& at(SlotPosition position)
     {
         return slots.at(static_cast<std::size_t>(position.track)).at(static_cast<std::size_t>(position.step));

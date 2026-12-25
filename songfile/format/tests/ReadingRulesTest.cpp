@@ -22,25 +22,29 @@ std::string trackWith(int volume)
     return "{\"volume\":" + std::to_string(volume) + ",\"mute\":false,\"solo\":false}";
 }
 
-std::string eightTracks()
+/// With volumes from 11 on.
+std::string tracksWith(int count)
 {
     std::string tracks = trackWith(11);
-    for (int volume = 12; volume <= 18; ++volume)
-        tracks += ',' + trackWith(volume);
+    for (int track = 1; track < count; ++track)
+        tracks += ',' + trackWith(11 + track);
     return tracks;
 }
 
 /// Every value here appears once, except mute and solo, so that a test can replace it.
 const std::string plain =
-    R"({"format":"pattern-song","formatVersion":1,"oldestReader":1,"savedBy":"test",)"
+    R"({"format":"pattern-song","formatVersion":2,"oldestReader":2,"savedBy":"test",)"
     R"("song":{"title":"Title","author":"Author","comment":"Comment","tempo":133,"shuffle":37},)"
+    R"("shape":{"rows":4,"tracksInPattern":3,"steps":32},)"
     R"("tracks":[)" +
-    eightTracks() +
+    tracksWith(trackCount) +
     R"(],"master":{"volume":90},)"
     R"("instruments":[{"number":1,"name":"Bass","drum":true,"synthVersion":7,"settings":{"cutoff":500.0,"tune":4,)"
     R"("waveform":"saw"}}],)"
     R"("patterns":[{"number":0,"cells":[{"track":2,"step":3,"type":"note","pitch":48,"instrument":5,"velocity":101,)"
-    R"("glide":true}]}],"order":[0,0]})";
+    R"("glide":true}]}],"order":[[0,null,null,null],[null,null,null,0]]})";
+
+const std::string wholeOrder = "\"order\":[[0,null,null,null],[null,null,null,0]]";
 
 SoundRules rulesForSynth(int newest)
 {
@@ -86,7 +90,7 @@ struct NumberField {
 const std::vector<NumberField> numberFields{
     {"tempo", "133", 40, 280, 120, [](const Song& song) { return song.tempo.value(); }},
     {"shuffle", "37", 0, 100, 0, [](const Song& song) { return song.shuffle.value(); }},
-    {"volume", "13", 0, 100, 80, [](const Song& song) { return song.tracks[2].volume.value(); }},
+    {"volume", "13", 0, 100, 65, [](const Song& song) { return song.tracks[2].volume.value(); }},
     {"volume", "90", 0, 100, 100, [](const Song& song) { return song.masterVolume.value(); }},
     {"synthVersion", "7", 1, 999'999, 1, [](const Song& song) { return song.instruments[0].synthVersion.value(); }},
     {"instrument", "5", 1, 99, 1, [](const Song& song) { return onlyNote(song).instrument.value(); }},
@@ -147,7 +151,7 @@ TEST_CASE("a missing field gets its default, which is a repair unless the file i
         const OpenedSong song = opened(text);
         CHECK(field.get(song.song) == field.fallback);
         CHECK(song.report.repairs.count() == 1);
-        CHECK(opened(with(text, "\"formatVersion\":1", "\"formatVersion\":2")).report.repairs.count() == 1);
+        CHECK(opened(with(text, "\"formatVersion\":2", "\"formatVersion\":3")).report.repairs.count() == 1);
     }
 
     JsonProblem problem{};
@@ -155,7 +159,7 @@ TEST_CASE("a missing field gets its default, which is a repair unless the file i
     FieldReader fields(empty->root(), {"volume"});
     CHECK(fields.bounded("volume", Volume{80}) == Volume{80});
     FileNotes older;
-    older.setFileVersion(formatVersion - 1);
+    older.setFileVersion(songFile.version - 1, songFile);
     older.add("The master", fields);
     CHECK(older.report.repairs.empty());
 }
@@ -211,7 +215,7 @@ TEST_CASE("a slot that cannot be placed is left out, and a note keeps the neares
 {
     for (const auto& [old, wrong] : std::vector<std::pair<std::string, std::string>>{
              {"\"track\":2", "\"track\":0"},
-             {"\"track\":2", "\"track\":9"},
+             {"\"track\":2", "\"track\":4"},
              {"\"track\":2", "\"track\":\"2\""},
              {"\"step\":3", "\"step\":0"},
              {"\"step\":3", "\"step\":33"},
@@ -275,7 +279,7 @@ TEST_CASE("a gap in the instruments gets the starting sound")
 
 TEST_CASE("a pattern that only the order names is empty, and that is no damage")
 {
-    const OpenedSong song = opened(with(plain, "\"order\":[0,0]", "\"order\":[0,7,0]"));
+    const OpenedSong song = opened(with(plain, wholeOrder, "\"order\":[[0,null,7,null]]"));
     REQUIRE(song.song.patterns.size() == 2);
     CHECK(song.song.patterns[1] == Pattern{.id = patternWithNumber(7)});
     CHECK(song.report.repairs.empty());
@@ -283,25 +287,62 @@ TEST_CASE("a pattern that only the order names is empty, and that is no damage")
 
 TEST_CASE("places in the order that name no pattern are left out")
 {
-    const std::string order = "\"order\":[-1," + std::to_string(mostPatterns) + ",null,\"0\",0,1e999]";
-    const OpenedSong song = opened(with(plain, "\"order\":[0,0]", order));
-    CHECK(patternsInOrder(song.song) == std::vector{patternWithNumber(0)});
-    CHECK(song.report.repairs.count() == 1);
+    const std::string tooHigh = std::to_string(mostPatterns);
+    const std::string order = "\"order\":[[-1,null,null,null],[null," + tooHigh
+        + ",null,null],[null,null,null,null],[],null,0,[null,0,null,null],[1e999,\"0\",null,null]]";
+    const OpenedSong song = opened(with(plain, wholeOrder, order));
+    CHECK(song.song.order == std::vector{Column::with(patternWithNumber(0), 1)});
+    CHECK(song.report.repairs.kept() == std::vector<std::string>{"Left out: 7 positions that named no pattern"});
+}
+
+TEST_CASE("a place that is only partly right keeps what is right, and that is one repair")
+{
+    for (const char* place : {"[0,\"1\",null,null]", "[0,-1,null,null]", "[0,1e999,null,null]", "[0,null,null]", "[0]",
+             "[0,null,null,null,5]", "[0,null,null,null,null]"}) {
+        CAPTURE(place);
+        const OpenedSong song = opened(with(plain, wholeOrder, "\"order\":[" + std::string(place) + "]"));
+        CHECK(song.song.order == std::vector{Column::with(patternWithNumber(0))});
+        CHECK(song.report.repairs.count() == 1);
+    }
+}
+
+TEST_CASE("a song with another number of rows, tracks or steps is refused, and the person learns why")
+{
+    const auto messageFor = [](const std::string& shape) {
+        const auto song = read(with(plain, "\"shape\":{\"rows\":4,\"tracksInPattern\":3,\"steps\":32}", shape));
+        REQUIRE_FALSE(song.ok());
+        CHECK(song.error().kind == ErrorKind::refused);
+        return song.error().message;
+    };
+    const std::string own = " This version of " ICONSEQUENCE_PRODUCT_NAME
+                            " opens songs that have 4 rows of 3 tracks with 32 steps. The file stays as it is.";
+    CHECK(messageFor(R"("shape":{"rows":2,"tracksInPattern":4,"steps":32})")
+        == "This song has 2 rows of 4 tracks with 32 steps." + own);
+    CHECK(messageFor(R"("shape":{"rows":1,"tracksInPattern":1,"steps":64})")
+        == "This song has 1 row of 1 track with 64 steps." + own);
+    CHECK(messageFor(R"("shape":{"rows":4,"tracksInPattern":3,"steps":16})")
+        == "This song has 4 rows of 3 tracks with 16 steps." + own);
 }
 
 TEST_CASE("without the parts that make a song, the file is damaged")
 {
     for (const auto& [old, wrong] : std::vector<std::pair<std::string, std::string>>{
-             {"\"formatVersion\":1,", ""},
-             {"\"formatVersion\":1", "\"formatVersion\":0"},
-             {"\"formatVersion\":1", "\"formatVersion\":-1e999"},
-             {"\"formatVersion\":1", "\"formatVersion\":\"1\""},
+             {"\"formatVersion\":2,", ""},
+             {"\"formatVersion\":2", "\"formatVersion\":0"},
+             {"\"formatVersion\":2", "\"formatVersion\":-1e999"},
+             {"\"formatVersion\":2", "\"formatVersion\":\"2\""},
              {"\"song\":", "\"songs\":"},
              {"\"patterns\":", "\"pattern\":"},
              {"\"order\":", "\"orders\":"},
-             {"\"order\":[0,0]", "\"order\":0"},
-             {"\"order\":[0,0]", "\"order\":[]"},
-             {"\"order\":[0,0]", "\"order\":[-1]"}}) {
+             {"\"shape\":", "\"shapes\":"},
+             {"\"rows\":4,", ""},
+             {"\"rows\":4", "\"rows\":0"},
+             {"\"tracksInPattern\":3", "\"tracksInPattern\":\"3\""},
+             {"\"steps\":32", "\"steps\":1e999"},
+             {wholeOrder, "\"order\":0"},
+             {wholeOrder, "\"order\":[]"},
+             {wholeOrder, "\"order\":[0]"},
+             {wholeOrder, "\"order\":[[null,null,null,null]]"}}) {
         CAPTURE(wrong);
         const auto result = read(with(plain, old, wrong));
         REQUIRE_FALSE(result.ok());
@@ -338,15 +379,15 @@ TEST_CASE("without tracks, master or instruments, the song gets the defaults")
 
 TEST_CASE("missing tracks get the default, and extra ones are left out")
 {
-    const OpenedSong fewer = opened(with(plain, "," + trackWith(18), ""));
-    CHECK(fewer.song.tracks[6].volume == Volume{17});
-    CHECK(fewer.song.tracks[7].volume == Volume{80});
+    const OpenedSong fewer = opened(with(plain, "," + trackWith(22), ""));
+    CHECK(fewer.song.tracks[10].volume == Volume{21});
+    CHECK(fewer.song.tracks[11].volume == Volume{65});
     CHECK(fewer.report.repairs.count() == 1);
-    const OpenedSong more = opened(with(plain, trackWith(18), trackWith(18) + "," + trackWith(19)));
-    CHECK(more.song.tracks[7].volume == Volume{18});
+    const OpenedSong more = opened(with(plain, trackWith(22), trackWith(22) + "," + trackWith(23)));
+    CHECK(more.song.tracks[11].volume == Volume{22});
     CHECK(more.report.repairs.count() == 1);
     const OpenedSong wrong = opened(with(plain, trackWith(13), "13"));
-    CHECK(wrong.song.tracks[2].volume == Volume{80});
+    CHECK(wrong.song.tracks[2].volume == Volume{65});
     CHECK(wrong.song.tracks[3].volume == Volume{14});
     CHECK(wrong.report.repairs.count() == 1);
 }
@@ -395,7 +436,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
     CHECK(same.report.repairs.count() == 1);
     CHECK(same.report.losesParts);
     CHECK_FALSE(same.report.newer);
-    const OpenedSong newer = opened(with(text, "\"formatVersion\":1", "\"formatVersion\":2"));
+    const OpenedSong newer = opened(with(text, "\"formatVersion\":2", "\"formatVersion\":3"));
     CHECK(newer.report.repairs.empty());
     CHECK(newer.report.losesParts);
     CHECK(newer.report.newer);
@@ -405,7 +446,7 @@ TEST_CASE("an unknown field is a repair in our own version, and newer in a newer
 TEST_CASE("something new in every note is one line for the pattern")
 {
     std::string text = with(plain, "\"glide\":true}", R"("glide":true,"chance":5},{"track":1,"step":1,"type":"stop","chance":5})");
-    text = with(text, "\"formatVersion\":1", "\"formatVersion\":2");
+    text = with(text, "\"formatVersion\":2", "\"formatVersion\":3");
     const OpenedSong song = opened(text);
     CHECK(song.report.newerParts.kept() == std::vector<std::string>{"Pattern 00: chance"});
     CHECK(song.report.losesParts);
@@ -474,18 +515,18 @@ TEST_CASE("everything a newer synth wrote is reported, kept and written back")
 
 TEST_CASE("a newer file opens when it says that this app can read it")
 {
-    const std::string newer = with(plain, "\"formatVersion\":1", "\"formatVersion\":3");
+    const std::string newer = with(plain, "\"formatVersion\":2", "\"formatVersion\":4");
     CHECK(opened(newer).report.newer);
-    for (const std::string& text : {with(newer, "\"oldestReader\":1", "\"oldestReader\":2"),
-                                    with(newer, "\"oldestReader\":1,", ""),
-                                    with(newer, "\"oldestReader\":1", "\"oldestReader\":1e999")}) {
+    for (const std::string& text : {with(newer, "\"oldestReader\":2", "\"oldestReader\":3"),
+                                    with(newer, "\"oldestReader\":2,", ""),
+                                    with(newer, "\"oldestReader\":2", "\"oldestReader\":1e999")}) {
         const auto refused = read(text);
         REQUIRE_FALSE(refused.ok());
         CHECK(refused.error().kind == ErrorKind::newerVersion);
         CHECK(refused.error().message == "This song needs a newer version of " ICONSEQUENCE_PRODUCT_NAME ".");
     }
-    CHECK(opened(with(plain, "\"formatVersion\":1", "\"formatVersion\":1e999")).report.newer);
-    CHECK(opened(with(plain, "\"oldestReader\":1", "\"oldestReader\":5")).report.repairs.count() == 1);
+    CHECK(opened(with(plain, "\"formatVersion\":2", "\"formatVersion\":1e999")).report.newer);
+    CHECK(opened(with(plain, "\"oldestReader\":2", "\"oldestReader\":5")).report.repairs.count() == 1);
 }
 
 TEST_CASE("a file that is not ours is refused before anything else is looked at")

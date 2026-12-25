@@ -16,15 +16,15 @@ struct FileKind {
     std::string_view ending; ///< Other programs use it too. Only the format tells whose file it is.
     std::string_view format; ///< The first field in the file.
     std::string_view noun;   ///< For messages.
+
+    /// Every release that adds or changes anything in the files, even one synth control, raises this by 1.
+    int version;
+    /// The oldest version that can still make sense of what we write.
+    int oldestReader;
 };
 
-inline constexpr FileKind songFile{".rib", "pattern-song", "song"};
-inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound"};
-
-/// Every release that adds or changes anything in the files, even one synth control, raises this by 1.
-inline constexpr int formatVersion = 1;
-
-/// The oldest version that can still make sense of what we write.
-inline constexpr int oldestReader = 1;
+/// Version 2 has patterns of a few tracks that play together, and says how many rows, tracks and steps there are.
+inline constexpr FileKind songFile{".rib", "pattern-song", "song", 2, 2};
+inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 1, 1};
 
 } // namespace iconsequence

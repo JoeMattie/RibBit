@@ -166,7 +166,7 @@ struct Ear final : Workspace::Listener {
     explicit Ear(Workspace& workspaceToHear) : workspace(workspaceToHear) { workspace.addListener(this); }
     ~Ear() override { workspace.removeListener(this); }
 
-    void shownPatternChanged() override { ++patternChanges; }
+    void shownPlaceChanged() override { ++patternChanges; }
     void selectionChanged() override { ++selectionChanges; }
     void playheadMoved() override { ++playheadMoves; }
     void modeChanged() override { ++modeChanges; }

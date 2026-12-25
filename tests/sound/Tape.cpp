@@ -1,6 +1,7 @@
 #include "tests/sound/Tape.h"
 
 #include "synth/instruments/ControlTable.h"
+#include "tests/support/Songs.h"
 
 #include <algorithm>
 #include <cmath>
@@ -37,12 +38,14 @@ Song songWith(const std::vector<Settings>& instruments)
     song.instruments.clear();
     for (const Settings& settings : instruments)
         song.instruments.push_back({.name = "Test", .controls = settings});
+    for (TrackSettings& track : song.tracks)
+        track.volume = Volume{80};
     return song;
 }
 
 void write(Song& song, SlotPosition position, const Slot& slot)
 {
-    song.patterns[0].at(position) = slot;
+    slotIn(song, 0, position) = slot;
 }
 
 Tape::Tape(Song firstSong, double framesPerSecond)

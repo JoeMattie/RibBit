@@ -9,6 +9,7 @@
 #include "synth/voices/HeldTime.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -571,7 +572,7 @@ TEST_CASE("notes with a length end on the same sample with every buffer size, an
     song.shuffle = Shuffle{35};
     for (int track = 0; track < trackCount; ++track)
         for (int step = track % 3; step < stepCount; step += 3)
-            song.patterns[0].at({track, step}) = Note{.pitch = Pitch{40 + 5 * track + step},
+            slotIn(song, 0, {track, step}) = Note{.pitch = Pitch{40 + 5 * track + step},
                 .instrument = InstrumentNumber{1 + track % 2}, .glide = step % 4 == 3};
     const std::vector<float> whole = playInBlocks(song, 60000, 60000);
     CHECK(peakOf(whole) > 0.1);

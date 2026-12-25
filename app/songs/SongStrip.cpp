@@ -17,6 +17,15 @@ constexpr int scrollingEdge = 24;
 constexpr int fastestScroll = 40; // Units for each repeat
 constexpr int dragRepeatMilliseconds = 16;
 
+// STUB: the strip shows only the top pattern of each column, until the grid of four rows takes its place.
+int topNumber(const Column& column)
+{
+    for (const auto& pattern : column.patterns)
+        if (pattern)
+            return shownNumber(*pattern);
+    return 0;
+}
+
 } // namespace
 
 // Holds the boxes that are in view, at their places in the whole row, and the one that is being dragged.
@@ -102,7 +111,7 @@ void SongStrip::resized()
 void SongStrip::show(const StripState& next)
 {
     const auto before = std::exchange(state, next);
-    if (state.order != before.order || state.identities != before.identities)
+    if (state.order != before.order || !areSamePlaces(state.order, before.order))
         letGo(); // The box in hand may be another position now.
 
     {
@@ -262,7 +271,7 @@ BoxFace SongStrip::faceAt(int place) const
     const int position = isDragging ? placeAfterMove(place, held->to, held->from) : place;
     const auto pattern = state.order[static_cast<size_t>(position)];
 
-    BoxFace face{.place = place, .number = shownNumber(pattern)};
+    BoxFace face{.place = place, .number = topNumber(pattern)};
     face.isShown = state.shownPlace == position;
     face.sharesShownPattern =
         !face.isShown && state.shownPlace && state.order[static_cast<size_t>(*state.shownPlace)] == pattern;
@@ -285,7 +294,7 @@ BoxFace SongStrip::faceAt(int place) const
 juce::String SongStrip::tooltipFor(int place) const
 {
     const auto pattern = state.order.at(static_cast<size_t>(place));
-    auto text = "Position " + juce::String(place + 1) + " plays pattern " + patternName(shownNumber(pattern)) +
+    auto text = "Position " + juce::String(place + 1) + " plays pattern " + patternName(topNumber(pattern)) +
                 ". Tap to show it. Drag to move it.";
     if (const auto uses = std::ranges::count(state.order, pattern); uses > 1)
         text += " This pattern plays at " + juce::String(uses) + " positions. An edit changes them all.";

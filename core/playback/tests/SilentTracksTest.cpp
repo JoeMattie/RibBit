@@ -33,11 +33,11 @@ TEST_CASE("mute silences a track, solo all the others, and mute wins over solo")
 {
     CHECK(silentWith({}, {}) == Tracks{});
     CHECK(silentWith({2, 7}, {}) == Tracks{2, 7});
-    CHECK(silentWith({}, {0}) == Tracks{1, 2, 3, 4, 5, 6, 7});
-    CHECK(silentWith({}, {1, 3, 6}) == Tracks{0, 2, 4, 5, 7});
-    CHECK(silentWith({3, 4}, {1, 3, 6}) == Tracks{0, 2, 3, 4, 5, 7});
-    CHECK(silentWith({5}, {5}) == Tracks{0, 1, 2, 3, 4, 5, 6, 7});
-    CHECK(silentWith({}, {0, 1, 2, 3, 4, 5, 6, 7}) == Tracks{});
+    CHECK(silentWith({}, {0}) == Tracks{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
+    CHECK(silentWith({}, {1, 3, 6, 11}) == Tracks{0, 2, 4, 5, 7, 8, 9, 10});
+    CHECK(silentWith({3, 4}, {1, 3, 6}) == Tracks{0, 2, 3, 4, 5, 7, 8, 9, 10, 11});
+    CHECK(silentWith({5}, {5}) == Tracks{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
+    CHECK(silentWith({}, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}) == Tracks{});
 }
 
 TEST_CASE("a volume of 0 is not mute")

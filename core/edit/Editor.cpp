@@ -40,7 +40,7 @@ Status Editor::apply(const Command& command)
     if (isUnchanged(*current, *next))
         return Done{};
 
-    Entry before{current, {command.label, command.pattern}};
+    Entry before{current, {command.label, command.place}};
     if (!groupOpen)
         addUndoStep(std::move(before));
     else if (!groupStart)

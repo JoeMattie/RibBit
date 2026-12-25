@@ -6,7 +6,7 @@
 
 namespace iconsequence::grid {
 
-// One step on all eight tracks.
+// One step on all tracks.
 SlotRect wholeStep(int step);
 
 // Where everything in the grid sits. The only place that turns a slot into a rectangle or a point into a slot.

@@ -36,7 +36,7 @@ private:
     songs::StripState stripState() const;
     std::optional<int> playingPlace() const;
 
-    void shownPatternChanged() override { refresh(); }
+    void shownPlaceChanged() override { refresh(); }
     void playheadMoved() override { refreshStrip(); }
     void modeChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override;

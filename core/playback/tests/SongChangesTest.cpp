@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -47,10 +49,10 @@ struct Session {
             song.patterns.push_back(makePattern(number, 4, number));
         song.order.clear();
         for (const int number : order)
-            song.order.push_back(numbered(number));
+            song.order.push_back(Column::with(numbered(number)));
     }
 
-    void playFrom(int place, int step = 0) { sequencer.play({song.order.at(place), place, step}); }
+    void playFrom(int place, int step = 0) { sequencer.play({place, step}); }
 
     std::vector<int> hear(int steps)
     {
@@ -66,7 +68,7 @@ struct Session {
 
     Pattern& pattern(int number) { return *song.findPattern(numbered(number)); }
     void erasePlace(int place) { song.order.erase(song.order.begin() + place); }
-    void insertPlace(int place, int number) { song.order.insert(song.order.begin() + place, numbered(number)); }
+    void insertPlace(int place, int number) { song.order.insert(song.order.begin() + place, Column::with(numbered(number))); }
     PlayPosition position() const { return sequencer.position(); }
 
     Song song;
@@ -85,9 +87,9 @@ TEST_CASE("a deleted place plays to its end, and then comes the one that took it
     CHECK(session.hear(2) == Heard{20, 21});
     session.erasePlace(1);
     CHECK(session.hear(1) == Heard{22});
-    CHECK(session.position() == PlayPosition{numbered(2), std::nullopt, 2});
+    CHECK(session.position() == PlayPosition{std::nullopt, 2});
     CHECK(session.hear(3) == Heard{23, 30, 31});
-    CHECK(session.position() == PlayPosition{numbered(3), 1, 1});
+    CHECK(session.position() == PlayPosition{1, 1});
 }
 
 TEST_CASE("after the last place is deleted comes place 1")
@@ -120,7 +122,7 @@ TEST_CASE("a deleted place that comes back with undo goes on as if nothing had h
     session.hear(1);
     session.song = before;
     CHECK(session.hear(1) == Heard{12});
-    CHECK(session.position() == PlayPosition{numbered(1), 2, 2});
+    CHECK(session.position() == PlayPosition{2, 2});
     CHECK(session.hear(2) == Heard{13, 30});
 }
 
@@ -132,7 +134,7 @@ TEST_CASE("a pattern that is taken out of the song keeps its notes until it ends
     session.erasePlace(1);
     std::erase_if(session.song.patterns, [](const Pattern& pattern) { return pattern.id == numbered(2); });
     CHECK(session.hear(1) == Heard{21});
-    CHECK(session.position() == PlayPosition{PatternId{}, std::nullopt, 1});
+    CHECK(session.position() == PlayPosition{std::nullopt, 1});
     CHECK(session.hear(3) == Heard{22, 23, 30});
 }
 
@@ -152,7 +154,7 @@ TEST_CASE("changed notes and breaks in the pattern that plays count at once")
     session.playFrom(0);
     session.hear(1);
     session.pattern(1).at({0, 1}) = Note{.pitch = Pitch{lowestPitch + 9}};
-    session.pattern(1).at({5, 2}) = PatternBreak{};
+    session.pattern(1).at({2, 2}) = PatternBreak{};
     CHECK(session.hear(2) == Heard{91, 20});
 }
 
@@ -163,10 +165,10 @@ TEST_CASE("a place that moves is followed")
     session.hear(1);
     session.insertPlace(0, 5);
     session.hear(1);
-    CHECK(session.position().orderIndex == 2);
+    CHECK(session.position().place == 2);
     std::ranges::rotate(session.song.order, session.song.order.begin() + 2); // 2 3 4 5 1
     session.hear(1);
-    CHECK(session.position().orderIndex == 0);
+    CHECK(session.position().place == 0);
     CHECK(session.hear(2) == Heard{23, 30});
 }
 
@@ -177,7 +179,7 @@ TEST_CASE("places with the same pattern are told apart")
     session.hear(1);
     session.erasePlace(0);
     session.hear(1);
-    CHECK(session.position().orderIndex == 2);
+    CHECK(session.position().place == 2);
     CHECK(session.hear(3) == Heard{12, 13, 30});
 }
 
@@ -186,7 +188,7 @@ TEST_CASE("a place that gets another pattern plays the old one to its end and go
     Session session({1, 2, 3});
     session.playFrom(0);
     session.hear(1);
-    session.song.order[0].pattern = numbered(5);
+    session.song.order[0].at(0) = numbered(5);
     CHECK(session.hear(4) == Heard{11, 12, 13, 20});
 }
 
@@ -314,7 +316,7 @@ TEST_CASE("a tapped box without such a step starts at step 1 of the next place t
     }
     SUBCASE("also in the last step of a pattern")
     {
-        session.sequencer.jumpTo({numbered(1), 0, 31});
+        session.sequencer.jumpTo({0, 31});
         session.hear(1);
         session.sequencer.jumpToPlace(1);
         CHECK(session.hear(2) == Heard{20, 21});
@@ -347,11 +349,11 @@ TEST_CASE("a jump that waits for the end of the step is followed through edits")
     }
     SUBCASE("to a tapped slot")
     {
-        session.sequencer.jumpTo({numbered(3), 2, 2});
+        session.sequencer.jumpTo({2, 2});
         session.sequencer.render(session.song, 100, session.events);
         session.insertPlace(0, 5);
         CHECK(session.hear(3) == Heard{32, 33, 40});
-        CHECK(session.position().orderIndex == 4);
+        CHECK(session.position().place == 4);
     }
     SUBCASE("to a place that is deleted and comes back with undo")
     {
@@ -371,7 +373,7 @@ TEST_CASE("a jump whose place is deleted while it waits is refused")
     session.playFrom(0);
     session.sequencer.render(session.song, 100, session.events);
     SUBCASE("a tapped box") { session.sequencer.jumpToPlace(2); }
-    SUBCASE("a tapped slot") { session.sequencer.jumpTo({numbered(3), 2, 2}); }
+    SUBCASE("a tapped slot") { session.sequencer.jumpTo({2, 2}); }
     session.sequencer.render(session.song, 100, session.events);
     session.erasePlace(2);
     CHECK(session.hear(2) == Heard{11, 12});
@@ -394,8 +396,8 @@ TEST_CASE("a jump that cannot happen is reported once")
     Session session({1, 2, 3});
     session.playFrom(0);
     session.hear(1);
-    SUBCASE("the step is on or after a break") { session.sequencer.jumpTo({numbered(2), 1, 4}); }
-    SUBCASE("there is no such pattern") { session.sequencer.jumpTo({numbered(8), 1, 0}); }
+    SUBCASE("the step is on or after a break") { session.sequencer.jumpTo({1, 4}); }
+    SUBCASE("there is no place with such a step") { session.sequencer.jumpTo({3, 0}); }
     SUBCASE("there is no such place") { session.sequencer.jumpToPlace(3); }
     SUBCASE("there cannot be such a place") { session.sequencer.jumpToPlace(-1); }
     CHECK(session.hear(2) == Heard{11, 12});
@@ -403,16 +405,146 @@ TEST_CASE("a jump that cannot happen is reported once")
     CHECK_FALSE(session.sequencer.takeRefusedJump());
 }
 
-TEST_CASE("a jump does not go to another pattern that got the same number")
+TEST_CASE("a jump goes to its place, whatever plays there by then")
 {
     Session session({1, 2});
     session.playFrom(0);
     session.sequencer.render(session.song, 100, session.events);
-    session.sequencer.jumpTo({numbered(2), 1, 2});
+    session.sequencer.jumpTo({1, 2});
     session.sequencer.render(session.song, 100, session.events);
-    session.pattern(2) = makePattern(2, 4, 9);
-    CHECK(session.hear(2) == Heard{11, 12});
-    CHECK(session.sequencer.takeRefusedJump());
+    SUBCASE("another pattern")
+    {
+        session.pattern(2) = makePattern(2, 4, 9);
+        CHECK(session.hear(2) == Heard{92, 93});
+        CHECK_FALSE(session.sequencer.takeRefusedJump());
+    }
+    SUBCASE("a pattern that ends before the step")
+    {
+        session.pattern(2) = makePattern(2, 2, 9);
+        CHECK(session.hear(2) == Heard{11, 12});
+        CHECK(session.sequencer.takeRefusedJump());
+    }
+}
+
+namespace {
+
+/// One pattern in each row, with notes on the first track of the row. The first is `steps` long, and the others have no
+/// break. A note is written as its pattern and its step, as in Session.
+struct FourRows {
+    explicit FourRows(int steps = 4)
+    {
+        song.patterns = {makePattern(1, steps, 1)};
+        for (const int number : {2, 3, 4, 5})
+            song.patterns.push_back(makePattern(number, stepCount, number));
+        song.order = {Column{.patterns = {numbered(1), numbered(2), std::nullopt, numbered(3)}},
+            Column{.patterns = {std::nullopt, numbered(4)}}};
+        sequencer.play({0, 0});
+    }
+
+    /// What starts in the next step, by track.
+    std::map<int, int> hearStep()
+    {
+        REQUIRE_FALSE(findProblem(song));
+        events.clear();
+        sequencer.render(song, stepFrames, events);
+        std::map<int, int> heard;
+        for (const NoteEvent& event : events)
+            if (const auto* start = std::get_if<NoteStart>(&event.action))
+                heard[event.track] = (start->note.pitch.value() - lowestPitch) * 10 + start->step;
+        return heard;
+    }
+
+    Pattern& pattern(int number) { return *song.findPattern(numbered(number)); }
+
+    Song song = makeNewSong();
+    Sequencer sequencer{48000};
+    std::vector<NoteEvent> events;
+};
+
+using HeardByTrack = std::map<int, int>;
+
+} // namespace
+
+TEST_CASE("the patterns of a place play together, each on the tracks of its row")
+{
+    FourRows session;
+    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {3, 20}, {9, 30}});
+    CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {9, 31}});
+}
+
+TEST_CASE("a break in any row ends the whole place, for the rows without one too")
+{
+    FourRows session;
+    SUBCASE("in the first row") {}
+    SUBCASE("in the last row")
+    {
+        session.pattern(1) = makePattern(1, stepCount, 1);
+        session.pattern(3).at({2, 4}) = PatternBreak{};
+    }
+    for (int step = 0; step < 4; ++step)
+        session.hearStep();
+    CHECK(session.hearStep() == HeardByTrack{{3, 40}});
+    CHECK(session.sequencer.position() == PlayPosition{1, 0});
+}
+
+TEST_CASE("loop repeats all rows of a place together")
+{
+    FourRows session;
+    session.sequencer.setOptions({.loopPattern = true});
+    for (int step = 0; step < 4; ++step)
+        session.hearStep();
+    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {3, 20}, {9, 30}});
+    CHECK(session.sequencer.position() == PlayPosition{0, 0});
+}
+
+TEST_CASE("a pattern that stands in two rows plays in both")
+{
+    FourRows session;
+    session.song.order[0].at(2) = numbered(1);
+    CHECK(session.hearStep() == HeardByTrack{{0, 10}, {3, 20}, {6, 10}, {9, 30}});
+}
+
+TEST_CASE("the arranger can change the place that plays, row by row")
+{
+    FourRows session(6);
+    session.hearStep();
+    Column& place = session.song.order[0];
+
+    SUBCASE("a pattern put into an empty slot joins in at once")
+    {
+        place.at(2) = numbered(5);
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {6, 51}, {9, 31}});
+    }
+    SUBCASE("a pattern that is taken out plays to the end of the place, and then no more")
+    {
+        place.at(1).reset();
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {9, 31}});
+        session.sequencer.setOptions({.loopPattern = true});
+        for (int step = 2; step < 6; ++step)
+            session.hearStep();
+        CHECK(session.hearStep() == HeardByTrack{{0, 10}, {9, 30}});
+    }
+    SUBCASE("a pattern that moves to another row of the place stays on its tracks until the end")
+    {
+        std::swap(place.at(1), place.at(2));
+        session.sequencer.setOptions({.loopPattern = true});
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {9, 31}});
+        for (int step = 2; step < 6; ++step)
+            session.hearStep();
+        CHECK(session.hearStep() == HeardByTrack{{0, 10}, {6, 20}, {9, 30}});
+    }
+    SUBCASE("edits of its notes count at once in every row")
+    {
+        session.pattern(3).at({0, 1}) = Empty{};
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}});
+    }
+    SUBCASE("a break that a pattern brings along ends the place")
+    {
+        session.pattern(5) = makePattern(5, 2, 5);
+        place.at(2) = numbered(5);
+        CHECK(session.hearStep() == HeardByTrack{{0, 11}, {3, 21}, {6, 51}, {9, 31}});
+        CHECK(session.hearStep() == HeardByTrack{{3, 40}});
+    }
 }
 
 TEST_CASE("playback that goes on when nothing is left to play says so")
@@ -435,7 +567,7 @@ TEST_CASE("changes to the song never allocate while playing")
     session.hear(1);
     std::vector<Song> songs(3, session.song);
     songs[0].order.erase(songs[0].order.begin() + 1);
-    songs[1].order.assign(mostOrderEntries, numbered(5));
+    songs[1].order.assign(mostOrderEntries, Column::with(numbered(5)));
     songs[2].patterns[1] = makePattern(2, 3, 9);
     session.sequencer.setOptions({.loopPattern = true, .group = PlaceRange{0, 2}});
     session.events.clear();

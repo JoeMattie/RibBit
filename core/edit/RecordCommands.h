@@ -8,7 +8,7 @@ namespace iconsequence {
 
 /// One slot that live recording filled or passed over.
 struct RecordedSlot {
-    PatternId pattern;
+    int place = 0; ///< The column of the song.
     SlotPosition position;
     /// A Note for a key press and a Stop for a release. Empty means that the playhead passed the slot
     /// while recording and nothing was played there.
