@@ -366,8 +366,11 @@ void GridArea::turnPitch(SlotPosition slot, Pitch from, Pitch to)
     workspace.change(transposeSlots(workspace.shownPatternId(), SlotRect::single(slot), to.value() - from.value(),
                                     {.includeDrums = true}),
                      this);
-    wheelRun->song = editor.snapshot();
-    workspace.soundSlot(slot);
+    // The edit can move the screen to another pattern, which ends the run before this notch is heard.
+    if (wheelRun) {
+        wheelRun->song = editor.snapshot();
+        workspace.soundSlot(slot);
+    }
     refresh();
 }
 

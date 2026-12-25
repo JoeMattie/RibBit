@@ -543,3 +543,61 @@ TEST_CASE("a song that is opened in the middle of a run is not changed by the re
     CHECK(t.context.editor.song() == other);
     CHECK_FALSE(t.context.editor.canUndo());
 }
+
+TEST_CASE("a notch while the screen catches up to a place taken out of the order leaves no sound on and the next notches work")
+{
+    test::TestGrid t;
+    constexpr int stepFrames = 5513; // At 120 beats per minute.
+    auto& workspace = t.context.workspace;
+    auto song = t.context.editor.song();
+    const auto base = song.patterns.front();
+    song.patterns.clear();
+    song.order.clear();
+    for (const auto id : {PatternId{1}, PatternId{2}, PatternId{3}}) {
+        auto pattern = base;
+        pattern.id = id;
+        pattern.identity = Identity{};
+        pattern.at(turned) = Note{.pitch = Pitch{60 + static_cast<int>(id)}, .velocity = Velocity{90}};
+        pattern.at({0, 4}) = PatternBreak{};
+        song.patterns.push_back(pattern);
+        if (id != PatternId{3})
+            song.order.push_back(id);
+    }
+    REQUIRE(workspace.openSong(song).ok());
+    t.settle();
+    REQUIRE(workspace.change(insertInOrder(2, PatternId{3})));
+    t.settle();
+    workspace.showPattern(PatternId{2}, 1);
+    workspace.togglePlay();
+    t.hear(stepFrames);
+
+    // The engine goes on into the third place before the screen hears of it.
+    std::vector<float> left(3 * stepFrames), right(left.size());
+    t.context.engine.process(left.data(), right.data(), static_cast<int>(left.size()));
+    REQUIRE(t.context.engine.playhead().position.pattern == PatternId{3});
+
+    // Undo takes that place out of the order before the screen hears where playback went.
+    workspace.undo();
+    t.settle();
+    t.hear(0);
+    REQUIRE(workspace.shownPatternId() == PatternId{2});
+    workspace.togglePlay();
+    REQUIRE_FALSE(workspace.isPlaying());
+
+    t.finger.turnWheel(t.centreOf(turned), ordinary(1), Mods{});
+    t.settle();
+    const auto pitchIn = [&](PatternId id) {
+        return std::get<Note>(t.context.editor.song().findPattern(id)->at(turned)).pitch.value();
+    };
+    CHECK(pitchIn(PatternId{2}) == 63);
+    CHECK(pitchIn(PatternId{3}) == 63);
+    CHECK_FALSE(t.isSounding());
+
+    for (int extra = 0; extra < 2; ++extra) {
+        t.finger.turnWheel(t.centreOf(turned), ordinary(1), Mods{});
+        t.settle();
+    }
+    CHECK(pitchIn(PatternId{2}) == 65);
+    waitUntilItRests();
+    CHECK_FALSE(t.isSounding());
+}
