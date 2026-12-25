@@ -26,7 +26,7 @@ inline constexpr int longestAuthor = 100;
 inline constexpr int longestComment = 1000;
 
 struct TrackSettings {
-    Volume volume{65}; ///< Twelve tracks at this level are about as loud together as eight at 80.
+    Volume volume{60}; ///< The limiter then has as little to do with 16 tracks as with eight at 80.
     bool mute = false; ///< The track is silent.
     bool solo = false; ///< While any track has this on, the tracks without it are silent.
 

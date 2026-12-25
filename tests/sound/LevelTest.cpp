@@ -119,7 +119,7 @@ TEST_CASE("tracks do not disturb each other: together they are the sum of each a
     for (int track = 0; track < trackCount; ++track)
         for (int step = track % 3; step < 16; step += 3) {
             const Slot slot = step % 5 == 4 ? Slot{Stop{}}
-                                            : Slot{Note{.pitch = Pitch{45 + 5 * track + step}, .velocity = Velocity{20},
+                                            : Slot{Note{.pitch = Pitch{40 + 4 * track + step}, .velocity = Velocity{20},
                                                 .glide = step % 2 == 1}};
             write(all, {track, step}, slot);
             write(alone[static_cast<std::size_t>(track)], {track, step}, slot);

@@ -80,7 +80,7 @@ Song busySong(int tempo, int shuffle)
                                                                   .velocity = Velocity{40 + number % 80},
                                                                   .glide = number % 5 == 0}};
             }
-    slotIn(song, 1, {6, 11}) = PatternBreak{};
+    slotIn(song, 1, {2 * tracksInPattern, 11}) = PatternBreak{};
     song.tracks[2].volume = Volume{35};
     song.order.push_back(again(song.order[1]));
     return song;

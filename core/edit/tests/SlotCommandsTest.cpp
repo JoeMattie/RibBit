@@ -188,13 +188,19 @@ TEST_CASE("a block copied from one place can be pasted into another")
 
 TEST_CASE("a block can cover several patterns, and each gets its part")
 {
-    Editor editor = editorWith({"", "", "abc", "d-|"});
-    const SlotRect block{.track = 2, .step = 0, .tracks = 2, .steps = 3};
-    REQUIRE(editor.apply(moveSlots(shown, block, {3, 1})).ok());
-    CHECK(corner(editor, 7, 4) == Rows{"....", "....", "....", "....", "....", ".abc", ".d-|"});
+    // Its two tracks are the last one of a row and the first one of the next.
+    const auto onLastTracks = [](int tracks, const std::string& above, const Rows& block) {
+        Rows rows(static_cast<std::size_t>(tracks - 1), above);
+        rows.insert(rows.end(), block.begin(), block.end());
+        return rows;
+    };
+    Editor editor = editorWith(onLastTracks(tracksInPattern, "", {"abc", "d-|"}));
+    const SlotRect block{.track = tracksInPattern - 1, .step = 0, .tracks = 2, .steps = 3};
+    REQUIRE(editor.apply(moveSlots(shown, block, {tracksInPattern, 1})).ok());
+    CHECK(corner(editor, 2 * tracksInPattern + 1, 4) == onLastTracks(2 * tracksInPattern, "....", {".abc", ".d-|"}));
     const Song& song = editor.song();
     CHECK(*song.findPattern(PatternId{1}) == drawn(PatternId{1}, {}));
-    CHECK(*song.findPattern(PatternId{2}) == drawn(PatternId{2}, {"", "", ".abc"}));
+    CHECK(*song.findPattern(PatternId{2}) == drawn(PatternId{2}, onLastTracks(tracksInPattern, "", {".abc"})));
     CHECK(*song.findPattern(PatternId{3}) == drawn(PatternId{3}, {".d-|"}));
     CHECK(song.patterns.size() == 4);
 }

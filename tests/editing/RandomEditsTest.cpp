@@ -63,7 +63,7 @@ private:
         song.instruments.push_back({.name = "Lead", .controls = {}});
         song.patterns.push_back({.id = PatternId{5}});
         song.order.push_back(Column::with(PatternId{5}, 2));
-        writeTrack(song, 1, 6, "C2 . stop D2~ break");
+        writeTrack(song, 1, 8, "C2 . stop D2~ break");
         return song;
     }
 

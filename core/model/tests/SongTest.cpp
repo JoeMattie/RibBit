@@ -22,7 +22,7 @@ TEST_CASE("a new song is sound and has something to play")
 TEST_CASE("the tracks of a new song leave room for twelve of them")
 {
     for (const TrackSettings& track : makeNewSong().tracks)
-        CHECK(track.volume == Volume{65});
+        CHECK(track.volume == Volume{60});
 }
 
 TEST_CASE("a song that plays a missing pattern is not sound")

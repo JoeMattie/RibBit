@@ -137,7 +137,7 @@ Song variedSong()
                 pattern.at({track, step}) = Note{
                     .pitch = Pitch{36 + number * 7 % 60}, .velocity = Velocity{30 + number % 90}, .glide = number % 5 == 0};
             }
-    slotIn(song, 1, {6, 11}) = PatternBreak{};
+    slotIn(song, 1, {2 * tracksInPattern, 11}) = PatternBreak{};
     song.tracks[2].volume = Volume{35};
     return song;
 }
