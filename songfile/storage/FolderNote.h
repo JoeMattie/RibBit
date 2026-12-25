@@ -1,6 +1,7 @@
 #pragma once
 
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FolderNames.h"
 
 #include <filesystem>
 #include <map>
@@ -49,7 +50,8 @@ struct FolderNote {
 
     /// Songs and sounds that are to be brought here. It counts until it is noted that nothing is missing any more.
     struct Unfinished {
-        HomeOfSongs from;
+        NotedFolder from;
+        bool isOnlyOurs = false; ///< As in HomeOfSongs.
         std::string mark; ///< Of that folder, if it had one.
         bool isAgreed = false; ///< Nobody has to be asked any more before they come.
         std::map<std::string, Checksum> files; ///< Those that are not noted as brought.
@@ -65,7 +67,7 @@ struct FolderNote {
     /// What another home folder already had from others. What somebody has changed or deleted there does not come here
     /// from an even older one.
     struct KnownThrough {
-        std::filesystem::path home;
+        NotedFolder home;
         std::string mark; ///< Of that folder, if it had one.
         std::set<Checksum> contents;
     };
@@ -74,7 +76,7 @@ struct FolderNote {
     /// Somebody did not want what was in this folder. These songs may still come from others, because when a folder is
     /// away, this answer can also mean that nobody can get them from there.
     struct Refused {
-        std::filesystem::path home;
+        NotedFolder home;
         std::string mark; ///< Of that folder, if it had one.
         std::set<Checksum> contents;
         std::set<std::string> notReadable; ///< Files and folders there. An empty name is the whole home folder.
@@ -92,10 +94,10 @@ std::string savedInLine(std::string_view folder);
 std::string toBringLine(const FolderNote::Unfinished& list);
 std::string broughtLine(const NewName& name, const Checksum& content);
 /// All of this is known. It does not end the list.
-std::string knownLine(const std::filesystem::path& from, const std::set<Checksum>& contents);
+std::string knownLine(const NotedFolder& from, const std::set<Checksum>& contents);
 std::string knownThroughLine(const FolderNote::KnownThrough& known);
 /// Nothing from there is missing any more.
-std::string finishedLine(const std::filesystem::path& from);
+std::string finishedLine(const NotedFolder& from);
 /// Nothing from there is wanted any more.
 std::string refusedLine(const FolderNote::Refused& refused);
 

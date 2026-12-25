@@ -3,6 +3,7 @@ set(sources
     Disk.cpp
     FileNames.cpp
     FileSaver.cpp
+    FolderNames.cpp
     FolderNote.cpp
     FolderWork.cpp
     LeftCopies.cpp
@@ -29,6 +30,7 @@ set(tests
     tests/FakeDisk.cpp
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp
+    tests/FolderNamesTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp
     tests/OtherProgramsTest.cpp

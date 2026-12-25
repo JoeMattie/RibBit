@@ -182,6 +182,18 @@ public:
     std::unique_ptr<SongKeeper> keeper; ///< It goes first, and its threads still use the rest until then.
 };
 
+/// Windows lets everybody make a junction, but not a link.
+bool linkFolder(const fs::path& target, const fs::path& link)
+{
+    std::error_code error;
+    fs::create_directory_symlink(target, link, error);
+#ifdef _WIN32
+    if (error)
+        return ::_wsystem((L"mklink /J \"" + link.wstring() + L"\" \"" + target.wstring() + L"\" > NUL").c_str()) == 0;
+#endif
+    return !error;
+}
+
 } // namespace
 
 TEST_CASE("real files: no call replaces or removes a file that it should not")
@@ -214,7 +226,7 @@ TEST_CASE("real files: no call replaces or removes a file that it should not")
     CHECK(disk.removeEmptyFolder(folder.path / "a" / "b") == DiskResult::done);
 }
 
-TEST_CASE("real files: an ordinary folder and an ordinary file are not links")
+TEST_CASE("real files: a link is told from an ordinary folder and an ordinary file")
 {
     const TemporaryFolder folder;
     Disk& disk = realDisk();
@@ -225,6 +237,13 @@ TEST_CASE("real files: an ordinary folder and an ordinary file are not links")
     CHECK(!disk.isLink(folder.path));
     CHECK(!disk.isLink(subfolder));
     CHECK(!disk.isLink(file));
+
+    const fs::path toFolder = folder.path / "Link to folder";
+    const fs::path toNothing = folder.path / "Link to nothing";
+    REQUIRE(linkFolder(subfolder, toFolder));
+    REQUIRE(linkFolder(folder.path / "Nothing", toNothing));
+    CHECK(disk.isLink(toFolder));
+    CHECK(disk.isLink(toNothing));
 }
 
 TEST_CASE("real files: a link in the place of a backup stays, and so does what it leads to")
@@ -738,7 +757,8 @@ namespace {
 /// The home folders of an older and a newer copy of the app, and a private folder for both.
 struct TwoHomes {
     explicit TwoHomes(const fs::path& folder)
-        : older{folder / "Older"}, newer{folder / "Newer"}, app(disk, newer, folder / "private" / "bringing")
+        : older{folder / "Older"}, newer{folder / "Newer"},
+          app(disk, newer, {folder, folder / "Documents", folder / "private"})
     {
         fs::create_directories(newer.folder);
     }
@@ -754,18 +774,6 @@ struct TwoHomes {
     const HomeOfSongs newer;
     BringOver app;
 };
-
-/// Windows lets everybody make a junction, but not a link.
-bool linkFolder(const fs::path& target, const fs::path& link)
-{
-    std::error_code error;
-    fs::create_directory_symlink(target, link, error);
-#ifdef _WIN32
-    if (error)
-        return ::_wsystem((L"mklink /J \"" + link.wstring() + L"\" \"" + target.wstring() + L"\" > NUL").c_str()) == 0;
-#endif
-    return !error;
-}
 
 /// A folder on a drive that is out.
 fs::path awayOnDrive()
@@ -837,13 +845,13 @@ TEST_CASE("real files: songs are brought over from folders with links that lead 
     homes.put("Somebody's film.rib", "not a song");
     fs::create_directories(folder.path / "Shared" / "Choir");
     put(folder.path / "Shared" / "Choir" / "Mass.rib", "mass");
-    if (!linkFolder(folder.path / "Shared", homes.older.at("Songs/Shared")))
-        return; // Windows allows that only to some people.
+    REQUIRE(linkFolder(folder.path / "Shared", homes.older.at("Songs/Shared")));
     REQUIRE(linkFolder(homes.older.folder, homes.older.at("Songs/Home")));
     REQUIRE(linkFolder(homes.older.at("Songs"), homes.older.at("Songs/Band/Around")));
     REQUIRE(linkFolder(homes.older.at("Songs/Band"), homes.older.at("Songs/Tours")));
     REQUIRE(linkFolder(homes.newer.folder, homes.older.at("Songs/Newer")));
     REQUIRE(linkFolder(folder.path / "Shared", folder.path / "Shared" / "Choir" / "Around"));
+    REQUIRE(realDisk().isLink(homes.older.at("Songs/Shared")));
 
     const SongsElsewhere found = homes.app.lookAt(homes.older, false);
     CHECK(found.notReadable.empty());
@@ -904,16 +912,17 @@ TEST_CASE("real files: a drive that is out is not taken for a folder that somebo
     const TemporaryFolder folder;
     const TwoHomes homes(folder.path);
     Disk& disk = realDisk();
+    BringOver app(disk, homes.newer, {folder.path, {}, folder.path / "private"});
     const fs::path away = awayOnDrive();
     CHECK(disk.look(folder.path / "Nothing") == Found::nothing);
     for (const fs::path& home : {away, away.parent_path()}) {
         CAPTURE(home);
         CHECK(disk.look(home) == Found::unreachable);
-        const SongsElsewhere found = BringOver(disk, homes.newer, folder.path / "lock").lookAt({home}, false);
+        const SongsElsewhere found = app.lookAt({home}, false);
         REQUIRE(found.notReadable.size() == 1);
         CHECK(found.notReadable[0].file == home);
     }
-    CHECK(BringOver(disk, homes.newer, folder.path / "lock").lookAt(homes.older, false).notReadable.empty());
+    CHECK(app.lookAt(homes.older, false).notReadable.empty());
 }
 
 TEST_CASE("real files: a link to nothing in the app's private folder is no folder of another copy of the app")

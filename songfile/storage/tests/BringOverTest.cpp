@@ -30,7 +30,10 @@ const HomeOfSongs documents{fs::path("/") / "documents" / "App", true};
 const HomeOfSongs older{fs::path("/") / "old" / "App"};
 const HomeOfSongs newer{fs::path("/") / "new" / "App"};
 const HomeOfSongs newest{fs::path("/") / "newest" / "App"};
-const fs::path lockFile = fs::path("/") / "private" / "Places" / "bringing";
+// One of these home folders is in Documents, one is in another folder of the user, and two are in neither.
+const UserFolders thisUser{fs::path("/") / "old", fs::path("/") / "documents", fs::path("/") / "private" / "Places"};
+const std::string documentsInNote = "{Documents}/App";
+const std::string olderInNote = "{User}/App";
 
 std::string nameIn(const fs::path& file, const fs::path& folder)
 {
@@ -49,7 +52,7 @@ struct Rig {
     {
         for (const HomeOfSongs& home : {documents, older, newer, newest})
             makeFolder(home.folder);
-        makeFolder(lockFile.parent_path().parent_path());
+        makeFolder(user.places.parent_path());
     }
 
     void makeFolder(const fs::path& folder)
@@ -81,7 +84,7 @@ struct Rig {
         return names;
     }
 
-    BringOver app(const HomeOfSongs& to) { return BringOver(disk, to, lockFile); }
+    BringOver app(const HomeOfSongs& to) { return BringOver(disk, to, user); }
     SongsElsewhere look(const HomeOfSongs& from, const HomeOfSongs& to, bool isOnStick = false)
     {
         return app(to).lookAt(from, isOnStick);
@@ -99,6 +102,7 @@ struct Rig {
     }
 
     FakeDisk disk;
+    UserFolders user = thisUser;
 };
 
 bool isIn(const fs::path& path, const fs::path& folder)
@@ -739,8 +743,9 @@ TEST_CASE("bringing over: a song gets another name while another one fails")
         isTramGoneLater = true;
         missing.clear();
     }
-    rig.disk.beforeCall = [&, isRenamed = false](const std::string& kind, const fs::path&) mutable {
-        if (kind == "append" && !isRenamed) { // The list is made, but not written yet.
+    rig.disk.beforeCall = [&, isRenamed = false](const std::string& kind, const fs::path& path) mutable {
+        const bool isNote = path == noteIn(newer.folder);
+        if (kind == "append" && isNote && !isRenamed) { // The list is made, but not written yet.
             isRenamed = true;
             rig.disk.takeAway(older.at("Songs/Bus.rib"));
             rig.put(older, "Songs/My bus.rib", "bus");
@@ -816,13 +821,15 @@ TEST_CASE("bringing over: two computers copy into the same folder, where no lock
     for (int step = 1; wereTwo; ++step) {
         CAPTURE(step);
         ManySongs rig(false);
+        const UserFolders other{{}, {}, thisUser.places.parent_path() / "of the other"};
+        rig.user = {{}, {}, thisUser.places}; // The old folder is in the network and belongs to nobody.
         int calls = 0;
         wereTwo = false;
         rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
             if (wereTwo || ++calls != step)
                 return;
             wereTwo = true;
-            static_cast<void>(BringOver(rig.disk, newer, lockFile.parent_path() / "of the other").bring(older));
+            static_cast<void>(BringOver(rig.disk, newer, other).bring(older));
         };
         static_cast<void>(rig.bring(older, newer));
         rig.disk.beforeCall = {};
@@ -1220,7 +1227,7 @@ TEST_CASE("bringing over: closing the app stops the work, and the next start goe
         CAPTURE(last);
         ManySongs rig(true);
         asked = 0;
-        BringOver app(rig.disk, newer, lockFile, [&] { return ++asked <= last; });
+        BringOver app(rig.disk, newer, thisUser, [&] { return ++asked <= last; });
         const BroughtOver end = app.bring(older);
         CHECK(end.missing.empty());
         if (end.isComplete)
@@ -1230,7 +1237,7 @@ TEST_CASE("bringing over: closing the app stops the work, and the next start goe
     }
     CHECK(asked > 20);
     ManySongs rig(true);
-    BringOver app(rig.disk, newer, lockFile, [] { return false; });
+    BringOver app(rig.disk, newer, thisUser, [] { return false; });
     CHECK(app.lookAt(older, false).next == Next::nothing);
     CHECK(app.leaveThere(older).empty());
     CHECK(!rig.disk.has(noteIn(newer.folder)));
@@ -1316,6 +1323,75 @@ TEST_CASE("bringing over: the only song cannot be read, and then its folder goes
     CHECK(found.notReadable[0].file == older.at("Songs/Bus.rib"));
     CHECK(rig.app(newer).leaveThere(older) == std::vector<fs::path>{older.at("Songs/Bus.rib")});
     CHECK(rig.look(older, newer).notReadable.empty());
+}
+
+TEST_CASE("bringing over: on another account, a folder with the same path is another one")
+{
+    Rig rig;
+    rig.put(documents, "Songs/Bus.rib", "bus");
+    rig.put(documents, "Songs/Tram.rib", "tram");
+    rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+    REQUIRE(missingIn(rig.bring(documents, newer)) == Names{"Tram.rib"});
+    rig.disk.repair();
+
+    // The new folder is on a stick, and the user of the other computer has some of the songs in Documents, too.
+    rig.user.places = thisUser.places.parent_path() / "of the other";
+    rig.put(documents, "Songs/Diary.rib", "nobody else may hear this");
+    const fs::path tram = pathOf(documentsInNote) / "Songs" / "Tram.rib";
+    SongsElsewhere found = rig.look(documents, newer);
+    CHECK(found.files.empty());
+    REQUIRE(found.notReadable.size() == 1);
+    CHECK(found.notReadable[0].file == tram);
+    const BroughtOver end = rig.bring(documents, newer);
+    CHECK(!end.isComplete);
+    CHECK(end.stoppedBy == DiskResult::unreachable);
+    REQUIRE(end.missing.size() == 1);
+    CHECK(end.missing[0].file == tram);
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
+    SUBCASE("on the first one, the app goes on")
+    {
+        rig.user = thisUser;
+        rig.disk.takeAway(documents.at("Songs/Diary.rib"));
+        CHECK(rig.bring(documents, newer).isComplete);
+        CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib", "Songs/Tram.rib"});
+    }
+    SUBCASE("somebody says No there, and then the app asks about the folder of this account")
+    {
+        CHECK(rig.app(newer).leaveThere(documents) == std::vector<fs::path>{tram});
+        found = rig.look(documents, newer);
+        CHECK(found.next == Next::ask);
+        CHECK(found.files == Names{"Songs/Diary.rib", "Songs/Tram.rib"});
+        // The No still counts on the first account.
+        rig.user = thisUser;
+        CHECK(rig.look(documents, newer).files == Names{"Songs/Diary.rib"});
+    }
+}
+
+TEST_CASE("bringing over: No for a folder that is away does not count on another account")
+{
+    Rig rig;
+    rig.put(documents, "Songs/Bus.rib", "bus");
+    rig.disk.removedDrives = {fs::path("/") / "documents"};
+    REQUIRE(rig.app(newer).leaveThere(documents) == std::vector<fs::path>{documents.folder});
+    CHECK(rig.look(documents, newer).notReadable.empty());
+    rig.user.places = thisUser.places.parent_path() / "of the other";
+    CHECK(rig.look(documents, newer).notReadable.size() == 1);
+}
+
+TEST_CASE("bringing over: nothing begins before the app can tell this account from others")
+{
+    Rig rig;
+    rig.put(documents, "Songs/Bus.rib", "bus");
+    rig.disk.failEvery("append", "account", DiskResult::full);
+    const BroughtOver end = rig.bring(documents, newer);
+    CHECK(!end.isComplete);
+    CHECK(end.stoppedBy == DiskResult::full);
+    CHECK(rig.app(newer).leaveThere(documents) == std::vector<fs::path>{documents.at("Songs/Bus.rib")});
+    CHECK(rig.disk.filesIn(newer.folder).empty());
+    CHECK(rig.look(documents, newer).next == Next::bring);
+    rig.disk.repair();
+    CHECK(rig.bring(documents, newer).isComplete);
+    CHECK(rig.at(newer, "Songs/Bus.rib") == "bus");
 }
 
 TEST_CASE("bringing over: a song that can be read again does not come before somebody was asked")
@@ -1412,7 +1488,7 @@ TEST_CASE("bringing over: after No, nobody is told again that a folder is away")
             CHECK(rig.app(newer).leaveThere(older) == std::vector<fs::path>{away});
             CHECK(rig.look(older, newer).notReadable.empty());
             CHECK(rig.look(older, newer).next == Next::nothing);
-            // Another folder that is away is told, and this one asks again when it is back with a song that can be read.
+            // Another one that is away is told. This one asks again when it is back with a song that can be read.
             rig.disk.removedDrives.insert(fs::path("/") / "newest");
             CHECK(rig.look(newest, newer).notReadable.size() == 1);
             rig.disk.removedDrives.clear();
@@ -2053,7 +2129,7 @@ TEST_CASE("the note of a home folder: two copies of the app begin it, and no lin
 TEST_CASE("the note of a home folder: lines that are cut short or changed by hand do no harm")
 {
     FolderNote::Unfinished list;
-    list.from = older;
+    list.from = {olderInNote, "me"};
     list.mark = "abc";
     list.files = {{"Songs/A.rib", checksumOf("a")}, {"Songs/B.rib", checksumOf("b")}};
     list.notReadable = {"Songs/Closed"};
@@ -2063,8 +2139,8 @@ TEST_CASE("the note of a home folder: lines that are cut short or changed by han
                              savedInLine("/etc") + savedInLine("C:\\Windows") + "\nHello\n{\"brought\":5}\n{}\n";
     const FolderNote note = folderNoteFromText(text);
     REQUIRE(note.unfinished);
-    CHECK(note.unfinished->from.folder == older.folder);
-    CHECK(!note.unfinished->from.isOnlyOurs);
+    CHECK(note.unfinished->from == list.from);
+    CHECK(!note.unfinished->isOnlyOurs);
     CHECK(note.unfinished->mark == "abc");
     CHECK(note.mark.empty());
     CHECK(note.unfinished->files == std::map<std::string, Checksum>{{"Songs/B.rib", checksumOf("b")}});
@@ -2079,27 +2155,29 @@ TEST_CASE("the note of a home folder: lines that are cut short or changed by han
 
     CHECK(!note.unfinished->isAgreed);
 
-    const FolderNote more = folderNoteFromText(text + knownLine(older.folder, {checksumOf("b")}));
+    const FolderNote more = folderNoteFromText(text + knownLine(list.from, {checksumOf("b")}));
     CHECK(more.unfinished); // It goes on.
     CHECK(more.known == std::set{checksumOf("a"), checksumOf("b")});
     CHECK(more.refused.empty());
-    CHECK(!folderNoteFromText(text + finishedLine(older.folder)).unfinished);
+    CHECK(!folderNoteFromText(text + finishedLine(list.from)).unfinished);
     const FolderNote no =
-        folderNoteFromText(text + refusedLine({older.folder, "abc", {checksumOf("b")}, {"", "Songs/Closed"}}));
+        folderNoteFromText(text + refusedLine({list.from, "abc", {checksumOf("b")}, {"", "Songs/Closed"}}));
     CHECK(!no.unfinished);
     CHECK(no.known == note.known);
     REQUIRE(no.refused.size() == 1);
-    CHECK(no.refused[0].home == older.folder);
+    CHECK(no.refused[0].home == list.from);
     CHECK(no.refused[0].mark == "abc");
     CHECK(no.refused[0].contents == std::set{checksumOf("b")});
     CHECK(no.refused[0].notReadable == std::set<std::string>{"", "Songs/Closed"});
 
     list.isAgreed = true;
-    list.from = documents;
+    list.isOnlyOurs = true;
+    list.from = {textOf(newest.folder), ""};
     const std::string begun = toBringLine(list);
     const FolderNote begunNote = folderNoteFromText(begun);
     REQUIRE(begunNote.unfinished);
-    CHECK(begunNote.unfinished->from.isOnlyOurs);
+    CHECK(begunNote.unfinished->from == list.from);
+    CHECK(begunNote.unfinished->isOnlyOurs);
     CHECK(begunNote.unfinished->isAgreed);
     for (std::size_t length = 0; length < begun.size(); ++length)
         CHECK(!folderNoteFromText(begun.substr(0, length)).unfinished);
@@ -2133,6 +2211,16 @@ public:
             sayNo(other, home);
         else
             remember(other, home);
+    }
+
+    /// Somebody may give any of these folders away.
+    void checkNotesArePrivate() const
+    {
+        for (const HomeOfSongs& home : homes) {
+            const std::string note = rig.disk.at(noteIn(home.folder)).value_or("");
+            for (const fs::path& folder : {thisUser.user, thisUser.documents})
+                CHECK(note.find(textOf(folder)) == std::string::npos);
+        }
     }
 
     int completed = 0;
@@ -2176,8 +2264,7 @@ private:
     std::size_t sourceFor(std::size_t to, std::size_t wanted) const
     {
         const auto list = listOf(to);
-        return list ? static_cast<std::size_t>(
-                          std::ranges::find(homes, list->from.folder, &HomeOfSongs::folder) - homes.begin())
+        return list ? static_cast<std::size_t>(std::ranges::find(homesInNote, list->from.name) - homesInNote.begin())
                     : wanted;
     }
 
@@ -2328,6 +2415,7 @@ private:
     Rig rig;
     std::mt19937 random;
     const std::vector<HomeOfSongs> homes{documents, older, newer, newest};
+    const Names homesInNote{documentsInNote, olderInNote, textOf(newer.folder), textOf(newest.folder)};
     std::map<std::size_t, std::set<std::string>> had; ///< Every song that the app ever saw in a folder.
     std::map<std::size_t, std::map<std::size_t, std::set<std::string>>> through;
     std::map<std::size_t, std::set<std::string>> settled; ///< What the note of a folder must have.
@@ -2349,6 +2437,7 @@ TEST_CASE("bringing over: random work in four folders, with stops and failures")
             CAPTURE(action);
             work.doSomething();
         }
+        work.checkNotesArePrivate();
         completed += work.completed;
     }
     MESSAGE(runs, " runs, in which everything came ", completed, " times");

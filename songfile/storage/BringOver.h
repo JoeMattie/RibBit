@@ -12,7 +12,9 @@
 namespace iconsequence {
 
 struct NotBrought {
-    std::filesystem::path file; ///< Where it still is. This can also be a folder that cannot be read.
+    /// Where it still is. This can also be a folder that cannot be read. If an earlier start has begun on another
+    /// account or computer, it begins with {Documents} or {User}, and that is all this account can say.
+    std::filesystem::path file;
     DiskResult why;
     /// A file or folder here that cannot be read, if that is the reason. The song could be the same as one in it, and
     /// nothing comes twice.
@@ -56,9 +58,9 @@ struct BroughtOver {
 /// aside must have its name again before.
 class BringOver {
 public:
-    /// The lock file is in the app's private folder, so that only one copy of the app on this computer copies. When
-    /// goOn says no, it is the same as if the app had been stopped.
-    BringOver(Disk& disk, HomeOfSongs to, std::filesystem::path lockFile, GoOn goOn = {});
+    /// The private folder of this user has a lock, so that only one copy of the app copies. When goOn says no, it is
+    /// the same as if the app had been stopped.
+    BringOver(Disk& disk, HomeOfSongs to, UserFolders user, GoOn goOn = {});
 
     /// Reads all songs and sounds in both folders and changes nothing.
     SongsElsewhere lookAt(const HomeOfSongs& from, bool isOnRemovableDrive);
@@ -81,7 +83,7 @@ private:
 
     Disk& disk;
     const HomeOfSongs to;
-    const std::filesystem::path lockFile;
+    const UserFolders user;
     const GoOn goOn;
 };
 
