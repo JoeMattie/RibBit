@@ -119,7 +119,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .now = event.position,
                       .pressed = event.eventTime,
                       .clickCounter = clickCounter,
-                      .kind = kindOfPress(lastClick, *slot, event, clickCounter)};
+                      .kind = kindOfPress(lastClick, *slot, event, clickCounter),
+                      .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
     if (press->kind == PressKind::tap || press->kind == PressKind::secondPress)
         workspace.hearSlot(*slot);
@@ -143,7 +144,7 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     switch (done.kind) {
     case PressKind::tap:
     case PressKind::secondPress:
-        workspace.tapSlot(done.from);
+        workspace.tapSlot(done.from, done.isPlain);
         click = Click{.patterns = done.patterns,
                       .clickCounter = done.clickCounter,
                       .slot = done.from,

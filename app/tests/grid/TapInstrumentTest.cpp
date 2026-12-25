@@ -172,13 +172,67 @@ TEST_CASE("a note that is cloned after a click keeps the instrument that was cho
     CHECK(t.workspace.instrument() == chosen);
 }
 
-TEST_CASE("a tap switches the instrument while the song plays, and in a selection of several notes")
+TEST_CASE("a tap on a glide note switches to its own instrument, whose colour it shows")
 {
     TappedGrid t;
-    t.selectBox(bassNote, leadNote);
+    constexpr SlotPosition glideNote{bassNote.track, 6};
+    t.put(glideNote, Note{.pitch = Pitch{55}, .instrument = lead, .glide = true});
+    CHECK(t.afterTap(glideNote) == lead);
+    CHECK(t.afterTap(bassNote) == bass);
+}
+
+TEST_CASE("a click with a key held does the rest of a tap and leaves the instrument")
+{
+    for (const auto key : {Mods::shiftModifier, Mods::altModifier, Mods::commandModifier}) {
+        CAPTURE(static_cast<int>(key));
+        TappedGrid t;
+        t.finger.held = Mods{Mods::leftButtonModifier | key};
+        t.tap(bassNote);
+        CHECK(t.workspace.selection() == SlotRect::single(bassNote));
+        CHECK(t.workspace.instrument() == chosen);
+        t.finger.held = Mods{Mods::leftButtonModifier};
+        t.tap(bassNote);
+        CHECK(t.workspace.instrument() == bass);
+    }
+}
+
+TEST_CASE("a click on one of several selected notes leaves the instrument, and the next one switches")
+{
+    TappedGrid t;
+    SUBCASE("in a selection box")
+    {
+        t.selectBox(bassNote, leadNote);
+    }
+    SUBCASE("when everything is selected")
+    {
+        t.workspace.selectAll();
+    }
+    t.tap(leadNote);
+    CHECK(t.workspace.selection() == SlotRect::single(leadNote));
+    CHECK(t.workspace.instrument() == chosen);
     t.tap(leadNote);
     CHECK(t.workspace.instrument() == lead);
+}
 
+TEST_CASE("a click on the only selected note, or beside several, switches the instrument")
+{
+    TappedGrid t;
+    SUBCASE("the only note in a selection box")
+    {
+        t.selectBox({leadNote.track, leadNote.step - 1}, leadNote);
+        REQUIRE(t.workspace.selection() != SlotRect::single(leadNote));
+    }
+    SUBCASE("a note beside the selection")
+    {
+        t.workspace.select(SlotRect::wholeTrack(bassNote.track));
+    }
+    t.tap(leadNote);
+    CHECK(t.workspace.instrument() == lead);
+}
+
+TEST_CASE("a tap switches the instrument while the song plays")
+{
+    TappedGrid t;
     t.workspace.togglePlay();
     t.listen(4096);
     REQUIRE(t.workspace.isPlaying());

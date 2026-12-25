@@ -572,9 +572,10 @@ after    E-2  C-2  .    D-2
 A note shows only its name, and its colour tells the instruments apart. A tap tells which one it is. Louie: "you can see the color and you can click on a note to then verify which instrument number that is." So this toggle is on by default, unlike in iSequence. These details are a **Proposal**:
 
 - **What you see:** the instrument row shows the number, the name and the colour of that instrument, and so does the synth panel. New notes get that instrument too.
+- **A glide note** counts like any other note: its own instrument, whose colour it shows.
 - **A tap on a stop** switches to the instrument of the note that it ends, where [its line](#how-long-notes-ring) begins.
 - **Nothing changes** after a tap on an empty slot, a break, a stop without a line, or a note whose instrument the song does not have.
-- **Only a tap does it,** when you let go. A selection, a drag, a copy, a right click, the wheel, the arrow keys, the Step buttons and the song that plays never switch the instrument.
+- **Only a plain tap does it,** when you let go. With a key held, such as Shift, the instrument stays. It also stays after a click on one of several selected notes. Such a click selects that note alone, as always, so a second one switches. A selection, a drag, a copy, a right click, the wheel, the arrow keys, the Step buttons and the song that plays never switch the instrument.
 - **It is not an Undo step, and it makes no sound.** Whether the tapped note sounds is up to its own toggle.
 
 ### The fill of a note

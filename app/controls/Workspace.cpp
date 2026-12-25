@@ -176,12 +176,13 @@ Status Workspace::openSong(Song song)
     return Done{};
 }
 
-void Workspace::tapSlot(SlotPosition position)
+void Workspace::tapSlot(SlotPosition position, bool isPlain)
 {
+    const auto isOneOfSeveral = selectedSlots.contains(position) && selectedNotes() > 1;
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOfNoteAtCursor();
-    if (toggles.isOn(Toggle::tapSwitchesInstrument))
+    if (toggles.isOn(Toggle::tapSwitchesInstrument) && isPlain && !isOneOfSeveral)
         switchToInstrumentAt(cursorPosition);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
@@ -408,10 +409,11 @@ void Workspace::hearChosenSound(const Note& note)
     held.sound(beatPreviews, cursorPosition.track, note, chosenSoundLength);
 }
 
-bool Workspace::isNoteSelected() const
+int Workspace::selectedNotes() const
 {
-    return std::ranges::any_of(copySlots(shownSlots(), selectedSlots).slots,
-                               [](const Slot& slot) { return std::holds_alternative<Note>(slot); });
+    return static_cast<int>(
+        std::ranges::count_if(copySlots(shownSlots(), selectedSlots).slots,
+                              [](const Slot& slot) { return std::holds_alternative<Note>(slot); }));
 }
 
 void Workspace::clear()

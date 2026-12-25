@@ -65,6 +65,7 @@ private:
         juce::Time pressed;
         int clickCounter = 0; // Of the whole app, so that a press on another control between two shows.
         PressKind kind;
+        bool isPlain = true; // No key was held.
 
         // Settled when it becomes a drag. Keys and the Move/Copy button make no difference after that.
         bool startsOnFilledSlot = false;

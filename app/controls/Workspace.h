@@ -103,8 +103,9 @@ public:
     void soundSlotForABeat(SlotPosition);
     /// The press ended on the same slot, so it was a tap: puts the cursor there, selects it alone, moves the
     /// velocity slider to a tapped note's loudness, and if their toggles are on, switches to the note's instrument
-    /// and moves the playhead. A stop counts as the note that it ends for the instrument. Silent.
-    void tapSlot(SlotPosition);
+    /// and moves the playhead. A stop counts as the note that it ends for the instrument. The instrument stays when a
+    /// key was held, so that the tap was not plain, or when several notes were selected and this is among them. Silent.
+    void tapSlot(SlotPosition, bool isPlain = true);
     /// Selects a rectangle, such as SlotRect::spanning() while dragging. The cursor goes to its top left.
     void select(const SlotRect&);
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
@@ -164,7 +165,7 @@ public:
     void hearChosenSound(const Note&);
 
     // The selected slots
-    bool isNoteSelected() const; ///< Whether at least one of them holds a note.
+    bool isNoteSelected() const { return selectedNotes() > 0; } ///< Whether at least one of them holds a note.
     void clear();
     void cut();
     void copy();
@@ -252,6 +253,7 @@ private:
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
+    int selectedNotes() const;
     void switchToInstrumentAt(SlotPosition);
     std::optional<InstrumentNumber> instrumentAt(SlotPosition) const;
     void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
