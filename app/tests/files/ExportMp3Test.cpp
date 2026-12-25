@@ -309,6 +309,49 @@ TEST_CASE("only an edition of Windows without an encoder has a way to get one")
     CHECK(isThere());
 }
 
+TEST_CASE("a click on the button for Microsoft's page leaves the focus on Export")
+{
+    ExportOffer offer{asMp3, noneOnWindows};
+    offer.mp3Help = juce::URL{"https://example.com/"};
+    QuestionBox box{questions::exportSound(offer)};
+    box.setSize(1280, 800);
+    test::HiddenWindow window{box};
+    const auto& page = test::PageRig::button(box, "Open Microsoft's page");
+    const auto& exporting = test::PageRig::button(box, "Export");
+    REQUIRE(exporting.hasKeyboardFocus(false));
+    window.press(page, 1000);
+    REQUIRE(page.isDown());
+    CHECK(exporting.hasKeyboardFocus(false));
+    window.release(exporting, 1050); // Beside the button, so that no browser opens.
+}
+
+TEST_CASE("the focus stays in the window when the other kind of file takes the place of its row")
+{
+    Mp3Page rig;
+    rig.openWindow();
+    for (int times = 0; times < 3; ++times) // Round to the kind of file, and on to the quality.
+        rig.type(tabKey);
+    REQUIRE(rig.button(wavQuality).getParentComponent()->hasKeyboardFocus(false));
+    rig.click(rig.button(mp3File));
+    REQUIRE(shows(rig, high));
+    CHECK(rig.button(mp3File).getParentComponent()->hasKeyboardFocus(false));
+    rig.type(tabKey);
+    CHECK(rig.button(high).getParentComponent()->hasKeyboardFocus(false));
+    rig.rest();
+    rig.type(returnKey);
+    CHECK(rig.windows->heading == "Export MP3");
+}
+
+TEST_CASE("a row always knows what is chosen, also in the moment in which none of its buttons is on")
+{
+    Mp3Page rig;
+    rig.openWindow();
+    auto& chosen = rig.button(wavFile);
+    chosen.setToggleState(false, juce::dontSendNotification);
+    const auto row = chosen.getParentComponent()->createAccessibilityHandler();
+    CHECK(row->getValueInterface()->getCurrentValueAsString() == wavFile);
+}
+
 TEST_CASE("this computer's own encoder makes an MP3, or the window says why there is none")
 {
     test::Exporting<DeskRig> rig;
@@ -338,9 +381,9 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     CHECK(kilobits == doctest::Approx(kilobitsPerSecond(quality)).epsilon(0.05));
 
     // The log of a run at GitHub shows the lines that start like this one.
-    std::cout << "Found out: MP3 made and read back, " << kilobitsPerSecond(quality) << " kbit/s, "
-              << juce::String{heard.seconds, 2} << " seconds, and the WAV has " << juce::String{expected.seconds, 2}
-              << std::endl;
+    std::cout << "Found out: MP3 made and read back, " << mp3.getSize() << " bytes, " << kilobitsPerSecond(quality)
+              << " kbit/s, " << juce::String{heard.seconds, 2} << " seconds, and the WAV has "
+              << juce::String{expected.seconds, 2} << std::endl;
 }
 
 TEST_CASE("when the encoder fails partway, the app says so and an older file stays")
@@ -361,6 +404,22 @@ TEST_CASE("when the encoder fails partway, the app says so and an older file sta
     rig.exportTo(mp3, asMp3); // The system's window has asked whether to replace it.
     CHECK(rig.asked().contains("was not saved"));
     CHECK(rig.askedText().contains("Making the MP3 failed. Try WAV."));
+    CHECK(mp3.loadFileAsString() == "An older export");
+    CHECK(rig.filesIn(rig.folders.exports) == 1);
+    CHECK(rig.scratchFiles() == 0);
+}
+
+TEST_CASE("when the encoder has gone since the window opened, the app says so and an older file stays")
+{
+    test::Exporting<DeskRig> rig;
+    const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
+    DeskRig::putOnDisk(mp3, "An older export");
+    rig.askForName(asMp3);
+    rig.mp3EncoderMaker = [](int) -> MadeEncoder { return noneOnWindows; };
+    rig.windows->choose(mp3); // The system's window has asked whether to replace it.
+    rig.settle();
+    CHECK(rig.asked().contains("was not saved"));
+    CHECK(rig.askedText().contains(juce::String{noneOnWindows.message}));
     CHECK(mp3.loadFileAsString() == "An older export");
     CHECK(rig.filesIn(rig.folders.exports) == 1);
     CHECK(rig.scratchFiles() == 0);

@@ -213,10 +213,13 @@ private:
             handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     }
 
+    // Not from the buttons: while they change, there is a moment in which none of them is on.
     int chosen() const
     {
-        const auto isOn = [](const juce::Button* button) { return button->getToggleState(); };
-        return static_cast<int>(std::ranges::find_if(buttons, isOn) - buttons.begin());
+        int option = 0;
+        while (option < buttons.size() - 1 && !isChosen(option))
+            ++option;
+        return option;
     }
 
     const std::function<bool(int option)> isChosen;
@@ -241,6 +244,7 @@ ExportChoicesView::ExportChoicesView(ExportOffer& toFill)
     reason.append(offer.whyNoMp3, look::font::body(), look::colour::text);
     addChildComponent(help);
     help.setVisible(!offer.mp3Help.isEmpty());
+    help.setMouseClickGrabsKeyboardFocus(false); // Or Return would open the page once more.
     help.setTooltip(offer.mp3Help.toString(true));
     help.onClick = [this] { offer.mp3Help.launchInDefaultBrowser(); };
 }

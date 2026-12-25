@@ -577,7 +577,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 **Export WAV or MP3** in the SONG window opens a small window with the choices, all of them in sight. Only the quality of the chosen kind of file shows. After that, the system's window asks for the name and the place.
 
-- **Export** goes on, and so does the Return key, unless Cancel has the focus. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
+- **Export** goes on, and so does the Return key, unless the Tab key has led to Cancel or to the button for Microsoft's page. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
 - The Tab key goes from one choice to the next, and the arrow keys change it.
 - The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. WAV and MP3 each keep their own quality. They are not part of a song.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
@@ -928,7 +928,7 @@ No test here needs ears or a person, except the short list at the end. All run w
 | MP3 | Read back with a separate decoder: right length within 0.1 seconds, clicks in the right places after allowing for the start gap, level within 1 dB. |
 | No MP3 encoder | A switch in the tests makes Windows' answer "none". The app still starts, WAV works and the message appears. |
 
-The MP3 tests need Windows with the encoder. It is not known whether the hosted Windows build machines have it. If it is missing, the test must report **skipped**, never passed.
+The MP3 tests need Windows with the encoder. The hosted Windows build machines have it, so the app's own test fails there without it. If it is missing on another computer, the tests in `export/mp3` must report **skipped**, never passed.
 
 ## MIDI
 
@@ -962,7 +962,6 @@ The MP3 tests need Windows with the encoder. It is not known whether the hosted 
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
 - How renaming, deleting through the open file and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
-- Whether hosted Windows build machines have the MP3 encoder.
 - Whether Louie's computer has another program for `.rib` or `.bit` files. Then a double click on a song may start that one.
 - A song whose time cannot be read is left out of the song list. Nothing is lost on the disk.
 
