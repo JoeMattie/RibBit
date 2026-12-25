@@ -34,6 +34,12 @@ struct FocusPage : test::QuickPage {
         click(page.getLocalPoint(&grid, slot).toInt());
     }
 
+    // A volume in the mixer opens a field for typing when Tab comes to it.
+    static bool isTypingVolume()
+    {
+        return focused() != nullptr && dynamic_cast<juce::Label*>(focused()->getParentComponent()) != nullptr;
+    }
+
     juce::Button* opener = nullptr;
 };
 
@@ -42,25 +48,26 @@ const auto windows = {"Song", "Mixer", "Edit", "Sound settings", "About"};
 
 TEST_CASE("Tab goes round inside a window or a panel, and never to the page behind")
 {
-    constexpr int moreThanItHas = 70;
+    constexpr std::size_t moreThanItHas = 70;
     for (const auto* name : windows)
         for (const auto& key : {tab, tabBack}) {
-            CAPTURE(name);
+            CAPTURE(std::string{name});
             CAPTURE(key.getTextDescription());
             FocusPage rig;
             rig.open(name);
             CHECK(rig.isInPanel());
-            std::set<juce::Component*> reached;
-            bool wasAlwaysInside = true;
-            for (int press = 0; press < moreThanItHas; ++press) {
-                rig.type(key);
-                wasAlwaysInside = wasAlwaysInside && rig.isInPanel();
-                reached.insert(rig.focused());
-            }
-            CHECK(wasAlwaysInside);
-            CHECK_FALSE(reached.contains(rig.panel()));
             const auto inside = juce::KeyboardFocusTraverser{}.getAllComponents(rig.panel());
-            CHECK(reached == std::set<juce::Component*>(inside.begin(), inside.end()));
+            REQUIRE(inside.size() < moreThanItHas);
+            std::set<juce::Component*> reached;
+            bool wasAlwaysOnOneOfThem = true;
+            for (std::size_t press = 0; press < moreThanItHas; ++press) {
+                rig.type(key);
+                auto* now = rig.isTypingVolume() ? rig.focused()->getParentComponent() : rig.focused();
+                wasAlwaysOnOneOfThem = wasAlwaysOnOneOfThem && std::ranges::find(inside, now) != inside.end();
+                reached.insert(now);
+            }
+            CHECK(wasAlwaysOnOneOfThem);
+            CHECK(reached.size() == inside.size());
         }
 }
 
@@ -82,7 +89,7 @@ TEST_CASE("Return after Tab in a window presses nothing behind it")
 TEST_CASE("beside a panel the grid keeps its keys, and Tab goes into the panel")
 {
     for (const auto* name : {"Mixer", "Edit", "Sound settings", "About"}) {
-        CAPTURE(name);
+        CAPTURE(std::string{name});
         FocusPage rig;
         rig.put(2, 5, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
         rig.open(name);
@@ -104,7 +111,7 @@ TEST_CASE("Escape closes a panel from the grid too, and also when nothing has th
         for (const bool isInGrid : {true, false}) {
             if (isInGrid && juce::String(name) == "Song")
                 continue; // It lies over the grid.
-            CAPTURE(name);
+            CAPTURE(std::string{name});
             CAPTURE(isInGrid);
             FocusPage rig;
             rig.open(name);
@@ -122,16 +129,36 @@ TEST_CASE("when a window or a panel closes, the keyboard goes back to where it w
 {
     for (const auto* name : windows)
         for (const int presses : {0, 2}) {
-            CAPTURE(name);
+            CAPTURE(std::string{name});
             CAPTURE(presses);
             FocusPage rig;
             rig.open(name);
             for (int press = 0; press < presses; ++press)
                 rig.type(tab);
+            if (rig.isTypingVolume()) {
+                rig.type(escape); // Ends only the typing.
+                CHECK(rig.isInPanel());
+            }
             rig.type(escape);
             REQUIRE(rig.panel() == nullptr);
             CHECK(rig.focused() == rig.opener);
         }
+}
+
+TEST_CASE("Escape closes the Song window from its text fields too, and what was typed stays")
+{
+    FocusPage rig;
+    rig.open("Song");
+    rig.type(tab);
+    rig.type(tab);
+    REQUIRE(dynamic_cast<juce::TextEditor*>(rig.focused()) != nullptr);
+    rig.type(juce::String{"Dawn"});
+    rig.type(returnKey); // Does nothing here.
+    REQUIRE(rig.panel() != nullptr);
+    rig.type(escape);
+    CHECK(rig.panel() == nullptr);
+    CHECK(rig.focused() == rig.opener);
+    CHECK(rig.app.editor.song().name.ends_with("Dawn"));
 }
 
 TEST_CASE("the keyboard goes back to where it was before the first of two panels")
