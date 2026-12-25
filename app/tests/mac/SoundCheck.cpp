@@ -67,7 +67,7 @@ Song busySong()
             firstRow.at({0, step}) = Stop{};
         for (int track = 1; track < trackCount; ++track)
             song.patterns.at(static_cast<size_t>(rowOf(track))).at(inPattern({track, step})) = Note{
-                .pitch = Pitch{40 + 5 * track + step % 7}, .instrument = InstrumentNumber{2}, .glide = step % 4 == 3};
+                .pitch = Pitch{40 + 4 * track + step % 7}, .instrument = InstrumentNumber{2}, .glide = step % 4 == 3};
     }
     return song;
 }
