@@ -71,16 +71,30 @@ TEST_CASE("a tap while playing shows a column, and goes on there from the next s
         rig.tap(OrderSlot{2, 0});
         CHECK(rig.selected() == "3:1");
     }
-    SUBCASE("on an empty slot in it")
-    {
-        rig.tap(OrderSlot{2, 3});
-        CHECK(rig.selected() == "3:4");
-    }
     CHECK(rig.heard() == PlayPosition{0, 8}); // This step plays to its end.
     CHECK(rig.playingBoxes() == std::vector{0});
     rig.runSteps(1);
     CHECK(rig.heard() == PlayPosition{2, 9});
     CHECK(rig.playingBoxes() == std::vector{2});
+}
+
+TEST_CASE("a tap on an empty slot while playing selects it and shows its column, and the music stays where it is")
+{
+    PlayingRig rig({{0, 1}, {2, 3}, {4}});
+    rig.runSteps(8); // Now on step 9.
+    rig.tap(OrderSlot{2, 1});
+    CHECK(rig.selected() == "3:2");
+    CHECK(rig.selectedInView() == "3:2");
+    rig.runSteps(1);
+    CHECK(rig.heard() == PlayPosition{0, 9});
+    CHECK(rig.playingBoxes() == std::vector{0});
+    CHECK(rig.shown() == 2);
+
+    rig.press("New");
+    CHECK(rig.order() == "00/01 02/03 04/05");
+    CHECK(rig.selected() == "3:2");
+    rig.runSteps(patternSteps - 9);
+    CHECK(rig.heard() == PlayPosition{1, 0});
 }
 
 TEST_CASE("the last of several taps counts")
@@ -410,6 +424,22 @@ TEST_CASE("Loop repeats the selected group, and the strip marks all of it")
         CHECK(isLooped == (place == 1 || place == 2));
     }
     CHECK(placesHeard(rig, 5) == std::vector{1, 2, 1, 2, 1});
+}
+
+TEST_CASE("a tap on an empty slot leaves the group that loops, and a tap on a pattern outside ends it")
+{
+    PlayingRig rig({0, 1, 2, 3});
+    rig.selectGroup(0, 1);
+    rig.app.workspace.setLooping(true);
+    rig.tap(OrderSlot{3, 1});
+    CHECK(rig.selected() == "4:2");
+    CHECK(rig.app.workspace.group() == PlaceRange{0, 1});
+    CHECK(placesHeard(rig, 4) == std::vector{0, 1, 0, 1});
+
+    rig.tap(OrderSlot{3, 0});
+    CHECK_FALSE(rig.app.workspace.group());
+    rig.runSteps(1);
+    CHECK(placesHeard(rig, 2) == std::vector{3, 3});
 }
 
 TEST_CASE("Loop repeats the column on screen when no group is selected")
