@@ -315,10 +315,10 @@ struct Homes {
         for (const auto& [home, mark, contents] : note.knownThrough)
             if (!isFrom(home, mark))
                 knownThrough.insert(contents.begin(), contents.end());
-        for (const auto& [home, mark, contents, names] : refusalsIn(note))
-            if (isFrom(home, mark)) {
-                refused.insert(contents.begin(), contents.end());
-                refusedNames.insert(names.begin(), names.end());
+        for (const FolderNote::Refused& each : refusalsIn(note))
+            if (isAbout(each)) {
+                refused.insert(each.contents.begin(), each.contents.end());
+                refusedNames.insert(each.notReadable.begin(), each.notReadable.end());
             }
     }
 
@@ -410,12 +410,34 @@ struct Homes {
         return list;
     }
 
-    /// Somebody has agreed, or did not have to. That was not about a folder with a mark if the one on the list had
-    /// none. It is probably the same one, but another copy of the app can also lie in its place now.
+    /// Somebody has agreed, or did not have to. If the folder on the list had no mark, that was not about one with a
+    /// mark, and without any song that could be read, nobody knows whether it is the same one. It probably is, but
+    /// another copy of the app can also lie in its place now.
     bool wasAgreed() const
     {
         const auto& list = note.unfinished;
-        return list && list->isAgreed && (!list->mark.empty() || noteThere.mark.empty());
+        return list && list->isAgreed &&
+               (!list->mark.empty() || (noteThere.mark.empty() && !list->contents.empty()));
+    }
+
+    /// No start has noted a list here, and nobody has said No, also not in a release before this one. What nobody can
+    /// read may be a No.
+    bool isNew() const
+    {
+        const bool hasNo = !refusalsIn(note).empty() || !refusalsIn(noteThere).empty() || !noteThereIsReadable;
+        return note.known.empty() && !note.unfinished && !hasNo;
+    }
+
+    /// Other folders that somebody has given up while nobody could read what they knew.
+    std::vector<fs::path> givenUpUnread() const
+    {
+        std::set<fs::path> folders;
+        for (const FolderNote::Refused& no : refusalsIn(note)) {
+            const bool wasUnread = no.notReadable.contains("") || no.notReadable.contains(nameOfNote());
+            if (wasUnread && !isFrom(no.home, no.mark))
+                folders.insert(folderNames.find(no.home).value_or(pathOf(no.home.name)));
+        }
+        return {folders.begin(), folders.end()};
     }
 
     bool isNoted(const FolderNote::Unfinished& list) const
@@ -488,6 +510,12 @@ private:
         return folder && disk.isSameFile(*folder, from.folder).value_or(false);
     }
 
+    /// If the folder had no mark when somebody said No and has one now, another copy of the app can lie in its place.
+    bool isAbout(const FolderNote::Refused& no) const
+    {
+        return isFrom(no.home, no.mark) && (isAway || no.mark == noteThere.mark);
+    }
+
     static std::string nameOfNote() { return textOf(noteIn({})); }
 
     /// Without its note nobody knows in which other folders songs are. So they can be anywhere in there.
@@ -519,13 +547,15 @@ private:
         for (FolderNote::Refused each : refusalsIn(noteThere)) {
             if (isFrom(each.home, each.mark))
                 continue;
+            bool isFirst = true; // Also a No without any song in it counts, because the app always asks after that.
             for (const auto& [home, mark, contents, names] : ours) {
                 if (home != each.home || mark != each.mark)
                     continue;
+                isFirst = false;
                 std::erase_if(each.contents, [&](const Checksum& content) { return contents.contains(content); });
                 std::erase_if(each.notReadable, [&](const std::string& name) { return names.contains(name); });
             }
-            if (!each.contents.empty() || !each.notReadable.empty())
+            if (isFirst || !each.contents.empty() || !each.notReadable.empty())
                 lines += refusedThroughLine(each);
         }
         return lines;
@@ -552,19 +582,13 @@ private:
     }
 
     /// Another stick can have the same letter now. If the folder had no mark, it is the same one if it has a song that
-    /// was on the list, or something with a name from there if nobody could read any of them.
+    /// was on the list. If nobody could read any of them, its place is enough, and somebody has to agree once more.
     bool isTheSameAsBefore(const FolderNote::Unfinished& begun, const FoundFiles& there) const
     {
         if (!begun.mark.empty())
             return begun.mark == noteThere.mark;
         const auto wasListed = [&](const FoundFile& file) { return begun.contents.contains(file.content); };
-        const auto isThere = [&](const std::string& name) {
-            const Found found = disk.look(from.at(name));
-            return found == Found::file || found == Found::folder ||
-                   std::ranges::find(there.notReadable, name, &NotReadable::name) != there.notReadable.end();
-        };
-        return begun.contents.empty() ? std::ranges::any_of(begun.notReadable, isThere)
-                                      : std::ranges::any_of(there.files, wasListed);
+        return begun.contents.empty() || std::ranges::any_of(there.files, wasListed);
     }
 
     bool isListed(const FoundFile& file) const
@@ -936,9 +960,10 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
     found.notReadable = there.isThere ? missing.whyNotReadable() : homes.missingWithoutFolder();
     if (there.isThere)
         std::ranges::copy(homes.goneUnread(there), std::back_inserter(found.notReadable));
-    // Whoever has brought songs over or said No once has a copy that is not new, also without a song in it.
-    const bool isNewCopy = homes.note.known.empty() && homes.note.refused.empty() &&
-                           (!homes.here.isThere || disk.look(to.at(songsInHome)) == Found::nothing);
+    if (!found.files.empty())
+        found.givenUpUnread = homes.givenUpUnread();
+    const bool isNewCopy =
+        homes.isNew() && (!homes.here.isThere || disk.look(to.at(songsInHome)) == Found::nothing);
     if (homes.wasAgreed() || (!found.files.empty() && isNewCopy && !isOnRemovableDrive))
         found.next = Next::bring;
     else if (!found.files.empty())
