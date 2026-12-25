@@ -410,6 +410,20 @@ TEST_CASE("bringing over: an empty Songs folder counts like none")
             rig.disk.repair();
         }
     }
+    SUBCASE("it cannot be read any more after the songs were found")
+    {
+        for (const std::string failing : {"list", "list folders", "list links"}) {
+            CAPTURE(failing);
+            rig.disk.beforeCall = [&, isFound = false](const std::string& kind, const fs::path& path) mutable {
+                rig.disk.repair();
+                isFound = isFound || (kind == "read" && path == older.at("Songs/Bus.rib"));
+                if (isFound && path == newer.at("Songs"))
+                    rig.disk.failEvery(failing, "Songs", DiskResult::notAllowed);
+            };
+            CHECK(rig.look(older, newer).next == Next::ask);
+        }
+        rig.disk.beforeCall = {};
+    }
     SUBCASE("a file has its name")
     {
         rig.disk.folders.erase(newer.at("Songs"));
