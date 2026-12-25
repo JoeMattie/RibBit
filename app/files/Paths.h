@@ -14,7 +14,11 @@ inline juce::File fileOf(const std::filesystem::path& path)
 
 inline std::filesystem::path pathTo(const juce::File& file)
 {
-    return file == juce::File{} ? std::filesystem::path{} : pathOf(file.getFullPathName().toStdString());
+    if (file == juce::File{})
+        return {};
+    // JUCE calls the root of a drive "E:". For Windows, that is the folder there that somebody was in last.
+    const auto path = pathOf(file.getFullPathName().toStdString());
+    return path.has_root_name() && !path.has_root_directory() ? path / "/" : path;
 }
 
 inline juce::Time timeOf(std::filesystem::file_time_type time)
