@@ -232,35 +232,75 @@ TEST_CASE("a third quick click after a slow double click changes nothing more")
 }
 
 // The page loses clicks that follow another one and would press something else. The field is not something else.
-TEST_CASE("a slow double click on a number goes back to the preset in the whole window too")
-{
-    const auto timeBefore = juce::MouseEvent::getDoubleClickTimeout();
-    juce::MouseEvent::setDoubleClickTimeout(600);
-    for (const int waited : {100, 300, 360, 450, 500}) {
-        CAPTURE(waited);
-        test::Rig rig;
-        PageView page{rig.model};
-        test::HiddenWindow window{page};
+namespace {
+// The synth over the whole page. Clicks go the whole way through JUCE, in real time.
+struct WholePage {
+    WholePage()
+    {
+        juce::MouseEvent::setDoubleClickTimeout(600);
         window.setWantsKeyboardFocus(true); // As the real one does.
         test::buttonNamed(page, "Edit").onClick();
         test::wait(20);
-        auto& tune = test::find<ControlTile>(page, "Sound Tune");
-        const auto instruments = [&] { return rig.app.editor.song().instruments; };
-        const auto preset = instruments();
-        REQUIRE(tune.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
-        test::wait(20);
-        REQUIRE(instruments() != preset);
-
-        constexpr juce::int64 start = 1'000'000;
-        const auto pressed = juce::Time::getMillisecondCounter();
-        window.click(tune, start);
-        if (waited > 300)
-            REQUIRE(test::fieldOpens(tune));
-        test::wait(waited - static_cast<int>(juce::Time::getMillisecondCounter() - pressed));
-        window.click(tune, start + waited);
-        test::wait(20);
-        CHECK(instruments() == preset);
-        CHECK_FALSE(tune.isTyping());
     }
-    juce::MouseEvent::setDoubleClickTimeout(timeBefore);
+    ~WholePage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
+
+    ControlTile& value(const juce::String& title) { return test::find<ControlTile>(page, title); }
+    std::vector<Instrument> sounds() const { return rig.app.editor.song().instruments; }
+
+    void change(ControlTile& tile)
+    {
+        const auto preset = sounds();
+        REQUIRE(tile.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+        test::wait(20);
+        REQUIRE(sounds() != preset);
+    }
+
+    void clickTwice(ControlTile& tile, int waited)
+    {
+        const auto pressed = juce::Time::getMillisecondCounter();
+        window.click(tile, time);
+        if (waited > 300)
+            REQUIRE(test::fieldOpens(tile));
+        test::wait(waited - static_cast<int>(juce::Time::getMillisecondCounter() - pressed));
+        window.click(tile, time + waited);
+        test::wait(20);
+        CHECK_FALSE(tile.isTyping());
+    }
+
+    const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    juce::int64 time = 1'000'000;
+    test::Rig rig;
+    PageView page{rig.model};
+    test::HiddenWindow window{page};
+};
+} // namespace
+
+TEST_CASE("a slow double click on a number goes back to the preset in the whole window too")
+{
+    for (const int waited : {100, 280, 300, 320, 360, 450, 500}) {
+        CAPTURE(waited);
+        WholePage all;
+        const auto preset = all.sounds();
+        auto& tune = all.value("Sound Tune");
+        all.change(tune);
+        all.clickTwice(tune, waited);
+        CHECK(all.sounds() == preset);
+    }
+}
+
+TEST_CASE("a slow double click goes back to the preset in the whole window too when another value was just clicked")
+{
+    for (const int waited : {300, 450}) {
+        CAPTURE(waited);
+        WholePage all;
+        const auto preset = all.sounds();
+        auto& attack = all.value("Envelope Attack");
+        all.change(attack);
+        auto& tune = all.value("Sound Tune");
+        all.window.click(tune, all.time);
+        REQUIRE(test::fieldOpens(tune));
+        all.time += 5000;
+        all.clickTwice(attack, waited);
+        CHECK(all.sounds() == preset);
+    }
 }
