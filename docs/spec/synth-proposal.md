@@ -124,9 +124,7 @@ Everything else is our own design. The project owner has approved it, but Louie 
 
 There are 24 controls on the panel, plus Volume, Pan and Glide. Volume, Pan and Glide are the same settings as on the instrument strip.
 
-The panel is 1264 units wide and 300 high. The five blocks and the four gaps of 6 between them add up to 1264. Each knob or switch gets a cell 76 wide and 132 high, in two rows, with one cell to spare next to Roll and one under the LFO. The Sound block has five, so its cells are 88 high, in three rows, and Glide has the last row to itself.
-
-The first block has buttons only. From the top: a heading of 14, three rows of wave buttons of 54 by 49, a heading of 14, and two rows of chord buttons of 65 by 44. That is 263 of the 264 available, and no button is smaller than the 44 by 44 that a finger needs. The chord button may say Dim for Diminished.
+The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 12 tracks. Its controls get 1248 by 169 units. The groups stand side by side there, each under its heading, with every wave and every chord as a button of its own. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
 
 **How controls respond.** `k` is the control's position, from 0 to 1.
 
