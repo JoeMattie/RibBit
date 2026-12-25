@@ -312,6 +312,7 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     rig.desk.exportSound();
     const auto works = canExportMp3();
     CHECK(rig.desk.question()->exportOffer->whyNoMp3 == juce::String{works ? "" : works.error().message});
+    rig.answer("Cancel");
     if (!works) {
         REQUIRE_FALSE(test::isAtGitHub()); // The Windows there has one. Nobody would see that this was left out.
         MESSAGE("Not tested, because this computer has no MP3 encoder");
@@ -323,6 +324,7 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     rig.exportTo(mp3, ExportChoices{.format = SoundFormat::mp3, .mp3Quality = quality});
     CHECK(rig.asked().contains("Exported"));
     CHECK(bytesOf(mp3).at(0) == 'I'); // The start of the tag.
+    rig.answer("OK");
     rig.exportTo(rig.wav, ExportChoices{});
 
     const auto heard = heardInMp3(mp3), expected = heardIn(readWav(rig.wav).sound);
