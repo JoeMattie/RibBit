@@ -191,7 +191,10 @@ All **Proposal**.
 
 **Later.** A skin gives the app other colours. It may change the **saturation** of the notes, but not their hue or brightness, because those show [the pitch](feature-spec.md#the-fill-of-a-note). The text on a note stays white. For this, the first version keeps the values for hue, saturation and brightness separate, all in one place.
 
-**Also later** (Louie, 2026-12-24): people can pick the colour of an instrument, and there is "a small theming section where you can adjust the sliders for these exact values", the ones behind the fill of a note. It also gets "a toggle to disable blend", so that a note has the same fill with every instrument. One thing needs a look then: two nearly equal yellow-greens, on either side of hue 122.5, give very different notes.
+**Also later** (Louie, 2026-12-24): people can pick the colour of an instrument, and there is "a small theming section where you can adjust the sliders for these exact values", the ones behind the fill of a note. It also gets "a toggle to disable blend", so that a note has the same fill with every instrument. Two things need a look then:
+
+- Two nearly equal yellow-greens, on either side of hue 122.5, give very different notes.
+- One step away from white or black changes the notes suddenly. With `#ffffff`, C-2 is `#28688a`, and with `#fffffe` it is `#743fd6`. It is much the same with `#000000` and `#010000`.
 
 ## 7. Questions for Louie
 
