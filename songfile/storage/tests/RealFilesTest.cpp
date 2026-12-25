@@ -1048,9 +1048,8 @@ TEST_CASE("real files: in a network folder, a link to something deleted is not o
     if (!isOpen)
         return;
     fs::create_directories(folder.path / "Songs");
-    if (!linkFolder(folder.path / "Deleted", folder.path / "Songs" / "Nothing") ||
-        !linkFolder(awayOnDrive(), folder.path / "Songs" / "Away"))
-        return;
+    REQUIRE(linkFolder(folder.path / "Deleted", folder.path / "Songs" / "Nothing"));
+    REQUIRE(linkFolder(awayOnDrive(), folder.path / "Songs" / "Away"));
     std::vector<std::string> names;
     CHECK(realDisk().listLinksToMissingDrives(shared / "Songs", names) == DiskResult::done);
     CHECK(names == Names{"Away"});
