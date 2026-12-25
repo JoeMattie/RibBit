@@ -37,7 +37,9 @@ struct RealRig {
         return {.folders = folders,
                 .keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()),
                                          [](auto work) { juce::MessageManager::callAsync(std::move(work)); }),
+                .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
                 .windows = std::move(fakeWindows),
+                .showInFolder = [](const juce::File&) {},
                 .moveToRecycleBin = [](const juce::File&) { return false; }};
     }
 
@@ -95,6 +97,7 @@ struct RealRig {
 
     const AppFolders folders;
     test::FakeWindows* windows = nullptr;
+    test::DiskWithOthers exportDisk;
     test::Rig::NoPanels panels;
     AppModel model;
     AppContext app = model.contextWith(panels);
@@ -418,6 +421,35 @@ TEST_CASE("closing waits on the real disk until a Save as that needs an answer h
     REQUIRE(rig.waitUntil([&] { return hasClosed; }));
     CHECK(busFile.loadFileAsString() == busBefore);
     CHECK(wanted.loadFileAsString() == "An older song");
+}
+
+TEST_CASE("saving and the recovery copies go on while a song is exported")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto file = folders.songs.getChildFile("Bus.rib");
+    const auto wav = folders.exports.getChildFile("Bus.wav");
+    RealRig rig{folders};
+    REQUIRE(rig.app.workspace.change(setSlot(PatternId{1}, {0, 0}, Note{})));
+    rig.saveIn(file);
+
+    test::Hold hold{rig.exportDisk, pathTo(folders.exports)};
+    rig.desk.exportWav();
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(wav);
+    REQUIRE(rig.waitUntil([&] { return hold.isHeld(); }));
+
+    rig.edit(151);
+    CHECK(rig.waitUntil([&] { return !songFilesIn(folders.recovery).isEmpty(); }, 20'000));
+    rig.desk.save();
+    CHECK(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
+    CHECK(file.loadFileAsString().contains("151"));
+    CHECK_FALSE(wav.exists());
+
+    hold.letGo();
+    rig.waitForQuestion();
+    CHECK(rig.desk.question()->title.contains("Exported"));
+    CHECK(wav.existsAsFile());
 }
 
 // The next test starts this one in a process of its own, and kills it.

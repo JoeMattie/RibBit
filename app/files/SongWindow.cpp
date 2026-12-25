@@ -34,10 +34,12 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     save.onClick = [this] { desk.save(); };
     saveAs.onClick = [this] { desk.saveAs(); };
     exportFile.onClick = [this] { desk.exportProjectFile(); };
+    exportWav.onClick = [this] { desk.exportWav(); };
     newSong.setTooltip("Starts an empty song");
     save.setTooltip("Saves over the song's own file. The first time, it asks for a name.");
     saveAs.setTooltip("Saves under a new name, and goes on with that file");
     exportFile.setTooltip("Writes a copy to send to someone. You go on with your own file.");
+    exportWav.setTooltip("Makes a sound file of the whole song, which plays anywhere");
 
     open.onClick = [this] {
         if (const auto song = songs.chosen())
@@ -53,8 +55,9 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     songs.onDelete = remove.onClick;
     songs.onChoose = [this] { refreshButtons(); };
 
-    for (auto* component : std::initializer_list<juce::Component*>{&title, &author, &comment, &newSong, &save, &saveAs,
-                                                                   &exportFile, &songs, &open, &openOther, &remove})
+    for (auto* component :
+         std::initializer_list<juce::Component*>{&title, &author, &comment, &newSong, &save, &saveAs, &exportFile,
+                                                 &exportWav, &songs, &open, &openOther, &remove})
         addAndMakeVisible(component);
     desk.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
@@ -130,7 +133,6 @@ void SongWindow::resized()
     placeField(fields[2], commentHeight);
     side.removeFromTop(look::size::gap);
 
-    // WAV, MP3 and MIDI get a row of their own below these.
     const auto placeRow = [&side](std::initializer_list<juce::Component*> buttons) {
         auto row = side.removeFromTop(look::size::touchTarget);
         const auto count = static_cast<int>(buttons.size());
@@ -143,6 +145,7 @@ void SongWindow::resized()
     };
     placeRow({&newSong, &save, &saveAs});
     placeRow({&exportFile});
+    placeRow({&exportWav}); // MP3 and MIDI go beside it.
 
     listHeading = area.removeFromTop(listHeadingHeight);
     auto buttons = area.removeFromBottom(look::size::touchTarget);

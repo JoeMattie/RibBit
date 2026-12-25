@@ -1,9 +1,12 @@
 #pragma once
 
+#include "app.h"
 #include "songfile/storage/Disk.h"
 
+#include <atomic>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace iconsequence::test {
@@ -19,7 +22,10 @@ public:
     std::function<std::optional<DiskResult>(const Path&)> beforeRead;
     std::function<std::optional<DiskResult>(const Path&)> beforeChecksum;
     std::function<std::optional<DiskResult>(const Path&)> beforeRemoveOurs;
-    bool isSafe = true; // Or else it is a drive that cannot rename safely.
+    std::function<void(const Path&)> beforeMakeFile;
+    std::optional<std::uint64_t> bytesFree; // Or else the real number.
+    std::optional<int> writesUntilFull;     // Into each new file. Or else it never gets full.
+    bool isSafe = true;                     // Or else it is a drive that cannot rename safely.
     bool canSeeLinks = true;
 
     Path resolved(const Path& path) override { return real.resolved(path); }
@@ -42,9 +48,20 @@ public:
         return real.listFolders(folder, names);
     }
     bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
-    std::optional<std::uint64_t> freeSpace(const Path& folder) override { return real.freeSpace(folder); }
+    std::optional<std::uint64_t> freeSpace(const Path& folder) override
+    {
+        return bytesFree ? bytesFree : real.freeSpace(folder);
+    }
     std::optional<bool> isSameFile(const Path& one, const Path& other) override { return real.isSameFile(one, other); }
-    DiskResult makeFile(const Path& path, std::unique_ptr<NewFile>& file) override { return real.makeFile(path, file); }
+    DiskResult makeFile(const Path& path, std::unique_ptr<NewFile>& file) override
+    {
+        if (beforeMakeFile)
+            beforeMakeFile(path);
+        const auto made = real.makeFile(path, file);
+        if (made == DiskResult::done && writesUntilFull)
+            file = std::make_unique<FileThatGetsFull>(std::move(file), *writesUntilFull);
+        return made;
+    }
     DiskResult append(const Path& path, std::string_view contents) override { return real.append(path, contents); }
     DiskResult flush(const Path& path) override { return real.flush(path); }
     DiskResult rename(const Path& from, const Path& to) override
@@ -63,7 +80,52 @@ public:
     DiskResult lock(const Path& file, std::unique_ptr<FolderLock>& lock) override { return real.lock(file, lock); }
 
 private:
+    class FileThatGetsFull final : public NewFile {
+    public:
+        FileThatGetsFull(std::unique_ptr<NewFile> realFile, int writes) : file(std::move(realFile)), writesLeft(writes)
+        {
+        }
+        DiskResult write(std::string_view bytes) override
+        {
+            return writesLeft-- > 0 ? file->write(bytes) : DiskResult::full;
+        }
+        DiskResult flush() override { return file->flush(); }
+        DiskResult readBack(Checksum& result, const GoOn& goOn) override { return file->readBack(result, goOn); }
+        DiskResult discard() override { return file->discard(); }
+
+    private:
+        std::unique_ptr<NewFile> file;
+        int writesLeft;
+    };
+
     Disk& real = realDisk();
+};
+
+// Stops the thread that is about to make a file in this folder, until the test lets it go on.
+class Hold {
+public:
+    Hold(DiskWithOthers& disk, std::filesystem::path folder)
+    {
+        disk.beforeMakeFile = [state = state, folder = std::move(folder)](const auto& path) {
+            if (path.parent_path() != folder)
+                return;
+            state->isHeld = true;
+            state->mayGo.wait();
+        };
+    }
+    ~Hold() { letGo(); }
+    Hold(const Hold&) = delete;
+    Hold& operator=(const Hold&) = delete;
+
+    bool isHeld() const { return state->isHeld; }
+    void letGo() { state->mayGo.signal(); }
+
+private:
+    struct State {
+        std::atomic<bool> isHeld = false;
+        juce::WaitableEvent mayGo{true};
+    };
+    std::shared_ptr<State> state = std::make_shared<State>(); // The other thread can need it for longer than this.
 };
 
 } // namespace iconsequence::test

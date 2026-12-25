@@ -84,14 +84,8 @@ bool hasNoteToExport(const Song& song, const PositionRange& range)
 
 std::optional<Error> findReasonNotToExport(const Song& song, const ExportSoundOptions& options)
 {
-    if (const auto problem = findProblem(song))
-        return Error{ErrorKind::refused, *problem};
-    const int lastInSong = static_cast<int>(song.order.size()) - 1;
-    const PositionRange range = options.positions.value_or(PositionRange{0, lastInSong});
-    if (range.first < 0 || range.first > range.last || range.last > lastInSong)
-        return Error{ErrorKind::refused, "There is no such position in the song."};
-    if (!hasNoteToExport(song, range))
-        return Error{ErrorKind::refused, "There are no notes to export."};
+    if (auto nothing = whyNothingToExport(song, options.positions))
+        return nothing;
 
     std::error_code problem;
     const auto space = std::filesystem::space(options.scratchFolder, problem);
@@ -100,6 +94,19 @@ std::optional<Error> findReasonNotToExport(const Song& song, const ExportSoundOp
 }
 
 } // namespace
+
+std::optional<Error> whyNothingToExport(const Song& song, std::optional<PositionRange> positions)
+{
+    if (const auto problem = findProblem(song))
+        return Error{ErrorKind::refused, *problem};
+    const int lastInSong = static_cast<int>(song.order.size()) - 1;
+    const PositionRange range = positions.value_or(PositionRange{0, lastInSong});
+    if (range.first < 0 || range.first > range.last || range.last > lastInSong)
+        return Error{ErrorKind::refused, "There is no such position in the song."};
+    if (!hasNoteToExport(song, range))
+        return Error{ErrorKind::refused, "There are no notes to export."};
+    return std::nullopt;
+}
 
 std::int64_t mostFramesOf(const Song& song, const ExportSoundOptions& options)
 {

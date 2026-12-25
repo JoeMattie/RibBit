@@ -1,27 +1,20 @@
 #include "FileWindows.h"
 #include "../synth/ToText.h"
-#include "songfile/storage/FileNames.h"
+#include "songfile/format/FileKind.h"
 
 namespace iconsequence {
 
-namespace {
-juce::String songPattern()
+FileToWrite withEnding(const juce::String& ending, const juce::File& chosen)
 {
-    return "*" + toText(songFile.ending);
-}
-} // namespace
-
-FileToWrite withSongEnding(const juce::File& chosen)
-{
-    if (isNamedLike(songFile, chosen.getFileName().toStdString()))
+    if (chosen.hasFileExtension(ending))
         return {chosen, true};
-    return {chosen.getSiblingFile(chosen.getFileName() + toText(songFile.ending)), false};
+    return {chosen.getSiblingFile(chosen.getFileName() + ending), false};
 }
 
 void SystemFileWindows::chooseSongToOpen(const juce::File& folder, std::function<void(std::optional<juce::File>)> then)
 {
     using Browser = juce::FileBrowserComponent;
-    show(std::make_unique<juce::FileChooser>("Open a song", folder, songPattern()),
+    show(std::make_unique<juce::FileChooser>("Open a song", folder, "*" + toText(songFile.ending)),
          Browser::openMode | Browser::canSelectFiles, [then = std::move(then)](const juce::File& file) {
              then(file == juce::File{} ? std::nullopt : std::optional{file});
          });
@@ -31,10 +24,11 @@ void SystemFileWindows::chooseWhereToSave(const juce::String& heading, const juc
                                           std::function<void(std::optional<FileToWrite>)> then)
 {
     using Browser = juce::FileBrowserComponent;
-    show(std::make_unique<juce::FileChooser>(heading, suggestion, songPattern()),
+    const auto ending = suggestion.getFileExtension();
+    show(std::make_unique<juce::FileChooser>(heading, suggestion, "*" + ending),
          Browser::saveMode | Browser::canSelectFiles | Browser::warnAboutOverwriting,
-         [then = std::move(then)](const juce::File& file) {
-             then(file == juce::File{} ? std::nullopt : std::optional{withSongEnding(file)});
+         [ending, then = std::move(then)](const juce::File& file) {
+             then(file == juce::File{} ? std::nullopt : std::optional{withEnding(ending, file)});
          });
 }
 

@@ -71,12 +71,8 @@ public:
         open(title, std::move(content), layout::areaBounds().window);
     }
 
-    void showQuestion(std::unique_ptr<juce::Component> newQuestion) override
-    {
-        question = std::move(newQuestion);
-        place(*question, getLocalBounds());
-        guardKeys();
-    }
+    void showQuestion(std::unique_ptr<juce::Component> newQuestion) override { cover(std::move(newQuestion), false); }
+    void showProgress(std::unique_ptr<juce::Component> progress) override { cover(std::move(progress), true); }
 
     void closeQuestion() override
     {
@@ -86,6 +82,14 @@ public:
     }
 
 private:
+    void cover(std::unique_ptr<juce::Component> newQuestion, bool letsShortcutsPass)
+    {
+        question = std::move(newQuestion);
+        questionLetsShortcutsPass = letsShortcutsPass;
+        place(*question, getLocalBounds());
+        guardKeys();
+    }
+
     void open(const juce::String& title, std::unique_ptr<juce::Component> content, juce::Rectangle<int> bounds)
     {
         panel = std::make_unique<LargePanel>(title, std::move(content));
@@ -130,7 +134,8 @@ private:
             return false;
         // The focus can be nowhere, and Escape has to work all the same.
         auto& inFront = question != nullptr ? *question : *panel;
-        const auto mayPass = question == nullptr && (FilesArea::isShortcut(key) || closesTheApp(key));
+        const auto mayPass =
+            (question == nullptr || questionLetsShortcutsPass) && (FilesArea::isShortcut(key) || closesTheApp(key));
         return inFront.keyPressed(key) || !mayPass;
     }
 
@@ -151,8 +156,9 @@ private:
     SoundBar soundBar{context};
     OverloadLine overload{context.sound};
     std::unique_ptr<LargePanel> panel;
-    bool isWindowOpen = false; // The panel is one that covers the grid and the controls.
-    std::unique_ptr<juce::Component> question;
+    bool isWindowOpen = false;                 // The panel is one that covers the grid and the controls.
+    std::unique_ptr<juce::Component> question; // Or the progress of something.
+    bool questionLetsShortcutsPass = false;
     SafePointer<juce::Component> guarded;
     juce::VBlankAttachment everyRefresh;
     juce::TooltipWindow tooltips{this};

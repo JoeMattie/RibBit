@@ -9,7 +9,7 @@ namespace iconsequence {
 struct AppContext;
 
 // The corner of the page with the title of the song, the dot for unsaved changes, and the buttons for the SONG
-// window and for Save. It also has the shortcuts, and shows the questions of the desk.
+// window and for Save. It also has the shortcuts, and shows the questions of the desk and how far an export is.
 class FilesArea final : public juce::Component, private juce::ChangeListener {
 public:
     explicit FilesArea(AppContext&);
@@ -43,7 +43,7 @@ private:
     juce::TextButton song{"Song"};
     juce::TextButton save{"Save"};
     WindowKeys keys{*this};
-    int shownQuestion = 0;
+    std::pair<int, bool> shown; // The number of the question, and whether it is the export instead.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FilesArea)
 };

@@ -14,7 +14,7 @@ struct SongTags {
 
 inline SongTags tagsOf(const Song& song)
 {
-    return {.title = song.name, .author = {}};
+    return {.title = song.name, .author = song.author};
 }
 
 } // namespace iconsequence

@@ -18,6 +18,9 @@ struct Question {
     int escape = 0; // Which answer the Escape key gives. Always one that changes nothing.
 };
 
+// Asks the person something. There is one thing to do for each answer, or none.
+using Ask = std::function<void(Question, std::vector<std::function<void()>>)>;
+
 // Every question and message about song files. The words are here and nowhere else.
 //
 // SongDesk gives the answers their meaning by their place, so the comments list them in order.
@@ -42,6 +45,15 @@ Question couldNotSave(const juce::String& fileName, const Error&);
 Question replaceWithRecovered(const juce::String& fileName);
 // Save as, Cancel
 Question savingLosesParts();
+
+// OK
+Question nothingToExport(const Error& why);
+// The title of the box while an export runs.
+juce::String exporting(const juce::String& fileName);
+// OK, Show in folder
+Question exported(const juce::File&);
+// Keep exporting, Cancel export
+Question exportStillRuns(const juce::String& fileName);
 
 // OK
 Question couldNotOpen(const juce::String& fileName, const Error&);

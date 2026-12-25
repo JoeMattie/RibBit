@@ -2,15 +2,19 @@
 
 #include "AppFolders.h"
 #include "FileWindows.h"
+#include "SoundExport.h"
 #include "songfile/storage/SongKeeper.h"
 
 namespace iconsequence {
 
-// Everything outside the app that the song desk uses: the disk, the system's file windows and the Recycle Bin.
+// Everything outside the app that the song desk uses: the disk, the system's file windows, Finder or Explorer, and
+// the Recycle Bin.
 struct SongFiles {
     AppFolders folders;
     std::unique_ptr<SongKeeper> keeper;
+    std::unique_ptr<SoundExport> sound;
     std::unique_ptr<FileWindows> windows;
+    std::function<void(const juce::File&)> showInFolder;
     // Returns whether it is gone. If not, it is still there. Runs on another thread.
     std::function<bool(const juce::File&)> moveToRecycleBin;
 

@@ -2,6 +2,7 @@
 
 #include "../Messages.h"
 #include "../controls/Rig.h"
+#include "DiskWithOthers.h"
 #include "FakeKeeper.h"
 
 namespace iconsequence::test {
@@ -68,6 +69,8 @@ struct DeskRig {
     FakeKeeper* keeper = nullptr;
     FakeWindows* windows = nullptr;
     std::vector<juce::File> recycled;
+    DiskWithOthers exportDisk; // For exports as sound only.
+    std::vector<juce::File> shownInFolder;
     bool recycleBinWorks = true;
     std::function<bool(const juce::File&)> realRecycleBin; // If given, it gets the files instead.
 

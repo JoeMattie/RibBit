@@ -89,9 +89,12 @@ SongFiles SongFiles::ofThisUser()
 {
     auto folders = AppFolders::ofThisUser();
     auto keeper = makeSongKeeper(pathTo(folders.recovery), soundRulesOf(controlTable()), onScreen);
+    auto sound = std::make_unique<SoundExport>(folders.saves);
     return {.folders = std::move(folders),
             .keeper = std::move(keeper),
+            .sound = std::move(sound),
             .windows = std::make_unique<SystemFileWindows>(),
+            .showInFolder = [](const juce::File& file) { file.revealToUser(); },
             .moveToRecycleBin = [](const juce::File& file) { return iconsequence::moveToRecycleBin(pathTo(file)); }};
 }
 
@@ -99,7 +102,9 @@ SongFiles SongFiles::none()
 {
     return {.folders = {},
             .keeper = std::make_unique<NoKeeper>(),
+            .sound = std::make_unique<SoundExport>(juce::File{}),
             .windows = std::make_unique<NoWindows>(),
+            .showInFolder = [](const juce::File&) {},
             .moveToRecycleBin = [](const juce::File&) { return false; }};
 }
 

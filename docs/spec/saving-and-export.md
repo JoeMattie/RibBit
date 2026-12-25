@@ -53,6 +53,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
+| Export WAV | Makes a [sound file](#3-mp3-and-wav) of the whole song. It asks for a name and place first. |
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
@@ -520,6 +521,8 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 
 ### Choices in the export window
 
+The first step has no such window. **Export WAV** in the SONG window asks only for the name and the place, and takes the defaults for a WAV. MP3, 24-bit and the exact stop follow as steps of their own, and the window comes with the first of them.
+
 The app remembers these choices. They are not part of a song.
 
 | Choice | Options | Default |
@@ -578,17 +581,17 @@ The synth says when no voice is left. Do not listen for silence: an LFO on the v
 
 | Topic | What ours does |
 |---|---|
-| Start | Playback stops. The export works in the background from a copy of the song. |
-| Progress | A window with a bar, a percentage and Cancel. |
+| Start | A song with nothing to export is refused before anything is asked. Once the name is chosen, playback stops. The export works in the background from the song as it was when the button was pressed, and it changes neither the open song nor its dot. |
+| Progress | A box in the middle of the page with the name of the file, a bar, a percentage and Cancel. The Escape key cancels too. The page behind it is out of reach, but Save, the other shortcuts for files and closing the app work, and the recovery copies go on. |
 | Cancel | The export stops within half a second. Then its unfinished file is deleted, with anything that another program has [written into it](#six-rules-that-are-always-true). If another program has put its own file in that place, that file is kept, and the app says where it is. An older file with the same name stays as it was. |
-| Finished | A short message with the file name and **Show in folder**. |
-| Closing the app during an export | Asks whether to cancel the export. |
+| Finished | The box says "Exported" with the name of the file and its folder, with **OK** and **Show in folder**. It stays until it is answered, because a long export ends when nobody looks. |
+| Closing the app during an export | Asks whether to cancel the export: **Keep exporting** or **Cancel export**. |
 
 ### File names
 
 Used for the first save of a song and for every export:
 
-1. Start with the title. For an export of a saved song, start with the song's file name.
+1. Start with the title. For a sound file of a song without one, start with the name of the song's file, or with `New song` if there is none.
 2. Replace `< > : " / \ | ? *` and control characters with `-`.
 3. Remove spaces and points at the end. If nothing is left, use `Untitled`.
 4. If the result is a name Windows reserves, such as `CON`, `NUL` or `COM1`, add `_`.

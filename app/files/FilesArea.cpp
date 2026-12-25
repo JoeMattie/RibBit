@@ -1,4 +1,5 @@
 #include "FilesArea.h"
+#include "ExportBox.h"
 #include "SongWindow.h"
 
 namespace iconsequence {
@@ -117,9 +118,13 @@ void FilesArea::showTitle()
 
 void FilesArea::showQuestion()
 {
-    if (std::exchange(shownQuestion, desk.questionNumber()) == desk.questionNumber())
-        return;
     const auto* question = desk.question();
+    auto* running = question == nullptr ? desk.runningExport() : nullptr;
+    const std::pair now{desk.questionNumber(), running != nullptr};
+    if (std::exchange(shown, now) == now)
+        return;
+    if (running != nullptr)
+        return context.panels.showProgress(std::make_unique<ExportBox>(*running));
     if (question == nullptr)
         return context.panels.closeQuestion();
     auto box = std::make_unique<QuestionBox>(*question);
