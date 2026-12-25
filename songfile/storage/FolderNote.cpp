@@ -22,8 +22,11 @@ constexpr std::string_view mark = "mark";
 constexpr std::string_view savedIn = "savedIn";
 constexpr std::string_view toBring = "toBring";
 constexpr std::string_view brought = "brought";
+constexpr std::string_view known = "known";
 constexpr std::string_view knownThrough = "knownThrough";
 constexpr std::string_view finished = "finished";
+constexpr std::string_view refused = "refused";
+constexpr std::string_view isAgreed = "agreed";
 constexpr std::string_view isOnlyOurs = "onlyOurs";
 constexpr std::string_view file = "file";
 constexpr std::string_view as = "as";
@@ -79,12 +82,23 @@ std::set<Checksum> contentsOf(const Line& line)
     return contents;
 }
 
+std::set<std::string> valuesOf(const Line& line, std::string_view name)
+{
+    std::set<std::string> values;
+    for (const NoteValue& each : line)
+        if (each.name == name)
+            values.insert(each.value);
+    return values;
+}
+
 void begin(const Line& line, FolderNote& note)
 {
     FolderNote::Unfinished next;
     next.from = {pathOf(line.front().value), !valueOf(line, isOnlyOurs).empty()};
     next.mark = valueOf(line, mark);
+    next.isAgreed = !valueOf(line, isAgreed).empty();
     next.contents = contentsOf(line);
+    next.notReadable = valuesOf(line, notReadable);
     // The same list goes on, perhaps with another path of that folder.
     if (auto& last = note.unfinished;
         last && (last->from.folder == next.from.folder || (!next.mark.empty() && last->mark == next.mark))) {
@@ -97,8 +111,6 @@ void begin(const Line& line, FolderNote& note)
             newest = next.files.insert_or_assign(each.value, Checksum{}).first;
         else if (each.name == content && newest != next.files.end())
             newest->second = Checksum::fromText(each.value).value_or(Checksum{});
-        else if (each.name == notReadable)
-            next.notReadable.insert(each.value);
     }
     note.unfinished = std::move(next);
 }
@@ -126,11 +138,11 @@ void addKnownThrough(const Line& line, FolderNote& note)
 {
     FolderNote::KnownThrough next{pathOf(line.front().value), valueOf(line, mark), contentsOf(line)};
     const auto isThis = [&](const auto& each) { return each.home == next.home && each.mark == next.mark; };
-    const auto known = std::ranges::find_if(note.knownThrough, isThis);
-    if (known == note.knownThrough.end())
+    const auto before = std::ranges::find_if(note.knownThrough, isThis);
+    if (before == note.knownThrough.end())
         note.knownThrough.push_back(std::move(next));
     else
-        known->contents.merge(next.contents);
+        before->contents.merge(next.contents);
 }
 
 void apply(const Line& line, FolderNote& note)
@@ -148,9 +160,12 @@ void apply(const Line& line, FolderNote& note)
         addBrought(line, note);
     else if (kind == knownThrough)
         addKnownThrough(line, note);
-    else if (kind == finished)
+    else if (kind == refused)
+        note.refused.push_back({pathOf(line.front().value), valueOf(line, mark), contentsOf(line),
+                                valuesOf(line, notReadable)});
+    if (kind == finished || kind == refused)
         note.unfinished.reset();
-    if (kind == brought || kind == finished)
+    if (kind == brought || kind == known)
         note.known.merge(contentsOf(line));
 }
 
@@ -183,6 +198,8 @@ std::string toBringLine(const FolderNote::Unfinished& list)
 {
     NoteLine line;
     line.add(toBring, textOf(list.from.folder)).add(mark, list.mark);
+    if (list.isAgreed)
+        line.add(isAgreed, "yes");
     if (list.from.isOnlyOurs)
         line.add(isOnlyOurs, "yes");
     for (const auto& [name, checksum] : list.files)
@@ -197,21 +214,40 @@ std::string broughtLine(const NewName& name, const Checksum& checksum)
     return NoteLine().add(brought, name.wanted).add(as, name.got).add(content, checksum.toText()).finish();
 }
 
-std::string knownThroughLine(const FolderNote::KnownThrough& known)
+std::string knownLine(const fs::path& from, const std::set<Checksum>& contents)
 {
-    return withContents(NoteLine().add(knownThrough, textOf(known.home)).add(mark, known.mark), known.contents);
+    return withContents(NoteLine().add(known, textOf(from)), contents);
 }
 
-std::string finishedLine(const fs::path& from, const std::set<Checksum>& contents)
+std::string knownThroughLine(const FolderNote::KnownThrough& all)
 {
-    return withContents(NoteLine().add(finished, textOf(from)), contents);
+    return withContents(NoteLine().add(knownThrough, textOf(all.home)).add(mark, all.mark), all.contents);
+}
+
+std::string finishedLine(const fs::path& from)
+{
+    return NoteLine().add(finished, textOf(from)).finish();
+}
+
+std::string refusedLine(const FolderNote::Refused& all)
+{
+    NoteLine line;
+    line.add(refused, textOf(all.home)).add(mark, all.mark);
+    for (const std::string& each : all.notReadable)
+        line.add(notReadable, each);
+    return withContents(std::move(line), all.contents);
+}
+
+void addLines(FolderNote& note, std::string_view lines)
+{
+    for (const Line& line : linesOfNote(lines))
+        apply(line, note);
 }
 
 FolderNote folderNoteFromText(std::string_view text)
 {
     FolderNote note;
-    for (const Line& line : linesOfNote(text))
-        apply(line, note);
+    addLines(note, text);
     return note;
 }
 

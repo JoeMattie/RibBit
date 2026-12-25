@@ -202,17 +202,12 @@ private:
     FoundFiles found;
 };
 
-/// What other releases knew than the one in this folder. If somebody goes back to an old state in that one, it counts.
-std::set<Checksum> knownThroughOthers(Disk& disk, const FolderNote& note, const fs::path& from,
-                                      const std::string& itsMark)
+/// Something in this list that nobody can read, and that could have this content.
+const NotReadable* whatCouldBe(const std::vector<NotReadable>& all, const Checksum& content)
 {
-    std::set<Checksum> known;
-    for (const auto& [home, mark, contents] : note.knownThrough) {
-        const bool haveMarks = !mark.empty() && !itsMark.empty();
-        if (!(haveMarks ? mark == itsMark : disk.isSameFile(home, from).value_or(false)))
-            known.insert(contents.begin(), contents.end());
-    }
-    return known;
+    const auto fits = [&](const NotReadable& each) { return !each.size || *each.size == content.size; };
+    const auto found = std::ranges::find_if(all, fits);
+    return found == all.end() ? nullptr : &*found;
 }
 
 /// Short names, links and other drive letters write the same folder in another way. Nothing when nobody can tell.
@@ -255,6 +250,7 @@ struct Homes {
         const DiskResult result = readFolderNote(disk, to.folder, note);
         from = note.unfinished ? whereItIsNow(*note.unfinished, wanted) : wanted;
         noteThereIsReadable = readFolderNote(disk, from.folder, noteThere) == DiskResult::done;
+        isAway = disk.look(from.folder) != Found::folder;
         areSame = areTheSame(disk, from.folder, to.folder);
         return result;
     }
@@ -271,7 +267,15 @@ struct Homes {
         here = Walk(disk, goOn, to, from).walk(folders);
         known = here.contents();
         known.insert(note.known.begin(), note.known.end());
-        knownThrough = knownThroughOthers(disk, note, from.folder, noteThere.mark);
+        // If somebody goes back to an old state in that folder, it counts, also when other releases have given it up.
+        for (const auto& [home, mark, contents] : note.knownThrough)
+            if (!isFrom(home, mark))
+                knownThrough.insert(contents.begin(), contents.end());
+        for (const auto& [home, mark, contents, names] : note.refused)
+            if (isFrom(home, mark)) {
+                refused.insert(contents.begin(), contents.end());
+                refusedNames.insert(names.begin(), names.end());
+            }
     }
 
     FoundFiles lookThere()
@@ -285,8 +289,8 @@ struct Homes {
             isAnother = note.unfinished && !isTheSameAsBefore(*note.unfinished, there);
         if (*isAnother)
             return {};
-        if (!noteThereIsReadable) // It says in which other folders songs are.
-            there.notReadable.push_back({"", DiskResult::failed, {}});
+        if (!noteThereIsReadable)
+            there.notReadable.push_back({nameOfNote(), DiskResult::failed, {}});
         return there;
     }
 
@@ -294,12 +298,14 @@ struct Homes {
     {
         Missing missing;
         for (const auto& [name, why, size] : there.notReadable)
-            missing.notReadable[name] = {from.at(name), why, {}};
+            if (!refusedNames.contains(name))
+                missing.notReadable[name] = {placeThere(name), why, {}};
         for (const FoundFile& file : there.files) {
             const bool wasListed = isListed(file); // Two equal files both come if they were found together.
-            if (!wasListed && (known.contains(file.content) || knownThrough.contains(file.content)))
+            if (!wasListed && (known.contains(file.content) || knownThrough.contains(file.content) ||
+                               refused.contains(file.content)))
                 continue;
-            const NotReadable* perhaps = wasListed ? nullptr : whatCouldBe(file);
+            const NotReadable* perhaps = wasListed ? nullptr : whatCouldBe(here.notReadable, file.content);
             if (perhaps)
                 missing.notReadable[file.name] = {from.at(file.name), perhaps->why, to.at(perhaps->name)};
             else
@@ -308,48 +314,79 @@ struct Homes {
         return missing;
     }
 
-    /// Of an earlier start, when that folder is not there.
-    std::vector<NotBrought> listed() const
+    /// What cannot come while that folder is not there, as far as an earlier start has noted it.
+    std::vector<NotBrought> missingWithoutFolder() const
     {
         std::set<std::string> names;
         if (note.unfinished) {
             names = note.unfinished->notReadable;
             for (const auto& [name, content] : note.unfinished->files)
                 names.insert(name);
+        } else if (!isDeleted(disk, from.folder) && !refusedNames.contains("")) {
+            names.insert("");
         }
         std::vector<NotBrought> all;
         for (const std::string& name : names)
-            all.push_back({from.at(name), DiskResult::unreachable, {}});
+            all.push_back({placeThere(name), DiskResult::unreachable, {}});
         return all;
     }
 
-    /// The songs there that must not come again. Not those that only another release has given up, because they may
-    /// still come from that one.
-    std::set<Checksum> toNote(const FoundFiles& there) const
+    FolderNote::Unfinished listOf(const Missing& missing, bool isAgreed) const
     {
+        FolderNote::Unfinished list;
+        list.from = from;
+        list.mark = noteThere.mark;
+        list.isAgreed = isAgreed || (note.unfinished && note.unfinished->isAgreed);
+        for (const FoundFile& file : missing.files) {
+            list.files[file.name] = file.content;
+            list.contents.insert(file.content);
+        }
+        for (const auto& [name, why] : missing.notReadable)
+            list.notReadable.insert(name);
+        return list;
+    }
+
+    bool isNoted(const FolderNote::Unfinished& list) const
+    {
+        const auto& last = note.unfinished;
+        return last && last->from.folder == list.from.folder && last->mark == list.mark &&
+               last->isAgreed == list.isAgreed && last->files == list.files && last->notReadable == list.notReadable;
+    }
+
+    /// Whether the note here must change although no song can come.
+    bool hasNews(const FoundFiles& there, const Missing& missing) const
+    {
+        const bool isListNoted = missing.isEmpty() ? !note.unfinished : isNoted(listOf(missing, false));
+        return !isListNoted || !whatIsKnown(there).empty();
+    }
+
+    /// The lines that the note here does not have yet about songs that need not come, whatever is still missing: those
+    /// that have been in both folders, and what that folder knew about songs from others.
+    std::string whatIsKnown(const FoundFiles& there) const
+    {
+        std::set<Checksum> inBoth = there.contents();
+        std::erase_if(inBoth,
+                      [&](const Checksum& each) { return !known.contains(each) || note.known.contains(each); });
+        return whatIsKnownThere(there) + (inBoth.empty() ? std::string() : knownLine(from.folder, inBoth));
+    }
+
+    /// The answer No, as lines for the note here.
+    std::string refusal(const FoundFiles& there, const Missing& missing) const
+    {
+        const auto& list = note.unfinished;
+        const std::set<Checksum> listed = list ? list->contents : std::set<Checksum>();
+        if (!there.isThere) {
+            std::set<std::string> names = list ? list->notReadable : std::set<std::string>();
+            names.insert(""); // The app does not tell again that this folder is not there.
+            return refusedLine({from.folder, list ? list->mark : "", listed, names});
+        }
+        // Not what only another release has given up, because that may still come from that one.
         std::set<Checksum> contents = there.contents();
         std::erase_if(contents,
                       [&](const Checksum& each) { return knownThrough.contains(each) && !known.contains(each); });
-        return contents;
-    }
-
-    /// Whether the note here does not say all of that yet.
-    bool hasNews(const FoundFiles& there) const
-    {
-        return !std::ranges::includes(note.known, toNote(there)) || !whatIsKnownThere().empty();
-    }
-
-    /// What that folder knew about songs from others, as a line for the note here. Empty when that has it already.
-    std::string whatIsKnownThere() const
-    {
-        FolderNote::KnownThrough all{from.folder, noteThere.mark, noteThere.known};
-        for (const auto& through : noteThere.knownThrough)
-            all.contents.insert(through.contents.begin(), through.contents.end());
-        const auto hasAll = [&](const FolderNote::KnownThrough& each) {
-            return each.home == all.home && each.mark == all.mark && std::ranges::includes(each.contents, all.contents);
-        };
-        const bool isNoted = all.contents.empty() || std::ranges::any_of(note.knownThrough, hasAll);
-        return isNoted ? std::string() : knownThroughLine(all);
+        contents.insert(listed.begin(), listed.end());
+        return whatIsKnownThere(there) + knownLine(from.folder, contents) +
+               refusedLine({from.folder, noteThere.mark, {}, listOf(missing, false).notReadable});
     }
 
     Disk& disk;
@@ -361,10 +398,40 @@ struct Homes {
     bool noteThereIsReadable = false;
     std::optional<bool> areSame; ///< Without an answer nothing is copied, because it could go beside itself.
     FoundFiles here;
-    std::set<Checksum> known;        ///< What has been here.
-    std::set<Checksum> knownThrough; ///< What another release has had. This and known must not come again.
+    std::set<Checksum> known;           ///< What has been here.
+    std::set<Checksum> knownThrough;    ///< What another release has had. This and known must not come again.
+    std::set<Checksum> refused;         ///< What somebody did not want from there.
+    std::set<std::string> refusedNames; ///< The same, but nobody could read it then.
 
 private:
+    /// Whether this is the folder from which songs are to come. With a mark, only a folder with the same one is. While
+    /// its drive is out, nobody can see the mark, and only its path is left.
+    bool isFrom(const fs::path& home, const std::string& mark) const
+    {
+        if (!mark.empty() && !isAway)
+            return mark == noteThere.mark;
+        return disk.isSameFile(home, from.folder).value_or(false);
+    }
+
+    static std::string nameOfNote() { return textOf(noteIn({})); }
+
+    /// Without its note nobody knows in which other folders songs are. So they can be anywhere in there.
+    fs::path placeThere(const std::string& name) const { return name == nameOfNote() ? from.folder : from.at(name); }
+
+    std::string whatIsKnownThere(const FoundFiles& there) const
+    {
+        FolderNote::KnownThrough all{from.folder, noteThere.mark, noteThere.known};
+        for (const auto& through : noteThere.knownThrough)
+            all.contents.insert(through.contents.begin(), through.contents.end());
+        // Nobody has given up a song there that may only be unreadable. If it never can be read, others may have it.
+        std::erase_if(all.contents,
+                      [&](const Checksum& each) { return whatCouldBe(there.notReadable, each) != nullptr; });
+        for (const auto& [home, mark, contents] : note.knownThrough)
+            if (home == all.home && mark == all.mark)
+                std::erase_if(all.contents, [&](const Checksum& each) { return contents.contains(each); });
+        return all.contents.empty() ? std::string() : knownThroughLine(all);
+    }
+
     /// The folder of an earlier start can have been moved, or its stick has another letter. Then it is the wanted one
     /// if that has its mark.
     HomeOfSongs whereItIsNow(const FolderNote::Unfinished& begun, const HomeOfSongs& wanted) const
@@ -374,14 +441,20 @@ private:
         return isMoved ? HomeOfSongs{wanted.folder, begun.from.isOnlyOurs || wanted.isOnlyOurs} : begun.from;
     }
 
-    /// Another stick can have the same letter now. Without two marks to compare, the folder is the same one if it has
-    /// a song that was on the list.
+    /// Another stick can have the same letter now. If the folder had no mark, it is the same one if it has a song that
+    /// was on the list, or something with a name from there if nobody could read any of them.
     bool isTheSameAsBefore(const FolderNote::Unfinished& begun, const FoundFiles& there) const
     {
-        if (!begun.mark.empty() && !noteThere.mark.empty())
+        if (!begun.mark.empty())
             return begun.mark == noteThere.mark;
         const auto wasListed = [&](const FoundFile& file) { return begun.contents.contains(file.content); };
-        return std::ranges::any_of(there.files, wasListed);
+        const auto isThere = [&](const std::string& name) {
+            const Found found = disk.look(from.at(name));
+            return found == Found::file || found == Found::folder ||
+                   std::ranges::find(there.notReadable, name, &NotReadable::name) != there.notReadable.end();
+        };
+        return begun.contents.empty() ? std::ranges::any_of(begun.notReadable, isThere)
+                                      : std::ranges::any_of(there.files, wasListed);
     }
 
     bool isListed(const FoundFile& file) const
@@ -405,14 +478,7 @@ private:
         return false;
     }
 
-    /// Something here that nobody can read, and that this song could be in already.
-    const NotReadable* whatCouldBe(const FoundFile& file) const
-    {
-        const auto fits = [&](const NotReadable& each) { return !each.size || *each.size == file.content.size; };
-        const auto found = std::ranges::find_if(here.notReadable, fits);
-        return found == here.notReadable.end() ? nullptr : &*found;
-    }
-
+    bool isAway = false;           ///< The folder from which songs are to come is not there.
     std::optional<bool> isAnother; ///< The folder there is not the one from which an earlier start has begun.
 };
 
@@ -450,12 +516,25 @@ std::string unfinishedStart(const std::string& name)
     return joined(folder, std::string(firstCharacters(file.substr(0, file.rfind('.')), 50)) + " ");
 }
 
-/// Copies what is missing. Only one copy of the app does this at a time.
+/// Notes what is missing, and copies it if somebody has agreed. Only one copy of the app does this at a time.
 class Copying {
 public:
-    Copying(Homes& usedHomes, BroughtOver& itsEnd) : disk(usedHomes.disk), homes(usedHomes), end(itsEnd) {}
+    Copying(Homes& usedHomes, bool itIsAgreed, BroughtOver& itsEnd)
+        : disk(usedHomes.disk), homes(usedHomes), isAgreed(itIsAgreed), end(itsEnd)
+    {
+    }
 
-    void copyAll()
+    void run()
+    {
+        noteAndCopy();
+        if (notWritten.empty())
+            return;
+        end.isComplete = false; // Until the note has them, a song that somebody deletes here would come again.
+        end.stoppedBy = end.stoppedBy.value_or(whyNotWritten);
+    }
+
+private:
+    void noteAndCopy()
     {
         for (int round = 1;; ++round) {
             const FoundFiles there = homes.lookThere();
@@ -464,29 +543,30 @@ public:
             if (!there.isThere)
                 return allAreMissing();
             const Missing missing = homes.missingOf(there);
+            end.missing = missing.whyNotReadable();
             if (missing.isEmpty())
                 return finish(there);
-            end.missing = missing.whyNotReadable();
-            // When nothing can come, there is nothing to go on with, and the next start looks again anyway.
-            if ((missing.files.empty() && !homes.note.unfinished) || !noteWhatIsToCome(missing))
+            if (!noteWhatIsToCome(missing))
+                return;
+            addToNote(homes.whatIsKnown(there));
+            if (!isAgreed)
                 return;
             if (round > mostRounds) // They change all the time.
                 return tellAll(missing.files, DiskResult::inUse);
+            isOneGone = false;
             copy(missing.files);
-            if (wasStopped || !end.missing.empty())
+            if (wasStopped || (!end.missing.empty() && !isOneGone))
                 return;
         }
     }
 
-private:
     void allAreMissing()
     {
-        if (homes.note.unfinished && homes.listed().empty()) {
-            end.isComplete = true;
-            return addToNote(finishedLine(homes.from.folder, {}));
-        }
+        end.missing = homes.missingWithoutFolder();
+        end.isComplete = homes.note.unfinished && end.missing.empty();
+        if (end.isComplete)
+            return addToNote(finishedLine(homes.from.folder));
         end.stoppedBy = DiskResult::unreachable;
-        end.missing = homes.listed();
         if (end.missing.empty())
             end.missing.push_back({homes.from.folder, DiskResult::unreachable, {}});
     }
@@ -500,47 +580,32 @@ private:
     /// This comes before anything else, because the next start must go on although there is a Songs folder by then.
     bool noteWhatIsToCome(const Missing& missing)
     {
-        FolderNote::Unfinished next;
-        next.from = homes.from;
-        next.mark = homes.noteThere.mark;
-        for (const FoundFile& file : missing.files) {
-            next.files[file.name] = file.content;
-            next.contents.insert(file.content);
-        }
-        for (const auto& [name, why] : missing.notReadable)
-            next.notReadable.insert(name);
-
+        const FolderNote::Unfinished list = homes.listOf(missing, isAgreed);
         DiskResult result = disk.makeFolder(homes.to.folder);
         if (result == DiskResult::done && !disk.canRenameSafely(homes.to.folder))
             result = DiskResult::failed;
-        if (result == DiskResult::done && !isNoted(next))
-            result = addToFolderNote(disk, homes.to.folder, toBringLine(next));
-        if (result != DiskResult::done) {
-            end.stoppedBy = result;
-            tellAll(missing.files, result);
-            return false;
+        if (result == DiskResult::done && !homes.isNoted(list)) {
+            result = addToFolderNote(disk, homes.to.folder, toBringLine(list));
+            if (result == DiskResult::done)
+                addLines(homes.note, toBringLine(list));
         }
-        if (auto& last = homes.note.unfinished) {
-            next.contents.merge(last->contents);
-            next.names = std::move(last->names);
-        }
-        homes.note.unfinished = std::move(next);
-        return true;
-    }
-
-    bool isNoted(const FolderNote::Unfinished& list) const
-    {
-        const auto& last = homes.note.unfinished;
-        return last && last->from.folder == list.from.folder && last->mark == list.mark && last->files == list.files &&
-               last->notReadable == list.notReadable;
+        if (result == DiskResult::done)
+            return true;
+        end.stoppedBy = result;
+        tellAll(missing.files, result);
+        return false;
     }
 
     /// If this fails, the lines come along with the next ones. If nothing more comes, the next start finds that all
     /// files are here, and notes them again.
     void addToNote(const std::string& lines)
     {
+        addLines(homes.note, lines);
         notWritten += lines;
-        if (addToFolderNote(disk, homes.to.folder, notWritten) == DiskResult::done)
+        if (notWritten.empty())
+            return;
+        whyNotWritten = addToFolderNote(disk, homes.to.folder, notWritten);
+        if (whyNotWritten == DiskResult::done)
             notWritten.clear();
     }
 
@@ -569,8 +634,10 @@ private:
         std::string contents;
         DiskResult result = disk.read(homes.from.at(file.name), largestFile, contents);
         // Somebody has deleted or renamed it just now, or its folder. The next look tells.
-        if (result == DiskResult::missing || (result == DiskResult::unreachable && isThere(homes.from)))
+        if (result == DiskResult::missing || (result == DiskResult::unreachable && isThere(homes.from))) {
+            isOneGone = true;
             return result;
+        }
         if (result == DiskResult::done) {
             if (checksumOf(contents) != file.content)
                 file.changed = dateNow(file.name);
@@ -681,8 +748,6 @@ private:
     void noteBrought(const NewName& name, const Checksum& content)
     {
         addToNote(broughtLine(name, content));
-        homes.note.unfinished->files.erase(name.wanted);
-        homes.note.unfinished->names.push_back(name);
         homes.known.insert(content);
         ++end.files;
         if (name.got != name.wanted)
@@ -692,16 +757,21 @@ private:
     void finish(const FoundFiles& there)
     {
         end.isComplete = true;
-        if (!homes.note.unfinished && !homes.hasNews(there))
+        end.stoppedBy.reset(); // Whatever could not come a moment ago is gone now.
+        const std::string lines = homes.whatIsKnown(there);
+        if (!homes.note.unfinished && lines.empty())
             return;
         static_cast<void>(disk.makeFolder(homes.to.folder)); // If that fails, writing fails too.
-        addToNote(homes.whatIsKnownThere() + finishedLine(homes.from.folder, homes.toNote(there)));
+        addToNote(homes.note.unfinished ? lines + finishedLine(homes.from.folder) : lines);
     }
 
     Disk& disk;
     Homes& homes;
+    const bool isAgreed;
     BroughtOver& end;
     std::string notWritten; ///< Lines that the note does not have yet.
+    DiskResult whyNotWritten = DiskResult::done;
+    bool isOneGone = false; ///< A song that was there a moment ago.
     bool wasStopped = false;
 };
 
@@ -732,22 +802,31 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
         return found;
     const Missing missing = homes.missingOf(there);
     found.files = namesOf(missing.files);
-    found.notReadable = missing.whyNotReadable();
-    if (!there.isThere && !homes.note.unfinished && !isDeleted(disk, homes.from.folder))
-        found.notReadable.push_back({homes.from.folder, DiskResult::unreachable, {}});
+    found.notReadable = there.isThere ? missing.whyNotReadable() : homes.missingWithoutFolder();
     // Whoever has brought songs over or said No once has a copy that is not new, also without a song in it.
-    const bool isNewCopy =
-        homes.note.known.empty() && (!homes.here.isThere || disk.look(to.at(songsInHome)) == Found::nothing);
-    if (homes.note.unfinished || (!found.files.empty() && isNewCopy && !isOnRemovableDrive))
+    const bool isNewCopy = homes.note.known.empty() && homes.note.refused.empty() &&
+                           (!homes.here.isThere || disk.look(to.at(songsInHome)) == Found::nothing);
+    const bool isAgreed = homes.note.unfinished && homes.note.unfinished->isAgreed;
+    if (isAgreed || (!found.files.empty() && isNewCopy && !isOnRemovableDrive))
         found.next = Next::bring;
     else if (!found.files.empty())
         found.next = Next::ask;
-    else if (there.isThere && missing.isEmpty() && homes.hasNews(there))
+    else if (there.isThere && homes.hasNews(there, missing))
         found.next = Next::remember;
     return found;
 }
 
 BroughtOver BringOver::bring(const HomeOfSongs& from)
+{
+    return work(from, true);
+}
+
+void BringOver::remember(const HomeOfSongs& from)
+{
+    static_cast<void>(work(from, false));
+}
+
+BroughtOver BringOver::work(const HomeOfSongs& from, bool isAgreed)
 {
     BroughtOver end;
     end.from = from.folder;
@@ -775,7 +854,7 @@ BroughtOver BringOver::bring(const HomeOfSongs& from)
     }
     homes.lookHere();
     if (!homes.here.wasStopped)
-        Copying(homes, end).copyAll();
+        Copying(homes, isAgreed, end).run();
     return end;
 }
 
@@ -792,12 +871,11 @@ std::vector<fs::path> BringOver::leaveThere(const HomeOfSongs& from)
     std::set<fs::path> left;
     for (const FoundFile& file : missing.files)
         left.insert(homes.from.at(file.name));
-    for (const NotBrought& each : there.isThere ? missing.whyNotReadable() : homes.listed())
+    for (const NotBrought& each : there.isThere ? missing.whyNotReadable() : homes.missingWithoutFolder())
         left.insert(each.file);
     static_cast<void>(disk.makeFolder(to.folder));
     // If this fails, the app asks again.
-    const std::string lines = there.isThere ? homes.whatIsKnownThere() : "";
-    static_cast<void>(addToFolderNote(disk, to.folder, lines + finishedLine(homes.from.folder, homes.toNote(there))));
+    static_cast<void>(addToFolderNote(disk, to.folder, homes.refusal(there, missing)));
     return {left.begin(), left.end()};
 }
 

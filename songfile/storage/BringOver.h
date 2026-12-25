@@ -25,7 +25,7 @@ struct SongsElsewhere {
         nothing,
         ask,     ///< "2 songs in … are not here. Bring them over?"
         bring,   ///< Without asking: this is a new copy of the app, or an earlier start has not finished.
-        remember ///< Call bring() and say nothing. No song comes, but the app notes which ones it need not bring.
+        remember ///< Call remember(). No song can come now, but the app has something to note.
     };
     Next next = Next::nothing;
     HomeOfSongs from; ///< Where an earlier start has not finished, this is still the folder of that one.
@@ -41,9 +41,11 @@ struct BroughtOver {
     /// Say how many and where they are. This is only empty when everything is here, when somebody closes the app, and
     /// when nobody could look, for which stoppedBy has the reason.
     std::vector<NotBrought> missing;
-    bool isComplete = false; ///< Everything that was to come is here. If not, the next start goes on.
+    bool isComplete = false; ///< Everything that was to come is here, and noted. If not, the next start goes on.
     bool anotherIsAtIt = false; ///< Another running copy of the app is bringing songs over just now.
-    std::optional<DiskResult> stoppedBy; ///< Why nothing more could come, if it was not a single file.
+    /// Why nothing more could come, if it was not a single file. When nothing is missing, it is why the app could not
+    /// note that. Until the next start has done so, a song that somebody deletes here can come again.
+    std::optional<DiskResult> stoppedBy;
 };
 
 /// Brings songs and sounds from the home folder of one copy of the app into that of another, such as from the last
@@ -65,11 +67,18 @@ public:
     /// look again. When that folder has another path now, give the new one, and the app knows it by its mark.
     BroughtOver bring(const HomeOfSongs& from);
 
+    /// Only notes what is missing and what must not come again, so that the app still knows it when that folder is
+    /// gone. If one of the songs can be read by now, the next start asks.
+    void remember(const HomeOfSongs& from);
+
     /// The person does not want them, or they cannot come any more. The app does not ask for them again. They stay
-    /// where they are: say once where that is, so that Open other can find them.
+    /// where they are: say once where that is, so that Open other can find them. If their folder is away now, the same
+    /// songs from another one are still offered.
     std::vector<std::filesystem::path> leaveThere(const HomeOfSongs& from);
 
 private:
+    BroughtOver work(const HomeOfSongs& from, bool isAgreed);
+
     Disk& disk;
     const HomeOfSongs to;
     const std::filesystem::path lockFile;
