@@ -1207,6 +1207,21 @@ TEST_CASE("bringing over: a folder behind a link to a drive that is out")
         CHECK(end.missing[0].file == older.at("Band/Tour.rib"));
         CHECK(end.missing[0].why == DiskResult::unreachable);
     }
+    SUBCASE("it has the name of a song but leads to a folder, and its drive is back right after that was listed")
+    {
+        const fs::path link = older.at("Band/Tour.rib");
+        rig.makeFolder(link);
+        rig.disk.put(link / "Diary.rib", "of somebody else");
+        REQUIRE(noteSavedIn(rig.disk, older.folder, "Band"));
+        rig.disk.links[link] = fs::path("/") / "network" / "Tour.rib";
+        rig.disk.beforeCall = [&](const std::string&, const fs::path& path) {
+            if (path == link)
+                rig.disk.removedDrives.clear();
+        };
+        CHECK(rig.look(older, newer).files == Names{"Songs/Bus.rib"});
+        rig.disk.beforeCall = {};
+        CHECK(rig.look(older, newer).files == Names{"Songs/Bus.rib"});
+    }
     SUBCASE("its drive is there, but nobody may open the folder")
     {
         rig.put(older, "Songs/Closed/Tram.rib", "tram");
@@ -1216,6 +1231,40 @@ TEST_CASE("bringing over: a folder behind a link to a drive that is out")
         REQUIRE(end.missing.size() == 1);
         CHECK(end.missing[0].file == older.at("Songs/Closed"));
         CHECK(end.missing[0].why == DiskResult::notAllowed);
+    }
+    SUBCASE("it leads into a folder that nobody may open, so the system cannot tell what it is")
+    {
+        rig.disk.unreadableEverywhere("Closed", FakeDisk::Unreadable::kind);
+        rig.disk.failEvery("list", "Closed", DiskResult::notAllowed);
+        rig.disk.failEvery("read", "Closed", DiskResult::notAllowed);
+        SUBCASE("in the old folder, it is told and comes later")
+        {
+            rig.put(older, "Songs/Closed/Tram.rib", "tram");
+            const BroughtOver end = rig.bring(older, newer);
+            REQUIRE(end.missing.size() == 1);
+            CHECK(end.missing[0].file == older.at("Songs/Closed"));
+            CHECK(!rig.look(older, newer).isSettled);
+            rig.disk.repair();
+            CHECK(rig.bring(older, newer).isComplete);
+            CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib", "Songs/Closed/Tram.rib"});
+        }
+        SUBCASE("in the new one, the song could be there already")
+        {
+            rig.put(newer, "Songs/Closed/Bus.rib", "bus");
+            const SongsElsewhere found = rig.look(older, newer);
+            CHECK(found.files.empty());
+            REQUIRE(found.notReadable.size() == 1);
+            CHECK(found.notReadable[0].because == newer.at("Songs/Closed"));
+            CHECK(rig.bring(older, newer).files == 0);
+        }
+        SUBCASE("with the name of a song, it is told as one")
+        {
+            rig.put(older, "Songs/Closed.rib", "closed");
+            rig.makeFolder(older.at("Songs/Closed.rib")); // It is in both lists.
+            const BroughtOver end = rig.bring(older, newer);
+            REQUIRE(end.missing.size() == 1);
+            CHECK(end.missing[0].file == older.at("Songs/Closed.rib"));
+        }
     }
     SUBCASE("a link to something deleted hides nothing")
     {

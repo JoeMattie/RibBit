@@ -166,7 +166,9 @@ private:
         for (const auto& [file, changed] : files)
             lookAtFile(name, file, changed);
         for (const std::string& each : further)
-            if (depth != Depth::allButExports || withSmallLetters(each) != withSmallLetters(exportsInHome))
+            if (depth == Depth::onlyThis) // Its name says that it is a song. If it is a folder, it is not for us.
+                lookAtFile(name, each, std::nullopt);
+            else if (depth == Depth::all || withSmallLetters(each) != withSmallLetters(exportsInHome))
                 look(joined(name, each), Depth::all);
     }
 
@@ -198,7 +200,8 @@ private:
             if (listed != DiskResult::done)
                 break;
         }
-        std::erase_if(further, [&](const std::string& each) { return files.contains(each); });
+        // What nobody may look into is in both. Without the name of a song it must be a folder.
+        std::erase_if(further, [&](const std::string& each) { return files.contains(each) && isOurs(each); });
         return listed;
     }
 

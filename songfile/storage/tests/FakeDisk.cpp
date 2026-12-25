@@ -353,6 +353,10 @@ DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& foun
             else
                 found.push_back({name, fs::file_time_type(std::chrono::seconds(file.changed))});
         }
+        for (const fs::path& other : folders) // Nobody can say that these are no files.
+            if (const std::string name = textOf(other.filename());
+                other.parent_path() == folder && other != folder && isUnreadable(name, Unreadable::kind))
+                found.push_back({name, std::nullopt});
         return DiskResult::done;
     });
     std::erase_if(unreadable, [](const UnreadableName& each) { return each.once; });
