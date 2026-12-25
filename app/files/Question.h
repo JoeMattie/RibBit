@@ -5,6 +5,8 @@
 
 namespace iconsequence {
 
+struct ExportChoices;
+
 // Something to tell the person, with one to three answers to choose from.
 struct Question {
     struct Answer {
@@ -17,6 +19,8 @@ struct Question {
     juce::StringArray lines; // A list that can be long, such as everything that was repaired.
     std::vector<Answer> answers;
     int escape = 0; // Which answer the Escape key gives. Always one that changes nothing.
+    // Only before an export as sound. The box shows them, and what the person picks goes in here.
+    std::shared_ptr<ExportChoices> exportChoices = nullptr;
 };
 
 // Asks the person something. There is one thing to do for each answer, or none.
@@ -53,6 +57,8 @@ Question savingLosesParts();
 
 // OK
 Question nothingToExport(const Error& why);
+// Export, Cancel. The choices are those to begin with.
+Question exportWav(const ExportChoices&);
 // The title of the box while an export runs.
 juce::String exporting(const juce::String& fileName);
 // Such as "Left out: tracks 3 and 5 (muted)." Empty when none are.

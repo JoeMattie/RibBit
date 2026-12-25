@@ -435,6 +435,7 @@ TEST_CASE("saving and the recovery copies go on while a song is exported")
 
     test::Hold hold{rig.exportDisk, pathTo(folders.exports)};
     rig.desk.exportWav();
+    rig.answer("Export");
     REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
     rig.windows->choose(wav);
     REQUIRE(rig.waitUntil([&] { return hold.isHeld(); }));

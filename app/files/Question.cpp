@@ -1,4 +1,5 @@
 #include "Question.h"
+#include "ExportChoices.h"
 #include "Paths.h"
 #include "songfile/storage/SafeSave.h"
 
@@ -182,6 +183,16 @@ Question savingLosesParts()
 Question nothingToExport(const Error& why)
 {
     return message("There is nothing to export yet.", toText(why.message));
+}
+
+Question exportWav(const ExportChoices& choices)
+{
+    return {.title = "Export WAV",
+            .text = {},
+            .lines = {},
+            .answers = {{"Export"}, {"Cancel"}},
+            .escape = 1,
+            .exportChoices = std::make_shared<ExportChoices>(choices)};
 }
 
 juce::String exporting(const juce::String& fileName)
