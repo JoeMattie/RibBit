@@ -95,6 +95,7 @@ private:
     using MaybeProblem = std::optional<SaveProblem>;
 
     void noteHome(SaveNote& note);
+    void finishEarlier(const std::filesystem::path& target, const Content& there);
     DiskResult start(OpenNote& open);
     MaybeProblem write(const FileToSave& file, OpenNote& open);
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
@@ -122,6 +123,7 @@ private:
     std::filesystem::path notes;
     std::uint64_t newestNumber = 0;
     std::set<std::uint64_t> givenUp;
+    std::vector<SaveEnd> finishedMeanwhile; ///< The next settle() tells them.
 };
 
 /// The file with this name as it is now, for MayReplace. Look before you ask the person, or right after the system's own

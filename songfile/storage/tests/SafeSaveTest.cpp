@@ -154,8 +154,8 @@ struct Rig {
             CHECK(wasReported(left));
     }
 
-    /// The new song is in place of the old one, but its save could not finish. The one after that was killed between its
-    /// two renames, so that no file has the name now.
+    /// The new song is in place of the old one, but its save could not finish. The one after that could not read its
+    /// note, and was killed between its two renames, so that no file has the name now.
     void leaveTwoOpenNotes()
     {
         bool isSwapped = false;
@@ -169,6 +169,7 @@ struct Rig {
         REQUIRE(isSwapped);
         REQUIRE(disk.at(backup()) == oldSong);
         disk.repair();
+        disk.failEvery("read", "save-1.note", DiskResult::inUse);
 
         FileToSave third = file();
         third.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(strange))); };
@@ -179,6 +180,7 @@ struct Rig {
         CHECK(!save(third));
         CHECK(!disk.has(target));
         disk.beforeCall = {};
+        disk.repair();
         disk.killApp();
     }
 
@@ -239,7 +241,7 @@ void settleBothTwice(FakeDisk& disk, const fs::path& second, bool otherFirst)
         }
 }
 
-/// A to B in place with an open note, then B to A stopped between its renames.
+/// A to B in place with an open note, which the next save cannot read. Then B to A stopped between its renames.
 void leaveTwoOpenNotesThatComeBack(Rig& rig)
 {
     bool isSwapped = false;
@@ -253,6 +255,7 @@ void leaveTwoOpenNotesThatComeBack(Rig& rig)
     REQUIRE(isSwapped);
     REQUIRE(rig.disk.at(rig.backup()) == oldSong);
     rig.disk.repair();
+    rig.disk.failEvery("read", "save-1.note", DiskResult::inUse);
 
     FileToSave back = rig.file();
     back.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(oldSong))); };
@@ -263,6 +266,7 @@ void leaveTwoOpenNotesThatComeBack(Rig& rig)
     CHECK(!rig.save(back));
     CHECK(!rig.disk.has(target));
     rig.disk.beforeCall = {};
+    rig.disk.repair();
     rig.disk.killApp();
 }
 
@@ -528,6 +532,92 @@ TEST_CASE("the mark of a home folder is gone, but a save that was stopped there 
     rig.startAgain();
     rig.checkSettled();
     CHECK(rig.disk.at(target) == oldSong);
+}
+
+TEST_CASE("only the last line of a complete save is missing, and then the mark of the home folder is gone")
+{
+    Rig rig(false);
+    REQUIRE(!giveMark(rig.disk, songs).empty());
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "append" && rig.disk.has(target))
+            throw Stopped{};
+    };
+    REQUIRE(!rig.save());
+    rig.disk.beforeCall = {};
+    rig.disk.killApp();
+    REQUIRE(rig.disk.at(target) == newSong);
+    rig.disk.takeAway(noteIn(songs));
+    SUBCASE("the next start finds that it is complete") {}
+    SUBCASE("the song is saved again before that")
+    {
+        FileToSave again = rig.file();
+        again.mayReplace.agreed = checksumOf(newSong);
+        again.write = [](const WriteBytes& write) { return write(std::as_bytes(std::span(oldSong))); };
+        const auto end = rig.save(again);
+        REQUIRE(end);
+        CHECK(end->finished);
+        CHECK(rig.disk.at(target) == oldSong);
+    }
+    const auto ends = rig.start();
+    REQUIRE(ends);
+    for (const SaveEnd& end : *ends) {
+        CHECK(end.saved);
+        CHECK(end.finished);
+        CHECK(end.leftThere.empty());
+    }
+    CHECK(rig.disk.filesIn(notes).empty());
+}
+
+TEST_CASE("an earlier save that ends with the next one is told by the next look")
+{
+    Rig rig(false);
+    FileToSave again = rig.file();
+    rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+        if (kind == "rename") // The song gets its name, and then nothing can be noted.
+            rig.disk.failEvery("append", "save-", DiskResult::full);
+    };
+    const SaveEnd first = SafeSave(rig.disk, notes).save(again);
+    rig.disk.beforeCall = {};
+    rig.disk.repair();
+    REQUIRE(rig.disk.at(target) == newSong);
+    REQUIRE(!first.finished);
+    again.mayReplace.agreed = checksumOf(newSong);
+    SafeSave later(rig.disk, notes);
+    const SaveEnd second = later.save(again);
+    CHECK(second.finished);
+    CHECK(second.number != first.number);
+    const auto ends = later.settle();
+    REQUIRE(ends);
+    REQUIRE(ends->size() == 1);
+    CHECK(ends->front().number == first.number);
+    CHECK(ends->front().finished);
+    CHECK(later.settle()->empty());
+}
+
+TEST_CASE("a save looks only a few folders up for its home folder, and never at the computer in the network itself")
+{
+    for (const char* folder : {"/songs/1/2/3", "/songs/1/2/3/4/5/6/7/8/9", "//server/share/Songs", "D:/", "/"}) {
+        CAPTURE(folder);
+        FakeDisk disk;
+        const fs::path song = pathOf(folder) / "Song.rib";
+        disk.folders = {fs::path("/"), fs::path("/") / "private"};
+        for (fs::path path = song.parent_path(); path != path.root_path(); path = path.parent_path())
+            disk.folders.insert(path);
+        disk.folders.insert(song.root_path());
+        std::vector<fs::path> looks;
+        disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "look" && path.filename() == noteIn({}).filename())
+                looks.push_back(path);
+        };
+        Rig rig(false);
+        FileToSave file = rig.file();
+        file.target = song;
+        CHECK(SafeSave(disk, notes).save(file).saved);
+        CHECK(!looks.empty());
+        CHECK(looks.size() <= 6);
+        const bool isInNetwork = textOf(song.root_name()).size() > 2; // Only on Windows.
+        CHECK((!isInNetwork || std::ranges::find(looks, noteIn(song.root_path())) == looks.end()));
+    }
 }
 
 TEST_CASE("a step fails: every call goes on failing until the third start")
