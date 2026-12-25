@@ -1271,7 +1271,8 @@ This is the only rule for what plays next. Only the starting point differs:
 | Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
 | Playhead while another column is on screen | Hidden. It shows only when the column on screen is the one playing. | First version |
 | Tapping a pattern or a column while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped column. If that column has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding carry on. | First version |
-| Tapping a column while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
+| Tapping an empty slot while playing | It is selected and its column is shown, so that NEW can put a pattern there. Playback stays where it is, and a selected group stays selected. (**Proposal**) | First version |
+| Tapping a pattern or a column while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
 | Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
 
 ---
