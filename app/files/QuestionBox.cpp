@@ -116,6 +116,21 @@ void QuestionBox::paint(juce::Graphics& g)
     text.draw(g, card::draw(g, box(), question.title).removeFromTop(textHeight()).toFloat());
 }
 
+// The half second is for reading, so it begins when the question can be seen. Drawing the page can take a while.
+void QuestionBox::paintOverChildren(juce::Graphics&)
+{
+    if (std::exchange(hasBeenDrawn, true))
+        return;
+    for (auto* press : deliberatePresses)
+        press->warningAppears();
+}
+
+void QuestionBox::pressWasLost()
+{
+    for (auto* press : deliberatePresses)
+        press->pressWasLost();
+}
+
 void QuestionBox::resized()
 {
     auto area = box().reduced(card::padding);

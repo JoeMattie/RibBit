@@ -1,3 +1,4 @@
+#include "../DoubleClickTime.h"
 #include "../Messages.h"
 #include "../synth/HiddenWindow.h"
 #include "controls/DeliberatePress.h"
@@ -157,4 +158,45 @@ TEST_CASE("somebody who goes on pressing loses nothing until there has been a re
     rig.wait(600);
     press();
     CHECK(rig.losses == 1);
+}
+
+TEST_CASE("a press that never reached the button starts the wait again")
+{
+    const test::DoubleClickTime time{200};
+    WarningButton rig;
+    rig.wait(300);
+    rig.press.pressWasLost();
+    rig.wait(300); // Longer than half a second since the warning, and longer than a double click since that press.
+    rig.pressReturn();
+    CHECK(rig.clicks == 1);
+    CHECK(rig.losses == 0);
+    rig.wait(600);
+    rig.pressReturn();
+    CHECK(rig.losses == 1);
+}
+
+TEST_CASE("a warning that a press has just brought waits as long as a double click")
+{
+    const test::DoubleClickTime time{1000};
+    WarningButton rig;
+    std::function<void()> press = [&] { rig.window.click(rig.button, 1000); };
+    SUBCASE("with the mouse") {}
+    SUBCASE("with Return")
+    {
+        press = [&] { rig.pressReturn(); };
+    }
+    SUBCASE("with a screen reader")
+    {
+        press = [&] { rig.pressByScreenReader(); };
+    }
+    rig.wait(600);
+    press();
+    REQUIRE(rig.losses == 1);
+    rig.press.warningAppears(); // As when Delete becomes Really delete?
+    rig.wait(600);
+    press();
+    CHECK(rig.losses == 1);
+    rig.wait(1100);
+    press();
+    CHECK(rig.losses == 2);
 }

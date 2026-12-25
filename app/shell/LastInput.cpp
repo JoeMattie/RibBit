@@ -1,4 +1,5 @@
 #include "LastInput.h"
+#include "../files/QuestionBox.h"
 #include "RefusedClicks.h"
 
 namespace iconsequence {
@@ -80,6 +81,7 @@ void LastInput::mouseDown(const juce::MouseEvent& event)
         // An answer can throw work away, so a question waits until the clicking ends. Any other button would seem dead.
         if (findQuestion() != nullptr && isSameClick(place))
             clickedAt = juce::Time::getMillisecondCounter();
+        pressWasLost();
         return;
     }
     const auto goesOn = isSameClick(place) && targetAt(page, *clickedPlace).part == event.eventComponent;
@@ -98,6 +100,13 @@ void LastInput::mouseUp(const juce::MouseEvent& event)
         clickedAt = juce::Time::getMillisecondCounter();
 }
 
+// The question in front never sees this press. Without knowing of it, an answer could take the next one of an uneven run.
+void LastInput::pressWasLost()
+{
+    if (auto* question = dynamic_cast<QuestionBox*>(findQuestion()))
+        question->pressWasLost();
+}
+
 // Keys
 
 void LastInput::keyCame()
@@ -113,7 +122,10 @@ bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component*)
         keyCame();
     const auto isForOther = isForOtherQuestion(key);
     const auto isAnswer = key.isKeyCode(juce::KeyPress::returnKey) || key.isKeyCode(juce::KeyPress::escapeKey);
-    return isAnswer && findQuestion() != nullptr && (isHeld || isForOther);
+    const auto isLost = isAnswer && findQuestion() != nullptr && (isHeld || isForOther);
+    if (isLost)
+        pressWasLost();
+    return isLost;
 }
 
 // Whether the key has not been released since the last time. JUCE does not say so, and another window can get the
@@ -146,6 +158,14 @@ bool LastInput::keyStateChanged(bool, juce::Component*)
     if (!juce::KeyPress::isKeyCurrentlyDown(heldKey))
         heldKey = 0;
     return false;
+}
+
+void LastInput::globalFocusChanged(juce::Component* part)
+{
+    // Another window has come in front, such as the one for choosing a file, and gets the release of a held key.
+    if (const auto* window = page.getPeer(); part == nullptr && window != nullptr && !window->isFocused())
+        heldKey = 0;
+    followFocus();
 }
 
 void LastInput::listenTo(juce::Component* part)

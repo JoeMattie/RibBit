@@ -34,12 +34,13 @@ private:
     bool isRepeat(const juce::KeyPress&);
     bool isForOtherQuestion(const juce::KeyPress&);
     void listenTo(juce::Component*);
+    void pressWasLost();
 
     void mouseDown(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     bool keyStateChanged(bool isKeyDown, juce::Component*) override;
-    void globalFocusChanged(juce::Component*) override { followFocus(); }
+    void globalFocusChanged(juce::Component*) override;
 
     juce::Component& page;
     const FindQuestion findQuestion;

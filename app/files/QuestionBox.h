@@ -18,7 +18,11 @@ public:
     // The place of the answer in the question. May delete the box: it is called after a click has ended.
     std::function<void(int)> onAnswer;
 
+    // Call it for a click or a key that the page has refused while this is in front. The answers start to wait again.
+    void pressWasLost();
+
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress&) override;
     void visibilityChanged() override { focusSafeAnswer(); }
@@ -38,6 +42,7 @@ private:
     std::unique_ptr<ExportChoicesView> choices; // Null for most questions.
     juce::OwnedArray<juce::TextButton> answers;
     juce::OwnedArray<DeliberatePress> deliberatePresses;
+    bool hasBeenDrawn = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(QuestionBox)
 };

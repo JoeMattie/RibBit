@@ -4,7 +4,12 @@ namespace iconsequence {
 
 namespace {
 constexpr int shortestWait = 500;
+
+double millisecondsNow()
+{
+    return juce::Time::getMillisecondCounterHiRes();
 }
+} // namespace
 
 DeliberatePress::DeliberatePress(juce::Button& watched) : button(watched)
 {
@@ -21,9 +26,16 @@ DeliberatePress::~DeliberatePress()
 
 void DeliberatePress::warningAppears()
 {
-    waitFor(isMeant ? waitAfterPress() : shortestWait);
+    const auto isAfterPress = isMeant || (pressedAt && millisecondsNow() - *pressedAt < waitAfterPress());
+    waitFor(isAfterPress ? waitAfterPress() : shortestWait);
     if (isMeant)
         isMeant = false;
+}
+
+void DeliberatePress::pressWasLost()
+{
+    pressedAt = millisecondsNow();
+    waitFor(waitAfterPress());
 }
 
 bool DeliberatePress::wasMeant()
@@ -40,14 +52,15 @@ void DeliberatePress::begin()
 {
     if (isHeldByMouse)
         return;
-    isMeant = juce::Time::getMillisecondCounterHiRes() >= countsFrom;
+    pressedAt = millisecondsNow();
+    isMeant = *pressedAt >= countsFrom;
     if (!*isMeant)
         waitFor(waitAfterPress());
 }
 
 void DeliberatePress::waitFor(int milliseconds)
 {
-    countsFrom = juce::Time::getMillisecondCounterHiRes() + milliseconds;
+    countsFrom = millisecondsNow() + milliseconds;
 }
 
 int DeliberatePress::waitAfterPress()

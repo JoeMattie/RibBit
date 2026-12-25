@@ -64,6 +64,7 @@ struct RealPage : test::RealRig {
             REQUIRE(waitUntil([this] { return isAsking(); }));
             REQUIRE(isFileTheSame());
             REQUIRE(isAsking());
+            REQUIRE_FALSE(box()->isParentOf(lastPress.part)); // Its answers have a rest of their own, which hides this.
         }
         return true;
     }
@@ -99,6 +100,7 @@ struct RealPage : test::RealRig {
     juce::MemoryBlock saved; // What is in the file of the open song.
     const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
     juce::int64 time = 1'000'000;
+    test::LastPress lastPress;
     PageView page{model};
     test::HiddenWindow window{page};
 };
@@ -206,7 +208,7 @@ TEST_CASE("Return that opens a song never saves over the file of the open one, p
     CHECK(rig.tempo() == Tempo{150});
 
     juce::MouseEvent::setDoubleClickTimeout(0); // As if the time of a double click had gone by.
-    rig.waitUntil([] { return false; }, 600);
+    rig.waitUntil([] { return false; }, 1100); // The last press that did not count began a wait of its own.
     rig.press(juce::KeyPress::returnKey);
     CHECK(rig.waitUntil([&] { return rig.box() == nullptr && !rig.desk.hasUnsavedChanges(); }));
     CHECK_FALSE(rig.isFileTheSame());
@@ -218,9 +220,24 @@ TEST_CASE("Return that comes in the moment in which the question appears does no
     const test::TemporaryFolder disk;
     RealPage rig{disk.appFolders(), {1280, 800}};
     rig.click(rig.page.getLocalPoint(rig.list(), rig.list()->getRowPosition(5, true).getCentre()));
-    second.isWaiting = true;
-    rig.press(juce::KeyPress::returnKey);
-    REQUIRE(rig.waitUntil([&] { return !second.isWaiting; }));
-    CHECK(rig.isFileTheSame());
-    CHECK(rig.isAsking());
+    SUBCASE("Save changes?")
+    {
+        second.isWaiting = true;
+        rig.press(juce::KeyPress::returnKey);
+        REQUIRE(rig.waitUntil([&] { return !second.isWaiting; }));
+        CHECK(rig.isFileTheSame());
+        CHECK(rig.isAsking());
+    }
+    SUBCASE("a message, whose OK has no rest of its own")
+    {
+        rig.saveIn(rig.bus);
+        for (const auto& file : rig.folders.songs.findChildFiles(juce::File::findFiles, false, "Song *.rib"))
+            REQUIRE(file.replaceWithText("Not a song"));
+        second.isWaiting = true;
+        rig.press(juce::KeyPress::returnKey);
+        REQUIRE(rig.waitUntil([&] { return !second.isWaiting; }));
+        rig.waitUntil([] { return false; }, 20);
+        REQUIRE(rig.box() != nullptr);
+        CHECK_FALSE(rig.isAsking());
+    }
 }

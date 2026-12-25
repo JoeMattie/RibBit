@@ -28,4 +28,13 @@ private:
     juce::uint32 last = juce::Time::getMillisecondCounter();
 };
 
+// Remembers what the last press in the app reached.
+struct LastPress final : juce::MouseListener {
+    LastPress() { juce::Desktop::getInstance().addGlobalMouseListener(this); }
+    ~LastPress() override { juce::Desktop::getInstance().removeGlobalMouseListener(this); }
+    void mouseDown(const juce::MouseEvent& event) override { part = event.eventComponent; }
+
+    juce::Component::SafePointer<juce::Component> part;
+};
+
 } // namespace iconsequence::test
