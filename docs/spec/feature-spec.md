@@ -1288,9 +1288,9 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Topic | What ours does | When |
 |---|---|---|
 | Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over the lower part of the window. The grid and the button stay visible above it. The button is lit while the mixer is open, and pressing it again closes the mixer (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds the 8 track faders, with MUTE and SOLO under each, and the master. | First version |
-| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **65%** in a new song, because 16 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
+| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **60%** in a new song, because 16 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
-| Setting it exactly | Double-click or double-tap puts it back to 65%. Tapping the number lets you type one. | First version |
+| Setting it exactly | Double-click or double-tap puts it back to 60%. Tapping the number lets you type one. | First version |
 | Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
 | Instrument volume and pan | Knobs in the synth panel. Their ranges are in [synth-proposal.md](synth-proposal.md). Pan keeps the total power the same, as in iSequence. | First version |
 | Master volume | One fader, 0 to 100%, starting at 100%. It works like a track fader and is saved with the song. | First version |

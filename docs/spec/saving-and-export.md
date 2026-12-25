@@ -254,7 +254,7 @@ The numbers stand in the file so that a later version can have others. This vers
 | `song.comment` | text | up to 1,000 characters, line breaks allowed | empty |
 | `song.tempo` | whole number | 40 to 280 BPM | 120 |
 | `song.shuffle` | whole number | 0 to 100 percent | 0 |
-| `tracks[].volume` | whole number | 0 to 100 percent | 65 |
+| `tracks[].volume` | whole number | 0 to 100 percent | 60 |
 | `tracks[].mute` | true or false | – | false |
 | `tracks[].solo` | true or false | – | false |
 | `master.volume` | whole number | 0 to 100 percent | 100 |
@@ -381,14 +381,14 @@ A complete small song. To keep it short, only some synth settings are listed and
     { "volume": 80, "mute": false, "solo": false },
     { "volume": 80, "mute": false, "solo": false },
     { "volume": 80, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false },
-    { "volume": 65, "mute": false, "solo": false }
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false },
+    { "volume": 60, "mute": false, "solo": false }
   ],
   "master": { "volume": 100 },
   "instruments": [
@@ -497,7 +497,7 @@ They were made with test builds up to 27. A pattern had all 8 tracks, one patter
 - Tracks 1 to 4 and 5 to 8 of each pattern become patterns in rows 1 and 2. So every note stays on its track, and the song sounds the same. Rows 3 and 4 stay empty.
 - A part without anything in it leaves its slot empty, but each old pattern gives at least one new one.
 - The new patterns are numbered in this order: by their old number, then by row. Equal parts are not joined.
-- Tracks 1 to 8 keep their volume, MUTE and SOLO. Tracks 9 to 16 start at 65%.
+- Tracks 1 to 8 keep their volume, MUTE and SOLO. Tracks 9 to 16 start at 60%.
 - One line in the code, `opensOldSongs`, can switch this off. Then such a song is refused: "This song comes from an older version of RibBit and cannot be opened. The file stays as it is."
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, raises `formatVersion` by 1. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else. An app always writes its own version number, even when it keeps settings it does not know.
@@ -518,12 +518,12 @@ Files may come from strangers. The app must never crash on one, and never run or
 | Lists and objects inside each other | 32 levels. The whole file is level 1, so the value of a setting starts at level 5. |
 | Settings and choices this app does not know, for each instrument and each saved sound | 262,144 bytes (256 KB). Count how much shorter the song file would be without them. |
 | The whole song | 134,217,728 bytes (128 MB) |
-| Values in a file that is read, each name counted as one | 15 million. A song within the other limits has fewer than 14 million. |
+| Values in a file that is read, each name counted as one | 17 million. A song within the other limits has fewer than 16 million. |
 
 Over a limit, the app refuses, and nothing changes: not the open song, its undo list or any file.
 
 - **Do not measure the file that was read.** A sound sits one level deeper in a song than in a preset. 23,000 zeros that take 253,000 bytes in a preset take 299,000 in a song.
-- **Editing cannot break a limit.** 1,000 full patterns take about 26 MB, 99 instruments at most 27 MB more, and 200 saved sounds at most 53 MB. That leaves about 28 of the 134 million bytes for new parts of a song, such as curves.
+- **Editing cannot break a limit.** 1,000 full patterns take about 25 MB, 99 instruments at most 27 MB more, and 200 saved sounds at most 53 MB. That leaves about 29 of the 134 million bytes for new parts of a song, such as curves.
 - **Later versions** must keep new settings within these limits, so that older ones can open their songs.
 
 ### Room for later features
