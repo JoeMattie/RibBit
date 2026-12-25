@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Values.h"
 #include "songfile/format/JsonTree.h"
 #include "songfile/format/NameList.h"
 
@@ -34,6 +35,9 @@ public:
 
     std::string text(std::string_view name, int mostCharacters, std::string_view fallback);
     bool flag(std::string_view name, bool fallback);
+
+    /// Six hexadecimal digits, as in "#37c971". The field may be missing, and a wrong one counts as if it were.
+    std::optional<OwnColour> colour(std::string_view name);
 
     /// A whole number, moved to the nearest one that Number allows.
     template <typename Number>

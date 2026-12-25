@@ -1,5 +1,6 @@
 #include "songfile/format/FileWriter.h"
 
+#include "songfile/format/ColourText.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/JsonWriter.h"
@@ -39,6 +40,7 @@ private:
     void text(std::string_view name, std::string_view value);
     void whole(std::string_view name, int value);
     void flag(std::string_view name, bool value);
+    void colour(std::string_view name, const std::optional<OwnColour>& value);
 
     bool canGoOn();
 
@@ -163,6 +165,7 @@ void FileWriter::writeInstrument(int number, const Instrument& sound)
 {
     json.beginObject();
     whole("number", number);
+    colour("colour", sound.colour);
     writeSoundFields(sound);
     json.endObject();
 }
@@ -238,6 +241,7 @@ void FileWriter::writePattern(const Pattern& pattern)
 {
     json.beginObject();
     whole("number", shownNumber(pattern.id));
+    colour("colour", pattern.colour);
     json.name("cells");
     json.beginList();
     for (int track = 0; track < tracksInPattern; ++track)
@@ -282,6 +286,13 @@ void FileWriter::flag(std::string_view name, bool value)
 {
     json.name(name);
     json.flag(value);
+}
+
+/// Writes nothing when there is none.
+void FileWriter::colour(std::string_view name, const std::optional<OwnColour>& value)
+{
+    if (value)
+        text(name, colourText(*value));
 }
 
 bool fitsIntoSong(const Instrument& sound, const SoundRules& rules)

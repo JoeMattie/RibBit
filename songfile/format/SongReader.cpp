@@ -242,7 +242,7 @@ bool SongReader::readInstruments()
     std::map<int, Instrument> found;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
-        FieldReader fields(member.value, {"number", "name", "drum", "synthVersion", "settings"});
+        FieldReader fields(member.value, {"number", "colour", "name", "drum", "synthVersion", "settings"});
         const auto number = fields.exact("number", InstrumentNumber::lowest, InstrumentNumber::highest);
         if (!number || found.contains(*number)) {
             ++leftOut;
@@ -252,6 +252,7 @@ bool SongReader::readInstruments()
         auto sound = readSound(fields, part, part, rules, notes);
         if (!sound)
             return false;
+        sound->colour = fields.colour("colour");
         found.emplace(*number, std::move(*sound));
         notes.add(part, fields);
     }
@@ -316,14 +317,17 @@ bool SongReader::readSavedSounds()
 void SongReader::readPatterns(JsonValue list)
 {
     std::map<int, ReadTracks> found;
+    std::map<int, OwnColour> colours;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
-        FieldReader fields(member.value, {"number", "cells"});
+        FieldReader fields(member.value, {"number", "colour", "cells"});
         const auto number = fields.exact("number", 0, highestNumber());
         if (!number || found.contains(*number)) {
             ++leftOut;
             continue;
         }
+        if (const auto colour = fields.colour("colour"))
+            colours.emplace(*number, *colour);
         found.emplace(*number, readPattern(*number, fields));
     }
     notes.addLeftOut(leftOut, "pattern without a valid number of its own",
@@ -338,6 +342,8 @@ void SongReader::readPatterns(JsonValue list)
         Pattern& pattern = song.patterns.emplace_back();
         pattern.id = patternWithNumber(number);
         std::ranges::copy_n(tracks.begin(), tracksInPattern, pattern.slots.begin());
+        if (const auto colour = colours.find(number); colour != colours.end())
+            pattern.colour = colour->second;
     }
 }
 

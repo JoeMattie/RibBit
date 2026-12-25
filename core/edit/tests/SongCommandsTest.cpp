@@ -349,6 +349,20 @@ TEST_CASE("a copy has the same notes and a life of its own")
     CHECK_FALSE(holdsNothing(editor, 0));
 }
 
+TEST_CASE("a copy has the colour of its pattern, and a new pattern has none")
+{
+    Song song = playing({0, 1}).song();
+    const OwnColour green{55, 201, 113};
+    song.patterns.at(0).colour = green;
+    Editor editor(song);
+    REQUIRE(editor.apply(copyPattern({0, 0})).ok());
+    CHECK(editor.song().findPattern(numbered(2))->colour == green);
+    REQUIRE(editor.apply(pasteAsCopies(copyPlaces(editor.song(), 0, 1), 3)).ok());
+    CHECK(editor.song().findPattern(numbered(3))->colour == green);
+    REQUIRE(editor.apply(addPatternAfter({0, 0})).ok());
+    CHECK_FALSE(editor.song().findPattern(numbered(4))->colour);
+}
+
 TEST_CASE("a pattern can play several times, and an edit is heard at each of them")
 {
     Editor editor = playing({0, 1});

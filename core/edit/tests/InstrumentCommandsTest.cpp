@@ -105,6 +105,17 @@ TEST_CASE("an instrument that is replaced or added is a new sound, and one that 
     CHECK(editor.song().instruments.back().sound != loaded);
 }
 
+TEST_CASE("another sound takes over the colour of the instrument's number")
+{
+    Song song = withThreeInstruments().song();
+    const OwnColour green{55, 201, 113};
+    song.instruments[1].colour = green;
+    Editor editor(song);
+    REQUIRE(editor.apply(replaceInstrument(InstrumentNumber{2}, bass)).ok());
+    CHECK(editor.song().instruments[1].name == bass.name);
+    CHECK(editor.song().instruments[1].colour == green);
+}
+
 TEST_CASE("an instrument that is replaced by an equal one is a new sound too, with an undo step")
 {
     const InstrumentNumber second{2};

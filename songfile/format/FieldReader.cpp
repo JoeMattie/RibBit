@@ -2,6 +2,7 @@
 
 #include "core/support/Text.h"
 #include "songfile/format/CleanText.h"
+#include "songfile/format/ColourText.h"
 
 #include <algorithm>
 #include <cmath>
@@ -72,6 +73,16 @@ bool FieldReader::flag(std::string_view name, bool fallback)
     if (value.exists() && !flag)
         markRepaired(name);
     return flag.value_or(fallback);
+}
+
+std::optional<OwnColour> FieldReader::colour(std::string_view name)
+{
+    if (!has(name))
+        return std::nullopt;
+    const auto colour = readColour(any(name).text().value_or(""));
+    if (!colour)
+        markRepaired(name);
+    return colour;
 }
 
 std::optional<int> FieldReader::nearest(std::string_view name, int lowest, int highest)

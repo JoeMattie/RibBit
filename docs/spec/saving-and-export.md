@@ -269,6 +269,7 @@ The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter 
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `number` | whole number | 1 to 99 | none | The number shown on the notes. It never changes, even if another instrument is removed. Missing, invalid or used twice: drop the later entry. |
+| `colour` | text | as in [`patterns[]`](#patterns) | none | A colour that somebody chose for this number. It stays when another sound is loaded, and a sound on its own does not have it. The app keeps it, but does not show it yet. |
 | `name` | text | up to 40 characters | `Instrument` and its number | |
 | `drum` | true or false | – | false | Marks a drum sound. It changes nothing you hear. The [transpose toggle](feature-spec.md#toggles-and-edit-buttons) uses it. |
 | `synthVersion` | whole number | 1 to 999,999 | 1 | Which version of the synth's rules the sound was made with. Now 1. See [below](#sound-settings). |
@@ -328,6 +329,7 @@ When file and app do not match:
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `number` | whole number | 0 to 999 | none | The number that the person sees. Missing, invalid or used twice: drop the later entry. |
+| `colour` | text | `#` and 6 hexadecimal digits, such as `#37c971` | none | A colour of its own, for red, green and blue. It belongs to the pattern, so every slot with this number has it. The app keeps it, but does not show it yet. Written only when there is one, so a file without it is not damaged. A wrong one is left out as a repair. |
 | `cells` | list | up to 96 | empty | Only filled slots. A slot that is not listed is empty. |
 
 - **What to write:** every pattern in `order`, and every pattern that holds anything. A pattern taken out of the song keeps its notes this way.
@@ -423,7 +425,7 @@ It uses only the top row. It plays pattern 00 twice, cut to 11 steps by the brea
 
 ### Writing rules
 
-- Write every field, even at its default. Defaults are for reading older files, not for saving space. The one exception is `savedSounds`, which is left out when it is empty.
+- Write every field, even at its default. Defaults are for reading older files, not for saving space. The exceptions are `savedSounds`, which is left out when it is empty, and `colour`, when there is none.
 - Keep the order of fields used in this document. Sort instruments and patterns by number, cells by track and then step, and settings by id. The same song then always gives exactly the same file.
 - Replace anything that is not valid UTF-8 with `U+FFFD`, in the copy of the song that is about to be saved.
 - Always use a point as the decimal sign, whatever the computer's language. Write numbers so that reading them gives back exactly the same value.
@@ -439,7 +441,7 @@ A preset is one instrument in a file, with the same rules. Which screens save an
 | Where | `RibBit\Sounds` in the user's Documents folder, and [on Windows soon beside the app](#beside-the-app-on-windows) |
 | `format` | `pattern-sound` |
 | `formatVersion`, `oldestReader`, `savedBy` | As in a song. The two kinds of file share one version number. |
-| `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` |
+| `sound` | An object with `name`, `drum`, `synthVersion` and `settings`, exactly as in `instruments[]` but without `number` and `colour` |
 
 Loading a preset copies it into the song, once the song with the preset in it has passed the [check](#limits). Changing or deleting the preset file later has no effect on the song.
 

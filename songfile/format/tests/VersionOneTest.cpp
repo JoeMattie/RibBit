@@ -121,6 +121,8 @@ TEST_CASE("the song of format version 2 opens without repairs and with every val
 
     const Song& song = opened.value().song;
     checkSample(song);
+    CHECK(song.instruments[0].colour == OwnColour{0x0a, 0x0f, 0xff});
+    CHECK_FALSE(song.instruments[1].colour);
     CHECK(song.tracks[8] == TrackSettings{.volume = Volume{65}});
     CHECK(song.tracks[9] == TrackSettings{.volume = Volume{12}, .mute = true});
     CHECK(song.tracks[10] == TrackSettings{.volume = Volume{64}});
@@ -133,7 +135,7 @@ TEST_CASE("the song of format version 2 opens without repairs and with every val
     Pattern second{.id = patternWithNumber(3)};
     second.at({1, 16}) = PatternBreak{};
     CHECK(song.patterns[1] == second);
-    CHECK(song.patterns[2] == Pattern{.id = patternWithNumber(12)});
+    CHECK(song.patterns[2] == Pattern{.id = patternWithNumber(12), .colour = OwnColour{0x37, 0xc9, 0x71}});
 
     constexpr auto none = std::optional<PatternId>{};
     const PatternId zero = patternWithNumber(0);

@@ -1,5 +1,6 @@
 set(sources
     CleanText.cpp
+    ColourText.cpp
     FieldReader.cpp
     FileNotes.cpp
     FileWriter.cpp
@@ -11,6 +12,7 @@ set(sources
     SoundReader.cpp
     SoundRules.cpp)
 set(tests
+    tests/ColourTest.cpp
     tests/DamagedFileTest.cpp
     tests/Environment.cpp
     tests/JsonTest.cpp
