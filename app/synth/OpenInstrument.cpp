@@ -77,7 +77,10 @@ int OpenInstrument::slotCount() const
 juce::String OpenInstrument::nameOf(int slotNumber) const
 {
     const auto* found = editor.song().findInstrument(InstrumentNumber::clamped(slotNumber));
-    return found != nullptr ? toText(found->name) : juce::String{};
+    if (found == nullptr)
+        return {};
+    const auto from = presetOf(*found);
+    return toText(from ? from->sound->name : found->name);
 }
 
 void OpenInstrument::open(int slotNumber)
@@ -173,12 +176,17 @@ std::optional<PresetList::Entry> OpenInstrument::preset() const
     return isEmptySlot() ? std::nullopt : presetOf(*sound());
 }
 
+juce::String OpenInstrument::shownName() const
+{
+    return nameOf(number().value());
+}
+
 std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& instrument) const
 {
     const auto sameName = allPresets.allNamed(instrument.name);
     const auto known = cameFrom.find({instrument.sound, instrument.name});
     if (known == cameFrom.end() && sameName.size() == 1)
-        return nameWasUsedAgain(instrument, sameName.front()) ? std::nullopt : std::optional{sameName.front()};
+        return sameName.front();
     if (known != cameFrom.end())
         for (const auto& entry : known->second > 0 ? allPresets.all() : sameName) // It can have another name by now.
             if (entry.number == known->second)
@@ -190,14 +198,6 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
             return entry;
     }
     return std::nullopt;
-}
-
-// As far as the settings tell. An older sound can have had this name when the song was saved, and another one by now.
-bool OpenInstrument::nameWasUsedAgain(const Instrument& instrument, const PresetList::Entry& sameName) const
-{
-    return sameName.isOwn && !haveSameSettings(instrument, *sameName.sound) &&
-           std::ranges::any_of(allPresets.own().all(),
-                               [&](const OwnPreset& own) { return haveSameSettings(instrument, own.sound); });
 }
 
 bool OpenInstrument::haveSameSettings(const Instrument& one, const Instrument& other) const
@@ -284,13 +284,11 @@ bool OpenInstrument::isDeleted(OwnPresetNumber number) const
     return number > 0 && std::ranges::count(allPresets.own().all(), number, &OwnPreset::number) == 0;
 }
 
+// Not when the two only have the same name. The instrument can come from an older sound that was called that.
 void OpenInstrument::rememberPresetOf(const Instrument& instrument)
 {
-    const std::pair key{instrument.sound, instrument.name};
-    if (const auto from = presetOf(instrument))
-        cameFrom.insert_or_assign(key, from->number);
-    else if (!allPresets.allNamed(instrument.name).empty()) // Or else it may only be too early for the person's own.
-        cameFrom.try_emplace(key, 0);
+    if (const auto from = presetOf(instrument); from && haveSameSettings(instrument, *from->sound))
+        cameFrom[{instrument.sound, instrument.name}] = from->number;
 }
 
 // Before the person's own sounds change, because afterwards a name can stand for another sound.
@@ -376,6 +374,7 @@ Status OpenInstrument::renamePreset(const juce::String& name)
     if (const auto isFree = allPresets.own().mayTake({newName, old.folder}, from->number); !isFree)
         return isFree;
     rememberAllPresets();
+    remember(from->number); // The person says so by renaming it here.
     if (const auto renamed = allPresets.own().rename(old, newName); !renamed)
         return renamed;
     giveName(newName, from->number);

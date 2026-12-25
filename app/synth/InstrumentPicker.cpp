@@ -1,5 +1,4 @@
 #include "InstrumentPicker.h"
-#include "ToText.h"
 
 namespace iconsequence {
 
@@ -58,8 +57,7 @@ void InstrumentPicker::refresh()
     next.setEnabled(number < instrument.slotCount());
     copy.setEnabled(!instrument.isEmptySlot() && !isFull);
 
-    const auto* sound = instrument.sound();
-    const auto name = sound != nullptr ? toText(sound->name) : juce::String{"new"};
+    const auto name = instrument.isEmptySlot() ? juce::String{"new"} : instrument.shownName();
     badge->setTitle("Instrument " + juce::String(number) + ", " + name);
     badge->setTooltip(badge->getTitle() + ". Tap to see all instruments.");
     badge->repaint();

@@ -1,5 +1,4 @@
 #include "SynthArea.h"
-#include "ToText.h"
 
 namespace iconsequence {
 
@@ -23,6 +22,7 @@ SynthArea::SynthArea(AppContext& appContext)
     addAndMakeVisible(sound);
     addAndMakeVisible(edit);
     context.songChanges.addChangeListener(this);
+    context.ownPresets.changes.addChangeListener(this);
     context.workspace.addListener(this);
     refresh();
 }
@@ -30,6 +30,7 @@ SynthArea::SynthArea(AppContext& appContext)
 SynthArea::~SynthArea()
 {
     context.workspace.removeListener(this);
+    context.ownPresets.changes.removeChangeListener(this);
     context.songChanges.removeChangeListener(this);
 }
 
@@ -52,9 +53,9 @@ void SynthArea::refresh()
 {
     instrument.followSong();
     picker.refresh();
-    const auto* open = instrument.sound();
-    sound.showName(open != nullptr ? toText(open->name) : "Choose a sound");
-    edit.setEnabled(open != nullptr);
+    const auto isOpen = instrument.sound() != nullptr;
+    sound.showName(isOpen ? instrument.shownName() : "Choose a sound");
+    edit.setEnabled(isOpen);
 }
 
 void SynthArea::openPage(SynthPage::Shows shows)
