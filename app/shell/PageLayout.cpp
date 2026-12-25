@@ -6,7 +6,7 @@ namespace {
 // From the top of the page to the bottom.
 constexpr int topMargin = 5;
 constexpr int topHeight = 83;
-constexpr int gridHeight = 412;     // 12 rows of 32.5, three lines between them and a 16 high strip for the beats
+constexpr int gridHeight = 412;     // All tracks, a line between patterns, and a 16 high strip for the beats
 constexpr int controlsHeight = 104; // Two rows of touch-sized buttons
 constexpr int lowerHeight = 177;    // The button grid and the piano, or a large panel
 constexpr int bottomMargin = 4;

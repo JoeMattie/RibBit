@@ -51,7 +51,7 @@ TEST_CASE("a held note also ends when its release never arrives")
         Case{"a key selects something else", [](auto& t) { t.type(KeyPress{KeyPress::downKey}); }},
         Case{"another column comes on screen", [](auto& t) { t.context.workspace.showPlace(t.addColumn()); }},
         Case{"the grid leaves its window", [&](auto& t) { window.removeChildComponent(&t.grid); }},
-        Case{"the next press is on an empty slot", [](auto& t) { t.finger.press(t.centreOf({11, 31})); }},
+        Case{"the next press is on an empty slot", [](auto& t) { t.finger.press(t.centreOf(test::lastSlot)); }},
         Case{"the next press is on a track number",
              [](auto& t) { t.finger.press(t.grid.slotPlaces().trackLabel(5).getCentre()); }},
     };

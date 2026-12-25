@@ -40,7 +40,7 @@ StopLine line(int from, int to, const Note& note)
 
 GridPicture pictureOf(const SlotGrid& slots)
 {
-    return {.slots = slots, .cursor = {11, 31}, .selection = SlotRect::single({11, 31})};
+    return {.slots = slots, .cursor = test::lastSlot, .selection = SlotRect::single(test::lastSlot)};
 }
 
 int difference(juce::Colour a, juce::Colour b)

@@ -62,17 +62,17 @@ TEST_CASE("every slot is in view, and a tap on it finds it, at every window size
     }
 }
 
-TEST_CASE("a line parts every third track from the next, and a tap on it finds a slot beside it")
+TEST_CASE("a line parts the tracks of one pattern from the next, and a tap on it finds a slot beside it")
 {
     const GridLayout places{{0, 0, 1264, 412}};
     for (int track = 0; track + 1 < trackCount; ++track) {
         CAPTURE(track);
         const auto bottom = places.slot({track, 0}).getBottom();
         const auto top = places.slot({track + 1, 0}).getY();
-        const bool endsGroup = track % 3 == 2;
+        const bool endsGroup = (track + 1) % tracksInPattern == 0;
         CHECK(top - bottom == doctest::Approx(endsGroup ? GridLayout::groupGap : 0.0f));
         if (endsGroup) {
-            const auto line = places.lineUnderGroup(track / 3);
+            const auto line = places.lineUnderGroup(rowOf(track));
             CHECK(line.getY() == doctest::Approx(bottom));
             CHECK(line.getBottom() == doctest::Approx(top));
             CHECK(places.slotAt({100, line.getCentreY()})->track == track);
@@ -90,7 +90,7 @@ TEST_CASE("the strip above and the track numbers are not slots")
     CHECK_FALSE(places.slotAt({100, 412}).has_value());
 
     CHECK(places.trackLabelAt({5, 16}) == 0);
-    CHECK(places.trackLabelAt({5, 411}) == 11);
+    CHECK(places.trackLabelAt({5, 411}) == test::lastSlot.track);
     CHECK_FALSE(places.trackLabelAt({5, 5}).has_value());
     CHECK_FALSE(places.trackLabelAt({100, 100}).has_value());
 }
@@ -99,6 +99,6 @@ TEST_CASE("a finger outside the grid counts as being on the nearest slot")
 {
     const GridLayout places{{0, 0, 1264, 412}};
     CHECK(places.nearestSlot({-500, -500}) == SlotPosition{0, 0});
-    CHECK(places.nearestSlot({5000, 5000}) == SlotPosition{11, 31});
-    CHECK(places.nearestSlot({16 + 39 * 4 + 1, 5000}) == SlotPosition{11, 4});
+    CHECK(places.nearestSlot({5000, 5000}) == test::lastSlot);
+    CHECK(places.nearestSlot({16 + 39 * 4 + 1, 5000}) == SlotPosition{test::lastSlot.track, 4});
 }

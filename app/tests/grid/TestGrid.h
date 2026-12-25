@@ -7,6 +7,8 @@
 
 namespace iconsequence::test {
 
+inline constexpr SlotPosition lastSlot{trackCount - 1, stepCount - 1}; // At the bottom right.
+
 float loudest(const std::vector<float>& sound);
 int upwardSwings(const std::vector<float>& sound); // In step with the pitch.
 

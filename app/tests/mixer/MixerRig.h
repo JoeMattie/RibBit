@@ -6,6 +6,8 @@
 
 namespace iconsequence::test {
 
+inline const int startVolume = TrackSettings{}.volume.value(); // Of every track in a new song.
+
 // The mixer without a window, as large as in the app.
 struct MixerRig : Rig {
     MixerRig()

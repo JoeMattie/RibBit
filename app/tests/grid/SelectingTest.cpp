@@ -44,7 +44,7 @@ TEST_CASE("a selection box can shrink and turn round, and selects nothing before
 {
     TestGrid t;
     t.finger.press(t.centreOf({4, 16}));
-    t.finger.dragTo(t.centreOf({11, 31}));
+    t.finger.dragTo(t.centreOf(test::lastSlot));
     t.finger.dragTo(t.centreOf({4, 17}));
     CHECK(t.grid.shownPicture().selection == SlotRect{.track = 4, .step = 16, .tracks = 1, .steps = 2});
     t.finger.dragTo(t.centreOf({3, 15}));

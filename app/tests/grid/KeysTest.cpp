@@ -25,9 +25,9 @@ TEST_CASE("arrows move the cursor, round the ends of a track but not past the fi
     CHECK(t.context.workspace.cursor() == SlotPosition{0, 31});
     t.type(KeyPress{KeyPress::upKey});
     CHECK(t.context.workspace.cursor() == SlotPosition{0, 31});
-    for (int press = 0; press < 10; ++press)
+    for (int press = 0; press < trackCount; ++press)
         t.type(KeyPress{KeyPress::downKey});
-    CHECK(t.context.workspace.cursor() == SlotPosition{11, 31});
+    CHECK(t.context.workspace.cursor() == test::lastSlot);
 }
 
 TEST_CASE("delete and backspace clear the selection, and undo and redo work")
@@ -55,16 +55,16 @@ TEST_CASE("delete and backspace clear the selection, and undo and redo work")
 TEST_CASE("select all, copy and cut")
 {
     TestGrid t;
-    t.put({11, 31}, note);
+    t.put(test::lastSlot, note);
     t.type(withCommand('a'));
     CHECK(t.context.workspace.selection() == SlotRect::wholeGrid());
 
     CHECK_FALSE(t.context.workspace.canPaste());
     t.type(withCommand('c'));
     CHECK(t.context.workspace.canPaste());
-    CHECK(t.slots().at({11, 31}) == Slot{note});
+    CHECK(t.slots().at(test::lastSlot) == Slot{note});
     t.type(withCommand('x'));
-    CHECK(t.slots().at({11, 31}) == Slot{Empty{}});
+    CHECK(t.slots().at(test::lastSlot) == Slot{Empty{}});
 }
 
 TEST_CASE("a block that was cut is pasted at the cursor, and each is one step to undo")
