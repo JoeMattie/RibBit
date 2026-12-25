@@ -22,22 +22,31 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
     g.strokePath(curve, juce::PathStrokeType{1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
 }
 
+void drawName(juce::Graphics& g, juce::Rectangle<float> face, Pitch pitch, bool glide)
+{
+    constexpr float roomForGlide = 9.0f, line = 11.4f; // From the top of the face to where the name stands.
+    const auto font = look::font::readout().withPointHeight(11.5f);
+    const auto place = face.withTrimmedRight(glide ? roomForGlide : 0)
+                           .withY(face.getY() + line - font.getAscent())
+                           .withHeight(font.getHeight());
+    g.setFont(font);
+    g.drawText(noteName(pitch), place, juce::Justification::centredTop, false);
+    if (glide)
+        drawGlide(g, face.withTrimmedRight(1.3f).removeFromRight(7.0f).withTrimmedTop(4.5f).withHeight(5.5f));
+}
+
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note, const Pixels& pixels)
 {
     const auto colours = noteColours(note.pitch, note.instrument);
     const RaisedKey key{slotBounds.reduced(noteMargin), lipFor(note.velocity), pixels};
-    drawRaisedKey(g, key, colours.border, colours.fill, pixels);
-
-    constexpr float roomForGlide = 8.5f, nameLine = 11.4f; // From the top of the face to where the name stands.
-    const auto forName = key.face.withTrimmedRight(note.glide ? roomForGlide : 0);
-    const auto font = look::font::readout().withPointHeight(11.5f);
-    g.setColour(colours.text);
-    g.setFont(font);
-    g.drawText(noteName(note.pitch),
-               forName.withY(key.face.getY() + nameLine - font.getAscent()).withHeight(font.getHeight()),
-               juce::Justification::centredTop, false);
-    if (note.glide)
-        drawGlide(g, key.face.withTrimmedRight(1.5f).removeFromRight(8.0f).withTrimmedTop(4.5f).withHeight(5.5f));
+    const auto drawSign = [&note](auto& onKey, auto face) { drawName(onKey, face, note.pitch, note.glide); };
+    drawRaisedKey(g, key,
+                  {.body = colours.border,
+                   .face = colours.fill,
+                   .sign = colours.text,
+                   .signNumber = 2 * note.pitch.value() + (note.glide ? 1 : 0),
+                   .drawSign = drawSign},
+                  pixels);
 }
 
 // Grey, because it ends no note in this pattern.
@@ -75,10 +84,16 @@ BlockColours noteColours(Pitch pitch, InstrumentNumber instrument)
 
 void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours, const Pixels& pixels)
 {
+    constexpr int noNote = -1;
     const RaisedKey key{slotBounds.reduced(noteMargin), lipOfStop, pixels};
-    drawRaisedKey(g, key, colours.border, colours.fill, pixels);
-    g.setColour(colours.text);
-    g.fillRect(key.face.withSizeKeepingCentre(8.0f, 8.0f));
+    const auto drawSquare = [](auto& onKey, auto face) { onKey.fillRect(face.withSizeKeepingCentre(8.0f, 8.0f)); };
+    drawRaisedKey(g, key,
+                  {.body = colours.border,
+                   .face = colours.fill,
+                   .sign = colours.text,
+                   .signNumber = noNote,
+                   .drawSign = drawSquare},
+                  pixels);
 }
 
 void drawStopLine(juce::Graphics& g, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,

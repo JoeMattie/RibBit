@@ -186,7 +186,7 @@ TEST_CASE("the body of a note is light at the top, plain at the sides and dark a
             isBody(18.5f, tall - below, 6);
         for (const auto share : {0.1f, 0.3f, 0.5f, 0.7f, 0.9f})
             if (share * lip > 0.3f && (1 - share) * lip > 0.3f)
-                isBody(18.5f, share * lip, 8);
+                isBody(18.5f, share * lip, lip < 1 ? 16 : 8); // In a flat lip, the shade changes within a pixel.
         for (const auto x : {0.7f, width - 0.7f})
             for (const auto up : {lip + 6.0f, lip + 9.0f, lip + 11.0f})
                 isBody(x, up, 2);
@@ -250,6 +250,7 @@ TEST_CASE("a note shines at the two lower corners of its face, and nowhere else"
         const Tile tile{pictureOf(place, key.note), scale};
         const auto lip = tile.heightOfKey() - faceHeight - topBorder;
         const auto strength = std::clamp((lip - 1.0f) / 3.0f, 0.0f, 1.0f);
+        const auto nothing = lip < 1 ? 0.1f : 0.05f; // In a flat lip, the shade changes within a pixel.
         const auto whiteness = [&](float x, float up) { // How far from the colour of the body towards white.
             const auto plain = bodyColour(key.body, tile.middleOfPixel(up), lip), shown = tile.at(x, up);
             const auto way = 3 * 255 - plain.getRed() - plain.getGreen() - plain.getBlue();
@@ -263,11 +264,11 @@ TEST_CASE("a note shines at the two lower corners of its face, and nowhere else"
             // In the middle of the shine, on the diagonal.
             CHECK(whiteness(x(sideBorder + 0.53f), lip + 0.53f) == doctest::Approx(strength).epsilon(0.12));
             // Gone along both sides, so that no line runs under the face or up its sides.
-            CHECK(std::abs(whiteness(x(sideBorder + 6.0f), lip - 0.4f)) <= 0.05f);
-            CHECK(std::abs(whiteness(x(sideBorder - 0.6f), lip + 5.5f)) <= 0.05f);
-            CHECK(whiteness(x(sideBorder + 3.0f), lip - 0.4f) < 0.7f * strength + 0.05f);
+            CHECK(std::abs(whiteness(x(sideBorder + 6.0f), lip - 0.4f)) <= nothing);
+            CHECK(std::abs(whiteness(x(sideBorder - 0.6f), lip + 5.5f)) <= nothing);
+            CHECK(whiteness(x(sideBorder + 3.0f), lip - 0.4f) < 0.7f * strength + nothing);
         }
-        CHECK(std::abs(whiteness(width / 2, lip - 0.4f)) <= 0.05f);
+        CHECK(std::abs(whiteness(width / 2, lip - 0.4f)) <= nothing);
     }
 }
 
@@ -330,12 +331,12 @@ TEST_CASE("a note shows only its name, and beside it a curve when it glides, and
         const Tile gliding{pictureOf(place, note), 4.0f};
         const auto faceTop = plain.heightOfKey() - topBorder;
         // Round letters reach a little below the line they stand on.
-        const auto name = plain.whiteRows(4.0f, 33.0f, faceTop - 14.0f, faceTop - 0.5f);
-        CHECK(name.getStart() == doctest::Approx(faceTop - 11.4f).epsilon(0.04));
+        const auto name = plain.whiteRows(4.0f, 33.0f, faceTop - 12.8f, faceTop - 0.5f);
+        CHECK(std::abs(name.getStart() - (faceTop - 11.4f)) <= 0.5f);
         CHECK(name.getLength() == doctest::Approx(8.3).epsilon(0.08));
-        const auto curve = gliding.whiteRows(26.5f, 34.0f, faceTop - 14.0f, faceTop - 0.5f);
-        CHECK(curve.getStart() == doctest::Approx(faceTop - 10.8f).epsilon(0.04));
-        CHECK(curve.getEnd() == doctest::Approx(faceTop - 3.7f).epsilon(0.04));
+        const auto curve = gliding.whiteRows(26.5f, 34.5f, faceTop - 12.8f, faceTop - 0.5f);
+        CHECK(std::abs(curve.getStart() - (faceTop - 10.8f)) <= 0.5f);
+        CHECK(std::abs(curve.getEnd() - (faceTop - 3.7f)) <= 0.5f);
 
         const auto face = look::noteFill(note.pitch, look::instrumentColour(77));
         for (const auto* tile : {&plain, &gliding})
@@ -353,13 +354,14 @@ TEST_CASE("the name does not touch the curve of a glide or the edge of the face"
         const Tile tile{pictureOf(place, note), 4.0f};
         const auto face = look::noteFill(note.pitch, look::instrumentColour(12));
         const auto isFree = [&](float x) {
-            for (auto up = loudLip + 2.0f; up < loudLip + faceHeight - 1.0f; up += 0.25f)
+            for (auto up = loudLip + 2.0f; up < loudLip + faceHeight - 2.0f; up += 0.25f) // Between the round corners.
                 if (difference(tile.at(x, up), face) > 24)
                     return false;
             return true;
         };
         CHECK(isFree(2.6f));
-        const auto between = {23.5f, 24.0f, 24.5f, 25.0f, 25.5f, 26.0f, 26.5f};
+        CHECK(isFree(width - 2.2f));
+        const auto between = {23.5f, 24.0f, 24.5f, 25.0f, 25.5f};
         CHECK(std::ranges::any_of(between, isFree));
     }
 }
@@ -448,6 +450,7 @@ TEST_CASE("notes of one loudness have the same shape, wherever they lie between 
             CAPTURE(scale);
             const auto image = test::drawGrid(picture, scale);
             const auto faceTop = lipOf(velocity) + faceHeight;
+            const auto lip = std::round((faceTop + topBorder) * scale) / scale - faceHeight - topBorder;
             for (int track = 0; track < trackCount; ++track)
                 for (int step = 0; step < stepCount; ++step) {
                     CAPTURE(track);
@@ -460,7 +463,10 @@ TEST_CASE("notes of one loudness have the same shape, wherever they lie between 
                     CHECK(difference(at(18.5f, faceTop - 2.0f), fill) <= 2);
                     CHECK(difference(at(18.5f, faceTop - 12.9f), fill) <= 2);
                     if (velocity == loud) {
-                        CHECK(difference(at(18.5f, 4.5f), instrument) <= 30);
+                        // Windows is up to 6 away from the spec in such a place, and a Mac, with coarser shading, 14.
+                        const auto row = std::floor((tile.getBottom() - 4.5f) * scale) + 0.5f;
+                        const auto wanted = bodyColour(instrument, tile.getBottom() - row / scale, lip);
+                        CHECK(difference(at(18.5f, 4.5f), wanted) <= 16);
                         CHECK(at(18.5f, 1.0f).getBrightness() < instrument.getBrightness() * 0.85f);
                     } else {
                         CHECK(difference(at(18.5f, height - 1.5f), instrument) > 30); // The slot shows above it.

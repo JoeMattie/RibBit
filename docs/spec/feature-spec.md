@@ -602,7 +602,7 @@ The sizes are for a tile of 37 × 22.375, which is a slot without its margin of 
 | On the face | Place |
 |---|---|
 | Name | Size 11.5, in the middle, on a line 11.4 below the top of the face |
-| Glide line | Right of the name, from 9.5 to 1.5 before the end of the face, and from 10 up to 4.5 below its top. The name moves 4.25 to the left for it |
+| Glide line | Right of the name, 1.6 thick, from 8.3 to 1.3 before the end of the face, and from 10 up to 4.5 below its top. The name moves 4.5 to the left for it, so that names with a sharp stay clear of it |
 | Square of a stop | 8 × 8, in the middle |
 
 **A stop** has no velocity. Its lip is always 2.675, so it is low but not flat. A grey stop has the same shape, with the grey of its border as the instrument's colour.
