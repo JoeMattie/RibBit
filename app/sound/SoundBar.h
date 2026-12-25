@@ -10,7 +10,7 @@ inline constexpr int statusRefreshesPerSecond = 2;
 // One line for the person's reading: what is playing the sound and how well, or what is wrong.
 juce::String describe(const SoundStatus&);
 
-// The strip at the bottom of the page: how the sound device is doing, and the way to the mixer and the settings.
+// The strip at the bottom of the page: how the sound device is doing, and the way to its settings and to About.
 class SoundBar final : public juce::Component, private juce::ChangeListener, private juce::Timer {
 public:
     explicit SoundBar(AppContext&);
@@ -26,7 +26,6 @@ private:
 
     SoundOutput& sound;
     juce::Label status;
-    juce::TextButton mixerButton{"Mixer"};
     juce::TextButton settingsButton{"Sound settings"};
     juce::TextButton aboutButton{"About"};
 

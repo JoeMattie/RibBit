@@ -1256,7 +1256,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 
 | Topic | What ours does | When |
 |---|---|---|
-| Where | A mixer button opens a panel over the lower part of the window. The grid stays visible above it. It holds the 8 track faders, with MUTE and SOLO under each, and the master. | First version |
+| Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over the lower part of the window. The grid and the button stay visible above it. The button is lit while the mixer is open, and pressing it again closes the mixer (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds the 8 track faders, with MUTE and SOLO under each, and the master. | First version |
 | Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **80%**, as in iSequence. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
 | Setting it exactly | Double-click or double-tap puts it back to 80%. Tapping the number lets you type one. | First version |

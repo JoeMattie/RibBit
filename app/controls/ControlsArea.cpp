@@ -90,6 +90,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       play(contextToUse.workspace),
+      mixer(contextToUse),
       message(std::make_unique<Message>())
 {
     setTitle("Controls");
@@ -100,6 +101,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     connectNoteTools();
     connectOptions();
     addChildComponent(play);
+    addAndMakeVisible(mixer);
     addChildComponent(*message);
 
     keys.onDown = [this](const juce::KeyPress& key) {
@@ -243,8 +245,9 @@ void ControlsArea::resized()
 {
     constexpr int button = 60;
     constexpr int narrow = 48;
-    constexpr int kept = 105; // At the right end of both rows, for the way to the mixer.
-    auto area = getLocalBounds().reduced(look::size::gap, 6).withTrimmedRight(kept);
+    auto area = getLocalBounds().reduced(look::size::gap, 6);
+    mixer.setBounds(area.removeFromRight(93)); // As tall as both rows.
+    area.removeFromRight(12);
     const auto top = area.removeFromTop(look::size::touchTarget);
     auto bottom = area.removeFromBottom(look::size::touchTarget);
 
