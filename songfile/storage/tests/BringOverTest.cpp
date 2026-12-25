@@ -336,7 +336,7 @@ TEST_CASE("bringing over: when the app asks, and when it does not")
     SUBCASE("a copy that has a Songs folder")
     {
         rig.put(older, "Songs/Bus.rib", "bus");
-        rig.makeFolder(newer.at("Songs"));
+        rig.put(newer, "Songs/Tram.rib", "tram");
         CHECK(rig.look(older, newer).next == Next::ask);
         CHECK(rig.look(older, newer).files == Names{"Songs/Bus.rib"});
         CHECK(!rig.look(older, newer).isSettled);
@@ -361,6 +361,84 @@ TEST_CASE("bringing over: when the app asks, and when it does not")
         CHECK(found.notReadable[0].file == noteIn(newer.folder));
         CHECK(rig.bring(older, newer).stoppedBy == DiskResult::inUse);
         CHECK(rig.namesIn(newer).empty());
+    }
+}
+
+TEST_CASE("bringing over: an empty Songs folder counts like none")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.makeFolder(newer.at("Songs"));
+    REQUIRE(rig.look(older, newer).next == Next::bring);
+    SUBCASE("files that the system makes do not count")
+    {
+        for (const std::string name : {".DS_Store", "desktop.ini", "Desktop.ini", "Thumbs.db"})
+            rig.put(newer, "Songs/" + name, "from the system");
+        CHECK(rig.look(older, newer).next == Next::bring);
+        CHECK(rig.bring(older, newer).isComplete);
+        CHECK(rig.at(newer, "Songs/desktop.ini") == "from the system");
+        CHECK(rig.at(newer, "Songs/Bus.rib") == "bus");
+    }
+    SUBCASE("on a stick, the app asks all the same")
+    {
+        CHECK(rig.look(older, newer, true).next == Next::ask);
+    }
+    SUBCASE("any other file counts")
+    {
+        for (const std::string name : {"Notes.txt", "Tram.rib", "Bus abcdefgh.saving", "My desktop.ini"}) {
+            CAPTURE(name);
+            rig.put(newer, "Songs/" + name, "of somebody");
+            CHECK(rig.look(older, newer).next == Next::ask);
+            rig.disk.takeAway(newer.at("Songs/" + name));
+        }
+        rig.put(newer, "Songs/.Tram.rib.icloud", "where it is");
+        CHECK(rig.look(older, newer).next == Next::remember); // Nobody can say whether it is the same song.
+    }
+    SUBCASE("any folder counts")
+    {
+        rig.makeFolder(newer.at("Songs/Band"));
+        CHECK(rig.look(older, newer).next == Next::ask);
+    }
+    SUBCASE("it cannot be read")
+    {
+        rig.put(older, "Sounds/Horn.bit", "horn");
+        for (const std::string kind : {"list", "list folders"}) {
+            CAPTURE(kind);
+            rig.disk.failEvery(kind, "Songs", DiskResult::notAllowed);
+            CHECK(rig.look(older, newer).next == Next::remember); // Everything could be in there already.
+            CHECK(!rig.look(older, newer).notReadable.empty());
+            rig.disk.repair();
+        }
+    }
+    SUBCASE("a file has its name")
+    {
+        rig.disk.folders.erase(newer.at("Songs"));
+        rig.disk.put(newer.at("Songs"), "a file");
+        CHECK(rig.look(older, newer).next == Next::ask);
+    }
+    SUBCASE("somebody has deleted the songs that came")
+    {
+        REQUIRE(rig.bring(older, newer).isComplete);
+        rig.disk.takeAway(newer.at("Songs/Bus.rib"));
+        rig.put(older, "Songs/Tram.rib", "tram");
+        CHECK(rig.look(older, newer).next == Next::ask);
+    }
+    SUBCASE("somebody has said No")
+    {
+        rig.app(newer).leaveThere(older);
+        rig.put(older, "Songs/Tram.rib", "tram");
+        CHECK(rig.look(older, newer).next == Next::ask);
+    }
+    SUBCASE("somebody has said No before any song could come")
+    {
+        rig.put(documents, "Songs/Tram.rib", "tram");
+        rig.disk.failEvery("make file", "Bus", DiskResult::inUse);
+        REQUIRE(rig.bring(older, newer).files == 0);
+        rig.disk.repair();
+        rig.disk.removedDrives = {fs::path("/") / "old"};
+        rig.app(newer).leaveThere(older);
+        CHECK(rig.look(documents, newer).next == Next::ask);
+        CHECK(rig.look(documents, newer).files == Names{"Songs/Tram.rib"});
     }
 }
 
@@ -2175,7 +2253,7 @@ TEST_CASE("bringing over: what a release knew counts also when none of its songs
     }
     SUBCASE("somebody does not want the rest")
     {
-        rig.makeFolder(newer.at("Songs"));
+        rig.put(newer, "Songs/Car.rib", "car");
         REQUIRE(rig.look(older, newer).next == Next::ask);
         CHECK(rig.app(newer).leaveThere(older).files == std::vector<fs::path>{older.at("Songs/Tram.rib")});
     }
