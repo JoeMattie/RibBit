@@ -109,8 +109,8 @@ public:
         guardKeys();
         if (!hadFocus || focusedBeforeDrawer == nullptr)
             return;
-        // A toggle can have taken it off the page. JUCE would then leave the focus nowhere, where Tab does nothing, or
-        // give it to the first button of the page.
+        // A toggle can have taken it off the page. JUCE would then give the focus to the first button of the page. And
+        // when it is nowhere, Tab does nothing.
         if (focusedBeforeDrawer->isShowing())
             focusedBeforeDrawer->grabKeyboardFocus();
         else
