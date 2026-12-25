@@ -114,20 +114,17 @@ juce::Rectangle<int> aroundSlot(const grid::GridLayout& places, SlotPosition slo
     return places.slot(slot).toNearestInt().expanded(4);
 }
 
-// The bright pixels of the frame around a selected slot when no playhead is near. The number of its track is as green,
-// so that is left out.
+// The bright pixels of the frame around a selected slot when no playhead is near. The cursor is far away, because the
+// number of its track is as green, and its round corners would count as well.
 std::vector<juce::Point<int>> wholeFrame(const grid::GridLayout& places, SlotPosition slot)
 {
-    const auto drawWithCursorAt = [](SlotPosition cursor) {
-        return test::drawGrid({.slots = {}, .cursor = cursor, .selection = SlotRect::single(cursor)});
-    };
-    const auto image = drawWithCursorAt(slot);
-    const auto elsewhere = drawWithCursorAt({slot.track, (slot.step + stepCount / 2) % stepCount});
+    const SlotPosition farAway{(slot.track + trackCount / 2) % trackCount, (slot.step + stepCount / 2) % stepCount};
+    const auto image = test::drawGrid({.slots = {}, .cursor = farAway, .selection = SlotRect::single(slot)});
     std::vector<juce::Point<int>> pixels;
     const auto area = aroundSlot(places, slot);
     for (int y = area.getY(); y < area.getBottom(); ++y)
         for (int x = area.getX(); x < area.getRight(); ++x)
-            if (isGreen(image.getPixelAt(x, y)) && !isGreen(elsewhere.getPixelAt(x, y)))
+            if (isGreen(image.getPixelAt(x, y)))
                 pixels.emplace_back(x, y);
     return pixels;
 }

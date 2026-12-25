@@ -112,7 +112,7 @@ Status copyAndPlay(Song& song, int place, const CopiedColumns& group)
                 continue;
             }
             const auto pattern = std::ranges::find(group.patterns, *id, &Pattern::id);
-            if (const Status status = putNewPattern(song, slot, *pattern); !status)
+            if (const Status status = putCopy(song, slot, *pattern); !status)
                 return status;
             copies.emplace(*id, *slot);
         }
@@ -236,7 +236,7 @@ Command addColumn(int place)
                 if (const Status status = insertColumn(song, place, {}); !status)
                     return status;
                 for (auto& slot : song.order.at(place).patterns)
-                    if (const Status status = putNewPattern(song, slot, {}); !status)
+                    if (const Status status = putEmptyPattern(song, slot); !status)
                         return status;
                 return Done{};
             }};
@@ -288,7 +288,7 @@ Command addPatternAfter(OrderSlot slot)
     return {"Add pattern", std::nullopt, [slot](Song& song) -> Status {
                 if (!isSlot(song, slot))
                     return noSuchPosition();
-                return putNewPattern(song, at(song, makeRoomAfter(song, slot)), {});
+                return putEmptyPattern(song, at(song, makeRoomAfter(song, slot)));
             }};
 }
 
@@ -298,7 +298,7 @@ Command copyPattern(OrderSlot slot)
                 if (!hasPattern(song, slot))
                     return emptySlot();
                 const Pattern original = *song.findPattern(*at(song, slot));
-                return putNewPattern(song, at(song, makeRoomAfter(song, slot)), original);
+                return putCopy(song, at(song, makeRoomAfter(song, slot)), original);
             }};
 }
 
@@ -320,7 +320,7 @@ Command addPatternIn(OrderSlot slot)
                     return noSuchPosition();
                 if (at(song, slot))
                     return refused("There is a pattern here already.");
-                return putNewPattern(song, at(song, slot), {});
+                return putEmptyPattern(song, at(song, slot));
             }};
 }
 
