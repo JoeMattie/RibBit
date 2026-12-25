@@ -1,3 +1,4 @@
+#include "../ButtonLook.h"
 #include "SynthRig.h"
 #include "synth/SynthArea.h"
 #include "synth/ToText.h"
@@ -170,6 +171,39 @@ TEST_CASE("the notes stay selected and unchanged while another instrument is cho
         const auto wanted = rig.slotsWith(3, {aNote, anotherNote, noteWithoutInstrument});
         test::press(row, setNotes);
         CHECK(rig.workspace.shownSlots() == wanted);
+    });
+}
+
+TEST_CASE("a tap on a note shows the number, the name and the colour of its instrument")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        const auto colour = look::instrumentColour(2);
+        rig.choose(4); // The empty slot, which has no colour.
+        CHECK(test::pointsIn(test::buttonNamed(row, "Instrument 4, new"), colour) == 0);
+        rig.workspace.tapSlot(anotherNote);
+        auto& badge = test::buttonNamed(row, "Instrument 2, Low");
+        CHECK(test::pointsIn(badge, colour) > badge.getWidth() * badge.getHeight() / 2);
+        if (rig.page != nullptr)
+            CHECK(rig.shownSoundName() == "Low");
+        rig.workspace.tapSlot(aNote);
+        test::buttonNamed(row, "Instrument 1, Plain");
+    });
+}
+
+TEST_CASE("Set notes gives a tapped note the instrument that is chosen after the tap")
+{
+    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+        rig.workspace.tapSlot(anotherNote);
+        rig.settle();
+        const auto before = rig.workspace.shownSlots();
+        rig.choose(3);
+        test::press(row, setNotes);
+        CHECK(rig.workspace.shownSlots() == rig.slotsWith(3, {anotherNote}));
+        CHECK(test::undoStepsIn(rig.editor) == 1);
+        rig.workspace.undo();
+        rig.settle();
+        CHECK(rig.workspace.shownSlots() == before);
+        CHECK(rig.workspace.instrument() == InstrumentNumber{3});
     });
 }
 

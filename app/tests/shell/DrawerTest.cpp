@@ -207,6 +207,19 @@ TEST_CASE("each switch in the drawer still does its job in the rest of the app")
         workspace.pressStep(2);
         CHECK(rig.run(1000) < silent);
     }
+    SUBCASE("Tap instr., when off, lets a click on a note leave the current instrument")
+    {
+        REQUIRE(rig.app.editor.apply(addInstrument(rig.app.editor.song().instruments.front())).ok());
+        rig.put(3, 4, Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}});
+        const auto clickOnNote = [&] { rig.clickAt(rig.grid(), rig.grid().slotPlaces().slot({3, 4}).getCentre()); };
+        press("Tap instr.");
+        clickOnNote();
+        REQUIRE(workspace.cursor() == SlotPosition{3, 4});
+        CHECK(workspace.instrument() == InstrumentNumber{1});
+        press("Tap instr.");
+        clickOnNote();
+        CHECK(workspace.instrument() == InstrumentNumber{2});
+    }
     SUBCASE("Vel. to all lets the slider change every selected note")
     {
         press("Vel. to all");
@@ -373,11 +386,11 @@ TEST_CASE("a screen reader's toggle opens and closes the drawer and the light fo
     }
 }
 
-TEST_CASE("Tab goes through the ten buttons of the open drawer and stays inside it")
+TEST_CASE("Tab goes through the eleven buttons of the open drawer and stays inside it")
 {
     PageRig rig;
     const auto titles = buttonTitlesOnScreen();
-    REQUIRE(titles.size() == 10u);
+    REQUIRE(titles.size() == 11u);
 
     SUBCASE("Tab reaches them in screen order and then starts again with the first")
     {
@@ -394,8 +407,8 @@ TEST_CASE("Tab goes through the ten buttons of the open drawer and stays inside 
             CHECK(rig.app.toggles.isOn(toggleTable()[index].toggle) == before[index]);
         CHECK(rig.app.toggles.playheadStyle() == styleBefore);
 
-        for (int press = 0; press < 11; ++press) {
-            const auto& expected = titles[static_cast<size_t>(press % 10)];
+        for (int press = 0; press < 12; ++press) {
+            const auto& expected = titles[static_cast<size_t>(press % 11)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(false);
@@ -407,8 +420,8 @@ TEST_CASE("Tab goes through the ten buttons of the open drawer and stays inside 
     SUBCASE("Shift+Tab goes the other way and stays inside")
     {
         rig.openWithReturn();
-        for (int press = 0; press < 11; ++press) {
-            const auto& expected = titles[static_cast<size_t>(9 - press % 10)];
+        for (int press = 0; press < 12; ++press) {
+            const auto& expected = titles[static_cast<size_t>(10 - press % 11)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(true);

@@ -102,7 +102,8 @@ public:
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
     void soundSlotForABeat(SlotPosition);
     /// The press ended on the same slot, so it was a tap: puts the cursor there, selects it alone, moves the
-    /// velocity slider to a tapped note's loudness, and moves the playhead if that toggle is on. Silent.
+    /// velocity slider to a tapped note's loudness, and if their toggles are on, switches to the note's instrument
+    /// and moves the playhead. A stop counts as the note that it ends for the instrument. Silent.
     void tapSlot(SlotPosition);
     /// Selects a rectangle, such as SlotRect::spanning() while dragging. The cursor goes to its top left.
     void select(const SlotRect&);
@@ -251,6 +252,8 @@ private:
     bool pasteAt(SlotPosition topLeft, const SlotBlock&);
     void moveCursorTo(int row);
     void showVelocityOfNoteAtCursor();
+    void switchToInstrumentAt(SlotPosition);
+    std::optional<InstrumentNumber> instrumentAt(SlotPosition) const;
     void goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
     void startPlaying();
