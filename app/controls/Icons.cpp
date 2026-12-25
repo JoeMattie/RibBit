@@ -86,6 +86,9 @@ Drawing drawingOf(Icon icon)
     case Icon::hearStep:
         return {.lines = "M13 9 A5 5 0 0 1 13 15 M16.5 6 A9.5 9.5 0 0 1 16.5 18",
                 .solid = "M4 2 H10 V7.5 H4 Z M4 9.5 H10 V14.5 H4 Z M4 16.5 H10 V22 H4 Z"};
+    case Icon::noteToInstrument:
+        return {.lines = "M12 10 V14.5 M9.5 12 L12 14.5 L14.5 12 M2 17.5 H22 V22 H2 Z",
+                .solid = "M7.5 2 H16.5 V8 H7.5 Z"};
     case Icon::velocityToAll:
         return {.lines = "M2 5 H22", .solid = "M3 9 H7 V21 H3 Z M10 9 H14 V21 H10 Z M17 9 H21 V21 H17 Z"};
     case Icon::tapJumps:

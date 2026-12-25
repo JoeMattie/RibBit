@@ -180,7 +180,7 @@ A link works once that file has been added to the project.
 | Auto advance on note enter | Off | Moves the cursor 1 step after each note. | Observed | |
 | Play note on block touch | On | Tapping a note plays it. | Default Observed; effect Read, [manual, p. 18][m18] | |
 | Play row on step | On | STEP plays the notes in that step. | Default Observed; effect Read, [manual, p. 18][m18] | |
-| Change instrument on block touch | Off | Tapping a note makes its instrument the current one. | Observed | |
+| Change instrument on block touch | Off | Tapping a note makes its instrument the current one. | Observed | Change: ours is [on by default](#a-tap-shows-the-instrument). |
 | Set velocity for selection | Off | VEL changes every selected note, not just the cursor's. | Observed | |
 | Change playback position on touch | Off | Tapping a slot during playback moves the playhead to that step. | Observed | |
 | Transpose drum instruments | Off | Lets transpose change drum-kit notes. When off, drum notes are left alone with no message. | Observed | |
@@ -453,7 +453,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
 | Right click | Not possible | **Erases what is in the slot. On an empty slot, places a copy of everything that is selected.** See [Right click](#right-click-erase-or-place-a-copy). | First version |
-| Tapping a note | The velocity slider stays where it was | **The slider moves to that note's loudness.** | First version |
+| Tapping a note | The velocity slider stays where it was, and so does the instrument unless an option is on | **The slider moves to that note's loudness, and its instrument becomes the current one.** A toggle leaves the instrument alone. See [A tap shows the instrument](#a-tap-shows-the-instrument). | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
 | Recording live over existing notes | Not known | **The old notes stay.** A toggle wipes them instead. A new note recorded exactly on an old one replaces it. See [Live recording](#live-recording). | First version, after the first build Louie plays |
@@ -529,7 +529,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 | Play from the start of the pattern | On | Play starts at step 1 of the pattern on screen. | Play carries on from where it stopped. | Yes |
 | Hear a note when you tap it | On | Tapping a slot with a note plays that note. | Tapping is silent. | Yes |
 | Hear the whole step when you move with STEP | On | < STEP and STEP > play every note in the step they land on. | Moving is silent. | Yes |
-| Tapping a note switches to its instrument | Off | The tapped note's instrument becomes the current one. If the song has no instrument with that number, the current one stays. | The current instrument stays. | No. Add it when there is more than one instrument. |
+| Tapping a note switches to its instrument | On | The tapped note's instrument becomes the current one, because the note itself shows only its name. If the song has no instrument with that number, the current one stays. See [A tap shows the instrument](#a-tap-shows-the-instrument). | The current instrument stays. | Yes |
 | Velocity slider changes all selected notes | Off | The slider sets every selected note. | It sets only the note under the cursor. | Yes |
 | Tapping the grid moves the playhead | Off | Tapping a slot during playback makes playback jump to that step of the pattern **on screen**. If that pattern has a break on that step or an earlier one, on any track, there is no jump and playback carries on in order. The rest of the tap still happens. See [Jumping by tapping the grid](#jumping-by-tapping-the-grid). | Tapping does not affect playback. | Yes |
 | Transpose also affects drums | Off | Transpose changes drum notes too. | Drum notes are left alone. | No. Add it when there are drum presets. The [synth proposal](synth-proposal.md) says how the app knows that a sound is a drum. |
@@ -544,7 +544,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 **How Set instrument works.** What it does is decided. Its place, its name and when it is grey are defaults that are easy to change.
 
 - **Where:** in the instrument row, between the right arrow and Copy, under the name **Set notes**. The row stands under the grid and at the top of the synth panel, so the button is in both.
-- **How to use it:** select notes, choose an instrument with the arrows or the list, and press the button. Choosing an instrument changes no note, and the notes stay selected.
+- **How to use it:** select notes, choose an instrument with the arrows or the list, and press the button. Choosing an instrument changes no note, and the notes stay selected. The order matters: a tap on a note after choosing [switches to the instrument of that note](#a-tap-shows-the-instrument).
 - **It is one Undo step.** When all selected notes have the current instrument already, nothing changes and there is no step.
 - **It makes no sound.** While the song plays, each note uses the new instrument from its next start, except a glide note that takes over a held note, which keeps the held sound's instrument.
 - **It is grey while no note is selected.** Its tooltip, which a screen reader reads out, then says to select a note first.
@@ -566,6 +566,17 @@ after    E-2  C-2  .    D-2
 ```
 
 **What was under MORE in iSequence is still unknown.** The manual lists four commands (see [MORE menu](#more-menu)), while Louie remembers toggles: "im pretty sure it was exactly these type of toggle buttons that were under the more". Louie will check on an iPad. This does not hold up our app, because ours has no MORE menu.
+
+### A tap shows the instrument
+
+A note shows only its name, and its colour tells the instruments apart. A tap tells which one it is. Louie: "you can see the color and you can click on a note to then verify which instrument number that is." So this toggle is on by default, unlike in iSequence. These details are a **Proposal**:
+
+- **What you see:** the instrument row shows the number, the name and the colour of that instrument, and so does the synth panel. New notes get that instrument too.
+- **A glide note** counts like any other note: its own instrument, whose colour it shows.
+- **A tap on a stop** switches to the instrument of the note that it ends, where [its line](#how-long-notes-ring) begins.
+- **Nothing changes** after a tap on an empty slot, a break, a stop without a line, or a note whose instrument the song does not have.
+- **Only a plain tap does it,** when you let go. With a key held, such as Shift, the instrument stays. It also stays after a click on one of several selected notes. Such a click selects that note alone, as always, so a second one switches. A selection, a drag, a copy, a right click, the wheel, the arrow keys, the Step buttons and the song that plays never switch the instrument.
+- **It is not an Undo step, and it makes no sound.** Whether the tapped note sounds is up to its own toggle.
 
 ### The fill of a note
 

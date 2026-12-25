@@ -1,4 +1,5 @@
 #include "Workspace.h"
+#include "../grid/StopLines.h"
 
 #include "core/playback/SongNames.h"
 #include "core/playback/Timing.h"
@@ -175,13 +176,34 @@ Status Workspace::openSong(Song song)
     return Done{};
 }
 
-void Workspace::tapSlot(SlotPosition position)
+void Workspace::tapSlot(SlotPosition position, bool isPlain)
 {
+    const auto isOneOfSeveral = selectedSlots.contains(position) && selectedNotes() > 1;
     const SlotRect slot = SlotRect::single(position);
     placeCursor({slot.track, slot.step}, slot);
     showVelocityOfNoteAtCursor();
+    if (toggles.isOn(Toggle::tapSwitchesInstrument) && isPlain && !isOneOfSeveral)
+        switchToInstrumentAt(cursorPosition);
     if (toggles.isOn(Toggle::tapMovesPlayhead))
         movePlayheadTo(cursorPosition.step);
+}
+
+/// The instrument of the note in this slot, or of the note that a stop here ends. A number that the song does not have
+/// changes nothing.
+void Workspace::switchToInstrumentAt(SlotPosition position)
+{
+    const auto instrument = instrumentAt(position);
+    if (instrument && editor.song().findInstrument(*instrument))
+        setInstrument(*instrument);
+}
+
+std::optional<InstrumentNumber> Workspace::instrumentAt(SlotPosition position) const
+{
+    if (const Note* note = noteAt(position))
+        return note->instrument;
+    const auto lines = grid::stopLines(shownSlots());
+    const auto line = std::ranges::find(lines, position, &grid::StopLine::to);
+    return line == lines.end() ? std::nullopt : std::optional(line->instrument);
 }
 
 void Workspace::select(const SlotRect& rect)
@@ -387,10 +409,11 @@ void Workspace::hearChosenSound(const Note& note)
     held.sound(beatPreviews, cursorPosition.track, note, chosenSoundLength);
 }
 
-bool Workspace::isNoteSelected() const
+int Workspace::selectedNotes() const
 {
-    return std::ranges::any_of(copySlots(shownSlots(), selectedSlots).slots,
-                               [](const Slot& slot) { return std::holds_alternative<Note>(slot); });
+    return static_cast<int>(
+        std::ranges::count_if(copySlots(shownSlots(), selectedSlots).slots,
+                              [](const Slot& slot) { return std::holds_alternative<Note>(slot); }));
 }
 
 void Workspace::clear()

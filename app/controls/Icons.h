@@ -37,6 +37,7 @@ enum class Icon {
     fromPatternStart,
     hearTap,
     hearStep,
+    noteToInstrument,
     velocityToAll,
     tapJumps,
     playheadLine,

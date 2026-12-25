@@ -9,7 +9,7 @@ namespace iconsequence {
 
 namespace {
 
-constexpr int columns = 4;
+constexpr int columns = 5;
 constexpr int gap = 4;
 constexpr int buttonWidth = 79;
 constexpr int buttonHeight = 50; // Three rows of these fit under the controls.
@@ -33,6 +33,8 @@ Icon iconOf(Toggle toggle)
         return Icon::hearTap;
     case Toggle::hearStep:
         return Icon::hearStep;
+    case Toggle::tapSwitchesInstrument:
+        return Icon::noteToInstrument;
     case Toggle::velocityChangesSelection:
         return Icon::velocityToAll;
     case Toggle::tapMovesPlayhead:
