@@ -48,7 +48,7 @@ private:
     int heldKey = 0;
     juce::uint32 heldKeyCameAt = 0;
 
-    // The first click of a run, and when the last one was that reached something.
+    // The first click of a run, and when the last one was that reached something or was lost on a question.
     std::optional<juce::Point<float>> clickedPlace;
     juce::Component::SafePointer<juce::Component> clickedPart;
     juce::Array<juce::Component*> areasThen; // The children of the page. Only to compare, because they may be gone.

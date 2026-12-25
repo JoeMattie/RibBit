@@ -1,4 +1,5 @@
 #include "../synth/HiddenWindow.h"
+#include "ClickRun.h"
 #include "PageRig.h"
 #include "files/QuestionBox.h"
 #include "grid/GridArea.h"
@@ -32,6 +33,16 @@ struct QuickPage : test::DeskRig {
         window.setWantsKeyboardFocus(true); // As the real one does.
     }
     ~QuickPage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
+
+    void put(int track, int step, const Slot& slot)
+    {
+        REQUIRE(app.editor.apply(setSlot(app.workspace.shownPatternId(), {track, step}, slot)).ok());
+        settle();
+    }
+    Pitch pitchAt(int track, int step) const
+    {
+        return std::get<Note>(app.workspace.shownPattern().at({track, step})).pitch;
+    }
 
     juce::Button& button(const juce::String& text) { return test::PageRig::button(page, text); }
     juce::String panel()
@@ -198,6 +209,47 @@ TEST_CASE("a question that comes up by itself is not answered by the second clic
     CHECK(partOf<QuestionBox>(rig.page) != nullptr);
 }
 
+TEST_CASE("clicks that go on after an answer never answer the question that comes next")
+{
+    const Question question{.title = "Next?", .text = "Text", .lines = {}, .answers = {{"OK"}}};
+    int answers = 0;
+    const auto clickFiveTimes = [&](QuickPage& rig, int pause) { // False when this machine was too slow.
+        const auto place = rig.placeOf(test::PageRig::button(*partOf<QuestionBox>(rig.page), "OK"));
+        test::ClickRun run;
+        rig.click(place);
+        REQUIRE(answers == 1);
+        for (int number = 2; number <= 5; ++number) {
+            if (!run.waitForNext(pause))
+                return false;
+            rig.click(place, pause);
+            CAPTURE(number);
+            CHECK(rig.wasLost());
+            REQUIRE(answers == 1);
+        }
+        juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
+        rig.click(place);
+        CHECK(answers == 2);
+        return true;
+    };
+    for (const int pause : {150, 250, 400}) {
+        CAPTURE(pause);
+        for (int tries = 1;; ++tries) {
+            QuickPage rig;
+            juce::MouseEvent::setDoubleClickTimeout(test::ClickRun::doubleClick);
+            answers = 0;
+            const auto askLast = [&] {
+                ++answers;
+                rig.desk.ask(question, {[&] { ++answers; }});
+            };
+            rig.desk.ask(question, {askLast});
+            rig.settle();
+            if (clickFiveTimes(rig, pause))
+                break;
+            REQUIRE(tries < 10);
+        }
+    }
+}
+
 namespace {
 juce::uint32 now()
 {
@@ -223,11 +275,11 @@ TEST_CASE("clicks on another button count again when the pause after closing the
     const auto up = rig.placeOf(test::find<juce::Button>(rig.page, "Transpose up a semitone"));
     while (now() - closed < 2000) {
         juce::Thread::sleep(150);
-        const auto pitch = rig.noteAt(0, 0)->pitch;
+        const auto pitch = rig.pitchAt(0, 0);
         const auto pressed = now();
         CAPTURE(pressed - closed);
         rig.click(up, 150);
-        const auto counts = rig.noteAt(0, 0)->pitch != pitch;
+        const auto counts = rig.pitchAt(0, 0) != pitch;
         if (pressed - closed >= pause)
             CHECK(counts);
         if (now() - beforeClosing < pause)

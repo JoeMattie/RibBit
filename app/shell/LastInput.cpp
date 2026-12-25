@@ -72,9 +72,13 @@ bool LastInput::isSameClick(juce::Point<float> place) const
 void LastInput::mouseDown(const juce::MouseEvent& event)
 {
     returnedAt.reset();
-    if (dynamic_cast<RefusedClicks*>(event.eventComponent) != nullptr)
-        return; // Or the page would refuse for as long as somebody goes on clicking.
     const auto place = event.getEventRelativeTo(&page).position;
+    if (dynamic_cast<RefusedClicks*>(event.eventComponent) != nullptr) {
+        // An answer can throw work away, so a question waits until the clicking ends. Any other button would seem dead.
+        if (findQuestion() != nullptr && isSameClick(place))
+            clickedAt = juce::Time::getMillisecondCounter();
+        return;
+    }
     const auto goesOn = isSameClick(place) && targetAt(page, *clickedPlace).part == event.eventComponent;
     if (!goesOn) {
         clickedPlace = place;
