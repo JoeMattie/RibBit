@@ -41,11 +41,14 @@ struct Computer {
 
     HomeFolder homeOf(const juce::File& folder)
     {
-        waited = {};
-        return homeFolderFor(disk, placeOf(folder), [this](std::chrono::milliseconds time) {
-            waited += time;
-            duringWait();
-        });
+        passed = {};
+        return homeFolderFor(disk, placeOf(folder),
+                             {.now = [this] { return std::chrono::steady_clock::time_point{passed}; },
+                              .wait =
+                                  [this](std::chrono::milliseconds time) {
+                                      passed += time;
+                                      duringWait();
+                                  }});
     }
 
     PlaceOfApp placeOf(const juce::File& folder) const
@@ -53,6 +56,7 @@ struct Computer {
         return {.isOnWindows = isOnWindows,
                 .app = pathTo(folder),
                 .temporary = pathTo(temporary),
+                .programs = {pathTo(programs), pathTo(olderPrograms)},
                 .documents = pathTo(documents)};
     }
 
@@ -105,10 +109,12 @@ struct Computer {
     ShortFolder root;
     juce::File app = root.folder.getChildFile("Music/RibBit");
     juce::File temporary = root.folder.getChildFile("Local/Temp");
+    juce::File programs = root.folder.getChildFile("Program Files");
+    juce::File olderPrograms = root.folder.getChildFile("Program Files (x86)");
     juce::File documents = root.folder.getChildFile("Documents/RibBit");
     test::DiskWithOthers disk;
     bool isOnWindows = true;
-    std::chrono::milliseconds waited{};
+    std::chrono::milliseconds passed{}; // On the clock of the test.
     std::function<void()> duringWait = [] {};
 };
 } // namespace
@@ -153,8 +159,10 @@ TEST_CASE("an app that was started inside its zip has its home folder in Documen
     SUBCASE("also if songs are there, because somebody can zip the whole folder, and this one does not last")
     {
         computer.app = computer.temporary.getChildFile("RibBit");
+        CHECK_FALSE(computer.home().leavesSongs);
         computer.putFile("Songs/Bus.rib");
         computer.checkThatItIsInDocuments(WhyDocuments::insideZip);
+        CHECK(computer.home().leavesSongs); // The person has to be told.
     }
     SUBCASE("but a folder beside the temporary one is no zip, however its name begins")
     {
@@ -201,6 +209,13 @@ TEST_CASE("when nobody can tell where temporary files are, a new copy has its ho
     }
 }
 
+TEST_CASE("when the system names no folder for temporary files, nobody can tell either")
+{
+    Computer computer;
+    computer.temporary = juce::File{};
+    computer.checkThatItIsInDocuments(WhyDocuments::maybeInsideZip);
+}
+
 TEST_CASE("a drive whose folders cannot be compared is not the one for temporary files")
 {
     Computer computer;
@@ -237,6 +252,40 @@ TEST_CASE("files of others beside a program that was dragged out of its zip do n
     for (const auto* name : {"LICENSE.txt", "Songs/Bus.mp3", "Sounds/Horn.wav", "Exports/Bus.wav"})
         computer.putFile(name);
     computer.checkThatItIsInDocuments(WhyDocuments::withoutItsFiles);
+}
+
+TEST_CASE("a new copy among the programs of Windows has its home folder in Documents, also when it can write there")
+{
+    Computer computer;
+    for (const auto& programs : {computer.programs, computer.olderPrograms})
+        for (const auto* place : {"RibBit", "Music/RibBit"}) {
+            CAPTURE(place);
+            computer.app = programs.getChildFile(place);
+            REQUIRE(computer.app.createDirectory());
+            Computer::putLicences(computer.app);
+            computer.checkThatItIsInDocuments(WhyDocuments::amongPrograms);
+            for (const auto* folder : {"Songs", "Exports", "Sounds"}) // As somebody can make them by hand.
+                REQUIRE(computer.app.getChildFile(folder).createDirectory());
+            computer.checkThatItIsInDocuments(WhyDocuments::amongPrograms);
+        }
+
+    SUBCASE("but songs that are there count")
+    {
+        computer.putFile("Songs/Bus.rib");
+        computer.checkThatItIsBesideTheApp();
+    }
+    SUBCASE("a folder with a name like that is not one of them")
+    {
+        computer.app = computer.root.folder.getChildFile("Program Files of mine/RibBit");
+        REQUIRE(computer.app.createDirectory());
+        Computer::putLicences(computer.app);
+        computer.checkThatItIsBesideTheApp();
+    }
+    SUBCASE("nothing is among them when the system does not name them")
+    {
+        computer.programs = computer.olderPrograms = juce::File{};
+        computer.checkThatItIsBesideTheApp();
+    }
 }
 
 TEST_CASE("a path that leaves no room for the names of songs sends the home folder of a new copy to Documents")
@@ -305,7 +354,18 @@ TEST_CASE("a folder that refuses files sends the home folder of a new copy to Do
         REQUIRE(songs.replaceWithText("no folder"));
         computer.checkThatItIsInDocuments(WhyDocuments::cannotWrite);
     }
-    CHECK(computer.waited == std::chrono::seconds{1}); // It tries that long.
+    CHECK(computer.passed == std::chrono::seconds{1}); // It tries that long.
+}
+
+TEST_CASE("a drive that takes its time to refuse files does not make the start much longer")
+{
+    Computer computer;
+    computer.disk.insteadOfMakeFile = [&](const auto&) {
+        computer.passed += std::chrono::milliseconds{700};
+        return DiskResult::unreachable;
+    };
+    computer.checkThatItIsInDocuments(WhyDocuments::cannotWrite);
+    CHECK(computer.passed < std::chrono::seconds{2});
 }
 
 TEST_CASE("the folder of the app may refuse files when the person's own folders are there and take them")
@@ -325,9 +385,9 @@ TEST_CASE("a folder that is only busy for a moment is tried again")
         CAPTURE(static_cast<int>(trouble));
         auto isBusy = true;
         computer.disk.insteadOfMakeFile = [&](const auto&) { return isBusy ? std::optional{trouble} : std::nullopt; };
-        computer.duringWait = [&] { isBusy = computer.waited < std::chrono::milliseconds{700}; };
+        computer.duringWait = [&] { isBusy = computer.passed < std::chrono::milliseconds{700}; };
         computer.checkThatItIsBesideTheApp();
-        CHECK(computer.waited < std::chrono::seconds{1});
+        CHECK(computer.passed < std::chrono::seconds{1});
     }
 }
 
@@ -341,7 +401,7 @@ TEST_CASE("songs and own sounds beside the app always count, so that they never 
         const auto folder = juce::String{name}.upToFirstOccurrenceOf("/", false, false);
         computer.lock({computer.app, computer.app.getChildFile(folder)});
         computer.checkThatItIsBesideTheAppButTakesNoFiles();
-        CHECK(computer.waited == std::chrono::seconds{1});
+        CHECK(computer.passed == std::chrono::seconds{1});
         computer.lock({});
 
         const auto deeper = computer.app.getSiblingFile(juce::String::repeatedString("a", 150));
@@ -360,26 +420,64 @@ TEST_CASE("a folder for songs that cannot be read counts as one with songs")
     const auto songs = computer.app.getChildFile("Songs");
     REQUIRE(songs.createDirectory());
     computer.lock({computer.app, songs});
-    computer.disk.insteadOfList = [&](const auto& folder) {
+    const auto refuse = [&](const auto& folder) {
         return folder == pathTo(songs) ? std::optional{DiskResult::notAllowed} : std::nullopt;
     };
+    SUBCASE("its files")
+    {
+        computer.disk.insteadOfList = refuse;
+    }
+    SUBCASE("only the folders in it")
+    {
+        computer.disk.insteadOfListFolders = refuse;
+    }
     computer.checkThatItIsBesideTheAppButTakesNoFiles();
 }
 
-TEST_CASE("what a crash left behind while the app tried to write goes at the next start")
+TEST_CASE("a file with the name of the test file does not keep the app from trying")
 {
     Computer computer;
     const auto left = computer.app.getChildFile("RibBit write test.tmp");
-    REQUIRE(left.create());
-    computer.checkThatItIsBesideTheApp();
-    CHECK_FALSE(left.exists());
-
-    SUBCASE("but never a file with something in it")
+    SUBCASE("one that a crash left behind, also if another program holds it, which takes long to find out")
+    {
+        REQUIRE(left.create());
+        computer.disk.beforeRemoveOurs = [&](const auto&) {
+            computer.passed += std::chrono::seconds{2};
+            return DiskResult::inUse;
+        };
+    }
+    SUBCASE("one of a person")
     {
         REQUIRE(left.replaceWithText("notes of a person"));
-        computer.home();
-        CHECK(left.loadFileAsString() == "notes of a person");
     }
+    computer.checkThatItIsBesideTheApp();
+    CHECK(computer.passed == std::chrono::seconds{0});
+    CHECK(left.exists());
+}
+
+TEST_CASE("what crashes left behind while the app tried to write goes later, but never a file with something in it")
+{
+    Computer computer;
+    juce::StringArray names; // All that it can try.
+    computer.disk.insteadOfMakeFile = [&](const auto& file) {
+        names.addIfNotAlreadyThere(fileOf(file).getFileName());
+        return DiskResult::taken;
+    };
+    computer.home();
+    REQUIRE(names.size() > 1);
+    for (const auto* folder : {"", "Songs", "Exports", "Sounds"})
+        for (const auto& name : names) {
+            REQUIRE(computer.app.getChildFile(folder).createDirectory());
+            REQUIRE(computer.app.getChildFile(folder).getChildFile(name).create());
+        }
+    const auto notes = computer.app.getChildFile("Songs").getChildFile(names[0]);
+    REQUIRE(notes.replaceWithText("notes of a person"));
+
+    removeLeftTries(computer.disk, computer.placeOf(computer.app));
+    const auto files = computer.app.findChildFiles(juce::File::findFiles, true, "*.tmp");
+    REQUIRE(files.size() == 1);
+    CHECK(files[0] == notes);
+    CHECK(notes.loadFileAsString() == "notes of a person");
 }
 
 TEST_CASE("a full drive stays the home of its songs")
@@ -398,6 +496,10 @@ TEST_CASE("the home folder is not switched on yet: songs, exports and sounds sta
     CHECK(now.exports == computer.documents.getChildFile("Exports"));
     CHECK(now.sounds == computer.documents.getChildFile("Sounds"));
 
+#if !JUCE_WINDOWS
+    // A Mac makes a folder there as soon as somebody asks, and only Windows needs to know.
+    CHECK(PlaceOfApp::ofThisApp().temporary.empty());
+#endif
     const auto ofThisUser = AppFolders::ofThisUser();
     CHECK(ofThisUser.songs == fileOf(HomeFolder::inDocuments()).getChildFile("Songs"));
 }

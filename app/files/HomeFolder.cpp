@@ -5,13 +5,11 @@
 
 #include <algorithm>
 #include <array>
-#include <thread>
 
 namespace iconsequence {
 
 namespace {
 namespace fs = std::filesystem;
-using Wait = std::function<void(std::chrono::milliseconds)>;
 
 constexpr std::array licences{"LICENSE.txt", "NOTICE.txt", "THIRD-PARTY-NOTICES.txt"};
 
@@ -19,6 +17,8 @@ constexpr std::array licences{"LICENSE.txt", "NOTICE.txt", "THIRD-PARTY-NOTICES.
 // the system does not tell which folder `around` is. When it does, no folder that it cannot tell is that one.
 std::optional<bool> isInside(Disk& disk, const fs::path& folder, const fs::path& around)
 {
+    if (around.empty())
+        return std::nullopt;
     if (disk.look(around) == Found::nothing)
         return false;
     for (auto at = disk.resolved(folder); !at.empty(); at = at.parent_path()) {
@@ -27,28 +27,32 @@ std::optional<bool> isInside(Disk& disk, const fs::path& folder, const fs::path&
         if (at == at.parent_path())
             break;
     }
-    return disk.isSameFile(around, around.parent_path()) ? std::optional{false} : std::nullopt;
+    // With another name for the same folder, because nobody asks the system about two equal ones.
+    return disk.isSameFile(around, around / ".") ? std::optional{false} : std::nullopt;
+}
+
+bool isNoFolder(Disk& disk, const fs::path& folder)
+{
+    const auto found = disk.look(folder);
+    return found == Found::nothing || found == Found::file;
 }
 
 // Also when the folder does not let anybody look.
 bool mayHold(Disk& disk, const fs::path& folder, const FileKind& kind)
 {
-    const auto found = disk.look(folder);
-    if (found == Found::nothing || found == Found::file)
-        return false;
     std::vector<FileInFolder> files;
-    return disk.list(folder, files) != DiskResult::done ||
-           std::ranges::any_of(files, [&](const FileInFolder& file) { return isNamedLike(kind, file.name); });
+    return !isNoFolder(disk, folder) &&
+           (disk.list(folder, files) != DiskResult::done ||
+            std::ranges::any_of(files, [&](const FileInFolder& file) { return isNamedLike(kind, file.name); }));
 }
 
 bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind)
 {
     std::vector<std::string> inside;
-    if (mayHold(disk, folder, kind))
-        return true;
-    static_cast<void>(disk.listFolders(folder, inside));
-    return std::ranges::any_of(inside,
-                               [&](const std::string& name) { return mayHold(disk, folder / pathOf(name), kind); });
+    const auto holdsOne = [&](const std::string& name) { return mayHold(disk, folder / pathOf(name), kind); };
+    return !isNoFolder(disk, folder) &&
+           (mayHold(disk, folder, kind) || disk.listFolders(folder, inside) != DiskResult::done ||
+            std::ranges::any_of(inside, holdsOne));
 }
 
 bool mayHoldSongsOrSounds(Disk& disk, const fs::path& home)
@@ -76,15 +80,23 @@ bool hasRoomForNames(Disk& disk, const fs::path& home)
     return letters + longestSong <= longestPath;
 }
 
+// Always the same few names, so that a later start knows what a crash has left behind.
+std::vector<fs::path> triesIn(const fs::path& folder)
+{
+    std::vector<fs::path> tries;
+    for (const auto* number : {"", " 2", " 3", " 4", " 5"})
+        tries.push_back(folder / pathOf(std::string{ICONSEQUENCE_PRODUCT_NAME " write test"} + number + ".tmp"));
+    return tries;
+}
+
 // Only an attempt shows what rights, a switch on the stick or a protection of folders allow.
 bool canWriteIn(Disk& disk, const fs::path& folder)
 {
-    // Always the same name, so that the next start can remove what a crash leaves behind.
-    const auto attempt = folder / pathOf(ICONSEQUENCE_PRODUCT_NAME " write test.tmp");
     std::unique_ptr<NewFile> file;
-    auto made = disk.makeFile(attempt, file);
-    if (made == DiskResult::taken && isGone(disk.removeOurs(attempt, checksumOf({}))))
-        made = disk.makeFile(attempt, file);
+    auto made = DiskResult::taken;
+    for (const auto& attempt : triesIn(folder))
+        if (made == DiskResult::taken) // By a person, a crash or another copy of the app that is starting, too.
+            made = disk.makeFile(attempt, file);
     if (file != nullptr)
         file->discard();
     return made == DiskResult::done || made == DiskResult::full; // Saving tells the person when a drive is full.
@@ -100,20 +112,19 @@ bool canHoldSongs(Disk& disk, const fs::path& home)
 }
 
 // A virus scanner, a program that syncs or a slow stick can hold a folder for a moment.
-bool canHoldSongsSoon(Disk& disk, const fs::path& home, const Wait& wait)
+bool canHoldSongsSoon(Disk& disk, const fs::path& home, const Clock& clock)
 {
-    constexpr int mostTries = 5;
-    constexpr std::chrono::milliseconds betweenTries{250};
-    for (int tries = 1; !canHoldSongs(disk, home); ++tries) {
-        if (tries == mostTries)
+    const auto end = clock.now() + std::chrono::seconds{1};
+    while (!canHoldSongs(disk, home)) {
+        if (clock.now() >= end)
             return false;
-        wait(betweenTries);
+        clock.wait(std::chrono::milliseconds{250});
     }
     return true;
 }
 } // namespace
 
-HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Wait& wait)
+HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock)
 {
     const auto inDocuments = [&](WhyDocuments why) {
         return HomeFolder{.folder = place.documents, .whyDocuments = why};
@@ -121,24 +132,37 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Wait& wait)
     if (!place.isOnWindows)
         return inDocuments(WhyDocuments::notOnWindows);
     const auto isInsideZip = isInside(disk, place.app, place.temporary);
-    if (isInsideZip == true)
-        return inDocuments(WhyDocuments::insideZip);
+    const auto isNewCopy = !mayHoldSongsOrSounds(disk, place.app);
+    if (isInsideZip == true) {
+        auto home = inDocuments(WhyDocuments::insideZip);
+        home.leavesSongs = !isNewCopy;
+        return home;
+    }
 
     // Songs that are there count more than all that follows, or they would seem to be gone.
-    const auto isNewCopy = !mayHoldSongsOrSounds(disk, place.app);
     if (isNewCopy) {
+        const auto holdsTheApp = [&](const fs::path& folder) { return isInside(disk, place.app, folder) == true; };
         if (!isInsideZip)
             return inDocuments(WhyDocuments::maybeInsideZip);
         if (!hasAllLicences(disk, place.app))
             return inDocuments(WhyDocuments::withoutItsFiles);
+        if (std::ranges::any_of(place.programs, holdsTheApp))
+            return inDocuments(WhyDocuments::amongPrograms);
         if (!hasRoomForNames(disk, place.app))
             return inDocuments(WhyDocuments::pathTooLong);
     }
-    const Wait sleep = [](std::chrono::milliseconds time) { std::this_thread::sleep_for(time); };
-    const auto canWrite = canHoldSongsSoon(disk, place.app, wait ? wait : sleep);
+    const auto canWrite = canHoldSongsSoon(disk, place.app, clock);
     if (isNewCopy && !canWrite)
         return inDocuments(WhyDocuments::cannotWrite);
     return {.folder = place.app, .whyDocuments = {}, .canWrite = canWrite};
+}
+
+void removeLeftTries(Disk& disk, const PlaceOfApp& place)
+{
+    const auto folders = AppFolders::in(place.app);
+    for (const auto& each : {place.app, pathTo(folders.songs), pathTo(folders.exports), pathTo(folders.sounds)})
+        for (const auto& attempt : triesIn(each))
+            static_cast<void>(disk.removeOurs(attempt, checksumOf({}))); // The next start tries again.
 }
 
 fs::path HomeFolder::inDocuments()
@@ -155,13 +179,16 @@ HomeFolder HomeFolder::ofThisApp()
 
 PlaceOfApp PlaceOfApp::ofThisApp()
 {
-    const auto isOnWindows = (juce::SystemStats::getOperatingSystemType() & juce::SystemStats::Windows) != 0;
+    PlaceOfApp place{.documents = HomeFolder::inDocuments()};
+#if JUCE_WINDOWS // A Mac would make an empty folder for temporary files.
     const auto program = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
-    const auto temporary = juce::File::getSpecialLocation(juce::File::tempDirectory);
-    return {.isOnWindows = isOnWindows,
-            .app = pathTo(program.getParentDirectory()),
-            .temporary = pathTo(temporary),
-            .documents = HomeFolder::inDocuments()};
+    place.isOnWindows = true;
+    place.app = pathTo(program.getParentDirectory());
+    place.temporary = pathTo(juce::File::getSpecialLocation(juce::File::tempDirectory));
+    place.programs = {pathTo(juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory)),
+                      pathTo(juce::File::getSpecialLocation(juce::File::globalApplicationsDirectoryX86))};
+#endif
+    return place;
 }
 
 } // namespace iconsequence

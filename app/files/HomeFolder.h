@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <thread>
+#include <vector>
 
 namespace iconsequence {
 
@@ -15,8 +17,9 @@ enum class WhyDocuments {
     insideZip,       // The app was started from the folder for temporary files, which does not last.
     maybeInsideZip,  // The system does not tell where that folder is.
     withoutItsFiles, // Only the program was taken out of its zip.
+    amongPrograms,   // In a folder where usually only an administrator can write, such as Program Files.
     pathTooLong,     // It leaves no room for the names of songs.
-    cannotWrite      // Such as in Program Files.
+    cannotWrite
 };
 
 // The folder that has the person's Songs, Exports and Sounds in it: the one of RibBit.exe, or RibBit in Documents.
@@ -24,23 +27,34 @@ struct HomeFolder {
     std::filesystem::path folder;             // Need not be there yet.
     std::optional<WhyDocuments> whyDocuments; // Empty when it is the folder of the app.
     bool canWrite = true;                     // Else songs are beside the app, but it takes no new files.
+    bool leavesSongs = false; // Songs or sounds lie beside an app inside a zip, and it does not show them.
 
-    // Tries to write there, for up to a second, so ask once at the start and not on every use.
+    // Tries to write there. That can take a second, or longer on a drive that answers slowly. So ask once at the start
+    // and not on every use.
     static HomeFolder ofThisApp();
     static std::filesystem::path inDocuments();
 };
 
 struct PlaceOfApp {
     bool isOnWindows = false;
-    std::filesystem::path app;       // The folder of the program.
-    std::filesystem::path temporary; // Where the system wants temporary files. Unpackers use it, too.
-    std::filesystem::path documents; // The home folder there.
+    std::filesystem::path app;                   // The folder of the program.
+    std::filesystem::path temporary;             // Where the system wants temporary files. Unpackers use it, too.
+    std::vector<std::filesystem::path> programs; // Where the system wants programs.
+    std::filesystem::path documents;             // The home folder there.
 
-    static PlaceOfApp ofThisApp();
+    static PlaceOfApp ofThisApp(); // Only Windows gets all of it.
 };
 
-// Tests pass a way to wait that takes no time.
-HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place,
-                         const std::function<void(std::chrono::milliseconds)>& wait = {});
+// Tests pass one of their own.
+struct Clock {
+    std::function<std::chrono::steady_clock::time_point()> now = std::chrono::steady_clock::now;
+    std::function<void(std::chrono::milliseconds)> wait = [](auto time) { std::this_thread::sleep_for(time); };
+};
+
+HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock = {});
+
+// Removes the empty files that a crash can leave behind while homeFolderFor() tries to write. A file that another
+// program holds takes some seconds, so do this in the background.
+void removeLeftTries(Disk& disk, const PlaceOfApp& place);
 
 } // namespace iconsequence

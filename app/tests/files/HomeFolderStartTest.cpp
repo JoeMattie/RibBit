@@ -1,3 +1,4 @@
+#include "DiskWithOthers.h"
 #include "FileToDelete.h"
 #include "files/HomeFolder.h"
 #include "files/Paths.h"
@@ -32,6 +33,8 @@ juce::String inWords(std::optional<WhyDocuments> why)
         return "maybe inside the zip";
     case WhyDocuments::withoutItsFiles:
         return "without its files";
+    case WhyDocuments::amongPrograms:
+        return "among the programs";
     case WhyDocuments::pathTooLong:
         return "path too long";
     case WhyDocuments::cannotWrite:
@@ -46,17 +49,22 @@ void run(const juce::StringArray& command)
     REQUIRE(process.start(command));
     const auto said = process.readAllProcessOutput();
     INFO(command.joinIntoString(" ") << ": " << said);
+    REQUIRE(process.waitForProcessToFinish(30'000)); // It can say its last word a moment before it ends.
     REQUIRE(process.getExitCode() == 0);
 }
 
 // Not among the temporary files, as this program itself.
 struct Folder {
-    Folder() { REQUIRE(place.createDirectory()); }
+    explicit Folder(const juce::File& around = thisProgram().getParentDirectory())
+        : place(around.getChildFile("home-" + juce::Uuid{}.toString().substring(0, 8)))
+    {
+        REQUIRE(place.createDirectory());
+    }
     ~Folder() { place.deleteRecursively(); }
     Folder(const Folder&) = delete;
     Folder& operator=(const Folder&) = delete;
 
-    const juce::File place = thisProgram().getSiblingFile("home-" + juce::Uuid{}.toString().substring(0, 8));
+    const juce::File place;
 };
 
 void unpackInto(const juce::File& folder)
@@ -137,7 +145,8 @@ private:
 // A drive of its own, with the file system of most sticks. Only an administrator can make one.
 class Stick {
 public:
-    Stick()
+    // In two parts, so that the drive goes again also when making it fails halfway.
+    Stick() : Stick(freeLetter())
     {
         diskpart({"create vdisk file=\"" + image() + "\" maximum=300 type=expandable", select(), "attach vdisk",
                   "create partition primary", "format fs=fat32 quick", "assign letter=" + letter.substring(0, 1)});
@@ -153,6 +162,8 @@ public:
     Stick& operator=(const Stick&) = delete;
 
 private:
+    explicit Stick(const juce::String& usedLetter) : letter(usedLetter) {}
+
     juce::String image() const { return folder.place.getChildFile("stick.vhd").getFullPathName(); }
     juce::String select() const { return "select vdisk file=\"" + image() + "\""; }
 
@@ -165,7 +176,7 @@ private:
     void diskpart(const juce::StringArray& lines) const { run({"diskpart", "/s", script(lines)}); }
 
     const Folder folder;
-    const juce::String letter = freeLetter();
+    const juce::String letter;
 
 public:
     const juce::File drive{letter + "\\"};
@@ -204,6 +215,22 @@ TEST_CASE("an app in the folder for temporary files has its home folder in Docum
     checkThatItIsInDocuments(letter.drive().getChildFile("RibBit"), "inside the zip");
 }
 
+TEST_CASE("a whole drive for temporary files does not hold an app on another drive, but nobody may have to guess that")
+{
+    const Folder drive;
+    const Folder folder;
+    unpackInto(folder.place);
+    const OtherLetter letter{drive.place};
+    test::DiskWithOthers disk;
+    const PlaceOfApp place{.isOnWindows = true,
+                           .app = pathTo(folder.place),
+                           .temporary = pathTo(letter.drive()),
+                           .documents = HomeFolder::inDocuments()};
+    CHECK(inWords(homeFolderFor(disk, place).whyDocuments) == "beside the app");
+    disk.cannotCompare = [&](const auto& path) { return path == place.temporary; };
+    CHECK(inWords(homeFolderFor(disk, place).whyDocuments) == "maybe inside the zip");
+}
+
 TEST_CASE("the home folder comes along when its drive gets another letter")
 {
     const Folder folder;
@@ -229,6 +256,24 @@ TEST_CASE("an app in a folder where nobody may write has its home folder in Docu
     checkThatItIsBesideTheApp(app, "beside the app, but it takes no files");
     run({"icacls", app.getFullPathName(), "/remove:d", everyone});
     checkThatItIsBesideTheApp(app);
+}
+
+TEST_CASE("an app among the programs of Windows has its home folder in Documents, also when it can write there")
+{
+    if (!test::isAtGitHub()) {
+        MESSAGE("Not tested, because only an administrator can put files there");
+        return;
+    }
+    for (const auto where : {juce::File::globalApplicationsDirectory, juce::File::globalApplicationsDirectoryX86}) {
+        const Folder folder{juce::File::getSpecialLocation(where)};
+        const auto app = folder.place.getChildFile("RibBit");
+        unpackInto(app);
+        checkThatItIsInDocuments(app, "among the programs");
+        const auto songs = app.getChildFile("Songs");
+        REQUIRE(songs.createDirectory());
+        REQUIRE(songs.getChildFile("Bus.rib").replaceWithText("a song"));
+        checkThatItIsBesideTheApp(app);
+    }
 }
 
 TEST_CASE("an app with a very long path has its home folder in Documents")
