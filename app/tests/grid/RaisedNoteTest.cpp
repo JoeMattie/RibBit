@@ -362,6 +362,41 @@ TEST_CASE("the notes know where the grid lies on the screen")
     }
 }
 
+TEST_CASE("in a window of any size, drawing a part of the grid again changes nothing")
+{
+    struct Window : juce::Component {
+        void paint(juce::Graphics& g) override { g.fillAll(look::colour::page); }
+    } window;
+    test::TestGrid t;
+    t.openPattern(test::fullPattern());
+    juce::Component page;
+    window.setSize(1728, 1080);
+    page.setSize(1280, 800);
+    t.grid.setTopLeftPosition(layout::areaBounds().grid.getPosition());
+    page.addAndMakeVisible(t.grid);
+    window.addAndMakeVisible(page);
+    for (const auto size : {1.35f, 0.83f})
+        for (const auto sharpness : {1.0f, 2.0f}) {
+            CAPTURE(size);
+            CAPTURE(sharpness);
+            page.setTransform(juce::AffineTransform::scale(size).translated(0.5f, 0.0f));
+            const auto area = window.getLocalArea(&page, t.grid.getBounds());
+            const auto whole = window.createComponentSnapshot(window.getLocalBounds(), true, sharpness);
+            auto image = whole.createCopy();
+            for (auto x = area.getX(); x < area.getRight(); x += 7) { // As the line does while the song plays.
+                juce::Graphics g{image};
+                g.addTransform(juce::AffineTransform::scale(sharpness));
+                g.reduceClipRegion(area.withX(x).withWidth(7));
+                window.paintEntireComponent(g, true);
+            }
+            int largest = 0;
+            for (int y = 0; y < whole.getHeight(); ++y)
+                for (int x = 0; x < whole.getWidth(); ++x)
+                    largest = std::max(largest, difference(whole.getPixelAt(x, y), image.getPixelAt(x, y)));
+            CHECK(largest <= 8); // Clipping can round a soft edge slightly differently.
+        }
+}
+
 TEST_CASE("a key can have any width and height, with borders as thick as always")
 {
     const auto body = juce::Colours::orange, face = juce::Colours::darkblue, behind = juce::Colours::black;
