@@ -13,7 +13,7 @@ using namespace iconsequence;
 using grid::GridPicture;
 
 namespace {
-constexpr std::array everyScale{1.0f, 0.6f, 2.0f}; // 0.6 is the smallest window, 768 x 480.
+constexpr std::array everyScale{1.0f, 0.75f, 2.0f}; // 0.75 is the smallest window, 960 x 600.
 constexpr std::array corners{SlotPosition{0, 0}, SlotPosition{0, 31}, SlotPosition{11, 0}, SlotPosition{11, 31}};
 constexpr SlotPosition middle{3, 9};
 
@@ -351,7 +351,7 @@ TEST_CASE("pictures of the note colours: a full pattern, a selected note close u
 {
     GridOnPage t;
     t.context.workspace.select(SlotRect::single({5, 18}));
-    for (const auto& [scale, name] : {std::pair{0.6f, "notes-smallest"}, {1.0f, "notes-usual"}, {2.0f, "notes-sharp"}})
+    for (const auto& [scale, name] : {std::pair{0.75f, "notes-smallest"}, {1.0f, "notes-usual"}, {2.0f, "notes-sharp"}})
         test::keepToLookAt(t.draw(scale), name);
 
     std::vector<juce::Image> closeUps;
@@ -380,7 +380,7 @@ TEST_CASE("pictures of the note colours: a full pattern, a selected note close u
     REQUIRE(t.context.workspace.change(setMuted(5, true)));
     t.settle();
     std::vector<juce::Image> silent;
-    for (const auto scale : {1.0f, 0.6f})
+    for (const auto scale : {1.0f, 0.75f})
         for (const auto cursor : {SlotPosition{2, 0}, SlotPosition{5, 3}}) {
             t.context.workspace.select(SlotRect::single(cursor));
             silent.push_back(t.draw(scale));

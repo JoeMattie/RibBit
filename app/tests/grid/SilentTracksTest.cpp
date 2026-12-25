@@ -219,7 +219,7 @@ TEST_CASE("only the number of a silent track has a tooltip")
 TEST_CASE("the sign can be read at every size, also when the cursor is on the track")
 {
     constexpr float enoughForGraphics = 4.5f;
-    for (const auto scale : {0.6f, 1.0f, 2.0f}) // 0.6 is the smallest window, 768 x 480.
+    for (const auto scale : {0.75f, 1.0f, 2.0f}) // 0.75 is the smallest window, 960 x 600.
         for (const auto cursor : {SlotPosition{2, 7}, SlotPosition{0, 0}}) {
             CAPTURE(scale);
             CAPTURE(cursor.track);
@@ -264,6 +264,6 @@ TEST_CASE("pictures of silent tracks, in the smallest window, the usual one and 
     auto withCursorElsewhere = busyPicture({5, 9});
     withCursorElsewhere.isSilent = allBut({0});
     for (const auto& [scale, name] :
-         {std::pair{0.6f, "silent-smallest"}, {1.0f, "silent-usual"}, {2.0f, "silent-sharp"}})
+         {std::pair{0.75f, "silent-smallest"}, {1.0f, "silent-usual"}, {2.0f, "silent-sharp"}})
         test::keepToLookAt(test::stacked({drawGrid(picture, scale), drawGrid(withCursorElsewhere, scale)}), name);
 }

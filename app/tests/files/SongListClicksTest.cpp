@@ -126,7 +126,7 @@ TEST_CASE("a triple click in the song list never saves over the file of the open
     SUBCASE("in a window of the usual size") {}
     SUBCASE("in a small window")
     {
-        size = {768, 480};
+        size = {960, 600};
     }
     const test::TemporaryFolder disk;
     RealPage rig{disk.appFolders(), size};

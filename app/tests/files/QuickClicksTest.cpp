@@ -36,13 +36,13 @@ struct QuickPage : test::DeskRig {
 
     void put(int track, int step, const Slot& slot)
     {
-        REQUIRE(app.editor.apply(setSlot(app.workspace.shownPatternId(), {track, step}, slot)).ok());
+        const SlotPosition place{track, step};
+        const auto pattern = app.workspace.shownColumn().at(rowOf(track));
+        REQUIRE(pattern.has_value());
+        REQUIRE(app.editor.apply(setSlot(*pattern, inPattern(place), slot)).ok());
         settle();
     }
-    Pitch pitchAt(int track, int step) const
-    {
-        return std::get<Note>(app.workspace.shownPattern().at({track, step})).pitch;
-    }
+    Pitch pitchAt(int track, int step) const { return std::get<Note>(app.workspace.shownSlot({track, step})).pitch; }
 
     juce::Button& button(const juce::String& text) { return test::PageRig::button(page, text); }
     juce::String panel()
@@ -70,7 +70,8 @@ struct QuickPage : test::DeskRig {
     // Nothing on the page took the last press.
     bool wasLost() const
     {
-        return lastPress.part.getComponent() == &page || dynamic_cast<RefusedClicks*>(lastPress.part.getComponent()) != nullptr;
+        return lastPress.part.getComponent() == &page ||
+               dynamic_cast<RefusedClicks*>(lastPress.part.getComponent()) != nullptr;
     }
 
     void type(const juce::KeyPress& key)
@@ -110,6 +111,9 @@ TEST_CASE("a double or triple click on a button that opens a panel over itself p
             QuickPage rig;
             auto* name = partOf<SoundNameButton>(*partOf<SynthArea>(rig.page));
             const auto isName = juce::String(text) == "the name of the sound";
+            const auto isInDrawer = juce::String(text) == "Sound settings" || juce::String(text) == "About";
+            if (isInDrawer)
+                rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options")));
             const auto place = isName ? rig.placeOf(*name) : rig.placeOf(rig.button(text));
             const auto song = rig.app.editor.song();
             rig.clickTimes(clicks, place);

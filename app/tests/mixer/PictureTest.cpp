@@ -65,7 +65,7 @@ double strongestContrast(const juce::Image& image, juce::Colour behind)
 }
 
 constexpr double canBeRead = 4.5; // Thin strokes in a small window are paler than their colour.
-const auto windowSizes = {juce::Point{768, 480}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
+const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
 
 TEST_CASE("the Mixer button opens the mixer, with the grid and the controls still in view")
@@ -92,7 +92,7 @@ TEST_CASE("the Mixer button opens the mixer, with the grid and the controls stil
         test::click(page, name);
     test::deliverMessages();
     keepToLookAt(page, "mixer-normal-window");
-    page.setSize(768, 480); // The smallest window.
+    page.setSize(960, 600); // The smallest window.
     keepToLookAt(page, "mixer-smallest-window");
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-sharp-screen", 2.0f);
