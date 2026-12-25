@@ -22,16 +22,20 @@ struct SetNotesRig : SynthRig {
         song.instruments.clear();
         for (const auto& preset : test::smallPresets())
             song.instruments.push_back(preset.sound);
-        auto& pattern = song.patterns[0];
-        pattern.at(aNote) = Note{.pitch = Pitch{60}, .velocity = Velocity{100}};
-        pattern.at(anotherNote) =
-            Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{2}, .velocity = Velocity{40}, .glide = true};
-        pattern.at(aStop) = Stop{};
-        pattern.at(noteWithoutInstrument) = Note{.pitch = Pitch{67}, .instrument = InstrumentNumber{9}};
-        pattern.at(aBreak) = PatternBreak{};
-        pattern.at(noteBesideTheBlock) = Note{.pitch = Pitch{72}};
-        song.patterns.push_back({.id = PatternId{2}});
-        song.order.push_back(PatternId{2});
+        // In a new song, the first column plays the first pattern in the first row, and so on.
+        const auto put = [&](SlotPosition place, const Slot& slot) {
+            song.patterns.at(static_cast<size_t>(rowOf(place.track))).at(inPattern(place)) = slot;
+        };
+        put(aNote, Note{.pitch = Pitch{60}, .velocity = Velocity{100}});
+        put(anotherNote,
+            Note{.pitch = Pitch{64}, .instrument = InstrumentNumber{2}, .velocity = Velocity{40}, .glide = true});
+        put(aStop, Stop{});
+        put(noteWithoutInstrument, Note{.pitch = Pitch{67}, .instrument = InstrumentNumber{9}});
+        put(aBreak, PatternBreak{});
+        put(noteBesideTheBlock, Note{.pitch = Pitch{72}});
+        const auto empty = patternWithNumber(rowCount);
+        song.patterns.push_back({.id = empty});
+        song.order.push_back(Column::with(empty));
         REQUIRE(workspace.openSong(song).ok());
 
         if (place == Place::page) {
@@ -55,13 +59,13 @@ struct SetNotesRig : SynthRig {
         }
     }
 
-    // What the pattern on screen is when these slots get this instrument.
-    Pattern patternWith(int instrumentNumber, const std::vector<SlotPosition>& notes) const
+    // What the grid shows when these slots get this instrument.
+    SlotGrid slotsWith(int instrumentNumber, const std::vector<SlotPosition>& notes) const
     {
-        auto pattern = workspace.shownPattern();
+        auto slots = workspace.shownSlots();
         for (const auto place : notes)
-            std::get<Note>(pattern.at(place)).instrument = InstrumentNumber{instrumentNumber};
-        return pattern;
+            std::get<Note>(slots.at(place)).instrument = InstrumentNumber{instrumentNumber};
+        return slots;
     }
 
     Workspace& workspace = app.workspace;
@@ -131,14 +135,14 @@ TEST_CASE("Set notes gives every selected note the current instrument in one ste
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
         rig.choose(3);
-        const auto before = rig.workspace.shownPattern();
-        const auto wanted = rig.patternWith(3, {aNote, anotherNote, noteWithoutInstrument});
+        const auto before = rig.workspace.shownSlots();
+        const auto wanted = rig.slotsWith(3, {aNote, anotherNote, noteWithoutInstrument});
         test::press(row, setNotes);
-        CHECK(rig.workspace.shownPattern() == wanted);
+        CHECK(rig.workspace.shownSlots() == wanted);
         CHECK(rig.workspace.selection() == block);
         CHECK(test::undoStepsIn(rig.editor) == 1);
         rig.editor.undo();
-        CHECK(rig.workspace.shownPattern() == before);
+        CHECK(rig.workspace.shownSlots() == before);
     });
 }
 
@@ -163,9 +167,9 @@ TEST_CASE("the notes stay selected and unchanged while another instrument is cho
         CHECK(rig.workspace.selection() == block);
         CHECK(rig.editor.snapshot() == before);
 
-        const auto wanted = rig.patternWith(3, {aNote, anotherNote, noteWithoutInstrument});
+        const auto wanted = rig.slotsWith(3, {aNote, anotherNote, noteWithoutInstrument});
         test::press(row, setNotes);
-        CHECK(rig.workspace.shownPattern() == wanted);
+        CHECK(rig.workspace.shownSlots() == wanted);
     });
 }
 
@@ -214,9 +218,9 @@ TEST_CASE("Set notes is grey while no note is selected")
         rig.workspace.undo();
         rig.settle();
         CHECK(button.isEnabled());
-        rig.workspace.showPattern(PatternId{2}, 1);
+        rig.workspace.showPlace(1);
         CHECK_FALSE(button.isEnabled());
-        rig.workspace.showPattern(PatternId{1}, 0);
+        rig.workspace.showPlace(0);
         CHECK(button.isEnabled());
     });
 }

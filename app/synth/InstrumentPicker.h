@@ -23,7 +23,7 @@ private:
     void openList();
     void refreshSetNotes();
     void selectionChanged() override { refreshSetNotes(); }
-    void shownPatternChanged() override { refreshSetNotes(); }
+    void shownPlaceChanged() override { refreshSetNotes(); }
 
     OpenInstrument& instrument;
     Workspace& workspace;

@@ -17,7 +17,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     };
     strip.onMove = [this](int from, int to) {
         if (canUseStrip())
-            arranger.move(from, to);
+            arranger.moveColumn(from, to);
         refresh();
     };
     addAndMakeVisible(strip);
@@ -107,15 +107,8 @@ void SongsArea::tapPlace(int place)
 // The strip hears about a change to the song a moment later. Until then, its places can mean other positions.
 bool SongsArea::canUseStrip() const
 {
-    const auto& song = context.editor.song();
-    const auto& identities = strip.identities();
-    if (!workspace.isDragging() && strip.order() == patternsInOrder(song) && identities.size() == song.order.size()) {
-        for (size_t place = 0; place < identities.size(); ++place)
-            if (identities[place] != song.order[place].identity)
-                return false;
-        return true;
-    }
-    return false;
+    const auto& order = context.editor.song().order;
+    return !workspace.isDragging() && strip.order() == order && areSamePlaces(strip.order(), order);
 }
 
 std::optional<int> SongsArea::firstOfNewGroup() const
@@ -125,8 +118,7 @@ std::optional<int> SongsArea::firstOfNewGroup() const
 
 std::optional<Identity> SongsArea::shownPlaceIdentity() const
 {
-    const auto place = workspace.shownOrderIndex();
-    return place ? std::optional(namePlace(context.editor.song(), *place)) : std::nullopt;
+    return workspace.shownColumn().identity;
 }
 
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
@@ -148,7 +140,9 @@ void SongsArea::refreshButtons()
     remove.explain(workspace.group() ? "Takes the selected positions out of the song. The patterns keep their notes."
                                      : "Takes this position out of the song. The pattern keeps its notes.");
 
-    const int number = shownNumber(workspace.shownPatternId());
+    const auto slot = workspace.selectedSlot();
+    const auto pattern = slot ? workspace.shownColumn().at(slot->row) : std::nullopt;
+    const int number = pattern ? shownNumber(*pattern) : 0;
     numberDown.setButtonText(songs::patternName(number - 1));
     numberDown.explain("Plays pattern " + songs::patternName(number - 1) + " at this position instead.");
     numberUp.setButtonText(songs::patternName(number + 1));
@@ -190,13 +184,8 @@ void SongsArea::refreshStrip()
 songs::StripState SongsArea::stripState() const
 {
     const auto& song = context.editor.song();
-    std::vector<Identity> identities;
-    identities.reserve(song.order.size());
-    for (const auto& place : song.order)
-        identities.push_back(place.identity);
-    songs::StripState state{.order = patternsInOrder(song),
-                            .identities = std::move(identities),
-                            .shownPlace = workspace.shownOrderIndex(),
+    songs::StripState state{.order = song.order,
+                            .shownPlace = workspace.shownPlace(),
                             .playing = std::nullopt,
                             .group = workspace.group(),
                             .looped = workspace.loopedPlaces()};
@@ -204,7 +193,7 @@ songs::StripState SongsArea::stripState() const
         state.group = PlaceRange{*first, *first};
     if (const auto place = playingPlace()) {
         const auto playhead = workspace.playhead();
-        const int steps = std::max(playedStepCount(*song.findPattern(playhead.pattern)), playhead.step + 1);
+        const int steps = std::max(playedStepCount(song, song.order[static_cast<size_t>(*place)]), playhead.step + 1);
         const auto soFar = static_cast<float>(playhead.step + 1) / static_cast<float>(steps);
         state.playing = {.place = *place, .soFar = soFar};
     }
@@ -214,13 +203,7 @@ songs::StripState SongsArea::stripState() const
 // The place that is heard now. Empty when nothing plays, or when what plays is no longer in the song.
 std::optional<int> SongsArea::playingPlace() const
 {
-    const auto playhead = workspace.playhead();
-    const auto& order = context.editor.song().order;
-    if (!workspace.isPlaying() || !playhead.orderIndex || *playhead.orderIndex >= std::ssize(order))
-        return std::nullopt;
-    // The order may have changed a moment ago. The engine finds the place again at its next step.
-    const bool isStillThere = order[static_cast<size_t>(*playhead.orderIndex)] == playhead.pattern;
-    return isStillThere ? playhead.orderIndex : std::nullopt;
+    return workspace.isPlaying() ? workspace.playhead().place : std::nullopt;
 }
 
 void SongsArea::paint(juce::Graphics& g)

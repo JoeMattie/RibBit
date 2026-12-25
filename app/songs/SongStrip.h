@@ -3,6 +3,7 @@
 #include "Places.h"
 #include "PositionBox.h"
 #include "SongButton.h"
+#include "../controls/PlaceGroup.h"
 
 namespace iconsequence::songs {
 
@@ -14,14 +15,17 @@ struct StripState {
         friend bool operator==(const Playing&, const Playing&) = default;
     };
 
-    std::vector<PatternId> order;
-    std::vector<Identity> identities; // The place that each position stands for
+    std::vector<Column> order;
     std::optional<int> shownPlace;    // Whose pattern is on screen
     std::optional<Playing> playing;
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
 
-    friend bool operator==(const StripState&, const StripState&) = default;
+    friend bool operator==(const StripState& one, const StripState& other)
+    {
+        return one.order == other.order && areSamePlaces(one.order, other.order) && one.shownPlace == other.shownPlace &&
+               one.playing == other.playing && one.group == other.group && one.looped == other.looped;
+    }
 };
 
 // The row of boxes, one for each position of the song. It holds no rules: it shows a state, and says which box was
@@ -36,8 +40,7 @@ public:
     void show(const StripState&);
 
     // The order that the boxes stand for. Check it before you use the places below.
-    const std::vector<PatternId>& order() const { return state.order; }
-    const std::vector<Identity>& identities() const { return state.identities; }
+    const std::vector<Column>& order() const { return state.order; }
 
     std::function<void(int place)> onTap;
     std::function<void(int from, int to)> onMove;

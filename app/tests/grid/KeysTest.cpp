@@ -57,7 +57,7 @@ TEST_CASE("select all, copy and cut")
     TestGrid t;
     t.put({7, 31}, note);
     t.type(withCommand('a'));
-    CHECK(t.context.workspace.selection() == SlotRect::wholePattern());
+    CHECK(t.context.workspace.selection() == SlotRect::wholeGrid());
 
     CHECK_FALSE(t.context.workspace.canPaste());
     t.type(withCommand('c'));

@@ -81,7 +81,7 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
     const auto dark = look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
     forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         const auto isOdd = isOddBeat(position.step);
-        const auto isEmpty = std::holds_alternative<Empty>(picture.pattern.at(position));
+        const auto isEmpty = std::holds_alternative<Empty>(picture.slots.at(position));
         if (isEmpty && picture.isSilent[static_cast<size_t>(position.track)]) {
             g.setColour(isOdd ? look::colour::divider : look::colour::outline.withAlpha(0.7f));
             drawRoundedEdge(g, bounds.reduced(1.0f + edge / 2), 4.0f, edge);
@@ -92,9 +92,9 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
     });
 }
 
-void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const Pattern& pattern, const Pixels& pixels)
+void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const SlotGrid& slots, const Pixels& pixels)
 {
-    const auto lines = stopLines(pattern);
+    const auto lines = stopLines(slots);
     for (const auto& line : lines)
         if (g.clipRegionIntersects(layout.slots(SlotRect::spanning(line.from, line.to)).getSmallestIntegerContainer()))
             drawStopLine(g, layout.slot(line.from), layout.slot(line.to), noteColours(line.pitch, line.instrument));
@@ -103,7 +103,7 @@ void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const Patte
         if (const auto line = std::ranges::find(lines, position, &StopLine::to); line != lines.end())
             drawStop(g, bounds, noteColours(line->pitch, line->instrument), pixels);
         else
-            drawSlotMark(g, bounds, pattern.at(position), pixels);
+            drawSlotMark(g, bounds, slots.at(position), pixels);
     });
 }
 
@@ -115,7 +115,7 @@ void paintEndOfPattern(juce::Graphics& g, const GridLayout& layout, const GridPi
         return;
     for (int track = 0; track < trackCount; ++track)
         if (const SlotPosition position{track, playedSteps};
-            std::holds_alternative<PatternBreak>(picture.pattern.at(position)))
+            std::holds_alternative<PatternBreak>(picture.slots.at(position)))
             drawSlotMark(g, layout.slot(position), PatternBreak{}, pixels);
 }
 
@@ -263,9 +263,9 @@ void paintGrid(juce::Graphics& g, const GridLayout& layout, const GridPicture& p
     paintSlots(g, layout, picture);
     paintSelectionTint(g, layout, picture);
 
-    paintNotesAndStops(g, layout, picture.pattern, pixels);
+    paintNotesAndStops(g, layout, picture.slots, pixels);
 
-    const auto playedSteps = playedStepCount(picture.pattern);
+    const auto playedSteps = playedStepCount(picture.slots);
     paintStepsThatNeverPlay(g, layout, playedSteps);
     paintEndOfPattern(g, layout, picture, playedSteps, pixels);
     if (picture.playheadStep)

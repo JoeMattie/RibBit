@@ -346,7 +346,7 @@ TEST_CASE("a frame that leaves the edge of the grid leaves nothing behind")
         t.context.workspace.select(SlotRect::single(corner));
         t.draw();
     }
-    t.context.workspace.select(SlotRect::wholePattern());
+    t.context.workspace.select(SlotRect::wholeGrid());
     t.draw();
     t.context.workspace.select(SlotRect::single(middle));
     CHECK(largestDifference(before, t.draw()) <= 8); // Clipping can round a soft edge slightly differently.

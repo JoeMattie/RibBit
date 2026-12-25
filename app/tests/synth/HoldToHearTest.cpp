@@ -150,10 +150,10 @@ TEST_CASE("a note that cannot be let go at once is let go later, also when the p
 TEST_CASE("hold to hear writes nothing, and never ends the note of a key that was pressed later")
 {
     HoldRig rig;
-    const auto before = rig.app.workspace.shownPattern();
+    const auto before = rig.app.workspace.shownSlots();
     Pointer pointer{rig.button()};
     pointer.press();
-    CHECK(rig.app.workspace.shownPattern() == before);
+    CHECK(rig.app.workspace.shownSlots() == before);
 
     rig.app.workspace.setWriting(false);
     const auto key = rig.app.workspace.pressKey(Pitch{64});

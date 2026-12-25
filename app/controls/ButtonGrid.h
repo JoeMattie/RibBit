@@ -27,7 +27,7 @@ private:
     void refresh();
 
     void selectionChanged() override { refresh(); }
-    void shownPatternChanged() override { refresh(); }
+    void shownPlaceChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
 
     Workspace& workspace;
