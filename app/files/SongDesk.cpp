@@ -48,6 +48,7 @@ juce::File freeNameLike(const juce::File& wanted)
 SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertySet& appSettings, SongFiles files)
     : editor(songEditor),
       workspace(songWorkspace),
+      settings(appSettings),
       folders(std::move(files.folders)),
       lastFolders(appSettings, folders),
       moveToRecycleBin(std::move(files.moveToRecycleBin)),
@@ -492,9 +493,18 @@ void SongDesk::exportWav()
     const auto song = editor.snapshot();
     if (const auto why = whyNothingToExport(*song))
         return ask(questions::nothingToExport(*why), {});
-    const auto write = [this, song](const Place& place, const ThenEnd& then) {
+    const auto question = questions::exportWav(rememberedExportChoices(settings));
+    ask(question, {[this, song, picked = question.exportChoices] {
+            rememberExportChoices(*picked, settings);
+            exportWavAs(*picked, song);
+        }});
+}
+
+void SongDesk::exportWavAs(const ExportChoices& choices, const SongState& song)
+{
+    const auto write = [this, choices, song](const Place& place, const ThenEnd& then) {
         stopPlaying();
-        sound->start(song, place.file, place.agreed, [this, then](const SaveEnd& end) {
+        sound->start(song, choices, place.file, place.agreed, [this, then](const SaveEnd& end) {
             changed();
             then(end);
         });

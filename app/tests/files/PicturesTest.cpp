@@ -300,10 +300,13 @@ TEST_CASE("pictures of the files area")
     while (longSong.order.size() < 100)
         longSong.order.push_back(longSong.patterns[0].id);
     REQUIRE(rig.app.workspace.openSong(longSong));
+    rig.desk.exportWav();
+    rig.saveBothSizes("export-choices");
+    rig.answer("Cancel");
     const auto wav = rig.folders.exports.getChildFile("Night bus.wav");
     const auto startExport = [&] {
         rig.desk.exportWav();
-        rig.settle();
+        rig.answer("Export");
         rig.windows->choose(wav, false);
         REQUIRE(rig.desk.runningExport() != nullptr);
     };

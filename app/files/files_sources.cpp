@@ -3,6 +3,7 @@
 #include "Card.cpp"
 #include "DriveName.cpp"
 #include "ExportBox.cpp"
+#include "ExportChoices.cpp"
 #include "FileWindows.cpp"
 #include "FilesArea.cpp"
 #include "HomeFolder.cpp"

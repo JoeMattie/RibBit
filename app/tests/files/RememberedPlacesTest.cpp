@@ -1,4 +1,5 @@
 #include "DeskRig.h"
+#include "ExportRig.h"
 #include "SoundsRig.h"
 #include "files/LastFolders.h"
 #include "files/Paths.h"
@@ -158,6 +159,32 @@ TEST_CASE("remembered places: the app notes where a song was saved, but not wher
     CHECK(fileOf(used[0].home.folder) == homes.newer);
     CHECK(used[0].isThere);
     CHECK_FALSE(used[0].home.isOnlyOurs);
+}
+
+TEST_CASE("remembered places: a WAV begins beside the app, and then in the last folder, which is not noted")
+{
+    Homes homes;
+    auto settings = std::make_unique<juce::PropertySet>();
+    settings->setValue("files.exportFolder", homes.make(homes.disk.folder.getChildFile("Music")).getFullPathName());
+    DeskRig rig{std::move(settings), homes.in(homes.newer)};
+    REQUIRE(rig.app.workspace.openSong(tune()));
+    rig.settle();
+    const auto askForName = [&rig] {
+        rig.desk.exportWav();
+        rig.settle();
+        rig.answer("Export");
+        REQUIRE(rig.windows->isOpen());
+        return rig.windows->startedAt;
+    };
+    CHECK(askForName() == homes.newer.getChildFile("Exports/Night bus.wav"));
+    const auto forSam = homes.make(homes.newer.getChildFile("Exports/For Sam"));
+    rig.windows->choose(forSam.getChildFile("Night bus.wav"));
+    rig.settle();
+    REQUIRE(rig.asked().contains("Exported"));
+    rig.answer("OK");
+    CHECK(askForName().getParentDirectory() == forSam);
+    rig.windows->cancel();
+    CHECK(homes.used().empty());
 }
 
 TEST_CASE("remembered places: the app tries again when it could not note where a song was saved")
