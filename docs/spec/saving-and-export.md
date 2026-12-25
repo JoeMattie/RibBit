@@ -204,7 +204,7 @@ Here, a save is Save or Save as. An export also works from a copy of the song, b
 | `RibBit` in Documents, which only our app makes | Everything, except Exports. |
 | The folder of a program, which can also be the desktop or the top of a USB stick | Songs and Sounds with everything inside, and those other folders where the app noted that a song or a sound was saved. Nothing else, so other people's files stay out and it does not take long. A noted folder that somebody has deleted is no error. One that nobody can open, or whose drive is out, is told. |
 
-Links to folders are followed, but not back to a folder around them, and each folder is looked through once. A link to a drive that is out counts as a folder that cannot be read. One that leads to something deleted counts as nothing.
+Links to folders are followed, but not back to a folder around them, and each folder is looked through once. A link to a drive that is out counts as a folder that cannot be read. In a noted folder outside Songs and Sounds it counts only if its name ends like the one of a song or a sound. One that leads to something deleted counts as nothing.
 
 Somebody can also unpack the program straight into `RibBit` in Documents. Then both folders are the same one, and nothing is copied. The app asks the system about that, because one folder can have several names. If the system cannot tell, nothing is copied. The app says that it could not look there, and tries again at the next start.
 

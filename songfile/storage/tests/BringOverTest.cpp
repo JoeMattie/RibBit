@@ -1016,6 +1016,17 @@ TEST_CASE("bringing over: a folder behind a link to a drive that is out")
         REQUIRE(found.notReadable.size() == 1);
         CHECK(found.notReadable[0].because == newer.at("Songs/Shared"));
     }
+    SUBCASE("it leads to a single song, in a folder where only songs count")
+    {
+        rig.makeFolder(older.at("Band"));
+        REQUIRE(noteSavedIn(rig.disk, older.folder, "Band"));
+        rig.disk.links[older.at("Band/Tour.rib")] = fs::path("/") / "network" / "Tour.rib";
+        rig.disk.links[older.at("Band/Films")] = fs::path("/") / "network" / "Films";
+        const BroughtOver end = rig.bring(older, newer);
+        REQUIRE(end.missing.size() == 1);
+        CHECK(end.missing[0].file == older.at("Band/Tour.rib"));
+        CHECK(end.missing[0].why == DiskResult::unreachable);
+    }
     SUBCASE("a link to something deleted hides nothing")
     {
         for (const HomeOfSongs& home : {older, newer})

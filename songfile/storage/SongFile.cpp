@@ -15,20 +15,12 @@ namespace {
 constexpr std::size_t enoughToTell = 1'000;
 }
 
-Result<std::string> readWholeFile(Disk& disk, const std::filesystem::path& file, const FileKind& kind)
+Error whyNotRead(DiskResult why, const FileKind& kind)
 {
     const auto because = [&](ErrorKind error, const char* end) {
         return Error{error, "This " + std::string(kind.noun) + end};
     };
-    std::string text;
-    DiskResult result = disk.read(file, enoughToTell, text);
-    if (result == DiskResult::tooBig) {
-        if (auto problem = problemWithBeginning(text, kind))
-            return *std::move(problem);
-        result = disk.read(file, largestFile, text);
-    }
-    switch (result) {
-    case DiskResult::done: return text;
+    switch (why) {
     case DiskResult::tooBig: return tooBigToOpen(kind);
     case DiskResult::missing: return because(ErrorKind::fileMissing, " is not there any more.");
     case DiskResult::unreachable:
@@ -37,6 +29,20 @@ Result<std::string> readWholeFile(Disk& disk, const std::filesystem::path& file,
     case DiskResult::inUse: return because(ErrorKind::cannotRead, " is in use by another program.");
     default: return because(ErrorKind::cannotRead, " could not be read.");
     }
+}
+
+Result<std::string> readWholeFile(Disk& disk, const std::filesystem::path& file, const FileKind& kind)
+{
+    std::string text;
+    DiskResult result = disk.read(file, enoughToTell, text);
+    if (result == DiskResult::tooBig) {
+        if (auto problem = problemWithBeginning(text, kind))
+            return *std::move(problem);
+        result = disk.read(file, largestFile, text);
+    }
+    if (result != DiskResult::done)
+        return whyNotRead(result, kind);
+    return text;
 }
 
 Result<std::vector<SongInFolder>> listSongs(Disk& disk, const std::filesystem::path& folder)

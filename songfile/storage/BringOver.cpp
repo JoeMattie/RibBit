@@ -126,8 +126,7 @@ private:
         if (leadsBack || isOfTheOther(real) || !lookedAt.insert(real).second)
             return;
         lookAtFiles(name);
-        if (depth != Depth::onlyThis)
-            lookAtFolders(name, depth);
+        lookAtFolders(name, depth);
     }
 
     void lookAtFiles(const std::string& folder)
@@ -149,12 +148,14 @@ private:
     void lookAtFolders(const std::string& folder, Depth depth)
     {
         std::vector<std::string> names;
-        std::vector<std::string> links; // Each of them may lead to a folder with songs.
-        DiskResult listed = disk.listFolders(home.at(folder), names);
-        if (listed == DiskResult::done)
-            listed = disk.listLinksToMissingDrives(home.at(folder), links);
+        std::vector<std::string> links; // Each of them may lead to a song or to a folder with songs.
+        DiskResult listed = disk.listLinksToMissingDrives(home.at(folder), links);
+        if (listed == DiskResult::done && depth != Depth::onlyThis)
+            listed = disk.listFolders(home.at(folder), names);
         if (listed != DiskResult::done)
             return cannotList(folder, listed);
+        if (depth == Depth::onlyThis) // Then folders do not count, and only the name of a link says what it is.
+            std::erase_if(links, [](const std::string& name) { return !isOurs(name); });
         names.insert(names.end(), links.begin(), links.end());
         for (const std::string& name : names)
             if (depth != Depth::allButExports || withSmallLetters(name) != withSmallLetters(exportsInHome))
@@ -166,7 +167,7 @@ private:
         // Often nobody has made it yet, or somebody has deleted a folder in which a song was saved once.
         const bool isNothing = why == DiskResult::missing || why == DiskResult::unreachable;
         if (!isDeleted(disk, home.at(folder)) && !(isNothing && leadsToSomethingDeleted(home.at(folder))))
-            found.notReadable.push_back({folder, why, {}});
+            found.notReadable.push_back({folder, why == DiskResult::missing ? DiskResult::unreachable : why, {}});
     }
 
     /// For a link that leads to nothing.
