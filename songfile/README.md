@@ -32,6 +32,8 @@ The tests take these from the environment:
 | `ICONSEQUENCE_CRASH_RUNS` | How many times a real process is killed while it saves. Without it, 40 times or for 12 seconds. |
 | `ICONSEQUENCE_EXFAT_FOLDER` | A folder on a drive that cannot rename safely. Without it, that test does nothing. |
 
+The tests that kill a real process take long, so `ctest` runs them on their own as `songfile_tests_crash`. By hand, `songfile_tests` leaves them out. To run only them, add `--no-skip -tc="crash:*"`.
+
 On a Mac, a small disk image gives such a drive:
 
 ```sh

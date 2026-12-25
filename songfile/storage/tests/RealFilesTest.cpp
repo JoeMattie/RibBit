@@ -694,7 +694,7 @@ TEST_CASE("to be killed: many saves" * doctest::skip())
     saveOften(fs::current_path(), 1'000);
 }
 
-TEST_CASE("crash: a real process is killed after 11 seconds, and the next start offers its change")
+TEST_CASE("crash: a real process is killed after 11 seconds, and the next start offers its change" * doctest::skip())
 {
     const TemporaryFolder folder;
     test::killTestCase("to be killed: a change that is not saved", folder.path, milliseconds(11'000 / crashSpeed()));
@@ -705,7 +705,7 @@ TEST_CASE("crash: a real process is killed after 11 seconds, and the next start 
     CHECK(openSongFile(realDisk(), copies[0].copy, synthRules()).value().song.name == "Changed");
 }
 
-TEST_CASE("crash: a real process is killed at random moments of its saves")
+TEST_CASE("crash: a real process is killed at random moments of its saves" * doctest::skip())
 {
     std::mt19937 random(std::random_device{}());
     const int wanted = static_cast<int>(test::fromEnvironment("ICONSEQUENCE_CRASH_RUNS", 0));
@@ -1062,7 +1062,7 @@ TEST_CASE("to be killed: songs are brought over" * doctest::skip())
     std::this_thread::sleep_for(std::chrono::minutes(1));
 }
 
-TEST_CASE("crash: a real process is killed at random moments while it brings songs over")
+TEST_CASE("crash: a real process is killed at random moments while it brings songs over" * doctest::skip())
 {
     std::mt19937 random(std::random_device{}());
     std::chrono::microseconds longest{};
