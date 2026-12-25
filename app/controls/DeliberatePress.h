@@ -22,8 +22,16 @@ public:
     /// begun does not count for that.
     void warningAppears();
 
+    /// Call it for a press that never reached the button, because it was meant for what stood there before. It starts
+    /// the wait again, like one that came too early.
+    void pressWasLost();
+
     /// For the button's onClick, once for each click.
     bool wasMeant();
+
+    /// Called when a press on this button came too early. Where several buttons wait, call pressWasLost() for all of
+    /// them here, or the next press could go to another one that counts already.
+    std::function<void()> onEarlyPress;
 
 private:
     void begin();
@@ -35,7 +43,8 @@ private:
     void buttonStateChanged(juce::Button*) override;
 
     juce::Button& button;
-    double countsFrom = 0; // In JUCE's milliseconds.
+    double countsFrom = 0; // In JUCE's milliseconds, as is the next one.
+    std::optional<double> pressedAt; // The last press, whether it counted or not.
     std::optional<bool> isMeant; // The press that has begun, until it has ended. Nothing when nobody saw one begin.
     bool isHeldByMouse = false;
 

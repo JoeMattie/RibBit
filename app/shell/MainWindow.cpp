@@ -32,20 +32,23 @@ void MainWindow::PageShape::checkBounds(juce::Rectangle<int>& bounds, const juce
                                         bool isStretchingBottom, bool isStretchingRight)
 {
     const auto frame = frameOf(window);
-    if (const auto* screen = juce::Desktop::getInstance().getDisplays().getDisplayForRect(bounds))
-        limitSize(screen->userBounds.getLargestIntegerWithin(), frame);
-
-    frame.subtractFrom(bounds);
-    ComponentBoundsConstrainer::checkBounds(bounds, frame.subtractedFrom(old), frame.subtractedFrom(limits),
-                                            isStretchingTop, isStretchingLeft, isStretchingBottom, isStretchingRight);
-    frame.addTo(bounds);
-}
-
-void MainWindow::PageShape::limitSize(juce::Rectangle<int> screen, juce::BorderSize<int> frame)
-{
-    const auto smallest = windowSize::smallest(screen, frame);
+    const auto oldPage = frame.subtractedFrom(old);
+    const auto* screen = juce::Desktop::getInstance().getDisplays().getDisplayForRect(bounds);
+    const auto room = screen != nullptr ? screen->userBounds.getLargestIntegerWithin() : limits;
+    const auto smallest = windowSize::smallest(room, frame, oldPage); // The window can go to another screen.
     const auto largest = windowSize::largest();
     setSizeLimits(smallest.x, smallest.y, largest.x, largest.y);
+
+    frame.subtractFrom(bounds);
+    if (isStretchingTop) {
+        // At a corner, the height follows the width. The title bar must not leave the screen by that.
+        const int top = juce::jmin(bounds.getY(), room.getY() + frame.getTop());
+        const int widthWithRoom = juce::roundToInt((oldPage.getBottom() - top) * getFixedAspectRatio());
+        bounds.setWidth(juce::jmin(bounds.getWidth(), widthWithRoom));
+    }
+    ComponentBoundsConstrainer::checkBounds(bounds, oldPage, frame.subtractedFrom(limits), isStretchingTop,
+                                            isStretchingLeft, isStretchingBottom, isStretchingRight);
+    frame.addTo(bounds);
 }
 
 void MainWindow::closeButtonPressed()

@@ -31,6 +31,9 @@ struct SongInFolder {
 /// The newest first. A folder that is not there has no songs. Use another thread than the screen's.
 Result<std::vector<SongInFolder>> listSongs(Disk& disk, const std::filesystem::path& folder);
 
+/// For the person who wants to open a file of ours that the app could not read.
+Error whyNotRead(DiskResult why, const FileKind& kind);
+
 /// Reads a file of ours, but not one that is too big.
 Result<std::string> readWholeFile(Disk& disk, const std::filesystem::path& file, const FileKind& kind);
 

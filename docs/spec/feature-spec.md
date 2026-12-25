@@ -485,9 +485,9 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | **Bottom right** | The instrument row, and the piano under it |
 
 - **A line after every fourth track** shows which tracks belong to one pattern: 1 to 4, 5 to 8, 9 to 12 and 13 to 16. A click on such a line counts for the track above it.
-- **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large. At every start the window opens at 1280 by 800, or as large as the screen allows, and it is on the screen as a whole, with its title bar. It never opens smaller than 960 by 600 if the screen has room for that. If not, as on a small laptop with large text on Windows, the page shrinks as a whole until the window fits, and nothing is cut off.
+- **The size:** the page is laid out for a window of 1280 by 800, and grows and shrinks as a whole. So nothing moves to another place, and nothing is left out in a small window. The smallest window is **960 by 600**, where everything is three quarters as large. At every start the window opens at 1280 by 800, or smaller so that 48 units stay free on each side. It gives up that free space only to reach 960 by 600. It is on the screen as a whole, with its title bar. If the screen has no room for 960 by 600, as on a small laptop with large text on Windows, the page shrinks as a whole until the window fits, and nothing is cut off. That is so at the start: when the window goes to another screen later, or the screen gets smaller, it keeps its size. A window that is smaller than 960 by 600 can stay so on a larger screen. There it can only grow, until it has reached 960 by 600.
 - **What opens over the page:** the synth panel, Sound settings and About lie over the button grid, the instrument row and the piano. Their heading and Close lie over the lower row of controls, up to Options. The [mixer](#mixer-1) has no heading and leaves both rows free. **The song and all 16 tracks stay in view and in reach with each of them.** The SONG window covers everything below the song. A question and the progress of an export cover the whole page.
-- **The logo** is not a button. It shrinks with the window like everything else, and its squares always cover whole pixels.
+- **The logo** is not a button. It is made of small squares with thin gaps between them, at every size (**Decided** by Louie, 2026-12-25). It shrinks with the window like everything else, and all its squares have the same number of pixels.
 - **Trouble with the sound** stands in place of the song's name, for as long as it lasts: that there is no sound, or that [the computer cannot keep up](#when-the-computer-cannot-keep-up).
 
 ### The two rows of controls
@@ -1229,8 +1229,8 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Repeated patterns | The song marks the other slots with the same number. This warns you that an edit changes them all. |
 | DELETE | Takes the pattern out of the slot, not out of the song. No confirmation, because undo brings it back. The last pattern of a song cannot be deleted. |
 | A pattern no longer in any slot | Keeps its notes, as in iSequence, and is saved with the song. ▲ and ▼ can bring it back. |
-| Selecting a group | GROUP, then tap the first and the last column. A group always holds whole columns. Tapping a column outside the group ends the selection. Tapping one inside keeps it. |
-| Copy, Paste (clone), Paste (repeat), Delete on a group | As in iSequence, plus delete. Paste goes after the current column. |
+| Selecting a group | GROUP, then tap the first and the last column. A group always holds whole columns. A tap on a pattern or on the number of a column outside the group ends the selection. A tap on an empty slot outside does not, because the music goes on. A tap inside keeps it. Once a group is selected, DELETE takes out the group, wherever the green frame is. After a tap on an empty slot outside, or when what NEW, CLONE, REPEAT or Paste adds lies outside, it takes out what the green frame shows, until a tap inside the group. DELETE itself, ▲ and ▼, moving, Undo, Redo, playing and To start do not change which of the two it is. |
+| Copy, Paste (clone), Paste (repeat), Delete on a group | As in iSequence, plus delete. Paste goes after the current column. What Delete takes out is in the row above. |
 | Paste (clone) when a pattern appears twice in the group | It is copied once, and all its places use the copy. So 01 01 02 becomes 03 03 04. |
 | Pasting a group that does not fit | If the song would go past 500 columns, or Paste (clone) needs more free pattern numbers than there are, nothing is pasted. For example, 2 columns cannot be pasted into a song of 499. |
 | Naming patterns or sections | Not included. Later, if Louie wants it. |
@@ -1240,7 +1240,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Topic | What ours does |
 |---|---|
 | A column | Its number, and under it a slot for each of the 4 rows. A slot shows the number of its pattern, and an empty one is dark. |
-| A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It is grey. A colour for each pattern comes later. |
+| A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It shows [the colours of its notes](#the-colours-of-a-pattern), and its number is white. |
 | Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
 | Selected | A selected pattern has a thick green frame, with a dark line inside it, so that it shows on any chip. When a whole column is selected, all its patterns have the frame, and its empty slots stay dark (**Decided**). A selected empty slot has the frame too. |
 | The same pattern elsewhere | A thin green edge. |
@@ -1249,8 +1249,23 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | A song that is longer than the strip | It scrolls sideways: with the two arrow buttons, the wheel or a finger. While the song plays, the column that is heard stays in view, together with the next one. |
 | After the last column | The places are drawn, but hold nothing. A pattern can be dropped into the first of them. |
 | The buttons, from left to right | NEW, CLONE, REPEAT, DELETE; scroll left and right, ▼, ▲; GROUP, Copy, Paste clone, Paste repeat |
-| GROUP | The button says what comes next: "Tap the first", then "Tap the last". Another press cancels. After that, GROUP and DELETE name the columns that they are about, for example "GROUP 2-4". |
+| GROUP | The button says what comes next: "Tap the first", then "Tap the last". Another press cancels. After that, GROUP names its columns, for example "GROUP 2-4", and so does DELETE while it takes out the group. |
 | A button that cannot be pressed | It is grey, and its tooltip says why. A tap on it shows the same as a message. |
+
+### The colours of a pattern
+
+**Decided by Louie, 2026-12-25,** from a picture. The arranger is a small picture of the song in its own colours. The chip of a pattern shows a gradient of the colours of its notes, each in its place.
+
+1. **Place:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note is a point in the middle of its slot. A note that a stop ends is a point in each slot from the note to the stop, as [its line](#how-long-notes-ring) runs.
+2. **Colour of a point:** 68% [the fill of the note](#the-fill-of-a-note) and 32% [the colour of its instrument](#the-colours-of-the-instruments), mixed in the OKLab colour space.
+3. **Colour between the points:** everywhere on the chip, the average of all points in OKLab. The weight of a point is 1 / (*d*² + 7²)², where *d* is its distance on a chip of 132 × 66.
+4. **Without a note,** the chip is plain grey (`#5a6778`).
+
+The shading of the chip and its line of light lie over the gradient.
+
+The gradient changes at once with a note, a pitch or an instrument, also with Undo, and at every place where the pattern stands. While a pitch is dragged up or down in the grid, it waits until one lets go. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
+
+Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. An END in another row cuts [the line of a stop](#how-long-notes-ring) in the grid, but changes nothing on the chip, because a pattern looks the same in every column. A stop that ends no note has no colour here, as it is grey in the grid.
 
 ### What plays next
 
@@ -1290,8 +1305,8 @@ This is the only rule for what plays next. Only the starting point differs:
 | Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
 | Playhead while another column is on screen | Hidden. It shows only when the column on screen is the one playing. | First version |
 | Tapping a pattern or a column while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped column. If that column has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding carry on. | First version |
-| Tapping an empty slot while playing | It is selected and its column is shown, so that NEW can put a pattern there. Playback stays where it is, and a selected group stays selected. (**Proposal**) | First version |
-| Tapping a pattern or a column while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
+| Tapping an empty slot while playing | It is selected and its column is shown, so that NEW can put a pattern there. Playback stays where it is, and a selected group stays selected; DELETE then takes out what the green frame shows, until a tap inside the group. (**Proposal**) | First version |
+| Tapping a pattern or the number of a column while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
 | Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
 
 ---

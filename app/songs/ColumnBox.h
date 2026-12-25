@@ -8,7 +8,7 @@ namespace iconsequence::songs {
 struct SlotFace {
     OrderSlot slot;
     std::optional<int> number;                   // The pattern's, as people see it. None in an empty slot
-    juce::FillType fill = look::colour::pattern; // The pattern's. A colour, or anything else that can fill the chip
+    juce::FillType fill = look::colour::pattern; // Of the chip: this grey, or the gradient of the pattern's notes
     bool isInSong = true;                        // False after the last column
 
     bool isSelected = false;
@@ -57,6 +57,7 @@ class SlotBox final : public juce::Component {
 public:
     static constexpr int width = 35;
     static constexpr int height = 17;
+    static juce::Rectangle<float> chip() { return juce::Rectangle{width, height}.toFloat().reduced(1.0f, 0.5f); }
 
     SlotBox();
 

@@ -1,4 +1,5 @@
 #include "../ButtonLook.h"
+#include "../DoubleClickTime.h"
 #include "../synth/HiddenWindow.h"
 #include "PageRig.h"
 #include "files/Card.h"
@@ -220,8 +221,32 @@ TEST_CASE("Return and Escape never pick an answer that loses something")
     }
 }
 
+TEST_CASE("the half second begins when the question is drawn for the first time")
+{
+    const test::DoubleClickTime time{500};
+    QuestionBox box{questions::saveChanges("Night bus")};
+    box.setSize(layout::pageWidth, layout::pageHeight);
+    bool isAnswered = false;
+    box.onAnswer = [&](int) { isAnswered = true; };
+    const auto draw = [&] { box.createComponentSnapshot(box.getLocalBounds()); };
+    const auto pressSave = [&] {
+        auto handler = static_cast<juce::Component&>(PageRig::button(box, "Save")).createAccessibilityHandler();
+        REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+        test::deliverMessages();
+    };
+    juce::Thread::sleep(600);
+    draw();
+    pressSave();
+    CHECK_FALSE(isAnswered);
+    juce::Thread::sleep(600);
+    draw(); // Such as for the ring around another answer.
+    pressSave();
+    CHECK(isAnswered);
+}
+
 TEST_CASE("only the answer that changes nothing counts before its question has been there for half a second")
 {
+    const test::DoubleClickTime time{500};
     struct Asked {
         explicit Asked(const Question& question, const juce::String& label) : box(question), answer(label)
         {

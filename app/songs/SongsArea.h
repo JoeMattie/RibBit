@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../patterns/PatternPictures.h"
 #include "Arranger.h"
 #include "SongButton.h"
 #include "SongStrip.h"
@@ -64,6 +65,7 @@ private:
     std::optional<Selected> heldForNumberDown;
     std::optional<Selected> heldForNumberUp;
 
+    patterns::PatternPictures pictures;
     songs::SongStrip strip;
     juce::Rectangle<int> stripPanel, buttonsPanel;
     SongButton addNew{"NEW", "New", {}};

@@ -902,11 +902,14 @@ TEST_CASE("bringing over: an older state that somebody went back to counts for t
 TEST_CASE("bringing over: a folder that has been moved still knows everything")
 {
     ManySongs rig(true);
-    rig.disk.stopAt(60, Moment::after);
+    rig.disk.beforeCall = [&](const std::string&, const fs::path&) {
+        if (rig.disk.at(newer.at("Songs/Bus.rib")))
+            rig.disk.stopAt(rig.disk.calls() + 1, Moment::before);
+    };
     REQUIRE(!rig.bringUntilStopped(older, newer));
+    rig.disk.beforeCall = {};
     rig.disk.restart();
-    const std::size_t before = rig.namesIn(newer).size();
-    REQUIRE(before > 0);
+    REQUIRE(rig.namesIn(newer).size() < rig.expected.size());
 
     // A stick with another letter.
     for (const fs::path& path : rig.disk.filesIn(newer.folder)) {
@@ -1016,6 +1019,27 @@ TEST_CASE("bringing over: a folder behind a link to a drive that is out")
         REQUIRE(found.notReadable.size() == 1);
         CHECK(found.notReadable[0].because == newer.at("Songs/Shared"));
     }
+    SUBCASE("it leads to a single song, in a folder where only songs count")
+    {
+        rig.makeFolder(older.at("Band"));
+        REQUIRE(noteSavedIn(rig.disk, older.folder, "Band"));
+        rig.disk.links[older.at("Band/Tour.rib")] = fs::path("/") / "network" / "Tour.rib";
+        rig.disk.links[older.at("Band/Films")] = fs::path("/") / "network" / "Films";
+        const BroughtOver end = rig.bring(older, newer);
+        REQUIRE(end.missing.size() == 1);
+        CHECK(end.missing[0].file == older.at("Band/Tour.rib"));
+        CHECK(end.missing[0].why == DiskResult::unreachable);
+    }
+    SUBCASE("its drive is there, but nobody may open the folder")
+    {
+        rig.put(older, "Songs/Closed/Tram.rib", "tram");
+        rig.disk.links[older.at("Songs/Closed")] = documents.at("Closed");
+        rig.disk.failEvery("list", "Closed", DiskResult::notAllowed);
+        const BroughtOver end = rig.bring(older, newer);
+        REQUIRE(end.missing.size() == 1);
+        CHECK(end.missing[0].file == older.at("Songs/Closed"));
+        CHECK(end.missing[0].why == DiskResult::notAllowed);
+    }
     SUBCASE("a link to something deleted hides nothing")
     {
         for (const HomeOfSongs& home : {older, newer})
@@ -1024,6 +1048,114 @@ TEST_CASE("bringing over: a folder behind a link to a drive that is out")
         CHECK(rig.bring(older, newer).isComplete);
         CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
     }
+}
+
+TEST_CASE("bringing over: a link in the new folder has the name of a song")
+{
+    const fs::path link = newer.at("Songs/Bus.rib");
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.makeFolder(newer.at("Songs"));
+    SUBCASE("it leads to something deleted, so the song takes the next name")
+    {
+        rig.disk.links[link] = documents.at("Deleted.rib");
+        const BroughtOver end = rig.bring(older, newer);
+        CHECK(end.isComplete);
+        CHECK(end.newNames == std::vector<NewName>{{"Songs/Bus.rib", "Songs/Bus 2.rib"}});
+        CHECK(rig.at(newer, "Songs/Bus 2.rib") == "bus");
+        CHECK(rig.look(older, newer).isSettled);
+    }
+    SUBCASE("its drive is out, so the song could be there already")
+    {
+        rig.disk.links[link] = fs::path("/") / "network" / "Bus.rib";
+        const auto takeOut = [&] { rig.disk.removedDrives = {fs::path("/") / "network"}; };
+        SUBCASE("from the beginning")
+        {
+            takeOut();
+        }
+        SUBCASE("only when the song comes")
+        {
+            rig.disk.put(link, "bus of somebody else");
+            rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) {
+                if (kind == "append")
+                    takeOut();
+            };
+        }
+        const BroughtOver end = rig.bring(older, newer);
+        rig.disk.beforeCall = {};
+        REQUIRE(end.missing.size() == 1);
+        CHECK(end.missing[0].file == older.at("Songs/Bus.rib"));
+        CHECK(end.missing[0].why == DiskResult::unreachable);
+        CHECK(end.missing[0].because == link);
+        CHECK(rig.namesIn(newer).size() <= 1);
+    }
+    CHECK(rig.disk.links.contains(link));
+}
+
+TEST_CASE("bringing over: the drive behind a link is out for a moment, at any single step")
+{
+    const fs::path network = fs::path("/") / "network";
+    HomeOfSongs home = older;
+    std::string link;
+    SUBCASE("the old folder itself") {}
+    SUBCASE("Songs in the old folder") { link = "Songs"; }
+    SUBCASE("a folder in there") { link = "Songs/Band"; }
+    SUBCASE("a single song in there") { link = "Songs/Bus.rib"; }
+    SUBCASE("the new folder itself") { home = newer; }
+    SUBCASE("Songs in the new folder")
+    {
+        home = newer;
+        link = "Songs";
+    }
+    SUBCASE("a single song in there, which has another name in the old one")
+    {
+        home = newer;
+        link = "Songs/The same bus.rib";
+    }
+    CAPTURE(home.at(link));
+    static const std::string tram = "Songs/Band/Tram.rib";
+    for (const int length : {1, 2, 3, 4})
+        for (int step = 1, calls = step; calls >= step; ++step) {
+            CAPTURE(length);
+            CAPTURE(step);
+            Rig rig;
+            rig.put(older, "Songs/Bus.rib", "bus");
+            rig.put(older, tram, "tram");
+            rig.put(newer, "Songs/The same bus.rib", "bus");
+            rig.makeFolder(network / "Linked");
+            rig.disk.links[home.at(link)] = network / "Linked";
+            const auto isOutFor = [&](const auto& work) {
+                rig.disk.beforeCall = [&, call = 0](const std::string&, const fs::path&) mutable {
+                    ++call;
+                    rig.disk.removedDrives.clear();
+                    if (call >= step && call < step + length)
+                        rig.disk.removedDrives = {network};
+                };
+                rig.disk.restart();
+                work();
+                calls = std::max(calls, rig.disk.calls());
+                rig.disk.beforeCall = {};
+                rig.disk.removedDrives.clear();
+            };
+            calls = 0;
+            isOutFor([&] {
+                const SongsElsewhere found = rig.look(older, newer);
+                const bool isTramFound = std::ranges::count(found.files, tram) == 1;
+                CHECK((isTramFound || !found.notReadable.empty()));
+                CHECK(std::ranges::count(found.files, "Songs/Bus.rib") == 0);
+                CHECK(!found.isSettled);
+            });
+            isOutFor([&] {
+                const BroughtOver end = rig.bring(older, newer);
+                const auto isTram = [](const NotBrought& each) { return isIn(older.at(tram), each.file); };
+                const bool hasCome = rig.at(newer, tram) == "tram";
+                CHECK((hasCome || end.stoppedBy || std::ranges::any_of(end.missing, isTram)));
+                CHECK((hasCome || !end.isComplete));
+            });
+            CHECK(rig.bring(older, newer).isComplete);
+            CHECK(rig.look(older, newer).isSettled);
+            CHECK(rig.namesIn(newer) == Names{tram, "Songs/The same bus.rib"});
+        }
 }
 
 TEST_CASE("bringing over: a program that lies among the files of other people")
@@ -1546,6 +1678,15 @@ TEST_CASE("bringing over: a file here with the same name cannot be read any more
         REQUIRE(end.missing.size() == 1);
         CHECK(end.missing[0].file == older.at("Songs/Bus.rib"));
         CHECK(end.missing[0].because == newer.at("Songs/Bus.rib"));
+    }
+    SUBCASE("it is not the reason why another song cannot come")
+    {
+        rig.put(newer, "Songs/Bus.rib", "BUS");
+        rig.put(older, "Songs/Tram.rib", "tram");
+        rig.disk.failEvery("make file", "Tram", DiskResult::notAllowed);
+        const BroughtOver end = rig.bring(older, newer);
+        CHECK(missingIn(end) == Names{"Bus.rib", "Tram.rib"});
+        CHECK(end.missing.back().because.empty());
     }
 }
 
@@ -2421,6 +2562,39 @@ TEST_CASE("bringing over: a song that is only in iCloud is told with its own nam
     rig.put(older, "Songs/Bus.rib", "bus");
     CHECK(rig.bring(older, newer).isComplete);
     CHECK(rig.at(newer, "Songs/Bus.rib") == "bus");
+}
+
+TEST_CASE("bringing over: a song that is only in iCloud is not gone when its folder cannot be listed")
+{
+    Rig rig;
+    rig.put(older, "Songs/Band/2024/.Bus.rib.icloud", "where it is");
+    REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    rig.bring(older, newer);
+    std::string closed;
+    SUBCASE("its own folder") { closed = "Songs/Band/2024"; }
+    SUBCASE("one further up") { closed = "Songs"; }
+    rig.disk.failEvery("list", textOf(older.at(closed).filename()), DiskResult::notAllowed);
+    const SongsElsewhere found = rig.look(older, newer);
+    REQUIRE(found.notReadable.size() == 1);
+    CHECK(found.notReadable[0].file == older.at(closed));
+    CHECK(found.notReadable[0].why == DiskResult::notAllowed);
+}
+
+TEST_CASE("bringing over: the note of the old folder is no song, also when it could not be read and is gone")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    REQUIRE(noteSavedIn(rig.disk, older.folder, "Band"));
+    rig.disk.beforeCall = [&](const std::string&, const fs::path& path) {
+        rig.disk.repair(); // Only the note there cannot be read.
+        if (path == noteIn(older.folder))
+            rig.disk.failEvery("read", textOf(noteIn({})), DiskResult::notAllowed);
+    };
+    CHECK(missingIn(rig.bring(older, newer)) == Names{"App"});
+    rig.disk.beforeCall = {};
+    rig.disk.repair();
+    rig.disk.takeAway(noteIn(older.folder));
+    CHECK(rig.look(older, newer).notReadable.empty());
 }
 
 TEST_CASE("bringing over: a noted folder whose name has the sign that separates folders on Windows")

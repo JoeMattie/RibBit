@@ -14,5 +14,6 @@ if(TARGET songfile_tests)
 
     # These kill real processes, which takes long. In a run of their own, no run comes near its time limit.
     add_test(NAME songfile_tests_crash COMMAND songfile_tests --no-skip "--test-case=crash:*")
-    set_tests_properties(songfile_tests_crash PROPERTIES LABELS songfile)
+    set_tests_properties(songfile_tests_crash PROPERTIES LABELS songfile
+        FAIL_REGULAR_EXPRESSION "test cases: +0 ") # So that nobody loses them by giving them another name.
 endif()
