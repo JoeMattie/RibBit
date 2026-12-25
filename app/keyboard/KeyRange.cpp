@@ -59,8 +59,10 @@ void KeyRange::paint(juce::Graphics& g)
     const float keyWidth = keys.getWidth() / piano::whiteKeyCount;
     const int first = piano::whiteKeyOf(shown.lowest);
     const int count = piano::whiteKeyOf(shown.highest) - first + 1;
-    const auto frame =
+    auto frame =
         keys.withX(keys.getX() + static_cast<float>(first) * keyWidth).withWidth(static_cast<float>(count) * keyWidth);
+    if (piano::isBlack(shown.highest)) // It reaches over the edge of the white key before it.
+        frame = frame.getUnion(piano::keyBounds(shown.highest, 0, piano::whiteKeyCount, keys));
     g.setColour(look::colour::active);
     g.drawRoundedRectangle(frame.reduced(look::size::focusRing / 2), 3.0f, look::size::focusRing);
 }

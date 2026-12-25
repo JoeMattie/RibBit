@@ -11,6 +11,7 @@ inline constexpr int whiteKeyCount = 50;
 inline constexpr int whiteKeysPerOctave = 7;
 
 bool isBlack(Pitch);
+bool isC(Pitch);
 
 /// The white key itself, or the one to the left of a black key.
 int whiteKeyOf(Pitch);
@@ -18,6 +19,8 @@ Pitch pitchOfWhiteKey(int whiteKey);
 
 /// Such as C-2 or F#3.
 juce::String nameOf(Pitch);
+/// The same without the octave, such as C or F#.
+juce::String noteNameOf(Pitch);
 
 /// The place of a key when `firstWhiteKey` is at the left edge of the area. May lie outside it.
 juce::Rectangle<float> keyBounds(Pitch, int firstWhiteKey, int whiteKeysInArea, juce::Rectangle<float> area);
@@ -32,9 +35,9 @@ class PianoLayout final : public KeyLayout {
 public:
     Pitch nearestStart(int pitch) const override;
     KeySpan keysInView(Pitch start) const override;
-    std::optional<Pitch> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const override;
+    std::optional<Key> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const override;
     void paint(juce::Graphics&, Pitch start, juce::Rectangle<float> area,
-               const std::function<KeyState(Pitch)>& stateOf) const override;
+               const std::function<KeyState(Key)>& stateOf) const override;
 };
 
 } // namespace iconsequence

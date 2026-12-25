@@ -28,7 +28,7 @@ KeyboardArea::KeyboardArea(AppContext& context) : workspace(context.workspace), 
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    piano.onTouch = [this](int finger, std::optional<Pitch> key) { play(finger, key); };
+    piano.onTouch = [this](int finger, std::optional<Key> key) { play(finger, key); };
     range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
     octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
@@ -44,7 +44,6 @@ KeyboardArea::KeyboardArea(AppContext& context) : workspace(context.workspace), 
 
     workspace.addListener(this);
     toggles.addListener(this);
-    showFrom(piano.firstKey().value());
     modeChanged();
     togglesChanged();
 }
@@ -57,20 +56,25 @@ KeyboardArea::~KeyboardArea()
         workspace.letGo(press);
 }
 
-void KeyboardArea::play(int finger, std::optional<Pitch> key)
+void KeyboardArea::play(int finger, std::optional<Key> key)
 {
     // The new key first, so that a slide goes straight from note to note.
-    const Press press = key ? workspace.pressKey(*key) : Press::none;
+    const Press press = key ? workspace.pressKey(key->pitch) : Press::none;
     workspace.letGo(std::exchange(presses[finger], press));
 }
 
 void KeyboardArea::showFrom(int pitch)
 {
     piano.showFrom(pitch);
+    showView();
+}
+
+void KeyboardArea::showView()
+{
     range.show(piano.keysInView());
-    togglesChanged();
     octaveDown.setEnabled(piano.canMoveBy(-semitonesPerOctave));
     octaveUp.setEnabled(piano.canMoveBy(semitonesPerOctave));
+    piano.showLetters(firstC(piano.firstKey()), toggles.computerKeysPlayNotes() ? noteLetters : "");
 }
 
 void KeyboardArea::modeChanged()
@@ -80,9 +84,11 @@ void KeyboardArea::modeChanged()
 
 void KeyboardArea::togglesChanged()
 {
-    const bool isOn = toggles.computerKeysPlayNotes();
-    computerKeys.setOn(isOn);
-    piano.showLetters(firstC(piano.firstKey()), isOn ? noteLetters : "");
+    const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
+    piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout);
+    piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
+    computerKeys.setOn(toggles.computerKeysPlayNotes());
+    showView();
 }
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& key)
