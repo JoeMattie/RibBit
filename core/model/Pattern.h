@@ -75,9 +75,9 @@ struct Pattern {
     PatternId id{};
     /// Tells the pattern from another one that gets the same id later. A pattern that is edited keeps it.
     Identity identity{};
-    /// Whether it came with the first note or break in an empty row, so that Undo of that takes it away again.
-    /// It is not saved, and a copy starts without it.
-    bool cameWithWriting = false;
+    /// Whether it began empty in a slot that had no pattern: with NEW, or for the first note or break there. Undo of
+    /// that takes it away again. It is not saved, and a copy starts without it.
+    bool beganEmpty = false;
     std::array<TrackSlots, tracksInPattern> slots{};
     /// The app keeps it, but does not show it yet.
     std::optional<OwnColour> colour{};

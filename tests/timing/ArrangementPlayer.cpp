@@ -41,6 +41,16 @@ const Pattern* patternWith(const Song& song, Identity identity)
     return nullptr;
 }
 
+/// Whether a pattern that has left the song went with Undo of what had put it into this slot. Undo leaves its number
+/// to nothing or to an older pattern. A newer one may have taken the number while the pattern was empty and not played,
+/// and that is no Undo, unless it was made for this slot after one.
+bool wasUndone(const Pattern& gone, const Song& song, std::optional<PatternId> slot)
+{
+    const auto now = std::ranges::find(song.patterns, gone.id, &Pattern::id);
+    const bool leftByUndo = now == song.patterns.end() || now->identity < gone.identity || slot == gone.id;
+    return gone.beganEmpty && leftByUndo;
+}
+
 /// Null for an empty slot.
 const Pattern* patternAt(const Song& song, int place, int row)
 {
@@ -174,7 +184,7 @@ void ArrangementPlayer::followPatterns(const Song& song)
         const Pattern* inSong = playing[row] ? patternWith(song, playing[row]->identity) : nullptr;
         if (inSong)
             playing[row] = *inSong;
-        else if (place && playing[row] && playing[row]->cameWithWriting)
+        else if (place && playing[row] && wasUndone(*playing[row], song, song.order.at(*place).patterns[row]))
             playing[row].reset();
         if (playing[row])
             continue;
