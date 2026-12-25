@@ -1,5 +1,6 @@
 #include "AppFolders.h"
-#include "../synth/ToText.h"
+#include "HomeFolder.h"
+#include "Paths.h"
 #include "songfile/format/FileKind.h"
 
 namespace iconsequence {
@@ -20,12 +21,17 @@ juce::File privateData()
 
 AppFolders AppFolders::ofThisUser()
 {
-    const auto documents =
-        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(ICONSEQUENCE_PRODUCT_NAME);
+    // Not HomeFolder::ofThisApp() yet: a release with that must also bring over the songs in Documents.
+    return in(HomeFolder::inDocuments());
+}
+
+AppFolders AppFolders::in(const std::filesystem::path& home)
+{
+    const auto theirs = fileOf(home);
     const auto ofTheApp = privateData().getChildFile(toText(neutralName));
-    return {.songs = documents.getChildFile("Songs"),
-            .exports = documents.getChildFile("Exports"),
-            .sounds = documents.getChildFile("Sounds"),
+    return {.songs = theirs.getChildFile("Songs"),
+            .exports = theirs.getChildFile("Exports"),
+            .sounds = theirs.getChildFile("Sounds"),
             .recovery = ofTheApp.getChildFile("Recovery"),
             .saves = ofTheApp.getChildFile("Saves")};
 }
