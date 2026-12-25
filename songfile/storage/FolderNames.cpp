@@ -1,6 +1,7 @@
 #include "songfile/storage/FolderNames.h"
 
 #include "songfile/storage/FileNames.h"
+#include "songfile/storage/KeyedHash.h"
 #include "songfile/storage/NoteLines.h"
 
 #include <algorithm>
@@ -130,7 +131,7 @@ DiskResult FolderNames::makeMark()
     static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
     const std::string line = NoteLine()
                                  .add(markName, randomLetters() + randomLetters())
-                                 .add(keyName, randomLetters() + randomLetters())
+                                 .add(keyName, randomLetters() + randomLetters() + randomLetters() + randomLetters())
                                  .finish();
     if (const DiskResult added = addToNote(disk, file, line); added != DiskResult::done)
         return added;
@@ -149,8 +150,7 @@ std::string FolderNames::fingerprintOf(const std::string& name) const
 {
     if (isFingerprint(name)) // Nobody has found the folder with that name.
         return name;
-    const std::string text = checksumOf(key + withSmallLetters(name)).toText();
-    return "{" + text.substr(text.find('-') + 1) + "}";
+    return "{" + inHex(keyedHashOf(key, withSmallLetters(name))).substr(0, 16) + "}";
 }
 
 /// The rest has "/" before each name.

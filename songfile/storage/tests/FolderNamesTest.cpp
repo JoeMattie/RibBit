@@ -1,4 +1,6 @@
 #include "songfile/storage/FolderNames.h"
+#include "songfile/storage/KeyedHash.h"
+#include "songfile/storage/NoteLines.h"
 #include "songfile/storage/tests/FakeDisk.h"
 
 #include <doctest/doctest.h>
@@ -155,6 +157,24 @@ TEST_CASE("folder names: a note has no e-mail address and no name of a user, wha
         disk.folders = all;
         CHECK(names.find(noted) == folder);
     }
+}
+
+TEST_CASE("folder names: a fingerprint is a keyed hash, and the key is long and only in the private folder")
+{
+    FakeDisk disk = withPrivateFolder();
+    const fs::path file = somebody.places / "account";
+    const fs::path folder = stick / "Me@example.com" / "App";
+    FolderNames(disk, somebody).makeMark();
+    std::string key;
+    for (const auto& line : linesOfNote(disk.at(file).value_or("")))
+        for (const auto& [name, value] : line)
+            if (name == "key")
+                key = value;
+    CHECK(key.size() == 32);
+    const NotedFolder noted = FolderNames(disk, somebody).nameOf(folder);
+    const std::string fingerprint = "{" + inHex(keyedHashOf(key, "me@example.com")).substr(0, 16) + "}";
+    CHECK(noted.name == textOf(stick / pathOf(fingerprint) / "App"));
+    CHECK(noted.account.find(key) == std::string::npos);
 }
 
 TEST_CASE("folder names: a path that goes back is made straight first")
