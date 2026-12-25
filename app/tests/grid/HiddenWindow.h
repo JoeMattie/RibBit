@@ -33,6 +33,13 @@ public:
         pressAt(target, localPoint, time);
         releaseAt(target, localPoint, time + 50);
     }
+    void turnWheelAt(const juce::Component& target, juce::Point<float> localPoint, const juce::MouseWheelDetails& wheel,
+                     juce::int64 time)
+    {
+        point(target, localPoint, juce::ModifierKeys::noModifiers, time);
+        getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, getLocalPoint(&target, localPoint),
+                                    time, wheel);
+    }
 
 private:
     void point(const juce::Component& target, juce::Point<float> localPoint, juce::ModifierKeys buttons,
