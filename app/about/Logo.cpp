@@ -4,31 +4,18 @@
 
 namespace iconsequence {
 
-namespace {
-constexpr int smallestWithGaps = 8; // Pixels for one square, as in the app's icon.
-}
-
-Logo::Logo(juce::Justification whereInBounds)
-    : justification(whereInBounds),
-      plain(read(LogoData::ribbitlogoondark_svg)),
-      withGaps(read(LogoData::ribbitlogoslotsondark_svg))
+Logo::Logo(juce::Justification whereInBounds) : justification(whereInBounds)
 {
+    const auto xml = juce::parseXML(LogoData::ribbitlogoslotsondark_svg);
+    for (const auto* square : xml->getChildWithTagNameIterator("rect")) {
+        squares.push_back({static_cast<int>(square->getDoubleAttribute("x")),
+                           static_cast<int>(square->getDoubleAttribute("y")),
+                           juce::Colour::fromString("ff" + square->getStringAttribute("fill").substring(1))});
+        gap = 1.0f - static_cast<float>(square->getDoubleAttribute("width"));
+        corner = static_cast<float>(square->getDoubleAttribute("rx"));
+    }
     setTitle("RibBit");
     setInterceptsMouseClicks(false, false);
-}
-
-Logo::Drawing Logo::read(const char* svg)
-{
-    Drawing drawing;
-    const auto xml = juce::parseXML(svg);
-    for (const auto* square : xml->getChildWithTagNameIterator("rect")) {
-        drawing.squares.push_back({static_cast<int>(square->getDoubleAttribute("x")),
-                                   static_cast<int>(square->getDoubleAttribute("y")),
-                                   juce::Colour::fromString("ff" + square->getStringAttribute("fill").substring(1))});
-        drawing.gap = 1.0f - static_cast<float>(square->getDoubleAttribute("width"));
-        drawing.corner = static_cast<float>(square->getDoubleAttribute("rx"));
-    }
-    return drawing;
 }
 
 void Logo::paint(juce::Graphics& g)
@@ -43,15 +30,14 @@ void Logo::paint(juce::Graphics& g)
     const auto area = inPixels.expanded(0.01f).getLargestIntegerWithin();
     const auto step = juce::jmin(area.getWidth() / columns, area.getHeight() / rows);
 
-    const auto& drawing = step < smallestWithGaps ? plain : withGaps;
-    const auto partOfStep = [step](float share) { return juce::roundToInt(share * static_cast<float>(step)); };
-    const auto gap = drawing.gap > 0 ? juce::jmax(1, partOfStep(drawing.gap)) : 0;
-    const auto corner = static_cast<float>(partOfStep(drawing.corner));
-    const auto all = justification.appliedToRectangle(juce::Rectangle{columns * step - gap, rows * step - gap}, area);
-    for (const auto& square : drawing.squares) {
+    // The gaps are much thinner than a pixel. They stay that thin, and only make the edges of the squares darker.
+    const auto pixelsPerSquare = static_cast<float>(step);
+    const auto all = justification.appliedToRectangle(juce::Rectangle{columns * step, rows * step}, area);
+    for (const auto& square : squares) {
         g.setColour(square.colour);
         const juce::Point place{all.getX() + square.column * step, all.getY() + square.row * step};
-        g.fillRoundedRectangle(juce::Rectangle{step - gap, step - gap}.withPosition(place).toFloat(), corner);
+        const auto withGap = juce::Rectangle{step, step}.withPosition(place).toFloat();
+        g.fillRoundedRectangle(withGap.reduced(gap / 2 * pixelsPerSquare), corner * pixelsPerSquare);
     }
 }
 
