@@ -66,7 +66,8 @@ public:
     std::set<std::filesystem::path> readOnly;
     std::set<std::filesystem::path> removedDrives;
     std::set<std::filesystem::path> drivesThatCannotRename;
-    /// Other names that lead to a file, such as a link, or other upper and lower case.
+    /// Other names that lead to a file, such as a link, or other upper and lower case. With files and folders under the
+    /// name of a link, everything behind it is out together with the drive that it leads to.
     std::map<std::filesystem::path, std::filesystem::path> links;
     /// As on Windows and on most Macs, "bus" is the same name as "Bus" there.
     std::set<std::filesystem::path> drivesThatIgnoreCase;
@@ -75,7 +76,7 @@ public:
     std::filesystem::path resolved(const std::filesystem::path& path) override
     {
         const auto link = links.find(path);
-        return link == links.end() ? path : link->second;
+        return link == links.end() || leadsToMissingDrive(path) ? path : link->second;
     }
     Found look(const std::filesystem::path& path) override;
     bool canChange(const std::filesystem::path& path) override { return !readOnly.contains(path); }
@@ -123,6 +124,7 @@ private:
     /// app is stopped while it runs.
     DiskResult call(const std::string& kind, const std::filesystem::path& path, const std::function<DiskResult()>& work,
                     const Work& firstHalf = {});
+    bool leadsToMissingDrive(const std::filesystem::path& path) const;
     std::optional<DiskResult> failureOf(const std::string& kind, const std::filesystem::path& path) const;
     bool isReachable(const std::filesystem::path& folder) const;
     std::filesystem::path nameOf(int identity) const;

@@ -1012,7 +1012,7 @@ TEST_CASE("real files: in a network folder, a link to something deleted is not o
     std::vector<std::string> names;
     CHECK(realDisk().listLinksToMissingDrives(shared / "Songs", names) == DiskResult::done);
     CHECK(names == Names{"Away"});
-    CHECK(realDisk().look(shared / "Nothing") == Found::nothing);
+    CHECK(realDisk().look(shared / "Songs" / "Nothing") == Found::folder); // The link itself.
 }
 #endif
 
@@ -1023,16 +1023,22 @@ TEST_CASE("real files: a note does not say what the user is called, whatever pat
     fs::create_directories(user / "Papers");
     REQUIRE(linkFolder(user, folder.path / "Somebody's folder"));
     REQUIRE(linkFolder(user / "Papers", folder.path / "Somebody's papers"));
+    fs::create_directories(folder.path / "Other" / "App");
+    REQUIRE(linkFolder(folder.path / "Other", user / "Out"));
     FolderNames names(realDisk(), {user, {}, folder.path / "Places"});
     REQUIRE(names.makeMark() == DiskResult::done);
     CHECK(names.nameOf(folder.path / "Somebody's folder" / "Gone" / "App").name == "{User}/Gone/App");
     CHECK(names.nameOf(folder.path / "Somebody's papers" / "Gone" / "App").name == "{User}/Papers/Gone/App");
+    CHECK(names.nameOf(folder.path / "Somebody's folder" / "Out" / "App").name == "{User}/Out/App");
+    CHECK(names.nameOf(folder.path / "Somebody's folder" / "Out" / "Gone").name == "{User}/Out/Gone");
 #ifdef __APPLE__
     const fs::path same = "/System/Volumes/Data" / user.relative_path();
     if (!fs::exists(same)) // Not before macOS 10.15.
         return;
     CHECK(names.nameOf(same).name == "{User}");
     CHECK(names.nameOf(same / "Gone" / "App").name == "{User}/Gone/App");
+    CHECK(names.nameOf(same / "Out" / "App").name == "{User}/Out/App");
+    CHECK(names.nameOf(same / "Out" / "Gone").name == "{User}/Out/Gone");
 #endif
 }
 
