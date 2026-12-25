@@ -68,6 +68,12 @@ public:
     std::optional<OrderSlot> selectedSlot() const;
     /// Shows this place and selects one slot of it, or the whole column. The cursor goes into the selected row.
     void selectInOrder(int place, std::optional<int> row);
+    /// The same for what was just put into the song. When it lies outside the group, DELETE no longer takes out the
+    /// group.
+    void selectNew(int place, std::optional<int> row);
+    /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
+    /// selected.
+    void selectByTap(int place, std::optional<int> row);
 
     /// For a tap on the number of a column: shows it and selects it as a whole. While the song plays, playback goes there
     /// when the step that plays now ends, and keeps its place in the pattern. Ends the group, unless the place lies
@@ -79,7 +85,7 @@ public:
     std::optional<PlaceRange> group() const;
     /// The group that DELETE takes out: the group while it was chosen last, otherwise nothing.
     std::optional<PlaceRange> groupToDelete() const;
-    /// Empty to select none.
+    /// Empty to select none. DELETE takes out a new group. When it only replaces another, DELETE stays as it was.
     void setGroup(std::optional<PlaceRange>);
 
     /// Opens another song and starts afresh: first column, all of it selected, cursor at the top left, stopped.
@@ -244,6 +250,8 @@ private:
     void followPlayback();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
+    void select(int place, std::optional<int> row, bool isGroupChosen);
+    bool isInGroup(int place) const;
     bool endPreviewsAndPlay(const PlayPosition&);
     bool watchesPlayback() const;
     PlayOptions playOptions() const;
@@ -295,7 +303,8 @@ private:
     bool writing = true;
 
     std::optional<PlaceRange> selectedGroup; // Counts in knownOrder. An edit can move it, so read group().
-    bool groupWasChosenLast = false;        // The group, not a place, was chosen last. DELETE goes by this.
+    // DELETE takes out the group. Only a choice or something new in the song changes this, no other edit.
+    bool groupWasChosenLast = false;
     std::vector<Column> knownOrder;
 
     bool looping = false;

@@ -1229,8 +1229,8 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Repeated patterns | The song marks the other slots with the same number. This warns you that an edit changes them all. |
 | DELETE | Takes the pattern out of the slot, not out of the song. No confirmation, because undo brings it back. The last pattern of a song cannot be deleted. |
 | A pattern no longer in any slot | Keeps its notes, as in iSequence, and is saved with the song. ▲ and ▼ can bring it back. |
-| Selecting a group | GROUP, then tap the first and the last column. A group always holds whole columns. A tap on a pattern or on the number of a column outside the group ends the selection. A tap on an empty slot outside does not, because the music goes on. A tap inside keeps it. From the moment a group is selected, DELETE takes out the group, wherever the green frame is. A tap on an empty slot outside, or a NEW, CLONE or REPEAT that puts the green frame outside, makes DELETE act on the green frame; choosing a place inside the group makes DELETE take out the group again. The frame moving only because the song plays, or by To start, changes nothing. |
-| Copy, Paste (clone), Paste (repeat), Delete on a group | As in iSequence, plus delete. Paste goes after the current column. Delete takes out the group while the group was chosen last, otherwise what the green frame shows. |
+| Selecting a group | GROUP, then tap the first and the last column. A group always holds whole columns. A tap on a pattern or on the number of a column outside the group ends the selection. A tap on an empty slot outside does not, because the music goes on. A tap inside keeps it. Once a group is selected, DELETE takes out the group, wherever the green frame is. After a tap on an empty slot outside, or when what NEW, CLONE, REPEAT or Paste adds lies outside, it takes out what the green frame shows, until a tap inside the group. DELETE itself, ▲ and ▼, moving, Undo, Redo, playing and To start do not change which of the two it is. |
+| Copy, Paste (clone), Paste (repeat), Delete on a group | As in iSequence, plus delete. Paste goes after the current column. What Delete takes out is in the row above. |
 | Paste (clone) when a pattern appears twice in the group | It is copied once, and all its places use the copy. So 01 01 02 becomes 03 03 04. |
 | Pasting a group that does not fit | If the song would go past 500 columns, or Paste (clone) needs more free pattern numbers than there are, nothing is pasted. For example, 2 columns cannot be pasted into a song of 499. |
 | Naming patterns or sections | Not included. Later, if Louie wants it. |
@@ -1249,7 +1249,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | A song that is longer than the strip | It scrolls sideways: with the two arrow buttons, the wheel or a finger. While the song plays, the column that is heard stays in view, together with the next one. |
 | After the last column | The places are drawn, but hold nothing. A pattern can be dropped into the first of them. |
 | The buttons, from left to right | NEW, CLONE, REPEAT, DELETE; scroll left and right, ▼, ▲; GROUP, Copy, Paste clone, Paste repeat |
-| GROUP | The button says what comes next: "Tap the first", then "Tap the last". Another press cancels. After that, GROUP and DELETE name the columns that they are about, for example "GROUP 2-4". |
+| GROUP | The button says what comes next: "Tap the first", then "Tap the last". Another press cancels. After that, GROUP names its columns, for example "GROUP 2-4", and so does DELETE while it takes out the group. |
 | A button that cannot be pressed | It is grey, and its tooltip says why. A tap on it shows the same as a message. |
 
 ### What plays next
@@ -1290,7 +1290,7 @@ This is the only rule for what plays next. Only the starting point differs:
 | Changing notes and breaks while it plays | Notes are heard the next time the playhead reaches them. Breaks count from the next step, as in [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | First version |
 | Playhead while another column is on screen | Hidden. It shows only when the column on screen is the one playing. | First version |
 | Tapping a pattern or a column while playing | As in iSequence, playback moves there as soon as the step now playing ends. It keeps its place: after step 9 comes step 10 of the tapped column. If that column has no step 10 to play, or is skipped, playback starts at step 1 of the next playable position. Notes still sounding carry on. | First version |
-| Tapping an empty slot while playing | It is selected and its column is shown, so that NEW can put a pattern there. Playback stays where it is, and a selected group stays selected; DELETE acts on the green frame then until a place in the group is chosen again. (**Proposal**) | First version |
+| Tapping an empty slot while playing | It is selected and its column is shown, so that NEW can put a pattern there. Playback stays where it is, and a selected group stays selected; DELETE then takes out what the green frame shows, until a tap inside the group. (**Proposal**) | First version |
 | Tapping a pattern or the number of a column while a group is looping | Inside the group, the group keeps looping. Outside it, the selection ends and LOOP repeats the tapped position. | First version |
 | Pressing stop | Notes still sounding are let go and fade out as they would after a stop note. | First version |
 

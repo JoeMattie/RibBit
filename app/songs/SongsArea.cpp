@@ -121,7 +121,7 @@ void SongsArea::tap(int place, std::optional<int> row)
         else if (column.at(*row))
             workspace.goToSlot({place, *row});
         else
-            workspace.selectInOrder(place, row); // There is nothing to hear in it, so what plays goes on.
+            workspace.selectByTap(place, row); // There is nothing to hear in it, so what plays goes on.
     } else if (const auto first = firstOfNewGroup()) {
         isChoosingGroup = false;
         chosenFirst.reset();

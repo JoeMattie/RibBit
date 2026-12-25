@@ -30,6 +30,11 @@ std::vector<test::ColumnNumbers> allNumbers()
     return columns;
 }
 
+juce::String wordsOnDelete(SongRig& rig)
+{
+    return test::find(rig.area, "Delete").getButtonText();
+}
+
 const std::vector<juce::String> growingButtons{"New", "Clone", "Repeat"};
 
 // The mouse in a window that is on no screen. It is always at the same point, wherever the real mouse is.
@@ -756,6 +761,151 @@ TEST_CASE("undo after DELETE beside a group brings back exactly what was there")
     CHECK(rig.app.editor.song().order.at(4).at(1) == pattern);
     CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
     CHECK(rig.selected() == "5:2");
+}
+
+TEST_CASE("a second DELETE after a new column beside the group does not take out the group")
+{
+    SUBCASE("before the group")
+    {
+        SongRig rig({0, 1, 2, 3});
+        rig.tap(OrderSlot{0, 0});
+        rig.selectGroup(1, 2);
+        rig.press("Repeat");
+        REQUIRE(rig.order() == "00 00 01 02 03");
+        rig.press("Delete");
+        REQUIRE(rig.order() == "00 01 02 03");
+        CHECK(rig.selected() == "2:1"); // Now in the group, but nobody chose it.
+        CHECK(wordsOnDelete(rig) == "DELETE");
+        rig.press("Delete");
+        CHECK(rig.order() == "00 02 03");
+    }
+    SUBCASE("after the group, at the end of the song")
+    {
+        SongRig rig({0, 1, 2});
+        rig.tap(OrderSlot{2, 0});
+        rig.selectGroup(1, 2);
+        rig.press("Repeat");
+        REQUIRE(rig.order() == "00 01 02 02");
+        rig.press("Delete");
+        REQUIRE(rig.order() == "00 01 02");
+        CHECK(rig.selected() == "3:1");
+        CHECK(wordsOnDelete(rig) == "DELETE");
+        rig.press("Delete");
+        CHECK(rig.order() == "00 01");
+    }
+}
+
+TEST_CASE("undo and redo leave the words on DELETE as they were")
+{
+    SongRig rig({0, 1, 2, 3});
+    rig.tap(OrderSlot{0, 0});
+    rig.selectGroup(1, 2);
+    rig.press("Repeat");
+    REQUIRE(wordsOnDelete(rig) == "DELETE");
+    rig.press("Delete");
+    rig.undo();
+    REQUIRE(rig.order() == "00 00 01 02 03");
+    CHECK(wordsOnDelete(rig) == "DELETE");
+    rig.redo();
+    CHECK(wordsOnDelete(rig) == "DELETE");
+}
+
+TEST_CASE("the arrows and moves outside a group leave DELETE for the group")
+{
+    SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}, {3}, {4, 5}});
+    rig.tap(OrderSlot{0, 0});
+    rig.selectGroup(1, 2);
+    SUBCASE("an arrow")
+    {
+        rig.press("Higher pattern number");
+        CHECK(rig.order() == "01 01 02 03 04/05");
+    }
+    SUBCASE("a column moved inside the group")
+    {
+        rig.drag(1, 2);
+        CHECK(rig.order() == "00 02 01 03 04/05");
+    }
+    SUBCASE("a column moved outside the group")
+    {
+        rig.drag(3, 4);
+        CHECK(rig.order() == "00 01 02 04/05 03");
+    }
+    SUBCASE("a pattern moved outside the group")
+    {
+        rig.drag(OrderSlot{4, 1}, OrderSlot{3, 1});
+        CHECK(rig.order() == "00 01 02 03/05 04");
+    }
+    CHECK(wordsOnDelete(rig) == "DELETE 2-3");
+}
+
+TEST_CASE("what is dragged into or out of a group leaves DELETE for the green frame")
+{
+    SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}, {3}, {4, 5}});
+    rig.selectGroup(1, 3);
+    rig.tap(OrderSlot{0, 1});
+    REQUIRE(wordsOnDelete(rig) == "DELETE");
+    SUBCASE("a pattern into the group")
+    {
+        rig.drag(OrderSlot{4, 1}, OrderSlot{1, 1});
+        CHECK(rig.selected() == "2:2");
+        CHECK(wordsOnDelete(rig) == "DELETE");
+        rig.press("Delete");
+        CHECK(rig.order() == "00 01 02 03 04");
+    }
+    SUBCASE("a column into the group")
+    {
+        rig.drag(0, 1);
+        CHECK(rig.app.workspace.group() == PlaceRange{0, 3});
+        CHECK(wordsOnDelete(rig) == "DELETE");
+    }
+    SUBCASE("a column out to the left")
+    {
+        rig.drag(1, 0);
+        CHECK(rig.app.workspace.group() == PlaceRange{2, 3});
+        CHECK(wordsOnDelete(rig) == "DELETE");
+    }
+    SUBCASE("a column out to the right")
+    {
+        rig.drag(3, 4);
+        CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
+        CHECK(wordsOnDelete(rig) == "DELETE");
+    }
+}
+
+TEST_CASE("something new inside a group does not change what DELETE takes out")
+{
+    SongRig rig({0, 1, 2, 3});
+    rig.selectGroup(1, 2);
+    SUBCASE("the group")
+    {
+        rig.tap(OrderSlot{1, 0});
+        rig.press("New"); // Between the two, so the group grows.
+        CHECK(wordsOnDelete(rig) == "DELETE 2-4");
+    }
+    SUBCASE("the green frame")
+    {
+        rig.tap(OrderSlot{0, 1});
+        rig.press("New");
+        rig.press("Clone"); // The next slot is empty, and it is in the group.
+        REQUIRE(rig.order() == "00/04 01/05 02 03");
+        CHECK(wordsOnDelete(rig) == "DELETE");
+        rig.press("Delete");
+        CHECK(rig.order() == "00/04 01 02 03");
+    }
+}
+
+TEST_CASE("after a group is pasted outside the selected one, DELETE takes out what the green frame shows")
+{
+    for (const auto* button : {"Paste group as clones", "Paste group as repeats"}) {
+        CAPTURE(button);
+        SongRig rig({0, 1, 2, 3});
+        rig.selectGroup(1, 2);
+        rig.press("Copy group");
+        rig.press(button);
+        CHECK(rig.selected() == "3");
+        CHECK(rig.app.workspace.group() == PlaceRange{3, 4});
+        CHECK(wordsOnDelete(rig) == "DELETE");
+    }
 }
 
 TEST_CASE("a group that is the whole song cannot be deleted")

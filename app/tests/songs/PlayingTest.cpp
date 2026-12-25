@@ -472,6 +472,19 @@ TEST_CASE("a tap on an empty slot outside a group keeps DELETE for the green fra
     CHECK(rig.app.workspace.group() == PlaceRange{1, 2});
 }
 
+TEST_CASE("DELETE in a group that playback has entered takes out one pattern, and then nothing")
+{
+    PlayingRig rig({{0}, {1, 2}, {3, 4}, {5}});
+    rig.selectGroup(1, 2);
+    rig.tap(OrderSlot{0, 1});
+    while (rig.shown() != 1)
+        rig.runSteps(1);
+    rig.press("Delete");
+    CHECK(rig.order() == "00 01 03/04 05");
+    CHECK(test::find(rig.area, "Delete").getButtonText() == "DELETE");
+    CHECK(rig.isGreyedOut("Delete")); // The frame is on the slot that is empty now.
+}
+
 TEST_CASE("Loop repeats the column on screen when no group is selected")
 {
     PlayingRig rig({0, 1, 2});

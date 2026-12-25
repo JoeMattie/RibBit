@@ -60,7 +60,7 @@ private:
     Result<Plan> planForSlot(Action, OrderSlot) const;
     Result<Plan> planForColumn(Action) const;
     Plan planToRemove(const PlaceRange&) const;
-    bool carryOut(const Plan&, HeldSlider heldButton = nullptr);
+    bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();
 
     const Editor& editor; // Changes go through the Workspace.
