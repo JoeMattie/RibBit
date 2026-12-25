@@ -17,6 +17,7 @@ constexpr std::string_view forPeople =
 constexpr std::size_t longestNote = 64 * 1024 * 1024;
 
 // What a line is about is its first name. No name may change once a release has written it.
+constexpr std::string_view mark = "mark";
 constexpr std::string_view savedIn = "savedIn";
 constexpr std::string_view toBring = "toBring";
 constexpr std::string_view brought = "brought";
@@ -66,7 +67,8 @@ std::set<Checksum> contentsOf(const Line& line)
 
 void begin(const Line& line, FolderNote& note)
 {
-    FolderNote::Unfinished next{{pathOf(line.front().value), !valueOf(line, isOnlyOurs).empty()}, {}, {}};
+    FolderNote::Unfinished next{
+        {pathOf(line.front().value), !valueOf(line, isOnlyOurs).empty()}, valueOf(line, mark), {}, {}};
     if (note.unfinished && note.unfinished->from.folder == next.from.folder)
         next.newNames = std::move(note.unfinished->newNames);
     for (const NoteValue& each : line)
@@ -97,7 +99,9 @@ void apply(const Line& line, FolderNote& note)
     if (line.empty())
         return;
     const std::string& kind = line.front().name;
-    if (kind == savedIn)
+    if (kind == mark && note.mark.empty())
+        note.mark = line.front().value;
+    else if (kind == savedIn)
         addFolder(line.front().value, note);
     else if (kind == toBring)
         begin(line, note);
@@ -138,10 +142,10 @@ std::string savedInLine(std::string_view folder)
     return NoteLine().add(savedIn, folder).finish();
 }
 
-std::string toBringLine(const HomeOfSongs& from, const std::vector<std::string>& files)
+std::string toBringLine(const HomeOfSongs& from, std::string_view itsMark, const std::vector<std::string>& files)
 {
     NoteLine line;
-    line.add(toBring, textOf(from.folder));
+    line.add(toBring, textOf(from.folder)).add(mark, itsMark);
     if (from.isOnlyOurs)
         line.add(isOnlyOurs, "yes");
     for (const std::string& each : files)
@@ -192,6 +196,31 @@ DiskResult addToFolderNote(Disk& disk, const fs::path& home, std::string_view li
     const DiskResult added = disk.append(noteIn(home), lines);
     return added == DiskResult::missing ? writeNewFile(disk, noteIn(home), std::string(forPeople) + std::string(lines))
                                         : added;
+}
+
+std::string markOf(Disk& disk, const fs::path& home)
+{
+    FolderNote note;
+    static_cast<void>(readFolderNote(disk, home, note));
+    return note.mark;
+}
+
+std::string giveMark(Disk& disk, const fs::path& home)
+{
+    FolderNote note;
+    if (readFolderNote(disk, home, note) != DiskResult::done || !note.mark.empty())
+        return note.mark;
+    static_cast<void>(addToFolderNote(disk, home, NoteLine().add(mark, randomLetters() + randomLetters()).finish()));
+    return markOf(disk, home); // Another copy of the app may have been faster, and the first mark counts.
+}
+
+bool noteSavedIn(Disk& disk, const fs::path& home, const std::string& folder)
+{
+    FolderNote note;
+    if (readFolderNote(disk, home, note) != DiskResult::done)
+        return false;
+    return isInSongsOrSounds(folder) || note.otherFolders.contains(folder) ||
+           addToFolderNote(disk, home, savedInLine(folder)) == DiskResult::done;
 }
 
 } // namespace iconsequence

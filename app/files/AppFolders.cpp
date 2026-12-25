@@ -25,9 +25,9 @@ AppFolders AppFolders::ofThisUser()
     return in(HomeFolder::inDocuments());
 }
 
-AppFolders AppFolders::in(const std::filesystem::path& home)
+AppFolders AppFolders::in(const std::filesystem::path& folder)
 {
-    const auto theirs = fileOf(home);
+    const auto theirs = fileOf(folder);
     const auto ofTheApp = privateData().getChildFile(toText(neutralName));
     return {.songs = theirs.getChildFile("Songs"),
             .exports = theirs.getChildFile("Exports"),

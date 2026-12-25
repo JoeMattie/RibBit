@@ -831,6 +831,39 @@ TEST_CASE("bringing over: a folder that has been moved still knows everything")
     CHECK(rig.look(older, newest).next == Next::nothing);
 }
 
+TEST_CASE("bringing over: another stick with the same letter is not taken for the one that was begun with")
+{
+    Rig rig;
+    rig.put(older, "Songs/Bus.rib", "bus");
+    rig.put(older, "Songs/Tram.rib", "tram");
+    REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+    REQUIRE(!rig.bring(older, newer).isComplete);
+    rig.disk.repair();
+    const auto filesBefore = rig.disk.files;
+    const auto firstStick = rig.disk.filesIn(older.folder);
+
+    const auto pullOut = [&] {
+        for (const fs::path& file : rig.disk.filesIn(older.folder))
+            rig.disk.takeAway(file);
+    };
+    pullOut();
+    rig.put(older, "Songs/Tram.rib", "a tram of somebody else");
+    const bool hasMark = !giveMark(rig.disk, older.folder).empty();
+    REQUIRE(hasMark);
+    CHECK(rig.look(older, newer).files.empty());
+    const BroughtOver end = rig.bring(older, newer);
+    CHECK(end.stoppedBy == DiskResult::unreachable);
+    CHECK(missingIn(end) == Names{"Tram.rib"});
+    CHECK(rig.namesIn(newer) == Names{"Songs/Bus.rib"});
+
+    pullOut();
+    for (const fs::path& file : firstStick)
+        rig.disk.files[file] = filesBefore.at(file);
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.at(newer, "Songs/Tram.rib") == "tram");
+}
+
 TEST_CASE("bringing over: a program that lies among the files of other people")
 {
     // The program was unpacked onto the desktop or into the root of a stick.
@@ -1050,7 +1083,7 @@ TEST_CASE("bringing over: closing the app stops the work, and the next start goe
 
 TEST_CASE("the note of a home folder: lines that are cut short or changed by hand do no harm")
 {
-    const std::string text = toBringLine(older, {"Songs/A.rib", "Songs/B.rib"}) +
+    const std::string text = toBringLine(older, "abc", {"Songs/A.rib", "Songs/B.rib"}) +
                              broughtLine({"Songs/A.rib", "Songs/A 2.rib"}, checksumOf("a")) +
                              savedInLine("Band/2024") + savedInLine("Songs/Band") + savedInLine("../../Secret") +
                              savedInLine("/etc") + savedInLine("C:\\Windows") + "\nHello\n{\"brought\":5}\n{}\n";
@@ -1058,13 +1091,15 @@ TEST_CASE("the note of a home folder: lines that are cut short or changed by han
     REQUIRE(note.unfinished);
     CHECK(note.unfinished->from.folder == older.folder);
     CHECK(!note.unfinished->from.isOnlyOurs);
+    CHECK(note.unfinished->mark == "abc");
+    CHECK(note.mark.empty());
     CHECK(note.unfinished->files == std::set<std::string>{"Songs/B.rib"});
     CHECK(note.unfinished->newNames == std::vector<NewName>{{"Songs/A.rib", "Songs/A 2.rib"}});
     CHECK(note.known == std::set{checksumOf("a")});
     CHECK(note.otherFolders == std::set<std::string>{"Band/2024"});
 
     CHECK(!folderNoteFromText(text + finishedLine(older.folder, {checksumOf("b")})).unfinished);
-    const std::string begun = toBringLine(documents, {"Songs/A.rib"});
+    const std::string begun = toBringLine(documents, "", {"Songs/A.rib"});
     CHECK(folderNoteFromText(begun).unfinished->from.isOnlyOurs);
     for (std::size_t length = 0; length < begun.size(); ++length)
         CHECK(!folderNoteFromText(begun.substr(0, length)).unfinished);

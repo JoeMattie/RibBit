@@ -1,4 +1,5 @@
 #include "OwnPresetsOnDisk.h"
+#include "LastFolders.h"
 #include "Paths.h"
 #include "songfile/format/SoundText.h"
 
@@ -61,8 +62,9 @@ public:
         std::string name = {}; // Of a sound that is still there.
     };
 
-    Files(Disk& usedDisk, const AppFolders& folders, SoundRules soundRules)
+    Files(Disk& usedDisk, const AppFolders& appFolders, SoundRules soundRules)
         : disk(usedDisk),
+          folders(appFolders),
           allSounds(pathTo(folders.sounds)),
           rules(std::move(soundRules)),
           saver(disk, pathTo(folders.saves))
@@ -404,6 +406,8 @@ private:
             known.insert_or_assign(preset.number, KnownSound{*saved.sound, preset.folder});
             newestKnown[preset.number] = number;
         }
+        if (saved.end.saved)
+            noteUsedHome(disk, folders, saved.end.file);
         if (saved.end.finished) // Or else it is told first, and tried again later.
             settleSaver();
         else if (!saved.end.note.empty())
@@ -412,6 +416,7 @@ private:
     }
 
     Disk& disk;
+    const AppFolders folders;
     const std::filesystem::path allSounds;
     const SoundRules rules;
     FileSaver saver;

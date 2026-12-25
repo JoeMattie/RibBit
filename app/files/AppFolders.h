@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filesystem>
+
 namespace iconsequence {
 
 // Where the app keeps files. The first three belong to the person. The others are the app's own.
@@ -12,9 +14,15 @@ struct AppFolders {
     juce::File recovery;
     juce::File saves; // Notes about saving sounds and exports, so that a crash in the middle does no harm.
 
+    // The folder with the songs, exports and sounds of this copy of the app. While it is empty, folders are remembered
+    // by their whole path only, and nothing is written into the person's folders but their own files.
+    juce::File home = {};
+    juce::File homeInDocuments = {}; // Where all copies of the app were before they had folders of their own.
+    juce::File usedHomes = {};       // The file for UsedFolders.
+
     static AppFolders ofThisUser();
     // With the person's own folders in this one.
-    static AppFolders in(const std::filesystem::path& home);
+    static AppFolders in(const std::filesystem::path& folder);
 };
 
 } // namespace iconsequence

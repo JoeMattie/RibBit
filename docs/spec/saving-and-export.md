@@ -91,7 +91,7 @@ The folder that holds the three is the **home folder**. The app looks for it at 
 
 **The zip** always holds one folder called `RibBit`, without the version, with the app and its licence texts and nothing else. So a person can close RibBit and unpack a new release over the one before. Only the program is replaced, and the release text recommends this way.
 
-**Bringing songs over.** If there is no Songs folder beside a new copy of the app, songs and sounds come over from the home folder where something was saved last, at the very first start from Documents. This includes subfolders. The originals stay, and nothing is ever overwritten: if another file has the name, both stay. If there is a Songs folder already, or the app is on a USB stick, it asks first. Exports stay where they are. A person can also unpack the app straight into Documents. Then `RibBit.exe` is beside the songs that are there already. Both places are the same folder, and nothing is copied.
+**[Bringing songs over](#bringing-songs-over).** If there is no Songs folder beside a new copy of the app, songs and sounds come over from the home folder where something was saved last, at the very first start from Documents. This includes subfolders. The originals stay, and nothing is ever overwritten: if another file has the name, both stay. If there is a Songs folder already, or the app is on a USB stick, it asks first. Exports stay where they are. A person can also unpack the app straight into Documents. Then `RibBit.exe` is beside the songs that are there already. Both places are the same folder, and nothing is copied.
 
 **Spare copies.** After each Save, the app keeps the newest state of the song in its private folder too, at most 100 MB in all. If a home folder is gone, it offers them.
 
@@ -203,6 +203,23 @@ Somebody can also unpack the program straight into `RibBit` in Documents. Then b
 If the app stops between the name and the note, the next start finds the file by its name and content. A half file with a random name is deleted only if the original begins with exactly what is in it. So nothing can be lost with it, whoever made it. Otherwise it stays. This is the only addition to [rule 5](#six-rules-that-are-always-true).
 
 What cannot be read comes at a later start, such as a file that is only in the cloud. If the drive is full, the app stops. Each time it says how many are missing and where they are.
+
+### Remembered places
+
+**Built, but not switched on yet,** like bringing songs over. A home folder can be moved, and a USB stick can get another drive letter. So the app remembers places inside its home folder from there, and only others by their whole path.
+
+**The mark.** Each home folder gets some random letters in its `about-this-folder.txt` as soon as the app has to remember something in it. They tell it from another folder that has the same path at another time, such as one on another stick with the same letter.
+
+| What | How it is remembered |
+|---|---|
+| The folder where Open, Save as or an export was last | In the settings. A folder elsewhere counts only for the copy of the app in which the person chose it, until that copy is moved. So after an update, Open, Save as and the exports begin in the home folder that counts now. They also never begin in the home folder of an old copy, but in the same folder of the own one, or in Songs or Exports if there is no such folder. For Save as, the same is true of a song that was opened from the old one. |
+| The song that a recovery copy belongs to | In the notes of the copy, with the mark. The song is where it was if its home folder there still has the mark. If not, it is in the home folder of this program if that has the mark. If neither has it, but another folder is in the old place, the app does not suggest a file, and Save asks for a name. |
+| The home folders where songs and sounds were saved | In a small file in the app's private folder. The last one comes first when songs are brought over. It is not in the settings, because each running copy of the app writes those as a whole. Opening a song or exporting one does not count, because somebody who looks into an old release has not gone back to it. |
+| Other folders in a home folder where songs were saved | In its `about-this-folder.txt`. |
+
+A stick with another letter while songs are being brought over from it is another folder, too. The app goes on when the one with the same mark is back.
+
+**Known limit:** a save that a crash cut short is put right only in its old place. If the stick has another letter at the next start, the backup and the temporary file stay next to the song until the old letter is back. The recovery copy is offered all the same.
 
 ---
 

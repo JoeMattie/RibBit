@@ -43,9 +43,14 @@ struct NewName {
 /// What the app has written down in a home folder about songs and sounds from others. It lies in that folder, so it is
 /// still there when the folder has been moved, or when a stick is in another computer.
 struct FolderNote {
+    /// Tells this home folder from every other one, also when they have the same path at different times. Empty when it
+    /// has none yet.
+    std::string mark;
+
     /// Songs and sounds that are to be brought here. It counts until it is noted that nothing is missing any more.
     struct Unfinished {
         HomeOfSongs from;
+        std::string mark; ///< Of that folder, if it had one.
         std::set<std::string> files; ///< Those that are not noted as brought.
         std::vector<NewName> newNames;
     };
@@ -64,7 +69,7 @@ struct FolderNote {
 // Each gives one line of the note.
 /// A song or a sound has been saved in this folder.
 std::string savedInLine(std::string_view folder);
-std::string toBringLine(const HomeOfSongs& from, const std::vector<std::string>& files);
+std::string toBringLine(const HomeOfSongs& from, std::string_view mark, const std::vector<std::string>& files);
 std::string broughtLine(const NewName& name, const Checksum& content);
 std::string knownThroughLine(const std::filesystem::path& home, const std::set<Checksum>& contents);
 /// Nothing from there is missing any more, and all of this is known.
@@ -76,5 +81,12 @@ std::filesystem::path noteIn(const std::filesystem::path& home);
 /// A folder without a note has an empty one. If the note cannot be read, do nothing that depends on it.
 DiskResult readFolderNote(Disk& disk, const std::filesystem::path& home, FolderNote& note);
 DiskResult addToFolderNote(Disk& disk, const std::filesystem::path& home, std::string_view lines);
+
+/// Empty when it has none, or when that cannot be read.
+std::string markOf(Disk& disk, const std::filesystem::path& home);
+/// Gives it a mark if it has none. Empty when that fails.
+std::string giveMark(Disk& disk, const std::filesystem::path& home);
+/// A song or a sound has been saved in this folder. False when that could not be noted.
+bool noteSavedIn(Disk& disk, const std::filesystem::path& home, const std::string& folder);
 
 } // namespace iconsequence

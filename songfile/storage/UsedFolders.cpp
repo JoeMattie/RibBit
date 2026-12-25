@@ -1,0 +1,98 @@
+#include "songfile/storage/UsedFolders.h"
+
+#include "songfile/storage/NoteLines.h"
+#include "songfile/storage/Places.h"
+
+#include <algorithm>
+#include <set>
+#include <string>
+#include <utility>
+
+namespace iconsequence {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr std::size_t longestList = 16 * 1024 * 1024;
+
+struct Entry {
+    HomeOfSongs home;
+    std::string mark;
+};
+
+std::string lineOf(const Entry& entry)
+{
+    NoteLine line;
+    line.add("used", textOf(entry.home.folder)).add("mark", entry.mark);
+    if (entry.home.isOnlyOurs)
+        line.add("onlyOurs", "yes");
+    return line.finish();
+}
+
+/// The oldest first, as they were written.
+std::vector<Entry> entriesIn(std::string_view text)
+{
+    std::vector<Entry> entries;
+    for (const auto& line : linesOfNote(text)) {
+        Entry entry;
+        for (const auto& [name, value] : line) {
+            if (name == "used")
+                entry.home.folder = pathOf(value);
+            if (name == "mark")
+                entry.mark = value;
+            if (name == "onlyOurs")
+                entry.home.isOnlyOurs = true;
+        }
+        if (!entry.home.folder.empty() && !entry.mark.empty())
+            entries.push_back(std::move(entry));
+    }
+    return entries;
+}
+
+} // namespace
+
+UsedFolders::UsedFolders(Disk& usedDisk, fs::path itsFile) : disk(usedDisk), file(std::move(itsFile)) {}
+
+bool UsedFolders::savedIn(const HomeOfSongs& home, const fs::path& saved)
+{
+    const auto name = nameInHome(disk, home.folder, saved);
+    if (!name)
+        return true;
+    const Entry entry{home, giveMark(disk, home.folder)};
+    if (entry.mark.empty() || !noteSavedIn(disk, home.folder, folderOfName(*name)))
+        return false;
+
+    std::string text;
+    const DiskResult read = disk.read(file, longestList, text);
+    if (read != DiskResult::done && disk.look(file) == Found::file)
+        return false;
+    const auto entries = entriesIn(text);
+    if (!entries.empty() && entries.back().mark == entry.mark && entries.back().home.folder == home.folder)
+        return true;
+    if (read == DiskResult::done)
+        return disk.append(file, lineOf(entry)) == DiskResult::done;
+    static_cast<void>(disk.makeFolder(file.parent_path())); // If that fails, writing fails too.
+    return writeNewFile(disk, file, lineOf(entry)) == DiskResult::done;
+}
+
+std::vector<UsedFolder> UsedFolders::newestFirst()
+{
+    std::string text;
+    static_cast<void>(disk.read(file, longestList, text));
+    auto entries = entriesIn(text);
+    std::ranges::reverse(entries);
+    std::vector<UsedFolder> folders;
+    std::set<fs::path> paths;
+    std::set<std::string> marks;
+    for (Entry& entry : entries) {
+        const bool isThere = markOf(disk, entry.home.folder) == entry.mark;
+        // A folder that was moved has the same mark in its new place, and one that was copied has it in both.
+        const bool wasMoved = !marks.insert(entry.mark).second && !isThere;
+        if (paths.insert(entry.home.folder).second && !wasMoved)
+            folders.push_back({std::move(entry.home), isThere});
+    }
+    return folders;
+}
+
+} // namespace iconsequence

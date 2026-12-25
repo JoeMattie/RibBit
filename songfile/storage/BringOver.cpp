@@ -198,6 +198,8 @@ struct Homes {
             from = note.unfinished->from;
         noteThereIsReadable = readFolderNote(disk, from.folder, noteThere) == DiskResult::done;
         areSame = areTheSame(disk, from.folder, to.folder);
+        // Another stick can have the same letter now.
+        isAnother = note.unfinished && note.unfinished->mark != noteThere.mark && !note.unfinished->mark.empty();
         return result;
     }
 
@@ -217,7 +219,7 @@ struct Homes {
 
     FoundFiles lookThere() const
     {
-        if (areSame.value_or(false))
+        if (isAnother || areSame.value_or(false))
             return {};
         FoundFiles there = Walk(disk, goOn, from, to).walk(noteThere.otherFolders);
         // It says in which other folders songs are.
@@ -249,6 +251,7 @@ struct Homes {
     FolderNote noteThere;
     bool noteThereIsReadable = false;
     std::optional<bool> areSame; ///< Without an answer nothing is copied, because it could go beside itself.
+    bool isAnother = false; ///< The folder there is not the one from which an earlier start has begun.
     FoundFiles here;
     std::set<Checksum> known; ///< What must not come again.
 };
@@ -336,7 +339,7 @@ private:
         if (result == DiskResult::done && !disk.canRenameSafely(homes.to.folder))
             result = DiskResult::failed;
         if (result == DiskResult::done)
-            result = addToFolderNote(disk, homes.to.folder, toBringLine(homes.from, names));
+            result = addToFolderNote(disk, homes.to.folder, toBringLine(homes.from, homes.noteThere.mark, names));
         if (result != DiskResult::done) {
             end.stoppedBy = result;
             for (const std::string& name : names)
@@ -344,7 +347,7 @@ private:
             return false;
         }
         if (!unfinished)
-            unfinished = FolderNote::Unfinished{homes.from, {}, {}};
+            unfinished = FolderNote::Unfinished{homes.from, homes.noteThere.mark, {}, {}};
         unfinished->files = {names.begin(), names.end()};
         return true;
     }
