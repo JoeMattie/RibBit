@@ -11,6 +11,9 @@ public:
     explicit SharedSettings(const juce::File&);
     ~SharedSettings() override;
 
+    // The name of the lock that a copy holds while it writes into this file.
+    static juce::String lockFor(const juce::File&);
+
 private:
     void propertyChanged() override;
     void timerCallback() override;

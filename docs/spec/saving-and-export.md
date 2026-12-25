@@ -682,7 +682,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 - All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export stores only the choices that are not as the window offered them.
 - While [MP3 is greyed out](#mp3-on-windows), an export leaves the remembered kind of file alone. So the window begins with MP3 again once there is an encoder.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
-- A running copy writes only the settings that it has changed itself, a moment after the change. All others stay as they are in the file, so two open copies do not undo each other's changes. This holds for every setting of the app. If the file is gone or damaged by then, it gets all settings that this copy knows. A release from before this change still writes all of its settings, so one that is open beside this one can undo a change, but the file stays whole.
+- A running copy writes only the settings that it has changed itself, a moment after the change. All others stay as they are in the file, so two open copies do not undo each other's changes. This holds for every setting of the app. The sound device, its buffer and its mode fit only together, so a change of one of them writes all three. If the file is gone or damaged by then, it gets all settings that this copy knows. A release from before this change still writes all of its settings, so one that is open beside this one can undo a change, but the file stays whole.
 
 | Choice | Options | Default |
 |---|---|---|

@@ -3,6 +3,10 @@
 #include <atomic>
 #include <thread>
 
+#if JUCE_MAC
+#include <sys/stat.h>
+#endif
+
 using namespace iconsequence;
 using test::DeskRig;
 using test::SettingsFile;
@@ -13,7 +17,183 @@ juce::String inFile(const SettingsFile& settings, const juce::String& key)
 {
     return settings.open()->getValue(key, "nothing");
 }
+
+// While it lives, everyone can read the file, but nobody can put another one in its place.
+struct HeldInPlace {
+    explicit HeldInPlace(const juce::File& toHold) : file(toHold)
+    {
+#if JUCE_MAC
+        REQUIRE(chflags(file.getFullPathName().toRawUTF8(), UF_IMMUTABLE) == 0);
+#endif
+    }
+#if JUCE_MAC
+    ~HeldInPlace() { chflags(file.getFullPathName().toRawUTF8(), 0); }
+    const juce::File file;
+#else
+    juce::FileInputStream file;
+#endif
+};
+
+constexpr int settingsPerProcess = 40;
+constexpr int longestWait = 30'000; // Milliseconds.
+
+bool waitUntil(const std::function<bool()>& isSo)
+{
+    const auto start = juce::Time::getMillisecondCounter();
+    while (!isSo() && juce::Time::getMillisecondCounter() - start < longestWait)
+        juce::Thread::sleep(5);
+    return isSo();
+}
+
+int millisecondsToClose(std::unique_ptr<juce::PropertySet> copy)
+{
+    const auto start = juce::Time::getMillisecondCounter();
+    copy.reset();
+    return static_cast<int>(juce::Time::getMillisecondCounter() - start);
+}
+
+juce::File here(const juce::String& name)
+{
+    return juce::File::getCurrentWorkingDirectory().getChildFile(name);
+}
+
+bool saysReadyAndMayGo(const juce::String& name)
+{
+    return here(name + ".ready").create().wasOk() && waitUntil([] { return here("go").exists(); });
+}
+
+// Other processes, each with one of the two test cases below. They run in the folder of the settings.
+struct OtherProcesses {
+    OtherProcesses(const SettingsFile& settings, const juce::String& testCase, int count) : folder(settings.disk.folder)
+    {
+        const auto program = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName();
+        const juce::StringArray command{program, "--no-skip", "--test-case=" + testCase};
+        const auto before = juce::File::getCurrentWorkingDirectory();
+        REQUIRE(folder.setAsCurrentWorkingDirectory());
+        for (int i = 0; i < count; ++i)
+            CHECK(processes.add(new juce::ChildProcess)->start(command));
+        REQUIRE(before.setAsCurrentWorkingDirectory());
+        REQUIRE(waitUntil([&] { return folder.getNumberOfChildFiles(juce::File::findFiles, "*.ready") == count; }));
+    }
+
+    void letGo() const
+    {
+        REQUIRE(folder.getChildFile("go").create());
+        for (auto* process : processes) {
+            const auto said = process->readAllProcessOutput();
+            INFO(said);
+            REQUIRE(process->waitForProcessToFinish(longestWait));
+            CHECK(process->getExitCode() == 0);
+        }
+    }
+
+    const juce::File folder;
+    juce::OwnedArray<juce::ChildProcess> processes;
+};
 } // namespace
+
+TEST_CASE("another process that writes settings" * doctest::skip())
+{
+    if (!here(SettingsFile::name).existsAsFile())
+        return;
+    const auto own = juce::Uuid{}.toString();
+    REQUIRE(saysReadyAndMayGo(own));
+    for (int i = 0; i < settingsPerProcess; ++i)
+        SharedSettings{here(SettingsFile::name)}.setValue(own + juce::String{i}, i);
+}
+
+TEST_CASE("another process that holds the lock" * doctest::skip())
+{
+    if (!here(SettingsFile::name).existsAsFile())
+        return;
+    juce::InterProcessLock lock{SharedSettings::lockFor(here(SettingsFile::name))};
+    const juce::InterProcessLock::ScopedLockType isMine{lock};
+    REQUIRE(isMine.isLocked());
+    REQUIRE(saysReadyAndMayGo("holder"));
+}
+
+TEST_CASE("three processes that write at the same time lose no setting")
+{
+    const SettingsFile settings;
+    settings.open()->setValue("old", "from the start");
+    const OtherProcesses others{settings, "another process that writes settings", 3};
+    others.letGo();
+    CHECK(settings.open()->getAllProperties().size() == 1 + 3 * settingsPerProcess);
+}
+
+TEST_CASE("only a copy that has something to write waits for the lock as it closes")
+{
+    const SettingsFile settings;
+    settings.open()->setValue("old", "from the start");
+    const OtherProcesses others{settings, "another process that holds the lock", 1};
+    CHECK(millisecondsToClose(settings.open()) < 500);
+
+    auto changed = settings.open();
+    changed->setValue("new", "yes");
+    CHECK(millisecondsToClose(std::move(changed)) >= 900);
+    CHECK(inFile(settings, "new") == "yes"); // It does not wait for ever.
+    others.letGo();
+}
+
+TEST_CASE("a copy that could not write does not try again behind its own back")
+{
+    const SettingsFile settings;
+    settings.open()->setValue("key", "old");
+    auto copy = settings.open();
+    auto held = std::make_unique<HeldInPlace>(settings.file);
+
+    // Every try has a file of its own beside the settings. As soon as there is a second one, it could succeed.
+    std::atomic<bool> hasTried{false}, isOver{false};
+    std::thread watcher{[&] {
+        juce::File first;
+        while (!isOver) {
+            for (const auto& file : settings.disk.folder.findChildFiles(juce::File::findFiles, false, "*_temp*")) {
+                if (!hasTried)
+                    first = file;
+                hasTried = true;
+                if (file != first)
+                    held.reset();
+            }
+            juce::Thread::sleep(1);
+        }
+    }};
+    copy->setValue("key", "new");
+    waitUntil([&] {
+        test::deliverMessages();
+        return hasTried.load();
+    });
+    isOver = true;
+    watcher.join();
+    held.reset();
+    REQUIRE(hasTried);
+    CHECK(inFile(settings, "key") == "old");
+
+    copy.reset(); // Its last chance.
+    CHECK(inFile(settings, "key") == "new");
+}
+
+TEST_CASE("the sound device, its buffer and its mode in the file always come from the same copy")
+{
+    const SettingsFile settings;
+    const SoundChoice atFirst{.device = "Speakers", .bufferFrames = 512};
+    atFirst.save(*settings.open());
+    const SoundChoice smaller{.device = "Speakers", .bufferFrames = 64};
+    {
+        const auto one = settings.open(), other = settings.open();
+        SoundChoice{.device = "Headphones", .bufferFrames = 256, .lowLatency = true}.save(*other);
+        smaller.save(*one);
+        one->setValue("only one", "yes");
+        other->setValue("only other", "yes");
+    } // The first of the two closes last.
+    CHECK(SoundChoice::load(*settings.open()) == smaller);
+    CHECK(inFile(settings, "only other") == "yes");
+    {
+        const auto one = settings.open(), other = settings.open();
+        SoundChoice{.device = "Headphones"}.save(*other);
+        one->setValue("only one", "again");
+    }
+    CHECK(SoundChoice::load(*settings.open()) == SoundChoice{.device = "Headphones"});
+}
 
 TEST_CASE("two copies of the app: each writes only what it has changed")
 {

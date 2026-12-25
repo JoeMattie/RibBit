@@ -29,21 +29,33 @@ bool isWhole(juce::PropertiesFile& inFile)
     return true;
 }
 
+// The device, its buffer and its mode. A buffer that another copy has chosen for its own device may not fit this one,
+// so when one of them changes, all go into the file.
+bool isOfSound(const juce::String& key)
+{
+    return key.startsWith("sound.");
+}
+
 void putChanges(const juce::StringPairArray& before, const juce::StringPairArray& now, juce::PropertySet& there)
 {
-    for (const auto& key : now.getAllKeys())
-        if (!before.containsKey(key) || before[key] != now[key])
+    const auto keys = now.getAllKeys();
+    const auto isNew = [&](const juce::String& key) { return !before.containsKey(key) || before[key] != now[key]; };
+    const auto isNewSound = std::any_of(keys.begin(), keys.end(), [&](const auto& key) {
+        return isOfSound(key) && isNew(key);
+    });
+    for (const auto& key : keys)
+        if (isNew(key) || (isNewSound && isOfSound(key)))
             there.setValue(key, now[key]);
     for (const auto& key : before.getAllKeys())
         if (!now.containsKey(key))
             there.removeValue(key);
 }
+} // namespace
 
-juce::String lockFor(const juce::File& file)
+juce::String SharedSettings::lockFor(const juce::File& file)
 {
     return toText(neutralName) + "-settings-" + juce::String::toHexString(file.getFullPathName().hashCode64());
 }
-} // namespace
 
 SharedSettings::SharedSettings(const juce::File& settingsFile) : file(settingsFile), lock(lockFor(settingsFile))
 {
@@ -55,6 +67,8 @@ SharedSettings::SharedSettings(const juce::File& settingsFile) : file(settingsFi
 
 SharedSettings::~SharedSettings()
 {
+    if (getAllProperties() == known)
+        return;
     // The last chance, so it also goes on when another copy hangs while it has the lock.
     const auto isMine = lock.enter(longestWaitForOthers);
     write();
@@ -86,6 +100,8 @@ void SharedSettings::write()
     putChanges(isWhole(inFile) ? known : juce::StringPairArray{}, mine, inFile);
     if (inFile.saveIfNeeded())
         known = mine;
+    else
+        inFile.setNeedsToBeSaved(false); // Or it tries again as it goes away, and nobody learns how that went.
 }
 
 } // namespace iconsequence

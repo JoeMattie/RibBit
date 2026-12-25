@@ -183,13 +183,21 @@ inline std::vector<char> bytesOf(const juce::File& file)
 
 // The app's settings in a file, as between two runs.
 struct SettingsFile {
-    std::unique_ptr<juce::PropertySet> open() const
+    SettingsFile() = default;
+    ~SettingsFile()
     {
-        return std::make_unique<SharedSettings>(file);
+#if JUCE_MAC // JUCE leaves a file there for every lock.
+        juce::File{"~/Library/Caches/com.juce.locks"}.getChildFile(SharedSettings::lockFor(file)).deleteFile();
+#endif
     }
+    SettingsFile(const SettingsFile&) = delete;
+    SettingsFile& operator=(const SettingsFile&) = delete;
 
+    std::unique_ptr<juce::PropertySet> open() const { return std::make_unique<SharedSettings>(file); }
+
+    static constexpr auto name = "test.settings";
     TemporaryFolder disk;
-    juce::File file = disk.folder.getChildFile("test.settings");
+    juce::File file = disk.folder.getChildFile(name);
 };
 
 // What the window before an export has chosen just now.
