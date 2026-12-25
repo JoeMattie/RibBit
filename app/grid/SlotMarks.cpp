@@ -3,15 +3,14 @@
 namespace iconsequence::grid {
 
 namespace {
-void drawLoudness(juce::Graphics& g, juce::Rectangle<float> bar, Velocity velocity, juce::Colour colour)
+// The louder a note, the higher it stands.
+constexpr float lowestLip = 0.75f, lipOfStop = 2.675f;
+
+float lipFor(Velocity velocity)
 {
-    const auto share = static_cast<float>(velocity.value()) / static_cast<float>(Velocity::highest);
-    // On a high note, more would hide where the loudness ends, and less would hide the empty part.
-    constexpr float emptyPart = 0.2f;
-    g.setColour(colour.withAlpha(emptyPart));
-    g.fillRect(bar);
-    g.setColour(colour);
-    g.fillRect(bar.withWidth(bar.getWidth() * share));
+    const auto share = static_cast<float>(velocity.value() - Velocity::lowest) /
+                       static_cast<float>(Velocity::highest - Velocity::lowest);
+    return lowestLip + share * (RaisedKey::highestLip - lowestLip);
 }
 
 // A line that rises from one level to another, like the sound does.
@@ -19,35 +18,26 @@ void drawGlide(juce::Graphics& g, juce::Rectangle<float> area)
 {
     juce::Path curve;
     curve.startNewSubPath(area.getBottomLeft());
-    curve.cubicTo(area.getCentreX(), area.getBottom(), area.getCentreX(), area.getY(), area.getRight(), area.getY());
-    g.strokePath(curve, juce::PathStrokeType{2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
-}
-
-void drawTextOnLine(juce::Graphics& g, const juce::Font& font, const juce::String& text,
-                    juce::Rectangle<float> lineAbove, juce::Justification justification)
-{
-    g.setFont(font);
-    g.drawText(text, lineAbove.withTop(lineAbove.getBottom() - font.getAscent()).withHeight(font.getHeight()),
-               justification.getOnlyHorizontalFlags() | juce::Justification::top, false);
+    curve.cubicTo(area.getRelativePoint(0.625f, 1.0f), area.getRelativePoint(0.375f, 0.0f), area.getTopRight());
+    g.strokePath(curve, juce::PathStrokeType{1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded});
 }
 
 void drawNote(juce::Graphics& g, juce::Rectangle<float> slotBounds, const Note& note, const Pixels& pixels)
 {
     const auto colours = noteColours(note.pitch, note.instrument);
-    const auto body = slotBounds.reduced(noteMargin), inside = body.reduced(4.0f, 0);
-    drawRaisedKey(g, body, colours.border, colours.fill, pixels);
+    const RaisedKey key{slotBounds.reduced(noteMargin), lipFor(note.velocity), pixels};
+    drawRaisedKey(g, key, colours.border, colours.fill, pixels);
 
-    // Where things stand, from the top of the body.
-    constexpr float nameLine = 14.75f, numberLine = 24.5f, loudnessTop = 25.25f, loudnessBottom = 28.0f;
+    constexpr float roomForGlide = 8.5f, nameLine = 11.4f; // From the top of the face to where the name stands.
+    const auto forName = key.face.withTrimmedRight(note.glide ? roomForGlide : 0);
+    const auto font = look::font::readout().withPointHeight(11.5f);
     g.setColour(colours.text);
-    drawTextOnLine(g, look::font::readout().withPointHeight(13.0f), noteName(note.pitch), body.withHeight(nameLine),
-                   juce::Justification::horizontallyCentred);
-    drawTextOnLine(g, look::font::label().withPointHeight(10.0f), juce::String{note.instrument.value()},
-                   inside.withHeight(numberLine), juce::Justification::left);
+    g.setFont(font);
+    g.drawText(noteName(note.pitch),
+               forName.withY(key.face.getY() + nameLine - font.getAscent()).withHeight(font.getHeight()),
+               juce::Justification::centredTop, false);
     if (note.glide)
-        drawGlide(g, inside.withTrimmedRight(1.5f).removeFromRight(12.0f).withTrimmedTop(17.5f).withHeight(5.0f));
-    drawLoudness(g, inside.withTrimmedTop(loudnessTop).withHeight(loudnessBottom - loudnessTop), note.velocity,
-                 colours.text);
+        drawGlide(g, key.face.withTrimmedRight(1.5f).removeFromRight(8.0f).withTrimmedTop(4.5f).withHeight(5.5f));
 }
 
 // Grey, because it ends no note in this pattern.
@@ -85,17 +75,18 @@ BlockColours noteColours(Pitch pitch, InstrumentNumber instrument)
 
 void drawStop(juce::Graphics& g, juce::Rectangle<float> slotBounds, const BlockColours& colours, const Pixels& pixels)
 {
-    const auto body = slotBounds.reduced(noteMargin);
-    drawRaisedKey(g, body, colours.border, colours.fill, pixels);
+    const RaisedKey key{slotBounds.reduced(noteMargin), lipOfStop, pixels};
+    drawRaisedKey(g, key, colours.border, colours.fill, pixels);
     g.setColour(colours.text);
-    g.fillRect(faceOf(body).withSizeKeepingCentre(11.0f, 11.0f));
+    g.fillRect(key.face.withSizeKeepingCentre(8.0f, 8.0f));
 }
 
 void drawStopLine(juce::Graphics& g, juce::Rectangle<float> noteSlot, juce::Rectangle<float> stopSlot,
                   const BlockColours& note)
 {
-    constexpr float thickness = 6.0f, edge = 1.0f, underKey = noteMargin + 1.25f;
-    const auto middle = faceOf(noteSlot.reduced(noteMargin)).getCentreY();
+    constexpr float thickness = 5.5f, edge = 1.0f, underKey = noteMargin + 1.25f;
+    constexpr float aboveBottom = 9.5f; // Where the face of every key is, however high it stands.
+    const auto middle = noteSlot.getBottom() - noteMargin - aboveBottom;
     const auto line = juce::Rectangle<float>::leftTopRightBottom(noteSlot.getRight() - underKey, middle - thickness / 2,
                                                                  stopSlot.getX() + underKey, middle + thickness / 2);
     g.setColour(note.border);

@@ -74,10 +74,10 @@ juce::Colour fillOf(const Note& note)
     return look::noteFill(note.pitch, borderOf(note));
 }
 
-// The face of a note and a stop is higher than the middle of the slot, because of the lip below it.
-juce::Point<float> middleOfFace(juce::Rectangle<float> slot)
+// Where the line runs: at one height, however high the note stands.
+juce::Point<float> middleOfLine(juce::Rectangle<float> slot)
 {
-    return slot.getCentre().translated(0, -2.5f);
+    return {slot.getCentreX(), slot.getBottom() - 10.5f};
 }
 
 // What the grid shows after each change has to be what a fresh drawing of it shows.
@@ -139,40 +139,48 @@ TEST_CASE("no line crosses the end of the pattern")
     CHECK(stopLines(stopAndEndTogether).empty());
 }
 
-TEST_CASE("the line and the stop have the colours of the note, without its name, number and loudness")
+TEST_CASE("the line and the stop have the colours of the note, without its name")
 {
+    constexpr float scale = 4.0f;
     for (const auto& note : {bass, lead}) {
-        const auto image = test::drawGrid(pictureOf(onOneTrack({{2, note}, {6, Stop{}}})));
+        const auto image = test::drawGrid(pictureOf(onOneTrack({{2, note}, {6, Stop{}}})), scale);
+        const auto shown = [&](juce::Point<float> point) { return at(image, point * scale); };
         for (const auto step : {3, 4, 5}) {
             CAPTURE(step);
-            const auto middle = middleOfFace(places.slot({track, step}));
-            CHECK(difference(at(image, middle), fillOf(note)) <= 2);
-            CHECK(difference(at(image, middle.translated(0, -3.0f)), borderOf(note)) <= 2);
-            CHECK(difference(at(image, middle.translated(0, 2.0f)), borderOf(note)) <= 2);
-            for (const auto beside : {-4.0f, 3.0f})
-                CHECK(difference(at(image, middle.translated(0, beside)), borderOf(note)) > 30); // Still empty.
+            const auto middle = middleOfLine(places.slot({track, step}));
+            for (const auto beside : {-1.5f, 0.0f, 1.5f})
+                CHECK(difference(shown(middle.translated(0, beside)), fillOf(note)) <= 2);
+            for (const auto beside : {-2.25f, 2.25f})
+                CHECK(difference(shown(middle.translated(0, beside)), borderOf(note)) <= 2);
+            for (const auto beside : {-3.25f, 3.25f})
+                CHECK(difference(shown(middle.translated(0, beside)), borderOf(note)) > 30); // Still empty.
         }
 
-        const auto stop = places.slot({track, 6});
-        CHECK(difference(at(image, middleOfFace(stop)), look::colour::textOnNote) <= 2);
-        CHECK(difference(at(image, {stop.getX() + 2.0f, stop.getCentreY()}), borderOf(note)) <= 2);
-        const auto square = juce::Rectangle{13.0f, 13.0f}.withCentre(middleOfFace(stop));
-        for (auto y = stop.getY() + 5.0f; y < stop.getBottom() - 10.0f; ++y)
-            for (auto x = stop.getX() + 5.0f; x < stop.getRight() - 5.0f; ++x)
+        const auto stop = places.slot({track, 6}).reduced(1.0f);
+        constexpr float lip = 2.675f, faceHeight = 14.625f;
+        const auto face = stop.reduced(2.0f, 0).withTop(stop.getBottom() - lip - faceHeight).withHeight(faceHeight);
+        CHECK(difference(shown(face.getCentre()), look::colour::textOnNote) <= 2);
+        CHECK(difference(shown({stop.getX() + 1.0f, face.getCentreY()}), borderOf(note)) <= 2);
+        const auto square = juce::Rectangle{9.0f, 9.0f}.withCentre(face.getCentre());
+        const auto inside = face.reduced(1.5f);
+        for (auto y = inside.getY(); y < inside.getBottom(); y += 0.5f)
+            for (auto x = inside.getX(); x < inside.getRight(); x += 0.5f)
                 if (!square.contains(x, y))
-                    CHECK(difference(at(image, {x, y}), fillOf(note)) <= 2);
+                    CHECK(difference(shown({x, y}), fillOf(note)) <= 2);
     }
 }
 
-TEST_CASE("the line has no gap at the note or at the stop, at every size")
+TEST_CASE("the line has no gap at the note or at the stop, at every size, also when they lie side by side")
 {
-    for (const auto scale : {1.0f, 0.6f, 1.25f, 2.0f})
+    auto quiet = lead; // On a loud note, a shine reaches the line.
+    quiet.velocity = Velocity{20};
+    for (const auto scale : {1.0f, 0.75f, 1.25f, 2.0f})
         for (const auto lastStep : {3, 7}) {
             CAPTURE(scale);
             CAPTURE(lastStep);
-            const auto image = test::drawGrid(pictureOf(onOneTrack({{2, lead}, {lastStep, Stop{}}})), scale);
+            const auto image = test::drawGrid(pictureOf(onOneTrack({{2, quiet}, {lastStep, Stop{}}})), scale);
             const auto from = places.slot({track, 2}), to = places.slot({track, lastStep});
-            const auto y = middleOfFace(from).y * scale;
+            const auto y = middleOfLine(from).y * scale;
             for (auto x = (from.getRight() - 3.0f) * scale; x < (to.getX() + 3.0f) * scale; ++x) {
                 const auto colour = at(image, {x, y});
                 const auto isBetween = [](int value, int one, int other) {
@@ -320,10 +328,10 @@ TEST_CASE("on a silent track, the line and the stop keep their colours")
     picture.isSilent[track] = true;
     const auto silent = test::drawGrid(picture);
     const auto wholeLine =
-        juce::Rectangle{4.0f * 39.0f, 4.0f}.withCentre(middleOfFace(places.slot({track, 4})));
+        juce::Rectangle{4.0f * 39.0f, 4.0f}.withCentre(middleOfLine(places.slot({track, 4})));
     CHECK(largestDifference(plain.getClippedImage(wholeLine.toNearestInt()),
                             silent.getClippedImage(wholeLine.toNearestInt())) == 0);
-    const auto besideTheLine = places.slot({track, 4}).getCentre().translated(0, -18.0f);
+    const auto besideTheLine = places.slot({track, 4}).getCentre().translated(0, -8.0f);
     CHECK(difference(at(plain, besideTheLine), at(silent, besideTheLine)) > 10); // Hollow, as every empty slot there.
 }
 

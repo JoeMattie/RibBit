@@ -1,34 +1,51 @@
 #include "RaisedKey.h"
-#include "core/model/Pattern.h"
+#include "core/model/Column.h"
 
 #include <cmath>
-#include <unordered_map>
+#include <map>
 
 namespace iconsequence::grid {
 
 namespace {
-constexpr float borderThickness = 2.5f, lipThickness = 3 * borderThickness, faceCorner = 3.5f;
+constexpr float sideBorder = 2.0f, topBorder = 1.5f, faceCorner = 3.25f;
 
 // Lit from above, so the top edge is light and the bottom one dark.
-juce::ColourGradient shadedBody(juce::Colour colour, juce::Rectangle<float> body)
+juce::ColourGradient shadedBody(juce::Colour colour, const RaisedKey& key)
 {
     const auto towards = [colour](juce::Colour other, float share) { return colour.interpolatedWith(other, share); };
-    auto shading = juce::ColourGradient::vertical(towards(juce::Colours::white, 0.22f), body.getY(),
-                                                  towards(juce::Colours::black, 0.5f), body.getBottom());
-    shading.addColour(0.12, colour);
-    shading.addColour(0.86, colour);
-    shading.addColour(0.93, towards(juce::Colours::black, 0.28f));
+    const auto top = key.body.getY(), bottom = key.body.getBottom(), faceEnd = key.face.getBottom();
+    const auto shareAt = [&](float y) { return static_cast<double>((y - top) / (bottom - top)); };
+    auto shading = juce::ColourGradient::vertical(towards(juce::Colours::white, 0.25f), top,
+                                                  towards(juce::Colours::black, 0.52f), bottom);
+    shading.addColour(0.1, colour);
+    shading.addColour(shareAt(faceEnd), colour);
+    shading.addColour(shareAt(faceEnd + 0.45f * (bottom - faceEnd)), towards(juce::Colours::black, 0.12f));
     return shading;
 }
 
-// All of a key except its face.
-void drawBody(juce::Graphics& g, juce::Rectangle<float> body, juce::Colour colour)
+// White around the two lower corners of the face, and gone a little way from them. It also lies under the face, so that
+// no line of the body can show between them. A low key has no room for it.
+void drawShines(juce::Graphics& g, const RaisedKey& key)
 {
-    g.setGradientFill(shadedBody(colour, body));
-    g.fillRoundedRectangle(body, keyCorner);
-    constexpr float lightLine = 1.0f; // What the face leaves free of it, below and around the lower corners.
-    g.setColour(colour.interpolatedWith(juce::Colours::white, 0.5f));
-    g.fillRoundedRectangle(faceOf(body).translated(0, lightLine), faceCorner);
+    constexpr float thickness = 1.2f, reach = 4.0f, fromSide = 0.75f, fromBottom = 0.6f;
+    const auto lip = key.body.getBottom() - key.face.getBottom();
+    const auto strength = juce::jlimit(0.0f, 1.0f, (lip - 1.0f) / 3.0f);
+    const auto white = [strength](float alpha) { return juce::Colours::white.withAlpha(alpha * strength); };
+    const auto y = key.face.getBottom() - fromBottom;
+    for (const auto x : {key.face.getX() + fromSide, key.face.getRight() - fromSide}) {
+        juce::ColourGradient shine{white(1.0f), x, y, white(0.0f), x + reach, y, true};
+        shine.addColour(0.35, white(0.95f));
+        g.setGradientFill(shine);
+        g.fillRoundedRectangle(key.face.expanded(thickness), faceCorner + thickness);
+    }
+}
+
+// All of a key except its face.
+void drawBody(juce::Graphics& g, const RaisedKey& key, juce::Colour colour)
+{
+    g.setGradientFill(shadedBody(colour, key));
+    g.fillRoundedRectangle(key.body, keyCorner);
+    drawShines(g, key);
 }
 
 // A picture is only quick to draw when its pixels fall exactly on those of the screen. So there is one for each place
@@ -44,41 +61,53 @@ public:
     ~PreparedBodies() override { clearSingletonInstance(); }
     JUCE_DECLARE_SINGLETON_INLINE(PreparedBodies, false)
 
-    const juce::Image& find(juce::Colour colour, juce::Rectangle<float> size, float pixelsPerUnit,
+    const juce::Image& find(juce::Colour colour, const RaisedKey& key, float pixelsPerUnit,
                             juce::Point<float> placeInPixel)
     {
         // Pictures of another size are of no use any more, and would only pile up while somebody resizes the window.
-        if (size != keptSize || !juce::exactlyEqual(pixelsPerUnit, keptPixelsPerUnit))
+        // All keys in tiles of one size have a face of one size.
+        const auto face = key.face.withZeroOrigin();
+        if (face != keptFace || !juce::exactlyEqual(pixelsPerUnit, keptPixelsPerUnit))
             pictures.clear();
-        keptSize = size;
+        keptFace = face;
         keptPixelsPerUnit = pixelsPerUnit;
 
         const auto quarters = (placeInPixel * 4.0f).toInt();
-        const auto place = static_cast<juce::uint32>(quarters.y * 4 + quarters.x);
-        const auto key = (juce::uint64{colour.getARGB()} << 32) | place;
-        if (const auto known = pictures.find(key); known != pictures.end())
+        const Look look{.colour = colour.getARGB(),
+                        .height = juce::roundToInt(key.body.getHeight() * pixelsPerUnit),
+                        .place = quarters.y * 4 + quarters.x};
+        if (const auto known = pictures.find(look); known != pictures.end())
             return known->second;
-        constexpr size_t mostKept = trackCount * stepCount; // A full pattern never needs more at once.
+        constexpr size_t mostKept = trackCount * stepCount; // A full grid never needs more at once.
         if (pictures.size() == mostKept)
             pictures.clear();
-        return pictures.emplace(key, draw(colour, size, pixelsPerUnit, placeInPixel)).first->second;
+        return pictures.emplace(look, draw(colour, key, pixelsPerUnit, placeInPixel)).first->second;
     }
 
 private:
-    static juce::Image draw(juce::Colour colour, juce::Rectangle<float> body, float pixelsPerUnit,
+    struct Look {
+        juce::uint32 colour;
+        int height, place;
+
+        auto operator<=>(const Look&) const = default;
+    };
+
+    static juce::Image draw(juce::Colour colour, const RaisedKey& key, float pixelsPerUnit,
                             juce::Point<float> placeInPixel)
     {
-        const auto pixels = (body * pixelsPerUnit + placeInPixel).getSmallestIntegerContainer();
+        const auto pixels = (key.body.withZeroOrigin() * pixelsPerUnit + placeInPixel).getSmallestIntegerContainer();
         juce::Image picture{juce::Image::ARGB, pixels.getRight(), pixels.getBottom(), true};
         juce::Graphics g{picture};
-        g.addTransform(juce::AffineTransform::scale(pixelsPerUnit).translated(placeInPixel));
-        drawBody(g, body, colour);
+        g.addTransform(juce::AffineTransform::translation(-key.body.getPosition())
+                           .scaled(pixelsPerUnit)
+                           .translated(placeInPixel));
+        drawBody(g, key, colour);
         return picture;
     }
 
-    juce::Rectangle<float> keptSize;
+    juce::Rectangle<float> keptFace;
     float keptPixelsPerUnit = 0;
-    std::unordered_map<juce::uint64, juce::Image> pictures;
+    std::map<Look, juce::Image> pictures;
 };
 } // namespace
 
@@ -90,26 +119,31 @@ Pixels Pixels::under(const juce::Component& component, const juce::Graphics& g)
     return {perUnit, inWindow.getPosition() * (perUnit * bounds.getWidth() / inWindow.getWidth())};
 }
 
-juce::Rectangle<float> faceOf(juce::Rectangle<float> body)
+// The height is a whole number of pixels, so that there are only a few different ones to prepare.
+RaisedKey::RaisedKey(juce::Rectangle<float> tile, float lip, const Pixels& pixels)
 {
-    return body.reduced(borderThickness, 0).withTrimmedTop(borderThickness).withTrimmedBottom(lipThickness);
+    const auto missing = highestLip - lip;
+    const auto height = std::round((tile.getHeight() - missing) * pixels.perUnit) / pixels.perUnit;
+    body = tile.withTop(tile.getBottom() - height);
+    face = body.reduced(sideBorder, 0).withTrimmedTop(topBorder);
+    face.setHeight(tile.getHeight() - topBorder - highestLip);
 }
 
-void drawRaisedKey(juce::Graphics& g, juce::Rectangle<float> body, juce::Colour bodyColour, juce::Colour faceColour,
+void drawRaisedKey(juce::Graphics& g, const RaisedKey& key, juce::Colour bodyColour, juce::Colour faceColour,
                    const Pixels& pixels)
 {
     const auto places = placesInPixel(pixels.perUnit);
     const auto nearest = [places](float position) { return std::round(position * places) / places; };
-    const auto exact = pixels.origin + body.getPosition() * pixels.perUnit;
+    const auto exact = pixels.origin + key.body.getPosition() * pixels.perUnit;
     const juce::Point drawn{nearest(exact.x), nearest(exact.y)};
     const juce::Point pixel{std::floor(drawn.x), std::floor(drawn.y)};
 
     const auto fromPixels = juce::AffineTransform::translation(pixel - pixels.origin).scaled(1.0f / pixels.perUnit);
     auto& bodies = *PreparedBodies::getInstance();
     g.setOpacity(1.0f);
-    g.drawImageTransformed(bodies.find(bodyColour, body.withZeroOrigin(), pixels.perUnit, drawn - pixel), fromPixels);
+    g.drawImageTransformed(bodies.find(bodyColour, key, pixels.perUnit, drawn - pixel), fromPixels);
     g.setColour(faceColour);
-    g.fillRoundedRectangle(faceOf(body), faceCorner);
+    g.fillRoundedRectangle(key.face, faceCorner);
 }
 
 } // namespace iconsequence::grid
