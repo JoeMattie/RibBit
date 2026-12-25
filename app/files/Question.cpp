@@ -12,12 +12,6 @@ const auto recycleBin =
     "Trash";
 #endif
 
-juce::String quoted(const juce::String& text)
-{
-    constexpr juce::juce_wchar opening = 0x201c, closing = 0x201d;
-    return juce::String::charToString(opening) + text + juce::String::charToString(closing);
-}
-
 // The title of a recovered song is empty when the app cannot read what was written down with the copy.
 juce::String quotedOrTheSong(const juce::String& title)
 {
@@ -71,7 +65,24 @@ Question message(const juce::String& title, const juce::String& text, const juce
 {
     return {.title = title, .text = text, .lines = lines, .answers = {{"OK"}}, .escape = 0};
 }
+
+// "track 3" or "tracks 1, 3 and 4", counted from 1 as on screen.
+juce::String nameTracks(const std::vector<int>& tracks)
+{
+    juce::StringArray numbers;
+    for (const auto track : tracks)
+        numbers.add(juce::String{track + 1});
+    const auto last = numbers.size() - 1;
+    return last == 0 ? "track " + numbers[0]
+                     : "tracks " + numbers.joinIntoString(", ", 0, last) + " and " + numbers[last];
+}
 } // namespace
+
+juce::String quoted(const juce::String& text)
+{
+    constexpr juce::juce_wchar opening = 0x201c, closing = 0x201d;
+    return juce::String::charToString(opening) + text + juce::String::charToString(closing);
+}
 
 Question saveChanges(const juce::String& title)
 {
@@ -155,6 +166,46 @@ Question savingLosesParts()
             .lines = {},
             .answers = {{"Save as"}, {"Cancel"}},
             .escape = 1};
+}
+
+Question nothingToExport(const Error& why)
+{
+    return message("There is nothing to export yet.", toText(why.message));
+}
+
+juce::String exporting(const juce::String& fileName)
+{
+    return "Exporting " + quoted(fileName);
+}
+
+juce::String leftOut(const LeftOutTracks& tracks)
+{
+    juce::StringArray parts;
+    if (!tracks.muted.empty())
+        parts.add(nameTracks(tracks.muted) + " (muted)");
+    if (!tracks.throughSolo.empty())
+        parts.add(nameTracks(tracks.throughSolo) + " (another track is on solo)");
+    return parts.isEmpty() ? juce::String{} : "Left out: " + parts.joinIntoString(", ") + ".";
+}
+
+Question exported(const juce::File& file, const juce::String& leftOut)
+{
+    const auto folder = file.getParentDirectory();
+    return {.title = "Exported " + quoted(file.getFileName()) + ".",
+            .text = "It is in the folder " + quoted(folder.isRoot() ? folder.getFullPathName() : folder.getFileName()) +
+                    "." + (leftOut.isEmpty() ? leftOut : "\n" + leftOut),
+            .lines = {},
+            .answers = {{"OK"}, {"Show in folder"}},
+            .escape = 0};
+}
+
+Question exportStillRuns(const juce::String& fileName)
+{
+    return {.title = quoted(fileName) + " is still being exported.",
+            .text = "If you close the app now, the export is cancelled and there is no new file.",
+            .lines = {},
+            .answers = {{"Keep exporting"}, {"Cancel export", true}},
+            .escape = 0};
 }
 
 Question couldNotOpen(const juce::String& fileName, const Error& error)

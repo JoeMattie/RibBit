@@ -1,5 +1,8 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "AppFolders.cpp"
+#include "Card.cpp"
+#include "DriveName.cpp"
+#include "ExportBox.cpp"
 #include "FileWindows.cpp"
 #include "FilesArea.cpp"
 #include "OwnPresetsOnDisk.cpp"
@@ -10,4 +13,5 @@
 #include "SongFiles.cpp"
 #include "SongList.cpp"
 #include "SongWindow.cpp"
+#include "SoundExport.cpp"
 #include "SynthRules.cpp"

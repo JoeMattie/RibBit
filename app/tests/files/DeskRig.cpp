@@ -76,14 +76,17 @@ SongFiles DeskRig::files()
     windows = newWindows.get();
     return {.folders = folders,
             .keeper = std::move(newKeeper),
+            .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
             .windows = std::move(newWindows),
-            .moveToRecycleBin = [this](const juce::File& file) {
-                if (realRecycleBin)
-                    return realRecycleBin(file);
-                if (recycleBinWorks)
-                    recycled.push_back(file);
-                return recycleBinWorks;
-            }};
+            .showInFolder = [this](const juce::File& file) { shownInFolder.push_back(file); },
+            .moveToRecycleBin =
+                [this](const juce::File& file) {
+                    if (realRecycleBin)
+                        return realRecycleBin(file);
+                    if (recycleBinWorks)
+                        recycled.push_back(file);
+                    return recycleBinWorks;
+                }};
 }
 
 void DeskRig::settle()

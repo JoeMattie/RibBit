@@ -6,16 +6,17 @@
 using namespace iconsequence;
 using test::DeskRig;
 
-TEST_CASE("a song file always gets our ending, and what the system asked counts only for the same name")
+TEST_CASE("a file always gets its ending, and what the system asked counts only for the same name")
 {
     const juce::File folder{"/Songs"};
-    const auto added = withSongEnding(folder.getChildFile("Bus 1.5"));
+    const auto added = withEnding(".rib", folder.getChildFile("Bus 1.5"));
     CHECK(added.file.getFileName() == "Bus 1.5.rib");
     CHECK_FALSE(added.mayReplace);
     for (const auto* name : {"Bus.rib", "Bus.RIB"}) {
-        CHECK(withSongEnding(folder.getChildFile(name)).file.getFileName() == name);
-        CHECK(withSongEnding(folder.getChildFile(name)).mayReplace);
+        CHECK(withEnding(".rib", folder.getChildFile(name)).file.getFileName() == name);
+        CHECK(withEnding(".rib", folder.getChildFile(name)).mayReplace);
     }
+    CHECK(withEnding(".wav", folder.getChildFile("Bus.rib")).file.getFileName() == "Bus.rib.wav");
 }
 
 TEST_CASE("each kind of file has a folder of its own, and the app's private ones are not among the documents")

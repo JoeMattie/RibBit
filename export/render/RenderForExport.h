@@ -26,8 +26,8 @@ struct ExportSoundOptions {
     std::optional<PositionRange> positions = {};
 };
 
-/// Plays the song into a RenderedSong, with the ending faded as the spec says. This is the slow part of
-/// an export as sound. Then write the file with writeWav() or writeMp3().
+/// Plays the song into a RenderedSong, without its silent tracks and with the ending faded as the spec says. This is the
+/// slow part of an export as sound. Then write the file with writeWav() or writeMp3().
 Result<RenderedSong> renderForExport(const Song& song, const ExportSoundOptions& options, const JobControl& job = {});
 
 /// The most frames that renderForExport() can make of this song, to work out how much space a file needs.

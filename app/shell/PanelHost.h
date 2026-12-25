@@ -28,7 +28,9 @@ public:
     // Puts this above everything, as large as the page. Until closeQuestion(), nothing else can be touched
     // and no key gets past it. Replaces a question that is already there.
     virtual void showQuestion(std::unique_ptr<juce::Component> /*question*/) {}
-    virtual void closeQuestion() {}
+    // The same for something that takes its time, except that the shortcuts work as in front of a window.
+    virtual void showProgress(std::unique_ptr<juce::Component> /*progress*/) {}
+    virtual void closeQuestion() {} // Either of them.
 };
 
 // For panel content that has buttons of its own to put between the title and the Close button.

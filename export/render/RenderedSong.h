@@ -11,6 +11,9 @@
 
 namespace iconsequence {
 
+/// How much space a RenderedSong of this length needs in its folder.
+std::uint64_t scratchBytes(std::int64_t frames);
+
 /// An Error of the kind cancelled if the person asked to stop, so that no more output is made.
 Status stopIfCancelled(const JobControl& job);
 
@@ -35,6 +38,7 @@ public:
 
     double sampleRate() const { return rate; }
     std::int64_t frames() const { return frameCount; }
+    bool isSilent() const { return loudest == 0; }
 
     /// How much play() turns the song down, because it goes past full scale. The mixer prevents that, so
     /// this is 0 unless something is wrong after its limiter.

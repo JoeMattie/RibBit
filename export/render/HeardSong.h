@@ -1,0 +1,28 @@
+#pragma once
+
+#include "core/model/Song.h"
+#include "core/support/Result.h"
+#include "export/render/SongRender.h"
+
+#include <optional>
+#include <vector>
+
+namespace iconsequence {
+
+/// The tracks that a file leaves out, although they have notes that play. They count from 0, the first one first.
+struct LeftOutTracks {
+    std::vector<int> muted;       ///< Also when another track is on solo besides.
+    std::vector<int> throughSolo; ///< Silent only because another track is on solo.
+};
+LeftOutTracks leftOutTracks(const Song& song);
+
+/// The song without the notes and stops of the tracks that MUTE, SOLO or a volume of 0 silences. It sounds the same to
+/// the last sample, but such a track cannot hold up the end any more. Breaks stay, because they end the pattern in
+/// playback too.
+Song withoutSilentTracks(Song song);
+
+/// Why there is nothing to make a file of in this song, or in this part of it. Empty when there is. It is quick, so ask
+/// before the person chooses a name.
+std::optional<Error> whyNothingToExport(const Song& song, std::optional<PositionRange> positions = {});
+
+} // namespace iconsequence

@@ -32,7 +32,7 @@ Every change that testers can see gets a release of its own, as soon as it is re
 
    `git rev-parse <commit>` prints all 40 characters.
 
-   Hosted machines build that commit, run every test, zip the app, and start it from the unpacked zip on a second Windows machine. Only then does the release appear. This takes 10 to 17 minutes. Follow it with `gh run list --workflow release.yml`.
+   Hosted machines build that commit, run every test, zip the app, and start it from the unpacked zip on a second Windows machine. The folder in the zip is always `RibBit`, without the version. It holds the app and its licence texts and nothing else, so a new release can be unpacked over the one before without touching anybody's songs. Only then does the release appear. This takes 10 to 25 minutes. Follow it with `gh run list --workflow release.yml`.
 
    If the run turns red, look at its page and at [Releases](../../../releases) before you try again. An answer from GitHub can get lost, so the release or its tag may be there all the same. Usually nothing was published, and the page of the run names the reason:
 
@@ -40,9 +40,9 @@ Every change that testers can see gets a release of its own, as soon as it is re
    - The commit is not on a branch here, or you gave fewer than 40 characters of it.
    - No branch has the commit's workflow files any more, so GitHub would refuse the tag. The page gives the command that solves this.
    - The notes are empty.
-   - The commit is from before this way of making releases, so it has no `.github/actions/windows-app`.
+   - The commit is from before this way of making releases, so it has no `.github/actions/windows-app` or no `app/standalone/check_zip.py`.
    - It does not build, or a test fails.
-   - The zip is not right: the app does not start from it, or shows another version or commit.
+   - The zip is not right: it holds more than the app and its licence texts, such as a song, or the app does not start from it, or shows another version or commit.
 
 5. **Add the Mac half** when the release is there, on our own Mac with Apple silicon. There is no hosted Mac build, because those minutes cost much more.
 
