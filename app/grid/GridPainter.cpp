@@ -7,7 +7,7 @@ namespace iconsequence::grid {
 namespace {
 constexpr float playheadThickness = 3.0f;
 
-// White is only for the playhead, and aqua only for the cursor and the selection. Other marks are quieter.
+// White is only for the playhead, and green only for the cursor and the selection. Other marks are quieter.
 const auto playheadColour = look::colour::focus;
 const auto selectionColour = look::colour::active;
 

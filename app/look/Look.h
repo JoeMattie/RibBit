@@ -16,8 +16,9 @@ inline const juce::Colour control{0xff2b3543}; // A button or field at rest
 inline const juce::Colour outline{0xff7a8798}; // Edges of controls
 inline const juce::Colour divider{0xff36414f}; // Quiet lines between things
 inline const juce::Colour text{0xfff6f8fb};
-inline const juce::Colour textQuiet{0xffc3ccd8}; // Labels and units
-inline const juce::Colour active{0xff5fe3b5};    // On, chosen or playing
+inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
+inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
+inline const juce::Colour active = ribbitGreen;    // On, chosen or filled
 inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn{0xffff655c}; // Only for MUTE. Messages have the orange below, never this red.
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO

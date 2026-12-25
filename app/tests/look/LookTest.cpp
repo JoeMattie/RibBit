@@ -103,6 +103,23 @@ TEST_CASE("controls stand out from the panel behind them")
         CHECK(contrast(whenOn, control) >= easyToSee);
 }
 
+TEST_CASE("what is on, chosen or being typed in has the green of the frog, and nothing the blue of JUCE")
+{
+    using namespace look::colour;
+    CHECK(active == ribbitGreen);
+    const look::AppLookAndFeel appLook;
+    for (const auto id : {static_cast<int>(juce::TextButton::buttonOnColourId),
+                          static_cast<int>(juce::PopupMenu::highlightedBackgroundColourId),
+                          static_cast<int>(juce::Slider::trackColourId),
+                          static_cast<int>(juce::Slider::rotarySliderFillColourId),
+                          static_cast<int>(juce::Slider::textBoxHighlightColourId),
+                          static_cast<int>(juce::TextEditor::highlightColourId),
+                          static_cast<int>(juce::CaretComponent::caretColourId)}) {
+        CAPTURE(id);
+        CHECK(appLook.findColour(id).withAlpha(1.0f) == ribbitGreen);
+    }
+}
+
 TEST_CASE("MUTE and SOLO also differ in lightness, for people who cannot tell red from yellow")
 {
     CHECK(contrast(look::colour::muteOn, look::colour::soloOn) >= 2.0);
@@ -230,8 +247,7 @@ TEST_CASE("the instrument colours differ from each other and stand out from the 
                 CHECK(distance(colour, behind, sight) > clear);
         CHECK(contrast(colour, look::colour::panel) >= easyToSee);
         CHECK(contrast(look::textOn(colour), colour) >= easyToRead); // The number in the synth strip.
-        // The frame around a selected note. Instrument 20 is close to it, and a dark line lies between them.
-        CHECK(distance(colour, look::colour::active, Sight::full) > 6.0);
+        CHECK(distance(colour, look::colour::active, Sight::full) > 20.0); // The frame around a selected note.
     }
 }
 
