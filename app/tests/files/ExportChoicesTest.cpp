@@ -381,6 +381,19 @@ TEST_CASE("the app remembers the last choice, also after a restart, and for ever
     CHECK(offeredBy(rig) == atFirst);
 }
 
+TEST_CASE("an export that changes no choice writes nothing into the settings")
+{
+    const juce::String fromNewerApp = "32-bit";
+    juce::PropertySet settings;
+    settings.setValue("files.wavQuality", fromNewerApp);
+    rememberExportChoices(rememberedExportChoices(settings), settings);
+    CHECK(settings.getAllProperties().size() == 1);
+    CHECK(settings.getValue("files.wavQuality") == fromNewerApp);
+
+    rememberExportChoices(forLoops, settings);
+    CHECK(rememberedExportChoices(settings) == forLoops);
+}
+
 TEST_CASE("a damaged or an old settings file gives the usual choices")
 {
     const SettingsFile settings;

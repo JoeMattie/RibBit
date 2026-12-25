@@ -199,7 +199,9 @@ TEST_CASE("a screen reader picks an option in every row, can go back, and hears 
                 pick(action, chosen);
                 for (const auto& option : row)
                     CHECK(rig.isOn(option) == (option == chosen));
-                CHECK(rowOf(chosen)->getValueInterface()->getCurrentValueAsString() == chosen);
+                const auto reader = rowOf(chosen);
+                REQUIRE(reader->getValueInterface() != nullptr);
+                CHECK(reader->getValueInterface()->getCurrentValueAsString() == chosen);
             }
         }
     CHECK(offeredBy(rig) == ExportChoices{});
@@ -349,6 +351,7 @@ TEST_CASE("a row always knows what is chosen, also in the moment in which none o
     auto& chosen = rig.button(wavFile);
     chosen.setToggleState(false, juce::dontSendNotification);
     const auto row = chosen.getParentComponent()->createAccessibilityHandler();
+    REQUIRE(row->getValueInterface() != nullptr);
     CHECK(row->getValueInterface()->getCurrentValueAsString() == wavFile);
 }
 

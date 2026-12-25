@@ -86,6 +86,9 @@ ExportChoices rememberedExportChoices(const juce::PropertySet& settings)
 
 void rememberExportChoices(const ExportChoices& choices, juce::PropertySet& settings)
 {
+    // Every running copy of the app writes its settings as a whole, over what another one has just changed.
+    if (choices == rememberedExportChoices(settings))
+        return;
     store(soundFormat, choices, settings);
     store(qualityOfWav, choices, settings);
     store(qualityOfMp3, choices, settings);

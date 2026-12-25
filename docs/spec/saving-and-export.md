@@ -643,6 +643,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 - **Export** goes on, and so does the Return key, unless the Tab key has led to Cancel or to the button for Microsoft's page. Both count only after [a short rest](#answers). **Cancel** and the Escape key close the window and change nothing.
 - The Tab key goes from one choice to the next, and the arrow keys change it.
 - The app remembers the choices from the moment Export is pressed, even if no name is chosen after that. They are there again after a restart. WAV and MP3 each keep their own quality. They are not part of a song.
+- All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export that changes no choice writes nothing into the settings.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
 
 | Choice | Options | Default |
