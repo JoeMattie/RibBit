@@ -16,6 +16,7 @@ inline const juce::Colour control{0xff2b3543}; // A button or field at rest
 inline const juce::Colour outline{0xff7a8798}; // Edges of controls
 inline const juce::Colour divider{0xff36414f}; // Quiet lines between things
 inline const juce::Colour text{0xfff6f8fb};
+inline const juce::Colour pattern{0xff5a6778};     // In the arranger, until each pattern has a colour of its own
 inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
 inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
 inline const juce::Colour clearSign{0xffff4b4b};   // Only for the X of Clear
@@ -47,6 +48,7 @@ inline constexpr float focusRing = 2.5f;
 } // namespace size
 
 namespace font {
+juce::Font tiny();       // Only where a label does not fit, such as beside the rows of the arranger
 juce::Font label();      // Small labels and units
 juce::Font body();       // Buttons and most text
 juce::Font heading();    // Area titles

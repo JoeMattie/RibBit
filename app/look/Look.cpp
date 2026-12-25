@@ -1,6 +1,7 @@
 namespace iconsequence::look {
 
 namespace {
+constexpr float tinyHeight = 10.0f;
 constexpr float labelHeight = 13.0f;
 constexpr float bodyHeight = 16.0f;
 constexpr float headingHeight = 15.0f;
@@ -47,6 +48,10 @@ juce::FontOptions options(float height, int style)
 }
 } // namespace
 
+juce::Font font::tiny()
+{
+    return options(tinyHeight, juce::Font::plain);
+}
 juce::Font font::label()
 {
     return options(labelHeight, juce::Font::plain);

@@ -478,7 +478,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | Where | What stands there |
 |---|---|
 | **Top left** | The logo, the name of the song under it, then **Song** and **Save** |
-| **Top** | The song, with its buttons at the right end |
+| **Top** | [The song](#how-the-song-looks): 4 rows of patterns, with its buttons at the right end |
 | **Middle** | The 16 tracks of the column on screen, by 32 steps. The slots are wider than high, 37 by 22 at the usual size |
 | **Under the grid** | [The two rows of controls](#the-two-rows-of-controls) |
 | **Bottom left** | [The button grid](#the-button-grid) |
@@ -1215,6 +1215,23 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | Paste (clone) when a pattern appears twice in the group | It is copied once, and all its places use the copy. So 01 01 02 becomes 03 03 04. |
 | Pasting a group that does not fit | If the song would go past 500 columns, or Paste (clone) needs more free pattern numbers than there are, nothing is pasted. For example, 2 columns cannot be pasted into a song of 499. |
 | Naming patterns or sections | Not included. Later, if Louie wants it. |
+
+### How the song looks
+
+| Topic | What ours does |
+|---|---|
+| A column | Its number, and under it a slot for each of the 4 rows. A slot shows the number of its pattern, and an empty one is dark. |
+| A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It is grey. A colour for each pattern comes later. |
+| Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
+| Selected | A selected pattern has a thick green frame, with a dark line inside it, so that it shows on any chip. When a whole column is selected, all its patterns have the frame, and its empty slots stay dark (**Decided**). A selected empty slot has the frame too. |
+| The same pattern elsewhere | A thin green edge. |
+| The column that plays | A line under its number grows with the steps that have played. |
+| A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
+| A song that is longer than the strip | It scrolls sideways: with the two arrow buttons, the wheel or a finger. While the song plays, the column that is heard stays in view, together with the next one. |
+| After the last column | The places are drawn, but hold nothing. A pattern can be dropped into the first of them. |
+| The buttons, from left to right | NEW, CLONE, REPEAT, DELETE; scroll left and right, ▼, ▲; GROUP, Copy, Paste clone, Paste repeat |
+| GROUP | The button says what comes next: "Tap the first", then "Tap the last". Another press cancels. After that, GROUP and DELETE name the columns that they are about, for example "GROUP 2-4". |
+| A button that cannot be pressed | It is grey, and its tooltip says why. A tap on it shows the same as a message. |
 
 ### What plays next
 

@@ -3,6 +3,7 @@
 #include "core/edit/SongCommands.h"
 
 #include <algorithm>
+#include <array>
 #include <set>
 
 namespace iconsequence::test {
@@ -103,25 +104,41 @@ PatternId numbered(int number)
     return PatternId{static_cast<std::uint32_t>(lowestPatternId) + static_cast<std::uint32_t>(number)};
 }
 
-Song songPlaying(const std::vector<int>& numbers)
+Song songWithColumns(const std::vector<ColumnNumbers>& columns)
 {
     Song song = makeNewSong();
     song.patterns.clear();
     song.order.clear();
-    for (const int number : std::set(numbers.begin(), numbers.end())) {
+    std::set<int> all;
+    for (const auto& numbers : columns) {
+        Column& column = song.order.emplace_back();
+        for (std::size_t row = 0; row < numbers.size(); ++row) {
+            if (numbers[row] < 0)
+                continue;
+            column.at(static_cast<int>(row)) = numbered(numbers[row]);
+            all.insert(numbers[row]);
+        }
+    }
+    for (const int number : all) {
         Pattern pattern{.id = numbered(number)};
         pattern.at({0, 0}) = Note{.pitch = Pitch{36 + number % 80}};
         song.patterns.push_back(pattern);
     }
-    for (const int number : numbers)
-        song.order.push_back(numbered(number));
     return song;
 }
 
-SongRig::SongRig(const std::vector<int>& numbers) : strip(findStrip(area))
+Song songPlaying(const std::vector<int>& numbers)
+{
+    std::vector<ColumnNumbers> columns;
+    for (const int number : numbers)
+        columns.push_back({number});
+    return songWithColumns(columns);
+}
+
+SongRig::SongRig(const Song& song) : strip(findStrip(area))
 {
     area.setSize(layout::areaBounds().songs.getWidth(), layout::areaBounds().songs.getHeight());
-    open(songPlaying(numbers));
+    open(song);
 }
 
 void SongRig::open(const Song& song)
@@ -130,22 +147,78 @@ void SongRig::open(const Song& song)
     deliverChanges();
 }
 
-std::string SongRig::order() const
+namespace {
+constexpr const char* emptySlot = "--";
+
+std::string columnText(std::array<std::string, rowCount> rows)
+{
+    std::string text, notWrittenYet;
+    for (const auto& row : rows) {
+        notWrittenYet += (&row == rows.data() ? "" : "/") + row;
+        if (row != emptySlot)
+            text += std::exchange(notWrittenYet, {});
+    }
+    return text;
+}
+
+std::string joined(const std::vector<std::string>& words)
 {
     std::string text;
-    for (const PatternId id : app.editor.song().order)
-        text += (text.empty() ? "" : " ") + songs::patternName(shownNumber(id)).toStdString();
+    for (const auto& word : words)
+        text += (text.empty() ? "" : " ") + word;
     return text;
+}
+} // namespace
+
+std::string SongRig::order() const
+{
+    std::vector<std::string> columns;
+    for (const Column& column : app.editor.song().order) {
+        std::array<std::string, rowCount> rows;
+        std::ranges::transform(column.patterns, rows.begin(), [](const auto& id) {
+            return id ? songs::patternName(shownNumber(*id)).toStdString() : emptySlot;
+        });
+        columns.push_back(columnText(rows));
+    }
+    return joined(columns);
 }
 
 std::string SongRig::boxesInView()
 {
-    std::string text;
-    for (int place = 0; place < std::ssize(app.editor.song().order); ++place)
-        if (const auto* box = boxInView(place))
-            text += (text.empty() ? "" : " ") +
-                    (box->face().isGap ? "__" : songs::patternName(box->face().number).toStdString());
-    return text;
+    std::vector<std::string> columns;
+    for (int place = 0; auto* box = columnInView(place); ++place) {
+        std::array<std::string, rowCount> rows;
+        std::ranges::transform(box->slots, rows.begin(), [](const auto& slot) -> std::string {
+            if (slot.face().isGap)
+                return "__";
+            return slot.face().number ? songs::patternName(*slot.face().number).toStdString() : emptySlot;
+        });
+        columns.push_back(columnText(rows));
+    }
+    while (!columns.empty() && columns.back().empty()) // Behind the end of the song.
+        columns.pop_back();
+    std::ranges::replace(columns, std::string{}, std::string{emptySlot}); // Its only pattern is being dragged.
+    return joined(columns);
+}
+
+std::string SongRig::selected() const
+{
+    const auto row = app.workspace.selectedRow();
+    return std::to_string(shown() + 1) + (row ? ":" + std::to_string(*row + 1) : "");
+}
+
+std::string SongRig::selectedInView()
+{
+    std::vector<std::string> found;
+    for (int place = 0; auto* box = columnInView(place); ++place) {
+        const auto name = std::to_string(place + 1);
+        if (box->number.face().isSelected)
+            found.push_back(name);
+        for (int row = 0; row < rowCount; ++row)
+            if (slotInView({place, row}).isSelected && !box->number.face().isSelected)
+                found.push_back(name + ":" + std::to_string(row + 1));
+    }
+    return joined(found);
 }
 
 void SongRig::press(const juce::String& title)
@@ -169,38 +242,44 @@ void SongRig::letGo(const juce::String& title)
     deliverChanges();
 }
 
-songs::PositionBox* SongRig::boxInView(int place)
+songs::ColumnBox* SongRig::columnInView(int place)
 {
-    songs::PositionBox* found = nullptr;
+    songs::ColumnBox* found = nullptr;
     visit(strip, [&](juce::Component& component) {
-        auto* box = dynamic_cast<songs::PositionBox*>(&component);
-        if (box && box->isVisible() && box->face().place == place && !box->face().isLifted)
+        auto* box = dynamic_cast<songs::ColumnBox*>(&component);
+        if (box && !box->isAlwaysOnTop() && box->number.face().place == place) // The dragged one is on top.
             found = box;
     });
     return found;
 }
 
+songs::NumberFace SongRig::numberInView(int place)
+{
+    auto* box = columnInView(place);
+    REQUIRE_MESSAGE(box, "Not in view: place ", place);
+    return box->number.face();
+}
+
+songs::SlotFace SongRig::slotInView(OrderSlot slot)
+{
+    auto* box = columnInView(slot.place);
+    REQUIRE_MESSAGE(box, "Not in view: place ", slot.place);
+    return box->slots.at(static_cast<std::size_t>(slot.row)).face();
+}
+
 juce::Point<float> SongRig::middleOf(int place)
 {
-    auto* box = boxInView(place);
+    auto* box = columnInView(place);
     REQUIRE_MESSAGE(box, "Not in view: place ", place);
-    return strip.getLocalPoint(box, box->getLocalBounds().getCentre()).toFloat();
+    return strip.getLocalPoint(&box->number, box->number.getLocalBounds().getCentre()).toFloat();
 }
 
-void SongRig::tap(int place)
+juce::Point<float> SongRig::middleOf(OrderSlot slot)
 {
-    mouse.press(middleOf(place));
-    mouse.release();
-    deliverChanges();
-}
-
-void SongRig::drag(int from, int to)
-{
-    const auto target = middleOf(to);
-    mouse.press(middleOf(from));
-    mouse.dragTo(target);
-    mouse.release();
-    deliverChanges();
+    auto* box = columnInView(slot.place);
+    REQUIRE_MESSAGE(box, "Not in view: place ", slot.place);
+    const auto& tile = box->slots.at(static_cast<std::size_t>(slot.row));
+    return strip.getLocalPoint(&tile, tile.getLocalBounds().getCentre()).toFloat();
 }
 
 void SongRig::selectGroup(int first, int last)
