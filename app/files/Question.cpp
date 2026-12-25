@@ -388,7 +388,9 @@ Question bringBackSongs(const SongsToBringBack& found, const AppFolders& folders
             .text = gone + "\n" + made + "\n" + (isOne ? "The copy goes" : "The copies go") + " into " + target +
                     ". No other " + kinds.one() + " is replaced.",
             .lines = isOne ? juce::StringArray{} : lines,
-            .answers = {{"Bring back"}, {"Delete", true}, {"Later"}},
+            .answers = {{"Bring back"},
+                        {isOne ? "Delete the copy" : "Delete the copies", true, "Really delete?"},
+                        {"Later"}},
             .escape = 2};
 }
 

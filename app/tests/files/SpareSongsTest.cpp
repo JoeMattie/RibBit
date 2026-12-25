@@ -93,7 +93,8 @@ TEST_CASE("spare songs: a song whose folder is gone comes back")
     CHECK(rig.askedText().contains("the folder Songs beside the app. No other song is replaced."));
     const auto& answers = rig.desk.question()->answers;
     REQUIRE(answers.size() == 3);
-    CHECK(answers[1].label == "Delete");
+    CHECK(answers[1].label == "Delete the copy");
+    CHECK(answers[1].askAgain == "Really delete?");
     CHECK(answers[1].losesSomething);
     CHECK(answers[static_cast<size_t>(rig.desk.question()->escape)].label == "Later");
 
@@ -149,7 +150,7 @@ TEST_CASE("spare songs: whoever wants to decide later is asked at the next start
     }
     Started rig{copies};
     CHECK(rig.asked() == askedForBus);
-    rig.answer("Delete");
+    rig.answer("Delete the copy");
     CHECK(rig.asked().isEmpty());
     CHECK(copies.kept().isEmpty());
     CHECK_FALSE(copies.newer.getChildFile("Songs").exists());

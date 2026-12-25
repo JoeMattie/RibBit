@@ -265,7 +265,7 @@ Songs that are being brought over from a stick with a mark only come from the on
 | Answer | What happens |
 |---|---|
 | **Bring back** | They come into the home folder of this app, in the same way as when songs are [brought over](#bringing-songs-over): nothing is replaced, and if a name is taken, the app says which new one the song or sound has and where it is. The copies go only when everything is here. Sounds are in the list at once. If the app stops before that, the next start goes on without asking. |
-| **Delete** | The copies are deleted. It has the warning sign. |
+| **Delete the copies** | It has the warning sign and needs two presses, because there may be no other copy. After the first one it says **Really delete?** in the same place, and Return is for Later. A press in the next half second does not count. Then the copies are deleted. |
 | **Later** | The next start asks again. Until then, these copies stay as they are, also if somebody saves another song with the same name. The app does not ask about any other folder at this start, because the newest one knows best which songs were deleted on purpose. |
 
 **It does not ask**
