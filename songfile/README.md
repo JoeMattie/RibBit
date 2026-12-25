@@ -17,7 +17,7 @@ This library writes and reads our files, and keeps a person's work safe while th
 | List songs | `SongFile.h` |
 | Make a file name from a title | `FileNames.h` |
 
-Below these are `SafeSave`, which holds the steps of one save, `RecoveryFolder` for the recovery copies, and `Disk`, the only part that calls the system. Tests put a `FakeDisk` in its place that fails or stops the app at any call.
+Below these are `SafeSave`, which holds the steps of one save, `RecoveryFolder` for the recovery copies, `OldSongCopy`, which keeps a song with 8 tracks before the first save replaces it, and `Disk`, the only part that calls the system. Tests put a `FakeDisk` in its place that fails or stops the app at any call.
 
 ## Longer tests
 

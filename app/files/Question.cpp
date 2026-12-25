@@ -318,6 +318,14 @@ Question trouble(const KeeperTrouble& trouble)
     return message("Something went wrong with a file.", reason);
 }
 
+Question keptOldSong(const SaveEnd& end)
+{
+    return message(quoted(nameOf(end.file)) + " has " + juce::String{trackCount} + " tracks now.",
+                   "Older versions of RibBit cannot open it any more. The song as it was, with 8 tracks, is beside it "
+                   "as " +
+                       quoted(nameOf(end.oldSong)) + ".");
+}
+
 Question filesLeft(const SaveEnd& end)
 {
     juce::StringArray text{reasonFor(end.file, end.error), // Empty when the save itself worked.

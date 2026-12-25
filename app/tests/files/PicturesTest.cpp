@@ -88,6 +88,8 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
     end.leftThere = {pathOf("/Songs/Night bus backup 4f2a.rib")};
     auto endedWell = end;
     endedWell.saved = true;
+    auto withOldSong = endedWell;
+    withOldSong.oldSong = pathOf("/Songs/Night bus (8 tracks).rib");
     const auto trouble = [&](KeeperTrouble::Kind kind) {
         return questions::trouble({.kind = kind, .error = becauseFull, .save = end});
     };
@@ -124,6 +126,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"no-recovery-copies", trouble(KeeperTrouble::Kind::noCopies)},
             {"save-not-finished", trouble(KeeperTrouble::Kind::saveNotFinished)},
             {"files-left-after-saving", questions::filesLeft(endedWell)},
+            {"kept-old-song", questions::keptOldSong(withOldSong)},
             {"sound-would-be-lost", questions::soundsWouldBeLost({"Night air"}, becauseFull)},
             {"sounds-would-be-lost", questions::soundsWouldBeLost({"Night air", "Night bass"}, becauseFull)},
             {"files-left", trouble(KeeperTrouble::Kind::filesLeft)},

@@ -1104,18 +1104,18 @@ TEST_CASE("Save after opening a file replaces it, and Save as leaves it alone")
     CHECK(rig.keeper().file() == other);
 }
 
-TEST_CASE("a newer or repaired file, or one with 8 tracks, is protected until the song has another name")
+TEST_CASE("a newer or repaired file is protected until the song has another name")
 {
     Rig rig;
     std::string original;
-    SUBCASE("repaired")
+    SUBCASE("of today")
     {
         original = test::with(songToText(*songNamed("Damaged"), test::synthRules()).value(), "\"tempo\": 120",
                              "\"tempo\": 9999");
     }
-    SUBCASE("8 tracks")
+    SUBCASE("with 8 tracks")
     {
-        original = test::versionOneFile("Sample.rib");
+        original = test::with(test::versionOneFile("Sample.rib"), "\"tempo\": 133", "\"tempo\": 9999");
     }
     rig.disk.put(song, original);
     rig.app->openFile(song);

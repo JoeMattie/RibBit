@@ -42,6 +42,9 @@ struct SaveEnd {
     /// says it again.
     std::vector<std::filesystem::path> leftThere;
 
+    /// Where a copy of the file is that had 8 tracks until this save. Empty when there was none to keep. Tell the person.
+    std::filesystem::path oldSong;
+
     std::optional<Checksum> content; ///< Of the new file.
     std::filesystem::path note;      ///< The file with its note. No two saves have the same one.
     std::uint64_t number = 0;        ///< Higher than that of every earlier save in the same folder for notes.

@@ -84,7 +84,7 @@ TEST_CASE("the song of format version 1 opens with the tracks of today, without 
     CHECK_FALSE(report.newer);
     CHECK_FALSE(report.losesParts);
     CHECK(report.convertedShape);
-    CHECK(report.keepOriginal());
+    CHECK_FALSE(report.keepOriginal()); // The first save keeps a copy of the file.
     CHECK(report.savedBy == "PatternSequencer 0.1.0");
     CHECK(openingMessage(report, songFile) == "This song was made with 8 tracks. It has 16 now.");
 
