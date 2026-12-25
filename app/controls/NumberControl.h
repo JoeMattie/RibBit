@@ -1,5 +1,7 @@
 #pragma once
 
+#include "TypedNumber.h"
+
 namespace iconsequence {
 
 /// A slider beside a number that can also be typed. Whole numbers only, always inside the range.
@@ -36,7 +38,7 @@ private:
     Range range;
     int current;
     bool isHeld = false;
-    juce::Label number;
+    TypedNumber number;
     juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NumberControl)

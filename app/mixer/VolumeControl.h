@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/TypedNumber.h"
 #include "VolumeFader.h"
 
 namespace iconsequence::mixer {
@@ -37,7 +38,7 @@ private:
     void showNumber();
 
     VolumeFader fader;
-    juce::Label number;
+    TypedNumber number;
     bool isNumberOutdated = false; // It was typed for another amount or another song.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeControl)

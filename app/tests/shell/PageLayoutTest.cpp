@@ -1,4 +1,5 @@
 #include "app.h"
+#include "shell/RefusedClicks.h"
 #include "sound/OverloadLine.h"
 
 #include <doctest/doctest.h>
@@ -19,6 +20,8 @@ std::vector<juce::Rectangle<int>> everyArea()
 void addInnermost(std::vector<juce::Component*>& found, juce::Component& parent)
 {
     for (auto* child : parent.getChildren()) {
+        if (dynamic_cast<RefusedClicks*>(child) != nullptr)
+            continue; // Lies behind the page and does nothing.
         if (child->getNumChildComponents() > 0)
             addInnermost(found, *child);
         else
