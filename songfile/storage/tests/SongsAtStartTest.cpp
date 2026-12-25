@@ -906,6 +906,7 @@ TEST_CASE("at the start: whatever people do with four copies of the app, no song
         Rig rig;
         std::set<std::string> givenUp; // Somebody has deleted them or saved over them, in any of the copies.
         std::map<fs::path, std::set<std::string>> deletedIn;
+        fs::path lastWorkedIn;
         for (int turn = 0; turn < 12; ++turn) {
             CAPTURE(turn);
             const HomeOfSongs& home = pick(homes);
@@ -914,6 +915,7 @@ TEST_CASE("at the start: whatever people do with four copies of the app, no song
             for (const HomeOfSongs& each : homes)
                 for (const auto& [name, contents] : rig.in(each))
                     before[each.at(name)] = contents;
+            const Names wereHere = contentsOf(rig.in(home));
             const Told told = rig.start(home); // Nobody can do anything before that.
             CHECK(told.missing.empty());
             CHECK(rig.start(home).isNothing());
@@ -924,16 +926,28 @@ TEST_CASE("at the start: whatever people do with four copies of the app, no song
             }
             for (const std::string& contents : deletedIn[home.folder])
                 CHECK(std::ranges::find(here, contents) == here.end());
+            for (const std::string& contents : deletedIn[lastWorkedIn]) // From whatever folder.
+                CHECK(std::ranges::count(here, contents) <= std::ranges::count(wereHere, contents));
 
             const std::optional<std::string> old = rig.disk.at(file);
             if (old)
                 givenUp.insert(*old);
+            const std::string name = Rig::nameIn(file, home.folder);
+            const std::optional<std::string> elsewhere = rig.disk.at(pick(homes).at(name));
+            if (elsewhere && random() % 4 == 0) { // By hand. Then somebody only plays them.
+                rig.put(home, name, *elsewhere);
+                for (auto& [folder, contents] : deletedIn)
+                    contents.erase(*elsewhere);
+                rig.start(home, Answer::later);
+                continue;
+            }
             if (old && random() % 3 == 0) {
                 deletedIn[home.folder].insert(*old);
-                rig.deleteInApp(home, Rig::nameIn(file, home.folder));
+                rig.deleteInApp(home, name);
             } else {
-                rig.save(home, Rig::nameIn(file, home.folder), "saved in turn " + std::to_string(turn));
+                rig.save(home, name, "saved in turn " + std::to_string(turn));
             }
+            lastWorkedIn = home.folder;
         }
     }
 }
