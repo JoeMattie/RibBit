@@ -78,7 +78,7 @@ Heard heardIn(const juce::AudioBuffer<float>& sound)
 }
 
 // Read by JUCE's own decoder, which needs nothing from the computer.
-Heard heardInMp3(const juce::File& file)
+juce::AudioBuffer<float> readMp3(const juce::File& file)
 {
     juce::MP3AudioFormat format;
     const std::unique_ptr<juce::AudioFormatReader> reader{
@@ -89,7 +89,64 @@ Heard heardInMp3(const juce::File& file)
     juce::AudioBuffer<float> sound{2, static_cast<int>(reader->lengthInSamples)};
     // JUCE works the length out from the size, so the last moment may be missing. It is silent then.
     reader->read(&sound, 0, sound.getNumSamples(), 0, true, true);
-    return heardIn(sound);
+    return sound;
+}
+
+constexpr int framesOfHalf = 4 * 44100 * 60 / 180 / 4; // 4 steps at 180 beats per minute.
+
+// Four tones: another one on each side, and two others in the second half.
+Song fourTones()
+{
+    auto song = test::songCalled("Night bus");
+    song.masterVolume = Volume{70};
+    song.tempo = Tempo{180};
+    song.instruments = {Instrument{.name = "Left", .controls = {{"pan", -100.0}}},
+                        Instrument{.name = "Right", .controls = {{"pan", 100.0}}}};
+    auto& pattern = song.patterns[0];
+    pattern.at({0, 0}) = Note{.pitch = Pitch{48}, .instrument = InstrumentNumber{1}};
+    pattern.at({1, 0}) = Note{.pitch = Pitch{55}, .instrument = InstrumentNumber{2}};
+    pattern.at({0, 4}) = Note{.pitch = Pitch{62}, .instrument = InstrumentNumber{1}};
+    pattern.at({1, 4}) = Note{.pitch = Pitch{69}, .instrument = InstrumentNumber{2}};
+    pattern.at({7, 8}) = PatternBreak{};
+    return song;
+}
+
+// One of the four tones, wherever the sound begins in the file.
+struct Tone {
+    int side, half;
+    const float* in(const juce::AudioBuffer<float>& sound, int gap) const
+    {
+        REQUIRE(gap + (half + 1) * framesOfHalf <= sound.getNumSamples());
+        return sound.getReadPointer(side, gap + half * framesOfHalf);
+    }
+};
+constexpr std::array<Tone, 4> allTones{{{0, 0}, {1, 0}, {0, 1}, {1, 1}}};
+
+// From 0, nothing in common, to 1, the same sound at any volume.
+double likeness(const float* one, const float* other)
+{
+    double both = 0, ones = 0, others = 0;
+    for (int i = 0; i < framesOfHalf; ++i) {
+        both += double{one[i]} * other[i];
+        ones += double{one[i]} * one[i];
+        others += double{other[i]} * other[i];
+    }
+    return ones > 0 && others > 0 ? std::abs(both) / std::sqrt(ones * others) : 0;
+}
+
+// The short silence that every MP3 begins with, in frames.
+int gapBefore(const juce::AudioBuffer<float>& wav, const juce::AudioBuffer<float>& mp3)
+{
+    constexpr int longest = 4410;
+    const auto first = allTones.front();
+    int best = 0;
+    double most = 0;
+    for (int gap = 0; gap <= longest; ++gap)
+        if (const auto now = likeness(first.in(wav, 0), first.in(mp3, gap)); now > most) {
+            most = now;
+            best = gap;
+        }
+    return best;
 }
 } // namespace
 
@@ -357,7 +414,7 @@ TEST_CASE("a row always knows what is chosen, also in the moment in which none o
 
 TEST_CASE("this computer's own encoder makes an MP3, or the window says why there is none")
 {
-    test::Exporting<DeskRig> rig;
+    test::Exporting<DeskRig> rig{fourTones()};
     rig.mp3EncoderMaker = makeMp3Encoder;
     rig.desk.exportSound();
     const auto works = canExportMp3();
@@ -377,16 +434,36 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     rig.answer("OK");
     rig.exportTo(rig.wav, ExportChoices{});
 
-    const auto heard = heardInMp3(mp3), expected = heardIn(readWav(rig.wav).sound);
+    const auto fromMp3 = readMp3(mp3), fromWav = readWav(rig.wav).sound;
+    const auto heard = heardIn(fromMp3), expected = heardIn(fromWav);
     CHECK(std::abs(heard.seconds - expected.seconds) < 0.15); // An MP3 has a little silence around the sound.
     CHECK(std::abs(heard.decibels - expected.decibels) < 1.0f);
     const auto kilobits = static_cast<double>(mp3.getSize()) * 8 / 1000 / heard.seconds;
     CHECK(kilobits == doctest::Approx(kilobitsPerSecond(quality)).epsilon(0.05));
 
+    const auto gap = gapBefore(fromWav, fromMp3);
+    double leastAlike = 1;
+    for (const auto& tone : allTones)
+        for (const auto& other : allTones) {
+            const auto isSame = tone.side == other.side && tone.half == other.half;
+            CAPTURE(tone.side);
+            CAPTURE(tone.half);
+            CAPTURE(other.side);
+            CAPTURE(other.half);
+            const auto alike = likeness(tone.in(fromWav, 0), other.in(fromMp3, gap));
+            if (!isSame) {
+                CHECK(alike < 0.5);
+                continue;
+            }
+            CHECK(alike > 0.9);
+            leastAlike = std::min(leastAlike, alike);
+        }
+
     // The log of a run at GitHub shows the lines that start like this one.
     std::cout << "Found out: MP3 made and read back, " << mp3.getSize() << " bytes, " << kilobitsPerSecond(quality)
               << " kbit/s, " << juce::String{heard.seconds, 2} << " seconds, and the WAV has "
-              << juce::String{expected.seconds, 2} << std::endl;
+              << juce::String{expected.seconds, 2} << ". Each side and half is at least "
+              << juce::roundToInt(leastAlike * 100) << "% like the WAV" << std::endl;
 }
 
 TEST_CASE("when the encoder fails partway, the app says so and an older file stays")

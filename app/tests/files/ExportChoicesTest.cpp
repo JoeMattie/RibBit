@@ -197,6 +197,11 @@ TEST_CASE("Return exports only after a rest, wherever the focus is")
         rig.click(*rig.box(), {0, -350});
         REQUIRE_FALSE(rig.button("Export").hasKeyboardFocus(false));
     }
+    SUBCASE("nowhere")
+    {
+        juce::Component::unfocusAllComponents();
+        REQUIRE(juce::Component::getCurrentlyFocusedComponent() == nullptr);
+    }
     for (int number = 1; number <= 4; ++number) {
         CAPTURE(number);
         rig.type(returnKey);
