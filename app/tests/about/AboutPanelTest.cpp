@@ -24,7 +24,8 @@ juce::Label* findLabel(const juce::Component& parent)
 }
 
 #if JUCE_MAC || JUCE_LINUX
-struct FileSizeLimit {
+struct FileSizeLimit
+{
     rlimit previous{};
     void (*previousHandler)(int) = SIG_DFL;
     bool changed = false;
@@ -36,7 +37,8 @@ struct FileSizeLimit {
         previousHandler = std::signal(SIGXFSZ, SIG_IGN);
         auto next = previous;
         next.rlim_cur = bytes;
-        if (setrlimit(RLIMIT_FSIZE, &next) != 0) {
+        if (setrlimit(RLIMIT_FSIZE, &next) != 0)
+        {
             std::signal(SIGXFSZ, previousHandler);
             return false;
         }
@@ -46,7 +48,7 @@ struct FileSizeLimit {
 
     void restore()
     {
-        if (!changed)
+        if (! changed)
             return;
         changed = false;
         setrlimit(RLIMIT_FSIZE, &previous);
@@ -146,7 +148,8 @@ TEST_CASE("saving a build report keeps the old report when its folder cannot be 
     REQUIRE(save(oldBuild, report).wasOk());
     const auto oldText = report.loadFileAsString();
 
-    struct RestorePermissions {
+    struct RestorePermissions
+    {
         juce::File folder;
         ~RestorePermissions() { folder.setReadOnly(false, true); }
     } restore{folder.getFile()};
@@ -155,7 +158,8 @@ TEST_CASE("saving a build report keeps the old report when its folder cannot be 
         return;
 
     const auto probe = folder.getFile().getChildFile("probe.txt");
-    if (probe.create().wasOk()) {
+    if (probe.create().wasOk())
+    {
         probe.deleteFile();
         return;
     }
