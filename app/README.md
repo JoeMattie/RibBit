@@ -1,6 +1,6 @@
 # The app
 
-One window, one page, no scrolling. The page is always **1280 by 800 units** and is scaled as a whole to fit the window, so your area always has the same size and nothing reflows. The smallest window is 960 by 600, or smaller if it opened on a screen without room for that. Look at your area in the 960 by 600 size too.
+One window, one page, no scrolling. The page is always **1280 by 800 units** and is scaled as a whole to fit the window, so your area always has the same size and nothing reflows. The smallest window is 960 by 600, or smaller on a screen without room for that, or if it opened on one. Look at your area in the 960 by 600 size too.
 
 | Folder | What goes there | Size in units |
 |---|---|---|
