@@ -3,6 +3,7 @@
 #include "../controls/Workspace.h"
 #include "GridPicture.h"
 #include "PitchDrag.h"
+#include "PitchWheel.h"
 #include "PlayheadLine.h"
 
 namespace iconsequence {
@@ -29,6 +30,8 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
     void mouseMove(const juce::MouseEvent&) override;
+    void mouseExit(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     juce::MouseCursor getMouseCursor() override;
     juce::String getTooltip() override { return tooltipAt(getMouseXYRelative().toFloat()); }
     void parentHierarchyChanged() override;
@@ -44,10 +47,11 @@ public:
 
 private:
     // How a press begins, until it moves.
-    //   tap, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
-    //   secondPress: on a note that was just clicked. The first movement decides between pitch and carriedStop.
+    //   tap, secondPress, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
+    //   secondPress: on a note that was just clicked. It always copies.
+    //   rightClickOnNote: the first movement decides between pitch and carriedStop.
     // A drag then stays what it is, also when it comes back.
-    enum class PressKind { tap, rightClick, secondPress, selectionBox, block, pitch, carriedStop };
+    enum class PressKind { tap, secondPress, rightClick, rightClickOnNote, selectionBox, block, pitch, carriedStop };
 
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     struct GridPress {
@@ -56,7 +60,6 @@ private:
         Identity patternIdentity;
         SlotRect selectionBefore;
         SlotPosition from;
-        Slot contents; // Of that slot at the press. A key can put something else there before the first movement.
         SlotPosition to;
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
@@ -72,6 +75,7 @@ private:
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch.
 
         bool isDrag() const;
+        bool onlyShakes(juce::Point<float> point) const;
         SlotDistance distance() const;
     };
 
@@ -84,6 +88,14 @@ private:
         Slot contents; // As the click left it. A note that came there since then was not clicked yet.
     };
 
+    // What the wheel does over one note until it rests. It is one step to undo.
+    struct WheelRun {
+        SlotPosition slot;
+        Identity patternIdentity;
+        std::shared_ptr<const Song> song; // As the last notch left it, so that any other change shows.
+        grid::PitchWheel wheel{};
+    };
+
     // Two opposite corners of a selection box.
     struct BoxCorners {
         juce::Point<float> start, now;
@@ -94,7 +106,7 @@ private:
                           int clickCounter) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
-    void decideWhatToDrag(juce::Point<float>);
+    void beginRightDrag(juce::Point<float>);
     void dragPitchTo(juce::Point<float>, bool byOctaves);
     Command changeOfPitch(const GridPress&) const;
     std::optional<SlotPosition> landingOfStop(const GridPress&) const;
@@ -102,7 +114,10 @@ private:
     BoxCorners boxCorners(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
-    void savePitch(const GridPress&);
+    void turnPitch(SlotPosition, Pitch from, Pitch to);
+    bool isWheelRunOn(SlotPosition) const;
+    void leaveNoteToOthers();
+    void endWheelRun();
     void dropStop(const GridPress&);
     void cancelPress();
     void showWhatTheReleaseWillDo(grid::GridPicture&) const;
@@ -126,7 +141,13 @@ private:
     grid::GridLayout places;
     std::optional<GridPress> press;
     std::optional<Click> click; // The last press, if it was let go on the slot where it began.
-    grid::GridPicture shown;    // After everything that it is made from.
+    std::optional<WheelRun> wheelRun;
+    bool isWheelIgnored = false; // Until it rests, because another pattern came under the pointer.
+    juce::TimedCallback wheelRests{[this] {
+        endWheelRun();
+        isWheelIgnored = false;
+    }};
+    grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
 
     // Keys work wherever the focus is, unless something like a text field wants them first.

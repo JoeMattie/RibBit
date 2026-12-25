@@ -25,4 +25,5 @@ iconsequence_app_test(grid SOURCES
     SLOW
     LineMotionTest.cpp
     PitchDragPlayingTest.cpp
-    RedrawTest.cpp)
+    RedrawTest.cpp
+    WheelTest.cpp)

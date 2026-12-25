@@ -6,6 +6,14 @@ namespace {
 constexpr float wayForOneStep = 8.0f;
 }
 
+Pitch movedBy(Pitch pitch, int steps, bool byOctaves)
+{
+    const auto semitones = byOctaves ? 12 : 1;
+    const auto lowest = (Pitch::lowest - pitch.value()) / semitones;
+    const auto highest = (Pitch::highest - pitch.value()) / semitones;
+    return Pitch{pitch.value() + std::clamp(steps, lowest, highest) * semitones};
+}
+
 PitchDrag::PitchDrag(Pitch pitch, float y) : reached(pitch), turnedAt(pitch), turnedAtY(y), lastY(y) {}
 
 bool PitchDrag::moveTo(float y, bool byOctaves)
@@ -16,12 +24,7 @@ bool PitchDrag::moveTo(float y, bool byOctaves)
     }
     lastY = y;
 
-    // Whole steps only, so an octave higher is never cut short at the highest note.
-    const auto semitones = isByOctaves ? 12 : 1;
-    const auto lowest = (Pitch::lowest - turnedAt.value()) / semitones;
-    const auto highest = (Pitch::highest - turnedAt.value()) / semitones;
-    const auto steps = std::clamp(static_cast<int>((turnedAtY - y) / wayForOneStep), lowest, highest);
-    const Pitch now{turnedAt.value() + steps * semitones};
+    const auto now = movedBy(turnedAt, static_cast<int>((turnedAtY - y) / wayForOneStep), isByOctaves);
     return std::exchange(reached, now) != now;
 }
 

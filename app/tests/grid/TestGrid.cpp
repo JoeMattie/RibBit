@@ -57,6 +57,16 @@ void Finger::moveWithNothingPressed(juce::Point<float> point)
     touched.mouseMove(eventAt(point, false, juce::ModifierKeys{}));
 }
 
+void Finger::leave()
+{
+    touched.mouseExit(eventAt({-50, -50}, false, juce::ModifierKeys{}));
+}
+
+void Finger::turnWheel(juce::Point<float> point, const juce::MouseWheelDetails& wheel, juce::ModifierKeys mods)
+{
+    touched.mouseWheelMove(eventAt(point, false, mods), wheel);
+}
+
 TestGrid::TestGrid()
 {
     context.engine.prepare(sampleRate, blockFrames);
@@ -112,6 +122,12 @@ void TestGrid::pressTwice(SlotPosition slot)
 {
     tap(slot);
     finger.press(centreOf(slot), 200);
+}
+
+void TestGrid::pressRight(SlotPosition slot)
+{
+    finger.held = juce::ModifierKeys::rightButtonModifier;
+    finger.press(centreOf(slot));
 }
 
 void TestGrid::dragToPoint(SlotPosition from, juce::Point<float> to)

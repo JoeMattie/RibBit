@@ -21,6 +21,8 @@ public:
     void release() { releaseAt(now); }
     void releaseAt(juce::Point<float> point);
     void moveWithNothingPressed(juce::Point<float> point);
+    void leave(); // Goes away from the component, with nothing pressed.
+    void turnWheel(juce::Point<float> point, const juce::MouseWheelDetails&, juce::ModifierKeys mods = {});
 
     juce::ModifierKeys held = juce::ModifierKeys::leftButtonModifier; // Buttons, and keys such as Shift.
 
@@ -46,6 +48,7 @@ public:
 
     void tap(SlotPosition);
     void pressTwice(SlotPosition); // As fast as a double click, and still down after it.
+    void pressRight(SlotPosition); // Holds the right button down, also for whatever the finger does next.
     void dragToPoint(SlotPosition from, juce::Point<float> to);
     void drag(SlotPosition from, SlotPosition to) { dragToPoint(from, centreOf(to)); }
     void dragHolding(int modifiers, SlotPosition from, SlotPosition to);
