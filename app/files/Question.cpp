@@ -148,6 +148,17 @@ Question couldNotSave(const juce::String& fileName, const Error& error)
             .escape = 2};
 }
 
+Question couldNotReplace(const juce::String& fileName)
+{
+    return {.title = "Nothing was saved.",
+            .text = quoted(fileName) +
+                    " cannot be replaced, because RibBit cannot read it. Another program may be using it. Close it there "
+                    "and try again, or choose another name.",
+            .lines = {},
+            .answers = {{"Try again"}, {"Other name"}, {"Cancel"}},
+            .escape = 2};
+}
+
 Question replaceWithRecovered(const juce::String& fileName)
 {
     return {.title = "Replace " + quoted(fileName) + " with the recovered song?",
