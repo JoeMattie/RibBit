@@ -263,12 +263,15 @@ fs::path FakeDisk::there(const fs::path& path) const
 Found FakeDisk::look(const fs::path& asked)
 {
     const fs::path path = there(asked);
+    const auto link = links.find(path);
+    const bool isLinkToNothing =
+        link != links.end() && !files.contains(link->second) && !isReachable(link->second);
     Found found = Found::unreachable;
     static_cast<void>(call("look", path, [&] {
         if (folders.contains(path))
             found = Found::folder;
-        else if (isReachable(path.parent_path()))
-            found = files.contains(path) ? Found::file : Found::nothing;
+        else if (isReachable(path.parent_path())) // As on a Mac, a link to nothing takes the name.
+            found = files.contains(path) || isLinkToNothing ? Found::file : Found::nothing;
         return DiskResult::done;
     }));
     return found;
@@ -355,6 +358,17 @@ DiskResult FakeDisk::listFolders(const fs::path& asked, std::vector<std::string>
     });
     std::erase_if(unreadable, [](const UnreadableName& each) { return each.once; });
     return result;
+}
+
+DiskResult FakeDisk::listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& found)
+{
+    found.clear();
+    return call("list links", folder, [&] {
+        for (const auto& [link, target] : links)
+            if (link.parent_path() == folder && removedDrives.contains(driveOf(target)))
+                found.push_back(textOf(link.filename()));
+        return DiskResult::done;
+    });
 }
 
 DiskResult FakeDisk::makeFile(const fs::path& asked, std::unique_ptr<NewFile>& file)

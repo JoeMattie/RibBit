@@ -184,6 +184,11 @@ DiskResult WatchedDisk::listFolders(const fs::path& folder, std::vector<std::str
     return Call(*calls, "list folders in", folder)->listFolders(folder, names);
 }
 
+DiskResult WatchedDisk::listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names)
+{
+    return Call(*calls, "list links in", folder)->listLinksToMissingDrives(folder, names);
+}
+
 bool WatchedDisk::canRenameSafely(const fs::path& folder)
 {
     return Call(*calls, "can rename in", folder)->canRenameSafely(folder);

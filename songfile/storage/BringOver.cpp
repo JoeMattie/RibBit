@@ -160,8 +160,13 @@ private:
     void lookAtFolders(const std::string& folder, Depth depth)
     {
         std::vector<std::string> names;
-        if (const DiskResult listed = disk.listFolders(home.at(folder), names); listed != DiskResult::done)
+        std::vector<std::string> links; // Each of them may lead to a folder with songs.
+        DiskResult listed = disk.listFolders(home.at(folder), names);
+        if (listed == DiskResult::done)
+            listed = disk.listLinksToMissingDrives(home.at(folder), links);
+        if (listed != DiskResult::done)
             return cannotList(folder, listed);
+        names.insert(names.end(), links.begin(), links.end());
         for (const std::string& name : names)
             if (depth != Depth::allButExports || withSmallLetters(name) != withSmallLetters(exportsInHome))
                 look(joined(folder, name), Depth::all);

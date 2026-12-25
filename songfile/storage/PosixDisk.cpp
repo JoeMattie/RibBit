@@ -264,7 +264,8 @@ public:
         // A link that leads nowhere takes the name all the same.
         if (::lstat(path.c_str(), &facts) == 0)
             return Found::file;
-        return resultFor(path, errno) == DiskResult::missing ? Found::nothing : Found::unreachable;
+        const bool isMissing = resultFor(path, errno) == DiskResult::missing && !isDriveOut(path);
+        return isMissing ? Found::nothing : Found::unreachable;
     }
 
     bool canChange(const fs::path& path) override { return ::access(path.c_str(), W_OK) == 0; }
@@ -299,6 +300,11 @@ public:
     DiskResult listFolders(const fs::path& folder, std::vector<std::string>& names) override
     {
         return listFolderNames(folder, names, resultOf);
+    }
+
+    DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return namesOfLinksToMissingDrives(folder, names, resultOf);
     }
 
     bool canRenameSafely(const fs::path& folder) override

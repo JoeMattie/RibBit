@@ -91,6 +91,7 @@ public:
 
     /// Follows links, so that saving changes the file that a link points to and not the link.
     virtual std::filesystem::path resolved(const std::filesystem::path& path) = 0;
+    /// While a drive is out, everything on it is unreachable, and so is the folder that the drive itself is.
     virtual Found look(const std::filesystem::path& path) = 0;
     /// Whether an existing file may be changed.
     virtual bool canChange(const std::filesystem::path& path) = 0;
@@ -101,8 +102,11 @@ public:
     /// Works for many files that cannot be read, too. Empty when the app cannot tell.
     virtual std::optional<std::uint64_t> sizeOf(const std::filesystem::path& file) = 0;
     virtual DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) = 0;
-    /// A link that leads nowhere counts as a folder, because it may have led to one before its drive was taken out.
     virtual DiskResult listFolders(const std::filesystem::path& folder, std::vector<std::string>& names) = 0;
+    /// Links in this folder that lead to a drive that is out. Nobody can say what is there. The other calls that list
+    /// leave out every link to nothing, and this one leaves out those to something that somebody has deleted.
+    virtual DiskResult listLinksToMissingDrives(const std::filesystem::path& folder,
+                                                std::vector<std::string>& names) = 0;
 
     /// Whether rename() can work in this folder. Some drives cannot do that without the risk of replacing a file.
     virtual bool canRenameSafely(const std::filesystem::path& folder) = 0;

@@ -263,6 +263,11 @@ public:
         return listFolderNames(folder, names, resultOf);
     }
 
+    DiskResult listLinksToMissingDrives(const fs::path& folder, std::vector<std::string>& names) override
+    {
+        return namesOfLinksToMissingDrives(folder, names, resultOf);
+    }
+
     bool canRenameSafely(const fs::path&) override { return true; }
     std::optional<std::uint64_t> freeSpace(const fs::path& folder) override { return freeSpaceIn(folder); }
     std::optional<bool> isSameFile(const fs::path& one, const fs::path& other) override { return leadToSameFile(one, other); }

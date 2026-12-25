@@ -55,6 +55,10 @@ public:
     {
         return real.listFolders(folder, names);
     }
+    DiskResult listLinksToMissingDrives(const Path& folder, std::vector<std::string>& names) override
+    {
+        return real.listLinksToMissingDrives(folder, names);
+    }
     bool canRenameSafely(const Path& folder) override { return isSafe && real.canRenameSafely(folder); }
     std::optional<std::uint64_t> freeSpace(const Path& folder) override
     {

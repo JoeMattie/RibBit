@@ -5,9 +5,11 @@
 #include "songfile/format/tests/Environment.h"
 #include "songfile/format/tests/TestSongs.h"
 #include "songfile/storage/BringOver.h"
+#include "songfile/storage/FileNames.h"
 #include "songfile/storage/FileSaver.h"
 #include "songfile/storage/KeeperParts.h"
 #include "songfile/storage/OwnSounds.h"
+#include "songfile/storage/RunFolder.h"
 #include "songfile/storage/SongFile.h"
 #include "songfile/storage/SongKeeper.h"
 #include "songfile/storage/WorkQueue.h"
@@ -494,8 +496,7 @@ TEST_CASE("real files: a name is listed even when the system does not say what i
     REQUIRE(files.size() == 1);
     CHECK(files[0].name == "Link.txt");
     CHECK(!files[0].changed);
-    std::ranges::sort(folders);
-    CHECK(folders == Names{"Leads nowhere.txt", "Link.txt"}); // It may have led to a folder before.
+    CHECK(folders == Names{"Link.txt"});
 }
 
 TEST_CASE("real files: own sounds in a folder that a link leads to")
@@ -766,6 +767,20 @@ bool linkFolder(const fs::path& target, const fs::path& link)
     return !error;
 }
 
+/// A folder on a drive that is out.
+fs::path awayOnDrive()
+{
+#ifdef _WIN32
+    std::error_code error;
+    fs::path drive = "Z:\\";
+    for (char letter = 'Z'; letter > 'C' && fs::exists(drive, error); --letter)
+        drive = std::string(1, letter) + ":\\";
+#else
+    const fs::path drive = "/Volumes/" + randomLetters();
+#endif
+    return drive / "Away";
+}
+
 constexpr int songsToBring = 12;
 
 std::string songToBring(int number)
@@ -841,17 +856,80 @@ TEST_CASE("real files: songs are brought over from folders with links that lead 
     CHECK(textIn(homes.newer.at("Songs/Shared/Choir/Mass.rib")) == "mass");
     CHECK(!realDisk().isLink(homes.newer.at("Songs/Shared")));
     CHECK(homes.app.lookAt(homes.older, false).next == SongsElsewhere::Next::nothing);
+}
 
-    // The drive that this one leads to is out.
-    const fs::path away = folder.path / "Drive" / "Songs";
-    REQUIRE(linkFolder(away, homes.older.at("Songs/Away")));
-    const SongsElsewhere without = homes.app.lookAt(homes.older, false);
-    REQUIRE(without.notReadable.size() == 1);
-    CHECK(without.notReadable[0].file == homes.older.at("Songs/Away"));
-    fs::create_directories(away);
-    put(away / "Ship.rib", "ship");
-    CHECK(homes.app.bring(homes.older).isComplete);
-    CHECK(textIn(homes.newer.at("Songs/Away/Ship.rib")) == "ship");
+TEST_CASE("real files: songs may be behind a link to a drive that is out, but not behind one to something deleted")
+{
+    const TemporaryFolder folder;
+    TwoHomes homes(folder.path);
+    homes.put("Songs/Bus.rib", "bus");
+    fs::create_directories(homes.newer.at("Songs"));
+    for (const HomeOfSongs& home : {homes.older, homes.newer})
+        if (!linkFolder(folder.path / "Deleted", home.at("Songs/Nothing")))
+            return; // Windows allows that only to some people.
+    SongsElsewhere found = homes.app.lookAt(homes.older, false);
+    CHECK(found.files == Names{"Songs/Bus.rib"});
+    CHECK(found.notReadable.empty());
+
+    SUBCASE("in the old folder")
+    {
+        if (!linkFolder(awayOnDrive(), homes.older.at("Songs/Away")))
+            return;
+        found = homes.app.lookAt(homes.older, false);
+        CHECK(found.files == Names{"Songs/Bus.rib"});
+        REQUIRE(found.notReadable.size() == 1);
+        CHECK(found.notReadable[0].file == homes.older.at("Songs/Away"));
+    }
+    SUBCASE("in the new one, so that the song can be there already")
+    {
+        if (!linkFolder(awayOnDrive(), homes.newer.at("Songs/Away")))
+            return;
+        found = homes.app.lookAt(homes.older, false);
+        CHECK(found.files.empty());
+        REQUIRE(found.notReadable.size() == 1);
+        CHECK(found.notReadable[0].file == homes.older.at("Songs/Bus.rib"));
+        CHECK(found.notReadable[0].because == homes.newer.at("Songs/Away"));
+    }
+    SUBCASE("through another link")
+    {
+        if (!linkFolder(awayOnDrive(), folder.path / "Near") ||
+            !linkFolder(folder.path / "Near" / "Songs", homes.older.at("Songs/Away")))
+            return;
+        CHECK(homes.app.lookAt(homes.older, false).notReadable.size() == 1);
+    }
+}
+
+TEST_CASE("real files: a drive that is out is not taken for a folder that somebody has deleted")
+{
+    const TemporaryFolder folder;
+    const TwoHomes homes(folder.path);
+    Disk& disk = realDisk();
+    const fs::path away = awayOnDrive();
+    CHECK(disk.look(folder.path / "Nothing") == Found::nothing);
+    for (const fs::path& home : {away, away.parent_path()}) {
+        CAPTURE(home);
+        CHECK(disk.look(home) == Found::unreachable);
+        const SongsElsewhere found = BringOver(disk, homes.newer, folder.path / "lock").lookAt({home}, false);
+        REQUIRE(found.notReadable.size() == 1);
+        CHECK(found.notReadable[0].file == home);
+    }
+    CHECK(BringOver(disk, homes.newer, folder.path / "lock").lookAt(homes.older, false).notReadable.empty());
+}
+
+TEST_CASE("real files: a link to nothing in the app's private folder is no folder of another copy of the app")
+{
+    const TemporaryFolder folder;
+    const auto mine = RunFolder::make(realDisk(), folder.path);
+    REQUIRE(mine);
+    if (!linkFolder(folder.path / "Deleted", folder.path / "Nothing"))
+        return; // Windows allows that only to some people.
+    static_cast<void>(linkFolder(awayOnDrive(), folder.path / "Away"));
+    const auto others = mine->notesOfOthers();
+    REQUIRE(others);
+    CHECK(others->empty());
+    std::vector<fs::path> notReadable;
+    CHECK(RunFolder::leftBehind(realDisk(), folder.path, &notReadable));
+    CHECK(notReadable.empty());
 }
 
 TEST_CASE("real files: closed folders and songs are told when songs are brought over, and come later")
