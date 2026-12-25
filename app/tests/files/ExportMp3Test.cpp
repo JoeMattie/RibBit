@@ -1,5 +1,8 @@
 #include "ExportRig.h"
+#include "FileToDelete.h"
 #include "export/mp3/Id3Tag.h"
+
+#include <iostream>
 
 using namespace iconsequence;
 using juce::KeyPress;
@@ -8,6 +11,7 @@ using test::bytesOf;
 using test::DeskRig;
 using test::ExportPage;
 using test::offeredBy;
+using test::readWav;
 using test::SettingsFile;
 using test::tune;
 
@@ -60,6 +64,32 @@ std::vector<char> samplesIn(const std::vector<char>& wav, std::int64_t frames)
     const auto start = static_cast<std::ptrdiff_t>(all.find("data")) + 8;
     REQUIRE(start + bytes <= std::ssize(wav));
     return {wav.begin() + start, wav.begin() + start + bytes};
+}
+
+struct Heard {
+    double seconds;
+    float decibels;
+};
+
+Heard heardIn(const juce::AudioBuffer<float>& sound)
+{
+    const auto frames = sound.getNumSamples();
+    return {frames / 44100.0, juce::Decibels::gainToDecibels(sound.getRMSLevel(0, 0, frames))};
+}
+
+// Read by JUCE's own decoder, which needs nothing from the computer.
+Heard heardInMp3(const juce::File& file)
+{
+    juce::MP3AudioFormat format;
+    const std::unique_ptr<juce::AudioFormatReader> reader{
+        format.createReaderFor(new juce::FileInputStream{file}, true)};
+    REQUIRE(reader != nullptr);
+    CHECK(reader->sampleRate == 44100);
+    CHECK(reader->numChannels == 2);
+    juce::AudioBuffer<float> sound{2, static_cast<int>(reader->lengthInSamples)};
+    // JUCE works the length out from the size, so the last moment may be missing. It is silent then.
+    reader->read(&sound, 0, sound.getNumSamples(), 0, true, true);
+    return heardIn(sound);
 }
 } // namespace
 
@@ -282,16 +312,29 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
     rig.desk.exportSound();
     const auto works = canExportMp3();
     CHECK(rig.desk.question()->exportOffer->whyNoMp3 == juce::String{works ? "" : works.error().message});
-    if (!works)
+    if (!works) {
+        REQUIRE_FALSE(test::isAtGitHub()); // The Windows there has one. Nobody would see that this was left out.
+        MESSAGE("Not tested, because this computer has no MP3 encoder");
         return;
-    offeredBy(rig) = asMp3;
-    rig.answer("Export");
+    }
+
+    constexpr auto quality = Mp3Quality::medium;
     const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
-    rig.windows->choose(mp3);
-    rig.settle();
+    rig.exportTo(mp3, ExportChoices{.format = SoundFormat::mp3, .mp3Quality = quality});
     CHECK(rig.asked().contains("Exported"));
     CHECK(bytesOf(mp3).at(0) == 'I'); // The start of the tag.
-    CHECK(mp3.getSize() > 40'000);    // A second at 320 kilobits a second.
+    rig.exportTo(rig.wav, ExportChoices{});
+
+    const auto heard = heardInMp3(mp3), expected = heardIn(readWav(rig.wav).sound);
+    CHECK(std::abs(heard.seconds - expected.seconds) < 0.15); // An MP3 has a little silence around the sound.
+    CHECK(std::abs(heard.decibels - expected.decibels) < 1.0f);
+    const auto kilobits = static_cast<double>(mp3.getSize()) * 8 / 1000 / heard.seconds;
+    CHECK(kilobits == doctest::Approx(kilobitsPerSecond(quality)).epsilon(0.05));
+
+    // The log of a run at GitHub shows the lines that start like this one.
+    std::cout << "Found out: MP3 made and read back, " << kilobitsPerSecond(quality) << " kbit/s, "
+              << juce::String{heard.seconds, 2} << " seconds, and the WAV has " << juce::String{expected.seconds, 2}
+              << std::endl;
 }
 
 TEST_CASE("when the encoder fails partway, the app says so and an older file stays")
