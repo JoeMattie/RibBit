@@ -276,6 +276,8 @@ void checkHowTheGainMoves(const LimitedSound& sound)
     CHECK(sound.largestGain(sound.firstTooLoud - sound.framesIn(0.0005), sound.firstTooLoud) < 0.999);
     const std::size_t halfway = sound.lastTooLoud + sound.framesIn(0.05);
     CHECK(sound.largestGain(halfway - sound.framesIn(0.005), halfway) < 0.9);
+    const std::size_t nearlyBack = sound.lastTooLoud + sound.framesIn(0.095);
+    CHECK(sound.largestGain(nearlyBack - sound.framesIn(0.005), nearlyBack) < 0.999);
 }
 
 /// It changes nothing before and after, treats both sides alike, and never jumps.
