@@ -1223,8 +1223,8 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | A column | Its number, and under it a slot for each of the 4 rows. A slot shows the number of its pattern, and an empty one is dark. |
 | A pattern | A chip that looks lit from above, with a fine line of light along its lower edge (**Decided** by Louie, 2026-12-25). It is grey. A colour for each pattern comes later. |
 | Finding the way | Four lighter and four darker columns take turns, like the beats in the grid of notes. |
-| Selected | A selected pattern is filled with green. When a whole column is selected, all its patterns are green, and its empty slots stay dark (**Decided**). A selected empty slot has only a green edge. |
-| The same pattern elsewhere | A green edge. |
+| Selected | A selected pattern has a thick green frame, with a dark line inside it, so that it shows on any chip. When a whole column is selected, all its patterns have the frame, and its empty slots stay dark (**Decided**). A selected empty slot has the frame too. |
+| The same pattern elsewhere | A thin green edge. |
 | The column that plays | A line under its number grows with the steps that have played. |
 | A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
 | A song that is longer than the strip | It scrolls sideways: with the two arrow buttons, the wheel or a finger. While the song plays, the column that is heard stays in view, together with the next one. |

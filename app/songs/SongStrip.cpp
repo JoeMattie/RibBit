@@ -380,8 +380,6 @@ SlotFace SongStrip::slotFace(OrderSlot shownAt, OrderSlot slot) const
     face.isSelected = isSelected(slot);
     if (const auto pattern = patternIn(slot)) {
         face.number = shownNumber(*pattern);
-        if (face.isSelected)
-            face.colour = look::colour::active;
         for (int row = 0; row < rowCount && !face.isSelected; ++row) {
             const OrderSlot other{state.shownPlace, row};
             face.sharesSelectedPattern |= isSelected(other) && patternIn(other) == pattern;

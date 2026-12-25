@@ -10,6 +10,15 @@ namespace {
 using Span = songs::NumberFace::Span;
 
 const std::vector<ColumnNumbers> threeColumns{{0, 1}, {2, -1, 3}, {0, 4}};
+const juce::Colour pink{0xffe040a0};
+
+// Twice as large as on the page.
+juce::Image pictureOf(const songs::SlotFace& face)
+{
+    songs::SlotBox box;
+    box.show(face);
+    return box.createComponentSnapshot(box.getLocalBounds(), true, 2.0f);
+}
 
 std::vector<int> longSong(int positions)
 {
@@ -87,23 +96,40 @@ TEST_CASE("a tap on a pattern selects only that one, and a tap on the number the
     CHECK(rig.selectedInView() == "2:2");
 }
 
-TEST_CASE("a pattern is a chip in its own colour, lit from above, and a selected one is green")
+TEST_CASE("a pattern is a chip in its own colour, lit from above")
 {
-    SongRig rig(threeColumns);
-    rig.tap(OrderSlot{0, 0});
-    CHECK(rig.slotInView({0, 0}).colour == look::colour::active);
-    CHECK(rig.slotInView({0, 1}).colour == look::colour::pattern);
-
-    const juce::Colour pink{0xffe040a0};
-    songs::SlotBox box;
-    box.show({.slot = {0, 0}, .number = 7, .colour = pink});
-    const auto picture = box.createComponentSnapshot(box.getLocalBounds(), true, 2.0f);
+    const auto picture = pictureOf({.slot = {0, 0}, .number = 7, .fill = pink});
     const auto at = [&](int y) { return picture.getPixelAt(12, y); }; // Beside the number.
     CHECK(std::abs(at(14).getRed() - pink.getRed()) <= 2);
     CHECK(std::abs(at(14).getGreen() - pink.getGreen()) <= 2);
     CHECK(std::abs(at(14).getBlue() - pink.getBlue()) <= 2);
     CHECK(at(2).getPerceivedBrightness() > at(14).getPerceivedBrightness() + 0.05f);
     CHECK(at(31).getPerceivedBrightness() < at(14).getPerceivedBrightness() - 0.1f);
+}
+
+TEST_CASE("a selected pattern keeps what fills its chip and gets a green frame, which other places of it do not have")
+{
+    SongRig rig(threeColumns);
+    rig.tap(OrderSlot{0, 0});
+    CHECK(rig.slotInView({0, 0}).isSelected);
+    CHECK(rig.slotInView({0, 0}).fill == rig.slotInView({0, 1}).fill);
+
+    juce::Image halves{juce::Image::RGB, songs::SlotBox::width, songs::SlotBox::height, true};
+    halves.clear(halves.getBounds(), pink);
+    halves.clear(halves.getBounds().withTrimmedLeft(halves.getWidth() / 2), juce::Colours::blue);
+    for (const juce::FillType& fill : {juce::FillType{pink}, juce::FillType{halves, {}}}) {
+        const auto inTheMiddleOf = [](const juce::Image& picture, int x) { return picture.getPixelAt(x, 17); };
+        const auto plain = pictureOf({.slot = {0, 0}, .number = 7, .fill = fill});
+        const auto selected = pictureOf({.slot = {0, 0}, .number = 7, .fill = fill, .isSelected = true});
+        const auto elsewhere = pictureOf({.slot = {0, 0}, .number = 7, .fill = fill, .sharesSelectedPattern = true});
+        const int last = plain.getWidth() - 1;
+        for (const int x : {4, last - 4}) { // Between the edge and the inside of the frame.
+            CHECK(inTheMiddleOf(selected, x) == look::colour::active);
+            CHECK(inTheMiddleOf(elsewhere, x) == inTheMiddleOf(plain, x));
+        }
+        for (const int x : {12, last - 12})
+            CHECK(inTheMiddleOf(selected, x) == inTheMiddleOf(plain, x));
+    }
 }
 
 TEST_CASE("the strip marks the other places that play a selected pattern")

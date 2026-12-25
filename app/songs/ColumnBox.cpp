@@ -5,15 +5,19 @@ namespace iconsequence::songs {
 namespace {
 constexpr float slotCorner = 3.5f;
 
-// A chip that is lit from above, with a line of light along its lower edge. Drawn as if it were 66 x 33.
-void paintChip(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)
+// A chip that is lit from above, with a line of light along its lower edge. Drawn as if it were 66 x 33. Light and
+// shade lie over the fill, so that they suit any.
+void paintChip(juce::Graphics& g, juce::Rectangle<float> area, const juce::FillType& fill)
 {
-    const auto lighter = [&](float share) { return colour.interpolatedWith(juce::Colours::white, share); };
-    const auto darker = [&](float share) { return colour.interpolatedWith(juce::Colours::black, share); };
-    juce::ColourGradient shades{lighter(0.3f), area.getTopLeft(), darker(0.5f), area.getBottomLeft(), false};
-    shades.addColour(0.14, colour);
-    shades.addColour(0.8, colour);
-    shades.addColour(0.9, darker(0.3f));
+    g.setFillType(fill);
+    g.fillRoundedRectangle(area, slotCorner);
+
+    const auto light = [](float share) { return juce::Colours::white.withAlpha(share); };
+    const auto shade = [](float share) { return juce::Colours::black.withAlpha(share); };
+    juce::ColourGradient shades{light(0.3f), area.getTopLeft(), shade(0.5f), area.getBottomLeft(), false};
+    shades.addColour(0.14, light(0));
+    shades.addColour(0.8, shade(0));
+    shades.addColour(0.9, shade(0.3f));
     g.setGradientFill(shades);
     g.fillRoundedRectangle(area, slotCorner);
 
@@ -24,7 +28,7 @@ void paintChip(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colo
     shine.quadraticTo(61.5f, 26.8f, 62.0f, 22.0f);
     const auto scale = area.getWidth() / 66.0f;
     shine.applyTransform(juce::AffineTransform::scale(scale, area.getHeight() / 33.0f).translated(area.getPosition()));
-    g.setColour(lighter(0.5f));
+    g.setColour(light(0.5f));
     g.strokePath(shine, juce::PathStrokeType{1.4f * scale});
 }
 
@@ -124,9 +128,8 @@ void SlotBox::paint(juce::Graphics& g)
     const auto tile = getLocalBounds().toFloat().reduced(1.0f, 0.5f);
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
-    const auto chip = shown.isLifted ? shown.colour.interpolatedWith(look::colour::text, 0.15f) : shown.colour;
     if (isFull) {
-        paintChip(g, tile, chip);
+        paintChip(g, tile, shown.fill);
     } else {
         g.setColour(colourOfEmptySlot(shown.slot.place));
         g.fillRoundedRectangle(tile, slotCorner);
@@ -141,14 +144,18 @@ void SlotBox::paint(juce::Graphics& g)
         g.setColour(colour);
         g.drawRoundedRectangle(tile.reduced(thickness / 2), slotCorner, thickness);
     };
-    if (shown.isLifted)
+    if (shown.isLifted) {
         drawEdge(look::colour::focus, 2.0f);
-    else if (shown.sharesSelectedPattern || (shown.isSelected && isEmpty))
-        drawEdge(look::colour::active, look::size::outline);
+    } else if (shown.isSelected) { // The dark line keeps the green apart from any fill.
+        drawEdge(look::colour::page, 3.0f);
+        drawEdge(look::colour::active, 2.0f);
+    } else if (shown.sharesSelectedPattern) {
+        drawEdge(look::colour::active, 1.0f);
+    }
 
     if (isEmpty)
         return;
-    g.setColour(look::textOn(chip));
+    g.setColour(look::textOn(shown.fill.colour));
     g.setFont(look::font::label().boldened());
     g.drawText(patternName(*shown.number), tile.withTrimmedBottom(1.5f), juce::Justification::centred, false);
 }
