@@ -189,9 +189,7 @@ DiskResult readFolderNote(Disk& disk, const fs::path& home, FolderNote& note)
 
 DiskResult addToFolderNote(Disk& disk, const fs::path& home, std::string_view lines)
 {
-    const DiskResult added = disk.append(noteIn(home), lines);
-    return added == DiskResult::missing ? writeNewFile(disk, noteIn(home), std::string(forPeople) + std::string(lines))
-                                        : added;
+    return addToNote(disk, noteIn(home), lines, forPeople);
 }
 
 } // namespace iconsequence

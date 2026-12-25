@@ -19,9 +19,10 @@ bool isInside(const fs::path& path, const fs::path& folder)
 
 bool isSameIgnoringCase(const fs::path& one, const fs::path& other)
 {
-    return std::equal(one.begin(), one.end(), other.begin(), other.end(), [](const fs::path& left, const fs::path& right) {
+    const auto isSame = [](const fs::path& left, const fs::path& right) {
         return withSmallLetters(textOf(left)) == withSmallLetters(textOf(right));
-    });
+    };
+    return std::equal(one.begin(), one.end(), other.begin(), other.end(), isSame);
 }
 
 /// The first folder below the root stands for a drive.

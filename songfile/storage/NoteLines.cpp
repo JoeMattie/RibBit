@@ -4,6 +4,7 @@
 #include "songfile/format/JsonWriter.h"
 
 #include <cstddef>
+#include <memory>
 
 namespace iconsequence {
 
@@ -31,6 +32,21 @@ std::vector<std::vector<NoteValue>> linesOfNote(std::string_view text)
                 lines.back().push_back({std::string(member.name), std::string(*value)});
     }
     return lines;
+}
+
+DiskResult addToNote(Disk& disk, const std::filesystem::path& note, std::string_view lines, std::string_view beginning)
+{
+    if (const DiskResult added = disk.append(note, lines); added != DiskResult::missing)
+        return added;
+    {
+        std::unique_ptr<NewFile> file;
+        DiskResult made = disk.makeFile(note, file);
+        if (made == DiskResult::done)
+            made = file->flush(); // The name must still be there after a power cut.
+        if (made != DiskResult::done && made != DiskResult::taken)
+            return made;
+    }
+    return disk.append(note, std::string(beginning) + std::string(lines));
 }
 
 } // namespace iconsequence
