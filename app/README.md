@@ -69,7 +69,7 @@ To use the room between the title and the Close button, let your content also be
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
-For something small that belongs to one button, `openDrawer` opens it right under that button and keeps the button lit. The content brings its own size. Escape and a click beside it close it, and that click does nothing else; pressing **Options** again closes the drawer too.
+For something small that belongs to one button, `openDrawer` opens it right under that button and keeps the button lit. The content brings its own size. Escape and a click beside it close it, and that click does nothing else. `openDrawer` does not close the drawer on a second press; the **Options** button closes it itself.
 
 ## Song files
 
@@ -85,7 +85,7 @@ For something small that belongs to one button, `openDrawer` opens it right unde
 | `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
 | `OtherFiles` | What else has to be on the disk before the app closes. `SongDesk` finishes it first and asks about what would be lost |
 
-Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and the first export starts in `Exports`; later exports start in the last folder used. Recovery copies and settings are in the app's private `PatternSequencer` folders: on Windows, recovery copies are in Local AppData and settings in Roaming AppData. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot. **Export WAV or MP3** makes a sound file of the whole song through `SoundExport`. It first asks for the kind of file, its quality, and whether the last sounds fade out or the file stops exactly at the last step. MP3 is out of reach, with the reason beside it, where the computer has no encoder, as on every Mac. The app's settings keep the last choice. Then it asks for the name, stops playback, shows the box in the middle of the page with the percentage and Cancel, and names the tracks with notes left out by MUTE or SOLO. It refuses a song with nothing to export before asking anything, and a song that is still silent when rendered, such as with an instrument's own volume at 0, after the name is asked; an older file of the same name stays whole until the new one is finished. Like Export project file, it changes neither the open song's file nor its dot. Once a song from a file is open, the SONG window closes and the grid shows the song; if it does not open or the person cancels, the window stays.
+Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and the first export starts in `Exports`; later exports start in the last folder used. Recovery copies and settings are in the app's private `PatternSequencer` folders: on Windows, recovery copies are in Local AppData and settings in Roaming AppData. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot. **Export WAV or MP3** makes a sound file of the whole song through `SoundExport`. It first asks for the kind of file, its quality, and whether the last sounds fade out or the file stops exactly at the last step. MP3 is out of reach, with the reason below the choice, where the computer has no encoder, as on every Mac. The app's settings keep the last choice. Then it asks for the name, stops playback, shows the box in the middle of the page with the percentage and Cancel, and names the tracks with notes left out by MUTE or SOLO. It refuses a song with nothing to export before asking anything, and a song that is still silent when rendered, such as with an instrument's own volume at 0, after the name is asked; an older file of the same name stays whole until the new one is finished. Like Export project file, it changes neither the open song's file nor its dot. Once a song from a file is open, the SONG window closes and the grid shows the song; if it does not open or the person cancels, the window stays.
 
 When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
 
@@ -103,7 +103,7 @@ iconsequence_app_test(grid SOURCES GridAreaTest.cpp)
 
 This makes the program `app_grid_tests`, using doctest. JUCE is ready before the first test runs, so tests can create components.
 
-Each run may take 60 seconds, also while other work goes on. Name files whose tests take long after the word `SLOW` instead of `SOURCES`, and each of them gets a run of its own, such as `app_grid_tests_RedrawTest`.
+Each run may take 120 seconds, also while other work goes on. Name files whose tests take long after the word `SLOW` instead of `SOURCES`, and each of them gets a run of its own, such as `app_grid_tests_RedrawTest`.
 
 ## Building and checking
 
