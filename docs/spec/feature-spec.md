@@ -530,6 +530,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | Names | Each key has the name of its note. The octave stands only in the overview above the keys. |
 | Gold circle | It is on every C in both rows, above the name, and never moves. |
 | Colours | As on a piano: naturals are light and sharps dark, in both rows. |
+| The computer's keys | While **Computer** is on, two rows of the computer's keyboard play the two rows. They go **by the place of the key, not by its letter**, so that the shapes of chords are the same on every keyboard, also on a German or a French one. |
 
 These details are **Proposal**:
 
@@ -539,7 +540,20 @@ These details are **Proposal**:
 | What is in view | The view always starts one key before a C, so that both top keys over that C are whole. So the gold circles are at the same places in every octave. The octave buttons move it by 12 semitones, and dragging the overview goes from octave to octave, too. The frame in the overview is round everything that can be played, from the first bottom key to the last top key. |
 | The ends | There are no keys below C-0 or above C-7. In the lowest view, the place before C-0 is empty and does nothing. In the highest, C-7 is in the top row. After it, the bottom keys are free up to their upper edge. |
 | Swapping | It lets go of a held key, and about the same octave stays in view. |
-| What is the same as on the piano | One key sounds at a time. The mouse, fingers, sliding from key to key, Write and Computer work alike. |
+| What is the same as on the piano | One key sounds at a time. The mouse, fingers, sliding from key to key and Write work alike. |
+
+**The computer's keys.** The places have the names of the keys on a US keyboard here.
+
+| Places | What they play |
+|---|---|
+| The ten from Z to `/` | The bottom row, from the first C in view: C, C#, D and so on up to A. |
+| The ten from A to `;` | The top row, from the key on the left edge of that C: E, F, F# and so on up to C#. |
+| Q and W | Q shows an octave lower, and W an octave higher. |
+
+- **Each key shows the letter that stands at its place** on the keyboard that the computer uses now, inside the outline of a key. So the first C says Z on a US keyboard, Y on a German and W on a French one. When somebody chooses another keyboard while the app runs, the letters follow within a second. The tooltip of **Computer** names the two keys for the octave.
+- **On the page of a sound,** a chosen control takes digits, minus and full stop first, to type a number. Only the other keys play notes then. A German keyboard has the minus at the place of `/`.
+- **With Shift, Ctrl, Alt or Cmd,** the keys play nothing, so that shortcuts go on working.
+- **The piano goes by the letter,** as before: A, W, S, E and so on are laid out like its keys, and Z and X change the octave.
 
 ### Toggles and edit buttons
 
