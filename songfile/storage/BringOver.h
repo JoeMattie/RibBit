@@ -26,8 +26,8 @@ struct SongsElsewhere {
     enum class Next {
         nothing,
         ask,     ///< "2 songs in … are not here. Bring them over?" If nobody answers now, call remember().
-        bring,   ///< Without asking: this is a new copy of the app and nobody ever said No, or an earlier start has
-                 ///< not finished.
+        bring,   ///< Without asking: a new copy without anything in Songs, and nobody ever said No, or an earlier
+                 ///< start has not finished.
         remember ///< Call remember(). No song can come now, but the app has something to note.
     };
     Next next = Next::nothing;

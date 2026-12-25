@@ -208,7 +208,7 @@ Links to folders are followed, but not back to a folder around them, and each fo
 
 Somebody can also unpack the program straight into `RibBit` in Documents. Then both folders are the same one, and nothing is copied. The app asks the system about that, because one folder can have several names. If the system cannot tell, nothing is copied. The app says that it could not look there, and tries again at the next start.
 
-**Without asking or not.** The app asks "2 songs in … are not here. Bring them over?" It does so without asking only if an earlier start has begun to bring them and has not finished, or if all of this is true: there is no Songs folder yet, the program is not on a USB stick, no earlier start has noted a list of songs here, and nobody has ever said No, neither here nor in one of the releases before. If the note of the last release cannot be read, the app cannot tell, and asks.
+**Without asking or not.** The app asks "2 songs in … are not here. Bring them over?" It does so without asking only if an earlier start has begun to bring them and has not finished, or if all of this is true: there is no Songs folder or an empty one, the program is not on a USB stick, no earlier start has noted a list of songs here, and nobody has ever said No, neither here nor in one of the releases before. If the note of the last release cannot be read, the app cannot tell, and asks. Empty means no file and no folder in it. `.DS_Store`, `desktop.ini` and `Thumbs.db` do not count, because the system makes them by itself. A folder that cannot be read is not empty.
 
 **What is not here.** The app tells songs apart by their content and not by their names.
 

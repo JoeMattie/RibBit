@@ -98,6 +98,25 @@ bool leadsToSomethingDeleted(Disk& disk, const fs::path& link, const std::functi
            std::ranges::find(away, textOf(link.filename())) == away.end() && isNothing(look());
 }
 
+/// These appear by themselves when somebody only opens a folder.
+bool isMadeBySystem(const FileInFolder& file)
+{
+    const std::string name = withSmallLetters(file.name);
+    return name == ".ds_store" || name == "desktop.ini" || name == "thumbs.db";
+}
+
+/// One that cannot be read is not empty.
+bool isMissingOrEmpty(Disk& disk, const fs::path& folder)
+{
+    std::vector<FileInFolder> files;
+    std::vector<std::string> folders;
+    std::vector<std::string> links;
+    return disk.look(folder) == Found::nothing ||
+           (disk.list(folder, files) == DiskResult::done && std::ranges::all_of(files, isMadeBySystem) &&
+            disk.listFolders(folder, folders) == DiskResult::done && folders.empty() &&
+            disk.listLinksToMissingDrives(folder, links) == DiskResult::done && links.empty());
+}
+
 /// Walks through the folders that can hold songs of ours, and reads the songs and sounds in them.
 class Walk {
 public:
@@ -962,8 +981,7 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool isOnRemovableDriv
         std::ranges::copy(homes.goneUnread(there), std::back_inserter(found.notReadable));
     if (!found.files.empty())
         found.givenUpUnread = homes.givenUpUnread();
-    const bool isNewCopy =
-        homes.isNew() && (!homes.here.isThere || disk.look(to.at(songsInHome)) == Found::nothing);
+    const bool isNewCopy = homes.isNew() && (!homes.here.isThere || isMissingOrEmpty(disk, to.at(songsInHome)));
     if (homes.wasAgreed() || (!found.files.empty() && isNewCopy && !isOnRemovableDrive))
         found.next = Next::bring;
     else if (!found.files.empty())
