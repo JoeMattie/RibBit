@@ -60,10 +60,10 @@ void paintGroupLines(juce::Graphics& g, const GridLayout& layout)
     }
 }
 
-// A silent track also has the sign, below its number.
+// A silent track also has the sign, below its number. Two digits are narrower, to stay clear of a playhead on the first
+// step.
 void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture)
 {
-    g.setFont(look::font::heading());
     for (int track = 0; track < trackCount; ++track) {
         auto label = layout.trackLabel(track);
         const auto isCurrent = track == picture.cursor.track;
@@ -80,8 +80,10 @@ void paintTrackNumbers(juce::Graphics& g, const GridLayout& layout, const GridPi
             look::drawSilentSign(g, free.withTrimmedBottom(3.0f).withTrimmedTop(0.5f), colour);
             label.setHeight(numberHeight);
         }
+        const auto number = juce::String{track + 1};
         g.setColour(colour);
-        g.drawText(juce::String{track + 1}, label, juce::Justification::centred, false);
+        g.setFont(look::font::heading().withHorizontalScale(number.length() == 1 ? 1.0f : 0.8f));
+        g.drawText(number, label, juce::Justification::centred, false);
     }
 }
 

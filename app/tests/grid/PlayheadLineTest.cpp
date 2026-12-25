@@ -322,6 +322,24 @@ TEST_CASE("the frame of the selected slot stays whole while a playhead moves ove
         }
 }
 
+TEST_CASE("the line on the first step covers no part of a track number")
+{
+    constexpr float scale = 4.0f;
+    Playing t;
+    const auto image = test::drawGrid({.slots = {}, .cursor = {0, 9}, .selection = SlotRect::single({0, 9})}, scale);
+    REQUIRE(t.lineX() == t.leftEdgeOf(0));
+    const auto covered = static_cast<float>(t.grid.playheadLine().coveredArea().getX());
+    for (int track = 1; track < trackCount; ++track) { // The label of the first one is lit.
+        CAPTURE(track);
+        const auto label = t.grid.slotPlaces().trackLabel(track).reduced(0, 4.0f);
+        const auto part = (label.withLeft(covered) * scale).toNearestInt();
+        REQUIRE_FALSE(part.isEmpty());
+        for (int y = part.getY(); y < part.getBottom(); ++y)
+            for (int x = part.getX(); x < part.getRight(); ++x)
+                CHECK(image.getPixelAt(x, y) == image.getPixelAt(part.getX(), part.getY()));
+    }
+}
+
 TEST_CASE("the frame around several slots is whole beside the line too")
 {
     Playing t;
