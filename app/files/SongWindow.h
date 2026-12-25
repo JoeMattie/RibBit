@@ -8,7 +8,7 @@ namespace iconsequence {
 struct AppContext;
 
 // One place for everything about the song as a whole: its title, author and comment, the buttons to save and
-// open it, and the list of songs.
+// open it, and the list of songs. It closes when a song was opened from a file, to show that song in the grid.
 class SongWindow final : public juce::Component, private juce::ChangeListener {
 public:
     SongWindow(AppContext&, SongDesk&);
@@ -31,10 +31,11 @@ private:
     void connect(Field&, int longest);
     void refresh();
     void refreshButtons();
-    void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
 
     AppContext& context;
     SongDesk& desk;
+    const int filesOpenedBefore = desk.filesOpened();
 
     TextField title{"Title"};
     TextField author{"Author"};
