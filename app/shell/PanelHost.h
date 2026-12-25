@@ -19,7 +19,8 @@ public:
 
     // The Close button and the Escape key do the same.
     // When a click has closed a window or a question, nothing takes clicks for as long as a double click can last,
-    // a second at most. That goes for a window behind it and for the next question too. Keys count at once.
+    // a second at most. That goes for a window behind it and for the next question too. Keys count at once,
+    // except a second Return or a held key in a question.
     virtual void closePanel() = 0;
 
     // The same, but over everything below the top row, for content that needs more room: 1248 x 620 units.
