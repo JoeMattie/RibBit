@@ -101,7 +101,7 @@ TEST_CASE("a song plays its order, with repeats and short patterns, and starts a
     putBreak(song, 0, 5, 10);
     fillWithNotes(addTo(song));
     song.order[1] = Column::with(*song.order[1].at(0), 2);
-    putBreak(song, 1, 1, 7);
+    putBreak(song, 1, 1, 2 * tracksInPattern + 1);
     Pattern& third = addTo(song);
     third.at({2, 0}) = Note{.pitch = Pitch{99}};
     third.at({2, 9}) = Stop{};
