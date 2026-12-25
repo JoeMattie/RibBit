@@ -74,6 +74,9 @@ public:
     /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
     /// selected.
     void selectByTap(int place, std::optional<int> row);
+    /// The screen stays at an empty slot that was tapped while the song plays, until something is in it. So NEW goes
+    /// where the person tapped.
+    bool staysAtEmptySlot() const;
 
     /// For a tap on the number of a column: shows it and selects it as a whole. While the song plays, playback goes there
     /// when the step that plays now ends, and keeps its place in the pattern. Ends the group, unless the place lies
@@ -295,6 +298,7 @@ private:
 
     int shown = 0; // Counts in knownOrder. An edit can take it out of the song, so read shownPlace().
     std::optional<int> chosenRow;
+    std::optional<Identity> columnToFill; // Has the empty slot that was tapped while the song plays.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::optional<SlotBlock> clipboard;
