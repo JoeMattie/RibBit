@@ -97,6 +97,131 @@ TEST_CASE("a tap on an empty slot while playing selects it and shows its column,
     CHECK(rig.heard() == PlayPosition{1, 0});
 }
 
+TEST_CASE("NEW goes into the empty slot that was tapped, also after the next column has begun")
+{
+    PlayingRig rig({{0, 1}, {2, 3}, {4, 5}, {6}});
+    rig.tap(OrderSlot{3, 1});
+    rig.runSteps(patternSteps + 1);
+    REQUIRE(rig.playingBoxes() == std::vector{1});
+    CHECK(rig.selected() == "4:2");
+    CHECK(rig.selectedInView() == "4:2");
+    rig.press("New");
+    CHECK(rig.order() == "00/01 02/03 04/05 06/07");
+    CHECK(rig.selected() == "4:2");
+
+    rig.runSteps(patternSteps); // Now that something is in it, the screen follows the music again.
+    REQUIRE(rig.playingBoxes() == std::vector{2});
+    CHECK(rig.selected() == "3:2");
+}
+
+TEST_CASE("the screen follows the music again after another tap, To start or a new start")
+{
+    PlayingRig rig({{0, 1}, {2}, {3, 4}, {5}});
+    rig.tap(OrderSlot{1, 1});
+    rig.runSteps(patternSteps * 2 + 1);
+    REQUIRE(rig.playingBoxes() == std::vector{2});
+    REQUIRE(rig.selected() == "2:2");
+    int next = 0;
+    SUBCASE("a tap on a pattern")
+    {
+        rig.tap(OrderSlot{1, 0});
+        next = 2;
+    }
+    SUBCASE("a tap on a number")
+    {
+        rig.tap(2);
+        next = 3;
+    }
+    SUBCASE("To start")
+    {
+        rig.app.workspace.backToStart();
+        next = 2;
+    }
+    SUBCASE("Stop and Play")
+    {
+        rig.app.workspace.togglePlay();
+        rig.start();
+        next = 2;
+    }
+    rig.runSteps(1);
+    while (rig.playingBoxes() != std::vector{next})
+        rig.runSteps(1);
+    CHECK(rig.shown() == next);
+}
+
+TEST_CASE("the empty slot that was tapped stays the one with the frame when Undo takes away a column before it")
+{
+    PlayingRig rig({{0, 1}, {2, 3}, {4}, {5, 6}});
+    rig.press("Repeat"); // Of the whole first column.
+    REQUIRE(rig.order() == "00/01 00/01 02/03 04 05/06");
+    rig.tap(OrderSlot{3, 1});
+    rig.undo();
+    CHECK(rig.selected() == "3:2");
+    CHECK(rig.selectedInView() == "3:2");
+    rig.runSteps(patternSteps + 1);
+    REQUIRE(rig.playingBoxes() == std::vector{1});
+    CHECK(rig.selected() == "3:2");
+    rig.press("New");
+    CHECK(rig.order() == "00/01 02/03 04/07 05/06");
+}
+
+TEST_CASE("Undo and Redo while an empty slot holds the screen")
+{
+    PlayingRig rig({{0, 1}, {2, 3}, {4}, {5, 6}});
+    SUBCASE("when they empty and fill this slot, it holds the screen while it is empty")
+    {
+        rig.tap(OrderSlot{2, 1});
+        rig.press("New");
+        REQUIRE(rig.order() == "00/01 02/03 04/07 05/06");
+        rig.undo();
+        rig.runSteps(patternSteps + 1);
+        REQUIRE(rig.playingBoxes() == std::vector{1});
+        CHECK(rig.selected() == "3:2");
+        rig.redo();
+        CHECK(rig.order() == "00/01 02/03 04/07 05/06");
+        CHECK(rig.selected() == "3:2");
+        rig.runSteps(2 * patternSteps);
+        REQUIRE(rig.playingBoxes() == std::vector{3});
+        CHECK(rig.selected() == "4:2");
+    }
+    SUBCASE("a column that comes back elsewhere is shown, and then the screen follows the music again")
+    {
+        REQUIRE(rig.app.workspace.change(removeFromOrder(1)));
+        rig.deliverChanges();
+        rig.tap(OrderSlot{1, 1});
+        rig.undo();
+        REQUIRE(rig.order() == "00/01 02/03 04 05/06");
+        CHECK(rig.selected() == "2:2");
+        rig.runSteps(2 * patternSteps + 1);
+        REQUIRE(rig.playingBoxes() == std::vector{2});
+        CHECK(rig.selected() == "3:2");
+    }
+    SUBCASE("a column that goes away before it leaves the frame on the same slot")
+    {
+        REQUIRE(rig.app.workspace.change(removeFromOrder(1)));
+        rig.deliverChanges();
+        rig.undo();
+        rig.tap(OrderSlot{2, 1});
+        rig.redo();
+        REQUIRE(rig.order() == "00/01 04 05/06");
+        CHECK(rig.selected() == "2:2");
+        rig.runSteps(2 * patternSteps + 1);
+        REQUIRE(rig.playingBoxes() == std::vector{2});
+        CHECK(rig.selected() == "2:2");
+        rig.press("New");
+        CHECK(rig.order() == "00/01 04/07 05/06");
+    }
+}
+
+TEST_CASE("an empty slot that was tapped before Play does not hold the screen")
+{
+    SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}});
+    rig.tap(OrderSlot{0, 1});
+    rig.app.workspace.togglePlay();
+    rig.runSteps(patternSteps + 1);
+    CHECK(rig.selected() == "2:2");
+}
+
 TEST_CASE("the last of several taps counts")
 {
     PlayingRig rig({0, 1, 2});
@@ -385,6 +510,11 @@ TEST_CASE("the strip keeps the playing column in view until the person scrolls a
     CHECK(rig.strip.isInView(3));
     playUntil(25);
     CHECK(rig.strip.isInView(25));
+
+    rig.tap(OrderSlot{25, 1}); // An empty slot. What NEW will fill stays in view.
+    playUntil(39);
+    CHECK(rig.selected() == "26:2");
+    CHECK(rig.strip.isInView(25));
 }
 
 namespace {
@@ -461,8 +591,10 @@ TEST_CASE("a tap on an empty slot outside a group keeps DELETE for the green fra
     rig.selectGroup(1, 2);
     auto& remove = test::find(rig.area, "Delete");
     CHECK(remove.getButtonText() == "DELETE 2-3");
+    rig.app.workspace.togglePlay(); // While the song plays, the screen would stay at this slot.
     rig.tap(OrderSlot{0, 1});
     CHECK(remove.getButtonText() == "DELETE");
+    rig.start();
     while (rig.shown() != 1)
         rig.runSteps(1);
     CHECK(remove.getButtonText() == "DELETE");
@@ -476,7 +608,9 @@ TEST_CASE("DELETE in a group that playback has entered takes out one pattern, an
 {
     PlayingRig rig({{0}, {1, 2}, {3, 4}, {5}});
     rig.selectGroup(1, 2);
+    rig.app.workspace.togglePlay();
     rig.tap(OrderSlot{0, 1});
+    rig.start();
     while (rig.shown() != 1)
         rig.runSteps(1);
     rig.press("Delete");

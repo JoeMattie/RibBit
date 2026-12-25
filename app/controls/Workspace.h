@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -74,6 +75,9 @@ public:
     /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
     /// selected.
     void selectByTap(int place, std::optional<int> row);
+    /// The screen stays at an empty slot that was tapped while the song plays, until something is in it. So NEW goes
+    /// where the person tapped.
+    bool staysAtEmptySlot() const;
 
     /// For a tap on the number of a column: shows it and selects it as a whole. While the song plays, playback goes there
     /// when the step that plays now ends, and keeps its place in the pattern. Ends the group, unless the place lies
@@ -87,6 +91,9 @@ public:
     std::optional<PlaceRange> groupToDelete() const;
     /// Empty to select none. DELETE takes out a new group. When it only replaces another, DELETE stays as it was.
     void setGroup(std::optional<PlaceRange>);
+    /// Says where the group is after a drag that could be seen in two ways. It stays the group that was selected, so
+    /// Undo gives it back the places that it had.
+    void correctGroup(const PlaceRange&);
 
     /// Opens another song and starts afresh: first column, all of it selected, cursor at the top left, stopped.
     /// Lets go of every note that is held. On an Error the open song stays as it was, and so do playback and the held
@@ -102,10 +109,11 @@ public:
     void hearSlot(SlotPosition);
     /// The same whatever the toggle says. For the wheel, which has just changed the pitch of this note.
     void soundSlot(SlotPosition);
-    /// For a drag that will change the pitch of this note: sounds it at the new pitch, until letGoOfNotes(). Until
-    /// setDragging(false), the song also plays it at that pitch, through any edit. The open song stays as it is.
-    void tryPitch(SlotPosition, Pitch);
-    /// Ends what hearSlot(), soundSlot() or tryPitch() sounds. For a press that turns into a drag, and for the wheel.
+    /// For a drag that will give these notes new pitches: sounds the first one, which is under the pointer, until
+    /// letGoOfNotes(). Until setDragging(false), the song also plays all of them at these pitches, through any edit,
+    /// unless the first one has gone. The open song stays as it is.
+    void tryPitches(const std::vector<NotePitch>&);
+    /// Ends what hearSlot(), soundSlot() or tryPitches() sounds. For a press that turns into a drag, and for the wheel.
     void letGoOfNotes();
     /// Sounds the note in this slot for a beat, for a preview. Slots without a note stay silent.
     void soundSlotForABeat(SlotPosition);
@@ -134,7 +142,7 @@ public:
 
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
-    /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitch() does.
+    /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() does.
     void setDragging(bool);
     /// Buttons outside the grid that edit, or change the selection, do nothing while this is true.
     bool isDragging() const { return dragging; }
@@ -237,7 +245,7 @@ public:
     void removeListener(Listener* listener) { listeners.remove(listener); }
 
 private:
-    /// The pitch that a drag has reached, in a pattern that was on screen.
+    /// The pitch that a note has reached in a drag, in a pattern that was on screen.
     struct TriedPitch {
         Identity pattern;
         SlotPosition slot;
@@ -245,9 +253,13 @@ private:
     };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
-    void playTriedPitch();
-    void forgetTriedPitch();
-    void followSong();
+    void playTriedPitches();
+    void forgetTriedPitches();
+    void followSong() { followSong(group()); }
+    void followSong(std::optional<PlaceRange> groupNow);
+    void rememberGroup();
+    std::optional<PlaceRange> groupInHistory() const;
+    void replaceGroup(std::optional<PlaceRange>);
     void followPlayback();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
@@ -295,6 +307,7 @@ private:
 
     int shown = 0; // Counts in knownOrder. An edit can take it out of the song, so read shownPlace().
     std::optional<int> chosenRow;
+    std::optional<Identity> columnToFill; // Has the empty slot that was tapped while the song plays.
     SlotPosition cursorPosition;
     SlotRect selectedSlots;
     std::optional<SlotBlock> clipboard;
@@ -307,6 +320,12 @@ private:
     // DELETE takes out the group. Only a choice or something new in the song changes this, no other edit.
     bool groupWasChosenLast = false;
     std::vector<Column> knownOrder;
+    /// Where the group was in the orders that it has been through since it was selected.
+    struct GroupInOrder {
+        std::vector<Column> order;
+        PlaceRange places;
+    };
+    std::deque<GroupInOrder> earlierGroups;
 
     bool looping = false;
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
@@ -324,7 +343,7 @@ private:
 
     HeldNotes held;
     Press slotPress = Press::none;
-    std::optional<TriedPitch> triedPitch; // While there is one, the engine has a song of its own.
+    std::vector<TriedPitch> triedPitches; // While there are some, the engine has a song of its own.
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider groupedSlider = nullptr;         // Whose undo group is open.

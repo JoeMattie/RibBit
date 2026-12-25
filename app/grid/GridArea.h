@@ -72,7 +72,7 @@ private:
         SlotRect grabbed{};
         DragAction action = DragAction::move;
 
-        std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch.
+        std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch. Its first note is the one at from.
 
         bool isDrag() const;
         bool onlyShakes(juce::Point<float> point) const;
@@ -90,6 +90,7 @@ private:
     // What the wheel does over one note until it rests. It is one step to undo.
     struct WheelRun {
         SlotPosition slot;
+        SlotRect slots; // The notes in them turn with it.
         ShownPatterns patterns;
         std::shared_ptr<const Song> song; // As the last notch left it, so that any other change shows.
         grid::PitchWheel wheel{};
@@ -106,6 +107,8 @@ private:
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
     void beginRightDrag(juce::Point<float>);
+    SlotRect slotsMovingWith(SlotPosition) const;
+    std::vector<NotePitch> notesMovingWith(SlotPosition) const;
     void dragPitchTo(juce::Point<float>, bool byOctaves);
     Command changeOfPitch(const GridPress&) const;
     std::optional<SlotPosition> landingOfStop(const GridPress&) const;
@@ -113,7 +116,7 @@ private:
     BoxCorners boxCorners(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
-    void turnPitch(SlotPosition, Pitch from, Pitch to);
+    void turnPitches(const std::vector<NotePitch>&);
     bool isWheelRunOn(SlotPosition) const;
     void leaveNoteToOthers();
     void endWheelRun();

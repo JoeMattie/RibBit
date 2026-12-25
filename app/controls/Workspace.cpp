@@ -36,6 +36,38 @@ int afterEdit(int place, const std::vector<Column>& before, const std::vector<Co
     return identity ? findPlace(after, *identity).value_or(place) : place;
 }
 
+/// Null when the pattern has gone, or the slot holds something else.
+Note* findNote(Song& song, const Identity& pattern, SlotPosition position)
+{
+    const auto found = std::ranges::find(song.patterns, pattern, &Pattern::identity);
+    return found == song.patterns.end() ? nullptr : std::get_if<Note>(&found->at(inPattern(position)));
+}
+
+/// Whether Undo or Redo brought this column into the order, or a pattern into the column.
+bool hasSomethingBack(const Column& column, const std::vector<Column>& before)
+{
+    const auto then = std::ranges::find(before, column.identity, &Column::identity);
+    if (then == before.end())
+        return true;
+    for (std::size_t row = 0; row < column.patterns.size(); ++row)
+        if (column.patterns[row] && column.patterns[row] != then->patterns[row])
+            return true;
+    return false;
+}
+
+/// Where the screen has to go to show what came back. Nowhere when the column on screen has changed itself.
+std::optional<int> placeThatCameBack(const std::vector<Column>& before, const std::vector<Column>& after, int onScreen)
+{
+    const Column& shown = after.at(static_cast<std::size_t>(onScreen));
+    const auto shownBefore = std::ranges::find(before, shown.identity, &Column::identity);
+    if (shownBefore == before.end() || *shownBefore != shown)
+        return std::nullopt;
+    for (std::size_t place = 0; place < after.size(); ++place)
+        if (hasSomethingBack(after[place], before))
+            return static_cast<int>(place);
+    return std::nullopt;
+}
+
 } // namespace
 
 Workspace::Workspace(Editor& editorToUse, LiveEngine& engineToUse, const HeardPlayhead& heardToUse,
@@ -94,6 +126,7 @@ void Workspace::showPlace(int place)
     if (shownPlace() == place || !identityAt(editor.song().order, place))
         return;
     shown = place;
+    columnToFill.reset();
     sendPlayOptions();
     listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
 }
@@ -116,6 +149,13 @@ void Workspace::selectNew(int place, std::optional<int> row)
 void Workspace::selectByTap(int place, std::optional<int> row)
 {
     select(place, row, isInGroup(place));
+    const bool isEmptySlot = chosenRow && !shownColumn().at(*chosenRow);
+    columnToFill = playing && isEmptySlot ? std::optional(shownColumn().identity) : std::nullopt;
+}
+
+bool Workspace::staysAtEmptySlot() const
+{
+    return columnToFill == shownColumn().identity && chosenRow && !shownColumn().at(*chosenRow);
 }
 
 /// Everything is set before the first listener hears of it.
@@ -184,7 +224,19 @@ void Workspace::setGroup(std::optional<PlaceRange> places)
     if (places && (places->first < 0 || places->last < places->first || places->last >= std::ssize(order)))
         return;
     followSong();
+    earlierGroups.clear();
     groupWasChosenLast = places && (groupWasChosenLast || !selectedGroup);
+    replaceGroup(places);
+}
+
+void Workspace::correctGroup(const PlaceRange& places)
+{
+    if (group() && places.first >= 0 && places.first <= places.last && places.last < std::ssize(editor.song().order))
+        replaceGroup(places);
+}
+
+void Workspace::replaceGroup(std::optional<PlaceRange> places)
+{
     if (std::exchange(selectedGroup, places) == places)
         return;
     sendPlayOptions();
@@ -279,40 +331,44 @@ void Workspace::soundSlot(SlotPosition position)
     held.letGo(std::exchange(slotPress, holdNotes(SlotRect::single(position))));
 }
 
-void Workspace::tryPitch(SlotPosition position, Pitch pitch)
+void Workspace::tryPitches(const std::vector<NotePitch>& notes)
 {
     letGoOfNotes();
-    const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(position.track)));
-    if (!pattern)
+    const auto patterns = shownPatterns().patterns;
+    std::vector<TriedPitch> tried;
+    for (const auto& [position, pitch] : notes)
+        if (const auto& pattern = patterns.at(static_cast<std::size_t>(rowOf(position.track))))
+            tried.push_back({*pattern, position, pitch});
+    if (tried.empty() || tried.front().slot != notes.front().slot)
         return;
-    triedPitch = TriedPitch{*pattern, position, pitch};
-    playTriedPitch();
+    triedPitches = std::move(tried);
+    playTriedPitches();
+    const auto& [position, pitch] = notes.front();
     if (const Note* note = noteAt(position)) {
-        Note tried = *note;
-        tried.pitch = pitch;
+        Note heardNote = *note;
+        heardNote.pitch = pitch;
         slotPress = held.newPress();
-        held.sound(slotPress, position.track, tried, layerOfGrid());
+        held.sound(slotPress, position.track, heardNote, layerOfGrid());
     }
 }
 
-/// Gives the engine a copy of the song with that pitch. Only the engine gets it, so undo and files never see it.
-void Workspace::playTriedPitch()
+/// Gives the engine a copy of the song with those pitches. Only the engine gets it, so undo and files never see it.
+void Workspace::playTriedPitches()
 {
-    if (!triedPitch)
+    if (triedPitches.empty())
         return;
     auto song = std::make_shared<Song>(editor.song());
-    const auto pattern = std::ranges::find(song->patterns, triedPitch->pattern, &Pattern::identity);
-    if (pattern == song->patterns.end())
-        return;
-    if (Note* note = std::get_if<Note>(&pattern->at(inPattern(triedPitch->slot)))) {
-        note->pitch = triedPitch->pitch;
-        engine.setSong(std::move(song));
-    }
+    if (const auto& dragged = triedPitches.front(); !findNote(*song, dragged.pattern, dragged.slot))
+        return; // The drag changes nothing any more, and the engine has the open song.
+    for (const auto& [pattern, position, pitch] : triedPitches)
+        if (Note* note = findNote(*song, pattern, position))
+            note->pitch = pitch;
+    engine.setSong(std::move(song));
 }
 
-void Workspace::forgetTriedPitch()
+void Workspace::forgetTriedPitches()
 {
-    if (std::exchange(triedPitch, std::nullopt))
+    if (!std::exchange(triedPitches, {}).empty())
         engine.setSong(editor.snapshot());
 }
 
@@ -374,7 +430,7 @@ void Workspace::setDragging(bool isDragging)
     dragging = isDragging;
     if (!dragging) {
         letGoOfNotes();
-        forgetTriedPitch();
+        forgetTriedPitches();
     }
     followPlayback();
 }
@@ -662,18 +718,21 @@ void Workspace::changeListenerCallback(juce::ChangeBroadcaster* source)
         followPlayback();
 }
 
-/// After an edit of the order, the place that plays stays on screen, wherever it is now. Otherwise the screen
-/// stays at its number.
-void Workspace::followSong()
+/// After an edit of the order, the place that plays stays on screen, wherever it is now. So does the empty slot that
+/// was tapped while the song plays. Otherwise the screen stays at its number.
+void Workspace::followSong(std::optional<PlaceRange> groupNow)
 {
-    playTriedPitch(); // Because the engine has just got the song without it.
+    playTriedPitches(); // Because the engine has just got the song without them.
     const auto& order = editor.song().order;
     const int before = shown;
-    if (watchesPlayback())
+    const bool showsColumnToFill = columnToFill && columnToFill == identityAt(knownOrder, shown);
+    if (watchesPlayback() || showsColumnToFill)
         shown = afterEdit(shown, knownOrder, order);
     shown = shownPlace();
     const bool showsAnother = shown != before;
-    const bool isGroupElsewhere = std::exchange(selectedGroup, group()) != selectedGroup;
+    if (!areSamePlaces(knownOrder, order))
+        rememberGroup();
+    const bool isGroupElsewhere = std::exchange(selectedGroup, groupNow) != groupNow;
     groupWasChosenLast = groupWasChosenLast && selectedGroup;
     if (!areSamePlaces(knownOrder, order)) {
         if (const auto place = waitingPlace ? findPlace(order, *waitingPlace) : std::nullopt)
@@ -688,6 +747,28 @@ void Workspace::followSong()
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
     if (isGroupElsewhere)
         tellModeChanged();
+}
+
+/// Where the group is in the order that is about to change. No more of them than there are steps to undo.
+void Workspace::rememberGroup()
+{
+    if (!selectedGroup)
+        return;
+    std::erase_if(earlierGroups, [&](const GroupInOrder& then) { return areSamePlaces(then.order, knownOrder); });
+    earlierGroups.push_back({knownOrder, *selectedGroup});
+    if (earlierGroups.size() > EditorOptions{}.mostUndoSteps)
+        earlierGroups.pop_front();
+}
+
+/// Undo and Redo give the group the places that it had in this order, also one that has left it since.
+std::optional<PlaceRange> Workspace::groupInHistory() const
+{
+    const auto& order = editor.song().order;
+    if (!selectedGroup || areSamePlaces(knownOrder, order))
+        return selectedGroup;
+    const auto then = std::ranges::find_if(
+        earlierGroups, [&](const GroupInOrder& earlier) { return areSamePlaces(earlier.order, order); });
+    return then == earlierGroups.end() ? group() : then->places;
 }
 
 void Workspace::followPlayback()
@@ -728,7 +809,7 @@ void Workspace::followTo(const Playhead& now)
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
     const bool screenLeads = looping && !group();
-    if (std::exchange(hasEnteredColumn, false) && !screenLeads)
+    if (std::exchange(hasEnteredColumn, false) && !screenLeads && !staysAtEmptySlot())
         showPlace(*place);
 }
 
@@ -778,9 +859,10 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
     followSong(); // The last edit may be so new that nothing has told of it yet.
     const int before = shownPlace();
     const Column columnBefore = shownColumn();
+    const auto songBefore = editor.snapshot();
     const bool watched = watchesPlayback();
     const auto change = step();
-    followSong();
+    followSong(groupInHistory());
     if (!change)
         return;
     const auto& order = editor.song().order;
@@ -788,8 +870,12 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
         // The same patterns can be on screen at another place of the song. Then there is nothing to go to.
         if (order[static_cast<std::size_t>(*change->place)] != shownColumn())
             showPlace(*change->place);
-    } else if (const auto place = placeOf(order, columnBefore, before); watched && place && columnBefore != shownColumn()) {
-        showPlace(*place); // The place that was watched is gone, but its patterns play here, too.
+    } else if (watched) {
+        // When the place that was watched is gone, its patterns can still play at another one.
+        if (const auto place = placeOf(order, columnBefore, before); place && columnBefore != shownColumn())
+            showPlace(*place);
+    } else if (const auto place = placeThatCameBack(songBefore->order, order, shownPlace())) {
+        showPlace(*place);
     }
     showVelocityOfNoteAtCursor();
 }
@@ -814,6 +900,7 @@ void Workspace::startPlaying()
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep))
         return sayEngineIsBehind();
     playing = true;
+    columnToFill.reset();
     waitAt(*firstStep);
     if (const auto column = identityAt(editor.song().order, firstStep->place))
         followed = column->tag();
@@ -829,6 +916,7 @@ bool Workspace::jump(std::optional<int> place, const std::function<bool()>& askE
         sayEngineIsBehind();
         return false;
     }
+    columnToFill.reset(); // The music comes to the screen, or goes on with it.
     jumpCommand = engine.commandsSent();
     rememberGoal(place);
     return true;

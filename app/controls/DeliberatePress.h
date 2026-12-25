@@ -26,6 +26,10 @@ public:
     /// the wait again, like one that came too early.
     void pressWasLost();
 
+    /// Call it when the window of the app is in front again. It is as if a press was lost on every such button: what
+    /// comes now can be meant for the other window, and a key can still be held since before.
+    static void windowCameBack();
+
     /// For the button's onClick, once for each click.
     bool wasMeant();
 
@@ -41,6 +45,8 @@ private:
     void mouseUp(const juce::MouseEvent&) override;
     void buttonClicked(juce::Button*) override {}
     void buttonStateChanged(juce::Button*) override;
+
+    static inline std::vector<DeliberatePress*> all; // For the screen's thread only, as is everything here.
 
     juce::Button& button;
     double countsFrom = 0; // In JUCE's milliseconds, as is the next one.

@@ -137,7 +137,7 @@ void SongStrip::show(const StripState& next)
     const bool personWentElsewhere = state.shownPlace != before.shownPlace && state.shownPlace != playingPlace;
     if (personWentElsewhere)
         bringIntoView(state.shownPlace, false);
-    else if (playingPlace && playingPlace != placeOf(before) && followsPlaying)
+    else if (playingPlace && playingPlace != placeOf(before) && followsPlaying && !state.staysAtEmptySlot)
         bringIntoView(*playingPlace, true);
     update();
 }

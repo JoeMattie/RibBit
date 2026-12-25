@@ -7,17 +7,12 @@ namespace iconsequence {
 namespace {
 // Copies of the app without a home folder of their own use the setting itself, and only that. All copies share the
 // settings, and what somebody chose in another one does not count here.
-juce::String nameInHomeSetting(const juce::String& setting)
+//
+// The others use one more setting. It has the way from the home folder, or else the whole path and, in a second line,
+// the home folder of the copy that chose it. All of that is in one, so that two open copies cannot mix their folders.
+juce::String withHomeSetting(const juce::String& setting)
 {
-    return setting + "InHome";
-}
-juce::String elsewhereSetting(const juce::String& setting)
-{
-    return setting + "Elsewhere";
-}
-juce::String chosenInSetting(const juce::String& setting) // The home folder of the copy that chose it.
-{
-    return setting + "ChosenIn";
+    return setting + "WithHome";
 }
 
 bool isInside(const juce::File& folder, const juce::File& home)
@@ -60,24 +55,19 @@ void LastFolders::remember(const juce::String& setting, const juce::File& used)
     const auto folder = used.getParentDirectory();
     if (home == juce::File{})
         return settings.setValue(setting, folder.getFullPathName());
-    if (isInside(folder, home)) {
-        settings.setValue(nameInHomeSetting(setting), folder.getRelativePathFrom(home).replaceCharacter('\\', '/'));
-        settings.removeValue(elsewhereSetting(setting));
-        settings.removeValue(chosenInSetting(setting));
-    } else {
-        settings.setValue(elsewhereSetting(setting), folder.getFullPathName());
-        settings.setValue(chosenInSetting(setting), home.getFullPathName());
-        settings.removeValue(nameInHomeSetting(setting));
-    }
+    settings.setValue(withHomeSetting(setting),
+                      isInside(folder, home) ? folder.getRelativePathFrom(home).replaceCharacter('\\', '/')
+                                             : folder.getFullPathName() + "\n" + home.getFullPathName());
 }
 
 std::function<juce::File()> LastFolders::find(const juce::String& setting) const
 {
-    const auto name = settings.getValue(nameInHomeSetting(setting));
-    if (home != juce::File{} && name.isNotEmpty())
-        return [folder = home.getChildFile(name)] { return folder; };
-    const auto path = settings.getValue(home == juce::File{} ? setting : elsewhereSetting(setting));
-    const auto counts = home == juce::File{} || settings.getValue(chosenInSetting(setting)) == home.getFullPathName();
+    const auto all = settings.getValue(home == juce::File{} ? setting : withHomeSetting(setting));
+    const auto path = home == juce::File{} ? all : all.upToFirstOccurrenceOf("\n", false, false);
+    const auto chosenIn = all.fromFirstOccurrenceOf("\n", false, false);
+    if (home != juce::File{} && path.isNotEmpty() && chosenIn.isEmpty())
+        return [folder = home.getChildFile(path)] { return folder; };
+    const auto counts = home == juce::File{} || chosenIn == home.getFullPathName();
     if (!counts || !juce::File::isAbsolutePath(path))
         return [] { return juce::File{}; };
     return [folder = juce::File{path}, own = home, documents = homeInDocuments] {

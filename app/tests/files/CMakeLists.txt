@@ -8,9 +8,10 @@ iconsequence_app_test(files SOURCES
     DeskRig.cpp FakeKeeper.cpp PageRig.cpp
     ClosingTest.cpp DeletingTest.cpp FilesLeftTest.cpp HeldSoundsTest.cpp HomeFolderTest.cpp
     NewerSoundsTest.cpp OpeningTest.cpp PicturesTest.cpp RecoveryTest.cpp RememberedPlacesTest.cpp SavingTest.cpp
-    SmallPartsTest.cpp TakenNamesTest.cpp
+    SharedSettingsTest.cpp SmallPartsTest.cpp TakenNamesTest.cpp
     SLOW OwnSoundsTest.cpp RealDiskTest.cpp ExportWavTest.cpp ExportChoicesTest.cpp ExportMp3Test.cpp
-    FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp SongListClicksTest.cpp
+    FilesPageTest.cpp QuickClicksTest.cpp ComingBackTest.cpp ComingBackToSoundsTest.cpp FocusTest.cpp
+    SongListClicksTest.cpp
     ${windows_only})
 target_compile_definitions(app_files_tests PRIVATE
     SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests") # The example files.
