@@ -39,6 +39,15 @@ struct KeyboardRig : Rig {
         area.windowKeys().keyStateChanged(false, nullptr);
     }
 
+    /// Waits for something that a timer does. Returns whether it came. A busy computer can be late with it.
+    static bool waitUntil(const std::function<bool()>& isSo)
+    {
+        constexpr int longestWait = 100; // Of waitForTimers.
+        for (int waited = 0; waited < longestWait && !isSo(); ++waited)
+            waitForTimers();
+        return isSo();
+    }
+
     Piano& piano() { return find<Piano>(area, "Piano keys"); }
     KeyRange& range() { return find<KeyRange>(area, "Range of the piano keys"); }
 

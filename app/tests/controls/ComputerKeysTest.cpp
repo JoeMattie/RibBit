@@ -222,17 +222,15 @@ TEST_CASE("when somebody chooses another keyboard while the app runs, the letter
 {
     ComputerKeyboard inUse = us;
     TypingRig rig([&inUse](char place) { return inUse(place); });
-    REQUIRE(rig.noteOf('z') == "C-1");
-    const auto before = rig.pictureOfKeys();
-    inUse = german;
-    CHECK(rig.noteOf('y') == "C-1"); // At once.
-    CHECK(rig.noteOf('z') == "unused");
-    Rig::waitForTimers(1100);
-    const auto after = rig.pictureOfKeys();
     const auto fresh = TypingRig(german).pictureOfKeys();
-    const auto everything = after.getBounds().toFloat();
-    CHECK_FALSE(isSame(after, before, everything));
-    CHECK(isSame(after, fresh, everything));
+    const auto everything = fresh.getBounds().toFloat();
+    REQUIRE_FALSE(isSame(rig.pictureOfKeys(), fresh, everything));
+    inUse = german;
+    CHECK(rig.waitUntil([&] { return isSame(rig.pictureOfKeys(), fresh, everything); }));
+
+    inUse = us;
+    CHECK(rig.noteOf('z') == "C-1"); // A press does not have to wait for the letters.
+    CHECK(rig.noteOf('y') == "unused");
 }
 
 TEST_CASE("a keyboard that the system knows nothing about counts as a US one")

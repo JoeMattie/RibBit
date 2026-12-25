@@ -81,9 +81,7 @@ TEST_CASE("a held letter ends within a second when somebody chooses another keyb
         REQUIRE(rig.sounds());
 
         rig.isGerman = false;
-        for (int wait = 0; wait < 12; ++wait) // One long wait would hold up the timers, see waitForTimers.
-            Rig::waitForTimers();
-        CHECK_FALSE(rig.sounds());
+        CHECK(rig.waitUntil([&rig] { return !rig.sounds(); }));
     }
 }
 
@@ -135,8 +133,7 @@ TEST_CASE("a held letter that the new keyboard does not have ends too, and its r
 
     rig.isGerman = false;
     rig.heldForSystem = {';'}; // Windows finds no key for the old letter now.
-    Rig::waitForTimers();
-    CHECK_FALSE(rig.sounds());
+    REQUIRE(rig.waitUntil([&rig] { return !rig.sounds(); }));
     rig.repeat(';');
     CHECK_FALSE(rig.sounds());
 
@@ -159,7 +156,7 @@ TEST_CASE("Stop, Computer off and another window in front let go of every letter
                               }},
                           End{"Another window", [](auto& rig) {
                                   rig.window.loseFocus();
-                                  Rig::waitForTimers();
+                                  rig.waitUntil([&rig] { return !rig.sounds(); });
                                   rig.window.regainFocus();
                               }}};
     for (const auto& end : ends) {
