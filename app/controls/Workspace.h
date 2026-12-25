@@ -140,6 +140,7 @@ public:
     void hearChosenSound(const Note&);
 
     // The selected slots
+    bool isNoteSelected() const; ///< Whether at least one of them holds a note.
     void clear();
     void cut();
     void copy();
@@ -149,7 +150,8 @@ public:
     /// cursor and the selection stay as they are.
     void copySelectionTo(SlotPosition topLeft);
     void transpose(int semitones);
-    void rotate(int steps); ///< Right when positive.
+    void rotate(int steps);      ///< Right when positive.
+    void setInstrumentOfNotes(); ///< Gives every selected note the current instrument.
 
     // Changing the song
     /// Makes one edit, or tells the listeners why it cannot be made. Every edit that can happen while a slider

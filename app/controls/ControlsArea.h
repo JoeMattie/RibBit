@@ -75,7 +75,7 @@ private:
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
     ToolButton options{Icon::options, "Options", "Options", "Shows the switches for editing and for the playhead"};
-    PlayButton play;
+    PlayButton play; // Out of sight while the ButtonGrid can be seen, because that has one too.
 
     std::unique_ptr<Message> message;
     WindowKeys keys{*this};

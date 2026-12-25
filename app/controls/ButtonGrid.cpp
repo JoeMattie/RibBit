@@ -25,11 +25,6 @@ juce::String nameOfInterval(int semitones)
     return semitones == octave ? juce::String("an octave") : juce::String(semitones) + " semitones";
 }
 
-bool holdsNote(const Slot& slot)
-{
-    return std::holds_alternative<Note>(slot);
-}
-
 bool holdsAnything(const Slot& slot)
 {
     return !std::holds_alternative<Empty>(slot);
@@ -97,7 +92,7 @@ void ButtonGrid::refresh()
 {
     const auto selected = copySlots(workspace.shownPattern(), workspace.selection()).slots;
     clear.setEnabled(std::ranges::any_of(selected, holdsAnything));
-    const bool isNoteSelected = std::ranges::any_of(selected, holdsNote);
+    const bool isNoteSelected = workspace.isNoteSelected();
     for (auto* button : pitchButtons)
         button->setEnabled(isNoteSelected);
 }

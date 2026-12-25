@@ -103,9 +103,8 @@ constexpr int middleOfAStep = stepFrames / 2;
 constexpr int longestFadeOut = 4 * 48000; // Of the sounds that these tests play.
 
 // Starts the song, makes the choice while its first note sounds, and records to the end of the notes.
-Recording songWith(const Choice& choice, InstrumentNumber songPlays = InstrumentNumber{2})
+Recording songIn(ChoosingRig& rig, const Choice& choice)
 {
-    ChoosingRig rig{songPlays};
     rig.play();
     auto recording = rig.record(middleOfAStep);
     choice(rig);
@@ -113,6 +112,12 @@ Recording songWith(const Choice& choice, InstrumentNumber songPlays = Instrument
     const auto rest = rig.record(6 * stepFrames);
     recording.insert(recording.end(), rest.begin(), rest.end());
     return recording;
+}
+
+Recording songWith(const Choice& choice, InstrumentNumber songPlays = InstrumentNumber{2})
+{
+    ChoosingRig rig{songPlays};
+    return songIn(rig, choice);
 }
 } // namespace
 
@@ -230,4 +235,24 @@ TEST_CASE("play ends the sound of a choice that was made just before")
         return rig.record(3 * stepFrames);
     };
     CHECK((playAfter([](ChoosingRig& rig) { test::press(*rig.page, "Kick"); }) == playAfter(putKickIntoInstrumentOne)));
+}
+
+TEST_CASE("Set notes while the song plays changes only the notes that start later")
+{
+    const auto one = InstrumentNumber{1}, two = InstrumentNumber{2};
+    const auto unchanged = songWith([](ChoosingRig&) {}, one);
+    const auto afterSetNotes = songWith(
+        [&](ChoosingRig& rig) {
+            rig.app.workspace.selectAll();
+            rig.app.workspace.setInstrument(two);
+            test::press(rig.page->titleRow(), "Set notes");
+        },
+        one);
+
+    ChoosingRig changedBefore{two};
+    const auto pattern = changedBefore.app.workspace.shownPatternId();
+    REQUIRE(changedBefore.app.workspace.change(setInstrumentOfNotes(pattern, SlotRect::single({}), one)));
+    const auto expected = songIn(changedBefore, [](ChoosingRig&) {});
+    REQUIRE((expected != unchanged));
+    CHECK((afterSetNotes == expected));
 }

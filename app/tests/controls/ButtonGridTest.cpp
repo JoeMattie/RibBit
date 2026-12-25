@@ -1,3 +1,4 @@
+#include "../Contrast.h"
 #include "Checks.h"
 
 #include "controls/ButtonGrid.h"
@@ -214,6 +215,9 @@ TEST_CASE("the triangle of Play is green and the X of Clear red, and nothing els
     auto& play = find(rig.area, "Play");
     auto& clear = find(rig.area, "Clear");
 
+    constexpr double easyToSee = 3.0; // For shapes rather than text.
+    CHECK(contrast(look::colour::ribbitGreen, look::colour::control) >= easyToSee);
+    CHECK(contrast(look::colour::clearSign, look::colour::control) >= easyToSee);
     constexpr int someOfTheSign = 30;
     CHECK(pointsIn(play, look::colour::ribbitGreen) > someOfTheSign);
     CHECK(pointsIn(clear, look::colour::clearSign) > someOfTheSign);
