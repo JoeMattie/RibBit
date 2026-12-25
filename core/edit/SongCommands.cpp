@@ -88,8 +88,9 @@ Status playAgain(Song& song, int place, const std::vector<Column>& group)
         for (const auto& id : column.patterns)
             if (id && !song.findPattern(*id))
                 return missingPattern();
-        if (const Status status = insertColumn(song, place++, column); !status)
+        if (const Status status = insertColumn(song, place, column); !status)
             return status;
+        ++place;
     }
     return Done{};
 }
