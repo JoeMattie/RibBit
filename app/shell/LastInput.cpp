@@ -1,4 +1,5 @@
 #include "LastInput.h"
+#include "../controls/DeliberatePress.h"
 #include "../files/QuestionBox.h"
 #include "RefusedClicks.h"
 
@@ -33,6 +34,8 @@ LastInput::LastInput(juce::Component& pageToWatch, FindQuestion find) : page(pag
 {
     juce::Desktop::getInstance().addGlobalMouseListener(this); // Menus have windows of their own.
     juce::Desktop::getInstance().addFocusChangeListener(this);
+    constexpr int millisecondsBetweenLooks = 100;
+    startTimer(millisecondsBetweenLooks); // Not only for a question. A button on the page can warn as well.
 }
 
 LastInput::~LastInput()
@@ -112,18 +115,8 @@ void LastInput::pressWasLost()
 
 void LastInput::questionCame()
 {
-    constexpr int millisecondsBetweenLooks = 100;
     followFocus(); // JUCE tells about it a moment later, and a key can be faster.
     lookForWindow();
-    startTimer(millisecondsBetweenLooks);
-}
-
-void LastInput::timerCallback()
-{
-    if (findQuestion() != nullptr)
-        lookForWindow();
-    else
-        stopTimer();
 }
 
 // What JUCE tells about the focus is not enough. A question that comes while another program is in front asks for the
@@ -155,6 +148,7 @@ void LastInput::windowCameBack()
 {
     if (!std::exchange(isOtherWindowInFront, false))
         return;
+    DeliberatePress::windowCameBack();
     if (auto* question = dynamic_cast<QuestionBox*>(findQuestion()))
         question->windowCameBack();
 }
@@ -170,13 +164,13 @@ void LastInput::keyCame()
 
 bool LastInput::keyPressed(const juce::KeyPress& key, juce::Component* part)
 {
+    const auto isForBehind = isForPartBehind(key, *part); // First, because the part can go when the focus moves.
     const auto isHeld = isRepeat(key);
     if (!isHeld)
         keyCame();
     const auto isForOther = isForOtherQuestion(key);
     const auto isAnswer = key.isKeyCode(juce::KeyPress::returnKey) || key.isKeyCode(juce::KeyPress::escapeKey);
-    const auto isLost =
-        isAnswer && findQuestion() != nullptr && (isHeld || isForOther || isForPartBehind(key, *part));
+    const auto isLost = isAnswer && findQuestion() != nullptr && (isHeld || isForOther || isForBehind);
     if (isLost)
         pressWasLost();
     return isLost;
@@ -212,7 +206,8 @@ bool LastInput::isForOtherQuestion(const juce::KeyPress& key)
 bool LastInput::isForPartBehind(const juce::KeyPress& key, const juce::Component& part) const
 {
     const auto* question = findQuestion();
-    return key.isKeyCode(juce::KeyPress::returnKey) && question != &part && !question->isParentOf(&part);
+    return question != nullptr && key.isKeyCode(juce::KeyPress::returnKey) && question != &part &&
+           !question->isParentOf(&part);
 }
 
 bool LastInput::keyStateChanged(bool, juce::Component*)

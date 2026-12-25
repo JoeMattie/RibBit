@@ -54,7 +54,7 @@ private:
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     bool keyStateChanged(bool isKeyDown, juce::Component*) override;
     void globalFocusChanged(juce::Component*) override;
-    void timerCallback() override;
+    void timerCallback() override { lookForWindow(); }
 
     juce::Component& page;
     const FindQuestion findQuestion;
