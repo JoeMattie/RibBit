@@ -25,10 +25,10 @@ Note randomNote(std::mt19937& dice)
         Velocity{pick(dice, 1, 127)}, pick(dice, 0, 3) == 0};
 }
 
-Slot randomSlot(std::mt19937& dice)
+Slot randomSlot(std::mt19937& dice, int step)
 {
     const int kind = pick(dice, 0, 59);
-    if (kind == 0)
+    if (kind == 0 && step > 0) // A break on step 1 could leave nothing to play.
         return PatternBreak{};
     if (kind < 5)
         return Stop{};
@@ -63,8 +63,7 @@ Song randomSong(std::mt19937& dice)
     for (Pattern& pattern : song.patterns)
         for (int track = 0; track < tracksInPattern; ++track)
             for (int step = 0; step < stepCount; ++step)
-                pattern.at({track, step}) = randomSlot(dice);
-    // A break on step 1 would leave nothing to play.
+                pattern.at({track, step}) = randomSlot(dice, step);
     for (int track = 0; track < trackCount; ++track)
         slotIn(song, 0, {track, 0}) = randomNote(dice);
     return song;
@@ -90,7 +89,10 @@ void Performer::editSong()
     case 2: current.tracks[static_cast<std::size_t>(between(0, trackCount - 1))].volume = Volume{between(0, 100)}; break;
     case 3: current.instruments[static_cast<std::size_t>(between(0, 3))] = randomInstrument(dice); break;
     case 4: std::reverse(current.order.begin(), current.order.end()); break;
-    default: pattern.at({between(0, tracksInPattern - 1), between(0, 31)}) = randomSlot(dice);
+    default: {
+        const int step = between(0, stepCount - 1);
+        pattern.at({between(0, tracksInPattern - 1), step}) = randomSlot(dice, step);
+    }
     }
     engine.setSong(wrap(current));
 }

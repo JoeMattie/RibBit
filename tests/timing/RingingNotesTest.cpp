@@ -338,7 +338,9 @@ TEST_CASE("a sound rings at the pitch of the last note that it slid to")
     for (unsigned seed = 1; seed <= 5; ++seed) {
         CAPTURE(seed);
         Dice dice(seed);
-        const Song song = randomSong(dice, 1);
+        Song song = randomSong(dice, 1);
+        for (Column& column : song.order)
+            column.patterns = {column.patterns[0]}; // Another row would sound on another track.
         constexpr int frames = 60 * stepFrames;
         std::vector<float> left(frames), right(frames);
         SongPlayer player(sampleRate);

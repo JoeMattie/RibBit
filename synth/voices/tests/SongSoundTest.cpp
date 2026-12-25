@@ -62,6 +62,7 @@ Sound playSong(const Song& song, double seconds, int blockFrames, int framesBefo
 TEST_CASE("one note at full velocity plays 18 dB below full scale")
 {
     Song song = makeNewSong();
+    song.tracks[0].volume = Volume{80};
     song.patterns[0].at({0, 0}) = Note{};
     const Sound sound = playSong(song, 1, 512);
     CHECK(std::abs(decibels(powerOf(std::span(sound.left).subspan(4410))) + 18) < 0.2);
