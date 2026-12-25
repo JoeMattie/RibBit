@@ -68,6 +68,9 @@ target_link_libraries(iconsequence_ui PUBLIC
 target_include_directories(iconsequence_ui PRIVATE "${build_info_folder}")
 add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
+if(WIN32)
+    target_link_libraries(iconsequence_ui PRIVATE wtsapi32) # Tells whose Windows session this is.
+endif()
 
 if(APPLE)
     # What JUCE adds to the Info.plist of the app. With JUCE's own DOCUMENT_EXTENSIONS, the app would become the main
