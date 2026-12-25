@@ -513,7 +513,7 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 - **Where:** in the instrument row, between the right arrow and Copy, under the name **Set notes**. The row stands under the grid and at the top of the synth panel, so the button is in both.
 - **How to use it:** select notes, choose an instrument with the arrows or the list, and press the button. Choosing an instrument changes no note, and the notes stay selected.
 - **It is one Undo step.** When all selected notes have the current instrument already, nothing changes and there is no step.
-- **It makes no sound.** While the song plays, each note uses the new instrument from its next start.
+- **It makes no sound.** While the song plays, each note uses the new instrument from its next start, except a glide note that takes over a held note, which keeps the held sound's instrument.
 - **It is grey while no note is selected.** Its tooltip, which a screen reader reads out, then says to select a note first.
 - **Notes with an instrument that the song does not have** get the current one too.
 
