@@ -1,3 +1,4 @@
+#include "../synth/HiddenWindow.h"
 #include "PageRig.h"
 #include "files/Paths.h"
 
@@ -25,15 +26,20 @@ juce::ListBox& listOf(SongWindow& window)
     return *test::partOf<juce::ListBox>(window);
 }
 
+void putSongsInFolder(test::DeskRig& rig)
+{
+    REQUIRE(rig.folders.songs.createDirectory().wasOk());
+    for (const auto* name : {"Old", "New"}) {
+        rig.addSong(name);
+        REQUIRE(rig.song(name).create().wasOk());
+    }
+    REQUIRE(rig.song("Old").setLastModificationTime(juce::Time::getCurrentTime() - juce::RelativeTime::days(3)));
+}
+
 struct ListRig : PageRig {
     ListRig()
     {
-        REQUIRE(folders.songs.createDirectory().wasOk());
-        for (const auto* name : {"Old", "New"}) {
-            addSong(name);
-            REQUIRE(song(name).create().wasOk());
-        }
-        REQUIRE(song("Old").setLastModificationTime(juce::Time::getCurrentTime() - juce::RelativeTime::days(3)));
+        putSongsInFolder(*this);
         openSongWindow();
         REQUIRE(list().getListBoxModel()->getNumRows() == 2);
     }
@@ -177,6 +183,7 @@ TEST_CASE("the list shows what is in the folder, and which song is open")
     CHECK_FALSE(rig.row(1).contains("open now"));
     rig.desk.open(rig.song("Old"));
     rig.settle();
+    rig.openSongWindow();
     CHECK(rig.row(1).endsWith("open now"));
 }
 
@@ -220,6 +227,246 @@ TEST_CASE("a tap in the list chooses a song, and only then can it be opened or "
         rig.settle();
         CHECK(rig.list().getSelectedRow() == 2);
     }
+}
+
+namespace {
+// The SONG window on the page, with "Old" in its second row. Clicks go the whole way through JUCE, so each of them
+// lands on whatever lies at that place by then.
+struct ClickedPage : test::DeskRig {
+    ClickedPage()
+    {
+        putSongsInFolder(*this);
+        juce::MouseEvent::setDoubleClickTimeout(1000);
+        openSongWindow();
+        chooseOld();
+    }
+    ~ClickedPage() { juce::MouseEvent::setDoubleClickTimeout(timeBefore); }
+
+    SongWindow* songWindow() { return test::partOf<SongWindow>(page); }
+    QuestionBox* box() { return test::partOf<QuestionBox>(page); }
+    juce::ListBox& list() { return listOf(*songWindow()); }
+
+    juce::Point<int> placeOf(const juce::Component& part) const
+    {
+        return page.getLocalPoint(&part, part.getLocalBounds().getCentre());
+    }
+    juce::Point<int> placeOf(const juce::String& button) { return placeOf(PageRig::button(*songWindow(), button)); }
+    juce::Point<int> placeOfOld() { return page.getLocalPoint(&list(), list().getRowPosition(1, true).getCentre()); }
+
+    void clickWithoutWaiting(juce::Point<int> place, int millisecondsLater = 5000)
+    {
+        time += millisecondsLater;
+        window.click(page, time, place - page.getLocalBounds().getCentre());
+    }
+    void click(juce::Point<int> place, int millisecondsLater = 5000)
+    {
+        clickWithoutWaiting(place, millisecondsLater);
+        settle();
+    }
+    void clickAgain(juce::Point<int> place) { click(place, 150); } // The next one of a double click.
+
+    void openSongWindow()
+    {
+        click(placeOf(PageRig::button(*test::partOf<FilesArea>(page), "Song")));
+        REQUIRE(songWindow() != nullptr);
+    }
+    void chooseOld()
+    {
+        click(placeOfOld());
+        REQUIRE(list().getSelectedRow() == 1);
+    }
+
+    const int timeBefore = juce::MouseEvent::getDoubleClickTimeout();
+    juce::int64 time = 1'000'000;
+    PageView page{model};
+    test::HiddenWindow window{page};
+};
+
+// Every way to open "Old" while the SONG window is there. Subcases of the test go inside.
+template <typename Test>
+void inEachWayToOpen(Test test)
+{
+    SUBCASE("Open")
+    {
+        test([](ClickedPage& rig) { rig.click(rig.placeOf("Open")); });
+    }
+    SUBCASE("a double click in the list")
+    {
+        test([](ClickedPage& rig) {
+            const auto row = rig.placeOfOld();
+            rig.click(row);
+            rig.clickAgain(row);
+        });
+    }
+    SUBCASE("Open other")
+    {
+        test([](ClickedPage& rig) {
+            rig.click(rig.placeOf("Open other"));
+            rig.windows->choose(rig.song("Old"));
+            rig.settle();
+        });
+    }
+    SUBCASE("a file that is dropped on the page")
+    {
+        test([](ClickedPage& rig) {
+            rig.page.filesDropped({rig.song("Old").getFullPathName()}, 5, 5);
+            rig.settle();
+        });
+    }
+}
+} // namespace
+
+TEST_CASE("the SONG window closes once the song is open")
+{
+    inEachWayToOpen([](const auto& open) {
+        ClickedPage rig;
+        SUBCASE("without unsaved changes")
+        {
+            open(rig);
+        }
+        SUBCASE("after Don't save")
+        {
+            rig.edit();
+            open(rig);
+            REQUIRE(rig.asked().contains("Save changes"));
+            CHECK(rig.songWindow() != nullptr);
+            rig.answer("Don't save");
+        }
+        SUBCASE("after Save, which asks for a name")
+        {
+            rig.edit();
+            open(rig);
+            rig.answer("Save");
+            CHECK(rig.songWindow() != nullptr);
+            rig.windows->choose(rig.song("Bus"));
+            rig.settle();
+        }
+        CHECK(rig.app.editor.song().name == "Old");
+        CHECK(rig.songWindow() == nullptr);
+        CHECK(rig.box() == nullptr);
+    });
+}
+
+TEST_CASE("the SONG window stays as it was when no song is opened")
+{
+    inEachWayToOpen([](const auto& open) {
+        ClickedPage rig;
+        const auto* window = rig.songWindow();
+        SUBCASE("the file cannot be read, and the app says why")
+        {
+            rig.keeper->files.erase(pathTo(rig.song("Old")));
+            open(rig);
+            REQUIRE(rig.box() != nullptr);
+            CHECK(rig.box()->getTitle().contains("Old.rib"));
+            CHECK(rig.askedText().contains("The file is not there."));
+            CHECK(rig.songWindow() == window);
+            rig.answer("OK");
+        }
+        SUBCASE("Cancel in the question about unsaved changes")
+        {
+            rig.edit();
+            open(rig);
+            rig.answer("Cancel");
+            CHECK(rig.app.editor.song().tempo == Tempo{97});
+        }
+        SUBCASE("Cancel when that song needs a name")
+        {
+            rig.edit();
+            open(rig);
+            rig.answer("Save");
+            rig.windows->cancel();
+            rig.settle();
+            CHECK(rig.app.editor.song().tempo == Tempo{97});
+        }
+        CHECK(rig.app.editor.song().name == "New song");
+        CHECK(rig.box() == nullptr);
+        REQUIRE(rig.songWindow() == window);
+        CHECK(rig.list().getSelectedRow() == 1);
+    });
+}
+
+TEST_CASE("Cancel in the system's window for files leaves the SONG window as it was")
+{
+    ClickedPage rig;
+    const auto* window = rig.songWindow();
+    rig.click(rig.placeOf("Open other"));
+    rig.windows->cancel();
+    rig.settle();
+    REQUIRE(rig.songWindow() == window);
+    CHECK(rig.list().getSelectedRow() == 1);
+}
+
+TEST_CASE("what there is to say about an opened song is shown over the grid, after the SONG window has closed")
+{
+    inEachWayToOpen([](const auto& open) {
+        ClickedPage rig;
+        ReadReport report;
+        SUBCASE("made with a later version")
+        {
+            report.newer = true;
+        }
+        SUBCASE("repaired")
+        {
+            report.repairs.add("Track 3, volume: 140 is too high. It is 100 now.");
+        }
+        rig.addSong("Old", report);
+        open(rig);
+        CHECK(rig.app.editor.song().name == "Old");
+        CHECK(rig.songWindow() == nullptr);
+        REQUIRE(rig.box() != nullptr);
+        CHECK(rig.box()->getTitle() == rig.asked());
+        rig.answer("OK");
+        CHECK(rig.box() == nullptr);
+        CHECK(rig.songWindow() == nullptr);
+    });
+}
+
+TEST_CASE("everything else in the SONG window leaves it open")
+{
+    ClickedPage rig;
+    SUBCASE("New")
+    {
+        rig.click(rig.placeOf("New"));
+        CHECK(rig.keeper->events.back() == "opened");
+    }
+    SUBCASE("Save as")
+    {
+        rig.click(rig.placeOf("Save as"));
+        rig.windows->choose(rig.song("Bus"));
+        rig.settle();
+        CHECK(rig.desk.file() == rig.song("Bus"));
+    }
+    SUBCASE("Export project file")
+    {
+        rig.click(rig.placeOf("Export project file"));
+        rig.windows->choose(rig.folders.exports.getChildFile("Bus.rib"));
+        rig.settle();
+        CHECK(rig.keeper->allSaves.size() == 1);
+    }
+    SUBCASE("Export WAV, with nothing to export yet")
+    {
+        rig.click(rig.placeOf("Export WAV"));
+        rig.answer("OK");
+    }
+    SUBCASE("Delete")
+    {
+        rig.click(rig.placeOf("Delete"));
+        rig.answer("Delete");
+        CHECK(rig.recycled.size() == 1);
+    }
+    CHECK(rig.songWindow() != nullptr);
+}
+
+TEST_CASE("a double click on Open opens the song once, also when it takes a while to read")
+{
+    ClickedPage rig;
+    const auto place = rig.placeOf("Open");
+    rig.keeper->events.clear();
+    rig.clickWithoutWaiting(place);
+    rig.clickWithoutWaiting(place, 150);
+    rig.settle();
+    CHECK(rig.app.editor.song().name == "Old");
+    CHECK(std::ranges::count(rig.keeper->events, "opened") == 1);
 }
 
 TEST_CASE("a question lies over the whole page until it is answered")
