@@ -49,7 +49,7 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Action | What ours does |
 |---|---|
 | New (Ctrl+N) | Starts a song with one empty pattern, one instrument with the synth's starting sound, 120 BPM and no shuffle. |
-| Open (Ctrl+O) | Opens a song from the list, from the system's file window, or by dropping the file on the app. |
+| Open (Ctrl+O) | Opens a song from the list, from the system's file window, or by dropping the file on the app. **Decided** by Louie, 2026-12-24: when the song is open, the SONG window closes and the grid shows the song. If the app has something to say about it, such as what was repaired, it says so then. |
 | Save (Ctrl+S) | The first time, it asks for a name and place and suggests the title. **Decided:** after that it saves over the same file without asking. |
 | Save as (Ctrl+Shift+S) | Asks for a new name. From then on you work in the new file. |
 | Export project file | Writes a copy to send to someone. The copy is an ordinary song file. You keep working in your own file, and the dot stays as it was. The song's own file cannot be chosen here, because Save is for that. |
@@ -73,7 +73,8 @@ On a Mac the shortcuts use Cmd. There is no separate Import button for songs, be
 | The drive cannot rename safely | A finished file gets its name in a way that never replaces another file. macOS cannot do that on some drives, such as USB sticks in ExFAT or FAT32 format. There the app writes nothing, exports included. It says so before it starts, and asks for another place: "Files cannot be saved safely on this drive. Save somewhere else, then copy the finished file here in Finder." For an own sound, nobody can choose a place, so the message says that a song keeps the sounds it uses. |
 | Empty song | May be saved, because its sounds can be worth keeping. |
 | While playing | Save does not interrupt playback. New and Open stop it. |
-| Opening fails | The song that was open stays open and unchanged. |
+| Opening fails, or the person cancels | The song that was open stays open and unchanged, and so does the SONG window. If it failed, the app says why. |
+| A double click that closes the SONG window or a question | Its second click does nothing to the page behind it. |
 
 ### Six rules that are always true
 
