@@ -7,6 +7,7 @@
 #include "options/OptionsArea.h"
 #include "shell/Drawer.h"
 #include "shell/LargePanel.h"
+#include "shell/LastInput.h"
 #include "shell/RefusedClicks.h"
 #include "synth/ControlTile.h"
 #include "synth/NameEntry.h"
@@ -70,7 +71,8 @@ struct QuickPage : test::DeskRig {
     // Nothing on the page took the last press.
     bool wasLost() const
     {
-        return lastPress.part.getComponent() == &page || dynamic_cast<RefusedClicks*>(lastPress.part.getComponent()) != nullptr;
+        auto* part = lastPress.part.getComponent();
+        return part == &page || dynamic_cast<RefusedClicks*>(part) != nullptr;
     }
 
     void type(const juce::KeyPress& key)
@@ -415,6 +417,28 @@ TEST_CASE("a click in the margin beside the page still ends typing")
     REQUIRE(rig.lastPress.part.getComponent() == &rig.page);
     CHECK_FALSE(tempo.isBeingEdited());
     CHECK(rig.app.editor.song().tempo == Tempo{77});
+}
+
+TEST_CASE("a part that comes up in the memory of one that has gone counts as new")
+{
+    alignas(juce::Component) std::array<std::byte, sizeof(juce::Component)> memory;
+    juce::Component page, button;
+    page.setSize(200, 100);
+    page.addAndMakeVisible(button);
+    button.setBounds(0, 0, 100, 100);
+    auto* panel = new (memory.data()) juce::Component;
+    page.addAndMakeVisible(panel);
+    LastInput input{page, [] { return nullptr; }};
+    test::HiddenWindow window{page};
+    window.click(button, 1000, {49, 0});
+    REQUIRE_FALSE(input.wouldMissItsTarget({99, 50}));
+
+    panel->~Component();
+    panel = new (memory.data()) juce::Component;
+    page.addAndMakeVisible(panel);
+    panel->setBounds(100, 0, 100, 100);
+    CHECK(input.wouldMissItsTarget({101, 50}));
+    panel->~Component();
 }
 
 TEST_CASE("while a panel has just opened, clicks anywhere else count at once")

@@ -8,7 +8,8 @@ namespace iconsequence {
 // A question in the middle of the page. The rest is dimmed and out of reach until it is answered.
 //
 // Tab goes from answer to answer and Return gives the one with the ring around it. Escape gives the one that
-// changes nothing. An answer that loses something does nothing in the first half second.
+// changes nothing. Every other answer does nothing in the first half second, because the press can be meant for what
+// was there before.
 class QuestionBox final : public juce::Component {
 public:
     explicit QuestionBox(const Question&);
@@ -33,7 +34,7 @@ private:
     juce::AttributedString text;
     juce::TextEditor lines;
     juce::OwnedArray<juce::TextButton> answers;
-    juce::OwnedArray<DeliberatePress> losingPresses;
+    juce::OwnedArray<DeliberatePress> deliberatePresses;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(QuestionBox)
 };

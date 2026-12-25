@@ -206,6 +206,7 @@ TEST_CASE("Return that opens a song never saves over the file of the open one, p
     CHECK(rig.tempo() == Tempo{150});
 
     juce::MouseEvent::setDoubleClickTimeout(0); // As if the time of a double click had gone by.
+    rig.waitUntil([] { return false; }, 600);
     rig.press(juce::KeyPress::returnKey);
     CHECK(rig.waitUntil([&] { return rig.box() == nullptr && !rig.desk.hasUnsavedChanges(); }));
     CHECK_FALSE(rig.isFileTheSame());
