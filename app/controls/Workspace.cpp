@@ -526,7 +526,9 @@ void Workspace::togglePlay()
 {
     if (!playing)
         startPlaying();
-    else if (!stopPlaying())
+    else if (stopPlaying())
+        listeners.call([](Listener& listener) { listener.stopPressed(); });
+    else
         sayEngineIsBehind();
 }
 

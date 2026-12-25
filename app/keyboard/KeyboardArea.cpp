@@ -58,7 +58,16 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 
     computerKeys.onClick = [this] { toggles.setComputerKeysPlayNotes(!toggles.computerKeysPlayNotes()); };
     keys.onDown = [this](const juce::KeyPress& key) { return pressComputerKey(key); };
-    keys.onUp = [this](int keyCode) { piano.touch(firstComputerFinger + keyCode, std::nullopt); };
+    keys.onUp = [this](int keyCode) {
+        piano.touch(firstComputerFinger + keyCode, std::nullopt);
+        if (noticeKeyboard())
+            isWaitingForRelease = true; // It counts as up only because the new keyboard does not have its letter.
+    };
+    keys.onRelease = [this] {
+        if (toggles.computerKeysPlayNotes())
+            noticeKeyboard(); // The key can go up under another letter than it went down.
+        isWaitingForRelease = false;
+    };
 
     for (auto* child : std::initializer_list<juce::Component*>{&octaveDown, &range, &root, &scale, &octaveUp,
                                                                &computerKeys, &write, &piano})
@@ -118,6 +127,20 @@ void KeyboardArea::showLetters()
     piano.showLetters(toggles.computerKeysPlayNotes() ? all : std::vector<ComputerKey>{});
 }
 
+/// Somebody can choose another keyboard at any time. Asking is simpler than each system's own message about it.
+/// Returns whether it is another one than before.
+bool KeyboardArea::noticeKeyboard()
+{
+    const auto now = computerKeysForTwoRows(Pitch(Pitch::lowest), letterOnComputer);
+    if (std::exchange(knownKeyboard, now) == now)
+        return false;
+    // The system never says that a held letter went up when its key has another letter by then.
+    if (keys.letGoOfAll())
+        isWaitingForRelease = true;
+    showLetters();
+    return true;
+}
+
 void KeyboardArea::modeChanged()
 {
     write.setOn(workspace.isWriting());
@@ -140,22 +163,27 @@ void KeyboardArea::togglesChanged()
     const bool hasLetters = toggles.computerKeysPlayNotes();
     computerKeys.setOn(hasLetters);
     showView();
-    // Somebody can choose another keyboard at any time. Asking is simpler than each system's own message about it.
+    noticeKeyboard();
     constexpr int everySecond = 1000;
-    if (hasTwoRows && hasLetters)
+    if (hasLetters) {
         startTimer(everySecond);
-    else
+    } else {
         stopTimer();
+        keys.letGoOfAll();
+    }
 }
 
 bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
 {
     if (!toggles.computerKeysPlayNotes() || press.getModifiers().isAnyModifierKeyDown())
         return false;
+    noticeKeyboard(); // Or a held key repeats under its new letter, and seems to be another one.
     const auto all = keysOfComputer();
     const auto key = std::ranges::find_if(all, [&press](const auto& one) { return one.isPressedBy(press); });
     if (key == all.end() || isFromNumberPad(press.getKeyCode()))
         return false;
+    if (isWaitingForRelease)
+        return true;
     if (key->octaves != 0)
         showFrom(piano.firstKey().value() + key->octaves * semitonesPerOctave);
     else

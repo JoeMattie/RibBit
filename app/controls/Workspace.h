@@ -226,6 +226,7 @@ public:
         virtual void selectionChanged() {}    ///< The cursor or the selection.
         virtual void playheadMoved() {}       ///< At most once for each screen refresh, and when it is placed by hand.
         virtual void modeChanged() {} ///< Any other value above, such as playing, looping, the selected row or velocity.
+        virtual void stopPressed() {}                          ///< Not when the song ends by itself.
         virtual void messageToShow(const juce::String&) {}     ///< Why something did not happen, in plain English.
         virtual void messageToTakeBack(const juce::String&) {} ///< Only if it is still there.
         /// Whether it shows something that belongs to the current instrument, such as the sounds to choose from for it.
