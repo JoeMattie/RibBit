@@ -35,6 +35,7 @@ private:
     void startRenaming();
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void modeChanged() override { refresh(); }
+    bool keepsInstrument() const override;
 
     OpenInstrument& instrument;
     Workspace& workspace;

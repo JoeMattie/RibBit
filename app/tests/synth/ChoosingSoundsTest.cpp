@@ -300,8 +300,7 @@ TEST_CASE("a chosen waveform plays the note under the cursor, or C-2, exactly li
             stairSaw.controls["waveform"] = "stair_saw";
             REQUIRE(rig.own.save({stairSaw}).ok());
             rig.put(0, 2, hasNote ? Slot{atCursor} : Slot{});
-            rig.app.workspace.tapSlot({0, 2}); // Also opens the instrument of the note.
-            rig.app.workspace.setInstrument(one);
+            rig.app.workspace.tapSlot({0, 2});
             rig.settle();
             choice(rig);
             return rig.record(4800);
