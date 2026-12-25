@@ -18,13 +18,14 @@ struct StripState {
     int shownPlace = 0;             // The column on screen
     std::optional<int> selectedRow; // Empty while the whole column is selected
     std::optional<Playing> playing;
+    std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
 
     friend bool operator==(const StripState& one, const StripState& other)
     {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
-               one.playing == other.playing && one.looped == other.looped;
+               one.playing == other.playing && one.group == other.group && one.looped == other.looped;
     }
 };
 

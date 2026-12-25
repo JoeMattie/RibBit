@@ -22,11 +22,11 @@ void keepToLookAt(juce::Component& component, const juce::String& name, float sc
     REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, stream));
 }
 
-// The whole page, in the smallest window that is not scaled down, and in a large one.
+// The whole page, in the smallest window, in the one that is not scaled, and in a large one.
 void keepWholePage(SongRig& rig, const juce::String& name)
 {
     PageView page{rig.model};
-    for (const auto& [width, height] : {std::pair{1280, 800}, std::pair{1920, 1200}}) {
+    for (const auto& [width, height] : {std::pair{960, 600}, std::pair{1280, 800}, std::pair{1920, 1200}}) {
         page.setSize(width, height);
         keepToLookAt(page, name + "-" + juce::String(width), 1.0f);
     }
@@ -81,17 +81,26 @@ TEST_CASE("pictures to check by eye")
         keepToLookAt(rig.area, "column-while-playing");
         keepWholePage(rig, "page-while-playing");
     }
-    SUBCASE("a looped stretch, and an empty slot that is selected")
+    SUBCASE("an empty slot that is selected")
     {
         SongRig rig(shortSong);
-        rig.strip.show({.order = rig.app.editor.song().order,
-                        .shownPlace = 4,
-                        .selectedRow = 3,
-                        .playing = songs::StripState::Playing{.place = 4, .soFar = 0.6f},
-                        .looped = PlaceRange{3, 5}});
-        keepToLookAt(rig.area, "looped-stretch");
         rig.tap(OrderSlot{1, 2});
         keepToLookAt(rig.area, "empty-slot");
+    }
+    SUBCASE("a group")
+    {
+        SongRig rig(shortSong);
+        rig.tap(OrderSlot{4, 3});
+        rig.press("Group");
+        keepToLookAt(rig.area, "group-asks-for-the-first");
+        rig.tap(3);
+        keepToLookAt(rig.area, "group-asks-for-the-last");
+        rig.tap(5);
+        rig.press("Copy group");
+        keepToLookAt(rig.area, "group");
+        rig.app.workspace.setLooping(true);
+        play(rig, 20);
+        keepToLookAt(rig.area, "group-loops-while-playing");
     }
     SUBCASE("a pattern and a column being dragged")
     {

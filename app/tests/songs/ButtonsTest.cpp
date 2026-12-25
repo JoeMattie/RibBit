@@ -570,14 +570,296 @@ TEST_CASE("when all 1,000 numbers are used, only REPEAT can still add something"
     }
 }
 
-TEST_CASE("GROUP, Copy and both Pastes keep their places and say that they come later")
+TEST_CASE("GROUP, then the first and the last column, selects what is between")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    auto& group = test::find(rig.area, "Group");
+    CHECK_FALSE(group.getToggleState());
+    rig.press("Group");
+    CHECK(group.getToggleState());
+    CHECK(group.getButtonText().contains("first"));
+    rig.tap(3);
+    CHECK(group.getButtonText().contains("last"));
+    rig.tap(1);
+    CHECK(group.getButtonText() == "GROUP 2-4");
+    CHECK(rig.selected() == "1"); // Choosing a group does not leave the column on screen.
+
+    rig.press("Group");
+    CHECK_FALSE(group.getToggleState());
+    CHECK(group.getButtonText() == "GROUP");
+}
+
+TEST_CASE("nothing is selected until both ends of a group are known")
+{
+    SongRig rig({0, 1, 2, 3});
+    rig.press("Group");
+    rig.tap(1);
+    CHECK(rig.numberInView(1).span == songs::NumberFace::Span::group);
+    CHECK(rig.isGreyedOut("Copy group"));
+    CHECK(test::find(rig.area, "Delete").getButtonText() == "DELETE");
+
+    rig.press("New"); // Before the chosen column, which moves up one.
+    rig.tap(3);
+    CHECK(test::find(rig.area, "Group").getButtonText() == "GROUP 3-4");
+}
+
+TEST_CASE("when the chosen first column is taken out, GROUP asks for it again")
+{
+    SongRig rig({0, 1, 2, 3});
+    rig.press("Group");
+    rig.tap(0);
+    rig.press("Delete");
+    CHECK(test::find(rig.area, "Group").getButtonText().contains("first"));
+    rig.tap(0);
+    rig.tap(1);
+    CHECK(test::find(rig.area, "Group").getButtonText() == "GROUP 1-2");
+}
+
+TEST_CASE("GROUP can be cancelled halfway")
 {
     SongRig rig({0, 1, 2});
-    for (const auto* button : {"Group", "Copy group", "Paste group as clones", "Paste group as repeats"}) {
-        CAPTURE(button);
-        CHECK(rig.isGreyedOut(button));
-        CHECK(rig.tooltip(button).contains("comes later"));
+    rig.press("Group");
+    rig.tap(1);
+    rig.press("Group");
+    rig.tap(2);
+    CHECK(rig.shown() == 2);
+    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+}
+
+TEST_CASE("tapping inside a group keeps it, and tapping outside ends it")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    rig.selectGroup(1, 3);
+    rig.tap(2);
+    CHECK(rig.shown() == 2);
+    CHECK(test::find(rig.area, "Group").getToggleState());
+    rig.tap(4);
+    CHECK(rig.shown() == 4);
+    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+}
+
+TEST_CASE("a group can be pasted as repeats, after this column")
+{
+    SongRig rig({0, 1, 1, 2, 3});
+    rig.selectGroup(1, 3);
+    rig.press("Copy group");
+    rig.tap(4);
+    rig.press("Paste group as repeats");
+    CHECK(rig.order() == "00 01 01 02 03 01 01 02");
+    CHECK(rig.shown() == 7);
+    rig.undo();
+    CHECK(rig.order() == "00 01 01 02 03");
+}
+
+TEST_CASE("a group can be pasted as clones, and a pattern that plays twice is copied once")
+{
+    SongRig rig({0, 1, 1, 2});
+    rig.selectGroup(1, 3);
+    rig.press("Copy group");
+    rig.tap(3);
+    rig.press("Paste group as clones");
+    CHECK(rig.order() == "00 01 01 02 03 03 04");
+    rig.press("Paste group as clones");
+    CHECK(rig.order() == "00 01 01 02 03 03 04 05 05 06");
+}
+
+TEST_CASE("a pasted clone holds the notes from when Copy was pressed, and a repeat holds those of now")
+{
+    SongRig rig({0});
+    const Slot before = rig.at(0, 0);
+    rig.selectGroup(0, 0);
+    rig.press("Copy group");
+    rig.put(0, 0, Stop{});
+
+    rig.press("Paste group as clones");
+    CHECK(rig.order() == "00 01");
+    CHECK(rig.at(0, 0) == before);
+    rig.press("Paste group as repeats");
+    CHECK(rig.order() == "00 01 00");
+    CHECK(rig.at(0, 0) == Slot{Stop{}});
+}
+
+TEST_CASE("with a group selected, DELETE takes out the group")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    rig.tap(4);
+    rig.selectGroup(1, 2);
+    auto& remove = test::find(rig.area, "Delete");
+    CHECK(remove.getButtonText() == "DELETE 2-3");
+    rig.press("Delete");
+    CHECK(rig.order() == "00 03 04");
+    CHECK(rig.shown() == 2); // Still pattern 04.
+    CHECK(remove.getButtonText() == "DELETE");
+    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+}
+
+TEST_CASE("a group that is the whole song cannot be deleted")
+{
+    SongRig rig({0, 1, 2});
+    rig.selectGroup(0, 2);
+    CHECK(rig.isGreyedOut("Delete"));
+    CHECK(rig.tooltip("Delete").contains("needs at least one"));
+}
+
+TEST_CASE("the group buttons are greyed out until there is something to work on")
+{
+    SongRig rig({0, 1, 2});
+    CHECK(rig.isGreyedOut("Copy group"));
+    CHECK(rig.tooltip("Copy group").contains("Select a group first."));
+    CHECK(rig.isGreyedOut("Paste group as clones"));
+    CHECK(rig.isGreyedOut("Paste group as repeats"));
+    CHECK(rig.tooltip("Paste group as repeats").contains("Nothing is copied yet."));
+    rig.selectGroup(0, 1);
+    rig.press("Copy group");
+    CHECK_FALSE(rig.isGreyedOut("Paste group as clones"));
+    CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
+}
+
+TEST_CASE("a group that does not fit is not pasted at all")
+{
+    SUBCASE("too many columns")
+    {
+        SongRig rig(std::vector<int>(mostOrderEntries - 1, 0));
+        rig.selectGroup(0, 1);
+        rig.press("Copy group");
+        CHECK(rig.isGreyedOut("Paste group as repeats"));
+        CHECK(rig.isGreyedOut("Paste group as clones"));
+        CHECK(rig.tooltip("Paste group as repeats").contains("500"));
     }
+    SUBCASE("too few free numbers")
+    {
+        SongRig rig(allNumbers());
+        rig.selectGroup(0, 1);
+        rig.press("Copy group");
+        CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
+        CHECK(rig.isGreyedOut("Paste group as clones"));
+    }
+}
+
+TEST_CASE("a group follows its columns when the order changes elsewhere")
+{
+    SongRig rig({0, 1, 2, 3});
+    auto& group = test::find(rig.area, "Group");
+    rig.selectGroup(1, 2);
+    rig.press("New"); // After column 1, so right before the group
+    CHECK(group.getButtonText() == "GROUP 3-4");
+    rig.undo();
+    CHECK(group.getButtonText() == "GROUP 2-3");
+    rig.redo();
+    CHECK(group.getButtonText() == "GROUP 3-4");
+}
+
+TEST_CASE("a group keeps its columns through several drags, and through undoing them")
+{
+    SongRig rig({0, 1, 2, 3, 4, 5});
+    auto& group = test::find(rig.area, "Group");
+    rig.selectGroup(2, 3);
+    rig.drag(0, 5);
+    CHECK(rig.order() == "01 02 03 04 05 00");
+    CHECK(group.getButtonText() == "GROUP 2-3");
+    rig.drag(4, 0);
+    CHECK(rig.order() == "05 01 02 03 04 00");
+    CHECK(group.getButtonText() == "GROUP 3-4");
+    rig.undo();
+    CHECK(group.getButtonText() == "GROUP 2-3");
+    rig.undo();
+    CHECK(group.getButtonText() == "GROUP 3-4");
+    rig.redo();
+    CHECK(group.getButtonText() == "GROUP 2-3");
+}
+
+TEST_CASE("a group stays where it was when a REPEAT of the same pattern is undone")
+{
+    SongRig rig({0, 0, 1, 2});
+    auto& group = test::find(rig.area, "Group");
+    rig.selectGroup(1, 2);
+    rig.press("Repeat");
+    REQUIRE(rig.order() == "00 00 00 01 02");
+    CHECK(group.getButtonText() == "GROUP 3-4");
+    rig.undo();
+    CHECK(group.getButtonText() == "GROUP 2-3");
+    rig.redo();
+    CHECK(group.getButtonText() == "GROUP 3-4");
+}
+
+TEST_CASE("a group comes back to its columns through undo, however alike the patterns are")
+{
+    const std::vector<int> alike{0, 0, 1, 0, 0, 1, 0};
+    const int count = static_cast<int>(alike.size());
+    const PlaceRange selected{2, 4};
+    int tried = 0;
+    const auto check = [&](const auto& edit) {
+        SongRig rig(alike);
+        const auto before = rig.order();
+        auto& group = test::find(rig.area, "Group");
+        rig.selectGroup(selected.first, selected.last);
+        edit(rig);
+        if (rig.order() == before)
+            return; // Two equal patterns took turns. Nothing changed for the person.
+        const auto afterEdit = group.getButtonText();
+        rig.undo();
+        REQUIRE(rig.order() == before);
+        CHECK(group.getButtonText() == "GROUP 3-5");
+        rig.redo();
+        CHECK(group.getButtonText() == afterEdit);
+        ++tried;
+    };
+    const auto isSelected = [&](int place) { return place >= selected.first && place <= selected.last; };
+    for (int place = 0; place < count; ++place) {
+        CAPTURE(place);
+        for (const auto* button : {"New", "Repeat", "Higher pattern number"}) {
+            CAPTURE(button);
+            check([&](SongRig& rig) {
+                rig.app.workspace.selectInOrder(place, 0);
+                rig.press(button);
+            });
+        }
+        for (int to = 0; to < count; ++to) {
+            CAPTURE(to);
+            const bool leavesOrJoinsTheGroup = isSelected(place) != isSelected(to);
+            const bool couldBeEitherNeighbour = std::abs(place - to) <= 1;
+            if (!leavesOrJoinsTheGroup && !couldBeEitherNeighbour)
+                check([&](SongRig& rig) { rig.drag(place, to); });
+        }
+    }
+    CHECK(tried > 30);
+}
+
+TEST_CASE("a column dragged past the edge of its group leaves it, and one dragged in from beside it joins")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    auto& group = test::find(rig.area, "Group");
+    rig.selectGroup(1, 3);
+
+    SUBCASE("out to the left")
+    {
+        rig.drag(1, 0);
+        CHECK(rig.order() == "01 00 02 03 04");
+        CHECK(group.getButtonText() == "GROUP 3-4");
+    }
+    SUBCASE("in from the left, which gives the same order")
+    {
+        rig.drag(0, 1);
+        CHECK(rig.order() == "01 00 02 03 04");
+        CHECK(group.getButtonText() == "GROUP 1-4");
+    }
+    SUBCASE("out to the right")
+    {
+        rig.drag(3, 4);
+        CHECK(rig.order() == "00 01 02 04 03");
+        CHECK(group.getButtonText() == "GROUP 2-3");
+    }
+}
+
+TEST_CASE("another song starts without a group, and without what was copied")
+{
+    SongRig rig({0, 1, 2});
+    rig.selectGroup(0, 1);
+    rig.press("Copy group");
+    rig.press("New");
+    rig.open(test::songPlaying({5, 6}));
+    CHECK_FALSE(test::find(rig.area, "Group").getToggleState());
+    CHECK(rig.isGreyedOut("Paste group as repeats"));
 }
 
 TEST_CASE("every button has a name and a tooltip, and they stand in three rows without touching")

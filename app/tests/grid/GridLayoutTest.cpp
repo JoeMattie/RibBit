@@ -24,7 +24,7 @@ struct WindowSize {
     int width, height;
 };
 // The smallest window, common sizes, a shape that leaves empty borders, and a 4K screen.
-const std::vector windowSizes{WindowSize{768, 480},  WindowSize{1024, 640},  WindowSize{1280, 800},
+const std::vector windowSizes{WindowSize{960, 600},  WindowSize{1024, 640},  WindowSize{1280, 800},
                               WindowSize{1366, 768}, WindowSize{1600, 1000}, WindowSize{1920, 1080},
                               WindowSize{3840, 2160}};
 } // namespace

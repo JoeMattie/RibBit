@@ -101,9 +101,9 @@ void setWarning(juce::Button& button, bool isOn)
     button.repaint();
 }
 
-void setSmallWords(juce::TextButton& button)
+void setSmallWords(juce::TextButton& button, bool areSmall)
 {
-    button.getProperties().set(smallWordsProperty, true);
+    button.getProperties().set(smallWordsProperty, areSmall);
 }
 
 void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,

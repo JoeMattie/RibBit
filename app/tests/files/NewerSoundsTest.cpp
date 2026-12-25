@@ -275,7 +275,7 @@ TEST_CASE("pictures of a newer sound")
     const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
     NewerSoundsRig rig;
     rig.choose(fourWaves);
-    for (const auto size : {juce::Point{768, 480}, juce::Point{1280, 800}}) {
+    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         rig.app->page().setSize(size.x, size.y);
         rig.app->settle();
         const auto file = juce::File{folder}.getChildFile("newer-sound-" + juce::String{size.x} + ".png");

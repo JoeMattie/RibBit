@@ -32,12 +32,16 @@ private:
     void connect(SongButton&, Action);
     void connectArrow(SongButton&, Action, std::optional<Selected>& toChange);
     void perform(Action, HeldSlider heldButton = nullptr);
+    void pressGroup();
+    void tap(int place, std::optional<int> row);
+    std::optional<int> firstOfNewGroup() const;
     bool canUseStrip() const;
     Selected selectedNow() const;
 
     void refresh();
     void refreshButtons();
     void explainButtons();
+    void refreshGroupButtons();
     void refreshScrolling();
     void refreshStrip();
     songs::StripState stripState() const;
@@ -51,6 +55,10 @@ private:
     AppContext& context;
     Workspace& workspace;
     songs::Arranger arranger{context};
+
+    // GROUP asks for the first column and then for the last. Nothing is selected until both are known.
+    bool isChoosingGroup = false;
+    std::optional<Identity> chosenFirst;
 
     // Empty while nobody presses the arrow.
     std::optional<Selected> heldForNumberDown;
@@ -66,13 +74,12 @@ private:
     SongButton forward{songs::Arrow::right, "Scroll forward", "Shows later columns."};
     SongButton numberDown{songs::Arrow::down, "Lower pattern number", {}};
     SongButton numberUp{songs::Arrow::up, "Higher pattern number", {}};
-
-    // STUB: these come with a later version of the trial. Until then they only keep their places.
     SongButton group{"GROUP", "Group", {}};
-    SongButton copy{"Copy", "Copy group", {}};
-    SongButton pasteClones{"Paste clone", "Paste group as clones", {}};
-    SongButton pasteRepeats{"Paste repeat", "Paste group as repeats", {}};
-
+    SongButton copy{"Copy", "Copy group", "Remembers the columns of the group."};
+    SongButton pasteClones{"Paste clone", "Paste group as clones",
+                           "Adds the copied columns after this one, with new patterns."};
+    SongButton pasteRepeats{"Paste repeat", "Paste group as repeats",
+                            "Adds the copied columns after this one, with the same patterns."};
     std::vector<std::pair<Action, SongButton*>> actionButtons;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SongsArea)

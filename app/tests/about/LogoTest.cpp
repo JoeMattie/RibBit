@@ -110,7 +110,7 @@ TEST_CASE("both logos are made of whole pixels in a window of any size, on any s
     }
     const auto height = where == Where::inAbout ? 44.0 : 24.0; // Of its room, on a page of full size.
     for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
-        for (const juce::Point size : {juce::Point{768, 480}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
+        for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
             CAPTURE(pixelsPerPoint);
             CAPTURE(size.x);
             Page page{size.x, size.y, where};

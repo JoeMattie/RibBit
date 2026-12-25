@@ -107,7 +107,7 @@ TEST_CASE("a warning about the sound covers the song's name and nothing else, in
     auto& warning = **found;
     warning.setVisible(true);
 
-    for (const juce::Point<int> size : {juce::Point{768, 480}, {1280, 800}, {1000, 900}, {2560, 1080}}) {
+    for (const juce::Point<int> size : {juce::Point{960, 600}, {1280, 800}, {1000, 900}, {2560, 1080}}) {
         page.setSize(size.x, size.y);
         const auto placeOf = [&](juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); };
         CHECK(page.getLocalBounds().contains(placeOf(warning)));

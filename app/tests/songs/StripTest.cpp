@@ -7,6 +7,8 @@ using test::ColumnNumbers;
 using test::SongRig;
 
 namespace {
+using Span = songs::NumberFace::Span;
+
 const std::vector<ColumnNumbers> threeColumns{{0, 1}, {2, -1, 3}, {0, 4}};
 
 std::vector<int> longSong(int positions)
@@ -99,17 +101,30 @@ TEST_CASE("the strip marks the other places that play a selected pattern")
     CHECK(rig.columnInView(1)->slots[2].getDescription() == "same pattern as the selected one");
 }
 
+TEST_CASE("the strip marks a selected group from its first to its last column")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    rig.selectGroup(1, 3);
+    const auto face = [&](int place) { return rig.numberInView(place); };
+    CHECK(face(0).span == Span::none);
+    CHECK((face(1).span == Span::group && face(1).spanStarts && !face(1).spanEnds));
+    CHECK((face(2).span == Span::group && !face(2).spanStarts && !face(2).spanEnds));
+    CHECK((face(3).span == Span::group && !face(3).spanStarts && face(3).spanEnds));
+    CHECK(face(4).span == Span::none);
+    CHECK(rig.columnInView(2)->number.getDescription() == "in the selected group");
+}
+
 TEST_CASE("the strip marks what Loop repeats")
 {
     SongRig rig({0, 1, 2});
     rig.tap(1);
-    CHECK_FALSE(rig.numberInView(1).isLooped);
+    CHECK(rig.numberInView(1).span == Span::none);
     rig.app.workspace.setLooping(true);
     const auto face = rig.numberInView(1);
-    CHECK((face.isLooped && face.loopStarts && face.loopEnds));
-    CHECK_FALSE(rig.numberInView(0).isLooped);
+    CHECK((face.span == Span::loop && face.spanStarts && face.spanEnds));
+    CHECK(rig.numberInView(0).span == Span::none);
     rig.app.workspace.setLooping(false);
-    CHECK_FALSE(rig.numberInView(1).isLooped);
+    CHECK(rig.numberInView(1).span == Span::none);
 }
 
 TEST_CASE("the strip follows undo and redo of every kind of change")
@@ -352,6 +367,35 @@ TEST_CASE("a drag does nothing when undo swapped two equal columns and nothing o
     CHECK(identities(rig) == original);
     rig.redo();
     CHECK(identities(rig) == swapped);
+}
+
+TEST_CASE("a tap for a group that ends on a song that has just changed does not count")
+{
+    SongRig rig({0, 1, 2});
+    auto& group = test::find(rig.area, "Group");
+    rig.tap(2);
+    rig.press("New");
+    rig.press("Group");
+
+    SUBCASE("the first one")
+    {
+        rig.mouse.press(rig.middleOf(3));
+        rig.app.workspace.undo();
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(group.getButtonText().contains("first"));
+    }
+    SUBCASE("the last one")
+    {
+        rig.tap(OrderSlot{1, 0}); // Any slot stands for its column.
+        rig.mouse.press(rig.middleOf(3));
+        rig.app.workspace.undo();
+        rig.mouse.release();
+        rig.deliverChanges();
+        CHECK(group.getButtonText().contains("last"));
+        rig.tap(OrderSlot{2, 3});
+        CHECK(group.getButtonText() == "GROUP 2-3");
+    }
 }
 
 // The strip hears about a change a moment after it was made.

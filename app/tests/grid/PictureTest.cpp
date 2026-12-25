@@ -21,7 +21,7 @@ TEST_CASE("pictures to check by eye")
                         .liftedFrom = std::nullopt};
     keepToLookAt(drawGrid(picture, 2.0f), "busy-box");
     keepToLookAt(drawGrid(picture, 1.0f), "busy-box-100");
-    keepToLookAt(drawGrid(picture, 0.6f), "busy-box-smallest");
+    keepToLookAt(drawGrid(picture, 0.75f), "busy-box-smallest");
     picture.playheadStyle = PlayheadStyle::dash;
     keepToLookAt(drawGrid(picture, 2.0f), "busy-dash");
     keepToLookAt(drawGrid(GridPicture{.slots = {}, .cursor = {}, .selection = {}, .playheadStep = 0}, 2.0f), "empty");
@@ -143,7 +143,7 @@ TEST_CASE("pictures of the first look of the app, in the usual and in the smalle
         AppModel model{std::make_unique<juce::PropertySet>()};
         PageView page{model};
         for (const auto& [size, name] :
-             {std::pair{juce::Point{1280, 800}, "first-look-usual"}, {juce::Point{768, 480}, "first-look-smallest"}}) {
+             {std::pair{juce::Point{1280, 800}, "first-look-usual"}, {juce::Point{960, 600}, "first-look-smallest"}}) {
             page.setSize(size.x, size.y);
             keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()), name);
             keepToLookAt(page.createComponentSnapshot(page.getLocalBounds(), true, 2.0f),

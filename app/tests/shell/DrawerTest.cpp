@@ -115,7 +115,7 @@ TEST_CASE("the drawer opens next to its button and hides neither the button nor 
     CHECK(rig.options().getToggleState());
 
     auto& content = *partOf<OptionsArea>(rig.page);
-    for (const juce::Point size : {juce::Point{768, 480}, {1000, 700}, {1280, 800}, {1920, 1200}}) {
+    for (const juce::Point size : {juce::Point{960, 600}, {1000, 700}, {1280, 800}, {1920, 1200}}) {
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         const auto drawer = rig.onPage(content), button = rig.onPage(rig.options());
@@ -497,7 +497,7 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
         }
     };
 
-    for (const juce::Point size : {juce::Point{768, 480}, {1280, 800}}) {
+    for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         rig.window.setSize(size.x, size.y);

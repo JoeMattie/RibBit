@@ -362,11 +362,15 @@ NumberFace SongStrip::numberFace(int place, int position) const
     face.isSelected = face.isShown && !state.selectedRow;
     if (state.playing && state.playing->place == position)
         face.playedSoFar = state.playing->soFar;
-    if (state.looped && iconsequence::contains(*state.looped, place)) {
-        face.isLooped = true;
-        face.loopStarts = place == state.looped->first;
-        face.loopEnds = place == state.looped->last;
-    }
+    const auto mark = [&](const std::optional<PlaceRange>& range, NumberFace::Span span) {
+        if (!range || !iconsequence::contains(*range, place))
+            return;
+        face.span = span;
+        face.spanStarts = place == range->first;
+        face.spanEnds = place == range->last;
+    };
+    mark(state.group, NumberFace::Span::group);
+    mark(state.looped, NumberFace::Span::loop);
     return face;
 }
 

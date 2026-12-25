@@ -324,7 +324,7 @@ TEST_CASE("pictures of the lines: a full pattern, the smallest window, silent tr
     auto picture = pictureOf(test::patternWithManyStops());
     picture.cursor = {1, 9};
     picture.selection = SlotRect::single(picture.cursor);
-    for (const auto& [scale, name] : {std::pair{0.6f, "lines-smallest"}, {1.0f, "lines-usual"}, {2.0f, "lines-sharp"}})
+    for (const auto& [scale, name] : {std::pair{0.75f, "lines-smallest"}, {1.0f, "lines-usual"}, {2.0f, "lines-sharp"}})
         test::keepToLookAt(test::drawGrid(picture, scale), name);
 
     auto silent = picture;
@@ -335,7 +335,7 @@ TEST_CASE("pictures of the lines: a full pattern, the smallest window, silent tr
     selected.playheadStep = 21;
     test::keepToLookAt(test::stacked({test::drawGrid(silent, 1.5f), test::drawGrid(selected, 1.5f)}),
                        "lines-silent-and-selected");
-    test::keepToLookAt(test::drawGrid(silent, 0.6f), "lines-silent-smallest");
+    test::keepToLookAt(test::drawGrid(silent, 0.75f), "lines-silent-smallest");
 
     test::TestGrid t;
     t.openPattern(test::patternWithManyStops());
