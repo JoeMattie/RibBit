@@ -1,3 +1,4 @@
+#include "ExamplePatterns.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
@@ -20,10 +21,11 @@ constexpr int twoSteps = 11025, oneRound = 16 * twoSteps; // At 120 beats per mi
 Song songWith(const Slot& slot)
 {
     auto song = makeNewSong();
-    auto& pattern = song.patterns.front();
-    pattern.at(dragged) = slot;
-    pattern.at({dragged.track, dragged.step + 6}) = Stop{};
-    pattern.at({0, 0}) = Note{.pitch = Pitch{48}};
+    SlotGrid slots;
+    slots.at(dragged) = slot;
+    slots.at({dragged.track, dragged.step + 6}) = Stop{};
+    slots.at({0, 0}) = Note{.pitch = Pitch{48}};
+    test::fillColumn(song, 0, slots);
     return song;
 }
 
@@ -83,20 +85,20 @@ bool playsLike(TestGrid& t, const Song& song)
 }
 } // namespace
 
-TEST_CASE("while the song plays, each new pitch of a drag sounds at once, also when another pattern plays")
+TEST_CASE("while the song plays, each new pitch of a drag sounds at once, also when another column plays")
 {
-    for (const auto playsOtherPattern : {false, true}) {
-        CAPTURE(playsOtherPattern);
+    for (const auto playsOtherColumn : {false, true}) {
+        CAPTURE(playsOtherColumn);
         auto song = songWithPitch(60);
         song.patterns.front().at({0, 0}) = Empty{}; // So only the dragged note is heard.
         SongGrid t{song};
-        const auto other = t.addPattern();
+        const auto other = t.addColumn();
         t.context.workspace.togglePlay();
         t.hear(7 * twoSteps); // The song's own note is over.
         t.pressRight(dragged);
-        if (playsOtherPattern)
+        if (playsOtherColumn)
             t.playUntilHeard(other);
-        REQUIRE(t.context.workspace.isPlayheadShown() == !playsOtherPattern);
+        REQUIRE(t.context.workspace.isPlayheadShown() == !playsOtherColumn);
 
         for (const auto semitones : {12, 24, 7, 0}) {
             CAPTURE(semitones);
@@ -110,13 +112,14 @@ TEST_CASE("while the song plays, each new pitch of a drag sounds at once, also w
     }
 }
 
-TEST_CASE("the last pitch of a drag sounds on in the next pattern of a group, until that has a note on its track")
+TEST_CASE("the last pitch of a drag sounds on in the next column of a group, until that has a note on its track")
 {
     auto song = songWithPitch(60);
     song.patterns.front().at({0, 0}) = Empty{};
-    song.patterns.push_back({.id = PatternId{7}});
-    song.patterns.back().at({dragged.track, 8}) = Note{.pitch = Pitch{55}};
-    song.order.push_back(PatternId{7});
+    const auto next = test::appendColumn(song);
+    SlotGrid later;
+    later.at({dragged.track, 8}) = Note{.pitch = Pitch{55}};
+    test::fillColumn(song, next, later);
     SongGrid t{song};
     t.context.workspace.setGroup(PlaceRange{0, 1});
     t.context.workspace.setLooping(true);
@@ -125,7 +128,7 @@ TEST_CASE("the last pitch of a drag sounds on in the next pattern of a group, un
     t.pressRight(dragged);
     t.dragUp(12.2f);
     t.hear(oneRound - 7 * twoSteps + 3 * twoSteps);
-    REQUIRE(t.context.heard.heard().position.pattern == PatternId{7});
+    REQUIRE(t.context.heard.heard().position.place == next);
     CHECK(soundsAtPitch(t, 72));
     t.hear(3 * twoSteps);
     CHECK(soundsAtPitch(t, 55));
@@ -214,18 +217,17 @@ TEST_CASE("the song plays the old pitch again when a drag ends without a release
                       t.type(KeyPress::escapeKey);
                   }},
              Case{"the release is lost", [](auto& t) { t.finger.moveWithNothingPressed(t.centreOf({0, 0})); }},
-             Case{"the next press begins", [](auto& t) { t.finger.press(t.centreOf({7, 31})); }},
+             Case{"the next press begins", [](auto& t) { t.finger.press(t.centreOf(test::lastSlot)); }},
              Case{"another app comes to the front", [](auto& t) { t.grid.globalFocusChanged(nullptr); }},
-             Case{"another pattern comes on screen",
-                  [](auto& t) { t.context.workspace.showPattern(t.addPattern(), std::nullopt); }},
+             Case{"another column comes on screen", [](auto& t) { t.context.workspace.showPlace(t.addColumn()); }},
          }) {
         CAPTURE(whatHappens);
         DraggingGrid t;
         REQUIRE(playsLike(t, songWithPitch(72)));
-        const auto pattern = t.pattern();
+        const auto before = t.slots();
         happen(t);
-        CHECK(t.context.editor.song().patterns.front() == pattern);
-        t.context.workspace.showPattern(pattern.id, 0);
+        CHECK(t.slotsAt(0) == before);
+        t.context.workspace.showPlace(0);
         CHECK(playsLike(t, songWithPitch(60)));
     }
 }

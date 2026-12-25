@@ -25,8 +25,8 @@ juce::Rectangle<float> tileAt(SlotPosition position)
 
 GridPicture pictureOf(SlotPosition position, const Slot& slot)
 {
-    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
-    picture.pattern.at(position) = slot;
+    GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    picture.slots.at(position) = slot;
     return picture;
 }
 
@@ -194,7 +194,7 @@ TEST_CASE("a stop is a raised key too, with its square in the middle of the face
         auto picture = pictureOf(place, Stop{});
         const Tile alone{picture, scale};
         const auto note = noteOf(12);
-        picture.pattern.at({place.track, place.step - 3}) = note;
+        picture.slots.at({place.track, place.step - 3}) = note;
         const Tile ofNote{picture, scale};
         const auto instrument = look::instrumentColour(12);
         CHECK(difference(ofNote.at(18.5f, 6.0f), look::noteFill(note.pitch, instrument)) <= 2);
@@ -268,7 +268,7 @@ TEST_CASE("the lip of a note belongs to it for a click, a drag, the right button
         t.tap({0, 0});
         act(t, pointIn);
         t.settle();
-        return std::tuple{t.pattern(), t.context.workspace.selection(), t.context.workspace.cursor()};
+        return std::tuple{t.slots(), t.context.workspace.selection(), t.context.workspace.cursor()};
     };
     const auto unchanged = resultAt(faceOf, [](auto&, auto) {});
     const auto checkBoth = [&](auto act) {
@@ -293,8 +293,9 @@ TEST_CASE("the lip of a note belongs to it for a click, a drag, the right button
     });
     checkBoth([](auto& t, auto pointIn) {
         t.finger.moveWithNothingPressed(pointIn(place));
-        t.finger.turnWheel(pointIn(place), {.deltaX = 0, .deltaY = 60.0f / 256.0f, .isReversed = false,
-                                            .isSmooth = true, .isInertial = false});
+        t.finger.turnWheel(
+            pointIn(place),
+            {.deltaX = 0, .deltaY = 60.0f / 256.0f, .isReversed = false, .isSmooth = true, .isInertial = false});
     });
 }
 
@@ -302,8 +303,8 @@ TEST_CASE("every note of a pattern has the same shape, wherever it lies between 
 {
     const auto instrument = look::instrumentColour(5);
     const auto fill = look::noteFill(Pitch{60}, instrument);
-    GridPicture picture{.pattern = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
-    for (auto& track : picture.pattern.slots)
+    GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
+    for (auto& track : picture.slots.slots)
         track.fill(Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{5}});
     for (const auto scale : {0.6f, 1.35f, 1.7f, 2.7f, 4.6f}) {
         CAPTURE(scale);
@@ -330,7 +331,7 @@ TEST_CASE("every note of a pattern has the same shape, wherever it lies between 
 
 TEST_CASE("a grid looks as before after it was on a screen with another sharpness")
 {
-    const GridPicture picture{.pattern = test::fullPattern(), .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
+    const GridPicture picture{.slots = test::fullPattern(), .cursor = {3, 9}, .selection = SlotRect::single({3, 9})};
     for (const auto scale : {0.6f, 1.35f, 2.0f}) {
         CAPTURE(scale);
         const auto before = test::drawGrid(picture, scale), sharper = test::drawGrid(picture, 2.0f * scale);
@@ -432,13 +433,13 @@ TEST_CASE("a key can have any width and height, with borders as thick as always"
 
 TEST_CASE("pictures of raised notes, close up")
 {
-    GridPicture picture{.pattern = test::fullPattern(), .cursor = {1, 6}, .selection = SlotRect::single({1, 6})};
+    GridPicture picture{.slots = test::fullPattern(), .cursor = {1, 6}, .selection = SlotRect::single({1, 6})};
     for (const auto step : {3, 8, 11}) {
-        picture.pattern.at({1, step}) = Stop{};
-        picture.pattern.at({1, step - 1}) = Empty{};
+        picture.slots.at({1, step}) = Stop{};
+        picture.slots.at({1, step - 1}) = Empty{};
     }
-    picture.pattern.at({0, 4}) = Stop{};
-    picture.pattern.at({0, 5}) = Stop{};
+    picture.slots.at({0, 4}) = Stop{};
+    picture.slots.at({0, 5}) = Stop{};
     const auto part = places.slots(SlotRect::spanning({0, 0}, {2, 12})).expanded(5.0f);
     for (const auto& [scale, name] : {std::pair{0.6f, "raised-smallest"},
                                       {1.0f, "raised-usual"},

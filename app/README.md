@@ -4,7 +4,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 
 | Folder | What goes there | Size in units |
 |---|---|---|
-| `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
+| `grid` | 16 tracks by 32 steps with a line after every fourth track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 412 |
 | `controls` | Two rows with Play, loop, tempo, shuffle, velocity, undo and the tools for whole selections | 1264 x 104 |
 | | The button grid: Clear, Break, Stop note, step and ten buttons that move notes up and down | 344 x 177 |
 | `keyboard` | Piano keys | 912 x 124 |

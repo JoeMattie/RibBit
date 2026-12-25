@@ -2,9 +2,9 @@
 
 namespace iconsequence::test {
 
-Pattern busyPattern()
+SlotGrid busyPattern()
 {
-    Pattern pattern{.id = PatternId{1}};
+    SlotGrid pattern;
     const auto put = [&](int track, int step, int pitch, int velocity = 127, bool glide = false) {
         pattern.at({track, step}) = Note{Pitch{pitch}, InstrumentNumber{track + 1}, Velocity{velocity}, glide};
     };
@@ -30,17 +30,24 @@ Pattern busyPattern()
     }
     put(7, 2, 120, 127, true);
     put(7, 30, 115, 40);
+    for (int step = 1; step < stepCount; step += 5)
+        put(8, step, 84 + step % 7, 70);
+    for (int step = 2; step < stepCount; step += 8) {
+        put(9, step, 44, 100);
+        pattern.at({9, step + 3}) = Stop{};
+    }
+    put(11, 9, 96, 30);
     pattern.at({7, 28}) = PatternBreak{};
     return pattern;
 }
 
-Pattern fullPattern()
+SlotGrid fullPattern()
 {
     constexpr std::array majorScale{0, 2, 4, 5, 7, 9, 11};
     const auto inScale = [&](int index) { return 12 * (index / 7) + majorScale[static_cast<size_t>(index % 7)]; };
     constexpr int highest = Pitch::highest - Pitch::lowest;
 
-    Pattern pattern{.id = PatternId{1}};
+    SlotGrid pattern;
     for (int step = 0; step < stepCount; ++step) {
         const std::array<int, trackCount> aboveTheLowest{24,
                                                          step % 8 == 4 ? 26 : 50,
@@ -49,7 +56,15 @@ Pattern fullPattern()
                                                          highest - inScale(step),
                                                          highest * step / (stepCount - 1),
                                                          36 + inScale(step % 8),
-                                                         48 + 7 * (step / 8)};
+                                                         48 + 7 * (step / 8),
+                                                         12 + inScale(step / 2),
+                                                         60 - step,
+                                                         step % 2 == 0 ? 72 : 79,
+                                                         24 + 12 * (step % 4),
+                                                         72 - step,
+                                                         inScale(31 - step),
+                                                         step % 4 == 0 ? 0 : highest,
+                                                         40 + step % 3};
         for (int track = 0; track < trackCount; ++track)
             pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + aboveTheLowest[static_cast<size_t>(track)]},
                                              .instrument = InstrumentNumber{track == 7 ? step + 1 : track + 1},
@@ -59,14 +74,15 @@ Pattern fullPattern()
     return pattern;
 }
 
-Pattern patternWithManyStops()
+SlotGrid patternWithManyStops()
 {
-    constexpr std::array<int, trackCount> lengths{6, 1, 3, 2, 15, 4, 1, 7}; // From the note to its stop.
-    Pattern pattern{.id = PatternId{1}};
+    constexpr std::array<int, trackCount> lengths{6, 1, 3, 2,  15, 4, 1, 7,
+                                                  5, 9, 2, 12, 1,  8, 3, 10}; // From the note to its stop.
+    SlotGrid pattern;
     for (int track = 0; track < trackCount; ++track) {
         const auto length = lengths[static_cast<size_t>(track)];
         for (int step = 0; step + length < stepCount; step += length + 1) {
-            pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + 9 * track + step / 2},
+            pattern.at({track, step}) = Note{.pitch = Pitch{Pitch::lowest + 4 * track + step / 2},
                                              .instrument = InstrumentNumber{track + 1},
                                              .glide = step % 5 == 3};
             pattern.at({track, step + length}) = Stop{};
@@ -76,6 +92,26 @@ Pattern patternWithManyStops()
     pattern.at({3, 5}) = Empty{};
     pattern.at({7, 29}) = PatternBreak{};
     return pattern;
+}
+
+void fillColumn(Song& song, int place, const SlotGrid& grid)
+{
+    const auto& column = song.order.at(static_cast<size_t>(place));
+    for (int track = 0; track < trackCount; ++track)
+        for (int step = 0; step < stepCount; ++step)
+            song.findPattern(column.at(rowOf(track)).value())->at(inPattern({track, step})) = grid.at({track, step});
+}
+
+int appendColumn(Song& song)
+{
+    Column column;
+    for (int row = 0; row < rowCount; ++row) {
+        const auto number = static_cast<int>(song.patterns.size());
+        column.at(row) = patternWithNumber(number);
+        song.patterns.push_back({.id = patternWithNumber(number)});
+    }
+    song.order.push_back(column);
+    return static_cast<int>(song.order.size()) - 1;
 }
 
 } // namespace iconsequence::test

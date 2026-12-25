@@ -15,11 +15,14 @@ SlotRect wholeStep(int step);
 //   -----+-----------+-----------+----
 //    1   | slot 0,0  | slot 0,1  | ...
 //    2   | slot 1,0  | slot 1,1  | ...
+//
+// Tracks that belong together, because one row of the arranger holds them, have a line between them and the next ones.
 class GridLayout {
 public:
-    // In page units. With the 1264 x 328 area from the shell, these leave slots of exactly 39 x 39.
+    // In page units. With the 1264 x 412 area from the shell, these leave slots of exactly 39 x 24.375.
     static constexpr float headerHeight = 16.0f;
     static constexpr float trackLabelWidth = 16.0f;
+    static constexpr float groupGap = 2.0f;
 
     GridLayout() = default;
     explicit GridLayout(juce::Rectangle<int> area);
@@ -29,6 +32,8 @@ public:
     juce::Rectangle<float> allSlots() const { return body; }
     juce::Rectangle<float> header(int step) const;
     juce::Rectangle<float> trackLabel(int track) const;
+    // The line under a group, from the track labels to the last step. Not for the last group.
+    juce::Rectangle<float> lineUnderGroup(int group) const;
 
     // Empty for the header, the track labels and anywhere outside.
     std::optional<SlotPosition> slotAt(juce::Point<float>) const;
@@ -46,6 +51,8 @@ public:
 
 private:
     juce::Point<float> fromFirstSlot(juce::Point<float>) const;
+    float topOf(int track) const; // From the top of the first one.
+    int trackAt(float distanceFromTop) const;
 
     juce::Rectangle<float> body;
     float slotWidth = 0;
