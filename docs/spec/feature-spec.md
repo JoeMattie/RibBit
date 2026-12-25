@@ -435,7 +435,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
 | Undo | None found | **Wanted.** What it covers and how far back it goes are proposed below. | First version (Proposal) |
-| Tracks | 8, and one pattern has them all | **12 in 4 rows.** A pattern has 3 tracks, and 4 of them play together (decided by Louie, 2026-12-25). See [patterns and songs](#2-ours-patterns-and-songs). | First version |
+| Tracks | 8, and one pattern has them all | **16 in 4 rows.** A pattern has 4 tracks, and 4 patterns play together (decided by Louie, 2026-12-25). See [patterns and songs](#2-ours-patterns-and-songs). | First version |
 | Pattern length | Always 32 steps, ended early with a pattern break | The same. There is **no separate length setting**. | First version |
 | Notes per slot | One | **One note per slot, and one note per row at a time, always.** No chords inside a slot. A chord uses several rows, or a synth sound that makes a chord from one note. | First version |
 | How long a note rings | Until the next note or stop on its track | **The same,** decided for good by Louie, 2026-12-24, after trying hold marks. There are none, but a line shows which note a stop ends. See [How long notes ring](#how-long-notes-ring). | First version |
@@ -907,7 +907,7 @@ After Undo has taken back a take, Redo brings all of it back, with the changes b
 
 All of this is **Proposal**, for the first version. iSequence obeys a break only when the playhead reaches it, so it can play steps that lie after a break. Ours follows one simple rule instead:
 
-> **A step on or after the break never starts playing.** The break that counts is the earliest one on any of the 12 tracks. It ends all four patterns of the column. A break on step N leaves N − 1 steps.
+> **A step on or after the break never starts playing.** The break that counts is the earliest one on any of the 16 tracks. It ends all four patterns of the column. A break on step N leaves N − 1 steps.
 
 The app checks this each time a step ends, using the patterns as they are at that moment. In this section and the next one, "the pattern" on screen or playing means the four patterns of a column together.
 
@@ -1104,11 +1104,11 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 
 ## 2. Ours: patterns and songs
 
-**Decided** by Louie, 2026-12-25: a song is a grid of patterns, 4 rows high. Louie: "it is a grid where you can slot patterns, and it is a 4 rows actually, and each pattern is 3 tracks high, so you have 12 total tracks visible at any time." And: "with the 4 track version you can make just a few patterns and accomplish same thing". The rest of this section is **Proposal** unless a row says **Decided**.
+**Decided** by Louie, 2026-12-25: a song is a grid of patterns, 4 rows high. Louie: "it is a grid where you can slot patterns, and it is a 4 rows actually". He first named 3 tracks for each pattern, and then 4, for chords: "we want the pattern to all be the same so they can be moved easily between rows in the grid. so the easiest is to just make them all 4 and let them have extra. 4x4 has to be enough." The rest of this section is **Proposal** unless a row says **Decided**.
 
 ### Rules
 
-- **Decided:** a pattern is 3 tracks by 32 steps. A song has 4 rows. The pattern in row 1 plays on tracks 1 to 3, the one in row 2 on tracks 4 to 6, then 7 to 9 and 10 to 12. All 12 tracks are visible at once.
+- **Decided:** a pattern is 4 tracks by 32 steps. A song has 4 rows. The pattern in row 1 plays on tracks 1 to 4, the one in row 2 on tracks 5 to 8, then 9 to 12 and 13 to 16. All 16 tracks are visible at once.
 - A song is a list of **columns**, played from left to right. The four patterns of a column play together. The number above a column is its place in the song, counted from 1.
 - A slot of the grid holds only a pattern number, or nothing. The notes belong to the pattern. The same pattern can stand in several slots, also in different rows, and an edit changes it everywhere.
 - **Decided:** patterns have plain numbers, and one list for all rows. Any pattern can go into any row.
@@ -1288,7 +1288,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Topic | What ours does | When |
 |---|---|---|
 | Where | A big **Mixer** button at the right end of the two rows of controls, as tall as both (decided by Louie, 2026-12-24). It opens a panel over the lower part of the window. The grid and the button stay visible above it. The button is lit while the mixer is open, and pressing it again closes the mixer (Proposal). Its border is the green of the frog and its word is white. Its four faders are green, pink, green and near white, from left to right. While it is lit, they have the dark colour of every lit button. The panel holds the 8 track faders, with MUTE and SOLO under each, and the master. | First version |
-| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **65%** in a new song, because 12 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
+| Track volume | A fader for each track, shown as **0 to 100%** in whole numbers. 100% lets all of the sound through, 50% half of it, and 0% is silent. It starts at **65%** in a new song, because 16 tracks together are louder than the 8 of iSequence, which start at 80%. | First version |
 | How the fader feels | The amount is the position squared, as in iSequence. So 80% sits 89% of the way up, 50% sits 71% up, and halfway up is 25%. The song stores the percentage, not the position. | First version |
 | Setting it exactly | Double-click or double-tap puts it back to 65%. Tapping the number lets you type one. | First version |
 | Volume changes during playback | Smoothed over 20 ms, so there are no clicks. | First version |
