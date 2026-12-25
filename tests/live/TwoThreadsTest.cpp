@@ -84,9 +84,10 @@ private:
 
 bool isPossible(const Playhead& playhead, const Song& song)
 {
-    if (playhead.position.pattern == PatternId{})
-        return playhead.position.step == 0;
-    return song.findPattern(playhead.position.pattern) && playhead.position.step >= 0 && playhead.position.step < 32;
+    const auto [place, step] = playhead.position;
+    if (!place)
+        return step == 0;
+    return *place >= 0 && *place < static_cast<int>(song.order.size()) && step >= 0 && step < 32;
 }
 
 bool settlesSoon(const LiveEngine& engine)

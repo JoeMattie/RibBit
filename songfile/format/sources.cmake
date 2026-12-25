@@ -6,6 +6,7 @@ set(sources
     Finish.cpp
     JsonTree.cpp
     JsonWriter.cpp
+    OldSongs.cpp
     SongReader.cpp
     SoundReader.cpp
     SoundRules.cpp)
@@ -16,6 +17,7 @@ set(tests
     tests/LaterSoundsTest.cpp
     tests/LimitsTest.cpp
     tests/NoteLengthTest.cpp
+    tests/OldSongsTest.cpp
     tests/Progress.cpp
     tests/ReadingRulesTest.cpp
     tests/RoundTripTest.cpp

@@ -32,7 +32,7 @@ private:
 /// Something to do at the beginning of the next block. SongPlayer has a function for each.
 ///
 /// The song may be edited before that. So a command from the screen also names what it means, and then
-/// the name counts. Without one, places and patterns count in the song that the next block plays.
+/// the name counts. Without one, places count in the song that the next block plays.
 struct PlayFromStep {
     PlayPosition from;
     std::optional<StepName> name = {};
@@ -42,7 +42,7 @@ struct JumpToStep {
     std::optional<StepName> name = {};
 };
 struct JumpToPlace {
-    int orderIndex;
+    int place;
     std::optional<Identity> name = {};
 };
 struct StopPlaying {};
@@ -103,7 +103,7 @@ public:
 
     /// See Sequencer.
     void jumpTo(const PlayPosition& to) { add(JumpToStep{to}); }
-    void jumpToPlace(int orderIndex) { add(JumpToPlace{orderIndex}); }
+    void jumpToPlace(int place) { add(JumpToPlace{place}); }
 
     /// True once after a jump could not happen when its time came, or a named play when its place or
     /// pattern was gone.
@@ -129,6 +129,9 @@ public:
     /// The state and the step after the last render().
     PlayState state() const { return sequencer.state(); }
     const PlayPosition& position() const { return sequencer.position(); }
+
+    /// See Sequencer::playingColumn().
+    std::optional<Identity> playingColumn() const { return sequencer.playingColumn(); }
     bool isJumpWaiting() const { return sequencer.isJumpWaiting(); }
     bool isSilent() const { return synth.isSilent(); }
 

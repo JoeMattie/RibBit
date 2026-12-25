@@ -18,14 +18,9 @@ double secondsBetween(LineMotion::Clock::time_point from, LineMotion::Clock::tim
     return std::chrono::duration<double>(to - from).count();
 }
 
-bool isInSamePattern(const PlayPosition& a, const PlayPosition& b)
-{
-    return a.pattern == b.pattern && a.orderIndex == b.orderIndex;
-}
-
 bool isInSameRound(const StepCrossing& a, const StepCrossing& b)
 {
-    return a.run == b.run && isInSamePattern(a.position, b.position);
+    return a.run == b.run && a.position.place == b.position.place;
 }
 } // namespace
 

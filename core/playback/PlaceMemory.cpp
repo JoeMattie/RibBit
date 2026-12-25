@@ -7,12 +7,12 @@
 
 namespace iconsequence {
 
-bool PlaceMemory::isUpToDate(const std::vector<SongPlace>& order) const
+bool PlaceMemory::isUpToDate(const std::vector<Column>& order) const
 {
-    return std::ranges::equal(known, order, {}, {}, &SongPlace::identity);
+    return std::ranges::equal(known, order, {}, {}, &Column::identity);
 }
 
-FollowedPlace PlaceMemory::follow(const FollowedPlace& place, const std::vector<SongPlace>& order) const
+FollowedPlace PlaceMemory::follow(const FollowedPlace& place, const std::vector<Column>& order) const
 {
     if (const auto index = findPlace(order, place.identity))
         return {place.identity, *index};
@@ -22,7 +22,7 @@ FollowedPlace PlaceMemory::follow(const FollowedPlace& place, const std::vector<
     return {place.identity, static_cast<int>(order.size()), true};
 }
 
-std::optional<PlaceRange> PlaceMemory::follow(const PlaceRange& group, const std::vector<SongPlace>& order) const
+std::optional<PlaceRange> PlaceMemory::follow(const PlaceRange& group, const std::vector<Column>& order) const
 {
     std::optional<PlaceRange> found;
     const int last = std::min(group.last, static_cast<int>(known.size()) - 1);
@@ -33,10 +33,10 @@ std::optional<PlaceRange> PlaceMemory::follow(const PlaceRange& group, const std
     return found;
 }
 
-void PlaceMemory::remember(const std::vector<SongPlace>& order)
+void PlaceMemory::remember(const std::vector<Column>& order)
 {
     known.clear();
-    std::ranges::transform(order, std::back_inserter(known), &SongPlace::identity);
+    std::ranges::transform(order, std::back_inserter(known), &Column::identity);
 }
 
 } // namespace iconsequence

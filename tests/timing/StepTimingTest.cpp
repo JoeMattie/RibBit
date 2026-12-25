@@ -17,14 +17,14 @@ constexpr std::array tempos{40, 97, 120, 133, 171, 280};
 constexpr std::array shuffles{0, 33, 67, 100};
 constexpr std::array sampleRates{44100, 48000, 96000};
 
-/// Where a looped 32-step pattern starts its steps, counted from 0 without end.
+/// Where a looped column of 32 steps starts its steps, counted from 0 without end.
 std::int64_t dueFrame(std::int64_t step, const Song& song, int sampleRate)
 {
     const int delay = step % 2 == 1 ? song.shuffle.value() : 0;
     return reference::frameAt(step, delay, song.tempo.value(), sampleRate);
 }
 
-/// Checks every note on every track of a looped full pattern.
+/// Checks every note on every track of a looped full column.
 void checkEveryStart(const Song& song, int sampleRate, std::int64_t steps, std::span<const int> blockSizes)
 {
     SequencerRun run(sampleRate);
@@ -32,12 +32,13 @@ void checkEveryStart(const Song& song, int sampleRate, std::int64_t steps, std::
     run.frames(song, dueFrame(steps, song, sampleRate), blockSizes);
 
     REQUIRE(run.events.size() == static_cast<std::size_t>(steps * trackCount));
+    const reference::Tracks tracks = reference::tracksAt(song, 0);
     std::int64_t wrong = 0;
     for (std::int64_t index = 0; index < steps * trackCount; ++index) {
         const std::int64_t step = index / trackCount;
         const int track = static_cast<int>(index % trackCount);
         const reference::Expected expected{
-            dueFrame(step, song, sampleRate), track, song.patterns[0].at({track, static_cast<int>(step % stepCount)})};
+            dueFrame(step, song, sampleRate), track, tracks.at(track).at(step % stepCount)};
         if (run.events[index] != expected && wrong++ == 0)
             CHECK_MESSAGE(false, "step " << step << " started at " << run.events[index].frame << ", not at " << expected.frame);
     }

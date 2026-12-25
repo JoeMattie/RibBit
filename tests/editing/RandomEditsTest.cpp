@@ -3,6 +3,7 @@
 #include "core/edit/Editor.h"
 #include "core/edit/SlotCommands.h"
 #include "tests/editing/PaperGrid.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -14,16 +15,16 @@ using namespace iconsequence;
 
 namespace {
 
-constexpr PatternId editedPattern{1};
+constexpr int editedPlace = 0;
 constexpr int drumKit = 2;
 
-using DragCommand = Command (*)(PatternId, const SlotRect&, SlotDistance);
+using DragCommand = Command (*)(int, const SlotRect&, SlotDistance);
 constexpr DragCommand copyByDragging = copySlots;
 
 /// One person at work: the real editor, and the same grid and undo list on paper.
 class Session {
 public:
-    explicit Session(unsigned seed) : dice(seed), editor(songWithDrums()), grid(PaperGrid::from(pattern())) {}
+    explicit Session(unsigned seed) : dice(seed), editor(songWithDrums()), grid(PaperGrid::from(slots())) {}
 
     void step()
     {
@@ -34,7 +35,7 @@ public:
             undo();
         else
             redo();
-        REQUIRE(PaperGrid::from(pattern()) == grid);
+        REQUIRE(PaperGrid::from(slots()) == grid);
         REQUIRE(restOfSong() == restAtFirst);
         REQUIRE(editor.canUndo() == !older.empty());
         REQUIRE(editor.canRedo() == !newer.empty());
@@ -44,12 +45,12 @@ public:
     {
         while (!older.empty()) {
             undo();
-            REQUIRE(PaperGrid::from(pattern()) == grid);
+            REQUIRE(PaperGrid::from(slots()) == grid);
         }
         CHECK_FALSE(editor.canUndo());
         while (!newer.empty()) {
             redo();
-            REQUIRE(PaperGrid::from(pattern()) == grid);
+            REQUIRE(PaperGrid::from(slots()) == grid);
         }
         CHECK_FALSE(editor.canRedo());
     }
@@ -60,32 +61,32 @@ private:
         Song song = makeNewSong();
         song.instruments.push_back({.name = "Drums", .isDrum = true, .controls = {}});
         song.instruments.push_back({.name = "Lead", .controls = {}});
-        Pattern other;
-        other.id = PatternId{2};
-        writeTrack(other, 6, "C2 . stop D2~ break");
-        song.patterns.push_back(other);
+        song.patterns.push_back({.id = PatternId{5}});
+        song.order.push_back(Column::with(PatternId{5}, 2));
+        writeTrack(song, 1, 6, "C2 . stop D2~ break");
         return song;
     }
 
-    const Pattern& pattern() const { return editor.song().patterns[0]; }
+    SlotGrid slots() const { return slotsOf(editor.song(), editor.song().order[editedPlace]); }
     /// The song without the slots that this test edits.
     Song restOfSong() const
     {
         Song rest = editor.song();
-        rest.patterns[0].slots = {};
+        for (const auto& pattern : rest.order[editedPlace].patterns)
+            rest.findPattern(*pattern)->slots = {};
         return rest;
     }
 
     int between(int low, int high) { return low + static_cast<int>(dice() % static_cast<unsigned>(high - low + 1)); }
     bool coin() { return between(0, 1) == 1; }
-    SlotPosition anywhere() { return {between(0, 7), between(0, 31)}; }
+    SlotPosition anywhere() { return {between(0, 11), between(0, 31)}; }
 
     SlotRect anyRect()
     {
         if (between(0, 9) == 0)
-            return SlotRect::wholePattern();
+            return SlotRect::wholeGrid();
         const SlotPosition corner = anywhere();
-        return {.track = corner.track, .step = corner.step, .tracks = between(1, 8 - corner.track),
+        return {.track = corner.track, .step = corner.step, .tracks = between(1, 12 - corner.track),
             .steps = between(1, between(0, 2) == 0 ? 32 - corner.step : std::min(6, 32 - corner.step))};
     }
 
@@ -117,7 +118,7 @@ private:
     /// Fills the clipboard. It is checked here, because both grids paste from it later.
     void copy(const SlotRect& rect)
     {
-        clipboard = copySlots(pattern(), rect);
+        clipboard = copySlots(slots(), rect);
         REQUIRE(grid.isCopiedBy(clipboard, rect));
     }
 
@@ -130,11 +131,11 @@ private:
         case 0: {
             copy(rect);
             next.clear(rect);
-            return change(cutSlots(editedPattern, rect), next);
+            return change(cutSlots(editedPlace, rect), next);
         }
         case 1: {
             next.clear(rect);
-            return change(clearSlots(editedPattern, rect), next);
+            return change(clearSlots(editedPlace, rect), next);
         }
         case 2: return copy(rect);
         case 3: {
@@ -143,19 +144,19 @@ private:
             const bool gapsErase = coin();
             next.paste(position, clipboard, gapsErase);
             return change(
-                pasteSlots(editedPattern, position, clipboard, {.gaps = gapsErase ? Gaps::erase : Gaps::keep}), next);
+                pasteSlots(editedPlace, position, clipboard, {.gaps = gapsErase ? Gaps::erase : Gaps::keep}), next);
         }
         case 4: {
-            const SlotDistance distance{between(-9, 9), between(-40, 40)}; // Often past an edge.
+            const SlotDistance distance{between(-13, 13), between(-40, 40)}; // Often past an edge.
             const bool copies = coin();
             next.drag(rect, distance.tracks, distance.steps, copies);
-            return change((copies ? copyByDragging : moveSlots)(editedPattern, rect, distance), next);
+            return change((copies ? copyByDragging : moveSlots)(editedPlace, rect, distance), next);
         }
         case 5: {
             const int semitones = between(-5, 5);
             const bool includeDrums = coin();
             const bool allowed = next.transpose(rect, semitones, includeDrums ? 0 : drumKit);
-            return change(transposeSlots(editedPattern, rect, semitones, {.includeDrums = includeDrums}), next, allowed);
+            return change(transposeSlots(editedPlace, rect, semitones, {.includeDrums = includeDrums}), next, allowed);
         }
         case 6: {
             const int presses = between(-40, 40);
@@ -163,27 +164,27 @@ private:
                 next.rotateRight(rect);
             for (int press = 0; press > presses; --press)
                 next.rotateLeft(rect);
-            return change(rotateSlots(editedPattern, rect, presses), next);
+            return change(rotateSlots(editedPlace, rect, presses), next);
         }
         case 7: {
             const int velocity = between(1, 127);
             next.setVelocity(rect, velocity);
-            return change(setVelocity(editedPattern, rect, Velocity{velocity}), next);
+            return change(setVelocity(editedPlace, rect, Velocity{velocity}), next);
         }
         case 8: {
             const bool glide = coin();
             next.setGlide(rect, glide);
-            return change(setGlide(editedPattern, rect, glide), next);
+            return change(setGlide(editedPlace, rect, glide), next);
         }
         case 9: {
             const int instrument = between(1, 3);
             next.setInstrument(rect, instrument);
-            return change(setInstrumentOfNotes(editedPattern, rect, InstrumentNumber{instrument}), next);
+            return change(setInstrumentOfNotes(editedPlace, rect, InstrumentNumber{instrument}), next);
         }
         default: {
             const Slot slot = anySlot();
             next.write(position, slot);
-            return change(setSlot(editedPattern, position, slot), next);
+            return change(setSlot(editedPlace, position, slot), next);
         }
         }
     }

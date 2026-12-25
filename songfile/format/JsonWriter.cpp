@@ -101,6 +101,12 @@ void JsonWriter::flag(bool value)
     written += value ? "true" : "false";
 }
 
+void JsonWriter::nothing()
+{
+    startValue();
+    written += "null";
+}
+
 void JsonWriter::compact(std::string_view json, std::size_t mostSize)
 {
     for (std::size_t index = 0; index < json.size() && size() <= mostSize;) {

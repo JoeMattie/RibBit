@@ -2,15 +2,19 @@
 #include "songfile/format/FieldReader.h"
 #include "songfile/format/FileNotes.h"
 #include "songfile/format/FileWriter.h"
+#include "songfile/format/OldSongs.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundReader.h"
 #include "songfile/format/SoundText.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
 #include <set>
 #include <utility>
+#include <vector>
 
 namespace iconsequence {
 
@@ -23,10 +27,20 @@ std::string patternName(int number)
     return (number < 10 ? "Pattern 0" : "Pattern ") + std::to_string(number);
 }
 
-bool isEmpty(const Pattern& pattern)
+/// `size` counts tracks or steps.
+std::string count(int size, const std::string& thing)
 {
-    return pattern == Pattern{.id = pattern.id};
+    return std::to_string(size) + " " + thing + (size == 1 ? "" : "s");
 }
+
+std::string shapeInWords(int rows, int tracks, int steps)
+{
+    return count(rows, "row") + " of " + count(tracks, "track") + " with " + count(steps, "step");
+}
+
+/// The steps of a pattern in the file, by tracks. An old pattern has more of them than one of today.
+using ReadTracks = std::array<TrackSlots, oldTrackCount>;
+static_assert(tracksInPattern <= oldTrackCount);
 
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
 /// that a small file cannot make a huge song.
@@ -40,7 +54,10 @@ public:
     FileNotes notes;
 
 private:
+    std::optional<Error> readShape();
     bool readOrder(JsonValue list);
+    std::optional<int> readPatternNumber(JsonValue value);
+    void readColumn(JsonValue source);
     void readSongFields(JsonValue source);
     void readTracks();
     void readTrack(int track, JsonValue source);
@@ -49,17 +66,28 @@ private:
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
     bool readSavedSounds();
     void readPatterns(JsonValue list);
-    Pattern readPattern(int number, FieldReader& fields);
+    ReadTracks readPattern(int number, FieldReader& fields);
     std::optional<Slot> readSlot(FieldReader& fields);
+
+    int highestNumber() const { return isOld ? highestOldPatternNumber : highestPatternNumber; }
+    int tracksInFile() const { return isOld ? oldTrackCount : trackCount; }
 
     FieldReader& file;
     const SoundRules& rules;
+    bool isOld = false;        // From before there were rows.
+    std::vector<int> oldOrder; // Only then.
+    int placesWithoutPattern = 0;
 };
 
 std::optional<Error> SongReader::read()
 {
     if (auto refused = readHead(file, songFile, notes))
         return refused;
+    isOld = notes.isFileOlder();
+    notes.report.convertedShape = isOld;
+    if (!isOld)
+        if (auto refused = readShape())
+            return refused;
     const JsonValue songFields = file.object("song");
     const JsonValue patterns = file.list("patterns");
     const JsonValue order = file.list("order");
@@ -67,7 +95,7 @@ std::optional<Error> SongReader::read()
         return damagedFile(songFile);
     if (!readOrder(order))
         return tooBigToOpen(songFile);
-    if (song.order.empty())
+    if (song.order.empty() && oldOrder.empty())
         return damagedFile(songFile);
 
     readSongFields(songFields);
@@ -80,24 +108,76 @@ std::optional<Error> SongReader::read()
     return std::nullopt;
 }
 
+/// This app shows one shape only. A song with another one is not damaged, so it is refused and not repaired.
+std::optional<Error> SongReader::readShape()
+{
+    const JsonValue source = file.object("shape");
+    FieldReader fields(source, {"rows", "tracksInPattern", "steps"});
+    constexpr int most = 1'000'000;
+    const auto rows = fields.exact("rows", 1, most);
+    const auto tracks = fields.exact("tracksInPattern", 1, most);
+    const auto steps = fields.exact("steps", 1, most);
+    if (!rows || !tracks || !steps)
+        return damagedFile(songFile);
+    if (*rows != rowCount || *tracks != tracksInPattern || *steps != stepCount)
+        return Error{ErrorKind::refused,
+                     "This song has " + shapeInWords(*rows, *tracks, *steps) + ". This version of "
+                         ICONSEQUENCE_PRODUCT_NAME " opens songs that have "
+                         + shapeInWords(rowCount, tracksInPattern, stepCount) + ". The file stays as it is."};
+    notes.add("The shape", fields);
+    return std::nullopt;
+}
+
 /// Whether the order is short enough.
 bool SongReader::readOrder(JsonValue list)
 {
-    int leftOut = 0;
     for (const JsonMember& entry : list.members()) {
-        const double number = std::round(entry.value.number().value_or(-1));
-        if (number < 0 || number > highestPatternNumber) {
-            ++leftOut;
-            continue;
-        }
-        if (number != entry.value.number())
-            notes.addRepair("The order", "a number that was not whole");
-        song.order.push_back(patternWithNumber(static_cast<int>(number)));
-        if (song.order.size() > mostOrderEntries)
+        if (!isOld)
+            readColumn(entry.value);
+        else if (const auto number = readPatternNumber(entry.value))
+            oldOrder.push_back(*number);
+        else
+            ++placesWithoutPattern;
+        if (song.order.size() > mostOrderEntries || oldOrder.size() > mostOrderEntries)
             return false;
     }
-    notes.addLeftOut(leftOut, "position that named no pattern", "positions that named no pattern");
+    notes.addLeftOut(placesWithoutPattern, "position that named no pattern", "positions that named no pattern");
     return true;
+}
+
+/// Empty when the value names no pattern.
+std::optional<int> SongReader::readPatternNumber(JsonValue value)
+{
+    const double number = std::round(value.number().value_or(-1));
+    if (number < 0 || number > highestNumber())
+        return std::nullopt;
+    if (number != value.number())
+        notes.addRepair("The order", "a number that was not whole");
+    return static_cast<int>(number);
+}
+
+/// The numbers of the patterns in one column from the top row down, with null for an empty slot.
+void SongReader::readColumn(JsonValue source)
+{
+    Column column;
+    int row = 0;
+    bool isWhole = source.members().size() == rowCount;
+    for (const JsonMember& member : source.members()) {
+        if (row == rowCount)
+            break;
+        const auto number = readPatternNumber(member.value);
+        if (number)
+            column.at(row) = patternWithNumber(*number);
+        isWhole = isWhole && (number || member.value.isNothing());
+        ++row;
+    }
+    if (column.isEmpty()) {
+        ++placesWithoutPattern;
+        return;
+    }
+    if (!isWhole)
+        notes.addRepair("The order", "a slot that was not right");
+    song.order.push_back(column);
 }
 
 void SongReader::readSongFields(JsonValue source)
@@ -113,15 +193,21 @@ void SongReader::readSongFields(JsonValue source)
 
 void SongReader::readTracks()
 {
+    // What a track had in version 1 when nobody had touched its fader.
+    if (isOld)
+        for (int track = 0; track < oldTrackCount; ++track)
+            song.tracks[static_cast<std::size_t>(track)].volume = Volume{80};
     const JsonValue list = file.list("tracks");
     if (!list.exists())
         return;
+    const int expected = tracksInFile();
     int track = 0;
     for (const JsonMember& member : list.members())
-        if (track < trackCount)
+        if (track < expected)
             readTrack(track++, member.value);
-    if (list.members().size() != trackCount)
-        notes.addRepair("The tracks", std::to_string(list.members().size()) + " in the file instead of 8");
+    if (list.members().size() != static_cast<std::size_t>(expected))
+        notes.addRepair("The tracks", std::to_string(list.members().size()) + " in the file instead of "
+                                          + std::to_string(expected));
 }
 
 void SongReader::readTrack(int track, JsonValue source)
@@ -225,41 +311,51 @@ bool SongReader::readSavedSounds()
 
 void SongReader::readPatterns(JsonValue list)
 {
-    const std::set<PatternId> played(song.order.begin(), song.order.end());
-    std::set<int> numbers;
+    std::map<int, ReadTracks> found;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
         FieldReader fields(member.value, {"number", "cells"});
-        const auto number = fields.exact("number", 0, highestPatternNumber);
-        if (!number || !numbers.insert(*number).second) {
+        const auto number = fields.exact("number", 0, highestNumber());
+        if (!number || found.contains(*number)) {
             ++leftOut;
             continue;
         }
-        const Pattern pattern = readPattern(*number, fields);
-        if (isEmpty(pattern) && !played.contains(pattern.id))
-            continue;
-        song.patterns.push_back(pattern);
+        found.emplace(*number, readPattern(*number, fields));
     }
     notes.addLeftOut(leftOut, "pattern without a valid number of its own",
                      "patterns without a valid number of their own");
+    if (isOld) {
+        std::erase_if(found, [this](const auto& pattern) {
+            return pattern.second == ReadTracks{} && std::ranges::find(oldOrder, pattern.first) == oldOrder.end();
+        });
+        return takeOldPatterns(song, std::move(found), oldOrder);
+    }
+    for (const auto& [number, tracks] : found) {
+        Pattern& pattern = song.patterns.emplace_back();
+        pattern.id = patternWithNumber(number);
+        std::ranges::copy_n(tracks.begin(), tracksInPattern, pattern.slots.begin());
+    }
 }
 
-Pattern SongReader::readPattern(int number, FieldReader& fields)
+ReadTracks SongReader::readPattern(int number, FieldReader& fields)
 {
-    Pattern pattern{.id = patternWithNumber(number)};
+    ReadTracks tracks{};
     const std::string part = patternName(number);
     NameList unknown;
     int leftOut = 0;
     for (const JsonMember& member : fields.list("cells").members()) {
         FieldReader cell(member.value, {"track", "step", "type", "pitch", "instrument", "velocity", "glide"});
-        const auto track = cell.exact("track", 1, trackCount);
+        const auto track = cell.exact("track", 1, isOld ? oldTrackCount : tracksInPattern);
         const auto step = cell.exact("step", 1, stepCount);
-        const auto slot = readSlot(cell);
-        if (!track || !step || !slot || pattern.at({*track - 1, *step - 1}) != Slot{Empty{}}) {
+        const auto read = readSlot(cell);
+        Slot* slot = track && step ? &tracks.at(static_cast<std::size_t>(*track - 1))
+                                          .at(static_cast<std::size_t>(*step - 1))
+                                   : nullptr;
+        if (!slot || !read || *slot != Slot{Empty{}}) {
             ++leftOut;
             continue;
         }
-        pattern.at({*track - 1, *step - 1}) = *slot;
+        *slot = *read;
         unknown.addNew(cell.takeUnknown());
         if (!cell.clean())
             notes.add(part + ", track " + std::to_string(*track) + ", step " + std::to_string(*step), cell);
@@ -268,7 +364,7 @@ Pattern SongReader::readPattern(int number, FieldReader& fields)
     // One line for the whole pattern, because a newer app may have added something to every note.
     notes.addUnknown(part, unknown);
     notes.addLeftOut(leftOut, "slot of " + part, "slots of " + part);
-    return pattern;
+    return tracks;
 }
 
 std::optional<Slot> SongReader::readSlot(FieldReader& fields)
@@ -298,8 +394,8 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     const auto tree = readTree(text, songFile, error);
     if (!tree)
         return *error;
-    FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "tracks", "master",
-                                    "instruments", "savedSounds", "patterns", "order"});
+    FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "shape", "tracks",
+                                    "master", "instruments", "savedSounds", "patterns", "order"});
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;

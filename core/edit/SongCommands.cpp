@@ -1,9 +1,9 @@
 #include "core/edit/SongCommands.h"
 
+#include "core/edit/NewPattern.h"
 #include "core/edit/Refused.h"
 
 #include <algorithm>
-#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -19,11 +19,11 @@ Error noSuchPosition()
     return refused("There is no such position in the song.");
 }
 
-/// For a command that takes positions away.
-Status checkPositionsLeft(const Song& song)
+/// For a command that takes something out of the order.
+Status checkSomethingPlays(const Song& song)
 {
     if (song.order.empty())
-        return refused("A song needs at least one position.");
+        return refused("A song needs at least one pattern.");
     return Done{};
 }
 
@@ -32,108 +32,119 @@ Error missingPattern()
     return refused("That pattern is no longer in the song.");
 }
 
-int positionCount(const Song& song)
+int placeCount(const Song& song)
 {
     return static_cast<int>(song.order.size());
 }
 
-bool isPosition(const Song& song, int orderIndex)
+bool isPlace(const Song& song, int place)
 {
-    return orderIndex >= 0 && orderIndex < positionCount(song);
+    return place >= 0 && place < placeCount(song);
 }
 
-bool arePositions(const Song& song, int orderIndex, int count)
+bool arePlaces(const Song& song, int place, int count)
 {
-    return isPosition(song, orderIndex) && count >= 1 && count <= positionCount(song) - orderIndex;
+    return isPlace(song, place) && count >= 1 && count <= placeCount(song) - place;
 }
 
-bool isAllowed(PatternId id)
+bool isSlot(const Song& song, OrderSlot slot)
 {
-    return id >= lowestPatternId && id <= highestPatternId;
+    return isPlace(song, slot.place) && slot.row >= 0 && slot.row < rowCount;
 }
 
-PatternId after(PatternId id)
+std::optional<PatternId>& at(Song& song, OrderSlot slot)
 {
-    return PatternId{static_cast<std::uint32_t>(id) + 1};
+    return song.order.at(slot.place).at(slot.row);
 }
 
-/// Nothing would be lost by using this id for a new pattern.
-bool isFree(const Song& song, PatternId id)
+const std::optional<PatternId>& at(const Song& song, OrderSlot slot)
 {
-    const Pattern* pattern = song.findPattern(id);
-    if (!pattern)
-        return true;
-    Pattern blank;
-    blank.id = id;
-    return *pattern == blank && std::ranges::find(song.order, id, &SongPlace::pattern) == song.order.end();
+    return song.order.at(slot.place).at(slot.row);
 }
 
-std::optional<PatternId> lowestFreeId(const Song& song)
+bool hasPattern(const Song& song, OrderSlot slot)
 {
-    for (PatternId id = lowestPatternId; isAllowed(id); id = after(id))
-        if (isFree(song, id))
-            return id;
-    return std::nullopt;
+    return isSlot(song, slot) && at(song, slot);
 }
 
-/// Puts a pattern in the song, in place of any that has the same id. Sorted patterns stay sorted,
-/// but those of an opened song can be in any order.
-void store(Song& song, Pattern pattern)
+Error emptySlot()
 {
-    if (Pattern* existing = song.findPattern(pattern.id)) {
-        *existing = std::move(pattern);
-        return;
-    }
-    const auto place = std::ranges::find_if(song.patterns, [&](const Pattern& other) { return other.id > pattern.id; });
-    song.patterns.insert(place, std::move(pattern));
+    return refused("There is no pattern here.");
 }
 
-/// Plays a pattern at a new position, from 0 to the length of the order.
-Status insertPosition(Song& song, int orderIndex, PatternId id)
+/// Inserts a column at a place from 0 to the length of the order.
+Status insertColumn(Song& song, int place, Column column)
 {
-    if (orderIndex < 0 || orderIndex > positionCount(song))
+    if (place < 0 || place > placeCount(song))
         return noSuchPosition();
-    song.order.insert(song.order.begin() + orderIndex, id);
+    column.identity = Identity();
+    song.order.insert(song.order.begin() + place, std::move(column));
     return Done{};
 }
 
-/// Gives a pattern a free id and plays it. Do both at once, or the id would still count as free.
-Status addAndPlay(Song& song, int orderIndex, Pattern pattern)
+Status playAgain(Song& song, int place, const std::vector<Column>& group)
 {
-    const auto id = lowestFreeId(song);
-    if (!id)
-        return refused("A song can have " + std::to_string(mostPatterns) + " patterns at most.");
-    pattern.id = *id;
-    pattern.identity = Identity();
-    store(song, std::move(pattern));
-    return insertPosition(song, orderIndex, *id);
+    for (const Column& column : group) {
+        for (const auto& id : column.patterns)
+            if (id && !song.findPattern(*id))
+                return missingPattern();
+        if (const Status status = insertColumn(song, place++, column); !status)
+            return status;
+    }
+    return Done{};
 }
 
-Status copyAndPlay(Song& song, int orderIndex, const std::vector<Pattern>& group)
+Status copyAndPlay(Song& song, int place, const CopiedColumns& group)
 {
+    // Each new pattern is played at once, or its number would still count as free.
     std::map<PatternId, PatternId> copies;
-    for (const Pattern& original : group) {
-        const auto known = copies.find(original.id);
-        const Status status = known == copies.end() ? addAndPlay(song, orderIndex, original)
-                                                    : insertPosition(song, orderIndex, known->second);
-        if (!status)
+    for (const Column& original : group.columns) {
+        if (const Status status = insertColumn(song, place, {}); !status)
             return status;
-        copies.emplace(original.id, song.order.at(orderIndex));
-        ++orderIndex;
+        for (int row = 0; row < rowCount; ++row) {
+            const auto& id = original.at(row);
+            if (!id)
+                continue;
+            auto& slot = song.order.at(place).at(row);
+            if (const auto known = copies.find(*id); known != copies.end()) {
+                slot = known->second;
+                continue;
+            }
+            const auto pattern = std::ranges::find(group.patterns, *id, &Pattern::id);
+            if (const Status status = putNewPattern(song, slot, *pattern); !status)
+                return status;
+            copies.emplace(*id, *slot);
+        }
+        ++place;
     }
     return Done{};
 }
 
-Status playAgain(Song& song, int orderIndex, const std::vector<PatternId>& group)
+/// The empty slot to the right of this one, in a new column if need be.
+OrderSlot makeRoomAfter(Song& song, OrderSlot slot)
 {
-    for (const PatternId id : group) {
-        if (!song.findPattern(id))
-            return missingPattern();
-        if (const Status status = insertPosition(song, orderIndex, id); !status)
-            return status;
-        ++orderIndex;
-    }
-    return Done{};
+    const OrderSlot next{slot.place + 1, slot.row};
+    if (!isPlace(song, next.place) || at(song, next))
+        song.order.insert(song.order.begin() + next.place, Column{});
+    return next;
+}
+
+/// Whether taking this pattern away leaves nothing in its column.
+bool isAlone(const Song& song, OrderSlot slot)
+{
+    return song.order.at(slot.place) == Column::with(*at(song, slot), slot.row);
+}
+
+/// Where a dragged pattern lands before empty columns go. The end of the song is no new place for the last column.
+OrderSlot landingSlot(const Song& song, OrderSlot from, OrderSlot to)
+{
+    const bool isEndBehindItself = to.place == placeCount(song) && from.place + 1 == to.place && isAlone(song, from);
+    return isEndBehindItself ? OrderSlot{from.place, to.row} : to;
+}
+
+void dropEmptyColumns(Song& song)
+{
+    std::erase_if(song.order, [](const Column& column) { return column.isEmpty(); });
 }
 
 Error emptyGroup()
@@ -218,54 +229,51 @@ Command setMasterVolume(Volume volume)
             }};
 }
 
-Command addPattern(int orderIndex)
+Command addColumn(int place)
 {
-    return {"Add pattern", std::nullopt,
-        [=](Song& song) -> Status { return addAndPlay(song, orderIndex, Pattern{}); }};
-}
-
-Command copyPattern(PatternId pattern, int orderIndex)
-{
-    return {"Copy pattern", std::nullopt, [=](Song& song) -> Status {
-                const Pattern* original = song.findPattern(pattern);
-                return original ? addAndPlay(song, orderIndex, *original) : missingPattern();
+    return {"Add pattern", std::nullopt, [place](Song& song) -> Status {
+                if (const Status status = insertColumn(song, place, {}); !status)
+                    return status;
+                for (auto& slot : song.order.at(place).patterns)
+                    if (const Status status = putNewPattern(song, slot, {}); !status)
+                        return status;
+                return Done{};
             }};
 }
 
-Command removePattern(PatternId pattern)
+Command copyColumn(int place)
 {
-    return {"Remove pattern", std::nullopt, [pattern](Song& song) -> Status {
-                if (std::erase_if(song.patterns, [=](const Pattern& other) { return other.id == pattern; }) == 0)
-                    return missingPattern();
-                std::erase(song.order, pattern);
-                return checkPositionsLeft(song);
+    return {"Copy pattern", std::nullopt, [place](Song& song) -> Status {
+                if (!isPlace(song, place))
+                    return noSuchPosition();
+                return copyAndPlay(song, place + 1, copyPlaces(song, place, 1));
             }};
 }
 
-Command insertInOrder(int orderIndex, PatternId pattern)
+Command insertInOrder(int place, Column column)
 {
-    return {"Add to song", pattern,
-        [=](Song& song) -> Status { return playAgain(song, orderIndex, {pattern}); }};
+    return {"Add to song", std::nullopt,
+        [place, column](Song& song) -> Status { return playAgain(song, place, {column}); }};
 }
 
-Command removeFromOrder(int orderIndex, int count)
+Command removeFromOrder(int place, int count)
 {
     return {"Remove from song", std::nullopt, [=](Song& song) -> Status {
-                if (!arePositions(song, orderIndex, count))
+                if (!arePlaces(song, place, count))
                     return noSuchPosition();
-                const auto first = song.order.begin() + orderIndex;
+                const auto first = song.order.begin() + place;
                 song.order.erase(first, first + count);
-                return checkPositionsLeft(song);
+                return checkSomethingPlays(song);
             }};
 }
 
-Command moveInOrder(int fromIndex, int toIndex)
+Command moveInOrder(int fromPlace, int toPlace)
 {
     return {"Reorder song", std::nullopt, [=](Song& song) -> Status {
-                if (!isPosition(song, fromIndex) || !isPosition(song, toIndex))
+                if (!isPlace(song, fromPlace) || !isPlace(song, toPlace))
                     return noSuchPosition();
-                const auto from = song.order.begin() + fromIndex;
-                const auto to = song.order.begin() + toIndex;
+                const auto from = song.order.begin() + fromPlace;
+                const auto to = song.order.begin() + toPlace;
                 if (from < to)
                     std::rotate(from, from + 1, to + 1);
                 else
@@ -274,43 +282,134 @@ Command moveInOrder(int fromIndex, int toIndex)
             }};
 }
 
-Command setInOrder(int orderIndex, PatternId pattern)
+Command addPatternAfter(OrderSlot slot)
 {
-    return {"Choose pattern", std::nullopt, [=](Song& song) -> Status {
-                if (!isPosition(song, orderIndex))
+    return {"Add pattern", std::nullopt, [slot](Song& song) -> Status {
+                if (!isSlot(song, slot))
                     return noSuchPosition();
-                if (!song.findPattern(pattern)) {
-                    if (!isAllowed(pattern))
-                        return refused("Pattern numbers go from 00 to 99.");
-                    Pattern blank;
-                    blank.id = pattern;
-                    store(song, std::move(blank));
-                }
-                song.order.at(orderIndex).pattern = pattern;
+                return putNewPattern(song, at(song, makeRoomAfter(song, slot)), {});
+            }};
+}
+
+Command copyPattern(OrderSlot slot)
+{
+    return {"Copy pattern", std::nullopt, [slot](Song& song) -> Status {
+                if (!hasPattern(song, slot))
+                    return emptySlot();
+                const Pattern original = *song.findPattern(*at(song, slot));
+                return putNewPattern(song, at(song, makeRoomAfter(song, slot)), original);
+            }};
+}
+
+Command repeatPattern(OrderSlot slot)
+{
+    return {"Repeat pattern", std::nullopt, [slot](Song& song) -> Status {
+                if (!hasPattern(song, slot))
+                    return emptySlot();
+                const auto pattern = at(song, slot);
+                at(song, makeRoomAfter(song, slot)) = pattern;
                 return Done{};
             }};
 }
 
-std::vector<Pattern> copyPositions(const Song& song, int orderIndex, int count)
+Command addPatternIn(OrderSlot slot)
 {
-    std::vector<Pattern> group;
-    if (arePositions(song, orderIndex, count))
-        for (int index = orderIndex; index < orderIndex + count; ++index)
-            group.push_back(*song.findPattern(song.order.at(index)));
-    return group;
-}
-
-Command insertGroupInOrder(int orderIndex, std::vector<PatternId> group)
-{
-    return {"Paste patterns", std::nullopt, [orderIndex, group = std::move(group)](Song& song) -> Status {
-                return group.empty() ? emptyGroup() : playAgain(song, orderIndex, group);
+    return {"Add pattern", std::nullopt, [slot](Song& song) -> Status {
+                if (!isSlot(song, slot))
+                    return noSuchPosition();
+                if (at(song, slot))
+                    return refused("There is a pattern here already.");
+                return putNewPattern(song, at(song, slot), {});
             }};
 }
 
-Command pasteAsCopies(std::vector<Pattern> group, int orderIndex)
+Command removeFromColumn(OrderSlot slot)
 {
-    return {"Paste copies", std::nullopt, [orderIndex, group = std::move(group)](Song& song) -> Status {
-                return group.empty() ? emptyGroup() : copyAndPlay(song, orderIndex, group);
+    return {"Remove from song", std::nullopt, [slot](Song& song) -> Status {
+                if (!hasPattern(song, slot))
+                    return emptySlot();
+                at(song, slot).reset();
+                dropEmptyColumns(song);
+                return checkSomethingPlays(song);
+            }};
+}
+
+Command movePattern(OrderSlot from, OrderSlot to)
+{
+    return {"Move pattern", std::nullopt, [from, to](Song& song) -> Status {
+                if (!hasPattern(song, from))
+                    return emptySlot();
+                const OrderSlot target = landingSlot(song, from, to);
+                if (target.place == placeCount(song))
+                    song.order.emplace_back();
+                if (!isSlot(song, target))
+                    return noSuchPosition();
+                std::swap(at(song, from), at(song, target));
+                dropEmptyColumns(song);
+                return Done{};
+            }};
+}
+
+OrderSlot slotAfterMove(const Song& before, OrderSlot from, OrderSlot to)
+{
+    if (!hasPattern(before, from) || to.place <= from.place)
+        return to;
+    const bool columnGoes = isAlone(before, from) && !hasPattern(before, to);
+    return {columnGoes ? to.place - 1 : to.place, to.row};
+}
+
+Command setInOrder(OrderSlot slot, PatternId pattern)
+{
+    return {"Choose pattern", std::nullopt, [=](Song& song) -> Status {
+                if (!isSlot(song, slot))
+                    return noSuchPosition();
+                if (pattern < lowestPatternId || pattern > highestPatternId)
+                    return refused("Pattern numbers go from 0 to " + std::to_string(mostPatterns - 1) + ".");
+                if (!song.findPattern(pattern)) {
+                    Pattern blank;
+                    blank.id = pattern;
+                    song.patterns.insert(std::ranges::upper_bound(song.patterns, pattern, {}, &Pattern::id), blank);
+                }
+                at(song, slot) = pattern;
+                return Done{};
+            }};
+}
+
+Command removePattern(PatternId pattern)
+{
+    return {"Remove pattern", std::nullopt, [pattern](Song& song) -> Status {
+                if (std::erase_if(song.patterns, [=](const Pattern& other) { return other.id == pattern; }) == 0)
+                    return missingPattern();
+                for (Column& column : song.order)
+                    std::ranges::replace(column.patterns, std::optional(pattern), std::nullopt);
+                dropEmptyColumns(song);
+                return checkSomethingPlays(song);
+            }};
+}
+
+CopiedColumns copyPlaces(const Song& song, int place, int count)
+{
+    CopiedColumns group;
+    if (!arePlaces(song, place, count))
+        return group;
+    group.columns.assign(song.order.begin() + place, song.order.begin() + place + count);
+    for (const Pattern& pattern : song.patterns)
+        if (std::ranges::any_of(group.columns, [&](const Column& column) { return column.holds(pattern.id); }))
+            group.patterns.push_back(pattern);
+    return group;
+}
+
+Command pasteAsCopies(CopiedColumns group, int place)
+{
+    return {"Paste copies", std::nullopt, [place, group = std::move(group)](Song& song) -> Status {
+                return group.isEmpty() ? emptyGroup() : copyAndPlay(song, place, group);
+            }};
+}
+
+Command insertGroupInOrder(int place, std::vector<Column> group)
+{
+    return {"Paste patterns", std::nullopt, [place, group = std::move(group)](Song& song) -> Status {
+                return group.empty() ? emptyGroup() : playAgain(song, place, group);
             }};
 }
 

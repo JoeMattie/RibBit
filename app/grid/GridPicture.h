@@ -2,13 +2,13 @@
 
 #include "../options/Toggles.h"
 #include "GridLayout.h"
-#include "core/model/Pattern.h"
+#include "core/model/Column.h"
 
 namespace iconsequence::grid {
 
 // Everything the grid shows at one moment. Drawing depends on nothing else.
 struct GridPicture {
-    Pattern pattern;
+    SlotGrid slots;
     SlotPosition cursor;
     SlotRect selection;
     std::optional<int> playheadStep; // Empty when the playhead is in another pattern, or is the line on top.

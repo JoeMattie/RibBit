@@ -3,6 +3,7 @@
 
 #include "export/render/SongRender.h"
 #include "synth/engine/LiveEngine.h"
+#include "tests/support/Songs.h"
 #include "tests/timing/SequencerRun.h"
 
 #include <doctest/doctest.h>
@@ -11,6 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -56,18 +58,19 @@ Sound playLive(const Song& song, int sampleRate, std::size_t frames, std::span<c
     return sound;
 }
 
-/// Three patterns with notes, stops, glides, breaks and several instruments.
+/// Notes on all tracks, stops, glides, breaks and several instruments.
 Song busySong(int tempo, int shuffle)
 {
     Song song = makeNewSong();
     song.tempo = Tempo{tempo};
     song.shuffle = Shuffle{shuffle};
     song.instruments.push_back({.name = "Second", .controls = {}});
-    addTo(song);
-    addTo(song);
+    const PatternId second = addTo(song).id;
+    const PatternId third = addTo(song).id;
+    song.order[1].patterns = {third, std::nullopt, second};
     int number = 0;
     for (Pattern& pattern : song.patterns)
-        for (int track = 0; track < trackCount; ++track)
+        for (int track = 0; track < tracksInPattern; ++track)
             for (int step = track % 3; step < stepCount; step += 1 + (track + step) % 4) {
                 ++number;
                 pattern.at({track, step}) = number % 7 == 0 ? Slot{Stop{}}
@@ -77,9 +80,9 @@ Song busySong(int tempo, int shuffle)
                                                                   .velocity = Velocity{40 + number % 80},
                                                                   .glide = number % 5 == 0}};
             }
-    song.patterns[1].at({6, 11}) = PatternBreak{};
+    slotIn(song, 1, {6, 11}) = PatternBreak{};
     song.tracks[2].volume = Volume{35};
-    song.order.push_back(song.patterns[1].id);
+    song.order.push_back(again(song.order[1]));
     return song;
 }
 
@@ -132,7 +135,7 @@ TEST_CASE("the sound itself changes on the exact sample where a note is due")
                     Song song = makeNewSong();
                     song.tempo = Tempo{tempo};
                     song.shuffle = Shuffle{shuffle};
-                    song.patterns[0].at({4, step}) = Note{};
+                    slotIn(song, 0, {4, step}) = Note{};
                     const auto due = static_cast<std::size_t>(reference::frameAt(step, step % 2 == 1 ? shuffle : 0, tempo, sampleRate));
                     const Sound live = playLive(song, sampleRate, due + 200, sizes);
                     const auto heard = static_cast<std::size_t>(

@@ -19,10 +19,11 @@ namespace iconsequence {
 /// What the screen shows of playback.
 struct Playhead {
     PlayState state = PlayState::stopped;
-    /// The step that plays now, or that played last. The pattern is 0 before the first play(), and while
-    /// a pattern plays on that was taken out of the song. orderIndex is empty while its place is not in
-    /// the playing order.
+    /// The step that plays now, or that played last. The place is empty before the first play(), and while
+    /// a column plays on that was taken out of the song.
     PlayPosition position;
+    /// Identity::tag() of that column, whether or not the song still has it. 0 before the first play().
+    std::uint32_t column = 0;
     /// True while a jump waits for this step to end, so what plays next is not what comes next in the song.
     bool isJumpWaiting = false;
     /// Every command up to this number shows in it, and a newer one may too. See LiveEngine::commandsSent().
@@ -51,9 +52,8 @@ struct SoundClock {
 /// false in the rare case that the sound thread is so far behind that no more fit, and the command is
 /// then lost. They wait until there is a song, and a block with no samples leaves them waiting.
 ///
-/// Places and patterns count in the song that was sent last, as the person sees it. When a later edit
-/// moves them, the engine finds them again. It never takes another one instead: what is gone by then is
-/// refused.
+/// Places count in the song that was sent last, as the person sees it. When a later edit moves them, the
+/// engine finds them again. It never takes another one instead: what is gone by then is refused.
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
@@ -77,20 +77,19 @@ public:
 
     /// Starts at this step at once and cuts off notes that still ring from before. A key that is held
     /// down goes on until the song has a note or a stop on its track. See choosePlayStart().
-    /// If the place or the pattern is deleted before the next block, nothing starts, and
-    /// takeRefusedJump() tells it.
+    /// If the place is deleted before the next block, nothing starts, and takeRefusedJump() tells it.
     bool play(const PlayPosition& from);
 
     /// While playing, lets the step that plays now end and goes on from this one, in time. If by then the
-    /// step is on or after a pattern break, or its place or pattern is gone, playback goes on in order.
+    /// step is on or after a pattern break, or its place is gone, playback goes on in order.
     /// See takeRefusedJump(). Does nothing while stopped.
     bool jumpTo(const PlayPosition& to);
 
-    /// While playing, lets the step that plays now end and goes on in the pattern at this place of the
-    /// playing order, with the step that comes next: after step 9 comes step 10. If it has no such step
-    /// to play, step 1 of the next pattern that can play comes instead, looking from this place on.
+    /// While playing, lets the step that plays now end and goes on at this place of the playing order,
+    /// with the step that comes next: after step 9 comes step 10. If it has no such step to play, step 1
+    /// of the next place that can play comes instead, looking from this one on.
     /// If the place is gone by then, playback goes on in order. Does nothing while stopped.
-    bool jumpToPlace(int orderIndex);
+    bool jumpToPlace(int place);
 
     /// True once after a jump could not happen when its time came. Call it on a timer, from one place only.
     bool takeRefusedJump();
@@ -104,14 +103,14 @@ public:
     /// A slot, or the button of a step, is pressed down or let go. Its notes sound until then, or until
     /// the song needs their tracks. A press while the song plays does nothing, so that it does not disturb
     /// the song. Letting go ends only what the same slot or button started. A slot without a note is silent.
-    bool slotDown(PatternId pattern, SlotPosition position);
+    bool slotDown(int place, SlotPosition position);
     bool slotUp(SlotPosition position);
-    bool stepDown(PatternId pattern, int step);
+    bool stepDown(int place, int step);
     bool stepUp(int step);
 
     /// The same as slotDown(), but lets go by itself after a beat. It goes away when the grid no longer
     /// uses it.
-    bool soundSlot(PatternId pattern, SlotPosition position);
+    bool soundSlot(int place, SlotPosition position);
 
     /// A key of the on-screen keyboard goes down or up. The note sounds on this track at once.
     /// `when` is the moment of the touch. Live recording uses it to find the nearest step.
@@ -124,7 +123,7 @@ public:
     bool setRecording(bool on);
     std::vector<RecordedSlot> takeRecorded();
 
-    /// The state, pattern and step always belong together. See settled().
+    /// The state, column and step always belong together. See settled().
     Playhead playhead() const;
 
     /// How many commands were accepted so far, which is also the number of the last one. A playhead with a
@@ -152,7 +151,7 @@ public:
     int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
 
 private:
-    bool sound(PatternId pattern, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
+    bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
     void publishPlayhead() noexcept;
     void publishSoundClock(Clock::time_point now, double secondsBefore) noexcept;

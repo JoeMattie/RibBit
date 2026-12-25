@@ -2,6 +2,7 @@
 #include "synth/mix/Limiter.h"
 #include "synth/voices/tests/Measure.h"
 #include "tests/support/AllocationCount.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -26,7 +27,7 @@ Song busySong(int beatsPerMinute = 280)
     for (int track = 0; track < trackCount; ++track) {
         song.tracks[static_cast<std::size_t>(track)].volume = Volume{100};
         for (int step = 0; step < stepCount; ++step)
-            song.patterns[0].at({track, step}) =
+            slotIn(song, 0, {track, step}) =
                 Note{.pitch = Pitch{36 + (track * 11 + step * 5) % 84}, .glide = step % 5 == 4};
     }
     return song;

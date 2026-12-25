@@ -157,7 +157,7 @@ TEST_CASE("redrawing only what changed looks the same as drawing everything")
                                       with(start, [](auto& p) { p.playheadStep.reset(); }),
                                       with(start, [](auto& p) { p.cursor = {7, 31}; }),
                                       with(start, [](auto& p) { p.selection = SlotRect::single(p.cursor); }),
-                                      with(start, [](auto& p) { p.selection = SlotRect::wholePattern(); }),
+                                      with(start, [](auto& p) { p.selection = SlotRect::wholeGrid(); }),
                                       with(start, [](auto& p) { p.pattern.at({7, 28}) = Empty{}; }),
                                       with(start, [](auto& p) { p.pattern.at({0, 3}) = PatternBreak{}; }),
                                       with(start, [](auto& p) { p.pattern.at({0, 0}) = PatternBreak{}; }),

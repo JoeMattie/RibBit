@@ -88,7 +88,7 @@ TEST_CASE("selecting keeps the cursor inside the selection")
     CHECK(workspace.selection() == SlotRect::wholeTrack(2));
     CHECK(workspace.cursor() == SlotPosition{2, 3});
     workspace.selectAll();
-    CHECK(workspace.selection() == SlotRect::wholePattern());
+    CHECK(workspace.selection() == SlotRect::wholeGrid());
     workspace.tapSlot({1, 1});
     CHECK(workspace.selection() == SlotRect::single({1, 1}));
 }

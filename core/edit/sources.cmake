@@ -1,6 +1,7 @@
 set(sources
     Editor.cpp
     InstrumentCommands.cpp
+    NewPattern.cpp
     RecordCommands.cpp
     Selection.cpp
     SlotCommands.cpp

@@ -85,12 +85,9 @@ TEST_CASE("one sound file that is opened twice gives two sounds, which can stand
 
 TEST_CASE("only empty patterns that never play are left out")
 {
-    Song song = makeNewSong();
-    song.patterns.push_back({.id = PatternId{2}});
-    song.patterns.push_back({.id = PatternId{3}});
+    Song song = makeNewSong(); // It has patterns 1 to 4.
     song.patterns[2].at({0, 0}) = Stop{};
-    song.patterns.push_back({.id = PatternId{4}});
-    song.order.push_back(PatternId{4});
+    song.order = {Column::with(PatternId{1}), Column::with(PatternId{4}, 3)};
 
     const Song back = opened(textOf(song)).song;
     REQUIRE(back.patterns.size() == 3);
@@ -167,7 +164,8 @@ TEST_CASE("a song that is not sound is not written")
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
 
     song = makeNewSong();
-    song.patterns[0].id = song.order[0] = patternWithNumber(mostPatterns);
+    song.patterns[3].id = patternWithNumber(mostPatterns);
+    song.order[0].at(3) = song.patterns[3].id;
     CHECK(songToText(song, test::synthRules()).error().kind == ErrorKind::refused);
 }
 

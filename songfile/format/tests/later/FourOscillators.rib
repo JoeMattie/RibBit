@@ -1,7 +1,7 @@
 {
   "format": "pattern-song",
-  "formatVersion": 2,
-  "oldestReader": 1,
+  "formatVersion": 3,
+  "oldestReader": 2,
   "savedBy": "A later version",
   "song": {
     "title": "Größe \"eins\" 🎵",
@@ -9,6 +9,11 @@
     "comment": "First line\nSecond line\twith a tab and a \\",
     "tempo": 133,
     "shuffle": 37
+  },
+  "shape": {
+    "rows": 4,
+    "tracksInPattern": 3,
+    "steps": 32
   },
   "tracks": [
     {
@@ -50,6 +55,26 @@
       "volume": 80,
       "mute": false,
       "solo": false
+    },
+    {
+      "volume": 65,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 12,
+      "mute": true,
+      "solo": false
+    },
+    {
+      "volume": 64,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 100,
+      "mute": false,
+      "solo": true
     }
   ],
   "master": {
@@ -4284,7 +4309,7 @@
           "type": "stop"
         },
         {
-          "track": 8,
+          "track": 3,
           "step": 32,
           "type": "note",
           "pitch": 120,
@@ -4310,9 +4335,29 @@
     }
   ],
   "order": [
-    0,
-    0,
-    3,
-    12
+    [
+      0,
+      null,
+      null,
+      3
+    ],
+    [
+      0,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      3,
+      0,
+      3
+    ],
+    [
+      12,
+      null,
+      null,
+      null
+    ]
   ]
 }

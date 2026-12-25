@@ -91,7 +91,7 @@ void ButtonGrid::addPitchButtons()
 
 void ButtonGrid::refresh()
 {
-    const auto selected = copySlots(workspace.shownPattern(), workspace.selection()).slots;
+    const auto selected = copySlots(workspace.shownSlots(), workspace.selection()).slots;
     clear.setEnabled(std::ranges::any_of(selected, holdsAnything));
     const bool isNoteSelected = workspace.isNoteSelected();
     for (auto* button : pitchButtons)
