@@ -878,7 +878,10 @@ TEST_CASE("an instrument stays with its sound when the app had to call that one 
         REQUIRE(instrument.sound()->name == "A");
         REQUIRE(instrument.preset());
         CHECK(instrument.preset()->sound->name == "A 2");
+        CHECK(instrument.shownName() == "A 2");
         CHECK_FALSE(instrument.differsFromPreset());
+        for (const auto& [question, answers] : rig.asked) // So the message must not say that it has another name.
+            CHECK_FALSE(question.text.contains("instrument"));
         SUBCASE("Rename")
         {
             REQUIRE(instrument.renamePreset("C"));
