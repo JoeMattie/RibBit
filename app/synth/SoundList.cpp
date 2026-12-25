@@ -12,7 +12,25 @@ constexpr int soundGap = 4;
 constexpr int shelfHeadingHeight = 15;
 constexpr int gapBeforeOwn = 14;
 constexpr int secondsToConfirm = 4;
-constexpr double deleteWarningMilliseconds = 500.0; // How long Really delete? must show before a press can delete.
+constexpr int nameInQuestionWidth = 140; // One line of the button, beside its warning sign.
+
+juce::String quoted(const juce::String& name)
+{
+    return juce::String::fromUTF8("“") + name + juce::String::fromUTF8("”");
+}
+
+// The spaces in the name never end a line. A long name keeps its end, because that is where a number stands.
+juce::String askToDelete(const juce::String& name)
+{
+    auto line = quoted(name) + "?";
+    for (int left = name.length() - 1;
+         left > 0 && juce::GlyphArrangement::getStringWidthInt(look::font::body(), line) > nameInQuestionWidth; --left)
+        line = quoted(name.substring(0, left - left / 3).trimEnd() + juce::String::fromUTF8("…") +
+                      name.getLastCharacters(left / 3).trimStart()) +
+               "?";
+    constexpr juce::juce_wchar noBreakSpace = 0xa0;
+    return "Really delete " + line.replaceCharacter(' ', noBreakSpace);
+}
 } // namespace
 
 class SoundList::SoundButton final : public juce::TextButton {
@@ -146,18 +164,11 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     heading.setMinimumHorizontalScale(1.0f);
     done.onClick = [this] { onDone(); };
     rename.onClick = [this] { onRename(); };
-    remove.addMouseListener(this, false);
-    remove.onStateChange = [this] { // JUCE puts it down for a key too, and once more when the mouse lets go.
-        if (remove.isDown() && !isHeldByMouse)
-            beginPress();
-    };
     remove.onClick = [this] {
-        if (!soundToDelete) {
+        const auto wasMeant = deleting.wasMeant();
+        if (!soundToDelete)
             askBeforeDeleting(ownSoundInUse());
-            return;
-        }
-        const auto mayDelete = std::exchange(pressMayDelete, std::nullopt);
-        if (mayDelete.value_or(questionHasWaitedLongEnough()))
+        else if (wasMeant)
             deleteOwn();
     };
     done.setTooltip("Goes back to the controls of this sound");
@@ -177,10 +188,10 @@ void SoundList::refresh()
     builtIn->refresh();
     own->refresh();
     const auto ownInUse = ownSoundInUse();
-    rename.setVisible(ownInUse.has_value());
     remove.setVisible(ownInUse.has_value());
     if (soundToDelete && !(ownInUse && isSamePreset(*soundToDelete, *ownInUse)))
         askBeforeDeleting(std::nullopt);
+    rename.setVisible(ownInUse && !soundToDelete);
     done.setEnabled(!instrument.isEmptySlot());
     heading.setText((instrument.isEmptySlot() ? "Choose a sound for the new instrument " : "Sound for instrument ") +
                         juce::String(instrument.number().value()),
@@ -196,8 +207,10 @@ void SoundList::resized()
     done.setBounds(side.removeFromBottom(look::size::touchTarget));
     side.removeFromBottom(look::size::gap);
     auto ownRow = side.removeFromBottom(look::size::touchTarget);
-    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - look::size::gap) / 2));
-    ownRow.removeFromLeft(look::size::gap);
+    if (!soundToDelete) { // Or else the question needs the room.
+        rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - look::size::gap) / 2));
+        ownRow.removeFromLeft(look::size::gap);
+    }
     remove.setBounds(ownRow);
 
     own->setBounds(area.removeFromRight(ownShelfWidth));
@@ -211,45 +224,21 @@ std::optional<OwnPresetId> SoundList::ownSoundInUse() const
     return preset && preset->isOwn ? std::optional{preset->id()} : std::nullopt;
 }
 
-void SoundList::mouseDown(const juce::MouseEvent& event)
-{
-    if (event.eventComponent != &remove)
-        return;
-    isHeldByMouse = true;
-    beginPress();
-}
-
-void SoundList::mouseUp(const juce::MouseEvent& event)
-{
-    if (event.eventComponent == &remove)
-        isHeldByMouse = false;
-}
-
-bool SoundList::questionHasWaitedLongEnough() const
-{
-    return soundToDelete &&
-           juce::Time::getMillisecondCounterHiRes() - questionShownSince >= deleteWarningMilliseconds;
-}
-
-void SoundList::beginPress()
-{
-    pressMayDelete = questionHasWaitedLongEnough();
-}
-
 // Deleting a preset is not part of the song, so undo cannot bring it back.
 void SoundList::askBeforeDeleting(std::optional<OwnPresetId> id)
 {
     const auto isNewQuestion = id.has_value() != soundToDelete.has_value() ||
                                (id && soundToDelete && !isSamePreset(*id, *soundToDelete));
     soundToDelete = std::move(id);
-    if (isNewQuestion) {
-        questionShownSince = juce::Time::getMillisecondCounterHiRes();
-        pressMayDelete.reset();
-    }
+    if (isNewQuestion)
+        deleting.warningAppears();
     const auto isAsking = soundToDelete.has_value();
-    remove.setButtonText(isAsking ? "Really delete?" : "Delete");
-    remove.setTooltip(isAsking ? "Tap again to delete your sound for good"
+    const auto name = isAsking ? toText(soundToDelete->name) : juce::String{};
+    remove.setButtonText(isAsking ? askToDelete(name) : "Delete");
+    remove.setTooltip(isAsking ? "Tap again to delete " + quoted(name) + " for good"
                                : "Deletes your own sound from this list. Songs that use it keep it.");
+    rename.setVisible(!isAsking && ownSoundInUse());
+    resized();
     look::setWarning(remove, isAsking);
     if (isAsking && remove.hasKeyboardFocus(false))
         done.grabKeyboardFocus(); // So that Return does not answer when it is held or pressed once more.

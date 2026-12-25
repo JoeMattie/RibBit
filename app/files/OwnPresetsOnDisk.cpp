@@ -45,6 +45,11 @@ struct OwnPresetsOnDisk::Saved {
     OwnPresetNumber lateOne = 0; // After a rename: the sound that has the new name when it ends late.
 };
 
+struct OwnPresetsOnDisk::LookedAgain {
+    std::vector<SaveEnd> news;
+    bool canStillEnd = false; // Or else the drive has answered.
+};
+
 // What is on the disk, and every step that touches it.
 //
 // It knows a sound by its number. The list can give a name to another sound before the drive has let go of it.
@@ -165,6 +170,20 @@ public:
         return {Done{}, takeNews()};
     }
 
+    // For a name that a save may have given to its file, also after the person gave that save up.
+    LookedAgain lookAgain(OwnPresetNumber sound)
+    {
+        settleSaver();
+        for (auto& end : lookAfterGiveUp(sound)) {
+            end.saved = true;
+            end.leftThere.clear(); // The person knows about those.
+            news.push_back(std::move(end));
+        }
+        const auto canStillEnd = std::ranges::any_of(
+            waiting, [&](const auto& one) { return one.second.number > 0 && one.second.preset.number == sound; });
+        return {takeNews(), canStillEnd};
+    }
+
     std::vector<SaveEnd> settle()
     {
         settleSaver();
@@ -261,24 +280,39 @@ private:
     }
 
     // The file of a save that the person gave up can be there or not. So look before each change of the sound, until
-    // the drive has answered once.
-    void lookAfterGiveUp(OwnPresetNumber sound)
+    // the drive has answered once. Returns the saves whose file is there.
+    std::vector<SaveEnd> lookAfterGiveUp(OwnPresetNumber sound)
     {
+        std::vector<SaveEnd> worked;
         std::erase_if(waiting, [&](const auto& one) {
             const auto& save = one.second;
             if (save.number == 0 || save.preset.number != sound || !save.end.finished)
                 return false;
             Checksum content;
             const auto result = disk.checksum(save.end.file, content);
-            if (result == DiskResult::done && content == save.end.content)
+            if (result == DiskResult::done && content == save.end.content) {
                 hasBeenSaved(save);
+                worked.push_back(save.end);
+            }
             const auto hasAnswered = result == DiskResult::done || result == DiskResult::missing;
             if (!hasAnswered)
                 known.try_emplace(
                     sound, KnownSound{soundOf(save),
                                       save.preset.folder}); // Or else Delete would do nothing and say that it is gone.
+            else if (result == DiskResult::missing)
+                forget(sound, save.end); // Or else its name would stay taken.
             return hasAnswered;
         });
+        return worked;
+    }
+
+    // The file that this save should have written is not there.
+    void forget(OwnPresetNumber sound, const SaveEnd& save)
+    {
+        const auto now = known.find(sound);
+        if (now != known.end() && now->second.sound.content == save.content &&
+            disk.resolved(now->second.sound.file) == save.file)
+            known.erase(now);
     }
 
     // What the person should hear about earlier saves is collected until the next answer.
@@ -531,14 +565,16 @@ Status OwnPresetsOnDisk::remove(const OwnPresetId& id)
     return Done{};
 }
 
-Status OwnPresetsOnDisk::mayTake(const OwnPresetId& id, OwnPresetNumber sound) const
+Status OwnPresetsOnDisk::mayTake(const OwnPresetId& id, OwnPresetNumber sound)
 {
     const auto isOldName = std::ranges::any_of(
         oldNames, [&](const auto& one) { return one.first != sound && isSamePreset(one.second, id); });
-    const auto isLateName = std::ranges::any_of(lateRenames, [&](const auto& one) {
+    const auto late = std::ranges::find_if(lateRenames, [&](const auto& one) {
         return one.second.from != sound && isSamePreset(one.second.renamed.id(), id);
     });
-    return isOldName || isLateName ? Status{nameIsStillInUse()} : Status{Done{}};
+    if (late != lateRenames.end())
+        lookAfterLateRename(late->second.renamed.number);
+    return isOldName || late != lateRenames.end() ? Status{nameIsStillInUse()} : Status{Done{}};
 }
 
 // Closing the app
@@ -647,6 +683,20 @@ void OwnPresetsOnDisk::showLateRename(const SaveEnd& end)
         changes.sendChangeMessage();
     }
     lateRenames.erase(late);
+}
+
+// Nobody tells how it ended when the person gave it up, or when its sound was changed again.
+void OwnPresetsOnDisk::lookAfterLateRename(OwnPresetNumber lateOne)
+{
+    if (changesRunning.contains(lateOne)) // Such as an earlier look, on a slow drive.
+        return;
+    changeFiles(
+        lateOne, [this, lateOne] { return files->lookAgain(lateOne); },
+        [this, lateOne](const LookedAgain& looked) {
+            tell(looked.news);
+            if (!looked.canStillEnd)
+                std::erase_if(lateRenames, [&](const auto& one) { return one.second.renamed.number == lateOne; });
+        });
 }
 
 void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)

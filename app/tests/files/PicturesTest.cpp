@@ -182,6 +182,46 @@ TEST_CASE("Return and Escape never pick an answer that loses something")
         }
 }
 
+TEST_CASE("an answer that loses something counts only when its question has been there for half a second")
+{
+    struct Asked {
+        explicit Asked(const Question& question, const juce::String& label) : box(question), answer(label)
+        {
+            box.onAnswer = [this](int) { isAnswered = true; };
+        }
+        void pressByScreenReader()
+        {
+            auto handler = static_cast<juce::Component&>(PageRig::button(box, answer)).createAccessibilityHandler();
+            REQUIRE(handler->getActions().invoke(juce::AccessibilityActionType::press));
+        }
+
+        QuestionBox box;
+        juce::String answer;
+        bool isAnswered = false;
+    };
+    const auto questions = everyQuestion();
+    std::vector<std::unique_ptr<Asked>> asked;
+    for (const auto& [name, question] : questions)
+        for (const auto& answer : question.answers) {
+            CAPTURE(name);
+            CAPTURE(answer.label);
+            auto& one = *asked.emplace_back(std::make_unique<Asked>(question, answer.label));
+            one.pressByScreenReader();
+            test::deliverMessages();
+            CHECK(one.isAnswered != answersThatLose.contains(answer.label));
+        }
+
+    juce::Thread::sleep(600);
+    for (const auto& one : asked) {
+        CAPTURE(one->box.getTitle());
+        CAPTURE(one->answer);
+        if (!one->isAnswered)
+            one->pressByScreenReader();
+        test::deliverMessages();
+        CHECK(one->isAnswered);
+    }
+}
+
 TEST_CASE("every answer that loses something has a warning, no other has one, and nobody has to see its colour")
 {
     juce::StringArray found;
