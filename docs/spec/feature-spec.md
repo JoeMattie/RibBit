@@ -30,7 +30,7 @@ Labels for our own app:
 | **First version** / **Later** | When we build it. The first version is: the fixed 8 by 32 grid, a synth, multiple patterns, song arrangement, save and load, volume, MUTE and SOLO for each track, the project file, and MP3, WAV and MIDI export. |
 
 - **Keep / change / skip** is empty for Louie to fill in.
-- Steps are counted 1 to 32 and tracks 1 to 8, from the top left.
+- Steps are counted 1 to 32 from the left. Tracks are counted from the top: 1 to 16 in ours, and 1 to 8 in iSequence.
 - "Manual" means the maker's [iSequence for iPad 2.1 user manual (PDF)][m]. It is older than the installed app. The app's own Help has the same chapters.
 - The app was tested as an iPad app running on a Mac, using simulated single-finger touches. Two-finger actions, such as chords, could not be tested. Sound was checked by measuring exported files, not by ear.
 
@@ -53,7 +53,7 @@ A link works once that file has been added to the project.
 
 ## In short
 
-- A pattern is 8 tracks by 32 steps. Four steps make a beat, so a full pattern is 8 beats, or two bars of 4/4.
+- A pattern is 4 tracks by 32 steps. Four patterns play together, on 16 tracks. In iSequence, a pattern is 8 tracks by 32 steps and plays alone. Four steps make a beat, so a full pattern is 8 beats, or two bars of 4/4.
 - A slot is empty, or holds one of three things: a **note**, a **stop** or a **pattern break**.
 - A note has no length setting. It sounds until the next note or stop on the same track, or until the sound itself dies away.
 - A note stores four things: pitch, instrument number, velocity and whether it glides.
@@ -350,7 +350,7 @@ There is no pattern-length setting. A pattern break does the job.
 
 | Feature | Exact behaviour | Evidence | Keep / change / skip |
 |---|---|---|---|
-| Break on step N | The pattern is N − 1 steps long, for **all 8 tracks**, whichever track holds the break. The next pattern starts where step N would have been. | Observed: a break on step 12 gave 11 steps, and one on step 6 gave 5 | |
+| Break on step N | The pattern is N − 1 steps long, for **all 8 tracks**, whichever track holds the break. The next pattern starts where step N would have been. In ours, the earliest break in a column counts, and it ends all four patterns on all 16 tracks: see [Pattern breaks and the playhead](#pattern-breaks-and-the-playhead). | Observed: a break on step 12 gave 11 steps, and one on step 6 gave 5 | |
 | Notes on or after the break step | Do not play, on any track, unless you jump past the break during playback (see the transport table above). | Observed | |
 | Break on step 1 | The pattern is skipped completely. | Observed in an export, with another pattern after it | |
 | Longer than 32 steps | Not possible in one pattern. Put patterns one after another. | Observed | |
@@ -1248,7 +1248,7 @@ This is the only rule for what plays next. Only the starting point differs:
 - Volume and pan belong to the **instrument**, so they follow it to every track. The mixer fader belongs to the **track**, so it covers every instrument played there.
 
 ```
-note -> instrument (its sound, volume, pan) -> track fader -> all 8 tracks added -> master -> limiter -> speakers
+note -> instrument (its sound, volume, pan) -> track fader -> all 16 tracks added -> master -> limiter -> speakers
 ```
 
 ## 1. What iSequence does
@@ -1318,7 +1318,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
-| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the button with the instrument's number in the synth strip. **The number is black (`#0a0d12`) when that colour is bright enough, and white (`#ffffff`) otherwise.** Bright enough means a CIE L\* of 68 or more. This limit is our default and still open. The fill shows the pitch, as [the grid section](#decided-by-louie) says. **Each of the 99 instruments has a default colour of its own,** worked out by [a rule](#the-colours-of-the-instruments) that Louie chose on 2026-12-24. 99 colours are too many to tell all of them apart, and more so for colour-blind players. So the number is always shown as well, and nobody has to rely on colour. Songs do not save colours. | First version |
+| Colours | **Decided:** the border of a note has the colour of its instrument, and so has the button with the instrument's number in the synth strip. **The number is black (`#0a0d12`) when that colour is bright enough, and white (`#ffffff`) otherwise.** Bright enough means a CIE L\* of 68 or more. This limit is our default and still open. The fill shows the pitch, as [the grid section](#decided-by-louie) says. **Each of the 99 instruments has a default colour of its own,** worked out by [a rule](#the-colours-of-the-instruments) that Louie chose on 2026-12-24. 99 colours are too many to tell all of them apart, and more so for colour-blind players. So nobody has to rely on colour: a tap on a note shows the number of its instrument. Songs do not save colours. | First version |
 | Removing an instrument | **Decided:** not possible in the first version. You can give the instrument another sound, and its notes stay. One that no note uses does no harm. | First version |
 
 ### Mixer
