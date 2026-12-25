@@ -111,13 +111,17 @@ TEST_CASE("a warning about the sound covers the song's name and nothing else, in
     for (const juce::Point<int> size : {juce::Point{960, 600}, {1280, 800}, {1000, 900}, {2560, 1080}}) {
         page.setSize(size.x, size.y);
         const auto placeOf = [&](juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); };
+        // Where parts touch between two pixels, as the logo does here, both have that pixel in their whole numbers.
+        const auto exactPlaceOf = [&](juce::Component& part) {
+            return page.getLocalArea(&part, part.getLocalBounds().toFloat()).reduced(0.01f);
+        };
         CHECK(page.getLocalBounds().contains(placeOf(warning)));
         for (auto* part : parts) {
             INFO(part->getTitle());
             if (part->getTitle().startsWith("Song title"))
                 CHECK(placeOf(warning) == placeOf(*part));
             else if (part != &warning && part->isVisible())
-                CHECK_FALSE(placeOf(warning).intersects(placeOf(*part)));
+                CHECK_FALSE(exactPlaceOf(warning).intersects(exactPlaceOf(*part)));
         }
     }
 }

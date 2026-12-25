@@ -205,7 +205,7 @@ private:
     ButtonGrid buttons{context};
     SynthArea synth{context};
     KeyboardArea keyboard{context};
-    Logo logo;
+    Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.
     OverloadLine soundWarning{context.sound, OverloadLine::Room::fewWords};
     std::unique_ptr<LargePanel> panel;
     bool isWindowOpen = false;                 // The panel is one that covers the grid and the controls.
