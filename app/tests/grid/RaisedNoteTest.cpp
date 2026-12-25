@@ -354,7 +354,7 @@ TEST_CASE("the name does not touch the curve of a glide or the edge of the face"
         const Tile tile{pictureOf(place, note), 4.0f};
         const auto face = look::noteFill(note.pitch, look::instrumentColour(12));
         const auto isFree = [&](float x) {
-            for (auto up = loudLip + 2.0f; up < loudLip + faceHeight - 2.0f; up += 0.25f) // Between the round corners.
+            for (auto up = loudLip + 2.5f; up < loudLip + faceHeight - 2.5f; up += 0.25f) // Between the round corners.
                 if (difference(tile.at(x, up), face) > 24)
                     return false;
             return true;

@@ -586,7 +586,9 @@ The rule works for any instrument colour, not only for the defaults. Its values 
 
 ### The shape of a note
 
-**Decided by Louie, 2026-12-25,** from pictures. A note and a stop look like a small raised key that stands on the lower edge of its slot. A note shows only its name.
+**Decided by Louie, 2026-12-25,** from pictures: a note and a stop look like a small raised key that stands on the lower edge of its slot. A note shows only its name, and its height shows its velocity. Two shines lie at the lower corners of the face. A stop is low but not flat, and the line to it also shows when it is right beside its note.
+
+The numbers below are ours. We measured them in the pictures that he chose, or set them so that the app looks like these.
 
 The sizes are for a tile of 37 × 22.375, which is a slot without its margin of 1 on a page of 1280 × 800. Everything grows and shrinks with the window.
 
@@ -607,7 +609,7 @@ The sizes are for a tile of 37 × 22.375, which is a slot without its margin of 
 
 **A stop** has no velocity. Its lip is always 2.675, so it is low but not flat. A grey stop has the same shape, with the grey of its border as the instrument's colour.
 
-**The line from a note to its stop** is 5.5 thick, with an edge of 1 in the instrument's colour. Its middle is 9.5 above the lower edge of the tile, however high the note stands. It also shows when the two lie side by side.
+**The line from a note to its stop** is 5.5 thick, with an edge of 1 in the instrument's colour. Its middle is 9.5 above the lower edge of the tile, however high the note stands. It begins and ends 1.25 inside the two tiles, under the bodies. So it also shows when the two lie side by side.
 
 The whole slot belongs to the note, also the lip and what is free above a soft note: clicks, drags and the wheel work there. Frames go around the tile.
 

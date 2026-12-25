@@ -7,9 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <string>
 #include <vector>
 
 using namespace iconsequence;
@@ -43,22 +41,6 @@ struct GridOnPage : test::TestGrid {
     static constexpr juce::Point<float> offset{margin, margin};
     juce::Component page, window;
 };
-
-// The colours on the way from the middle of one side of the slot, just inside its note, to a point outside.
-std::vector<juce::Colour> outwards(const juce::Image& image, juce::Rectangle<float> slot, juce::Point<int> direction,
-                                   float scale)
-{
-    const auto way = direction.toFloat();
-    const auto edge = slot.getCentre() + way * ((direction.x != 0 ? slot.getWidth() : slot.getHeight()) / 2);
-    const auto start = (edge - way * (grid::noteMargin + 2.5f)) * scale, end = (edge + way * 4.0f) * scale;
-    std::vector<juce::Colour> colours;
-    const auto pixels = juce::roundToInt(start.getDistanceFrom(end));
-    for (int pixel = 0; pixel <= pixels; ++pixel) {
-        const auto point = start + way * static_cast<float>(pixel);
-        colours.push_back(image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y)));
-    }
-    return colours;
-}
 
 int difference(juce::Colour a, juce::Colour b)
 {
@@ -135,61 +117,42 @@ struct EveryNoteWithItsStop {
     juce::Image image;
 };
 
-// How much of a pixel is dark line, when the rest of it is border or green. Its brightness alone does not tell, because
-// some borders are nearly as dark as the line.
-float shareOfLine(juce::Colour pixel, juce::Colour border)
+// In the middle of each side of a slot, the frame covers nothing of the note. A dark line follows, then green. The
+// picture without the frame tells what lies under them, so each pixel can only have one colour, also where an edge runs
+// through it.
+void checkFrame(const juce::Image& withFrame, const juce::Image& without, SlotPosition position, float scale)
 {
-    const auto fromLine = [line = look::colour::page](juce::Colour colour) {
-        return std::array{colour.getFloatRed() - line.getFloatRed(), colour.getFloatGreen() - line.getFloatGreen(),
-                          colour.getFloatBlue() - line.getFloatBlue()};
-    };
-    const auto times = [](const auto& a, const auto& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
-    const auto toPixel = fromLine(pixel), toBorder = fromLine(border), toGreen = fromLine(look::colour::active);
-    // The shares of border and green whose mixture comes nearest to the pixel.
-    const auto border2 = times(toBorder, toBorder), green2 = times(toGreen, toGreen), both = times(toBorder, toGreen);
-    const auto withBorder = times(toPixel, toBorder), withGreen = times(toPixel, toGreen);
-    const auto apart = border2 * green2 - both * both;
-    const auto ofBorder = (withBorder * green2 - withGreen * both) / apart;
-    const auto ofGreen = (withGreen * border2 - withBorder * both) / apart;
-    return 1.0f - ofBorder - ofGreen;
-}
-
-// The edge of the note, then a dark line, then green. The upper edge is lighter than the sides, the lower one darker.
-// Slots begin anywhere in a pixel, and the shading at both edges is steep: 24 is what it changes on the way to the
-// middle of the next pixel. In the smallest window, the border is 1.5 pixels wide, the dark line 0.94 and the green
-// 2.06, so each pixel may have a little of its neighbour. The line can lie on two pixels, and one has 0.47 of it.
-void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumber instrument, float scale)
-{
-    const auto side = look::instrumentColour(instrument.value()), green = look::colour::active;
-    const auto top = side.interpolatedWith(juce::Colours::white, 0.2f); // Of a note that fills its slot.
-    const auto bottom = side.interpolatedWith(juce::Colours::black, 0.47f);
-    const auto isNear = [scale](juce::Colour wanted, int distance) {
-        return [wanted, scale, distance](juce::Colour colour) {
-            return difference(colour, wanted) <= (scale < 1 ? 60 : distance);
-        };
-    };
-    for (const auto& [direction, edge, distance] : {std::tuple{juce::Point{0, -1}, top, 24},
-                                                    {juce::Point{0, 1}, bottom, 24},
-                                                    {juce::Point{-1, 0}, side, 2},
-                                                    {juce::Point{1, 0}, side, 2}}) {
-        const auto isDark = [border = edge, least = scale < 1 ? 0.375f : 0.5f](juce::Colour colour) {
-            return shareOfLine(colour, border) >= least;
-        };
-        CAPTURE(scale);
-        CAPTURE(position.track);
-        CAPTURE(position.step);
-        CAPTURE(direction.x);
-        CAPTURE(direction.y);
-        const auto colours = outwards(image, GridOnPage::slot(position), direction, scale);
-        std::string shown;
-        for (const auto& colour : colours)
-            shown += colour.toDisplayString(false).toStdString() + " ";
-        CAPTURE(shown);
-        const auto borderAt = std::ranges::find_if(colours, isNear(edge, distance));
-        const auto darkAt = std::find_if(borderAt, colours.end(), isDark);
-        const auto greenAt = std::find_if(darkAt, colours.end(), isNear(green, 2));
-        CHECK(greenAt != colours.end());
-    }
+    constexpr float lineEnd = 1.25f, greenEnd = 4.0f; // In units, outwards from the tile.
+    const auto tile = GridOnPage::slot(position).reduced(grid::noteMargin) * scale;
+    for (const auto& [direction, edge] : {std::pair{juce::Point{0, -1}, tile.getY()},
+                                          {juce::Point{0, 1}, tile.getBottom()},
+                                          {juce::Point{-1, 0}, tile.getX()},
+                                          {juce::Point{1, 0}, tile.getRight()}})
+        for (const auto distance : {-0.75f, 0.625f, 2.625f}) { // In the border, in the dark line and in the green.
+            const auto isUpright = direction.x == 0, isForwards = direction.x + direction.y > 0;
+            const auto way = (isForwards ? distance : -distance) * scale;
+            const auto number = static_cast<int>(std::floor(edge + way));
+            const auto begin = static_cast<float>(number) - edge;
+            const auto from = isForwards ? begin : -begin - 1.0f; // Where this pixel begins, outwards from the tile.
+            const auto shareOf = [from](float first, float last) {
+                return juce::jlimit(0.0f, 1.0f, std::min(from + 1.0f, last) - std::max(from, first));
+            };
+            const auto x = isUpright ? static_cast<int>(tile.getCentreX()) : number;
+            const auto y = isUpright ? number : static_cast<int>(tile.getCentreY());
+            const auto wanted = without.getPixelAt(x, y)
+                                    .interpolatedWith(look::colour::page, shareOf(0, greenEnd * scale))
+                                    .interpolatedWith(look::colour::active, shareOf(lineEnd * scale, greenEnd * scale));
+            const auto shown = withFrame.getPixelAt(x, y);
+            CAPTURE(scale);
+            CAPTURE(position.track);
+            CAPTURE(position.step);
+            CAPTURE(direction.x);
+            CAPTURE(direction.y);
+            CAPTURE(distance);
+            CAPTURE(wanted.toDisplayString(false).toStdString());
+            CAPTURE(shown.toDisplayString(false).toStdString());
+            CHECK(difference(shown, wanted) <= 8); // The space between two slots is 15 away from the dark line.
+        }
 }
 } // namespace
 
@@ -314,13 +277,15 @@ TEST_CASE("a selected note keeps its border, with a dark line around it and a gr
     t.openPattern(loud);
     // The line covers the dark part of the frame at the first step.
     t.context.toggles.setPlayheadStyle(PlayheadStyle::dash);
-    const auto instrumentAt = [&](SlotPosition slot) { return std::get<Note>(t.slots().at(slot)).instrument; };
+    constexpr SlotPosition farAway{8, 16};
     for (const auto scale : everyScale) {
+        t.context.workspace.select(SlotRect::single(farAway));
+        const auto without = t.draw(scale);
         t.context.workspace.select(SlotRect::single(middle));
-        checkFrame(t.draw(scale), middle, instrumentAt(middle), scale);
+        checkFrame(t.draw(scale), without, middle, scale);
         for (const auto corner : corners) {
             t.context.workspace.select(SlotRect::single(corner));
-            checkFrame(t.draw(scale), corner, instrumentAt(corner), scale);
+            checkFrame(t.draw(scale), without, corner, scale);
         }
     }
 }
