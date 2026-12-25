@@ -11,6 +11,7 @@ constexpr int synthHeight = 56;
 constexpr int keyboardHeight = 140;
 constexpr int filesWidth = 280;
 constexpr int buttonsWidth = 344;
+constexpr int logoHeight = 44; // As in About
 } // namespace
 
 AreaBounds areaBounds()
@@ -35,6 +36,7 @@ AreaBounds areaBounds()
 
     areas.buttons = page.removeFromLeft(buttonsWidth);
     const auto underButtons = areas.buttons.withTrimmedTop(ButtonGrid::height).reduced(gap);
+    areas.logo = underButtons.withSizeKeepingCentre(underButtons.getWidth(), logoHeight);
     areas.overload = underButtons.withSizeKeepingCentre(underButtons.getWidth(), OverloadLine::height);
     page.removeFromLeft(gap);
 

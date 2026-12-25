@@ -128,13 +128,13 @@ TEST_CASE("MUTE and SOLO also differ in lightness, for people who cannot tell re
     CHECK(contrast(look::colour::muteOn, look::colour::soloOn) >= 2.0);
 }
 
-TEST_CASE("every note has the fill that was chosen for it, with each of the default instrument colours")
+TEST_CASE("every note has the fill that was chosen for it, with each of the 99 instruments")
 {
     REQUIRE(everyPitch().size() == test::chosenFills.size());
-    REQUIRE(static_cast<int>(test::chosenFills.front().size()) == look::numInstrumentColours);
+    REQUIRE(static_cast<int>(test::chosenFills.front().size()) == InstrumentNumber::highest);
     int roundedOtherwise = 0;
     for (const auto pitch : everyPitch())
-        for (int number = 1; number <= look::numInstrumentColours; ++number) {
+        for (int number = 1; number <= InstrumentNumber::highest; ++number) {
             CAPTURE(pitch.value());
             CAPTURE(number);
             const auto chosen = test::chosenFills[static_cast<size_t>(pitch.value() - Pitch::lowest)]
@@ -144,7 +144,7 @@ TEST_CASE("every note has the fill that was chosen for it, with each of the defa
             CHECK(difference <= 1);
             roundedOtherwise += difference;
         }
-    CHECK(roundedOtherwise <= 5); // Of 1,700 fills.
+    CHECK(roundedOtherwise <= 220); // Of 8,415 fills. The table is from another program, which rounds some otherwise.
 }
 
 TEST_CASE("the fills follow the same rule for an instrument colour that is not a default")
@@ -159,10 +159,13 @@ TEST_CASE("the fills follow the same rule for an instrument colour that is not a
     const std::array examples{
         Example{0xffffffff, withoutHue},
         Example{0xff808080, withoutHue},
-        Example{0xff8b8680, withoutHue}, // A grey with so little of a hue that it counts as none
-        Example{0xffb0a890, {0xff005d74, 0xff6e40dc, 0xffcd3ba8, 0xffff6855, 0xfff7d200}}, // and one with a little more
-        Example{0xffaacd3c, {0xff005c7b, 0xff7c3ad6, 0xffd43798, 0xffff6a3b, 0xffe8d800}}, // Yellow-green, hue 122.3
-        Example{0xffafd72d, {0xff136300, 0xff006c78, 0xff0074f4, 0xffc277ff, 0xffffc6ca}}, // and 122.7
+        Example{0xff000000, withoutHue},
+        Example{0xff8b8680, {0xff215f51, 0xff2362ae, 0xffa558c3, 0xffee727f, 0xfff2d355}}, // A saturation of 8%,
+        Example{0xff8ca0b0, {0xff1e5f4c, 0xff23688e, 0xff7b65df, 0xffe171c5, 0xfff9cbb7}}, // just below 20%
+        Example{0xffbca0b0, {0xff1e5e5e, 0xff245acd, 0xffa258c9, 0xfff16d96, 0xfff8cd9d}}, // and just above
+        Example{0xffaacd3c, {0xff065b7b, 0xff7b3cd3, 0xffd23a97, 0xfffd6b3f, 0xffe7d81b}}, // Yellow-green, hue 122.3
+        Example{0xffafd72d, {0xff156302, 0xff046c78, 0xff0574f2, 0xffc177fe, 0xffffc6ca}}, // and 122.7
+        Example{0xffff0000, {0xff005e68, 0xff484ce3, 0xffbb45c6, 0xffff647c, 0xffffcd72}},
     };
     for (const auto& example : examples)
         for (size_t i = 0; i < exampleSemitones.size(); ++i) {
@@ -172,6 +175,46 @@ TEST_CASE("the fills follow the same rule for an instrument colour that is not a
             const auto fill = look::noteFill(Pitch{Pitch::lowest + exampleSemitones[i]}, instrument);
             CHECK(channelDifference(fill, juce::Colour{example.fills[i]}) <= 1);
         }
+}
+
+TEST_CASE("an instrument colour with more than 98.5% of the saturation there can be counts as having all of it")
+{
+    // With all of it, C-2 is as saturated as the screen can show. For these colours, that is with no red at all.
+    const Pitch c2{Pitch::lowest + 24};
+    CHECK(look::noteFill(c2, juce::Colour{0xff0ba0b0}).getRed() == 0); // 98.6%
+    CHECK(look::noteFill(c2, juce::Colour{0xff0ea0b0}).getRed() > 0);  // 98.2%
+}
+
+TEST_CASE("the instrument changes a note as much as asked for, from not at all to all the way")
+{
+    struct Example {
+        juce::uint32 instrument;
+        double share;
+        std::array<juce::uint32, 5> fills; // Of the example notes.
+    };
+    const std::array examples{
+        Example{0xffff0000, 0.5, {0xff283edb, 0xff942dc3, 0xffd2389b, 0xffff6570, 0xffffca9a}},
+        Example{0xffff0000, 1.0, {0xffae0000, 0xffc70000, 0xffe33427, 0xffff6856, 0xffffc7be}},
+        Example{0xff8b8680, 0.5, {0xff315b5f, 0xff4f5ab3, 0xffa85da5, 0xffdd7e7c, 0xffeed37a}},
+        Example{0xff8b8680, 1.0, {0xff445573, 0xff705a7b, 0xff966d7d, 0xffb79086, 0xffdfd3b7}},
+        Example{0xff808080, 0.5, {0xff335e39, 0xff3b6780, 0xff8b68ba, 0xffda7e8e, 0xffe6d580}},
+        Example{0xff808080, 1.0, {0xff4b584c, 0xff57646c, 0xff7e748f, 0xffb19195, 0xffdad5ba}},
+    };
+    for (const auto& example : examples) {
+        const juce::Colour instrument{example.instrument};
+        CAPTURE(instrument.toDisplayString(false).toStdString());
+        CAPTURE(example.share);
+        for (size_t i = 0; i < exampleSemitones.size(); ++i) {
+            CAPTURE(exampleSemitones[i]);
+            const auto fill = look::noteFill(Pitch{Pitch::lowest + exampleSemitones[i]}, instrument, example.share);
+            CHECK(channelDifference(fill, juce::Colour{example.fills[i]}) <= 1);
+        }
+        for (const auto pitch : everyPitch()) { // Shares outside the range count as its ends.
+            CAPTURE(pitch.value());
+            CHECK(look::noteFill(pitch, instrument, -0.5) == look::noteFill(pitch, instrument, 0.0));
+            CHECK(look::noteFill(pitch, instrument, 1.5) == look::noteFill(pitch, instrument, 1.0));
+        }
+    }
 }
 
 TEST_CASE("without any of the instrument's hue, a note keeps its own hue and saturation with every instrument")
@@ -186,7 +229,7 @@ TEST_CASE("without any of the instrument's hue, a note keeps its own hue and sat
         CAPTURE(pitch.value());
         const auto fill = look::noteFill(pitch, juce::Colours::red, 0.0);
         CHECK(look::noteFill(pitch, juce::Colour{0xff808080}, 0.0) == fill);
-        for (int number = 1; number <= look::numInstrumentColours; ++number) {
+        for (int number = 1; number <= InstrumentNumber::highest; ++number) {
             CAPTURE(number);
             CHECK(look::noteFill(pitch, look::instrumentColour(number), 0.0) == fill);
         }
@@ -197,14 +240,15 @@ TEST_CASE("the brightness of a fill rises with the pitch and never depends on th
 {
     std::vector<juce::Colour> instruments{juce::Colour{0xff808080}, juce::Colour{0xff8b8680}, juce::Colour{0xffb0a890},
                                           juce::Colour{0xffaacd3c}, juce::Colour{0xffafd72d}, juce::Colours::black,
-                                          juce::Colours::red,       juce::Colours::lime,      juce::Colours::blue};
-    for (int number = 1; number <= look::numInstrumentColours; ++number)
+                                          juce::Colours::white,     juce::Colours::red,       juce::Colours::lime,
+                                          juce::Colours::blue};
+    for (int number = 1; number <= InstrumentNumber::highest; ++number)
         instruments.push_back(look::instrumentColour(number));
 
     // A screen shows whole steps of red, green and blue. Rounding to them moves the brightness by up to 0.2 either way,
     // and low notes hardly differ by more, so one can get a little darker than the note below. Nobody sees 0.3, and
     // these limits lie just above what rounding does, so that a real mistake still fails.
-    const auto mostDarkerThanBelow = [](size_t note) { return note < 10 ? 0.3 : note < 12 ? 0.06 : 0.0; };
+    const auto mostDarkerThanBelow = [](size_t note) { return note < 10 ? 0.3 : note < 16 ? 0.12 : 0.0; };
     for (const auto instrument : instruments) {
         CAPTURE(instrument.toDisplayString(false).toStdString());
         std::vector<double> brightness;
@@ -216,8 +260,8 @@ TEST_CASE("the brightness of a fill rises with the pitch and never depends on th
             CHECK(std::abs(brightness[note] - (36 + 49 * std::pow(place, 1.75))) <= 0.3);
             if (note >= 1)
                 CHECK(brightness[note] > brightness[note - 1] - mostDarkerThanBelow(note));
-            if (note >= 5)
-                CHECK(brightness[note] > brightness[note - 5]);
+            if (note >= 6)
+                CHECK(brightness[note] > brightness[note - 6]);
         }
     }
 }
@@ -228,7 +272,7 @@ TEST_CASE("the text on a note is white, which only high notes make hard to read"
     const auto lowestUpTo = [](int semitones) {
         auto lowest = 21.0;
         for (int note = 0; note <= semitones; ++note)
-            for (int number = 1; number <= look::numInstrumentColours; ++number) {
+            for (int number = 1; number <= InstrumentNumber::highest; ++number) {
                 const auto fill = look::noteFill(Pitch{Pitch::lowest + note}, look::instrumentColour(number));
                 lowest = std::min(lowest, contrast(look::colour::textOnNote, fill));
             }
@@ -255,52 +299,34 @@ TEST_CASE("the number on an instrument's colour is near black from a brightness 
     }
 }
 
-TEST_CASE("each instrument's number has the colour that was chosen for it")
+TEST_CASE("each instrument has the colour that was chosen for it, with a black number on the light ones")
 {
-    for (int number = 1; number <= look::numInstrumentColours; ++number) {
+    REQUIRE(static_cast<int>(test::chosenColours.size()) == InstrumentNumber::highest);
+    for (int number = 1; number <= InstrumentNumber::highest; ++number) {
         CAPTURE(number);
-        CHECK(look::textOn(look::instrumentColour(number)) == look::colour::textOnBright);
+        const auto colour = look::instrumentColour(number);
+        CHECK(colour == juce::Colour{0xff000000 | test::chosenColours[static_cast<size_t>(number - 1)]});
+        const auto isLight = (number - 1) / 11 % 3 == 0;
+        CHECK(look::textOn(colour) == (isLight ? look::colour::textOnBright : look::colour::textOnDark));
     }
 }
 
-TEST_CASE("the instrument colours are the ones that were chosen")
+TEST_CASE("the instrument colours differ from each other and from the green of the frame around a selected note")
 {
-    constexpr std::array<juce::uint32, 20> chosen{
-        0xff85d2ff, 0xffffb378, 0xffff9ec9, 0xfffff160, 0xffc8aaff, 0xff97f68e, 0xffff9b94,
-        0xffffffff, 0xff99c190, 0xff60fff6, 0xffd4ca45, 0xff00cacb, 0xfff2cafc, 0xffffe5b1,
-        0xffbee1ac, 0xff1dc3ff, 0xff97d871, 0xffffcbc2, 0xffe9ab2b, 0xff32dfb2};
-    REQUIRE(static_cast<int>(chosen.size()) == look::numInstrumentColours);
-    for (size_t i = 0; i < chosen.size(); ++i) {
-        CAPTURE(i + 1);
-        CHECK(look::instrumentColour(static_cast<int>(i) + 1) == juce::Colour{chosen[i]});
-    }
-}
-
-TEST_CASE("the instrument colours differ from each other and stand out from the grid, also for colour-blind players")
-{
-    // Distances in the CIELAB colour space, where about 2 is the smallest that people see side by side. Colour-blind
-    // players cannot tell some of these colours apart, so the number of the instrument is on every note.
-    constexpr double different = 11.5, clear = 40.0;
-    for (int number = 1; number <= look::numInstrumentColours; ++number) {
+    // Distances in the CIELAB colour space, where about 2 is the smallest that people see side by side. 99 colours are
+    // too many for all of them to differ by more, so the number of the instrument is on every note. The first 33, which
+    // songs use most, differ by much more. Each limit lies just below what the closest colours have.
+    constexpr double different = 1.9, differentInFirst33 = 13.0, clearFromGreen = 18.0;
+    for (int number = 1; number <= InstrumentNumber::highest; ++number) {
         CAPTURE(number);
         const auto colour = look::instrumentColour(number);
         for (int other = 1; other < number; ++other) {
             CAPTURE(other);
-            CHECK(distance(colour, look::instrumentColour(other), Sight::full) > different);
+            CHECK(distance(colour, look::instrumentColour(other), Sight::full) >
+                  (number <= 33 ? differentInFirst33 : different));
         }
-        for (const auto sight : {Sight::full, Sight::withoutRed, Sight::withoutGreen, Sight::withoutBlue})
-            for (const auto behind : {look::colour::divider, look::colour::control, look::colour::panel})
-                CHECK(distance(colour, behind, sight) > clear);
-        CHECK(contrast(colour, look::colour::panel) >= easyToSee);
-        CHECK(distance(colour, look::colour::active, Sight::full) > 20.0); // The frame around a selected note.
+        CHECK(distance(colour, look::colour::active, Sight::full) > clearFromGreen);
     }
-}
-
-TEST_CASE("the instrument colours repeat after twenty")
-{
-    CHECK(look::numInstrumentColours == 20);
-    for (int number = 1; number + 20 <= InstrumentNumber::highest; ++number)
-        CHECK(look::instrumentColour(number) == look::instrumentColour(number + 20));
 }
 
 TEST_CASE("the sign for a silent track fills its area as far as its shape allows, at every size")

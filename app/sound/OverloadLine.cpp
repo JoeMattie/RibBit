@@ -48,6 +48,12 @@ void OverloadLine::show(const SoundStatus& now)
     announceWhenNew(now.overload);
 }
 
+void OverloadLine::visibilityChanged()
+{
+    if (onComeOrGo)
+        onComeOrGo(isVisible());
+}
+
 void OverloadLine::announceWhenNew(Overload overload)
 {
     secondsWithoutOverload = overload == Overload::none ? secondsWithoutOverload + 1 : 0;

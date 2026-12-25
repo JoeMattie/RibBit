@@ -29,7 +29,7 @@ struct PageRig : DeskRig {
     QuestionBox* box() { return partOf<QuestionBox>(window); }
     SongWindow& openSongWindow();
 
-    static juce::TextButton& button(juce::Component& parent, const juce::String& text);
+    static juce::Button& button(juce::Component& parent, const juce::String& text);
     void press(juce::Component& parent, const juce::String& text);
     juce::String shownTitle(); // As a screen reader says it.
 

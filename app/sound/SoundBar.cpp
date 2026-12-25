@@ -1,12 +1,10 @@
 #include "SoundBar.h"
 #include "../about/AboutPanel.h"
-#include "../mixer/MixerPanel.h"
 #include "SoundSettings.h"
 
 namespace iconsequence {
 
 namespace {
-constexpr int mixerWidth = 72;
 constexpr int settingsWidth = 140;
 constexpr int aboutWidth = 72;
 
@@ -35,14 +33,12 @@ SoundBar::SoundBar(AppContext& context) : sound(context.sound)
 {
     setTitle("Sound");
     status.setFont(look::font::label());
-    mixerButton.onClick = [&context] { context.panels.openPanel("Mixer", std::make_unique<MixerPanel>(context)); };
     settingsButton.onClick = [&context] {
         context.panels.openPanel("Sound settings", std::make_unique<SoundSettings>(context.sound));
     };
     aboutButton.onClick = [&context] { context.panels.openPanel("About", std::make_unique<AboutPanel>()); };
 
     addAndMakeVisible(status);
-    addAndMakeVisible(mixerButton);
     addAndMakeVisible(settingsButton);
     addAndMakeVisible(aboutButton);
     sound.addChangeListener(this);
@@ -66,8 +62,6 @@ void SoundBar::resized()
     aboutButton.setBounds(area.removeFromRight(aboutWidth));
     area.removeFromRight(look::size::gap);
     settingsButton.setBounds(area.removeFromRight(settingsWidth));
-    area.removeFromRight(look::size::gap);
-    mixerButton.setBounds(area.removeFromRight(mixerWidth));
     status.setBounds(area);
 }
 

@@ -1,4 +1,5 @@
 // Every .cpp in this folder is listed here and nowhere else.
+#include "MixerButton.cpp"
 #include "MixerPanel.cpp"
 #include "TrackStrip.cpp"
 #include "VolumeControl.cpp"

@@ -14,13 +14,12 @@ SongWindow& PageRig::openSongWindow()
     return *songWindow();
 }
 
-juce::TextButton& PageRig::button(juce::Component& parent, const juce::String& text)
+juce::Button& PageRig::button(juce::Component& parent, const juce::String& text)
 {
-    juce::TextButton* found = nullptr;
+    juce::Button* found = nullptr;
     const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
         for (auto* child : component.getChildren()) {
-            if (auto* match = dynamic_cast<juce::TextButton*>(child);
-                match != nullptr && match->getButtonText() == text)
+            if (auto* match = dynamic_cast<juce::Button*>(child); match != nullptr && match->getButtonText() == text)
                 found = match;
             search(*child);
         }

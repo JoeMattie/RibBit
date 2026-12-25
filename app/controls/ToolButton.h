@@ -34,6 +34,10 @@ public:
     /// Shows it lit, and tells screen readers that it can be on or off.
     void setOn(bool);
 
+protected:
+    /// The button without a picture or words, but with what says "on".
+    void paintBody(juce::Graphics&, bool isHovered, bool isPressed);
+
 private:
     void setWords(const juce::String& fullName, const juce::String& explanation);
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;

@@ -1,3 +1,4 @@
+#include "../about/Logo.h"
 #include "../controls/ButtonGrid.h"
 #include "../controls/ControlsArea.h"
 #include "../files/FilesArea.h"
@@ -9,6 +10,7 @@
 #include "../synth/SynthArea.h"
 #include "Drawer.h"
 #include "LargePanel.h"
+#include "LastInput.h"
 #include "songfile/storage/FileNames.h"
 
 namespace iconsequence {
@@ -26,43 +28,6 @@ bool closesTheApp(const juce::KeyPress& key)
     return key == juce::KeyPress{'q', command, 0} || key == juce::KeyPress{'w', command, 0} ||
            key == juce::KeyPress{juce::KeyPress::F4Key, juce::ModifierKeys::altModifier, 0};
 }
-
-// Tells whether the last thing a person did was a click or a key. Some parts keep a key for themselves, such as the
-// list of songs, so this listens to whatever has the focus, which is asked first.
-class LastInput final : private juce::KeyListener, private juce::FocusChangeListener {
-public:
-    LastInput() { juce::Desktop::getInstance().addFocusChangeListener(this); }
-    ~LastInput() override
-    {
-        juce::Desktop::getInstance().removeFocusChangeListener(this);
-        listenTo(nullptr);
-    }
-
-    bool wasClick() const { return clicksBeforeKey != clicks(); }
-    void keyCame() { clicksBeforeKey = clicks(); }
-
-private:
-    static int clicks() { return juce::Desktop::getInstance().getMouseButtonClickCounter(); }
-
-    void listenTo(juce::Component* part)
-    {
-        if (focused != nullptr)
-            focused->removeKeyListener(this);
-        focused = part;
-        if (focused != nullptr)
-            focused->addKeyListener(this);
-    }
-
-    void globalFocusChanged(juce::Component* part) override { listenTo(part); }
-    bool keyPressed(const juce::KeyPress&, juce::Component*) override
-    {
-        keyCame();
-        return false;
-    }
-
-    juce::Component::SafePointer<juce::Component> focused;
-    int clicksBeforeKey = 0;
-};
 } // namespace
 
 class PageView::Page final : public juce::Component, public PanelHost, private juce::KeyListener {
@@ -79,8 +44,10 @@ public:
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(soundBar, bounds.soundBar);
+        place(logo, bounds.logo);
         overload.setBounds(bounds.overload);
         addChildComponent(overload);
+        overload.onComeOrGo = [this](bool isShown) { logo.setVisible(!isShown); };
         overload.announce = [](const juce::String& text) {
             juce::AccessibilityHandler::postAnnouncement(text,
                                                          juce::AccessibilityHandler::AnnouncementPriority::medium);
@@ -150,22 +117,16 @@ public:
         focusPanel();
     }
 
-    bool hitTest(int, int) override
+    bool hitTest(int x, int y) override
     {
-        constexpr int longest = 1000; // The system's own time can be several seconds.
-        const auto doubleClick = std::min(juce::MouseEvent::getDoubleClickTimeout(), longest);
-        return juce::Time::getMillisecondCounter() - clicksPausedAt >= static_cast<juce::uint32>(doubleClick);
+        return !isWithinDoubleClick(clicksPausedAt) && !lastInput.wouldMissItsTarget(juce::Point{x, y}.toFloat());
     }
 
 private:
     // A click can close a window, a question or the drawer. The next one of a double click would then land on what
     // comes to the front, and could change a note, open a song or answer the next question. So nothing takes clicks
     // until that time is over. After a key, there is no such click to come.
-    void pauseClicks()
-    {
-        if (lastInput.wasClick())
-            clicksPausedAt = juce::Time::getMillisecondCounter();
-    }
+    void pauseClicks() { clicksPausedAt = lastInput.wasClick() ? juce::Time::getMillisecondCounter() : 0; }
 
     void cover(std::unique_ptr<juce::Component> newQuestion, bool letsShortcutsPass)
     {
@@ -175,6 +136,7 @@ private:
         question = std::move(newQuestion);
         questionLetsShortcutsPass = letsShortcutsPass;
         place(*question, getLocalBounds());
+        lastInput.followFocus();
         guardKeys();
     }
 
@@ -219,7 +181,8 @@ private:
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override
     {
-        lastInput.keyCame();                       // Also when nothing has the focus.
+        if (getCurrentlyFocusedComponent() == nullptr)
+            lastInput.keyCame();
         if (key.isKeyCode(juce::KeyPress::tabKey)) // Goes from one control to the next.
             return false;
         // The focus can be nowhere, and Escape has to work all the same.
@@ -246,6 +209,7 @@ private:
     SynthArea synth{context};
     KeyboardArea keyboard{context};
     SoundBar soundBar{context};
+    Logo logo{juce::Justification::centred};
     OverloadLine overload{context.sound};
     std::unique_ptr<LargePanel> panel;
     bool isWindowOpen = false;                 // The panel is one that covers the grid and the controls.
@@ -254,7 +218,7 @@ private:
     SafePointer<juce::Component> guarded;
     std::unique_ptr<Drawer> drawer; // Never open together with a window or a question.
     SafePointer<juce::Component> focusedBeforeDrawer;
-    LastInput lastInput;
+    LastInput lastInput{*this, [this] { return question.get(); }};
     juce::uint32 clicksPausedAt = 0; // In JUCE's milliseconds.
     juce::VBlankAttachment everyRefresh;
     juce::TooltipWindow tooltips{this};
@@ -263,6 +227,7 @@ private:
 PageView::PageView(AppModel& model) : desk(model.songDesk()), page(std::make_unique<Page>(model))
 {
     setOpaque(true);
+    addAndMakeVisible(refused); // Behind the page.
     addAndMakeVisible(*page);
     setSize(layout::pageWidth, layout::pageHeight);
 }
@@ -306,6 +271,7 @@ void PageView::resized()
 {
     const juce::RectanglePlacement centred{juce::RectanglePlacement::centred};
     page->setTransform(centred.getTransformToFit(page->getLocalBounds().toFloat(), getLocalBounds().toFloat()));
+    refused.setBounds(page->getBoundsInParent()); // Not the margins, where a click still ends typing.
 }
 
 } // namespace iconsequence

@@ -143,7 +143,7 @@ struct ExportPage : Exporting<DeskRig> {
 
     SongWindow* songWindow() { return partOf<SongWindow>(page); }
     QuestionBox* box() { return partOf<QuestionBox>(page); }
-    juce::TextButton& button(const juce::String& text)
+    juce::Button& button(const juce::String& text)
     {
         REQUIRE(box() != nullptr);
         return PageRig::button(*box(), text);

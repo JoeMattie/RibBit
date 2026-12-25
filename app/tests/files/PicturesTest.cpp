@@ -245,7 +245,8 @@ TEST_CASE("every answer that loses something has a warning, no other has one, an
         box.setSize(layout::pageWidth, layout::pageHeight);
         for (const auto& answer : question.answers) {
             CAPTURE(answer.label);
-            const auto points = test::pointsUnlikeUsual(PageRig::button(box, answer.label));
+            auto& button = dynamic_cast<juce::TextButton&>(PageRig::button(box, answer.label));
+            const auto points = test::pointsUnlikeUsual(button);
             if (answersThatLose.contains(answer.label)) {
                 CHECK(points > 100);
                 found.addIfNotAlreadyThere(answer.label);
@@ -264,7 +265,7 @@ TEST_CASE("every question fits in its box")
         QuestionBox box{question};
         box.setSize(layout::pageWidth, layout::pageHeight);
         for (const auto& answer : question.answers) {
-            auto& button = PageRig::button(box, answer.label);
+            auto& button = dynamic_cast<juce::TextButton&>(PageRig::button(box, answer.label));
             CHECK(button.getHeight() >= look::size::touchTarget);
             const auto font = button.getLookAndFeel().getTextButtonFont(button, button.getHeight());
             const auto sign = answer.losesSomething ? look::size::warningSign + look::size::gap : 0;
