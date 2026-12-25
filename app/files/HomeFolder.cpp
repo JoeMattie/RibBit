@@ -150,6 +150,8 @@ HomeFolder homeFolderFor(Disk& disk, const PlaceOfApp& place, const Clock& clock
             return inDocuments(WhyDocuments::amongPrograms);
         if (!hasRoomForNames(disk, place.app))
             return inDocuments(WhyDocuments::pathTooLong);
+        if (place.rights == Rights::raised)
+            return inDocuments(WhyDocuments::asAdministrator);
     }
     const auto canWrite = canHoldSongsSoon(disk, place.app, clock);
     if (isNewCopy && !canWrite)
@@ -187,6 +189,7 @@ PlaceOfApp PlaceOfApp::ofThisApp()
     place.temporary = pathTo(juce::File::getSpecialLocation(juce::File::tempDirectory));
     place.programs = {pathTo(juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory)),
                       pathTo(juce::File::getSpecialLocation(juce::File::globalApplicationsDirectoryX86))};
+    place.rights = rightsOfThisApp();
 #endif
     return place;
 }

@@ -57,7 +57,8 @@ struct Computer {
                 .app = pathTo(folder),
                 .temporary = pathTo(temporary),
                 .programs = {pathTo(programs), pathTo(olderPrograms)},
-                .documents = pathTo(documents)};
+                .documents = pathTo(documents),
+                .rights = rights};
     }
 
     // From now on, these folders take no new files.
@@ -114,6 +115,7 @@ struct Computer {
     juce::File documents = root.folder.getChildFile("Documents/RibBit");
     test::DiskWithOthers disk;
     bool isOnWindows = true;
+    Rights rights = Rights::smaller;
     std::chrono::milliseconds passed{}; // On the clock of the test.
     std::function<void()> duringWait = [] {};
 };
@@ -324,6 +326,67 @@ TEST_CASE("a path that leaves no room for the names of songs sends the home fold
         computer.checkThatItIsInDocuments(WhyDocuments::pathTooLong);
     }
 #endif
+}
+
+TEST_CASE("a start with Run as administrator makes no new home folder beside the app and does not try to write there")
+{
+    Computer computer;
+    computer.rights = Rights::raised;
+    computer.disk.beforeMakeFile = [](const auto&) { FAIL("it tried"); };
+    computer.checkThatItIsInDocuments(WhyDocuments::asAdministrator);
+    computer.disk.beforeMakeFile = {};
+
+    SUBCASE("but one that is there counts")
+    {
+        computer.putFile("Songs/Bus.rib");
+        computer.checkThatItIsBesideTheApp();
+    }
+    SUBCASE("a reason that also counts for usual starts comes first")
+    {
+        computer.removeLicences();
+        computer.checkThatItIsInDocuments(WhyDocuments::withoutItsFiles);
+    }
+}
+
+TEST_CASE("whoever has only one set of rights, or rights that Windows does not tell, starts as usual")
+{
+    Computer computer;
+    for (const auto rights : {Rights::onlyOneSet, Rights::unknown}) {
+        computer.rights = rights;
+        computer.checkThatItIsBesideTheApp();
+    }
+}
+
+TEST_CASE("usual starts and those with Run as administrator find the songs of each other, whichever comes first")
+{
+    for (const auto everybodyCanWrite : {true, false})
+        for (const auto first : {Rights::raised, Rights::smaller}) {
+            CAPTURE(everybodyCanWrite);
+            CAPTURE(first == Rights::raised);
+            Computer computer;
+            juce::StringArray saved;
+            for (const auto* song : {"First", "Second", "Third"}) {
+                const auto isRaised = (saved.size() % 2 == 0) == (first == Rights::raised);
+                computer.rights = isRaised ? Rights::raised : Rights::smaller;
+                computer.lock(isRaised || everybodyCanWrite
+                                  ? std::vector<juce::File>{}
+                                  : std::vector{computer.app, computer.app.getChildFile("Songs")});
+                const auto home = computer.home();
+                CHECK(home.canWrite);
+
+                // In place of BringOver, which brings the songs from Documents when there is no Songs folder here.
+                const auto songs = fileOf(home.folder).getChildFile("Songs");
+                const auto inDocuments = computer.documents.getChildFile("Songs");
+                if (!songs.exists() && inDocuments.exists())
+                    REQUIRE(inDocuments.copyDirectoryTo(songs));
+
+                for (const auto& each : saved)
+                    CHECK(songs.getChildFile(each + ".rib").existsAsFile());
+                REQUIRE(songs.createDirectory());
+                REQUIRE(songs.getChildFile(juce::String{song} + ".rib").replaceWithText("a song"));
+                saved.add(song);
+            }
+        }
 }
 
 TEST_CASE("a folder that refuses files sends the home folder of a new copy to Documents")

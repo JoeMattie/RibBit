@@ -19,6 +19,7 @@ enum class WhyDocuments {
     withoutItsFiles, // Only the program was taken out of its zip.
     amongPrograms,   // In a folder where usually only an administrator can write, such as Program Files.
     pathTooLong,     // It leaves no room for the names of songs.
+    asAdministrator, // This start can write where the next usual one perhaps cannot.
     cannotWrite
 };
 
@@ -35,12 +36,19 @@ struct HomeFolder {
     static std::filesystem::path inDocuments();
 };
 
+// The rights that Windows gave this program. Most administrators have two sets. Their programs get the smaller one, and
+// the raised one only after "Run as administrator". Everybody else has one set, and so has an administrator without
+// User Account Control.
+enum class Rights { unknown, onlyOneSet, smaller, raised };
+Rights rightsOfThisApp(); // Only on Windows.
+
 struct PlaceOfApp {
     bool isOnWindows = false;
     std::filesystem::path app;                   // The folder of the program.
     std::filesystem::path temporary;             // Where the system wants temporary files. Unpackers use it, too.
     std::vector<std::filesystem::path> programs; // Where the system wants programs.
     std::filesystem::path documents;             // The home folder there.
+    Rights rights = Rights::unknown;             // Counts as a usual start, and so do all but the raised ones.
 
     static PlaceOfApp ofThisApp(); // Only Windows gets all of it.
 };

@@ -1,4 +1,5 @@
 // Built only for Windows: JUCE goes by the end of this file's name.
+#include "files/HomeFolder.h"
 #include "files/RecycleBin.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -105,6 +106,23 @@ void askWindowsToRecycle(const std::filesystem::path& file)
 }
 
 } // namespace
+
+Rights rightsOfThisApp()
+{
+    TOKEN_ELEVATION_TYPE type{};
+    DWORD size = 0;
+    if (!GetTokenInformation(GetCurrentProcessToken(), TokenElevationType, &type, sizeof(type), &size))
+        return Rights::unknown;
+    switch (type) {
+    case TokenElevationTypeDefault:
+        return Rights::onlyOneSet;
+    case TokenElevationTypeLimited:
+        return Rights::smaller;
+    case TokenElevationTypeFull:
+        return Rights::raised;
+    }
+    return Rights::unknown;
+}
 
 bool moveToRecycleBin(const std::filesystem::path& file)
 {

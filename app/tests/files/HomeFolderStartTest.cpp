@@ -6,6 +6,7 @@
 #include "songfile/storage/SongFile.h"
 
 #include <cstdlib>
+#include <iostream>
 
 // Only for Windows. These start a copy of this program from places where a person can put RibBit.exe, and the copy
 // answers where its home folder is. What each place means is tested on every system in HomeFolderTest.cpp.
@@ -14,6 +15,7 @@ using namespace iconsequence;
 
 namespace {
 const juce::String answerVariable = "ICONSEQUENCE_TEST_ANSWER";
+const juce::String rightsVariable = "ICONSEQUENCE_TEST_RIGHTS"; // Empty for the real ones.
 
 juce::File thisProgram()
 {
@@ -37,6 +39,8 @@ juce::String inWords(std::optional<WhyDocuments> why)
         return "among the programs";
     case WhyDocuments::pathTooLong:
         return "path too long";
+    case WhyDocuments::asAdministrator:
+        return "as administrator";
     case WhyDocuments::cannotWrite:
         return "cannot write";
     }
@@ -81,11 +85,13 @@ struct Answer {
     juce::String songs; // Where the app keeps them.
 };
 
-Answer startFrom(const juce::File& folder)
+// By default as in a usual start, whatever rights the computer gives to the tests.
+Answer startFrom(const juce::File& folder, const juce::String& rights = "smaller")
 {
     const test::TemporaryFolder notes;
     const auto file = notes.folder.getChildFile("answer.txt");
     REQUIRE(_putenv_s(answerVariable.toRawUTF8(), file.getFullPathName().toRawUTF8()) == 0);
+    REQUIRE(_putenv_s(rightsVariable.toRawUTF8(), rights.toRawUTF8()) == 0);
     run({folder.getChildFile("RibBit.exe").getFullPathName(), "--no-skip",
          "--test-case=this copy answers where its home folder is"});
     juce::StringArray lines;
@@ -186,7 +192,10 @@ public:
 TEST_CASE("this copy answers where its home folder is" * doctest::skip())
 {
     const juce::File answer{juce::SystemStats::getEnvironmentVariable(answerVariable, {})};
-    const auto home = HomeFolder::ofThisApp();
+    const auto rights = juce::SystemStats::getEnvironmentVariable(rightsVariable, {});
+    auto place = PlaceOfApp::ofThisApp();
+    place.rights = rights == "raised" ? Rights::raised : Rights::smaller;
+    const auto home = rights.isEmpty() ? HomeFolder::ofThisApp() : homeFolderFor(realDisk(), place);
     juce::StringArray lines{fileOf(home.folder).getFullPathName(),
                             inWords(home.whyDocuments) + (home.canWrite ? "" : ", but it takes no files"),
                             AppFolders::ofThisUser().songs.getFullPathName()};
@@ -202,6 +211,20 @@ TEST_CASE("an unpacked app has its home folder beside it, also after the folder 
     checkThatItIsBesideTheApp(before);
     REQUIRE(before.moveFileTo(after));
     checkThatItIsBesideTheApp(after);
+}
+
+TEST_CASE("an app that was started with Run as administrator has its home folder in Documents")
+{
+    const Folder folder;
+    unpackInto(folder.place);
+    CHECK(startFrom(folder.place, "raised").why == "as administrator");
+
+    // Nobody can press that here. But the log can tell what Windows answers.
+    const auto rights = rightsOfThisApp();
+    const std::array names{"unknown", "only one set", "the smaller set", "the raised set"};
+    std::cout << "Found out: the rights of this program are " << names[static_cast<std::size_t>(rights)] << std::endl;
+    CHECK(rights != Rights::unknown);
+    CHECK(startFrom(folder.place, {}).why == (rights == Rights::raised ? "as administrator" : "beside the app"));
 }
 
 TEST_CASE("an app in the folder for temporary files has its home folder in Documents")
