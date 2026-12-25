@@ -1,9 +1,12 @@
 set(sources
+    BringOver.cpp
     Disk.cpp
     FileNames.cpp
     FileSaver.cpp
+    FolderNote.cpp
     FolderWork.cpp
     LeftCopies.cpp
+    NoteLines.cpp
     NumberedName.cpp
     OwnSounds.cpp
     Patience.cpp
@@ -20,6 +23,7 @@ else()
     list(APPEND sources PosixDisk.cpp)
 endif()
 set(tests
+    tests/BringOverTest.cpp
     tests/FakeDisk.cpp
     tests/FileSaverTest.cpp
     tests/FilesTest.cpp

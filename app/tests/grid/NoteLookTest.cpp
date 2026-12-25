@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <vector>
 
 using namespace iconsequence;
@@ -139,10 +140,29 @@ struct EveryNoteWithItsStop {
     juce::Image image;
 };
 
+// How much of a pixel is dark line, when the rest of it is border or green. Its brightness alone does not tell, because
+// some borders are nearly as dark as the line.
+float shareOfLine(juce::Colour pixel, juce::Colour border)
+{
+    const auto fromLine = [line = look::colour::page](juce::Colour colour) {
+        return std::array{colour.getFloatRed() - line.getFloatRed(), colour.getFloatGreen() - line.getFloatGreen(),
+                          colour.getFloatBlue() - line.getFloatBlue()};
+    };
+    const auto times = [](const auto& a, const auto& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    const auto toPixel = fromLine(pixel), toBorder = fromLine(border), toGreen = fromLine(look::colour::active);
+    // The shares of border and green whose mixture comes nearest to the pixel.
+    const auto border2 = times(toBorder, toBorder), green2 = times(toGreen, toGreen), both = times(toBorder, toGreen);
+    const auto withBorder = times(toPixel, toBorder), withGreen = times(toPixel, toGreen);
+    const auto apart = border2 * green2 - both * both;
+    const auto ofBorder = (withBorder * green2 - withGreen * both) / apart;
+    const auto ofGreen = (withGreen * border2 - withBorder * both) / apart;
+    return 1.0f - ofBorder - ofGreen;
+}
+
 // The edge of the note, then a dark line, then green. The upper edge is lighter than the sides, the lower one darker.
 // In the smallest window the border and the green are between one and two pixels wide, so there each pixel may have a
 // little of its neighbour. The dark line is only 0.75 pixels wide there and can lie on two pixels. So one of them has
-// 3/8 or more of it, and the rest is border or green.
+// 3/8 or more of it. Below the lowest track it was 0.48 to 0.55 in a picture from Windows, and 0.47 to 0.51 on a Mac.
 void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumber instrument, float scale)
 {
     const auto side = look::instrumentColour(instrument.value()), green = look::colour::active;
@@ -157,10 +177,9 @@ void checkFrame(const juce::Image& image, SlotPosition position, InstrumentNumbe
                                                     {juce::Point{0, 1}, bottom, 8},
                                                     {juce::Point{-1, 0}, side, 2},
                                                     {juce::Point{1, 0}, side, 2}}) {
-        const auto darker = std::min(edge.getPerceivedBrightness(), green.getPerceivedBrightness());
-        const auto line = look::colour::page.getPerceivedBrightness();
-        const auto limit = darker + (line - darker) * (scale < 1 ? 0.375f : 0.5f);
-        const auto isDark = [limit](juce::Colour colour) { return colour.getPerceivedBrightness() < limit; };
+        const auto isDark = [border = edge, least = scale < 1 ? 0.375f : 0.5f](juce::Colour colour) {
+            return shareOfLine(colour, border) >= least;
+        };
         CAPTURE(scale);
         CAPTURE(position.track);
         CAPTURE(position.step);

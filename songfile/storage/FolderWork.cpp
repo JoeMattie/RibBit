@@ -102,6 +102,13 @@ DiskResult listFolderNames(const fs::path& folder, std::vector<std::string>& nam
     });
 }
 
+DiskResult setTimeOfChange(const fs::path& file, fs::file_time_type time, ResultOfError resultOf)
+{
+    std::error_code error;
+    fs::last_write_time(file, time, error);
+    return error ? resultOf(error.value()) : DiskResult::done;
+}
+
 DiskResult makeFolders(const fs::path& folder, ResultOfError resultOf)
 {
     std::error_code error;

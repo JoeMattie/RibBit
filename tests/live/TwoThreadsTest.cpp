@@ -128,7 +128,9 @@ TEST_CASE("wild editing on one thread never disturbs the sound on another")
                 while (!performer.finish())
                     std::this_thread::yield();
                 CHECK(settlesSoon(engine));
-                CHECK(engine.playhead().state == PlayState::stopped);
+                const PlayState state = engine.playhead().state;
+                // A song that has come to its end before the stop stays ended.
+                CHECK((state == PlayState::stopped || state == PlayState::songEnded));
             };
             bool playheadIsPossible = true;
             bool levelsAreSane = true;

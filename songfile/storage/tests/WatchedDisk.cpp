@@ -217,6 +217,11 @@ DiskResult WatchedDisk::flush(const fs::path& path)
     return Call(*calls, "flush", path)->flush(path);
 }
 
+DiskResult WatchedDisk::setChanged(const fs::path& path, fs::file_time_type time)
+{
+    return Call(*calls, "set the date of", path)->setChanged(path, time);
+}
+
 DiskResult WatchedDisk::rename(const fs::path& from, const fs::path& to)
 {
     return Call(*calls, "rename", from)->rename(from, to);
