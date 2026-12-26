@@ -94,7 +94,7 @@ std::optional<SpareSongs::Home*> SpareSongs::homeOfFile(const Change& change)
         return &besideTheApp;
     const auto runsIn = pathTo(homeBesideTheApp == juce::File{} ? folders.home : homeBesideTheApp);
     const auto row = UsedFolders{disk, pathTo(folders.usedHomes)}.newestFirst(runsIn);
-    return row ? std::optional{otherHomeOfFile(change, *row)} : std::nullopt;
+    return row ? otherHomeOfFile(change, *row) : std::nullopt;
 }
 
 // A folder gets a new mark when it can be a copy of the one that is noted.
@@ -113,7 +113,7 @@ bool SpareSongs::hasMarkOf(const UsedFolder& used, const HomeThen& then) const
 // row already counts: to save or delete there does not give it a place.
 //
 // It stays open as long as the app runs. On a drive without a number, only that says which copies are from here.
-SpareSongs::Home* SpareSongs::otherHomeOfFile(const Change& change, const std::vector<UsedFolder>& row)
+std::optional<SpareSongs::Home*> SpareSongs::otherHomeOfFile(const Change& change, const std::vector<UsedFolder>& row)
 {
     const UsedFolder* found = nullptr;
     auto lengthOfName = std::numeric_limits<std::size_t>::max();
@@ -127,9 +127,16 @@ SpareSongs::Home* SpareSongs::otherHomeOfFile(const Change& change, const std::v
     }
     if (found == nullptr)
         return nullptr;
+    // If it is a copy, it gets a mark of its own, and the next copy of the app must know that one, too. But another
+    // stick that has the same letter by now stays as it is.
+    if (isStillIn(disk, found->home.folder, change.file, change.home) == IsSame::no ||
+        !UsedFolders{disk, pathTo(folders.usedHomes)}.isHere(found->home, true))
+        return std::nullopt;
     auto& home = otherHomes[found->home.folder];
-    if (!home.copies)
+    if (!home.copies) {
         home.copies = openCopies(disk, found->home);
+        home.copies->isOfAnotherCopy = true;
+    }
     return &home;
 }
 

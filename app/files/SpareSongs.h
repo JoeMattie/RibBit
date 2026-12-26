@@ -79,7 +79,7 @@ private:
     // The file decides, and not where new ones go. Null when there are no copies of it, and nothing when nobody can say
     // that just now.
     std::optional<Home*> homeOfFile(const Change&);
-    Home* otherHomeOfFile(const Change&, const std::vector<UsedFolder>& row);
+    std::optional<Home*> otherHomeOfFile(const Change&, const std::vector<UsedFolder>& row);
     bool hasMarkOf(const UsedFolder&, const HomeThen&) const;
     void follow(const Change&);
     static bool forget(const Home&, const Change&);

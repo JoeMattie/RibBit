@@ -281,6 +281,7 @@ TEST_CASE("a save on the stick of another copy gets its copy when that stick is 
     SUBCASE("which is out, or another one is in its place")
     {
         const auto end = app.write("Bus", "bus with a roof");
+        const auto mark = markOf(realDisk(), pathTo(copies.older));
         SUBCASE("out")
         {
             stick = Stick::none;
@@ -293,6 +294,7 @@ TEST_CASE("a save on the stick of another copy gets its copy when that stick is 
         app.wait();
         app.tryAgain();
         CHECK(copies.kept() == juce::StringArray{"bus with a door", "car"});
+        CHECK(markOf(realDisk(), pathTo(copies.older)) == mark);
         stick = Stick::first;
         app.tryAgain();
         CHECK(copies.kept() == juce::StringArray{"bus with a roof", "car"});
