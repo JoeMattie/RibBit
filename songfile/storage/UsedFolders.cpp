@@ -135,6 +135,13 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
         return false;
     const auto isIt = [&](const Entry& each) { return each.mark == mark; };
     const auto isInThisPlace = [&](const Entry& each) { return isIt(each) && each.home.folder == home.folder; };
+    // Only what is certain counts: two paths can also lead to the same folder.
+    const auto isAnother = [&](const Entry& each) {
+        return isIt(each) && each.home.folder != home.folder && markOf(disk, each.home.folder) == mark &&
+               disk.isSameFile(each.home.folder, home.folder) == std::optional(false);
+    };
+    if (std::ranges::any_of(*entries, isAnother))
+        return giveNewMark(disk, home.folder, mark) != mark;
     if (std::ranges::none_of(*entries, isIt) || std::ranges::any_of(*entries, isInThisPlace))
         return true;
     return add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
@@ -142,7 +149,15 @@ bool UsedFolders::isHere(const HomeOfSongs& home)
 
 std::vector<UsedFolder> UsedFolders::newestFirst()
 {
-    const std::vector<Entry> entries = readAll(disk, file).value_or(std::vector<Entry>());
+    return newestFirstIfReadable().value_or(std::vector<UsedFolder>());
+}
+
+std::optional<std::vector<UsedFolder>> UsedFolders::newestFirstIfReadable()
+{
+    const auto all = readAll(disk, file);
+    if (!all)
+        return std::nullopt;
+    const std::vector<Entry>& entries = *all;
     std::map<std::string, std::size_t> lastUse; // By mark. A folder that was only moved keeps its place in the row.
     std::vector<std::pair<std::size_t, std::size_t>> row;
     for (std::size_t at = 0; at < entries.size(); ++at) {
@@ -159,7 +174,7 @@ std::vector<UsedFolder> UsedFolders::newestFirst()
         const auto& [home, mark, wasOnlyMoved, hasNo] = entries[at];
         if (!seen.emplace(home.folder, mark).second)
             continue;
-        folders.push_back({home, mark, markOf(disk, home.folder) == mark});
+        folders.push_back({home, mark, markOf(disk, home.folder) == mark, use + 1});
         if (folders.back().isThere)
             marksThatAreThere.insert(mark);
     }

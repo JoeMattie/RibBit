@@ -66,6 +66,8 @@ struct FolderNote {
 
     /// What has been brought here or was left on purpose. It does not come again, even if somebody has deleted it here.
     std::set<Checksum> known;
+    /// The same for what has come from others, by the name that it got.
+    std::map<std::string, Checksum> brought;
     /// What another home folder already had from others. What somebody has changed or deleted there does not come here
     /// from an even older one.
     struct KnownThrough {
@@ -119,6 +121,9 @@ DiskResult addToFolderNote(Disk& disk, const std::filesystem::path& home, std::s
 std::string markOf(Disk& disk, const std::filesystem::path& home);
 /// Gives it a mark if it has none. Empty when that fails.
 std::string giveMark(Disk& disk, const std::filesystem::path& home);
+/// For a copy of a home folder, which has the mark of the first one. Returns the mark that it has then. This is still
+/// the old one when that fails.
+std::string giveNewMark(Disk& disk, const std::filesystem::path& home, std::string_view old);
 /// A song or a sound has been saved in this folder. False when that could not be noted.
 bool noteSavedIn(Disk& disk, const std::filesystem::path& home, std::string_view folder);
 

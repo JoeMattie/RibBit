@@ -3,7 +3,9 @@
 #include "songfile/storage/Disk.h"
 #include "songfile/storage/FolderNote.h"
 
+#include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,6 +16,8 @@ struct UsedFolder {
     std::string mark;
     /// False when its drive is not there, somebody has moved it, or another stick has the same letter now.
     bool isThere = false;
+    /// The larger it is, the later something was saved in this folder. It begins at 1.
+    std::size_t turn = 0;
 };
 
 /// The home folders in which songs and sounds were saved on this computer, so that a new copy of the app knows from
@@ -40,9 +44,14 @@ public:
 
     /// The app runs in this home folder. If it is one of those above, and somebody has moved it, this notes the new
     /// place. It does not count as a save: somebody can also just look into an old copy of the app.
+    ///
+    /// If somebody has made a copy of a home folder, and both are there, this one gets a mark of its own, because from
+    /// now on they are two different ones.
     bool isHere(const HomeOfSongs& home);
 
-    /// The one that was used last comes first.
+    /// The one that was used last comes first. Nothing when the list cannot be read just now.
+    std::optional<std::vector<UsedFolder>> newestFirstIfReadable();
+    /// The same for those to whom this makes no difference.
     std::vector<UsedFolder> newestFirst();
 
 private:
