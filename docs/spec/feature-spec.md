@@ -543,8 +543,8 @@ These details are **Proposal**:
 | What is in view | The view always starts one key before a C, so that both top keys over that C are whole. So the gold circles are at the same places in every octave. The octave buttons move it by 12 semitones, and dragging the overview brings the note under the pointer into view, from octave to octave, too. In the lowest view, the frame in the overview is one key narrower, because there is no key before C-0. |
 | Sizes in the overview | All its keys are the same number of whole pixels wide, so that none looks thicker than another. What is left over stays free at both ends, in equal parts. In a small window, a top key is as wide as a bottom key there, because no pixel would be left between two of them. |
 | The ends | There are no keys below C-0 or above C-7. In the lowest view, the place before C-0 is empty and does nothing. In the highest, C-7 is in the top row. After it, the bottom keys are free up to their upper edge. |
-| Swapping | It lets go of a held key, and about the same octave stays in view. |
-| What is the same as on the piano | One key sounds at a time. The mouse, fingers, sliding from key to key and Write work alike. |
+| Swapping | It lets go of every held key, and about the same octave stays in view. |
+| What is the same as on the piano | The mouse, fingers, sliding from key to key, [holding several keys](#holding-several-keys) and Write work alike. |
 
 **The computer's keys.** The places have the names of the keys on a US keyboard here.
 
@@ -558,7 +558,7 @@ These details are **Proposal**:
 - **On the page of a sound,** a chosen control takes digits, minus and full stop first, to type a number. Only the other keys play notes then. A German keyboard has the minus at the place of `/`.
 - **With Shift, Ctrl, Alt or Cmd,** the keys play nothing, so that shortcuts go on working.
 - **The number pad plays nothing,** also where it types the same as one of the keys, such as `/` or `.`.
-- **A held letter ends when you let go of it.** It also ends when somebody presses Stop, switches **Computer** off, brings another window to the front or chooses another keyboard. A key that is still held then plays nothing until it is pressed again.
+- **A held letter ends when you let go of it.** It also ends when somebody presses Stop, opens another song, swaps the keys, switches **Computer** off, brings another window to the front or chooses another keyboard. A key that is still held then plays nothing until it is pressed again.
 - **The piano goes by the letter,** as before: A, W, S, E and so on are laid out like its keys, and Z and X change the octave. What is said here about shortcuts, the number pad and held letters is the same for it.
 
 ### Root and scale
@@ -583,6 +583,29 @@ These details are **Proposal**:
 - **The piano does not change,** and has no such choices.
 
 These details are **Proposal**: with Off, the name of the root is bold too, because the root stays chosen. While the two choices are there, the overview is about two thirds as wide as with the piano, and is dragged in the same way.
+
+### Holding several keys
+
+**Decided** on 2026-12-25, as a wish of the first tester: keys that are held together are heard together. This is only for hearing a chord. Writing one into the grid [comes later](#what-goes-in-the-first-version).
+
+| Topic | What ours does |
+|---|---|
+| When | While **Write** is off, on the piano and on the two rows, with the computer's keys and with several fingers on a touch screen. The mouse still plays one key. It counts as one of the held keys, also when it is on the same key as a letter or a finger. |
+| Which tracks | A track plays one note at a time, so each held key has a track of its own. The first key sounds on the track of the cursor. Each further key takes the next track of the same pattern row that no key holds. After the last track of the row, it goes on at the first. |
+| How many | A row has 4 tracks, so **4 keys sound together**, wherever the cursor is. |
+| One key too many | It is silent and does not go down on the screen. There is no message. It stays silent until it is pressed again, also when another key is let go in the meantime. |
+| Letting go of a key | It ends the note of that key only. |
+| Sliding from key to key | The finger or the mouse stays on its track. |
+| The sound | All notes have the current instrument and the velocity that is set. MUTE, SOLO and the fader of a track count for the note on it. |
+| While the song plays | Each held key takes over its track, [as a single key does](#details-that-follow-from-those-decisions), until the song's next note or stop there. A chord does so on up to 4 tracks. |
+| While **Write** is on | One note sounds at a time, on the track of the cursor. A new key takes over from the one before, and each key is written. |
+| The song | It does not change: there is nothing to save and no Undo step. |
+
+These details are **Proposal**:
+
+- **Moving the cursor** leaves the held notes where they are. The next key looks for a free track from the new place of the cursor on, in the row of the cursor. So more than 4 keys can sound when the cursor goes to another row.
+- **Switching Write** lets go of nothing. A note that was held before is not written, and letting go of its key does not end a newer note on the same track.
+- **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
 
 ### Toggles and edit buttons
 
@@ -946,7 +969,7 @@ Words used here:
 | Replacing a note recorded in this take | The later note takes the slot. Just before that, the app looks at the first note or stop the replaced note would run into, going past empty slots only. If that is a new stop, and it belongs to the replaced note **and to no other**, it is removed, so that it cannot cut the new note short. Check every place the pattern comes up in the song. **Decided** (2026-12-24): if a glide lies between the replaced note and its stop, the stop stays. At worst it ends the new note early, and you can see it and delete it. |
 | Pressing a second key on the **same** row while holding the first | The new note takes over. The first key is finished: no stop is written for it, now or when you let go of it, and a stop that was waiting is dropped. If both notes wait for the same step, only the later one is written. |
 | Pressing a second key on **another** row while holding the first | Counts as letting go of the first key at that moment, so its stop goes on its own row. Each row waits for its own notes and stops. |
-| Chords | Only one key is held at a time. Spreading a chord over several rows comes later. |
+| Chords | A take writes one key at a time. Spreading a chord over several rows comes later. [Holding several keys](#holding-several-keys) to hear them together works only while the keyboard's REC is off. |
 
 **While you hold the key**
 
@@ -1163,6 +1186,7 @@ This split is **Proposal**, except the items marked Decided and those in the fir
 |---|---|
 | The grid of 16 tracks by 32 steps, cursor, selecting, notes, stops, pattern breaks, clear | First version |
 | Piano keys for entering notes, step buttons, the toggle panel | First version |
+| Hearing a chord from several held keys | First version (Decided) |
 | Velocity and glide for each note | First version |
 | Cut, copy, paste, transpose | First version |
 | Dragging a note's pitch, and carrying a stop out of a note | First version (Decided) |

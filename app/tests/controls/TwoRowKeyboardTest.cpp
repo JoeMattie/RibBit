@@ -198,7 +198,7 @@ TEST_CASE("swapping the piano and the two rows lets go of every held key")
         // The finger comes up later, and must not end what is played since.
         keys.touch(1, Pitch(64));
         rig.letGo();
-        keys.touch(0, std::nullopt);
+        keys.lift(0);
         rig.runSteps(4);
         CHECK(rig.run(1000) > silent);
         keys.touch(1, std::nullopt);

@@ -11,18 +11,18 @@ A free, open-source pattern sequencer with a built-in synthesizer for Windows an
 
 **Download:** [Download the newest Windows test build](https://github.com/JoeMattie/RibBit/releases) for 64-bit Windows 10 (version 1607 or later) or Windows 11. The zip needs no installer. The zip for Mac is not for testers yet.
 
-![The RibBit main window: at the top left the RibBit logo, made of small squares with thin gaps between them, the song title Pond at midnight, Song and Save; beside them the song as a grid of four rows of patterns with 20 numbered columns, 16 of them with patterns, where patterns and empty slots can stand in any row, the four rows numbered 1-4, 5-8, 9-12 and 13-16, and each pattern is a small picture of its own 32 steps and 4 tracks in the colours of its notes; pattern 03 in the bottom row of column 5 is chosen with a green frame. Below is the 16-track, 32-step grid of small raised keys for the patterns of column 5, with lines after every fourth track; low notes are dark and high notes are light, louder notes stand higher, notes have borders in the colour of the instrument, and stop marks are joined to the notes they end by lines in the same colours. Below the grid are the two rows of controls: Play is right after To start in the upper row, Tempo, Slower and Faster are in the lower row, the big Mixer button is at their right end and Options is at the right end of the lower row. The button grid at the bottom left has Clear, Break, Stop note and two Step buttons on the top row, with ten pitch buttons below. A Synth strip showing instrument 1, the Kick sound and Set notes, and a piano keyboard are beside it. The chosen pattern in the song and the frame and track number 13 of the selected slot are RibBit green.](docs/images/main-window.png)
+![The RibBit main window: at the top left the RibBit logo, made of small squares with thin gaps between them, the song title Pond at midnight, Song and Save; beside them the song as a grid of four rows of patterns with 20 numbered columns, 16 of them with patterns, where patterns and empty slots can stand in any row, the four rows numbered 1-4, 5-8, 9-12 and 13-16, and each pattern is a small picture of its own 32 steps and 4 tracks in the colours of its notes; pattern 03 in the bottom row of column 5 is chosen with a green frame. Below is the 16-track, 32-step grid of small raised keys for the patterns of column 5, with solid black lines after tracks 4, 8 and 12; low notes are dark and high notes are light, louder notes stand higher, notes have borders in the colour of the instrument, and stop marks are joined to the notes they end by lines in the same colours. Below the grid are the two rows of controls: Play, with a green outline, is right after To start in the upper row, Tempo, Slower and Faster are in the lower row, the big Mixer button is at their right end and Options is at the right end of the lower row. The button grid at the bottom left has Clear, with a red outline, Break, Stop note and two Step buttons on the top row, with ten pitch buttons below. A Synth strip showing instrument 1, the Kick sound and Set notes, and a piano keyboard with a small overview above it are beside it. The chosen pattern in the song and the frame and track number 13 of the selected slot are RibBit green.](docs/images/main-window.png)
 
 ## What it can do
 
 - **Patterns and songs:** make patterns of 4 tracks and 32 steps, with four patterns playing together in four rows: 16 tracks in all. Arrange them in a song grid, drag patterns and columns, group columns, and clone or repeat patterns.
-- **Editing notes:** enter notes on the grid or with the clickable piano or two rows of keys and computer keyboard; move or copy notes by dragging, change pitch with the mouse wheel or right button, and cut, copy, paste or transpose selected notes.
+- **Editing notes:** enter notes on the grid or with the clickable piano or the **Keytar**'s two rows of keys and computer keyboard; the dark keys of both rows are the same black, and above them is a small overview that is a copy of them, with no gaps, light and dark keys by root and scale, and a gold dot on every C; move or copy notes by dragging, change pitch with the mouse wheel or right button, cut, copy, paste or transpose selected notes, or use **Stop note** to put a stop on every selected track and end a chord.
 - **Sounds:** choose from 21 built-in sounds, edit them in the Synth panel, and save your own presets as `.bit` files.
 - **Mixer:** set the volume of each of the 16 tracks and Master, with MUTE and SOLO and a clear sign on every silent track.
 - **Playing:** start and stop, loop, shuffle and jump by tapping a pattern or column; try notes while the song plays without taking any notes away from it.
-- **Undo and recovery:** undo and redo up to 100 song changes, save `.rib` song files and recover unsaved work after a crash.
+- **Undo and recovery:** undo and redo up to 100 song changes, keeping the column that plays and the one on screen, save `.rib` song files and recover unsaved work after a crash.
 - **Export:** export a song as WAV (16 or 24 bits) or, on Windows, MP3; a Mac cannot make MP3 files yet.
-- **Look:** notes show pitch with their fill, instrument with their border and velocity with their height; 99 instrument colours, stops joined to their notes, and notes and stops drawn as small raised keys.
+- **Look:** notes show pitch with their fill, instrument with their border and velocity with their height; 99 instrument colours, stops joined to their notes, and notes and stops drawn as small raised keys; **Play** has a green outline and **Clear** a red one, and solid black lines separate the four patterns of tracks in the grid.
 
 This is a short overview. The [RibBit manual](docs/manual.md) lists everything that works now in detail and is kept up to date.
 
@@ -48,15 +48,15 @@ Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibB
 
 Do the same with the next release, and it goes over this one. If Windows asks, let it replace the files. The folders of releases before 0.1.0-test.23 have the version in their names, so they stay beside it. Your songs and your own sounds are in `Documents\RibBit`, and unpacking does not touch them.
 
-The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and download it again from the Releases page of this repository, or ask in an issue.
+The app isn't signed yet, so Windows may stop it with a warning. The warning is there for good reason, because Windows cannot tell who made the file. If you are not sure that yours came from that release, delete it and download it again from the Releases page of this repository, or ask in an issue. For a security hole, do not use a public issue: report it privately through GitHub's private vulnerability reporting, as [SECURITY.md](SECURITY.md) says.
 
 The zip for Mac is not for testers yet. By default, macOS does not simply open a downloaded app that isn't signed and notarized. [Builds for testers](docs/test-builds.md) explains this, and how a release is made.
 
-**Windows 10 is not tested automatically.** GitHub has no Windows 10 machines, so every build is tested on Windows Server 2022, the closest one it has. We also check that the app asks for nothing that Windows 10 lacks, as far as Microsoft documents it. Only a real Windows 10 PC can prove that it runs there, so please [report](../../issues) what you see, with the version and commit from **About**.
+**Windows 10 is not tested automatically.** GitHub has no Windows 10 machines, so every build is tested on Windows Server 2022, the closest one it has. We also check that the app asks for nothing that Windows 10 lacks, as far as Microsoft documents it. Only a real Windows 10 PC can prove that it runs there, so please [report](../../issues) what you see, with the version and commit from **About**. For a security hole, report it privately through GitHub's private vulnerability reporting, not in a public issue, as [SECURITY.md](SECURITY.md) says.
 
 If the sound crackles, open **Options** and choose **Sound settings**, then choose a larger buffer. **Sound settings** shows the device, the buffer, the delay and how often the sound dropped out.
 
-Please report bugs and other problems on the [issues page](../../issues), with the version and commit from **About**.
+Please report bugs and other problems on the [issues page](../../issues), with the version and commit from **About**. Do not report security holes in a public issue: report them privately through GitHub's private vulnerability reporting, as [SECURITY.md](SECURITY.md) says.
 
 ## Build it
 
@@ -81,7 +81,7 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-On a Mac with Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to make and open the Mac app. The hosted builds test on Windows only, so please run the tests on a Mac if you have one. The `dev` preset builds the same libraries and tests in Debug, without the app; `app-release` builds the app in Release. [AGENTS.md](AGENTS.md) has more commands, including the `memory-check` and `thread-check` presets, [docs/architecture.md](docs/architecture.md) explains how the parts fit together, and [app/README.md](app/README.md) covers the screens.
+On a Mac with Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to make and open the Mac app. The hosted builds run the tests on Windows and on a Mac. The `dev` preset builds the same libraries and tests in Debug, without the app; `app-release` builds the app in Release. [AGENTS.md](AGENTS.md) has more commands, including the `memory-check` and `thread-check` presets, [docs/architecture.md](docs/architecture.md) explains how the parts fit together, and [app/README.md](app/README.md) covers the screens.
 
 ## Where to read more
 

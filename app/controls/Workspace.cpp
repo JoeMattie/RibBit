@@ -271,6 +271,7 @@ Status Workspace::openSong(Song song)
     if (Status opened = editor.open(std::move(song)); !opened)
         return opened;
     held.letGoOfAll();
+    listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
     followedInHistory.reset();
     setGroup(std::nullopt);
     currentInstrument = InstrumentNumber{1};
@@ -430,18 +431,26 @@ Press Workspace::pressStep(int steps)
 
 Press Workspace::pressNote(const Note& note)
 {
-    const Press press = held.newPress();
-    held.sound(press, cursorPosition.track, note, Layer::main);
-    return press;
+    return holdNote(cursorPosition.track, note);
 }
 
-Press Workspace::pressKey(Pitch pitch)
+Press Workspace::pressKey(Pitch pitch, Press slidFrom)
 {
     followedInHistory.reset();
-    const Press press = pressNote(nextNote(pitch));
+    const auto track = writing ? cursorPosition.track : heldKeys.trackFor(cursorPosition.track, slidFrom);
+    if (!track)
+        return Press::none;
+    const Press press = holdNote(*track, nextNote(pitch));
+    heldKeys.hold(press, *track);
     if (writing && !dragging)
         enterNote(pitch);
     return press;
+}
+
+void Workspace::letGo(Press press)
+{
+    held.letGo(press);
+    heldKeys.letGo(press);
 }
 
 void Workspace::setDragAction(DragAction action)
@@ -662,7 +671,7 @@ void Workspace::togglePlay()
     if (!playing)
         startPlaying();
     else if (stopPlaying())
-        listeners.call([](Listener& listener) { listener.stopPressed(); });
+        listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
     else
         sayEngineIsBehind();
 }
@@ -1110,6 +1119,13 @@ Press Workspace::holdNotes(const SlotRect& slots)
     for (int track = slots.track; track < slots.track + slots.tracks; ++track)
         if (const Note* note = noteAt({track, slots.step}))
             held.sound(press, track, *note, layerOfGrid());
+    return press;
+}
+
+Press Workspace::holdNote(int track, const Note& note)
+{
+    const Press press = held.newPress();
+    held.sound(press, track, note, Layer::main);
     return press;
 }
 
