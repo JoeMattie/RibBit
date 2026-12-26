@@ -186,6 +186,43 @@ TEST_CASE("everything that comes in the middle of a turn ends it")
         }
 }
 
+TEST_CASE("only a real movement begins a turn, and without one the turn of another control goes on")
+{
+    using Act = std::function<void(TurnRig&, Pointer& heldFinger)>;
+    const std::vector<std::pair<std::string_view, Act>> withoutMovement{
+        {"release", [](TurnRig&, Pointer& finger) { finger.release(); }},
+        {"movement that is neither up nor down", [](TurnRig&, Pointer& finger) { finger.moveBy(5, 5); }},
+        {"wheel", [](TurnRig& rig, Pointer&) { rig.wheel("tune", 0); }},
+        {"press", [](TurnRig& rig, Pointer&) { Pointer{rig.knob("tune")}.press(); }},
+        {"tap", [](TurnRig& rig, Pointer&) { Pointer{rig.knob("tune")}.tap(); }}};
+    for (const auto& [name, act] : withoutMovement) {
+        CAPTURE(name);
+        TurnRig rig;
+        Pointer finger{rig.knob("width")};
+        finger.press();
+        finger.moveBy(-10, 0);
+        rig.wheel("cutoff", -1);
+        act(rig, finger);
+        rig.wheel("cutoff", -1);
+        rig.workspace().undo();
+        CHECK_FALSE(rig.stored("cutoff"));
+        CHECK(rig.stored("width") == 48);
+        CHECK(test::undoStepsIn(rig.editor()) == 1);
+    }
+
+    TurnRig rig;
+    Pointer finger{rig.knob("width")};
+    finger.press();
+    finger.moveBy(-10, 0);
+    rig.wheel("cutoff", -1);
+    finger.releaseAfter(-5, 0); // This is one, although it comes with the release.
+    CHECK(rig.stored("width") == 47);
+    rig.workspace().undo();
+    CHECK(rig.stored("width") == 48);
+    CHECK(rig.stored("cutoff"));
+    CHECK(test::undoStepsIn(rig.editor()) == 2);
+}
+
 // Random turns against a simple model
 
 namespace {
@@ -408,11 +445,13 @@ private:
             total += pixels;
             if (pick(12) == 0)
                 comeInBetween();
+            if (pick(12) == 0)
+                turnWheel(1 - which, sign());
         }
         if (isBack && total != 0)
             move(-total);
         pointer.release();
-        model.endTurn();
+        model.endTurnOf(which);
     }
 
     void turnWheel(std::size_t which, int notches)
