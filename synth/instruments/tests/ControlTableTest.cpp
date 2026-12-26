@@ -210,12 +210,12 @@ TEST_CASE("every preset uses only settings that the table knows, in range")
 
 TEST_CASE("the built-in sounds with a pulse have the widths of the waves that they had before")
 {
-    std::map<std::string, float> widths;
+    std::map<std::string, double> widths;
     for (const Preset& preset : builtInPresets()) {
         const InstrumentSound sound(preset.sound);
         if (sound.choice<Waveform>(Control::waveform) == Waveform::pulse)
-            widths[preset.sound.name] = sound[Control::width];
+            widths[preset.sound.name] = double{sound[Control::width]};
     }
-    CHECK(widths == std::map<std::string, float>{{"New Sound", 50}, {"Square Lead", 50}, {"Thin Lead", 12.5},
-        {"Pluck", 25}, {"Arcade Major", 50}, {"Arcade Minor", 50}, {"Laser", 25}});
+    CHECK(widths == std::map<std::string, double>{{"New Sound", 50.0}, {"Square Lead", 50.0}, {"Thin Lead", 12.5},
+        {"Pluck", 25.0}, {"Arcade Major", 50.0}, {"Arcade Minor", 50.0}, {"Laser", 25.0}});
 }
