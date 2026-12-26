@@ -37,9 +37,13 @@ private:
         // From a value between two steps, such as a typed one, how far it is to them.
         double toStepBelow = 0;
         double toStepAbove = 0;
+        // Wheel movement that is not a whole number of notches yet, and the steps it has moved so far.
+        double wheelRaw = 0;
+        double wheelSteps = 0;
     };
 
     void moveBy(double distance, bool isDrag);
+    void moveWheelBy(double movement, double step);
     bool start(bool isDrag);
     double valueNow() const;
     void timerCallback() override;

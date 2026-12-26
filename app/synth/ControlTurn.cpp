@@ -16,16 +16,16 @@ constexpr double leastRealNotch = deltaOfOneNotch;
 constexpr double greatestRealNotch = 0.25;
 constexpr double floatSlack = 1e-6;
 
-// A whole number of real notches counts as exactly that many, so that the part of a step that an end clips
-// can never make a notch back fall short of the next stop. Fractions of a notch add up as before.
-double notchesOf(double movement)
+// How many whole notches a movement is, or 0 when it is not a whole number of the real notch sizes.
+int wholeNotchesOf(double movement)
 {
-    const auto notches = movement / deltaOfOneNotch;
-    const auto whole = std::round(notches);
-    if (whole == 0)
-        return notches;
-    const auto size = std::abs(movement / whole);
-    return size >= leastRealNotch - floatSlack && size <= greatestRealNotch + floatSlack ? whole : notches;
+    const auto moved = std::abs(movement);
+    const auto least = std::ceil(moved / (greatestRealNotch + floatSlack));
+    const auto most = std::floor(moved / (leastRealNotch - floatSlack));
+    if (least < 1 || least > most)
+        return 0;
+    const auto wanted = std::clamp(std::round(moved / deltaOfOneNotch), least, most);
+    return static_cast<int>(std::copysign(wanted, movement));
 }
 
 // 1 for up or right, -1 for down or left, and 0 for any other key.
@@ -108,15 +108,42 @@ void ControlTurn::end()
     running.reset();
 }
 
+void ControlTurn::moveWheelBy(double movement, double step)
+{
+    if (movement == 0)
+        return;
+    if (step == 0) {
+        moveBy(movement / deltaOfOneNotch * notchDistance, false);
+        return;
+    }
+    if (running && !instrument.isOpen(*running->turn))
+        end();
+    if (!running && !start(false))
+        return;
+    if (const auto whole = wholeNotchesOf(movement); whole != 0) {
+        moveBy(whole * step, false);
+        return;
+    }
+    running->wheelRaw += movement;
+    if (const auto whole = wholeNotchesOf(running->wheelRaw); whole != 0) {
+        const auto moved = whole * step - running->wheelSteps;
+        running->wheelRaw = 0;
+        running->wheelSteps = 0;
+        moveBy(moved, false);
+        return;
+    }
+    const auto moved = movement / deltaOfOneNotch * step;
+    running->wheelSteps += moved;
+    moveBy(moved, false);
+}
+
 void ControlTurn::turnWheel(const juce::MouseWheelDetails& wheel)
 {
     if (wheel.isInertial)
         return; // The fingers have left the trackpad already.
     const auto sideways = std::abs(wheel.deltaX) > std::abs(wheel.deltaY);
     const auto movement = (sideways ? -wheel.deltaX : wheel.deltaY) * (wheel.isReversed ? -1.0 : 1.0);
-    const auto step = stepDistance();
-    const auto moved = step > 0 ? notchesOf(movement) * step : movement / deltaOfOneNotch * notchDistance;
-    moveBy(moved, false);
+    moveWheelBy(movement, stepDistance());
     startTimer(millisecondsAfterLastMovement);
 }
 
