@@ -149,6 +149,8 @@ public:
 bool isDeleted(Disk& disk, std::filesystem::path folder);
 /// The same for a file.
 bool isFileDeleted(Disk& disk, const std::filesystem::path& file);
+/// Of the drive on which this folder has its place now, also when there is no such folder.
+std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder);
 
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);

@@ -1969,6 +1969,39 @@ TEST_CASE("bringing over: what nobody could read at a later start does not come 
           Names{"Songs/Band/Bike.rib", "Songs/New band/Car.rib", "Songs/Ship.rib"});
 }
 
+TEST_CASE("bringing over: a song whose content on the list is damaged waits for a question")
+{
+    Rig rig;
+    REQUIRE(!giveMark(rig.disk, older.folder).empty());
+    rig.put(older, "Songs/Band/Tram.rib", "tram");
+    rig.disk.failEvery("make file", "Tram", DiskResult::inUse);
+    REQUIRE(missingIn(rig.bring(older, newer)) == Names{"Tram.rib"});
+    rig.disk.repair();
+
+    const std::string content = checksumOf("tram").toText();
+    std::string note = rig.disk.at(noteIn(newer.folder)).value_or("");
+    REQUIRE(note.find(content) != std::string::npos);
+    note.replace(note.find(content), 1, "#");
+    rig.disk.put(noteIn(newer.folder), note);
+    bool isClosed = false;
+    SUBCASE("at once") {}
+    SUBCASE("after a start at which its folder is closed") { isClosed = true; }
+    if (isClosed) {
+        rig.disk.failEvery("list", "Band", DiskResult::notAllowed);
+        const BroughtOver end = rig.bring(older, newer);
+        CHECK(!end.isComplete);
+        CHECK(missingIn(end) == Names{"Band"});
+        rig.disk.repair();
+    }
+    CHECK(rig.bring(older, newer).othersAreThere);
+    CHECK(rig.namesIn(newer).empty());
+    const SongsElsewhere found = rig.look(older, newer);
+    CHECK(found.next == Next::ask);
+    CHECK(found.files == Names{"Songs/Band/Tram.rib"});
+    CHECK(rig.app(newer).bring(found).isComplete);
+    CHECK(rig.at(newer, "Songs/Band/Tram.rib") == "tram");
+}
+
 TEST_CASE("bringing over: a song outside Songs stays on the list while only the note there knows its folder")
 {
     Rig rig;

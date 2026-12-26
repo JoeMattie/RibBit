@@ -18,19 +18,19 @@ bool SavedPlaces::saved(const std::filesystem::path& file)
 {
     if (std::ranges::find(notNoted, file) == notNoted.end())
         notNoted.push_back(file);
-    return tryNow();
+    return tryThem(true);
 }
 
-bool SavedPlaces::tryNow()
+bool SavedPlaces::tryThem(bool onlyOnePerFolder)
 {
     using Clock = std::chrono::steady_clock;
     constexpr int mostCallsBetween = 64;
     std::vector<std::filesystem::path> failed;
     std::vector<std::filesystem::path> notTried;
-    std::set<std::filesystem::path> foldersThatFail; // One try for each of them.
+    std::set<std::filesystem::path> foldersThatFail;
     auto next = notNoted.begin();
     for (auto isSlow = false; next != notNoted.end() && !isSlow; ++next) {
-        if (foldersThatFail.contains(next->parent_path())) {
+        if (onlyOnePerFolder && foldersThatFail.contains(next->parent_path())) {
             notTried.push_back(*next);
             continue;
         }
@@ -54,7 +54,7 @@ bool SavedPlaces::tryWhenDue()
     if (notNoted.empty())
         return true;
     --callsToGo;
-    return callsToGo <= 0 && tryNow();
+    return callsToGo <= 0 && tryThem(true);
 }
 
 bool SavedPlaces::note(const std::filesystem::path& file) const

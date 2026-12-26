@@ -83,7 +83,7 @@ SongDesk::~SongDesk() = default;
 void SongDesk::finishBeforeClosing(OtherFiles& files)
 {
     otherFiles = &files;
-    files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(fileOf(end.file), end.replaced); };
+    files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
     files.fileIsGone = [this](const std::filesystem::path& file, const std::optional<Checksum>& content) {
         spare.deleted(fileOf(file), content);
     };
@@ -471,7 +471,7 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);
                          noteSaved(place.file);
-                         spare.saved(place.file, end.replaced);
+                         spare.saved(end);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          lookForSongs();
                          return showFilesLeft(end, [this, end, then, song] {

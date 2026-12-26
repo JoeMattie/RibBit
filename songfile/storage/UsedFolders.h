@@ -46,8 +46,9 @@ public:
     /// The app runs in this home folder. If it is one of those above, and somebody has moved it, this notes the new
     /// place. It does not count as a save: somebody can also just look into an old copy of the app.
     ///
-    /// If somebody has made a copy of a home folder, and both are there, this one gets a mark of its own, because from
-    /// now on they are two different ones.
+    /// If somebody has made a copy of a home folder, this one gets a mark of its own, because from now on they are two
+    /// different ones. That is certain when both are there. When the drive of the other one is out, or when another
+    /// drive has its letter now, nobody can tell a copy from a folder that was moved, so it counts as a copy.
     bool isHere(const HomeOfSongs& home);
 
     /// The one that was used last comes first. Nothing when the list cannot be read just now.
@@ -56,6 +57,9 @@ public:
     std::vector<UsedFolder> newestFirst();
 
 private:
+    bool addAtEndWithMark(const HomeOfSongs& home, bool hasNo);
+    std::string ownMarkOf(const HomeOfSongs& home);
+
     Disk& disk;
     const std::filesystem::path file;
 };

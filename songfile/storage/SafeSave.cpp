@@ -303,9 +303,7 @@ void SafeSave::noteForOthers(const fs::path& target, const Content& there)
             const auto note = noteFromText(text);
             if (!note || note->saved || note->file() != target || !there.is(note->checksum))
                 continue;
-            // Without the backup, the file that this save replaced was on another stick with the same letter.
-            const bool isOfThisStick = !note->replaced || disk.look(note->backupFile()) == Found::file;
-            if (isOfThisStick && disk.flush(target) == DiskResult::done)
+            if (isOnThisStick(*note) && disk.flush(target) == DiskResult::done)
                 static_cast<void>(disk.append(file, savedLine()));
         }
 }
@@ -445,6 +443,14 @@ std::optional<std::vector<SaveEnd>> SafeSave::settle()
         ends.push_back(std::move(end));
     }
     return ends;
+}
+
+/// Another stick can have the same letter, and the same song under this name. So something must show that this is the
+/// stick of that save: the backup of the file that it replaced, or for a new file the mark of the home folder.
+bool SafeSave::isOnThisStick(const SaveNote& note)
+{
+    return note.replaced ? disk.look(note.backupFile()) == Found::file
+                         : !note.mark.empty() && markOf(disk, note.home) == note.mark;
 }
 
 /// Another stick has the letter now, with a home folder in the same place. If anything from this save is there, it is

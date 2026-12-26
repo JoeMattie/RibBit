@@ -118,10 +118,17 @@ std::string SongsByContent::nameOf(const Checksum& content) const
     const auto isIt = [&](const auto& each) {
         const fs::path file = home.at(each.second);
         Checksum there;
-        return disk.isOnlyInCloud(file) || (disk.checksum(file, there) == DiskResult::done && there == content);
+        return !disk.isOnlyInCloud(file) && disk.checksum(file, there) == DiskResult::done && there == content;
     };
     const auto found = std::find_if(first, last, isIt);
     return found == last ? std::string() : found->second;
+}
+
+bool SongsByContent::canHave(const Checksum& content) const
+{
+    const auto [first, last] = names.equal_range(content.size);
+    const auto isInCloud = [&](const auto& each) { return disk.isOnlyInCloud(home.at(each.second)); };
+    return std::any_of(first, last, isInCloud) || !nameOf(content).empty();
 }
 
 std::string SongsByContent::nameOfEqual(const fs::path& file) const

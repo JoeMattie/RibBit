@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -55,8 +56,10 @@ struct BroughtBack : BroughtOver {
 ///
 /// The person's own sounds are kept in the same way. What is said about songs here also holds for them.
 ///
-/// The last copy of a song goes only when somebody has deleted the song in the app, has answered that nobody wants the
-/// copies, when it has been missing for longestMissing, or when there is no room.
+/// No copy goes, and none is written over, without one of two reasons. Either the same was read in another file a
+/// moment before, here or in the home folder. Or somebody has said so for this home folder and for what is in the copy:
+/// they have deleted the song in the app, have saved it again there, or have answered that nobody wants the copies.
+/// When that is not certain, the copy is put aside among the missing ones.
 ///
 /// All of it can take a while. Use it on another thread than the screen's. Other running copies of the app may do the
 /// same.
@@ -77,10 +80,13 @@ public:
     std::function<bool(const std::string& name, const std::string& contents)> isWhole;
     /// The date where the person is.
     std::function<std::chrono::sys_days()> today;
+    /// Off in this release. If it is on, copies also go when their song has been missing for longestMissing, and when
+    /// there is no room, the oldest go first. The release that turns it on must count the days from its own first run.
+    bool removesByItself = false;
 
     /// Looks which songs are gone from their home folders, and puts their copies aside, where no other song can take
     /// their names. If at least half of the songs or sounds of a folder are gone at once, the app asks about them. If
-    /// fewer are gone, somebody has probably deleted them, and the copies only stay for a while.
+    /// fewer are gone, somebody has probably deleted them, and the copies are only put aside.
     ///
     /// Every other function does this too if it comes first, but call this one before somebody can save something.
     void start();
@@ -95,17 +101,25 @@ public:
     /// still there.
     DiskResult drop(const SongsToBringBack& songs);
 
-    /// Then this makes the copies fit the songs that are in the home folder now. If it is stopped between two songs, the
-    /// next start goes on.
+    /// Then this makes the copies fit the songs that are in the home folder now. If it is stopped between two songs,
+    /// the next start goes on.
     void tidy(const GoOn& goOn = {});
 
-    /// After a song was saved. Files outside the home folder have no copy. Give what was in the file that it replaced.
-    /// If the copy is of another state, that song was gone before, and its copy stays for longestMissing. False when it
-    /// did not work: try again.
-    bool keep(const std::filesystem::path& song, const std::optional<Checksum>& replaced);
-    /// After somebody has deleted a song in the app. It never comes back, not even from an older home folder. Give what
-    /// was in it, if it could be read. If not, its copy says that. False when it did not work: try again.
+    /// After a song was saved. Files outside the home folder have no copy. Give what was in the file that it replaced,
+    /// and what the app has saved. If the copy is of another state, that song was gone before, and its copy is put
+    /// aside. False when it did not work, or when the file is damaged by now: try again.
+    bool keep(const std::filesystem::path& song, const std::optional<Checksum>& replaced,
+              const std::optional<Checksum>& content = {});
+    /// After somebody has deleted a song in the app. It is not offered again, not even from an older home folder. Give
+    /// what was in it, if it could be read. If not, its copy is put aside, because it can be of another song, and an
+    /// older home folder can offer it. False when it did not work: try again.
     bool forget(const std::filesystem::path& song, const std::optional<Checksum>& content);
+
+    /// After tidy() or keep(). True when the copies of the songs in the home folders have filled their room, so that
+    /// the app makes no new ones, and nobody has read that yet.
+    bool mustTellOfNoRoom();
+    /// Somebody has read it. Now it is not said again until all songs had room once more.
+    void toldOfNoRoom();
 
 private:
     using Songs = std::vector<FileInFolder>;
@@ -126,6 +140,9 @@ private:
         std::string missingSince;
         std::optional<std::filesystem::file_time_type> changed;
         std::string nameAtHome; ///< Of a song that is to be copied from there.
+
+        /// Of a song in a home folder, and not put aside.
+        bool isKept() const { return kind == Kind::sound || kind == Kind::song; }
     };
     enum class IsThere { yes, no, unknown };
 
@@ -135,7 +152,7 @@ private:
     // Nothing when nobody can tell just now.
     std::optional<std::vector<std::vector<UsedFolder>>> homesByMark();
     std::optional<std::size_t> turnOf(const std::string& mark);
-    bool isAtHome(const Checksum& content);
+    bool canBeAtHome(const Checksum& content);
 
     // One copy.
     DiskResult put(const std::filesystem::path& file, const std::string& contents,
@@ -145,11 +162,15 @@ private:
     DiskResult copyNote(const HomeOfSongs& from, const HomeOfSongs& to);
     struct SavedNow {
         std::optional<Checksum> replaced; ///< What was in the file until then, if there was one.
+        std::optional<Checksum> content;  ///< What the app has saved. Nothing when nobody knows.
     };
-    bool copySong(const std::string& name, std::optional<std::filesystem::file_time_type> changed,
-                  const FolderNote& note, const std::optional<SavedNow>& saved = {});
+    /// no means that the last copy stays on purpose, and notNow that it is to be tried again.
+    enum class Copied { yes, no, notNow };
+    Copied copySong(const std::string& name, std::optional<std::filesystem::file_time_type> changed,
+                    const FolderNote& note, const std::optional<SavedNow>& saved = {});
     bool giveUpOldState(const std::optional<Checksum>& old, const Checksum& now, const FolderNote& note);
     bool keepOldState(const std::string& name, const std::string& mark);
+    bool giveUpDeleted(const Checksum& content, const FolderNote& note);
     bool removeCopyOf(const std::string& name, const std::string& mark, const std::optional<Checksum>& content);
     bool moveCopy(const std::filesystem::path& copy, const std::filesystem::path& to);
 
@@ -157,7 +178,9 @@ private:
     bool lookAtHomes(const std::string& changedHere);
     bool lookAgain(const std::string& changedHere);
     bool clearPlaceFor(const std::string& name, const std::string& mark, const std::optional<Checksum>& replaced);
+    bool isOurPlace(const UsedFolder& used) const;
     bool isInOurPlace(const std::vector<UsedFolder>& places) const;
+    bool canBeOnOtherDrive(const UsedFolder& used);
     std::optional<Gone> goneFrom(const std::vector<UsedFolder>& places, const std::string& changedHere);
     bool canBeGone(const UsedFolder& used);
     IsThere isThere(const UsedFolder& used, const FileInFolder& song);
@@ -178,13 +201,18 @@ private:
     void endListWithoutCopies(BringOver& over);
     std::vector<NotBrought> notBack(const SongsToBringBack& songs, const BroughtOver& end);
     void handOver(const LostSongs& lost, const BroughtOver& end);
-    bool removeFrom(std::string_view group, const Checksum& content);
+    bool removeThosePutAside(const std::string& mark, const Checksum& content);
     void removeOldMissing();
     void removeEmptyGroups();
 
     void addMissing(const GoOn& goOn);
     std::vector<Copy> allCopies();
+    static bool isWorthMore(const Copy& one, const Copy& other);
     std::vector<Copy> thoseWithRoom(std::vector<Copy> copies) const;
+    std::vector<Copy> newOnesWithRoom(std::vector<Copy> news);
+    std::vector<Copy> newOnesBesideTheOthers(std::vector<Copy> news,
+                                             const std::map<std::filesystem::path, Copy>& there);
+    bool hasRoomFor(const std::filesystem::path& copy, std::uint64_t size);
     void removeThoseWithoutRoom();
 
     Disk& disk;
@@ -196,6 +224,7 @@ private:
     GivenUp given;
     bool hasLooked = false;
     bool isUnsure = false; ///< Look again whether songs are gone from the home folder in use.
+    bool isFull = false;   ///< There was no room for a new copy.
     std::vector<Gone> notAside; ///< These have no place of their own yet.
 };
 

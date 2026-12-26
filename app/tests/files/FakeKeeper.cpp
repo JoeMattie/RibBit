@@ -96,6 +96,8 @@ void FakeKeeper::endSaveWell(const std::optional<Checksum>& replaced)
     SaveEnd end;
     end.saved = true;
     end.replaced = replaced;
+    if (Checksum content; !running.empty() && realDisk().checksum(running.front().file, content) == DiskResult::done)
+        end.content = content; // What the test has put there.
     endSave(end);
 }
 
@@ -107,11 +109,13 @@ void FakeKeeper::endSaveBadly(SaveTrouble trouble, const std::string& why)
     endSave(end);
 }
 
-void FakeKeeper::endSave(const SaveEnd& end)
+void FakeKeeper::endSave(const SaveEnd& asGiven)
 {
     REQUIRE_FALSE(running.empty());
     const auto save = std::move(running.front());
     running.pop_front();
+    auto end = asGiven;
+    end.file = save.file;
     if (end.saved) {
         files.insert_or_assign(save.file, ReadSong{*save.song, {}, {}});
         if (!save.isCopy) {

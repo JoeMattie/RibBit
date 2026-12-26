@@ -398,6 +398,15 @@ juce::String areBack(const SongsToBringBack& found)
     return "Brought back " + Kinds{found.names()}.count() + ".";
 }
 
+Question noRoomForCopies()
+{
+    static_assert(SpareCopies::usualLimit == 100'000'000);
+    return {.title = "No room for more spare copies",
+            .text = "The spare copies of your songs take up 100 MB. RibBit makes no new ones until there is room. "
+                    "Your songs are saved as usual.",
+            .answers = {{"OK"}}};
+}
+
 Question copiesNotDeleted(const SongsToBringBack& found, DiskResult why)
 {
     const auto isOne = found.songs.size() == 1;
