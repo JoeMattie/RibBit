@@ -1,7 +1,9 @@
 #include "songfile/storage/Places.h"
 
 #include <algorithm>
+#include <set>
 #include <utility>
+#include <vector>
 
 namespace iconsequence {
 
@@ -62,6 +64,59 @@ std::optional<fs::path> homeAround(Disk& disk, fs::path folder, int mostFoldersU
         folder = folder.parent_path();
     }
     return isCertain ? std::optional(fs::path{}) : std::nullopt;
+}
+
+std::optional<bool> isFileInFolder(Disk& disk, const fs::path& folder, const fs::path& file)
+{
+    if (folder.empty() || disk.look(folder) == Found::nothing)
+        return false;
+    bool isCertain = true;
+    const fs::path real = disk.resolved(file);
+    const auto isIn = [&](const fs::path& inside) {
+        if (nameInHome(disk, inside, file))
+            return true;
+        const auto leadsThere = [&](fs::path path) {
+            for (fs::path around = path.parent_path(); !isServer(around); around = around.parent_path()) {
+                const auto isIt = disk.isSameFile(around, inside);
+                if (isIt.value_or(false))
+                    return true;
+                isCertain = isCertain && (isIt || disk.look(around) == Found::nothing);
+                if (!around.has_relative_path())
+                    break;
+            }
+            return false;
+        };
+        return leadsThere(file) || (real != file && leadsThere(real));
+    };
+    if (isIn(folder))
+        return true;
+
+    // A folder inside this one can lead somewhere else, such as Songs or Exports moved outside and linked back.
+    std::vector<fs::path> open{folder};
+    std::set<fs::path> seen{disk.resolved(folder)};
+    while (!open.empty()) {
+        const fs::path here = std::move(open.back());
+        open.pop_back();
+        std::vector<std::string> names;
+        if (disk.listFolders(here, names) != DiskResult::done) {
+            if (!isDeleted(disk, here))
+                isCertain = false;
+            continue;
+        }
+        for (const std::string& name : names) {
+            const fs::path child = here / pathOf(name);
+            if (isIn(child))
+                return true;
+            if (disk.isLink(child))
+                continue;
+            const fs::path childReal = disk.resolved(child);
+            if (seen.contains(childReal))
+                continue;
+            seen.insert(childReal);
+            open.push_back(child);
+        }
+    }
+    return isCertain ? std::optional(false) : std::nullopt;
 }
 
 Places::Places(Disk& usedDisk, fs::path itsHome) : disk(usedDisk), home(std::move(itsHome)) {}
