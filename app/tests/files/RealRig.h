@@ -81,6 +81,13 @@ struct RealRig {
     void edit(int tempo) { REQUIRE(app.workspace.change(setTempo(Tempo{tempo}))); }
     Tempo tempo() const { return app.editor.song().tempo; }
 
+    // A message that still waits can hold the lock of the recovery folder. When a real app goes, the system ends that
+    // lock. Here the next app would find it taken, and nothing to recover.
+    struct LastMessages {
+        ~LastMessages() { deliverMessages(); }
+    };
+
+    LastMessages lastMessages; // First, so that it goes last, when the threads of the app have ended.
     const AppFolders folders;
     FakeWindows* windows = nullptr;
     DiskWithOthers exportDisk;
