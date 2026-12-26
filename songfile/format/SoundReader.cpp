@@ -141,8 +141,8 @@ std::optional<Error> readHead(FieldReader& file, const FileKind& kind, FileNotes
     const int version = file.nearest("formatVersion", 0, std::numeric_limits<int>::max()).value_or(0);
     if (version < 1)
         return damagedFile(kind);
-    notes.setFileVersion(version);
-    if (file.nearest("oldestReader", 1, version).value_or(version) > formatVersion)
+    notes.setFileVersion(version, kind);
+    if (file.nearest("oldestReader", 1, version).value_or(version) > kind.version)
         return Error{ErrorKind::newerVersion,
                      message("This ", kind, " needs a newer version of " ICONSEQUENCE_PRODUCT_NAME ".")};
     notes.report.savedBy = file.text("savedBy", 100, "");

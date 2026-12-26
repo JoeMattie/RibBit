@@ -107,7 +107,7 @@ Song fourTones()
     pattern.at({1, 0}) = Note{.pitch = Pitch{55}, .instrument = InstrumentNumber{2}};
     pattern.at({0, 4}) = Note{.pitch = Pitch{62}, .instrument = InstrumentNumber{1}};
     pattern.at({1, 4}) = Note{.pitch = Pitch{69}, .instrument = InstrumentNumber{2}};
-    pattern.at({7, 8}) = PatternBreak{};
+    pattern.at({3, 8}) = PatternBreak{};
     return song;
 }
 
@@ -122,7 +122,7 @@ struct Tone {
 };
 constexpr std::array<Tone, 4> allTones{{{0, 0}, {1, 0}, {0, 1}, {1, 1}}};
 
-// From 0, nothing in common, to 1, the same sound at any volume.
+// From 0, nothing in common, to 1, the same sound at any volume. Below 0, the sound is upside down.
 double likeness(const float* one, const float* other)
 {
     double both = 0, ones = 0, others = 0;
@@ -131,7 +131,16 @@ double likeness(const float* one, const float* other)
         ones += double{one[i]} * one[i];
         others += double{other[i]} * other[i];
     }
-    return ones > 0 && others > 0 ? std::abs(both) / std::sqrt(ones * others) : 0;
+    return ones > 0 && others > 0 ? both / std::sqrt(ones * others) : 0;
+}
+
+// How loud one side is in this stretch, in decibels. It is silent behind the end of the file.
+float loudness(const juce::AudioBuffer<float>& sound, int side, int start, int frames)
+{
+    double sum = 0;
+    for (int i = start; i < std::min(start + frames, sound.getNumSamples()); ++i)
+        sum += juce::square(double{sound.getSample(side, i)});
+    return static_cast<float>(juce::Decibels::gainToDecibels(std::sqrt(sum / frames)));
 }
 
 // The short silence that every MP3 begins with, in frames.
@@ -313,7 +322,7 @@ TEST_CASE("a computer without an MP3 encoder says why, and makes a WAV")
         atEachPageSize([&why](juce::Point<int> size) {
             Mp3Page rig{size};
             rig.mp3EncoderMaker = [&why](int) -> MadeEncoder { return why; };
-            rememberExportChoices(asMp3, rig.app.settings); // As after a move to this computer.
+            rememberExportChoices({}, asMp3, rig.app.settings); // As after a move to this computer.
             rig.openWindow();
             CHECK(rig.desk.question()->exportOffer->whyNoMp3 == juce::String{why.message});
             CHECK(rig.isOn(wavFile));
@@ -328,12 +337,16 @@ TEST_CASE("a computer without an MP3 encoder says why, and makes a WAV")
             rig.type(rightKey);
             CHECK(rig.isOn(wavFile));
             CHECK_FALSE(rig.isOn(mp3File));
+            rig.click(rig.button("Stop exactly at the last step"));
             rig.rest();
             rig.type(returnKey);
             REQUIRE(rig.windows->isOpen());
             rig.windows->choose(rig.wav);
             rig.settle();
             CHECK(test::readWav(rig.wav).bits == 16);
+            // MP3 is there again with the encoder.
+            CHECK(rememberedExportChoices(rig.app.settings) ==
+                  ExportChoices{.format = SoundFormat::mp3, .songEnd = SongEnd::stopAtLastStep});
         });
     };
     SUBCASE("a Mac")
@@ -436,12 +449,21 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
 
     const auto fromMp3 = readMp3(mp3), fromWav = readWav(rig.wav).sound;
     const auto heard = heardIn(fromMp3), expected = heardIn(fromWav);
-    CHECK(std::abs(heard.seconds - expected.seconds) < 0.15); // An MP3 has a little silence around the sound.
+    CHECK(heard.seconds >= expected.seconds);
+    CHECK(heard.seconds < expected.seconds + 0.15); // An MP3 has a little silence around the sound.
     CHECK(std::abs(heard.decibels - expected.decibels) < 1.0f);
     const auto kilobits = static_cast<double>(mp3.getSize()) * 8 / 1000 / heard.seconds;
     CHECK(kilobits == doctest::Approx(kilobitsPerSecond(quality)).epsilon(0.05));
 
     const auto gap = gapBefore(fromWav, fromMp3);
+    const auto isAsLoud = [&](int side, int start, int frames) {
+        const auto difference = loudness(fromMp3, side, gap + start, frames) - loudness(fromWav, side, start, frames);
+        return std::abs(difference) < 1.0f;
+    };
+    constexpr int lastFrames = 4410; // The last tenth of a second.
+    for (const int side : {0, 1})
+        CHECK(isAsLoud(side, fromWav.getNumSamples() - lastFrames, lastFrames));
+
     double leastAlike = 1;
     for (const auto& tone : allTones)
         for (const auto& other : allTones) {
@@ -452,10 +474,11 @@ TEST_CASE("this computer's own encoder makes an MP3, or the window says why ther
             CAPTURE(other.half);
             const auto alike = likeness(tone.in(fromWav, 0), other.in(fromMp3, gap));
             if (!isSame) {
-                CHECK(alike < 0.5);
+                CHECK(std::abs(alike) < 0.5);
                 continue;
             }
             CHECK(alike > 0.9);
+            CHECK(isAsLoud(tone.side, tone.half * framesOfHalf, framesOfHalf));
             leastAlike = std::min(leastAlike, alike);
         }
 

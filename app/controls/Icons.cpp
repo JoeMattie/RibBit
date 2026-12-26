@@ -86,10 +86,16 @@ Drawing drawingOf(Icon icon)
     case Icon::hearStep:
         return {.lines = "M13 9 A5 5 0 0 1 13 15 M16.5 6 A9.5 9.5 0 0 1 16.5 18",
                 .solid = "M4 2 H10 V7.5 H4 Z M4 9.5 H10 V14.5 H4 Z M4 16.5 H10 V22 H4 Z"};
+    case Icon::noteToInstrument:
+        return {.lines = "M12 10 V14.5 M9.5 12 L12 14.5 L14.5 12 M2 17.5 H22 V22 H2 Z",
+                .solid = "M7.5 2 H16.5 V8 H7.5 Z"};
     case Icon::velocityToAll:
         return {.lines = "M2 5 H22", .solid = "M3 9 H7 V21 H3 Z M10 9 H14 V21 H10 Z M17 9 H21 V21 H17 Z"};
     case Icon::tapJumps:
         return {.lines = "M4 21 V14 M20 21 V14 M4 9 A8.5 7 0 0 1 19 8 M20 3 V9 H14"};
+    case Icon::twoRowsOfKeys:
+        return {.solid = "M6.5 4 H10.5 V11 H6.5 Z M13.5 4 H17.5 V11 H13.5 Z "
+                         "M2 13 H8 V20 H2 Z M9 13 H15 V20 H9 Z M16 13 H22 V20 H16 Z"};
     case Icon::playheadLine:
         return {.lines = "M12 1 V23",
                 .solid = "M5 4 H9.5 V11 H5 Z M14.5 4 H19 V11 H14.5 Z M5 13 H9.5 V20 H5 Z M14.5 13 H19 V20 H14.5 Z"};
@@ -97,6 +103,12 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M6 2 H18 V22 H6 Z", .solid = "M9 5 H15 V11 H9 Z M9 13 H15 V19 H9 Z"};
     case Icon::playheadDash:
         return {.lines = "M6 3 H18", .solid = "M7 7 H17 V13 H7 Z M7 15 H17 V21 H7 Z"};
+    case Icon::soundSettings:
+        return {.lines = "M15 9 A5 5 0 0 1 15 15 M18.5 6 A9.5 9.5 0 0 1 18.5 18",
+                .solid = "M2 9 H6 L12 4 V20 L6 15 H2 Z"};
+    case Icon::about:
+        return {.lines = "M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 M12 11 V16.5",
+                .solid = "M10.6 7.5 A1.4 1.4 0 1 0 13.4 7.5 A1.4 1.4 0 1 0 10.6 7.5 Z"};
     }
     return {};
 }

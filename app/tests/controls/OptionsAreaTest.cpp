@@ -40,10 +40,25 @@ TEST_CASE("the playhead square steps through the three styles")
     }
 }
 
-TEST_CASE("the options are square, named, explained, large enough to tap and do not overlap")
+TEST_CASE("the options are named, explained, large enough to tap and do not overlap")
 {
     OptionsRig rig;
     checkButtons(rig.area);
-    for (const auto* child : rig.area.getChildren())
-        CHECK(child->getWidth() == child->getHeight());
+}
+
+TEST_CASE("the last row of the options opens Sound settings and About")
+{
+    struct Panels final : PanelHost {
+        void openPanel(const juce::String& title, std::unique_ptr<juce::Component>) override { opened.add(title); }
+        void closePanel() override {}
+        juce::StringArray opened;
+    } panels;
+    Rig rig;
+    auto context = rig.model.contextWith(panels);
+    OptionsArea area{context};
+    for (const juce::String title : {"Sound settings", "About"}) {
+        click(area, title);
+        CHECK(panels.opened.strings.getLast() == title);
+        CHECK(find(area, title).getY() > find(area, "Playhead: line").getBottom());
+    }
 }

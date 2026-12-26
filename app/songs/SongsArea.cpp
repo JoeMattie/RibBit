@@ -1,40 +1,62 @@
 #include "SongsArea.h"
 
-#include "core/edit/SongCommands.h"
 #include "core/playback/SongNames.h"
 
 namespace iconsequence {
+
+namespace {
+constexpr int buttonsWidth = 319;
+constexpr int gapBetweenPanels = 5;
+
+juce::String namesOf(const PlaceRange& range, const juce::String& between)
+{
+    return juce::String(range.first + 1) + between + juce::String(range.last + 1);
+}
+} // namespace
 
 SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspace(contextToUse.workspace)
 {
     setTitle("Songs");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    strip.onTap = [this](int place) {
-        if (canUseStrip())
-            tapPlace(place);
-        refresh();
+    // The places that the strip names mean something only as long as the song has not changed.
+    const auto whenUsable = [this](auto action) {
+        return [this, action](auto... places) {
+            if (canUseStrip())
+                action(places...);
+            refresh();
+        };
     };
-    strip.onMove = [this](int from, int to) {
-        if (canUseStrip())
-            arranger.move(from, to);
-        refresh();
-    };
+    strip.onTapNumber = whenUsable([this](int place) { tap(place, std::nullopt); });
+    strip.onTapSlot = whenUsable([this](OrderSlot slot) { tap(slot.place, slot.row); });
+    strip.onMoveColumn = whenUsable([this](int from, int to) { arranger.moveColumn(from, to); });
+    strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.movePattern(from, to); });
+    strip.onScroll = [this] { refreshScrolling(); };
+    strip.gradientOf = [this](PatternId pattern) { return pictures.of(pattern); };
     addAndMakeVisible(strip);
 
     connect(addNew, Action::addNew);
     connect(clone, Action::clone);
     connect(repeat, Action::repeat);
     connect(remove, Action::remove);
-    connectArrow(numberDown, Action::numberDown, placeForNumberDown);
-    connectArrow(numberUp, Action::numberUp, placeForNumberUp);
+    connectArrow(numberDown, Action::numberDown, heldForNumberDown);
+    connectArrow(numberUp, Action::numberUp, heldForNumberUp);
+
+    back.onClick = [this] { strip.turnPage(-1); };
+    forward.onClick = [this] { strip.turnPage(1); };
+    for (auto* button : {&back, &forward}) {
+        button->setRepeatSpeed(400, 200);
+        addAndMakeVisible(button);
+    }
+
     connect(copy, Action::copyGroup);
     connect(pasteClones, Action::pasteClones);
     connect(pasteRepeats, Action::pasteRepeats);
-
     group.onClick = [this] { pressGroup(); };
     group.setToggleable(true);
     addAndMakeVisible(group);
+    for (auto* button : {&group, &copy, &pasteClones, &pasteRepeats})
+        look::setSmallWords(*button);
 
     workspace.addListener(this);
     context.songChanges.addChangeListener(this);
@@ -55,24 +77,24 @@ void SongsArea::connect(SongButton& button, Action action)
     addAndMakeVisible(button);
 }
 
-// Held down, an arrow goes through the numbers. One press changes only the position that was shown when it began, and
+// Held down, an arrow goes through the numbers. One press changes only the slot that was selected when it began, and
 // is one step to undo.
-void SongsArea::connectArrow(SongButton& arrow, Action action, std::optional<Identity>& placeToChange)
+void SongsArea::connectArrow(SongButton& arrow, Action action, std::optional<Selected>& toChange)
 {
     connect(arrow, action);
     arrow.setTriggeredOnMouseDown(true);
     arrow.setRepeatSpeed(400, 120);
-    arrow.onPress = [this, &arrow, &placeToChange] {
+    arrow.onPress = [this, &arrow, &toChange] {
         workspace.letGoOfSlider(&arrow); // Return can come while the mouse still holds the arrow.
-        placeToChange = shownPlaceIdentity();
+        toChange = selectedNow();
     };
-    arrow.onClick = [this, action, &arrow, &placeToChange] {
-        if (placeToChange == shownPlaceIdentity())
+    arrow.onClick = [this, action, &arrow, &toChange] {
+        if (toChange == selectedNow())
             perform(action, &arrow);
     };
-    arrow.onRelease = [this, &arrow, &placeToChange] {
+    arrow.onRelease = [this, &arrow, &toChange] {
         workspace.letGoOfSlider(&arrow);
-        placeToChange.reset();
+        toChange.reset();
     };
 }
 
@@ -91,42 +113,41 @@ void SongsArea::pressGroup()
     refresh();
 }
 
-void SongsArea::tapPlace(int place)
+void SongsArea::tap(int place, std::optional<int> row)
 {
     if (!isChoosingGroup) {
-        workspace.goToPlace(place);
+        const auto& column = context.editor.song().order[static_cast<size_t>(place)];
+        if (!row)
+            workspace.goToPlace(place);
+        else if (column.at(*row))
+            workspace.goToSlot({place, *row});
+        else
+            workspace.selectByTap(place, row); // There is nothing to hear in it, so what plays goes on.
     } else if (const auto first = firstOfNewGroup()) {
         isChoosingGroup = false;
         chosenFirst.reset();
         workspace.setGroup(PlaceRange{std::min(*first, place), std::max(*first, place)});
     } else {
-        chosenFirst = namePlace(context.editor.song(), place);
+        chosenFirst = context.editor.song().order[static_cast<size_t>(place)].identity;
     }
 }
 
-// The strip hears about a change to the song a moment later. Until then, its places can mean other positions.
-bool SongsArea::canUseStrip() const
-{
-    const auto& song = context.editor.song();
-    const auto& identities = strip.identities();
-    if (!workspace.isDragging() && strip.order() == patternsInOrder(song) && identities.size() == song.order.size()) {
-        for (size_t place = 0; place < identities.size(); ++place)
-            if (identities[place] != song.order[place].identity)
-                return false;
-        return true;
-    }
-    return false;
-}
-
+// It can have been taken out of the song since.
 std::optional<int> SongsArea::firstOfNewGroup() const
 {
     return chosenFirst ? findPlace(context.editor.song().order, *chosenFirst) : std::nullopt;
 }
 
-std::optional<Identity> SongsArea::shownPlaceIdentity() const
+// The strip hears about a change to the song a moment later. Until then, its places can mean other columns.
+bool SongsArea::canUseStrip() const
 {
-    const auto place = workspace.shownOrderIndex();
-    return place ? std::optional(namePlace(context.editor.song(), *place)) : std::nullopt;
+    const auto& order = context.editor.song().order;
+    return !workspace.isDragging() && strip.order() == order && areSamePlaces(strip.order(), order);
+}
+
+SongsArea::Selected SongsArea::selectedNow() const
+{
+    return {workspace.shownColumn().identity, workspace.selectedRow()};
 }
 
 void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
@@ -138,75 +159,101 @@ void SongsArea::changeListenerCallback(juce::ChangeBroadcaster*)
 void SongsArea::refresh()
 {
     refreshButtons();
-    refreshGroupButton();
     refreshStrip();
 }
 
 void SongsArea::refreshButtons()
 {
-    remove.setButtonText(workspace.group() ? "DELETE GROUP" : "DELETE");
-    remove.explain(workspace.group() ? "Takes the selected positions out of the song. The patterns keep their notes."
-                                     : "Takes this position out of the song. The pattern keeps its notes.");
+    explainButtons();
+    refreshGroupButtons();
+    for (const auto& [action, button] : actionButtons)
+        button->allowUnless(arranger.whyNot(action));
+}
 
-    const int number = shownNumber(workspace.shownPatternId());
-    numberDown.setButtonText(songs::patternName(number - 1));
-    numberDown.explain("Plays pattern " + songs::patternName(number - 1) + " at this position instead.");
-    numberUp.setButtonText(songs::patternName(number + 1));
-    numberUp.explain("Plays pattern " + songs::patternName(number + 1) + " at this position instead.");
+void SongsArea::explainButtons()
+{
+    const auto slot = workspace.selectedSlot();
+    if (!slot) {
+        addNew.explain("Adds a column after this one, with an empty pattern in each row.");
+        clone.explain("Adds a copy of this column after it. Edits to one leave the other alone.");
+        repeat.explain("Plays the patterns of this column once more after it. An edit changes both.");
+        remove.explain("Takes this column out of the song. The patterns keep their notes.");
+        return;
+    }
+    const auto pattern = workspace.shownColumn().at(slot->row);
+    addNew.explain(pattern ? "Adds an empty pattern after this one." : "Puts an empty pattern here.");
+    clone.explain("Adds a copy of this pattern after it. Edits to one leave the other alone.");
+    repeat.explain("Plays this pattern once more after it. An edit changes both.");
+    remove.explain("Takes this pattern out of the song here. It keeps its notes.");
+    if (!pattern)
+        return;
+    const auto playInstead = [&](SongButton& arrow, int number) {
+        arrow.explain("Plays pattern " + songs::patternName(number) + " here instead.");
+    };
+    playInstead(numberDown, shownNumber(*pattern) - 1);
+    playInstead(numberUp, shownNumber(*pattern) + 1);
+}
 
-    for (const auto& [action, button] : actionButtons) {
-        const auto reason = arranger.whyNot(action);
-        button->allowUnless(reason);
-        if (reason && (action == Action::numberDown || action == Action::numberUp))
-            button->setButtonText({});
+void SongsArea::refreshGroupButtons()
+{
+    const auto selected = workspace.group();
+    const auto toDelete = workspace.groupToDelete();
+    remove.setButtonText(toDelete ? "DELETE " + namesOf(*toDelete, "-") : "DELETE");
+    look::setSmallWords(remove, toDelete.has_value());
+    if (toDelete)
+        remove.explain("Takes columns " + namesOf(*toDelete, " to ") +
+                       " out of the song. The patterns keep their notes.");
+
+    group.setToggleState(isChoosingGroup || selected, juce::dontSendNotification);
+    if (firstOfNewGroup()) {
+        group.setButtonText("Tap the last");
+        group.explain("Now tap the last column of the group. Press again to cancel.");
+    } else if (isChoosingGroup) {
+        group.setButtonText("Tap the first");
+        group.explain("Now tap the first column of the group. Press again to cancel.");
+    } else if (selected) {
+        group.setButtonText("GROUP " + namesOf(*selected, "-"));
+        group.explain("Columns " + namesOf(*selected, " to ") + " are selected. Press to end the selection.");
+    } else {
+        group.setButtonText("GROUP");
+        group.explain("Selects several columns. Press this, then tap the first and the last one.");
     }
 }
 
-void SongsArea::refreshGroupButton()
+void SongsArea::refreshScrolling()
 {
-    const auto selected = workspace.group();
-    group.setToggleState(isChoosingGroup || selected, juce::dontSendNotification);
-    if (firstOfNewGroup()) {
-        group.setButtonText("Tap the last one");
-        group.explain("Now tap the last position of the group. Press again to cancel.");
-    } else if (isChoosingGroup) {
-        group.setButtonText("Tap the first one");
-        group.explain("Now tap the first position of the group. Press again to cancel.");
-    } else if (selected) {
-        const auto range = juce::String(selected->first + 1) + " to " + juce::String(selected->last + 1);
-        group.setButtonText("GROUP " + range);
-        group.explain("Positions " + range + " are selected. Press to end the selection.");
-    } else {
-        group.setButtonText("GROUP");
-        group.explain("Selects several positions. Press this, then tap the first and the last one.");
-    }
+    const auto unlessAtEnd = [this](SongButton& button, int direction) {
+        const auto reason = strip.canTurnPage(direction)
+                                ? std::nullopt
+                                : std::optional<juce::String>("There are no more columns this way.");
+        button.allowUnless(reason);
+    };
+    unlessAtEnd(back, -1);
+    unlessAtEnd(forward, 1);
 }
 
 void SongsArea::refreshStrip()
 {
+    pictures.show(context.editor.snapshot());
     strip.show(stripState());
 }
 
 songs::StripState SongsArea::stripState() const
 {
     const auto& song = context.editor.song();
-    std::vector<Identity> identities;
-    identities.reserve(song.order.size());
-    for (const auto& place : song.order)
-        identities.push_back(place.identity);
-    songs::StripState state{.order = patternsInOrder(song),
-                            .identities = std::move(identities),
-                            .shownPlace = workspace.shownOrderIndex(),
+    songs::StripState state{.order = song.order,
+                            .shownPlace = workspace.shownPlace(),
+                            .selectedRow = workspace.selectedRow(),
                             .playing = std::nullopt,
                             .group = workspace.group(),
-                            .looped = workspace.loopedPlaces()};
+                            .looped = workspace.loopedPlaces(),
+                            .staysAtEmptySlot = workspace.staysAtEmptySlot()};
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};
     if (const auto place = playingPlace()) {
-        const auto playhead = workspace.playhead();
-        const int steps = std::max(playedStepCount(*song.findPattern(playhead.pattern)), playhead.step + 1);
-        const auto soFar = static_cast<float>(playhead.step + 1) / static_cast<float>(steps);
-        state.playing = {.place = *place, .soFar = soFar};
+        const int step = workspace.playhead().step;
+        const int steps = std::max(playedStepCount(song, song.order[static_cast<size_t>(*place)]), step + 1);
+        state.playing = {.place = *place, .soFar = static_cast<float>(step + 1) / static_cast<float>(steps)};
     }
     return state;
 }
@@ -214,43 +261,29 @@ songs::StripState SongsArea::stripState() const
 // The place that is heard now. Empty when nothing plays, or when what plays is no longer in the song.
 std::optional<int> SongsArea::playingPlace() const
 {
-    const auto playhead = workspace.playhead();
-    const auto& order = context.editor.song().order;
-    if (!workspace.isPlaying() || !playhead.orderIndex || *playhead.orderIndex >= std::ssize(order))
-        return std::nullopt;
-    // The order may have changed a moment ago. The engine finds the place again at its next step.
-    const bool isStillThere = order[static_cast<size_t>(*playhead.orderIndex)] == playhead.pattern;
-    return isStillThere ? playhead.orderIndex : std::nullopt;
+    return workspace.isPlaying() ? workspace.playhead().place : std::nullopt;
 }
 
 void SongsArea::paint(juce::Graphics& g)
 {
-    look::drawPanel(g, getLocalBounds());
+    look::drawPanel(g, stripPanel);
+    look::drawPanel(g, buttonsPanel);
 }
 
 void SongsArea::resized()
 {
-    auto area = getLocalBounds().reduced(look::size::gap, 0);
-    strip.setBounds(area.removeFromTop(look::size::touchTarget));
+    stripPanel = getLocalBounds();
+    buttonsPanel = stripPanel.removeFromRight(buttonsWidth);
+    stripPanel.removeFromRight(gapBetweenPanels);
+    strip.setBounds(stripPanel.reduced(1));
 
-    constexpr int gapInGroup = 4;
-    constexpr int gapBetweenGroups = 32;
-    const auto place = [&](SongButton& button, int width) {
-        button.setBounds(area.removeFromLeft(width));
-        area.removeFromLeft(gapInGroup);
-    };
-    place(addNew, 80);
-    place(clone, 80);
-    place(repeat, 84);
-    place(remove, 88);
-    area.removeFromLeft(gapBetweenGroups);
-    place(numberDown, 60);
-    place(numberUp, 60);
-    area.removeFromLeft(gapBetweenGroups);
-    place(group, 112);
-    place(copy, 72);
-    place(pasteClones, 104);
-    place(pasteRepeats, 104);
+    constexpr int columns = 4, width = 75, height = 23, gap = 3;
+    const juce::Point<int> topLeft = buttonsPanel.getTopLeft().translated(5, 4);
+    const std::array all{&addNew, &clone,   &repeat,     &remove, //
+                         &back,   &forward, &numberDown, &numberUp, &group, &copy, &pasteClones, &pasteRepeats};
+    for (int index = 0; index < static_cast<int>(all.size()); ++index)
+        all[static_cast<size_t>(index)]->setBounds(topLeft.x + index % columns * (width + gap),
+                                                   topLeft.y + index / columns * (height + gap), width, height);
 }
 
 } // namespace iconsequence

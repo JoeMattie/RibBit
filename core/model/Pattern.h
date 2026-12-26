@@ -5,12 +5,17 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <variant>
 
 namespace iconsequence {
 
-inline constexpr int trackCount = 8;
+// The shape of a song. The file holds these three numbers, and the app opens only songs that have the same.
+inline constexpr int rowCount = 4;        ///< How many patterns can play together.
+inline constexpr int tracksInPattern = 4; ///< The row of a pattern decides which tracks of the song these are.
 inline constexpr int stepCount = 32;
+
+inline constexpr int trackCount = rowCount * tracksInPattern;
 inline constexpr int stepsPerBeat = 4;
 
 struct Note {
@@ -31,14 +36,17 @@ struct Stop {
     friend bool operator==(const Stop&, const Stop&) = default;
 };
 
-/// Ends the pattern before this step, on every track.
+/// Ends the pattern before this step, on every track. Patterns that play together all end with it.
 struct PatternBreak {
     friend bool operator==(const PatternBreak&, const PatternBreak&) = default;
 };
 
 using Slot = std::variant<Empty, Note, Stop, PatternBreak>;
 
+using TrackSlots = std::array<Slot, stepCount>;
+
 /// One slot of the grid. Both count from 0, so the slot at the top left is {0, 0}.
+/// In a Pattern, the track counts in the pattern. Everywhere else it counts through all rows.
 struct SlotPosition {
     int track = 0;
     int step = 0;
@@ -51,13 +59,30 @@ constexpr bool isInGrid(SlotPosition position)
     return position.track >= 0 && position.track < trackCount && position.step >= 0 && position.step < stepCount;
 }
 
+constexpr int rowOf(int track)
+{
+    return track / tracksInPattern;
+}
+
+/// Where a slot of the whole grid lies in the pattern of its row.
+constexpr SlotPosition inPattern(SlotPosition position)
+{
+    return {position.track % tracksInPattern, position.step};
+}
+
+/// The notes of a few tracks. It can stand in any row, and in many places of the song.
 struct Pattern {
     PatternId id{};
     /// Tells the pattern from another one that gets the same id later. A pattern that is edited keeps it.
     Identity identity{};
-    std::array<std::array<Slot, stepCount>, trackCount> slots{};
+    /// Whether it began empty in a slot that had no pattern: with NEW, or for the first note or break there. Undo of
+    /// that takes it away again. It is not saved, and a copy starts without it.
+    bool beganEmpty = false;
+    std::array<TrackSlots, tracksInPattern> slots{};
+    /// The app keeps it, but does not show it yet.
+    std::optional<OwnColour> colour{};
 
-    /// Throws std::out_of_range when the position is outside the grid.
+    /// Throws std::out_of_range when the position is outside the pattern.
     Slot& at(SlotPosition position)
     {
         return slots.at(static_cast<std::size_t>(position.track)).at(static_cast<std::size_t>(position.step));
@@ -67,10 +92,10 @@ struct Pattern {
         return slots.at(static_cast<std::size_t>(position.track)).at(static_cast<std::size_t>(position.step));
     }
 
-    /// Compares what is saved, so not the identity.
+    /// Compares what is saved, so neither the identity nor how the pattern came about.
     friend bool operator==(const Pattern& one, const Pattern& other)
     {
-        return one.id == other.id && one.slots == other.slots;
+        return one.id == other.id && one.slots == other.slots && one.colour == other.colour;
     }
 };
 

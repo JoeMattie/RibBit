@@ -4,26 +4,47 @@ namespace iconsequence {
 
 namespace {
 constexpr int shortestWait = 500;
+
+double millisecondsNow()
+{
+    return juce::Time::getMillisecondCounterHiRes();
 }
+} // namespace
 
 DeliberatePress::DeliberatePress(juce::Button& watched) : button(watched)
 {
+    button.setMouseClickGrabsKeyboardFocus(false);
     button.addMouseListener(this, false);
     button.addListener(this);
+    all.push_back(this);
     warningAppears();
 }
 
 DeliberatePress::~DeliberatePress()
 {
+    std::erase(all, this);
     button.removeListener(this);
     button.removeMouseListener(this);
 }
 
 void DeliberatePress::warningAppears()
 {
-    waitFor(isMeant ? waitAfterPress() : shortestWait);
+    const auto isAfterPress = isMeant || (pressedAt && millisecondsNow() - *pressedAt < waitAfterPress());
+    waitFor(isAfterPress ? waitAfterPress() : shortestWait);
     if (isMeant)
         isMeant = false;
+}
+
+void DeliberatePress::pressWasLost()
+{
+    pressedAt = millisecondsNow();
+    waitFor(waitAfterPress());
+}
+
+void DeliberatePress::windowCameBack()
+{
+    for (auto* press : all)
+        press->pressWasLost();
 }
 
 bool DeliberatePress::wasMeant()
@@ -40,14 +61,18 @@ void DeliberatePress::begin()
 {
     if (isHeldByMouse)
         return;
-    isMeant = juce::Time::getMillisecondCounterHiRes() >= countsFrom;
-    if (!*isMeant)
-        waitFor(waitAfterPress());
+    pressedAt = millisecondsNow();
+    isMeant = *pressedAt >= countsFrom;
+    if (*isMeant)
+        return;
+    waitFor(waitAfterPress());
+    if (onEarlyPress)
+        onEarlyPress();
 }
 
 void DeliberatePress::waitFor(int milliseconds)
 {
-    countsFrom = juce::Time::getMillisecondCounterHiRes() + milliseconds;
+    countsFrom = millisecondsNow() + milliseconds;
 }
 
 int DeliberatePress::waitAfterPress()

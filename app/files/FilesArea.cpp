@@ -5,7 +5,14 @@
 namespace iconsequence {
 
 namespace {
-constexpr int titleHeight = 24;
+constexpr int spaceAbove = 5;
+constexpr int logoHeight = 33; // Four pixels for each of its 8 rows, and three in the smallest window.
+constexpr int titleTop = logoHeight;
+// The letters are 15 high and need whole pixels at any size. One more than this, and the line about the sound, which
+// has the same place, would paint over the upper edge of the buttons where that lies inside a pixel.
+constexpr int titleHeight = 18;
+constexpr int buttonHeight = 26;
+constexpr int gapBetweenButtons = 4;
 constexpr float dotSize = 10.0f;
 constexpr int dotWidth = 18;
 
@@ -98,6 +105,16 @@ FilesArea::~FilesArea()
     desk.changes.removeChangeListener(this);
 }
 
+juce::Rectangle<int> FilesArea::logoPlace(juce::Rectangle<int> area)
+{
+    return area.reduced(look::size::gap, 0).withHeight(logoHeight);
+}
+
+juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)
+{
+    return area.reduced(look::size::gap, 0).withTrimmedTop(titleTop).withHeight(titleHeight);
+}
+
 bool FilesArea::isShortcut(const juce::KeyPress& key)
 {
     return actionOf(key) != nullptr;
@@ -139,11 +156,10 @@ void FilesArea::paint(juce::Graphics& g)
 
 void FilesArea::resized()
 {
-    auto area = getLocalBounds().reduced(look::size::gap, look::size::gap / 2);
-    title->setBounds(area.removeFromTop(titleHeight));
-    auto buttons = area.removeFromBottom(look::size::touchTarget);
-    song.setBounds(buttons.removeFromLeft((buttons.getWidth() - look::size::gap) / 2));
-    buttons.removeFromLeft(look::size::gap);
+    title->setBounds(titlePlace(getLocalBounds()));
+    auto buttons = getLocalBounds().reduced(look::size::gap, spaceAbove).removeFromBottom(buttonHeight);
+    song.setBounds(buttons.removeFromLeft((buttons.getWidth() - gapBetweenButtons) / 2));
+    buttons.removeFromLeft(gapBetweenButtons);
     save.setBounds(buttons);
 }
 

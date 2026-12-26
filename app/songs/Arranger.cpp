@@ -1,8 +1,6 @@
 #include "Arranger.h"
 #include "Places.h"
 
-#include "core/edit/SongCommands.h"
-
 namespace iconsequence::songs {
 
 namespace {
@@ -16,13 +14,6 @@ juce::String wordsOf(const Error& error)
     return juce::String::fromUTF8(error.message.c_str());
 }
 
-std::vector<PatternId> idsOf(const std::vector<Pattern>& patterns)
-{
-    std::vector<PatternId> ids(patterns.size());
-    std::ranges::transform(patterns, ids.begin(), &Pattern::id);
-    return ids;
-}
-
 int sizeOf(const PlaceRange& range)
 {
     return range.last - range.first + 1;
@@ -32,9 +23,32 @@ PatternId neighbour(PatternId pattern, int distance)
 {
     return PatternId{static_cast<std::uint32_t>(static_cast<int>(pattern) + distance)};
 }
+
+// Whether it puts something into the song that DELETE can take out again.
+bool addsToSong(Action action)
+{
+    switch (action) {
+    case Action::addNew:
+    case Action::clone:
+    case Action::repeat:
+    case Action::pasteClones:
+    case Action::pasteRepeats:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// So that an empty slot says the same for every button that needs a pattern.
+constexpr const char* emptySlot = "There is no pattern here.";
 } // namespace
 
 Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(context.workspace) {}
+
+std::optional<PlaceRange> Arranger::deleteGroup() const
+{
+    return workspace.groupToDelete();
+}
 
 std::optional<juce::String> Arranger::whyNot(Action action) const
 {
@@ -52,7 +66,7 @@ void Arranger::perform(Action action, HeldSlider heldButton)
     if (action == Action::copyGroup)
         return rememberGroup();
     if (const auto planned = plan(action))
-        carryOut(planned.value(), heldButton);
+        carryOut(planned.value(), heldButton, addsToSong(action));
     else
         workspace.say(wordsOf(planned.error()));
 }
@@ -62,89 +76,125 @@ void Arranger::rememberGroup()
     const auto group = workspace.group();
     if (!group)
         return;
-    copied = copyPositions(editor.song(), group->first, sizeOf(*group));
+    copied = copyPlaces(editor.song(), group->first, sizeOf(*group));
 }
 
-void Arranger::move(int from, int to)
+void Arranger::moveColumn(int from, int to)
 {
     const auto group = workspace.group();
-    const int shown = workspace.shownOrderIndex().value_or(from);
+    const int shown = workspace.shownPlace();
     if (!carryOut({.command = moveInOrder(from, to), .shownPlace = placeAfterMove(shown, from, to)}))
         return;
 
     // Dropped right beside its group, a position has left it. The Workspace cannot tell that from its neighbour
     // being dragged in.
     if (group && sizeOf(*group) > 1 && contains(*group, from) && !contains(*group, to))
-        workspace.setGroup(to < from ? PlaceRange{group->first + 1, group->last}
-                                     : PlaceRange{group->first, group->last - 1});
+        workspace.correctGroup(to < from ? PlaceRange{group->first + 1, group->last}
+                                         : PlaceRange{group->first, group->last - 1});
+}
+
+void Arranger::movePattern(OrderSlot from, OrderSlot to)
+{
+    const auto landing = slotAfterMove(editor.song(), from, to);
+    if (workspace.change(iconsequence::movePattern(from, to)))
+        workspace.selectInOrder(landing.place, landing.row);
 }
 
 void Arranger::songChanged()
 {
     // Nothing says that another song was opened. An empty history is the only sign of it.
     if (!editor.canUndo() && !editor.canRedo())
-        copied.clear();
+        copied = {};
 }
 
 Result<Arranger::Plan> Arranger::plan(Action action) const
 {
-    const auto group = workspace.group();
-    if (action == Action::remove && group)
-        return planToRemove(*group);
-    if ((action == Action::pasteClones || action == Action::pasteRepeats) && copied.empty())
-        return cannot("Nothing is copied yet. Select a group and press Copy first.");
+    if (action == Action::remove)
+        if (const auto group = deleteGroup())
+            return planToRemove(*group);
+    const auto slot = workspace.selectedSlot();
+    const bool isPaste = action == Action::pasteClones || action == Action::pasteRepeats;
+    return slot && !isPaste ? planForSlot(action, *slot) : planForColumn(action);
+}
 
-    const auto shown = workspace.shownOrderIndex();
-    if (!shown)
-        return cannot("The pattern on screen is not in the song. Tap a position first.");
-    const auto pattern = workspace.shownPatternId();
-    const int next = *shown + 1;
-    const auto playHere = [&](PatternId other) { return Plan{setInOrder(*shown, other), *shown}; };
+Result<Arranger::Plan> Arranger::planForSlot(Action action, OrderSlot slot) const
+{
+    const auto& column = workspace.shownColumn();
+    const auto& pattern = column.at(slot.row);
+    const int next = slot.place + 1;
+    if (action == Action::addNew)
+        return pattern ? Plan{addPatternAfter(slot), next} : Plan{addPatternIn(slot), slot.place};
+    if (!pattern)
+        return cannot(emptySlot);
 
     switch (action) {
-    case Action::addNew:
-        return planToAdd(addPattern(next), next, 1);
     case Action::clone:
-        return planToAdd(copyPattern(pattern, next), next, 1);
+        return Plan{copyPattern(slot), next};
     case Action::repeat:
-        return planToAdd(insertInOrder(next, pattern), next, 1);
-    case Action::remove:
-        return planToRemove({*shown, *shown});
+        return Plan{repeatPattern(slot), next};
+    case Action::remove: {
+        const bool isAlone = column == Column::with(*pattern, slot.row);
+        return Plan{removeFromColumn(slot), isAlone ? planToRemove({slot.place, slot.place}).shownPlace : slot.place};
+    }
     case Action::numberDown:
-        return playHere(neighbour(pattern, -1));
+        return Plan{setInOrder(slot, neighbour(*pattern, -1)), slot.place};
     case Action::numberUp:
-        return playHere(neighbour(pattern, 1));
+        return Plan{setInOrder(slot, neighbour(*pattern, 1)), slot.place};
+    default:
+        return cannot("This does not change the song.");
+    }
+}
+
+Result<Arranger::Plan> Arranger::planForColumn(Action action) const
+{
+    const int shown = workspace.shownPlace();
+    const int next = shown + 1;
+    // The last of the new columns is shown, so that pressing the button again carries on from there.
+    const int lastPasted = shown + static_cast<int>(copied.columns.size());
+    switch (action) {
+    case Action::addNew:
+        return Plan{addColumn(next), next};
+    case Action::clone:
+        return Plan{copyColumn(shown), next};
+    case Action::repeat:
+        return Plan{insertInOrder(next, workspace.shownColumn()), next};
+    case Action::remove:
+        return planToRemove({shown, shown});
+    case Action::numberDown:
+    case Action::numberUp:
+        return cannot("Tap one pattern in the song first.");
     case Action::pasteClones:
-        return planToAdd(pasteAsCopies(copied, next), next, static_cast<int>(copied.size()));
     case Action::pasteRepeats:
-        return planToAdd(insertGroupInOrder(next, idsOf(copied)), next, static_cast<int>(copied.size()));
+        if (copied.isEmpty())
+            return cannot("Nothing is copied yet. Select a group and press Copy first.");
+        return Plan{action == Action::pasteClones ? pasteAsCopies(copied, next)
+                                                  : insertGroupInOrder(next, copied.columns),
+                    lastPasted};
     case Action::copyGroup:
         break;
     }
     return cannot("This does not change the song.");
 }
 
-// The last of the new positions is shown, so that pressing the button again carries on from there.
-Arranger::Plan Arranger::planToAdd(Command command, int place, int count) const
-{
-    return {.command = std::move(command), .shownPlace = place + count - 1};
-}
-
 // The next position moves into view, or the one before when there is no next one.
 Arranger::Plan Arranger::planToRemove(const PlaceRange& range) const
 {
     const int count = sizeOf(range);
-    const int shown = workspace.shownOrderIndex().value_or(range.first);
+    const int shown = workspace.shownPlace();
     const int shifted = shown - std::clamp(shown - range.first, 0, count);
     const int lastPlace = static_cast<int>(editor.song().order.size()) - count - 1;
     return {.command = removeFromOrder(range.first, count), .shownPlace = std::min(shifted, lastPlace)};
 }
 
-bool Arranger::carryOut(const Plan& planned, HeldSlider heldButton)
+bool Arranger::carryOut(const Plan& planned, HeldSlider heldButton, bool isNew)
 {
     if (!workspace.change(planned.command, heldButton))
         return false; // The Workspace has said why.
-    workspace.showPattern(editor.song().order.at(static_cast<size_t>(planned.shownPlace)), planned.shownPlace);
+    const auto row = workspace.selectedRow();
+    if (isNew)
+        workspace.selectNew(planned.shownPlace, row);
+    else
+        workspace.selectInOrder(planned.shownPlace, row);
     return true;
 }
 

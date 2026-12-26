@@ -2,6 +2,7 @@
 
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -32,7 +33,7 @@ Song twoTracks()
     pattern.at({1, 5}) = Stop{};
     pattern.at({1, 6}) = Note{.pitch = Pitch{57}, .instrument = longOne};
     pattern.at({1, 9}) = PatternBreak{};
-    song.order.push_back(pattern.id);
+    song.order.push_back(Column::with(pattern.id));
     return song;
 }
 
@@ -100,9 +101,9 @@ TEST_CASE("a silent track adds no silence at the end")
 TEST_CASE("only tracks with notes that play are named as left out, with the reason")
 {
     Song song = twoTracks();
-    song.patterns[0].at({4, 2}) = Note{};
-    song.patterns[0].at({5, 20}) = Note{}; // After the break.
-    song.patterns[0].at({6, 2}) = Stop{};
+    slotIn(song, 0, {4, 2}) = Note{};
+    slotIn(song, 0, {5, 20}) = Note{}; // After the break.
+    slotIn(song, 0, {6, 2}) = Stop{};
     CHECK(leftOutTracks(song).muted.empty());
     CHECK(leftOutTracks(song).throughSolo.empty());
 

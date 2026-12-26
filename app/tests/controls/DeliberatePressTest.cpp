@@ -1,3 +1,4 @@
+#include "../DoubleClickTime.h"
 #include "../Messages.h"
 #include "../synth/HiddenWindow.h"
 #include "controls/DeliberatePress.h"
@@ -157,4 +158,84 @@ TEST_CASE("somebody who goes on pressing loses nothing until there has been a re
     rig.wait(600);
     press();
     CHECK(rig.losses == 1);
+}
+
+TEST_CASE("a press that never reached the button starts the wait again")
+{
+    const test::DoubleClickTime time{0}; // The wait is half a second all the same.
+    WarningButton rig;
+    rig.wait(600); // Longer than half a second since the warning.
+    rig.press.pressWasLost();
+    rig.pressReturn();
+    CHECK(rig.clicks == 1);
+    CHECK(rig.losses == 0);
+    rig.wait(600);
+    rig.pressReturn();
+    CHECK(rig.losses == 1);
+}
+
+TEST_CASE("a press that began in time counts, also when another one is lost before the mouse lets go")
+{
+    WarningButton rig;
+    rig.wait(600);
+    rig.window.press(rig.button, 1000);
+    rig.press.pressWasLost();
+    rig.letGo();
+    CHECK(rig.losses == 1);
+}
+
+TEST_CASE("a warning that comes right after a lost press waits as long as a double click")
+{
+    const test::DoubleClickTime time{1000};
+    WarningButton rig;
+    rig.press.pressWasLost();
+    rig.press.warningAppears(); // As when a question is drawn for the first time.
+    rig.wait(520);
+    rig.pressReturn();
+    CHECK(rig.clicks == 1);
+    CHECK(rig.losses == 0);
+    rig.wait(1100);
+    rig.pressReturn();
+    CHECK(rig.losses == 1);
+}
+
+TEST_CASE("a warning that a press has just brought waits as long as a double click")
+{
+    const test::DoubleClickTime time{1000};
+    WarningButton rig;
+    std::function<void()> press = [&] { rig.window.click(rig.button, 1000); };
+    SUBCASE("with the mouse") {}
+    SUBCASE("with Return")
+    {
+        press = [&] { rig.pressReturn(); };
+    }
+    SUBCASE("with a screen reader")
+    {
+        press = [&] { rig.pressByScreenReader(); };
+    }
+    rig.wait(600);
+    press();
+    REQUIRE(rig.losses == 1);
+    rig.press.warningAppears(); // As when Delete becomes Really delete?
+    rig.wait(600);
+    press();
+    CHECK(rig.losses == 1);
+    rig.wait(1100);
+    press();
+    CHECK(rig.losses == 2);
+}
+
+TEST_CASE("a click leaves the keyboard where it is, so that Return never presses a button whose click did not count")
+{
+    WarningButton rig;
+    rig.window.setWantsKeyboardFocus(true);
+    rig.window.grabKeyboardFocus();
+    rig.window.click(rig.button, 1000);
+    test::deliverMessages();
+    REQUIRE(rig.clicks == 1);
+    REQUIRE(rig.losses == 0);
+    CHECK(rig.window.hasKeyboardFocus(false));
+    rig.wait(600);
+    rig.pressReturn();
+    CHECK(rig.losses == 0);
 }

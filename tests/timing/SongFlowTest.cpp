@@ -1,6 +1,7 @@
 // Pattern breaks, songs of several patterns, stopping and carrying on, and songs with nothing to play.
 // The rules are in "Pattern breaks and the playhead" in docs/spec/feature-spec.md.
 
+#include "tests/support/Songs.h"
 #include "tests/timing/SequencerRun.h"
 
 #include <doctest/doctest.h>
@@ -15,21 +16,22 @@ namespace {
 
 constexpr std::array unevenBlocks{1, 700, 64, 2048, 333};
 
-void putBreak(Pattern& pattern, int step, int track = 0)
+/// The place must have a pattern in the row of this track.
+void putBreak(Song& song, int place, int step, int track = 0)
 {
-    pattern.at({track, step}) = PatternBreak{};
+    slotIn(song, place, {track, step}) = PatternBreak{};
 }
 
 /// Plays from a place in the order and compares every event with the reference.
-void checkAgainstReference(const Song& song, int orderIndex, PlayOptions options, std::int64_t frames)
+void checkAgainstReference(const Song& song, int place, PlayOptions options, std::int64_t frames)
 {
     SequencerRun run(44100, options);
-    run.sequencer.play(placeInSong(song, orderIndex));
+    run.sequencer.play(placeInSong(song, place));
     run.frames(song, frames, unevenBlocks);
 
     reference::Player player(44100, {.loopPattern = options.loopPattern, .repeatSong = options.repeatSong});
     std::vector<reference::Expected> expected;
-    player.play(orderIndex, 0);
+    player.play(place, 0);
     player.render(song, static_cast<int>(frames), expected);
     CHECK(run.events == expected);
 }
@@ -44,14 +46,14 @@ std::vector<int> placesPlayed(const Song& song, PlayOptions options, int steps)
         run.block(song, 6000); // One step at 120 beats a minute.
         if (run.sequencer.state() != PlayState::playing)
             break;
-        places.push_back(run.sequencer.position().orderIndex.value_or(-1));
+        places.push_back(run.sequencer.position().place.value_or(-1));
     }
     return places;
 }
 
 } // namespace
 
-TEST_CASE("a break on step N of any track leaves N - 1 steps, and the next pattern follows with no gap")
+TEST_CASE("a break on step N of any track leaves N - 1 steps, and the next column follows with no gap")
 {
     for (const int shuffle : {0, 45, 100})
         for (int track = 0; track < trackCount; ++track)
@@ -60,13 +62,14 @@ TEST_CASE("a break on step N of any track leaves N - 1 steps, and the next patte
                 CAPTURE(track);
                 CAPTURE(breakStep);
                 Song song = fullSong(120, shuffle);
-                putBreak(song.patterns[0], breakStep, track);
+                putBreak(song, 0, breakStep, track);
                 fillWithNotes(addTo(song));
 
                 std::vector<reference::Expected> expected;
-                const auto expectStep = [&](std::int64_t frame, int pattern, int step) {
-                    for (int each = 0; each < trackCount; ++each)
-                        expected.push_back({frame, each, song.patterns[pattern].at({each, step})});
+                const std::array places{reference::tracksAt(song, 0), reference::tracksAt(song, 1)};
+                const auto expectStep = [&](std::int64_t frame, int place, int step) {
+                    for (int each = 0; each < (place == 0 ? trackCount : tracksInPattern); ++each)
+                        expected.push_back({frame, each, places.at(place).at(each).at(step)});
                 };
                 // At this rate a step is 6000 frames, and 1% of shuffle makes an even step 30 frames late.
                 const auto frameOfStep = [&](int step) { return step * 6000 + (step % 2 == 1 ? 30 * shuffle : 0); };
@@ -85,24 +88,28 @@ TEST_CASE("a break on step N of any track leaves N - 1 steps, and the next patte
 TEST_CASE("the earliest break counts when there are several")
 {
     Song song = fullSong(120, 0);
-    putBreak(song.patterns[0], 20, 0);
-    putBreak(song.patterns[0], 7, 6);
-    putBreak(song.patterns[0], 12, 3);
-    CHECK(playedStepCount(song.patterns[0]) == 7);
+    putBreak(song, 0, 20, 0);
+    putBreak(song, 0, 7, 6);
+    putBreak(song, 0, 12, 3);
+    CHECK(playedStepCount(song, song.order[0]) == 7);
     checkAgainstReference(song, 0, {}, 200000);
 }
 
 TEST_CASE("a song plays its order, with repeats and short patterns, and starts again")
 {
     Song song = fullSong(173, 72);
-    putBreak(song.patterns[0], 5);
-    Pattern& second = addTo(song);
-    fillWithNotes(second);
-    putBreak(second, 1, 7);
+    putBreak(song, 0, 5, 10);
+    fillWithNotes(addTo(song));
+    song.order[1] = Column::with(*song.order[1].at(0), 2);
+    putBreak(song, 1, 1, 2 * tracksInPattern + 1);
     Pattern& third = addTo(song);
     third.at({2, 0}) = Note{.pitch = Pitch{99}};
     third.at({2, 9}) = Stop{};
-    song.order = {PatternId{1}, PatternId{2}, PatternId{1}, PatternId{1}, PatternId{3}, PatternId{2}};
+    song.order[2].at(1) = PatternId{2};
+    const std::vector<Column> once = song.order;
+    song.order.clear();
+    for (const int place : {0, 1, 0, 0, 2, 1})
+        song.order.push_back(again(once.at(place)));
 
     for (int start = 0; start < 6; ++start) {
         CAPTURE(start);
@@ -112,21 +119,24 @@ TEST_CASE("a song plays its order, with repeats and short patterns, and starts a
     }
 }
 
-TEST_CASE("patterns with a break on step 1 are skipped, also at the ends of the song")
+TEST_CASE("columns with a break on step 1 of any row are skipped, also at the ends of the song")
 {
     Song song = fullSong(120, 0);
-    putBreak(song.patterns[0], 0);
-    Pattern& played = addTo(song);
-    putBreak(played, 2);
-    song.order = {PatternId{1}, PatternId{2}, PatternId{1}, PatternId{1}, PatternId{2}, PatternId{1}};
+    putBreak(song, 0, 0, 5);
+    const Column skipped = song.order[0];
+    addTo(song);
+    putBreak(song, 1, 2);
+    const Column played = song.order[1];
+    song.order = {again(skipped), again(played), again(skipped), again(skipped), again(played), again(skipped)};
     CHECK(placesPlayed(song, {}, 7) == std::vector{1, 1, 4, 4, 1, 1, 4});
     CHECK(placesPlayed(song, {.repeatSong = false}, 7) == std::vector{1, 1, 4, 4});
 }
 
-TEST_CASE("play on a skipped pattern starts at the next one that has steps, going round the end")
+TEST_CASE("play on a skipped column starts at the next one that has steps, going round the end")
 {
     Song song = fullSong(120, 0);
-    putBreak(addTo(song), 0);
+    addTo(song);
+    putBreak(song, 1, 0);
     SequencerRun run(48000);
     run.sequencer.play(placeInSong(song, 1));
     run.block(song, 1);
@@ -137,15 +147,16 @@ TEST_CASE("play on a skipped pattern starts at the next one that has steps, goin
 TEST_CASE("LOOP can be switched on and off while playing")
 {
     Song song = fullSong(120, 0);
-    putBreak(song.patterns[0], 2);
-    putBreak(addTo(song), 2);
+    addTo(song);
+    putBreak(song, 0, 2);
+    putBreak(song, 1, 2);
     SequencerRun run(48000);
     run.sequencer.play(placeInSong(song, 0));
     std::vector<int> places;
     for (int step = 0; step < 12; ++step) {
         run.sequencer.setOptions({.loopPattern = step >= 3 && step < 8});
         run.block(song, 6000);
-        places.push_back(*run.sequencer.position().orderIndex);
+        places.push_back(*run.sequencer.position().place);
     }
     CHECK(places == std::vector{0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1});
 }
@@ -153,9 +164,9 @@ TEST_CASE("LOOP can be switched on and off while playing")
 TEST_CASE("with nothing to play, playback ends at once and lets go of every track")
 {
     Song song = fullSong(120, 0);
-    putBreak(song.patterns[0], 0, 7);
+    putBreak(song, 0, 0, 7);
     for (int extra = 0; extra < 3; ++extra)
-        putBreak(addTo(song), 0, extra);
+        addTo(song).at({extra, 0}) = PatternBreak{};
 
     for (const bool loopPattern : {false, true})
         for (const bool repeatSong : {false, true})
@@ -171,10 +182,11 @@ TEST_CASE("with nothing to play, playback ends at once and lets go of every trac
             }
 }
 
-TEST_CASE("LOOP on a pattern with no steps does not start, although other patterns could play")
+TEST_CASE("LOOP on a column with no steps does not start, although other columns could play")
 {
     Song song = fullSong(120, 0);
-    putBreak(addTo(song), 0);
+    addTo(song);
+    putBreak(song, 1, 0);
     SequencerRun run(44100, {.loopPattern = true});
     run.sequencer.play(placeInSong(song, 1));
     run.block(song, 512);
@@ -190,7 +202,7 @@ TEST_CASE("when an edit leaves nothing to play, the step plays to its end and th
         SequencerRun run(48000, {.loopPattern = loopPattern});
         run.sequencer.play(placeInSong(song, 0));
         run.frames(song, 6000 * 3 + 100, unevenBlocks); // Into step 4.
-        putBreak(song.patterns[0], 0);
+        putBreak(song, 0, 0);
         run.events.clear();
         run.frames(song, 5900, unevenBlocks);
         CHECK(run.sequencer.state() == PlayState::playing);
@@ -204,7 +216,7 @@ TEST_CASE("when an edit leaves nothing to play, the step plays to its end and th
 TEST_CASE("playback works again once there is something to play")
 {
     Song song = fullSong(120, 0);
-    putBreak(song.patterns[0], 0);
+    putBreak(song, 0, 0);
     SequencerRun run(48000);
     run.sequencer.play(placeInSong(song, 0));
     run.block(song, 100);
@@ -260,7 +272,7 @@ TEST_CASE("carrying on plays the stopped step again from its beginning, in exact
     }
 }
 
-TEST_CASE("where Play starts: the toggle, another pattern on screen, and a rewind")
+TEST_CASE("where Play starts: the toggle, another place on screen, and a rewind")
 {
     Song song = fullSong(120, 0);
     addTo(song);
@@ -285,7 +297,7 @@ TEST_CASE("a jump while playing waits until the step now playing ends")
     std::vector<reference::Expected> expected;
     for (const int step : {8, 9})
         for (int track = 0; track < trackCount; ++track)
-            expected.push_back({6000 * (step - 7), track, song.patterns[0].at({track, step})});
+            expected.push_back({6000 * (step - 7), track, reference::tracksAt(song, 0).at(track).at(step)});
     CHECK(run.events == expected);
 }
 
@@ -302,7 +314,7 @@ TEST_CASE("a jump to a step after the break changes nothing")
     CHECK(run.sequencer.position() == placeInSong(song, 0, 2));
 }
 
-TEST_CASE("carrying on from a step that is now after the break starts that pattern again")
+TEST_CASE("carrying on from a step that is now after the break starts that place again")
 {
     Song song = fullSong(120, 0);
     addTo(song);

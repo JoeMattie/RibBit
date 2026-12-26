@@ -10,7 +10,7 @@ public:
     void activeWindowStatusChanged() override;
 
 private:
-    // Keeps the page's shape while the window changes size. JUCE's own version gives that shape to
+    // Keeps the page's shape and its limits while the window changes size. JUCE's own version gives that shape to
     // the window with its title bar, which leaves empty strips beside the page.
     class PageShape final : public juce::ComponentBoundsConstrainer {
     public:

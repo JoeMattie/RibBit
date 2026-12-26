@@ -15,6 +15,7 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     setTitle(question.title);
     setDescription(question.text);
     setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false);
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
 
     text.setWordWrap(juce::AttributedString::byWord);
@@ -44,6 +45,7 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
         button->onClick = [this, index] { give(index); };
         if (index != question.escape) {
             auto* press = deliberatePresses.add(std::make_unique<DeliberatePress>(*button));
+            press->onEarlyPress = [this] { pressWasLost(); };
             button->onClick = [this, index, press] {
                 if (press->wasMeant())
                     give(index);
@@ -114,6 +116,38 @@ juce::Rectangle<int> QuestionBox::box() const
 void QuestionBox::paint(juce::Graphics& g)
 {
     text.draw(g, card::draw(g, box(), question.title).removeFromTop(textHeight()).toFloat());
+}
+
+// The half second is for reading, so it begins when the question can be seen. Drawing the page can take a while.
+void QuestionBox::paintOverChildren(juce::Graphics&)
+{
+    if (std::exchange(hasBeenDrawn, true))
+        return;
+    for (auto* press : deliberatePresses)
+        press->warningAppears();
+}
+
+void QuestionBox::pressWasLost()
+{
+    for (auto* press : deliberatePresses)
+        press->pressWasLost();
+}
+
+// JUCE gives the focus back to the part that had it, and that can lie behind this. A click can come before that.
+void QuestionBox::windowCameBack()
+{
+    if (!hasKeyboardFocus(true) && !focusLastPart())
+        focusSafeAnswer();
+}
+
+bool QuestionBox::focusLastPart()
+{
+    const auto* window = getPeer();
+    auto* last = window != nullptr ? window->getLastFocusedSubcomponent() : nullptr;
+    if (!isParentOf(last))
+        return false;
+    last->grabKeyboardFocus();
+    return hasKeyboardFocus(true);
 }
 
 void QuestionBox::resized()

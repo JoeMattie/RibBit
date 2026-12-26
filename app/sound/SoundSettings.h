@@ -29,7 +29,7 @@ private:
     juce::ComboBox device, buffer;
     juce::ToggleButton lowLatency{"Shorter delay"};
     juce::TextButton resetDropouts{"Reset dropouts"};
-    OverloadLine overload; // The page has one too, but this panel lies over it.
+    OverloadLine overload; // The page has only room for a few words.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundSettings)
 };

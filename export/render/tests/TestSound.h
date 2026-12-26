@@ -3,6 +3,7 @@
 #include "core/model/Song.h"
 #include "export/render/RenderedSong.h"
 #include "synth/mix/StereoBlock.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -77,7 +78,7 @@ inline Song shortSong()
     Song song = makeNewSong();
     song.name = "Short";
     song.patterns[0].at({0, 0}) = Note{};
-    song.patterns[0].at({3, 2}) = Note{.pitch = Pitch{72}};
+    slotIn(song, 0, {3, 2}) = Note{.pitch = Pitch{72}};
     song.patterns[0].at({0, 3}) = PatternBreak{};
     return song;
 }

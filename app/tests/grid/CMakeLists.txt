@@ -19,13 +19,16 @@ iconsequence_app_test(grid SOURCES
     SecondPressTest.cpp
     RightClickBlockTest.cpp
     RightClickTest.cpp
+    SelectedPitchesTest.cpp
     SelectingTest.cpp
     SilentTracksTest.cpp
     StopLineTest.cpp
+    TapInstrumentTest.cpp
     TestGrid.cpp
     SLOW
     EditsBesideSongTest.cpp
     LineMotionTest.cpp
     PitchDragPlayingTest.cpp
     RedrawTest.cpp
+    SelectedPitchesPlayingTest.cpp
     WheelTest.cpp)

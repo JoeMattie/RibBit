@@ -1,4 +1,5 @@
 #include "KeyRange.h"
+#include "PianoLayout.h"
 
 namespace iconsequence {
 
@@ -12,21 +13,19 @@ KeyRange::KeyRange()
     setTooltip("Drag to reach higher or lower keys");
 }
 
-void KeyRange::show(int firstWhiteKey)
+void KeyRange::show(KeySpan keysInView)
 {
-    first = firstWhiteKey;
-    const Pitch lowest = piano::pitchOfWhiteKey(first);
-    const Pitch highest = piano::pitchOfWhiteKey(first + piano::whiteKeysShown - 1);
-    setDescription(piano::nameOf(lowest) + " to " + piano::nameOf(highest));
+    shown = keysInView;
+    setDescription(piano::nameOf(shown.lowest) + " to " + piano::nameOf(shown.highest));
     repaint();
 }
 
 void KeyRange::mouseDrag(const juce::MouseEvent& event)
 {
     const float keyWidth = static_cast<float>(getWidth()) / piano::whiteKeyCount;
-    const int middle = static_cast<int>(event.position.x / keyWidth);
+    const int whiteKey = static_cast<int>(event.position.x / keyWidth);
     if (onMove)
-        onMove(juce::jlimit(0, piano::lastFirstKey, middle - piano::whiteKeysShown / 2));
+        onMove(piano::pitchOfWhiteKey(juce::jlimit(0, piano::whiteKeyCount - 1, whiteKey)));
 }
 
 void KeyRange::paint(juce::Graphics& g)
@@ -40,8 +39,7 @@ void KeyRange::paint(juce::Graphics& g)
             if (piano::isBlack(pitch) != blackKeys)
                 continue;
             const auto key = piano::keyBounds(pitch, 0, piano::whiteKeyCount, keys);
-            const int white = piano::whiteKeyOf(pitch);
-            const bool inFrame = white >= first && white < first + piano::whiteKeysShown;
+            const bool inFrame = pitch >= shown.lowest && pitch <= shown.highest;
             const auto whiteColour = inFrame ? look::colour::text : look::colour::outline;
             g.setColour(blackKeys ? look::colour::page : whiteColour);
             g.fillRect(blackKeys ? key : key.reduced(0.5f, 0));
@@ -59,11 +57,14 @@ void KeyRange::paint(juce::Graphics& g)
     }
 
     const float keyWidth = keys.getWidth() / piano::whiteKeyCount;
+    const int first = piano::whiteKeyOf(shown.lowest);
+    const int count = piano::whiteKeyOf(shown.highest) - first + 1;
+    auto frame =
+        keys.withX(keys.getX() + static_cast<float>(first) * keyWidth).withWidth(static_cast<float>(count) * keyWidth);
+    if (piano::isBlack(shown.highest)) // It reaches over the edge of the white key before it.
+        frame = frame.getUnion(piano::keyBounds(shown.highest, 0, piano::whiteKeyCount, keys));
     g.setColour(look::colour::active);
-    g.drawRoundedRectangle(keys.withX(keys.getX() + static_cast<float>(first) * keyWidth)
-                               .withWidth(piano::whiteKeysShown * keyWidth)
-                               .reduced(look::size::focusRing / 2),
-                           3.0f, look::size::focusRing);
+    g.drawRoundedRectangle(frame.reduced(look::size::focusRing / 2), 3.0f, look::size::focusRing);
 }
 
 } // namespace iconsequence

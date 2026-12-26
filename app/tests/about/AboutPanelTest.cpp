@@ -65,7 +65,7 @@ TEST_CASE("About says which version and commit this is, with room for all of it"
     auto content = std::make_unique<AboutPanel>();
     const auto& about = *content;
     LargePanel panel{"About", std::move(content)};
-    panel.setBounds(layout::areaBounds().largePanel.withZeroOrigin());
+    panel.place(layout::areaBounds().panelTitle, layout::areaBounds().largePanel);
 
     const auto* build = findLabel(about);
     REQUIRE(build != nullptr);

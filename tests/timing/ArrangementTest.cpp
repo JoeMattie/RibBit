@@ -1,7 +1,8 @@
-// The playing order changes while the song plays: places come, go, move and get other patterns, with undo,
-// jumps and loops. Every note must still start on its exact sample, from the pattern the spec names.
+// The playing order changes while the song plays: columns come, go, move and get other patterns, with undo,
+// jumps and loops. Every note must still start on its exact sample, from the patterns the spec names.
 
 #include "synth/engine/LiveEngine.h"
+#include "tests/support/Songs.h"
 #include "tests/timing/ArrangementPlayer.h"
 #include "tests/timing/RandomArranger.h"
 #include "tests/timing/SequencerRun.h"
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -74,8 +76,7 @@ PlayOptions optionsAfter(const Act& act, bool repeats)
 
 std::string nameOf(const PlayPosition& position)
 {
-    return "place " + std::to_string(position.orderIndex.value_or(-1)) + ", pattern "
-        + std::to_string(static_cast<unsigned>(position.pattern)) + ", step " + std::to_string(position.step);
+    return "place " + std::to_string(position.place.value_or(-1)) + ", step " + std::to_string(position.step);
 }
 
 std::string nameOf(const reference::Expected& event)
@@ -94,7 +95,7 @@ std::string differenceInPlayhead(
     if (static_cast<int>(state) != static_cast<int>(player.state()))
         return "the state is " + std::to_string(static_cast<int>(state)) + ", not "
             + std::to_string(static_cast<int>(player.state()));
-    const PlayPosition wanted{player.pattern(song), player.place(song), player.step()};
+    const PlayPosition wanted{player.place(song), player.step()};
     return shown == wanted ? "" : "the playhead shows " + nameOf(shown) + ", not " + nameOf(wanted);
 }
 
@@ -295,18 +296,18 @@ void playsAsTheSpecSays(int sessions, int blocks)
     }
 }
 
-/// Four patterns of one step, one after the other.
-Song fourShortPatterns()
+/// Four places of one step, one after the other.
+Song fourShortPlaces()
 {
     Song song = makeNewSong();
-    while (song.patterns.size() < 4)
+    while (song.order.size() < 4)
         addTo(song);
-    for (Pattern& pattern : song.patterns)
-        pattern.at({0, 1}) = PatternBreak{};
+    for (int place = 0; place < 4; ++place)
+        slotIn(song, place, {0, 1}) = PatternBreak{};
     return song;
 }
 
-/// Loops places 2 to 4 of these patterns.
+/// Loops places 2 to 4 of this song.
 class LoopingEngine {
 public:
     explicit LoopingEngine(const Song& song)
@@ -358,14 +359,14 @@ TEST_CASE("a looped group keeps the places that are left when the first or the l
                 CAPTURE(deleted);
                 CAPTURE(groupWasSeen);
                 CAPTURE(playComesFirst);
-                Song song = fourShortPatterns();
+                Song song = fourShortPlaces();
                 LoopingEngine engine(song);
                 if (groupWasSeen)
                     engine.lookAtTheSong();
                 if (playComesFirst)
                     engine.play(placeInSong(song, 0)); // Outside the group, so it starts at the group's first place.
                 song.order.erase(song.order.begin() + deleted);
-                song.order[2].pattern = PatternId{1}; // An old copy of the song would play another one there.
+                song.order[2].at(0) = PatternId{1}; // An old copy of the song would play another one there.
                 engine.send(song);
                 if (!playComesFirst)
                     engine.play(placeInSong(song, 1));
@@ -377,7 +378,7 @@ TEST_CASE("a looped group goes on when it is deleted and brought back before the
 {
     for (const bool groupWasSeen : {true, false}) {
         CAPTURE(groupWasSeen);
-        const Song song = fourShortPatterns();
+        const Song song = fourShortPlaces();
         LoopingEngine engine(song);
         if (groupWasSeen)
             engine.lookAtTheSong();
@@ -390,26 +391,39 @@ TEST_CASE("a looped group goes on when it is deleted and brought back before the
     }
 }
 
-TEST_CASE("a waiting jump is refused when its pattern is gone, also when another one has got its number")
+TEST_CASE("a waiting jump goes to its place, whatever plays there by then")
 {
-    constexpr PatternId tapped{2};
+    constexpr PatternId tapped{5};
     Song song = makeNewSong();
     addTo(song).at({0, 9}) = Note{};
-    REQUIRE(song.order[1] == tapped);
+    REQUIRE(song.order[1].at(0) == tapped);
+    addTo(song);
     SequencerRun run(48000);
     run.sequencer.play(placeInSong(song, 0));
     run.sequencer.jumpTo(placeInSong(song, 1, 9));
     run.block(song, 480);
 
-    song.order[1].pattern = PatternId{1}; // The place stays.
-    bool isRefused = true;
-    SUBCASE("gone") { std::erase_if(song.patterns, [&](const Pattern& pattern) { return pattern.id == tapped; }); }
-    SUBCASE("replaced") { song.findPattern(tapped)->identity = Identity(); }
-    SUBCASE("only its place plays another one now") { isRefused = false; }
+    std::optional<int> jumpedTo = 1;
+    SUBCASE("the same") {}
+    SUBCASE("another pattern") { song.order[1].at(0) = PatternId{6}; }
+    SUBCASE("another pattern with the same number") { song.findPattern(tapped)->identity = Identity(); }
+    SUBCASE("its pattern in another row") { std::swap(song.order[1].at(0), song.order[1].at(3)); }
+    SUBCASE("a break before the step")
+    {
+        song.order[1].at(2) = PatternId{6};
+        song.findPattern(PatternId{6})->at({1, 9}) = PatternBreak{};
+        jumpedTo.reset();
+    }
+    SUBCASE("the place is gone, although its pattern plays elsewhere")
+    {
+        song.order.erase(song.order.begin() + 1);
+        song.order[1].at(0) = tapped;
+        jumpedTo.reset();
+    }
     REQUIRE_FALSE(findProblem(song).has_value());
     run.block(song, 6000);
-    CHECK(run.sequencer.takeRefusedJump() == isRefused);
-    CHECK(run.sequencer.position().step == (isRefused ? 1 : 9));
+    CHECK(run.sequencer.takeRefusedJump() == !jumpedTo);
+    CHECK(run.sequencer.position() == placeInSong(song, jumpedTo.value_or(0), jumpedTo ? 9 : 1));
 }
 
 TEST_CASE("random edits of the playing order, undo, jumps and loops always play what the spec names")

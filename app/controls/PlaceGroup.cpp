@@ -14,11 +14,11 @@ bool holds(const Identities& all, const Identity& one)
 }
 
 /// The places that are in both orders, in the order of the first.
-Identities commonPlaces(const std::vector<SongPlace>& order, const std::vector<SongPlace>& other)
+Identities commonPlaces(const std::vector<Column>& order, const std::vector<Column>& other)
 {
     Identities common;
-    for (const SongPlace& place : order)
-        if (std::ranges::find(other, place.identity, &SongPlace::identity) != other.end())
+    for (const Column& place : order)
+        if (std::ranges::find(other, place.identity, &Column::identity) != other.end())
             common.push_back(place.identity);
     return common;
 }
@@ -45,13 +45,13 @@ std::optional<Identity> draggedPlace(const Identities& before, const Identities&
     return toTheLeft == after ? std::optional(lastPlace) : std::nullopt;
 }
 
-int placeOf(const Identity& identity, const std::vector<SongPlace>& order)
+int placeOf(const Identity& identity, const std::vector<Column>& order)
 {
-    return static_cast<int>(std::ranges::find(order, identity, &SongPlace::identity) - order.begin());
+    return static_cast<int>(std::ranges::find(order, identity, &Column::identity) - order.begin());
 }
 
 /// From the first of these places to the last.
-PlaceRange spanOf(const Identities& members, const std::vector<SongPlace>& order)
+PlaceRange spanOf(const Identities& members, const std::vector<Column>& order)
 {
     std::vector<int> places;
     for (const Identity& member : members)
@@ -62,13 +62,13 @@ PlaceRange spanOf(const Identities& members, const std::vector<SongPlace>& order
 
 } // namespace
 
-bool areSamePlaces(const std::vector<SongPlace>& one, const std::vector<SongPlace>& other)
+bool areSamePlaces(const std::vector<Column>& one, const std::vector<Column>& other)
 {
-    return std::ranges::equal(one, other, {}, &SongPlace::identity, &SongPlace::identity);
+    return std::ranges::equal(one, other, {}, &Column::identity, &Column::identity);
 }
 
-std::optional<PlaceRange> groupAfterEdit(const PlaceRange& group, const std::vector<SongPlace>& before,
-                                         const std::vector<SongPlace>& after)
+std::optional<PlaceRange> groupAfterEdit(const PlaceRange& group, const std::vector<Column>& before,
+                                         const std::vector<Column>& after)
 {
     const Identities kept = commonPlaces(before, after);
     Identities members;

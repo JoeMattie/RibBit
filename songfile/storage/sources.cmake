@@ -9,6 +9,7 @@ set(sources
     LeftCopies.cpp
     NoteLines.cpp
     NumberedName.cpp
+    OldSongCopy.cpp
     OwnSounds.cpp
     Patience.cpp
     Places.cpp
@@ -33,6 +34,7 @@ set(tests
     tests/FolderNamesTest.cpp
     tests/KilledAtRandomTest.cpp
     tests/KilledProcess.cpp
+    tests/OldSongCopyTest.cpp
     tests/OtherProgramsTest.cpp
     tests/OtherVersionsTest.cpp
     tests/PatienceTest.cpp

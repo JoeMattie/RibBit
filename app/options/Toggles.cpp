@@ -1,4 +1,5 @@
 #include "Toggles.h"
+#include "../keyboard/KeyLayout.h"
 
 #include <array>
 
@@ -16,10 +17,14 @@ constexpr std::array table{
     ToggleInfo{Toggle::hearTappedNote, "options.hearTappedNote", "Hear tap", "Hear a note when you tap it", true},
     ToggleInfo{Toggle::hearStep, "options.hearStep", "Hear step",
                "Hear every note in the step when you move with the Step buttons", true},
+    ToggleInfo{Toggle::tapSwitchesInstrument, "options.tapSwitchesInstrument", "Tap instr.",
+               "Tapping a note switches to its instrument", true},
     ToggleInfo{Toggle::velocityChangesSelection, "options.velocityChangesSelection", "Vel. to all",
                "The velocity slider changes every selected note. Off: only the note at the cursor", false},
     ToggleInfo{Toggle::tapMovesPlayhead, "options.tapMovesPlayhead", "Tap jumps",
                "Tapping the grid moves the playhead to that step", false},
+    ToggleInfo{Toggle::twoRowKeyboard, "options.twoRowKeyboard", "Two rows",
+               "Two rows of keys in place of the piano. A chord keeps its shape wherever you play it", false},
 };
 
 constexpr bool isInListOrder()
@@ -33,6 +38,8 @@ static_assert(isInListOrder());
 
 constexpr auto playheadKey = "options.playheadStyle";
 constexpr auto computerKeysKey = "keyboard.computerKeysPlayNotes";
+constexpr auto rootKey = "keyboard.root";
+constexpr auto scaleKey = "keyboard.scale";
 
 // The settings file holds words, so a new style can go anywhere in the list.
 constexpr std::array playheadStyleNames{
@@ -94,6 +101,27 @@ void Toggles::setComputerKeysPlayNotes(bool shouldPlay)
 {
     if (computerKeysPlayNotes() != shouldPlay)
         store(computerKeysKey, shouldPlay);
+}
+
+RootAndScale Toggles::rootAndScale() const
+{
+    RootAndScale chosen;
+    chosen.root = juce::jlimit(0, semitonesPerOctave - 1, stored.getIntValue(rootKey, chosen.root));
+    const auto name = stored.getValue(scaleKey);
+    for (const ScaleInfo& info : scaleTable())
+        if (name == info.key)
+            chosen.scale = info.scale;
+    return chosen;
+}
+
+void Toggles::setRootAndScale(RootAndScale wanted)
+{
+    // Only what changes, because another open copy of the app may have stored the other one.
+    const RootAndScale before = rootAndScale();
+    if (wanted.root != before.root)
+        store(rootKey, wanted.root);
+    if (wanted.scale != before.scale)
+        store(scaleKey, scaleTable()[static_cast<std::size_t>(wanted.scale)].key);
 }
 
 void Toggles::store(const char* key, const juce::var& value)

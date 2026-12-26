@@ -73,7 +73,8 @@ TEST_CASE("New starts an empty song")
     rig.desk.newSong();
     rig.settle();
     const auto& song = rig.app.editor.song();
-    CHECK(song.patterns.size() == 1);
+    CHECK(song.order.size() == 1);
+    CHECK(song.patterns.size() == rowCount);
     CHECK(song.instruments.size() == 1);
     CHECK(song.tempo == Tempo{120});
     CHECK(song.shuffle == Shuffle{0});

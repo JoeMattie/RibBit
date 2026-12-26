@@ -1,9 +1,11 @@
 #include "tests/live/Performer.h"
 
 #include "synth/instruments/ControlTable.h"
+#include "tests/support/Songs.h"
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -23,14 +25,14 @@ Note randomNote(std::mt19937& dice)
         Velocity{pick(dice, 1, 127)}, pick(dice, 0, 3) == 0};
 }
 
-Slot randomSlot(std::mt19937& dice)
+Slot randomSlot(std::mt19937& dice, int step)
 {
-    const int kind = pick(dice, 0, 39);
-    if (kind == 0)
+    const int kind = pick(dice, 0, 59);
+    if (kind == 0 && step > 0) // A break on step 1 could leave nothing to play.
         return PatternBreak{};
-    if (kind < 4)
+    if (kind < 5)
         return Stop{};
-    if (kind < 24)
+    if (kind < 35)
         return randomNote(dice);
     return Empty{};
 }
@@ -55,17 +57,15 @@ Song randomSong(std::mt19937& dice)
     song.instruments.clear();
     for (int number = 0; number < 4; ++number)
         song.instruments.push_back(randomInstrument(dice));
-    Pattern second;
-    second.id = patternWithNumber(1);
-    song.patterns.push_back(second);
-    song.order = {song.patterns[0].id, second.id, second.id};
+    song.patterns.push_back({.id = PatternId{5}});
+    song.order.push_back({.patterns = {PatternId{5}, std::nullopt, PatternId{2}, PatternId{5}}});
+    song.order.push_back({.patterns = song.order[1].patterns});
     for (Pattern& pattern : song.patterns)
-        for (int track = 0; track < trackCount; ++track)
+        for (int track = 0; track < tracksInPattern; ++track)
             for (int step = 0; step < stepCount; ++step)
-                pattern.at({track, step}) = randomSlot(dice);
-    // A break on step 1 would leave nothing to play.
+                pattern.at({track, step}) = randomSlot(dice, step);
     for (int track = 0; track < trackCount; ++track)
-        song.patterns[0].at({track, 0}) = randomNote(dice);
+        slotIn(song, 0, {track, 0}) = randomNote(dice);
     return song;
 }
 
@@ -82,23 +82,25 @@ int Performer::between(int low, int high)
 
 void Performer::editSong()
 {
-    Pattern& pattern = current.patterns[static_cast<std::size_t>(between(0, 1))];
+    Pattern& pattern = current.patterns[static_cast<std::size_t>(between(0, 4))];
     switch (between(0, 6)) {
     case 0: current.tempo = Tempo{between(Tempo::lowest, Tempo::highest)}; break;
     case 1: current.shuffle = Shuffle{between(Shuffle::lowest, Shuffle::highest)}; break;
-    case 2: current.tracks[static_cast<std::size_t>(between(0, 7))].volume = Volume{between(0, 100)}; break;
+    case 2: current.tracks[static_cast<std::size_t>(between(0, trackCount - 1))].volume = Volume{between(0, 100)}; break;
     case 3: current.instruments[static_cast<std::size_t>(between(0, 3))] = randomInstrument(dice); break;
     case 4: std::reverse(current.order.begin(), current.order.end()); break;
-    default: pattern.at({between(0, 7), between(0, 31)}) = randomSlot(dice);
+    default: {
+        const int step = between(0, stepCount - 1);
+        pattern.at({between(0, tracksInPattern - 1), step}) = randomSlot(dice, step);
+    }
     }
     engine.setSong(wrap(current));
 }
 
 bool Performer::act()
 {
-    const int track = between(0, 7);
-    const PatternId pattern = current.patterns[static_cast<std::size_t>(between(0, 1))].id;
-    const PlayPosition place{.pattern = pattern, .orderIndex = {}, .step = between(0, 31)};
+    const int track = between(0, trackCount - 1);
+    const PlayPosition place{.place = between(0, 2), .step = between(0, 31)};
     switch (between(0, 19)) {
     case 0: return engine.play(startOfSong(current));
     case 1: return engine.play(place);

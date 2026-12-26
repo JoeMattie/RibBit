@@ -19,7 +19,7 @@ private:
     double lastMove = 0;
 };
 
-// The playhead as a thin white line over all eight tracks. It is at the left edge of a step when the notes of that
+// The playhead as a thin white line over all tracks. It is at the left edge of a step when the notes of that
 // step are heard, and takes as long as the step to cross it. While nothing plays, it waits at the start of the step
 // where the playhead is.
 //
@@ -45,7 +45,7 @@ private:
     std::optional<float> placeNow() const;
     void refresh();
 
-    void shownPatternChanged() override { refresh(); }
+    void shownPlaceChanged() override { refresh(); }
     void playheadMoved() override { refresh(); }
     void modeChanged() override { refresh(); }
     void togglesChanged() override { refresh(); }

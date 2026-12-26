@@ -5,7 +5,10 @@
 namespace iconsequence {
 
 // The volume of every track, with MUTE and SOLO, and of the whole song. MixerButton opens it.
-class MixerPanel final : public juce::Component, private juce::ChangeListener, private juce::Timer {
+class MixerPanel final : public juce::Component,
+                         public PanelWithoutTitle,
+                         private juce::ChangeListener,
+                         private juce::Timer {
 public:
     explicit MixerPanel(AppContext&);
     ~MixerPanel() override;

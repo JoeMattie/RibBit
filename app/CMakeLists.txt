@@ -28,7 +28,6 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${notices_script}" "${juce_source}/JUCE.spdx.json")
 juce_add_binary_data(iconsequence_licences NAMESPACE LicenceData HEADER_NAME LicenceData.h SOURCES ${licence_files})
 juce_add_binary_data(iconsequence_logo NAMESPACE LogoData HEADER_NAME LogoData.h SOURCES
-    logo/ribbit-logo-on-dark.svg
     logo/ribbit-logo-slots-on-dark.svg)
 
 # The version and commit that About shows, and that scripts read with --build-info.
@@ -70,6 +69,8 @@ add_dependencies(iconsequence_ui iconsequence_build_info)
 iconsequence_compiler_settings(iconsequence_ui)
 if(WIN32)
     target_link_libraries(iconsequence_ui PRIVATE wtsapi32) # Tells whose Windows session this is.
+elseif(APPLE)
+    target_link_libraries(iconsequence_ui PRIVATE "-framework Carbon") # Tells which keyboard is in use.
 endif()
 
 if(APPLE)

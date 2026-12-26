@@ -34,7 +34,9 @@ Command replaceInstrument(InstrumentNumber number, Instrument instrument)
 {
     return changeInstrument("Change instrument", number,
         [replacement = std::move(instrument)](Instrument& current) {
+            const auto colour = current.colour;
             current = replacement;
+            current.colour = colour;
             current.sound = Identity();
         });
 }

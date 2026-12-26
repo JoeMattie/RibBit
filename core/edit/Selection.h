@@ -15,7 +15,7 @@ struct SlotRect {
     /// The rectangle between two corners, dragged in any direction. Corners outside the grid move to its edge.
     static SlotRect spanning(SlotPosition from, SlotPosition to);
     static SlotRect wholeTrack(int track);
-    static SlotRect wholePattern();
+    static SlotRect wholeGrid();
 
     bool contains(SlotPosition position) const;
 

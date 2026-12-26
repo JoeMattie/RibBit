@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../keyboard/RootAndScale.h"
+
 #include <span>
 
 namespace iconsequence {
@@ -7,16 +9,18 @@ namespace iconsequence {
 /// The editing switches behind the Options button, in the order it shows them.
 ///
 /// To add one, add a name here and a row to the table in Toggles.cpp. The drawer finds room for it.
-/// Three are still to come, because what they act on does not exist yet: a tapped note switches to its
-/// instrument, transpose also changes drums, and live recording wipes old notes.
+/// Two are still to come, because what they act on does not exist yet: transpose also changes drums, and live
+/// recording wipes old notes.
 enum class Toggle {
     moveCursorAfterNote,
     pastedGapsErase,
     playFromPatternStart,
     hearTappedNote,
     hearStep,
+    tapSwitchesInstrument,
     velocityChangesSelection,
-    tapMovesPlayhead
+    tapMovesPlayhead,
+    twoRowKeyboard
 };
 
 struct ToggleInfo {
@@ -36,8 +40,8 @@ enum class PlayheadStyle { line, box, dash };
 
 /// How the person likes the app to work. Remembered between runs, and never part of a song.
 ///
-/// Every change goes straight into the storage. Give it a juce::PropertiesFile to remember things, or
-/// a plain juce::PropertySet for pictures and tests, which then always start from the defaults.
+/// Every change goes straight into the storage. Give it SharedSettings to remember things, or a plain
+/// juce::PropertySet for pictures and tests, which then always start from the defaults.
 class Toggles {
 public:
     explicit Toggles(juce::PropertySet& storage);
@@ -51,6 +55,10 @@ public:
     /// Whether letters on the computer's keyboard play notes. Off at first. The switch is by the piano keys.
     bool computerKeysPlayNotes() const;
     void setComputerKeysPlayNotes(bool);
+
+    /// Which of the two rows' keys are light. C Major at first, as on a piano. The choices are by the keys.
+    RootAndScale rootAndScale() const;
+    void setRootAndScale(RootAndScale);
 
     class Listener {
     public:

@@ -223,7 +223,7 @@ TEST_CASE("a press on Delete that began too early throws no recovered song away,
     SUBCASE("alone") {}
     SUBCASE("with Return in between")
     {
-        REQUIRE(rig.answerButton("Delete").hasKeyboardFocus(false));
+        rig.answerButton("Delete").grabKeyboardFocus(); // The press has left it on Recover.
         rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
         rig.settle();
     }
@@ -255,6 +255,7 @@ TEST_CASE("a key that goes on to the next question throws no recovered song away
     CHECK(rig.asked().contains("Two"));
 
     rig.window.getPeer()->handleKeyUpOrDown(false);
+    juce::Thread::sleep(600); // The repeat that did not count has started the wait again.
     pressReturnOnDelete();
     CHECK(rig.deleted() == "delete copy of One. delete copy of Two. ");
 }

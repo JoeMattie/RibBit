@@ -16,6 +16,7 @@ inline const juce::Colour control{0xff2b3543}; // A button or field at rest
 inline const juce::Colour outline{0xff7a8798}; // Edges of controls
 inline const juce::Colour divider{0xff36414f}; // Quiet lines between things
 inline const juce::Colour text{0xfff6f8fb};
+inline const juce::Colour pattern{0xff5a6778};     // In the arranger, a pattern without notes
 inline const juce::Colour textQuiet{0xffc3ccd8};   // Labels and units
 inline const juce::Colour ribbitGreen{0xff37c971}; // The green of the frog
 inline const juce::Colour clearSign{0xffff4b4b};   // Only for the X of Clear
@@ -26,6 +27,14 @@ inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn{0xffff655c}; // Only for MUTE. Messages have the orange below, never this red.
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
 inline const juce::Colour textOnMuteAndSolo{0xff0a0303};
+// The keyboard with two rows. Its keys have two shades each, so that the narrow row stands out from the wide one.
+inline const juce::Colour topKeyLight{0xffffffff};
+inline const juce::Colour topKeyDark{0xff12161d};
+inline const juce::Colour topKeyEdge{0xff4a5361};
+inline const juce::Colour bottomKeyLight{0xffe3e6ea};
+inline const juce::Colour bottomKeyDark{0xff7b828d};
+inline const juce::Colour goldOfC{0xffffd91a}; // Only for the circle on every C, which never moves
+inline const juce::Colour goldOfCEdge{0xff5a4a00};
 inline const juce::Colour warning{0xffffc069}; // Always with words beside it
 inline const juce::Colour focus{0xffffffff};   // Ring around the focused control
 inline const juce::Colour textOnDark{0xffffffff};
@@ -39,15 +48,15 @@ inline const juce::Colour textOnNote{0xffffffff};
 // to fit the window, so a size here never changes from one screen to another.
 namespace size {
 inline constexpr int gap = 8;
-inline constexpr int touchTarget = 44;  // Smallest height and width for anything tapped
-inline constexpr int smallControl = 28; // Mouse-first controls only, such as the sound bar
-inline constexpr int warningSign = 16;  // On a button, a gap before its words
+inline constexpr int touchTarget = 44; // Smallest height and width for anything tapped
+inline constexpr int warningSign = 16; // On a button, a gap before its words
 inline constexpr float corner = 6.0f;
 inline constexpr float outline = 1.5f;
 inline constexpr float focusRing = 2.5f;
 } // namespace size
 
 namespace font {
+juce::Font tiny();       // Only where a label does not fit, such as beside the rows of the arranger
 juce::Font label();      // Small labels and units
 juce::Font body();       // Buttons and most text
 juce::Font heading();    // Area titles
@@ -82,6 +91,9 @@ void drawSilentSign(juce::Graphics&, juce::Rectangle<float> area, juce::Colour);
 // words and its edge get the warning colour. So nobody takes it for the safe one beside it, also without seeing
 // colours.
 void setWarning(juce::Button&, bool isOn);
+
+// For a button too narrow for words of the usual size.
+void setSmallWords(juce::TextButton&, bool areSmall = true);
 
 // Marks an area nobody has built yet.
 void drawPlaceholder(juce::Graphics&, juce::Rectangle<int> bounds, const juce::String& title,

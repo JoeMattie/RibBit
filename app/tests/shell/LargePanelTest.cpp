@@ -29,13 +29,24 @@ struct App {
         return find<LargePanel>(*page, [](LargePanel&) { return true; });
     }
 
+    juce::Button& button(const juce::String& text)
+    {
+        auto* found =
+            find<juce::Button>(*page, [&](juce::Button& candidate) { return candidate.getButtonText() == text; });
+        REQUIRE(found != nullptr);
+        return *found;
+    }
+
     void click(const juce::String& buttonText)
     {
-        auto* button = find<juce::TextButton>(
-            *page, [&](juce::TextButton& candidate) { return candidate.getButtonText() == buttonText; });
-        REQUIRE(button != nullptr);
-        button->triggerClick();
+        button(buttonText).triggerClick();
         deliverMessages();
+    }
+
+    void openFromOptions(const juce::String& panelTitle)
+    {
+        click("Options");
+        click(panelTitle);
     }
 };
 
@@ -45,7 +56,7 @@ const juce::KeyPress escape{juce::KeyPress::escapeKey};
 TEST_CASE("Close and Escape both close a large panel")
 {
     App app;
-    app.click("Sound settings");
+    app.openFromOptions("Sound settings");
     REQUIRE(app.panel() != nullptr);
 
     SUBCASE("Close")
@@ -63,9 +74,10 @@ TEST_CASE("Close and Escape both close a large panel")
 TEST_CASE("closing a panel does not close one that replaced it in the meantime")
 {
     App app;
-    app.click("Sound settings");
+    app.openFromOptions("Sound settings");
+    app.button("Options").onClick();
     app.panel()->keyPressed(escape); // Closes the panel, but only when messages are delivered.
-    find<juce::TextButton>(*app.page, [](auto& button) { return button.getButtonText() == "About"; })->onClick();
+    app.button("About").onClick();
     REQUIRE(app.panel()->getTitle() == "About");
 
     deliverMessages();
@@ -85,7 +97,7 @@ TEST_CASE("a page that goes away while its panel is closing is not touched again
     CHECK(timesClosed == 0);
 
     App app;
-    app.click("Sound settings");
+    app.openFromOptions("Sound settings");
     app.panel()->keyPressed(escape);
     app.page.reset();
     deliverMessages();
@@ -114,12 +126,12 @@ juce::Button& closeButtonOf(LargePanel& panel)
 }
 } // namespace
 
-TEST_CASE("content can put its own row between the title and the Close button")
+TEST_CASE("content can put its own row in place of the title, beside the Close button")
 {
     auto content = std::make_unique<ContentWithRow>();
     auto& row = content->row;
     LargePanel panel{"Test", std::move(content)};
-    panel.setBounds(layout::areaBounds().largePanel);
+    panel.place(layout::areaBounds().panelTitle, layout::areaBounds().largePanel);
 
     const auto& close = closeButtonOf(panel);
     CHECK(row.getParentComponent() == &panel);
@@ -127,8 +139,8 @@ TEST_CASE("content can put its own row between the title and the Close button")
     CHECK(row.getHeight() == look::size::touchTarget);
     CHECK(row.getY() == close.getY());
     CHECK(row.getRight() < close.getX());
-    CHECK(row.getX() > 40); // The title stays readable.
-    CHECK(row.getWidth() > 1000);
+    CHECK(row.getX() == look::size::gap);
+    CHECK(row.getWidth() == 991);
 }
 
 TEST_CASE("a panel looks the same with and without a row, apart from the row")
@@ -140,12 +152,48 @@ TEST_CASE("a panel looks the same with and without a row, apart from the row")
     LargePanel plainPanel{"Test", std::move(plain)};
     LargePanel panelWithRow{"Test", std::move(withRow)};
     for (auto* panel : {&plainPanel, &panelWithRow})
-        panel->setBounds(layout::areaBounds().largePanel);
+        panel->place(layout::areaBounds().panelTitle, layout::areaBounds().largePanel);
 
     CHECK(plainPanel.getNumChildComponents() == 2); // Only the content and the Close button.
-    CHECK(plainContent.getBounds() == juce::Rectangle{8, 60, 1248, 172});
+    CHECK(plainContent.getBounds() == juce::Rectangle{8, 60, 1248, 169});
     CHECK(contentWithRow.getBounds() == plainContent.getBounds());
     CHECK(closeButtonOf(panelWithRow).getBounds() == closeButtonOf(plainPanel).getBounds());
+}
+
+TEST_CASE("the part beside a narrow title belongs to what is behind it")
+{
+    LargePanel panel{"Test", std::make_unique<juce::Component>()};
+    const auto areas = layout::areaBounds();
+    panel.place(areas.panelTitle, areas.largePanel);
+    CHECK(panel.getBounds() == areas.panelTitle.getUnion(areas.largePanel));
+
+    const auto isPartOfPanel = [&](juce::Point<int> onPage) {
+        const auto point = onPage - panel.getPosition();
+        return panel.hitTest(point.x, point.y);
+    };
+    CHECK(isPartOfPanel(areas.panelTitle.getCentre()));
+    CHECK(isPartOfPanel(areas.largePanel.getCentre()));
+    CHECK(isPartOfPanel(areas.largePanel.getTopRight().translated(-1, 0)));
+    CHECK_FALSE(isPartOfPanel({areas.panelTitle.getRight(), areas.panelTitle.getCentreY()}));
+}
+
+TEST_CASE("content without a title has the whole panel, and Escape closes it")
+{
+    struct Plain final : juce::Component, PanelWithoutTitle {};
+    auto content = std::make_unique<Plain>();
+    auto& inside = *content;
+    LargePanel panel{"Test", std::move(content)};
+    int timesClosed = 0;
+    panel.onClose = [&] { ++timesClosed; };
+    panel.place(layout::areaBounds().panelTitle, layout::areaBounds().largePanel);
+
+    CHECK(panel.getBounds() == layout::areaBounds().largePanel);
+    CHECK(panel.getNumChildComponents() == 1); // No Close button.
+    CHECK(inside.getBounds() == juce::Rectangle{8, 6, 1248, 165});
+    CHECK(panel.getTitle() == "Test"); // For screen readers.
+    panel.keyPressed(escape);
+    deliverMessages();
+    CHECK(timesClosed == 1);
 }
 
 TEST_CASE("a panel closes while its row has the focus")

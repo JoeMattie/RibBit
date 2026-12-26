@@ -1,6 +1,7 @@
 #include "core/edit/Editor.h"
 #include "core/edit/SlotCommands.h"
 #include "core/edit/SongCommands.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -99,14 +100,13 @@ void checkMatches(const Editor& editor, const ExpectedHistory& expected)
 /// One of a few changes that lead back to earlier songs all the time. The last one is always refused.
 Command smallChange(unsigned choice)
 {
-    const PatternId pattern{1};
     switch (choice % 6) {
-    case 0: return setSlot(pattern, {0, 0}, Stop{});
-    case 1: return setSlot(pattern, {0, 0}, Empty{});
+    case 0: return setSlot(0, {0, 0}, Stop{});
+    case 1: return setSlot(0, {0, 0}, Empty{});
     case 2: return setTempo(Tempo{120});
     case 3: return setTempo(Tempo{121});
-    case 4: return clearSlots(pattern, SlotRect::wholePattern());
-    default: return setSlot(pattern, {0, stepCount}, Stop{});
+    case 4: return clearSlots(0, SlotRect::wholeGrid());
+    default: return setSlot(0, {0, stepCount}, Stop{});
     }
 }
 
@@ -167,7 +167,7 @@ TEST_CASE("undo, redo and the changed mark keep their promises at every moment")
 TEST_CASE("dragging a position past an equal one is an undo step, also in a group")
 {
     Song song = makeNewSong();
-    song.order = {PatternId{1}, PatternId{1}};
+    song.order = inFirstRow({PatternId{1}, PatternId{1}});
     Editor editor{song};
     const Identity first = editor.song().order.at(0).identity;
     editor.beginGroup();

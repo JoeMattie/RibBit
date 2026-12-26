@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+
 namespace iconsequence::test {
 
 namespace {
@@ -41,6 +43,20 @@ void redraw(juce::Image& image, const grid::GridPicture& picture, const juce::Re
     juce::Graphics g{image};
     if (g.reduceClipRegion(pixels))
         drawInto(g, picture, scale);
+}
+
+int largestDifference(const juce::Image& a, const juce::Image& b)
+{
+    REQUIRE(a.getBounds() == b.getBounds());
+    int largest = 0;
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x) {
+            const auto first = a.getPixelAt(x, y), second = b.getPixelAt(x, y);
+            largest = std::max({largest, std::abs(first.getRed() - second.getRed()),
+                                std::abs(first.getGreen() - second.getGreen()),
+                                std::abs(first.getBlue() - second.getBlue())});
+        }
+    return largest;
 }
 
 juce::Image stacked(const std::vector<juce::Image>& images)

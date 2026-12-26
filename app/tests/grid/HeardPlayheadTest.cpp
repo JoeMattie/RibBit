@@ -11,7 +11,7 @@ const HeardPlayhead::Clock::time_point start{};
 
 Playhead playingStep(int step, PlayState state = PlayState::playing)
 {
-    return {.state = state, .position = {.pattern = PatternId{1}, .orderIndex = 0, .step = step}};
+    return {.state = state, .position = {.place = 0, .step = step}};
 }
 } // namespace
 

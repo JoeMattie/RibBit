@@ -1,10 +1,10 @@
-#include "Rig.h"
+#include "SinglePatterns.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-constexpr int lastStep = stepCount - 1;
+constexpr int lastStep = stepCount - 1, lastTrack = trackCount - 1;
 }
 
 TEST_CASE("a note goes in at the cursor, which stays put")
@@ -88,7 +88,7 @@ TEST_CASE("selecting keeps the cursor inside the selection")
     CHECK(workspace.selection() == SlotRect::wholeTrack(2));
     CHECK(workspace.cursor() == SlotPosition{2, 3});
     workspace.selectAll();
-    CHECK(workspace.selection() == SlotRect::wholePattern());
+    CHECK(workspace.selection() == SlotRect::wholeGrid());
     workspace.tapSlot({1, 1});
     CHECK(workspace.selection() == SlotRect::single({1, 1}));
 }
@@ -147,11 +147,11 @@ TEST_CASE("copy, cut and clear work on the whole selection")
     CHECK(workspace.canPaste());
     CHECK(rig.noteAt(0, 0));
     workspace.cut();
-    CHECK(rig.app.editor.song().patterns[0] == Pattern{.id = PatternId{1}});
+    CHECK(workspace.shownSlots() == SlotGrid{});
     workspace.undo();
     CHECK(rig.noteAt(0, 0));
     workspace.clear();
-    CHECK(rig.app.editor.song().patterns[0] == Pattern{.id = PatternId{1}});
+    CHECK(workspace.shownSlots() == SlotGrid{});
     CHECK(workspace.selection() == SlotRect::spanning({0, 0}, {1, 1}));
 }
 
@@ -163,7 +163,7 @@ TEST_CASE("paste goes in at the cursor, which moves on by the width of the block
     rig.put(0, 2, noteWith(64));
     workspace.select(SlotRect::spanning({0, 0}, {0, 2}));
     workspace.copy();
-    if (!rig.coreCan(pasteSlots(workspace.shownPatternId(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+    if (!rig.coreCan(pasteSlots(workspace.shownPlace(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
         return;
 
     workspace.tapSlot({0, 8});
@@ -189,7 +189,7 @@ TEST_CASE("gaps in a pasted block erase, unless the toggle is off")
         workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
         workspace.copy();
         workspace.tapSlot({5, 0});
-        if (!rig.coreCan(pasteSlots(workspace.shownPatternId(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+        if (!rig.coreCan(pasteSlots(workspace.shownPlace(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
             return;
         workspace.paste();
         CHECK(rig.noteAt(5, 0));
@@ -232,13 +232,13 @@ TEST_CASE("a moved block stops at the edge, and the cursor and selection go with
     rig.put(6, 28, noteWith(60));
     const SlotRect block = SlotRect::spanning({6, 28}, {6, 29});
     workspace.select(block);
-    if (!rig.coreCan(moveSlots(workspace.shownPatternId(), block, {.tracks = 1, .steps = 1})))
+    if (!rig.coreCan(moveSlots(workspace.shownPlace(), block, {.tracks = 1, .steps = 1})))
         return;
-    workspace.dropSelection({.tracks = 9, .steps = 9}, DragAction::move);
-    CHECK(rig.noteAt(7, 30));
+    workspace.dropSelection({.tracks = trackCount, .steps = 9}, DragAction::move);
+    CHECK(rig.noteAt(lastTrack, 30));
     CHECK_FALSE(rig.noteAt(6, 28));
-    CHECK(workspace.selection() == SlotRect::spanning({7, 30}, {7, 31}));
-    CHECK(workspace.cursor() == SlotPosition{7, 30});
+    CHECK(workspace.selection() == SlotRect::spanning({lastTrack, 30}, {lastTrack, 31}));
+    CHECK(workspace.cursor() == SlotPosition{lastTrack, 30});
 }
 
 TEST_CASE("a copied block leaves the first one where it was, and the selection goes with the copy")
@@ -249,7 +249,7 @@ TEST_CASE("a copied block leaves the first one where it was, and the selection g
     rig.put(2, 9, noteWith(72));
     const SlotRect block = SlotRect::spanning({0, 0}, {0, 1});
     workspace.select(block);
-    if (!rig.coreCan(pasteSlots(workspace.shownPatternId(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
+    if (!rig.coreCan(pasteSlots(workspace.shownPlace(), {0, 0}, {.tracks = 1, .steps = 1, .slots = {Empty{}}})))
         return;
     workspace.dropSelection({.tracks = 2, .steps = 8}, DragAction::copy);
     CHECK(rig.noteAt(0, 0));
@@ -266,7 +266,7 @@ TEST_CASE("after a drop the cursor is at the top left of the selection")
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     rig.put(2, 5, noteWith(60));
-    if (!rig.coreCan(moveSlots(workspace.shownPatternId(), SlotRect::single({2, 5}), {.tracks = 1})))
+    if (!rig.coreCan(moveSlots(workspace.shownPlace(), SlotRect::single({2, 5}), {.tracks = 1})))
         return;
     workspace.tapSlot({2, 5});
     workspace.selectTrack(); // The cursor stays on step 6.
@@ -281,7 +281,7 @@ TEST_CASE("a transpose that does not fit changes nothing and says why")
     Rig rig;
     Ear ear(rig.app.workspace);
     rig.put(0, 0, noteWith(Pitch::highest));
-    if (!rig.coreCan(transposeSlots(rig.app.workspace.shownPatternId(), SlotRect::single({0, 0}), -1)))
+    if (!rig.coreCan(transposeSlots(rig.app.workspace.shownPlace(), SlotRect::single({0, 0}), -1)))
         return;
     rig.app.workspace.transpose(1);
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(Pitch::highest));
@@ -290,40 +290,112 @@ TEST_CASE("a transpose that does not fit changes nothing and says why")
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(Pitch::highest - 12));
 }
 
-TEST_CASE("undo and redo show the pattern that changed")
+TEST_CASE("undo and redo show the place that changed")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
-    rig.openTwoPatterns();
+    openTwoPatterns(rig);
     workspace.enterNote(Pitch(60)); // In the first pattern.
-    workspace.showPattern(PatternId{2}, 1);
-    CHECK(workspace.shownOrderIndex() == 1);
+    workspace.showPlace(1);
+    CHECK(workspace.shownPlace() == 1);
     workspace.undo();
-    CHECK(workspace.shownPatternId() == PatternId{1});
+    CHECK(workspace.shownPlace() == 0);
     CHECK_FALSE(rig.noteAt(0, 0));
-    workspace.showPattern(PatternId{2}, 1);
+    workspace.showPlace(1);
     workspace.redo();
-    CHECK(workspace.shownPatternId() == PatternId{1});
+    CHECK(workspace.shownPlace() == 0);
     CHECK(rig.noteAt(0, 0));
 }
 
-TEST_CASE("when the pattern on screen is removed, the one that takes its place is shown at once")
+TEST_CASE("when the place on screen is removed, the one that takes its place is shown at once")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
     Ear ear(workspace);
-    rig.openTwoPatterns();
-    workspace.showPattern(PatternId{2}, 1);
+    openTwoPatterns(rig);
+    workspace.showPlace(1);
     const Command removeSecond{"Remove", std::nullopt, [](Song& song) -> Status {
-                                   song.patterns.pop_back();
                                    song.order.pop_back();
                                    return Done{};
                                }};
     REQUIRE(rig.app.editor.apply(removeSecond).ok());
-    CHECK(workspace.shownPattern().id == PatternId{1}); // Before any message arrives.
+    CHECK(workspace.shownPlace() == 0); // Before any message arrives.
     ear.patternChanges = 0;
     rig.deliverChanges();
     CHECK(ear.patternChanges == 1);
+}
+
+TEST_CASE("a new song starts with the whole column selected")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    CHECK(workspace.shownPlace() == 0);
+    CHECK_FALSE(workspace.selectedSlot());
+    workspace.goToSlot({0, 2});
+    REQUIRE(workspace.openSong(makeNewSong()).ok());
+    CHECK_FALSE(workspace.selectedSlot());
+}
+
+TEST_CASE("a tap on a pattern in the song selects it, and the cursor goes into its row")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    openTwoPatterns(rig);
+    workspace.tapSlot({1, 7});
+    const Ear ear(workspace);
+    workspace.goToSlot({1, 2});
+    CHECK(workspace.selectedSlot() == OrderSlot{1, 2});
+    CHECK(workspace.shownPlace() == 1);
+    constexpr int sameTrackInRow = 2 * tracksInPattern + 1;
+    CHECK(workspace.cursor() == SlotPosition{sameTrackInRow, 7});
+    CHECK(workspace.selection() == SlotRect::single({sameTrackInRow, 7}));
+    CHECK(ear.modeChanges > 0);
+
+    workspace.enterNote(Pitch(60)); // The slot was empty, so it gets a pattern.
+    CHECK(rig.noteAt(sameTrackInRow, 7));
+    CHECK(workspace.shownColumn().at(2).has_value());
+
+    workspace.goToSlot({1, 0});
+    CHECK(workspace.cursor() == SlotPosition{1, 7});
+}
+
+TEST_CASE("a tap on the number of a column selects all of it, and the cursor stays")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    openTwoPatterns(rig);
+    workspace.goToSlot({0, 3});
+    workspace.tapSlot({10, 5});
+    workspace.goToPlace(1);
+    CHECK(workspace.shownPlace() == 1);
+    CHECK_FALSE(workspace.selectedSlot());
+    CHECK(workspace.cursor() == SlotPosition{10, 5});
+}
+
+TEST_CASE("a click in the grid leaves the selected pattern alone, and so does a slot that is not in the song")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    workspace.goToSlot({0, 1});
+    workspace.tapSlot({lastTrack, 3});
+    CHECK(workspace.selectedSlot() == OrderSlot{0, 1});
+    workspace.goToSlot({5, 2});
+    CHECK(workspace.selectedSlot() == OrderSlot{0, 1});
+    CHECK(workspace.cursor() == SlotPosition{lastTrack, 3});
+}
+
+TEST_CASE("the selected row stays when playback goes on to the next column")
+{
+    Rig rig;
+    Workspace& workspace = rig.app.workspace;
+    openTwoPatterns(rig);
+    rig.put(0, 2, PatternBreak{});
+    workspace.goToSlot({0, 1});
+    workspace.togglePlay();
+    rig.playStepByStep(2);
+    rig.run(100);
+    CHECK(workspace.shownPlace() == 1);
+    CHECK(workspace.selectedSlot() == OrderSlot{1, 1});
 }
 
 TEST_CASE("opening a song starts afresh")

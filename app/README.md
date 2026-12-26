@@ -1,20 +1,21 @@
 # The app
 
-One window, one page, no scrolling. The page is always **1280 by 800 units** and is scaled as a whole to fit the window, so your area always has the same size and nothing reflows.
+One window, one page, no scrolling. The page is always **1280 by 800 units** and is scaled as a whole to fit the window, so your area always has the same size and nothing reflows. The smallest window is 960 by 600, or smaller on a screen without room for that, or if it opened on one. Look at your area in the 960 by 600 size too.
 
 | Folder | What goes there | Size in units |
 |---|---|---|
-| `grid` | 8 tracks by 32 steps, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 328 |
+| `grid` | 16 tracks by 32 steps with a line after every fourth track, cursor, selection, playhead, note colours, stop lines, sign for silent tracks | 1264 x 412 |
 | `controls` | Two rows with To start, Play, loop, tempo, Slower, Faster, shuffle, velocity, undo, the tools for whole selections and Options | 1264 x 104 |
-| | The button grid: Clear, Break, Stop note, two Step buttons and ten buttons that move notes up and down. The logo is under it | 344 x 240 |
-| `keyboard` | Piano keys | 912 x 140 |
-| `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 56 |
-| `mixer` | A [large panel](#large-panels): a volume fader for each of the 8 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls` | 1248 x 172 |
-| `options` | Seven toggles and the playhead style, in four columns of two. They are in a [drawer](#large-panels) behind the Options button | 344 x 178 |
-| `songs` | Pattern positions in a row, and buttons that add, clone, repeat, delete and group them | 976 x 88 |
-| `files` | Title, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 280 x 88 |
+| | The button grid: Clear, Break, Stop note, two Step buttons and ten buttons that move notes up and down | 344 x 177 |
+| `keyboard` | Piano keys, or two rows of keys. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows | 912 x 124 |
+| `synth` | Slim strip: instrument choice, **Set notes**, which gives the selected notes that instrument, and an Edit button. Edit opens a [large panel](#large-panels) with every control of the sound, including Fine beside Tune and Length under Envelope | 912 x 48 |
+| `mixer` | A [large panel](#large-panels): a volume fader for each of the 16 tracks, with MUTE and SOLO and the silent-track sign, and one for the whole song. Its big button is in the rows of `controls`, and closes it too | 1248 x 165 |
+| `options` | Nine toggles and the playhead style, and under them the way to Sound settings and About. They are in a [drawer](#large-panels) behind the Options button | 427 x 174 |
+| `songs` | The song as columns with four rows, where patterns and whole columns can be selected and dragged, and buttons that add, clone, repeat, delete and group them | 1049 x 83 |
+| `patterns` | The gradient of a pattern, calculated from its notes for the chips in `songs`, and kept until its colours change | |
+| `files` | Title under the logo, dot for unsaved changes, Save, and the [SONG window](#song-files) with everything about whole songs | 210 x 83 |
 | `look` | Shared colours, note pitch and instrument colours, the silent-track sign, sizes, fonts and button style | |
-| `sound` | Sound device, sound bar, sound settings | |
+| `sound` | Sound device, sound settings, and the warning in place of the title when there is no sound or the computer cannot keep up | |
 | `about` | The logo, which version and commit this is, the licences, and the scripts that collect both | |
 | `logo` | The drawings of the frog and the logo, and the icon files made from them. See its [README](logo/README.md) | |
 | `shell` | Window, page layout, command line, what areas share | |
@@ -63,13 +64,13 @@ When an area is too small for something, such as every synth setting or the mixe
 context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(context));
 ```
 
-It covers the keyboard, synth strip, button grid and sound bar. The grid and the two rows of controls stay visible and usable, Play among them. The panel draws the title and a Close button, and your content gets 1248 x 172 units. Escape closes it too. Only one panel is open at a time.
+It covers the keyboard, the synth strip and the button grid. The grid, the upper row of the controls, Options and Mixer stay visible and usable, and so does Play. The panel draws the title and a Close button over the lower row of the controls, left of Options, and your content gets 1248 x 169 units. Escape closes it too. Only one panel is open at a time.
 
-To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns is made 44 units high and as wide as the title leaves free. It belongs to your content. The synth page has its presets and buttons there.
+To use the room between the title and the Close button, let your content also be a `PanelTitleRow`, from `shell/PanelHost.h`. The component that its `titleRow()` returns then takes the place of the title. It is 991 x 44 units and belongs to your content. The synth page has its presets and buttons there. Content that is a `PanelWithoutTitle` has neither a title nor a Close button and leaves both rows of the controls free. It gets 1248 x 165 units and needs a button elsewhere that closes it, as the Mixer button does.
 
-When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 620 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
+When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
-For something small that belongs to one button, `openDrawer` opens it right under that button and keeps the button lit. The content brings its own size. Escape and a click beside it close it, and that click does nothing else; pressing **Options** again closes the drawer too.
+For something small that belongs to one button, `openDrawer` opens it right under that button and keeps the button lit. The content brings its own size. Escape and a click beside it close it, and that click does nothing else. `openDrawer` does not close the drawer on a second press; the **Options** button closes it itself.
 
 ## Song files
 
@@ -83,13 +84,14 @@ For something small that belongs to one button, `openDrawer` opens it right unde
 | `SoundExport` | Makes a WAV or an MP3 file of the whole song on a thread and with a `FileSaver` of its own, so saving and the recovery copies go on during an export. It names the tracks with notes left out by MUTE or SOLO |
 | `ExportBox` | Shows how far an export as sound has got, with Cancel and the names of any tracks left out. It covers the whole page until the export ends or there is a question |
 | `OwnPresetsOnDisk` | Keeps the person's own sounds as files. A folder in the Sounds folder is a folder in the list |
+| `SharedSettings` | The app's settings in a file that all its open copies share. It writes only what this copy has changed |
 | `OtherFiles` | What else has to be on the disk before the app closes. `SongDesk` finishes it first and asks about what would be lost |
 
-Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and the first export starts in `Exports`; later exports start in the last folder used. Recovery copies and settings are in the app's private `PatternSequencer` folders: on Windows, recovery copies are in Local AppData and settings in Roaming AppData. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot. **Export WAV or MP3** makes a sound file of the whole song through `SoundExport`. It first asks for the kind of file, its quality, and whether the last sounds fade out or the file stops exactly at the last step. MP3 is out of reach, with the reason beside it, where the computer has no encoder, as on every Mac. The app's settings keep the last choice. Then it asks for the name, stops playback, shows the box in the middle of the page with the percentage and Cancel, and names the tracks with notes left out by MUTE or SOLO. It refuses a song with nothing to export before asking anything, and a song that is still silent when rendered, such as with an instrument's own volume at 0, after the name is asked; an older file of the same name stays whole until the new one is finished. Like Export project file, it changes neither the open song's file nor its dot. Once a song from a file is open, the SONG window closes and the grid shows the song; if it does not open or the person cancels, the window stays.
+Files are kept in `RibBit` inside the person's Documents folder: `.rib` songs in `Songs`, `.bit` own sounds in `Sounds`, and the first export starts in `Exports`; later exports start in the last folder used. Recovery copies and settings are in the app's private `PatternSequencer` folders: on Windows, recovery copies are in Local AppData and settings in Roaming AppData. **Export project file** writes an ordinary copy of the song through `SongKeeper::saveCopy` and changes neither the open song's file nor its dot. **Export WAV or MP3** makes a sound file of the whole song through `SoundExport`. It first asks for the kind of file, its quality, and whether the last sounds fade out or the file stops exactly at the last step. MP3 is out of reach, with the reason below the choice, where the computer has no encoder, as on every Mac. The app's settings keep the last choice; while MP3 is greyed out, an export leaves the remembered kind alone, so the window begins with MP3 again once an encoder is there. Then it asks for the name, stops playback, shows the box in the middle of the page with the percentage and Cancel, and names the tracks with notes left out by MUTE or SOLO. It refuses a song with nothing to export before asking anything, and a song that is still silent when rendered, such as with an instrument's own volume at 0, after the name is asked; an older file of the same name stays whole until the new one is finished. Like Export project file, it changes neither the open song's file nor its dot. Once a song from a file is open, the SONG window closes and the grid shows the song; if it does not open or the person cancels, the window stays.
 
 When the dot shows, how a file is saved safely and what is left after a crash belong to the `SongKeeper` in [`songfile/storage`](../songfile/storage/SongKeeper.h), and not to the app.
 
-To ask the person something about files, call `desk.ask(...)`. Questions come one at a time, over the whole page, and Escape always gives the answer that changes nothing; that answer counts at once, while every other answer counts only when the question has been there for half a second, and an earlier press does nothing and starts the wait again.
+To ask the person something about files, call `desk.ask(...)`. Questions come one at a time, over the whole page, and Escape always gives the answer that changes nothing; that answer counts at once, while every other answer counts only when the question has been there for half a second. An earlier press does nothing and starts the wait again for every answer that has to wait, including a press on another answer, a click the page refuses, or a refused Return or Escape; after any such press, the wait is as long as the system's double-click time if that is longer, up to one second, so with a slow setting a press after 0.6 seconds does nothing. When the app comes back to the front after another window, the wait starts again as after a press, for a question that was there before or came while the app was behind; the click that brings it back is too early for those answers as well, and from then on Return and Escape reach the question. If a double click or triple click brings up a question with **Cancel** or **OK** under the pointer, the extra clicks do nothing, and a quick second Return is refused too.
 
 Use `BackgroundWork` for file work, so the screen does not wait for it. `SongKeeper` has its own two threads and does not use `BackgroundWork`. Other file work on the screen's thread includes reading settings at start and writing them about a second after a change (in `standalone/Main.cpp`), making this run's own subfolder in the Recovery folder at start, trying again there when the folder could not be made (including from the once-a-second timer), and removing that subfolder at close if it is empty, not the Recovery folder. Check runs such as `--picture` do none of this: they neither read nor write settings and are given no `SongFiles`. Check runs, and tests that do not test files, use an `AppModel` without `SongFiles` when they need one. Such an `AppModel` never reads or writes song, sound or recovery files; the save and export windows can still check whether a suggested file name exists.
 
@@ -103,7 +105,7 @@ iconsequence_app_test(grid SOURCES GridAreaTest.cpp)
 
 This makes the program `app_grid_tests`, using doctest. JUCE is ready before the first test runs, so tests can create components.
 
-Each run may take 60 seconds, also while other work goes on. Name files whose tests take long after the word `SLOW` instead of `SOURCES`, and each of them gets a run of its own, such as `app_grid_tests_RedrawTest`.
+Each run may take 120 seconds, also while other work goes on. Name files whose tests take long after the word `SLOW` instead of `SOURCES`, and each of them gets a run of its own, such as `app_grid_tests_RedrawTest`.
 
 ## Building and checking
 

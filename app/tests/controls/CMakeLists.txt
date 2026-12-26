@@ -1,8 +1,10 @@
 iconsequence_app_test(controls SOURCES
     ButtonGridTest.cpp
     ChosenSoundTest.cpp
+    ComputerKeysTest.cpp
     ControlsAreaTest.cpp
     DeliberatePressTest.cpp
+    HeldLettersTest.cpp
     HeldNotesTest.cpp
     KeyboardTest.cpp
     MessagesTest.cpp
@@ -10,7 +12,9 @@ iconsequence_app_test(controls SOURCES
     OptionsAreaTest.cpp
     PlaceGroupTest.cpp
     PlacesTest.cpp
+    RootAndScaleTest.cpp
     TogglesTest.cpp
     TransportModelTest.cpp
+    TwoRowKeyboardTest.cpp
     WorkspacePlayingTest.cpp
     WorkspaceTest.cpp)

@@ -14,11 +14,11 @@ namespace {
 constexpr double sampleRate = 24000;  // Half the usual, because working out the sound takes nearly all the time.
 constexpr double stepSeconds = 0.125; // At 120 beats per minute, without shuffle.
 constexpr double momentLater = 1e-6;  // Rounding may put the very start of a step a nanosecond too early.
-constexpr PatternId first{1}, second{2};
+constexpr int first = 0, second = 1;  // Places in the song.
 
-PlayPosition at(PatternId pattern, int step)
+PlayPosition at(int place, int step)
 {
-    return {pattern, pattern == first ? 0 : 1, step};
+    return {place, step};
 }
 
 // A step that was played, and when its note started.
@@ -33,8 +33,8 @@ public:
     explicit Session(int blockFramesToUse, double delayToUse = 0) : delay(delayToUse), blockFrames(blockFramesToUse)
     {
         auto song = editor.song();
-        song.patterns = {Pattern{.id = first}, Pattern{.id = second}};
-        song.order = {first, second};
+        song.patterns = {Pattern{.id = PatternId{1}}, Pattern{.id = PatternId{2}}};
+        song.order = {Column::with(PatternId{1}), Column::with(PatternId{2})};
         for (int step = 0; step < stepCount; ++step) {
             song.patterns[0].at({0, step}) = Note{.pitch = Pitch{Pitch::lowest + step}};
             song.patterns[1].at({0, step}) = Note{.pitch = Pitch{Pitch::lowest + stepCount + step}};
@@ -187,7 +187,7 @@ const std::vector<Scenario> scenarios{
      [](Session& s) { s.change(setShuffle(Shuffle{90})); }, true},
     {"a loop with a pattern break",
      [](Session& s) {
-         s.change(setSlot(first, {5, 5}, PatternBreak{}));
+         s.change(setSlot(first, {1, 5}, PatternBreak{}));
          s.loop();
          s.play(at(first, 0));
      }},
@@ -399,21 +399,21 @@ TEST_CASE("when two patterns of one step take turns, the line enters each at its
                     Session session{juce::roundToInt(block * sampleRate), buffersOfDelay * block};
                     session.lateness = [&] { return (2 * dice.nextDouble() - 1) * unevenness; };
                     session.change(setTempo(Tempo{tempo}));
-                    session.change(setSlot(first, {5, 1}, PatternBreak{}));
-                    session.change(setSlot(second, {5, 1}, PatternBreak{}));
+                    session.change(setSlot(first, {1, 1}, PatternBreak{}));
+                    session.change(setSlot(second, {1, 1}, PatternBreak{}));
                     session.play(at(first, 0));
                     session.runTo(session.delay + 0.05);
-                    const auto patternOnGrid = [&] { return session.heard.heard().position.pattern; };
-                    auto shown = patternOnGrid();
+                    const auto placeOnGrid = [&] { return session.heard.heard().position.place; };
+                    auto shown = placeOnGrid();
                     auto before = session.line();
                     // A sound device always has a delay, so the line knows of a step before the grid gets to it.
                     if (buffersOfDelay > 0)
-                        session.gridChanged = [&] { CHECK((session.line() < 0.8 || shown == patternOnGrid())); };
+                        session.gridChanged = [&] { CHECK((session.line() < 0.8 || shown == placeOnGrid())); };
                     int entered = 0;
                     for (double time = session.delay + 0.05; time < session.delay + 3; time += session.refreshTime) {
                         session.runTo(time);
                         CAPTURE(time);
-                        const auto hasEntered = patternOnGrid() != std::exchange(shown, patternOnGrid());
+                        const auto hasEntered = placeOnGrid() != std::exchange(shown, placeOnGrid());
                         if (hasEntered)
                             CHECK(session.line() < 0.8); // The grid can be up to two refreshes late.
                         else
@@ -470,12 +470,12 @@ TEST_CASE("the line and the grid change patterns together, although the heard st
             CAPTURE(delay);
             Session session{blockFrames, delay};
             session.refreshTime = 0.011;
-            session.change(setSlot(first, {5, playedSteps}, PatternBreak{}));
+            session.change(setSlot(first, {1, playedSteps}, PatternBreak{}));
             session.play(at(first, 0));
             const auto change = playedSteps * stepSeconds + delay;
             for (double time = delay + 0.03; time < delay + 1; time += session.refreshTime) {
                 session.runTo(time);
-                const auto shown = session.heard.heard().position.pattern;
+                const auto shown = session.heard.heard().position.place;
                 const auto really = (time - change) / stepSeconds; // Steps since the second pattern began.
                 CAPTURE(time);
                 CAPTURE(really);
@@ -499,16 +499,16 @@ TEST_CASE("when a pattern comes back after a short one, the line does not show t
             CAPTURE(delay);
             Session session{blockFrames, delay};
             session.refreshTime = 0.011;
-            session.change(setSlot(first, {5, 4}, PatternBreak{}));
-            session.change(setSlot(second, {5, 1}, PatternBreak{}));
+            session.change(setSlot(first, {1, 4}, PatternBreak{}));
+            session.change(setSlot(second, {1, 1}, PatternBreak{}));
             session.play(at(first, 0));
-            auto shown = first;
+            std::optional<int> shown = first;
             auto before = 0.0;
             int rounds = 0;
             for (double time = delay + 0.1; time < delay + 4; time += session.refreshTime) {
                 session.runTo(time);
                 CAPTURE(time);
-                const auto now = session.heard.heard().position.pattern;
+                const auto now = session.heard.heard().position.place;
                 if (now == std::exchange(shown, now))
                     CHECK(session.line() >= before);
                 else if (now == first)

@@ -23,7 +23,7 @@ struct CopyingGrid : SevenInstrumentGrid {
     {
         std::vector<Slot> result;
         for (int step = 0; step < count; ++step)
-            result.push_back(pattern().at({track, step}));
+            result.push_back(slots().at({track, step}));
         return result;
     }
 };
@@ -36,21 +36,21 @@ TEST_CASE("with the button on Copy, one drag copies a note, a stop or a break th
         t.put({6, 20}, dragged);
         t.finger.press(t.centreOf({6, 20}));
         t.finger.dragTo(t.centreOf({1, 25}));
-        CHECK(t.pattern().at({1, 25}) == empty); // Nothing changes before the release.
+        CHECK(t.slots().at({1, 25}) == empty); // Nothing changes before the release.
         CHECK(t.grid.shownPicture().landsAsCopy);
-        CHECK(t.grid.shownPicture().pattern.at({6, 20}) == dragged);
-        CHECK(t.grid.shownPicture().pattern.at({1, 25}) == dragged);
+        CHECK(t.grid.shownPicture().slots.at({6, 20}) == dragged);
+        CHECK(t.grid.shownPicture().slots.at({1, 25}) == dragged);
 
         t.finger.release();
-        CHECK(t.pattern().at({6, 20}) == dragged);
-        CHECK(t.pattern().at({1, 25}) == dragged);
+        CHECK(t.slots().at({6, 20}) == dragged);
+        CHECK(t.slots().at({1, 25}) == dragged);
         CHECK(t.context.workspace.cursor() == SlotPosition{1, 25});
         CHECK(t.context.workspace.selection() == SlotRect::single({1, 25}));
         CHECK_FALSE(t.grid.shownPicture().landsAsCopy);
 
         t.context.workspace.undo();
-        CHECK(t.pattern().at({6, 20}) == dragged);
-        CHECK(t.pattern().at({1, 25}) == empty);
+        CHECK(t.slots().at({6, 20}) == dragged);
+        CHECK(t.slots().at({1, 25}) == empty);
     }
 }
 
@@ -61,19 +61,19 @@ TEST_CASE("the button keeps its setting from one drag to the next")
     t.drag({0, 0}, {1, 1});
     t.drag({1, 1}, {2, 2});
     CHECK(t.context.workspace.dragAction() == DragAction::copy);
-    CHECK(t.pattern().at({0, 0}) == Slot{low});
-    CHECK(t.pattern().at({1, 1}) == Slot{low});
-    CHECK(t.pattern().at({2, 2}) == Slot{low});
+    CHECK(t.slots().at({0, 0}) == Slot{low});
+    CHECK(t.slots().at({1, 1}) == Slot{low});
+    CHECK(t.slots().at({2, 2}) == Slot{low});
 
     t.context.workspace.setDragAction(DragAction::move);
     t.dragHolding(left | Mods::ctrlModifier, {2, 2}, {3, 3}); // A key counts for one drag only.
     CHECK(t.context.workspace.dragAction() == DragAction::move);
     t.drag({3, 3}, {4, 4});
     t.drag({4, 4}, {5, 5});
-    CHECK(t.pattern().at({2, 2}) == Slot{low});
-    CHECK(t.pattern().at({3, 3}) == empty);
-    CHECK(t.pattern().at({4, 4}) == empty);
-    CHECK(t.pattern().at({5, 5}) == Slot{low});
+    CHECK(t.slots().at({2, 2}) == Slot{low});
+    CHECK(t.slots().at({3, 3}) == empty);
+    CHECK(t.slots().at({4, 4}) == empty);
+    CHECK(t.slots().at({5, 5}) == Slot{low});
 }
 
 TEST_CASE("Ctrl, and Option on a Mac, copy whatever the button says")
@@ -97,8 +97,8 @@ TEST_CASE("Ctrl, and Option on a Mac, copy whatever the button says")
             t.context.workspace.setDragAction(button);
             t.put({2, 2}, low);
             t.dragHolding(modifiers, {2, 2}, {5, 9});
-            CHECK(t.pattern().at({5, 9}) == Slot{low});
-            CHECK((t.pattern().at({2, 2}) == Slot{low}) == (copies || button == DragAction::copy));
+            CHECK(t.slots().at({5, 9}) == Slot{low});
+            CHECK((t.slots().at({2, 2}) == Slot{low}) == (copies || button == DragAction::copy));
         }
 }
 
@@ -134,8 +134,8 @@ TEST_CASE("what is held counts when the pointer first reaches another slot, and 
             t.finger.releaseAt(t.centreOf({5, 9}));
 
             const auto selects = result == Result::selects;
-            CHECK((t.pattern().at({2, 2}) == Slot{low}) == (result != Result::moves));
-            CHECK((t.pattern().at({5, 9}) == Slot{low}) == !selects);
+            CHECK((t.slots().at({2, 2}) == Slot{low}) == (result != Result::moves));
+            CHECK((t.slots().at({5, 9}) == Slot{low}) == !selects);
             CHECK(t.context.workspace.selection() ==
                   (selects ? SlotRect::spanning({2, 2}, {5, 9}) : SlotRect::single({5, 9})));
         }
@@ -151,8 +151,8 @@ TEST_CASE("the Move/Copy button also counts when the pointer first reaches anoth
     t.context.workspace.setDragAction(DragAction::move);
     t.finger.dragTo(t.centreOf({5, 9}));
     t.finger.release();
-    CHECK(t.pattern().at({2, 2}) == Slot{low});
-    CHECK(t.pattern().at({5, 9}) == Slot{low});
+    CHECK(t.slots().at({2, 2}) == Slot{low});
+    CHECK(t.slots().at({5, 9}) == Slot{low});
 }
 
 TEST_CASE("copying a selection onto part of itself, as in the first example of the spec")
@@ -191,19 +191,19 @@ TEST_CASE("a copied block stops at the edges, and coming back to the start copie
     t.put({3, 12}, low);
     t.put({4, 14}, high);
     t.selectBox({3, 12}, {4, 14});
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.finger.press(t.centreOf({3, 12}));
     t.finger.dragTo({9000, 9000});
-    CHECK(t.grid.shownPicture().selection == SlotRect{.track = 6, .step = 29, .tracks = 2, .steps = 3});
+    CHECK(t.grid.shownPicture().selection == SlotRect{.track = trackCount - 2, .step = 29, .tracks = 2, .steps = 3});
     t.finger.dragTo(t.centreOf({3, 12}));
     CHECK_FALSE(t.grid.shownPicture().landsAsCopy);
     t.finger.release();
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
 
     t.dragToPoint({3, 12}, {-900, -900});
-    CHECK(t.pattern().at({0, 0}) == Slot{low});
-    CHECK(t.pattern().at({1, 2}) == Slot{high});
-    CHECK(t.pattern().at({3, 12}) == Slot{low});
+    CHECK(t.slots().at({0, 0}) == Slot{low});
+    CHECK(t.slots().at({1, 2}) == Slot{high});
+    CHECK(t.slots().at({3, 12}) == Slot{low});
 }
 
 TEST_CASE("copying by dragging leaves what Copy holds alone")
@@ -216,5 +216,5 @@ TEST_CASE("copying by dragging leaves what Copy holds alone")
     t.drag({2, 2}, {5, 9});
     t.tap({7, 0});
     t.context.workspace.paste();
-    CHECK(t.pattern().at({7, 0}) == Slot{high});
+    CHECK(t.slots().at({7, 0}) == Slot{high});
 }

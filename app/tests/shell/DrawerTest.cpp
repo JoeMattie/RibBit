@@ -3,6 +3,7 @@
 #include "../grid/HiddenWindow.h"
 #include "controls/ControlsArea.h"
 #include "grid/GridArea.h"
+#include "mixer/MixerPanel.h"
 #include "options/OptionsArea.h"
 #include "shell/Drawer.h"
 #include "shell/LargePanel.h"
@@ -96,12 +97,13 @@ struct PageRig : Rig {
 const juce::KeyPress escape{juce::KeyPress::escapeKey};
 const juce::KeyPress space{juce::KeyPress::spaceKey, {}, ' '};
 
-std::vector<juce::String> squareTitlesOnScreen()
+std::vector<juce::String> buttonTitlesOnScreen()
 {
     std::vector<juce::String> titles;
     for (const ToggleInfo& info : toggleTable())
         titles.push_back(info.label);
-    titles.push_back("Playhead: line");
+    for (const char* title : {"Playhead: line", "Sound settings", "About"})
+        titles.push_back(title);
     return titles;
 }
 } // namespace
@@ -114,7 +116,7 @@ TEST_CASE("the drawer opens next to its button and hides neither the button nor 
     CHECK(rig.options().getToggleState());
 
     auto& content = *partOf<OptionsArea>(rig.page);
-    for (const juce::Point size : {juce::Point{768, 480}, {1000, 700}, {1280, 800}, {1920, 1200}}) {
+    for (const juce::Point size : {juce::Point{960, 600}, {1000, 700}, {1280, 800}, {1920, 1200}}) {
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         const auto drawer = rig.onPage(content), button = rig.onPage(rig.options());
@@ -204,6 +206,19 @@ TEST_CASE("each switch in the drawer still does its job in the rest of the app")
         press("Hear step");
         workspace.pressStep(2);
         CHECK(rig.run(1000) < silent);
+    }
+    SUBCASE("Tap instr., when off, lets a click on a note leave the current instrument")
+    {
+        REQUIRE(rig.app.editor.apply(addInstrument(rig.app.editor.song().instruments.front())).ok());
+        rig.put(3, 4, Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{2}});
+        const auto clickOnNote = [&] { rig.clickAt(rig.grid(), rig.grid().slotPlaces().slot({3, 4}).getCentre()); };
+        press("Tap instr.");
+        clickOnNote();
+        REQUIRE(workspace.cursor() == SlotPosition{3, 4});
+        CHECK(workspace.instrument() == InstrumentNumber{1});
+        press("Tap instr.");
+        clickOnNote();
+        CHECK(workspace.instrument() == InstrumentNumber{2});
     }
     SUBCASE("Vel. to all lets the slider change every selected note")
     {
@@ -371,11 +386,12 @@ TEST_CASE("a screen reader's toggle opens and closes the drawer and the light fo
     }
 }
 
-TEST_CASE("Tab goes through the eight squares of the open drawer and stays inside it")
+TEST_CASE("Tab goes through the twelve buttons of the open drawer and stays inside it")
 {
     PageRig rig;
-    const auto titles = squareTitlesOnScreen();
-    REQUIRE(titles.size() == 8u);
+    const auto titles = buttonTitlesOnScreen();
+    constexpr int count = 12;
+    REQUIRE(titles.size() == static_cast<size_t>(count));
 
     SUBCASE("Tab reaches them in screen order and then starts again with the first")
     {
@@ -392,8 +408,8 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
             CHECK(rig.app.toggles.isOn(toggleTable()[index].toggle) == before[index]);
         CHECK(rig.app.toggles.playheadStyle() == styleBefore);
 
-        for (int press = 0; press < 9; ++press) {
-            const auto& expected = titles[static_cast<size_t>(press % 8)];
+        for (int press = 0; press <= count; ++press) {
+            const auto& expected = titles[static_cast<size_t>(press % count)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(false);
@@ -405,8 +421,8 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
     SUBCASE("Shift+Tab goes the other way and stays inside")
     {
         rig.openWithReturn();
-        for (int press = 0; press < 9; ++press) {
-            const auto& expected = titles[static_cast<size_t>(7 - press % 8)];
+        for (int press = 0; press <= count; ++press) {
+            const auto& expected = titles[static_cast<size_t>(count - 1 - press % count)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(true);
@@ -415,7 +431,7 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
             CHECK(rig.focused() == &find(rig.page, expected));
         }
     }
-    SUBCASE("Return presses the square with the focus and Escape gives the focus back")
+    SUBCASE("Return presses the button with the focus and Escape gives the focus back")
     {
         rig.openWithReturn();
         rig.pressTab(false);
@@ -431,7 +447,7 @@ TEST_CASE("Tab goes through the eight squares of the open drawer and stays insid
         CHECK_FALSE(rig.isDrawerOpen());
         CHECK(rig.options().hasKeyboardFocus(false));
     }
-    SUBCASE("Escape closes from a square and Space is still Play while a square has the focus")
+    SUBCASE("Escape closes from a button and Space is still Play while a button has the focus")
     {
         rig.openWithReturn();
         rig.pressTab(false);
@@ -496,7 +512,7 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
         }
     };
 
-    for (const juce::Point size : {juce::Point{768, 480}, {1280, 800}}) {
+    for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         rig.window.setSize(size.x, size.y);
@@ -504,7 +520,9 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
         checkThatPlayWorks();
         for (const char* panel : {"Mixer", "Edit", "Sound settings", "About"}) {
             CAPTURE(juce::String{panel});
+            rig.openDrawer(); // Two of the panels are in there.
             rig.pressText(panel);
+            CHECK_FALSE(rig.isDrawerOpen());
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             CHECK(rig.onPage(play()) == place);
             checkThatPlayWorks();
@@ -516,6 +534,18 @@ TEST_CASE("Play stands in one place, whatever is open, and nothing covers it")
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
         }
     }
+}
+
+TEST_CASE("a panel takes the place of the one before it, and Close leaves none")
+{
+    PageRig rig;
+    rig.pressText("Mixer");
+    REQUIRE(partOf<MixerPanel>(rig.page) != nullptr);
+    rig.pressText("Edit");
+    CHECK(partOf<MixerPanel>(rig.page) == nullptr);
+    REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+    rig.pressText("Close");
+    CHECK(partOf<LargePanel>(rig.page) == nullptr);
 }
 
 TEST_CASE("only one button says Play")

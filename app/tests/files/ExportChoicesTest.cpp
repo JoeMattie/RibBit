@@ -156,10 +156,10 @@ TEST_CASE("the keyboard picks what the file is like, and Return exports from eve
             CHECK(rig.isOn(bits16));
             CHECK_FALSE(rig.isOn(bits24));
         }
-        SUBCASE("after a click beside the box, which takes the focus from Export")
+        SUBCASE("after a click beside the box, which leaves the focus on Export")
         {
             rig.click(*rig.box(), {0, -350});
-            CHECK_FALSE(rig.button("Export").hasKeyboardFocus(false));
+            CHECK(rig.button("Export").hasKeyboardFocus(false));
         }
         CHECK(offeredBy(rig) == expected);
         rig.rest();
@@ -192,9 +192,9 @@ TEST_CASE("Return exports only after a rest, wherever the focus is")
         rig.type(KeyPress{KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0});
         REQUIRE_FALSE(rig.button("Export").hasKeyboardFocus(false));
     }
-    SUBCASE("beside the box")
+    SUBCASE("on the question itself")
     {
-        rig.click(*rig.box(), {0, -350});
+        rig.box()->grabKeyboardFocus();
         REQUIRE_FALSE(rig.button("Export").hasKeyboardFocus(false));
     }
     SUBCASE("nowhere")
@@ -391,11 +391,11 @@ TEST_CASE("an export that changes no choice writes nothing into the settings")
     const juce::String fromNewerApp = "32-bit";
     juce::PropertySet settings;
     settings.setValue("files.wavQuality", fromNewerApp);
-    rememberExportChoices(rememberedExportChoices(settings), settings);
+    rememberExportChoices(atFirst, atFirst, settings);
     CHECK(settings.getAllProperties().size() == 1);
     CHECK(settings.getValue("files.wavQuality") == fromNewerApp);
 
-    rememberExportChoices(forLoops, settings);
+    rememberExportChoices(atFirst, forLoops, settings);
     CHECK(rememberedExportChoices(settings) == forLoops);
 }
 

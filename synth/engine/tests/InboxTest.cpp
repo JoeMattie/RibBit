@@ -1,6 +1,7 @@
 // The screen may send songs and commands at any moment of a callback. These tests try every moment.
 
 #include "synth/engine/Inbox.h"
+#include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
 
@@ -24,11 +25,11 @@ PlayableSong songOnTrack(int track)
 {
     auto song = std::make_shared<Song>(makeNewSong());
     for (int step = 0; step < stepCount; ++step)
-        song->patterns[0].at({track, step}) = Note{};
+        slotIn(*song, 0, {track, step}) = Note{};
     return PlayableSong(std::move(song));
 }
 
-const PlayPosition start{PatternId{1}, 0, 0};
+const PlayPosition start{0, 0};
 
 /// The sound thread's side, with places in a callback where the screen's thread can come in between.
 struct Callback {

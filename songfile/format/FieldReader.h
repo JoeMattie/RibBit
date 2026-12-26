@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Values.h"
 #include "songfile/format/JsonTree.h"
 #include "songfile/format/NameList.h"
 
@@ -17,7 +18,7 @@ namespace iconsequence {
 /// The names it returns point into the file or into the program, so the JsonTree must still be there.
 class FieldReader {
 public:
-    static constexpr std::size_t mostFields = 11;
+    static constexpr std::size_t mostFields = 12;
 
     /// Any value may be given. One that is not an object has no fields, and counts as one repair.
     FieldReader(JsonValue object, std::initializer_list<std::string_view> known);
@@ -34,6 +35,9 @@ public:
 
     std::string text(std::string_view name, int mostCharacters, std::string_view fallback);
     bool flag(std::string_view name, bool fallback);
+
+    /// Six hexadecimal digits, as in "#37c971". The field may be missing, and a wrong one counts as if it were.
+    std::optional<OwnColour> colour(std::string_view name);
 
     /// A whole number, moved to the nearest one that Number allows.
     template <typename Number>

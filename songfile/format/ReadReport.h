@@ -38,6 +38,10 @@ struct ReadReport {
     /// Each thing that was wrong and has been put right.
     ReportLines repairs;
 
+    /// The song comes from a file with patterns of 8 tracks, and now has the shape of this app. Nothing is lost, and the
+    /// first save keeps a copy of that file.
+    bool convertedShape = false;
+
     /// Which app wrote the file, for information only.
     std::string savedBy;
 

@@ -15,20 +15,30 @@ std::int64_t ticksToStep(int step, int shuffle)
     return std::int64_t{step} * ticksInStep + (playsLate ? shuffle : 0);
 }
 
-const Pattern& patternAt(const Song& song, int place)
+const Pattern& patternWith(const Song& song, PatternId id)
 {
     for (const Pattern& pattern : song.patterns)
-        if (pattern.id == song.order.at(place))
+        if (pattern.id == id)
             return pattern;
     throw std::logic_error("the test song has an order entry without a pattern");
 }
 
 } // namespace
 
-int stepsBeforeBreak(const Pattern& pattern)
+Tracks tracksAt(const Song& song, int place)
+{
+    Tracks tracks;
+    for (int row = 0; row < rowCount; ++row)
+        if (const auto id = song.order.at(place).patterns[row])
+            for (int track = 0; track < tracksInPattern; ++track)
+                tracks[row * tracksInPattern + track] = patternWith(song, *id).slots[track];
+    return tracks;
+}
+
+int stepsBeforeBreak(const Tracks& tracks)
 {
     int steps = stepCount;
-    for (const auto& track : pattern.slots)
+    for (const auto& track : tracks)
         for (int step = 0; step < steps; ++step)
             if (std::holds_alternative<PatternBreak>(track[step]))
                 steps = step;
@@ -94,7 +104,7 @@ void Player::begin(const Song& song, std::vector<Expected>& events)
 {
     current = *start;
     start.reset();
-    const int steps = stepsBeforeBreak(patternAt(song, current.orderIndex));
+    const int steps = stepsBeforeBreak(tracksAt(song, current.orderIndex));
     if (current.step >= steps)
         current.step = 0;
     if (steps == 0)
@@ -109,7 +119,7 @@ void Player::begin(const Song& song, std::vector<Expected>& events)
 
 void Player::endStep(const Song& song, std::int64_t end)
 {
-    const auto isBeforeBreak = [&](Place place) { return place.step < stepsBeforeBreak(patternAt(song, place.orderIndex)); };
+    const auto isBeforeBreak = [&](Place place) { return place.step < stepsBeforeBreak(tracksAt(song, place.orderIndex)); };
     const Place next{current.orderIndex, current.step + 1};
     if (jump && isBeforeBreak(*jump))
         current = *jump;
@@ -125,7 +135,7 @@ void Player::goToNextPattern(const Song& song)
 {
     current.step = 0;
     if (options.loopPattern) {
-        playing = stepsBeforeBreak(patternAt(song, current.orderIndex)) > 0;
+        playing = stepsBeforeBreak(tracksAt(song, current.orderIndex)) > 0;
         return;
     }
     const int places = static_cast<int>(song.order.size());
@@ -135,7 +145,7 @@ void Player::goToNextPattern(const Song& song)
                 break;
             current.orderIndex = 0;
         }
-        if (stepsBeforeBreak(patternAt(song, current.orderIndex)) > 0)
+        if (stepsBeforeBreak(tracksAt(song, current.orderIndex)) > 0)
             return;
     }
     playing = false;
@@ -149,9 +159,9 @@ void Player::letGoOfEveryTrack(std::vector<Expected>& events) const
 
 void Player::startStep(const Song& song, std::vector<Expected>& events) const
 {
-    const Pattern& pattern = patternAt(song, current.orderIndex);
+    const Tracks tracks = tracksAt(song, current.orderIndex);
     for (int track = 0; track < trackCount; ++track) {
-        const Slot& slot = pattern.slots[track][current.step];
+        const Slot& slot = tracks[track][current.step];
         if (std::holds_alternative<Note>(slot) || std::holds_alternative<Stop>(slot))
             events.push_back({frame, track, slot});
     }

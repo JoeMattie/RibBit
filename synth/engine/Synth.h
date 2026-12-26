@@ -14,7 +14,10 @@ namespace iconsequence {
 /// Turns note events into each track's sound. Safe on the sound thread.
 class Synth {
 public:
+    /// Allocates memory, so call it away from the sound thread. For the same reason there are no copies.
     explicit Synth(double sampleRate);
+    Synth(const Synth&) = delete;
+    Synth& operator=(const Synth&) = delete;
 
     /// Replaces what is in `out` and in `earlier`. Events must be in time order and lie inside the block.
     /// `framesPerStep` is the length of a step now, also while stopped, for sounds that follow the tempo.
@@ -32,8 +35,9 @@ public:
     bool isSilent() const;
 
 private:
-    std::array<TrackVoices, trackCount> tracks;
-    std::vector<TrackVoices> previews; ///< One for each track. In a list, so that a player still fits on a small stack.
+    // One for each track. In lists, so that a player fits on a small stack.
+    std::vector<TrackVoices> tracks;
+    std::vector<TrackVoices> previews;
 };
 
 } // namespace iconsequence

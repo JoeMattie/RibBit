@@ -1,6 +1,7 @@
 #pragma once
 
 #include "songfile/format/FieldReader.h"
+#include "songfile/format/FileKind.h"
 #include "songfile/format/ReadReport.h"
 
 #include <string>
@@ -16,7 +17,7 @@ class FileNotes {
 public:
     ReadReport report;
 
-    void setFileVersion(int version);
+    void setFileVersion(int version, const FileKind& kind);
 
     /// Adds what was wrong with one part of the file, such as "Track 3".
     void add(const std::string& part, const FieldReader& fields);
@@ -29,6 +30,8 @@ public:
 
     /// "Left out: 2 patterns without a valid number of their own". Says nothing when the count is 0.
     void addLeftOut(int count, std::string_view one, std::string_view many);
+
+    bool isFileOlder() const { return fileIsOlder; }
 
 private:
     bool fileIsOlder = false;

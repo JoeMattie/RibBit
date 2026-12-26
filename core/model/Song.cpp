@@ -6,19 +6,19 @@
 #include <cmath>
 #include <set>
 #include <string_view>
+#include <utility>
 
 namespace iconsequence {
 
 const Pattern* Song::findPattern(PatternId id) const
 {
-    const auto found = std::ranges::find(patterns, id, &Pattern::id);
-    return found == patterns.end() ? nullptr : &*found;
+    const auto found = std::ranges::lower_bound(patterns, id, {}, &Pattern::id);
+    return found == patterns.end() || found->id != id ? nullptr : &*found;
 }
 
 Pattern* Song::findPattern(PatternId id)
 {
-    const auto found = std::ranges::find(patterns, id, &Pattern::id);
-    return found == patterns.end() ? nullptr : &*found;
+    return const_cast<Pattern*>(std::as_const(*this).findPattern(id));
 }
 
 const Instrument* Song::findInstrument(InstrumentNumber number) const
@@ -62,14 +62,36 @@ std::optional<std::string> findProblemInSavedSounds(const std::vector<Instrument
 
 bool haveSameIdentities(const Song& one, const Song& other)
 {
-    return std::ranges::equal(one.order, other.order, {}, &SongPlace::identity, &SongPlace::identity)
+    return std::ranges::equal(one.order, other.order, {}, &Column::identity, &Column::identity)
         && std::ranges::equal(one.patterns, other.patterns, {}, &Pattern::identity, &Pattern::identity)
         && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::sound, &Instrument::sound);
 }
 
-std::vector<PatternId> patternsInOrder(const Song& song)
+SlotGrid slotsOf(const Song& song, const Column& column)
 {
-    return {song.order.begin(), song.order.end()};
+    SlotGrid grid;
+    for (int row = 0; row < rowCount; ++row)
+        if (const auto id = column.at(row))
+            if (const Pattern* pattern = song.findPattern(*id))
+                grid.setRow(row, *pattern);
+    return grid;
+}
+
+const Slot& slotAt(const Song& song, const Column& column, SlotPosition position)
+{
+    static const Slot empty;
+    const auto id = column.at(rowOf(position.track));
+    const Pattern* pattern = id ? song.findPattern(*id) : nullptr;
+    return pattern ? pattern->at(inPattern(position)) : empty;
+}
+
+int playedStepCount(const Song& song, const Column& column)
+{
+    int steps = stepCount;
+    for (const auto& id : column.patterns)
+        if (const Pattern* pattern = id ? song.findPattern(*id) : nullptr)
+            steps = std::min(steps, playedStepCount(*pattern));
+    return steps;
 }
 
 Song makeNewSong()
@@ -77,10 +99,13 @@ Song makeNewSong()
     Song song;
     song.name = "New song";
     song.instruments.push_back({.name = "Instrument 1", .isDrum = false, .controls = {}});
-    Pattern first;
-    first.id = PatternId{1};
-    song.patterns.push_back(first);
-    song.order.push_back(PatternId{1});
+    Column& first = song.order.emplace_back();
+    for (int row = 0; row < rowCount; ++row) {
+        Pattern pattern;
+        pattern.id = patternWithNumber(row);
+        first.at(row) = pattern.id;
+        song.patterns.push_back(pattern);
+    }
     return song;
 }
 
@@ -116,19 +141,24 @@ std::optional<std::string> findProblem(const Song& song)
     if (auto problem = findProblemInSavedSounds(song.savedSounds))
         return problem;
 
-    std::set<PatternId> ids;
+    std::optional<PatternId> before;
     for (const Pattern& pattern : song.patterns) {
         if (!identities.insert(pattern.identity).second)
             return "A copied pattern has not got an identity of its own.";
-        if (!ids.insert(pattern.id).second)
+        if (before == pattern.id)
             return "Two patterns have the same number.";
+        if (std::exchange(before, pattern.id) > pattern.id)
+            return "The patterns are not in the order of their numbers.";
         if (pattern.id < lowestPatternId || pattern.id >= patternWithNumber(mostPatterns))
             return "A pattern must have a number from 0 to " + std::to_string(mostPatterns - 1) + ".";
     }
-    for (const SongPlace& place : song.order) {
-        if (!ids.contains(place.pattern))
-            return "The playing order names a pattern that does not exist.";
-        if (!identities.insert(place.identity).second)
+    for (const Column& column : song.order) {
+        if (column.isEmpty())
+            return "A place in the playing order has no pattern.";
+        for (const auto& pattern : column.patterns)
+            if (pattern && !song.findPattern(*pattern))
+                return "The playing order names a pattern that does not exist.";
+        if (!identities.insert(column.identity).second)
             return "A copied place in the playing order has not got an identity of its own.";
     }
     return std::nullopt;

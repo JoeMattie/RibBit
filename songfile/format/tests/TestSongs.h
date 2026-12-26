@@ -14,13 +14,16 @@ namespace iconsequence::test {
 /// this also notices when an id that songs already hold disappears.
 const SoundRules& synthRules();
 
-/// A file in songfile/format/tests/version1, written by hand.
+/// A file in songfile/format/tests/version1, written by hand. Sample.bit is also a sound of today.
 std::string versionOneFile(std::string_view name);
+
+/// The song in songfile/format/tests/version2, not written by our own code. Songs of today have this version.
+std::string sampleSong();
 
 /// A file in songfile/format/tests/later, made up: a later version could write it.
 std::string laterFile(std::string_view name);
 
-/// Sample.rib with a list of one saved sound: the one in Sample.bit, as it stands there.
+/// sampleSong() with a list of one saved sound: the one in Sample.bit, as it stands there.
 std::string songWithSavedSound();
 
 /// The writer puts its own version number into the file. The samples stay as they are when that goes up.

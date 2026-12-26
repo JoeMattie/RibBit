@@ -314,8 +314,8 @@ TEST_CASE("each instrument has the colour that was chosen for it, with a black n
 TEST_CASE("the instrument colours differ from each other and from the green of the frame around a selected note")
 {
     // Distances in the CIELAB colour space, where about 2 is the smallest that people see side by side. 99 colours are
-    // too many for all of them to differ by more, so the number of the instrument is on every note. The first 33, which
-    // songs use most, differ by much more. Each limit lies just below what the closest colours have.
+    // too many for all of them to differ by more. The first 33, which songs use most, differ by much more. Each limit
+    // lies just below what the closest colours have.
     constexpr double different = 1.9, differentInFirst33 = 13.0, clearFromGreen = 18.0;
     for (int number = 1; number <= InstrumentNumber::highest; ++number) {
         CAPTURE(number);

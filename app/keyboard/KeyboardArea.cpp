@@ -1,50 +1,80 @@
 #include "KeyboardArea.h"
 
+#include <algorithm>
+
 namespace iconsequence {
 
 namespace {
 
-// Two rows of the computer's keyboard laid out like piano keys, starting at a C.
-constexpr auto noteLetters = "AWSEDFTGYHUJKOLP;";
 constexpr int firstComputerFinger = 100; // Apart from real fingers, so that both can play.
 
 /// The lowest C that is in view.
-Pitch firstC(int firstWhiteKey)
+Pitch firstC(Pitch firstKey)
 {
-    const int octave = (firstWhiteKey + piano::whiteKeysPerOctave - 1) / piano::whiteKeysPerOctave;
-    return piano::pitchOfWhiteKey(octave * piano::whiteKeysPerOctave);
+    const int octave = (firstKey.value() - Pitch::lowest + semitonesPerOctave - 1) / semitonesPerOctave;
+    return Pitch(Pitch::lowest + octave * semitonesPerOctave);
 }
 
-int letterIndex(int keyCode)
+juce::StringArray rootNames()
 {
-    return juce::String(noteLetters)
-        .indexOfChar(juce::CharacterFunctions::toUpperCase(static_cast<juce::juce_wchar>(keyCode)));
+    juce::StringArray names;
+    for (int semitone = 0; semitone < semitonesPerOctave; ++semitone)
+        names.add(piano::noteNameOf(Pitch(Pitch::lowest + semitone)));
+    return names;
+}
+
+juce::StringArray scaleNames()
+{
+    juce::StringArray names;
+    for (const ScaleInfo& info : scaleTable())
+        names.add(info.label);
+    return names;
 }
 
 } // namespace
 
-KeyboardArea::KeyboardArea(AppContext& context) : workspace(context.workspace), toggles(context.toggles)
+KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char place)> letterAt)
+    : workspace(context.workspace),
+      toggles(context.toggles),
+      letterOnComputer(std::move(letterAt)),
+      root("Root", "The note that the scale or chord starts from. Its name is bold", rootNames()),
+      scale("Scale or chord", "Its notes are the light keys. All keys go on playing", scaleNames())
 {
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
 
-    piano.onTouch = [this](int finger, std::optional<Pitch> key) { play(finger, key); };
-    range.onMove = [this](int key) { showFrom(key); };
-    octaveDown.onClick = [this] { showFrom(piano.firstWhiteKey() - piano::whiteKeysPerOctave); };
-    octaveUp.onClick = [this] { showFrom(piano.firstWhiteKey() + piano::whiteKeysPerOctave); };
+    piano.onTouch = [this](int finger, std::optional<Key> key) { play(finger, key); };
+    range.onMove = [this](Pitch middle) { showFrom(middle.value() - semitonesPerOctave); };
+    octaveDown.onClick = [this] { showFrom(piano.firstKey().value() - semitonesPerOctave); };
+    octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
     write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
+
+    root.onChoose = [this](int note) {
+        toggles.setRootAndScale({.root = note, .scale = toggles.rootAndScale().scale});
+    };
+    scale.onChoose = [this](int choice) {
+        toggles.setRootAndScale({.root = toggles.rootAndScale().root, .scale = static_cast<Scale>(choice)});
+    };
 
     computerKeys.onClick = [this] { toggles.setComputerKeysPlayNotes(!toggles.computerKeysPlayNotes()); };
     keys.onDown = [this](const juce::KeyPress& key) { return pressComputerKey(key); };
-    keys.onUp = [this](int keyCode) { piano.touch(firstComputerFinger + keyCode, std::nullopt); };
+    keys.onUp = [this](int keyCode) {
+        piano.touch(firstComputerFinger + keyCode, std::nullopt);
+        if (noticeKeyboard())
+            isWaitingForRelease = true; // It counts as up only because the new keyboard does not have its letter.
+    };
+    keys.onRelease = [this] {
+        if (toggles.computerKeysPlayNotes())
+            noticeKeyboard(); // The key can go up under another letter than it went down.
+        isWaitingForRelease = false;
+    };
 
-    for (auto* child :
-         std::initializer_list<juce::Component*>{&octaveDown, &range, &octaveUp, &computerKeys, &write, &piano})
+    for (auto* child : std::initializer_list<juce::Component*>{&octaveDown, &range, &root, &scale, &octaveUp,
+                                                               &computerKeys, &write, &piano})
         addAndMakeVisible(child);
 
     workspace.addListener(this);
     toggles.addListener(this);
-    showFrom(piano.firstWhiteKey());
     modeChanged();
     togglesChanged();
 }
@@ -57,20 +87,58 @@ KeyboardArea::~KeyboardArea()
         workspace.letGo(press);
 }
 
-void KeyboardArea::play(int finger, std::optional<Pitch> key)
+void KeyboardArea::play(int finger, std::optional<Key> key)
 {
     // The new key first, so that a slide goes straight from note to note.
-    const Press press = key ? workspace.pressKey(*key) : Press::none;
+    const Press press = key ? workspace.pressKey(key->pitch) : Press::none;
     workspace.letGo(std::exchange(presses[finger], press));
 }
 
-void KeyboardArea::showFrom(int firstWhiteKey)
+void KeyboardArea::showFrom(int pitch)
 {
-    piano.setFirstWhiteKey(firstWhiteKey);
-    range.show(piano.firstWhiteKey());
-    togglesChanged();
-    octaveDown.setEnabled(piano.firstWhiteKey() > 0);
-    octaveUp.setEnabled(piano.firstWhiteKey() < piano::lastFirstKey);
+    piano.showFrom(pitch);
+    showView();
+}
+
+void KeyboardArea::showView()
+{
+    range.show(piano.keysInView());
+    octaveDown.setEnabled(piano.canMoveBy(-semitonesPerOctave));
+    octaveUp.setEnabled(piano.canMoveBy(semitonesPerOctave));
+    showLetters();
+}
+
+std::vector<ComputerKey> KeyboardArea::keysOfComputer() const
+{
+    const Pitch from = firstC(piano.firstKey());
+    return toggles.isOn(Toggle::twoRowKeyboard) ? computerKeysForTwoRows(from, letterOnComputer)
+                                                : computerKeysLikeAPiano(from);
+}
+
+void KeyboardArea::showLetters()
+{
+    const auto all = keysOfComputer();
+    const auto letterFor = [&all](int octaves) {
+        return std::ranges::find(all, octaves, &ComputerKey::octaves)->label;
+    };
+    computerKeys.change(Icon::computerKeys, "Computer", "Computer keys",
+                        "Letters on the computer's keyboard play the notes marked on the keys. " + letterFor(-1) +
+                            " and " + letterFor(1) + " change the octave");
+    piano.showLetters(toggles.computerKeysPlayNotes() ? all : std::vector<ComputerKey>{});
+}
+
+/// Somebody can choose another keyboard at any time. Asking is simpler than each system's own message about it.
+/// Returns whether it is another one than before.
+bool KeyboardArea::noticeKeyboard()
+{
+    const auto now = computerKeysForTwoRows(Pitch(Pitch::lowest), letterOnComputer);
+    if (std::exchange(knownKeyboard, now) == now)
+        return false;
+    // The system never says that a held letter went up when its key has another letter by then.
+    if (keys.letGoOfAll())
+        isWaitingForRelease = true;
+    showLetters();
+    return true;
 }
 
 void KeyboardArea::modeChanged()
@@ -80,27 +148,46 @@ void KeyboardArea::modeChanged()
 
 void KeyboardArea::togglesChanged()
 {
-    const bool isOn = toggles.computerKeysPlayNotes();
-    computerKeys.setOn(isOn);
-    piano.showLetters(firstC(piano.firstWhiteKey()), isOn ? noteLetters : "");
+    const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
+    piano.setLayout(hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout);
+    piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
+    const auto chosen = toggles.rootAndScale();
+    twoRowLayout.setScale(chosen);
+    piano.repaint();
+    root.show(chosen.root);
+    scale.show(static_cast<int>(chosen.scale));
+    root.setVisible(hasTwoRows);
+    scale.setVisible(hasTwoRows);
+    resized();
+
+    const bool hasLetters = toggles.computerKeysPlayNotes();
+    computerKeys.setOn(hasLetters);
+    showView();
+    noticeKeyboard();
+    constexpr int everySecond = 1000;
+    if (hasLetters) {
+        startTimer(everySecond);
+    } else {
+        stopTimer();
+        keys.letGoOfAll();
+    }
 }
 
-bool KeyboardArea::pressComputerKey(const juce::KeyPress& key)
+bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
 {
-    if (!toggles.computerKeysPlayNotes() || key.getModifiers().isAnyModifierKeyDown())
+    if (!toggles.computerKeysPlayNotes() || press.getModifiers().isAnyModifierKeyDown())
         return false;
-    const int code = key.getKeyCode();
-    if (const int letter = letterIndex(code); letter >= 0) {
-        const auto pitch = Pitch::from(firstC(piano.firstWhiteKey()).value() + letter);
-        piano.touch(firstComputerFinger + code, pitch);
+    noticeKeyboard(); // Or a held key repeats under its new letter, and seems to be another one.
+    const auto all = keysOfComputer();
+    const auto key = std::ranges::find_if(all, [&press](const auto& one) { return one.isPressedBy(press); });
+    if (key == all.end() || isFromNumberPad(press.getKeyCode()))
+        return false;
+    if (isWaitingForRelease)
         return true;
-    }
-    if (key.isKeyCode('Z') || key.isKeyCode('z'))
-        octaveDown.onClick();
-    else if (key.isKeyCode('X') || key.isKeyCode('x'))
-        octaveUp.onClick();
+    if (key->octaves != 0)
+        showFrom(piano.firstKey().value() + key->octaves * semitonesPerOctave);
     else
-        return false;
+        piano.touch(firstComputerFinger + press.getKeyCode(), key->plays);
     return true;
 }
 
@@ -122,6 +209,12 @@ void KeyboardArea::resized()
     computerKeys.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
     octaveDown.setBounds(top.removeFromLeft(buttonWidth));
     octaveUp.setBounds(top.removeFromRight(buttonWidth));
+    if (scale.isVisible()) {
+        constexpr int rootWidth = 66;
+        constexpr int scaleWidth = 142;
+        scale.setBounds(top.removeFromRight(scaleWidth + gap).withTrimmedRight(gap));
+        root.setBounds(top.removeFromRight(rootWidth + gap).withTrimmedRight(gap));
+    }
     range.setBounds(top.reduced(gap, 0));
 }
 

@@ -13,6 +13,7 @@
 #include <windows.h>
 
 #include <mfapi.h>
+#include <mferror.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
@@ -22,6 +23,7 @@
 #include <cstdint>
 #include <fstream>
 #include <numbers>
+#include <string_view>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -57,30 +59,86 @@ public:
     }
 };
 
-/// While this lives, Windows names its resampler as the first MP3 encoder. It starts, but knows no MP3, like an
-/// encoder of another program that refuses what we ask of it.
+/// Passes on what another maker makes, or fails without one, and counts how often it was asked.
+class CountingMaker final : public IClassFactory {
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** found) override
+    {
+        const bool isKnown = id == IID_IUnknown || id == IID_IClassFactory;
+        *found = isKnown ? static_cast<IClassFactory*>(this) : nullptr;
+        return isKnown ? S_OK : E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return 1; } // The test keeps it for long enough.
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown* outer, REFIID id, void** made) override
+    {
+        ++timesAsked;
+        *made = nullptr;
+        return other ? other->CreateInstance(outer, id, made) : E_FAIL;
+    }
+    HRESULT STDMETHODCALLTYPE LockServer(BOOL) override { return S_OK; }
+
+    ComPtr<IClassFactory> other;
+    int timesAsked = 0;
+};
+
+/// While this lives, the first MP3 encoder that Windows names is a wrong one. It is Windows' resampler, which starts,
+/// but knows no MP3, like an encoder of another program that refuses what we ask of it. Or it does not even start.
 class WrongEncoderFirst {
 public:
-    WrongEncoderFirst()
+    explicit WrongEncoderFirst(bool starts)
     {
         constexpr GUID resampler{0xf447b69e, 0x1884, 0x4a7e, {0x80, 0x55, 0x34, 0x6f, 0x74, 0xd6, 0xed, 0xb3}};
-        REQUIRE(SUCCEEDED(CoGetClassObject(resampler, CLSCTX_INPROC_SERVER, nullptr, IID_PPV_ARGS(maker.GetAddressOf()))));
+        if (starts)
+            REQUIRE(SUCCEEDED(CoGetClassObject(
+                resampler, CLSCTX_INPROC_SERVER, nullptr, IID_PPV_ARGS(maker.other.GetAddressOf()))));
         const MFT_REGISTER_TYPE_INFO sound{MFMediaType_Audio, MFAudioFormat_PCM};
         const MFT_REGISTER_TYPE_INFO mp3{MFMediaType_Audio, MFAudioFormat_MP3};
         REQUIRE(SUCCEEDED(functionIn<decltype(MFTRegisterLocal)>(L"mfplat.dll", "MFTRegisterLocal")(
-            maker.Get(), MFT_CATEGORY_AUDIO_ENCODER, L"Wrong encoder", 0, 1, &sound, 1, &mp3)));
+            &maker, MFT_CATEGORY_AUDIO_ENCODER, L"Wrong encoder", 0, 1, &sound, 1, &mp3)));
     }
     ~WrongEncoderFirst()
     {
-        functionIn<decltype(MFTUnregisterLocal)>(L"mfplat.dll", "MFTUnregisterLocal")(maker.Get());
+        functionIn<decltype(MFTUnregisterLocal)>(L"mfplat.dll", "MFTUnregisterLocal")(&maker);
     }
     WrongEncoderFirst(const WrongEncoderFirst&) = delete;
     WrongEncoderFirst& operator=(const WrongEncoderFirst&) = delete;
 
+    bool wasTried() const { return maker.timesAsked > 0; }
+
 private:
     MediaFoundation media;
-    ComPtr<IClassFactory> maker;
+    CountingMaker maker;
 };
+
+HRESULT STDAPICALLTYPE startWithoutParts(ULONG, DWORD) { return E_NOTIMPL; }
+HRESULT STDAPICALLTYPE startInSafeMode(ULONG, DWORD) { return MF_E_DISABLED_IN_SAFEMODE; }
+HRESULT STDAPICALLTYPE failToLook(
+    GUID, UINT32, const MFT_REGISTER_TYPE_INFO*, const MFT_REGISTER_TYPE_INFO*, IMFActivate***, UINT32*)
+{
+    return E_FAIL;
+}
+
+void* withoutParts(const char* name)
+{
+    return std::string_view{name} == "MFStartup" ? reinterpret_cast<void*>(&startWithoutParts) : nullptr;
+}
+void* inSafeMode(const char* name)
+{
+    return std::string_view{name} == "MFStartup" ? reinterpret_cast<void*>(&startInSafeMode) : nullptr;
+}
+void* withoutLooking(const char* name)
+{
+    return std::string_view{name} == "MFTEnumEx" ? reinterpret_cast<void*>(&failToLook) : nullptr;
+}
+
+void checkThatItDoesNotStart(int kilobits, const PartsOfWindows& parts)
+{
+    const auto encoder = makeWindowsMp3Encoder(kilobits, parts);
+    REQUIRE_FALSE(encoder.ok());
+    CHECK(encoder.error().kind == ErrorKind::cannotWrite);
+    CHECK(encoder.error().message == "The MP3 encoder of this computer does not start. WAV works.");
+}
 
 /// The left side of an MP3 file, as a player would hear it.
 std::vector<float> decode(const std::filesystem::path& path)
@@ -175,10 +233,18 @@ bool hasEncoder()
 
 TEST_CASE("a Windows without the encoder is told how to get it")
 {
-    const auto encoder = makeWindowsMp3Encoder(320, L"iconsequence-has-no-such-part.dll");
-    REQUIRE_FALSE(encoder.ok());
-    CHECK(encoder.error().kind == ErrorKind::encoderMissing);
-    CHECK(encoder.error().message.find("Media Feature Pack") != std::string::npos);
+    for (const PartsOfWindows& parts :
+        {PartsOfWindows{.library = L"iconsequence-has-no-such-part.dll"}, PartsOfWindows{.insteadOf = withoutParts}}) {
+        const auto encoder = makeWindowsMp3Encoder(320, parts);
+        REQUIRE_FALSE(encoder.ok());
+        CHECK(encoder.error().kind == ErrorKind::encoderMissing);
+        CHECK(encoder.error().message.find("Media Feature Pack") != std::string::npos);
+    }
+}
+
+TEST_CASE("nobody is sent to the Media Feature Pack when a part of Windows is damaged")
+{
+    checkThatItDoesNotStart(320, {.library = L"kernel32.dll"}); // It is there, but without the functions.
 }
 
 TEST_SUITE_BEGIN("windows-mp3");
@@ -187,18 +253,27 @@ TEST_CASE("an encoder that refuses does not stand in the way of the next one" * 
 {
     if (!hasEncoder())
         return;
-    const WrongEncoderFirst wrong;
-    CHECK(canExportMp3().ok());
+    for (const bool starts : {true, false}) {
+        CAPTURE(starts);
+        const WrongEncoderFirst wrong{starts};
+        CHECK(canExportMp3().ok());
+        CHECK(wrong.wasTried()); // Otherwise it was not the first, and this shows nothing.
+    }
 }
 
-TEST_CASE("nobody is sent to the Media Feature Pack when there is an encoder that refuses" * doctest::skip())
+TEST_CASE("nobody is sent to the Media Feature Pack when there is an encoder that does not start" * doctest::skip())
 {
     if (!hasEncoder())
         return;
-    const auto encoder = makeWindowsMp3Encoder(7); // No MP3 has this quality.
-    REQUIRE_FALSE(encoder.ok());
-    CHECK(encoder.error().kind == ErrorKind::cannotWrite);
-    CHECK(encoder.error().message == "The MP3 encoder of this computer does not start. WAV works.");
+    const int nobodyHasThis = 7;
+    checkThatItDoesNotStart(nobodyHasThis, {});
+    {
+        const WrongEncoderFirst wrong{false};
+        checkThatItDoesNotStart(nobodyHasThis, {});
+        CHECK(wrong.wasTried());
+    }
+    checkThatItDoesNotStart(320, {.insteadOf = inSafeMode});
+    checkThatItDoesNotStart(320, {.insteadOf = withoutLooking});
 }
 
 TEST_CASE("clicks are where they belong in an MP3 file, and the length is right" * doctest::skip())

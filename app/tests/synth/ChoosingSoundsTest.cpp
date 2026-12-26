@@ -16,7 +16,9 @@ struct ChoosingRig : SynthRig {
         auto song = makeNewSong();
         song.instruments = {soundCalled("Buzz Bass"), soundCalled("Major Pad")};
         const auto put = [&](int track, int step, int pitch) {
-            song.patterns[0].at({track, step}) = Note{.pitch = Pitch{pitch}, .instrument = songPlays};
+            const SlotPosition place{track, step};
+            song.patterns.at(static_cast<size_t>(rowOf(track))).at(inPattern(place)) =
+                Note{.pitch = Pitch{pitch}, .instrument = songPlays};
         };
         put(0, 0, 60);
         put(0, 2, 64);
@@ -212,7 +214,7 @@ TEST_CASE("choices are heard again once the song was stopped")
 TEST_CASE("hold to hear and the piano keys sound while the song plays, also after a choice")
 {
     ChoosingRig rig;
-    REQUIRE(rig.app.editor.apply(clearSlots(rig.app.workspace.shownPatternId(), SlotRect::spanning({0, 0}, {7, 31}))));
+    REQUIRE(rig.app.editor.apply(clearSlots(rig.app.workspace.shownPlace(), SlotRect::wholeGrid())));
     rig.play();
     test::press(*rig.page, "Major Pad");
     rig.settle();
@@ -444,8 +446,7 @@ TEST_CASE("Set notes while the song plays changes only the notes that start late
         one);
 
     ChoosingRig changedBefore{two};
-    const auto pattern = changedBefore.app.workspace.shownPatternId();
-    REQUIRE(changedBefore.app.workspace.change(setInstrumentOfNotes(pattern, SlotRect::single({}), one)));
+    REQUIRE(changedBefore.app.workspace.change(setInstrumentOfNotes(0, SlotRect::single({}), one)));
     const auto expected = songIn(changedBefore, [](ChoosingRig&) {});
     REQUIRE((expected != unchanged));
     CHECK((afterSetNotes == expected));

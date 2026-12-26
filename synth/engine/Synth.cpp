@@ -4,7 +4,7 @@
 
 namespace iconsequence {
 
-Synth::Synth(double sampleRate) : previews(trackCount)
+Synth::Synth(double sampleRate) : tracks(trackCount), previews(trackCount)
 {
     for (int number = 0; number < trackCount; ++number) {
         tracks[number].prepare(sampleRate, number);

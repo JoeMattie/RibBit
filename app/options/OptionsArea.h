@@ -7,8 +7,8 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// The square buttons in the drawer of the Options button: the editing toggles and the playhead style. Each shows its
-/// state.
+/// The buttons in the drawer of the Options button: the editing toggles and the playhead style, which show their state,
+/// and in the last row the way to Sound settings and About.
 ///
 /// It makes itself as large as the table in Toggles.cpp needs.
 class OptionsArea final : public juce::Component, private Toggles::Listener {
@@ -23,8 +23,11 @@ private:
     void togglesChanged() override;
 
     Toggles& toggles;
-    juce::OwnedArray<ToolButton> squares; // In the order of toggleTable().
+    juce::OwnedArray<ToolButton> switches; // In the order of toggleTable().
     ToolButton playhead;
+    ToolButton soundSettings{Icon::soundSettings, "Sound settings", "Sound settings",
+                             "The sound device and its buffer"};
+    ToolButton about{Icon::about, "About", "About", "The version and the licences"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OptionsArea)
 };

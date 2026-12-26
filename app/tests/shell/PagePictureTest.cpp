@@ -54,7 +54,7 @@ struct PageWithNotes : Rig {
 
     void keepInEverySize(const juce::String& name)
     {
-        for (const auto& [width, height] : {std::pair{768, 480}, {1000, 700}, {1280, 800}, {2560, 1600}}) {
+        for (const auto& [width, height] : {std::pair{960, 600}, {1000, 700}, {1280, 800}, {2560, 1600}}) {
             page->setSize(width, height);
             keepToLookAt(*page, name + "-" + juce::String(width) + "x" + juce::String(height));
         }
@@ -70,6 +70,22 @@ TEST_CASE("pictures of the page to check by eye")
 {
     PageWithNotes rig;
     rig.keepInEverySize("page");
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    rig.keepInEverySize("two-rows");
+    for (const auto& [name, chosen] : {std::pair{"d-minor", RootAndScale{.root = 2, .scale = Scale::minor}},
+                                       std::pair{"g-7", RootAndScale{.root = 7, .scale = Scale::seventh}},
+                                       std::pair{"off", RootAndScale{.scale = Scale::off}}}) {
+        rig.app.toggles.setRootAndScale(chosen);
+        rig.keepInEverySize("two-rows-" + juce::String(name));
+    }
+    rig.app.toggles.setRootAndScale({});
+    rig.app.toggles.setComputerKeysPlayNotes(true);
+    rig.keepInEverySize("two-rows-letters");
+    rig.app.toggles.setComputerKeysPlayNotes(false);
+    click(*rig.page, "Options");
+    rig.keepInEverySize("two-rows-options-open");
+    click(*rig.page, "Options");
+    rig.app.toggles.set(Toggle::twoRowKeyboard, false);
     click(*rig.page, "Options");
     rig.keepInEverySize("options-open");
     click(*rig.page, "Options");
@@ -79,8 +95,10 @@ TEST_CASE("pictures of the page to check by eye")
     rig.keepInEverySize("playing");
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("playing-synth-open");
+    click(*rig.page, "Options");
     pressText(*rig.page, "Sound settings");
     rig.keepInEverySize("playing-sound-settings-open");
+    click(*rig.page, "Options");
     pressText(*rig.page, "About");
     rig.keepInEverySize("playing-about-open");
     pressText(*rig.page, "Mixer");

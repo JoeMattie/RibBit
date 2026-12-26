@@ -29,7 +29,7 @@ struct GridWithNote : test::TestGrid {
     bool dragClones()
     {
         finger.dragTo(centreOf(target));
-        const auto& shown = grid.shownPicture().pattern;
+        const auto& shown = grid.shownPicture().slots;
         return shown.at(clicked) == Slot{note} && shown.at(target) == Slot{note};
     }
 };
@@ -123,35 +123,33 @@ TEST_CASE("a second press may come as late as the double-click time that is set"
     }
 }
 
-TEST_CASE("the second press counts only in the pattern of the first")
+TEST_CASE("the second press counts only in the column of the first")
 {
     GridWithNote t;
-    const auto first = t.context.workspace.shownPatternId(), second = t.addPattern();
-    t.context.workspace.showPattern(second, 1);
+    const auto first = t.context.workspace.shownPlace(), second = t.addColumn();
+    t.context.workspace.showPlace(second);
     t.put(clicked, note);
-    t.context.workspace.showPattern(first, 0);
+    t.context.workspace.showPlace(first);
 
     t.finger.press(t.centreOf(clicked));
     t.playUntilHeard(second);
     t.finger.release(); // Now the grid catches up with the song.
-    REQUIRE(t.context.workspace.shownPatternId() == second);
+    REQUIRE(t.context.workspace.shownPlace() == second);
     t.finger.press(t.centreOf(clicked), 200);
     CHECK_FALSE(t.dragClones());
 }
 
-TEST_CASE("a new pattern with the same number after Undo and CLONE is no pair")
+TEST_CASE("a new column at the same place after Undo and CLONE is no pair")
 {
     GridWithNote t;
-    const auto first = t.context.workspace.shownPatternId();
-    const auto clone = patternWithNumber(1);
-    REQUIRE(t.context.workspace.change(copyPattern(first, 1)));
-    t.context.workspace.showPattern(clone, 1);
+    REQUIRE(t.context.workspace.change(copyColumn(0)));
+    t.context.workspace.showPlace(1);
     t.tap(clicked);
 
     t.context.workspace.undo();
-    REQUIRE(t.context.workspace.shownPatternId() == first);
-    REQUIRE(t.context.workspace.change(copyPattern(first, 1)));
-    t.context.workspace.showPattern(clone, 1);
+    REQUIRE(t.context.workspace.shownPlace() == 0);
+    REQUIRE(t.context.workspace.change(copyColumn(0)));
+    t.context.workspace.showPlace(1);
 
     t.finger.press(t.centreOf(clicked), 200);
     CHECK_FALSE(t.dragClones());
@@ -169,7 +167,7 @@ TEST_CASE("a note that was pasted or typed since the click has not been clicked 
             t.context.workspace.copy();
             t.tap(written); // An empty slot, to say where the note goes.
             putNote(t.context.workspace);
-            auto expected = t.pattern();
+            auto expected = t.slots();
             REQUIRE(std::holds_alternative<Note>(expected.at(written)));
 
             t.finger.press(t.centreOf(written), 200);
@@ -178,31 +176,31 @@ TEST_CASE("a note that was pasted or typed since the click has not been clicked 
                 std::swap(expected.at(written), expected.at(above));
             }
             t.finger.release();
-            CHECK(t.pattern() == expected);
+            CHECK(t.slots() == expected);
         }
 }
 
 TEST_CASE("after a click, pressing again and dragging clones the note to where it is let go, whatever the button says")
 {
     for (const auto button : {DragAction::move, DragAction::copy})
-        for (const auto place : {SlotPosition{0, 6}, SlotPosition{2, 7}, SlotPosition{2, 0}, SlotPosition{7, 31}}) {
+        for (const auto place : {SlotPosition{0, 6}, SlotPosition{2, 7}, SlotPosition{2, 0}, test::lastSlot}) {
             GridWithNote t;
             t.context.workspace.setDragAction(button);
-            const auto before = t.pattern();
+            const auto before = t.slots();
             auto cloned = before;
             cloned.at(place) = note;
             t.pressTwice(clicked);
             t.finger.dragTo(t.centreOf(place));
             CHECK(t.grid.shownPicture().landsAsCopy);
-            CHECK(t.grid.shownPicture().pattern == cloned);
-            CHECK(t.pattern() == before); // The song waits for the release.
+            CHECK(t.grid.shownPicture().slots == cloned);
+            CHECK(t.slots() == before); // The song waits for the release.
             CHECK_FALSE(t.isSounding());
             t.finger.release();
-            CHECK(t.pattern() == cloned);
+            CHECK(t.slots() == cloned);
             CHECK(t.context.workspace.selection() == SlotRect::single(place));
             CHECK(t.context.workspace.dragAction() == button);
             t.context.workspace.undo();
-            CHECK(t.pattern() == before);
+            CHECK(t.slots() == before);
         }
 }
 
@@ -210,27 +208,27 @@ TEST_CASE("a clone replaces what is where it lands, and Escape or coming back to
 {
     GridWithNote t;
     t.put(target, Stop{});
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.pressTwice(clicked);
     t.finger.dragTo(t.centreOf(target));
     t.type(KeyPress{KeyPress::escapeKey});
     t.finger.release();
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
 
     t.pressTwice(clicked);
     t.finger.dragTo(t.centreOf(target));
     t.finger.releaseAt(t.centreOf(clicked));
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
 
     t.pressTwice(clicked);
     t.finger.releaseAt(t.centreOf(target)); // Only the release says where.
-    CHECK(t.pattern().at(target) == Slot{note});
-    CHECK(t.pattern().at(clicked) == Slot{note});
+    CHECK(t.slots().at(target) == Slot{note});
+    CHECK(t.slots().at(clicked) == Slot{note});
 }
 
 TEST_CASE("after a click, pressing again and dragging inside the slot changes no pitch and gives no stop")
 {
-    for (const auto way : {juce::Point{0.0f, -17.0f}, juce::Point{12.0f, 0.0f}}) {
+    for (const auto way : {juce::Point{0.0f, -10.0f}, juce::Point{12.0f, 0.0f}}) { // Enough for a semitone.
         GridWithNote t;
         t.tap(clicked);
         const auto song = t.context.editor.snapshot();
@@ -246,12 +244,12 @@ TEST_CASE("after a click, pressing again and dragging inside the slot changes no
 TEST_CASE("Shift draws a selection box also after a click, as with Ctrl")
 {
     GridWithNote t;
-    const auto before = t.pattern();
+    const auto before = t.slots();
     t.pressTwice(clicked);
     t.finger.held = Mods{Mods::leftButtonModifier | Mods::shiftModifier};
     t.finger.dragTo(t.centreOf(target));
     t.finger.release();
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
     CHECK(t.context.workspace.selection() == SlotRect::spanning(clicked, target));
 }
 
@@ -278,8 +276,8 @@ TEST_CASE("a click on another control between the two presses ends the pair, so 
     window.dragTo(t.grid, t.centreOf(target), start + 220);
     window.releaseAt(t.grid, t.centreOf(target), start + 240);
 
-    CHECK(t.pattern().at(clicked) == Slot{Empty{}});
-    CHECK(t.pattern().at(target) == Slot{note});
+    CHECK(t.slots().at(clicked) == Slot{Empty{}});
+    CHECK(t.slots().at(target) == Slot{note});
 }
 
 TEST_CASE("a second press that only shakes is a tap")
@@ -305,8 +303,8 @@ TEST_CASE("a drag from a stop or a break moves it, also right after a click on i
         t.pressTwice(clicked);
         t.finger.dragTo(t.centreOf({5, clicked.step}));
         t.finger.release();
-        CHECK(t.pattern().at({5, clicked.step}) == slot);
-        CHECK(t.pattern().at(clicked) == Slot{Empty{}});
+        CHECK(t.slots().at({5, clicked.step}) == slot);
+        CHECK(t.slots().at(clicked) == Slot{Empty{}});
     }
 }
 
@@ -315,12 +313,12 @@ TEST_CASE("a key can erase the note under the second press, and then there is no
     GridWithNote t;
     t.pressTwice(clicked);
     t.type(KeyPress{KeyPress::deleteKey});
-    const auto before = t.pattern();
+    const auto before = t.slots();
     REQUIRE(before.at(clicked) == Slot{Empty{}});
     CHECK_FALSE(t.dragClones());
     t.finger.dragTo(t.centreOf({4, 9}));
     t.finger.release();
-    CHECK(t.pattern() == before);
+    CHECK(t.slots() == before);
 }
 
 TEST_CASE("whatever is dragged, the grid shows before the release what the release does")
@@ -365,6 +363,6 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
         t.finger.release();
         t.finger.held = Mods{Mods::leftButtonModifier};
         CAPTURE(round);
-        CHECK(t.pattern() == shown.pattern);
+        CHECK(t.slots() == shown.slots);
     }
 }

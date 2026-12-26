@@ -99,8 +99,8 @@ constexpr std::array table{ControlInfo{.control = static_cast<Control>(201),
                                        .choicesInView = true}};
 
 constexpr int pageContentWidth = 1248;
-constexpr int pageContentHeight = 172;
-constexpr int pageTitleWidth = 1040;
+constexpr int pageContentHeight = 169;
+constexpr int pageTitleWidth = 991;
 
 template <typename Kind>
 Kind* findControl(juce::Component& parent, std::string_view id)

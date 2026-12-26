@@ -25,39 +25,54 @@ struct TransposeOptions {
     bool includeDrums = false; ///< When off, notes of instruments marked as drums stay as they are.
 };
 
+/// A new pitch for the note in one slot.
+struct NotePitch {
+    SlotPosition slot;
+    Pitch pitch;
+
+    friend bool operator==(const NotePitch&, const NotePitch&) = default;
+};
+
 /// Fills the clipboard. It changes nothing in the song.
-SlotBlock copySlots(const Pattern& pattern, const SlotRect& rect);
+SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect);
+
+// These change the patterns of one column, counted from 0. A rectangle can cover several of them. A note, a stop or
+// a break that lands in an empty slot of the column puts a new pattern there first.
 
 /// Writes one slot, replacing all that was there. A note is refused when the song does not have its instrument.
-Command setSlot(PatternId pattern, SlotPosition position, Slot slot);
+Command setSlot(int place, SlotPosition position, Slot slot);
 
-Command clearSlots(PatternId pattern, const SlotRect& rect);
+Command clearSlots(int place, const SlotRect& rect);
 
 /// Empties the rectangle. Call copySlots first to fill the clipboard.
-Command cutSlots(PatternId pattern, const SlotRect& rect);
+Command cutSlots(int place, const SlotRect& rect);
 
 /// Puts the block's top left corner at the position. What falls off the grid is dropped.
-Command pasteSlots(PatternId pattern, SlotPosition topLeft, SlotBlock block, PasteOptions options = {});
+Command pasteSlots(int place, SlotPosition topLeft, SlotBlock block, PasteOptions options = {});
 
 /// Moves a block as far as limitToGrid() allows, so no slot is ever lost off the edge.
 /// The block then lies at the old position plus limitToGrid(rect, distance).
 /// Its empty slots never erase the notes they land on.
 /// Apply it once, when the drag ends. One command for each slot of the drag would wipe the notes on the way.
-Command moveSlots(PatternId pattern, const SlotRect& rect, SlotDistance distance);
+Command moveSlots(int place, const SlotRect& rect, SlotDistance distance);
 
 /// Like moveSlots, but the originals stay. Where the copy lands on its own originals, the copied notes win.
-Command copySlots(PatternId pattern, const SlotRect& rect, SlotDistance distance);
+Command copySlots(int place, const SlotRect& rect, SlotDistance distance);
 
 /// Refused, with nothing changed, when any note would leave the range of Pitch.
-Command transposeSlots(PatternId pattern, const SlotRect& rect, int semitones, TransposeOptions options = {});
+Command transposeSlots(int place, const SlotRect& rect, int semitones, TransposeOptions options = {});
+
+/// Gives each of these notes its own pitch, for a drag that knows where they all go. Slots without a note stay as
+/// they are.
+Command setPitches(int place, std::vector<NotePitch> pitches);
 
 /// Moves everything in the rectangle along its track, right when positive. What falls off one end comes back at the other.
-Command rotateSlots(PatternId pattern, const SlotRect& rect, int steps);
+Command rotateSlots(int place, const SlotRect& rect, int steps);
 
 /// These change every note in the rectangle. Use SlotRect::single() for one note.
-Command setVelocity(PatternId pattern, const SlotRect& rect, Velocity velocity);
-Command setGlide(PatternId pattern, const SlotRect& rect, bool glide);
+Command setVelocity(int place, const SlotRect& rect, Velocity velocity);
+Command setGlide(int place, const SlotRect& rect, bool glide);
 /// Refused when the song does not have this instrument.
-Command setInstrumentOfNotes(PatternId pattern, const SlotRect& rect, InstrumentNumber instrument);
+Command setInstrumentOfNotes(int place, const SlotRect& rect, InstrumentNumber instrument);
 
 } // namespace iconsequence

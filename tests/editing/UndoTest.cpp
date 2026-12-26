@@ -16,11 +16,9 @@ using namespace iconsequence;
 
 namespace {
 
-constexpr PatternId firstPattern{1};
-
 Command noteAt(int step, int pitch = 60)
 {
-    return setSlot(firstPattern, {0, step}, Note{.pitch = Pitch{pitch}});
+    return setSlot(0, {0, step}, Note{.pitch = Pitch{pitch}});
 }
 
 void apply(Editor& editor, const Command& command)
@@ -72,20 +70,18 @@ TEST_CASE("undo covers the song's tempo, shuffle, volumes, name and instruments"
     }
 }
 
-TEST_CASE("undo and redo name the pattern that changed, so the grid can show it")
+TEST_CASE("undo and redo name the place that changed, so the grid can show it")
 {
     Song song = makeNewSong();
-    Pattern second;
-    second.id = PatternId{2};
-    song.patterns.push_back(second);
+    song.order.push_back(Column::with(PatternId{2}));
     Editor editor(song);
-    apply(editor, setSlot(PatternId{2}, {0, 0}, Note{}));
+    apply(editor, setSlot(1, {0, 0}, Note{}));
     apply(editor, setTempo(Tempo{90}));
-    CHECK_FALSE(editor.undo()->pattern.has_value());
+    CHECK_FALSE(editor.undo()->place.has_value());
     const auto step = editor.undo();
-    CHECK(step->pattern == PatternId{2});
+    CHECK(step->place == 1);
     CHECK_FALSE(step->label.empty());
-    CHECK(editor.redo()->pattern == PatternId{2});
+    CHECK(editor.redo()->place == 1);
 }
 
 TEST_CASE("a whole drag or knob turn is one change")
@@ -95,7 +91,7 @@ TEST_CASE("a whole drag or knob turn is one change")
     const Song before = editor.song();
     editor.beginGroup();
     for (int velocity = 126; velocity > 60; --velocity)
-        apply(editor, setVelocity(firstPattern, SlotRect::single({0, 0}), Velocity{velocity}));
+        apply(editor, setVelocity(0, SlotRect::single({0, 0}), Velocity{velocity}));
     editor.endGroup();
     const Song after = editor.song();
     apply(editor, noteAt(9));
@@ -128,9 +124,9 @@ TEST_CASE("a new change clears the redo list, but a refused or empty one does no
     apply(editor, noteAt(0));
     apply(editor, noteAt(1));
     editor.undo();
-    CHECK_FALSE(editor.apply(transposeSlots(firstPattern, SlotRect::wholePattern(), 99)).ok());
+    CHECK_FALSE(editor.apply(transposeSlots(0, SlotRect::wholeGrid(), 99)).ok());
     apply(editor, noteAt(0)); // Already there.
-    apply(editor, clearSlots(firstPattern, SlotRect::single({5, 5})));
+    apply(editor, clearSlots(0, SlotRect::single({5, 5})));
     CHECK(editor.canRedo());
     apply(editor, noteAt(2));
     CHECK_FALSE(editor.canRedo());
@@ -142,9 +138,9 @@ TEST_CASE("a change that alters nothing leaves nothing to undo")
     Editor editor;
     int changes = 0;
     editor.onChange = [&] { ++changes; };
-    apply(editor, clearSlots(firstPattern, SlotRect::wholePattern()));
+    apply(editor, clearSlots(0, SlotRect::wholeGrid()));
     apply(editor, setTempo(Tempo{120}));
-    apply(editor, transposeSlots(firstPattern, SlotRect::wholePattern(), 5));
+    apply(editor, transposeSlots(0, SlotRect::wholeGrid(), 5));
     CHECK_FALSE(editor.canUndo());
     CHECK(changes == 0);
 }
@@ -207,7 +203,7 @@ TEST_CASE("each change, undo and redo tells the sound engine once, and old snaps
 TEST_CASE("dragging a position past an equal one is a step of its own, although the song looks the same")
 {
     Song song = makeNewSong();
-    song.order = {firstPattern, firstPattern};
+    song.order.push_back({.patterns = song.order[0].patterns});
     Editor editor(song);
     const Identity dragged = editor.song().order[0].identity;
     editor.beginGroup();
