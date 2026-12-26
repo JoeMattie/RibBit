@@ -866,17 +866,27 @@ void Workspace::goThroughHistory(const std::function<std::optional<HistoryStep>(
     if (!change)
         return;
     const auto& order = editor.song().order;
+    bool chosePlace = false;
     if (change->place && identityAt(order, change->place)) {
         // The same patterns can be on screen at another place of the song. Then there is nothing to go to.
-        if (order[static_cast<std::size_t>(*change->place)] != shownColumn())
+        if (order[static_cast<std::size_t>(*change->place)] != shownColumn()) {
             showPlace(*change->place);
+            chosePlace = true;
+        }
     } else if (!watched || !findPlace(order, columnBefore.identity)) {
         // The place that is watched stays on screen while it is in the song, also when others have the same patterns.
         // When it is gone, its patterns can still play at another one.
         auto place = watched ? placeOf(order, columnBefore, before) : std::nullopt;
         if (!place)
             place = placeThatCameBack(songBefore->order, order, shownPlace());
-        if (place)
+        if (place) {
+            showPlace(*place);
+            chosePlace = true;
+        }
+    }
+    if (!chosePlace) {
+        // Undo and Redo keep the same column on screen while it is still in the song, also when stopped.
+        if (const auto place = findPlace(order, columnBefore.identity))
             showPlace(*place);
     }
     showVelocityOfNoteAtCursor();
