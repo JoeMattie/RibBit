@@ -384,6 +384,12 @@ TEST_CASE("arranger right click shows a copy without scrolling or taking playbac
         rig.runSteps(hasGroup ? 2 * stepCount : stepCount);
         CHECK(rig.app.workspace.playhead().place == playingPlace);
         CHECK(rig.strip.isInView(playingPlace));
+
+        rig.tap(OrderSlot{2, 0});
+        rig.runSteps(stepCount + 1);
+        CHECK(rig.selectedInView() == "3:1");
+        CHECK(rig.app.workspace.playhead().place == 2);
+        CHECK(rig.app.workspace.loopedPlaces() == PlaceRange{2, 2});
     }
 }
 
@@ -545,6 +551,7 @@ TEST_CASE("when a right click finds the song shorter and takes nothing out, the 
     MouseRig rig(Columns{{0}, {4, 5}, {8}});
     rig.rightClick({3, 0});
     REQUIRE(rig.order() == "00 04/05 08 01");
+    rig.tap(framed); // Undo need not move the selection off the last column during the press.
     rig.pressHolding(right, {0, 0});
     rig.app.workspace.undo();
     REQUIRE(rig.boxesInView() == "00 04/05 08 01"); // The strip has not heard of it when the button goes up.
@@ -1377,7 +1384,7 @@ TEST_CASE("a still right click on an empty slot pastes, and so does one that sli
         rig.deliverChanges();
         CHECK(rig.order() == "00/01 04/05 08/--/02");
         CHECK(rig.boxesInView() == rig.order());
-        CHECK(rig.selected() == "2:2");
+        CHECK(rig.selected() == "3:3");
         CHECK(rig.app.editor.canUndo());
         rig.undo();
         CHECK(rig.order() == "00/01 04/05 08");

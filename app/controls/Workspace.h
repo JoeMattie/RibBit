@@ -72,6 +72,8 @@ public:
     /// The same for what was just put into the song. When it lies outside the group, DELETE no longer takes out the
     /// group.
     void selectNew(int place, std::optional<int> row);
+    /// Selects a copy placed by right click, leaving the current loop and what DELETE takes out as they were.
+    void selectRightClickCopy(OrderSlot);
     /// The same for a tap. From then on, DELETE takes out the group if the place lies in it, and otherwise what is
     /// selected.
     void selectByTap(int place, std::optional<int> row);
@@ -219,8 +221,9 @@ public:
     void backToStart();
     bool isLooping() const { return looping; }
     void setLooping(bool);
-    /// What Loop repeats: the group, or else the place on screen. Empty while Loop is off.
+    /// What Loop repeats: the group or the place on screen. A right click copy leaves the loop in place during playback.
     std::optional<PlaceRange> loopedPlaces() const;
+    bool keepsPlayingSectionInView() const { return loopBeforeCopy.has_value(); }
     /// Where to draw the playhead: the step that is heard now, or where it waits while stopped.
     /// Draw it only when isPlayheadShown(). The place is empty while it is not in the song.
     PlayPosition playhead() const;
@@ -273,6 +276,7 @@ private:
     void forgetTriedPitches();
     void followSong() { followSong(group()); }
     void followSong(std::optional<PlaceRange> groupNow);
+    void showPlace(int place, std::optional<Identity> heldLoop);
     void showPlaceKeepingFollow(int place);
     void rememberGroup();
     std::optional<PlaceRange> groupInHistory() const;
@@ -280,7 +284,7 @@ private:
     void followPlayback();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
-    void select(int place, std::optional<int> row, bool isGroupChosen);
+    void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
     bool isInGroup(int place) const;
     bool endPreviewsAndPlay(const PlayPosition&);
     bool watchesPlayback() const;
@@ -349,6 +353,7 @@ private:
     std::deque<GroupInOrder> earlierGroups;
 
     bool looping = false;
+    std::optional<Identity> loopBeforeCopy; // While the note grid shows a copy and the song strip follows the loop.
     std::optional<PlayOptions> engineOptions = PlayOptions{}; // Empty when we cannot know them.
     /// From the moment the engine accepts Play until it accepts Stop, or runs out of steps to play.
     bool playing = false;

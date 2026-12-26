@@ -23,6 +23,7 @@ struct StripState {
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
     bool staysAtEmptySlot = false;    // The strip does not scroll along with the music then
+    bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
     DragAction dragAction = DragAction::move; // What the Move/Copy button says
 
     friend bool operator==(const StripState& one, const StripState& other)
@@ -30,7 +31,8 @@ struct StripState {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
-               one.staysAtEmptySlot == other.staysAtEmptySlot && one.dragAction == other.dragAction;
+               one.staysAtEmptySlot == other.staysAtEmptySlot &&
+               one.keepsPlayingSectionInView == other.keepsPlayingSectionInView && one.dragAction == other.dragAction;
     }
 };
 

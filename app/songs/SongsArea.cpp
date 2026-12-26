@@ -257,6 +257,7 @@ songs::StripState SongsArea::stripState() const
                             .group = workspace.group(),
                             .looped = workspace.loopedPlaces(),
                             .staysAtEmptySlot = workspace.staysAtEmptySlot(),
+                            .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
                             .dragAction = workspace.dragAction()};
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};

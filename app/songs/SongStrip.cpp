@@ -200,7 +200,8 @@ void SongStrip::show(const StripState& next)
         return strip.playing ? std::optional(strip.playing->place) : std::nullopt;
     };
     const auto playingPlace = placeOf(state);
-    const bool personWentElsewhere = showsSomethingElse(state, before) && state.shownPlace != playingPlace;
+    const bool personWentElsewhere = !state.keepsPlayingSectionInView && showsSomethingElse(state, before)
+                                    && state.shownPlace != playingPlace;
     if (personWentElsewhere) {
         followsPlaying = true;
         bringIntoView(state.shownPlace, false);

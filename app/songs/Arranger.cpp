@@ -140,10 +140,11 @@ TakenOut Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> se
             return TakenOut::nothing;
         return editor.song().order.size() < columnsBefore ? TakenOut::column : TakenOut::pattern;
     }
-    if (selected && patternIn(*selected))
-        carryOut({.command = copyPatternTo(*selected, slot, copyByMouse), .shownPlace = workspace.shownPlace()});
-    else
+    if (!selected || !patternIn(*selected)) {
         workspace.say(needsOnePattern);
+    } else if (workspace.change(copyPatternTo(*selected, slot, copyByMouse))) {
+        workspace.selectRightClickCopy(slot);
+    }
     return TakenOut::nothing;
 }
 
