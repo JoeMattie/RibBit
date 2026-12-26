@@ -94,7 +94,9 @@ void SongDesk::start()
         [](bool) {});
     isBusy = true;
     isStarting = true;
+    lookingForLeftCopies = true;
     keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
+        lookingForLeftCopies = false;
         leftCopies = std::move(copies);
         finish();
     });
