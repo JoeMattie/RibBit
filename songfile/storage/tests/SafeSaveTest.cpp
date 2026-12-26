@@ -929,6 +929,26 @@ TEST_CASE("two open notes in two folders with misleading numbers: the content fr
     }
 }
 
+TEST_CASE("the newer of two open notes says that its save is done, but its new file is still beside: the content from right "
+          "before comes back")
+{
+    for (const bool otherFirst : {false, true}) {
+        CAPTURE(otherFirst);
+        Rig rig(true);
+        rig.leaveTwoOpenNotes();
+        const fs::path newer = notes / "save-2.note";
+        rig.disk.put(newer, rig.disk.at(newer).value() + savedLine());
+        const fs::path second = separateNotesWithMisleadingNumbers(rig);
+        REQUIRE(rig.disk.has(rig.temporary()));
+        settleBothTwice(rig.disk, second, otherFirst);
+        CHECK(rig.disk.at(target) == newSong);
+        CHECK(rig.backup().empty());
+        CHECK(rig.temporary().empty());
+        CHECK(rig.disk.filesIn(notes).empty());
+        CHECK(rig.disk.filesIn(second).empty());
+    }
+}
+
 TEST_CASE("two open notes in two folders with misleading numbers and no temporary file: the checksums decide")
 {
     for (const bool otherFirst : {false, true}) {
