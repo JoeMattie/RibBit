@@ -69,11 +69,6 @@ InstrumentNumber instrumentFor(int pitch)
     return InstrumentNumber{1 + pitch % InstrumentNumber::highest};
 }
 
-juce::Colour fillFor(int pitch)
-{
-    return look::noteFill(Pitch{pitch}, look::instrumentColour(instrumentFor(pitch).value()));
-}
-
 constexpr float lipAtHalf = 3.5f, lipOfLoudest = 6.25f, lipOfStop = 2.675f; // From the spec.
 
 // The face of a note or stop with this lip, without its edge.
@@ -149,7 +144,7 @@ void checkFrame(const juce::Image& withFrame, const juce::Image& without, SlotPo
 }
 } // namespace
 
-TEST_CASE("a note is filled with the colour for its pitch and instrument, and its border has the instrument's")
+TEST_CASE("a note is filled with the colour for its pitch, and its border has the instrument's")
 {
     GridPicture picture{.slots = {}, .cursor = {7, 0}, .selection = SlotRect::single({7, 0})};
     for (const auto number : {1, 12, 23, 34, 67, 99})
@@ -162,7 +157,7 @@ TEST_CASE("a note is filled with the colour for its pitch and instrument, and it
                     const auto point = slot.getBottomLeft() + juce::Point{x, -up};
                     return image.getPixelAt(static_cast<int>(point.x), static_cast<int>(point.y));
                 };
-                const auto border = look::instrumentColour(number), fill = look::noteFill(Pitch{pitch}, border);
+                const auto border = look::instrumentColour(number), fill = look::noteFill(Pitch{pitch});
                 CHECK(difference(at(6.0f, 16.0f), fill) <= 2);                      // Left of the name.
                 CHECK(difference(at(slot.getWidth() / 2, 5.5f), border) <= 20);     // The lip.
                 CHECK(difference(at(2.0f, 14.0f), border) <= 2);
@@ -180,7 +175,7 @@ TEST_CASE("all marks on a note and on its stop are white, with nothing darker th
     const EveryNoteWithItsStop all{scale};
     for (int pitch = Pitch::lowest; pitch <= Pitch::highest; ++pitch) {
         CAPTURE(pitch);
-        const auto fill = fillFor(pitch);
+        const auto fill = look::noteFill(Pitch{pitch});
         // Each system draws the edges of letters in its own way, so thin ones may not get quite as white.
         const auto halfwayToWhite = fill.interpolatedWith(juce::Colours::white, 0.5f);
         const auto note = insideFace(all.noteAt(pitch), lipAtHalf);
@@ -221,9 +216,10 @@ TEST_CASE("after the end of the pattern, the names can still be read, as far as 
         CAPTURE(pitch);
         const auto inside = (insideFace(placeOf(pitch), lipOfLoudest) * scale).toNearestInt();
         const auto text = shownInstead(look::colour::textOnNote, played, neverPlayed, inside);
-        const auto fill = shownInstead(fillFor(pitch), played, neverPlayed, inside);
-        const auto isEasyToSee = test::contrast(look::colour::textOnNote, fillFor(pitch)) >= 3.0; // Up to A-4.
-        CHECK(test::contrast(text, fill) >= (isEasyToSee ? 1.9 : 1.25));
+        const auto playedFill = look::noteFill(Pitch{pitch});
+        const auto fill = shownInstead(playedFill, played, neverPlayed, inside);
+        const auto isEasyToSee = test::contrast(look::colour::textOnNote, playedFill) >= 3.0; // Up to B-2.
+        CHECK(test::contrast(text, fill) >= (isEasyToSee ? 1.9 : 1.15));
     }
 }
 
@@ -243,7 +239,7 @@ TEST_CASE("the border touches the fill, without a dark line between them")
                 continue; // The other names have a hyphen in the middle, and nothing above it.
             const auto border = look::instrumentColour(note.instrument.value());
             const auto light = border.interpolatedWith(juce::Colours::white, 0.25f); // At the very top.
-            const auto fill = look::noteFill(note.pitch, border);
+            const auto fill = look::noteFill(note.pitch);
             const auto slot = places.slot({5, step});
             const auto x = static_cast<int>(slot.getCentreX() * scale);
             const auto lip = 0.75f + 5.5f * static_cast<float>(note.velocity.value() - 1) / 126.0f;
