@@ -8,7 +8,9 @@ namespace {
 constexpr int spaceAbove = 5;
 constexpr int logoHeight = 33; // Four pixels for each of its 8 rows, and three in the smallest window.
 constexpr int titleTop = logoHeight;
-constexpr int titleHeight = 16;
+// The letters are 15 high and need whole pixels at any size. One more than this, and the line about the sound, which
+// has the same place, would paint over the upper edge of the buttons where that lies inside a pixel.
+constexpr int titleHeight = 18;
 constexpr int buttonHeight = 26;
 constexpr int gapBetweenButtons = 4;
 constexpr float dotSize = 10.0f;

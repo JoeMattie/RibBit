@@ -303,6 +303,38 @@ TEST_CASE("the group that loops goes with its places through edits, undo and red
     CHECK(song.nextPlaces(3) == std::vector{3, 4, 3});
 }
 
+TEST_CASE("the group that loops has a deleted place again after undo")
+{
+    FourPlaces song;
+    song.workspace.setGroup(PlaceRange{1, 2});
+    song.workspace.setLooping(true);
+    song.play();
+    song.removePlace(1);
+    REQUIRE(song.workspace.group() == Range({1, 1}));
+    REQUIRE(song.nextPlaces(2) == std::vector{1, 1});
+    const Ear ear(song.workspace);
+    song.workspace.undo();
+    CHECK(song.workspace.group() == Range({1, 2}));
+    CHECK(song.workspace.loopedPlaces() == Range({1, 2}));
+    CHECK(ear.modeChanges == 1);
+    CHECK(song.nextPlaces(3) == std::vector{1, 2, 1});
+}
+
+TEST_CASE("while another place plays, undo shows the last place that comes back")
+{
+    FourPlaces song;
+    song.play();
+    song.workspace.showPlace(3);
+    song.removePlace(3);
+    REQUIRE(song.workspace.shownPlace() == 2);
+    song.workspace.undo();
+    CHECK(song.workspace.shownPlace() == 3);
+    song.runSteps(1);
+    CHECK(song.workspace.shownPlace() == 3);
+    CHECK(song.nextPlaces(1) == std::vector{1}); // From there on, the screen follows the music again.
+    CHECK(song.workspace.shownPlace() == 1);
+}
+
 TEST_CASE("when all of the group is deleted, loop goes back to the position on screen")
 {
     FourPlaces song;

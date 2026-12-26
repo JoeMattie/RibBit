@@ -430,6 +430,42 @@ TEST_CASE("notes outside the selection do not stop a transpose")
     CHECK(editor.apply(transposeSlots(shown, SlotRect::wholeTrack(1), 1)).ok());
 }
 
+TEST_CASE("each note gets the pitch that it is given, and nothing else changes")
+{
+    Editor editor = editorWith({"abc-|.d"});
+    const Command command = setPitches(shown, {{{0, 1}, Pitch{Pitch::highest}},
+                                               {{0, 3}, Pitch{50}},
+                                               {{0, 2}, Pitch{41}},
+                                               {{0, 5}, Pitch{50}},
+                                               {{lastTrack, 31}, Pitch{50}}});
+    SlotGrid expected = drawn({"abc-|.d"});
+    std::get<Note>(expected.at({0, 1})).pitch = Pitch{Pitch::highest};
+    std::get<Note>(expected.at({0, 2})).pitch = Pitch{41};
+    REQUIRE(editor.apply(command).ok());
+    CHECK(gridIn(editor) == expected);
+    editor.undo();
+    CHECK(gridIn(editor) == drawn({"abc-|.d"}));
+
+    checkChangesNothing(editor, setPitches(shown, {}));
+    checkChangesNothing(editor, setPitches(shown, {{{0, 3}, Pitch{50}}}));
+}
+
+TEST_CASE("a pitch in one row reaches the same pattern in another row, and both rows can be given it")
+{
+    for (const bool isGivenTwice : {false, true}) {
+        Song song = makeNewSong();
+        song.order.at(0).at(1) = song.order.at(0).at(0);
+        song.findPattern(*song.order.at(0).at(0))->at({2, 5}) = Note{.pitch = Pitch{60}};
+        Editor editor{song};
+        std::vector<NotePitch> pitches{{{2, 5}, Pitch{70}}};
+        if (isGivenTwice)
+            pitches.push_back({{2 + tracksInPattern, 5}, Pitch{70}});
+        REQUIRE(editor.apply(setPitches(shown, pitches)).ok());
+        for (const int track : {2, 2 + tracksInPattern})
+            CHECK(std::get<Note>(gridIn(editor).at({track, 5})).pitch == Pitch{70});
+    }
+}
+
 TEST_CASE("transpose leaves drums alone unless told otherwise")
 {
     Song song = makeNewSong();
@@ -607,11 +643,13 @@ TEST_CASE("every slot edit refuses a selection outside the grid and a place that
     for (const SlotRect& rect : outside)
         for (const Command& command : everyEdit(shown, rect))
             checkRefused(editor, command);
+    checkRefused(editor, setPitches(shown, {{{0, 0}, Pitch{50}}, {{0, stepCount}, Pitch{50}}}));
 
     for (const int gone : {-1, 1, INT_MAX, INT_MIN}) {
         for (const Command& command : everyEdit(gone, SlotRect::wholeGrid()))
             checkRefused(editor, command);
         checkRefused(editor, setSlot(gone, {0, 0}, Stop{}));
+        checkRefused(editor, setPitches(gone, {{{0, 0}, Pitch{50}}}));
         checkRefused(editor, pasteSlots(gone, {0, 0}, copySlots(gridIn(editor), SlotRect::wholeGrid())));
     }
 }

@@ -13,13 +13,16 @@ double millisecondsNow()
 
 DeliberatePress::DeliberatePress(juce::Button& watched) : button(watched)
 {
+    button.setMouseClickGrabsKeyboardFocus(false);
     button.addMouseListener(this, false);
     button.addListener(this);
+    all.push_back(this);
     warningAppears();
 }
 
 DeliberatePress::~DeliberatePress()
 {
+    std::erase(all, this);
     button.removeListener(this);
     button.removeMouseListener(this);
 }
@@ -36,6 +39,12 @@ void DeliberatePress::pressWasLost()
 {
     pressedAt = millisecondsNow();
     waitFor(waitAfterPress());
+}
+
+void DeliberatePress::windowCameBack()
+{
+    for (auto* press : all)
+        press->pressWasLost();
 }
 
 bool DeliberatePress::wasMeant()

@@ -269,6 +269,102 @@ TEST_CASE("DELETE on a whole column shows the next one, or the one before at the
     CHECK(rig.selected() == "1");
 }
 
+TEST_CASE("Undo shows the last column again after DELETE took it out")
+{
+    SongRig rig({0, 1, 2});
+    SUBCASE("as a whole")
+    {
+        rig.tap(2);
+        rig.press("Delete");
+        REQUIRE(rig.selected() == "2");
+        rig.undo();
+        CHECK(rig.selected() == "3");
+        CHECK(rig.selectedInView() == "3");
+    }
+    SUBCASE("with its only pattern")
+    {
+        rig.tap(OrderSlot{2, 0});
+        rig.press("Delete");
+        REQUIRE(rig.selected() == "2:1");
+        rig.undo();
+        CHECK(rig.selected() == "3:1");
+        CHECK(rig.selectedInView() == "3:1");
+    }
+    CHECK(rig.order() == "00 01 02");
+}
+
+TEST_CASE("Undo and Redo show what comes back into the song, also when somebody looked elsewhere meanwhile")
+{
+    SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2, 3}, {4}});
+    SUBCASE("a column")
+    {
+        rig.tap(1);
+        rig.press("Delete");
+        rig.tap(0);
+        rig.undo();
+        CHECK(rig.selected() == "2");
+    }
+    SUBCASE("a pattern")
+    {
+        rig.tap(OrderSlot{2, 1});
+        rig.press("Delete");
+        rig.tap(0);
+        rig.undo();
+        CHECK(rig.shown() == 2);
+    }
+    SUBCASE("a pattern that had another number")
+    {
+        rig.tap(OrderSlot{2, 1});
+        rig.press("Higher pattern number");
+        rig.tap(0);
+        rig.undo();
+        CHECK(rig.shown() == 2);
+    }
+    SUBCASE("a new column, by Redo")
+    {
+        rig.tap(3);
+        rig.press("New");
+        rig.undo();
+        REQUIRE(rig.selected() == "4");
+        rig.redo();
+        CHECK(rig.selected() == "5");
+    }
+    SUBCASE("a group")
+    {
+        rig.selectGroup(1, 2);
+        rig.tap(2);
+        rig.press("Delete");
+        rig.tap(0);
+        rig.undo();
+        CHECK(rig.selected() == "2");
+    }
+}
+
+TEST_CASE("Undo leaves the screen where it is when it brings nothing back there or elsewhere")
+{
+    SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1, 2}, {3}, {4}});
+    SUBCASE("a new column goes again")
+    {
+        rig.tap(3);
+        rig.press("New");
+        rig.tap(1);
+    }
+    SUBCASE("a column is moved back")
+    {
+        rig.tap(1);
+        rig.drag(2, 3);
+    }
+    SUBCASE("the pattern on screen is moved back to another column")
+    {
+        rig.drag(OrderSlot{2, 0}, OrderSlot{1, 0});
+        REQUIRE(rig.order() == "00 03/02 01 04");
+    }
+    REQUIRE(rig.shown() == 1);
+    rig.undo();
+    CHECK(rig.order() == "00 01/02 03 04");
+    CHECK(rig.shown() == 1);
+}
+
 TEST_CASE("DELETE is greyed out for the only column and for the only pattern")
 {
     SongRig rig;
@@ -712,7 +808,7 @@ TEST_CASE("DELETE takes out a new pattern beside a group, not the group")
     CHECK(rig.selected() == "5:2");
 }
 
-TEST_CASE("DELETE says and takes out the group only while the frame is in it")
+TEST_CASE("DELETE says and takes out the group again after a tap inside it")
 {
     SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}, {3}, {4}});
     rig.selectGroup(1, 2);
@@ -981,6 +1077,84 @@ TEST_CASE("a group keeps its columns through several drags, and through undoing 
     CHECK(group.getButtonText() == "GROUP 3-4");
     rig.redo();
     CHECK(group.getButtonText() == "GROUP 2-3");
+}
+
+TEST_CASE("Undo gives a group the columns back that it had")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    auto& group = test::find(rig.area, "Group");
+    rig.tap(OrderSlot{0, 0});
+    SUBCASE("its first one, after a second DELETE beside it")
+    {
+        rig.selectGroup(1, 2);
+        rig.press("Repeat");
+        rig.press("Delete");
+        rig.press("Delete");
+        REQUIRE(rig.order() == "00 02 03 04");
+        REQUIRE(group.getButtonText() == "GROUP 2-2");
+        rig.undo();
+        CHECK(rig.order() == "00 01 02 03 04");
+        CHECK(group.getButtonText() == "GROUP 2-3");
+        CHECK(wordsOnDelete(rig) == "DELETE");
+        rig.undo();
+        CHECK(group.getButtonText() == "GROUP 3-4");
+        rig.redo();
+        rig.redo();
+        CHECK(group.getButtonText() == "GROUP 2-2");
+    }
+    SUBCASE("several, one after the other")
+    {
+        rig.selectGroup(1, 3);
+        rig.press("Repeat");
+        for (int press = 0; press < 3; ++press)
+            rig.press("Delete");
+        REQUIRE(rig.order() == "00 03 04");
+        REQUIRE(group.getButtonText() == "GROUP 2-2");
+        rig.undo();
+        CHECK(group.getButtonText() == "GROUP 2-3");
+        rig.undo();
+        CHECK(group.getButtonText() == "GROUP 2-4");
+    }
+    SUBCASE("one that was dragged out")
+    {
+        rig.selectGroup(1, 3);
+        rig.drag(3, 4);
+        REQUIRE(group.getButtonText() == "GROUP 2-3");
+        rig.undo();
+        CHECK(group.getButtonText() == "GROUP 2-4");
+        rig.redo();
+        CHECK(group.getButtonText() == "GROUP 2-3");
+    }
+}
+
+TEST_CASE("Undo does not bring back a group that nobody has selected any more")
+{
+    SongRig rig({0, 1, 2, 3, 4});
+    auto& group = test::find(rig.area, "Group");
+    rig.tap(OrderSlot{0, 0});
+    rig.selectGroup(1, 2);
+    SUBCASE("because DELETE took all of it out")
+    {
+        rig.press("Delete");
+        rig.undo();
+        CHECK(rig.order() == "00 01 02 03 04");
+        CHECK(group.getButtonText() == "GROUP");
+    }
+    SUBCASE("because of a tap beside it")
+    {
+        rig.press("Repeat");
+        rig.tap(5);
+        rig.undo();
+        CHECK(group.getButtonText() == "GROUP");
+    }
+    SUBCASE("because another one was selected")
+    {
+        rig.press("Repeat");
+        rig.press("Group");
+        rig.selectGroup(4, 5);
+        rig.undo();
+        CHECK(group.getButtonText() == "GROUP 4-5");
+    }
 }
 
 TEST_CASE("a group stays where it was when a REPEAT of the same pattern is undone")

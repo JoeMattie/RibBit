@@ -1,39 +1,11 @@
+#include "../synth/HiddenWindow.h"
 #include "Checks.h"
-
-#include "keyboard/KeyRange.h"
-#include "keyboard/KeyboardArea.h"
-#include "keyboard/Piano.h"
+#include "KeyboardRig.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-
-constexpr float silent = 0.0001f;
-
-struct KeyboardRig : Rig {
-    KeyboardRig()
-    {
-        const auto place = layout::areaBounds().keyboard;
-        area.setSize(place.getWidth(), place.getHeight());
-    }
-
-    /// Presses a key of the computer, or lets go of all of them. Returns whether it was used.
-    bool type(char key)
-    {
-        area.windowKeys().isKeyDown = [](int) { return true; };
-        return area.windowKeys().keyPressed(juce::KeyPress(key), nullptr);
-    }
-    void letGo()
-    {
-        area.windowKeys().isKeyDown = [](int) { return false; };
-        area.windowKeys().keyStateChanged(false, nullptr);
-    }
-
-    Piano& piano() { return find<Piano>(area, "Piano keys"); }
-
-    KeyboardArea area{app};
-};
 
 std::optional<Pitch> keyAt(float x, float y)
 {
@@ -80,12 +52,32 @@ TEST_CASE("the octave buttons reach from C-0 to C-7")
         int presses = 0;
         while (find(rig.area, button).isEnabled() && ++presses < 20)
             click(rig.area, button);
-        return rig.piano().firstWhiteKey();
+        return rig.piano().keysInView();
     };
-    CHECK(piano::pitchOfWhiteKey(rig.piano().firstWhiteKey()) == Pitch(48));
-    CHECK(piano::pitchOfWhiteKey(showsAll("Octave down")) == Pitch(36));
-    CHECK(piano::pitchOfWhiteKey(showsAll("Octave up") + piano::whiteKeysShown - 1) == Pitch(120));
-    CHECK(find<KeyRange>(rig.area, "Range of the piano keys").getDescription() == "D-5 to C-7");
+    CHECK(rig.piano().keysInView().lowest == Pitch(48));
+    CHECK(showsAll("Octave down").lowest == Pitch(36));
+    CHECK(showsAll("Octave up").highest == Pitch(120));
+    CHECK(rig.range().getDescription() == "D-5 to C-7");
+}
+
+TEST_CASE("a press on the overview brings the keys under the mouse to the middle, up to both ends")
+{
+    KeyboardRig rig;
+    HiddenWindow window{rig.area};
+    auto& range = rig.range();
+    const auto shownWithMouseOn = [&](int whiteKey) {
+        const float keyWidth = static_cast<float>(range.getWidth()) / piano::whiteKeyCount;
+        const int middle = juce::roundToInt((static_cast<float>(whiteKey) + 0.5f) * keyWidth);
+        window.click(range, 1000, {middle - range.getWidth() / 2, 0});
+        return range.getDescription();
+    };
+    CHECK(shownWithMouseOn(0) == "C-0 to B-1");
+    CHECK(shownWithMouseOn(7) == "C-0 to B-1");
+    CHECK(shownWithMouseOn(8) == "D-0 to C-2");
+    CHECK(shownWithMouseOn(24) == "F-2 to E-4");
+    CHECK(shownWithMouseOn(42) == "C-5 to B-6");
+    CHECK(shownWithMouseOn(43) == "D-5 to C-7");
+    CHECK(shownWithMouseOn(49) == "D-5 to C-7");
 }
 
 TEST_CASE("a key writes at the cursor and sounds until it is let go")

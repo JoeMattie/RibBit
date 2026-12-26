@@ -27,6 +27,17 @@ bool closesTheApp(const juce::KeyPress& key)
     return key == juce::KeyPress{'q', command, 0} || key == juce::KeyPress{'w', command, 0} ||
            key == juce::KeyPress{juce::KeyPress::F4Key, juce::ModifierKeys::altModifier, 0};
 }
+
+// For Tab and Shift+Tab. Once something inside has the focus, JUCE goes round in there by itself.
+bool tabInto(juce::Component& inFront, bool isBackwards)
+{
+    if (inFront.isParentOf(juce::Component::getCurrentlyFocusedComponent()))
+        return false;
+    const auto inside = juce::KeyboardFocusTraverser{}.getAllComponents(&inFront);
+    if (!inside.empty())
+        (isBackwards ? inside.back() : inside.front())->grabKeyboardFocus();
+    return true; // Or else JUCE would go to something that is covered.
+}
 } // namespace
 
 class PageView::Page final : public juce::Component, public PanelHost, private juce::KeyListener {
@@ -62,6 +73,7 @@ public:
 
     void closePanel() override
     {
+        giveFocusBack();
         panel.reset();
         if (std::exchange(isWindowOpen, false))
             pauseClicks();
@@ -95,8 +107,14 @@ public:
         const auto hadFocus = drawer != nullptr && drawer->hasKeyboardFocus(true);
         drawer.reset();
         guardKeys();
-        if (hadFocus && focusedBeforeDrawer != nullptr)
+        if (!hadFocus || focusedBeforeDrawer == nullptr)
+            return;
+        // A toggle can have taken it off the page. JUCE would then give the focus to the first button of the page. And
+        // when it is nowhere, Tab does nothing.
+        if (focusedBeforeDrawer->isShowing())
             focusedBeforeDrawer->grabKeyboardFocus();
+        else
+            grid.grabKeyboardFocus();
     }
 
     bool isDrawerOpen() const override { return drawer != nullptr; }
@@ -139,6 +157,8 @@ private:
               juce::Rectangle<int> contentPart)
     {
         closeDrawer();
+        if (panel == nullptr || !panel->hasKeyboardFocus(true))
+            focusedBeforePanel = getCurrentlyFocusedComponent();
         panel = std::make_unique<LargePanel>(title, std::move(content));
         panel->onClose = [this] { closePanel(); };
         panel->place(titlePart, contentPart);
@@ -156,13 +176,24 @@ private:
             panel->grabKeyboardFocus();
     }
 
-    // Keys must not reach what is behind a window or a question. The transport and the piano listen to the
-    // program's whole window, wherever the focus is. The listener that came last is asked first, so this joins
-    // them anew each time.
+    // Not when somebody has clicked beside the panel. It can also have been nowhere before. JUCE would then give it to
+    // the first button of the page.
+    void giveFocusBack()
+    {
+        if (panel == nullptr || !panel->hasKeyboardFocus(true))
+            return;
+        panel->giveAwayKeyboardFocus();
+        if (focusedBeforePanel != nullptr && focusedBeforePanel->isShowing())
+            focusedBeforePanel->grabKeyboardFocus();
+    }
+
+    // Keys must not reach what is behind a window or a question, and beside a panel, Tab and Escape are for the panel.
+    // The transport and the piano listen to the program's whole window, wherever the focus is. The listener that came
+    // last is asked first, so this joins them anew each time.
     void guardKeys()
     {
         listenForKeys(nullptr);
-        if (question != nullptr || isWindowOpen || drawer != nullptr)
+        if (question != nullptr || panel != nullptr || drawer != nullptr)
             listenForKeys(getTopLevelComponent());
     }
 
@@ -175,17 +206,25 @@ private:
             guarded->addKeyListener(this);
     }
 
+    juce::Component& partInFront() const
+    {
+        if (drawer != nullptr)
+            return *drawer;
+        return question != nullptr ? *question : *panel;
+    }
+
     using juce::Component::keyPressed;
     bool keyPressed(const juce::KeyPress& key, juce::Component*) override
     {
         if (getCurrentlyFocusedComponent() == nullptr)
             lastInput.keyCame();
-        if (key.isKeyCode(juce::KeyPress::tabKey)) // Goes from one control to the next.
-            return false;
-        // The focus can be nowhere, and Escape has to work all the same.
-        if (drawer != nullptr)
-            return drawer->keyPressed(key);
-        auto& inFront = question != nullptr ? *question : *panel;
+        auto& inFront = partInFront();
+        if (key.isKeyCode(juce::KeyPress::tabKey))
+            return tabInto(inFront, key.getModifiers().isShiftDown());
+        // The focus can be nowhere or on the page, and Escape has to work all the same.
+        const auto isPageInReach = drawer != nullptr || (question == nullptr && !isWindowOpen);
+        if (isPageInReach)
+            return inFront.keyPressed(key);
         const auto mayPass =
             (question == nullptr || questionLetsShortcutsPass) && (FilesArea::isShortcut(key) || closesTheApp(key));
         return inFront.keyPressed(key) || !mayPass;
@@ -213,7 +252,7 @@ private:
     bool questionLetsShortcutsPass = false;
     SafePointer<juce::Component> guarded;
     std::unique_ptr<Drawer> drawer; // Never open together with a window or a question.
-    SafePointer<juce::Component> focusedBeforeDrawer;
+    SafePointer<juce::Component> focusedBeforeDrawer, focusedBeforePanel;
     LastInput lastInput{*this, [this] { return question.get(); }};
     juce::uint32 clicksPausedAt = 0; // In JUCE's milliseconds.
     juce::VBlankAttachment everyRefresh;

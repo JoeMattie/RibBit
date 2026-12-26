@@ -6,15 +6,22 @@ namespace {
 constexpr float wayForOneStep = 8.0f;
 }
 
-Pitch movedBy(Pitch pitch, int steps, bool byOctaves)
+std::vector<NotePitch> movedBy(std::vector<NotePitch> notes, int steps, bool byOctaves)
 {
+    const auto [lowest, highest] = std::ranges::minmax(notes, {}, &NotePitch::pitch);
     const auto semitones = byOctaves ? 12 : 1;
-    const auto lowest = (Pitch::lowest - pitch.value()) / semitones;
-    const auto highest = (Pitch::highest - pitch.value()) / semitones;
-    return Pitch{pitch.value() + std::clamp(steps, lowest, highest) * semitones};
+    const auto down = (Pitch::lowest - lowest.pitch.value()) / semitones;
+    const auto up = (Pitch::highest - highest.pitch.value()) / semitones;
+    const auto way = std::clamp(steps, down, up) * semitones;
+    for (auto& note : notes)
+        note.pitch = Pitch{note.pitch.value() + way};
+    return notes;
 }
 
-PitchDrag::PitchDrag(Pitch pitch, float y) : reached(pitch), turnedAt(pitch), turnedAtY(y), lastY(y) {}
+PitchDrag::PitchDrag(std::vector<NotePitch> notes, float y)
+    : reached(notes), turnedAt(std::move(notes)), turnedAtY(y), lastY(y)
+{
+}
 
 bool PitchDrag::moveTo(float y, bool byOctaves)
 {
@@ -24,8 +31,9 @@ bool PitchDrag::moveTo(float y, bool byOctaves)
     }
     lastY = y;
 
-    const auto now = movedBy(turnedAt, static_cast<int>((turnedAtY - y) / wayForOneStep), isByOctaves);
-    return std::exchange(reached, now) != now;
+    auto now = movedBy(turnedAt, static_cast<int>((turnedAtY - y) / wayForOneStep), isByOctaves);
+    const auto before = std::exchange(reached, std::move(now));
+    return reached != before;
 }
 
 } // namespace iconsequence::grid

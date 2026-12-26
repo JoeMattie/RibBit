@@ -224,3 +224,18 @@ TEST_CASE("a warning that a press has just brought waits as long as a double cli
     press();
     CHECK(rig.losses == 2);
 }
+
+TEST_CASE("a click leaves the keyboard where it is, so that Return never presses a button whose click did not count")
+{
+    WarningButton rig;
+    rig.window.setWantsKeyboardFocus(true);
+    rig.window.grabKeyboardFocus();
+    rig.window.click(rig.button, 1000);
+    test::deliverMessages();
+    REQUIRE(rig.clicks == 1);
+    REQUIRE(rig.losses == 0);
+    CHECK(rig.window.hasKeyboardFocus(false));
+    rig.wait(600);
+    rig.pressReturn();
+    CHECK(rig.losses == 0);
+}

@@ -4,8 +4,12 @@
 #include "../controls/WindowKeys.h"
 #include "../controls/Workspace.h"
 #include "../options/Toggles.h"
+#include "ChoiceButton.h"
+#include "ComputerKeyboard.h"
 #include "KeyRange.h"
 #include "Piano.h"
+#include "PianoLayout.h"
+#include "TwoRowLayout.h"
 
 #include <map>
 
@@ -13,9 +17,14 @@ namespace iconsequence {
 
 struct AppContext;
 
-class KeyboardArea final : public juce::Component, private Workspace::Listener, private Toggles::Listener {
+class KeyboardArea final : public juce::Component,
+                           private Workspace::Listener,
+                           private Toggles::Listener,
+                           private juce::Timer {
 public:
-    explicit KeyboardArea(AppContext&);
+    /// `letterAt` says what stands on the computer's keyboard. Tests can bring a German or a French one.
+    explicit KeyboardArea(
+        AppContext&, std::function<char32_t(char place)> letterAt = [](char place) { return systemLetterAt(place); });
     ~KeyboardArea() override;
 
     /// For tests, which have no real keys.
@@ -25,22 +34,35 @@ public:
     void resized() override;
 
 private:
-    void showFrom(int firstWhiteKey);
-    void play(int finger, std::optional<Pitch>);
+    void showFrom(int pitch);
+    void showView();
+    void showLetters();
+    std::vector<ComputerKey> keysOfComputer() const;
+    bool noticeKeyboard();
+    void timerCallback() override { noticeKeyboard(); }
+    void play(int finger, std::optional<Key>);
     bool pressComputerKey(const juce::KeyPress&);
     void modeChanged() override;
+    void stopPressed() override { keys.letGoOfAll(); }
     void togglesChanged() override;
 
     Workspace& workspace;
     Toggles& toggles;
+    std::function<char32_t(char place)> letterOnComputer;
+    /// What stood on it when we last asked.
+    std::vector<ComputerKey> knownKeyboard;
+    /// A key was held when the keyboard changed, and can repeat as another letter now.
+    bool isWaitingForRelease = false;
     std::map<int, Press> presses; // By finger.
-    Piano piano;
+    PianoLayout pianoLayout;
+    TwoRowLayout twoRowLayout;
+    Piano piano{pianoLayout};
     KeyRange range;
     ToolButton octaveDown{Icon::stepBack, "Octave", "Octave down", "Shows lower keys"};
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
-    ToolButton computerKeys{Icon::computerKeys, "Computer", "Computer keys",
-                            "Letters on the computer's keyboard play the notes marked on the keys. "
-                            "Z and X change the octave"};
+    ChoiceButton root;
+    ChoiceButton scale;
+    ToolButton computerKeys{Icon::computerKeys, "Computer", "Computer keys"};
     ToolButton write{Icon::write, "Write", "Write notes", "The keys put notes at the cursor. Off: they only play"};
 
     WindowKeys keys{*this};

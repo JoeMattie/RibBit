@@ -89,8 +89,8 @@ void Arranger::moveColumn(int from, int to)
     // Dropped right beside its group, a position has left it. The Workspace cannot tell that from its neighbour
     // being dragged in.
     if (group && sizeOf(*group) > 1 && contains(*group, from) && !contains(*group, to))
-        workspace.setGroup(to < from ? PlaceRange{group->first + 1, group->last}
-                                     : PlaceRange{group->first, group->last - 1});
+        workspace.correctGroup(to < from ? PlaceRange{group->first + 1, group->last}
+                                         : PlaceRange{group->first, group->last - 1});
 }
 
 void Arranger::movePattern(OrderSlot from, OrderSlot to)
