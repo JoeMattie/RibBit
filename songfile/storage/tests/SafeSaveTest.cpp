@@ -1219,12 +1219,46 @@ TEST_CASE("a save that is complete, but not noted, also counts when another copy
     CHECK(contentsIn(rig.disk) == Names{textOf(other) + ": " + strange, textOf(target) + ": " + newest});
 }
 
+TEST_CASE("a new file that is complete, but not noted, counts for another copy of the app in its home folder")
+{
+    for (const bool hasMark : {true, false}) {
+        CAPTURE(hasMark);
+        Rig rig(false);
+        if (hasMark)
+            REQUIRE(!giveMark(rig.disk, songs).empty());
+        rig.disk.beforeCall = [&](const std::string& kind, const fs::path& path) {
+            if (kind == "append" && path.parent_path() == notes && rig.disk.at(target) == newSong)
+                throw Stopped{};
+        };
+        REQUIRE(!rig.save());
+        rig.disk.beforeCall = {};
+        REQUIRE(rig.disk.at(target) == newSong);
+
+        const fs::path second = fs::path("/") / "private" / "saves-two";
+        SafeSave secondCopy(rig.disk, second);
+        secondCopy.otherNotes = [] { return std::vector<fs::path>{notes}; };
+        const FileToSave later{.target = target,
+                               .mayReplace = {.agreed = checksumOf(newSong)},
+                               .write = [](const WriteBytes& write) {
+                                   return write(std::as_bytes(std::span(strange)));
+                               }};
+        REQUIRE(secondCopy.save(later).saved);
+
+        const auto ends = settleBeside(rig.disk, notes, second);
+        REQUIRE(ends);
+        REQUIRE(ends->size() == 1);
+        CHECK(ends->front().saved == hasMark); // Or else its recovery copy is offered.
+        CHECK(ends->front().finished);
+        CHECK(rig.disk.at(target) == strange);
+    }
+}
+
 namespace {
 
 /// A save is stopped on one stick. Then another copy of the app saves over the same song on another stick, which has
 /// the same letter.
 struct TwoSticks : Rig {
-    TwoSticks(int call, Moment moment) : Rig(true)
+    TwoSticks(bool replaces, int call, Moment moment) : Rig(replaces)
     {
         disk.stopAt(call, moment);
         wasStopped = !save();
@@ -1260,48 +1294,55 @@ struct TwoSticks : Rig {
 
 TEST_CASE("another copy of the app saves the same song on a stick with the same letter: the first stick loses nothing")
 {
-    int notedWrongly = 0;
-    bool wasStopped = true;
-    for (int call = 1; wasStopped; ++call)
-        for (const Moment moment : moments)
-            for (int stopAgainAt = 0; stopAgainAt == 0 || stopAgainAt < 40; ++stopAgainAt) {
-                CAPTURE(call);
-                CAPTURE(stopAgainAt);
-                TwoSticks rig(call, moment);
-                wasStopped = rig.wasStopped;
-                rig.exchange();
-                // An older release can have written this without a look at the backup.
-                for (const fs::path& path : rig.disk.filesIn(notes))
-                    if (const auto note = noteFromText(*rig.disk.at(path)); note && note->checksum && !note->saved) {
-                        REQUIRE(rig.disk.append(path, savedLine()) == DiskResult::done);
-                        notedWrongly += rig.disk.at(target) != newSong;
-                    }
-                rig.disk.restart();
-                rig.disk.stopAt(stopAgainAt, moment);
-                const bool stoppedAgain = !rig.start();
-                rig.checkNothingIsLost();
-                rig.startAgain();
-                rig.checkSettled();
-                if (stopAgainAt > 0 && !stoppedAgain)
-                    break;
-            }
-    CHECK(notedWrongly > 10);
+    for (const bool replaces : {true, false}) {
+        CAPTURE(replaces);
+        int notedWrongly = 0;
+        bool wasStopped = true;
+        for (int call = 1; wasStopped; ++call)
+            for (const Moment moment : moments)
+                for (int stopAgainAt = 0; stopAgainAt == 0 || stopAgainAt < 40; ++stopAgainAt) {
+                    CAPTURE(call);
+                    CAPTURE(stopAgainAt);
+                    TwoSticks rig(true, call, moment);
+                    wasStopped = rig.wasStopped;
+                    rig.exchange();
+                    // An older release can have written this without a look at the backup.
+                    for (const fs::path& path : rig.disk.filesIn(notes))
+                        if (const auto note = noteFromText(*rig.disk.at(path));
+                            note && note->checksum && !note->saved) {
+                            REQUIRE(rig.disk.append(path, savedLine()) == DiskResult::done);
+                            notedWrongly += rig.disk.at(target) != newSong;
+                        }
+                    rig.disk.restart();
+                    rig.disk.stopAt(stopAgainAt, moment);
+                    const bool stoppedAgain = !rig.start();
+                    rig.checkNothingIsLost();
+                    rig.startAgain();
+                    rig.checkSettled();
+                    if (stopAgainAt > 0 && !stoppedAgain)
+                        break;
+                }
+        CHECK(notedWrongly > 10);
+    }
 }
 
 TEST_CASE("the wrong stick is still in when the app starts again: the recovery copies stay")
 {
-    bool wasStopped = true;
-    for (int call = 1; wasStopped; ++call)
-        for (const Moment moment : moments) {
-            CAPTURE(call);
-            TwoSticks rig(call, moment);
-            wasStopped = rig.wasStopped;
-            rig.startAgain();
-            CHECK(rig.disk.at(target) == strange);
-            rig.exchange();
-            rig.startAgain();
-            rig.checkNothingIsLost();
-        }
+    for (const bool replaces : {true, false}) {
+        CAPTURE(replaces);
+        bool wasStopped = true;
+        for (int call = 1; wasStopped; ++call)
+            for (const Moment moment : moments) {
+                CAPTURE(call);
+                TwoSticks rig(replaces, call, moment);
+                wasStopped = rig.wasStopped;
+                rig.startAgain();
+                CHECK(rig.disk.at(target) == strange);
+                rig.exchange();
+                rig.startAgain();
+                rig.checkNothingIsLost();
+            }
+    }
 }
 
 TEST_CASE("nobody can look on the stick whether a save is complete, as its note says: nothing goes")

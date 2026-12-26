@@ -102,6 +102,7 @@ private:
     MaybeProblem writeAndCheck(const FileToSave& file, OpenNote& open, NewFile& temporary);
     MaybeProblem swap(const SaveNote& note, const MayReplace& mayReplace);
 
+    bool isOnThisStick(const SaveNote& note);
     bool isOnOtherStick(const SaveNote& note);
     SaveEnd settle(OpenNote& open);
     /// For a note that says so. Nothing when nobody can tell just now.
