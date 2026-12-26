@@ -694,6 +694,20 @@ TEST_CASE("a song with chords is the same after saving and opening it")
     CHECK(rig.slotsOn(32, 2) == "E-1 G-1 B-1 C-1");
 }
 
+TEST_CASE("a computer key and the mouse on one pitch: letting go of the mouse leaves the key sounding")
+{
+    WritingRig rig;
+    rig.press('Z'); // C-1 on the two rows.
+    rig.mouseOn(48);
+    CHECK(rig.tracksHeard() == "1");
+    const auto sent = rig.app.engine.commandsSent();
+    rig.mouseUp();
+    CHECK(rig.app.engine.commandsSent() == sent);
+    CHECK(rig.tracksHeard() == "1");
+    rig.letGoOf('Z');
+    CHECK(rig.tracksHeard() == "");
+}
+
 TEST_CASE("the same pitch held by two keys sounds on until the last of them is up, in either order and without a new start")
 {
     for (const bool secondGoesFirst : {true, false})
