@@ -126,7 +126,7 @@ Not sent. JUCE's FAQ gives [sales@juce.com](https://juce.com/get-juce/#licensing
 - Never commit JUCE files, or files generated from them, to our repository.
 - Never attach JUCE's source to a release.
 
-**What our files should say** (to be added in the grid task):
+**What our files should say:**
 
 - **LICENSE:** the unmodified Apache-2.0 text.
 - **NOTICE and README:** "Apache-2.0 covers only the code in this repository. JUCE is not included and is not covered. It is fetched separately from its makers, who offer it under the AGPLv3 or the JUCE licence. Anyone who builds this app must choose one and follow it. Our released apps use JUCE under the JUCE 9 Starter licence."
@@ -209,7 +209,7 @@ The risk is unchanged: notes that drift, or sound that crackles or lags on an or
 
 ## Windows builds and the tester
 
-- **Cost:** GitHub charges [$0.010 a minute](https://docs.github.com/en/billing/reference/actions-runner-pricing) for a standard Windows machine on a private repository. The free plan's [$12 a month](https://docs.github.com/en/billing/concepts/product-billing/github-actions) covers 1,200 minutes. Public repositories pay nothing.
+- **Cost:** Public repositories pay nothing for standard hosted machines. For a private repository, GitHub charges [$0.010 a minute](https://docs.github.com/en/billing/reference/actions-runner-pricing) for a standard Windows machine; the free plan's [$12 a month](https://docs.github.com/en/billing/concepts/product-billing/github-actions) covers 1,200 minutes.
 - **Warning on first run:** the builds are unsigned, so Louie must choose ["Run anyway"](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) for each new version.
 - **Possible blocker:** Windows 11's Smart App Control [can block unsigned apps completely](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). Check whether it is on first.
 - **Later:** the Microsoft Store avoids these warnings, and [individual registration is free](https://learn.microsoft.com/en-us/windows/apps/publish/whats-new-individual-developer).
@@ -240,7 +240,7 @@ Its advantages were simpler licensing for volunteers and better automatic testin
 ## What we could not confirm
 
 - **Volunteers under JUCE's terms**, as explained above. Only JUCE or a lawyer can settle it.
-- **Anything about real sound or builds.** Nothing has been built or measured yet.
+- **Real sound on every computer.** The timing and export tests and test builds now exist (see above), but they cannot prove that sound will keep up on every PC.
 - **MP3 on hosted build machines.** This was open when the page was written. Since 2026-12-25 we know that their Windows Server has the encoder: a test made an MP3 with it there.
 - **Apple's view of Apache-2.0.** We found no statement naming it. Apple's [developer agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) says open-source terms must be followed and must not conflict with app signing.
 - **Name and design.** Apple [rejects copycat apps and names](https://developer.apple.com/app-store/review/guidelines/) (section 4.1). Ours need a review before the iPad release.
