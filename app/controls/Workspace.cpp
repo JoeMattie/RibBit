@@ -584,6 +584,8 @@ void Workspace::join(const WaitingKeys::Key& key)
 
 void Workspace::refuse(const WaitingKeys::Key& key)
 {
+    held.letGo(key.press);
+    heldKeys.letGo(key.press);
     listeners.call([&key](Listener& listener) { listener.keyStaysSilent(key.press); });
 }
 

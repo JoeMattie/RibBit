@@ -169,6 +169,85 @@ TEST_CASE("a key that cannot be written begins no chord, so the next one writes 
     CHECK(rig.undoAll() == 1);
 }
 
+TEST_CASE("a waiting key refused at the pattern limit releases its sound when its finger goes up")
+{
+    WritingRig rig;
+    Song song = makeNewSong();
+    song.patterns.clear();
+    for (int number = 0; number < mostPatterns; ++number) {
+        Pattern pattern;
+        pattern.id = patternWithNumber(number);
+        if (number >= rowCount)
+            pattern.at({0, 0}) = Note{};
+        song.patterns.push_back(pattern);
+    }
+    song.order.push_back(Column::with(patternWithNumber(0))); // Its fourth row is empty.
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.deliverChanges();
+    Ear ear(rig.app.workspace);
+    rig.cursorOn(14, 1);
+    rig.app.workspace.togglePlay();
+    playSteps(rig, 1);
+    rig.touch(1, 48);
+    playSteps(rig, 32);
+    REQUIRE(rig.app.workspace.shownPlace() == 1);
+    rig.clock += std::chrono::milliseconds{500};
+    rig.touch(2, 52);
+    rig.lift(1);
+    CHECK(ear.message.contains("patterns at most"));
+    CHECK(rig.keysDown() == "");
+    rig.lift(2);
+    std::vector<float> heard;
+    listen(rig, 80 * 750, heard); // Let the release fade.
+    heard.clear();
+    listen(rig, 750, heard);
+    CHECK(*std::ranges::max_element(heard) <= silent);
+    rig.app.workspace.togglePlay();
+}
+
+TEST_CASE("a refused waiting key releases its shared pitch without stopping the key that stays down")
+{
+    WritingRig rig;
+    Song song = makeNewSong();
+    song.patterns.clear();
+    for (int number = 0; number < mostPatterns; ++number) {
+        Pattern pattern;
+        pattern.id = patternWithNumber(number);
+        if (number >= rowCount)
+            pattern.at({0, 0}) = Note{};
+        song.patterns.push_back(pattern);
+    }
+    song.order.push_back(Column::with(patternWithNumber(0))); // Its fourth row is empty.
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.deliverChanges();
+    Ear ear(rig.app.workspace);
+    rig.cursorOn(14, 1);
+    rig.app.workspace.togglePlay();
+    playSteps(rig, 1);
+    rig.touch(1, 48);
+    rig.touch(2, 48);
+    playSteps(rig, 32);
+    REQUIRE(rig.app.workspace.shownPlace() == 1);
+    rig.clock += std::chrono::milliseconds{500};
+    rig.touch(3, 48);
+    rig.lift(1);
+    CHECK(ear.message.contains("patterns at most"));
+    CHECK(rig.keysDown() == "C-1");
+    rig.lift(3);
+    std::vector<float> heard;
+    listen(rig, 80 * 750, heard);
+    heard.clear();
+    listen(rig, 750, heard);
+    CHECK(*std::ranges::max_element(heard) > silent);
+    rig.lift(2);
+    heard.clear();
+    listen(rig, 80 * 750, heard);
+    heard.clear();
+    listen(rig, 750, heard);
+    CHECK(*std::ranges::max_element(heard) <= silent);
+    rig.app.workspace.togglePlay();
+}
+
 TEST_CASE("another pattern that somebody chooses ends the chord, and the next key writes there")
 {
     const std::vector<std::function<void(Workspace&)>> choices{
