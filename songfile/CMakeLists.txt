@@ -17,15 +17,20 @@ if(TARGET songfile_tests)
     set_tests_properties(songfile_tests_crash PROPERTIES LABELS songfile
         FAIL_REGULAR_EXPRESSION "test cases: +0 ") # So that nobody loses them by giving them another name.
 
-    # The slow ones have the mark "slow" and four runs of their own beside the others. Each is in exactly one of them.
+    # The slow ones have the mark "slow" and seven runs of their own beside the others. Each is in exactly one of them.
     set(slow "--no-skip" "--test-suite=slow")
     set(more "spare copies: more random work*")
     add_test(NAME songfile_tests_slow_copies
         COMMAND songfile_tests ${slow} "--test-case=spare copies:*" "--test-case-exclude=${more}")
     add_test(NAME songfile_tests_slow_more_copies COMMAND songfile_tests ${slow} "--test-case=${more}")
     add_test(NAME songfile_tests_slow_bringing COMMAND songfile_tests ${slow} "--test-case=bringing over:*")
+    add_test(NAME songfile_tests_slow_start COMMAND songfile_tests ${slow} "--test-case=at the start:*"
+        "--test-case-exclude=at the start: whatever *,at the start: more *")
+    add_test(NAME songfile_tests_slow_people COMMAND songfile_tests ${slow} "--test-case=at the start: whatever *")
+    add_test(NAME songfile_tests_slow_more_people COMMAND songfile_tests ${slow} "--test-case=at the start: more *")
     add_test(NAME songfile_tests_slow_songs
-        COMMAND songfile_tests ${slow} "--test-case-exclude=spare copies:*,bringing over:*")
+        COMMAND songfile_tests ${slow} "--test-case-exclude=spare copies:*,bringing over:*,at the start:*")
     set_tests_properties(songfile_tests_slow_copies songfile_tests_slow_more_copies songfile_tests_slow_bringing
+        songfile_tests_slow_start songfile_tests_slow_people songfile_tests_slow_more_people
         songfile_tests_slow_songs PROPERTIES LABELS songfile FAIL_REGULAR_EXPRESSION "test cases: +0 ")
 endif()

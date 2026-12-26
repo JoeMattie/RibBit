@@ -862,7 +862,7 @@ void checkAll(Rig& rig)
 
 } // namespace
 
-TEST_CASE("at the start: the app is stopped at every step")
+TEST_CASE("at the start: the app is stopped at every step" * doctest::test_suite("slow") * doctest::skip())
 {
     Rig ready;
     prepareAll(ready);
@@ -880,7 +880,7 @@ TEST_CASE("at the start: the app is stopped at every step")
     checkAll(whole);
 }
 
-TEST_CASE("at the start: the drive is full from any step on")
+TEST_CASE("at the start: the drive is full from any step on" * doctest::test_suite("slow") * doctest::skip())
 {
     Rig ready;
     prepareAll(ready);
@@ -896,7 +896,7 @@ TEST_CASE("at the start: the drive is full from any step on")
     }
 }
 
-TEST_CASE("at the start: the drive is gone from any step on")
+TEST_CASE("at the start: the drive is gone from any step on" * doctest::test_suite("slow") * doctest::skip())
 {
     Rig ready;
     prepareAll(ready);
@@ -915,11 +915,13 @@ TEST_CASE("at the start: the drive is gone from any step on")
     }
 }
 
-TEST_CASE("at the start: whatever people do with four copies of the app, no song is lost and none comes back")
+namespace {
+
+void workWithFourCopies(unsigned firstSeed, unsigned lastSeed)
 {
     const std::vector<HomeOfSongs> homes{first, second, third, documents};
     const Names names{bus, tram, car, bass};
-    for (unsigned seed = 0; seed < 300; ++seed) {
+    for (unsigned seed = firstSeed; seed <= lastSeed; ++seed) {
         CAPTURE(seed);
         std::mt19937 random(seed);
         const auto pick = [&](const auto& from) -> const auto& { return from[random() % from.size()]; };
@@ -970,4 +972,18 @@ TEST_CASE("at the start: whatever people do with four copies of the app, no song
             lastWorkedIn = home.folder;
         }
     }
+}
+
+} // namespace
+
+TEST_CASE("at the start: whatever people do with four copies of the app, no song is lost and none comes back" *
+          doctest::test_suite("slow") * doctest::skip())
+{
+    workWithFourCopies(1, 150);
+}
+
+TEST_CASE("at the start: more of whatever people do with four copies: no song is lost and none comes back" *
+          doctest::test_suite("slow") * doctest::skip())
+{
+    workWithFourCopies(151, 300);
 }
