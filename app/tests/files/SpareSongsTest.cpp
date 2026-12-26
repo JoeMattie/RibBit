@@ -88,9 +88,11 @@ TEST_CASE("spare songs: a song whose folder is gone comes back")
     copies.deleteOlder();
     Started rig{copies};
     REQUIRE(rig.asked() == askedForBus);
-    CHECK(rig.askedText().contains("is gone: " + copies.older.getFullPathName() + "\n"));
-    CHECK(rig.askedText().contains("There is a copy from "));
-    CHECK(rig.askedText().contains("the folder Songs beside the app. No other song is replaced."));
+    CHECK(rig.askedText().startsWith("This song is no longer in " +
+                                     copies.older.getChildFile("Songs").getFullPathName() + ".\n"));
+    CHECK(rig.askedText().contains("RibBit has a copy from "));
+    CHECK(rig.askedText().endsWith("\nBring back puts the copy into the Songs folder beside the app and replaces no "
+                                   "other song."));
     const auto& answers = rig.desk.question()->answers;
     REQUIRE(answers.size() == 3);
     CHECK(answers[1].label == "Delete the copy");
@@ -127,6 +129,9 @@ TEST_CASE("spare songs: the app says where a song is that has another name now")
         DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Bus.rib"), "another bus");
         Started rig{copies};
         CHECK(rig.asked() == "Bring back 2 songs?");
+        CHECK(rig.askedText().startsWith("These songs are no longer in " +
+                                         copies.older.getChildFile("Songs").getFullPathName() +
+                                         ".\nRibBit has a copy of each one from when it was last saved.\n"));
         REQUIRE(rig.desk.question()->lines.size() == 2);
         CHECK(rig.desk.question()->lines.joinIntoString("\n").contains("Band/Tram, "));
         rig.answer("Bring back");
@@ -236,8 +241,9 @@ TEST_CASE("spare songs: own sounds come back into the list")
         copies.deleteOlder();
         Started rig{copies};
         CHECK(rig.asked() == "Bring back the sound " + questions::quoted("Bass") + "?");
-        CHECK(rig.askedText().contains("The folder that this sound was in is gone: "));
-        CHECK(rig.askedText().contains("into the folder Sounds beside the app. No other sound is replaced."));
+        CHECK(rig.askedText().contains("This sound is no longer in " +
+                                       copies.older.getChildFile("Sounds").getFullPathName() + "."));
+        CHECK(rig.askedText().contains("into the Sounds folder beside the app and replaces no other sound."));
         CHECK(rig.sounds().isEmpty());
         rig.answer("Bring back");
         CHECK(rig.asked().isEmpty());
@@ -256,8 +262,10 @@ TEST_CASE("spare songs: own sounds come back into the list")
         DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Bus.rib"), "another bus");
         Started rig{copies};
         REQUIRE(rig.asked() == "Bring back 1 song and 1 sound?");
-        CHECK(rig.askedText().contains("The folder that these songs and sounds were in is gone: "));
-        CHECK(rig.askedText().contains("the folders Songs and Sounds beside the app. No other song or sound is "));
+        CHECK(rig.askedText().contains("These songs and sounds are no longer in " + copies.older.getFullPathName() +
+                                       "."));
+        CHECK(rig.askedText().contains("the copies into the Songs and Sounds folders beside the app and replaces no "
+                                       "other song or sound."));
         CHECK(rig.desk.question()->lines.joinIntoString("\n").contains("Bass (sound), "));
         rig.saveSound("Bass", 0.75); // While the person still decides.
         rig.answer("Bring back");

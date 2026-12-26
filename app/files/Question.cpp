@@ -54,13 +54,6 @@ juce::String dayAndTime(juce::Time time)
     return time.toString(true, true, false);
 }
 
-// The same words for a recovered song and for one whose folder is gone.
-juce::String copyFrom(const std::optional<std::filesystem::file_time_type>& saved)
-{
-    return saved ? "There is a copy from " + dayAndTime(timeOf(*saved)) + ", when it was last saved."
-                 : juce::String{"There is a copy, but it is not known from when."};
-}
-
 bool isOwnSound(const std::string& name)
 {
     return toText(name).endsWithIgnoreCase(toText(soundFile.ending));
@@ -90,7 +83,7 @@ public:
     juce::String one() const { return pick("song", "sound", "song or sound"); }
     juce::String all() const { return pick("songs", "sounds", "songs and sounds"); }
     juce::String folder() const { return pick("folder Songs", "folder Sounds", "folders Songs and Sounds"); }
-    juce::String is() const { return pick("is", "is", "are"); }
+    juce::String folderBeside() const { return pick("Songs folder", "Sounds folder", "Songs and Sounds folders"); }
     juce::String count() const
     {
         const auto countOf = [](size_t number, const char* what) {
@@ -102,6 +95,13 @@ public:
     juce::String pathIn(const AppFolders& folders) const
     {
         return pick(folders.songs.getFullPathName(), folders.sounds.getFullPathName(), folders.home.getFullPathName());
+    }
+    // The folder that all of them were in.
+    juce::File placeIn(const HomeOfSongs& home, const std::vector<std::string>& names) const
+    {
+        const auto folder = std::string{sounds == 0 ? songsInHome : songs == 0 ? soundsInHome : std::string_view{}};
+        const auto isInside = [&](const std::string& name) { return name.starts_with(folder + "/"); };
+        return fileOf(!folder.empty() && std::ranges::all_of(names, isInside) ? home.at(folder) : home.folder);
     }
 
 private:
@@ -374,19 +374,18 @@ Question bringBackSongs(const SongsToBringBack& found, const AppFolders& folders
     const Kinds kinds{names};
     const auto isOne = names.size() == 1;
 
-    const auto home = fileOf(found.lost.home.folder).getFullPathName();
-    const auto these = isOne ? "this " + kinds.one() + " was" : "these " + kinds.all() + " were";
-    const auto gone = found.lost.isHomeThere ? "The " + kinds.folder() + " in " + home + " " + kinds.is() + " gone."
-                                             : "The folder that " + these + " in is gone: " + home;
-    const auto made = isOne ? copyFrom(found.songs.front().changed)
-                            : juce::String{"There is a copy of each one from when it was last saved."};
+    const auto gone = (isOne ? "This " + kinds.one() + " is" : "These " + kinds.all() + " are") + " no longer in " +
+                      kinds.placeIn(found.lost.home, names).getFullPathName() + ".";
+    const auto date = found.songs.front().changed;
+    const auto made = !isOne ? juce::String{"RibBit has a copy of each one from when it was last saved."}
+                      : date ? "RibBit has a copy from " + dayAndTime(timeOf(*date)) + ", when it was last saved."
+                             : juce::String{"RibBit has a copy, but it is not known from when."};
     const auto isInDocuments = folders.home == folders.homeInDocuments;
-    const auto target =
-        isInDocuments ? "the folder " + kinds.pathIn(folders) : "the " + kinds.folder() + " beside the app";
+    const auto target = isInDocuments ? kinds.pathIn(folders) : "the " + kinds.folderBeside() + " beside the app";
     const auto one = juce::String{isOwnSound(names.front()) ? "the sound " : ""} + quoted(shortNameOf(names.front()));
     return {.title = "Bring back " + (isOne ? one : kinds.count()) + "?",
-            .text = gone + "\n" + made + "\n" + (isOne ? "The copy goes" : "The copies go") + " into " + target +
-                    ". No other " + kinds.one() + " is replaced.",
+            .text = gone + "\n" + made + "\nBring back puts the " + (isOne ? "copy" : "copies") + " into " + target +
+                    " and replaces no other " + kinds.one() + ".",
             .lines = isOne ? juce::StringArray{} : lines,
             .answers = {{"Bring back"},
                         {isOne ? "Delete the copy" : "Delete the copies", true, "Really delete?"},
