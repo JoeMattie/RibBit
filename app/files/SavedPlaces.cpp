@@ -4,21 +4,40 @@
 #include "Paths.h"
 #include "songfile/storage/UsedFolders.h"
 
+#include <algorithm>
+#include <set>
+
 namespace iconsequence {
 
-SavedPlaces::SavedPlaces(Disk& usedDisk, AppFolders appFolders) : disk(usedDisk), folders(std::move(appFolders)) {}
+SavedPlaces::SavedPlaces(Disk& usedDisk, AppFolders appFolders, std::chrono::milliseconds itsLongTry)
+    : disk(usedDisk), folders(std::move(appFolders)), longTry(itsLongTry)
+{
+}
 
 bool SavedPlaces::saved(const std::filesystem::path& file)
 {
-    notNoted.insert(file);
+    if (std::ranges::find(notNoted, file) == notNoted.end())
+        notNoted.push_back(file);
     return tryNow();
 }
 
 bool SavedPlaces::tryNow()
 {
+    using Clock = std::chrono::steady_clock;
     constexpr int mostCallsBetween = 64;
-    while (!notNoted.empty() && note(*notNoted.begin())) // When one fails, the others would, too, and take as long.
-        notNoted.erase(notNoted.begin());
+    std::vector<std::filesystem::path> failed;
+    std::set<std::filesystem::path> foldersThatFail; // One try for each of them.
+    auto next = notNoted.begin();
+    for (auto isSlow = false; next != notNoted.end() && !isSlow; ++next) {
+        const auto begin = Clock::now();
+        if (!foldersThatFail.contains(next->parent_path()) && note(*next))
+            continue;
+        failed.push_back(*next);
+        foldersThatFail.insert(next->parent_path());
+        isSlow = Clock::now() - begin >= longTry;
+    }
+    notNoted.erase(notNoted.begin(), next);
+    notNoted.insert(notNoted.end(), failed.begin(), failed.end());
     callsBetween = notNoted.empty() ? 1 : std::min(2 * callsBetween, mostCallsBetween);
     callsToGo = callsBetween;
     return notNoted.empty();

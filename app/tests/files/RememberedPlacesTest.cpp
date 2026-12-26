@@ -350,6 +350,39 @@ TEST_CASE("remembered places: a link that leads out of the home folder does not 
 }
 #endif
 
+TEST_CASE("remembered places: a place that cannot be noted does not keep the app from noting others")
+{
+    Homes homes;
+    homes.giveMarkTo(homes.newer);
+    auto folders = homes.in(homes.newer);
+    const auto tram = homes.make(homes.newer.getChildFile("Band")).getChildFile("Tram.rib");
+    auto bus = homes.make(homes.newer.getChildFile("Songs")).getChildFile("Bus.rib"); // It needs no line of its own.
+    DiskWithOthers disk;
+    const auto isIn = [](const juce::File& home, const std::filesystem::path& file) {
+        return file.parent_path() == pathTo(home) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    disk.insteadOfAppend = [&](const std::filesystem::path& file) { return isIn(homes.newer, file); };
+    std::chrono::milliseconds longTry = std::chrono::minutes{1};
+    SUBCASE("in the same home folder") {}
+    SUBCASE("in the same home folder, and its drive is slow")
+    {
+        longTry = std::chrono::milliseconds{0};
+    }
+    SUBCASE("in Documents")
+    {
+        folders.homeTakesFiles = false;
+        bus = homes.make(homes.documents.getChildFile("Songs")).getChildFile("Bus.rib");
+    }
+    SavedPlaces places{disk, folders, longTry};
+    CHECK_FALSE(places.saved(pathTo(tram)));
+    CHECK_FALSE(places.saved(pathTo(bus)));
+    CHECK_FALSE(places.tryNow()); // As when the app closes.
+    CHECK(homes.used().size() == 1);
+    disk.insteadOfAppend = {};
+    CHECK(places.tryNow());
+    CHECK(places.tryWhenDue());
+}
+
 TEST_CASE("remembered places: after each failure, the app waits longer before it tries again to note a place")
 {
     Homes homes;
@@ -374,7 +407,7 @@ TEST_CASE("remembered places: after each failure, the app waits longer before it
     CHECK_FALSE(places.saved(pathTo(song)));
     CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Tram.rib"))));
     CHECK_FALSE(places.saved(pathTo(song.getSiblingFile("Band/Tram.rib"))));
-    CHECK(tries == 3); // One for each call, whatever waits already.
+    CHECK(tries == 4); // One for each folder that waits, at each call.
     wait(200);
     CHECK(triedAfter == std::vector{8, 24, 56, 120, 184});
 
