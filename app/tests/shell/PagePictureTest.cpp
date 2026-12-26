@@ -20,7 +20,7 @@ void keepToLookAt(juce::Component& component, const juce::String& name)
     REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, stream));
 }
 
-void pressText(juce::Component& parent, const juce::String& text)
+juce::Button& buttonThatSays(juce::Component& parent, const juce::String& text)
 {
     juce::Button* found = nullptr;
     const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
@@ -32,8 +32,10 @@ void pressText(juce::Component& parent, const juce::String& text)
     };
     search(parent);
     REQUIRE_MESSAGE(found, "No button says ", text);
-    found->onClick();
+    return *found;
 }
+
+void pressText(juce::Component& parent, const juce::String& text) { buttonThatSays(parent, text).onClick(); }
 
 // The whole page with a few notes, one of them selected.
 struct PageWithNotes : Rig {
@@ -102,6 +104,8 @@ TEST_CASE("pictures of the page to check by eye")
     click(*rig.page, "Options");
     pressText(*rig.page, "About");
     rig.keepInEverySize("playing-about-open");
+    buttonThatSays(*rig.page, "Notice").setToggleState(true, juce::sendNotificationSync);
+    rig.keepInEverySize("playing-about-notice");
     pressText(*rig.page, "Mixer");
     rig.keepInEverySize("playing-mixer-open");
     click(*rig.page, "Options");
