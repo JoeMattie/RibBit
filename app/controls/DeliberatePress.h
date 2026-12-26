@@ -27,9 +27,9 @@ public:
     /// begun does not count for that.
     void warningAppears();
 
-    /// Call it after warningAppears() when the button may have the keyboard focus from before, so that Return does not
-    /// answer what nobody has gone to. If it has, the focus goes to this part. While another window is in front, that
-    /// happens as soon as the focus comes back. The part must live as long as this.
+    /// Call it after warningAppears() when the button may have had the keyboard focus before, so that Return does not
+    /// answer what nobody has gone to. If the button has the focus, or gets it back later together with the window, the
+    /// focus goes to this part, unless somebody has gone to the button since. The part must live as long as this.
     void moveOldFocusTo(juce::Component& part);
 
     /// Call it for a press that never reached the button, because it was meant for what stood there before. It starts
@@ -48,7 +48,6 @@ public:
     std::function<void()> onEarlyPress;
 
 private:
-    bool hasFocusOrGetsItBack() const;
     void moveOldFocus();
     void begin();
     void waitFor(int milliseconds);
@@ -57,7 +56,7 @@ private:
     void mouseUp(const juce::MouseEvent&) override;
     void buttonClicked(juce::Button*) override {}
     void buttonStateChanged(juce::Button*) override;
-    void globalFocusChanged(juce::Component*) override { moveOldFocus(); }
+    void globalFocusChanged(juce::Component*) override;
 
     static inline std::vector<DeliberatePress*> all; // For the screen's thread only, as is everything here.
 
@@ -66,7 +65,9 @@ private:
     std::optional<double> pressedAt; // The last press, whether it counted or not.
     std::optional<bool> isMeant; // The press that has begun, until it has ended. Nothing when nobody saw one begin.
     bool isHeldByMouse = false;
-    juce::Component* partForOldFocus = nullptr; // While the focus has yet to go there.
+    juce::Component* partForOldFocus = nullptr; // While the button warns.
+    bool hasBeenGoneTo = false; // With the keyboard or by a screen reader, since the button warns and until they leave.
+    bool isFocusElsewhere = false; // On another part, not nowhere.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DeliberatePress)
 };

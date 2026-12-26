@@ -1,7 +1,6 @@
 // Where the keyboard is while something lies over the page.
 
 #include "QuickPage.h"
-#include "grid/GridArea.h"
 #include "shell/Drawer.h"
 
 using namespace iconsequence;
@@ -69,6 +68,14 @@ struct FocusPage : test::QuickPage {
         type(tab);
         CHECK(focused() != nullptr);
         CHECK(focused() != grid);
+    }
+
+    void checkThatTabStartsAtGrid()
+    {
+        REQUIRE(afterGrid() != nullptr);
+        REQUIRE(afterGrid() != focused());
+        type(tab);
+        CHECK(focused() == afterGrid());
     }
 
     juce::Button* opener = nullptr;
@@ -214,6 +221,7 @@ TEST_CASE("when nothing had the keyboard before a window, nothing has it afterwa
     rig.type(escape);
     REQUIRE(rig.panel() == nullptr);
     CHECK(rig.focused() == nullptr);
+    rig.checkThatTabStartsAtGrid();
 }
 
 TEST_CASE("when Options takes the button away that had the keyboard, the grid gets it")
@@ -340,4 +348,81 @@ TEST_CASE("when nothing had the keyboard before Options, nothing has it afterwar
     rig.type(escape);
     REQUIRE(partOf<Drawer>(rig.page) == nullptr);
     CHECK(rig.focused() == nullptr);
+    rig.checkThatTabStartsAtGrid();
+}
+
+TEST_CASE("right after the start, Tab goes on from the grid, also once something has opened and closed")
+{
+    for (const auto* name : {"", "Song", "Mixer", "Edit", "Sound settings", "About", "Options"}) {
+        CAPTURE(std::string{name});
+        FocusPage rig;
+        rig.window.grabKeyboardFocus(); // As the real one does when it comes up.
+        rig.settle();
+        REQUIRE(rig.focused() == &rig.window);
+        if (juce::String{name} == "Options")
+            rig.openOptions();
+        else if (juce::String{name}.isNotEmpty())
+            rig.openByScreenReader(name);
+        rig.type(escape);
+        REQUIRE(rig.panel() == nullptr);
+        REQUIRE(partOf<Drawer>(rig.page) == nullptr);
+        rig.checkThatTabStartsAtGrid();
+    }
+}
+
+TEST_CASE("Shift+Tab goes back from the grid when nothing has the keyboard")
+{
+    FocusPage rig;
+    rig.window.grabKeyboardFocus();
+    rig.settle();
+    rig.type(tabBack);
+    CHECK(rig.focused() == juce::KeyboardFocusTraverser{}.getPreviousComponent(partOf<GridArea>(rig.page)));
+}
+
+TEST_CASE("when a button goes grey while it has the keyboard, Tab goes on from the grid")
+{
+    for (const auto* name : {"Undo", "Redo", "Clear", "Slower", "Faster", "Octave down", "Octave up"}) {
+        CAPTURE(std::string{name});
+        FocusPage rig;
+        const auto isSlower = juce::String{name} == "Slower";
+        rig.edit(isSlower ? Tempo::lowest + 1 : Tempo::highest - 1);
+        rig.put(0, 0, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
+        if (juce::String{name} == "Redo")
+            rig.app.workspace.undo();
+        rig.settle();
+        auto& button = test::find<juce::Button>(rig.page, name);
+        button.grabKeyboardFocus();
+        for (int press = 0; press < 20 && button.isEnabled(); ++press) {
+            REQUIRE(rig.focused() == &button);
+            rig.type(returnKey);
+        }
+        REQUIRE_FALSE(button.isEnabled());
+        rig.checkThatTabStartsAtGrid();
+    }
+}
+
+TEST_CASE("when a button in a panel goes grey while it has the keyboard, Tab stays in there until the panel closes")
+{
+    FocusPage rig;
+    rig.open("Edit");
+    test::click(*rig.panel(), "Next instrument");
+    rig.settle();
+    auto& previous = test::find<juce::Button>(*rig.panel(), "Previous instrument");
+    previous.grabKeyboardFocus();
+    rig.type(returnKey); // Back to the first one.
+    REQUIRE_FALSE(previous.isEnabled());
+    SUBCASE("Tab")
+    {
+        rig.type(tab);
+        CHECK(rig.isInPanel());
+        rig.type(escape);
+        REQUIRE(rig.panel() == nullptr);
+        CHECK(rig.focused() == rig.opener);
+    }
+    SUBCASE("Escape")
+    {
+        rig.type(escape);
+        REQUIRE(rig.panel() == nullptr);
+        rig.checkThatTabStartsAtGrid();
+    }
 }

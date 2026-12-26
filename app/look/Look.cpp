@@ -14,11 +14,6 @@ constexpr float neverSquashed = 1.0f;
 const juce::Identifier warningProperty{"warning"};
 const juce::Identifier smallWordsProperty{"smallWords"};
 
-bool hasWarning(const juce::Button& button)
-{
-    return button.getProperties()[warningProperty];
-}
-
 // A triangle with an exclamation mark cut out of it.
 void drawWarningSign(juce::Graphics& g, juce::Rectangle<float> area)
 {
@@ -99,6 +94,11 @@ void setWarning(juce::Button& button, bool isOn)
 {
     button.getProperties().set(warningProperty, isOn);
     button.repaint();
+}
+
+bool hasWarning(const juce::Button& button)
+{
+    return button.getProperties()[warningProperty];
 }
 
 void setSmallWords(juce::TextButton& button, bool areSmall)

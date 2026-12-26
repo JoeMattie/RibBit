@@ -96,6 +96,7 @@ void drawSilentSign(juce::Graphics&, juce::Rectangle<float> area, juce::Colour);
 // words and its edge get the warning colour. So nobody takes it for the safe one beside it, also without seeing
 // colours.
 void setWarning(juce::Button&, bool isOn);
+bool hasWarning(const juce::Button&);
 
 // For a button too narrow for words of the usual size.
 void setSmallWords(juce::TextButton&, bool areSmall = true);

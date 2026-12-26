@@ -258,3 +258,44 @@ TEST_CASE("the keyboard comes back to a button only when it does not warn any mo
         CHECK(rig.window.hasKeyboardFocus(false) == stillWarns);
     }
 }
+
+TEST_CASE("a button that warns gets the keyboard back with the window only when it was the last one to have it")
+{
+    for (const bool hasLeft : {true, false}) {
+        CAPTURE(hasLeft);
+        WarningButton rig;
+        rig.window.setWantsKeyboardFocus(true);
+        rig.press.moveOldFocusTo(rig.window);
+        test::deliverMessages();
+        REQUIRE(rig.window.hasKeyboardFocus(false));
+        rig.button.grabKeyboardFocus(); // Somebody goes there, and that counts.
+        test::deliverMessages();
+        rig.window.loseFocus();
+        rig.window.regainFocus();
+        test::deliverMessages();
+        CHECK(rig.button.hasKeyboardFocus(false));
+
+        if (hasLeft)
+            rig.window.grabKeyboardFocus();
+        test::deliverMessages();
+        juce::Component::unfocusAllComponents(); // As when a part goes grey.
+        test::deliverMessages();
+        rig.window.loseFocus();
+        rig.window.regainFocus();
+        test::deliverMessages();
+        CHECK(rig.button.hasKeyboardFocus(false) == !hasLeft);
+        CHECK(rig.window.hasKeyboardFocus(false) == hasLeft);
+    }
+}
+
+TEST_CASE("a screen reader can lead the keyboard to a button that warns, also when nothing has it")
+{
+    WarningButton rig;
+    rig.window.setWantsKeyboardFocus(true);
+    juce::Component::unfocusAllComponents();
+    test::deliverMessages();
+    rig.press.moveOldFocusTo(rig.window);
+    rig.button.grabKeyboardFocus();
+    test::deliverMessages();
+    CHECK(rig.button.hasKeyboardFocus(false));
+}
