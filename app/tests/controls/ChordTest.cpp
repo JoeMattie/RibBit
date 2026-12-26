@@ -568,21 +568,21 @@ TEST_CASE("after the same events, the tracks are free for new keys, although the
     }
 }
 
-TEST_CASE("switching Write on while keys are held: only new keys are written, and an older one does not end them")
+TEST_CASE("switching Write on while keys are held: only new keys are written, and every held key keeps its track")
 {
     ChordRig rig;
     rig.holdFingers(2);
     rig.app.workspace.setWriting(true);
     CHECK(rig.tracksHeard() == "1 2");
-    rig.touch(3, 55); // Takes the cursor's track from the first finger.
-    CHECK(rig.tracksHeard() == "1 2");
+    rig.touch(3, 55); // Its own track, as the two older keys keep theirs.
+    CHECK(rig.tracksHeard() == "1 2 3");
     REQUIRE(rig.noteAt(0, 0) != nullptr);
     CHECK(rig.noteAt(0, 0)->pitch == Pitch(55));
 
     rig.lift(1);
-    CHECK(rig.tracksHeard() == "1 2");
+    CHECK(rig.tracksHeard() == "2 3");
     rig.lift(2);
-    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.tracksHeard() == "3");
     rig.lift(3);
     CHECK(rig.tracksHeard() == "");
     CHECK(rig.notesWritten() == 1);
@@ -591,15 +591,15 @@ TEST_CASE("switching Write on while keys are held: only new keys are written, an
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
-TEST_CASE("switching Write on while a finger is down: when it slides, its new key goes to the cursor's track")
+TEST_CASE("switching Write on while a finger is down: when it slides, it keeps its track")
 {
     ChordRig rig;
     rig.holdFingers(2);
     rig.app.workspace.setWriting(true);
     rig.touch(2, 53);
-    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.tracksHeard() == "1 2");
     rig.lift(1);
-    CHECK(rig.tracksHeard() == "1");
+    CHECK(rig.tracksHeard() == "2");
     CHECK(rig.notesWritten() == 1);
     rig.lift(2);
     CHECK(rig.tracksHeard() == "");

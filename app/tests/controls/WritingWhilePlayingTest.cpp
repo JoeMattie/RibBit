@@ -262,3 +262,49 @@ TEST_CASE("one Undo and one Redo of a chord while the song plays leave the scree
                     CHECK(workspace.shownPlace() == (isLooping ? shown : 1));
                 }
 }
+
+TEST_CASE("while the song plays, the same pitch held by two keys sounds on until the last of them is up")
+{
+    for (const bool secondGoesFirst : {true, false}) {
+        CAPTURE(secondGoesFirst);
+        WritingRig rig;
+        rig.cursorOn(1, 1);
+        rig.app.workspace.togglePlay();
+        rig.touch(1, 48);
+        rig.touch(2, 52);
+        rig.touch(3, 52);
+        CHECK(rig.tracksHeard() == "1 2");
+        if (secondGoesFirst) {
+            const auto sent = rig.app.engine.commandsSent();
+            rig.lift(3);
+            CHECK(rig.app.engine.commandsSent() == sent);
+            CHECK(rig.tracksHeard() == "1 2");
+            rig.lift(2);
+            CHECK(rig.tracksHeard() == "1");
+        } else {
+            rig.lift(2);
+            CHECK(rig.tracksHeard() == "1 2");
+            rig.lift(3);
+            CHECK(rig.tracksHeard() == "1");
+        }
+        rig.lift(1);
+        CHECK(rig.tracksHeard() == "");
+        rig.app.workspace.togglePlay();
+    }
+}
+
+TEST_CASE("while the song plays, a new chord does not take the track of an older held key")
+{
+    WritingRig rig;
+    rig.cursorOn(1, 1);
+    rig.app.workspace.togglePlay();
+    rig.touch(1, 48);
+    CHECK(rig.tracksHeard() == "1");
+    rig.cursorOn(1, 2);
+    rig.touch(2, 52);
+    CHECK(rig.tracksHeard() == "1 2");
+    rig.lift(2);
+    rig.lift(1);
+    CHECK(rig.tracksHeard() == "");
+    rig.app.workspace.togglePlay();
+}
