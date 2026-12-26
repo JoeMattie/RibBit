@@ -12,6 +12,9 @@ namespace iconsequence {
 /// the mouse, keys and screen readers. While the mouse holds the button, every click belongs to the press that began
 /// first.
 ///
+/// A click leaves the keyboard focus where it is. Otherwise Return would press this button after a click that did not
+/// count.
+///
 /// Must go before its button does.
 class DeliberatePress final : private juce::MouseListener, private juce::Button::Listener {
 public:
@@ -25,6 +28,10 @@ public:
     /// Call it for a press that never reached the button, because it was meant for what stood there before. It starts
     /// the wait again, like one that came too early.
     void pressWasLost();
+
+    /// Call it when the window of the app is in front again. It is as if a press was lost on every such button: what
+    /// comes now can be meant for the other window, and a key can still be held since before.
+    static void windowCameBack();
 
     /// For the button's onClick, once for each click.
     bool wasMeant();
@@ -41,6 +48,8 @@ private:
     void mouseUp(const juce::MouseEvent&) override;
     void buttonClicked(juce::Button*) override {}
     void buttonStateChanged(juce::Button*) override;
+
+    static inline std::vector<DeliberatePress*> all; // For the screen's thread only, as is everything here.
 
     juce::Button& button;
     double countsFrom = 0; // In JUCE's milliseconds, as is the next one.

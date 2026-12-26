@@ -1,5 +1,8 @@
 #include "WindowKeys.h"
 
+#include <utility>
+#include <vector>
+
 namespace iconsequence {
 
 WindowKeys::WindowKeys(juce::Component& areaInTheWindow) : area(areaInTheWindow)
@@ -32,34 +35,61 @@ void WindowKeys::listenTo(juce::Component* newWindow)
 bool WindowKeys::keyPressed(const juce::KeyPress& key, juce::Component*)
 {
     constexpr int checksPerSecond = 30;
-    if (held.contains(key.getKeyCode()))
-        return true;
+    const int code = key.getKeyCode();
+    if (const auto press = pressed.find(code); press != pressed.end())
+        return press->second.counts || !key.getModifiers().isAnyModifierKeyDown(); // With one, it is a shortcut.
     if (!onDown || !onDown(key))
         return false;
-    held.insert(key.getKeyCode());
+    pressed.insert({code, {.wasSeenDown = isKeyDown(code)}});
     startTimerHz(checksPerSecond); // A release is not reported while another program is in front.
     return true;
 }
 
-bool WindowKeys::keyStateChanged(bool, juce::Component*)
+bool WindowKeys::keyStateChanged(bool isPress, juce::Component*)
 {
-    letGoOfReleasedKeys();
+    if (!isPress && onRelease)
+        onRelease();
+    forgetReleasedKeys(!isPress);
     return false;
 }
 
-void WindowKeys::letGoOfReleasedKeys()
+bool WindowKeys::letGoOfAll()
 {
-    for (auto key = held.begin(); key != held.end();) {
-        if (isKeyDown(*key)) {
-            ++key;
-            continue;
-        }
-        const int code = *key;
-        key = held.erase(key);
+    std::vector<int> ended;
+    for (auto& [code, press] : pressed)
+        if (std::exchange(press.counts, false))
+            ended.push_back(code);
+    for (const int code : ended)
         if (onUp)
             onUp(code);
+    return !ended.empty();
+}
+
+bool WindowKeys::isInFront() const
+{
+    const auto* peer = window != nullptr ? window->getPeer() : nullptr;
+    return peer == nullptr || peer->isFocused();
+}
+
+void WindowKeys::forgetReleasedKeys(bool hasRelease)
+{
+    const bool isAway = !isInFront();
+    if (isAway)
+        letGoOfAll();
+    std::vector<int> released;
+    for (auto& [code, press] : pressed) {
+        if (isKeyDown(code))
+            press.wasSeenDown = true;
+        else if (press.wasSeenDown || hasRelease || isAway)
+            released.push_back(code);
     }
-    if (held.empty())
+    for (const int code : released) {
+        const bool counted = pressed.at(code).counts; // Letting go of one can let go of all.
+        pressed.erase(code);
+        if (counted && onUp)
+            onUp(code);
+    }
+    if (pressed.empty())
         stopTimer();
 }
 

@@ -386,11 +386,12 @@ TEST_CASE("a screen reader's toggle opens and closes the drawer and the light fo
     }
 }
 
-TEST_CASE("Tab goes through the eleven buttons of the open drawer and stays inside it")
+TEST_CASE("Tab goes through the twelve buttons of the open drawer and stays inside it")
 {
     PageRig rig;
     const auto titles = buttonTitlesOnScreen();
-    REQUIRE(titles.size() == 11u);
+    constexpr int count = 12;
+    REQUIRE(titles.size() == static_cast<size_t>(count));
 
     SUBCASE("Tab reaches them in screen order and then starts again with the first")
     {
@@ -407,8 +408,8 @@ TEST_CASE("Tab goes through the eleven buttons of the open drawer and stays insi
             CHECK(rig.app.toggles.isOn(toggleTable()[index].toggle) == before[index]);
         CHECK(rig.app.toggles.playheadStyle() == styleBefore);
 
-        for (int press = 0; press < 12; ++press) {
-            const auto& expected = titles[static_cast<size_t>(press % 11)];
+        for (int press = 0; press <= count; ++press) {
+            const auto& expected = titles[static_cast<size_t>(press % count)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(false);
@@ -420,8 +421,8 @@ TEST_CASE("Tab goes through the eleven buttons of the open drawer and stays insi
     SUBCASE("Shift+Tab goes the other way and stays inside")
     {
         rig.openWithReturn();
-        for (int press = 0; press < 12; ++press) {
-            const auto& expected = titles[static_cast<size_t>(10 - press % 11)];
+        for (int press = 0; press <= count; ++press) {
+            const auto& expected = titles[static_cast<size_t>(count - 1 - press % count)];
             CAPTURE(press);
             CAPTURE(expected);
             rig.pressTab(true);

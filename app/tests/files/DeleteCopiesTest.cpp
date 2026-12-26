@@ -75,6 +75,40 @@ TEST_CASE("Return on Delete the copies deletes nothing, however long it is held"
     CHECK(rig.given == juce::StringArray{"Later"});
 }
 
+TEST_CASE("clicks on Delete the copies that do not count leave Return on an answer that deletes nothing")
+{
+    PageWithLostSongs rig;
+    const auto pressReturn = [&] {
+        rig.waitUntilAnswersCount();
+        rig.returnGoesDown();
+    };
+    REQUIRE(rig.answer("Bring back").hasKeyboardFocus(false));
+    SUBCASE("before the first one counts")
+    {
+        rig.goBehind(); // After that, every answer waits again.
+        rig.comeInFront();
+        rig.window.regainFocus();
+        rig.settle();
+        rig.clickOnDelete();
+        CHECK_FALSE(rig.asksAgain());
+        CHECK(rig.answer("Bring back").hasKeyboardFocus(false));
+        pressReturn();
+        CHECK(rig.given == juce::StringArray{"Bring back"});
+    }
+    SUBCASE("while it asks again")
+    {
+        rig.clickOnDelete();
+        REQUIRE(rig.asksAgain());
+        CHECK(rig.answer("Later").hasKeyboardFocus(false));
+        for (int more = 0; more < 3; ++more) {
+            rig.clickOnDelete(150);
+            CHECK(rig.answer("Later").hasKeyboardFocus(false));
+        }
+        pressReturn();
+        CHECK(rig.given == juce::StringArray{"Later"});
+    }
+}
+
 TEST_CASE("Really delete? waits again when the window comes back from behind another program")
 {
     PageWithLostSongs rig;

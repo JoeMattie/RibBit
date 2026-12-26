@@ -27,6 +27,14 @@ inline const juce::Colour textOnActive{0xff06150f};
 inline const juce::Colour muteOn{0xffff655c}; // Only for MUTE. Messages have the orange below, never this red.
 inline const juce::Colour soloOn{0xffffe83b}; // Only for SOLO
 inline const juce::Colour textOnMuteAndSolo{0xff0a0303};
+// The keyboard with two rows. Its keys have two shades each, so that the narrow row stands out from the wide one.
+inline const juce::Colour topKeyLight{0xffffffff};
+inline const juce::Colour topKeyDark{0xff12161d};
+inline const juce::Colour topKeyEdge{0xff4a5361};
+inline const juce::Colour bottomKeyLight{0xffe3e6ea};
+inline const juce::Colour bottomKeyDark{0xff7b828d};
+inline const juce::Colour goldOfC{0xffffd91a}; // Only for the circle on every C, which never moves
+inline const juce::Colour goldOfCEdge{0xff5a4a00};
 inline const juce::Colour warning{0xffffc069}; // Always with words beside it
 inline const juce::Colour focus{0xffffffff};   // Ring around the focused control
 inline const juce::Colour textOnDark{0xffffffff};

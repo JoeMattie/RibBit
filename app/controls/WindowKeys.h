@@ -1,6 +1,6 @@
 #pragma once
 
-#include <set>
+#include <map>
 
 namespace iconsequence {
 
@@ -14,22 +14,35 @@ public:
 
     std::function<bool(const juce::KeyPress&)> onDown; ///< Returns whether it used the key.
     std::function<void(int keyCode)> onUp;             ///< Only for keys that onDown used.
+    std::function<void()> onRelease;                   ///< Some key went up, whether onDown used it or not.
+
+    /// Ends every key that is held. Its repeats do not count until it has gone up and is pressed again. Returns whether
+    /// a key was held.
+    bool letGoOfAll();
 
     /// For tests, which have no real keys.
     std::function<bool(int keyCode)> isKeyDown = juce::KeyPress::isKeyCurrentlyDown;
 
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
-    bool keyStateChanged(bool isAnyKeyDown, juce::Component*) override;
+    bool keyStateChanged(bool isPress, juce::Component*) override;
 
 private:
+    struct Press {
+        bool counts = true; ///< Until letGoOfAll().
+        /// The system can know a key by another name than JUCE, and then it always says that it is up. Such a key is
+        /// down until a release is reported.
+        bool wasSeenDown = false;
+    };
+
     void componentParentHierarchyChanged(juce::Component&) override;
-    void timerCallback() override { letGoOfReleasedKeys(); }
-    void letGoOfReleasedKeys();
+    void timerCallback() override { forgetReleasedKeys(false); }
+    void forgetReleasedKeys(bool hasRelease);
+    bool isInFront() const;
     void listenTo(juce::Component* newWindow);
 
     juce::Component& area;
     juce::Component::SafePointer<juce::Component> window;
-    std::set<int> held;
+    std::map<int, Press> pressed; // By key code, until the key is up.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WindowKeys)
 };

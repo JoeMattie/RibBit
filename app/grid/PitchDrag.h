@@ -1,28 +1,32 @@
 #pragma once
 
-#include "core/model/Values.h"
+#include "core/edit/SlotCommands.h"
+
+#include <vector>
 
 namespace iconsequence::grid {
 
-// This many semitones or octaves higher. It stops at the lowest and the highest note, and octaves stay whole.
-Pitch movedBy(Pitch, int steps, bool byOctaves);
+// These notes this many semitones or octaves higher. The distances between them stay, so all of them stop when the
+// first one reaches the lowest or the highest note. Octaves stay whole. Needs at least one note.
+std::vector<NotePitch> movedBy(std::vector<NotePitch>, int steps, bool byOctaves);
 
-// Changes a pitch by dragging up or down: a semitone for each small piece of the way, or an octave with Shift.
+// Changes pitches by dragging up or down: a semitone for each small piece of the way, or an octave with Shift.
 // The pieces are smaller than a slot, so that the pointer stays near the note.
 class PitchDrag {
 public:
-    PitchDrag(Pitch, float y);
+    PitchDrag(std::vector<NotePitch>, float y);
 
-    // Says whether the pitch is another one now.
+    // Says whether the pitches are other ones now.
     bool moveTo(float y, bool byOctaves);
 
-    Pitch pitch() const { return reached; }
+    // In the order in which they came.
+    const std::vector<NotePitch>& pitches() const { return reached; }
 
 private:
-    Pitch reached;
+    std::vector<NotePitch> reached;
 
     // Where Shift was last pressed or let go, so that this changes only what comes after it.
-    Pitch turnedAt;
+    std::vector<NotePitch> turnedAt;
     float turnedAtY;
     float lastY;
     bool isByOctaves = false;

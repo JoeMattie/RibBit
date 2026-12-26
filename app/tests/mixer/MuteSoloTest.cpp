@@ -282,7 +282,7 @@ TEST_CASE("the piano keys, a tapped note, the step buttons and HOLD TO HEAR are 
     const std::vector<Way> ways{
         {"piano key", [](Workspace& workspace) { workspace.pressKey(Pitch{64}); }},
         {"tapped note", [](Workspace& workspace) { workspace.hearSlot({0, 0}); }},
-        {"note of a drag", [](Workspace& workspace) { workspace.tryPitch({0, 0}, Pitch{64}); }},
+        {"note of a drag", [](Workspace& workspace) { workspace.tryPitches({NotePitch{{0, 0}, Pitch{64}}}); }},
         {"note for a beat", [](Workspace& workspace) { workspace.soundSlotForABeat({0, 0}); }},
         {"step button", [](Workspace& workspace) { workspace.pressStep(1); }},
         {"hold to hear", [](Workspace& workspace) { workspace.pressNote(test::noteWith(64)); }},

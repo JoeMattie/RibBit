@@ -1,6 +1,7 @@
 #include "../app.h"
 
 #include "../about/Build.h"
+#include "../files/SharedSettings.h"
 #include "../synth/ToText.h"
 #include "songfile/format/FileKind.h"
 
@@ -106,8 +107,7 @@ private:
         options.folderName = toText(neutralName);
         options.filenameSuffix = ".settings";
         options.osxLibrarySubFolder = "Application Support";
-        options.millisecondsBeforeSaving = 1000;
-        return std::make_unique<juce::PropertiesFile>(options);
+        return std::make_unique<SharedSettings>(options.getDefaultFile());
     }
 
     look::AppLookAndFeel lookAndFeel;
