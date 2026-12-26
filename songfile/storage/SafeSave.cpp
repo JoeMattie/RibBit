@@ -94,13 +94,6 @@ fs::path keptFile(const SaveNote& note, int number)
            pathOf(textOf(backup.stem()) + " " + std::to_string(number) + textOf(backup.extension()));
 }
 
-/// Only the computer in the network, and no folder on it yet.
-bool isServer(const fs::path& path)
-{
-    constexpr std::size_t lettersOfDrive = 2;
-    return !path.has_relative_path() && textOf(path.root_name()).size() > lettersOfDrive;
-}
-
 /// Nothing when the folder may be there, but cannot be read. Another copy of the app that closes takes its folder away.
 std::optional<std::vector<std::uint64_t>> notesIn(Disk& disk, const fs::path& folder)
 {
@@ -330,17 +323,11 @@ void SafeSave::noteHome(SaveNote& note)
 {
     if (!ownHome.empty() && nameInHome(disk, ownHome, note.folder))
         static_cast<void>(giveMark(disk, ownHome)); // If that fails, the save goes on without one.
-    fs::path home = note.folder;
-    for (int up = 0; up <= mostFoldersUp && !isServer(home); ++up) {
-        if (disk.look(noteIn(home)) == Found::file) {
-            note.mark = markOf(disk, home);
-            note.home = std::move(home);
-            return;
-        }
-        if (!home.has_relative_path())
-            return;
-        home = home.parent_path();
-    }
+    const fs::path home = homeAround(disk, note.folder, mostFoldersUp).value_or(fs::path{});
+    if (home.empty())
+        return;
+    note.mark = markOf(disk, home);
+    note.home = home;
 }
 
 /// An earlier save of this file can be complete, and only its note does not say so yet, or could not be removed. After

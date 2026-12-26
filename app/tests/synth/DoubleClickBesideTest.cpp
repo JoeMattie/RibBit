@@ -55,9 +55,11 @@ TEST_CASE("a slow double click does not count when another control was pressed i
         const auto onFine = nearSharedEdge(*rig.fine, *rig.tune);
         rig.window->press(*rig.tune, rig.start, {}, source);
         rig.window->release(*rig.tune, rig.start + 80, {}, source);
-        test::wait(150);
         rig.window->press(*rig.fine, rig.start + 290, onFine, source);
         rig.window->release(*rig.fine, rig.start + 340, onFine, source);
+        // Nothing has delivered a message yet. So the field of Tune opens now, between the two other presses, however
+        // slow the computer is. Fine would open its own later and close this one.
+        rig.fine->letGo();
         REQUIRE(test::fieldOpens(*rig.tune));
 
         rig.window->press(*rig.tune, rig.start + 515, onTune, source);

@@ -430,7 +430,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 |---|---|---|---|
 | Playhead look | A short dash above track 1, which jumps from step to step | **A thin vertical line over all 16 tracks, which glides with the tempo.** It is at the left edge of a step exactly when the notes of that step are heard, and it takes exactly as long as the step to cross it. A button switches between three styles: the line, a box around the whole column, and the dash above. The line is the default. The box and the dash jump one step at a time, because they mark a whole step. | First version |
 | Colours of the playhead and the selection | A yellow dash, a pale tint | **The playhead is white. The selection is RibBit green** (#37c971, the green of the frog), and so is the frame of the one selected slot. The same green marks everything in the app that is on, chosen or filled, such as lit switches and sliders (decided by Louie, 2026-12-24). | First version |
-| Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. **Low notes are dark and high notes are light,** alike with every instrument, and the fill also has some of its instrument's hue. [How it is worked out](#the-fill-of-a-note) is below. **A note looks like a small raised key** and shows only its name. **The louder it is, the higher it stands.** [Its sizes](#the-shape-of-a-note) are below too. The border touches the fill. The name, the glide line and the square of a stop are **white on every note**, plain, with no outline or shadow. On the highest notes, white has little contrast: about 2 to 1 at C-6 and 1.5 to 1 at C-7. That is part of the choice. Louie chose all this from pictures on 2026-12-24. Notes after END lie under a dark cover of 60%, a default that Louie can change. It leaves the names from C-0 to A-4 a contrast of 1.9 to 1 or more. | First version |
+| Colours of a note | The box has one of five colours, by instrument | **The fill shows the pitch, and the border shows the instrument,** so that you can see a run of notes and still tell the instruments apart. **Low notes are dark and high notes are light,** in steps of two octaves, and neighbouring notes have different hues. The fill is the same with every instrument. [How it is worked out](#the-fill-of-a-note) is below. **A note looks like a small raised key** and shows only its name. **The louder it is, the higher it stands.** [Its sizes](#the-shape-of-a-note) are below too. The border touches the fill. The name, the glide line and the square of a stop are **white on every note**, plain, with no outline or shadow. The first tester chose all this from pictures on 2026-12-24, and the fills on 2026-12-26. Notes after END lie under a dark cover of 60%, a default that is easy to change. | First version |
 | Frame of the selected slot | A pale blue outline | **A thin dark line around the note's border, then the green frame outside the slot,** so that it hides nothing of the note and stands out in a full pattern. A block of slots has the same frame. | First version |
 | Line in the middle | Between steps 16 and 17 | **None.** The two greys that change every 4 steps already show where the middle is. | First version |
 | Where play starts | Step 1 of the pattern on screen | The same by default. Switching a simple toggle off makes play **carry on from where it stopped** instead. | First version |
@@ -659,7 +659,7 @@ after    E-2  C-2  .    D-2
 
 ### A tap shows the instrument
 
-A note shows only its name, and its colour tells the instruments apart. A tap tells which one it is. Louie: "you can see the color and you can click on a note to then verify which instrument number that is." So this toggle is on by default, unlike in iSequence. These details are a **Proposal**:
+A note shows only its name, and the colour of its border tells the instruments apart. A tap tells which one it is. The first tester: "you can see the color and you can click on a note to then verify which instrument number that is." So this toggle is on by default, unlike in iSequence. These details are a **Proposal**:
 
 - **What you see:** the instrument row shows the number, the name and the colour of that instrument, and so does the synth panel. New notes get that instrument too.
 - **A glide note** counts like any other note: its own instrument, whose colour it shows.
@@ -671,20 +671,27 @@ A note shows only its name, and its colour tells the instruments apart. A tap te
 
 ### The fill of a note
 
-**Decided by Louie, 2026-12-24.** Here *n* is the number of semitones above C-0, so C-7 has 84. Hues and saturation are those of the OKLCH colour space.
+**Decided by the first tester, 2026-12-26,** from pictures. Neighbouring notes are easy to tell apart, and every note name has two hues that no other name has. C is green or purple.
 
-1. **Brightness** (CIE L\*): 36 + 49 × (*n* / 84)^1.75. It never depends on the instrument.
-2. **Hue of the pitch:** 147 + 311 × *n* / 84 degrees. It goes from green through blue, purple and red to yellow.
-3. **Hue of the instrument:** that of its colour, or 360 more, whichever is nearer to 302.5.
-4. **Saturation of the instrument,** *s*: that of its colour, as a share of the most that a screen can show at the same brightness and hue, up to 0.235. White, grey and black have 0. More than 0.985 counts as 1.
-5. **Hue of the fill:** the hue of the pitch, moved towards that of the instrument by 0.25 × min(1, *s* / 0.2) of the way. This 0.25 is the **blend**. With more of it, the instruments differ more, but neighbouring notes differ less. Louie chose 0.25 as the default, after seeing 0, 0.2, 0.3 and 0.5 as well. So the colour inside a note stands for its pitch and says little about its instrument: some instruments, such as 68 and 80, look nearly the same there on every note. The border often tells them apart.
-6. **Saturation of the fill:** as high as a screen can show, but at most 0.235 at C-0, falling evenly to 0.19 at C-7. Then times 1 − 0.8 × the blend × (1 − *s*).
+The notes come in sections of two octaves. Each section goes once through the hues, from green on its first C through blue, purple and red to yellow on its last B. The lowest section has only its upper octave, and C-7 stands alone.
 
-So a pale instrument has paler notes. White and grey are no special case: their notes keep the hue of the pitch, at 80% of its saturation. With a blend of 0, a note would have the same fill with every instrument.
+| Notes | Brightness | Highest saturation |
+|---|---|---|
+| C-0 to B-0 | 35 | 0.185 |
+| C-1 to B-2 | 51 | 0.215 |
+| C-3 to B-4 | 67 | 0.19 |
+| C-5 to B-6 | 83 | 0.19 |
+| C-7 | 90 | 0.19 |
 
-A screen can show a colour when its red, green and blue, before the curve of the screen, all lie from 0 to 1. Here each may be 0.0001 outside. That decides a single step now and then, such as in the colour of instrument 77.
+1. **Brightness** (CIE L\*): the same for all notes of a section.
+2. **Hue** (OKLCH): 134 + 330 × *p* / 23 degrees. Here *p* is the number of semitones above the green C of the section, from 0 to 23. The notes from C-0 to B-0 have 12 to 23, and C-7 has 0, like C-5.
+3. **Saturation** (OKLCH chroma): as high as a screen can show at this brightness and hue, but at most the value in the table.
 
-The rule works for any instrument colour, not only for the defaults. Its values are together at the top of `app/look/NoteColours.cpp`.
+The instrument does not change the fill. It shows only in the border.
+
+A screen can show a colour when its red, green and blue, before the curve of the screen, all lie from 0 to 1. Here each may be 0.0001 outside.
+
+The values are together at the top of `app/look/NoteColours.cpp`, and `app/tests/look/ChosenFills.h` lists all 85 fills.
 
 ### The shape of a note
 
@@ -717,11 +724,13 @@ The whole slot belongs to the note, also the lip and what is free above a soft n
 
 ### The colours of the instruments
 
-**Decided by Louie, 2026-12-24.** Each of the 99 instruments has a default colour of its own. They come in rows of 11, and each row goes through all the hues, from green through blue, purple and red to yellow. Brightness, hue and saturation are meant as for [the fill of a note](#the-fill-of-a-note), and the values are in the same place. Here *i* is the number of the instrument.
+**Decided by the first tester, 2026-12-24.** Each of the 99 instruments has a default colour of its own. They come in rows of 11, and each row goes through all the hues, from green through blue, purple and red to yellow. Brightness is CIE L\*. Hue and saturation are the hue and the chroma of the OKLCH colour space. Here *i* is the number of the instrument.
 
 1. **Brightness:** instruments 1 to 11 are light (74), 12 to 22 mid (51.5) and 23 to 33 dark (29). The same again for 34 to 66 and for 67 to 99.
 2. **Saturation:** 100% for instruments 1 to 33, 50% for 34 to 66 and 20% for 67 to 99. 100% is the most that a screen can show at this brightness and hue, up to 0.235.
 3. **Hue:** 147 + 311 × *j* / 98 degrees. Here *j* = 9 × ((*i* − 1) mod 11) + 3 × *k* + (*i* − 1) div 33, and *k* is 2 for a light instrument, 0 for a mid one and 1 for a dark one. So all 99 hues are different.
+
+A screen can show a colour when its red, green and blue, before the curve of the screen, all lie from 0 to 1. Here each may be 0.0001 outside. That decides a single step now and then, such as in the colour of instrument 77. The values are together at the top of `app/look/NoteColours.cpp`.
 
 By the limit under [Instruments](#instruments-1), the number is black on the light ones and white on all others.
 
@@ -1318,7 +1327,7 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 | REPEAT | **Decided:** the same with the same number. | **Decided:** adds a column right after it with the same numbers. |
 | DELETE | Empties the slot. | Removes the column. |
 | ▲ and ▼ | Show the next higher or lower number in this slot. Numbers that are not used yet appear as empty patterns. | Greyed out: "Tap one pattern in the song first." |
-| Dragging | Onto an empty slot, the pattern moves. Onto another pattern, the two change places. Both work in any row. Behind the last column, it gets a column of its own. With Ctrl, it is [copied](#the-mouse-in-the-song) instead. | Dragging the number above a column moves the column. The others shift to make room. |
+| Dragging | Onto an empty slot, the pattern moves. Onto another pattern, the two change places. Both work in any row. Behind the last column, it gets a column of its own. With Ctrl, it is [copied](#the-mouse-in-the-song) instead, also between two columns. | Dragging the number above a column moves the column. The others shift to make room. |
 | A right click | On a pattern, takes this one out of its slot. On an empty slot, [puts a copy](#the-mouse-in-the-song) of the selected pattern there. | On a pattern, the same. On an empty slot, nothing happens yet, and a message says: "Tap one pattern in the song first." |
 
 After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
@@ -1351,17 +1360,19 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 | Dragging with the right button | Does nothing yet. It is kept for a box around several patterns, which comes later. |
 | A copy on an empty slot, or behind the last column | It gets the slot, or a column of its own. |
 | A copy on another pattern | Replaces it there. That pattern stays in the song, as after DELETE. |
+| A copy between two columns | **Decided** by the first tester, 2026-12-26: it gets a new column of its own there, in the row under the pointer, and the later columns move along. "Between" is the outer 20% of a slot on either side. Before the first column and behind the last one it works too. What is only moved never makes a column between two others. |
+| Where something is dropped | The pointer decides, and not the picture that hangs on it. |
 | What a copy is | A new pattern with a number of its own, as with CLONE. An edit of one leaves the other alone (**Decided**, 2026-12-26). |
 | A right click on an empty slot | **Decided:** puts a copy of the selected pattern there. Behind the last column, the copy goes into the first place, in the row that was clicked. When the whole column or an empty slot is selected, nothing changes, and a message says: "Tap one pattern in the song first." |
 | A right click on a pattern | Takes this one out of its slot, wherever the green frame is, and also when a group is selected. It is never the group. The pattern stays in the song, as after DELETE. A column with nothing left in it disappears, and the later ones move up. |
 | Another right click right after a column has disappeared | Does nothing within the time of a double click, because other patterns lie under the pointer by then. After Undo it counts at once. |
 | When a right click counts | When the button is let go in the slot where it was pressed. A drag is never a right click, also when it comes back. |
-| When a drag begins | After 4 pixels. Letting go where it began changes nothing, and Escape ends it without a change, wherever the keyboard is by then. An open panel, such as the mixer, stays open. |
-| What the pointer shows | The pattern itself, with a plus when it will be copied and with two arrows when it will change places with the one below it. Without a sign, it moves. All other slots already look as they will after the drop. |
+| When a drag begins | After 4 pixels. Letting go where it began changes nothing. So does letting go less than 9 units from there, where a slot is 35 wide and 17 high. What is dragged up or down and less than 9 units sideways stays in its column. Escape ends it without a change, wherever the keyboard is by then. An open panel, such as the mixer, stays open. |
+| What the pointer shows | The pattern itself, with a plus when it will be copied and with two arrows when it will change places with the one below it. Without a sign, it moves. All other slots already look as they will after the drop. The slot that a copy will go into lights up green. Between two columns there is a green line instead, with the plus in its row, and the columns make room only after the drop. Where a copy cannot go, nothing lights up. |
 | Hearing it | A copy makes no sound of its own. The music goes on where it is. |
-| Dragging while LOOP repeats the column on screen | What is dropped in another column is not selected, and the screen stays where it is. Otherwise the music would go there. If the column on screen disappears with the drag, the one with the dropped pattern is shown. |
-| A selected group | A right click does not change what DELETE takes out. A copy that is dropped outside the group is what DELETE takes out next, as after CLONE. |
-| At a limit | Nothing changes, and a message says why: the last pattern of the song, 500 columns, or no free number. |
+| Dragging while LOOP repeats the column on screen | What is dropped in another column, also a new one, is not selected, and the screen stays where it is. Otherwise the music would go there. If the column on screen disappears with the drag, the one with the dropped pattern is shown. |
+| A selected group | A right click does not change what DELETE takes out. A copy that is dropped outside the group is what DELETE takes out next, as after CLONE. A new column between two columns of the group belongs to it. One at its edge stays outside. |
+| At a limit | Nothing changes, and a message says why: the last pattern of the song, 500 columns, or no free number. With 500 columns, a copy can still go into a slot. |
 | Undo | Each right click and each drag is one step. |
 
 ### How the song looks
@@ -1386,13 +1397,13 @@ The mouse works here as in the grid of notes (**Decided** on 2026-12-25, as a wi
 **Decided by Louie, 2026-12-25,** from a picture. The arranger is a small picture of the song in its own colours. The chip of a pattern shows a gradient of the colours of its notes, each in its place.
 
 1. **Place:** the chip is divided into 32 steps from left to right and the 4 tracks of the pattern from top to bottom. A note is a point in the middle of its slot. A note that a stop ends is a point in each slot from the note to the stop, as [its line](#how-long-notes-ring) runs.
-2. **Colour of a point:** 68% [the fill of the note](#the-fill-of-a-note) and 32% [the colour of its instrument](#the-colours-of-the-instruments), mixed in the OKLab colour space.
-3. **Colour between the points:** everywhere on the chip, the average of all points in OKLab. The weight of a point is 1 / (*d*² + 7²)², where *d* is its distance on a chip of 132 × 66.
+2. **Colour of a point:** [the fill of the note](#the-fill-of-a-note). The instrument plays no part.
+3. **Colour between the points:** everywhere on the chip, the average of all points in the OKLab colour space. The weight of a point is 1 / (*d*² + 3.5²)², where *d* is its distance on a chip of 132 × 66. An average of opposite hues is nearly grey. So its chroma is then set to the average chroma of the points, with the same weights, but to at most 3 times what it was.
 4. **Without a note,** the chip is plain grey (`#5a6778`).
 
-The shading of the chip and its line of light lie over the gradient.
+The first tester chose points 2 and 3 on 2026-12-26, from pictures. The shading of the chip and its line of light lie over the gradient.
 
-The gradient changes at once with a note, a pitch or an instrument, also with Undo, and at every place where the pattern stands. While a pitch is dragged up or down in the grid, it waits until one lets go. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
+The gradient changes at once with a note or a pitch, also with Undo, and at every place where the pattern stands. Another instrument alone does not change it. While a pitch is dragged up or down in the grid, it waits until one lets go. Nothing moves in it while the song plays. It follows from the notes, so it is not saved and not an undo step.
 
 Our choices, still open: velocity, MUTE and SOLO do not change the gradient. Notes after END count like the others. An END in another row cuts [the line of a stop](#how-long-notes-ring) in the grid, but changes nothing on the chip, because a pattern looks the same in every column. A stop that ends no note has no colour here, as it is grey in the grid.
 

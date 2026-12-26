@@ -1,5 +1,4 @@
 #include "Arranger.h"
-#include "Places.h"
 
 namespace iconsequence::songs {
 
@@ -46,6 +45,11 @@ constexpr const char* needsOnePattern = "Tap one pattern in the song first.";
 // What the mouse makes of a pattern. With a new number, as CLONE does. The other choice is the same pattern again, as
 // REPEAT does.
 constexpr auto copyByMouse = CopyOfPattern::withNewNumber;
+
+Command copyTo(OrderSlot from, const CopyTarget& to)
+{
+    return to.isNewColumn ? copyPatternBetween(from, to.slot, copyByMouse) : copyPatternTo(from, to.slot, copyByMouse);
+}
 } // namespace
 
 Arranger::Arranger(AppContext& context) : editor(context.editor), workspace(context.workspace) {}
@@ -103,9 +107,14 @@ void Arranger::movePattern(OrderSlot from, OrderSlot to)
     dropInto(slotAfterMove(editor.song(), from, to), iconsequence::movePattern(from, to), false);
 }
 
-void Arranger::copyPattern(OrderSlot from, OrderSlot to)
+void Arranger::copyPattern(OrderSlot from, const CopyTarget& to)
 {
-    dropInto(to, copyPatternTo(from, to, copyByMouse), true);
+    dropInto(to.slot, copyTo(from, to), true);
+}
+
+bool Arranger::canCopyPattern(OrderSlot from, const CopyTarget& to) const
+{
+    return editor.check(copyTo(from, to)).ok();
 }
 
 void Arranger::dropInto(OrderSlot landing, const Command& command, bool isNew)

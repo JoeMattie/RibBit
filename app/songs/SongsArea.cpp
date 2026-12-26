@@ -31,7 +31,10 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onTapSlot = whenUsable([this](OrderSlot slot) { tap(slot.place, slot.row); });
     strip.onMoveColumn = whenUsable([this](int from, int to) { arranger.moveColumn(from, to); });
     strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.movePattern(from, to); });
-    strip.onCopyPattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.copyPattern(from, to); });
+    strip.onCopyPattern = whenUsable([this](OrderSlot from, songs::CopyTarget to) { arranger.copyPattern(from, to); });
+    strip.canCopyPattern = [this](OrderSlot from, const songs::CopyTarget& to) {
+        return canUseStrip() && arranger.canCopyPattern(from, to);
+    };
     strip.onRightClick = whenUsable([this](OrderSlot slot, std::optional<OrderSlot> selected) {
         arranger.takeOutOrCopyInto(slot, selected);
     });

@@ -2,6 +2,7 @@
 
 #include "songfile/format/SoundRules.h"
 #include "songfile/storage/Disk.h"
+#include "songfile/storage/FolderNames.h"
 #include "songfile/storage/SongKeeper.h"
 
 #include <chrono>
@@ -27,6 +28,8 @@ struct KeeperParts {
     std::function<std::int64_t()> secondsSince1970;
     /// Where this copy of the app has its songs. Without one, recovery copies know their songs by the whole path only.
     std::filesystem::path home = {};
+    /// To find the files that were brought over into that home folder.
+    UserFolders user = {};
 };
 
 std::unique_ptr<SongKeeper> makeSongKeeper(KeeperParts parts);

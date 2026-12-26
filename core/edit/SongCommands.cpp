@@ -121,6 +121,16 @@ Status copyAndPlay(Song& song, int place, const CopiedColumns& group)
     return Done{};
 }
 
+/// Both slots have to be there.
+Status copyInto(Song& song, OrderSlot from, OrderSlot to, CopyOfPattern kind)
+{
+    const Pattern original = *song.findPattern(*at(song, from));
+    if (kind == CopyOfPattern::withNewNumber)
+        return putCopy(song, at(song, to), original);
+    at(song, to) = original.id;
+    return Done{};
+}
+
 /// The empty slot to the right of this one, in a new column if need be.
 OrderSlot makeRoomAfter(Song& song, OrderSlot slot)
 {
@@ -311,11 +321,21 @@ Command copyPatternTo(OrderSlot from, OrderSlot to, CopyOfPattern kind)
                     song.order.emplace_back();
                 if (!isSlot(song, to))
                     return noSuchPosition();
-                const Pattern original = *song.findPattern(*at(song, from));
-                if (kind == CopyOfPattern::withNewNumber)
-                    return putCopy(song, at(song, to), original);
-                at(song, to) = original.id;
-                return Done{};
+                return copyInto(song, from, to, kind);
+            }};
+}
+
+Command copyPatternBetween(OrderSlot from, OrderSlot to, CopyOfPattern kind)
+{
+    return {"Copy pattern", std::nullopt, [=](Song& song) -> Status {
+                if (!hasPattern(song, from))
+                    return emptySlot();
+                if (const Status status = insertColumn(song, to.place, {}); !status)
+                    return status;
+                if (!isSlot(song, to))
+                    return noSuchPosition();
+                const OrderSlot original{from.place + (to.place <= from.place ? 1 : 0), from.row};
+                return copyInto(song, original, to, kind);
             }};
 }
 
