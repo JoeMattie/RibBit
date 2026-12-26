@@ -25,6 +25,13 @@ WrittenChord::WrittenChord(int placeInSong, SlotPosition cursorNow, const SlotGr
 std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFrom)
 {
     WrittenChord next = *this;
+    std::optional<int> slidTrack;
+    if (const auto left = next.keys.find(slidFrom); left != next.keys.end()) {
+        const Pitch pitch = left->second;
+        const auto noteOn = std::ranges::find(next.notes, pitch, [](const auto& one) { return one.note.pitch; });
+        if (noteOn != next.notes.end())
+            slidTrack = noteOn->soundsOn;
+    }
     if (const auto left = next.keys.extract(slidFrom)) {
         const auto isHeld = [&](const auto& other) { return other.second == left.mapped(); };
         if (std::ranges::none_of(next.keys, isHeld))
@@ -35,7 +42,10 @@ std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFr
     if (same == next.notes.end()) {
         if (next.notes.size() == ChordTracks::count)
             return std::nullopt;
-        same = next.notes.insert(same, {.note = note, .soundsOn = next.freeTrack()});
+        const auto track = next.freeTrack(slidTrack);
+        if (!track)
+            return std::nullopt;
+        same = next.notes.insert(same, {.note = note, .soundsOn = *track});
     }
     same->note = note; // Its loudness and instrument can be others now.
     const int track = same->soundsOn;
@@ -61,13 +71,21 @@ bool WrittenChord::letGo(Press key)
     return keys.erase(key) > 0 && keys.empty();
 }
 
-/// The next one from the cursor's on that no note sounds on.
-int WrittenChord::freeTrack() const
+/// The track a slide leaves first, if no note sounds there; otherwise the next one from the cursor's on that no note
+/// sounds on.
+std::optional<int> WrittenChord::freeTrack(std::optional<int> preferred) const
 {
-    int track = cursor.track;
-    for (int next = 1; std::ranges::find(notes, track, &WrittenNote::soundsOn) != notes.end(); ++next)
-        track = ChordTracks::after(cursor.track, next);
-    return track;
+    const auto isTaken = [&](int track) {
+        return std::ranges::find(notes, track, &WrittenNote::soundsOn) != notes.end();
+    };
+    if (preferred && !isTaken(*preferred))
+        return preferred;
+    for (int next = 0; next < ChordTracks::count; ++next) {
+        const int track = ChordTracks::after(cursor.track, next);
+        if (!isTaken(track))
+            return track;
+    }
+    return std::nullopt;
 }
 
 Command WrittenChord::command() const

@@ -39,7 +39,7 @@ private:
         int soundsOn;
     };
 
-    int freeTrack() const;
+    std::optional<int> freeTrack(std::optional<int> preferred) const;
 
     int place;
     SlotPosition cursor;
