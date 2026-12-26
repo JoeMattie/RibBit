@@ -279,8 +279,8 @@ Nothing else removes a last copy, neither an empty folder nor another home folde
 
 | Answer | What happens |
 |---|---|
-| **Bring back** | They come into the home folder of this app, in the same way as when songs are [brought over](#bringing-songs-over): nothing is replaced, and if a name is taken, the app says which new one the song or sound has and where it is. The copies stay until everything is here. Sounds are in the list at once. If the app stops before that, the next start goes on without asking, also when somebody has deleted the folder again. |
-| **Delete the copies** | It has the warning sign and needs two presses, because there may be no other copy. After the first one it says **Really delete?** in the same place, and Return is for Later. A press in the next half second does not count. Then the copies are deleted. |
+| **Bring back** | They come into the home folder of this app, or into the one in Documents if the app cannot write beside itself. This works in the same way as when songs are [brought over](#bringing-songs-over): nothing is replaced, and if a name is taken, the app says which new one the song or sound has and where it is. The copies stay until everything is here. Sounds are in the list at once. If the app stops before that, the next start goes on without asking, also when somebody has deleted the folder again. If some cannot come back, the app names them and why. |
+| **Delete the copies** | It has the warning sign and needs two presses, because there may be no other copy. After the first one it says **Really delete?** in the same place, and Return is for Later. A press in the next half second does not count. Then the copies are deleted. If that does not work, the app says so and asks again at the next start. |
 | **Later** | The next start asks again. Until then, these copies stay as they are, also if somebody saves another song with the same name. The app does not ask about any other folder at this start, because the newest one knows best which songs were deleted on purpose. |
 
 **When the app does not ask.** If fewer than half are gone, somebody has probably deleted them in Explorer or Finder. Then their copies stay for 30 days, and nobody has to do anything. The same is true of the last state of a song if another file has its name now and the app cannot tell where the old one went. To put one back by hand:
@@ -297,7 +297,18 @@ Nothing else removes a last copy, neither an empty folder nor another home folde
 - if somebody has moved the home folder and starts the app there, or has given songs other names in it.
 - for songs and sounds that are here.
 
+**Two open copies of the app** ask about the same songs. When one of them has the answer, the other one only says that this is answered.
+
 **A copy of a whole home folder** gets a mark of its own at the first start in it, and so it has spare copies of its own.
+
+**Known limits**
+
+- If somebody deletes a song in Explorer and then the whole folder, without a start of the app in between, the app cannot tell the two apart and offers that song, too.
+- If somebody deletes a song in Explorer and gives its name to another file, the app only notices it at the next start in this folder. Until then the copy of the deleted song stays, but it is not in `missing` yet.
+- On Windows, a network drive counts as a USB stick here, because another one can have the same letter.
+- A computer on which somebody has saved a song from a USB stick keeps its copy. If the folder is gone from that stick, the app does not ask. So the copy only goes when there is no room, or when the song is deleted in the app.
+- The copies and the paths of the home folders stay on the computer when somebody deletes the app and its folders. Other people with the same account can see them. To remove them, delete the folder `Spare` in the app's private folder.
+- The first start with many songs takes a while to copy them, in the background: about 5 seconds for 500 songs. If somebody closes the app before that, the rest is copied at the next start.
 
 ---
 
@@ -725,7 +736,7 @@ Everything in this section is **Proposal**, unless it says **Decided**, for the 
 - All copies of the app on a computer share these choices, also when each copy has a home folder of its own. A copy that is already running sees a change only after its next start. An export stores only the choices that are not as the window offered them.
 - While [MP3 is greyed out](#mp3-on-windows), an export leaves the remembered kind of file alone. So the window begins with MP3 again once there is an encoder.
 - If the settings file is damaged or says something that this version does not know, that choice is back at its default.
-- A running copy writes only the settings that it has changed itself, a moment after the change. All others stay as they are in the file, so two open copies do not undo each other's changes. This holds for every setting of the app. The sound device, its buffer and its mode fit only together, so a change of one of them writes all three. If the file is gone or damaged by then, it gets all settings that this copy knows. A release from before this change still writes all of its settings, so one that is open beside this one can undo a change, but the file stays whole.
+- A running copy writes only the settings that it has changed itself, a moment after the change. All others stay as they are in the file, so two open copies do not undo each other's changes. This holds for every setting of the app. But the list of own sounds that could not be opened is a single setting. If two open copies find different ones, the list of the one that writes last stays, and the app tells the other sound once more at a later start. The sound device, its buffer and its mode fit only together, so a change of one of them writes all three. If the file is gone or damaged by then, it gets all settings that this copy knows. A release from before this change still writes all of its settings, so one that is open beside this one can undo a change, but the file stays whole.
 
 | Choice | Options | Default |
 |---|---|---|
