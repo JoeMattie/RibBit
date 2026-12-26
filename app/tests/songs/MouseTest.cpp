@@ -288,7 +288,7 @@ int lowestFree(const Columns& columns)
 }
 } // namespace
 
-TEST_CASE("a right click on an empty slot puts a copy of the pattern with the frame there, and the frame stays")
+TEST_CASE("a right click on an empty slot puts a copy of the pattern with the frame there and selects the copy")
 {
     inEachRowAndSituation([](int row, const Situation& situation) {
         const auto columns = songWithRoomIn(row);
@@ -296,7 +296,8 @@ TEST_CASE("a right click on an empty slot puts a copy of the pattern with the fr
             CAPTURE(empty.place);
             auto expected = columns;
             at(expected, empty) = lowestFree(columns);
-            checkGesture(columns, situation, expected, "2:2", [&](MouseRig& rig) {
+            const auto selected = std::to_string(empty.place + 1) + ':' + std::to_string(row + 1);
+            checkGesture(columns, situation, expected, selected, [&](MouseRig& rig) {
                 const auto original = rig.patternAt(framed);
                 rig.rightClick(empty);
                 CHECK(rig.patternAt(empty).slots == original.slots);
@@ -304,6 +305,86 @@ TEST_CASE("a right click on an empty slot puts a copy of the pattern with the fr
             });
         }
     });
+}
+
+TEST_CASE("the next arranger right click copies the edited copy that is now shown")
+{
+    MouseRig rig(songWithRoomIn(3));
+    const OrderSlot first{0, 3}, second{2, 3};
+    const SlotPosition noteOnScreen{3 * tracksInPattern, 0};
+    const auto before = rig.app.editor.snapshot();
+    const auto original = rig.patternAt(framed);
+
+    rig.rightClick(first);
+    REQUIRE(rig.selectedInView() == "1:4");
+    CHECK(rig.app.workspace.shownSlot(noteOnScreen) == original.at({0, 0}));
+    const auto firstCopy = rig.app.editor.snapshot();
+
+    rig.app.workspace.enterNote(Pitch{100});
+    rig.deliverChanges();
+    const auto edited = rig.patternAt(first);
+    REQUIRE(edited.slots != original.slots);
+    CHECK(rig.patternAt(framed).slots == original.slots);
+    const auto afterEdit = rig.app.editor.snapshot();
+
+    rig.rightClick(second);
+    CHECK(rig.selectedInView() == "3:4");
+    CHECK(rig.patternAt(second).identity != edited.identity);
+    CHECK(rig.patternAt(second).slots == edited.slots);
+    CHECK(rig.app.workspace.shownSlot(noteOnScreen) == edited.at({0, 0}));
+    const auto both = rig.app.editor.snapshot();
+
+    for (const auto& expected : {afterEdit, firstCopy, before}) {
+        rig.undo();
+        CHECK(rig.app.editor.song() == *expected);
+        CHECK(haveSameIdentities(rig.app.editor.song(), *expected));
+    }
+    CHECK_FALSE(rig.app.editor.canUndo());
+    for (const auto& expected : {firstCopy, afterEdit, both}) {
+        rig.redo();
+        CHECK(rig.app.editor.song() == *expected);
+        CHECK(haveSameIdentities(rig.app.editor.song(), *expected));
+    }
+}
+
+TEST_CASE("arranger right click shows a copy without scrolling or taking playback out of its loop")
+{
+    for (const bool hasGroup : {false, true}) {
+        CAPTURE(hasGroup);
+        MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}, {10}}, {"playing with Loop", true, true, hasGroup});
+        constexpr int labelsWidth = 23;
+        rig.strip.setSize(labelsWidth + 15 * songs::ColumnBox::width / 4, rig.strip.getHeight());
+        const OrderSlot first{3, 2}, second{2, 2};
+        REQUIRE(rig.strip.isInView(framed.place));
+        REQUIRE_FALSE(rig.strip.isInView(first.place));
+        REQUIRE(rig.numberInView(framed.place).playedSoFar);
+        const auto before = rig.app.editor.snapshot();
+
+        rig.rightClick(first);
+        CHECK(rig.selectedInView() == "4:3");
+        CHECK(rig.app.workspace.shownSlot({2 * tracksInPattern, 0}) == rig.patternAt(first).at({0, 0}));
+        CHECK(rig.strip.isInView(framed.place));
+        const auto firstCopy = rig.app.editor.snapshot();
+
+        rig.rightClick(second);
+        CHECK(rig.selectedInView() == "3:3");
+        rig.runSteps(stepCount);
+        const int playingPlace = hasGroup ? 0 : framed.place;
+        CHECK(rig.app.workspace.playhead().place == playingPlace);
+        CHECK(rig.strip.isInView(playingPlace));
+        CHECK(rig.numberInView(playingPlace).playedSoFar);
+        CHECK(rig.selectedInView() == "3:3");
+
+        for (const auto& expected : {firstCopy, before}) {
+            rig.undo();
+            CHECK(rig.app.editor.song() == *expected);
+            CHECK(haveSameIdentities(rig.app.editor.song(), *expected));
+        }
+        CHECK_FALSE(rig.app.editor.canUndo());
+        rig.runSteps(hasGroup ? 2 * stepCount : stepCount);
+        CHECK(rig.app.workspace.playhead().place == playingPlace);
+        CHECK(rig.strip.isInView(playingPlace));
+    }
 }
 
 TEST_CASE("a right click on a pattern takes that one out, wherever the frame is, and the frame stays")
@@ -1624,7 +1705,7 @@ TEST_CASE("a right click copies the pattern that had the frame when the button w
     CHECK(rig.patternAt({2, 2}).slots == rig.patternAt({0, 1}).slots);
     rig.rightClick({2, 3}); // The next one copies what has the frame now.
     REQUIRE(rig.order() == "04/05 06/07 08/--/00/01");
-    CHECK(rig.patternAt({2, 3}).slots == rig.patternAt({1, 1}).slots);
+    CHECK(rig.patternAt({2, 3}).slots == rig.patternAt({2, 2}).slots);
 }
 
 TEST_CASE("a copy that is dropped beside a group is what DELETE takes out next, and one inside leaves it the group")
@@ -1634,7 +1715,7 @@ TEST_CASE("a copy that is dropped beside a group is what DELETE takes out next, 
     REQUIRE(rig.deleteSays() == "DELETE 1-2");
     rig.rightClick({2, 1});
     rig.rightClick({0, 2});
-    CHECK(rig.deleteSays() == "DELETE 1-2"); // The frame has not moved.
+    CHECK(rig.deleteSays() == "DELETE 1-2");
     rig.dragHolding(withCtrl, framed, OrderSlot{0, 3});
     CHECK(rig.deleteSays() == "DELETE 1-2");
     rig.dragHolding(withCtrl, framed, OrderSlot{2, 3});
