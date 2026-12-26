@@ -1,4 +1,5 @@
 #include "PageBehind.h"
+#include "shell/Drawer.h"
 #include "synth/SynthPage.h"
 
 using namespace iconsequence;
@@ -49,13 +50,28 @@ struct SoundPageBehind : test::PageBehind {
         REQUIRE(focused() == &part);
     }
 
+    // A click on it leaves the keyboard where it is, and the drawer takes it. Closing gives it back.
+    void openOptions()
+    {
+        click(placeOf(test::find<juce::Button>(page, "Options")));
+        REQUIRE(isOptionsOpen());
+    }
+    void closeOptions()
+    {
+        type(juce::KeyPress{juce::KeyPress::escapeKey});
+        REQUIRE_FALSE(isOptionsOpen());
+    }
+    bool isOptionsOpen() { return test::partOf<Drawer>(page) != nullptr; }
+    bool isInPanel() { return test::partOf<LargePanel>(page)->hasKeyboardFocus(true); }
+
     bool hasDeleted() const { return app.ownPresets.all().empty(); }
     bool hasReplaced() const { return !hasDeleted() && app.ownPresets.all().front().sound.isDrum; }
 };
 
-// The name of a new sound is typed, and Tab has led to Save. Then another copy of the app keeps a sound of that name.
-struct NameTakenElsewhere : SoundPageBehind {
-    NameTakenElsewhere() : SoundPageBehind(true)
+// The name of a new sound is typed, and Tab has led to Save. The app has not read the own sound of that name yet, as
+// right after the start.
+struct NameBeforeReading : SoundPageBehind {
+    NameBeforeReading() : SoundPageBehind(true)
     {
         press("Save as");
         REQUIRE(focused() == &nameField());
@@ -65,10 +81,10 @@ struct NameTakenElsewhere : SoundPageBehind {
     }
 
     juce::TextEditor& nameField() { return test::find<juce::TextEditor>(page, "Name of the sound"); }
-    void otherCopySaves()
+    void readingEnds()
     {
         REQUIRE(app.ownPresets.save({{.name = "Lead", .isDrum = false, .controls = {}}}).ok());
-        app.ownPresets.changes.sendChangeMessage(); // As when the files have been read.
+        app.ownPresets.changes.sendChangeMessage(); // As the app does then.
         settle();
         REQUIRE(button(replace).isShowing());
     }
@@ -230,14 +246,14 @@ TEST_CASE("Return answers Really delete? that came up behind another window once
     CHECK(rig.hasDeleted());
 }
 
-TEST_CASE("Return never replaces a sound that came from elsewhere while Save had the keyboard")
+TEST_CASE("Return never replaces a sound that was only read once Save had the keyboard")
 {
     for (const bool isBehind : {false, true}) {
         CAPTURE(isBehind);
-        NameTakenElsewhere rig;
+        NameBeforeReading rig;
         if (isBehind)
             rig.goBehind();
-        rig.otherCopySaves();
+        rig.readingEnds();
         if (isBehind) {
             rig.comeInFront();
             rig.hearOfFocus();
@@ -255,4 +271,55 @@ TEST_CASE("Return never replaces a sound that came from elsewhere while Save had
         rig.returnGoesDown();
         CHECK(rig.hasReplacedLead());
     }
+}
+
+TEST_CASE("Return never replaces a sound that was only read while Options lay over Save")
+{
+    NameBeforeReading rig;
+    rig.openOptions();
+    rig.readingEnds();
+    rig.closeOptions();
+    CHECK_FALSE(rig.button(replace).hasKeyboardFocus(false));
+    CHECK(rig.isInPanel());
+    rig.waitUntilAnswersCount();
+    rig.returnGoesDown();
+    CHECK_FALSE(rig.hasReplacedLead());
+    if (rig.hasReplacedLead())
+        return;
+
+    rig.returnGoesUp();
+    rig.tabTo(rig.button(replace));
+    rig.waitUntilAnswersCount();
+    rig.returnGoesDown();
+    CHECK(rig.hasReplacedLead());
+}
+
+TEST_CASE("Return never answers Really delete? that came up while Options lay over it")
+{
+    SoundPageBehind rig{true};
+    rig.tabTo(rig.button("Delete"));
+    rig.openOptions();
+    rig.pressByScreenReader("Delete");
+    REQUIRE(rig.button(reallyDelete).isShowing());
+    rig.closeOptions();
+    CHECK_FALSE(rig.button(reallyDelete).hasKeyboardFocus(false));
+    CHECK(rig.isInPanel());
+    rig.waitUntilAnswersCount();
+    REQUIRE(rig.button(reallyDelete).isShowing());
+    rig.returnGoesDown();
+    CHECK_FALSE(rig.hasDeleted());
+}
+
+TEST_CASE("after Options, the keyboard is back on Save and Delete when they do not warn")
+{
+    NameBeforeReading naming;
+    naming.openOptions();
+    naming.closeOptions();
+    CHECK(naming.button("Save").hasKeyboardFocus(false));
+
+    SoundPageBehind sounds{true};
+    sounds.tabTo(sounds.button("Delete"));
+    sounds.openOptions();
+    sounds.closeOptions();
+    CHECK(sounds.button("Delete").hasKeyboardFocus(false));
 }
