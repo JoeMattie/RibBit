@@ -444,16 +444,20 @@ Press Workspace::pressToWrite(const Note& note, Press slidFrom)
 {
     if (chord && chord->isHeldOnlyBy(slidFrom))
         finishChord(); // A finger that slides alone writes each key on a step of its own.
-    if (!chord) {
+    const bool beginsChord = !chord;
+    if (beginsChord) {
         groupEditsOf(nullptr);
         editor.beginGroup();
         chord.emplace(shownPlace(), cursorPosition, shownSlots());
     }
     WrittenChord next = *chord;
     const Press press = held.newPress();
-    const auto track = next.press(press, note, slidFrom);
-    if (!track)
+    const auto track = next.press(press, note, slidFrom, heldKeys);
+    if (!track) {
+        if (beginsChord)
+            closeChord();
         return Press::none;
+    }
     held.sound(press, *track, note, Layer::main);
     heldKeys.hold(press, *track);
     if (edit(next.command()))

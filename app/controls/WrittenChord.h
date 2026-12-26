@@ -22,7 +22,8 @@ public:
     /// other tracks. A pitch that is there already is not added again, and sounds on the same track as before. Empty
     /// when the chord is full, and then nothing changes.
     /// `slidFrom` is the key that the same finger lets go of next. Its note goes, unless another key holds it too.
-    std::optional<int> press(Press, const Note&, Press slidFrom);
+    /// A note does not sound on a track that another held key in `heldKeys` has.
+    std::optional<int> press(Press, const Note&, Press slidFrom, const ChordTracks& heldKeys);
     /// Another key that holds the same pitch as this one, or Press::none. Call before letGo().
     Press holderOf(Press) const;
     /// The note stays. Returns whether no other key of the chord is held.
@@ -39,7 +40,7 @@ private:
         int soundsOn;
     };
 
-    std::optional<int> freeTrack(std::optional<int> preferred) const;
+    std::optional<int> freeTrack(std::optional<int> preferred, Press slidFrom, const ChordTracks& heldKeys) const;
 
     int place;
     SlotPosition cursor;

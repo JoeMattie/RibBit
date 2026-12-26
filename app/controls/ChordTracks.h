@@ -24,6 +24,8 @@ public:
 
     void hold(Press, int track);
     void letGo(Press);
+    /// Whether a key other than this one holds this track.
+    bool holds(int track, Press except = Press::none) const;
 
 private:
     std::map<Press, int> tracks;

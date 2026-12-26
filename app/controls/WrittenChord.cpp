@@ -22,7 +22,8 @@ WrittenChord::WrittenChord(int placeInSong, SlotPosition cursorNow, const SlotGr
 {
 }
 
-std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFrom)
+std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFrom,
+                                      const ChordTracks& heldKeys)
 {
     WrittenChord next = *this;
     std::optional<int> slidTrack;
@@ -42,7 +43,7 @@ std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFr
     if (same == next.notes.end()) {
         if (next.notes.size() == ChordTracks::count)
             return std::nullopt;
-        const auto track = next.freeTrack(slidTrack);
+        const auto track = next.freeTrack(slidTrack, slidFrom, heldKeys);
         if (!track)
             return std::nullopt;
         same = next.notes.insert(same, {.note = note, .soundsOn = *track});
@@ -71,12 +72,14 @@ bool WrittenChord::letGo(Press key)
     return keys.erase(key) > 0 && keys.empty();
 }
 
-/// The track a slide leaves first, if no note sounds there; otherwise the next one from the cursor's on that no note
-/// sounds on.
-std::optional<int> WrittenChord::freeTrack(std::optional<int> preferred) const
+/// The track a slide leaves first, if it is free; otherwise the next one from the cursor's on that neither a note nor
+/// an older held key has.
+std::optional<int> WrittenChord::freeTrack(std::optional<int> preferred, Press slidFrom,
+                                           const ChordTracks& heldKeys) const
 {
     const auto isTaken = [&](int track) {
-        return std::ranges::find(notes, track, &WrittenNote::soundsOn) != notes.end();
+        return std::ranges::find(notes, track, &WrittenNote::soundsOn) != notes.end()
+            || heldKeys.holds(track, slidFrom);
     };
     if (preferred && !isTaken(*preferred))
         return preferred;

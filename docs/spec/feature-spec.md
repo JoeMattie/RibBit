@@ -603,7 +603,7 @@ These details are **Proposal**: with Off, the name of the root is bold too, beca
 These details are **Proposal**:
 
 - **Moving the cursor** leaves the held notes where they are. The next key looks for a free track from the new place of the cursor on, in the row of the cursor. So more than 4 keys can sound when the cursor goes to another row.
-- **Switching Write** lets go of nothing. A note that was held before is not written. The first key after switching it on sounds on the track of the cursor. If an older key is held there, the new one takes over, and letting go of the older one does not end it.
+- **Switching Write** lets go of nothing. A note that was held before is not written. A key that is held keeps its track, also after switching Write, and each new key sounds on the next track from the cursor on that no held key has.
 - **While something is dragged on the grid,** keys sound together and write nothing, also with **Write** on.
 - **Stop, swapping the piano and the two rows, opening another song, and another window in front** let go of every key, whether a letter, a finger or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until it is pressed again, also when the finger or the mouse slides on.
 

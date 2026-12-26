@@ -29,4 +29,9 @@ void ChordTracks::letGo(Press press)
     tracks.erase(press);
 }
 
+bool ChordTracks::holds(int track, Press except) const
+{
+    return std::ranges::any_of(tracks, [&](const auto& key) { return key.first != except && key.second == track; });
+}
+
 } // namespace iconsequence
