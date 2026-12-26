@@ -1,7 +1,11 @@
 // The right button, Ctrl and the second press in the song, for one pattern at a time.
 
+#include "../Messages.h"
 #include "../grid/HiddenWindow.h"
 #include "SongRig.h"
+#include "mixer/MixerButton.h"
+#include "mixer/MixerPanel.h"
+#include "shell/LargePanel.h"
 
 using namespace iconsequence;
 using juce::KeyPress;
@@ -129,6 +133,66 @@ struct MouseRig : SongRig {
     Said ear;
     bool isListening = (app.workspace.addListener(&ear), true);
 };
+
+// The song in the whole page, in a window that JUCE takes for a real one.
+struct PageRig : SongRig {
+    explicit PageRig(const Columns& columns) : SongRig(columns)
+    {
+        window.setWantsKeyboardFocus(true); // As the real one does.
+        deliverAll();
+    }
+
+    void click(juce::Component& part, juce::Point<float> point)
+    {
+        window.clickAt(part, point, time += 2000);
+        deliverAll();
+    }
+    void click(int button, OrderSlot slot)
+    {
+        window.button = Mods{button};
+        click(stripOnPage, test::pointInStrip(slot));
+        window.button = Mods{left};
+    }
+    // Lets go where it has come to, with this key pressed just before.
+    void drag(int keysAndButtons, OrderSlot from, OrderSlot to, std::optional<int> keyAtTheEnd = {})
+    {
+        window.button = Mods{keysAndButtons};
+        window.pressAt(stripOnPage, test::pointInStrip(from), time += 2000);
+        window.dragTo(stripOnPage, test::pointInStrip(to), time += 50);
+        if (keyAtTheEnd)
+            type(*keyAtTheEnd);
+        window.releaseAt(stripOnPage, test::pointInStrip(to), time += 50);
+        window.button = Mods{left};
+        deliverAll();
+    }
+    void type(int key)
+    {
+        window.getPeer()->handleKeyPress(KeyPress{key});
+        deliverAll();
+    }
+    void deliverAll()
+    {
+        test::deliverMessages();
+        deliverChanges();
+    }
+
+    PageView page{model};
+    test::HiddenWindow window{page};
+    songs::SongStrip& stripOnPage = test::find<songs::SongStrip>(page, "Song");
+    juce::int64 time = 10000;
+};
+
+template <typename Kind>
+Kind* firstIn(juce::Component& parent)
+{
+    for (auto* child : parent.getChildren()) {
+        if (auto* match = dynamic_cast<Kind*>(child))
+            return match;
+        if (auto* deeper = firstIn<Kind>(*child))
+            return deeper;
+    }
+    return nullptr;
+}
 
 // What holds for everything that the mouse does here: it is one step to undo, Undo gives back the very song from
 // before and Redo the one from after, and the music goes on where it was.
@@ -283,6 +347,31 @@ TEST_CASE("a second right click right after one that took out a column does noth
         rig.rightClick({1, 0}, atOnce);
         CHECK(rig.order() == "00 01/05 08 09 10"); // An empty slot by now, as in the grid of notes.
     }
+}
+
+TEST_CASE("the time for a second right click begins when the column goes, however long the button was held")
+{
+    const int atOnce = 100, limit = juce::MouseEvent::getDoubleClickTimeout(), heldFor = limit + 500;
+    MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}, {10}});
+    rig.pressHolding(right, {2, 0});
+    rig.mouse.hold(heldFor);
+    rig.mouse.release();
+    rig.deliverChanges();
+    REQUIRE(rig.order() == "00 04/05 09 10");
+    rig.rightClick({2, 0}, heldFor + atOnce);
+    CHECK(rig.order() == "00 04/05 09 10");
+    rig.rightClick({2, 0}, limit);
+    CHECK(rig.order() == "00 04/05 10");
+}
+
+TEST_CASE("Undo brings the column back under the pointer, so a right click right after it counts")
+{
+    MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}});
+    rig.rightClick({2, 0});
+    REQUIRE(rig.order() == "00 04/05 09");
+    rig.undo();
+    rig.rightClick({3, 0}, 100);
+    CHECK(rig.order() == "00 04/05 08");
 }
 
 TEST_CASE("the last pattern of the song stays, and the message says why")
@@ -525,6 +614,11 @@ TEST_CASE("a drag is never a right click")
         pressAndGo(empty, {start}, outside);
     }
     pressAndGo({0, 1}, {}, rig.middleOf(OrderSlot{0, 2}));
+    // Also behind the last column, where a click counts for the same place wherever it is.
+    const auto behind = rig.middleOf(OrderSlot{3, 3}), further = rig.middleOf(OrderSlot{8, 3});
+    pressAndGo({3, 3}, {further}, further);
+    pressAndGo({3, 3}, {further, behind}, behind);
+    pressAndGo({8, 3}, {}, behind);
 
     // A hand that shakes a little is no drag.
     rig.pressHolding(right, {0, 1});
@@ -560,37 +654,36 @@ TEST_CASE("Escape ends a drag and takes back a press, and nothing changes")
 
 TEST_CASE("in the whole page, Escape reaches the drag, and the right button the slot")
 {
-    SongRig rig({{0, 1}, {4, 5}, {8}});
-    PageView page{rig.model};
-    page.setSize(1280, 800);
-    test::HiddenWindow window{page};
-    window.setWantsKeyboardFocus(true); // As the real one does.
-    auto& strip = test::find<songs::SongStrip>(page, "Song");
-    const auto middleOf = test::pointInStrip;
-    juce::int64 time = 10000;
-    const auto type = [&](int key) { window.getPeer()->handleKeyPress(KeyPress{key}); };
-
-    window.clickAt(strip, middleOf({1, 1}), time += 2000);
-    rig.deliverChanges();
+    PageRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    rig.click(left, {1, 1});
     REQUIRE(rig.selected() == "2:2");
-    window.button = Mods{right};
-    window.clickAt(strip, middleOf({2, 1}), time += 2000);
-    rig.deliverChanges();
+    rig.click(right, {2, 1});
     CHECK(rig.order() == "00/01 04/05 08/02");
-
-    window.button = Mods{withCtrl};
-    window.pressAt(strip, middleOf({0, 0}), time += 2000);
-    window.dragTo(strip, middleOf({2, 2}), time += 50);
-    type(KeyPress::escapeKey);
-    window.releaseAt(strip, middleOf({2, 2}), time += 50);
-    rig.deliverChanges();
+    rig.drag(withCtrl, {0, 0}, {2, 2}, KeyPress::escapeKey);
     CHECK(rig.order() == "00/01 04/05 08/02");
-
-    window.pressAt(strip, middleOf({0, 0}), time += 2000);
-    window.dragTo(strip, middleOf({2, 2}), time += 50);
-    window.releaseAt(strip, middleOf({2, 2}), time += 50);
-    rig.deliverChanges();
+    rig.drag(withCtrl, {0, 0}, {2, 2});
     CHECK(rig.order() == "00/01 04/05 08/02/03");
+}
+
+TEST_CASE("Escape ends a drag beside the open mixer, which stays open and gets the next Escape")
+{
+    PageRig rig(Columns{{0, 1}, {4, 5}, {8}});
+    auto* button = firstIn<MixerButton>(rig.page);
+    REQUIRE(button != nullptr);
+    rig.click(*button, button->getLocalBounds().toFloat().getCentre());
+    REQUIRE(firstIn<MixerPanel>(rig.page) != nullptr);
+    REQUIRE(firstIn<LargePanel>(rig.page)->hasKeyboardFocus(true));
+
+    for (const int held : {left, withCtrl}) {
+        CAPTURE(held);
+        rig.drag(held, {0, 0}, {2, 2}, KeyPress::escapeKey);
+        CHECK(rig.order() == "00/01 04/05 08");
+        CHECK(firstIn<MixerPanel>(rig.page) != nullptr);
+    }
+    rig.type(KeyPress::escapeKey);
+    CHECK(firstIn<MixerPanel>(rig.page) == nullptr);
+    rig.drag(left, {0, 0}, {2, 2});
+    CHECK(rig.order() == "--/01 04/05 08/--/00");
 }
 
 TEST_CASE("what is held when the drag begins decides, and nothing later")
