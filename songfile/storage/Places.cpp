@@ -91,9 +91,14 @@ std::optional<bool> isFileInFolder(Disk& disk, const fs::path& folder, const fs:
     if (isIn(folder))
         return true;
 
-    // A folder inside this one can lead somewhere else, such as Songs or Exports moved outside and linked back.
     std::vector<fs::path> open{folder};
     std::set<fs::path> seen{disk.resolved(folder)};
+    // A linked Songs or Exports folder can contain project links of its own.
+    for (const auto name : {songsInHome, exportsInHome}) {
+        const fs::path root = folder / pathOf(name);
+        if (disk.isLink(root) && seen.insert(disk.resolved(root)).second)
+            open.push_back(root);
+    }
     while (!open.empty()) {
         const fs::path here = std::move(open.back());
         open.pop_back();
@@ -109,11 +114,8 @@ std::optional<bool> isFileInFolder(Disk& disk, const fs::path& folder, const fs:
                 return true;
             if (disk.isLink(child))
                 continue;
-            const fs::path childReal = disk.resolved(child);
-            if (seen.contains(childReal))
-                continue;
-            seen.insert(childReal);
-            open.push_back(child);
+            if (seen.insert(disk.resolved(child)).second)
+                open.push_back(child);
         }
     }
     return isCertain ? std::optional(false) : std::nullopt;
