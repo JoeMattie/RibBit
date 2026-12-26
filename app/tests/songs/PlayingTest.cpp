@@ -226,6 +226,109 @@ TEST_CASE("Undo, Redo and DELETE while an empty slot holds the screen")
     }
 }
 
+TEST_CASE("Undo and Redo keep the screen and the music in the column that plays when another one looks the same")
+{
+    for (const bool isLooping : {false, true}) {
+        CAPTURE(isLooping);
+        const auto play = [&](PlayingRig& rig) {
+            rig.app.workspace.setLooping(isLooping);
+            rig.tap(OrderSlot{0, 0});
+            rig.runSteps(1);
+        };
+        const auto check = [&](PlayingRig& rig, const std::string& order) {
+            CHECK(rig.order() == order);
+            CHECK(rig.selected() == "1:1");
+            rig.runSteps(1);
+            CHECK(rig.playingBoxes() == std::vector{0});
+            CHECK(rig.selected() == "1:1");
+            rig.runSteps(patternSteps);
+            CHECK(rig.playingBoxes() == std::vector{isLooping ? 0 : 1});
+            CHECK(rig.shown() == (isLooping ? 0 : 1));
+        };
+        {
+            INFO("Undo of another number");
+            PlayingRig rig({0, 1});
+            play(rig);
+            rig.press("Higher pattern number");
+            REQUIRE(rig.order() == "01 01");
+            rig.undo();
+            check(rig, "00 01");
+        }
+        {
+            INFO("Undo of DELETE of a pattern");
+            PlayingRig rig({{1, 0}, {-1, 0}});
+            play(rig);
+            rig.press("Delete");
+            REQUIRE(rig.order() == "--/00 --/00");
+            rig.undo();
+            check(rig, "01/00 --/00");
+        }
+        {
+            INFO("Redo of another number");
+            PlayingRig rig({0, 0});
+            play(rig);
+            rig.press("Higher pattern number");
+            rig.undo();
+            REQUIRE(rig.order() == "00 00");
+            rig.redo();
+            check(rig, "01 00");
+        }
+    }
+}
+
+TEST_CASE("Undo keeps the empty slot that holds the screen when another column looks the same")
+{
+    for (const bool musicHasLeft : {false, true}) {
+        CAPTURE(musicHasLeft);
+        PlayingRig rig({0, 1, 2});
+        rig.tap(OrderSlot{0, 0});
+        rig.press("Higher pattern number");
+        rig.tap(OrderSlot{0, 1});
+        rig.runSteps(musicHasLeft ? patternSteps + 1 : 1);
+        REQUIRE(rig.playingBoxes() == std::vector{musicHasLeft ? 1 : 0});
+        REQUIRE(rig.order() == "01 01 02");
+        rig.undo();
+        CHECK(rig.order() == "00 01 02");
+        CHECK(rig.selected() == "1:2");
+        rig.runSteps(patternSteps);
+        REQUIRE(rig.playingBoxes() == std::vector{musicHasLeft ? 2 : 1});
+        CHECK(rig.selected() == "1:2");
+    }
+}
+
+TEST_CASE("when Undo takes the column that plays out of the song, the screen goes to its patterns or to what came back")
+{
+    for (const bool isLooping : {false, true}) {
+        CAPTURE(isLooping);
+        {
+            INFO("another column has the same patterns");
+            PlayingRig rig({0, 1});
+            rig.app.workspace.setLooping(isLooping);
+            rig.press("Repeat");
+            REQUIRE(rig.order() == "00 00 01");
+            rig.tap(1);
+            rig.runSteps(1);
+            REQUIRE(rig.playingBoxes() == std::vector{1});
+            rig.undo();
+            CHECK(rig.order() == "00 01");
+            CHECK(rig.shown() == 0);
+        }
+        {
+            INFO("no other column has them, but one gets its pattern back");
+            PlayingRig rig({{0, 1}, {2}});
+            rig.app.workspace.setLooping(isLooping);
+            rig.drag(OrderSlot{0, 1}, OrderSlot{2, 0});
+            REQUIRE(rig.order() == "00 02 01");
+            rig.tap(2);
+            rig.runSteps(1);
+            REQUIRE(rig.playingBoxes() == std::vector{2});
+            rig.undo();
+            CHECK(rig.order() == "00/01 02");
+            CHECK(rig.shown() == 0);
+        }
+    }
+}
+
 TEST_CASE("an empty slot that was tapped before Play does not hold the screen")
 {
     SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}});
