@@ -106,10 +106,12 @@ struct NewRelease : RealRig {
         windows->cancel();
         return place;
     }
-    bool listMarksOpenSong() const
+    bool listMarksOpenSong()
     {
-        return std::ranges::any_of(desk.songs(),
-                                   [this](const SongInFolder& song) { return fileOf(song.file) == desk.file(); });
+        return waitUntil([this] {
+            return std::ranges::any_of(app.songFinder.songs(),
+                                       [this](const FoundSong& song) { return fileOf(song.file) == desk.file(); });
+        });
     }
 
     Ear ear{app.workspace};

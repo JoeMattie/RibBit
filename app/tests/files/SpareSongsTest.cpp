@@ -39,7 +39,7 @@ TEST_CASE("spare songs: a song whose folder is gone comes back")
     rig.answer("Bring back");
     CHECK(rig.asked().isEmpty());
     CHECK(copies.songInNewer("Bus") == "bus");
-    REQUIRE(rig.desk.songs().size() == 1); // The list shows it at once.
+    REQUIRE(rig.app.songFinder.songs().size() == 1); // The list shows it at once.
     CHECK(copies.kept() == juce::StringArray{"bus"});
 }
 
@@ -201,13 +201,13 @@ TEST_CASE("spare songs: another open copy of the app has answered already")
     {
         REQUIRE(other.bringBack(*lost).isComplete);
         rig.answer("Bring back");
-        CHECK(rig.desk.songs().size() == 1);
+        CHECK(rig.app.songFinder.songs().size() == 1);
     }
     SUBCASE("with Delete the copy")
     {
         REQUIRE(other.drop(*lost) == DiskResult::done);
         rig.answer("Bring back");
-        CHECK(rig.desk.songs().empty());
+        CHECK(rig.app.songFinder.songs().empty());
     }
     CHECK(rig.asked().isEmpty());
 }
@@ -365,7 +365,7 @@ TEST_CASE("spare songs: when the app cannot read one of its own lists, it says s
         start(rig);
         rig.answer("Later");
         CHECK(rig.asked().isEmpty());
-        CHECK(rig.desk.songs().empty()); // The app goes on, and nothing came over.
+        CHECK(rig.app.songFinder.songs().empty()); // The app goes on, and nothing came over.
         rig.edit();
     }
     DeskRig rig{std::make_unique<juce::PropertySet>(), folders}; // The next start looks again.
