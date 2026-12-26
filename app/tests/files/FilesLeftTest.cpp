@@ -288,7 +288,7 @@ TEST_CASE("the person hears once of an own sound that cannot be opened, also whe
     CHECK(toldAtStart().isEmpty());
 }
 
-TEST_CASE("the person hears again of an own sound that was repaired and breaks a second time")
+TEST_CASE("the person hears again of an own sound that breaks a second time, if it was there for a whole start")
 {
     SoundsWithOthers rig;
     REQUIRE(rig.folders.sounds.getChildFile("Band").createDirectory().wasOk());
@@ -301,22 +301,63 @@ TEST_CASE("the person hears again of an own sound that was repaired and breaks a
         rig.start();
         return rig.asked.empty() ? 0 : rig.asked.front().first.lines.size();
     };
+    const auto repair = [&] {
+        REQUIRE(horn.deleteFile());
+        REQUIRE(rig.air.copyFileTo(horn));
+    };
+    const auto damage = [&] { REQUIRE(horn.replaceWithText("not a sound")); };
     CHECK(linesAtStart() == 2);
-    REQUIRE(horn.deleteFile());
-    REQUIRE(rig.air.copyFileTo(horn));
-    SUBCASE("a start finds it repaired")
+    SUBCASE("two starts in a row can open it")
     {
+        repair();
+        CHECK(linesAtStart() == 0);
+        CHECK(linesAtStart() == 0);
+        damage();
+        CHECK(linesAtStart() == 1);
+        REQUIRE(rig.asked.front().first.lines[0].startsWith("Band/Horn.bit: "));
         CHECK(linesAtStart() == 0);
     }
-    SUBCASE("the list finds it while the app runs")
+    SUBCASE("it is back at every second start, such as on a stick")
     {
+        for (auto time = 0; time < 3; ++time) {
+            repair();
+            CHECK(linesAtStart() == 0);
+            damage();
+            CHECK(linesAtStart() == 0);
+        }
+    }
+    SUBCASE("only the list finds it while the app runs")
+    {
+        repair();
         rig.own->lookForNew();
         rig.settle();
+        damage();
+        CHECK(linesAtStart() == 0);
     }
-    REQUIRE(horn.replaceWithText("not a sound"));
-    CHECK(linesAtStart() == 1);
-    REQUIRE(rig.asked.front().first.lines[0].startsWith("Band/Horn.bit: "));
-    CHECK(linesAtStart() == 0);
+}
+
+TEST_CASE("the person hears again of a folder with own sounds that closes a second time")
+{
+    SoundsWithOthers rig;
+    const auto band = rig.folders.sounds.getChildFile("Band");
+    REQUIRE(band.createDirectory().wasOk());
+    REQUIRE(rig.air.copyFileTo(band.getChildFile("Horn.bit")));
+    auto isClosed = true;
+    rig.theDisk.insteadOfList = [&](const std::filesystem::path& folder) {
+        return isClosed && folder == pathTo(band) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    const auto toldAtStart = [&] {
+        rig.asked.clear();
+        rig.start();
+        return rig.asked.empty() ? juce::String{} : rig.asked.front().first.lines[0];
+    };
+    CHECK(toldAtStart().startsWith("Band: "));
+    CHECK(toldAtStart().isEmpty());
+    isClosed = false;
+    CHECK(toldAtStart().isEmpty());
+    CHECK(toldAtStart().isEmpty());
+    isClosed = true;
+    CHECK(toldAtStart().startsWith("Band: "));
 }
 
 TEST_CASE("giving up on an own sound says which files stay")

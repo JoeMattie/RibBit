@@ -7,6 +7,7 @@ namespace iconsequence {
 
 namespace {
 const juce::String unreadableSoundsSetting = "files.unreadableSounds";
+const juce::String soundsThatOpenedAgainSetting = "files.soundsThatOpenedAgain"; // The same lines.
 
 Error stillReading()
 {
@@ -512,8 +513,7 @@ void OwnPresetsOnDisk::show(const Found& found)
     changes.sendChangeMessage();
     if (found.error)
         ask(questions::soundsNotRead(*found.error), {});
-    forgetUnreadable(found.opened);
-    tellAboutUnreadable(found.unreadable);
+    tellAboutUnreadable(found);
     tell(found.news);
 }
 
@@ -661,9 +661,7 @@ void OwnPresetsOnDisk::lookForNew()
     background.run([this] { return files->findNew(); },
                    [this](const std::vector<KnownSound>& found) {
                        std::map<OwnPresetNumber, KnownSound> numbered;
-                       juce::StringArray opened;
                        for (auto [own, folder] : found) {
-                           opened.add(nameInFolder(folder, own.file));
                            const auto isTaken = [&, inside = folder](const juce::String& name) {
                                return list.find(OwnPresetId{name.toStdString(), inside}) != nullptr;
                            };
@@ -675,7 +673,6 @@ void OwnPresetsOnDisk::lookForNew()
                        }
                        if (numbered.empty())
                            return;
-                       forgetUnreadable(opened);
                        changes.sendChangeMessage();
                        background.run([this, numbered] { return files->add(numbered), true; }, [](bool) {});
                    });
@@ -825,32 +822,36 @@ void OwnPresetsOnDisk::tellAboutFilesOf(const SaveEnd& end)
     }
 }
 
-// Once for each file and reason, until the file opens again. The settings keep what was told: a sound on a stick can be
-// back at one start and out again at the next.
-void OwnPresetsOnDisk::tellAboutUnreadable(const std::vector<Unreadable>& unreadable)
+// Once for each file and reason, and again only if the file was there for a whole start in between, so that two starts
+// in a row could open it. A sound on a stick or in the cloud can be back at one start and gone at the next.
+void OwnPresetsOnDisk::tellAboutUnreadable(const Found& found)
 {
-    auto told = juce::StringArray::fromLines(settings.getValue(unreadableSoundsSetting));
+    const auto linesIn = [&](const juce::String& setting) {
+        return juce::StringArray::fromLines(settings.getValue(setting));
+    };
+    const auto isOpen = [&](const juce::String& line) {
+        return std::ranges::any_of(found.opened, [&](const auto& name) { return line.startsWith(name + ": "); });
+    };
+    const auto openedLastTime = linesIn(soundsThatOpenedAgainSetting);
+    juce::StringArray told;
+    juce::StringArray openedAgain;
+    for (const auto& line : linesIn(unreadableSoundsSetting)) {
+        if (isOpen(line) && openedLastTime.contains(line))
+            continue;
+        told.add(line);
+        if (isOpen(line))
+            openedAgain.add(line);
+    }
     juce::StringArray news;
-    for (const auto& [name, error] : unreadable) {
+    for (const auto& [name, error] : found.unreadable) {
         const auto line = name + ": " + toText(error.message).replaceCharacter('\n', ' ');
         if (told.addIfNotAlreadyThere(line))
             news.add(line);
     }
-    if (news.isEmpty())
-        return;
     settings.setValue(unreadableSoundsSetting, told.joinIntoString("\n"));
-    ask(questions::soundsNotOpened(news), {});
-}
-
-void OwnPresetsOnDisk::forgetUnreadable(const juce::StringArray& opened)
-{
-    const auto told = juce::StringArray::fromLines(settings.getValue(unreadableSoundsSetting));
-    juce::StringArray left;
-    for (const auto& line : told)
-        if (std::ranges::none_of(opened, [&](const auto& name) { return line.startsWith(name + ": "); }))
-            left.add(line);
-    if (left.size() < told.size())
-        settings.setValue(unreadableSoundsSetting, left.joinIntoString("\n"));
+    settings.setValue(soundsThatOpenedAgainSetting, openedAgain.joinIntoString("\n"));
+    if (!news.isEmpty())
+        ask(questions::soundsNotOpened(news), {});
 }
 
 } // namespace iconsequence

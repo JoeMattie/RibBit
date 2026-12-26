@@ -61,8 +61,7 @@ private:
     void showLateRename(const SaveEnd&);
     void lookAfterLateRename(OwnPresetNumber lateOne);
     void tellAboutFilesOf(const SaveEnd&);
-    void tellAboutUnreadable(const std::vector<Unreadable>&);
-    void forgetUnreadable(const juce::StringArray& opened);
+    void tellAboutUnreadable(const Found&);
     void timerCallback() override;
 
     // A sound whose last save did not end well, or not yet.
