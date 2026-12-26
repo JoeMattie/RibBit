@@ -3,7 +3,10 @@
 #include "songfile/storage/FileNames.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <iterator>
+#include <ranges>
 #include <utility>
 
 namespace iconsequence::test {
@@ -15,6 +18,29 @@ namespace fs = std::filesystem;
 bool isInside(const fs::path& path, const fs::path& folder)
 {
     return std::mismatch(folder.begin(), folder.end(), path.begin(), path.end()).first == folder.end();
+}
+
+const fs::path& pathIn(const fs::path& path)
+{
+    return path;
+}
+
+template <typename File>
+const fs::path& pathIn(const std::pair<const fs::path, File>& each)
+{
+    return each.first;
+}
+
+/// The folder itself and whatever is inside it, also further down. Paths are sorted by one name after the other, so
+/// these are in one row.
+template <typename Paths>
+auto allInside(const Paths& paths, const fs::path& folder)
+{
+    const auto first = paths.lower_bound(folder);
+    auto last = first;
+    while (last != paths.end() && isInside(pathIn(*last), folder))
+        ++last;
+    return std::ranges::subrange(first, last);
 }
 
 bool isSameIgnoringCase(const fs::path& one, const fs::path& other)
@@ -35,6 +61,15 @@ fs::path driveOf(const fs::path& path)
 bool needsSpace(const std::string& kind)
 {
     return kind == "make file" || kind == "write" || kind == "flush" || kind == "append" || kind == "make folder";
+}
+
+/// Whether a call can leave something else on the drive. What it is called is "kind name of the file".
+bool changesSomething(const std::string& call)
+{
+    const auto isIts = [&](const char* kind) { return call.starts_with(kind); };
+    return std::ranges::any_of(std::array{"make ", "write ", "append ", "flush ", "set date ", "rename ", "remove ",
+                                          "discard ", "lock "},
+                               isIts);
 }
 
 } // namespace
@@ -113,6 +148,18 @@ void FakeDisk::stopAt(int call, Moment moment)
     stopMoment = moment;
 }
 
+std::vector<std::pair<int, FakeDisk::Moment>> FakeDisk::stops() const
+{
+    std::vector<std::pair<int, Moment>> all;
+    for (int number = 1; number <= callCount; ++number)
+        if (changesSomething(call(number))) {
+            all.emplace_back(number, Moment::before);
+            if (call(number).starts_with("write ") || call(number).starts_with("append "))
+                all.emplace_back(number, Moment::during);
+        }
+    return all;
+}
+
 void FakeDisk::failFrom(int call, DiskResult result)
 {
     failCall = call;
@@ -181,9 +228,8 @@ std::optional<std::string> FakeDisk::at(const fs::path& path) const
 std::vector<fs::path> FakeDisk::filesIn(const fs::path& folder) const
 {
     std::vector<fs::path> found;
-    for (const auto& [path, file] : files)
-        if (isInside(path, folder))
-            found.push_back(path);
+    for (const auto& [path, file] : allInside(files, folder))
+        found.push_back(path);
     return found;
 }
 
@@ -257,6 +303,12 @@ std::optional<DiskResult> FakeDisk::failureOf(const std::string& kind, const fs:
 bool FakeDisk::isReachable(const fs::path& folder) const
 {
     return folders.contains(folder) && failureOf("look", folder) != DiskResult::unreachable;
+}
+
+std::string FakeDisk::numberOfDrive(const fs::path& folder)
+{
+    const auto number = driveNumbers.find(driveOf(folder));
+    return number == driveNumbers.end() || !isReachable(folder) ? std::string() : number->second;
 }
 
 fs::path FakeDisk::nameOf(int identity) const
@@ -344,7 +396,7 @@ DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& foun
     const DiskResult result = call("list", folder, [&] {
         if (!isReachable(folder))
             return isReachable(folder.parent_path()) ? DiskResult::missing : DiskResult::unreachable;
-        for (const auto& [path, file] : files) {
+        for (const auto& [path, file] : allInside(files, folder)) {
             if (path.parent_path() != folder || leadsToMissingDrive(path))
                 continue;
             const std::string name = textOf(path.filename());
@@ -353,7 +405,7 @@ DiskResult FakeDisk::list(const fs::path& asked, std::vector<FileInFolder>& foun
             else
                 found.push_back({name, fs::file_time_type(std::chrono::seconds(file.changed))});
         }
-        for (const fs::path& other : folders) // Nobody can say that these are no files.
+        for (const fs::path& other : allInside(folders, folder)) // Nobody can say that these are no files.
             if (const std::string name = textOf(other.filename());
                 other.parent_path() == folder && other != folder && isUnreadable(name, Unreadable::kind))
                 found.push_back({name, std::nullopt});
@@ -370,7 +422,7 @@ DiskResult FakeDisk::listFolders(const fs::path& asked, std::vector<std::string>
     const DiskResult result = call("list folders", folder, [&] {
         if (!isReachable(folder))
             return isReachable(folder.parent_path()) ? DiskResult::missing : DiskResult::unreachable;
-        for (const fs::path& other : folders) {
+        for (const fs::path& other : allInside(folders, folder)) {
             if (other.parent_path() != folder || other == folder || leadsToMissingDrive(other))
                 continue;
             found.push_back(textOf(other.filename()));
@@ -505,8 +557,7 @@ DiskResult FakeDisk::removeEmptyFolder(const fs::path& folder)
     return call("remove folder", folder, [&] {
         if (!folders.contains(folder))
             return DiskResult::missing;
-        const auto isIn = [&](const fs::path& path) { return path != folder && isInside(path, folder); };
-        if (!filesIn(folder).empty() || std::ranges::any_of(folders, isIn))
+        if (!filesIn(folder).empty() || std::ranges::distance(allInside(folders, folder)) > 1)
             return DiskResult::taken;
         folders.erase(folder);
         return DiskResult::done;
@@ -519,7 +570,9 @@ DiskResult FakeDisk::lock(const fs::path& file, std::unique_ptr<FolderLock>& loc
     return call("lock", file, [&] {
         if (const auto refused = lockRefusals.find(file); refused != lockRefusals.end())
             return refused->second;
-        if (!isReachable(file.parent_path()) || locks.contains(file))
+        if (!isReachable(file.parent_path()))
+            return DiskResult::unreachable;
+        if (locks.contains(file))
             return DiskResult::inUse;
         if (!files.contains(file))
             put(file, "");

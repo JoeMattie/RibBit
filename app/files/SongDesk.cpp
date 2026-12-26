@@ -83,7 +83,7 @@ SongDesk::~SongDesk() = default;
 void SongDesk::finishBeforeClosing(OtherFiles& files)
 {
     otherFiles = &files;
-    files.fileWasSaved = [this](const std::filesystem::path& file) { spare.saved(fileOf(file)); };
+    files.fileWasSaved = [this](const SaveEnd& end) { spare.saved(end); };
     files.fileIsGone = [this](const std::filesystem::path& file, const std::optional<Checksum>& content) {
         spare.deleted(fileOf(file), content);
     };
@@ -471,7 +471,7 @@ void SongDesk::saveTo(const Place& place, const ThenIfSaved& then, bool isSaveAs
                          savingLosesParts = false;
                          lastFolders.remember(songFolderSetting, place.file);
                          noteSaved(place.file);
-                         spare.saved(place.file);
+                         spare.saved(end);
                          workspace.say("Saved " + place.file.getFileName() + ".");
                          lookForSongs();
                          return showFilesLeft(end, [this, end, then, song] {
@@ -754,7 +754,8 @@ void SongDesk::deleteSong(const juce::File& song)
         background.run(
             [song, move = moveToRecycleBin, isForCopies = spare.keepsCopies()] {
                 // Nobody else needs it, and a song that is only in the cloud would have to come from there first.
-                return Deleted{isForCopies ? contentNow(realDisk(), pathTo(song)) : std::nullopt, move(song)};
+                const auto mustRead = isForCopies && !realDisk().isOnlyInCloud(pathTo(song));
+                return Deleted{mustRead ? contentNow(realDisk(), pathTo(song)) : std::nullopt, move(song)};
             },
             [this, song](const Deleted& end) {
                 lookForSongs();

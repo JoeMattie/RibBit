@@ -99,6 +99,8 @@ public:
     /// Of a longer file only the beginning, which is a little more than mostBytes, and tooBig.
     virtual DiskResult read(const std::filesystem::path& path, std::size_t mostBytes, std::string& contents) = 0;
     virtual DiskResult checksum(const std::filesystem::path& path, Checksum& result) = 0;
+    /// Whether somebody who reads this file has to wait until the system has fetched it from the cloud.
+    virtual bool isOnlyInCloud(const std::filesystem::path&) { return false; }
     /// Works for many files that cannot be read, too. Empty when the app cannot tell.
     virtual std::optional<std::uint64_t> sizeOf(const std::filesystem::path& file) = 0;
     virtual DiskResult list(const std::filesystem::path& folder, std::vector<FileInFolder>& files) = 0;
@@ -108,6 +110,9 @@ public:
     virtual DiskResult listLinksToMissingDrives(const std::filesystem::path& folder,
                                                 std::vector<std::string>& names) = 0;
 
+    /// Tells the drive of this folder from another one that has the same letter at another time. Empty when the system
+    /// does not say, or when there is no such folder.
+    virtual std::string numberOfDrive(const std::filesystem::path&) { return {}; }
     /// Whether rename() can work in this folder. Some drives cannot do that without the risk of replacing a file.
     virtual bool canRenameSafely(const std::filesystem::path& folder) = 0;
     /// For new files in this folder, as far as the system says.
@@ -144,6 +149,8 @@ public:
 bool isDeleted(Disk& disk, std::filesystem::path folder);
 /// The same for a file.
 bool isFileDeleted(Disk& disk, const std::filesystem::path& file);
+/// Of the drive on which this folder has its place now, also when there is no such folder.
+std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder);
 
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);

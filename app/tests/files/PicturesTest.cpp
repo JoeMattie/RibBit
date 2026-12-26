@@ -154,6 +154,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"save-not-finished", trouble(KeeperTrouble::Kind::saveNotFinished)},
             {"files-left-after-saving", questions::filesLeft(endedWell)},
             {"kept-old-song", questions::keptOldSong(withOldSong)},
+            {"no-room-for-copies", questions::noRoomForCopies()},
             {"sound-would-be-lost", questions::soundsWouldBeLost({"Night air"}, becauseFull)},
             {"sounds-would-be-lost", questions::soundsWouldBeLost({"Night air", "Night bass"}, becauseFull)},
             {"files-left", trouble(KeeperTrouble::Kind::filesLeft)},
