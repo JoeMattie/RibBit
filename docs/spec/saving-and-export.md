@@ -44,7 +44,7 @@ Everything in this section is **Proposal**, for the first version.
 
 ### The SONG window
 
-Like iSequence, one SONG window holds title, author, comment, all the buttons and a list of songs. The list shows the songs in the Songs folder, newest first. **Open other** opens a song from anywhere else.
+Like iSequence, one SONG window holds title, author, comment, all the buttons and [a list of songs](#the-list-of-songs), newest first. **Open other** opens a song from anywhere else.
 
 | Action | What ours does |
 |---|---|
@@ -57,6 +57,17 @@ Like iSequence, one SONG window holds title, author, comment, all the buttons an
 | Delete, in the list | Asks first, then moves the file to the Recycle Bin. |
 
 On a Mac the shortcuts use Cmd. There is no separate Import button for songs, because Open does the job.
+
+### The list of songs
+
+It shows the songs in the Songs folder, and those in other folders in which the person has saved or opened a song. **The other folders are built, but not switched on yet:** the app does not note them so far, so the list shows the Songs folder alone.
+
+- **Only the files right in a folder** are in the list. Songs in a folder inside Songs show when that one is among the other folders.
+- **Each song comes once,** also when a folder is there in two ways, such as in small letters and in capitals, or when a link leads to a song that is in the list itself.
+- **A song from another folder shows that folder** below its name, from the person's own folder on, such as `Music/Band`. If the text is too long, "…" takes the place of what is in the middle. The folder's own name stays, and so does what tells it from the other folders in the list. The whole path shows when the pointer rests on the song, and a screen reader says the folder.
+- **Two songs can have the same name** in different folders. Open, Delete and the keys go by the song that was chosen, with its folder. If songs arrive between the two clicks of a double click, the song of the first click opens.
+- **Nobody waits for a slow drive.** The app reads each folder on its own, in the background. Songs show as soon as their own folder has answered. A folder or drive that is gone is left out without a message.
+- **It looks again** when the SONG window opens, after each save and export, and after a song was deleted. While a folder does not answer, its songs from the last time stay.
 
 ### Rules
 
@@ -308,7 +319,7 @@ It follows rules R1 to R8 of [later features](later-features.md#4-what-the-first
 **The mark counts, not the ending.** Other programs use these endings as well: one for 3D films writes `.rib` files, and tools for programming chips write `.bit` files, which are binary and often large. Only `format` tells whose file it is.
 
 - **Opening** looks at the beginning first. If it cannot be the start of our JSON object, the file is not ours, and the rest is not read. A file that holds only zeros counts as ours and damaged, because a power cut can leave that.
-- **The list of songs** shows every file with our ending and reads none of them. Opening one that is not ours gives the usual message.
+- **[The list of songs](#the-list-of-songs)** shows every file with our ending and reads none of them. Opening one that is not ours gives the usual message.
 - **Another program's file is never replaced without a question.** The [rules for saving](#rules) hold for it as for any other file.
 - **On a Mac** the app has a file type of its own, with the rank for one app of several (`Alternate`). So it does not become the main app for every `.rib` file.
 
