@@ -77,8 +77,8 @@ std::optional<NotedSongs> entryFor(Disk& disk, const AppFolders& folders, const 
     for (const auto& home : homesOf(folders))
         if (auto name = nameInHome(disk, home.folder, folder))
             return NotedSongs{.folder = std::move(*name), .isFromHome = true, .onlyForHome = {}};
-    const auto isInOtherHome =
-        folders.home != juce::File{} && homeAround(fileOf(folder), folders.homeInDocuments) != juce::File{};
+    const auto isInOtherHome = folders.home != juce::File{} &&
+                               homeAround(fileOf(disk.resolved(folder)), folders.homeInDocuments) != juce::File{};
     return NotedSongs{.folder = textOf(folder),
                       .isFromHome = false,
                       .onlyForHome = isInOtherHome ? textOf(pathTo(folders.home)) : std::string{}};
@@ -129,9 +129,9 @@ std::vector<std::filesystem::path> foldersNotedBesideSongs(Disk& disk, const App
         static_cast<void>(readFolderNote(disk, home.folder, note)); // If that fails, the next look finds them.
         for (const auto& folder : note.otherFolders)
             addOnce(found, home.at(folder));
-        for (const auto& [name, content] : note.brought)
-            if (const auto folder = folderOfName(name);
-                folder != songsInHome && isNamedLike(songFile, textOf(home.at(name).filename())))
+        for (const auto& brought : note.brought)
+            if (const auto folder = folderOfName(brought.name);
+                folder != songsInHome && isNamedLike(songFile, textOf(home.at(brought.name).filename())))
                 addOnce(found, home.at(folder));
     }
     return found;

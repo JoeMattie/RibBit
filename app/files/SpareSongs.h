@@ -4,6 +4,7 @@
 #include "BackgroundWork.h"
 #include "OtherFiles.h"
 #include "Question.h"
+#include "songfile/storage/SongPlace.h"
 #include "songfile/storage/SongsAtStart.h"
 
 #include <atomic>
@@ -49,11 +50,17 @@ public:
     // gives on another thread. That can also be after this object is gone.
     std::function<std::vector<std::filesystem::path>()> homesFor(const juce::File& song) const;
 
+    // Whether this file is in the folder of another copy of the app. Nothing when nobody can say.
+    // It looks at the disk, so call what this gives on another thread.
+    std::function<std::optional<bool>()> isElsewhere(const std::filesystem::path& song) const;
+
     // What did not work before. It does this itself from time to time.
     void tryAgain();
 
     // Songs can still come over or back without anybody having to answer first.
     bool isLookingForSongs() const { return isLooking; }
+    // Once that is over, and songsHaveCome was called for all of them. This can be at once.
+    void whenNoSongsCome(std::function<void()> then);
 
     // For tests, which have to wait for it.
     bool isWorking() const { return background.isRunning(); }

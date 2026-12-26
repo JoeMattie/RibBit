@@ -84,6 +84,9 @@ juce::File homeAround(const juce::File& folder, const juce::File& homeInDocument
 {
     if (isInside(folder, homeInDocuments))
         return homeInDocuments;
+    const auto realDocuments = fileOf(realDisk().resolved(pathTo(homeInDocuments)));
+    if (homeInDocuments != juce::File{} && isInside(folder, realDocuments))
+        return realDocuments;
     auto around = folder;
     while (!isHome(around) && !around.isRoot())
         around = around.getParentDirectory();

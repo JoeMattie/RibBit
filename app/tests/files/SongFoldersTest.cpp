@@ -127,6 +127,34 @@ TEST_CASE("folders of songs: one in the home folder of another copy counts only 
     CHECK(Remembering{copies, copies.disk.folder.getChildFile("App 3")}.shown() == "Music/Band");
 }
 
+#if !JUCE_WINDOWS // Creating links on Windows requires extra privileges.
+TEST_CASE("folders of songs: a Documents link keeps the folder private to the copy that used it")
+{
+    TwoCopies copies;
+    auto folders = copies.in(copies.newer);
+    REQUIRE(folders.homeInDocuments.createDirectory().wasOk());
+    const auto documents = fileOf(realDisk().resolved(pathTo(folders.homeInDocuments)));
+    const auto link = copies.disk.folder.getChildFile("Linked Documents");
+    REQUIRE(documents.createSymbolicLink(link, false));
+    auto used = documents.getChildFile("Band");
+    SUBCASE("Documents is known by the link and the folder is used by its real name")
+    {
+        folders.homeInDocuments = link;
+    }
+    SUBCASE("Documents is known by its real name and the folder is used through the link")
+    {
+        folders.homeInDocuments = documents;
+        used = link.getChildFile("Band");
+    }
+
+    Remembering{copies, folders}.use(used.getFullPathName());
+    CHECK(Remembering{copies, folders}.list.newestFirst() == std::vector{pathTo(used)});
+    auto other = copies.in(copies.older);
+    other.homeInDocuments = folders.homeInDocuments;
+    CHECK(Remembering{copies, other}.list.newestFirst().empty());
+}
+#endif
+
 TEST_CASE("folders of songs: when the home folder takes no files, those in Documents belong to this copy as well")
 {
     TwoCopies copies;

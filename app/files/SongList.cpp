@@ -191,7 +191,7 @@ void SongList::paintOverChildren(juce::Graphics& g)
     g.setColour(look::colour::textQuiet);
     if (!songs.empty()) {
         g.setFont(look::font::label());
-        g.drawFittedText(textAboutUnreadable(), getLocalBounds().removeFromBottom(belowHeight),
+        g.drawFittedText(textAboutUnreadable(), getLocalBounds().removeFromBottom(belowHeight).reduced(rowPadding, 0),
                          juce::Justification::centredLeft, 2);
         return;
     }

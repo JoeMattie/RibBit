@@ -372,6 +372,13 @@ Question replaceWithRecovered(const juce::String& fileName)
             .escape = 2};
 }
 
+juce::String savedElsewhere(const juce::File& song, bool isAppBesideItsSongs)
+{
+    return "Saved " + song.getFileName() + ", but not in the " +
+           (isAppBesideItsSongs ? "Songs folder beside the app" : "app's Songs folder") + ". It is in " +
+           placeOf(pathTo(song.getParentDirectory())) + ".";
+}
+
 Question savingLosesParts()
 {
     return {.title = "Part of this song cannot be saved.",

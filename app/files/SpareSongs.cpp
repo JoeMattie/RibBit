@@ -160,6 +160,13 @@ std::function<std::vector<std::filesystem::path>()> SpareSongs::homesFor(const j
     };
 }
 
+std::function<std::optional<bool>()> SpareSongs::isElsewhere(const std::filesystem::path& song) const
+{
+    return [&usedDisk = disk, all = homes(), inDocuments = pathTo(folders.homeInDocuments), song] {
+        return isInOtherHome(usedDisk, all, inDocuments, song);
+    };
+}
+
 SpareSongs::~SpareSongs()
 {
     isClosing = true; // Songs that are on their way come at the next start.
@@ -370,6 +377,14 @@ void SpareSongs::haveCome()
 {
     songsHaveCome();
     soundsHaveCome();
+}
+
+void SpareSongs::whenNoSongsCome(std::function<void()> then)
+{
+    if (!isLooking)
+        return then();
+    // Behind what runs now. That can begin something else, such as with the next folder.
+    background.run([] { return true; }, [this, then = std::move(then)](bool) { whenNoSongsCome(then); });
 }
 
 void SpareSongs::tidy()

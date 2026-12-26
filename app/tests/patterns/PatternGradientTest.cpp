@@ -1,5 +1,5 @@
 #include "app.h"
-#include "grid/SlotMarks.h"
+#include "look/Oklab.h"
 #include "patterns/PatternGradient.h"
 
 #include <doctest/doctest.h>
@@ -8,7 +8,7 @@
 #include <chrono>
 
 using namespace iconsequence;
-using patterns::ColouredPattern, patterns::NoteInColour;
+using patterns::ColouredPattern;
 
 namespace {
 int largestDifference(juce::Colour one, juce::Colour other)
@@ -17,7 +17,7 @@ int largestDifference(juce::Colour one, juce::Colour other)
                      std::abs(one.getBlue() - other.getBlue())});
 }
 
-std::optional<NoteInColour>& at(ColouredPattern& pattern, int track, int step)
+std::optional<juce::Colour>& at(ColouredPattern& pattern, int track, int step)
 {
     return pattern.at(static_cast<size_t>(track)).at(static_cast<size_t>(step));
 }
@@ -48,12 +48,6 @@ std::string withDots(std::string slots)
     return slots;
 }
 
-NoteInColour inGrid(const Note& note)
-{
-    const auto colours = grid::noteColours(note.pitch, note.instrument);
-    return {colours.fill, colours.border};
-}
-
 // Every slot has a note, and no two neighbours are alike.
 Pattern fullPattern()
 {
@@ -71,21 +65,16 @@ ColouredPattern someNotes()
 {
     struct Held {
         int track, first, last;
-        NoteInColour colours;
+        juce::uint32 fill;
     };
     const std::vector<Held> notes{
-        {0, 0, 0, {juce::Colour{0xff006b4f}, juce::Colour{0xff00c08b}}},
-        {0, 8, 8, {juce::Colour{0xff006b4f}, juce::Colour{0xff00c08b}}},
-        {0, 16, 19, {juce::Colour{0xffc04be0}, juce::Colour{0xff19b5d8}}},
-        {1, 4, 4, {juce::Colour{0xffff8f5a}, juce::Colour{0xffffd0f0}}},
-        {1, 28, 31, {juce::Colour{0xff3d55e8}, juce::Colour{0xff8fb4ff}}},
-        {2, 12, 12, {juce::Colour{0xfff2d23a}, juce::Colour{0xff303030}}},
-        {3, 31, 31, {juce::Colour{0xffff4d9a}, juce::Colour{0xffe8e8e8}}},
+        {0, 0, 0, 0xff006b4f},   {0, 8, 8, 0xff006b4f},   {0, 16, 19, 0xffc04be0}, {1, 4, 4, 0xffff8f5a},
+        {1, 28, 31, 0xff3d55e8}, {2, 12, 12, 0xfff2d23a}, {3, 31, 31, 0xffff4d9a},
     };
     ColouredPattern pattern;
     for (const auto& note : notes)
         for (int step = note.first; step <= note.last; ++step)
-            at(pattern, note.track, step) = note.colours;
+            at(pattern, note.track, step) = juce::Colour{note.fill};
     return pattern;
 }
 } // namespace
@@ -96,22 +85,22 @@ TEST_CASE("a gradient has the colours that the calculation gives")
     constexpr std::array columns{0, 1, 9, 17, 26, 32, 38, 49, 57, 64, 65};
     constexpr std::array lines{0, 1, 4, 12, 20, 28, 32, 33};
     constexpr std::array<std::array<juce::uint32, columns.size()>, lines.size()> expected{{
-        {0xff168663, 0xff168663, 0xff4d8b6b, 0xff218666, 0xff8a80bb, 0xffa477dc, 0xffa576de, 0xff9478e1, 0xff6577ec,
-         0xff5c77ee, 0xff5c77ee},
-        {0xff118662, 0xff118662, 0xff518c6b, 0xff1a8664, 0xff8a80bb, 0xffa577dd, 0xffa576de, 0xff9378e1, 0xff6277ed,
-         0xff5a77ef, 0xff5a77ef},
-        {0xff098662, 0xff098562, 0xff709170, 0xff0e8662, 0xff8a80ba, 0xffa576dd, 0xffa576de, 0xff8d78e3, 0xff5a77ef,
-         0xff5776f0, 0xff5776f0},
-        {0xff769270, 0xff869573, 0xfffda58d, 0xff9d9879, 0xff9a8d94, 0xffa37dce, 0xffa478db, 0xff6e78ea, 0xff5476f0,
-         0xff5476f0, 0xff5476f0},
-        {0xffc09d82, 0xffc89e83, 0xffeba389, 0xffba9c66, 0xffae9a44, 0xffaa9763, 0xff9e88b4, 0xff737be6, 0xff687aeb,
-         0xff797de6, 0xff7c7ee5},
-        {0xffb89b83, 0xffbb9b83, 0xffc29c7e, 0xffb19a62, 0xffad9a50, 0xffa99767, 0xff9e8f9e, 0xffa184d3, 0xffe788bd,
-         0xfffd87b3, 0xfffd87b3},
-        {0xffb29984, 0xffb39984, 0xffb79a7e, 0xffae996b, 0xffab9862, 0xffa69577, 0xff9f8fa1, 0xffb387cb, 0xffee88b9,
-         0xfffc87b3, 0xfffc88b4},
-        {0xffb09985, 0xffb29984, 0xffb5997e, 0xffae986e, 0xffaa9867, 0xffa6957b, 0xff9f8ea2, 0xffb687c9, 0xffed88ba,
-         0xfffb88b4, 0xfffb88b4},
+        {0xff036c4f, 0xff036c4f, 0xff26784b, 0xff006d50, 0xffa651cc, 0xffbf4bdf, 0xffc04be0, 0xffa74de8, 0xff5754ed,
+         0xff4855ea, 0xff4855ea},
+        {0xff026c4f, 0xff016c4f, 0xff2c7949, 0xff006c50, 0xffa651cc, 0xffc04be0, 0xffc04be0, 0xffa64de8, 0xff5254ec,
+         0xff4655ea, 0xff4655ea},
+        {0xff006b4f, 0xff006b4f, 0xff5d7f31, 0xff006b4f, 0xffa751cc, 0xffc04be0, 0xffc04be0, 0xff9d4deb, 0xff4655ea,
+         0xff4155e9, 0xff4155e9},
+        {0xff647f2d, 0xff827f17, 0xffff8f5a, 0xffb08000, 0xfff17484, 0xffc854de, 0xffc04de0, 0xff6653ef, 0xff3d55e8,
+         0xff3d55e8, 0xff3d55e8},
+        {0xffd47f31, 0xffdb8138, 0xfff78c50, 0xffefb221, 0xfff2d23a, 0xfff4c208, 0xffde64d8, 0xff6855ef, 0xff5355ec,
+         0xff6854ee, 0xff6c53ee},
+        {0xffd97f2c, 0xffdc802f, 0xffeb8f2e, 0xffedb817, 0xfff1cb2d, 0xfff2bc00, 0xffee7ba2, 0xffab51e4, 0xfff349a6,
+         0xffff4d9a, 0xffff4d9a},
+        {0xffdc7e28, 0xffdd8029, 0xffea8f1f, 0xffedaf00, 0xffefbe04, 0xfff7aa00, 0xffea75ae, 0xffc54ed4, 0xfff74aa2,
+         0xfffe4d9b, 0xfffe4d9b},
+        {0xffdc7e28, 0xffde7f28, 0xffe98f1d, 0xffedac00, 0xfff0b900, 0xfff9a400, 0xffe972b2, 0xffc84ed1, 0xfff64aa3,
+         0xfffe4d9b, 0xfffe4c9b},
     }};
     const auto gradient = patterns::gradientOf(someNotes());
     REQUIRE(gradient.getBounds() == juce::Rectangle{66, 34});
@@ -132,11 +121,11 @@ TEST_CASE("the gradient fills a chip from edge to edge")
     };
     // From the same calculation, for a chip of this size. Only where the colours change slowly, because each system
     // enlarges an image in its own way.
-    const std::vector<Pixel> expected{{0, 0, 0xff128662},   {66, 0, 0xffa577dd},   {131, 0, 0xff5b77ef},
-                                      {2, 8, 0xff0b8662},   {35, 8, 0xff0e8662},   {66, 8, 0xffa576de},
-                                      {118, 8, 0xff5876ef}, {131, 24, 0xff5476f0}, {52, 41, 0xffae9a44},
-                                      {99, 41, 0xff767ce4}, {35, 58, 0xffb09a61},  {131, 58, 0xfffd87b3},
-                                      {0, 65, 0xffb29984},  {66, 65, 0xffa5957d},  {131, 65, 0xfffc88b4}};
+    const std::vector<Pixel> expected{
+        {0, 0, 0xff026c4f}, {66, 0, 0xffc04be0}, {131, 0, 0xff4755ea}, {2, 8, 0xff006b4f},
+        {35, 8, 0xff006b4f}, {66, 8, 0xffc04be0}, {118, 8, 0xff4355e9}, {131, 24, 0xff3d55e8},
+        {52, 41, 0xfff2d23a}, {131, 58, 0xffff4d9a}, {0, 65, 0xffdd7f29}, {131, 65, 0xfffe4d9b},
+    };
     const auto chip = drawnOnChip(someNotes());
     for (const auto& pixel : expected) {
         CAPTURE(pixel.x);
@@ -147,8 +136,7 @@ TEST_CASE("the gradient fills a chip from edge to edge")
 
 TEST_CASE("an edge of a chip has no colour of the opposite edge, however small the chip is")
 {
-    const NoteInColour dark{juce::Colour{0xff101010}, juce::Colour{0xff101010}},
-        light{juce::Colour{0xfff0f0f0}, juce::Colour{0xfff0f0f0}};
+    const juce::Colour dark{0xff101010}, light{0xfff0f0f0};
     ColouredPattern lighterToTheRight, lighterDownwards;
     for (int track = 0; track < tracksInPattern; ++track) {
         at(lighterToTheRight, track, 0) = dark;
@@ -177,13 +165,38 @@ TEST_CASE("an edge of a chip has no colour of the opposite edge, however small t
     }
 }
 
-TEST_CASE("one note gives the whole chip one colour, a third of the way from its fill to its instrument")
+TEST_CASE("one note gives the whole chip its fill")
 {
     ColouredPattern pattern;
-    at(pattern, 2, 20) = {juce::Colour{0xff000000}, juce::Colour{0xffffffff}};
+    const juce::Colour fill{0xff0085a1};
+    at(pattern, 2, 20) = fill;
     const auto chip = drawnOnChip(pattern);
     for (const juce::Point pixel : {juce::Point{0, 0}, juce::Point{131, 0}, juce::Point{84, 41}, juce::Point{131, 65}})
-        CHECK(largestDifference(chip.getPixelAt(pixel.x, pixel.y), juce::Colour{0xff333333}) <= 1);
+        CHECK(largestDifference(chip.getPixelAt(pixel.x, pixel.y), fill) <= 1);
+}
+
+TEST_CASE("between two notes of opposite hues, the chip is as colourful as they are")
+{
+    const auto chromaOf = [](juce::Colour colour) {
+        const auto [lightness, a, b] = look::oklabOf(colour);
+        return std::hypot(a, b);
+    };
+    // C-1 and C-2, F-3 and F-4, A#5 and A-6.
+    for (const auto& [left, right] : {std::pair{0xff4a8900, 0xffa252e4}, {0xff00b4c4, 0xffff7982},
+                                      {0xffc4ccff, 0xffffc56f}}) {
+        CAPTURE(left);
+        ColouredPattern pattern;
+        for (int track = 0; track < tracksInPattern; ++track) {
+            at(pattern, track, 12) = juce::Colour{left};
+            at(pattern, track, 19) = juce::Colour{right};
+        }
+        const auto least = std::min(chromaOf(juce::Colour{left}), chromaOf(juce::Colour{right}));
+        const auto gradient = patterns::gradientOf(pattern);
+        int greyer = 0;
+        for (int x = 0; x < gradient.getWidth(); ++x)
+            greyer += chromaOf(gradient.getPixelAt(x, gradient.getHeight() / 2)) < 0.9 * least ? 1 : 0;
+        CHECK(greyer <= 1); // Exactly between them no hue is left to bring back.
+    }
 }
 
 TEST_CASE("a note has colour in its own slot, and one that a stop ends in every slot up to the stop")
@@ -210,7 +223,7 @@ TEST_CASE("a note has colour in its own slot, and one that a stop ends in every 
     }
 }
 
-TEST_CASE("the colours are those of the grid, and only a pitch or an instrument changes them")
+TEST_CASE("the colours are the fills in the grid, and only a pitch changes them")
 {
     const Note low{.pitch = Pitch{40}, .instrument = InstrumentNumber{3}};
     const Note high{.pitch = Pitch{90}, .instrument = InstrumentNumber{17}};
@@ -218,8 +231,8 @@ TEST_CASE("the colours are those of the grid, and only a pitch or an instrument 
     pattern.at({1, 4}) = low;
     pattern.at({3, 31}) = high;
     const auto coloured = patterns::colouredPattern(pattern);
-    CHECK(coloured[1][4] == inGrid(low));
-    CHECK(coloured[3][31] == inGrid(high));
+    CHECK(coloured[1][4] == look::noteFill(low.pitch));
+    CHECK(coloured[3][31] == look::noteFill(high.pitch));
 
     const auto with = [&](const Note& note) {
         auto changed = pattern;
@@ -227,8 +240,8 @@ TEST_CASE("the colours are those of the grid, and only a pitch or an instrument 
         return patterns::colouredPattern(changed);
     };
     CHECK(with({.pitch = low.pitch, .instrument = low.instrument, .velocity = Velocity{1}, .glide = true}) == coloured);
+    CHECK(with({.pitch = low.pitch, .instrument = InstrumentNumber{4}}) == coloured);
     CHECK(with({.pitch = Pitch{41}, .instrument = low.instrument}) != coloured);
-    CHECK(with({.pitch = low.pitch, .instrument = InstrumentNumber{4}}) != coloured);
 }
 
 TEST_CASE("a pattern without a note has no gradient")
