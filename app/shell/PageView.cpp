@@ -1,6 +1,7 @@
 #include "../about/Logo.h"
 #include "../controls/ButtonGrid.h"
 #include "../controls/ControlsArea.h"
+#include "../controls/WindowKeys.h"
 #include "../files/FilesArea.h"
 #include "../grid/GridArea.h"
 #include "../keyboard/KeyboardArea.h"
@@ -59,6 +60,13 @@ public:
         soundWarning.announce = [](const juce::String& text) {
             juce::AccessibilityHandler::postAnnouncement(text,
                                                          juce::AccessibilityHandler::AnnouncementPriority::medium);
+        };
+        // Right after the start the window itself has the focus, and when a button goes grey, JUCE takes the focus from
+        // it and gives it to nobody. Tab would do nothing then.
+        keys.onDown = [this](const juce::KeyPress& key) {
+            if (key.isKeyCode(juce::KeyPress::tabKey) && !isParentOf(getCurrentlyFocusedComponent()))
+                grid.grabKeyboardFocus();
+            return false; // So that JUCE goes on from the grid.
         };
         setSize(layout::pageWidth, layout::pageHeight);
     }
@@ -175,12 +183,20 @@ private:
         if (closing == nullptr || !closing->hasKeyboardFocus(true))
             return;
         closing->giveAwayKeyboardFocus();
-        if (before != nullptr && before->isShowing() && before->isEnabled())
+        if (before != nullptr && mayHaveFocus(*before))
             before->grabKeyboardFocus();
         else if (closing != panel.get() && panel != nullptr)
             focusPanel();
         else if (before != nullptr || before.wasObjectDeleted())
             grid.grabKeyboardFocus();
+    }
+
+    // A button can have turned into a question, such as Replace, while Options lay over it. Return must not answer that
+    // before somebody has gone there.
+    static bool mayHaveFocus(const juce::Component& part)
+    {
+        const auto* button = dynamic_cast<const juce::Button*>(&part);
+        return part.isShowing() && part.isEnabled() && (button == nullptr || !look::hasWarning(*button));
     }
 
     // Keys must not reach what is behind a window or a question, and beside a panel, Tab and Escape are for the panel.
@@ -242,6 +258,7 @@ private:
     KeyboardArea keyboard{context};
     Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.
     OverloadLine soundWarning{context.sound, OverloadLine::Room::fewWords};
+    WindowKeys keys{*this}; // What lies over the page gets them first.
     std::unique_ptr<LargePanel> panel;
     bool isWindowOpen = false;                 // The panel is one that covers the grid and the controls.
     std::unique_ptr<juce::Component> question; // Or the progress of something.

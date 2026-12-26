@@ -48,7 +48,7 @@ public:
     std::function<void()> onEarlyPress;
 
 private:
-    bool hasFocusOrGetsItBack() const;
+    bool hasFocusOrMayGetItBack() const;
     void moveOldFocus();
     void begin();
     void waitFor(int milliseconds);

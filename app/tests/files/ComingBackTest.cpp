@@ -118,3 +118,19 @@ TEST_CASE("a question in a window that was never behind takes an answer after ha
     rig.clickOn("Save");
     CHECK(rig.given == juce::StringArray{"Save"});
 }
+
+TEST_CASE("when a panel has closed behind another window, Tab goes on from the grid")
+{
+    PageBehind rig{AskingBehind::doesNothing, true};
+    rig.button("Mixer").onClick();
+    rig.settle();
+    REQUIRE(rig.panel() == "Mixer");
+    rig.goBehind();
+    rig.button("Mixer").onClick(); // As from a screen reader.
+    rig.settle();
+    REQUIRE(rig.panel().isEmpty());
+    rig.comeInFront();
+    rig.hearOfFocus();
+    rig.type(juce::KeyPress{juce::KeyPress::tabKey});
+    CHECK(juce::Component::getCurrentlyFocusedComponent() == rig.afterGrid());
+}

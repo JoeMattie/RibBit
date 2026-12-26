@@ -40,16 +40,18 @@ void DeliberatePress::warningAppears()
 
 void DeliberatePress::moveOldFocusTo(juce::Component& part)
 {
-    if (!hasFocusOrGetsItBack())
+    if (!hasFocusOrMayGetItBack())
         return;
     partForOldFocus = &part;
     moveOldFocus();
 }
 
-bool DeliberatePress::hasFocusOrGetsItBack() const
+bool DeliberatePress::hasFocusOrMayGetItBack() const
 {
     const auto* focused = juce::Component::getCurrentlyFocusedComponent();
     const auto* window = button.getPeer();
+    if (focused == nullptr && window != nullptr && window->isMinimised())
+        return true; // JUCE does not say then what gets it back. That shows as soon as the window is there again.
     if (focused == nullptr && window != nullptr)
         focused = window->getLastFocusedSubcomponent();
     return focused == &button;

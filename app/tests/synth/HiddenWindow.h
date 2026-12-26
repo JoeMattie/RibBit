@@ -39,6 +39,8 @@ public:
     enum class AskingBehind { doesNothing, isTold, getsFocus };
     AskingBehind askingBehind = AskingBehind::doesNothing;
 
+    bool isMinimised = false; // Only when it has no focus either. Nothing in it is showing then.
+
     // As when a window of the system comes in front and goes again. In between, that one gets the keys, also a release.
     void loseFocus()
     {
@@ -87,7 +89,7 @@ private:
         void setTitle(const juce::String&) override {}
         void setBounds(const juce::Rectangle<int>&, bool) override {}
         void setMinimised(bool) override {}
-        bool isMinimised() const override { return false; }
+        bool isMinimised() const override { return window.isMinimised; }
         void setFullScreen(bool) override {}
         bool isFullScreen() const override { return false; }
         void setIcon(const juce::Image&) override {}
