@@ -222,9 +222,11 @@ void ControlsArea::refresh()
 void ControlsArea::refreshDragAction()
 {
     if (workspace.dragAction() == DragAction::move)
-        dragAction.change(Icon::dragMoves, "Drag: Move", "Dragging moves notes", "Press to make dragging copy them");
+        dragAction.change(Icon::dragMoves, "Drag: Move", "Dragging moves notes and patterns",
+                          "Press to make dragging copy them");
     else
-        dragAction.change(Icon::dragCopies, "Drag: Copy", "Dragging copies notes", "Press to make dragging move them");
+        dragAction.change(Icon::dragCopies, "Drag: Copy", "Dragging copies notes and patterns",
+                          "Press to make dragging move them");
 }
 
 void ControlsArea::messageToShow(const juce::String& text)

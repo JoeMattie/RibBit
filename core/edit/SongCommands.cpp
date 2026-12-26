@@ -302,6 +302,23 @@ Command copyPattern(OrderSlot slot)
             }};
 }
 
+Command copyPatternTo(OrderSlot from, OrderSlot to, CopyOfPattern kind)
+{
+    return {"Copy pattern", std::nullopt, [=](Song& song) -> Status {
+                if (!hasPattern(song, from))
+                    return emptySlot();
+                if (to.place == placeCount(song))
+                    song.order.emplace_back();
+                if (!isSlot(song, to))
+                    return noSuchPosition();
+                const Pattern original = *song.findPattern(*at(song, from));
+                if (kind == CopyOfPattern::withNewNumber)
+                    return putCopy(song, at(song, to), original);
+                at(song, to) = original.id;
+                return Done{};
+            }};
+}
+
 Command repeatPattern(OrderSlot slot)
 {
     return {"Repeat pattern", std::nullopt, [slot](Song& song) -> Status {

@@ -293,6 +293,58 @@ TEST_CASE("a dragged pattern moves onto an empty slot and swaps with another one
     }
 }
 
+TEST_CASE("a pattern can be copied to any slot, and one that stands there leaves the slot but not the song")
+{
+    struct Copying {
+        std::string before;
+        OrderSlot from;
+        OrderSlot to;
+        std::string withNewNumber;
+        std::string withSameNumber;
+    };
+    const Copying copies[] = {
+        // Into an empty slot.
+        {"0/1 2 3", {0, 1}, {2, 1}, "0/1 2 3/4", "0/1 2 3/1"},
+        {"0/1 2 3", {2, 0}, {0, 3}, "0/1/./4 2 3", "0/1/./3 2 3"},
+        // In place of another pattern, also of the only one in its column.
+        {"0/1 2 3", {0, 1}, {1, 0}, "0/1 4 3", "0/1 1 3"},
+        {"0/1 2", {0, 0}, {0, 1}, "0/3 2", "0/0 2"},
+        // Behind the last column.
+        {"0/1 2", {0, 1}, {2, 2}, "0/1 2 ././3", "0/1 2 ././1"},
+        {"0", {0, 0}, {1, 0}, "0 1", "0 0"},
+    };
+    for (const Copying& copying : copies)
+        for (const auto kind : {CopyOfPattern::withNewNumber, CopyOfPattern::withSameNumber}) {
+            const bool isNew = kind == CopyOfPattern::withNewNumber;
+            CAPTURE(copying.before);
+            CAPTURE(isNew);
+            Editor editor = laidOut(copying.before);
+            const Song before = editor.song();
+            REQUIRE(editor.apply(copyPatternTo(copying.from, copying.to, kind)).ok());
+            CHECK(strip(editor) == (isNew ? copying.withNewNumber : copying.withSameNumber));
+            const int original = shownNumber(*before.order.at(copying.from.place).at(copying.from.row));
+            const int copy = shownNumber(*editor.song().order.at(copying.to.place).at(copying.to.row));
+            CHECK(isCopy(editor, copy, original) == isNew);
+            for (const Pattern& pattern : before.patterns) // Also the one that has left its slot.
+                CHECK(*editor.song().findPattern(pattern.id) == pattern);
+            const Song after = editor.song();
+            REQUIRE(editor.undo().has_value());
+            CHECK(editor.song() == before);
+            CHECK_FALSE(editor.canUndo());
+            REQUIRE(editor.redo().has_value());
+            CHECK(editor.song() == after);
+        }
+}
+
+TEST_CASE("an edit of a copy that was put into a slot leaves the original alone")
+{
+    Editor editor = laidOut("0 1");
+    REQUIRE(editor.apply(copyPatternTo({0, 0}, {1, 1}, CopyOfPattern::withNewNumber)).ok());
+    REQUIRE(editor.apply(clearSlots(1, SlotRect::wholeGrid())).ok());
+    CHECK(holdsNothing(editor, 2));
+    CHECK_FALSE(holdsNothing(editor, 0));
+}
+
 TEST_CASE("a pattern that is dropped where it was leaves nothing to undo")
 {
     Editor editor = laidOut("0/1 2");
@@ -567,6 +619,10 @@ TEST_CASE("the song stops growing at 500 positions, and a group fits completely 
     checkRefused(editor, copyPattern({0, 0}));
     checkRefused(editor, repeatPattern({0, 0}));
     CHECK(editor.check(addPatternIn({0, 1})).ok());
+    for (const auto kind : {CopyOfPattern::withNewNumber, CopyOfPattern::withSameNumber}) {
+        checkRefused(editor, copyPatternTo({0, 0}, {mostOrderEntries, 0}, kind));
+        CHECK(editor.check(copyPatternTo({0, 0}, {0, 1}, kind)).ok());
+    }
 }
 
 /// This many patterns, three in each place.
@@ -588,6 +644,8 @@ TEST_CASE("when all 1,000 numbers are in use, only repeating still works")
     Editor full{editor.song()};
     checkRefused(full, addPatternIn({1, 3}));
     checkRefused(full, copyPattern({0, 0}));
+    checkRefused(full, copyPatternTo({0, 0}, {1, 3}, CopyOfPattern::withNewNumber));
+    CHECK(full.check(copyPatternTo({0, 0}, {1, 3}, CopyOfPattern::withSameNumber)).ok());
     CHECK(full.check(addPatternIn({1, 3})).error().message == "A song can have 1000 patterns at most.");
     CHECK(full.apply(setInOrder({1, 3}, numbered(999))).ok());
 }
@@ -629,6 +687,8 @@ TEST_CASE("places and patterns that do not exist are refused")
             checkRefused(editor, repeatPattern(slot));
             checkRefused(editor, removeFromColumn(slot));
             checkRefused(editor, movePattern(slot, {0, 0}));
+            for (const auto kind : {CopyOfPattern::withNewNumber, CopyOfPattern::withSameNumber})
+                checkRefused(editor, copyPatternTo(slot, {0, 0}, kind));
             checkRefused(editor, setInOrder(slot, numbered(0)));
         }
         checkRefused(editor, moveInOrder(place, 0));
@@ -637,6 +697,8 @@ TEST_CASE("places and patterns that do not exist are refused")
     checkRefused(editor, removePattern(gone));
     for (const OrderSlot nowhere : {OrderSlot{-1, 0}, {3, 0}, {0, -1}, {0, rowCount}, {INT_MAX, 0}, {INT_MIN, 0}})
         checkRefused(editor, movePattern({0, 0}, nowhere));
+    for (const OrderSlot nowhere : {OrderSlot{-1, 0}, {3, 0}, {0, -1}, {0, rowCount}, {2, rowCount}, {INT_MAX, 0}})
+        checkRefused(editor, copyPatternTo({0, 0}, nowhere, CopyOfPattern::withNewNumber));
     checkRefused(editor, insertInOrder(0, Column::with(gone)));
     checkRefused(editor, insertGroupInOrder(0, inFirstRow({numbered(0), gone})));
 }

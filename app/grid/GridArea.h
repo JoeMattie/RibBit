@@ -47,11 +47,22 @@ public:
 
 private:
     // How a press begins, until it moves.
-    //   tap, secondPress, rightClick: becomes a drag, selectionBox or block, once it reaches another slot.
+    //   tap, secondPress, middleClick, rightClick: becomes a drag, selectionBox or block, at another slot.
     //   secondPress: on a note that was just clicked. It always copies.
+    //   middleClick: does nothing unless it becomes a drag, which always copies.
     //   rightClickOnNote: the first movement decides between pitch and carriedStop.
     // A drag then stays what it is, also when it comes back.
-    enum class PressKind { tap, secondPress, rightClick, rightClickOnNote, selectionBox, block, pitch, carriedStop };
+    enum class PressKind {
+        tap,
+        secondPress,
+        middleClick,
+        rightClick,
+        rightClickOnNote,
+        selectionBox,
+        block,
+        pitch,
+        carriedStop
+    };
 
     // One finger, or the mouse, from press to release. Other fingers are ignored meanwhile.
     struct GridPress {
@@ -62,8 +73,8 @@ private:
         SlotPosition to;
         juce::Point<float> start; // Exactly, for a selection box.
         juce::Point<float> now;
-        juce::Time pressed;
-        int clickCounter = 0; // Of the whole app, so that a press on another control between two shows.
+        PressTime pressed;
+        PressButton button;
         PressKind kind;
         bool isPlain = true; // No key was held.
 
@@ -81,9 +92,8 @@ private:
 
     struct Click {
         ShownPatterns patterns;
-        int clickCounter = 0;
         SlotPosition slot;
-        juce::Time pressed;
+        PressTime pressed;
         Slot contents; // As the click left it. A note that came there since then was not clicked yet.
     };
 
@@ -102,8 +112,7 @@ private:
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
-    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&,
-                          int clickCounter) const;
+    PressKind kindOfPress(const std::optional<Click>& lastClick, SlotPosition, const juce::MouseEvent&) const;
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag(const juce::ModifierKeys& held);
     void beginRightDrag(juce::Point<float>);

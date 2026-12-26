@@ -42,9 +42,15 @@ public:
     // A column was dragged by its number to another place.
     void moveColumn(int from, int to);
 
-    // A pattern was dragged to another slot. The place after the last column is allowed, too. The pattern is then
-    // selected.
+    // A pattern, or a copy of it, was dragged to another slot. The place after the last column is allowed, too. It is
+    // then selected. But while Loop repeats the column on screen, another column does not come to the screen, because
+    // the music would go there.
     void movePattern(OrderSlot from, OrderSlot to);
+    void copyPattern(OrderSlot from, OrderSlot to);
+
+    // A right click: takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
+    // after the last column. What is selected stays so.
+    void takeOutOrCopyInto(OrderSlot, std::optional<OrderSlot> selected);
 
     // Call this after every change to the song. A group copied from another song cannot be pasted.
     void songChanged();
@@ -60,6 +66,9 @@ private:
     Result<Plan> planForSlot(Action, OrderSlot) const;
     Result<Plan> planForColumn(Action) const;
     Plan planToRemove(const PlaceRange&) const;
+    Plan planToEmpty(OrderSlot) const;
+    std::optional<PatternId> patternIn(OrderSlot) const;
+    void dropInto(OrderSlot landing, const Command&, bool isNew);
     bool carryOut(const Plan&, HeldSlider heldButton = nullptr, bool isNew = false);
     void rememberGroup();
 

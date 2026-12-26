@@ -31,6 +31,10 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onTapSlot = whenUsable([this](OrderSlot slot) { tap(slot.place, slot.row); });
     strip.onMoveColumn = whenUsable([this](int from, int to) { arranger.moveColumn(from, to); });
     strip.onMovePattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.movePattern(from, to); });
+    strip.onCopyPattern = whenUsable([this](OrderSlot from, OrderSlot to) { arranger.copyPattern(from, to); });
+    strip.onRightClick = whenUsable([this](OrderSlot slot, std::optional<OrderSlot> selected) {
+        arranger.takeOutOrCopyInto(slot, selected);
+    });
     strip.onScroll = [this] { refreshScrolling(); };
     strip.gradientOf = [this](PatternId pattern) { return pictures.of(pattern); };
     addAndMakeVisible(strip);
@@ -247,7 +251,8 @@ songs::StripState SongsArea::stripState() const
                             .playing = std::nullopt,
                             .group = workspace.group(),
                             .looped = workspace.loopedPlaces(),
-                            .staysAtEmptySlot = workspace.staysAtEmptySlot()};
+                            .staysAtEmptySlot = workspace.staysAtEmptySlot(),
+                            .dragAction = workspace.dragAction()};
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};
     if (const auto place = playingPlace()) {

@@ -15,6 +15,7 @@ public:
         setVisible(true);
         addToDesktop(0);
     }
+    ~HiddenWindow() override { juce::ModifierKeys::currentModifiers = {}; }
 
     void pressAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
@@ -22,11 +23,13 @@ public:
     }
     void dragTo(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
+        isDragging = true;
         point(target, localPoint, button, time);
     }
     void releaseAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
         point(target, localPoint, juce::ModifierKeys::noModifiers, time);
+        isDragging = false;
     }
     void clickAt(const juce::Component& target, juce::Point<float> localPoint, juce::int64 time)
     {
@@ -37,19 +40,28 @@ public:
                      juce::int64 time)
     {
         point(target, localPoint, juce::ModifierKeys::noModifiers, time);
+        turnWheelDuringPressAt(target, localPoint, wheel, time);
+    }
+    void turnWheelDuringPressAt(const juce::Component& target, juce::Point<float> localPoint,
+                                const juce::MouseWheelDetails& wheel, juce::int64 time)
+    {
         getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse, getLocalPoint(&target, localPoint),
                                     time, wheel);
     }
 
-    juce::ModifierKeys button = juce::ModifierKeys::leftButtonModifier;
+    juce::ModifierKeys button = juce::ModifierKeys::leftButtonModifier; // And the keys that are held.
 
 private:
     void point(const juce::Component& target, juce::Point<float> localPoint, juce::ModifierKeys buttons,
                juce::int64 time)
     {
         const auto place = getLocalPoint(&target, localPoint);
-        // JUCE also asks where the real mouse is. So the window lies where that is over the same place.
-        corner = juce::Desktop::getMousePosition() - place.roundToInt();
+        // JUCE also asks where the real mouse is. So the window lies where that is over the same place. During a drag
+        // it stays, because JUCE tells of a drag only when the pointer gets to another place on the screen.
+        if (!isDragging)
+            corner = juce::Desktop::getMousePosition() - place.roundToInt();
+        // JUCE takes only the buttons from the event, and the keys from here. A real window has put them there before.
+        juce::ModifierKeys::currentModifiers = button.withoutMouseButtons();
         getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, place, buttons,
                                     juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
                                     time);
@@ -97,6 +109,7 @@ private:
     }
 
     juce::Point<int> corner;
+    bool isDragging = false;
 };
 
 } // namespace iconsequence::test
