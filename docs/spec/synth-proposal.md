@@ -32,8 +32,8 @@ One small synth makes every sound, chiptune first, on one page. The grid stays v
 +------------------+------------+-------------------+----------------+----------+
 | WAVE             | SOUND      | FILTER            | ENVELOPE       | LFO      |
 | 15 buttons,      | Tune  Fine | Type              | Attack   Decay | Shape    | 132
-| 6 across         |            | Cutoff            | Sustain Release| Speed    |
-| and 3 down       | Sub    Sub | Resonance         | Length    Sync | Sync     |
+| 8 across         |            | Cutoff            | Sustain Release| Speed    |
+| and 2 down       | Sub    Sub | Resonance         | Length    Sync | Sync     |
 +------------------+     octave +-------------------+----------------+          |
 | CHORD            |            | SWEEP             | Volume   Pan   | Target   |
 | 10 buttons,      | Glide Width| To pitch          | Roll           | Amount   | 132
